@@ -12,6 +12,9 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -20,7 +23,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestHookTabsCannotPark covers the tab family's legality: the hook tabs have
@@ -336,7 +338,7 @@ func TestAnAdmittedMergeWaitsForTheWorkspaceToFallFree(t *testing.T) {
 // ledger, so its openTab and closeTab record intervals as a real run's do.
 func ledgeredRun(t *testing.T, h *harness) *run {
 	t.Helper()
-	lease := wsm.Lease{ID: "lease-ledgered"}
+	lease := sessionstate.Lease{ID: "lease-ledgered"}
 	if err := h.db.OpenMergeLedger(context.Background(), theWorkspace, lease.ID); err != nil {
 		t.Fatalf("opening the ledger: %v", err)
 	}
@@ -350,9 +352,9 @@ func ledgeredRun(t *testing.T, h *harness) *run {
 }
 
 // ledgerIntervals answers every interval the harness workspace's ledger holds.
-func ledgerIntervals(h *harness) []wsm.TabInterval {
+func ledgerIntervals(h *harness) []sessionstate.TabInterval {
 	entries, _ := h.db.MergeLedger(context.Background(), theWorkspace)
-	var out []wsm.TabInterval
+	var out []sessionstate.TabInterval
 	for _, entry := range entries {
 		out = append(out, entry.Intervals...)
 	}
@@ -419,15 +421,15 @@ func TestARunOnALedgerEarlierRunsWroteNumbersItsRoundsPastTheirs(t *testing.T) {
 	ended := time.UnixMilli(1_500)
 	tests := []struct {
 		name      string
-		held      []wsm.TabInterval
-		other     []wsm.TabInterval
+		held      []sessionstate.TabInterval
+		other     []sessionstate.TabInterval
 		kind      string
 		wantRound int
 	}{
 		{name: "a fresh ledger opens round one", kind: TabRebasing, wantRound: 1},
 		{
 			name: "a rebasing round after a waiting rebase's two rounds is the third",
-			held: []wsm.TabInterval{{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "failed"},
+			held: []sessionstate.TabInterval{{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "failed"},
 				{Round: 1, Kind: TabConflicts, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"},
 				{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}},
 			kind:      TabRebasing,
@@ -435,13 +437,13 @@ func TestARunOnALedgerEarlierRunsWroteNumbersItsRoundsPastTheirs(t *testing.T) {
 		},
 		{
 			name:      "a kind the ledger does not hold opens round one",
-			held:      []wsm.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}},
+			held:      []sessionstate.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}},
 			kind:      TabQueue,
 			wantRound: 1,
 		},
 		{
 			name:      "another lease's rounds are not counted",
-			other:     []wsm.TabInterval{{Round: 4, Kind: TabRebasing, StartedAt: started}},
+			other:     []sessionstate.TabInterval{{Round: 4, Kind: TabRebasing, StartedAt: started}},
 			kind:      TabRebasing,
 			wantRound: 1,
 		},
@@ -454,7 +456,7 @@ func TestARunOnALedgerEarlierRunsWroteNumbersItsRoundsPastTheirs(t *testing.T) {
 			h.db.mu.Lock()
 			entries := h.db.ledger[theWorkspace]
 			entries[0].Intervals = append(entries[0].Intervals, tc.held...)
-			h.db.ledger[theWorkspace] = append(entries, wsm.MergeLedgerEntry{Workspace: theWorkspace, Lease: "lease-other", Intervals: tc.other})
+			h.db.ledger[theWorkspace] = append(entries, mergestate.MergeLedgerEntry{Workspace: theWorkspace, Lease: "lease-other", Intervals: tc.other})
 			h.db.mu.Unlock()
 
 			// Act.
@@ -468,7 +470,7 @@ func TestARunOnALedgerEarlierRunsWroteNumbersItsRoundsPastTheirs(t *testing.T) {
 				t.Fatalf("opened %s round %d, want %d", tc.kind, round.n, tc.wantRound)
 			}
 			for _, held := range tc.held {
-				if !slices.ContainsFunc(ledgerIntervals(h), func(got wsm.TabInterval) bool { return got == held }) {
+				if !slices.ContainsFunc(ledgerIntervals(h), func(got sessionstate.TabInterval) bool { return got == held }) {
 					t.Fatalf("the ledger lost %+v: %+v", held, ledgerIntervals(h))
 				}
 			}
@@ -494,7 +496,7 @@ func TestALedgerThatCannotBeOpenedOrReadAnswersItsCauseAndNumbersNothing(t *test
 			h := newHarness(t)
 			r := ledgeredRun(t, h)
 			h.db.mu.Lock()
-			h.db.ledger[theWorkspace][0].Intervals = []wsm.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: time.UnixMilli(1_000)}}
+			h.db.ledger[theWorkspace][0].Intervals = []sessionstate.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: time.UnixMilli(1_000)}}
 			tc.arrange(h.db)
 			h.db.mu.Unlock()
 
@@ -1068,7 +1070,7 @@ func TestCutUnder(t *testing.T) {
 func TestNewRunAndNewBackgroundRunBuildTheShapeBuildRunMakes(t *testing.T) {
 	cases := []struct {
 		name           string
-		build          func(o *orchestrator, ctx context.Context, cancel context.CancelCauseFunc, repo wsm.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run
+		build          func(o *orchestrator, ctx context.Context, cancel context.CancelCauseFunc, repo mergestate.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run
 		wantBackground bool
 	}{
 		{name: "a run of the queue", build: (*orchestrator).newRun},
@@ -1100,7 +1102,7 @@ func TestAMergeBringsUpASessionThatIsRecordedButNotLive(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.sessions[theWorkspace] = wsm.Session{Workspace: theWorkspace}
+	h.db.sessions[theWorkspace] = sessionstate.Session{Workspace: theWorkspace}
 	h.db.mu.Unlock()
 
 	// Act
@@ -1250,7 +1252,7 @@ func TestAwaitFreeFailsWhenTheAwaitedWorkspacesNameCannotBeRead(t *testing.T) {
 	err := r.awaitFree(context.Background(), "ws-gone")
 
 	// Assert.
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, statepkg.ErrNotFound) {
 		t.Fatalf("awaitFree = %v, want the name's read failure", err)
 	}
 	h.freeness.mu.Lock()

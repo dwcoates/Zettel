@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // headRowID is the row value of WS's bubble head for its current ledger.
@@ -429,12 +429,12 @@ func TestAWaitingMergeLeavingItsLineHandsBackTheSessionItsWaitParked(t *testing.
 func TestOnlyAnOwnBranchMergeHandsBackItsSession(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 		want   int
 	}{
-		{name: "an own-branch merge", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, want: 1},
-		{name: "another workspace's merge", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace}},
-		{name: "a named branch's merge", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "feature"}},
+		{name: "an own-branch merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, want: 1},
+		{name: "another workspace's merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace}},
+		{name: "a named branch's merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "feature"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -481,11 +481,11 @@ func TestAFailedHandBackOfAParkedSessionIsRecordedAndTheDropStands(t *testing.T)
 }
 
 func TestTheParkAndItsHandBackAskTheSameSourcesAsParksWhileQueued(t *testing.T) {
-	sources := map[string]wsm.MergeSource{
-		"own branch":           {Kind: wsm.MergeSourceOwnBranch},
-		"own branch kept open": {Kind: wsm.MergeSourceOwnBranch, KeepOpen: true},
-		"another workspace":    {Kind: wsm.MergeSourceWorkspace},
-		"named branch":         {Kind: wsm.MergeSourceBranch, Branch: "feature"},
+	sources := map[string]mergestate.MergeSource{
+		"own branch":           {Kind: mergestate.MergeSourceOwnBranch},
+		"own branch kept open": {Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true},
+		"another workspace":    {Kind: mergestate.MergeSourceWorkspace},
+		"named branch":         {Kind: mergestate.MergeSourceBranch, Branch: "feature"},
 	}
 	for name, source := range sources {
 		t.Run(name, func(t *testing.T) {

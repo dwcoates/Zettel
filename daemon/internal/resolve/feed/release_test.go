@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // state is stateOf for a test that has not released WS, which panics when it
@@ -113,7 +113,7 @@ func drawnWorkspace(t *testing.T) *harness {
 	h.deliverPrompt("turn-1", "why?")
 	h.openTwoQuestionAsk()
 	h.send(settledResponse("unit-1", "see https://example.com/a"))
-	h.resolver.SetHeldPrompts(testWorkspace, []wsm.HeldPrompt{standingHold("turn-2", "next", 0)}, false)
+	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{standingHold("turn-2", "next", 0)}, false)
 	h.peerSend(testWorkspace, "send-1", "review-bot", "d-1")
 	h.openPage(rootFeed(), "reader-1")
 	return h
@@ -450,7 +450,7 @@ func TestALateDaemonCallIsIgnored(t *testing.T) {
 		{"OnClearReceived", func(r *resolver, ws ids.WorkspaceID) { r.OnClearReceived(ws, "turn-1") }},
 		{"OnCompactReceived", func(r *resolver, ws ids.WorkspaceID) { r.OnCompactReceived(ws, "turn-1") }},
 		{"OnContextCutAborted", func(r *resolver, ws ids.WorkspaceID) { r.OnContextCutAborted(ws, "turn-1") }},
-		{"OnTurnClosed", func(r *resolver, ws ids.WorkspaceID) { r.OnTurnClosed(ws, "turn-1", wsm.RecordedClose{}) }},
+		{"OnTurnClosed", func(r *resolver, ws ids.WorkspaceID) { r.OnTurnClosed(ws, "turn-1", promptstate.RecordedClose{}) }},
 		{"UpsertSynthesized", func(r *resolver, ws ids.WorkspaceID) { r.UpsertSynthesized(ws, rootFeed(), row()) }},
 		{"UpsertAtTurnAddress", func(r *resolver, ws ids.WorkspaceID) {
 			r.UpsertAtTurnAddress(ws, "turn-1", feedid.RowKey{Kind: feedid.KindPrompt, ID: "turn-1"}, row())

@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // TestStartAdoptsASurvivorTheSocketReachesWhenTheLockReadsFree pins the run-9
@@ -334,7 +334,7 @@ func TestStartAdoptsTheNewestLiveSocketGeneration(t *testing.T) {
 }
 
 // faultKinds names the fault kinds a fake registry recorded.
-func faultKinds(faults []wsm.Fault) []string {
+func faultKinds(faults []viewstate.Fault) []string {
 	out := make([]string, 0, len(faults))
 	for _, f := range faults {
 		out = append(out, f.Kind)

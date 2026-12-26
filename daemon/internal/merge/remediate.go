@@ -9,13 +9,15 @@ import (
 	"zettel/daemon/internal/standdown"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the STEP ASIDE and the queue's REPAIRS OUT OF LINE (owner
@@ -30,10 +32,10 @@ import (
 //     merge with nobody in line behind it has nobody to yield to, and repairs
 //     in place, holding the head (stepsAside).
 //   - A CONFLICT IS NO TRIGGER: only the head rebases, and it resolves its
-//     conflicts holding the head. The conflict asides (wsm.MergeAsideConflicts,
-//     wsm.MergeAsideWaitingConflicts) are those an earlier build recorded,
+//     conflicts holding the head. The conflict asides (mergestate.MergeAsideConflicts,
+//     mergestate.MergeAsideWaitingConflicts) are those an earlier build recorded,
 //     which are still repaired out of line and returned.
-//   - THE SLOTS ARE THE STORE'S (wsm.MergeSlot): the step aside's one write
+//   - THE SLOTS ARE THE STORE'S (mergestate.MergeSlot): the step aside's one write
 //     (wsm.StepAsideMerge) takes the repair's slot when nobody holds it, or
 //     a place awaiting it behind every merge that stepped aside for that
 //     repair before, and answers which. A release -- a return to the line, a
@@ -108,12 +110,12 @@ func (why AsideReason) suspension() suspension {
 }
 
 // aside is the reason as the store records it on the entry.
-func (why AsideReason) aside() wsm.MergeAside {
+func (why AsideReason) aside() mergestate.MergeAside {
 	switch why {
 	case AsideForTests:
-		return wsm.MergeAsideTests
+		return mergestate.MergeAsideTests
 	case AsideForConflicts:
-		return wsm.MergeAsideConflicts
+		return mergestate.MergeAsideConflicts
 	}
 	panic(fmt.Sprintf("merge: AsideReason(%d) names no reason", int(why)))
 }
@@ -143,11 +145,11 @@ func (why AsideReason) step() string {
 // asideReasonFromStore answers the reason a remediating entry that stepped
 // aside from the head records in the store, and an error for any other
 // aside: a waiting merge's conflict has no record to resume from.
-func asideReasonFromStore(aside wsm.MergeAside) (AsideReason, error) {
+func asideReasonFromStore(aside mergestate.MergeAside) (AsideReason, error) {
 	switch aside {
-	case wsm.MergeAsideTests:
+	case mergestate.MergeAsideTests:
 		return AsideForTests, nil
-	case wsm.MergeAsideConflicts:
+	case mergestate.MergeAsideConflicts:
 		return AsideForConflicts, nil
 	}
 	return 0, fmt.Errorf("merge: the aside %s is no step aside from the head", aside)
@@ -195,7 +197,7 @@ const opRemediate = "daemon.merge.remediate"
 // is armed, that wait's cancel. ARMED is set under o.mu by the one arming
 // (armRepairs), so no slot's wait is ever armed twice.
 type remediation struct {
-	repo wsm.RepoKey
+	repo mergestate.RepoKey
 	// doc is the record a merge that stepped aside from the head waits at;
 	// waiting marks a waiting merge's conflict, which has none.
 	doc     progressDoc
@@ -216,24 +218,24 @@ type remediation struct {
 // ERROR, and the merge repairs where it stands.
 //
 // WHO REPAIRS IT is fixer's to say.
-func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
+func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (promptstate.TurnClose, error) {
 	if r.o.stepsAside(ctx, r, why) {
 		fixer, err := r.fixer(ctx, why)
 		if err != nil {
-			return wsm.CloseFailed, err
+			return promptstate.CloseFailed, err
 		}
 		brief, err := r.forBatch(ctx, fixer, text)
 		if err != nil {
-			return wsm.CloseFailed, err
+			return promptstate.CloseFailed, err
 		}
 		if err := r.checkpoint(ctx, why.step(), func(d *progressDoc) {
 			record(d)
 			d.Fixer, d.Brief = string(fixer), brief
 		}); err != nil {
-			return wsm.CloseFailed, err
+			return promptstate.CloseFailed, err
 		}
 		if stepped, cause := r.o.stepAside(ctx, r, why); stepped {
-			return wsm.CloseFailed, cause
+			return promptstate.CloseFailed, cause
 		}
 	}
 	return r.handOffInPlace(ctx, why, turn, text, record)
@@ -242,27 +244,27 @@ func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, tex
 // handOffInPlace is handOff for a merge that repairs where it stands: the
 // record is written, and the brief submitted at once to the session that repairs it
 // (fixer).
-func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
+func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (promptstate.TurnClose, error) {
 	fixer, err := r.fixer(ctx, why)
 	if err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	if text, err = r.forBatch(ctx, fixer, text); err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	if err := r.checkpoint(ctx, why.step(), func(d *progressDoc) {
 		record(d)
 		d.Fixer = string(fixer)
 	}); err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	fields := dlog.Context{"lease": string(r.lease.ID)}
-	return r.o.followFixer(ctx, r.ws, fixer, fields, func(again bool) (wsm.TurnClose, error) {
+	return r.o.followFixer(ctx, r.ws, fixer, fields, func(again bool) (promptstate.TurnClose, error) {
 		if again {
 			return r.o.reattachTurn(ctx, fixer, fields, turn, text, why.origin())
 		}
 		if err := r.o.ensureSession(ctx, fixer); err != nil {
-			return wsm.CloseFailed, fmt.Errorf("merge: starting a session for the %s repair: %w", why, err)
+			return promptstate.CloseFailed, fmt.Errorf("merge: starting a session for the %s repair: %w", why, err)
 		}
 		return r.o.submit(ctx, fixer, turn, text, why.origin())
 	})
@@ -302,12 +304,12 @@ func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) 
 		return false
 	}
 	if mode.Batch.Has(r.ws) {
-		return len(mode.Repairing) > 0 || slices.ContainsFunc(admissible(inLine(entries)), func(entry wsm.MergeQueueEntry) bool {
+		return len(mode.Repairing) > 0 || slices.ContainsFunc(admissible(inLine(entries)), func(entry mergestate.MergeQueueEntry) bool {
 			return mode.BatchOf(entry.Workspace) == nil && mode.LandedBatchOf(entry.Workspace) == nil && !slices.Contains(mode.Ending, entry.Workspace)
 		})
 	}
 	line := admissible(inLine(entries))
-	at := slices.IndexFunc(line, func(entry wsm.MergeQueueEntry) bool { return entry.Workspace == r.ws })
+	at := slices.IndexFunc(line, func(entry mergestate.MergeQueueEntry) bool { return entry.Workspace == r.ws })
 	for _, entry := range line[at+1:] {
 		if entry.Workspace != r.ws {
 			return true
@@ -331,7 +333,7 @@ func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (
 	settle := context.WithoutCancel(ctx)
 	log := o.log(settle, r.ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String()}
-	var slot wsm.MergeSlot
+	var slot mergestate.MergeSlot
 	// THE ENTRY LEAVES THE LINE BEFORE THE RUN LEAVES ITS CHAIN (leaveLine),
 	// under the line lock: a decision that read the line with the merge still
 	// in it never meets a chain the merge already left.
@@ -440,7 +442,7 @@ func (o *orchestrator) registerRemediation(ws ids.WorkspaceID, rem *remediation)
 // already armed for another merge of fixing tests records it at ERROR and
 // fails hard. Every merge resolving conflicts is armed at once (owner ruling,
 // 2026-11-14).
-func (o *orchestrator) armRepairs(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) armRepairs(ctx context.Context, repo mergestate.RepoKey) {
 	const op = opRemediate
 	// THE DAEMON'S EXIT STARTS NO REPAIR: the boot's take-back arms the slot
 	// again (recoverRemediating), and the store is not read once it closes.
@@ -462,7 +464,7 @@ func (o *orchestrator) armRepairs(ctx context.Context, repo wsm.RepoKey) {
 	var starts []start
 	o.mu.Lock()
 	for _, entry := range entries {
-		if entry.Slot != wsm.MergeSlotFixingTests && entry.Slot != wsm.MergeSlotResolvingConflicts {
+		if entry.Slot != mergestate.MergeSlotFixingTests && entry.Slot != mergestate.MergeSlotResolvingConflicts {
 			continue
 		}
 		// A DISABLED WORKSPACE REPAIRS NOTHING: its merge stays out of line, and
@@ -513,13 +515,13 @@ func (o *orchestrator) armRepairs(ctx context.Context, repo wsm.RepoKey) {
 }
 
 // slotOf answers the slot WS's entry holds among ENTRIES.
-func slotOf(entries []wsm.MergeQueueEntry, ws ids.WorkspaceID) (wsm.MergeSlot, bool) {
+func slotOf(entries []mergestate.MergeQueueEntry, ws ids.WorkspaceID) (mergestate.MergeSlot, bool) {
 	for _, entry := range entries {
 		if entry.Workspace == ws {
 			return entry.Slot, true
 		}
 	}
-	return wsm.MergeSlotNone, false
+	return mergestate.MergeSlotNone, false
 }
 
 // waitThenReturn delivers the brief DOC records to WS's session when it never
@@ -529,7 +531,7 @@ func slotOf(entries []wsm.MergeQueueEntry, ws ids.WorkspaceID) (wsm.MergeSlot, b
 // the line at once, giving its slot to the next merge awaiting it: its run
 // reads the turn's end, or delivers its brief again, when it heads the queue
 // (resumeFix, resumeConflict).
-func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, doc progressDoc) {
+func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, doc progressDoc) {
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "turn": doc.Turn, "step": doc.Step}
 	why, err := asideReasonOf(doc)
@@ -539,7 +541,7 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 		log.Info(opRemediate, "the merge remediates out of line; it returns to the line once its repairing turn ends", fields)
 		fixer := doc.fixerFor(ws)
 		fields["fixer"] = string(fixer)
-		closed, err := o.followFixer(ctx, ws, fixer, fields, func(bool) (wsm.TurnClose, error) {
+		closed, err := o.followFixer(ctx, ws, fixer, fields, func(bool) (promptstate.TurnClose, error) {
 			return o.reattachTurn(ctx, fixer, fields, ids.TurnID(doc.Turn), doc.Brief, why.origin())
 		})
 		switch {
@@ -584,7 +586,7 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 // return leaves it standing, so whichever run takes it up next continues the
 // rebase rather than aborting it as a cut run's leftover
 // (settleStandingRebase).
-func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) error {
+func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey) error {
 	merged, err := o.returnedLease(ctx, repo, ws)
 	if err != nil {
 		return err
@@ -592,7 +594,7 @@ func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID,
 	o.mu.Lock()
 	rem := o.remediating[ws]
 	o.mu.Unlock()
-	var placed wsm.MergeReturn
+	var placed mergestate.MergeReturn
 	if err := o.lineWrite(repo, func() error {
 		var err error
 		placed, err = o.deps.DB.ReturnRemediatedMerge(ctx, repo, ws, merged, o.workedOn(repo))
@@ -632,19 +634,19 @@ func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID,
 // lease, the store refused the write, and the merge stayed out of line
 // holding its slot until the next boot). The store still judges the lease
 // passed against the entry's aside, refusing a return the two disagree on.
-func (o *orchestrator) returnedLease(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (wsm.LeaseID, error) {
+func (o *orchestrator) returnedLease(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (ids.LeaseID, error) {
 	entry, err := o.entryOf(ctx, repo, ws)
 	if err != nil {
 		return "", fmt.Errorf("merge: read the entry of the remediated merge of %s: %w", ws, err)
 	}
-	if entry.Aside == wsm.MergeAsideWaitingConflicts {
+	if entry.Aside == mergestate.MergeAsideWaitingConflicts {
 		return "", nil
 	}
 	lease, held, err := o.deps.DB.Lease(ctx, ws)
 	if err != nil {
 		return "", fmt.Errorf("merge: read the lease of the remediated merge of %s: %w", ws, err)
 	}
-	if held && lease.Holder == wsm.HolderMerge {
+	if held && lease.Holder == sessionstate.HolderMerge {
 		return lease.ID, nil
 	}
 	return "", nil
@@ -659,7 +661,7 @@ func (o *orchestrator) returnedLease(ctx context.Context, repo wsm.RepoKey, ws i
 // back in line kept a live "fixing tests" tab ticking, because nothing but its
 // absent run drew its bubble). A record that cannot be written is recorded at
 // ERROR; the tab is settled either way.
-func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, doc progressDoc) {
+func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, doc progressDoc) {
 	log := o.log(ctx, ws)
 	o.mu.Lock()
 	ledger, known := o.ledgerOf[ws]
@@ -674,7 +676,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 		return
 	}
 	v := o.buildRun(context.Background(), func(error) {}, repo, ws, doc.QueuedMS)
-	v.lease = wsm.Lease{ID: ledger, Workspace: ws}
+	v.lease = sessionstate.Lease{ID: ledger, Workspace: ws}
 	v.startedMS = doc.StartedMS
 	v.restoreFrom(doc)
 	now := o.nowMS()
@@ -716,7 +718,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 }
 
 // lineLock answers REPO's line lock (orchestrator.lines).
-func (o *orchestrator) lineLock(repo wsm.RepoKey) *sync.Mutex {
+func (o *orchestrator) lineLock(repo mergestate.RepoKey) *sync.Mutex {
 	return o.lines.For(repo)
 }
 
@@ -724,7 +726,7 @@ func (o *orchestrator) lineLock(repo wsm.RepoKey) *sync.Mutex {
 // ahead of, behind or out of the chain's members, under the line lock: a
 // decision that read the line (admitFront, extendOnce) never meets a line
 // that moved under it.
-func (o *orchestrator) lineWrite(repo wsm.RepoKey, write func() error) error {
+func (o *orchestrator) lineWrite(repo mergestate.RepoKey, write func() error) error {
 	line := o.lineLock(repo)
 	if o.onLineWait != nil {
 		o.onLineWait(repo)
@@ -758,7 +760,7 @@ func (o *orchestrator) leaveLine(r *run, write func() error) error {
 
 // workedOn answers the merges of REPO this orchestrator has taken up: its
 // running head and every member of its chain.
-func (o *orchestrator) workedOn(repo wsm.RepoKey) []ids.WorkspaceID {
+func (o *orchestrator) workedOn(repo mergestate.RepoKey) []ids.WorkspaceID {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var out []ids.WorkspaceID

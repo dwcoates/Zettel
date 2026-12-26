@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
 )
 
 // pausedSince is when the harness's production checks were paused.
@@ -26,7 +27,7 @@ var pausedSince = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 func asRepositoryLead(h *harness, paused bool) {
 	h.production.leadOf, h.production.leadRepo = theWorkspace, "/repos/one/.git"
 	if paused {
-		h.production.pause = wsm.ProductionPause{Paused: true, Since: pausedSince}
+		h.production.pause = deploystate.ProductionPause{Paused: true, Since: pausedSince}
 	}
 }
 
@@ -70,7 +71,7 @@ func TestAPromptCarriesNoPauseNoteUnlessItsLeadsChecksArePaused(t *testing.T) {
 			tc.arrange(h)
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, nil, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {
@@ -120,7 +121,7 @@ func TestOnlyTheUsersOwnPromptPausesItsLeadsProductionChecks(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, tc.sentBy, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, tc.sentBy, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil || !slices.Equal(h.production.pausedFor(), tc.want) {

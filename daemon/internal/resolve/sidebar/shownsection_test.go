@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // The one section heading (shownsection.go): the menu, and the number keys
@@ -16,7 +16,7 @@ import (
 
 // shownRegistry holds two open workspaces, two backlogged ones and twelve
 // merged ones, with SHOWN the section shown.
-func shownRegistry(shown wsm.ShownSection) sidebar.Registry {
+func shownRegistry(shown viewstate.ShownSection) sidebar.Registry {
 	reg := pagedRegistry(12)
 	reg.Workspaces = append(reg.Workspaces, placed(workspace("w1", "one"), 20), placed(workspace("w2", "two"), 21),
 		backloggedAt(workspace("b1", "first"), 2*time.Minute), backloggedAt(workspace("b2", "second"), time.Minute))
@@ -28,9 +28,9 @@ func shownRegistry(shown wsm.ShownSection) sidebar.Registry {
 func TestTheSectionMenuChecksTheShownSection(t *testing.T) {
 	tests := []struct {
 		name  string
-		shown wsm.ShownSection
+		shown viewstate.ShownSection
 		want  string
-	}{{"open", wsm.ShowsOpen, sidebar.OpenSectionLabel}, {"recently merged", wsm.ShowsRecentlyMerged, sidebar.MergedSectionLabel}, {"backlog", wsm.ShowsBacklog, sidebar.BacklogSectionLabel}}
+	}{{"open", viewstate.ShowsOpen, sidebar.OpenSectionLabel}, {"recently merged", viewstate.ShowsRecentlyMerged, sidebar.MergedSectionLabel}, {"backlog", viewstate.ShowsBacklog, sidebar.BacklogSectionLabel}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -61,15 +61,15 @@ func TestTheSectionMenuChecksTheShownSection(t *testing.T) {
 func TestTheShownSectionTakesTheNumberKeys(t *testing.T) {
 	tests := []struct {
 		name         string
-		shown        wsm.ShownSection
+		shown        viewstate.ShownSection
 		wantOpen     string
 		wantBacklog  []uint32
 		wantTargets  int
 		wantPageKeys bool
 	}{
-		{name: "open", shown: wsm.ShowsOpen, wantOpen: "numbered", wantBacklog: []uint32{0, 0}},
-		{name: "backlog", shown: wsm.ShowsBacklog, wantOpen: "unnumbered", wantBacklog: []uint32{1, 2}},
-		{name: "recently merged", shown: wsm.ShowsRecentlyMerged, wantOpen: "unnumbered", wantBacklog: []uint32{0, 0}, wantTargets: sidebar.MergedKeyTargets, wantPageKeys: true},
+		{name: "open", shown: viewstate.ShowsOpen, wantOpen: "numbered", wantBacklog: []uint32{0, 0}},
+		{name: "backlog", shown: viewstate.ShowsBacklog, wantOpen: "unnumbered", wantBacklog: []uint32{1, 2}},
+		{name: "recently merged", shown: viewstate.ShowsRecentlyMerged, wantOpen: "unnumbered", wantBacklog: []uint32{0, 0}, wantTargets: sidebar.MergedKeyTargets, wantPageKeys: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestTheShownSectionTakesTheNumberKeys(t *testing.T) {
 func TestAMergedRowKeepsItsCanonicalNumberUnderAnotherOrder(t *testing.T) {
 	// Arrange: by creation the oldest merge comes first.
 	r, _ := newResolver(t)
-	reg := shownRegistry(wsm.ShowsRecentlyMerged)
+	reg := shownRegistry(viewstate.ShowsRecentlyMerged)
 	for i := range reg.Workspaces {
 		if reg.Workspaces[i].MergedAt != nil {
 			reg.Workspaces[i].CreatedAt = epoch.Add(-reg.Workspaces[i].MergedAt.Sub(epoch))
@@ -150,11 +150,11 @@ func TestAMergedRowKeepsItsCanonicalNumberUnderAnotherOrder(t *testing.T) {
 func TestShowingRecentlyMergedMovesTheMergedToken(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
-	r.SetRegistry(shownRegistry(wsm.ShowsOpen))
+	r.SetRegistry(shownRegistry(viewstate.ShowsOpen))
 	before := latestPush(t, r).GetRecentlyMerged().GetMergedRevision().GetRevision()
 
 	// Act
-	r.SetRegistry(shownRegistry(wsm.ShowsRecentlyMerged))
+	r.SetRegistry(shownRegistry(viewstate.ShowsRecentlyMerged))
 
 	// Assert: a page under the old token carried no numbers, so the token moves.
 	if after := latestPush(t, r).GetRecentlyMerged().GetMergedRevision().GetRevision(); after == before {
@@ -166,14 +166,14 @@ func TestTheNarrowingNumbersNothingWhileAnotherSectionIsShown(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	reg := narrowedRegistry(narrowedTo("sub-1"), false)
-	reg.View.Shown = wsm.ShowsBacklog
+	reg.View.Shown = viewstate.ShowsBacklog
 
 	// Act
 	r.SetRegistrySelected(reg, "w2", sidebar.SelectStamp{})
 	liveRegistry(r, reg)
 	// The selection moved the shown section to Open, so the Backlog is shown
 	// by a hand pick (followshown.go).
-	r.PickSection(wsm.ShowsBacklog)
+	r.PickSection(viewstate.ShowsBacklog)
 
 	// Assert
 	for _, row := range rosterwalk.FlattenOpen(latest(t, r).GetRepository().GetSpaces()) {

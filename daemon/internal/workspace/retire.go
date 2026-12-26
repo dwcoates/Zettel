@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landedbranch"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // retireTree retires RECORD, a finished workspace whose work landed, into
@@ -24,7 +24,7 @@ import (
 // A WORKSPACE OPENED AGAIN SINCE RECORD WAS READ IS LEFT AS IT IS, answering
 // false: whoever held its directory gate before this step may have been an open
 // of it, here or on another daemon, so its row is read again under the gate.
-func (v *verbs) retireTree(ctx context.Context, log dlog.Logger, op string, record wsm.Workspace, repoDir string, at time.Time, fields dlog.Context) (retired bool, err error) {
+func (v *verbs) retireTree(ctx context.Context, log dlog.Logger, op string, record workspacestate.Workspace, repoDir string, at time.Time, fields dlog.Context) (retired bool, err error) {
 	ws := record.ID
 	// THE SESSION GOES BEFORE THE TREE, as it does for a merge's own
 	// requester: no shim is left running in a directory that is gone.
@@ -73,7 +73,7 @@ func (v *verbs) retireTree(ctx context.Context, log dlog.Logger, op string, reco
 
 // parentOfOpen answers an open workspace cut from RECORD, empty when none is:
 // a nested workspace merges into its parent's worktree, so that worktree stays.
-func (v *verbs) parentOfOpen(ctx context.Context, record wsm.Workspace) (ids.WorkspaceID, error) {
+func (v *verbs) parentOfOpen(ctx context.Context, record workspacestate.Workspace) (ids.WorkspaceID, error) {
 	all, err := v.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		return "", fmt.Errorf("list the workspaces: %w", err)

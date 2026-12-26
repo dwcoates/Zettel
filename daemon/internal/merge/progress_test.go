@@ -10,7 +10,8 @@ import (
 	"testing"
 	"unsafe"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // recordedDoc reads the harness workspace's progress record.
@@ -179,7 +180,7 @@ func TestARestoredRunTakesBackItsOwnQueueRound(t *testing.T) {
 			h := newHarness(t)
 			r := ledgeredRun(t, h)
 			h.db.mu.Lock()
-			h.db.ledger[theWorkspace][0].Intervals = []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: h.clock()}}
+			h.db.ledger[theWorkspace][0].Intervals = []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: h.clock()}}
 			h.db.mu.Unlock()
 			if err := r.openLedger(context.Background()); err != nil {
 				t.Fatalf("openLedger: %v", err)

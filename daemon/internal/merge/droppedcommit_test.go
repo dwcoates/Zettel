@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // droppedOf answers the commits the harness's workspace's queue entry
 // declares dropped, "" when it declares none.
-func droppedOf(t *testing.T, h *harness, repo wsm.RepoKey) wsm.DroppedCommits {
+func droppedOf(t *testing.T, h *harness, repo mergestate.RepoKey) mergestate.DroppedCommits {
 	t.Helper()
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()

@@ -11,30 +11,30 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeStore is the durable record in memory, with its two failures.
 type fakeStore struct {
 	mu      sync.Mutex
-	stored  []wsm.ComposerMention
-	puts    [][]wsm.ComposerMention
+	stored  []viewstate.ComposerMention
+	puts    [][]viewstate.ComposerMention
 	loadErr error
 	putErr  error
 }
 
-func (f *fakeStore) PutComposerMentions(_ context.Context, ms []wsm.ComposerMention) error {
+func (f *fakeStore) PutComposerMentions(_ context.Context, ms []viewstate.ComposerMention) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.puts = append(f.puts, ms)
 	return f.putErr
 }
 
-func (f *fakeStore) ComposerMentions(context.Context) ([]wsm.ComposerMention, error) {
+func (f *fakeStore) ComposerMentions(context.Context) ([]viewstate.ComposerMention, error) {
 	return f.stored, f.loadErr
 }
 
@@ -126,16 +126,16 @@ func TestAnsweredWritesOnlyWhatMovedForward(t *testing.T) {
 	k.Answered(ws, "/a /b alpha", 10)
 
 	// Assert
-	want := [][]wsm.ComposerMention{
-		{{Workspace: ws, Kind: wsm.ComposerMentionCommand, Name: "a", MentionedAtMs: 20}, {Workspace: ws, Kind: wsm.ComposerMentionWorkspace, Name: "alpha", MentionedAtMs: 20}},
-		{{Workspace: ws, Kind: wsm.ComposerMentionCommand, Name: "b", MentionedAtMs: 10}},
+	want := [][]viewstate.ComposerMention{
+		{{Workspace: ws, Kind: viewstate.ComposerMentionCommand, Name: "a", MentionedAtMs: 20}, {Workspace: ws, Kind: viewstate.ComposerMentionWorkspace, Name: "alpha", MentionedAtMs: 20}},
+		{{Workspace: ws, Kind: viewstate.ComposerMentionCommand, Name: "b", MentionedAtMs: 10}},
 	}
 	if len(store.puts) != len(want) {
 		t.Fatalf("puts = %+v, want %+v", store.puts, want)
 	}
 	for i := range want {
 		got := slices.Clone(store.puts[i])
-		slices.SortFunc(got, func(a, b wsm.ComposerMention) int { return len(a.Kind) - len(b.Kind) })
+		slices.SortFunc(got, func(a, b viewstate.ComposerMention) int { return len(a.Kind) - len(b.Kind) })
 		if !slices.Equal(got, want[i]) {
 			t.Fatalf("put %d = %+v, want %+v", i, got, want[i])
 		}
@@ -159,10 +159,10 @@ func TestAnsweredWithNothingNewWritesNothing(t *testing.T) {
 func TestNewHydratesEveryWorkspacesRecord(t *testing.T) {
 	// Arrange
 	other := ids.WorkspaceID("ws-2")
-	store := &fakeStore{stored: []wsm.ComposerMention{
-		{Workspace: ws, Kind: wsm.ComposerMentionCommand, Name: "old", MentionedAtMs: 1},
-		{Workspace: ws, Kind: wsm.ComposerMentionCommand, Name: "new", MentionedAtMs: 2},
-		{Workspace: other, Kind: wsm.ComposerMentionWorkspace, Name: "alpha", MentionedAtMs: 3},
+	store := &fakeStore{stored: []viewstate.ComposerMention{
+		{Workspace: ws, Kind: viewstate.ComposerMentionCommand, Name: "old", MentionedAtMs: 1},
+		{Workspace: ws, Kind: viewstate.ComposerMentionCommand, Name: "new", MentionedAtMs: 2},
+		{Workspace: other, Kind: viewstate.ComposerMentionWorkspace, Name: "alpha", MentionedAtMs: 3},
 	}}
 
 	// Act
@@ -179,7 +179,7 @@ func TestNewHydratesEveryWorkspacesRecord(t *testing.T) {
 
 func TestAHydratedInstantHoldsAgainstAnOlderReplay(t *testing.T) {
 	// Arrange
-	store := &fakeStore{stored: []wsm.ComposerMention{{Workspace: ws, Kind: wsm.ComposerMentionCommand, Name: "a", MentionedAtMs: 20}}}
+	store := &fakeStore{stored: []viewstate.ComposerMention{{Workspace: ws, Kind: viewstate.ComposerMentionCommand, Name: "a", MentionedAtMs: 20}}}
 	k, _ := newKeeper(t, store)
 
 	// Act

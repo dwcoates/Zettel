@@ -16,6 +16,14 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -73,7 +81,7 @@ type fakeDB struct {
 	wsm.DB
 	// selections are the recorded topbar controls WorkspaceSelections answers;
 	// selectionsErr fails the read. Set before the fleet runs, never after.
-	selections    map[ids.WorkspaceID]wsm.Selections
+	selections    map[ids.WorkspaceID]sessionstate.Selections
 	selectionsErr error
 	// treeWrapMu guards treeWrap, each workspace's recorded tree-wrap width;
 	// treeWrapSetErr fails recording it.
@@ -83,17 +91,17 @@ type fakeDB struct {
 	// owedMoves are the moves renames owe, by workspace; renameMoveErr fails
 	// a rename that owes one, markMovingErr MarkMoving and completeMoveErr
 	// CompleteMove. lease is what Lease answers.
-	owedMoves       map[ids.WorkspaceID]wsm.OwedMove
+	owedMoves       map[ids.WorkspaceID]workspacestate.OwedMove
 	renameMoveErr   error
 	markMovingErr   error
 	completeMoveErr error
-	lease           *wsm.Lease
+	lease           *sessionstate.Lease
 	// leaseTakes records every AcquireLease, in order; acquireLeaseErr fails
 	// each; leaseReleases records every ReleaseLease's lease, in order, and
 	// releaseLeaseErr fails each.
-	leaseTakes      []wsm.Lease
+	leaseTakes      []sessionstate.Lease
 	acquireLeaseErr error
-	leaseReleases   []wsm.LeaseID
+	leaseReleases   []ids.LeaseID
 	releaseLeaseErr error
 	// compactable is each workspace with a conversation to compact
 	// (OweCompaction), and oweCompactionErr fails every one.
@@ -102,11 +110,11 @@ type fakeDB struct {
 
 	// holds are the held prompts HeldPromptByTurn answers, by turn;
 	// holdErr fails the read.
-	holds   map[ids.TurnID]wsm.HeldPrompt
+	holds   map[ids.TurnID]promptstate.HeldPrompt
 	holdErr error
 
 	// bypass is each workspace's queue-bypass standing; bypassErr fails its read.
-	bypass    map[ids.WorkspaceID]wsm.QueueBypass
+	bypass    map[ids.WorkspaceID]sessionstate.QueueBypass
 	bypassErr error
 	// bypassSteps records every queue bypass hold written, as "take" or
 	// "release", beside the fleet's restates when a test points both at one
@@ -121,7 +129,7 @@ type fakeDB struct {
 	swapResumedParked map[ids.WorkspaceID]bool
 	// owedWork is the start work each binding owes; owedWorkErr fails its
 	// read and settleErr its settlement.
-	owedWork    map[ids.WorkspaceID]wsm.OwedStartWork
+	owedWork    map[ids.WorkspaceID]promptstate.OwedStartWork
 	owedWorkErr error
 	// onOwedWork, when set, runs as owed start work is read, and onBook as a
 	// workspace's book is recorded.
@@ -133,12 +141,12 @@ type fakeDB struct {
 
 	// userStamps is every user-attention stamp written, in order;
 	// stampErr fails the write.
-	userStamps []wsm.UserAttention
+	userStamps []viewstate.UserAttention
 	stampErr   error
 
 	// storedSummaries are the summaries WorkspaceSummaryOf answers;
 	// summaryErr fails that read.
-	storedSummaries map[ids.WorkspaceID]wsm.WorkspaceSummary
+	storedSummaries map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	summaryErr      error
 	// storedActivities are the activities WorkspaceActivityOf answers;
 	// activityErr fails that read.
@@ -155,9 +163,9 @@ type fakeDB struct {
 	// fails reading it, remoteSetErr recording a mode, and bridgeErr keeping
 	// a bridge session.
 	remoteMu sync.Mutex
-	remote   map[ids.WorkspaceID]wsm.RemoteControl
+	remote   map[ids.WorkspaceID]sessionstate.RemoteControl
 	// remoteUnscripted is what a workspace with no scripted standing reads.
-	remoteUnscripted wsm.RemoteControl
+	remoteUnscripted sessionstate.RemoteControl
 	// remoteReadCtxErr is the context error each RemoteControl read saw.
 	remoteReadCtxErr []error
 	// setGateCtxErr is the context error each SetColdGate write saw.
@@ -173,7 +181,7 @@ type fakeDB struct {
 	// queuedMu guards queued, the creates held for the network, by key;
 	// queuedPutErr fails holding one and queuedReadErr reading them.
 	queuedMu      sync.Mutex
-	queued        map[string]wsm.QueuedCreate
+	queued        map[string]mergestate.QueuedCreate
 	queuedPutErr  error
 	queuedReadErr error
 
@@ -205,7 +213,7 @@ type fakeDB struct {
 	// subsections are what ReadArrangement answers beside the workspaces and
 	// repositories; arrangements is every arrangement write, spelled
 	// "<method> <args>", in order; arrangeErr fails each of them.
-	subsections  []wsm.Subsection
+	subsections  []workspacestate.Subsection
 	arrangements []string
 	arrangeErr   error
 	// readArrangementErr fails ReadArrangement, and inOneReadErr InOneRead,
@@ -231,16 +239,16 @@ type fakeDB struct {
 	autoCompactionErr error
 	// filings records each FileIntoSpace; fileLead answers it, fileErr fails
 	// it.
-	filings  []wsm.Filing
+	filings  []workspacestate.Filing
 	fileLead ids.WorkspaceID
 	fileErr  error
 
-	workspaces map[ids.WorkspaceID]wsm.Workspace
-	byDir      map[string]wsm.Workspace
+	workspaces map[ids.WorkspaceID]workspacestate.Workspace
+	byDir      map[string]workspacestate.Workspace
 	// listWorkspacesErr fails the roster read, for the tests about what a
 	// republish does with a state client that would not answer.
 	listWorkspacesErr error
-	repositories      []wsm.Repository
+	repositories      []workspacestate.Repository
 	// setFoldedErr fails the fold write, which the slice cannot.
 	setFoldedErr error
 	// listRepositoriesErr fails the registry read, which the create path must
@@ -248,7 +256,7 @@ type fakeDB struct {
 	listRepositoriesErr error
 	// mergeQueues is every repository's merge queue; mergeQueuesErr fails its
 	// read.
-	mergeQueues map[wsm.RepoKey][]wsm.MergeQueueEntry
+	mergeQueues map[mergestate.RepoKey][]mergestate.MergeQueueEntry
 	// offQueued marks the workspaces whose merge request stands off its queue.
 	offQueued      map[ids.WorkspaceID]bool
 	mergeQueuesErr error
@@ -257,18 +265,18 @@ type fakeDB struct {
 	books map[ids.WorkspaceID]string
 	// gates are the workspaces' recorded cold gates; gateErr fails their
 	// read and setGateErr their record and retirement.
-	gates      map[ids.WorkspaceID]wsm.ColdGateRecord
+	gates      map[ids.WorkspaceID]sessionstate.ColdGateRecord
 	gateErr    error
 	setGateErr error
 	setBookErr error
 	bookErr    error
-	tasks      []wsm.Task
+	tasks      []workspacestate.Task
 	// setTaskFoldedErr fails the task fold write, which the slice cannot.
 	// view is the sidebar's recorded view state, nil when nobody changed it
-	// (read back as wsm.DefaultSidebarView); setMergedFoldedErr,
+	// (read back as viewstate.DefaultSidebarView); setMergedFoldedErr,
 	// setMaturityFoldedErr and setGroupingErr fail its writes and viewErr its
 	// read.
-	view                *wsm.SidebarView
+	view                *viewstate.SidebarView
 	setMergedFoldedErr  error
 	setBacklogFoldedErr error
 	setOpenFoldedErr    error
@@ -294,17 +302,17 @@ type fakeDB struct {
 	backloggedWith map[ids.WorkspaceID]ids.WorkspaceID
 	// setParentChange is what SetParent answers on success; setParentErr
 	// fails it. parentWrites records each retarget asked for.
-	setParentChange wsm.ParentChange
+	setParentChange workspacestate.ParentChange
 	setParentErr    error
-	parentWrites    []wsm.Retarget
+	parentWrites    []workspacestate.Retarget
 	// restoreStale and restoreErr are RestoreParent's answer; restores
 	// records each change it was asked to undo.
 	restoreStale bool
 	restoreErr   error
-	restores     []wsm.ParentChange
+	restores     []workspacestate.ParentChange
 	current      *ids.WorkspaceID
 	currentErr   error
-	sessions     map[ids.WorkspaceID]wsm.Session
+	sessions     map[ids.WorkspaceID]sessionstate.Session
 	// sessionsReads counts the bulk session reads, so a test can pin that
 	// the roster reads every session at once.
 	sessionsReads int
@@ -314,8 +322,8 @@ type fakeDB struct {
 	sessionErr error
 	// tasksErr is what every Tasks read answers.
 	tasksErr error
-	jobs     map[ids.WorkspaceID]wsm.CreationJob
-	held     map[ids.WorkspaceID][]wsm.HeldPrompt
+	jobs     map[ids.WorkspaceID]workspacestate.CreationJob
+	held     map[ids.WorkspaceID][]promptstate.HeldPrompt
 	// setMergedErr fails SetMergedAt.
 	setMergedErr error
 
@@ -328,42 +336,42 @@ type fakeDB struct {
 	openParentAsked []ids.WorkspaceID
 
 	registerErr error
-	registered  []wsm.RegisterFacts
+	registered  []workspacestate.RegisterFacts
 	registerDir string
 	createdNew  bool
 
 	// refuseTemporaryErr is what RefuseTemporary answers.
 	refuseTemporaryErr error
 
-	putJobs     []wsm.CreationJob
+	putJobs     []workspacestate.CreationJob
 	putJobErr   error
-	putSessions []wsm.Session
+	putSessions []sessionstate.Session
 	// putSessionErr fails every session write, recording nothing.
 	putSessionErr error
 	// putSessionCtxErr is the state of the context the latest PutSession ran on.
 	putSessionCtxErr error
-	putTurns         []wsm.Turn
+	putTurns         []promptstate.Turn
 	// putTurnErr fails every turn write, which the fake's own slice cannot.
 	putTurnErr error
 	// openTurns is what OpenTurns answers, and openTurnsErr fails the read.
-	openTurns    []wsm.Turn
+	openTurns    []promptstate.Turn
 	openTurnsErr error
 	// hasTurnsErr makes the turns existence read fail, which the fake's own
 	// slice cannot.
 	hasTurnsErr error
 	// conversations is what RecentConversationPrompts answers per workspace.
-	conversations   map[ids.WorkspaceID][]wsm.ConversationPrompt
+	conversations   map[ids.WorkspaceID][]promptstate.ConversationPrompt
 	conversationErr error
 	// pendingForks and lineage are the fork records; the errors fail the
 	// write or the read that names them.
-	pendingForks     map[ids.WorkspaceID]wsm.PendingFork
+	pendingForks     map[ids.WorkspaceID]sessionstate.PendingFork
 	putPendingErr    error
 	pendingForkErr   error
-	lineage          map[ids.WorkspaceID][]wsm.ForkLineage
+	lineage          map[ids.WorkspaceID][]sessionstate.ForkLineage
 	lineageErr       error
 	resolveForkErr   error
 	resolvedForks    []resolvedFork
-	bindSessionCalls []wsm.Session
+	bindSessionCalls []sessionstate.Session
 	closedFlags      map[ids.WorkspaceID]bool
 	// onRequestClose runs once a close request is registered, for a test
 	// that moves the session between the judgment and the write;
@@ -374,7 +382,7 @@ type fakeDB struct {
 	setAwaitingErr error
 	// links are each workspace's stored links, most recently set first;
 	// linksErr fails every change to them and linksReadErr every read.
-	links map[ids.WorkspaceID][]wsm.WorkspaceLink
+	links map[ids.WorkspaceID][]linkstate.WorkspaceLink
 	// slackOrigins are the recorded originating threads; slackOriginErr
 	// fails a record and slackOriginReadErr a read.
 	slackOrigins       map[ids.WorkspaceID]string
@@ -386,11 +394,11 @@ type fakeDB struct {
 	linksErr     error
 	linksReadErr error
 	// linkSets is every link set the verbs wrote, in order.
-	linkSets []wsm.LinkSet
+	linkSets []linkstate.LinkSet
 	// relabels records every RelabelWorkspaceLinks call's labels, in order.
-	relabels [][]wsm.LinkLabel
+	relabels [][]linkstate.LinkLabel
 	// subscribers answers WorkspaceSubscribers, and subscribersErr fails it.
-	subscribers    map[ids.WorkspaceID][]wsm.WorkspaceSubscription
+	subscribers    map[ids.WorkspaceID][]noticestate.WorkspaceSubscription
 	subscribersErr error
 	// setNameErr fails SetName; listWorkspacesErrAfterRename becomes
 	// listWorkspacesErr once SetName writes, for a test that fails only the
@@ -407,8 +415,8 @@ type fakeDB struct {
 	// intakeCards are the cards the intake workspaces were registered for;
 	// cardAddressees is what CardAddressees answers, and cardAddresseesErr
 	// fails that read.
-	intakeCards       map[ids.WorkspaceID]wsm.IntakeCard
-	cardAddressees    wsm.CardAddressees
+	intakeCards       map[ids.WorkspaceID]workspacestate.IntakeCard
+	cardAddressees    workspacestate.CardAddressees
 	cardAddresseesErr error
 	// serviceRequests is the workspace each service request is recorded for,
 	// by service and request, and claims each workspace's idempotency claims;
@@ -431,12 +439,12 @@ type fakeDB struct {
 	// refusePlacementErr is the registry's answer to RefusePlacement, and
 	// placementChecks records every placement it was asked about.
 	refusePlacementErr error
-	placementChecks    []wsm.RegisterPlacement
+	placementChecks    []workspacestate.RegisterPlacement
 	// reopened records every Reopen, in order.
 	reopened []ids.WorkspaceID
 	// closures is every close record MarkFinished was handed, in order, per
 	// workspace.
-	closures map[ids.WorkspaceID][]wsm.Finish
+	closures map[ids.WorkspaceID][]workspacestate.Finish
 	// setClosedErr makes the closed-flag write fail, which the map cannot.
 	setClosedErr error
 	// noOpenChildrenErr is what RequireNoOpenChildren answers, and
@@ -446,12 +454,12 @@ type fakeDB struct {
 	// familyFinishPolicies is every policy RefuseFamilyFinish was asked
 	// under, in order; it answers noOpenChildrenErr and records the
 	// workspace in noOpenChildrenAsked, as RequireNoOpenChildren does.
-	familyFinishPolicies []wsm.ChildrenPolicy
+	familyFinishPolicies []workspacestate.ChildrenPolicy
 	// deparentingFinishes is every finish FinishDeparentingChildren
 	// recorded, and deparented what it answers.
-	deparentingFinishes []wsm.Finish
-	deparented          []wsm.FamilyRef
-	priorities          map[ids.WorkspaceID]*wsm.Priority
+	deparentingFinishes []workspacestate.Finish
+	deparented          []workspacestate.FamilyRef
+	priorities          map[ids.WorkspaceID]*workspacestate.Priority
 	attention           map[ids.WorkspaceID]bool
 	currentAt           time.Time
 	// keptHistorySelects are the selections SetCurrentKeepingLastSelected
@@ -471,7 +479,7 @@ type fakeDB struct {
 	forgotten     []ids.WorkspaceID
 	// forgetReport is what Forget answers, and forgetErr makes it fail; the
 	// fake's own map cannot do either on its own.
-	forgetReport wsm.ForgetReport
+	forgetReport workspacestate.ForgetReport
 	forgetErr    error
 	// forgetErrFor fails Forget for the workspaces it names alone.
 	forgetErrFor map[ids.WorkspaceID]error
@@ -491,12 +499,12 @@ type fakeDB struct {
 	owedPlacements   map[ids.WorkspaceID]bool
 	owePlacementErr  error
 	takePlacementErr error
-	terminals        map[ids.WorkspaceID]wsm.SessionTerminal
+	terminals        map[ids.WorkspaceID]sessionstate.SessionTerminal
 	// clearTerminalErr fails the terminal RETIREMENT, which the fake's own map
 	// cannot, so the live-shim invariant's failure arm is reachable.
 	clearTerminalErr error
 	// setTerminalErr fails the terminal write, which the fake's own map cannot.
-	// A workspace with no session row surfaces wsm.ErrNotFound here, and any
+	// A workspace with no session row surfaces state.ErrNotFound here, and any
 	// other error stands for a real terminal-recording failure.
 	setTerminalErr error
 	// setVendorErr fails the resume-handle write, which the map cannot.
@@ -510,17 +518,17 @@ type fakeDB struct {
 	// bindNewErr fails it.
 	newConversationBound []boundConversation
 	bindNewErr           error
-	orphanReport         wsm.OrphanReport
+	orphanReport         promptstate.OrphanReport
 	// orphanCtxErrs is the context's error each CloseOrphans ran under.
 	orphanCtxErrs []error
 	createdTasks  []string
-	taskChanges   map[ids.TaskID]wsm.TaskChange
+	taskChanges   map[ids.TaskID]workspacestate.TaskChange
 	assignments   map[ids.WorkspaceID]*ids.TaskID
 	taskErr       error
 
 	// dbFaults is the fault table the fleet opens and closes lost-link rows
 	// in; dbClosed records the ids CloseFault was called with.
-	dbFaults []wsm.Fault
+	dbFaults []viewstate.Fault
 	dbClosed []ids.FaultID
 	// dbOpened counts every fault ever opened, so an id is never reused
 	// after a close.
@@ -552,21 +560,21 @@ type fakeDB struct {
 	// payment, coldDrops every workspace a drop was asked for, in order; the
 	// errors fail the write, the drop or the read, which the map cannot.
 	coldMu           sync.Mutex
-	coldPayments     map[ids.WorkspaceID]wsm.ColdReadPayment
+	coldPayments     map[ids.WorkspaceID]sessionstate.ColdReadPayment
 	coldDrops        []ids.WorkspaceID
 	putColdErr       error
 	dropColdErr      error
 	coldPaymentOfErr error
 }
 
-func (d *fakeDB) PutColdReadPayment(_ context.Context, id ids.WorkspaceID, p wsm.ColdReadPayment) error {
+func (d *fakeDB) PutColdReadPayment(_ context.Context, id ids.WorkspaceID, p sessionstate.ColdReadPayment) error {
 	d.coldMu.Lock()
 	defer d.coldMu.Unlock()
 	if d.putColdErr != nil {
 		return d.putColdErr
 	}
 	if d.coldPayments == nil {
-		d.coldPayments = map[ids.WorkspaceID]wsm.ColdReadPayment{}
+		d.coldPayments = map[ids.WorkspaceID]sessionstate.ColdReadPayment{}
 	}
 	d.coldPayments[id] = p
 	return nil
@@ -583,18 +591,18 @@ func (d *fakeDB) DropColdReadPayment(_ context.Context, id ids.WorkspaceID) erro
 	return nil
 }
 
-func (d *fakeDB) ColdReadPaymentOf(_ context.Context, id ids.WorkspaceID) (wsm.ColdReadPayment, bool, error) {
+func (d *fakeDB) ColdReadPaymentOf(_ context.Context, id ids.WorkspaceID) (sessionstate.ColdReadPayment, bool, error) {
 	d.coldMu.Lock()
 	defer d.coldMu.Unlock()
 	if d.coldPaymentOfErr != nil {
-		return wsm.ColdReadPayment{}, false, d.coldPaymentOfErr
+		return sessionstate.ColdReadPayment{}, false, d.coldPaymentOfErr
 	}
 	p, ok := d.coldPayments[id]
 	return p, ok, nil
 }
 
 // coldPayment answers the payment standing on ws.
-func (d *fakeDB) coldPayment(ws ids.WorkspaceID) (wsm.ColdReadPayment, bool) {
+func (d *fakeDB) coldPayment(ws ids.WorkspaceID) (sessionstate.ColdReadPayment, bool) {
 	d.coldMu.Lock()
 	defer d.coldMu.Unlock()
 	p, ok := d.coldPayments[ws]
@@ -649,7 +657,7 @@ func (d *fakeDB) SetSpawnedShim(_ context.Context, id ids.WorkspaceID, spawn *id
 }
 
 // FileIntoSpace records the filing and answers fileLead, or fileErr.
-func (d *fakeDB) FileIntoSpace(_ context.Context, ws ids.WorkspaceID, filing wsm.Filing) (ids.WorkspaceID, error) {
+func (d *fakeDB) FileIntoSpace(_ context.Context, ws ids.WorkspaceID, filing workspacestate.Filing) (ids.WorkspaceID, error) {
 	d.filings = append(d.filings, filing)
 	return d.fileLead, d.fileErr
 }
@@ -662,7 +670,7 @@ func (d *fakeDB) SetAutoCompactionOff(_ context.Context, id ids.WorkspaceID, off
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return false, fmt.Errorf("fake: workspace %s: %w", id, wsm.ErrNotFound)
+		return false, fmt.Errorf("fake: workspace %s: %w", id, state.ErrNotFound)
 	}
 	if ws.AutoCompactionOff == off {
 		return false, nil
@@ -686,7 +694,7 @@ func (d *fakeDB) RetireSpawnedShim(_ context.Context, id ids.WorkspaceID, spawn 
 	return true, nil
 }
 
-func (d *fakeDB) OpenFault(_ context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (d *fakeDB) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	d.dbOpened++
 	id := ids.FaultID(fmt.Sprintf("db-fault-%d", d.dbOpened))
 	f.ID = id
@@ -706,8 +714,8 @@ func (d *fakeDB) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) erro
 	return nil
 }
 
-func (d *fakeDB) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
-	var out []wsm.Fault
+func (d *fakeDB) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+	var out []viewstate.Fault
 	for _, f := range d.dbFaults {
 		if scope.Kind != "" && f.Kind != scope.Kind {
 			continue
@@ -721,9 +729,9 @@ func (d *fakeDB) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Faul
 }
 
 // WorkspaceSelections answers the workspace's scripted topbar controls.
-func (d *fakeDB) WorkspaceSelections(_ context.Context, ws ids.WorkspaceID) (wsm.Selections, bool, error) {
+func (d *fakeDB) WorkspaceSelections(_ context.Context, ws ids.WorkspaceID) (sessionstate.Selections, bool, error) {
 	if d.selectionsErr != nil {
-		return wsm.Selections{}, false, d.selectionsErr
+		return sessionstate.Selections{}, false, d.selectionsErr
 	}
 	recorded, ok := d.selections[ws]
 	return recorded, ok, nil
@@ -755,15 +763,15 @@ func (d *fakeDB) owedTurns(ws ids.WorkspaceID) []ids.TurnID {
 	return append([]ids.TurnID(nil), d.owed[ws]...)
 }
 
-func (d *fakeDB) ColdGate(_ context.Context, id ids.WorkspaceID) (wsm.ColdGateRecord, bool, error) {
+func (d *fakeDB) ColdGate(_ context.Context, id ids.WorkspaceID) (sessionstate.ColdGateRecord, bool, error) {
 	if d.gateErr != nil {
-		return wsm.ColdGateRecord{}, false, d.gateErr
+		return sessionstate.ColdGateRecord{}, false, d.gateErr
 	}
 	rec, ok := d.gates[id]
 	return rec, ok, nil
 }
 
-func (d *fakeDB) SetColdGate(ctx context.Context, id ids.WorkspaceID, rec wsm.ColdGateRecord) error {
+func (d *fakeDB) SetColdGate(ctx context.Context, id ids.WorkspaceID, rec sessionstate.ColdGateRecord) error {
 	d.setGateCtxErr = append(d.setGateCtxErr, ctx.Err())
 	if d.setGateErr != nil {
 		return d.setGateErr
@@ -810,61 +818,61 @@ func (d *fakeDB) WorkspaceBook(_ context.Context, id ids.WorkspaceID) (string, b
 
 func newFakeDB() *fakeDB {
 	return &fakeDB{
-		workspaces:  map[ids.WorkspaceID]wsm.Workspace{},
-		byDir:       map[string]wsm.Workspace{},
-		sessions:    map[ids.WorkspaceID]wsm.Session{},
+		workspaces:  map[ids.WorkspaceID]workspacestate.Workspace{},
+		byDir:       map[string]workspacestate.Workspace{},
+		sessions:    map[ids.WorkspaceID]sessionstate.Session{},
 		books:       map[ids.WorkspaceID]string{},
-		gates:       map[ids.WorkspaceID]wsm.ColdGateRecord{},
-		jobs:        map[ids.WorkspaceID]wsm.CreationJob{},
-		held:        map[ids.WorkspaceID][]wsm.HeldPrompt{},
+		gates:       map[ids.WorkspaceID]sessionstate.ColdGateRecord{},
+		jobs:        map[ids.WorkspaceID]workspacestate.CreationJob{},
+		held:        map[ids.WorkspaceID][]promptstate.HeldPrompt{},
 		closedFlags: map[ids.WorkspaceID]bool{},
 		intakes:     map[ids.WorkspaceID]bool{},
-		intakeCards: map[ids.WorkspaceID]wsm.IntakeCard{},
-		closures:    map[ids.WorkspaceID][]wsm.Finish{},
-		priorities:  map[ids.WorkspaceID]*wsm.Priority{},
+		intakeCards: map[ids.WorkspaceID]workspacestate.IntakeCard{},
+		closures:    map[ids.WorkspaceID][]workspacestate.Finish{},
+		priorities:  map[ids.WorkspaceID]*workspacestate.Priority{},
 		attention:   map[ids.WorkspaceID]bool{},
-		terminals:   map[ids.WorkspaceID]wsm.SessionTerminal{},
-		taskChanges: map[ids.TaskID]wsm.TaskChange{},
+		terminals:   map[ids.WorkspaceID]sessionstate.SessionTerminal{},
+		taskChanges: map[ids.TaskID]workspacestate.TaskChange{},
 		assignments: map[ids.WorkspaceID]*ids.TaskID{},
 	}
 }
 
-func (d *fakeDB) with(ws wsm.Workspace) *fakeDB {
+func (d *fakeDB) with(ws workspacestate.Workspace) *fakeDB {
 	d.workspaces[ws.ID] = ws
 	d.byDir[ws.Dir] = ws
 	return d
 }
 
-func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.onWorkspace != nil {
 		d.onWorkspace()
 	}
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, fmt.Errorf("fake: no such workspace %s: %w", id, wsm.ErrNotFound)
+		return workspacestate.Workspace{}, fmt.Errorf("fake: no such workspace %s: %w", id, state.ErrNotFound)
 	}
 	return ws, nil
 }
 
-func (d *fakeDB) WorkspaceByDir(_ context.Context, dir string) (wsm.Workspace, error) {
+func (d *fakeDB) WorkspaceByDir(_ context.Context, dir string) (workspacestate.Workspace, error) {
 	if d.workspaceByDirErr != nil && (d.workspaceByDirErrAt == "" || d.workspaceByDirErrAt == dir) {
-		return wsm.Workspace{}, d.workspaceByDirErr
+		return workspacestate.Workspace{}, d.workspaceByDirErr
 	}
 	ws, ok := d.byDir[dir]
 	if !ok {
 		// The store's own contract: a dir nothing is registered at is
-		// wsm.ErrNotFound.
-		return wsm.Workspace{}, fmt.Errorf("no workspace at that dir: %w", wsm.ErrNotFound)
+		// state.ErrNotFound.
+		return workspacestate.Workspace{}, fmt.Errorf("no workspace at that dir: %w", state.ErrNotFound)
 	}
 	return ws, nil
 }
 
-func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.RegisterFacts) (wsm.Workspace, bool, error) {
+func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
 	if d.registerErr != nil {
-		return wsm.Workspace{}, false, d.registerErr
+		return workspacestate.Workspace{}, false, d.registerErr
 	}
 	d.registerDir = dir
 	d.registered = append(d.registered, facts)
@@ -873,10 +881,10 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.Regi
 		case facts.CreationJob != "" && existing.MergedAt != nil:
 			// A CREATE MOVES A LANDED ROW OFF ITS DIRECTORY, as the store does.
 			delete(d.byDir, dir)
-			existing.Dir = wsm.VacatedDir(dir, existing.ID)
+			existing.Dir = workspacestate.VacatedDir(dir, existing.ID)
 			d.with(existing)
 		case facts.CreationJob != "":
-			return wsm.Workspace{}, false, fmt.Errorf("fake: a create's directory %s is already registered", dir)
+			return workspacestate.Workspace{}, false, fmt.Errorf("fake: a create's directory %s is already registered", dir)
 		default:
 			return existing, false, nil
 		}
@@ -888,23 +896,23 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.Regi
 	if facts.CreationJob != "" {
 		job, ok := d.jobs[facts.CreationJob]
 		if !ok {
-			return wsm.Workspace{}, false, fmt.Errorf("fake: the creation job of %s: %w", facts.CreationJob, wsm.ErrNotFound)
+			return workspacestate.Workspace{}, false, fmt.Errorf("fake: the creation job of %s: %w", facts.CreationJob, state.ErrNotFound)
 		}
 		job.Materialized = true
 		d.jobs[facts.CreationJob] = job
 		id = facts.CreationJob
 	}
-	ws := wsm.Workspace{
-		ID: id, Kind: wsm.WorkspaceKindRepository, Dir: dir, Repo: d.repoFor(dir, facts),
+	ws := workspacestate.Workspace{
+		ID: id, Kind: workspacestate.WorkspaceKindRepository, Dir: dir, Repo: d.repoFor(dir, facts),
 		Name: facts.Name, Branch: facts.Branch, ParentBranch: facts.ParentBranch,
 		Parent: facts.Parent, Priority: facts.Priority,
 	}
 	// THE MAIN WORKTREE LEADS ITS REPOSITORY, as the store's registration
 	// marks it, and a repository's lead is never born closed.
-	if wsm.IsMainWorktree(dir, facts.RepoDir) {
-		ws.Leads = wsm.SpaceRepository
+	if workspacestate.IsMainWorktree(dir, facts.RepoDir) {
+		ws.Leads = workspacestate.SpaceRepository
 		if facts.Finish != nil || facts.Backlogged {
-			return wsm.Workspace{}, false, fmt.Errorf("fake: workspace at %s leads its repository: %w", dir, wsm.ErrRepositoryLeadStaysOpen)
+			return workspacestate.Workspace{}, false, fmt.Errorf("fake: workspace at %s leads its repository: %w", dir, workspacestate.ErrRepositoryLeadStaysOpen)
 		}
 	}
 	if facts.Finish != nil {
@@ -917,7 +925,7 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.Regi
 			d.originators = map[ids.WorkspaceID]string{}
 		}
 		d.originators[id] = facts.Originator
-		ws.EmojiAck = facts.Originator == wsm.OriginatorEmojiAck
+		ws.EmojiAck = facts.Originator == workspacestate.OriginatorEmojiAck
 	}
 	if facts.Backlogged || facts.Intake {
 		at := time.Unix(1, 0)
@@ -931,18 +939,18 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.Regi
 	}
 	if req := facts.Request; req != nil {
 		if made, ok := d.serviceRequests[[2]string{req.Service, req.ID}]; ok {
-			return wsm.Workspace{}, false, fmt.Errorf("fake: request %s of %s already made %s", req.ID, req.Service, made)
+			return workspacestate.Workspace{}, false, fmt.Errorf("fake: request %s of %s already made %s", req.ID, req.Service, made)
 		}
 		d.recordRequest(req.Service, req.ID, id)
 	}
 	if p := facts.Placement; p != nil {
-		sub := wsm.Subsection{ID: "sub-born", Repo: ws.Repo}
+		sub := workspacestate.Subsection{ID: "sub-born", Repo: ws.Repo}
 		switch {
 		case p.New != nil:
 			sub.Name, sub.CreatedBy = p.New.Name, &p.CreatedBy
 			d.subsections = append(d.subsections, sub)
 		case p.OneShots:
-			sub.Name, sub.OneShots = wsm.OneShotsSubsectionName, true
+			sub.Name, sub.OneShots = workspacestate.OneShotsSubsectionName, true
 			for _, existing := range d.subsections {
 				if existing.Repo == ws.Repo && existing.OneShots {
 					sub = existing
@@ -972,17 +980,17 @@ func (d *fakeDB) RefuseTemporary(string) error { return d.refuseTemporaryErr }
 // the store does: the repository already held at facts.RepoDir, or one minted
 // by the main worktree's own registration. A fixture that registers a linked
 // worktree of a repository it never states keeps the fixed "repo-1".
-func (d *fakeDB) repoFor(dir string, facts wsm.RegisterFacts) ids.RepoID {
+func (d *fakeDB) repoFor(dir string, facts workspacestate.RegisterFacts) ids.RepoID {
 	if facts.RepoDir == "" {
 		return "repo-1"
 	}
-	if repo, found := wsm.RepositoryAt(d.repositories, facts.RepoDir); found {
+	if repo, found := workspacestate.RepositoryAt(d.repositories, facts.RepoDir); found {
 		return repo.ID
 	}
 	if dir != facts.RepoDir {
 		return "repo-1"
 	}
-	repo := wsm.Repository{
+	repo := workspacestate.Repository{
 		ID: ids.RepoID("repo-" + dir), Dir: dir,
 		Name: filepath.Base(dir), DefaultBranch: facts.DefaultBranch,
 	}
@@ -990,13 +998,13 @@ func (d *fakeDB) repoFor(dir string, facts wsm.RegisterFacts) ids.RepoID {
 	return repo.ID
 }
 
-func (d *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (d *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	if d.listWorkspacesErr != nil {
 		return nil, d.listWorkspacesErr
 	}
 	// AS THE STORE LISTS THEM (wsm's listWorkspaces): every workspace, the
 	// subsections' and the one-shots' leads among them.
-	out := make([]wsm.Workspace, 0, len(d.workspaces))
+	out := make([]workspacestate.Workspace, 0, len(d.workspaces))
 	for _, ws := range d.workspaces {
 		out = append(out, ws)
 	}
@@ -1005,14 +1013,14 @@ func (d *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
 
 // spaceLeadKind reports whether a workspace leading a space of KIND is one
 // the arrangement reads apart as a space lead (wsm's listSpaceLeads).
-func spaceLeadKind(kind wsm.SpaceKind) bool {
-	return kind == wsm.SpaceSubsection || kind == wsm.SpaceOneShots
+func spaceLeadKind(kind workspacestate.SpaceKind) bool {
+	return kind == workspacestate.SpaceSubsection || kind == workspacestate.SpaceOneShots
 }
 
 // heldSpaceLeads answers the open subsection and one-shots leads the fake
 // holds, as wsm's listSpaceLeads does.
-func (d *fakeDB) heldSpaceLeads() []wsm.Workspace {
-	var out []wsm.Workspace
+func (d *fakeDB) heldSpaceLeads() []workspacestate.Workspace {
+	var out []workspacestate.Workspace
 	for _, ws := range d.workspaces {
 		if spaceLeadKind(ws.Leads) && !ws.Finished {
 			out = append(out, ws)
@@ -1021,18 +1029,18 @@ func (d *fakeDB) heldSpaceLeads() []wsm.Workspace {
 	return out
 }
 
-func (d *fakeDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (d *fakeDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	if d.listRepositoriesErr != nil {
 		return nil, d.listRepositoriesErr
 	}
 	return d.repositories, nil
 }
 
-func (d *fakeDB) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (d *fakeDB) AllMergeQueues(context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	return d.mergeQueues, d.mergeQueuesErr
 }
 
-func (d *fakeDB) Tasks(context.Context) ([]wsm.Task, error) {
+func (d *fakeDB) Tasks(context.Context) ([]workspacestate.Task, error) {
 	return d.tasks, d.tasksErr
 }
 
@@ -1043,16 +1051,16 @@ func (d *fakeDB) Current(context.Context) (*ids.WorkspaceID, error) {
 	return d.current, nil
 }
 
-func (d *fakeDB) ReadRegistry(ctx context.Context) (wsm.Registry, error) {
+func (d *fakeDB) ReadRegistry(ctx context.Context) (workspacestate.Registry, error) {
 	workspaces, err := d.ListWorkspaces(ctx)
 	if err != nil {
-		return wsm.Registry{}, err
+		return workspacestate.Registry{}, err
 	}
 	repositories, err := d.ListRepositories(ctx)
 	if err != nil {
-		return wsm.Registry{}, err
+		return workspacestate.Registry{}, err
 	}
-	return wsm.Registry{Workspaces: workspaces, Repositories: repositories}, nil
+	return workspacestate.Registry{Workspaces: workspaces, Repositories: repositories}, nil
 }
 
 // InOneRead runs FN: the fake's reads are all of its one state.
@@ -1063,29 +1071,29 @@ func (d *fakeDB) InOneRead(ctx context.Context, fn func(context.Context) error) 
 	return fn(ctx)
 }
 
-func (d *fakeDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
+func (d *fakeDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, error) {
 	d.arrangementReads++
 	revision := d.registryRevision
 	if d.onReadArrangement != nil {
 		d.onReadArrangement()
 	}
 	if d.readArrangementErr != nil {
-		return wsm.Arrangement{}, d.readArrangementErr
+		return viewstate.Arrangement{}, d.readArrangementErr
 	}
 	listed, err := d.ListWorkspaces(ctx)
 	if err != nil {
-		return wsm.Arrangement{}, err
+		return viewstate.Arrangement{}, err
 	}
 	// THE MEMBERS AND THE SPACE LEADS ARE DISJOINT, as the store reads them
 	// (wsm's listRosterMembers and listSpaceLeads).
-	workspaces := slices.DeleteFunc(slices.Clone(listed), func(ws wsm.Workspace) bool { return spaceLeadKind(ws.Leads) })
+	workspaces := slices.DeleteFunc(slices.Clone(listed), func(ws workspacestate.Workspace) bool { return spaceLeadKind(ws.Leads) })
 	repositories, err := d.ListRepositories(ctx)
 	if err != nil {
-		return wsm.Arrangement{}, err
+		return viewstate.Arrangement{}, err
 	}
 	held := d.heldSpaceLeads()
 	leads := append(held, wsmtest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
-	arrangement := wsm.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
+	arrangement := viewstate.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()
 	}
@@ -1101,12 +1109,12 @@ func (d *fakeDB) arrange(call string) error {
 	return nil
 }
 
-func (d *fakeDB) CreateSubsection(_ context.Context, repo ids.RepoID, name string) (wsm.Subsection, error) {
-	return wsm.Subsection{ID: "sub-new", Repo: repo, Name: name, Place: 1}, d.arrange("CreateSubsection " + string(repo) + " " + name)
+func (d *fakeDB) CreateSubsection(_ context.Context, repo ids.RepoID, name string) (workspacestate.Subsection, error) {
+	return workspacestate.Subsection{ID: "sub-new", Repo: repo, Name: name, Place: 1}, d.arrange("CreateSubsection " + string(repo) + " " + name)
 }
 
-func (d *fakeDB) CreateAgentSubsection(_ context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (wsm.Subsection, error) {
-	return wsm.Subsection{ID: "sub-agent", Repo: "repo-1", Name: name, Place: 1, CreatedBy: &creator},
+func (d *fakeDB) CreateAgentSubsection(_ context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (workspacestate.Subsection, error) {
+	return workspacestate.Subsection{ID: "sub-agent", Repo: "repo-1", Name: name, Place: 1, CreatedBy: &creator},
 		d.arrange(fmt.Sprintf("CreateAgentSubsection %s %s %v", creator, name, members))
 }
 
@@ -1118,8 +1126,8 @@ func (d *fakeDB) DeleteSubsection(_ context.Context, id ids.SubsectionID) error 
 	return d.arrange("DeleteSubsection " + string(id))
 }
 
-func (d *fakeDB) MoveSubsection(_ context.Context, id ids.SubsectionID, to wsm.Anchor) error {
-	return d.arrange("MoveSubsection " + string(id) + " " + wsm.AnchorField(to))
+func (d *fakeDB) MoveSubsection(_ context.Context, id ids.SubsectionID, to viewstate.Anchor) error {
+	return d.arrange("MoveSubsection " + string(id) + " " + viewstate.AnchorField(to))
 }
 
 func (d *fakeDB) MoveChild(_ context.Context, ws ids.WorkspaceID, before *ids.WorkspaceID) error {
@@ -1134,12 +1142,12 @@ func (d *fakeDB) MoveRepository(_ context.Context, id ids.RepoID, before *ids.Re
 	return d.arrange("MoveRepository " + string(id) + " " + ids.Optional(before))
 }
 
-func (d *fakeDB) PlaceWorkspaces(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
-	return d.arrange(fmt.Sprintf("PlaceWorkspaces %v %s %s", ws, ids.Optional(into), wsm.AnchorField(at)))
+func (d *fakeDB) PlaceWorkspaces(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
+	return d.arrange(fmt.Sprintf("PlaceWorkspaces %v %s %s", ws, ids.Optional(into), viewstate.AnchorField(at)))
 }
 
-func (d *fakeDB) PlaceWorkspacesByAgent(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
-	return d.arrange(fmt.Sprintf("PlaceWorkspacesByAgent %v %s %s", ws, ids.Optional(into), wsm.AnchorField(at)))
+func (d *fakeDB) PlaceWorkspacesByAgent(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
+	return d.arrange(fmt.Sprintf("PlaceWorkspacesByAgent %v %s %s", ws, ids.Optional(into), viewstate.AnchorField(at)))
 }
 
 func (d *fakeDB) MoveWorkspace(_ context.Context, ws, target ids.WorkspaceID) error {
@@ -1159,14 +1167,14 @@ func (d *fakeDB) SwapPlaces(_ context.Context, ws, target ids.WorkspaceID) error
 }
 
 // SetOneShot marks the fake's creation job; a workspace with none is
-// wsm.ErrNotFound, as the store answers. setOneShotErr fails it.
+// state.ErrNotFound, as the store answers. setOneShotErr fails it.
 func (d *fakeDB) SetOneShot(_ context.Context, id ids.WorkspaceID, oneShot bool) error {
 	if d.setOneShotErr != nil {
 		return d.setOneShotErr
 	}
 	job, ok := d.jobs[id]
 	if !ok {
-		return fmt.Errorf("fake: no creation job for %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("fake: no creation job for %s: %w", id, state.ErrNotFound)
 	}
 	job.OneShot = oneShot
 	d.jobs[id] = job
@@ -1189,7 +1197,7 @@ func (d *fakeDB) SetAwaiting(_ context.Context, id ids.WorkspaceID, awaited *ids
 
 // WorkspaceSubscribers answers the workspace's followers; subscribersErr
 // fails it.
-func (d *fakeDB) WorkspaceSubscribers(_ context.Context, followed ids.WorkspaceID) ([]wsm.WorkspaceSubscription, error) {
+func (d *fakeDB) WorkspaceSubscribers(_ context.Context, followed ids.WorkspaceID) ([]noticestate.WorkspaceSubscription, error) {
 	if d.subscribersErr != nil {
 		return nil, d.subscribersErr
 	}
@@ -1197,7 +1205,7 @@ func (d *fakeDB) WorkspaceSubscribers(_ context.Context, followed ids.WorkspaceI
 }
 
 // WorkspaceLinks answers the workspace's stored links; linksReadErr fails it.
-func (d *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	if d.linksReadErr != nil {
 		return nil, d.linksReadErr
 	}
@@ -1205,24 +1213,24 @@ func (d *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]wsm.Wo
 }
 
 // SetWorkspaceLink stores or relabels a link at the front, shown while fewer
-// than wsm.ShownLinkLimit are, and records the set it was given; linksErr
+// than linkstate.ShownLinkLimit are, and records the set it was given; linksErr
 // fails it. The store's owned-first placement once the menu is full is the
 // store's own tests' (wsm), never modeled here.
-func (d *fakeDB) SetWorkspaceLink(_ context.Context, id ids.WorkspaceID, set wsm.LinkSet) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) SetWorkspaceLink(_ context.Context, id ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error) {
 	if d.linksErr != nil {
 		return nil, d.linksErr
 	}
 	d.linkSets = append(d.linkSets, set)
 	url, label := set.URL, set.Label
 	if d.links == nil {
-		d.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{}
+		d.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{}
 	}
 	links := d.links[id]
-	if set.Announces != "" && !slices.ContainsFunc(d.links[id], func(l wsm.WorkspaceLink) bool { return l.URL == set.Announces }) {
-		return nil, &wsm.UnknownAnnouncedLinkError{URL: set.Announces}
+	if set.Announces != "" && !slices.ContainsFunc(d.links[id], func(l linkstate.WorkspaceLink) bool { return l.URL == set.Announces }) {
+		return nil, &workspacestate.UnknownAnnouncedLinkError{URL: set.Announces}
 	}
-	link := wsm.WorkspaceLink{URL: url, Label: label, Owned: set.Owned, PullRequest: set.PullRequest, Announces: set.Announces}
-	if i := slices.IndexFunc(links, func(l wsm.WorkspaceLink) bool { return l.URL == url }); i >= 0 {
+	link := linkstate.WorkspaceLink{URL: url, Label: label, Owned: set.Owned, PullRequest: set.PullRequest, Announces: set.Announces}
+	if i := slices.IndexFunc(links, func(l linkstate.WorkspaceLink) bool { return l.URL == url }); i >= 0 {
 		link.Shown = links[i].Shown
 		links = slices.Delete(links, i, i+1)
 	} else {
@@ -1232,26 +1240,26 @@ func (d *fakeDB) SetWorkspaceLink(_ context.Context, id ids.WorkspaceID, set wsm
 				shown++
 			}
 		}
-		link.Shown = shown < wsm.ShownLinkLimit
+		link.Shown = shown < linkstate.ShownLinkLimit
 	}
-	d.links[id] = append([]wsm.WorkspaceLink{link}, links...)
+	d.links[id] = append([]linkstate.WorkspaceLink{link}, links...)
 	return slices.Clone(d.links[id]), nil
 }
 
 // RelabelWorkspaceLinks relabels each named link in place, answering
-// *wsm.UnknownLinkError for one the workspace does not hold, and records the
+// *linkstate.UnknownLinkError for one the workspace does not hold, and records the
 // labels it was given; linksErr fails it. The store's duplicate refusal is the
 // store's own tests' (wsm), never modeled here.
-func (d *fakeDB) RelabelWorkspaceLinks(_ context.Context, id ids.WorkspaceID, labels []wsm.LinkLabel) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) RelabelWorkspaceLinks(_ context.Context, id ids.WorkspaceID, labels []linkstate.LinkLabel) ([]linkstate.WorkspaceLink, error) {
 	if d.linksErr != nil {
 		return nil, d.linksErr
 	}
 	d.relabels = append(d.relabels, labels)
 	links := slices.Clone(d.links[id])
 	for _, l := range labels {
-		i := slices.IndexFunc(links, func(held wsm.WorkspaceLink) bool { return held.URL == l.URL })
+		i := slices.IndexFunc(links, func(held linkstate.WorkspaceLink) bool { return held.URL == l.URL })
 		if i < 0 {
-			return nil, &wsm.UnknownLinkError{URL: l.URL}
+			return nil, &linkstate.UnknownLinkError{URL: l.URL}
 		}
 		links[i].Label = l.Label
 	}
@@ -1260,19 +1268,19 @@ func (d *fakeDB) RelabelWorkspaceLinks(_ context.Context, id ids.WorkspaceID, la
 }
 
 // TitleWorkspaceLinks stores each add at the front, shown while fewer than
-// wsm.ShownLinkLimit are, only when the workspace holds none to its url, and
+// linkstate.ShownLinkLimit are, only when the workspace holds none to its url, and
 // retitles each held link still carrying its From label; linksErr fails it.
-func (d *fakeDB) TitleWorkspaceLinks(_ context.Context, id ids.WorkspaceID, adds []wsm.LinkAdd, retitles []wsm.LinkRetitle) (wsm.Titled, error) {
+func (d *fakeDB) TitleWorkspaceLinks(_ context.Context, id ids.WorkspaceID, adds []linkstate.LinkAdd, retitles []linkstate.LinkRetitle) (linkstate.Titled, error) {
 	if d.linksErr != nil {
-		return wsm.Titled{}, d.linksErr
+		return linkstate.Titled{}, d.linksErr
 	}
 	if d.links == nil {
-		d.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{}
+		d.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{}
 	}
-	var out wsm.Titled
+	var out linkstate.Titled
 	for _, a := range adds {
 		links := d.links[id]
-		if slices.ContainsFunc(links, func(l wsm.WorkspaceLink) bool { return l.URL == a.URL }) {
+		if slices.ContainsFunc(links, func(l linkstate.WorkspaceLink) bool { return l.URL == a.URL }) {
 			continue
 		}
 		shown := 0
@@ -1281,11 +1289,11 @@ func (d *fakeDB) TitleWorkspaceLinks(_ context.Context, id ids.WorkspaceID, adds
 				shown++
 			}
 		}
-		d.links[id] = append([]wsm.WorkspaceLink{{URL: a.URL, Label: a.Label, PullRequest: a.PullRequest, Shown: shown < wsm.ShownLinkLimit}}, links...)
+		d.links[id] = append([]linkstate.WorkspaceLink{{URL: a.URL, Label: a.Label, PullRequest: a.PullRequest, Shown: shown < linkstate.ShownLinkLimit}}, links...)
 		out.Added = append(out.Added, a.URL)
 	}
 	for _, r := range retitles {
-		i := slices.IndexFunc(d.links[id], func(l wsm.WorkspaceLink) bool { return l.URL == r.URL && l.Label == r.From })
+		i := slices.IndexFunc(d.links[id], func(l linkstate.WorkspaceLink) bool { return l.URL == r.URL && l.Label == r.From })
 		if i < 0 {
 			out.Kept = append(out.Kept, r.URL)
 			continue
@@ -1296,30 +1304,30 @@ func (d *fakeDB) TitleWorkspaceLinks(_ context.Context, id ids.WorkspaceID, adds
 	return out, nil
 }
 
-// RemoveWorkspaceLink removes a stored link, answering *wsm.UnknownLinkError
+// RemoveWorkspaceLink removes a stored link, answering *linkstate.UnknownLinkError
 // for one the workspace does not hold; linksErr fails it.
-func (d *fakeDB) RemoveWorkspaceLink(_ context.Context, id ids.WorkspaceID, url string) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) RemoveWorkspaceLink(_ context.Context, id ids.WorkspaceID, url string) ([]linkstate.WorkspaceLink, error) {
 	if d.linksErr != nil {
 		return nil, d.linksErr
 	}
-	i := slices.IndexFunc(d.links[id], func(l wsm.WorkspaceLink) bool { return l.URL == url })
+	i := slices.IndexFunc(d.links[id], func(l linkstate.WorkspaceLink) bool { return l.URL == url })
 	if i < 0 {
-		return nil, &wsm.UnknownLinkError{URL: url}
+		return nil, &linkstate.UnknownLinkError{URL: url}
 	}
 	d.links[id] = slices.Delete(d.links[id], i, i+1)
 	return slices.Clone(d.links[id]), nil
 }
 
-// ShowWorkspaceLinks shows exactly URLS, answering *wsm.UnknownLinkError for
+// ShowWorkspaceLinks shows exactly URLS, answering *linkstate.UnknownLinkError for
 // one the workspace does not hold and changing nothing; linksErr fails it.
-func (d *fakeDB) ShowWorkspaceLinks(_ context.Context, id ids.WorkspaceID, urls []string) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) ShowWorkspaceLinks(_ context.Context, id ids.WorkspaceID, urls []string) ([]linkstate.WorkspaceLink, error) {
 	if d.linksErr != nil {
 		return nil, d.linksErr
 	}
 	links := slices.Clone(d.links[id])
 	for _, url := range urls {
-		if !slices.ContainsFunc(links, func(l wsm.WorkspaceLink) bool { return l.URL == url }) {
-			return nil, &wsm.UnknownLinkError{URL: url}
+		if !slices.ContainsFunc(links, func(l linkstate.WorkspaceLink) bool { return l.URL == url }) {
+			return nil, &linkstate.UnknownLinkError{URL: url}
 		}
 	}
 	for i := range links {
@@ -1369,7 +1377,7 @@ func (d *fakeDB) SetName(_ context.Context, id ids.WorkspaceID, name string) err
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return fmt.Errorf("fake: no such workspace %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("fake: no such workspace %s: %w", id, state.ErrNotFound)
 	}
 	ws.Name = name
 	d.workspaces[id] = ws
@@ -1382,12 +1390,12 @@ func (d *fakeDB) SetName(_ context.Context, id ids.WorkspaceID, name string) err
 // Rename records the name as SetName does and owes the move to TO, as the
 // store's Rename does: a move already owed keeps where it moves from, and
 // one already moving is refused.
-func (d *fakeDB) Rename(ctx context.Context, id ids.WorkspaceID, name string, to *wsm.MoveTarget) error {
+func (d *fakeDB) Rename(ctx context.Context, id ids.WorkspaceID, name string, to *workspacestate.MoveTarget) error {
 	if to != nil && d.renameMoveErr != nil {
 		return d.renameMoveErr
 	}
 	if m, owed := d.owedMoves[id]; to != nil && owed && m.Moving {
-		return wsm.ErrMoveInFlight
+		return workspacestate.ErrMoveInFlight
 	}
 	if err := d.SetName(ctx, id, name); err != nil {
 		return err
@@ -1396,12 +1404,12 @@ func (d *fakeDB) Rename(ctx context.Context, id ids.WorkspaceID, name string, to
 		return nil
 	}
 	if d.owedMoves == nil {
-		d.owedMoves = map[ids.WorkspaceID]wsm.OwedMove{}
+		d.owedMoves = map[ids.WorkspaceID]workspacestate.OwedMove{}
 	}
 	m, owed := d.owedMoves[id]
 	if !owed {
 		ws := d.workspaces[id]
-		m = wsm.OwedMove{Workspace: id, From: wsm.MoveTarget{Branch: ws.Branch, Dir: ws.Dir}}
+		m = workspacestate.OwedMove{Workspace: id, From: workspacestate.MoveTarget{Branch: ws.Branch, Dir: ws.Dir}}
 	}
 	m.To = *to
 	d.owedMoves[id] = m
@@ -1409,9 +1417,9 @@ func (d *fakeDB) Rename(ctx context.Context, id ids.WorkspaceID, name string, to
 }
 
 // OwedMoveOf answers the fake's owed move.
-func (d *fakeDB) OwedMoveOf(_ context.Context, id ids.WorkspaceID) (wsm.OwedMove, bool, error) {
+func (d *fakeDB) OwedMoveOf(_ context.Context, id ids.WorkspaceID) (workspacestate.OwedMove, bool, error) {
 	if d.owedMoveErr != nil {
-		return wsm.OwedMove{}, false, d.owedMoveErr
+		return workspacestate.OwedMove{}, false, d.owedMoveErr
 	}
 	m, owed := d.owedMoves[id]
 	if d.onOwedMoveRead != nil {
@@ -1421,8 +1429,8 @@ func (d *fakeDB) OwedMoveOf(_ context.Context, id ids.WorkspaceID) (wsm.OwedMove
 }
 
 // OwedMoves answers every owed move.
-func (d *fakeDB) OwedMoves(context.Context) ([]wsm.OwedMove, error) {
-	out := make([]wsm.OwedMove, 0, len(d.owedMoves))
+func (d *fakeDB) OwedMoves(context.Context) ([]workspacestate.OwedMove, error) {
+	out := make([]workspacestate.OwedMove, 0, len(d.owedMoves))
 	for _, m := range d.owedMoves {
 		out = append(out, m)
 	}
@@ -1444,13 +1452,13 @@ func (d *fakeDB) MarkMoving(_ context.Context, id ids.WorkspaceID) (bool, error)
 }
 
 // CompleteMove moves the fake's record to its owed move's target.
-func (d *fakeDB) CompleteMove(_ context.Context, id ids.WorkspaceID) (wsm.OwedMove, bool, error) {
+func (d *fakeDB) CompleteMove(_ context.Context, id ids.WorkspaceID) (workspacestate.OwedMove, bool, error) {
 	if d.completeMoveErr != nil {
-		return wsm.OwedMove{}, false, d.completeMoveErr
+		return workspacestate.OwedMove{}, false, d.completeMoveErr
 	}
 	m, owed := d.owedMoves[id]
 	if !owed {
-		return wsm.OwedMove{}, false, nil
+		return workspacestate.OwedMove{}, false, nil
 	}
 	ws := d.workspaces[id]
 	ws.Branch, ws.Dir = m.To.Branch, m.To.Dir
@@ -1460,27 +1468,27 @@ func (d *fakeDB) CompleteMove(_ context.Context, id ids.WorkspaceID) (wsm.OwedMo
 }
 
 // Lease answers the fake's lease.
-func (d *fakeDB) Lease(context.Context, ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (d *fakeDB) Lease(context.Context, ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if d.lease == nil {
-		return wsm.Lease{}, false, nil
+		return sessionstate.Lease{}, false, nil
 	}
 	return *d.lease, true, nil
 }
 
 // AcquireLease takes the fake's one lease as the store does: refusing a
-// finished workspace (wsm.ErrFinished) and one whose lease is held
-// (*wsm.LeaseHeldError).
-func (d *fakeDB) AcquireLease(_ context.Context, id ids.WorkspaceID, holder wsm.LeaseHolder, policy wsm.LeasePolicy) (wsm.Lease, error) {
+// finished workspace (workspacestate.ErrFinished) and one whose lease is held
+// (*sessionstate.LeaseHeldError).
+func (d *fakeDB) AcquireLease(_ context.Context, id ids.WorkspaceID, holder sessionstate.LeaseHolder, policy sessionstate.LeasePolicy) (sessionstate.Lease, error) {
 	if d.acquireLeaseErr != nil {
-		return wsm.Lease{}, d.acquireLeaseErr
+		return sessionstate.Lease{}, d.acquireLeaseErr
 	}
 	if d.closedFlags[id] {
-		return wsm.Lease{}, fmt.Errorf("fake: workspace %s: %w", id, wsm.ErrFinished)
+		return sessionstate.Lease{}, fmt.Errorf("fake: workspace %s: %w", id, workspacestate.ErrFinished)
 	}
 	if d.lease != nil {
-		return wsm.Lease{}, &wsm.LeaseHeldError{Workspace: id, Lease: d.lease.ID, Holder: d.lease.Holder, Policy: d.lease.Policy}
+		return sessionstate.Lease{}, &sessionstate.LeaseHeldError{Workspace: id, Lease: d.lease.ID, Holder: d.lease.Holder, Policy: d.lease.Policy}
 	}
-	lease := wsm.Lease{ID: wsm.NewLeaseID(), Workspace: id, Holder: holder, Policy: policy}
+	lease := sessionstate.Lease{ID: ids.NewLeaseID(), Workspace: id, Holder: holder, Policy: policy}
 	d.lease = &lease
 	d.leaseTakes = append(d.leaseTakes, lease)
 	return lease, nil
@@ -1488,7 +1496,7 @@ func (d *fakeDB) AcquireLease(_ context.Context, id ids.WorkspaceID, holder wsm.
 
 // ReleaseLease gives the fake's one lease back; releasing one not held is a
 // refusal, as the store's is.
-func (d *fakeDB) ReleaseLease(_ context.Context, id wsm.LeaseID) error {
+func (d *fakeDB) ReleaseLease(_ context.Context, id ids.LeaseID) error {
 	if d.releaseLeaseErr != nil {
 		return d.releaseLeaseErr
 	}
@@ -1501,13 +1509,13 @@ func (d *fakeDB) ReleaseLease(_ context.Context, id wsm.LeaseID) error {
 }
 
 // RequestFinish registers the fake's record's close request.
-func (d *fakeDB) RequestFinish(_ context.Context, id ids.WorkspaceID, request wsm.FinishRequest) error {
+func (d *fakeDB) RequestFinish(_ context.Context, id ids.WorkspaceID, request workspacestate.FinishRequest) error {
 	if d.requestCloseErr != nil {
 		return d.requestCloseErr
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return fmt.Errorf("fake: no such workspace %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("fake: no such workspace %s: %w", id, state.ErrNotFound)
 	}
 	ws.FinishRequest = &request
 	d.workspaces[id] = ws
@@ -1547,7 +1555,7 @@ func (d *fakeDB) FinishRequests(context.Context) ([]ids.WorkspaceID, error) {
 
 // RefusePlacement records the placement asked about and answers the scripted
 // refusal.
-func (d *fakeDB) RefusePlacement(_ context.Context, _ string, p wsm.RegisterPlacement, _ *ids.WorkspaceID) error {
+func (d *fakeDB) RefusePlacement(_ context.Context, _ string, p workspacestate.RegisterPlacement, _ *ids.WorkspaceID) error {
 	d.placementChecks = append(d.placementChecks, p)
 	return d.refusePlacementErr
 }
@@ -1562,7 +1570,7 @@ func (d *fakeDB) IsIntake(_ context.Context, id ids.WorkspaceID) (bool, error) {
 
 // CardAddressees answers the fake's addressees, leaving out an intake
 // forgotten since.
-func (d *fakeDB) CardAddressees(context.Context, wsm.IntakeCard) (wsm.CardAddressees, error) {
+func (d *fakeDB) CardAddressees(context.Context, workspacestate.IntakeCard) (workspacestate.CardAddressees, error) {
 	out := d.cardAddressees
 	if out.OpenIntake != nil && slices.Contains(d.forgotten, *out.OpenIntake) {
 		out.OpenIntake = nil
@@ -1598,16 +1606,16 @@ func (d *fakeDB) ServiceRequestWorkspace(_ context.Context, service, request str
 }
 
 // ServiceRequestOf answers a request of SERVICE recorded for WS.
-func (d *fakeDB) ServiceRequestOf(_ context.Context, service string, ws ids.WorkspaceID) (wsm.ServiceRequest, bool, error) {
+func (d *fakeDB) ServiceRequestOf(_ context.Context, service string, ws ids.WorkspaceID) (linkstate.ServiceRequest, bool, error) {
 	if d.requestOfErr != nil {
-		return wsm.ServiceRequest{}, false, d.requestOfErr
+		return linkstate.ServiceRequest{}, false, d.requestOfErr
 	}
 	for request, made := range d.serviceRequests {
 		if request[0] == service && made == ws {
-			return wsm.ServiceRequest{Service: service, ID: request[1]}, true, nil
+			return linkstate.ServiceRequest{Service: service, ID: request[1]}, true, nil
 		}
 	}
-	return wsm.ServiceRequest{Service: service}, false, nil
+	return linkstate.ServiceRequest{Service: service}, false, nil
 }
 
 // PutServiceRequest records WS for the request, in place of any before.
@@ -1635,19 +1643,19 @@ func (d *fakeDB) claimKeyFor(ws ids.WorkspaceID, key string, turn ids.TurnID, ac
 }
 
 // ClaimIdempotencyKey answers the key's standing as the store does.
-func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, ws ids.WorkspaceID, key string, turn ids.TurnID) (wsm.IdempotencyClaim, error) {
+func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, ws ids.WorkspaceID, key string, turn ids.TurnID) (promptstate.IdempotencyClaim, error) {
 	if d.keyClaimErr != nil {
-		return wsm.IdempotencyClaim{}, d.keyClaimErr
+		return promptstate.IdempotencyClaim{}, d.keyClaimErr
 	}
 	got, ok := d.keyClaims[claimKey{ws, key}]
 	switch {
 	case !ok:
 		d.claimKeyFor(ws, key, turn, false)
-		return wsm.IdempotencyClaim{Standing: wsm.ClaimMinted, Turn: turn}, nil
+		return promptstate.IdempotencyClaim{Standing: promptstate.ClaimMinted, Turn: turn}, nil
 	case got.accepted:
-		return wsm.IdempotencyClaim{Standing: wsm.ClaimAccepted, Turn: got.turn}, nil
+		return promptstate.IdempotencyClaim{Standing: promptstate.ClaimAccepted, Turn: got.turn}, nil
 	}
-	return wsm.IdempotencyClaim{Standing: wsm.ClaimRedriven, Turn: got.turn}, nil
+	return promptstate.IdempotencyClaim{Standing: promptstate.ClaimRedriven, Turn: got.turn}, nil
 }
 
 // AcceptIdempotencyKey stamps the claim, refusing one not bound to TURN.
@@ -1679,21 +1687,21 @@ func (d *fakeDB) SubmissionAccepted(_ context.Context, ws ids.WorkspaceID, key s
 }
 
 // Turn answers a recorded turn (putTurns).
-func (d *fakeDB) Turn(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error) {
+func (d *fakeDB) Turn(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.Turn, error) {
 	if d.turnErr != nil {
-		return wsm.Turn{}, d.turnErr
+		return promptstate.Turn{}, d.turnErr
 	}
 	for _, t := range d.putTurns {
 		if t.ID == turn && t.Workspace == ws {
 			return t, nil
 		}
 	}
-	return wsm.Turn{}, fmt.Errorf("fake: no turn %s: %w", turn, wsm.ErrNotFound)
+	return promptstate.Turn{}, fmt.Errorf("fake: no turn %s: %w", turn, state.ErrNotFound)
 }
 
 // FinishDeparentingChildren records the finish in deparentingFinishes and
 // writes it as MarkFinished does, answering deparented.
-func (d *fakeDB) FinishDeparentingChildren(ctx context.Context, id ids.WorkspaceID, closure wsm.Finish) ([]wsm.FamilyRef, error) {
+func (d *fakeDB) FinishDeparentingChildren(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) ([]workspacestate.FamilyRef, error) {
 	d.deparentingFinishes = append(d.deparentingFinishes, closure)
 	if err := d.MarkFinished(ctx, id, closure); err != nil {
 		return nil, err
@@ -1701,7 +1709,7 @@ func (d *fakeDB) FinishDeparentingChildren(ctx context.Context, id ids.Workspace
 	return d.deparented, nil
 }
 
-func (d *fakeDB) MarkFinished(_ context.Context, id ids.WorkspaceID, closure wsm.Finish) error {
+func (d *fakeDB) MarkFinished(_ context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
 	if d.setClosedErr != nil {
 		return d.setClosedErr
 	}
@@ -1765,7 +1773,7 @@ func (d *fakeDB) SetInteractedAt(_ context.Context, id ids.WorkspaceID, at time.
 		return d.interactedErr
 	}
 	if _, ok := d.workspaces[id]; !ok {
-		return fmt.Errorf("fake: no such workspace %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("fake: no such workspace %s: %w", id, state.ErrNotFound)
 	}
 	d.interactedAt = append(d.interactedAt, interaction{ws: id, at: at})
 	return nil
@@ -1781,33 +1789,33 @@ type interaction struct {
 // writes: a workspace already current is a re-selection, which clears only
 // its attention; any other is made current as WRITE says. It answers the
 // rows it changed as the fake holds them, the current one first.
-func (d *fakeDB) Select(ctx context.Context, id ids.WorkspaceID, write wsm.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (wsm.Selection, error) {
+func (d *fakeDB) Select(ctx context.Context, id ids.WorkspaceID, write viewstate.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (viewstate.Selection, error) {
 	if d.selectErr != nil {
-		return wsm.Selection{}, d.selectErr
+		return viewstate.Selection{}, d.selectErr
 	}
 	d.narrowings = append(d.narrowings, narrowed)
 	if _, ok := d.workspaces[id]; !ok {
-		return wsm.Selection{}, fmt.Errorf("fake: no such workspace %s: %w", id, wsm.ErrNotFound)
+		return viewstate.Selection{}, fmt.Errorf("fake: no such workspace %s: %w", id, state.ErrNotFound)
 	}
-	out := wsm.Selection{Current: id, Again: d.current != nil && *d.current == id}
+	out := viewstate.Selection{Current: id, Again: d.current != nil && *d.current == id}
 	if !out.Again {
 		if d.current != nil {
 			previous := *d.current
 			out.Previous = &previous
 		}
 		switch write {
-		case wsm.SelectRecording:
+		case viewstate.SelectRecording:
 			if err := d.SetCurrent(ctx, id, at); err != nil {
-				return wsm.Selection{}, err
+				return viewstate.Selection{}, err
 			}
-		case wsm.SelectKeepingHistory:
+		case viewstate.SelectKeepingHistory:
 			if err := d.SetCurrentKeepingLastSelected(ctx, id, at); err != nil {
-				return wsm.Selection{}, err
+				return viewstate.Selection{}, err
 			}
 		}
 	}
 	if err := d.SetAttention(ctx, id, false); err != nil {
-		return wsm.Selection{}, err
+		return viewstate.Selection{}, err
 	}
 	row := d.workspaces[id]
 	row.Current, row.Attention = true, false
@@ -1833,16 +1841,16 @@ func (d *fakeDB) SetAttention(_ context.Context, id ids.WorkspaceID, on bool) er
 }
 
 // SetParent records the retarget asked for and answers the arranged change.
-func (d *fakeDB) SetParent(_ context.Context, id ids.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error) {
+func (d *fakeDB) SetParent(_ context.Context, id ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
 	d.parentWrites = append(d.parentWrites, retarget)
 	if d.setParentErr != nil {
-		return wsm.ParentChange{}, d.setParentErr
+		return workspacestate.ParentChange{}, d.setParentErr
 	}
 	return d.setParentChange, nil
 }
 
 // RestoreParent records the undo asked for and answers the arranged result.
-func (d *fakeDB) RestoreParent(_ context.Context, change wsm.ParentChange) (bool, error) {
+func (d *fakeDB) RestoreParent(_ context.Context, change workspacestate.ParentChange) (bool, error) {
 	d.restores = append(d.restores, change)
 	return d.restoreStale, d.restoreErr
 }
@@ -1854,7 +1862,7 @@ func (d *fakeDB) SetDisabled(_ context.Context, id ids.WorkspaceID, disabled boo
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	ws.DisabledAt = nil
 	if disabled {
@@ -1872,7 +1880,7 @@ func (d *fakeDB) SetBacklogged(_ context.Context, id ids.WorkspaceID, backlogged
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	ws.Backlogged = backlogged
 	ws.BackloggedAt = nil
@@ -1894,7 +1902,7 @@ func (d *fakeDB) HideFamily(_ context.Context, root ids.WorkspaceID, at time.Tim
 		return nil, d.setBackloggedErr
 	}
 	if _, ok := d.workspaces[root]; !ok {
-		return nil, wsm.ErrNotFound
+		return nil, state.ErrNotFound
 	}
 	if d.backloggedWith == nil {
 		d.backloggedWith = map[ids.WorkspaceID]ids.WorkspaceID{}
@@ -1928,7 +1936,7 @@ func (d *fakeDB) ShowFamily(_ context.Context, root ids.WorkspaceID) ([]ids.Work
 	}
 	ws, ok := d.workspaces[root]
 	if !ok {
-		return nil, wsm.ErrNotFound
+		return nil, state.ErrNotFound
 	}
 	ws.Backlogged, ws.BackloggedAt = false, nil
 	d.workspaces[root] = ws
@@ -1961,7 +1969,7 @@ func (d *fakeDB) descends(id, root ids.WorkspaceID) bool {
 	return false
 }
 
-func (d *fakeDB) SetPriority(_ context.Context, id ids.WorkspaceID, p *wsm.Priority) error {
+func (d *fakeDB) SetPriority(_ context.Context, id ids.WorkspaceID, p *workspacestate.Priority) error {
 	d.priorities[id] = p
 	return nil
 }
@@ -1998,17 +2006,17 @@ func (d *fakeDB) TakeOwedPlacementNote(_ context.Context, id ids.WorkspaceID) (b
 	return owed, nil
 }
 
-func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (wsm.ForgetReport, error) {
+func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error) {
 	if d.forgetErr != nil {
-		return wsm.ForgetReport{}, d.forgetErr
+		return workspacestate.ForgetReport{}, d.forgetErr
 	}
 	if err := d.forgetErrFor[id]; err != nil {
-		return wsm.ForgetReport{}, err
+		return workspacestate.ForgetReport{}, err
 	}
 	d.forgotten = append(d.forgotten, id)
 	delete(d.workspaces, id)
 	// THE ROW'S DIRECTORY IS FREE AGAIN, as the store's delete leaves it.
-	maps.DeleteFunc(d.byDir, func(_ string, ws wsm.Workspace) bool { return ws.ID == id })
+	maps.DeleteFunc(d.byDir, func(_ string, ws workspacestate.Workspace) bool { return ws.ID == id })
 	for request, ws := range d.serviceRequests {
 		if ws == id {
 			delete(d.serviceRequests, request)
@@ -2017,15 +2025,15 @@ func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (wsm.ForgetReport
 	return d.forgetReport, nil
 }
 
-func (d *fakeDB) ForgetRepository(_ context.Context, id ids.RepoID) (wsm.RetireReport, error) {
+func (d *fakeDB) ForgetRepository(_ context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
 	if d.forgetRepositoryErr != nil {
-		return wsm.RetireReport{}, d.forgetRepositoryErr
+		return workspacestate.RetireReport{}, d.forgetRepositoryErr
 	}
-	repo, found := wsm.RepositoryWithID(d.repositories, id)
+	repo, found := workspacestate.RepositoryWithID(d.repositories, id)
 	if !found {
-		return wsm.RetireReport{}, fmt.Errorf("fake: repository %s: %w", id, wsm.ErrNotFound)
+		return workspacestate.RetireReport{}, fmt.Errorf("fake: repository %s: %w", id, state.ErrNotFound)
 	}
-	report := wsm.RetireReport{RepositoryDir: repo.Dir}
+	report := workspacestate.RetireReport{RepositoryDir: repo.Dir}
 	for wsID, ws := range d.workspaces {
 		if ws.Repo == id {
 			report.Workspaces = append(report.Workspaces, wsID)
@@ -2035,12 +2043,12 @@ func (d *fakeDB) ForgetRepository(_ context.Context, id ids.RepoID) (wsm.RetireR
 	}
 	report.Workspaces = append(report.Workspaces, d.lateWorkspaces...)
 	slices.Sort(report.Workspaces)
-	d.repositories = slices.DeleteFunc(d.repositories, func(r wsm.Repository) bool { return r.ID == id })
+	d.repositories = slices.DeleteFunc(d.repositories, func(r workspacestate.Repository) bool { return r.ID == id })
 	d.forgottenRepositories = append(d.forgottenRepositories, id)
 	return report, nil
 }
 
-func (d *fakeDB) PutCreationJob(_ context.Context, job wsm.CreationJob) error {
+func (d *fakeDB) PutCreationJob(_ context.Context, job workspacestate.CreationJob) error {
 	if d.putJobErr != nil {
 		return d.putJobErr
 	}
@@ -2061,12 +2069,12 @@ func (d *fakeDB) DeleteCreationJob(_ context.Context, id ids.WorkspaceID) error 
 	return nil
 }
 
-func (d *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (wsm.CreationJob, bool, error) {
+func (d *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (workspacestate.CreationJob, bool, error) {
 	job, ok := d.jobs[id]
 	return job, ok, nil
 }
 
-func (d *fakeDB) PutSession(ctx context.Context, s wsm.Session) error {
+func (d *fakeDB) PutSession(ctx context.Context, s sessionstate.Session) error {
 	d.putSessionCtxErr = ctx.Err()
 	if d.putSessionErr != nil {
 		return d.putSessionErr
@@ -2103,20 +2111,20 @@ func (d *fakeDB) PutAccountDefaultModel(_ context.Context, configDir, model stri
 	return nil
 }
 
-func (d *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+func (d *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if d.sessionErr != nil {
-		return wsm.Session{}, false, d.sessionErr
+		return sessionstate.Session{}, false, d.sessionErr
 	}
 	s, ok := d.sessions[id]
 	return s, ok, nil
 }
 
-func (d *fakeDB) Sessions(context.Context) ([]wsm.Session, error) {
+func (d *fakeDB) Sessions(context.Context) ([]sessionstate.Session, error) {
 	d.sessionsReads++
 	if d.sessionErr != nil {
 		return nil, d.sessionErr
 	}
-	out := make([]wsm.Session, 0, len(d.sessions))
+	out := make([]sessionstate.Session, 0, len(d.sessions))
 	for _, s := range d.sessions {
 		out = append(out, s)
 	}
@@ -2124,7 +2132,7 @@ func (d *fakeDB) Sessions(context.Context) ([]wsm.Session, error) {
 	return out, nil
 }
 
-func (d *fakeDB) SetSessionTerminal(_ context.Context, id ids.WorkspaceID, t wsm.SessionTerminal) error {
+func (d *fakeDB) SetSessionTerminal(_ context.Context, id ids.WorkspaceID, t sessionstate.SessionTerminal) error {
 	if d.setTerminalErr != nil {
 		return d.setTerminalErr
 	}
@@ -2148,14 +2156,14 @@ func (d *fakeDB) ParkSession(ctx context.Context, id ids.WorkspaceID, detail str
 		return err
 	}
 	if remote.On {
-		return fmt.Errorf("fake wsm: workspace %s: %w", id, wsm.ErrRemoteControlOn)
+		return fmt.Errorf("fake wsm: workspace %s: %w", id, sessionstate.ErrRemoteControlOn)
 	}
-	return d.SetSessionTerminal(ctx, id, wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: detail, At: at})
+	return d.SetSessionTerminal(ctx, id, sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: detail, At: at})
 }
 
 // Standing answers the workspace's standing as the store derives it, a park
 // with remote control on answered as the broken invariant the store answers.
-func (d *fakeDB) Standing(ctx context.Context, id ids.WorkspaceID) (wsm.Standing, error) {
+func (d *fakeDB) Standing(ctx context.Context, id ids.WorkspaceID) (sessionstate.Standing, error) {
 	remote, err := d.RemoteControl(ctx, id)
 	if err != nil {
 		return nil, err
@@ -2164,13 +2172,13 @@ func (d *fakeDB) Standing(ctx context.Context, id ids.WorkspaceID) (wsm.Standing
 	parked := ok && session.Parked()
 	switch {
 	case parked && remote.On:
-		return nil, fmt.Errorf("fake wsm: workspace %s is parked with remote control on: %w", id, wsm.ErrRemoteControlOn)
+		return nil, fmt.Errorf("fake wsm: workspace %s is parked with remote control on: %w", id, sessionstate.ErrRemoteControlOn)
 	case remote.On:
-		return wsm.StandingLiveRemote{}, nil
+		return sessionstate.StandingLiveRemote{}, nil
 	case parked:
-		return wsm.StandingParked{}, nil
+		return sessionstate.StandingParked{}, nil
 	}
-	return wsm.StandingLiveOrdinary{}, nil
+	return sessionstate.StandingLiveOrdinary{}, nil
 }
 
 // retireParkCall is one RetireParkInRemoteControl call: the workspace, and how
@@ -2212,7 +2220,7 @@ func (d *fakeDB) ClearSessionTerminal(_ context.Context, id ids.WorkspaceID) err
 		return d.clearTerminalErr
 	}
 	if t, ok := d.terminals[id]; ok && t.Kind == "deleted" {
-		return fmt.Errorf("fake: workspace %s: %w", id, wsm.ErrSessionDeleted)
+		return fmt.Errorf("fake: workspace %s: %w", id, sessionstate.ErrSessionDeleted)
 	}
 	delete(d.terminals, id)
 	if session, ok := d.sessions[id]; ok {
@@ -2222,7 +2230,7 @@ func (d *fakeDB) ClearSessionTerminal(_ context.Context, id ids.WorkspaceID) err
 	return nil
 }
 
-func (d *fakeDB) PutTurn(_ context.Context, t wsm.Turn) error {
+func (d *fakeDB) PutTurn(_ context.Context, t promptstate.Turn) error {
 	if d.putTurnErr != nil {
 		return d.putTurnErr
 	}
@@ -2230,11 +2238,11 @@ func (d *fakeDB) PutTurn(_ context.Context, t wsm.Turn) error {
 	return nil
 }
 
-func (d *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, error) {
+func (d *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]promptstate.Turn, error) {
 	if d.openTurnsErr != nil {
 		return nil, d.openTurnsErr
 	}
-	var out []wsm.Turn
+	var out []promptstate.Turn
 	for _, t := range d.openTurns {
 		if t.Workspace == id {
 			out = append(out, t)
@@ -2265,7 +2273,7 @@ func (d *fakeDB) HasTurnOfOrigin(_ context.Context, id ids.WorkspaceID, origin s
 	if d.hasTurnsErr != nil {
 		return false, d.hasTurnsErr
 	}
-	return slices.ContainsFunc(d.putTurns, func(t wsm.Turn) bool { return t.Workspace == id && t.Origin == origin }), nil
+	return slices.ContainsFunc(d.putTurns, func(t promptstate.Turn) bool { return t.Workspace == id && t.Origin == origin }), nil
 }
 
 // ClaimServiceRequest records WS for the request unless one is recorded already.
@@ -2283,7 +2291,7 @@ func (d *fakeDB) ClaimServiceRequest(_ context.Context, service, request string,
 // RecentConversationPrompts answers the scripted rows, truncated to the most
 // recent `limit`, ordinals renumbered from zero, so a naming test can assert
 // the call reads a tail rather than the whole scripted conversation.
-func (d *fakeDB) RecentConversationPrompts(_ context.Context, id ids.WorkspaceID, limit int) ([]wsm.ConversationPrompt, error) {
+func (d *fakeDB) RecentConversationPrompts(_ context.Context, id ids.WorkspaceID, limit int) ([]promptstate.ConversationPrompt, error) {
 	if d.conversationErr != nil {
 		return nil, d.conversationErr
 	}
@@ -2295,7 +2303,7 @@ func (d *fakeDB) RecentConversationPrompts(_ context.Context, id ids.WorkspaceID
 	if len(tail) > limit {
 		tail = tail[len(tail)-limit:]
 	}
-	out := make([]wsm.ConversationPrompt, len(tail))
+	out := make([]promptstate.ConversationPrompt, len(tail))
 	for i, row := range tail {
 		row.Ordinal = int64(i)
 		out[i] = row
@@ -2306,15 +2314,15 @@ func (d *fakeDB) RecentConversationPrompts(_ context.Context, id ids.WorkspaceID
 // resolvedFork is one ResolveFork the fake recorded.
 type resolvedFork struct {
 	vendorSessionID string
-	lineage         wsm.ForkLineage
+	lineage         sessionstate.ForkLineage
 }
 
-func (d *fakeDB) PutPendingFork(_ context.Context, fork wsm.PendingFork) error {
+func (d *fakeDB) PutPendingFork(_ context.Context, fork sessionstate.PendingFork) error {
 	if d.putPendingErr != nil {
 		return d.putPendingErr
 	}
 	if d.pendingForks == nil {
-		d.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{}
+		d.pendingForks = map[ids.WorkspaceID]sessionstate.PendingFork{}
 	}
 	d.pendingForks[fork.Workspace] = fork
 	return nil
@@ -2331,9 +2339,9 @@ func (d *fakeDB) SetMergedAt(_ context.Context, id ids.WorkspaceID, at time.Time
 	return nil
 }
 
-func (d *fakeDB) PendingFork(_ context.Context, id ids.WorkspaceID) (wsm.PendingFork, bool, error) {
+func (d *fakeDB) PendingFork(_ context.Context, id ids.WorkspaceID) (sessionstate.PendingFork, bool, error) {
 	if d.pendingForkErr != nil {
-		return wsm.PendingFork{}, false, d.pendingForkErr
+		return sessionstate.PendingFork{}, false, d.pendingForkErr
 	}
 	fork, ok := d.pendingForks[id]
 	return fork, ok, nil
@@ -2341,7 +2349,7 @@ func (d *fakeDB) PendingFork(_ context.Context, id ids.WorkspaceID) (wsm.Pending
 
 // ResolveFork records the fork as the store does: the session's vendor id,
 // the lineage, and the pending fork retired, or nothing on a failure.
-func (d *fakeDB) ResolveFork(_ context.Context, vendorSessionID string, lineage wsm.ForkLineage) error {
+func (d *fakeDB) ResolveFork(_ context.Context, vendorSessionID string, lineage sessionstate.ForkLineage) error {
 	if d.resolveForkErr != nil {
 		return d.resolveForkErr
 	}
@@ -2351,13 +2359,13 @@ func (d *fakeDB) ResolveFork(_ context.Context, vendorSessionID string, lineage 
 	session.VendorSessionID = vendorSessionID
 	d.sessions[lineage.Workspace] = session
 	if d.lineage == nil {
-		d.lineage = map[ids.WorkspaceID][]wsm.ForkLineage{}
+		d.lineage = map[ids.WorkspaceID][]sessionstate.ForkLineage{}
 	}
-	d.lineage[lineage.Workspace] = append([]wsm.ForkLineage{lineage}, d.lineage[lineage.Parent]...)
+	d.lineage[lineage.Workspace] = append([]sessionstate.ForkLineage{lineage}, d.lineage[lineage.Parent]...)
 	return nil
 }
 
-func (d *fakeDB) Lineage(_ context.Context, id ids.WorkspaceID) ([]wsm.ForkLineage, error) {
+func (d *fakeDB) Lineage(_ context.Context, id ids.WorkspaceID) ([]sessionstate.ForkLineage, error) {
 	if d.lineageErr != nil {
 		return nil, d.lineageErr
 	}
@@ -2366,12 +2374,12 @@ func (d *fakeDB) Lineage(_ context.Context, id ids.WorkspaceID) ([]wsm.ForkLinea
 
 // BindSession records the session and forgets the workspace's fork records,
 // as the store does in one transaction.
-func (d *fakeDB) BindSession(ctx context.Context, s wsm.Session, owed *wsm.OwedStartWork) error {
+func (d *fakeDB) BindSession(ctx context.Context, s sessionstate.Session, owed *promptstate.OwedStartWork) error {
 	// A park is recorded only through ParkSession: a bind may carry the one the
 	// stored row already holds, never write a new one.
-	if s.Terminal != nil && s.Terminal.Kind == wsm.TerminalParked {
+	if s.Terminal != nil && s.Terminal.Kind == sessionstate.TerminalParked {
 		if stored, ok := d.sessions[s.Workspace]; !ok || stored.Terminal == nil || *stored.Terminal != *s.Terminal {
-			return fmt.Errorf("fake wsm: workspace %s: %w", s.Workspace, wsm.ErrParkOutsideParkSession)
+			return fmt.Errorf("fake wsm: workspace %s: %w", s.Workspace, sessionstate.ErrParkOutsideParkSession)
 		}
 	}
 	d.bindSessionCalls = append(d.bindSessionCalls, s)
@@ -2381,7 +2389,7 @@ func (d *fakeDB) BindSession(ctx context.Context, s wsm.Session, owed *wsm.OwedS
 	delete(d.contextSummaries, s.Workspace)
 	if owed != nil {
 		if d.owedWork == nil {
-			d.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{}
+			d.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{}
 		}
 		d.owedWork[s.Workspace] = *owed
 	}
@@ -2401,19 +2409,19 @@ func (d *fakeDB) OweCompaction(_ context.Context, id ids.WorkspaceID) (bool, err
 		return false, nil
 	}
 	if d.owedWork == nil {
-		d.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{}
+		d.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{}
 	}
-	d.owedWork[id] = wsm.OwedStartWork{Compact: true}
+	d.owedWork[id] = promptstate.OwedStartWork{Compact: true}
 	return true, nil
 }
 
 // OwedStartWork answers the work the binding recorded as owed.
-func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (wsm.OwedStartWork, bool, error) {
+func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (promptstate.OwedStartWork, bool, error) {
 	if d.onOwedWork != nil {
 		d.onOwedWork()
 	}
 	if d.owedWorkErr != nil {
-		return wsm.OwedStartWork{}, false, d.owedWorkErr
+		return promptstate.OwedStartWork{}, false, d.owedWorkErr
 	}
 	owed, found := d.owedWork[id]
 	return owed, found, nil
@@ -2471,35 +2479,35 @@ func (d *fakeDB) SwapParkedConversation(_ context.Context, id ids.WorkspaceID, s
 
 // BindSessionToOwnFork binds the session with no conversation and records the
 // own fork it owes, as the store does in one transaction.
-func (d *fakeDB) BindSessionToOwnFork(ctx context.Context, s wsm.Session, parentVendorSessionID string, owed *wsm.OwedStartWork) error {
+func (d *fakeDB) BindSessionToOwnFork(ctx context.Context, s sessionstate.Session, parentVendorSessionID string, owed *promptstate.OwedStartWork) error {
 	if err := d.BindSession(ctx, s, owed); err != nil {
 		return err
 	}
 	if d.pendingForks == nil {
-		d.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{}
+		d.pendingForks = map[ids.WorkspaceID]sessionstate.PendingFork{}
 	}
-	d.pendingForks[s.Workspace] = wsm.PendingFork{Workspace: s.Workspace, Parent: s.Workspace, ParentVendorSessionID: parentVendorSessionID}
+	d.pendingForks[s.Workspace] = sessionstate.PendingFork{Workspace: s.Workspace, Parent: s.Workspace, ParentVendorSessionID: parentVendorSessionID}
 	return nil
 }
 
-func (d *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]wsm.HeldPrompt, error) {
+func (d *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]promptstate.HeldPrompt, error) {
 	return d.held[id], nil
 }
 
-func (d *fakeDB) CloseOrphans(ctx context.Context, _ ids.WorkspaceID, _ time.Time, _ wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (d *fakeDB) CloseOrphans(ctx context.Context, _ ids.WorkspaceID, _ time.Time, _ promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	d.orphanCtxErrs = append(d.orphanCtxErrs, ctx.Err())
 	return d.orphanReport, nil
 }
 
-func (d *fakeDB) CreateTask(_ context.Context, title string) (wsm.Task, error) {
+func (d *fakeDB) CreateTask(_ context.Context, title string) (workspacestate.Task, error) {
 	if d.taskErr != nil {
-		return wsm.Task{}, d.taskErr
+		return workspacestate.Task{}, d.taskErr
 	}
 	d.createdTasks = append(d.createdTasks, title)
-	return wsm.Task{ID: ids.TaskID("task-1"), Title: title}, nil
+	return workspacestate.Task{ID: ids.TaskID("task-1"), Title: title}, nil
 }
 
-func (d *fakeDB) UpdateTask(_ context.Context, id ids.TaskID, change wsm.TaskChange) error {
+func (d *fakeDB) UpdateTask(_ context.Context, id ids.TaskID, change workspacestate.TaskChange) error {
 	if d.taskErr != nil {
 		return d.taskErr
 	}
@@ -3228,7 +3236,7 @@ func (q *fakeQueue) RollBack(ctx context.Context, ws ids.WorkspaceID, since time
 }
 
 // CloseOrphans is the queue's door, closing on the fixture's own store.
-func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	return q.db.CloseOrphans(ctx, ws, at, cut)
 }
 
@@ -3927,7 +3935,7 @@ type fakeSidebar struct {
 	mu         sync.Mutex
 	registries []sidebar.Registry
 	// picked are the sections the roster was told the heading picked.
-	picked   []wsm.ShownSection
+	picked   []viewstate.ShownSection
 	selected []ids.WorkspaceID
 	// interacted records every interaction the roster was told, in order.
 	interacted []interaction
@@ -3941,7 +3949,7 @@ type fakeSidebar struct {
 	calls []string
 	// selections are the select changes SetSelection took, in order, and
 	// stamps every select stamp the roster was handed with a selection.
-	selections []wsm.Selection
+	selections []viewstate.Selection
 	stamps     []sidebar.SelectStamp
 	// refuseSelection makes SetSelection refuse every change.
 	refuseSelection bool
@@ -4031,7 +4039,7 @@ func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.Workspace
 
 // SetSelection takes the select's change, or refuses it when
 // refuseSelection is set, as a roster holding no registry would.
-func (s *fakeSidebar) SetSelection(sel wsm.Selection, stamp sidebar.SelectStamp) bool {
+func (s *fakeSidebar) SetSelection(sel viewstate.Selection, stamp sidebar.SelectStamp) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.refuseSelection {
@@ -4045,7 +4053,7 @@ func (s *fakeSidebar) SetSelection(sel wsm.Selection, stamp sidebar.SelectStamp)
 	return true
 }
 
-func (s *fakeSidebar) PickSection(section wsm.ShownSection) {
+func (s *fakeSidebar) PickSection(section viewstate.ShownSection) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.picked = append(s.picked, section)
@@ -4274,7 +4282,7 @@ type fakeSessions struct {
 	switches []effortCall
 	// remoteChanges is every SetRemoteControl asked of the fleet, answered
 	// with remoteOn and remoteErr.
-	remoteChanges []wsm.RemoteControlChange
+	remoteChanges []sessionstate.RemoteControlChange
 	remoteOn      bool
 	remoteErr     error
 	// retries is every RetryVendorError asked of the fleet, answered with
@@ -5028,7 +5036,7 @@ func (s *fakeSurfaces) Close() error { return nil }
 type fakeHealth struct {
 	health.Reporter
 
-	opened []wsm.Fault
+	opened []viewstate.Fault
 	// closed records the faults CloseFault was called with, and a closed
 	// fault leaves the standing list.
 	closed []ids.FaultID
@@ -5040,7 +5048,7 @@ type fakeHealth struct {
 	listErr error
 }
 
-func (h *fakeHealth) OpenFault(_ context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (h *fakeHealth) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	if h.openErr != nil {
 		return "", h.openErr
 	}
@@ -5065,11 +5073,11 @@ func (h *fakeHealth) CloseFault(_ context.Context, id ids.FaultID) error {
 	return nil
 }
 
-func (h *fakeHealth) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (h *fakeHealth) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	if h.listErr != nil {
 		return nil, h.listErr
 	}
-	var out []wsm.Fault
+	var out []viewstate.Fault
 	for _, f := range h.opened {
 		if scope.Kind != "" && f.Kind != scope.Kind {
 			continue
@@ -5225,7 +5233,7 @@ type derivedEvent struct {
 // fakeDerived records every reported creation.
 type fakeDerived struct{ events []derivedEvent }
 
-func (d *fakeDerived) ReportCreated(ws wsm.Workspace) {
+func (d *fakeDerived) ReportCreated(ws workspacestate.Workspace) {
 	d.events = append(d.events, derivedEvent{workspace: ws.ID})
 }
 
@@ -5478,20 +5486,20 @@ func (f *fakeThreadGraphs) Delete(_ context.Context, thread ids.WorkspaceID) err
 	return nil
 }
 
-func (f *fixture) workspace(id ids.WorkspaceID, dir string) wsm.Workspace {
+func (f *fixture) workspace(id ids.WorkspaceID, dir string) workspacestate.Workspace {
 	normalized, err := normalizeDir(dir)
 	if err != nil {
 		panic(err)
 	}
 	dir = normalized
-	ws := wsm.Workspace{ID: id, Kind: wsm.WorkspaceKindRepository, Dir: dir, Repo: "repo-1", Name: "sample", Branch: "ABC/sample"}
+	ws := workspacestate.Workspace{ID: id, Kind: workspacestate.WorkspaceKindRepository, Dir: dir, Repo: "repo-1", Name: "sample", Branch: "ABC/sample"}
 	f.db.with(ws)
 	// A REAL DIRECTORY, because the roster no longer publishes a repository
 	// whose main worktree is gone (`withoutGoneRepositories'). The workspace's
 	// own parent is one the caller's `t.TempDir()' already made. The
 	// repository is registered once, as the store holds it.
-	if !slices.ContainsFunc(f.db.repositories, func(r wsm.Repository) bool { return r.ID == "repo-1" }) {
-		f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: filepath.Dir(dir)})
+	if !slices.ContainsFunc(f.db.repositories, func(r workspacestate.Repository) bool { return r.ID == "repo-1" }) {
+		f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Dir: filepath.Dir(dir)})
 	}
 	return ws
 }
@@ -5500,9 +5508,9 @@ func (f *fixture) workspace(id ids.WorkspaceID, dir string) wsm.Workspace {
 // repository whose main worktree is repoDir (as mainWorktree registered it),
 // so a create in that repository may name it as owner, fork source or
 // requester.
-func (f *fixture) workspaceInRepo(t *testing.T, id ids.WorkspaceID, repoDir string) wsm.Workspace {
+func (f *fixture) workspaceInRepo(t *testing.T, id ids.WorkspaceID, repoDir string) workspacestate.Workspace {
 	t.Helper()
-	repo, found := wsm.RepositoryAt(f.db.repositories, repoDir)
+	repo, found := workspacestate.RepositoryAt(f.db.repositories, repoDir)
 	if !found {
 		t.Fatalf("no repository is registered at %s", repoDir)
 	}
@@ -5510,7 +5518,7 @@ func (f *fixture) workspaceInRepo(t *testing.T, id ids.WorkspaceID, repoDir stri
 	if err != nil {
 		t.Fatalf("normalizeDir: %v", err)
 	}
-	ws := wsm.Workspace{ID: id, Dir: dir, Repo: repo.ID, Name: string(id), Branch: "ABC/" + string(id)}
+	ws := workspacestate.Workspace{ID: id, Dir: dir, Repo: repo.ID, Name: string(id), Branch: "ABC/" + string(id)}
 	f.db.with(ws)
 	return ws
 }
@@ -5843,9 +5851,9 @@ func (h *fakeHeadless) answer(req headless.Request) (headless.Response, error) {
 // hibernate records the idle sweep's own terminal on a workspace's session,
 // which is what makes it read as asleep to the verbs that ask.
 func (f *fixture) hibernate(ws ids.WorkspaceID) {
-	f.db.sessions[ws] = wsm.Session{
+	f.db.sessions[ws] = sessionstate.Session{
 		Workspace: ws,
-		Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: "idle past the cutoff", At: fixedNow},
+		Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "idle past the cutoff", At: fixedNow},
 	}
 }
 
@@ -5866,9 +5874,9 @@ func (f *fixture) selectAsync(ctx context.Context, ws ids.WorkspaceID) <-chan er
 }
 
 // currentView is the recorded view, or the store's default.
-func (d *fakeDB) currentView() wsm.SidebarView {
+func (d *fakeDB) currentView() viewstate.SidebarView {
 	if d.view == nil {
-		return wsm.DefaultSidebarView
+		return viewstate.DefaultSidebarView
 	}
 	return *d.view
 }
@@ -5897,16 +5905,16 @@ func (d *fakeDB) SetBacklogFolded(_ context.Context, folded bool) error {
 
 // SetSectionHeights records every band section height CHANGES names, all or
 // none.
-func (d *fakeDB) SetSectionHeights(_ context.Context, changes []wsm.SectionHeightChange) error {
+func (d *fakeDB) SetSectionHeights(_ context.Context, changes []viewstate.SectionHeightChange) error {
 	if d.setSectionHeightsErr != nil {
 		return d.setSectionHeightsErr
 	}
 	view := d.currentView()
 	for _, c := range changes {
 		switch c.Section {
-		case wsm.BandMerged:
+		case viewstate.BandMerged:
 			view.MergedHeight = c.Height
-		case wsm.BandBacklog:
+		case viewstate.BandBacklog:
 			view.BacklogHeight = c.Height
 		default:
 			panic("fakeDB: unknown band section " + string(c.Section))
@@ -5919,7 +5927,7 @@ func (d *fakeDB) SetSectionHeights(_ context.Context, changes []wsm.SectionHeigh
 // SetOpenSectionFolded records the open section's fold.
 // SetShownSection records the section the heading shows, or fails with
 // setShownErr.
-func (d *fakeDB) SetShownSection(_ context.Context, section wsm.ShownSection) error {
+func (d *fakeDB) SetShownSection(_ context.Context, section viewstate.ShownSection) error {
 	if d.setShownErr != nil {
 		return d.setShownErr
 	}
@@ -5940,15 +5948,15 @@ func (d *fakeDB) SetOpenSectionFolded(_ context.Context, folded bool) error {
 }
 
 // SidebarView answers the recorded view, or the store's default.
-func (d *fakeDB) SidebarView(context.Context) (wsm.SidebarView, error) {
+func (d *fakeDB) SidebarView(context.Context) (viewstate.SidebarView, error) {
 	if d.viewErr != nil {
-		return wsm.SidebarView{}, d.viewErr
+		return viewstate.SidebarView{}, d.viewErr
 	}
 	return d.currentView(), nil
 }
 
 // SetRepositoryFolded records the fold on the fake's repository row; an
-// unknown repository is wsm.ErrNotFound, as the store answers it.
+// unknown repository is state.ErrNotFound, as the store answers it.
 func (d *fakeDB) SetRepositoryFolded(_ context.Context, id ids.RepoID, folded bool) error {
 	if d.setFoldedErr != nil {
 		return d.setFoldedErr
@@ -5959,7 +5967,7 @@ func (d *fakeDB) SetRepositoryFolded(_ context.Context, id ids.RepoID, folded bo
 			return nil
 		}
 	}
-	return fmt.Errorf("fake: repository %s: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("fake: repository %s: %w", id, state.ErrNotFound)
 }
 
 // SetVendorSessionID records the resume handle on the fake's session row and
@@ -6013,11 +6021,11 @@ func (d *fakeDB) BindNewConversation(_ context.Context, id ids.WorkspaceID, at t
 }
 
 // SetSessionModel records the workspace's model on the fake's session row; a
-// workspace with no row is wsm.ErrNotFound, as the store answers it.
+// workspace with no row is state.ErrNotFound, as the store answers it.
 func (d *fakeDB) SetSessionModel(_ context.Context, id ids.WorkspaceID, model string) error {
 	session, ok := d.sessions[id]
 	if !ok {
-		return fmt.Errorf("fake: session for workspace %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("fake: session for workspace %s: %w", id, state.ErrNotFound)
 	}
 	session.Model = model
 	d.sessions[id] = session
@@ -6120,17 +6128,17 @@ func eachOf[T any](d *fakeDB, workspaces []ids.WorkspaceID, read func(ids.Worksp
 }
 
 // RemoteControlsOf answers RemoteControl for each registered workspace.
-func (d *fakeDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.RemoteControl, error) {
-	return eachOf(d, workspaces, func(id ids.WorkspaceID) (wsm.RemoteControl, error) { return d.RemoteControl(ctx, id) })
+func (d *fakeDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]sessionstate.RemoteControl, error) {
+	return eachOf(d, workspaces, func(id ids.WorkspaceID) (sessionstate.RemoteControl, error) { return d.RemoteControl(ctx, id) })
 }
 
 // QueueBypassesOf answers QueueBypass for each registered workspace.
-func (f *fakeDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.QueueBypass, error) {
-	return eachOf(f, workspaces, func(id ids.WorkspaceID) (wsm.QueueBypass, error) { return f.QueueBypass(ctx, id) })
+func (f *fakeDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]sessionstate.QueueBypass, error) {
+	return eachOf(f, workspaces, func(id ids.WorkspaceID) (sessionstate.QueueBypass, error) { return f.QueueBypass(ctx, id) })
 }
 
 // WorkspaceLinksOf answers WorkspaceLinks for each workspace that has any.
-func (d *fakeDB) WorkspaceLinksOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+func (d *fakeDB) WorkspaceLinksOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]linkstate.WorkspaceLink, error) {
 	if d.linksReadErr != nil {
 		return nil, d.linksReadErr
 	}
@@ -6140,7 +6148,7 @@ func (d *fakeDB) WorkspaceLinksOf(_ context.Context, workspaces []ids.WorkspaceI
 // setSummary is one summary fakeSummaries.Set recorded.
 type setSummary struct {
 	ws      ids.WorkspaceID
-	summary wsm.WorkspaceSummary
+	summary workspacestate.WorkspaceSummary
 }
 
 func (s *fakeSummaries) Restore(_ context.Context, ws ids.WorkspaceID) error {
@@ -6148,7 +6156,7 @@ func (s *fakeSummaries) Restore(_ context.Context, ws ids.WorkspaceID) error {
 	return s.err
 }
 
-func (s *fakeSummaries) Set(_ context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error {
+func (s *fakeSummaries) Set(_ context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) error {
 	if s.setErr != nil {
 		return s.setErr
 	}
@@ -6187,18 +6195,18 @@ func (f *fakeCacheLapses) ColdGateAnswered(_ context.Context, ws ids.WorkspaceID
 
 // OpenChildren answers PARENT's open children among the arranged records, in
 // place order, as WSM does.
-func (f *fakeDB) OpenChildren(_ context.Context, parent ids.WorkspaceID) ([]wsm.FamilyRef, error) {
+func (f *fakeDB) OpenChildren(_ context.Context, parent ids.WorkspaceID) ([]workspacestate.FamilyRef, error) {
 	if f.openChildrenErr != nil {
 		return nil, f.openChildrenErr
 	}
-	var children []wsm.Workspace
+	var children []workspacestate.Workspace
 	for _, ws := range f.workspaces {
 		if ws.Parent != nil && *ws.Parent == parent && ws.ID != parent && !ws.Finished {
 			children = append(children, ws)
 		}
 	}
-	slices.SortFunc(children, func(a, b wsm.Workspace) int { return cmp.Compare(a.Place, b.Place) })
-	refs := make([]wsm.FamilyRef, len(children))
+	slices.SortFunc(children, func(a, b workspacestate.Workspace) int { return cmp.Compare(a.Place, b.Place) })
+	refs := make([]workspacestate.FamilyRef, len(children))
 	for i, child := range children {
 		refs[i] = child.FamilyRef()
 	}
@@ -6214,7 +6222,7 @@ func (f *fakeDB) RequireNoOpenChildren(_ context.Context, ws ...ids.WorkspaceID)
 
 // RefuseFamilyFinish records the workspace and POLICY, and answers
 // noOpenChildrenErr.
-func (f *fakeDB) RefuseFamilyFinish(_ context.Context, ws ids.WorkspaceID, policy wsm.ChildrenPolicy) error {
+func (f *fakeDB) RefuseFamilyFinish(_ context.Context, ws ids.WorkspaceID, policy workspacestate.ChildrenPolicy) error {
 	f.noOpenChildrenAsked = append(f.noOpenChildrenAsked, ws)
 	f.familyFinishPolicies = append(f.familyFinishPolicies, policy)
 	return f.noOpenChildrenErr
@@ -6250,9 +6258,9 @@ func (f *fakeDB) ReleaseQueueBypass(_ context.Context, ws ids.WorkspaceID) error
 }
 
 // setBypass scripts the workspace's queue bypass standing.
-func (f *fakeDB) setBypass(ws ids.WorkspaceID, standing wsm.QueueBypass) {
+func (f *fakeDB) setBypass(ws ids.WorkspaceID, standing sessionstate.QueueBypass) {
 	if f.bypass == nil {
-		f.bypass = map[ids.WorkspaceID]wsm.QueueBypass{}
+		f.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{}
 	}
 	f.bypass[ws] = standing
 }
@@ -6267,9 +6275,9 @@ func (f *fakeDB) recordBypassStep(step string) {
 // QueueBypass answers WS's queue bypass standing: the one a test set in
 // bypass, else none, so a session lands through the queue; bypassErr fails
 // the read.
-func (f *fakeDB) QueueBypass(_ context.Context, ws ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (f *fakeDB) QueueBypass(_ context.Context, ws ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	if f.bypassErr != nil {
-		return wsm.QueueBypass{}, f.bypassErr
+		return sessionstate.QueueBypass{}, f.bypassErr
 	}
 	return f.bypass[ws], nil
 }
@@ -6281,13 +6289,13 @@ func (f *fakeDB) RequireOpenParent(_ context.Context, parent ids.WorkspaceID) er
 }
 
 // errOpenChildren is a family rule refusing a parent with an open child.
-var errOpenChildren = &wsm.HasOpenChildrenError{
-	Parent:   wsm.FamilyRef{ID: "w1", Dir: "/w/w1"},
-	Children: []wsm.FamilyRef{{ID: "w2", Dir: "/w/w2"}},
+var errOpenChildren = &workspacestate.HasOpenChildrenError{
+	Parent:   workspacestate.FamilyRef{ID: "w1", Dir: "/w/w1"},
+	Children: []workspacestate.FamilyRef{{ID: "w2", Dir: "/w/w2"}},
 }
 
 // errParentNotOpen is a family rule refusing a child of a closed parent.
-var errParentNotOpen = &wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "parent", Dir: "/w/parent"}, State: wsm.ParentFinished}
+var errParentNotOpen = &workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "parent", Dir: "/w/parent"}, State: workspacestate.ParentFinished}
 
 // requireFamilyAnswer fails unless ERR is WANT, recorded under OPERATION at
 // INFO and never at ERROR: a family refusal is an answer, not a failure.
@@ -6313,15 +6321,15 @@ func (d *fakeDB) SetSubsectionFolded(_ context.Context, id ids.SubsectionID, fol
 			return nil
 		}
 	}
-	return &wsm.UnknownSubsectionError{ID: id}
+	return &viewstate.UnknownSubsectionError{ID: id}
 }
 
 // StampUserAttention records the stamp, or fails it when a test arranged so.
-func (d *fakeDB) StampUserAttention(_ context.Context, kind wsm.AttentionKind, target string, at time.Time) error {
+func (d *fakeDB) StampUserAttention(_ context.Context, kind viewstate.AttentionKind, target string, at time.Time) error {
 	if d.stampErr != nil {
 		return d.stampErr
 	}
-	d.userStamps = append(d.userStamps, wsm.UserAttention{Kind: kind, Target: target, At: at})
+	d.userStamps = append(d.userStamps, viewstate.UserAttention{Kind: kind, Target: target, At: at})
 	return nil
 }
 
@@ -6330,7 +6338,7 @@ func (d *fakeDB) StampUserAttention(_ context.Context, kind wsm.AttentionKind, t
 func (d *fakeDB) SetChildrenFolded(_ context.Context, id ids.WorkspaceID, folded bool) error {
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return fmt.Errorf("workspace %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("workspace %s: %w", id, state.ErrNotFound)
 	}
 	ws.ChildrenFolded = folded
 	d.workspaces[id] = ws
@@ -6340,18 +6348,18 @@ func (d *fakeDB) SetChildrenFolded(_ context.Context, id ids.WorkspaceID, folded
 // ExpandChildrenWithAncestry expands the workspace's children and every fold
 // above it on the fake, as WSM does, and answers the ancestor, subsection and
 // repository folds it opened.
-func (d *fakeDB) ExpandChildrenWithAncestry(ctx context.Context, id ids.WorkspaceID) ([]wsm.OpenedFold, error) {
+func (d *fakeDB) ExpandChildrenWithAncestry(ctx context.Context, id ids.WorkspaceID) ([]viewstate.OpenedFold, error) {
 	if err := d.SetChildrenFolded(ctx, id, false); err != nil {
 		return nil, err
 	}
-	var opened []wsm.OpenedFold
+	var opened []viewstate.OpenedFold
 	root := d.workspaces[id]
 	for root.Parent != nil {
 		parent := d.workspaces[*root.Parent]
 		if parent.ChildrenFolded {
 			parent.ChildrenFolded = false
 			d.workspaces[parent.ID] = parent
-			opened = append(opened, wsm.OpenedFold{Kind: wsm.AttentionOpenedChildren, Target: string(parent.ID)})
+			opened = append(opened, viewstate.OpenedFold{Kind: viewstate.AttentionOpenedChildren, Target: string(parent.ID)})
 		}
 		root = parent
 	}
@@ -6359,7 +6367,7 @@ func (d *fakeDB) ExpandChildrenWithAncestry(ctx context.Context, id ids.Workspac
 		for i := range d.subsections {
 			if d.subsections[i].ID == *root.Subsection && d.subsections[i].Folded {
 				d.subsections[i].Folded = false
-				opened = append(opened, wsm.OpenedFold{Kind: wsm.AttentionOpenedSubsection, Target: string(*root.Subsection)})
+				opened = append(opened, viewstate.OpenedFold{Kind: viewstate.AttentionOpenedSubsection, Target: string(*root.Subsection)})
 			}
 		}
 	}
@@ -6373,7 +6381,7 @@ func (d *fakeDB) ExpandChildrenWithAncestry(ctx context.Context, id ids.Workspac
 		}
 	}
 	if repoWasFolded {
-		opened = append(opened, wsm.OpenedFold{Kind: wsm.AttentionOpenedRepository, Target: string(root.Repo)})
+		opened = append(opened, viewstate.OpenedFold{Kind: viewstate.AttentionOpenedRepository, Target: string(root.Repo)})
 	}
 	return opened, nil
 }
@@ -6473,27 +6481,27 @@ func (n *fakeNetwork) classifications() []string {
 }
 
 // PutQueuedCreate holds a create in memory, or fails with queuedPutErr.
-func (d *fakeDB) PutQueuedCreate(_ context.Context, q wsm.QueuedCreate) error {
+func (d *fakeDB) PutQueuedCreate(_ context.Context, q mergestate.QueuedCreate) error {
 	d.queuedMu.Lock()
 	defer d.queuedMu.Unlock()
 	if d.queuedPutErr != nil {
 		return d.queuedPutErr
 	}
 	if d.queued == nil {
-		d.queued = map[string]wsm.QueuedCreate{}
+		d.queued = map[string]mergestate.QueuedCreate{}
 	}
 	d.queued[q.Key] = q
 	return nil
 }
 
 // QueuedCreates answers every held create, or fails with queuedReadErr.
-func (d *fakeDB) QueuedCreates(context.Context) ([]wsm.QueuedCreate, error) {
+func (d *fakeDB) QueuedCreates(context.Context) ([]mergestate.QueuedCreate, error) {
 	d.queuedMu.Lock()
 	defer d.queuedMu.Unlock()
 	if d.queuedReadErr != nil {
 		return nil, d.queuedReadErr
 	}
-	out := make([]wsm.QueuedCreate, 0, len(d.queued))
+	out := make([]mergestate.QueuedCreate, 0, len(d.queued))
 	for _, q := range d.queued {
 		out = append(out, q)
 	}
@@ -6509,10 +6517,10 @@ func (d *fakeDB) DeleteQueuedCreate(_ context.Context, key string) error {
 }
 
 // heldCreates answers the held creates' rows.
-func (d *fakeDB) heldCreates() []wsm.QueuedCreate {
+func (d *fakeDB) heldCreates() []mergestate.QueuedCreate {
 	d.queuedMu.Lock()
 	defer d.queuedMu.Unlock()
-	out := make([]wsm.QueuedCreate, 0, len(d.queued))
+	out := make([]mergestate.QueuedCreate, 0, len(d.queued))
 	for _, q := range d.queued {
 		out = append(out, q)
 	}
@@ -6604,12 +6612,12 @@ func (q *fakeQueue) ReviveForSettings(_ context.Context, ws ids.WorkspaceID) err
 }
 
 // RemoteControl answers the workspace's scripted standing, off when none was.
-func (d *fakeDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+func (d *fakeDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	d.remoteMu.Lock()
 	defer d.remoteMu.Unlock()
 	d.remoteReadCtxErr = append(d.remoteReadCtxErr, ctx.Err())
 	if d.remoteErr != nil {
-		return wsm.RemoteControl{}, d.remoteErr
+		return sessionstate.RemoteControl{}, d.remoteErr
 	}
 	if standing, ok := d.remote[id]; ok {
 		return standing, nil
@@ -6618,22 +6626,22 @@ func (d *fakeDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.Rem
 }
 
 // SetRemoteControlMode records the mode CHANGE leaves, as wsm resolves it.
-func (d *fakeDB) SetRemoteControlMode(_ context.Context, id ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error) {
+func (d *fakeDB) SetRemoteControlMode(_ context.Context, id ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error) {
 	d.remoteMu.Lock()
 	defer d.remoteMu.Unlock()
 	if d.remoteSetErr != nil {
 		return false, d.remoteSetErr
 	}
 	if d.remote == nil {
-		d.remote = map[ids.WorkspaceID]wsm.RemoteControl{}
+		d.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{}
 	}
 	standing := d.remote[id]
 	switch change {
-	case wsm.RemoteControlOn:
+	case sessionstate.RemoteControlOn:
 		standing.On = true
-	case wsm.RemoteControlOff:
+	case sessionstate.RemoteControlOff:
 		standing.On = false
-	case wsm.RemoteControlToggle:
+	case sessionstate.RemoteControlToggle:
 		standing.On = !standing.On
 	}
 	standing.Recorded = true
@@ -6649,7 +6657,7 @@ func (d *fakeDB) SetRemoteControlBridgeSession(_ context.Context, id ids.Workspa
 		return d.bridgeErr
 	}
 	if d.remote == nil {
-		d.remote = map[ids.WorkspaceID]wsm.RemoteControl{}
+		d.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{}
 	}
 	standing := d.remote[id]
 	standing.BridgeSessionID = bridge
@@ -6658,17 +6666,17 @@ func (d *fakeDB) SetRemoteControlBridgeSession(_ context.Context, id ids.Workspa
 }
 
 // setRemote scripts the workspace's remote-control standing.
-func (d *fakeDB) setRemote(id ids.WorkspaceID, standing wsm.RemoteControl) {
+func (d *fakeDB) setRemote(id ids.WorkspaceID, standing sessionstate.RemoteControl) {
 	d.remoteMu.Lock()
 	defer d.remoteMu.Unlock()
 	if d.remote == nil {
-		d.remote = map[ids.WorkspaceID]wsm.RemoteControl{}
+		d.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{}
 	}
 	d.remote[id] = standing
 }
 
 // remoteOf reads the workspace's remote-control standing back.
-func (d *fakeDB) remoteOf(id ids.WorkspaceID) wsm.RemoteControl {
+func (d *fakeDB) remoteOf(id ids.WorkspaceID) sessionstate.RemoteControl {
 	d.remoteMu.Lock()
 	defer d.remoteMu.Unlock()
 	return d.remote[id]
@@ -6687,7 +6695,7 @@ func (s *fakeSessions) RestateRemoteControl(_ context.Context, _ dlog.Logger, ws
 
 // SetRemoteControl records the change asked of the fleet and answers
 // remoteOn and remoteErr.
-func (s *fakeSessions) SetRemoteControl(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error) {
+func (s *fakeSessions) SetRemoteControl(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error) {
 	s.remoteChanges = append(s.remoteChanges, change)
 	return s.remoteOn, s.remoteErr
 }
@@ -6707,7 +6715,7 @@ type fakeWatcherFollows struct {
 	wakeErr            error
 	slack              []string
 	slackErr           error
-	subs               map[ids.WorkspaceID]map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription
+	subs               map[ids.WorkspaceID]map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription
 	subsErr            error
 	subscriptionsAsked int
 }
@@ -6717,20 +6725,20 @@ func (w *fakeWatcherFollows) ReconcileFollows(context.Context) error {
 	return w.wakeErr
 }
 
-func (w *fakeWatcherFollows) SubscribeSlackThreadAtCreation(_ context.Context, ws wsm.Workspace, url string, mode wsm.SlackThreadMode) error {
+func (w *fakeWatcherFollows) SubscribeSlackThreadAtCreation(_ context.Context, ws workspacestate.Workspace, url string, mode linkstate.SlackThreadMode) error {
 	w.slack = append(w.slack, string(ws.ID)+"|"+ws.Name+"|"+url+"|"+string(mode))
 	return w.slackErr
 }
 
-func (w *fakeWatcherFollows) PullRequestSubscriptions(_ context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription, error) {
+func (w *fakeWatcherFollows) PullRequestSubscriptions(_ context.Context, ws ids.WorkspaceID) (map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription, error) {
 	w.subscriptionsAsked++
 	return w.subs[ws], w.subsErr
 }
 
 // WorkspaceSummaryOf answers the stored summary, or summaryErr.
-func (d *fakeDB) WorkspaceSummaryOf(_ context.Context, ws ids.WorkspaceID) (wsm.WorkspaceSummary, bool, error) {
+func (d *fakeDB) WorkspaceSummaryOf(_ context.Context, ws ids.WorkspaceID) (workspacestate.WorkspaceSummary, bool, error) {
 	if d.summaryErr != nil {
-		return wsm.WorkspaceSummary{}, false, d.summaryErr
+		return workspacestate.WorkspaceSummary{}, false, d.summaryErr
 	}
 	summary, ok := d.storedSummaries[ws]
 	return summary, ok, nil
@@ -6753,9 +6761,9 @@ func (t stubTopbar) RequestSignIn(ws ids.WorkspaceID) {
 }
 
 // HeldPromptByTurn answers the hold the fixture states for TURN.
-func (d *fakeDB) HeldPromptByTurn(_ context.Context, turn ids.TurnID) (wsm.HeldPrompt, bool, error) {
+func (d *fakeDB) HeldPromptByTurn(_ context.Context, turn ids.TurnID) (promptstate.HeldPrompt, bool, error) {
 	if d.holdErr != nil {
-		return wsm.HeldPrompt{}, false, d.holdErr
+		return promptstate.HeldPrompt{}, false, d.holdErr
 	}
 	h, ok := d.holds[turn]
 	return h, ok, nil
@@ -6805,8 +6813,8 @@ func (d *fakeDB) TreeWrapColumns(_ context.Context, id ids.WorkspaceID) (uint32,
 func (d *fakeDB) SetTreeWrapColumns(_ context.Context, id ids.WorkspaceID, columns *uint32) error {
 	d.treeWrapMu.Lock()
 	defer d.treeWrapMu.Unlock()
-	if columns != nil && (*columns < wsm.MinTreeWrapColumns || *columns > wsm.MaxTreeWrapColumns) {
-		return &wsm.TreeWrapRangeError{Requested: *columns}
+	if columns != nil && (*columns < viewstate.MinTreeWrapColumns || *columns > viewstate.MaxTreeWrapColumns) {
+		return &viewstate.TreeWrapRangeError{Requested: *columns}
 	}
 	if d.treeWrapSetErr != nil {
 		return d.treeWrapSetErr
@@ -6830,8 +6838,8 @@ func (m *fakeMerge) OnWorkspaceFinished(_ context.Context, ws ids.WorkspaceID) {
 	}
 }
 
-func (d *fakeDB) OffQueueMergeOf(_ context.Context, ws ids.WorkspaceID) (wsm.OffQueueMerge, bool, error) {
-	return wsm.OffQueueMerge{}, d.offQueued[ws], nil
+func (d *fakeDB) OffQueueMergeOf(_ context.Context, ws ids.WorkspaceID) (mergestate.OffQueueMerge, bool, error) {
+	return mergestate.OffQueueMerge{}, d.offQueued[ws], nil
 }
 
 // fakeSteps keeps every step timing it is given, in order. The zero value is

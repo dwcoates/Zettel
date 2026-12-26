@@ -2,7 +2,7 @@ package workspace
 
 import (
 	"zettel/daemon/internal/slugrule"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 
 	"fmt"
 	"os"
@@ -122,7 +122,7 @@ const (
 // (a repository's merge queue lead, and the repository lead an earlier
 // build made, until its retirement) is named plainly, as any workspace is:
 // its name, its branch and its worktree directory are its reserved name
-// (wsm.ReservedLeadNames; owner ruling, 2026-11-25). A workspace's branch is
+// (workspacestate.ReservedLeadNames; owner ruling, 2026-11-25). A workspace's branch is
 // its name, so a branch a person or an agent cut by that name would refuse
 // the standing workspace's create: a hand-made `deploy-intake` branch once
 // held the merge queue (2026-11-17). So the naming rule refuses every other
@@ -131,7 +131,7 @@ const (
 // workspace's alone.
 var standingNames = func() map[string]bool {
 	names := map[string]bool{}
-	for _, name := range wsm.ReservedLeadNames {
+	for _, name := range workspacestate.ReservedLeadNames {
 		names[name] = true
 	}
 	return names

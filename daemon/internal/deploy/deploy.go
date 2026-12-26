@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/buildreport"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -402,7 +403,7 @@ type Deps struct {
 	// MigrationKind answers what a daemon binary's migration steps from a
 	// running layout up to its own mean for the running build; nil is
 	// BinaryMigrationKind, which asks the binary itself.
-	MigrationKind func(ctx context.Context, bin string, from int) (wsm.MigrationKind, error)
+	MigrationKind func(ctx context.Context, bin string, from int) (filestate.MigrationKind, error)
 	// RunningLayout is the state layout THIS process writes; zero is
 	// wsm.LayoutVersion, which is what this binary was built with.
 	RunningLayout int
@@ -1675,7 +1676,7 @@ func (d *Deployer) restartsAcrossLayout(ctx context.Context, staged Staged, layo
 		return false, fmt.Errorf("deploy: read the fresh daemon's migration kind: %w", err)
 	}
 	fields["migration_kind"] = kind.String()
-	if kind == wsm.MigrationAdditive {
+	if kind == filestate.MigrationAdditive {
 		d.log.Info(opDecide, "the fresh daemon's state layout differs by additive steps alone; its successor applies them while joining, so it is handed over", fields)
 		return false, nil
 	}

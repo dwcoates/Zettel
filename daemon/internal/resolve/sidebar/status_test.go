@@ -5,6 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -16,7 +21,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // theWS is the workspace every status test drives facts into.
@@ -30,11 +34,11 @@ type sidebarResolver struct {
 }
 
 // arrange installs a one-workspace registry and answers the resolver.
-func arrange(t *testing.T, ws ...wsm.Workspace) sidebarResolver {
+func arrange(t *testing.T, ws ...workspacestate.Workspace) sidebarResolver {
 	t.Helper()
 	r, surfaces := newResolver(t)
 	if len(ws) == 0 {
-		ws = []wsm.Workspace{workspace(string(theWS), "one")}
+		ws = []workspacestate.Workspace{workspace(string(theWS), "one")}
 	}
 	r.SetRegistry(registry(ws...))
 	return sidebarResolver{Resolver: r, surfaces: surfaces}
@@ -191,7 +195,7 @@ func TestRowIsDoneWhenTheTurnFinished(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "done" {
@@ -205,7 +209,7 @@ func TestRowIsInterruptedWhenTheUserStoppedTheTurn(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseKilled)
+	r.SetTurnEnded(theWS, promptstate.CloseKilled)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "interrupted" {
@@ -275,7 +279,7 @@ func failedTurn(r sidebarResolver, failure *conversationv1.AgentFailure) {
 	turn := ids.TurnID("turn-1")
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 	r.OnAgentTerminal(theWS, agent("main"), &turn, nil, failure)
-	r.SetTurnEnded(theWS, wsm.CloseFailed)
+	r.SetTurnEnded(theWS, promptstate.CloseFailed)
 }
 
 // TestEveryAgentFailureArmTakesItsClassifiedArmAndColor walks every
@@ -400,9 +404,9 @@ func TestRowIsInactiveWhenClosedWithItsSessionParked(t *testing.T) {
 	r := live(t, arrange(t, closed))
 	r.OnLink(theWS, shimclient.LinkDead)
 	reg := registry(closed)
-	reg.Sessions = []wsm.Session{{
+	reg.Sessions = []sessionstate.Session{{
 		Workspace: theWS,
-		Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: epoch},
+		Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, At: epoch},
 	}}
 
 	// Act
@@ -477,12 +481,12 @@ func TestAParkedSessionStillShowsItsMerge(t *testing.T) {
 	// merge.
 	r := arrange(t)
 	r.SetRegistry(sidebar.Registry{
-		View:         wsm.DefaultSidebarView,
-		Workspaces:   []wsm.Workspace{workspace(string(theWS), "one")},
-		Repositories: []wsm.Repository{repo},
-		Sessions: []wsm.Session{{
+		View:         viewstate.DefaultSidebarView,
+		Workspaces:   []workspacestate.Workspace{workspace(string(theWS), "one")},
+		Repositories: []workspacestate.Repository{repo},
+		Sessions: []sessionstate.Session{{
 			Workspace: theWS,
-			Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked},
+			Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked},
 		}},
 	})
 
@@ -560,7 +564,7 @@ func TestIdleAsyncRetiresOnAnEmptyLiveWorkSet(t *testing.T) {
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Act: the watcher reaped the last item's watch.
 	r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
@@ -575,7 +579,7 @@ func TestIdleAsyncStandsWhileTheLiveWorkSetIsNotEmpty(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd) // the result is read, so it does not hold the row on done
 
 	// Act: the watcher states a live item the roster never saw announced.
@@ -621,7 +625,7 @@ func TestANewTurnDominatesTheAuthoritativeLiveWorkSet(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 	r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{
 		Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd) // the result is read, so the row rests at idle_async
 	if got := statusName(onlyRow(t, r)); got != "idle_async" {
 		t.Fatalf("arrange status = %q, want idle_async before the new turn", got)
@@ -643,11 +647,11 @@ func TestANewTurnRetiresThePreviousTurnsDetachedWork(t *testing.T) {
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Act: the items announced by the turn before belong to that turn's account.
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "done" {
@@ -682,7 +686,7 @@ func TestRowTakesDetachedWorkRestoredWithNoAnnouncingAgent(t *testing.T) {
 	// announcing agent, so the sink receives a nil one.
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd) // the result is read, so it does not hold the row on done
 
 	// Act.
@@ -736,12 +740,12 @@ func TestAParkedSessionKeepsAnIdleArm(t *testing.T) {
 
 	// Act: the park lands on the durable record.
 	r.SetRegistry(sidebar.Registry{
-		View:         wsm.DefaultSidebarView,
-		Workspaces:   []wsm.Workspace{workspace(string(theWS), "one")},
-		Repositories: []wsm.Repository{repo},
-		Sessions: []wsm.Session{{
+		View:         viewstate.DefaultSidebarView,
+		Workspaces:   []workspacestate.Workspace{workspace(string(theWS), "one")},
+		Repositories: []workspacestate.Repository{repo},
+		Sessions: []sessionstate.Session{{
 			Workspace: theWS,
-			Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked},
+			Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked},
 		}},
 	})
 
@@ -772,10 +776,10 @@ func TestRowIsInitWhileABringUpRunsAndNoLinkHasBeenSeen(t *testing.T) {
 	// Arrange: a registry that already carries the session, with no OnLink yet.
 	r := arrange(t)
 	r.SetRegistry(sidebar.Registry{
-		View:         wsm.DefaultSidebarView,
-		Workspaces:   []wsm.Workspace{workspace(string(theWS), "one")},
-		Repositories: []wsm.Repository{repo},
-		Sessions:     []wsm.Session{{Workspace: theWS}},
+		View:         viewstate.DefaultSidebarView,
+		Workspaces:   []workspacestate.Workspace{workspace(string(theWS), "one")},
+		Repositories: []workspacestate.Repository{repo},
+		Sessions:     []sessionstate.Session{{Workspace: theWS}},
 	})
 
 	// Act.
@@ -796,10 +800,10 @@ func TestASessionRecordNoBringUpServesIsNotInit(t *testing.T) {
 
 	// Act.
 	r.SetRegistry(sidebar.Registry{
-		View:         wsm.DefaultSidebarView,
-		Workspaces:   []wsm.Workspace{workspace(string(theWS), "one")},
-		Repositories: []wsm.Repository{repo},
-		Sessions:     []wsm.Session{{Workspace: theWS}},
+		View:         viewstate.DefaultSidebarView,
+		Workspaces:   []workspacestate.Workspace{workspace(string(theWS), "one")},
+		Repositories: []workspacestate.Repository{repo},
+		Sessions:     []sessionstate.Session{{Workspace: theWS}},
 	})
 
 	// Assert.
@@ -819,10 +823,10 @@ func TestTheRowNeverReadsReadyBeforeInit(t *testing.T) {
 	// raises the bring-up before it serves.
 	r.SetBringingUp(theWS, true)
 	r.SetRegistry(sidebar.Registry{
-		View:         wsm.DefaultSidebarView,
-		Workspaces:   []wsm.Workspace{workspace(string(theWS), "one")},
-		Repositories: []wsm.Repository{repo},
-		Sessions:     []wsm.Session{{Workspace: theWS}},
+		View:         viewstate.DefaultSidebarView,
+		Workspaces:   []workspacestate.Workspace{workspace(string(theWS), "one")},
+		Repositories: []workspacestate.Repository{repo},
+		Sessions:     []sessionstate.Session{{Workspace: theWS}},
 	})
 	r.OnLink(theWS, shimclient.LinkDialing)
 	r.OnLink(theWS, shimclient.LinkConnected)
@@ -975,20 +979,20 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 	}{
 		{
 			name:       "completed with async live is idle_async, full",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(sidebarResolver) {},
 			wantStatus: "idle_async",
 		},
 		{
 			name:       "completed, an interaction while async live is idle_async, partial",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) },
 			wantStatus: "idle_async",
 			wantViewed: true,
 		},
 		{
 			name: "completed, async ends after an interaction is done, partial: only a turn lowers the marker",
-			how:  wsm.CloseCompleted,
+			how:  promptstate.CloseCompleted,
 			act: func(r sidebarResolver) {
 				r.SetInteracted(theWS, afterTurnEnd)
 				r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
@@ -998,13 +1002,13 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name:       "completed, async ends while unread is done, full",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(r sidebarResolver) { r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{}) },
 			wantStatus: "done",
 		},
 		{
 			name: "completed, a new prompt clears the unread result",
-			how:  wsm.CloseCompleted,
+			how:  promptstate.CloseCompleted,
 			act: func(r sidebarResolver) {
 				// The prompt is accepted and then retired unrun, so the row
 				// falls back past the turn to what the facts now say.
@@ -1015,20 +1019,20 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name:       "interrupted with async live is idle_async, full",
-			how:        wsm.CloseKilled,
+			how:        promptstate.CloseKilled,
 			act:        func(sidebarResolver) {},
 			wantStatus: "idle_async",
 		},
 		{
 			name:       "interrupted, an interaction while async live is idle_async, partial",
-			how:        wsm.CloseKilled,
+			how:        promptstate.CloseKilled,
 			act:        func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) },
 			wantStatus: "idle_async",
 			wantViewed: true,
 		},
 		{
 			name: "interrupted, async ends after an interaction is interrupted, partial",
-			how:  wsm.CloseKilled,
+			how:  promptstate.CloseKilled,
 			act: func(r sidebarResolver) {
 				r.SetInteracted(theWS, afterTurnEnd)
 				r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
@@ -1038,13 +1042,13 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name:       "interrupted, async ends with no interaction is interrupted, full",
-			how:        wsm.CloseKilled,
+			how:        promptstate.CloseKilled,
 			act:        func(r sidebarResolver) { r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{}) },
 			wantStatus: "interrupted",
 		},
 		{
 			name: "completed, a view after a new prompt cleared the result stands: no turn ended since",
-			how:  wsm.CloseCompleted,
+			how:  promptstate.CloseCompleted,
 			act: func(r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 				r.SetTurn(theWS, nil)
@@ -1056,7 +1060,7 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name: "interrupted, a new prompt clears the unread result",
-			how:  wsm.CloseKilled,
+			how:  promptstate.CloseKilled,
 			act: func(r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 				r.SetTurn(theWS, nil)
@@ -1065,32 +1069,32 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name:       "failed with async live is its vendor turn fault, full",
-			how:        wsm.CloseFailed,
+			how:        promptstate.CloseFailed,
 			act:        func(sidebarResolver) {},
 			wantStatus: "vendor_blocked",
 		},
 		{
 			name:       "orphaned with async live is its vendor turn fault, full",
-			how:        wsm.CloseOrphaned,
+			how:        promptstate.CloseOrphaned,
 			act:        func(sidebarResolver) {},
 			wantStatus: "vendor_blocked",
 		},
 		{
 			name:       "agent died with async live is its Zettel turn fault, full",
-			how:        wsm.CloseAgentDied,
+			how:        promptstate.CloseAgentDied,
 			act:        func(sidebarResolver) {},
 			wantStatus: "turn_died",
 		},
 		{
 			name:       "failed, an interaction while async live is still its turn fault, partial",
-			how:        wsm.CloseFailed,
+			how:        promptstate.CloseFailed,
 			act:        func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) },
 			wantStatus: "vendor_blocked",
 			wantViewed: true,
 		},
 		{
 			name: "failed, async ends after an interaction is still its turn fault, partial: no status changed",
-			how:  wsm.CloseFailed,
+			how:  promptstate.CloseFailed,
 			act: func(r sidebarResolver) {
 				r.SetInteracted(theWS, afterTurnEnd)
 				r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
@@ -1100,13 +1104,13 @@ func TestLiveDetachedWorkDrawsIdleAsyncOverATurnEnd(t *testing.T) {
 		},
 		{
 			name:       "failed, async ends while unread is still its turn fault, full",
-			how:        wsm.CloseFailed,
+			how:        promptstate.CloseFailed,
 			act:        func(r sidebarResolver) { r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{}) },
 			wantStatus: "vendor_blocked",
 		},
 		{
 			name: "failed, a new prompt clears the unread result",
-			how:  wsm.CloseFailed,
+			how:  promptstate.CloseFailed,
 			act: func(r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 				r.SetTurn(theWS, nil)
@@ -1165,26 +1169,26 @@ func TestAnIdleAsyncRowOverAnUnreadTurnEndNamesIt(t *testing.T) {
 	}{
 		{
 			name:       "completed with async live names done",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(sidebarResolver) {},
 			wantStatus: "idle_async",
 			wantEnd:    "done",
 		},
 		{
 			name:       "completed, viewed while async live carries no marker",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) },
 			wantStatus: "idle_async",
 		},
 		{
 			name:       "completed, async ends while unread carries no marker on done",
-			how:        wsm.CloseCompleted,
+			how:        promptstate.CloseCompleted,
 			act:        func(r sidebarResolver) { r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{}) },
 			wantStatus: "done",
 		},
 		{
 			name: "completed, a new prompt clears the unread result and the marker",
-			how:  wsm.CloseCompleted,
+			how:  promptstate.CloseCompleted,
 			act: func(r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 				r.SetTurn(theWS, nil)
@@ -1193,14 +1197,14 @@ func TestAnIdleAsyncRowOverAnUnreadTurnEndNamesIt(t *testing.T) {
 		},
 		{
 			name:       "interrupted with async live names interrupted: its own end views nothing",
-			how:        wsm.CloseKilled,
+			how:        promptstate.CloseKilled,
 			act:        func(sidebarResolver) {},
 			wantStatus: "idle_async",
 			wantEnd:    "interrupted",
 		},
 		{
 			name:       "failed with async live is its turn fault and carries no marker",
-			how:        wsm.CloseFailed,
+			how:        promptstate.CloseFailed,
 			act:        func(sidebarResolver) {},
 			wantStatus: "vendor_blocked",
 		},
@@ -1227,7 +1231,7 @@ func TestAnIdleAsyncRowOverAnUnreadTurnEndNamesIt(t *testing.T) {
 
 func TestAnIdleAsyncRowOverARestoredUnreadFailedTurnNamesTurnFailed(t *testing.T) {
 	// Arrange: a daemon that did not see the failed turn, with detached work live.
-	r, _ := resultResolver(t, &wsm.TurnResult{End: wsm.TurnResultFailed})
+	r, _ := resultResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultFailed})
 
 	// Act.
 	r.OnLiveWorkChanged(theWS, liveShell())
@@ -1244,7 +1248,7 @@ func TestAnIdleAsyncRowOverARestoredUnreadFailedTurnNamesTurnFailed(t *testing.T
 
 func TestTheIdleAsyncUnreadMarkerIsRecorded(t *testing.T) {
 	// Arrange, Act.
-	r := endedWithAsync(t, wsm.CloseCompleted)
+	r := endedWithAsync(t, promptstate.CloseCompleted)
 	_ = onlyRow(t, r)
 
 	// Assert: the marker's decision is visible in the log with its turn end.
@@ -1264,10 +1268,10 @@ func TestATurnEndWithNoAsyncShowsItsTurnEndArm(t *testing.T) {
 		wantStatus string
 		wantViewed bool
 	}{
-		{name: "completed, unread", how: wsm.CloseCompleted, wantStatus: "done"},
-		{name: "completed, viewed", how: wsm.CloseCompleted, viewed: true, wantStatus: "done", wantViewed: true},
-		{name: "interrupted, not viewed by its own end", how: wsm.CloseKilled, wantStatus: "interrupted"},
-		{name: "interrupted, viewed", how: wsm.CloseKilled, viewed: true, wantStatus: "interrupted", wantViewed: true},
+		{name: "completed, unread", how: promptstate.CloseCompleted, wantStatus: "done"},
+		{name: "completed, viewed", how: promptstate.CloseCompleted, viewed: true, wantStatus: "done", wantViewed: true},
+		{name: "interrupted, not viewed by its own end", how: promptstate.CloseKilled, wantStatus: "interrupted"},
+		{name: "interrupted, viewed", how: promptstate.CloseKilled, viewed: true, wantStatus: "interrupted", wantViewed: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1303,12 +1307,12 @@ func TestAFailedTurnEndShowsItsFaultsArm(t *testing.T) {
 		viewed     bool
 		wantStatus string
 	}{
-		{name: "failed, unread", how: wsm.CloseFailed, wantStatus: "vendor_blocked"},
-		{name: "failed, viewed", how: wsm.CloseFailed, viewed: true, wantStatus: "vendor_blocked"},
-		{name: "orphaned, unread", how: wsm.CloseOrphaned, wantStatus: "vendor_blocked"},
-		{name: "orphaned, viewed", how: wsm.CloseOrphaned, viewed: true, wantStatus: "vendor_blocked"},
-		{name: "agent died, unread", how: wsm.CloseAgentDied, wantStatus: "turn_died"},
-		{name: "agent died, viewed", how: wsm.CloseAgentDied, viewed: true, wantStatus: "turn_died"},
+		{name: "failed, unread", how: promptstate.CloseFailed, wantStatus: "vendor_blocked"},
+		{name: "failed, viewed", how: promptstate.CloseFailed, viewed: true, wantStatus: "vendor_blocked"},
+		{name: "orphaned, unread", how: promptstate.CloseOrphaned, wantStatus: "vendor_blocked"},
+		{name: "orphaned, viewed", how: promptstate.CloseOrphaned, viewed: true, wantStatus: "vendor_blocked"},
+		{name: "agent died, unread", how: promptstate.CloseAgentDied, wantStatus: "turn_died"},
+		{name: "agent died, viewed", how: promptstate.CloseAgentDied, viewed: true, wantStatus: "turn_died"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1339,8 +1343,8 @@ func TestANewTurnEndsTheRowsTurnFault(t *testing.T) {
 		name string
 		how  sidebar.TurnClose
 	}{
-		{name: "a vendor turn fault", how: wsm.CloseFailed},
-		{name: "a Zettel turn fault", how: wsm.CloseAgentDied},
+		{name: "a vendor turn fault", how: promptstate.CloseFailed},
+		{name: "a Zettel turn fault", how: promptstate.CloseAgentDied},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1364,7 +1368,7 @@ func TestATurnDiedFaultGivesWayToTheLinksOwnArm(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseAgentDied)
+	r.SetTurnEnded(theWS, promptstate.CloseAgentDied)
 
 	// Act.
 	r.OnLink(theWS, shimclient.LinkRedialing)
@@ -1384,7 +1388,7 @@ func TestAQueryDeathMidTurnStandsAsTurnDied(t *testing.T) {
 	})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseFailed)
+	r.SetTurnEnded(theWS, promptstate.CloseFailed)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "turn_died" {
@@ -1399,18 +1403,18 @@ func TestTheResultAndViewedTransitionsAreRecorded(t *testing.T) {
 		act       func(r sidebarResolver)
 		operation string
 	}{
-		{name: "a turn end sets the result", how: wsm.CloseCompleted, act: func(sidebarResolver) {}, operation: "daemon.sidebar.result_ended"},
-		{name: "async outranks the turn end", how: wsm.CloseCompleted, act: func(sidebarResolver) {}, operation: "daemon.sidebar.async_outranks_turn_end"},
-		{name: "an interaction views the row", how: wsm.CloseCompleted, act: func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) }, operation: "daemon.sidebar.row_viewed"},
-		{name: "a new prompt clears the result", how: wsm.CloseCompleted, act: func(r sidebarResolver) {
+		{name: "a turn end sets the result", how: promptstate.CloseCompleted, act: func(sidebarResolver) {}, operation: "daemon.sidebar.result_ended"},
+		{name: "async outranks the turn end", how: promptstate.CloseCompleted, act: func(sidebarResolver) {}, operation: "daemon.sidebar.async_outranks_turn_end"},
+		{name: "an interaction views the row", how: promptstate.CloseCompleted, act: func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) }, operation: "daemon.sidebar.row_viewed"},
+		{name: "a new prompt clears the result", how: promptstate.CloseCompleted, act: func(r sidebarResolver) {
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 		}, operation: "daemon.sidebar.result_cleared"},
-		{name: "a failed turn end sets the result", how: wsm.CloseFailed, act: func(sidebarResolver) {}, operation: "daemon.sidebar.result_ended"},
-		{name: "an interaction views a failed turn's row", how: wsm.CloseFailed, act: func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) }, operation: "daemon.sidebar.row_viewed"},
-		{name: "a new prompt clears a failed result", how: wsm.CloseFailed, act: func(r sidebarResolver) {
+		{name: "a failed turn end sets the result", how: promptstate.CloseFailed, act: func(sidebarResolver) {}, operation: "daemon.sidebar.result_ended"},
+		{name: "an interaction views a failed turn's row", how: promptstate.CloseFailed, act: func(r sidebarResolver) { r.SetInteracted(theWS, afterTurnEnd) }, operation: "daemon.sidebar.row_viewed"},
+		{name: "a new prompt clears a failed result", how: promptstate.CloseFailed, act: func(r sidebarResolver) {
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 		}, operation: "daemon.sidebar.result_cleared"},
-		{name: "a new turn lowers the viewed marker", how: wsm.CloseCompleted, act: func(r sidebarResolver) {
+		{name: "a new turn lowers the viewed marker", how: promptstate.CloseCompleted, act: func(r sidebarResolver) {
 			r.SetInteracted(theWS, afterTurnEnd)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 		}, operation: "daemon.sidebar.viewed_cleared_by_turn"},
@@ -1626,7 +1630,7 @@ func TestTheTurnsEndEndsApiRetrying(t *testing.T) {
 	r.OnApiError(theWS, agent("main"), apiRetry())
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseFailed)
+	r.SetTurnEnded(theWS, promptstate.CloseFailed)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got == "api_retrying" {
@@ -1768,7 +1772,7 @@ func TestARedialingLinkOutranksTheVendorStartRun(t *testing.T) {
 // its row draws `inactive` with the `opening` marker over every other arm, and
 // a closed workspace with no open in flight draws `inactive` alone.
 func TestTheOpeningMarkerAndTheInactiveArm(t *testing.T) {
-	closedWS := func() wsm.Workspace {
+	closedWS := func() workspacestate.Workspace {
 		ws := workspace(string(theWS), "one")
 		ws.Finished = true
 		return ws
@@ -1833,11 +1837,11 @@ func TestTheOpeningMarkerAndTheInactiveArm(t *testing.T) {
 }
 
 // theRepo is the repository the async merge tests put the workspace's merge on.
-const theRepo = wsm.RepoKey("/repo/.git")
+const theRepo = mergestate.RepoKey("/repo/.git")
 
 // otherQueue is a second repository's queue key, which the paused-merge tests keep
 // apart from theRepo's.
-const otherQueue = wsm.RepoKey("/other/.git")
+const otherQueue = mergestate.RepoKey("/other/.git")
 
 // mergingFacts puts a row on the `merging` arm.
 func mergingFacts() footer.MergeFacts {
@@ -2002,7 +2006,7 @@ func TestTheMergeTurnMarkerDropsWhenTheMergesTurnEnds(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert.
 	row := onlyRow(t, r)
@@ -2168,7 +2172,7 @@ func TestRowIsIdleAsyncWhileAwaitingCorrespondence(t *testing.T) {
 			name: "the awaiting outranks an unread turn end",
 			arrange: func(t *testing.T, r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-				r.SetTurnEnded(theWS, wsm.CloseCompleted)
+				r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 				awaitCorrespondence(t, r, "planner")
 			},
 			want: "idle_async",

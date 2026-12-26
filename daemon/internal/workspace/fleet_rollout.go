@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"strconv"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -22,7 +26,6 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
 )
 
 // The fleet's ROLLOUT and LEASE-HOLDER surfaces.
@@ -236,7 +239,7 @@ func (f *Fleet) movedLocked() {
 // A WORKSPACE HANDED TO ANOTHER DAEMON ENDS THE WAIT WITH ErrTurnMovedAway:
 // the turn runs on, or is delivered, under the daemon that adopts it, and no
 // watcher of this one ever sees its end.
-func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnEnd)
 }
 
@@ -244,7 +247,7 @@ func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.T
 // ends (sessionwatcher.Watcher.AwaitTurnSettled), and reports how its last
 // turn closed: a failure Zettel retries ends nothing, and the wait goes
 // on through the retry. It finds the turn's watcher as AwaitTurnEnd does.
-func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
 }
 
@@ -255,7 +258,7 @@ func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn i
 var ErrTurnMovedAway = fmt.Errorf("workspace: the workspace was handed to another daemon, where the turn goes on: %w", sessionwatcher.ErrWatcherClosed)
 
 // awaitTurn is the wait AwaitTurnEnd states, made on each watcher by WAIT.
-func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (wsm.TurnClose, error)) (wsm.TurnClose, error) {
+func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	waiting := false
 	for {
 		f.mu.RLock()
@@ -318,7 +321,7 @@ func (f *Fleet) isHandedOver(ws ids.WorkspaceID) bool {
 }
 
 // turnHeld reports whether TURN stands held for WS: submitted, and not yet
-// delivered or dropped (wsm.HeldPrompt.Tombstone).
+// delivered or dropped (promptstate.HeldPrompt.Tombstone).
 func (f *Fleet) turnHeld(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
 	hold, found, err := f.deps.DB.HeldPromptByTurn(ctx, turn)
 	if err != nil {
@@ -385,7 +388,7 @@ func (f *Fleet) CaptureDisplaced(ctx context.Context, ws ids.WorkspaceID) (Displ
 	if err != nil {
 		return Displaced{}, false, fmt.Errorf("workspace: capture the displaced turn %q: %w", *inFlight, err)
 	}
-	record, found := wsm.Turn{}, false
+	record, found := promptstate.Turn{}, false
 	for _, t := range open {
 		if t.ID == *inFlight {
 			record, found = t, true
@@ -1034,7 +1037,7 @@ func (f *Fleet) resumedHostSessionID(ws ids.WorkspaceID, recorded string) string
 	if carried != "" {
 		return carried
 	}
-	return wsm.NewHostSessionID()
+	return ids.NewHostSessionID()
 }
 
 // Hibernate stands a workspace's session down for the idle sweep. It is
@@ -1424,7 +1427,7 @@ func (f *Fleet) AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conve
 	// A GATE RUNS NO SHIM (owner ruling, 2026-10-27): the carried gate is
 	// recorded, so it is raised from the record from now on, and the adopted
 	// shim is stood down.
-	f.recordGate(ctx, log, ws, wsm.ColdGateRecord{VendorSessionID: session.VendorSessionID, Cold: cold, ConfigDir: configDir})
+	f.recordGate(ctx, log, ws, sessionstate.ColdGateRecord{VendorSessionID: session.VendorSessionID, Cold: cold, ConfigDir: configDir})
 	f.Detach(ws, func(ctx context.Context) { f.standDownAtGate(ctx, ws) })
 	return client, nil
 }
@@ -1477,13 +1480,13 @@ func (f *Fleet) StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bo
 // THIS DAEMON'S OWN IS STOPPED AS ITS FINISH STOPS IT (Stop), and a stop under
 // way is waited for: a shim still ending is not a leftover to dial. For any
 // other NOTHING IS CLAIMED OR HELD: a finished workspace is served by nobody
-// (wsm.ErrFinished).
+// (workspacestate.ErrFinished).
 //
 // THE CALLER HOLDS THE WORKSPACE'S STARTS (HoldStarts), so a reopen's start
 // waits for it, and never has its own shim taken for the leftover.
 func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error) {
 	record, err := f.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		// PURGED SINCE THE CALLER READ IT, which ended its session first.
 		return 0, false, nil
 	}
@@ -1523,7 +1526,7 @@ func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int,
 // dialListener dials the shim listening on RECORD's socket, WHY naming whose
 // it is, answering its socket too. No client is answered when none listens; a
 // socket that cannot be probed is an error, never read as absent.
-func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record wsm.Workspace, why string) (shimclient.Client, string, error) {
+func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, why string) (shimclient.Client, string, error) {
 	socketPath, socket, socketErr := shimsocket.NewestLive(f.socketProbe, f.deps.SocketPath(record.ID))
 	switch socket {
 	case shimsocket.StateLive:

@@ -13,12 +13,14 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // leaseOf is a lease HOLDER took on WS in a process that has ended.
-func leaseOf(ws ids.WorkspaceID, holder wsm.LeaseHolder) wsm.Lease {
-	return wsm.Lease{ID: "dead", Workspace: ws, Holder: holder, Policy: wsm.PolicyHold}
+func leaseOf(ws ids.WorkspaceID, holder sessionstate.LeaseHolder) sessionstate.Lease {
+	return sessionstate.Lease{ID: "dead", Workspace: ws, Holder: holder, Policy: sessionstate.PolicyHold}
 }
 
 // toldOfLease reports whether the prompt queue was told WS's lease changed.
@@ -31,17 +33,17 @@ func toldOfLease(h *harness, ws ids.WorkspaceID) bool {
 func TestTheLastDaemonReleasesTheLeasesDeadDaemonsLeft(t *testing.T) {
 	tests := []struct {
 		name   string
-		holder wsm.LeaseHolder
+		holder sessionstate.LeaseHolder
 		queued bool
 		want   bool
 	}{
-		{name: "a drain's", holder: wsm.HolderDrain, want: true},
-		{name: "a park's", holder: wsm.HolderHibernate, want: true},
-		{name: "a finish's", holder: wsm.HolderFinish, want: true},
-		{name: "a merge's that no queue entry names", holder: wsm.HolderMerge, want: true},
-		{name: "a queued merge's, which its resume adopts", holder: wsm.HolderMerge, queued: true},
-		{name: "a park's in a workspace whose merge is queued", holder: wsm.HolderHibernate, queued: true, want: true},
-		{name: "a handover's hold, which an adoption may still drain", holder: wsm.HolderRestart},
+		{name: "a drain's", holder: sessionstate.HolderDrain, want: true},
+		{name: "a park's", holder: sessionstate.HolderHibernate, want: true},
+		{name: "a finish's", holder: sessionstate.HolderFinish, want: true},
+		{name: "a merge's that no queue entry names", holder: sessionstate.HolderMerge, want: true},
+		{name: "a queued merge's, which its resume adopts", holder: sessionstate.HolderMerge, queued: true},
+		{name: "a park's in a workspace whose merge is queued", holder: sessionstate.HolderHibernate, queued: true, want: true},
+		{name: "a handover's hold, which an adoption may still drain", holder: sessionstate.HolderRestart},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,9 +54,9 @@ func TestTheLastDaemonReleasesTheLeasesDeadDaemonsLeft(t *testing.T) {
 				d.PublishHost = func(ws ids.WorkspaceID) { published = append(published, ws) }
 			})
 			ws, _ := h.workspace(t)
-			db.foreign = []wsm.Lease{leaseOf(ws, tt.holder)}
+			db.foreign = []sessionstate.Lease{leaseOf(ws, tt.holder)}
 			if tt.queued {
-				db.queues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"repo": {{Workspace: ws}}}
+				db.queues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"repo": {{Workspace: ws}}}
 			}
 
 			// Act
@@ -92,7 +94,7 @@ func TestADeadDaemonsLeaseThatCannotBeReleasedIsRecorded(t *testing.T) {
 			db := tt.db
 			h := newLeft(t, &db)
 			ws, _ := h.workspace(t)
-			db.foreign = []wsm.Lease{leaseOf(ws, wsm.HolderDrain)}
+			db.foreign = []sessionstate.Lease{leaseOf(ws, sessionstate.HolderDrain)}
 
 			// Act
 			h.c.releaseDeadLeases(context.Background(), lastdaemontest.Last(t, string(selfInstance)), nil)
@@ -115,7 +117,7 @@ func TestALeaseNoDeadDaemonLeftAnyMoreIsNotReported(t *testing.T) {
 	db := &leftDB{leaseNotLeft: true}
 	h := newLeft(t, db)
 	ws, _ := h.workspace(t)
-	db.foreign = []wsm.Lease{leaseOf(ws, wsm.HolderDrain)}
+	db.foreign = []sessionstate.Lease{leaseOf(ws, sessionstate.HolderDrain)}
 
 	// Act
 	h.c.releaseDeadLeases(context.Background(), lastdaemontest.Last(t, string(selfInstance)), nil)
@@ -150,7 +152,7 @@ func TestNothingADeadDaemonLeftIsTouchedWithoutAProof(t *testing.T) {
 			db := &leftDB{}
 			h := newLeft(t, db)
 			ws := movedPartWay(t, h, db)
-			db.foreign = []wsm.Lease{leaseOf(ws, wsm.HolderDrain)}
+			db.foreign = []sessionstate.Lease{leaseOf(ws, sessionstate.HolderDrain)}
 
 			// Act
 			tt.act(h, ws)
@@ -177,9 +179,9 @@ func movedPartWay(t *testing.T, h *harness, db *leftDB) ids.WorkspaceID {
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
-	db.moves = append(db.moves, wsm.OwedMove{Workspace: ws, From: wsm.MoveTarget{Dir: record.Dir}, To: wsm.MoveTarget{Dir: record.Dir + "-renamed"}, Moving: true})
+	db.moves = append(db.moves, workspacestate.OwedMove{Workspace: ws, From: workspacestate.MoveTarget{Dir: record.Dir}, To: workspacestate.MoveTarget{Dir: record.Dir + "-renamed"}, Moving: true})
 	h.moves.onApplied = func(ended ids.WorkspaceID) {
-		db.moves = slices.DeleteFunc(db.moves, func(m wsm.OwedMove) bool { return m.Workspace == ended })
+		db.moves = slices.DeleteFunc(db.moves, func(m workspacestate.OwedMove) bool { return m.Workspace == ended })
 	}
 	return ws
 }
@@ -578,7 +580,7 @@ func TestTheLastDaemonPutsRightWhatDeadDaemonsLeft(t *testing.T) {
 			}
 			h := newLeft(t, db, opts...)
 			ws := movedPartWay(t, h, db)
-			db.foreign = []wsm.Lease{leaseOf(ws, wsm.HolderDrain)}
+			db.foreign = []sessionstate.Lease{leaseOf(ws, sessionstate.HolderDrain)}
 
 			// Act
 			takeOver(h)

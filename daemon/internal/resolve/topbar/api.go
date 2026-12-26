@@ -27,6 +27,8 @@ package topbar
 import (
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -44,7 +46,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // Account is the topbar's account cell: which root the session spends as, and
@@ -95,7 +96,7 @@ type Naming struct {
 	// determines it), so it rides the naming rather than any vendor frame.
 	ConfigDir string
 	// RemoteControl is the workspace's effective remote-control mode
-	// (wsm.RemoteControl.On), which the remote-control chip draws. A daemon
+	// (sessionstate.RemoteControl.On), which the remote-control chip draws. A daemon
 	// fact too, and riding the naming makes the chip as ready as the strip
 	// (remotecontrol.go).
 	RemoteControl bool
@@ -166,7 +167,7 @@ type Resolver interface {
 	SetParked(ws ids.WorkspaceID, parked bool)
 	// SetNextKeepalive states the cache keeper's next scheduled keep-alive for
 	// this workspace, the zero time for none, whether or not a park stands. A
-	// standing park carries it (wsm.Park).
+	// standing park carries it (sessionstate.Park).
 	SetNextKeepalive(ws ids.WorkspaceID, next time.Time)
 	// SetColdGate states that this workspace is standing at the COLD GATE: the
 	// shim answered `cold` to the session start, so there is no session and
@@ -213,7 +214,7 @@ type Resolver interface {
 	// the title's hover description (TopbarTitle.description). The zero
 	// summary retracts it. Its sole producer is the summary keeper
 	// (wssummary.Keeper).
-	SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary)
+	SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary)
 	// SetClosedChildren installs PARENT's children that are NOT open WHOLE,
 	// the one that stopped being open most recently first: the menu a click
 	// on the summary drops (TopbarTitle.child_menu). Empty retracts the
@@ -430,13 +431,13 @@ type Link struct {
 	// State is how the GitHub pull request the url names stands, as the
 	// pull-request watcher last read it; empty for any other url and for a
 	// pull request not yet read. A menu row draws it as its badge.
-	State wsm.PullRequestState
+	State linkstate.PullRequestState
 	// Title is the title GitHub gives the pull request the url names; empty
 	// for any other url and for a pull request not yet read. It replaces
 	// Label as the row's text.
 	Title string
 	// Subscribed is whether the workspace is told about the link's updates
-	// (wsm.WorkspaceLink.Subscribed). A menu row draws it as its
+	// (linkstate.WorkspaceLink.Subscribed). A menu row draws it as its
 	// "subscribed" badge.
 	Subscribed bool
 }

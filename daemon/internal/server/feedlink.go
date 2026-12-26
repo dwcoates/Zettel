@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // askAboutUnresolvedLink submits an unresolved feed link's question to the
@@ -44,7 +44,7 @@ func (s *server) askAboutUnresolvedLink(ctx context.Context, log dlog.Logger, ws
 		return fmt.Errorf("ask about unresolved link %q: %w", link.Href, err)
 	}
 	outcome, err := s.deps.Prompts.Submit(ctx, ws, said, key,
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_LINK_UNRESOLVED, nil, wsm.DeliveryDeferred, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_LINK_UNRESOLVED, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		return fmt.Errorf("ask about unresolved link %q: %w", link.Href, err)
 	}

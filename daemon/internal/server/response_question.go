@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const opResponseQuestion = "daemon.server.response_question"
@@ -335,7 +335,7 @@ func (s *server) handQuestion(ctx context.Context, subject resolved, row *fronte
 	// prompt's is for its delivery, so another try of this send waits for this
 	// one and is then a duplicate, never a prompt to the asker.
 	err := s.deps.Prompts.HandOff(ctx, ws, key, func() (bool, error) {
-		answer, err := s.deps.Verbs.AskAboutCard(ctx, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
+		answer, err := s.deps.Verbs.AskAboutCard(ctx, workspacestate.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
 		handed = answer
 		return err == nil && answer.Refused == nil, err
 	})
@@ -427,7 +427,7 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 // asker's, so a resent submission is not delivered twice. It is a submission of
 // its own, never the re-drive a held question's hand-off is.
 func (s *server) cardQuestionSend(subject resolved, key, question string) workspace.CardQuestionSend {
-	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
+	return func(ctx context.Context, to workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
 		resp, err := s.submitAgentSent(prompthandler.WithoutRedrive(ctx), agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err

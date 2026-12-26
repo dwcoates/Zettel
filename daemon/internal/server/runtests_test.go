@@ -17,6 +17,8 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -29,7 +31,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeTests is the test script: it writes its scripted events to the events
@@ -123,7 +124,7 @@ func testsWorkspace(t *testing.T, h *harness, deploy string) *workspacev1.Worksp
 		}
 	}
 	id := ids.WorkspaceID("ws-tests")
-	h.DB.workspaces[id] = wsm.Workspace{ID: id, Dir: dir, Name: "tests"}
+	h.DB.workspaces[id] = workspacestate.Workspace{ID: id, Dir: dir, Name: "tests"}
 	return &workspacev1.WorkspaceRef{Id: string(id), Dir: dir}
 }
 
@@ -928,9 +929,9 @@ func mainTestsWorkspace(t *testing.T, h *harness) *workspacev1.WorkspaceRef {
 	if err := os.MkdirAll(filepath.Join(ref.GetDir(), ".git", "worktrees"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	h.DB.repositories = append(h.DB.repositories, wsm.Repository{ID: "repo-tests", Dir: ref.GetDir()})
+	h.DB.repositories = append(h.DB.repositories, workspacestate.Repository{ID: "repo-tests", Dir: ref.GetDir()})
 	record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
-	record.Leads = wsm.SpaceRepository
+	record.Leads = workspacestate.SpaceRepository
 	h.DB.workspaces[record.ID] = record
 	return ref
 }
@@ -1144,12 +1145,12 @@ func TestARunIsRefusedWhenItsMergesStandingCannotBeRead(t *testing.T) {
 func TestRunTestsWhenItsMergesStandingCannotBeRead(t *testing.T) {
 	tests := []struct {
 		name       string
-		leads      wsm.SpaceKind
+		leads      workspacestate.SpaceKind
 		ungoverned bool
 		refused    bool
 	}{
 		{name: "an ordinary run is refused", refused: true},
-		{name: "the merge queue's lead's run goes ahead", leads: wsm.SpaceMergeQueue},
+		{name: "the merge queue's lead's run goes ahead", leads: workspacestate.SpaceMergeQueue},
 		{name: "a run the user asked to be ungoverned goes ahead", ungoverned: true},
 	}
 	for _, tt := range tests {
@@ -1191,7 +1192,7 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 	tests := []struct {
 		name       string
 		holds      bool
-		leads      wsm.SpaceKind
+		leads      workspacestate.SpaceKind
 		merging    bool
 		ungoverned bool
 		want       string
@@ -1202,19 +1203,19 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 		{name: "a run the user asked to be ungoverned", ungoverned: true,
 			want:   "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
 			record: "the user asked for an ungoverned run; it takes every core at the test runs' best priority"},
-		{name: "the merge queue's lead's run", leads: wsm.SpaceMergeQueue,
+		{name: "the merge queue's lead's run", leads: workspacestate.SpaceMergeQueue,
 			want:   "env ZETTEL_TEST_NICENESS=11 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
 			record: "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate"},
-		{name: "the merge queue's lead's run, asked to be ungoverned", leads: wsm.SpaceMergeQueue, ungoverned: true,
+		{name: "the merge queue's lead's run, asked to be ungoverned", leads: workspacestate.SpaceMergeQueue, ungoverned: true,
 			want: "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 		{name: "a run of a workspace whose merge the queue works on", merging: true,
 			want:   "env ZETTEL_TEST_NICENESS=12 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
 			record: "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one"},
-		{name: "the merge queue's lead's run while the queue works on its own merge", leads: wsm.SpaceMergeQueue, merging: true,
+		{name: "the merge queue's lead's run while the queue works on its own merge", leads: workspacestate.SpaceMergeQueue, merging: true,
 			want: "env ZETTEL_TEST_NICENESS=11 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 		{name: "such a run, asked to be ungoverned", merging: true, ungoverned: true,
 			want: "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
-		{name: "another lead's run", leads: wsm.SpaceSubsection, want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "another lead's run", leads: workspacestate.SpaceSubsection, want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1222,7 +1223,7 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 			log := dlog.NewTestLogger()
 			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
-			h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{ids.WorkspaceID(ref.GetId()): {Holds: tt.holds}}
+			h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{ids.WorkspaceID(ref.GetId()): {Holds: tt.holds}}
 			record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
 			record.Leads = tt.leads
 			h.DB.workspaces[record.ID] = record

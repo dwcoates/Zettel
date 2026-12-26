@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func spendOf(read, output uint64) *conversationv1.VendorTokens {
@@ -23,10 +23,10 @@ func TestAddRunSpendAddsWhatTheKeepAliveSpendGrewBySinceItsMark(t *testing.T) {
 		// workspace's keep-alive spend at the mark and at the answer.
 		marked        bool
 		before, after *conversationv1.VendorTokens
-		want          []wsm.KeepaliveRunTokens
+		want          []sessionstate.KeepaliveRunTokens
 	}{
 		{name: "a keep-alive's growth is added", marked: true, before: spendOf(1000, 3), after: spendOf(1900, 5),
-			want: []wsm.KeepaliveRunTokens{{CacheRead: 900, Output: 2}}},
+			want: []sessionstate.KeepaliveRunTokens{{CacheRead: 900, Output: 2}}},
 		{name: "no growth adds nothing", marked: true, before: spendOf(1000, 3), after: spendOf(1000, 3)},
 		{name: "no mark adds nothing", marked: false, before: spendOf(0, 0), after: spendOf(1900, 5)},
 	}
@@ -61,7 +61,7 @@ func TestAMarkIsTakenOnceAndMovedByEachAnswer(t *testing.T) {
 	h.spent[theWorkspace] = spendOf(800, 4)
 	h.keeper.addRunSpend(context.Background(), h.log.Global(), theWorkspace)
 	// Assert
-	want := []wsm.KeepaliveRunTokens{{CacheRead: 400, Output: 1}, {CacheRead: 300, Output: 2}}
+	want := []sessionstate.KeepaliveRunTokens{{CacheRead: 400, Output: 1}, {CacheRead: 300, Output: 2}}
 	if len(h.db.runSpends) != 2 || h.db.runSpends[0] != want[0] || h.db.runSpends[1] != want[1] {
 		t.Fatalf("run spends = %+v, want %+v", h.db.runSpends, want)
 	}
@@ -108,10 +108,10 @@ func TestGrowthPanicsOnAFigureThatWentDown(t *testing.T) {
 }
 
 func TestEndRun(t *testing.T) {
-	run := wsm.KeepaliveRun{Beats: 7, Spent: wsm.KeepaliveRunTokens{CacheRead: 6300}, End: wsm.KeepaliveRunResumed}
+	run := sessionstate.KeepaliveRun{Beats: 7, Spent: sessionstate.KeepaliveRunTokens{CacheRead: 6300}, End: sessionstate.KeepaliveRunResumed}
 	tests := []struct {
 		name  string
-		ended *wsm.KeepaliveRun
+		ended *sessionstate.KeepaliveRun
 		want  int
 	}{
 		{name: "an ended run reaches the telemetry", ended: &run, want: 1},
@@ -123,7 +123,7 @@ func TestEndRun(t *testing.T) {
 			h := overdue(t)
 			h.db.endedRun = tt.ended
 			// Act
-			h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, wsm.RunEndingTurnClosed)
+			h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, sessionstate.RunEndingTurnClosed)
 			// Assert
 			if len(h.telemetry.runs) != tt.want || (tt.want == 1 && h.telemetry.runs[0] != run) {
 				t.Fatalf("telemetry runs = %+v, want %d of %+v", h.telemetry.runs, tt.want, run)
@@ -137,10 +137,10 @@ func TestAFailedRunEndReadIsRecordedAtError(t *testing.T) {
 	h := overdue(t)
 	h.db.endErr = errors.New("store unreachable")
 	// Act
-	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, wsm.RunEndingCap)
+	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, sessionstate.RunEndingCap)
 	// Assert
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrive})
-	if !ok || rec.Context["cause"] != "store unreachable" || rec.Context["ending"] != int(wsm.RunEndingCap) {
+	if !ok || rec.Context["cause"] != "store unreachable" || rec.Context["ending"] != int(sessionstate.RunEndingCap) {
 		t.Fatalf("no ERROR record naming the cause and the ending: %v", h.log.Records())
 	}
 	if len(h.telemetry.runs) != 0 {
@@ -152,19 +152,19 @@ func TestTheRunsMomentsAskForItsEnd(t *testing.T) {
 	tests := []struct {
 		name string
 		act  func(h *harness)
-		want wsm.KeepaliveRunEnding
+		want sessionstate.KeepaliveRunEnding
 	}{
 		{name: "a turn's close", act: func(h *harness) {
 			h.keeper.apply(context.Background(), edge{ws: theWorkspace, kind: edgeTurnClosed, why: "a turn's close was recorded"})
-		}, want: wsm.RunEndingTurnClosed},
+		}, want: sessionstate.RunEndingTurnClosed},
 		{name: "a close or a reopen", act: func(h *harness) {
 			h.keeper.apply(context.Background(), edge{ws: theWorkspace, kind: edgeClosure, why: "the workspace was closed or reopened"})
-		}, want: wsm.RunEndingClosure},
+		}, want: sessionstate.RunEndingClosure},
 		{name: "the cap", act: func(h *harness) {
 			rec := h.db.records[theWorkspace]
 			rec.KeepaliveRunBeats = KeepaliveRunCap
 			h.keeper.runCapped(context.Background(), h.log.Global(), theWorkspace, rec, false)
-		}, want: wsm.RunEndingCap},
+		}, want: sessionstate.RunEndingCap},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestAJoiningSuccessorWritesNoRunEnd(t *testing.T) {
 	h := overdue(t)
 	h.db.readOnly = true
 	// Act
-	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, wsm.RunEndingCap)
+	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, sessionstate.RunEndingCap)
 	// Assert
 	if len(h.db.runEndings) != 0 {
 		t.Fatalf("run endings asked = %v, want none on a read-only handle", h.db.runEndings)
@@ -217,14 +217,14 @@ func TestAJoiningSuccessorRecordsTheWithheldRunEndAtDebug(t *testing.T) {
 	h := overdue(t)
 	h.db.readOnly = true
 	// Act
-	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, wsm.RunEndingCap)
+	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, sessionstate.RunEndingCap)
 	// Assert
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "debug", Operation: opDrive,
 		Message: "the state handle is not promoted yet; the end of the workspace's keep-alive run is recorded once it writes"})
-	if !ok || rec.Context["ending"] != int(wsm.RunEndingCap) {
+	if !ok || rec.Context["ending"] != int(sessionstate.RunEndingCap) {
 		t.Fatalf("records = %+v, want the withheld end at DEBUG naming its ending", h.log.Records())
 	}
-	if got := h.keeper.withheldEnds[theWorkspace]; got != wsm.RunEndingCap {
-		t.Fatalf("withheld ending = %v, want %v", got, wsm.RunEndingCap)
+	if got := h.keeper.withheldEnds[theWorkspace]; got != sessionstate.RunEndingCap {
+		t.Fatalf("withheld ending = %v, want %v", got, sessionstate.RunEndingCap)
 	}
 }

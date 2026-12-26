@@ -92,13 +92,13 @@ func exprText(e ast.Expr) string {
 	}
 }
 
-// TestTheSidebarFilesFamiliesThroughTheSharedWalk pins the sidebar to wsm's
-// family walk: a copy of its own would let the sections drift from a
-// repository fold's membership (wsm.RepositoryMembers).
+// TestTheSidebarFilesFamiliesThroughTheSharedWalk pins the sidebar to the
+// rows' family walk: a copy of its own would let the sections drift from a
+// repository fold's membership (viewstate.RepositoryMembers).
 func TestTheSidebarFilesFamiliesThroughTheSharedWalk(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveSidebarDir)
 	// Act
-	shared := sourcescan.Count(t, internalResolveSidebarDir, "wsm.SectionRepos(") + sourcescan.Count(t, internalResolveSidebarDir, "wsm.FamilyRoots(") + sourcescan.Count(t, internalResolveSidebarDir, "wsm.ParentsIn(")
+	shared := sourcescan.Count(t, internalResolveSidebarDir, "workspacestate.SectionRepos(") + sourcescan.Count(t, internalResolveSidebarDir, "workspacestate.FamilyRoots(") + sourcescan.Count(t, internalResolveSidebarDir, "workspacestate.ParentsIn(")
 	byHand := sourcescan.Count(t, internalResolveSidebarDir, "func familyRoots(") + sourcescan.Count(t, internalResolveSidebarDir, "func sectionRepos(") + sourcescan.Count(t, internalResolveSidebarDir, "func parentsIn(") + sourcescan.Count(t, internalResolveSidebarDir, "func cycles(")
 
 	// Assert

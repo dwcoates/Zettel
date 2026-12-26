@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -18,26 +19,28 @@ type endingDB struct {
 	err error
 }
 
-func (e *endingDB) MarkFinished(context.Context, wsm.WorkspaceID, wsm.Finish) error { return e.err }
-
-func (e *endingDB) Forget(context.Context, wsm.WorkspaceID) (wsm.ForgetReport, error) {
-	return wsm.ForgetReport{}, e.err
+func (e *endingDB) MarkFinished(context.Context, ids.WorkspaceID, workspacestate.Finish) error {
+	return e.err
 }
 
-func (e *endingDB) RetireRepository(context.Context, wsm.RepoID) (wsm.RetireReport, error) {
+func (e *endingDB) Forget(context.Context, ids.WorkspaceID) (workspacestate.ForgetReport, error) {
+	return workspacestate.ForgetReport{}, e.err
+}
+
+func (e *endingDB) RetireRepository(context.Context, ids.RepoID) (workspacestate.RetireReport, error) {
 	return e.repository()
 }
 
-func (e *endingDB) ForgetRepository(context.Context, wsm.RepoID) (wsm.RetireReport, error) {
+func (e *endingDB) ForgetRepository(context.Context, ids.RepoID) (workspacestate.RetireReport, error) {
 	return e.repository()
 }
 
 // repository answers a repository deletion that removed ws1, or err.
-func (e *endingDB) repository() (wsm.RetireReport, error) {
+func (e *endingDB) repository() (workspacestate.RetireReport, error) {
 	if e.err != nil {
-		return wsm.RetireReport{}, e.err
+		return workspacestate.RetireReport{}, e.err
 	}
-	return wsm.RetireReport{Workspaces: []wsm.WorkspaceID{"ws1"}}, nil
+	return workspacestate.RetireReport{Workspaces: []ids.WorkspaceID{"ws1"}}, nil
 }
 
 type droppedBanners struct{ dropped []string }
@@ -53,7 +56,7 @@ func TestDropBannersOnEnd(t *testing.T) {
 		reason string
 	}{
 		{name: "a close", write: func(db wsm.DB) error {
-			return db.MarkFinished(context.Background(), "ws1", wsm.Finish{At: time.Unix(0, 0), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
+			return db.MarkFinished(context.Background(), "ws1", workspacestate.Finish{At: time.Unix(0, 0), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 		}, reason: "ws1: the workspace was closed"},
 		{name: "a forget", write: func(db wsm.DB) error {
 			_, err := db.Forget(context.Background(), "ws1")

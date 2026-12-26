@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -21,17 +21,17 @@ var labelQueued = epoch.Add(-42 * time.Hour)
 type labelFixture struct {
 	sidebar.Resolver
 	clk  *clocktest.Fake
-	told []wsm.QueueLabel
+	told []workspacestate.QueueLabel
 }
 
 // newLabelFixture registers the merge, its durable label STORED.
-func newLabelFixture(t *testing.T, stored *wsm.QueueLabel) *labelFixture {
+func newLabelFixture(t *testing.T, stored *workspacestate.QueueLabel) *labelFixture {
 	t.Helper()
 	f := &labelFixture{clk: clocktest.NewFake(t, epoch)}
 	f.Resolver, _ = newResolver(t, sidebar.WithClock(f.clk),
-		sidebar.WithQueueLabelSink(func(_ ids.WorkspaceID, label *wsm.QueueLabel) {
+		sidebar.WithQueueLabelSink(func(_ ids.WorkspaceID, label *workspacestate.QueueLabel) {
 			if label == nil {
-				label = &wsm.QueueLabel{}
+				label = &workspacestate.QueueLabel{}
 			}
 			f.told = append(f.told, *label)
 		}))
@@ -146,18 +146,18 @@ func TestARestartKeepsTheInstantOfAMergesLabel(t *testing.T) {
 		// stored is the merge's durable label.
 		stored string
 		want   time.Time
-		told   []wsm.QueueLabel
+		told   []workspacestate.QueueLabel
 	}{
 		{name: "the same label counts on", entry: sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}, stored: "fixing tests", want: given},
 		{name: "a merge whose step is not told yet counts on", entry: sidebar.QueueEntry{Admitted: true}, stored: "testing", want: given},
 		{name: "a batch whose merge's step is not told yet counts on", entry: sidebar.QueueEntry{Admitted: true, Batch: sidebar.BatchRunning}, stored: "testing", want: given},
-		{name: "another label starts again", entry: sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}, stored: "testing", want: now, told: []wsm.QueueLabel{{Word: "fixing tests", Since: now}}},
-		{name: "no label counts the whole time in the queue", stored: "testing", want: labelQueued, told: []wsm.QueueLabel{{}}},
+		{name: "another label starts again", entry: sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}, stored: "testing", want: now, told: []workspacestate.QueueLabel{{Word: "fixing tests", Since: now}}},
+		{name: "no label counts the whole time in the queue", stored: "testing", want: labelQueued, told: []workspacestate.QueueLabel{{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a new daemon, which renders before it is told the queue.
-			f := newLabelFixture(t, &wsm.QueueLabel{Word: tt.stored, Since: given})
+			f := newLabelFixture(t, &workspacestate.QueueLabel{Word: tt.stored, Since: given})
 			if len(f.told) != 0 {
 				t.Fatalf("labels told before the queue was = %v, want none", f.told)
 			}

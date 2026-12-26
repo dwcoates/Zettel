@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // FOLDING A HELD PROMPT INTO THE ONE AHEAD (owner request, 2026-09-30;
@@ -115,24 +115,24 @@ func (q *queue) Fold(ctx context.Context, ws ids.WorkspaceID, turn, above ids.Tu
 // was ever held under from a hold that has left the queue. Each refusal is
 // logged at INFO: it is the user's click on a card the tray has not yet taken
 // down, never a fault.
-func (q *queue) heldForFold(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (wsm.HeldPrompt, error) {
+func (q *queue) heldForFold(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (promptstate.HeldPrompt, error) {
 	held, err := q.holdUnder(ctx, ws, turn)
 	switch {
 	case errors.Is(err, ErrNoSuchHold):
 		log.Info(opFold, "the fold is refused: no hold was ever recorded under the turn", nil)
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	case errors.Is(err, ErrAlreadyDelivered), errors.Is(err, ErrNotHeld):
 		// The fold's arms name no delivered prompt: one delivered is no
 		// longer held, like any other retired one.
 		log.Info(opFold, "the fold is refused: the prompt is no longer held",
 			dlog.Context{"tombstone": held.Tombstone.Kind})
-		return wsm.HeldPrompt{}, ErrNotHeld
+		return promptstate.HeldPrompt{}, ErrNotHeld
 	case err != nil:
 		log.Error(opFold, "could not read the hold the fold names", dlog.Context{"cause": err.Error()})
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	if err := q.unclaimed(ws, held, log, opFold); err != nil {
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	return held, nil
 }
@@ -140,11 +140,11 @@ func (q *queue) heldForFold(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 // aheadForFold resolves the entry FOLDED folds into: the standing entry
 // directly ahead of it, which must be ABOVE, and which holdfold.Foldable must
 // accept. Every refusal is logged at INFO and folds nothing.
-func (q *queue) aheadForFold(ctx context.Context, ws ids.WorkspaceID, folded wsm.HeldPrompt, above ids.TurnID, log dlog.Logger) (wsm.HeldPrompt, error) {
+func (q *queue) aheadForFold(ctx context.Context, ws ids.WorkspaceID, folded promptstate.HeldPrompt, above ids.TurnID, log dlog.Logger) (promptstate.HeldPrompt, error) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(opFold, "could not read the queue to find the entry ahead", dlog.Context{"cause": err.Error()})
-		return wsm.HeldPrompt{}, fmt.Errorf("read the holds for %q: %w", ws, err)
+		return promptstate.HeldPrompt{}, fmt.Errorf("read the holds for %q: %w", ws, err)
 	}
 	ahead, ok := holdfold.Ahead(standing, folded.Turn)
 	if !ok || ahead.Turn != above {
@@ -154,10 +154,10 @@ func (q *queue) aheadForFold(ctx context.Context, ws ids.WorkspaceID, folded wsm
 		}
 		log.Info(opFold, "the fold is refused: the entry named is no longer directly ahead",
 			dlog.Context{"current_above": string(moved.Current)})
-		return wsm.HeldPrompt{}, moved
+		return promptstate.HeldPrompt{}, moved
 	}
 	if err := q.unclaimed(ws, ahead, log, opFold); err != nil {
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	editing, _ := q.Editing(ws)
 	switch err := holdfold.Foldable(folded, ahead, editing.Turn); {
@@ -165,27 +165,27 @@ func (q *queue) aheadForFold(ctx context.Context, ws ids.WorkspaceID, folded wsm
 		return ahead, nil
 	case errors.Is(err, holdfold.ErrNotAPrompt):
 		log.Info(opFold, "the fold is refused: the entry is a session act, not a prompt", nil)
-		return wsm.HeldPrompt{}, ErrNotAPrompt
+		return promptstate.HeldPrompt{}, ErrNotAPrompt
 	case errors.Is(err, holdfold.ErrAboveNotAPrompt):
 		log.Info(opFold, "the fold is refused: the entry ahead is a session act, not a prompt", nil)
-		return wsm.HeldPrompt{}, ErrAboveNotAPrompt
+		return promptstate.HeldPrompt{}, ErrAboveNotAPrompt
 	case errors.Is(err, holdfold.ErrOtherAuthor):
 		log.Info(opFold, "the fold is refused: the entry ahead has another author", dlog.Context{"ahead_turn": string(ahead.Turn)})
-		return wsm.HeldPrompt{}, ErrAboveOtherAuthor
+		return promptstate.HeldPrompt{}, ErrAboveOtherAuthor
 	case errors.Is(err, holdfold.ErrThreadQuestion):
 		log.Info(opFold, "the fold is refused: a chat thread's question is never folded", nil)
-		return wsm.HeldPrompt{}, ErrThreadQuestion
+		return promptstate.HeldPrompt{}, ErrThreadQuestion
 	case errors.Is(err, holdfold.ErrEdited):
 		log.Info(opFold, "the fold is refused: one of the two entries is being edited",
 			dlog.Context{"editing_turn": string(editing.Turn), "edit": editing.ID})
-		return wsm.HeldPrompt{}, &BeingEditedError{Turn: editing.Turn}
+		return promptstate.HeldPrompt{}, &BeingEditedError{Turn: editing.Turn}
 	default:
 		log.Error(opFold, "holdfold answered a reason the fold does not know; nothing was folded", dlog.Context{
 			"cause":               err.Error(),
 			"invariant_violation": "holdfold.Foldable answered an undeclared reason",
 			"remediation":         "map the reason onto a FoldHeldPromptError arm",
 		})
-		return wsm.HeldPrompt{}, fmt.Errorf("fold %q into %q on %q: %w", folded.Turn, ahead.Turn, ws, err)
+		return promptstate.HeldPrompt{}, fmt.Errorf("fold %q into %q on %q: %w", folded.Turn, ahead.Turn, ws, err)
 	}
 }
 
@@ -198,11 +198,11 @@ func (q *queue) foldLocked(ctx context.Context, ws ids.WorkspaceID, from, into i
 	state := q.state(ws)
 	state.verdicts.Lock()
 	defer state.verdicts.Unlock()
-	if err := q.deps.DB.CoalesceHeldPrompts(ctx, wsm.Coalescence{
+	if err := q.deps.DB.CoalesceHeldPrompts(ctx, promptstate.Coalescence{
 		Into:           into,
 		From:           from,
 		Said:           merged,
-		Retired:        wsm.Tombstone{Kind: tombstoneCoalesced, At: q.deps.Now()},
+		Retired:        promptstate.Tombstone{Kind: tombstoneCoalesced, At: q.deps.Now()},
 		DiscardVerdict: true,
 	}); err != nil {
 		log.Error(opFold, "the fold could not be recorded; both entries stand as they were", dlog.Context{"cause": err.Error()})

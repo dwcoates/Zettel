@@ -20,7 +20,7 @@ type underway struct {
 	// wait.
 	fromWait bool
 	// gatePassSpent reports that the wait SUB was driven from has had its pass
-	// of the cold gate (wsm.ArrivalWait.GatePassSpent).
+	// of the cold gate (promptstate.ArrivalWait.GatePassSpent).
 	gatePassSpent bool
 }
 

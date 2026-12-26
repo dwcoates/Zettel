@@ -7,7 +7,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -16,7 +17,7 @@ import (
 // lists the open workspaces in it:
 //
 //   - repository by repository, in the repositories' stored place;
-//   - inside one, its WALK (wsm.Walk): its families in no subsection, then
+//   - inside one, its WALK (viewstate.Walk): its families in no subsection, then
 //     its subsections (a repository always draws its own rows above all its
 //     subsections);
 //   - inside each run, roster order (sortWorkspaces).
@@ -29,7 +30,7 @@ import (
 // repoArrangement is one repository's place in the arrangement: the
 // repository and its buckets, in its walk's order.
 type repoArrangement struct {
-	repo    wsm.Repository
+	repo    workspacestate.Repository
 	buckets []bucket
 }
 
@@ -39,8 +40,8 @@ type repoArrangement struct {
 // subsection stands. A one-shot is filed like any other workspace: its mark
 // draws no bucket of its own (owner request, 2026-11-03).
 type bucket struct {
-	subsection *wsm.Subsection
-	workspaces []wsm.Workspace
+	subsection *workspacestate.Subsection
+	workspaces []workspacestate.Workspace
 }
 
 // arrange files WORKSPACES into the registry's arrangement. Every
@@ -48,10 +49,10 @@ type bucket struct {
 // a grouping keeps its shape as workspaces move. A workspace whose repository
 // the registry does not carry is answered in the orphans map rather than
 // placed (the caller records it, as assertRepositoryInvariant does).
-func arrange(reg Registry, workspaces []wsm.Workspace) ([]repoArrangement, map[ids.RepoID][]wsm.Workspace) {
-	bySubsection := map[ids.SubsectionID][]wsm.Workspace{}
-	unsectioned := map[ids.RepoID][]wsm.Workspace{}
-	section := wsm.SectionRepos(workspaces)
+func arrange(reg Registry, workspaces []workspacestate.Workspace) ([]repoArrangement, map[ids.RepoID][]workspacestate.Workspace) {
+	bySubsection := map[ids.SubsectionID][]workspacestate.Workspace{}
+	unsectioned := map[ids.RepoID][]workspacestate.Workspace{}
+	section := workspacestate.SectionRepos(workspaces)
 	for _, ws := range workspaces {
 		repo := section[ws.ID]
 		if ws.Subsection != nil {
@@ -60,7 +61,7 @@ func arrange(reg Registry, workspaces []wsm.Workspace) ([]repoArrangement, map[i
 		}
 		unsectioned[repo] = append(unsectioned[repo], ws)
 	}
-	subsections := map[ids.RepoID][]wsm.Subsection{}
+	subsections := map[ids.RepoID][]workspacestate.Subsection{}
 	for _, sub := range sortSubsections(reg.Subsections) {
 		subsections[sub.Repo] = append(subsections[sub.Repo], sub)
 	}
@@ -74,13 +75,13 @@ func arrange(reg Registry, workspaces []wsm.Workspace) ([]repoArrangement, map[i
 }
 
 // walkBuckets files one repository's UNSECTIONED workspaces and its SUBS'
-// workspaces (BY_SUBSECTION) into its walk (wsm.Walk): the families of the
+// workspaces (BY_SUBSECTION) into its walk (viewstate.Walk): the families of the
 // unsectioned ones in their top-level rows' place order, sharing one run,
 // then the subsections.
-func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsection map[ids.SubsectionID][]wsm.Workspace) []bucket {
-	root := wsm.FamilyRoots(unsectioned)
-	family := map[ids.WorkspaceID][]wsm.Workspace{}
-	var tops []wsm.Workspace
+func walkBuckets(unsectioned []workspacestate.Workspace, subs []workspacestate.Subsection, bySubsection map[ids.SubsectionID][]workspacestate.Workspace) []bucket {
+	root := workspacestate.FamilyRoots(unsectioned)
+	family := map[ids.WorkspaceID][]workspacestate.Workspace{}
+	var tops []workspacestate.Workspace
 	for _, ws := range unsectioned {
 		family[root[ws.ID]] = append(family[root[ws.ID]], ws)
 		if root[ws.ID] == ws.ID {
@@ -88,7 +89,7 @@ func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsectio
 		}
 	}
 	var out []bucket
-	for _, entry := range wsm.Walk(tops, func(ws wsm.Workspace) int64 { return ws.Place }, subs) {
+	for _, entry := range viewstate.Walk(tops, func(ws workspacestate.Workspace) int64 { return ws.Place }, subs) {
 		if entry.Subsection != nil {
 			out = append(out, bucket{subsection: entry.Subsection, workspaces: bySubsection[entry.Subsection.ID]})
 			continue
@@ -112,7 +113,7 @@ func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsectio
 // across the registry. The repository grouping's sections, the
 // recently-merged band's groups and the tab bar all follow it. It sorts a
 // copy.
-func sortRepositories(in []wsm.Repository) []wsm.Repository {
+func sortRepositories(in []workspacestate.Repository) []workspacestate.Repository {
 	out := slices.Clone(in)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Place < out[j].Place })
 	return out
@@ -120,7 +121,7 @@ func sortRepositories(in []wsm.Repository) []wsm.Repository {
 
 // sortSubsections orders subsections by their stored place, which is unique
 // within a repository. It sorts a copy.
-func sortSubsections(in []wsm.Subsection) []wsm.Subsection {
+func sortSubsections(in []workspacestate.Subsection) []workspacestate.Subsection {
 	out := slices.Clone(in)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Place < out[j].Place })
 	return out
@@ -131,7 +132,7 @@ func sortSubsections(in []wsm.Subsection) []wsm.Subsection {
 // another repository than its FAMILY's, or a subsection of an unregistered
 // repository.
 //
-// A FAMILY'S REPOSITORY IS ITS ROOT'S (wsm.SectionRepos). A child reads its
+// A FAMILY'S REPOSITORY IS ITS ROOT'S (workspacestate.SectionRepos). A child reads its
 // subsection from its root (wsm's rootSubsectionColumn), and a child of
 // another repository than its parent's nests in that family, so the
 // subsection it names is its root's repository's, never necessarily its own.
@@ -148,7 +149,7 @@ func (r *resolver) assertArrangement(reg Registry) {
 	for _, repo := range reg.Repositories {
 		repos[repo.ID] = true
 	}
-	subsections := map[ids.SubsectionID]wsm.Subsection{}
+	subsections := map[ids.SubsectionID]workspacestate.Subsection{}
 	for _, sub := range reg.Subsections {
 		if !repos[sub.Repo] {
 			r.failArrangement(logsite.Msg("a subsection names a repository the registry does not carry"),
@@ -156,7 +157,7 @@ func (r *resolver) assertArrangement(reg Registry) {
 		}
 		subsections[sub.ID] = sub
 	}
-	family := wsm.SectionRepos(reg.Workspaces)
+	family := workspacestate.SectionRepos(reg.Workspaces)
 	for _, ws := range reg.Workspaces {
 		if ws.Subsection == nil {
 			continue

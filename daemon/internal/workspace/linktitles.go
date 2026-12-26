@@ -11,7 +11,8 @@ import (
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A WEB LINK A RESPONSE NAMES IS TITLED BY THE MODEL (owner ruling,
@@ -61,7 +62,7 @@ type linkTitling struct {
 }
 
 // newLinkTitling lists HELD and then FRESH for the question.
-func newLinkTitling(held []wsm.WorkspaceLink, fresh []string) linkTitling {
+func newLinkTitling(held []linkstate.WorkspaceLink, fresh []string) linkTitling {
 	t := linkTitling{fresh: len(fresh)}
 	for _, l := range held {
 		t.links = append(t.links, titlingLink{url: l.URL, label: l.Label})
@@ -146,21 +147,21 @@ func titlesHas(titles map[int]string, i int) bool {
 // writes turns TITLES into the store's write: each new link added under its
 // title, and each held link whose title differs from its label retitled from
 // it.
-func (t linkTitling) writes(titles map[int]string) ([]wsm.LinkAdd, []wsm.LinkRetitle) {
-	var adds []wsm.LinkAdd
-	var retitles []wsm.LinkRetitle
+func (t linkTitling) writes(titles map[int]string) ([]linkstate.LinkAdd, []linkstate.LinkRetitle) {
+	var adds []linkstate.LinkAdd
+	var retitles []linkstate.LinkRetitle
 	for i, l := range t.links {
 		title, titled := titles[i]
 		switch {
 		case !titled:
 		case t.isNew(i):
-			add := wsm.LinkAdd{URL: l.url, Label: title}
+			add := linkstate.LinkAdd{URL: l.url, Label: title}
 			if key, ok := ghrefs.ParseURL(l.url); ok {
 				add.PullRequest = &key
 			}
 			adds = append(adds, add)
 		case title != l.label:
-			retitles = append(retitles, wsm.LinkRetitle{URL: l.url, Label: title, From: l.label})
+			retitles = append(retitles, linkstate.LinkRetitle{URL: l.url, Label: title, From: l.label})
 		}
 	}
 	return adds, retitles
@@ -170,7 +171,7 @@ func (t linkTitling) writes(titles map[int]string) ([]wsm.LinkAdd, []wsm.LinkRet
 // beside the workspace's HELD links, and answers the store's write. RECORD is
 // the workspace, whose account the call bills. Every failure is recorded here,
 // once, at ERROR.
-func (v *verbs) titleLinks(ctx context.Context, log dlog.Logger, record wsm.Workspace, response string, held []wsm.WorkspaceLink, fresh []string) ([]wsm.LinkAdd, []wsm.LinkRetitle, error) {
+func (v *verbs) titleLinks(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, response string, held []linkstate.WorkspaceLink, fresh []string) ([]linkstate.LinkAdd, []linkstate.LinkRetitle, error) {
 	fields := dlog.Context{"urls": fresh, "held": len(held)}
 	// THE CALL BILLS THE WORKSPACE, and a disabled one spends nothing. RECORD
 	// was read for this response, so it carries the disable.

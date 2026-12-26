@@ -8,6 +8,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -16,7 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The daemon-admin verbs: the drain schedule, the merge queue, the two health
@@ -44,7 +45,7 @@ func (s *server) UpdateShutdownSchedule(
 		if encodeErr != nil {
 			return nil, fail(s.log, rpc, encodeErr)
 		}
-		err = s.deps.Drain.Schedule(ctx, wsm.DrainSchedule{
+		err = s.deps.Drain.Schedule(ctx, deploystate.DrainSchedule{
 			Reason:   encoded,
 			Deadline: time.UnixMilli(schedule.GetAtMs()),
 			SetAt:    time.Now(),
@@ -116,7 +117,7 @@ func (s *server) UpdateMergeQueue(
 		var err error
 		switch change := ignored.GetChange().(type) {
 		case *zettelv1.UpdateMergeQueueIgnoredRecords_Add:
-			err = s.deps.Merge.IgnoreRecords(ctx, lead, wsm.IgnoredRecordKind{
+			err = s.deps.Merge.IgnoreRecords(ctx, lead, deploystate.IgnoredRecordKind{
 				Operation:       change.Add.GetKind().GetOperation(),
 				MessageContains: change.Add.GetKind().GetMessageContains(),
 				Why:             change.Add.GetWhy(),
@@ -371,37 +372,37 @@ func mergeQueueTarget(req *zettelv1.UpdateMergeQueueRequest) *workspacev1.Worksp
 func movePlaceOf(move *zettelv1.UpdateMergeQueueMove) merge.MovePlace {
 	switch place := move.GetPlace().(type) {
 	case *zettelv1.UpdateMergeQueueMove_Front:
-		return merge.MovePlace{Kind: wsm.MergePlaceFront}
+		return merge.MovePlace{Kind: mergestate.MergePlaceFront}
 	case *zettelv1.UpdateMergeQueueMove_Back:
-		return merge.MovePlace{Kind: wsm.MergePlaceBack}
+		return merge.MovePlace{Kind: mergestate.MergePlaceBack}
 	case *zettelv1.UpdateMergeQueueMove_Behind:
-		return merge.MovePlace{Kind: wsm.MergePlaceBehind, Behind: place.Behind.GetMerge()}
+		return merge.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: place.Behind.GetMerge()}
 	case *zettelv1.UpdateMergeQueueMove_Index:
-		return merge.MovePlace{Kind: wsm.MergePlaceIndex, Index: int(place.Index.GetIndex())}
+		return merge.MovePlace{Kind: mergestate.MergePlaceIndex, Index: int(place.Index.GetIndex())}
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueueMove place %T past validation has no place", move.GetPlace()))
 }
 
 // moveToPlaceOf reads a move_to arm's place as the anchor it names and the
 // side of it the merge goes to. Validation refused an unset place before this.
-func moveToPlaceOf(to *zettelv1.UpdateMergeQueueMoveTo) (*workspacev1.WorkspaceRef, wsm.MergeSide) {
+func moveToPlaceOf(to *zettelv1.UpdateMergeQueueMoveTo) (*workspacev1.WorkspaceRef, mergestate.MergeSide) {
 	switch place := to.GetPlace().(type) {
 	case *zettelv1.UpdateMergeQueueMoveTo_AheadOf:
-		return place.AheadOf, wsm.MergeSideAheadOf
+		return place.AheadOf, mergestate.MergeSideAheadOf
 	case *zettelv1.UpdateMergeQueueMoveTo_Behind:
-		return place.Behind, wsm.MergeSideBehind
+		return place.Behind, mergestate.MergeSideBehind
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueueMoveTo place %T past validation has no side", to.GetPlace()))
 }
 
 // mergeMoveOf reads a move_up or move_down arm as the workspace it names and
 // the move it asks for; ok is false for every other arm.
-func mergeMoveOf(req *zettelv1.UpdateMergeQueueRequest) (*workspacev1.WorkspaceRef, wsm.MergeMove, bool) {
+func mergeMoveOf(req *zettelv1.UpdateMergeQueueRequest) (*workspacev1.WorkspaceRef, mergestate.MergeMove, bool) {
 	switch action := req.GetAction().(type) {
 	case *zettelv1.UpdateMergeQueueRequest_MoveUp:
-		return action.MoveUp.GetWorkspace(), wsm.MergeMoveUp, true
+		return action.MoveUp.GetWorkspace(), mergestate.MergeMoveUp, true
 	case *zettelv1.UpdateMergeQueueRequest_MoveDown:
-		return action.MoveDown.GetWorkspace(), wsm.MergeMoveDown, true
+		return action.MoveDown.GetWorkspace(), mergestate.MergeMoveDown, true
 	}
 	return nil, 0, false
 }
@@ -625,7 +626,7 @@ func problemsOf(problems []*zettelv1.DeployProblem) []merge.DeployProblem {
 	for _, p := range problems {
 		problem := merge.DeployProblem{Statement: p.GetStatement(), Evidence: p.GetEvidence()}
 		for _, r := range p.GetRaceFindings() {
-			problem.RaceFindings = append(problem.RaceFindings, wsm.RaceFindingRef{Suite: r.GetSuite(), Test: r.GetTest()})
+			problem.RaceFindings = append(problem.RaceFindings, deploystate.RaceFindingRef{Suite: r.GetSuite(), Test: r.GetTest()})
 		}
 		out = append(out, problem)
 	}

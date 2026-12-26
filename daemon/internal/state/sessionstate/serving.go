@@ -28,3 +28,16 @@ func ReleasedServingContext(released []ServingRelease) dlog.Context {
 	}
 	return dlog.Context{"released": len(released), "workspaces": workspaces, "gone_instances": instances}
 }
+
+// ServingClaim is the answer of ClaimUnownedServing and of
+// ClaimUnownedServingEvenFinished.
+type ServingClaim struct {
+	// Claimed reports that the claim stands: the row names the claimant.
+	Claimed bool
+	// Holder is the other instance that serves the workspace, empty when none
+	// does.
+	Holder idspkg.InstanceID
+	// Finished reports that the workspace is finished. ClaimUnownedServing
+	// claims no such workspace, whose finish freed the row.
+	Finished bool
+}

@@ -97,7 +97,7 @@ func (v *verbs) takenLocked(ctx context.Context) (map[string]bool, error) {
 // worktreeOccupied answers whether the directory BRANCH's worktree would be
 // materialized at in the repository REPODIR names (WorktreeDir, the same
 // derivation Create materializes by) is already taken, and that directory:
-// on disk, or by a rename's move owed to go there (wsm.OwedMove), which
+// on disk, or by a rename's move owed to go there (workspacestate.OwedMove), which
 // stands there once the workspace falls free.
 //
 // The directory is a fact apart from the branch: a name whose branch is free

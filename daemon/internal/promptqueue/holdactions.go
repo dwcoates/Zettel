@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/wsm"
 )
 
 // The tombstone kinds a retired hold carries.
@@ -52,7 +52,7 @@ const (
 //     semantic head and the turn's real end delivers it, exactly as an
 //     interjection and a released session act are.
 //   - A BLOCKER THAT CLEARS ON ITS OWN ACCEPTS THE PRESS AND WAITS: the
-//     prompt is marked sent now, durably (wsm.SentNow), its card says what
+//     prompt is marked sent now, durably (promptstate.SentNow), its card says what
 //     it waits for, and it goes the moment that clears, ahead of every other
 //     held prompt but an interjection under way (sentnow.go).
 //   - ONLY A SEND THAT WOULD LOSE THE USER'S WORK OR ANSWER WHAT ONLY THE
@@ -86,7 +86,7 @@ func (q *queue) Release(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID
 // tray had not yet taken down when they pressed it, such as a prompt the
 // queue delivered a moment before, never a fault: it is refused at INFO. Only
 // a failed read is recorded at ERROR.
-func (q *queue) heldForAction(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger, op string) (wsm.HeldPrompt, error) {
+func (q *queue) heldForAction(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger, op string) (promptstate.HeldPrompt, error) {
 	held, err := q.standingHold(ctx, ws, turn)
 	switch {
 	case errors.Is(err, ErrAlreadyDelivered):
@@ -172,7 +172,7 @@ func waitsForCut(command conversationv1.SessionCommand) string {
 // decision is the same whether the user just pressed "Send now" or a waiting
 // press is replayed (sentnow.go), so a press waits on exactly what a fresh
 // one would.
-func (q *queue) decideRelease(ctx context.Context, d *delivery, held wsm.HeldPrompt, log dlog.Logger) releaseDecision {
+func (q *queue) decideRelease(ctx context.Context, d *delivery, held promptstate.HeldPrompt, log dlog.Logger) releaseDecision {
 	ws := d.ws
 	q.mu.Lock()
 	interrupting, head := d.state.interrupting, d.state.head
@@ -199,7 +199,7 @@ func (q *queue) decideRelease(ctx context.Context, d *delivery, held wsm.HeldPro
 		}
 		return refused(RefusedBehindEdit)
 	}
-	if held.Classification != nil && held.Classification.Arm == wsm.ArmUninterruptibleTurn {
+	if held.Classification != nil && held.Classification.Arm == promptstate.ArmUninterruptibleTurn {
 		return waits(waitsForCut(held.Classification.Command))
 	}
 	// A PROMPT NEVER ANSWERS THE COLD GATE, a forced one included: sending it
@@ -208,12 +208,12 @@ func (q *queue) decideRelease(ctx context.Context, d *delivery, held wsm.HeldPro
 	if q.standsAtColdGate(ws) {
 		return refused(RefusedColdGate)
 	}
-	if held.Hold != nil && *held.Hold == wsm.HoldReconnect {
+	if held.Hold != nil && *held.Hold == promptstate.HoldReconnect {
 		return waits(waitsForReconnect)
 	}
 	// A MERGE DRIVES THE SESSION: a prompt forced into it would run inside the
 	// merge's own turns. The merge's end delivers it, first.
-	if held.Hold != nil && *held.Hold == wsm.HoldMerge {
+	if held.Hold != nil && *held.Hold == promptstate.HoldMerge {
 		return waits(waitsForMerge)
 	}
 	// THE HOLD STAMP IS NOT THE ONLY EVIDENCE THE SESSION IS STILL COMING UP.
@@ -270,7 +270,7 @@ func (q *queue) decideRelease(ctx context.Context, d *delivery, held wsm.HeldPro
 // releaseByDelivery delivers HELD into a session running no turn of its own:
 // one the shim held no session for is held again for the session to
 // reconnect, and waits for it.
-func (q *queue) releaseByDelivery(ctx context.Context, d *delivery, held wsm.HeldPrompt, log dlog.Logger) releaseDecision {
+func (q *queue) releaseByDelivery(ctx context.Context, d *delivery, held promptstate.HeldPrompt, log dlog.Logger) releaseDecision {
 	delivered, err := q.deliverHeld(ctx, d, held, log)
 	if err != nil {
 		return failed(err)
@@ -289,7 +289,7 @@ func (q *queue) releaseByDelivery(ctx context.Context, d *delivery, held wsm.Hel
 // the next to go, so the release waits for it. A turn the prompt cannot join
 // is interrupted for it instead (releaseByInterrupt). The caller holds the
 // delivery lock (d).
-func (q *queue) releaseByJoin(ctx context.Context, d *delivery, held wsm.HeldPrompt, running ids.TurnID, log dlog.Logger) releaseDecision {
+func (q *queue) releaseByJoin(ctx context.Context, d *delivery, held promptstate.HeldPrompt, running ids.TurnID, log dlog.Logger) releaseDecision {
 	q.mu.Lock()
 	interrupting := d.state.interrupting
 	q.mu.Unlock()
@@ -330,7 +330,7 @@ func (q *queue) releaseByJoin(ctx context.Context, d *delivery, held wsm.HeldPro
 // delivery lock is released (delivery.afterUnlock): the running turn's end
 // takes the lock to pop what the interrupt made the head. A running session
 // act refuses the interjection, and the release then waits for the act's end.
-func (q *queue) releaseByInterrupt(ctx context.Context, d *delivery, held wsm.HeldPrompt, running ids.TurnID, log dlog.Logger) releaseDecision {
+func (q *queue) releaseByInterrupt(ctx context.Context, d *delivery, held promptstate.HeldPrompt, running ids.TurnID, log dlog.Logger) releaseDecision {
 	sub := submissionOf(held)
 	// A STOPPING TURN IS NEVER INTERRUPTED AGAIN (stopping.go).
 	if q.isStopping(d.ws, running) {
@@ -425,12 +425,12 @@ func (q *queue) Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 // then is the head cleared, a row an earlier start left open closed, the tray
 // re-pushed and an edit it withheld retired. A row that cannot be closed keeps
 // none of the rest from happening; its error is answered at the end.
-func (q *queue) dropLocked(ctx context.Context, d *delivery, held wsm.HeldPrompt, why, op string, log dlog.Logger) error {
+func (q *queue) dropLocked(ctx context.Context, d *delivery, held promptstate.HeldPrompt, why, op string, log dlog.Logger) error {
 	ws, turn := d.ws, held.Turn
 	if err := q.unclaimed(ws, held, log, op); err != nil {
 		return err
 	}
-	if err := q.retireHold(ctx, ws, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
+	if err := q.retireHold(ctx, ws, turn, promptstate.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
 		log.Error(op, "the drop was refused: the hold could not be retired", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("drop hold %q on %q: %w", turn, ws, err)
 	}
@@ -458,13 +458,13 @@ func (q *queue) holdAtStandingGate(ctx context.Context, ws ids.WorkspaceID, turn
 		return false, nil
 	}
 	log.Info(opDeliver, "the session is parked at its cold gate; the entry is held until the gate is answered", dlog.Context{"why": why})
-	if err := q.reholdForSession(ctx, ws, turn, wsm.HoldReconnect, log); err != nil {
+	if err := q.reholdForSession(ctx, ws, turn, promptstate.HoldReconnect, log); err != nil {
 		return true, err
 	}
 	return true, nil
 }
 
-func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPrompt, log dlog.Logger) (bool, error) {
+func (q *queue) deliverHeld(ctx context.Context, d *delivery, held promptstate.HeldPrompt, log dlog.Logger) (bool, error) {
 	ws := d.ws
 	if q.withheldByEdit(ws, held) {
 		log.Error(opDeliver, "a hold a standing edit withholds reached delivery; it was not sent", dlog.Context{
@@ -503,7 +503,7 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 		}
 		if !revived {
 			log.Warn(opDeliver, "the workspace has no session to deliver the hold to", dlog.Context{"cause": causeNotRevived})
-			return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNotRevived), log)
+			return false, q.undelivered(ctx, ws, held, asked, promptstate.HoldReconnect, noSession(causeNotRevived), log)
 		}
 		// THE REVIVAL MAY HAVE PARKED AT THE GATE, which leaves no shim.
 		if parked, err := q.holdAtStandingGate(ctx, ws, held.Turn, log); parked || err != nil {
@@ -511,21 +511,21 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 		}
 		if sender, ok = q.deps.Client(ws); !ok {
 			log.Error(opDeliver, "the revived workspace still has no session to deliver the hold to", dlog.Context{"cause": causeNoShimAfterRevival})
-			return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNoShimAfterRevival), log)
+			return false, q.undelivered(ctx, ws, held, asked, promptstate.HoldReconnect, noSession(causeNoShimAfterRevival), log)
 		}
 		broughtUp = true
 	}
 	watcher, ok := q.deps.Watcher(ws)
 	if !ok {
 		log.Warn(opDeliver, "the workspace has no session watcher", dlog.Context{"cause": causeNoWatcher})
-		return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNoWatcher), log)
+		return false, q.undelivered(ctx, ws, held, asked, promptstate.HoldReconnect, noSession(causeNoWatcher), log)
 	}
 	if broughtUp && held.Act == nil {
 		q.deps.Stages.ObservePromptStage(promptstage.SessionWait, q.deps.Now().Sub(asked))
 	}
 
 	sub := submissionOf(held)
-	sub.interjected = held.Classification != nil && held.Classification.Arm == wsm.ArmInterject
+	sub.interjected = held.Classification != nil && held.Classification.Arm == promptstate.ArmInterject
 	sub.fromHold = true
 	var derr error
 	var disposition Disposition
@@ -568,7 +568,7 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 // up delivers it, and times a prompt's wait for that from ASKED. The failure is
 // still the caller's to record: this keeps the entry from being stranded, never
 // the error from being said.
-func (q *queue) undelivered(ctx context.Context, ws ids.WorkspaceID, held wsm.HeldPrompt, asked time.Time, kind wsm.HoldKind, cause error, log dlog.Logger) error {
+func (q *queue) undelivered(ctx context.Context, ws ids.WorkspaceID, held promptstate.HeldPrompt, asked time.Time, kind promptstate.HoldKind, cause error, log dlog.Logger) error {
 	if held.Act == nil {
 		q.noteSessionWait(ws, held.Turn, asked)
 	}
@@ -590,7 +590,7 @@ func (q *queue) retireDelivered(ctx context.Context, ws ids.WorkspaceID, turn id
 // (delivered, or refused): tombstoned WHY, dropped as the semantic head, and
 // the tray re-pushed. It is the one shape every retirement at delivery takes.
 func (q *queue) retireHeld(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, why string, log dlog.Logger) error {
-	if err := q.retireHold(ctx, ws, turn, wsm.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
+	if err := q.retireHold(ctx, ws, turn, promptstate.Tombstone{Kind: why, At: q.deps.Now()}); err != nil {
 		log.Error(opDeliver, "the hold the pop was done with was not retired", dlog.Context{"cause": err.Error(), "why": why})
 		return fmt.Errorf("retire %s hold %q on %q: %w", why, turn, ws, err)
 	}
@@ -609,7 +609,7 @@ func (q *queue) clearHeadIf(ws ids.WorkspaceID, turn ids.TurnID) {
 }
 
 // submissionOf reconstructs the submission a standing hold recorded.
-func submissionOf(held wsm.HeldPrompt) underway {
+func submissionOf(held promptstate.HeldPrompt) underway {
 	return underway{Submission: Submission{
 		WS:       held.Workspace,
 		Turn:     held.Turn,
@@ -625,7 +625,7 @@ func submissionOf(held wsm.HeldPrompt) underway {
 
 // classificationName renders a hold's verdict for a log record, naming its
 // absence rather than a zero arm.
-func classificationName(held wsm.HeldPrompt) string {
+func classificationName(held promptstate.HeldPrompt) string {
 	if held.Classification == nil {
 		return "none"
 	}

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // triedUnderBlock holds t1 under a usage limit, then sends t2 with nothing
@@ -24,19 +24,19 @@ func triedUnderBlock(t *testing.T, h *harness) {
 }
 
 // endTried ends the tried turn t1 as HOW, the session idle again.
-func endTried(h *harness, how wsm.TurnClose) {
+func endTried(h *harness, how promptstate.TurnClose) {
 	h.watcher.idle()
 	h.q.OnTurnEnded(theWorkspace, "t1", how)
 }
 
 // standingInOrder is the workspace's standing holds in queue order.
-func standingInOrder(t *testing.T, h *harness) []wsm.HeldPrompt {
+func standingInOrder(t *testing.T, h *harness) []promptstate.HeldPrompt {
 	t.Helper()
 	held, err := h.db.HeldPrompts(context.Background(), theWorkspace)
 	if err != nil {
 		t.Fatalf("HeldPrompts: %v", err)
 	}
-	slices.SortStableFunc(held, func(a, b wsm.HeldPrompt) int { return a.QueuedAt.Compare(b.QueuedAt) })
+	slices.SortStableFunc(held, func(a, b promptstate.HeldPrompt) int { return a.QueuedAt.Compare(b.QueuedAt) })
 	return held
 }
 
@@ -46,7 +46,7 @@ func TestATriedPromptTheVendorBlocksIsReHeldInItsPlace(t *testing.T) {
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	held := standingInOrder(t, h)
@@ -61,7 +61,7 @@ func TestAReHeldPromptCarriesANewTurn(t *testing.T) {
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	held := standingInOrder(t, h)
@@ -79,7 +79,7 @@ func TestATriedPromptTheVendorBlocksIsCutFromTheVendorConversation(t *testing.T)
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	if got := h.sender.rolledBack(); !slices.Equal(got, []ids.TurnID{"t1"}) {
@@ -93,7 +93,7 @@ func TestATriedPromptTheVendorBlocksLeavesNoFailedExchangeInTheFeed(t *testing.T
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	if got := h.feed.rolledBackTurns(); !slices.Equal(got, []ids.TurnID{"t1"}) {
@@ -107,7 +107,7 @@ func TestTheBlockedTurnEndDeliversNothing(t *testing.T) {
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	if got := h.sender.started(); !slices.Equal(got, []ids.TurnID{"t1"}) {
@@ -119,7 +119,7 @@ func TestAReHeldPromptIsRedeliveredUnderItsNewTurnWhenTheVendorServes(t *testing
 	// Arrange
 	h := newVendorBlockHarness(t)
 	triedUnderBlock(t, h)
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 	again := standingInOrder(t, h)[0].Turn
 
 	// Act
@@ -138,7 +138,7 @@ func TestAPromptTheVendorNeverRecordedIsReHeldWithNothingCut(t *testing.T) {
 	h.sender.rollBackErr = fmt.Errorf("%w: refused", ErrPromptNotRecorded)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	if held := standingInOrder(t, h); len(held) != 2 || saidText(held[0].Said) != "prompt t1" {
@@ -149,15 +149,15 @@ func TestAPromptTheVendorNeverRecordedIsReHeldWithNothingCut(t *testing.T) {
 func TestATriedTurnThatIsNotReHeldStaysAsItWas(t *testing.T) {
 	tests := []struct {
 		name        string
-		how         wsm.TurnClose
+		how         promptstate.TurnClose
 		block       string
 		rollBackErr error
 		wantCut     bool
 	}{
-		{name: "the turn completed", how: wsm.CloseCompleted, block: "usage_limit"},
-		{name: "the turn was killed", how: wsm.CloseKilled, block: "usage_limit"},
-		{name: "the turn failed with no vendor block", how: wsm.CloseFailed, block: ""},
-		{name: "the cut was refused: it stays in the vendor conversation", how: wsm.CloseFailed, block: "usage_limit",
+		{name: "the turn completed", how: promptstate.CloseCompleted, block: "usage_limit"},
+		{name: "the turn was killed", how: promptstate.CloseKilled, block: "usage_limit"},
+		{name: "the turn failed with no vendor block", how: promptstate.CloseFailed, block: ""},
+		{name: "the cut was refused: it stays in the vendor conversation", how: promptstate.CloseFailed, block: "usage_limit",
 			rollBackErr: errors.New("RollBackSession refused: unseen_prompt"), wantCut: true},
 	}
 	for _, tc := range tests {
@@ -192,7 +192,7 @@ func TestATriedTurnEndingWhileAnotherRunsIsNotReHeld(t *testing.T) {
 	h.watcher.running("t9")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseFailed)
 
 	// Assert
 	if got := h.sender.rolledBack(); len(got) != 0 {
@@ -206,7 +206,7 @@ func TestTheReHoldIsRecordedAtInfo(t *testing.T) {
 	triedUnderBlock(t, h)
 
 	// Act
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert
 	if !logged(h.log.Records(), "info", opTurnEnded, "the vendor blocked the tried prompt; it is back on the after-reconnect hold in its place") {
@@ -217,7 +217,7 @@ func TestTheReHoldIsRecordedAtInfo(t *testing.T) {
 func TestHeldAgainKeepsThePromptsWordsAndPlaceUnderANewTurn(t *testing.T) {
 	// Arrange
 	queued := instant.Add(-time.Minute)
-	held := wsm.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: textSaid("the words"), QueuedAt: queued, Origin: "PROMPT_ORIGIN_USER_SENT"}
+	held := promptstate.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: textSaid("the words"), QueuedAt: queued, Origin: "PROMPT_ORIGIN_USER_SENT"}
 	// Act
 	again := heldAgain(held, nil, nil)
 	// Assert
@@ -228,7 +228,7 @@ func TestHeldAgainKeepsThePromptsWordsAndPlaceUnderANewTurn(t *testing.T) {
 
 func TestHeldAgainRecordsTheMoveFromTheTurnItLeft(t *testing.T) {
 	// Arrange
-	held := wsm.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: textSaid("the words")}
+	held := promptstate.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: textSaid("the words")}
 	// Act
 	again := heldAgain(held, nil, nil)
 	// Assert
@@ -239,10 +239,10 @@ func TestHeldAgainRecordsTheMoveFromTheTurnItLeft(t *testing.T) {
 
 func TestHeldAgainStandsUnderTheGivenHoldAndVerdict(t *testing.T) {
 	// Arrange
-	kind := wsm.HoldReconnect
-	verdict := &wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, Reason: "why", At: instant}
+	kind := promptstate.HoldReconnect
+	verdict := &promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, Reason: "why", At: instant}
 	// Act
-	again := heldAgain(wsm.HeldPrompt{Turn: "t1"}, &kind, verdict)
+	again := heldAgain(promptstate.HeldPrompt{Turn: "t1"}, &kind, verdict)
 	// Assert
 	if again.Hold != &kind || again.Classification != verdict {
 		t.Fatalf("held again = %+v, want the given hold and verdict", again)
@@ -251,11 +251,11 @@ func TestHeldAgainStandsUnderTheGivenHoldAndVerdict(t *testing.T) {
 
 func TestHeldAgainDropsTheOldEntrysRetirementAndSchedule(t *testing.T) {
 	// Arrange
-	old := wsm.HeldPrompt{
+	old := promptstate.HeldPrompt{
 		Turn:           "t1",
 		ScheduleID:     "schedule-1",
-		Tombstone:      &wsm.Tombstone{Kind: tombstoneDelivered, At: instant},
-		Classification: &wsm.Classification{Arm: wsm.ArmAfterToolCall},
+		Tombstone:      &promptstate.Tombstone{Kind: tombstoneDelivered, At: instant},
+		Classification: &promptstate.Classification{Arm: promptstate.ArmAfterToolCall},
 	}
 	// Act
 	again := heldAgain(old, nil, nil)
@@ -273,7 +273,7 @@ func TestACutTheShimsStandDownCutLeavesTheTriedTurnAndIsRecordedAtInfo(t *testin
 	h.sender.rollBackErr = fmt.Errorf("%w: shim RollBackSession refused: unspecified", ErrShimStoodDown)
 
 	// Act.
-	endTried(h, wsm.CloseFailed)
+	endTried(h, promptstate.CloseFailed)
 
 	// Assert.
 	for _, held := range standingInOrder(t, h) {

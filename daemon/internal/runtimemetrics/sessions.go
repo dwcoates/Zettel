@@ -19,13 +19,13 @@ const (
 	// sessions each reason holds up.
 	SessionsUpName = "zettel_sessions_up"
 	// IdleBeforeParkName is how long each session the drain parked stood
-	// idle, from its workspace's last real work (wsm.Workspace.IdleSince), by
+	// idle, from its workspace's last real work (workspacestate.Workspace.IdleSince), by
 	// the stand-down reason it was parked for (shimlife.StandDownReason).
 	IdleBeforeParkName = "zettel_session_idle_before_park_seconds"
 )
 
 // idleBeforeParkBuckets span a cold park taken at once to a session up a
-// day: the shim hold (wsm.ShimHold) and the hour around
+// day: the shim hold (visibilitystate.ShimHold) and the hour around
 // it are each a bucket edge, so "parked 20 minutes after its work" reads off
 // the 1200 and 1500 buckets.
 var idleBeforeParkBuckets = []float64{10, 60, 300, 600, 1200, 1500, 1800, 2700, 3600, 7200, 14400, 28800, 86400}

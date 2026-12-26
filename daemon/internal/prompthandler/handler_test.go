@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -22,7 +24,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {
@@ -69,7 +70,7 @@ func TestSubmitRefusesAnUnspecifiedOrigin(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED, nil, promptstate.DeliveryOrdinary, nil)
 	// Assert
 	if !errors.Is(err, ErrOriginRequired) {
 		t.Fatalf("err = %v, want ErrOriginRequired", err)
@@ -81,7 +82,7 @@ func TestSubmitMintsNothingWhenTheOriginIsMissing(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED, nil, wsm.DeliveryOrdinary, nil); err == nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED, nil, promptstate.DeliveryOrdinary, nil); err == nil {
 		t.Fatal("the submission must be refused")
 	}
 	// Assert
@@ -95,7 +96,7 @@ func TestSubmitRefusesAFeedFromAnotherWorkspace(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("keep going"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, bubbleRef("another-workspace"))
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, bubbleRef("another-workspace"))
 	// Assert
 	if !errors.Is(err, ErrFeedNotInWorkspace) {
 		t.Fatalf("err = %v, want ErrFeedNotInWorkspace", err)
@@ -107,7 +108,7 @@ func TestSubmitForwardsABubbleAddressedPromptFromItsOwnWorkspace(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("keep going"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, bubbleRef(theWorkspace)); err != nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, bubbleRef(theWorkspace)); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
@@ -139,7 +140,7 @@ func TestSubmitCarriesTheOriginIntoTheQueue(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR, nil, wsm.DeliveryOrdinary, nil); err != nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR, nil, promptstate.DeliveryOrdinary, nil); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
@@ -203,7 +204,7 @@ func TestADuplicateIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive(t *testi
 
 			// Act
 			_, err := h.h.Submit(tc.ctx(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if !errors.Is(err, ErrDuplicateSubmission) {
@@ -244,7 +245,7 @@ func TestAClaimNeverAcceptedIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive
 
 			// Act
 			_, _ = h.h.Submit(tc.ctx(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			var levels []string
@@ -279,7 +280,7 @@ func TestARedriveClaimsItsIngressEntryForItsTurn(t *testing.T) {
 
 			// Act
 			_, err := h.h.Submit(tc.ctx(context.Background()), theWorkspace, userSaid("hello"), tc.key,
-				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {
@@ -302,7 +303,7 @@ func TestARedriveClaimsItsIngressEntryBeforeTheQueueSeesIt(t *testing.T) {
 	// Act
 	go func() {
 		_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 		done <- err
 	}()
 	<-h.queue.entered
@@ -332,7 +333,7 @@ func TestARedriveOfAnUnacceptedClaimClaimsTheEarlierTurn(t *testing.T) {
 
 	// Act
 	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if err != nil {
@@ -369,7 +370,7 @@ func TestSubmitForwardsWithoutAKeyWhenNoneWasSupplied(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 	// Assert
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -420,7 +421,7 @@ func TestSubmitRecognizesACommandTypedAsAReply(t *testing.T) {
 	said := replyquote.Quote(userSaid("/status"), "an earlier answer", false, "")
 	// Act
 	got, err := h.h.Submit(context.Background(), theWorkspace, said, "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 	// Assert
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -638,7 +639,7 @@ func TestSubmitCarriesTheOriginOntoAContextCut(t *testing.T) {
 	h := newHarness(t)
 	// Act
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("/compact"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, nil, wsm.DeliveryOrdinary, nil); err != nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, nil, promptstate.DeliveryOrdinary, nil); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
@@ -979,7 +980,7 @@ func TestSubmitKeepsARetryOutWhileItsOriginalIsInFlight(t *testing.T) {
 
 	// Act
 	_, err := h.h.Submit(gaveUp, theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	close(h.queue.gate)
@@ -1016,7 +1017,7 @@ func TestSubmitSurfacesAFailedAcceptanceStamp(t *testing.T) {
 func TestSubmitRefusesAClaimStandingItDoesNotKnow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	unknown := wsm.ClaimStanding(99)
+	unknown := promptstate.ClaimStanding(99)
 	h.db.standing = &unknown
 
 	// Act
@@ -1040,10 +1041,10 @@ func loggedAt(h *harness, operation, level string) bool {
 func TestSubmitCarriesTheDeliveryToTheQueue(t *testing.T) {
 	tests := []struct {
 		name     string
-		delivery wsm.Delivery
+		delivery promptstate.Delivery
 	}{
-		{name: "an ordinary prompt", delivery: wsm.DeliveryOrdinary},
-		{name: "a deferred prompt", delivery: wsm.DeliveryDeferred},
+		{name: "an ordinary prompt", delivery: promptstate.DeliveryOrdinary},
+		{name: "a deferred prompt", delivery: promptstate.DeliveryDeferred},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1112,7 +1113,7 @@ func TestSubmitRefusesASenderThatDisagreesWithTheOrigin(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tt.origin, tt.sentBy, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tt.origin, tt.sentBy, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if !errors.Is(err, ErrSenderMismatch) {
@@ -1139,7 +1140,7 @@ func TestSubmitCarriesTheSenderIntoTheQueue(t *testing.T) {
 
 	// Act
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, &sender, wsm.DeliveryOrdinary, nil); err != nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, &sender, promptstate.DeliveryOrdinary, nil); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 
@@ -1149,8 +1150,8 @@ func TestSubmitCarriesTheSenderIntoTheQueue(t *testing.T) {
 		t.Fatalf("forwarded = %+v, want one submission sent by %s", forwarded, sender)
 	}
 }
-func threadAsk() *wsm.ThreadAsk {
-	return &wsm.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
+func threadAsk() *promptstate.ThreadAsk {
+	return &promptstate.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
 }
 
 func TestSubmitThreadQuestionCarriesItsAskIntoTheQueue(t *testing.T) {
@@ -1167,7 +1168,7 @@ func TestSubmitThreadQuestionCarriesItsAskIntoTheQueue(t *testing.T) {
 		t.Fatalf("outcome = %+v, err = %v, want an ordinary prompt", got, err)
 	}
 	forwarded := h.queue.forwarded()
-	if len(forwarded) != 1 || forwarded[0].Ask != ask || forwarded[0].Delivery != wsm.DeliveryOrdinary || forwarded[0].Target != nil {
+	if len(forwarded) != 1 || forwarded[0].Ask != ask || forwarded[0].Delivery != promptstate.DeliveryOrdinary || forwarded[0].Target != nil {
 		t.Fatalf("forwarded = %+v, want the ask carried to the root feed", forwarded)
 	}
 }
@@ -1269,7 +1270,7 @@ func TestAPromptToAWorkspaceThatOwesASummaryAsksForOne(t *testing.T) {
 			h.owed.note = owedNoteText
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("fix the footer"), "key-1", tt.origin, tt.sentBy, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("fix the footer"), "key-1", tt.origin, tt.sentBy, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {
@@ -1319,7 +1320,7 @@ func TestAPromptCarryingNoDirectiveNeverAsksForASummary(t *testing.T) {
 			h.owed.note = owedNoteText
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, wsm.DeliveryOrdinary, tt.target)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, promptstate.DeliveryOrdinary, tt.target)
 
 			// Assert
 			if err != nil {
@@ -1361,14 +1362,14 @@ func TestCarriesWorkspaceNote(t *testing.T) {
 		origin conversationv1.PromptOrigin
 		sentBy *ids.WorkspaceID
 		target *feedid.Ref
-		ask    *wsm.ThreadAsk
+		ask    *promptstate.ThreadAsk
 		want   bool
 	}{
 		{name: "the user's own prompt", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, want: true},
 		{name: "another workspace's agent's prompt", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: &sender, want: true},
 		{name: "a daemon-born brief", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE},
 		{name: "a prompt to a subagent's bubble", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, target: bubbleRef(theWorkspace)},
-		{name: "a thread question", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, ask: &wsm.ThreadAsk{}},
+		{name: "a thread question", said: "fix it", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, ask: &promptstate.ThreadAsk{}},
 		{name: "a slash command the vendor runs", said: "/review the diff", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT},
 	}
 	for _, tt := range tests {
@@ -1447,7 +1448,7 @@ func TestAPromptCarryingNoDirectiveLeavesTheContextSummaryOwed(t *testing.T) {
 			h.db.contextSummary = "the queue fixed the footer"
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {
@@ -1591,7 +1592,7 @@ func TestAPromptCarryingNoDirectiveNeverTakesThePlacementNote(t *testing.T) {
 	h.place.note = placementNoteText
 
 	// Act
-	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE, nil, wsm.DeliveryOrdinary, nil)
+	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if err != nil {
@@ -1638,7 +1639,7 @@ func TestAFailedPlacementNoteTakeForwardsNothing(t *testing.T) {
 }
 
 // owedRevision is one revision the agent is owed, in these tests.
-var owedRevision = wsm.OwedRevision{Unit: "msg_1:0", Original: "the footer is fixed", Revised: "the footer is fixed, and the topbar too", OwedAtNs: 1}
+var owedRevision = promptstate.OwedRevision{Unit: "msg_1:0", Original: "the footer is fixed", Revised: "the footer is fixed, and the topbar too", OwedAtNs: 1}
 
 // wantRevisionsNote is the note the test corpus composes for owedRevision.
 func wantRevisionsNote() string {
@@ -1648,7 +1649,7 @@ func wantRevisionsNote() string {
 func TestAPromptOpensByTellingTheAgentItsRevisedResponses(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.revisions = []wsm.OwedRevision{owedRevision}
+	h.db.revisions = []promptstate.OwedRevision{owedRevision}
 
 	// Act
 	_, err := h.submit("now land it")
@@ -1671,10 +1672,10 @@ func TestAPromptOpensByTellingTheAgentItsRevisedResponses(t *testing.T) {
 func TestAPromptCarryingNoDirectiveLeavesTheRevisionsOwed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.revisions = []wsm.OwedRevision{owedRevision}
+	h.db.revisions = []promptstate.OwedRevision{owedRevision}
 
 	// Act
-	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE, nil, wsm.DeliveryOrdinary, nil)
+	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if err != nil {
@@ -1691,7 +1692,7 @@ func TestAPromptCarryingNoDirectiveLeavesTheRevisionsOwed(t *testing.T) {
 func TestAPromptTheQueueRefusesPutsTheRevisionsBack(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.revisions = []wsm.OwedRevision{owedRevision}
+	h.db.revisions = []promptstate.OwedRevision{owedRevision}
 	h.queue.submitErr = errors.New("the queue is closed")
 
 	// Act
@@ -1701,7 +1702,7 @@ func TestAPromptTheQueueRefusesPutsTheRevisionsBack(t *testing.T) {
 	if !errors.Is(err, h.queue.submitErr) {
 		t.Fatalf("Submit = %v, want the queue's refusal", err)
 	}
-	if !reflect.DeepEqual(h.db.revisions, []wsm.OwedRevision{owedRevision}) {
+	if !reflect.DeepEqual(h.db.revisions, []promptstate.OwedRevision{owedRevision}) {
 		t.Fatalf("revisions = %+v, want them put back for the next prompt", h.db.revisions)
 	}
 }
@@ -1727,7 +1728,7 @@ func TestRevisionsThatCannotBeToldFailTheSubmission(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.revisions = []wsm.OwedRevision{owedRevision}
+			h.db.revisions = []promptstate.OwedRevision{owedRevision}
 			tt.arrange(h)
 
 			// Act
@@ -1740,7 +1741,7 @@ func TestRevisionsThatCannotBeToldFailTheSubmission(t *testing.T) {
 			if n := len(h.queue.forwarded()); n != 0 {
 				t.Fatalf("forwarded %d submissions, want none", n)
 			}
-			if !reflect.DeepEqual(h.db.revisions, []wsm.OwedRevision{owedRevision}) {
+			if !reflect.DeepEqual(h.db.revisions, []promptstate.OwedRevision{owedRevision}) {
 				t.Fatalf("revisions = %+v, want them still owed", h.db.revisions)
 			}
 			if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opRevisionsTold, Message: tt.message}); !ok {
@@ -1753,7 +1754,7 @@ func TestRevisionsThatCannotBeToldFailTheSubmission(t *testing.T) {
 func TestAFailedRestoreOfTheRevisionsIsLogged(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.revisions = []wsm.OwedRevision{owedRevision}
+	h.db.revisions = []promptstate.OwedRevision{owedRevision}
 	h.db.revisionsRestoreErr = errors.New("the state database is locked")
 	h.queue.submitErr = errors.New("the queue is closed")
 
@@ -1775,7 +1776,7 @@ func TestTheRevisionsBriefSplicesItsRevisions(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := revisionsNote(dir, []wsm.OwedRevision{owedRevision})
+	note, err := revisionsNote(dir, []promptstate.OwedRevision{owedRevision})
 
 	// Assert
 	if err != nil {
@@ -1839,7 +1840,7 @@ func TestAPromptOwingEveryNoteOpensWithTheNameThenTheRevisionsThenTheSummary(t *
 	// Arrange
 	h := newHarness(t)
 	h.db.renamed = "footer-fix"
-	h.db.revisions = []wsm.OwedRevision{owedRevision}
+	h.db.revisions = []promptstate.OwedRevision{owedRevision}
 	h.db.contextSummary = "the queue fixed the footer"
 
 	// Act
@@ -1970,15 +1971,15 @@ func TestSubmitStampsAPromptTheUserGave(t *testing.T) {
 			h := newHarness(t)
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid(tt.said), "key-1", tt.origin, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {
 				t.Fatalf("Submit: %v", err)
 			}
-			want := []wsm.UserAttention{}
+			want := []viewstate.UserAttention{}
 			if tt.want {
-				want = append(want, wsm.UserAttention{Kind: wsm.AttentionPrompt, Target: string(theWorkspace), At: stampedAt})
+				want = append(want, viewstate.UserAttention{Kind: viewstate.AttentionPrompt, Target: string(theWorkspace), At: stampedAt})
 			}
 			if len(h.db.stamps) != len(want) || (tt.want && h.db.stamps[0] != want[0]) {
 				t.Fatalf("stamps = %v, want %v", h.db.stamps, want)
@@ -1994,7 +1995,7 @@ func TestSubmitStampsNoPromptAnotherWorkspaceSent(t *testing.T) {
 
 	// Act
 	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, &sender, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, &sender, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if err != nil {
@@ -2075,7 +2076,7 @@ func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
 
 	// Act: the held copy of the same send, re-driven.
 	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if !errors.Is(err, ErrDuplicateSubmission) {
@@ -2117,7 +2118,7 @@ func TestOnlyAHeldPromptsRedriveIsToldAtOnceThatItsFirstTryRuns(t *testing.T) {
 
 			// Act
 			_, err := h.h.Submit(tc.mark(gone), theWorkspace, userSaid("hello"), "key-1",
-				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			close(gate)

@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // loggedAtError reports whether the fixture's log carries an ERROR record
@@ -30,7 +31,7 @@ func TestFoldMergedSectionRecordsTheFoldAndRepublishesTheRoster(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			prior := wsm.DefaultSidebarView
+			prior := viewstate.DefaultSidebarView
 			prior.MergedFolded = !tt.folded
 			f.db.view = &prior
 
@@ -80,7 +81,7 @@ func TestFoldBacklogRecordsTheFoldAndRepublishesTheRoster(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			prior := wsm.DefaultSidebarView
+			prior := viewstate.DefaultSidebarView
 			prior.BacklogFolded = !tt.folded
 			f.db.view = &prior
 
@@ -110,7 +111,7 @@ func TestFoldOpenSectionRecordsTheFoldAndRepublishesTheRoster(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			prior := wsm.DefaultSidebarView
+			prior := viewstate.DefaultSidebarView
 			prior.OpenFolded = !tt.folded
 			f.db.view = &prior
 
@@ -174,7 +175,7 @@ func TestFoldBacklogSurfacesAFailedWriteAtError(t *testing.T) {
 func TestTheRepublishedRosterCarriesTheDefaultViewWhenNoneWasSet(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 
 	// Act
 	if err := foldRepository(context.Background(), f, "repo-1", true, testRequester); err != nil {
@@ -182,8 +183,8 @@ func TestTheRepublishedRosterCarriesTheDefaultViewWhenNoneWasSet(t *testing.T) {
 	}
 
 	// Assert
-	if got := f.sidebar.registries[0].View; got != wsm.DefaultSidebarView {
-		t.Fatalf("republished view = %+v, want the default %+v", got, wsm.DefaultSidebarView)
+	if got := f.sidebar.registries[0].View; got != viewstate.DefaultSidebarView {
+		t.Fatalf("republished view = %+v, want the default %+v", got, viewstate.DefaultSidebarView)
 	}
 }
 
@@ -210,7 +211,7 @@ func TestARepublishThatCannotReadTheViewPublishesNothingAndSaysSoAtError(t *test
 func TestPublishRegistryCarriesTheRecordedView(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	recorded := wsm.SidebarView{MergedFolded: true, BacklogFolded: true}
+	recorded := viewstate.SidebarView{MergedFolded: true, BacklogFolded: true}
 	f.db.view = &recorded
 
 	// Act
@@ -341,23 +342,23 @@ func TestEverySingletonSectionFoldSharesOneShape(t *testing.T) {
 func TestSizeSectionsRecordsEveryHeightAndRepublishesTheRoster(t *testing.T) {
 	tests := []struct {
 		name    string
-		prior   wsm.SidebarView
-		changes []wsm.SectionHeightChange
-		want    wsm.SidebarView
+		prior   viewstate.SidebarView
+		changes []viewstate.SectionHeightChange
+		want    viewstate.SidebarView
 	}{
 		{
 			name: "a drag between two bands sizes both at once",
-			changes: []wsm.SectionHeightChange{
-				{Section: wsm.BandMerged, Height: wsm.SizedHeight(2)},
-				{Section: wsm.BandBacklog, Height: wsm.SizedHeight(0)},
+			changes: []viewstate.SectionHeightChange{
+				{Section: viewstate.BandMerged, Height: viewstate.SizedHeight(2)},
+				{Section: viewstate.BandBacklog, Height: viewstate.SizedHeight(0)},
 			},
-			want: wsm.SidebarView{MergedHeight: wsm.SizedHeight(2), BacklogHeight: wsm.SizedHeight(0)},
+			want: viewstate.SidebarView{MergedHeight: viewstate.SizedHeight(2), BacklogHeight: viewstate.SizedHeight(0)},
 		},
 		{
 			name:    "a fitted height replaces a sized one and keeps the folds",
-			prior:   wsm.SidebarView{BacklogFolded: true, BacklogHeight: wsm.SizedHeight(4), MergedHeight: wsm.SizedHeight(3)},
-			changes: []wsm.SectionHeightChange{{Section: wsm.BandBacklog, Height: wsm.FittedHeight()}},
-			want:    wsm.SidebarView{BacklogFolded: true, MergedHeight: wsm.SizedHeight(3)},
+			prior:   viewstate.SidebarView{BacklogFolded: true, BacklogHeight: viewstate.SizedHeight(4), MergedHeight: viewstate.SizedHeight(3)},
+			changes: []viewstate.SectionHeightChange{{Section: viewstate.BandBacklog, Height: viewstate.FittedHeight()}},
+			want:    viewstate.SidebarView{BacklogFolded: true, MergedHeight: viewstate.SizedHeight(3)},
 		},
 	}
 	for _, tt := range tests {
@@ -389,9 +390,9 @@ func TestSizeSectionsLogsEachHeight(t *testing.T) {
 	f := newFixture(t)
 
 	// Act
-	err := f.verbs.SizeSections(context.Background(), []wsm.SectionHeightChange{
-		{Section: wsm.BandBacklog, Height: wsm.SizedHeight(5)},
-		{Section: wsm.BandMerged, Height: wsm.FittedHeight()},
+	err := f.verbs.SizeSections(context.Background(), []viewstate.SectionHeightChange{
+		{Section: viewstate.BandBacklog, Height: viewstate.SizedHeight(5)},
+		{Section: viewstate.BandMerged, Height: viewstate.FittedHeight()},
 	})
 
 	// Assert
@@ -400,7 +401,7 @@ func TestSizeSectionsLogsEachHeight(t *testing.T) {
 	}
 	for _, r := range f.log.logger.Records() {
 		if r.Level == dlog.LevelInfo && r.Operation == opSizeSections {
-			if r.Context[string(wsm.BandBacklog)] != uint32(5) || r.Context[string(wsm.BandMerged)] != "fitted" {
+			if r.Context[string(viewstate.BandBacklog)] != uint32(5) || r.Context[string(viewstate.BandMerged)] != "fitted" {
 				t.Fatalf("size record context = %v, want each section's height", r.Context)
 			}
 			return
@@ -415,7 +416,7 @@ func TestSizeSectionsSurfacesAFailedWriteAtError(t *testing.T) {
 	f.db.setSectionHeightsErr = errors.New("disk I/O error")
 
 	// Act
-	err := f.verbs.SizeSections(context.Background(), []wsm.SectionHeightChange{{Section: wsm.BandBacklog, Height: wsm.SizedHeight(1)}})
+	err := f.verbs.SizeSections(context.Background(), []viewstate.SectionHeightChange{{Section: viewstate.BandBacklog, Height: viewstate.SizedHeight(1)}})
 
 	// Assert
 	if err == nil {
@@ -438,8 +439,8 @@ func TestSizeSectionsSurfacesAFailedWriteAtError(t *testing.T) {
 func TestShowSectionRecordsTheSectionAndRepublishesTheRoster(t *testing.T) {
 	tests := []struct {
 		name    string
-		section wsm.ShownSection
-	}{{"open", wsm.ShowsOpen}, {"recently merged", wsm.ShowsRecentlyMerged}, {"backlog", wsm.ShowsBacklog}}
+		section viewstate.ShownSection
+	}{{"open", viewstate.ShowsOpen}, {"recently merged", viewstate.ShowsRecentlyMerged}, {"backlog", viewstate.ShowsBacklog}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -471,7 +472,7 @@ func TestShowSectionSurfacesAFailedWriteAtError(t *testing.T) {
 	f.db.setShownErr = errors.New("disk I/O error")
 
 	// Act
-	err := f.verbs.ShowSection(context.Background(), wsm.ShowsBacklog)
+	err := f.verbs.ShowSection(context.Background(), viewstate.ShowsBacklog)
 
 	// Assert
 	if err == nil {

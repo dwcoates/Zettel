@@ -5,7 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // deployUnderWay is the deploy this daemon knows has not ended: the one that
@@ -62,7 +63,7 @@ func (d *deployUnderWay) endTakenOver() {
 
 // coversLocked reports whether M is the check of a deploy still under way.
 // Callers hold mu.
-func (d *deployUnderWay) coversLocked(m *wsm.DeployCheck) bool {
+func (d *deployUnderWay) coversLocked(m *deploystate.DeployCheck) bool {
 	if m == nil || m.DeployEnding != "" {
 		return false
 	}
@@ -71,7 +72,7 @@ func (d *deployUnderWay) coversLocked(m *wsm.DeployCheck) bool {
 
 // owedCheck reads the check REPO owes, nil for none, and whether its deploy is
 // still under way here.
-func (o *orchestrator) owedCheck(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployCheck, bool, error) {
+func (o *orchestrator) owedCheck(ctx context.Context, repo mergestate.RepoKey) (*deploystate.DeployCheck, bool, error) {
 	o.underWay.mu.RLock()
 	defer o.underWay.mu.RUnlock()
 	m, err := o.deps.DB.DeployCheckOf(ctx, repo)

@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,7 +22,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // The registry of the handover that wedged (2026-11-23): 1,529 workspaces,
@@ -31,8 +33,8 @@ const (
 
 // realisticRegistry builds the realistic registry's workspaces: the open ones
 // first, then the closed ones.
-func realisticRegistry() []wsm.Workspace {
-	out := make([]wsm.Workspace, 0, realisticOpen+realisticClosed)
+func realisticRegistry() []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, 0, realisticOpen+realisticClosed)
 	for i := range realisticOpen + realisticClosed {
 		ws := workspace(fmt.Sprintf("ws%04d", i), fmt.Sprintf("name%04d", i))
 		ws.Finished = i >= realisticOpen
@@ -201,7 +203,7 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 	kid := workspace("kid", "kid")
 	kid.Parent = &parent.ID
 	others := realisticRegistry()
-	base := append([]wsm.Workspace{parent, kid}, others...)
+	base := append([]workspacestate.Workspace{parent, kid}, others...)
 	cases := []struct {
 		name string
 		// change edits a copy of the base registry.
@@ -227,7 +229,7 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 			}
 		}},
 		{name: "a session record derives its workspace and its parent", change: func(reg *sidebar.Registry) {
-			reg.Sessions = append(reg.Sessions, wsm.Session{Workspace: kid.ID})
+			reg.Sessions = append(reg.Sessions, sessionstate.Session{Workspace: kid.ID})
 		}, wantArms: 2},
 		{name: "a repository change derives every arm", change: func(reg *sidebar.Registry) {
 			reg.Repositories[0].Name = "renamed-repository"
@@ -238,8 +240,8 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 			// Arrange
 			r, surfaces := newResolver(t)
 			r.SetRegistry(registry(base...))
-			next := registry(append([]wsm.Workspace(nil), base...)...)
-			next.Repositories = append([]wsm.Repository(nil), next.Repositories...)
+			next := registry(append([]workspacestate.Workspace(nil), base...)...)
+			next.Repositories = append([]workspacestate.Repository(nil), next.Repositories...)
 			tc.change(&next)
 			mark := len(surfaces.Records())
 
@@ -265,8 +267,8 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 func TestARegistryInstallThatMovesNothingDrawnRendersNothing(t *testing.T) {
 	kid := workspace("w2", "two")
 	kid.Parent = ptr(theWS)
-	base := func() []wsm.Workspace {
-		return []wsm.Workspace{workspace(string(theWS), "one"), kid, workspace("w3", "three")}
+	base := func() []workspacestate.Workspace {
+		return []workspacestate.Workspace{workspace(string(theWS), "one"), kid, workspace("w3", "three")}
 	}
 	unchanged := func(*sidebar.Registry) {}
 	tests := []struct {
@@ -300,7 +302,7 @@ func TestARegistryInstallThatMovesNothingDrawnRendersNothing(t *testing.T) {
 			// An idle shim's hold runs out, which no timer publishes.
 			liveRegistry(r, registry(base()...))
 			r.SetInteracted("w3", epoch)
-			clock.Advance(wsm.ShimIdleHold)
+			clock.Advance(sessionstate.ShimIdleHold)
 		}, change: unchanged, renders: 1},
 	}
 	for _, tt := range tests {
@@ -308,7 +310,7 @@ func TestARegistryInstallThatMovesNothingDrawnRendersNothing(t *testing.T) {
 			// Arrange
 			clock := clocktest.NewFake(t, epoch)
 			r, _ := scriptedRoster(t, clock, sidebar.Registry{
-				Workspaces: base(), Repositories: []wsm.Repository{repo}, View: wsm.DefaultSidebarView,
+				Workspaces: base(), Repositories: []workspacestate.Repository{repo}, View: viewstate.DefaultSidebarView,
 			})
 			if tt.before != nil {
 				tt.before(r, clock)
@@ -377,7 +379,7 @@ func TestAnArmThatReadsTheClockIsDerivedOnEveryRender(t *testing.T) {
 	backlogged.Backlogged = true
 	backlogged.BackloggedAt = at(0)
 	gated := uint64(1)
-	backlogged.CacheLapse = &wsm.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
+	backlogged.CacheLapse = &sessionstate.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
 	r.SetRegistry(registry(backlogged, workspace("other", "other")))
 	mark := len(surfaces.Records())
 
@@ -441,11 +443,11 @@ const (
 // repository's walk and three subsections, a third of them children, then the
 // closed ones, then the merged ones, landed twenty minutes apart.
 func fleetRegistry() sidebar.Registry {
-	subs := make([]wsm.Subsection, 0, 3)
+	subs := make([]workspacestate.Subsection, 0, 3)
 	for i := range 3 {
-		subs = append(subs, wsm.Subsection{ID: ids.SubsectionID(fmt.Sprintf("sub%d", i)), Repo: repo.ID, Name: fmt.Sprintf("sub%d", i), Place: int64(i + 1)})
+		subs = append(subs, workspacestate.Subsection{ID: ids.SubsectionID(fmt.Sprintf("sub%d", i)), Repo: repo.ID, Name: fmt.Sprintf("sub%d", i), Place: int64(i + 1)})
 	}
-	all := make([]wsm.Workspace, 0, fleetRegistered)
+	all := make([]workspacestate.Workspace, 0, fleetRegistered)
 	for i := range fleetRegistered {
 		ws := placed(workspace(fmt.Sprintf("ws%04d", i), fmt.Sprintf("name%04d", i)), int64(i+1))
 		switch {
@@ -466,7 +468,7 @@ func fleetRegistry() sidebar.Registry {
 		all = append(all, ws)
 	}
 	return withSpaceLeads(sidebar.Registry{
-		Workspaces: all, Repositories: []wsm.Repository{repo}, Subsections: subs, View: wsm.DefaultSidebarView,
+		Workspaces: all, Repositories: []workspacestate.Repository{repo}, Subsections: subs, View: viewstate.DefaultSidebarView,
 	})
 }
 

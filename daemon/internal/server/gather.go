@@ -7,6 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -14,7 +16,6 @@ import (
 
 	"zettel/daemon/internal/gather"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // Gathers runs workspace gathers (internal/gather).
@@ -22,7 +23,7 @@ type Gathers interface {
 	// Create makes a gather and answers it.
 	Create(ctx context.Context, req gather.Request) (*zettelv1.GatherWorkspacesResponse, error)
 	// Status answers one gather as it stands now.
-	Status(ctx context.Context, id wsm.GatherID) (*zettelv1.GetGatherStatusResponse, error)
+	Status(ctx context.Context, id noticestate.GatherID) (*zettelv1.GetGatherStatusResponse, error)
 }
 
 // GatherWorkspaces asks every named workspace the same question on the
@@ -38,7 +39,7 @@ func (s *server) GatherWorkspaces(
 	}
 	msg := req.Msg
 	caller := msg.GetCaller()
-	submit := func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
+	submit := func(ctx context.Context, target workspacestate.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
 		resp, err := s.submitAgentSent(ctx, agentSentPrompt(target, caller, msg.GetSaid(), key, msg.GetAsUser()))
 		if err != nil {
 			return "", nil, err
@@ -73,7 +74,7 @@ func (s *server) GetGatherStatus(
 	if err := validateGetGatherStatusRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	resp, err := s.deps.Gathers.Status(ctx, wsm.GatherID(req.Msg.GetGather().GetId()))
+	resp, err := s.deps.Gathers.Status(ctx, noticestate.GatherID(req.Msg.GetGather().GetId()))
 	if err != nil {
 		return nil, gatherFailure(err)
 	}
@@ -85,7 +86,7 @@ func (s *server) GetGatherStatus(
 // own send when AS_USER. Every prompt the daemon sends on a workspace's behalf
 // (a gather's, a card question's) is built here, so each meets exactly the
 // refusals `workspace prompt` meets.
-func agentSentPrompt(to wsm.Workspace, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *zettelv1.SubmitPromptRequest {
+func agentSentPrompt(to workspacestate.Workspace, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *zettelv1.SubmitPromptRequest {
 	return &zettelv1.SubmitPromptRequest{
 		Workspace: to.Ref(), Said: said, IdempotencyKey: key,
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender, AsUser: asUser,

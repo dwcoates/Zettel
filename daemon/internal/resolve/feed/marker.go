@@ -3,6 +3,7 @@ package feed
 import (
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE OUTCOME MARKER (owner ruling, 2026-10-06; feed.proto FeedOutcomeMarker):
@@ -100,7 +100,7 @@ type ending struct {
 // on a failed close, which is the close ladder.ResolveTurnFault reads a
 // terminal's class on — the very resolution the footer makes.
 func endingOfFailure(turn ids.TurnID, endedAtMs int64, failure *conversationv1.AgentFailure, words turnfault.Words, vendorMessage string) ending {
-	fault, _ := ladder.ResolveTurnFault(wsm.CloseFailed, ladder.ClassifyFailure(failure))
+	fault, _ := ladder.ResolveTurnFault(promptstate.CloseFailed, ladder.ClassifyFailure(failure))
 	e := ending{turn: turn, fault: fault, words: words, endedAtMs: endedAtMs, vendorMessage: vendorMessage, signIn: ladder.FailureCuredBySignIn(failure)}
 	if wait, ok := turnfault.RetryAfter(failure); ok {
 		e.retryAfter = &wait

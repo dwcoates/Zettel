@@ -3,7 +3,7 @@ package sidebar
 import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // EVERY WORKSPACE'S LOG SINK IS RESOLVED BEFORE THE ROSTER'S LOCK IS TAKEN TO
@@ -36,14 +36,14 @@ type sinkKey struct {
 	dir string
 }
 
-func sinkKeyOf(rec *wsm.Workspace) sinkKey { return sinkKey{ws: rec.ID, dir: rec.Dir} }
+func sinkKeyOf(rec *workspacestate.Workspace) sinkKey { return sinkKey{ws: rec.ID, dir: rec.Dir} }
 
 // standsFor reports whether S need not be resolved again for REC.
 //
 // AN OPEN WORKSPACE'S CENTRAL FALLBACK DOES NOT STAND, since its worktree may
 // be recreated and its own sink then resolves; a finished one's directory does
 // not come back.
-func (s sink) standsFor(rec *wsm.Workspace) bool {
+func (s sink) standsFor(rec *workspacestate.Workspace) bool {
 	return s.log != nil && s.dir == rec.Dir && (!s.central || rec.Finished)
 }
 
@@ -59,7 +59,7 @@ func (r *resolver) resolveSinks(batch []*mutation) map[sinkKey]sink {
 	sinks := map[sinkKey]sink{}
 	unresolved := map[sinkKey]struct{}{}
 	r.mu.Lock()
-	name := func(rec *wsm.Workspace) {
+	name := func(rec *workspacestate.Workspace) {
 		if k, ok := r.state.kept[rec.ID]; ok && k.sink.standsFor(rec) {
 			sinks[sinkKeyOf(rec)] = k.sink
 			return

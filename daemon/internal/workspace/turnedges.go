@@ -6,7 +6,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -71,11 +72,11 @@ func (r *TurnEdgeRunner) NeedsInput(ids.WorkspaceID) {}
 func (r *TurnEdgeRunner) Landed(ids.WorkspaceID) {}
 
 // Closed implements wsedges.Observer: no turn-edge work waits on a close.
-func (r *TurnEdgeRunner) Finished(wsm.Workspace, wsm.FinishOutcome) {}
+func (r *TurnEdgeRunner) Finished(workspacestate.Workspace, workspacestate.FinishOutcome) {}
 
 // PullRequestOwned implements wsedges.Observer: no turn-edge work waits on a
 // pull request.
-func (r *TurnEdgeRunner) PullRequestOwned(ids.WorkspaceID, wsm.PullRequestKey) {}
+func (r *TurnEdgeRunner) PullRequestOwned(ids.WorkspaceID, linkstate.PullRequestKey) {}
 
 // Evicted implements wsedges.Observer: no turn-edge work waits on an eviction.
 func (r *TurnEdgeRunner) Evicted(ids.WorkspaceID, string) {}
@@ -85,7 +86,7 @@ func (r *TurnEdgeRunner) Evicted(ids.WorkspaceID, string) {}
 func (r *TurnEdgeRunner) ColdGated(ids.WorkspaceID) {}
 
 // Retargeted implements wsedges.Observer: no turn-edge work waits on a retarget.
-func (r *TurnEdgeRunner) Retargeted(wsm.ParentChange) {}
+func (r *TurnEdgeRunner) Retargeted(workspacestate.ParentChange) {}
 
 // Run carries out every reported edge's work, in order, until ctx ends, then
 // carries out every one still pending before it returns.

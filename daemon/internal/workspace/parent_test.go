@@ -8,16 +8,17 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // retargetChange is a change from the main checkout to a parent workspace.
-func retargetChange(ws ids.WorkspaceID) wsm.ParentChange {
+func retargetChange(ws ids.WorkspaceID) workspacestate.ParentChange {
 	parent := ids.WorkspaceID("p1")
-	return wsm.ParentChange{
+	return workspacestate.ParentChange{
 		Workspace: ws,
-		Before:    wsm.MergeTarget{Dir: "/repo", DefaultBranch: "master"},
-		After:     wsm.MergeTarget{Parent: &parent, ParentName: "parent", Dir: "/repo-p1", DefaultBranch: "master"},
+		Before:    workspacestate.MergeTarget{Dir: "/repo", DefaultBranch: "master"},
+		After:     workspacestate.MergeTarget{Parent: &parent, ParentName: "parent", Dir: "/repo-p1", DefaultBranch: "master"},
 	}
 }
 
@@ -29,7 +30,7 @@ func TestSetParentRecordsTheRetargetAndRepublishesTheRoster(t *testing.T) {
 	parent := ids.WorkspaceID("p1")
 
 	// Act
-	change, err := f.verbs.SetParent(context.Background(), "w1", wsm.ToParent(&parent))
+	change, err := f.verbs.SetParent(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	if err != nil {
@@ -67,7 +68,7 @@ func TestSetParentRecordsWhetherItRecordedTheMergeGeometry(t *testing.T) {
 			f.db.setParentChange = change
 
 			// Act
-			_, err := f.verbs.SetParent(context.Background(), "w1", wsm.Retarget{KeepParent: true, Landing: &wsm.LandingChoice{}})
+			_, err := f.verbs.SetParent(context.Background(), "w1", workspacestate.Retarget{KeepParent: true, Landing: &workspacestate.LandingChoice{}})
 
 			// Assert
 			if err != nil {
@@ -98,19 +99,19 @@ func TestSetParentRefuses(t *testing.T) {
 		}, want: ArmNotYetAdopted},
 		{name: "a workspace forgotten between the read and the write", arrange: func(f *fixture) {
 			f.workspace("w1", "/w1")
-			f.db.setParentErr = fmt.Errorf("wsm: workspace w1: %w", wsm.ErrNotFound)
+			f.db.setParentErr = fmt.Errorf("wsm: workspace w1: %w", state.ErrNotFound)
 		}, want: ArmUnknownWorkspace},
 		{name: "an unknown parent", arrange: func(f *fixture) {
 			f.workspace("w1", "/w1")
-			f.db.setParentErr = &wsm.ParentRefusedError{Refusal: wsm.ParentUnknown, Workspace: "w1"}
+			f.db.setParentErr = &workspacestate.ParentRefusedError{Refusal: workspacestate.ParentUnknown, Workspace: "w1"}
 		}, want: ArmUnknownParent},
 		{name: "a cycle", arrange: func(f *fixture) {
 			f.workspace("w1", "/w1")
-			f.db.setParentErr = &wsm.ParentRefusedError{Refusal: wsm.ParentCycle, Workspace: "w1"}
+			f.db.setParentErr = &workspacestate.ParentRefusedError{Refusal: workspacestate.ParentCycle, Workspace: "w1"}
 		}, want: ArmCycle},
 		{name: "no merge layout", arrange: func(f *fixture) {
 			f.workspace("w1", "/w1")
-			f.db.setParentErr = &wsm.ParentRefusedError{Refusal: wsm.ParentNoMergeLayout, Workspace: "w1"}
+			f.db.setParentErr = &workspacestate.ParentRefusedError{Refusal: workspacestate.ParentNoMergeLayout, Workspace: "w1"}
 		}, want: ArmNoMergeLayout},
 	}
 	for _, tt := range tests {
@@ -120,7 +121,7 @@ func TestSetParentRefuses(t *testing.T) {
 			tt.arrange(f)
 
 			// Act
-			_, err := f.verbs.SetParent(context.Background(), "w1", wsm.ToParent(nil))
+			_, err := f.verbs.SetParent(context.Background(), "w1", workspacestate.ToParent(nil))
 
 			// Assert
 			refusal := asRefusal(t, err, tt.want)
@@ -144,7 +145,7 @@ func TestSetParentSurfacesAFailedWriteAtError(t *testing.T) {
 	f.db.setParentErr = errors.New("disk I/O error")
 
 	// Act
-	_, err := f.verbs.SetParent(context.Background(), "w1", wsm.ToParent(nil))
+	_, err := f.verbs.SetParent(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	if err == nil {
@@ -225,7 +226,7 @@ func TestSetParentAnswersAParentThatIsNotOpen(t *testing.T) {
 	parent := ids.WorkspaceID("parent")
 
 	// Act
-	_, err := f.verbs.SetParent(context.Background(), "w1", wsm.ToParent(&parent))
+	_, err := f.verbs.SetParent(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	requireFamilyAnswer(t, f, err, errParentNotOpen, opSetParent)

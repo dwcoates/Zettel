@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // THE ROLLOUT'S SHARE OF THE UPDATE LINE (owner request, 2026-09-27). The
@@ -128,9 +128,9 @@ func (c *controller) openSuccessorFault(ctx context.Context, cause error, fields
 // through.
 func (c *controller) openSpawnFault(ctx context.Context, detail string, cause error, fields dlog.Context) {
 	health.CloseOnEdge(context.WithoutCancel(ctx), c.deps.DB, c.log.With(fields), health.EdgeSuperseded,
-		health.EdgeScope{DaemonOnly: true, Match: func(f wsm.Fault) bool { return f.Kind == health.KindSuccessorSpawnFailed }},
+		health.EdgeScope{DaemonOnly: true, Match: func(f viewstate.Fault) bool { return f.Kind == health.KindSuccessorSpawnFailed }},
 		c.deps.Clock.Now())
-	_, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), wsm.Fault{
+	_, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), viewstate.Fault{
 		Kind:     health.KindSuccessorSpawnFailed,
 		Detail:   detail,
 		Evidence: map[string]string{"detail": cause.Error()},

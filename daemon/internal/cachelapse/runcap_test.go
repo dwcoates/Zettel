@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // running is a visible workspace whose last turn closed ten minutes ago, with
 // BEATS keep-alives sent since.
-func running(beats int) wsm.Workspace {
+func running(beats int) workspacestate.Workspace {
 	rec := beatable(visible(), 10*time.Minute)
 	rec.KeepaliveRunBeats = beats
 	return rec

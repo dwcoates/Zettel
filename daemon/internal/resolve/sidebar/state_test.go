@@ -4,21 +4,21 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 func TestTurnEndArmReadsTheLadder(t *testing.T) {
 	cases := []struct {
 		name    string
-		close   wsm.TurnClose
+		close   promptstate.TurnClose
 		failure ladder.FailureClass
 		want    string
 	}{
-		{name: "a completion is done", close: wsm.CloseCompleted, failure: ladder.NoFailure, want: armDone},
-		{name: "an interrupt is interrupted", close: wsm.CloseKilled, failure: ladder.NoFailure, want: armInterrupted},
-		{name: "a failure is turn_failed", close: wsm.CloseFailed, failure: ladder.VendorFailed, want: armTurnFailed},
-		{name: "an expected stop is done", close: wsm.CloseFailed, failure: ladder.ExpectedStop, want: armDone},
-		{name: "an unknown close keeps done", close: wsm.TurnClose(99), failure: ladder.NoFailure, want: armDone},
+		{name: "a completion is done", close: promptstate.CloseCompleted, failure: ladder.NoFailure, want: armDone},
+		{name: "an interrupt is interrupted", close: promptstate.CloseKilled, failure: ladder.NoFailure, want: armInterrupted},
+		{name: "a failure is turn_failed", close: promptstate.CloseFailed, failure: ladder.VendorFailed, want: armTurnFailed},
+		{name: "an expected stop is done", close: promptstate.CloseFailed, failure: ladder.ExpectedStop, want: armDone},
+		{name: "an unknown close keeps done", close: promptstate.TurnClose(99), failure: ladder.NoFailure, want: armDone},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

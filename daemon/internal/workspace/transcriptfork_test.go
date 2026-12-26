@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // forgottenSession is the vendor session id every transcript fork files.
@@ -58,8 +58,8 @@ func TestCreateRecordsTheOwnForkOfATranscript(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	want := wsm.PendingFork{Workspace: created.ID, Parent: created.ID, ParentVendorSessionID: forgottenSession,
-		Transcript: wsm.ForkTranscript{Dir: forgottenDir, AccountRoot: root}}
+	want := sessionstate.PendingFork{Workspace: created.ID, Parent: created.ID, ParentVendorSessionID: forgottenSession,
+		Transcript: sessionstate.ForkTranscript{Dir: forgottenDir, AccountRoot: root}}
 	if got := f.db.pendingForks[created.ID]; got != want {
 		t.Fatalf("pending fork = %+v, want %+v", got, want)
 	}

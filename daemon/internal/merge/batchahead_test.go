@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // ahead gets the batches behind the head ready, as the queue's every change does.
@@ -32,28 +33,28 @@ func (b *batched) waiting(t *testing.T) []string {
 }
 
 // batchOf answers the batch that holds the merge of WS, nil for none.
-func (b *batched) batchOf(t *testing.T, ws ids.WorkspaceID) *wsm.QueueBatch {
+func (b *batched) batchOf(t *testing.T, ws ids.WorkspaceID) *mergestate.QueueBatch {
 	t.Helper()
 	mode := b.mode(t)
 	return mode.BatchOf(ws)
 }
 
 // stand has the batches of MODE stand, of merges as they wait in line.
-func (b *batched) stand(t *testing.T, mode wsm.QueueBatching) {
+func (b *batched) stand(t *testing.T, mode mergestate.QueueBatching) {
 	t.Helper()
 	entries, err := b.h.db.MergeQueue(context.Background(), scopedKey(b.h))
 	if err != nil {
 		t.Fatal(err)
 	}
-	placed := func(batch wsm.QueueBatch) wsm.QueueBatch {
+	placed := func(batch mergestate.QueueBatch) mergestate.QueueBatch {
 		batch.Members = slices.Clone(batch.Members)
 		for i, m := range batch.Members {
-			at := slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == m.Workspace })
+			at := slices.IndexFunc(entries, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == m.Workspace })
 			batch.Members[i].EnqueuedAt = entries[at].EnqueuedAt
 		}
 		return batch
 	}
-	b.setMode(t, func(m *wsm.QueueBatching) {
+	b.setMode(t, func(m *mergestate.QueueBatching) {
 		head := placed(*mode.Batch)
 		m.Batch, m.Repairing = &head, nil
 		for _, behind := range mode.Repairing {
@@ -143,22 +144,22 @@ func TestEveryBatchGotReadyAheadLandsWithOneTestRunOfItsOwn(t *testing.T) {
 }
 
 func TestTheLeadIsAskedUntilTwoBatchesStandReady(t *testing.T) {
-	batch := func(name string) wsm.QueueBatch {
-		return wsm.QueueBatch{Name: name, Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
+	batch := func(name string) mergestate.QueueBatch {
+		return mergestate.QueueBatch{Name: name, Members: []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
 	alpha, beta := batch("alpha"), batch("beta")
 	tests := []struct {
 		name   string
 		merges []string
-		mode   wsm.QueueBatching
+		mode   mergestate.QueueBatching
 		// aside is the merge out of line for its batch's repair.
 		aside string
 		want  int
 	}{
-		{name: "one stands", merges: []string{"alpha", "beta", "gamma"}, mode: wsm.QueueBatching{Batch: &alpha}, want: 1},
-		{name: "two stand", merges: []string{"alpha", "beta", "gamma"}, mode: wsm.QueueBatching{Batch: &alpha, Repairing: []wsm.QueueBatch{beta}}},
-		{name: "one of two is being fixed", merges: []string{"alpha", "beta", "gamma"}, mode: wsm.QueueBatching{Batch: &alpha, Repairing: []wsm.QueueBatch{beta}}, aside: "beta", want: 1},
-		{name: "one stands and nothing else waits", merges: []string{"alpha"}, mode: wsm.QueueBatching{Batch: &alpha}},
+		{name: "one stands", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha}, want: 1},
+		{name: "two stand", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta}}},
+		{name: "one of two is being fixed", merges: []string{"alpha", "beta", "gamma"}, mode: mergestate.QueueBatching{Batch: &alpha, Repairing: []mergestate.QueueBatch{beta}}, aside: "beta", want: 1},
+		{name: "one stands and nothing else waits", merges: []string{"alpha"}, mode: mergestate.QueueBatching{Batch: &alpha}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -166,7 +167,7 @@ func TestTheLeadIsAskedUntilTwoBatchesStandReady(t *testing.T) {
 			b := batching(t, tt.merges...)
 			b.stand(t, tt.mode)
 			if tt.aside != "" {
-				b.entry(tt.aside, func(e *wsm.MergeQueueEntry) { e.State = wsm.MergeRemediating })
+				b.entry(tt.aside, func(e *mergestate.MergeQueueEntry) { e.State = mergestate.MergeRemediating })
 			}
 			asked := 0
 			b.acts[BriefBatchChoose] = []func(){func() {
@@ -227,9 +228,9 @@ func TestABatchThatReachesTheHeadMidRebaseWaitsForThatRebase(t *testing.T) {
 	b.round()
 	b.round()
 	b.acts[BriefConflictResolve] = []func(){func() {
-		b.setMode(t, func(m *wsm.QueueBatching) {
+		b.setMode(t, func(m *mergestate.QueueBatching) {
 			head := m.Repairing[0]
-			m.Batch, m.Repairing = &head, []wsm.QueueBatch{*m.Batch}
+			m.Batch, m.Repairing = &head, []mergestate.QueueBatch{*m.Batch}
 		})
 		if ran, err := b.h.o.pumpOnce(context.Background(), scopedKey(b.h)); ran || err != nil {
 			t.Errorf("pumpOnce = (%v, %v), want the head to wait for its merge's own rebase", ran, err)
@@ -350,26 +351,26 @@ func TestABatchBehindTheHeadIsNotRebased(t *testing.T) {
 		arrange func(t *testing.T, b *batched)
 	}{
 		{name: "while the queue is paused", arrange: func(t *testing.T, b *batched) {
-			if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &wsm.MergeQueuePause{}); err != nil {
+			if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &mergestate.MergeQueuePause{}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{name: "while its merge's workspace is held by another lease", arrange: func(t *testing.T, b *batched) {
-			if _, err := b.h.db.AcquireLeaseAs(context.Background(), "ws-beta", "other", wsm.HolderRestart, wsm.PolicyHold); err != nil {
+			if _, err := b.h.db.AcquireLeaseAs(context.Background(), "ws-beta", "other", sessionstate.HolderRestart, sessionstate.PolicyHold); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{name: "while batching is off", arrange: func(t *testing.T, b *batched) {
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = false })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Enabled = false })
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha", "beta")
-			b.stand(t, wsm.QueueBatching{
-				Batch:     &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}},
-				Repairing: []wsm.QueueBatch{{Members: []wsm.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}},
+			b.stand(t, mergestate.QueueBatching{
+				Batch:     &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}},
+				Repairing: []mergestate.QueueBatch{{Members: []mergestate.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}},
 			})
 			tt.arrange(t, b)
 
@@ -404,12 +405,12 @@ func TestAMergeTheTargetCarriesLeavesTheBatchBehindTheHead(t *testing.T) {
 
 func TestWaitingBatchesPutsAFixedOneFirst(t *testing.T) {
 	// Arrange
-	member := func(name string) []wsm.BatchMember {
-		return []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}
+	member := func(name string) []mergestate.BatchMember {
+		return []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}
 	}
-	mode := wsm.QueueBatching{Repairing: []wsm.QueueBatch{
+	mode := mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{
 		{Name: "chosen", Members: member("a")}, {Name: "fixed", Members: member("b"), Repaired: true}, {Name: "being-fixed", Members: member("c")}, {Name: "gone", Members: member("d")}}}
-	entries := []wsm.MergeQueueEntry{{Workspace: "ws-a"}, {Workspace: "ws-b"}, {Workspace: "ws-c", State: wsm.MergeRemediating}}
+	entries := []mergestate.MergeQueueEntry{{Workspace: "ws-a"}, {Workspace: "ws-b"}, {Workspace: "ws-c", State: mergestate.MergeRemediating}}
 
 	// Act
 	var got []string

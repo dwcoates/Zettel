@@ -8,7 +8,8 @@ import (
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // newVendorBlockHarness is the harness whose delivered turns stand in flight
@@ -57,7 +58,7 @@ func vendorServes(h *harness) {
 }
 
 // standing is the workspace's standing hold for a turn.
-func standing(t *testing.T, h *harness, turn ids.TurnID) wsm.HeldPrompt {
+func standing(t *testing.T, h *harness, turn ids.TurnID) promptstate.HeldPrompt {
 	t.Helper()
 	held, err := h.q.standingHold(context.Background(), theWorkspace, turn)
 	if err != nil {
@@ -68,8 +69,8 @@ func standing(t *testing.T, h *harness, turn ids.TurnID) wsm.HeldPrompt {
 
 // heldAfterReconnectUnclassified reports a hold on the after-reconnect hold
 // that nothing has classified.
-func heldAfterReconnectUnclassified(h wsm.HeldPrompt) bool {
-	return h.Tombstone == nil && h.Hold != nil && *h.Hold == wsm.HoldReconnect && h.Classification == nil
+func heldAfterReconnectUnclassified(h promptstate.HeldPrompt) bool {
+	return h.Tombstone == nil && h.Hold != nil && *h.Hold == promptstate.HoldReconnect && h.Classification == nil
 }
 
 func TestAPromptDuringAMidSessionVendorBlockIsHeldAfterReconnectUnclassified(t *testing.T) {
@@ -96,7 +97,7 @@ func TestAPromptDuringAMidSessionVendorBlockIsHeldAfterReconnectUnclassified(t *
 			got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 			// Assert
-			if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect || got.Classification != nil {
+			if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect || got.Classification != nil {
 				t.Fatalf("Submit = (%+v, %v), want held after reconnect with no verdict", got, err)
 			}
 		})
@@ -202,7 +203,7 @@ func TestWhenTheVendorServesTheRestAreClassifiedInOrder(t *testing.T) {
 	// Assert
 	for _, turn := range []ids.TurnID{"t2", "t3"} {
 		got := standing(t, h, turn)
-		if got.Hold != nil || got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+		if got.Hold != nil || got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 			t.Fatalf("%s = %+v, want released and classified hold_for_turn_end", turn, got)
 		}
 	}
@@ -227,7 +228,7 @@ func TestWhenTheRetriedCallIsAnsweredTheHeldPromptIsClassifiedAgainstTheRunningT
 	// Arrange
 	h := newVendorBlockHarness(t)
 	h.watcher.running("t0")
-	if err := h.q.recordTurn(context.Background(), wsm.Turn{ID: "t0", Workspace: theWorkspace, Text: "running work", StartedAt: instant}, h.log.Global()); err != nil {
+	if err := h.q.recordTurn(context.Background(), promptstate.Turn{ID: "t0", Workspace: theWorkspace, Text: "running work", StartedAt: instant}, h.log.Global()); err != nil {
 		t.Fatalf("recordTurn: %v", err)
 	}
 	h.footer.standVendorBlock("api_retrying")
@@ -417,11 +418,11 @@ func TestATurnEndUnderAVendorBlockHoldsTheWaitingPromptAfterReconnect(t *testing
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t0", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t0", promptstate.CloseCompleted)
 
 	// Assert
 	got := standing(t, h, "t1")
-	if got.Hold == nil || *got.Hold != wsm.HoldReconnect || len(h.sender.started()) != 0 {
+	if got.Hold == nil || *got.Hold != promptstate.HoldReconnect || len(h.sender.started()) != 0 {
 		t.Fatalf("t1 = %+v, started = %v, want held after reconnect and not delivered", got, h.sender.started())
 	}
 }
@@ -429,7 +430,7 @@ func TestATurnEndUnderAVendorBlockHoldsTheWaitingPromptAfterReconnect(t *testing
 func TestALeaseEndingUnderAVendorBlockHoldsItsPromptsAfterReconnect(t *testing.T) {
 	// Arrange
 	h := newVendorBlockHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	submitAll(t, h, "t1")
 	h.footer.standVendorBlock("usage_limit")
 	h.clearLease()
@@ -439,7 +440,7 @@ func TestALeaseEndingUnderAVendorBlockHoldsItsPromptsAfterReconnect(t *testing.T
 
 	// Assert
 	got := standing(t, h, "t1")
-	if got.Hold == nil || *got.Hold != wsm.HoldReconnect || len(h.sender.started()) != 0 {
+	if got.Hold == nil || *got.Hold != promptstate.HoldReconnect || len(h.sender.started()) != 0 {
 		t.Fatalf("t1 = %+v, started = %v, want held after reconnect and not delivered", got, h.sender.started())
 	}
 }

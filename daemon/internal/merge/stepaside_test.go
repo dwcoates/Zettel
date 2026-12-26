@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // steppedAside queues the harness's own merge and steps it aside for a
 // prompt, and makes its branch exist so a requeue can put it back.
-func steppedAside(t *testing.T, h *harness) wsm.OffQueueMerge {
+func steppedAside(t *testing.T, h *harness) mergestate.OffQueueMerge {
 	t.Helper()
 	enqueue(t, h)
 	stepped, err := h.o.StepAsideForPrompt(context.Background(), theWorkspace)
@@ -59,23 +61,23 @@ func TestStandsWaiting(t *testing.T) {
 }
 
 func TestMergeWorksIn(t *testing.T) {
-	entry := func(state wsm.MergeQueueState, slot wsm.MergeSlot) []wsm.MergeQueueEntry {
-		return []wsm.MergeQueueEntry{{Workspace: theWorkspace, State: state, Slot: slot}}
+	entry := func(state mergestate.MergeQueueState, slot mergestate.MergeSlot) []mergestate.MergeQueueEntry {
+		return []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: state, Slot: slot}}
 	}
 	tests := []struct {
 		name  string
-		queue []wsm.MergeQueueEntry
+		queue []mergestate.MergeQueueEntry
 		want  bool
 	}{
 		{name: "a workspace with no merge"},
-		{name: "a merge only requested", queue: entry(wsm.MergeRequested, wsm.MergeSlotNone)},
-		{name: "a merge waiting in line", queue: entry(wsm.MergeQueued, wsm.MergeSlotWaiting)},
-		{name: "a merge at the head and not admitted yet", queue: entry(wsm.MergeQueued, wsm.MergeSlotHead)},
-		{name: "a merge admitted at the head", queue: entry(wsm.MergeAdmitted, wsm.MergeSlotHead), want: true},
-		{name: "a merge fixing its tests out of line", queue: entry(wsm.MergeRemediating, wsm.MergeSlotFixingTests), want: true},
-		{name: "a merge resolving its conflicts out of line", queue: entry(wsm.MergeRemediating, wsm.MergeSlotResolvingConflicts), want: true},
-		{name: "a merge awaiting the slot to fix its tests", queue: entry(wsm.MergeRemediating, wsm.MergeSlotAwaitingFixingTests)},
-		{name: "another workspace's merge", queue: []wsm.MergeQueueEntry{{Workspace: "ws-other", State: wsm.MergeAdmitted, Slot: wsm.MergeSlotHead}}},
+		{name: "a merge only requested", queue: entry(mergestate.MergeRequested, mergestate.MergeSlotNone)},
+		{name: "a merge waiting in line", queue: entry(mergestate.MergeQueued, mergestate.MergeSlotWaiting)},
+		{name: "a merge at the head and not admitted yet", queue: entry(mergestate.MergeQueued, mergestate.MergeSlotHead)},
+		{name: "a merge admitted at the head", queue: entry(mergestate.MergeAdmitted, mergestate.MergeSlotHead), want: true},
+		{name: "a merge fixing its tests out of line", queue: entry(mergestate.MergeRemediating, mergestate.MergeSlotFixingTests), want: true},
+		{name: "a merge resolving its conflicts out of line", queue: entry(mergestate.MergeRemediating, mergestate.MergeSlotResolvingConflicts), want: true},
+		{name: "a merge awaiting the slot to fix its tests", queue: entry(mergestate.MergeRemediating, mergestate.MergeSlotAwaitingFixingTests)},
+		{name: "another workspace's merge", queue: []mergestate.MergeQueueEntry{{Workspace: "ws-other", State: mergestate.MergeAdmitted, Slot: mergestate.MergeSlotHead}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -114,7 +116,7 @@ func TestMergeWorksInSaysAFailedReadOnce(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry(theWorkspace)})
+			h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry(theWorkspace)})
 			h.db.mu.Lock()
 			tt.fail(h.db, tt.err)
 			h.db.mu.Unlock()
@@ -203,7 +205,7 @@ func TestRequeueSteppedAsidePutsTheMergeBackInLine(t *testing.T) {
 		t.Fatalf("RequeueSteppedAside = %v, %v; want requeued", requeued, err)
 	}
 	entry, ok := h.entryOf(theWorkspace)
-	if !ok || entry.State != wsm.MergeQueued || entry.Source.Branch != rec.Source.Branch {
+	if !ok || entry.State != mergestate.MergeQueued || entry.Source.Branch != rec.Source.Branch {
 		t.Fatalf("queue entry = %+v (%v), want the same request queued", entry, ok)
 	}
 	if _, kept, _ := h.db.OffQueueMergeOf(context.Background(), theWorkspace); kept {
@@ -258,7 +260,7 @@ func TestStepAsideTurnEnded(t *testing.T) {
 		{name: "a stepped-aside merge and nothing held", arrange: func(t *testing.T, h *harness) { steppedAside(t, h) }, wantInLine: true},
 		{name: "a stepped-aside merge with a prompt still held", arrange: func(t *testing.T, h *harness) {
 			steppedAside(t, h)
-			h.db.heldPrompts = map[wsm.WorkspaceID][]wsm.HeldPrompt{theWorkspace: {{Workspace: theWorkspace}}}
+			h.db.heldPrompts = map[ids.WorkspaceID][]promptstate.HeldPrompt{theWorkspace: {{Workspace: theWorkspace}}}
 		}, wantOffQueue: true},
 		{name: "an evicted merge", arrange: func(t *testing.T, h *harness) { evicted(t, h) }, wantOffQueue: true},
 		{name: "a workspace with no merge", arrange: func(t *testing.T, h *harness) {}},

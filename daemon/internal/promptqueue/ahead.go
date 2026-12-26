@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A PROMPT IS JUDGED ONLY AGAINST THE ITEM IMMEDIATELY AHEAD OF IT (owner rule,
@@ -41,12 +41,12 @@ const (
 // itemAhead answers what stands immediately ahead of the held prompt TURN: the
 // standing hold just before it in queue order, or, when TURN is not held yet,
 // the last standing hold. aheadRunning when no hold stands ahead of it.
-func (q *queue) itemAhead(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (aheadKind, wsm.HeldPrompt, error) {
+func (q *queue) itemAhead(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (aheadKind, promptstate.HeldPrompt, error) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
-		return aheadRunning, wsm.HeldPrompt{}, fmt.Errorf("read the holds for %q: %w", ws, err)
+		return aheadRunning, promptstate.HeldPrompt{}, fmt.Errorf("read the holds for %q: %w", ws, err)
 	}
-	var prev *wsm.HeldPrompt
+	var prev *promptstate.HeldPrompt
 	for i := range standing {
 		if standing[i].Turn == turn {
 			break
@@ -63,7 +63,7 @@ func (q *queue) itemAhead(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 		prev = &standing[i]
 	}
 	if prev == nil {
-		return aheadRunning, wsm.HeldPrompt{}, nil
+		return aheadRunning, promptstate.HeldPrompt{}, nil
 	}
 	if holdfold.SessionAct(*prev) {
 		return aheadAct, *prev, nil
@@ -72,9 +72,9 @@ func (q *queue) itemAhead(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 }
 
 // behindActVerdict is the verdict a prompt held behind a session act earns.
-func (q *queue) behindActVerdict(ahead wsm.HeldPrompt) wsm.Classification {
-	return wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+func (q *queue) behindActVerdict(ahead promptstate.HeldPrompt) promptstate.Classification {
+	return promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "the prompt is queued behind a session act, which no prompt interrupts: it waits and is never classified",
 		At:     q.deps.Now(),
 	}
@@ -82,7 +82,7 @@ func (q *queue) behindActVerdict(ahead wsm.HeldPrompt) wsm.Classification {
 
 // behindActNeverClassified records, at INFO, a prompt kept from the
 // classifier by the session act ahead of it.
-func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead wsm.HeldPrompt) {
+func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead promptstate.HeldPrompt) {
 	log.Info(opClassify, "the prompt is queued behind a session act; it waits for it and is never classified", dlog.Context{
 		"held_turn": string(held), "ahead_turn": string(ahead.Turn), "ahead": saidText(ahead.Said),
 	})
@@ -90,7 +90,7 @@ func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead wsm.HeldPr
 
 // judgeQueued asks the classifier about SUB against the queued prompt AHEAD,
 // then settles the verdict. Asynchronous, like every judgement.
-func (q *queue) judgeQueued(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, log dlog.Logger) {
+func (q *queue) judgeQueued(ctx context.Context, sub underway, ahead promptstate.HeldPrompt, epoch uint64, log dlog.Logger) {
 	verdict, fields, err := q.askJudge(ctx, saidText(ahead.Said), saidText(sub.Said))
 	if q.exitCutVerdict(ctx, sub, log) {
 		return
@@ -102,15 +102,15 @@ func (q *queue) judgeQueued(ctx context.Context, sub underway, ahead wsm.HeldPro
 		} else {
 			log.Error(opClassify, "the classifier failed on a prompt behind a queued prompt; it waits its turn", fields)
 		}
-		q.settleQueued(ctx, sub, ahead, epoch, wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		q.settleQueued(ctx, sub, ahead, epoch, promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the classifier could not decide, so the prompt waits its turn",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue, log)
 		return
 	}
 	log.Info(opClassify, "the classifier routed the prompt behind a queued prompt", fields)
-	q.settleQueued(ctx, sub, ahead, epoch, wsm.Classification{
+	q.settleQueued(ctx, sub, ahead, epoch, promptstate.Classification{
 		Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now(),
 	}, verdict.Route, log)
 }
@@ -130,7 +130,7 @@ func (q *queue) judgeQueued(ctx context.Context, sub underway, ahead wsm.HeldPro
 //   - now the running turn (delivered while the verdict was reached): joins
 //     it or interrupts it, as the same verdict against a running turn does;
 //   - gone (dropped): the prompt waits its turn.
-func (q *queue) settleQueued(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
+func (q *queue) settleQueued(ctx context.Context, sub underway, ahead promptstate.HeldPrompt, epoch uint64, c promptstate.Classification, route classifier.Route, log dlog.Logger) {
 	if q.settleQueuedLocked(ctx, sub, ahead, epoch, c, route, log) {
 		// THE INTERRUPT IS SENT OFF THE LOCKS: the running turn's end takes
 		// the delivery lock to pop what is held.
@@ -142,7 +142,7 @@ func (q *queue) settleQueued(ctx context.Context, sub underway, ahead wsm.HeldPr
 
 // settleQueuedLocked is settleQueued under the delivery and verdict locks. It
 // reports whether the prompt ahead is now running and must be interrupted.
-func (q *queue) settleQueuedLocked(ctx context.Context, sub underway, ahead wsm.HeldPrompt, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) bool {
+func (q *queue) settleQueuedLocked(ctx context.Context, sub underway, ahead promptstate.HeldPrompt, epoch uint64, c promptstate.Classification, route classifier.Route, log dlog.Logger) bool {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -208,7 +208,7 @@ func (q *queue) settleQueuedLocked(ctx context.Context, sub underway, ahead wsm.
 
 // recordWaiting stamps hold_for_turn_end with REASON and reports the place.
 func (q *queue) recordWaiting(ctx context.Context, sub underway, reason string, log dlog.Logger) {
-	q.record(ctx, sub, wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, Reason: reason, At: q.deps.Now()}, log)
+	q.record(ctx, sub, promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, Reason: reason, At: q.deps.Now()}, log)
 	q.reportHeld(ctx, sub, log)
 }
 
@@ -239,12 +239,12 @@ func (q *queue) turnInFlight(ws ids.WorkspaceID) (ids.TurnID, bool) {
 // THE MERGE AND THE RETIREMENT ARE ONE TRANSACTION (CoalesceHeldPrompts), so a
 // failure leaves both entries exactly as they were. The queued prompt's own
 // verdict stands: it was reached against the running turn, not about SUB.
-func (q *queue) coalesce(ctx context.Context, sub underway, into wsm.HeldPrompt, log dlog.Logger) error {
-	if err := q.deps.DB.CoalesceHeldPrompts(ctx, wsm.Coalescence{
+func (q *queue) coalesce(ctx context.Context, sub underway, into promptstate.HeldPrompt, log dlog.Logger) error {
+	if err := q.deps.DB.CoalesceHeldPrompts(ctx, promptstate.Coalescence{
 		Into:    into.Turn,
 		From:    sub.Turn,
 		Said:    foldedSaid(into.Said, sub.Said),
-		Retired: wsm.Tombstone{Kind: tombstoneCoalesced, At: q.deps.Now()},
+		Retired: promptstate.Tombstone{Kind: tombstoneCoalesced, At: q.deps.Now()},
 	}); err != nil {
 		log.Error(opClassify, "could not fold the prompt into the queued prompt ahead; both entries stand as they were", dlog.Context{
 			"turn": string(sub.Turn), "into_turn": string(into.Turn), "cause": err.Error(),

@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/leadlanding"
-	"zettel/daemon/internal/wsm"
 )
 
 // A MERGE QUEUE LEAD'S BRANCH AT ITS GATE (frontend.v1.FeedFixGate; owner
@@ -52,7 +53,7 @@ func (o *orchestrator) fixGateLog(ws ids.WorkspaceID, round int) testLog {
 // draws it.
 type fixGateRun struct {
 	o       *orchestrator
-	f       wsm.RemediationFinish
+	f       deploystate.RemediationFinish
 	attempt int
 	log     testLog
 	begun   time.Time
@@ -63,7 +64,7 @@ type fixGateRun struct {
 // newFixGateRun answers finish F's next gate attempt, begun now, and draws
 // its card live. The attempt runs the full suite, so its card lists SUITES,
 // every suite a full run of the tested tree runs, waiting from its start.
-func (o *orchestrator) newFixGateRun(f wsm.RemediationFinish, suites []string, fields dlog.Context) *fixGateRun {
+func (o *orchestrator) newFixGateRun(f deploystate.RemediationFinish, suites []string, fields dlog.Context) *fixGateRun {
 	g := &fixGateRun{o: o, f: f, attempt: f.GateRounds + 1, begun: o.deps.Now(), tracker: newSuiteTracker(o.nowMS, suites), fields: fields}
 	g.log = o.fixGateLog(f.Workspace, g.attempt)
 	g.publish(g.live(), false)
@@ -133,7 +134,7 @@ func (g *fixGateRun) publish(card *frontendv1.FeedFixGate, written bool) {
 // here or, for one only as its lead stopped at it, in endStoppedFinish: a bubble
 // is live between a landing's tabs, so a finish ended any other way would leave
 // it live for good.
-func (o *orchestrator) endFinish(ctx context.Context, f wsm.RemediationFinish, standing leadlanding.Standing) (bool, error) {
+func (o *orchestrator) endFinish(ctx context.Context, f deploystate.RemediationFinish, standing leadlanding.Standing) (bool, error) {
 	ended, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace)
 	if err != nil {
 		return false, err
@@ -172,7 +173,7 @@ func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.Workspa
 			o.deps.Log.Global().Error(opLiveBubbles, "could not read the finish of a landing bubble the store holds live", dlog.WithCause(fields, err))
 			return err
 		}
-		if f != nil && f.Step != wsm.RemediationDeployed && f.LandingStartedAt.UnixMilli() == started.UnixMilli() {
+		if f != nil && f.Step != deploystate.RemediationDeployed && f.LandingStartedAt.UnixMilli() == started.UnixMilli() {
 			continue
 		}
 		standing := leadlanding.GivenUp
@@ -187,7 +188,7 @@ func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.Workspa
 // fixGateLogPath resolves merge queue lead WS's own gate log for ROUND, or
 // answers false when WS is no merge queue lead (TestLogPath).
 func (o *orchestrator) fixGateLogPath(ctx context.Context, ws ids.WorkspaceID, round int) (string, bool, error) {
-	_, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
+	_, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws)
 	if err != nil || !isLead {
 		return "", false, err
 	}

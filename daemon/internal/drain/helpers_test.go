@@ -12,6 +12,11 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -606,7 +611,7 @@ type harness struct {
 	spawns *fakeSpawns
 	merges *fakeMerges
 	// visibility overrides liveStanding's derived visibility, by workspace.
-	visibility map[ids.WorkspaceID]wsm.Visibility
+	visibility map[ids.WorkspaceID]visibilitystate.Visibility
 	t          *testing.T
 	log        *dlog.TestSurfaces
 	exits      chan struct{}
@@ -616,7 +621,7 @@ type harness struct {
 // the state client is the one collaborator worth exercising for real, because
 // the lease and the schedule row are what the drain's behavior is made of.
 // fire claims the schedule's one fire, as Run does, and runs it.
-func (h *harness) fire(ctx context.Context, s wsm.DrainSchedule) error {
+func (h *harness) fire(ctx context.Context, s deploystate.DrainSchedule) error {
 	f := h.c.claimFire(ctx)
 	if f == nil {
 		return errors.New("the schedule's fire was not claimed")
@@ -719,10 +724,10 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 // them for an idle row: the fold is the stored arrangement's, read from the
 // harness's own store and never through Deps.DB, so a test can tell a read
 // the controller made; the selection is selected, an open row no fold covers
-// is visible, and every other is not (wsm.Visibilities over the record and
+// is visible, and every other is not (visibilitystate.Visibilities over the record and
 // its section's folds). A test that needs another visibility sets
 // h.visibility.
-func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) {
+func (h *harness) liveStanding(ws ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
 	h.t.Helper()
 	ctx := context.Background()
 	record, err := h.db.Workspace(ctx, ws)
@@ -741,7 +746,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.
 	if v, set := h.visibility[ws]; set {
 		return v, folds
 	}
-	return wsm.Visibilities([]wsm.VisibilityInput{{
+	return visibilitystate.Visibilities([]visibilitystate.VisibilityInput{{
 		ID:       ws,
 		Open:     !record.Finished && !record.Backlogged && !record.IsThread(),
 		Covered:  covered,
@@ -753,7 +758,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.
 // on its own repository's main checkout.
 //
 // IT IS A REPOSITORY'S MAIN WORKTREE, whose remote control is on by default
-// (wsm.RemoteControl), so the mode is RECORDED OFF: every stand-down test
+// (sessionstate.RemoteControl), so the mode is RECORDED OFF: every stand-down test
 // stands for an ordinary workspace, and a test about the default arranges a
 // main worktree that keeps it (mainWorktree). A repository's lead is never
 // backlogged or closed, so a test that hides or closes its workspace, or
@@ -761,7 +766,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.
 func (h *harness) workspace(t *testing.T, workedAt time.Time) ids.WorkspaceID {
 	t.Helper()
 	ws := h.mainWorktree(t, workedAt)
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	return ws
@@ -773,7 +778,7 @@ func (h *harness) workspace(t *testing.T, workedAt time.Time) ids.WorkspaceID {
 func (h *harness) sectionable(t *testing.T, workedAt time.Time) ids.WorkspaceID {
 	t.Helper()
 	ws := h.linkedWorkspace(t, workedAt)
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	return ws
@@ -790,7 +795,7 @@ func (h *harness) mainWorktree(t *testing.T, workedAt time.Time) ids.WorkspaceID
 // linkedWorkspace registers one workspace with a live session engaged at
 // workedAt on a LINKED worktree of a repository whose main checkout it
 // registers first, session-less: the shape of every created workspace, and
-// the only one a one-shot can be (wsm.ErrMainWorkspaceOneShot).
+// the only one a one-shot can be (workspacestate.ErrMainWorkspaceOneShot).
 func (h *harness) linkedWorkspace(t *testing.T, workedAt time.Time) ids.WorkspaceID {
 	t.Helper()
 	main := h.bare(t)
@@ -805,14 +810,14 @@ func (h *harness) linkedWorkspace(t *testing.T, workedAt time.Time) ids.Workspac
 // checkout is repoDir, with a live session whose workspace last worked at workedAt.
 func (h *harness) sessioned(t *testing.T, dir, repoDir string, workedAt time.Time) ids.WorkspaceID {
 	t.Helper()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: repoDir,
 	})
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
 	pid := 4242
-	if err := h.db.PutSession(context.Background(), wsm.Session{
+	if err := h.db.PutSession(context.Background(), sessionstate.Session{
 		Workspace: ws.ID, HostSessionID: "host-" + string(ws.ID),
 		VendorSessionID: "vendor-" + string(ws.ID), ConfigDir: dir,
 		Model: "opus", PermissionMode: "default", StartedAt: instant,
@@ -820,7 +825,7 @@ func (h *harness) sessioned(t *testing.T, dir, repoDir string, workedAt time.Tim
 	}); err != nil {
 		t.Fatalf("PutSession: %v", err)
 	}
-	if err := h.db.RecordWork(context.Background(), ws.ID, workedAt, wsm.WorkEnded); err != nil {
+	if err := h.db.RecordWork(context.Background(), ws.ID, workedAt, workspacestate.WorkEnded); err != nil {
 		t.Fatalf("RecordWork: %v", err)
 	}
 	h.freeness.SetFree(ws.ID, true)
@@ -829,11 +834,11 @@ func (h *harness) sessioned(t *testing.T, dir, repoDir string, workedAt time.Tim
 
 // turnClosed records one real turn of WS, closed at ENDED, and the work its
 // end recorded (the session watcher's free edge, through the cache keeper):
-// the idle clock a stand-down reads (wsm.Workspace.WorkedSince).
+// the idle clock a stand-down reads (workspacestate.Workspace.WorkedSince).
 func (h *harness) turnClosed(t *testing.T, ws ids.WorkspaceID, ended time.Time) {
 	t.Helper()
-	h.turnCut(t, ws, ended, wsm.CloseCompleted)
-	if err := h.db.RecordWork(context.Background(), ws, ended, wsm.WorkEnded); err != nil {
+	h.turnCut(t, ws, ended, promptstate.CloseCompleted)
+	if err := h.db.RecordWork(context.Background(), ws, ended, workspacestate.WorkEnded); err != nil {
 		t.Fatalf("RecordWork: %v", err)
 	}
 }
@@ -854,10 +859,10 @@ func (h *harness) restarted(t *testing.T, ws ids.WorkspaceID, at time.Time) {
 
 // turnCut records one turn of WS closed at ENDED as HOW, with no work
 // recorded: a turn a bounce orphaned (wsm.Store.CloseOrphans) closes so.
-func (h *harness) turnCut(t *testing.T, ws ids.WorkspaceID, ended time.Time, how wsm.TurnClose) {
+func (h *harness) turnCut(t *testing.T, ws ids.WorkspaceID, ended time.Time, how promptstate.TurnClose) {
 	t.Helper()
-	turn := wsm.NewTurnID()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: turn, Workspace: ws, Text: "go on", Origin: "webapp", StartedAt: ended.Add(-time.Second)}); err != nil {
+	turn := ids.NewTurnID()
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws, Text: "go on", Origin: "webapp", StartedAt: ended.Add(-time.Second)}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 	if err := h.db.CloseTurn(context.Background(), turn, ended, how); err != nil {
@@ -886,7 +891,7 @@ func (h *harness) subsectionLead(t *testing.T) ids.WorkspaceID {
 func (h *harness) bare(t *testing.T) ids.WorkspaceID {
 	t.Helper()
 	dir := t.TempDir()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
 	})
 	if err != nil {
@@ -907,7 +912,7 @@ func (h *harness) bareLinked(t *testing.T) ids.WorkspaceID {
 		t.Fatalf("Workspace: %v", err)
 	}
 	dir := t.TempDir()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: record.Dir,
 	})
 	if err != nil {
@@ -1006,12 +1011,12 @@ func testLifecycles(db wsm.DB, log dlog.Logger) *lifecycle.Registry {
 // makes on purpose, stays listed.
 type withoutBuiltInLeads struct{ wsm.DB }
 
-func (d withoutBuiltInLeads) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d withoutBuiltInLeads) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	all, err := d.DB.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(ws wsm.Workspace) bool {
-		return ws.Leads == wsm.SpaceMergeQueue || ws.Leads == wsm.SpaceOneShots
+	return slices.DeleteFunc(all, func(ws workspacestate.Workspace) bool {
+		return ws.Leads == workspacestate.SpaceMergeQueue || ws.Leads == workspacestate.SpaceOneShots
 	}), nil
 }

@@ -3,10 +3,12 @@ package sidebar
 import (
 	"reflect"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A RENDER COSTS WHAT CHANGED, NOT WHAT THE REGISTRY HOLDS.
@@ -48,7 +50,7 @@ type keptKey struct {
 type rowKey struct {
 	keptKey
 	arm        string
-	visibility wsm.Visibility
+	visibility visibilitystate.Visibility
 	current    bool
 	// page is the page verdict, which a clock flips with no other input.
 	page bool
@@ -96,18 +98,18 @@ type registryIndex struct {
 	// at is each workspace's index in the registry's Workspaces.
 	at map[ids.WorkspaceID]int
 	// sessions are the durable session records, by workspace.
-	sessions map[ids.WorkspaceID]*wsm.Session
+	sessions map[ids.WorkspaceID]*sessionstate.Session
 	// children are each workspace's children (childrenOf).
-	children map[ids.WorkspaceID][]wsm.Workspace
+	children map[ids.WorkspaceID][]workspacestate.Workspace
 	// lists are the registry sorted into its lists (partitionOf), and closed
 	// the closed list in roster order (sortWorkspaces).
 	lists  partition
-	closed []wsm.Workspace
+	closed []workspacestate.Workspace
 	// mergedNewest is the merged list most recent first
 	// (sortMergedNewestFirst), mergedByRepo that order repository by
 	// repository, and mergedSet the merged workspaces' ids (mergedSetOf).
-	mergedNewest []wsm.Workspace
-	mergedByRepo map[ids.RepoID][]wsm.Workspace
+	mergedNewest []workspacestate.Workspace
+	mergedByRepo map[ids.RepoID][]workspacestate.Workspace
 	mergedSet    []ids.WorkspaceID
 }
 
@@ -115,7 +117,7 @@ type registryIndex struct {
 func indexRegistry(reg Registry) registryIndex {
 	out := registryIndex{
 		at:       make(map[ids.WorkspaceID]int, len(reg.Workspaces)),
-		sessions: make(map[ids.WorkspaceID]*wsm.Session, len(reg.Sessions)),
+		sessions: make(map[ids.WorkspaceID]*sessionstate.Session, len(reg.Sessions)),
 		children: childrenOf(reg.Workspaces),
 		lists:    partitionOf(reg.Workspaces),
 	}
@@ -128,7 +130,7 @@ func indexRegistry(reg Registry) registryIndex {
 	out.closed = sortWorkspaces(out.lists.closed)
 	out.mergedSet = mergedSetOf(out.lists.merged)
 	out.mergedNewest = sortMergedNewestFirst(out.lists.merged)
-	out.mergedByRepo = map[ids.RepoID][]wsm.Workspace{}
+	out.mergedByRepo = map[ids.RepoID][]workspacestate.Workspace{}
 	for _, ws := range out.mergedNewest {
 		out.mergedByRepo[ws.Repo] = append(out.mergedByRepo[ws.Repo], ws)
 	}
@@ -138,7 +140,7 @@ func indexRegistry(reg Registry) registryIndex {
 // record answers WS's record in the registry the roster holds, through its
 // index, and whether the registry carries it. The record is the registry's
 // own, read and never written. Caller holds mu.
-func (r *rosterState) record(ws ids.WorkspaceID) (*wsm.Workspace, bool) {
+func (r *rosterState) record(ws ids.WorkspaceID) (*workspacestate.Workspace, bool) {
 	at, ok := r.index.at[ws]
 	if !ok {
 		return nil, false
@@ -224,7 +226,7 @@ func diffRegistry(state *rosterState, before Registry, beforeIndex registryIndex
 		return true
 	}
 	moved := len(before.Workspaces) != len(after.Workspaces) || !sameSelection(before.Current, after.Current)
-	touchWithParent := func(ws wsm.Workspace) {
+	touchWithParent := func(ws workspacestate.Workspace) {
 		moved = true
 		state.touch(ws.ID)
 		if ws.Parent != nil {

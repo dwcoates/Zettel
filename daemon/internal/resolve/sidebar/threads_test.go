@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -22,17 +22,17 @@ import (
 const zettelHomeID = ids.RepoID("repo-learn")
 
 // thread is a chat thread in the zettel home, last asked a question at AT.
-func thread(id, name string, at *time.Time) wsm.Workspace {
-	return wsm.Workspace{
-		ID: ids.WorkspaceID(id), Kind: wsm.WorkspaceKindThread, Repo: zettelHomeID,
+func thread(id, name string, at *time.Time) workspacestate.Workspace {
+	return workspacestate.Workspace{
+		ID: ids.WorkspaceID(id), Kind: workspacestate.WorkspaceKindThread, Repo: zettelHomeID,
 		Dir: "/home/zettel/threads/" + name, Name: name, CreatedAt: epoch, LastAskedAt: at,
 	}
 }
 
 // withThreads is a registry of one agent workspace and the given threads. It
 // lists no zettel home, exactly as wsm.DB.ListRepositories never does.
-func withThreads(threads ...wsm.Workspace) sidebar.Registry {
-	return registry(append([]wsm.Workspace{placed(workspace("w-a", "a"), 1)}, threads...)...)
+func withThreads(threads ...workspacestate.Workspace) sidebar.Registry {
+	return registry(append([]workspacestate.Workspace{placed(workspace("w-a", "a"), 1)}, threads...)...)
 }
 
 func TestThreadsAreDrawnOnlyInTheThreadSection(t *testing.T) {

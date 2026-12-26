@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/visibilitystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -29,7 +30,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // footerView is one complete footer view, distinguished by the clock's instant
@@ -1905,7 +1905,7 @@ func TestANotVisibleWorkspacesClosedStreamsAreNoSeveredHop(t *testing.T) {
 	webCtx, closePage := context.WithCancel(ctx)
 	openWebStream(t, h, webCtx)
 	h.Footer.AwaitEdge(t) // the web open
-	h.Sidebar.setVisibility(testWorkspaceID, wsm.NotVisible)
+	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
 
 	// Act
 	closePage()
@@ -1924,7 +1924,7 @@ func TestWatchWebWorkspaceRefusesAWorkspaceThatIsNotVisible(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
 	h := newHarness(t, logsInto(log))
-	h.Sidebar.setVisibility(testWorkspaceID, wsm.NotVisible)
+	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

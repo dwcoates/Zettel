@@ -7,6 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -23,7 +25,6 @@ import (
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // HeldPrompts is what the held-prompt ingress is told of the prompts it does
@@ -331,14 +332,14 @@ func sentFateOf(d promptqueue.Disposition) feed.SentFate {
 // sender that is no other registered workspace is refused `unknown_sender`:
 // the recipient's feed heads the prompt with it, and no workspace is known to
 // have sent it.
-func (s *server) submitSender(ctx context.Context, subject resolved, ref *workspacev1.WorkspaceRef) (*ids.WorkspaceID, *wsm.Workspace, *refusal, error) {
+func (s *server) submitSender(ctx context.Context, subject resolved, ref *workspacev1.WorkspaceRef) (*ids.WorkspaceID, *workspacestate.Workspace, *refusal, error) {
 	if ref == nil {
 		return nil, nil, nil, nil
 	}
 	id := ids.WorkspaceID(ref.GetId())
 	record, err := s.deps.DB.Workspace(ctx, id)
 	switch {
-	case id == subject.Record.ID, errors.Is(err, wsm.ErrNotFound):
+	case id == subject.Record.ID, errors.Is(err, state.ErrNotFound):
 		r := submitRefusal(s.fill(refusal{
 			Arm:    "unknown_sender",
 			Reason: fmt.Sprintf("workspace %s is no other registered workspace to have sent the prompt", id),

@@ -13,7 +13,8 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -100,7 +101,7 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 	c.unlock()
 
 	var orphans, finished []ids.WorkspaceID
-	var sessionless []wsm.Workspace
+	var sessionless []workspacestate.Workspace
 	for _, ws := range workspaces {
 		if ws.Finished {
 			// ONE HANDED OVER HERE TOO: its adoption dials no shim.
@@ -171,7 +172,7 @@ const (
 
 // orphanVerdict judges WS, one workspace nobody handed over, recording why
 // nothing is done for it where nothing is.
-func (c *controller) orphanVerdict(ws wsm.Workspace, fields dlog.Context) orphanVerdict {
+func (c *controller) orphanVerdict(ws workspacestate.Workspace, fields dlog.Context) orphanVerdict {
 	probeUntold := logsite.Msg("the workspace lock probe could not tell; a shim that may be running is not recovered")
 	wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	if ws.Finished {
@@ -241,7 +242,7 @@ func (c *controller) adoptOrphanGated(ctx context.Context, ws ids.WorkspaceID, f
 		c.log.Info(opOrphans, "the workspace finished before its unadopted shim was taken up; the shim is stopped", dlog.WithCause(fields, err))
 	}
 	client, err := c.deps.Shims.Adopt(ctx, ws)
-	if err != nil && (errors.Is(err, wsm.ErrFinished) || c.hasFinished(ctx, ws, fields)) {
+	if err != nil && (errors.Is(err, workspacestate.ErrFinished) || c.hasFinished(ctx, ws, fields)) {
 		finished(err)
 		return false
 	}
@@ -249,7 +250,7 @@ func (c *controller) adoptOrphanGated(ctx context.Context, ws ids.WorkspaceID, f
 		c.log.Error(opOrphans, "a shim nothing adopted could not be adopted; it is left running unserved", dlog.WithCause(fields, err))
 		return false
 	}
-	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); errors.Is(err, wsm.ErrFinished) {
+	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); errors.Is(err, workspacestate.ErrFinished) {
 		finished(err)
 		return false
 	} else if err != nil {
@@ -278,7 +279,7 @@ func (c *controller) judgeOrphan(ctx context.Context, ws ids.WorkspaceID, fields
 // daemon stopped), whose lock reads free while a shim still
 // listens. No bring-up reaches such a shim, so without this it would run on
 // served by no daemon at all (2026-10-23: three shims parked since 17:50).
-func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.Workspace, wg *sync.WaitGroup, fields dlog.Context) {
+func (c *controller) standDownWithheldInert(ctx context.Context, withheld []workspacestate.Workspace, wg *sync.WaitGroup, fields dlog.Context) {
 	for _, ws := range withheld {
 		wg.Add(1)
 		inflight.Go(func() {
@@ -350,7 +351,7 @@ func (c *controller) standDownLeftover(ctx context.Context, ws ids.WorkspaceID, 
 func (c *controller) hasFinished(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, statepkg.ErrNotFound):
 		return false
 	case err != nil:
 		ctxend.Log(err, c.log, dlog.LevelInfo, opOrphans,

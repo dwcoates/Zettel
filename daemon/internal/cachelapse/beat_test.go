@@ -8,13 +8,13 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 func sentAnswer() *shimv1.SendKeepaliveSuccess {
@@ -26,7 +26,7 @@ func skippedAnswer(reason *shimv1.SendKeepaliveSkipped) *shimv1.SendKeepaliveSuc
 }
 
 // workspaceNamed is a backlogged workspace with its own id and dir.
-func workspaceNamed(id string) wsm.Workspace {
+func workspaceNamed(id string) workspacestate.Workspace {
 	ws := backlogged()
 	ws.ID, ws.Dir = ids.WorkspaceID(id), "/work/"+id
 	return ws
@@ -34,7 +34,7 @@ func workspaceNamed(id string) wsm.Workspace {
 
 // beatHarness is a keeper over RECORDS, each workspace served by the shim in
 // SHIMS (none when absent).
-func beatHarness(t *testing.T, records []wsm.Workspace, shims map[ids.WorkspaceID]*fakeShim) *harness {
+func beatHarness(t *testing.T, records []workspacestate.Workspace, shims map[ids.WorkspaceID]*fakeShim) *harness {
 	t.Helper()
 	h := newHarness(t, records[0])
 	for _, rec := range records[1:] {
@@ -65,7 +65,7 @@ func TestSendBackloggedKeepalivesAsksEveryBackloggedWorkspaceAndNoOther(t *testi
 	shown := workspaceNamed("b-shown")
 	shown.Backlogged, shown.BackloggedAt = false, nil
 	shims := map[ids.WorkspaceID]*fakeShim{}
-	records := []wsm.Workspace{workspaceNamed("a-backlogged"), shown, merged, workspaceNamed("d-backlogged")}
+	records := []workspacestate.Workspace{workspaceNamed("a-backlogged"), shown, merged, workspaceNamed("d-backlogged")}
 	for _, rec := range records {
 		shims[rec.ID] = &fakeShim{answer: sentAnswer()}
 	}
@@ -84,7 +84,7 @@ func TestSendBackloggedKeepalivesAsksEveryBackloggedWorkspaceAndNoOther(t *testi
 func TestSendBackloggedKeepalivesNamesEachWorkspaceByItsRef(t *testing.T) {
 	// Arrange
 	ws := workspaceNamed("a-backlogged")
-	h := beatHarness(t, []wsm.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {answer: sentAnswer()}})
+	h := beatHarness(t, []workspacestate.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {answer: sentAnswer()}})
 
 	// Act
 	resp := h.keeper.SendBackloggedKeepalives(context.Background())
@@ -143,7 +143,7 @@ func TestSendBackloggedKeepalivesReportsEachOutcome(t *testing.T) {
 			if tt.served {
 				shims[ws.ID] = &fakeShim{answer: tt.answer, beatErr: tt.err}
 			}
-			h := beatHarness(t, []wsm.Workspace{ws}, shims)
+			h := beatHarness(t, []workspacestate.Workspace{ws}, shims)
 
 			// Act
 			resp := h.keeper.SendBackloggedKeepalives(context.Background())
@@ -163,7 +163,7 @@ func TestSendBackloggedKeepalivesReportsEachOutcome(t *testing.T) {
 func TestSendBackloggedKeepalivesCarriesASubmitFailuresOwnDetail(t *testing.T) {
 	// Arrange
 	ws := workspaceNamed("a-backlogged")
-	h := beatHarness(t, []wsm.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {beatErr: &BeatSubmitFailed{Detail: "stream closed"}}})
+	h := beatHarness(t, []workspacestate.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {beatErr: &BeatSubmitFailed{Detail: "stream closed"}}})
 
 	// Act
 	resp := h.keeper.SendBackloggedKeepalives(context.Background())
@@ -177,7 +177,7 @@ func TestSendBackloggedKeepalivesCarriesASubmitFailuresOwnDetail(t *testing.T) {
 func TestSendBackloggedKeepalivesRecordsACallTheDaemonsExitCancels(t *testing.T) {
 	// Arrange
 	ws := workspaceNamed("a-backlogged")
-	h := beatHarness(t, []wsm.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {beatErr: context.Canceled}})
+	h := beatHarness(t, []workspacestate.Workspace{ws}, map[ids.WorkspaceID]*fakeShim{ws.ID: {beatErr: context.Canceled}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -193,7 +193,7 @@ func TestSendBackloggedKeepalivesRecordsACallTheDaemonsExitCancels(t *testing.T)
 func TestSendBackloggedKeepalivesSummarizesTheOutcomes(t *testing.T) {
 	// Arrange
 	a, b := workspaceNamed("a-backlogged"), workspaceNamed("b-backlogged")
-	h := beatHarness(t, []wsm.Workspace{a, b}, map[ids.WorkspaceID]*fakeShim{a.ID: {answer: sentAnswer()}})
+	h := beatHarness(t, []workspacestate.Workspace{a, b}, map[ids.WorkspaceID]*fakeShim{a.ID: {answer: sentAnswer()}})
 
 	// Act
 	h.keeper.SendBackloggedKeepalives(context.Background())

@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // The ArrangeSidebar verbs: the repository grouping's arrangement, which the
@@ -49,16 +51,16 @@ const arrangeRPC = "ArrangeSidebar"
 
 // CreateSubsection adds a subsection named NAME at the bottom of REPO's
 // section.
-func (v *verbs) CreateSubsection(ctx context.Context, repo ids.RepoID, name string) (wsm.Subsection, error) {
+func (v *verbs) CreateSubsection(ctx context.Context, repo ids.RepoID, name string) (workspacestate.Subsection, error) {
 	log := v.deps.Log.Global().With(dlog.Context{"repo_id": string(repo), "name": name})
-	var created wsm.Subsection
+	var created workspacestate.Subsection
 	err := v.arrange(ctx, log, opCreateSubsection, "create the subsection", func() error {
 		sub, err := v.deps.DB.CreateSubsection(ctx, repo, name)
 		created = sub
 		return err
 	})
 	if err != nil {
-		return wsm.Subsection{}, err
+		return workspacestate.Subsection{}, err
 	}
 	return created, nil
 }
@@ -68,21 +70,21 @@ func (v *verbs) CreateSubsection(ctx context.Context, repo ids.RepoID, name stri
 // families placed in it in that order. It is deleted by the write that leaves
 // it with no open workspace (wsm.CreateAgentSubsection). The creator and every member must be
 // registered.
-func (v *verbs) CreateAgentSubsection(ctx context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (wsm.Subsection, error) {
+func (v *verbs) CreateAgentSubsection(ctx context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (workspacestate.Subsection, error) {
 	for _, id := range append([]ids.WorkspaceID{creator}, members...) {
 		if _, _, err := v.record(ctx, arrangeRPC, id); err != nil {
-			return wsm.Subsection{}, err
+			return workspacestate.Subsection{}, err
 		}
 	}
 	log := v.deps.Log.Global().With(dlog.Context{"created_by": string(creator), "name": name, "workspaces": members})
-	var created wsm.Subsection
+	var created workspacestate.Subsection
 	err := v.arrange(ctx, log, opCreateAgentSubsection, "create the agent's subsection", func() error {
 		sub, err := v.deps.DB.CreateAgentSubsection(ctx, creator, name, members)
 		created = sub
 		return err
 	})
 	if err != nil {
-		return wsm.Subsection{}, err
+		return workspacestate.Subsection{}, err
 	}
 	return created, nil
 }
@@ -105,13 +107,13 @@ func (v *verbs) DeleteSubsection(ctx context.Context, id ids.SubsectionID) error
 
 // MoveSubsection moves subsection ID among its repository's entries, to TO.
 // A workspace anchor must be registered.
-func (v *verbs) MoveSubsection(ctx context.Context, id ids.SubsectionID, to wsm.Anchor) error {
-	if before, ok := to.(wsm.BeforeWorkspace); ok {
+func (v *verbs) MoveSubsection(ctx context.Context, id ids.SubsectionID, to viewstate.Anchor) error {
+	if before, ok := to.(viewstate.BeforeWorkspace); ok {
 		if _, _, err := v.record(ctx, arrangeRPC, before.ID); err != nil {
 			return err
 		}
 	}
-	log := v.deps.Log.Global().With(dlog.Context{"subsection": string(id), "to": wsm.AnchorField(to)})
+	log := v.deps.Log.Global().With(dlog.Context{"subsection": string(id), "to": viewstate.AnchorField(to)})
 	return v.arrange(ctx, log, opMoveSubsection, "move the subsection", func() error {
 		return v.deps.DB.MoveSubsection(ctx, id, to)
 	})
@@ -159,22 +161,22 @@ func (v *verbs) MoveChild(ctx context.Context, ws ids.WorkspaceID, before *ids.W
 // PlaceWorkspaces puts root workspaces WS, in that order and with their
 // families, into subsection INTO (nil: none) as one block at AT. Every
 // workspace named must be registered.
-func (v *verbs) PlaceWorkspaces(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
+func (v *verbs) PlaceWorkspaces(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
 	return v.place(ctx, opPlaceWorkspace, ws, into, at, v.deps.DB.PlaceWorkspaces)
 }
 
 // PlaceWorkspacesByAgent is PlaceWorkspaces for an agent's request: it never
-// moves a main workspace's family (wsm.ErrMainWorkspaceNotSortable), which
+// moves a main workspace's family (workspacestate.ErrMainWorkspaceNotSortable), which
 // only the user arranges.
-func (v *verbs) PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
+func (v *verbs) PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
 	return v.place(ctx, opPlaceWorkspaceByAgent, ws, into, at, v.deps.DB.PlaceWorkspacesByAgent)
 }
 
 // place is the verb behind both placements; WRITE is the store's.
-func (v *verbs) place(ctx context.Context, op string, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor,
-	write func(context.Context, []ids.WorkspaceID, *ids.SubsectionID, wsm.Anchor) error) error {
+func (v *verbs) place(ctx context.Context, op string, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor,
+	write func(context.Context, []ids.WorkspaceID, *ids.SubsectionID, viewstate.Anchor) error) error {
 	named := slices.Clone(ws)
-	if before, ok := at.(wsm.BeforeWorkspace); ok {
+	if before, ok := at.(viewstate.BeforeWorkspace); ok {
 		named = append(named, before.ID)
 	}
 	for _, id := range named {
@@ -182,7 +184,7 @@ func (v *verbs) place(ctx context.Context, op string, ws []ids.WorkspaceID, into
 			return err
 		}
 	}
-	log := v.deps.Log.Global().With(dlog.Context{"workspaces": ws, "into": ids.Optional(into), "at": wsm.AnchorField(at)})
+	log := v.deps.Log.Global().With(dlog.Context{"workspaces": ws, "into": ids.Optional(into), "at": viewstate.AnchorField(at)})
 	return v.arrange(ctx, log, op, "place the workspaces", func() error {
 		return write(ctx, ws, into, at)
 	})
@@ -221,30 +223,30 @@ func (v *verbs) arrange(ctx context.Context, log dlog.Logger, op, what string, w
 // ordinary refusal, or nil when ERR is the store failing rather than
 // refusing.
 func arrangementRefusal(log dlog.Logger, err error) *Refusal {
-	var sub *wsm.UnknownSubsectionError
+	var sub *viewstate.UnknownSubsectionError
 	switch {
 	case errors.As(err, &sub):
 		return refuseWith(log, arrangeRPC, ArmUnknownSubsection, err.Error(), true,
 			map[string]any{"subsection": &zettelv1.SubsectionRef{Id: string(sub.ID)}})
-	case errors.Is(err, wsm.ErrUnknownRepository):
+	case errors.Is(err, viewstate.ErrUnknownRepository):
 		return refuse(log, arrangeRPC, ArmUnknownRepository, err.Error(), true)
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		return refuse(log, arrangeRPC, ArmUnknownWorkspace, err.Error(), true)
-	case errors.Is(err, wsm.ErrBlankSubsectionName):
+	case errors.Is(err, workspacestate.ErrBlankSubsectionName):
 		return refuse(log, arrangeRPC, ArmBlankName, err.Error(), false)
-	case errors.Is(err, wsm.ErrOtherRepository):
+	case errors.Is(err, viewstate.ErrOtherRepository):
 		return refuse(log, arrangeRPC, ArmOtherRepository, err.Error(), false)
-	case errors.Is(err, wsm.ErrAnchorElsewhere):
+	case errors.Is(err, viewstate.ErrAnchorElsewhere):
 		return refuse(log, arrangeRPC, ArmAnchorElsewhere, err.Error(), false)
-	case errors.Is(err, wsm.ErrRowsBeforeSubsections):
+	case errors.Is(err, viewstate.ErrRowsBeforeSubsections):
 		return refuse(log, arrangeRPC, ArmRowsBeforeSubsections, err.Error(), false)
-	case errors.Is(err, wsm.ErrNoOpenConstituent):
+	case errors.Is(err, workspacestate.ErrNoOpenConstituent):
 		return refuse(log, arrangeRPC, ArmNoOpenWorkspace, err.Error(), false)
-	case errors.Is(err, wsm.ErrMainWorkspaceNotSortable):
+	case errors.Is(err, workspacestate.ErrMainWorkspaceNotSortable):
 		return refuse(log, arrangeRPC, ArmMainWorkspaceNotSortable, err.Error(), false)
-	case errors.Is(err, wsm.ErrNotAChild):
+	case errors.Is(err, viewstate.ErrNotAChild):
 		return refuse(log, arrangeRPC, ArmNotAChild, err.Error(), false)
-	case errors.Is(err, wsm.ErrNoRepositoryBlock):
+	case errors.Is(err, viewstate.ErrNoRepositoryBlock):
 		return refuse(log, arrangeRPC, ArmNoRepositoryBlock, err.Error(), false)
 	default:
 		// Not siblings is the arm Swap and Move answer too (placeRefusal).

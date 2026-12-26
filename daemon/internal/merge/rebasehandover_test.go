@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // handedOver is a run of the harness's queued merge whose session was handed
@@ -21,7 +22,7 @@ func handedOver(t *testing.T, between []gitclient.Commit) (*harness, *run, *repl
 	t.Helper()
 	h := newHarness(t)
 	enqueue(t, h)
-	h.db.carryResolved(t, h.repoKey(), theWorkspace, &wsm.ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-1"})
+	h.db.carryResolved(t, h.repoKey(), theWorkspace, &mergestate.ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-1"})
 	r := ledgeredRun(t, h)
 	r.subject = subject{dir: h.sourceD, branch: "feature", targetDir: h.targetD}
 	r.handedOver = true
@@ -246,10 +247,10 @@ func TestARebaseIsDrawnAsItsSessionMovesIt(t *testing.T) {
 	h.git.movePending <- 1
 
 	// Act: the second move is taken once the first is drawn.
-	_, err := r.followingRebase(context.Background(), p, func() (wsm.TurnClose, error) {
+	_, err := r.followingRebase(context.Background(), p, func() (promptstate.TurnClose, error) {
 		h.git.rebaseMoves <- nil
 		h.git.rebaseMoves <- nil
-		return wsm.CloseCompleted, nil
+		return promptstate.CloseCompleted, nil
 	})
 
 	// Assert.
@@ -280,10 +281,10 @@ func TestAFollowThatFailsIsRecordedAndTheTurnIsStillAwaited(t *testing.T) {
 			tt.act(h)
 
 			// Act.
-			close, err := r.followingRebase(context.Background(), p, func() (wsm.TurnClose, error) { tt.wait(h); return wsm.CloseCompleted, nil })
+			close, err := r.followingRebase(context.Background(), p, func() (promptstate.TurnClose, error) { tt.wait(h); return promptstate.CloseCompleted, nil })
 
 			// Assert.
-			if err != nil || close != wsm.CloseCompleted {
+			if err != nil || close != promptstate.CloseCompleted {
 				t.Fatalf("followingRebase = (%v, %v), want the turn's own end", close, err)
 			}
 			if !loggedLike(h, logLike{level: dlog.LevelError, op: opConflicts, text: tt.text}) {

@@ -3,13 +3,13 @@ package feed
 import (
 	"context"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // HISTORY REPLAY. Rows are built from replayed entries by THE SAME per-family
@@ -98,7 +98,7 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	all, own := withHeads(page, load)
 	whole := headsPage(page, all)
 	closes := r.recordedCloses(records, whole)
-	var addresses map[ids.TurnID]*wsm.OutputAddress
+	var addresses map[ids.TurnID]*promptstate.OutputAddress
 	// A PROMPT'S SENDER IS READ FROM THE WORKSPACE THAT RECORDED THE TURN, on
 	// both planes: it names no tab, so an inherited turn is headed by the
 	// workspace that sent it to the ancestor.
@@ -460,7 +460,7 @@ func boundaryName(page *conversationv1.HistoryPage) string {
 }
 
 // A REPLAYED TURN IS DRAWN WHERE IT WAS DRAWN LIVE. The prompt queue records
-// the address each turn draws at as it opens it (wsm.Turn.Address), and the
+// the address each turn draws at as it opens it (promptstate.Turn.Address), and the
 // replay reads those records into the very table the live draw consults
 // (turnaddress.go), so a turn a merge started lands in its tab and every
 // other turn on the root feed, on every replay as live.
@@ -493,7 +493,7 @@ func readRecorded[T any](r *resolver, ws ids.WorkspaceID, turns []ids.TurnID, re
 // NEVER SWALLOWED, and the page still draws, at the addresses the feed already
 // holds: refusing the page would hide the whole conversation for want of where
 // part of it goes.
-func (r *resolver) recordedAddresses(ws ids.WorkspaceID, turns []ids.TurnID) map[ids.TurnID]*wsm.OutputAddress {
+func (r *resolver) recordedAddresses(ws ids.WorkspaceID, turns []ids.TurnID) map[ids.TurnID]*promptstate.OutputAddress {
 	return readRecorded(r, ws, turns, r.deps.TurnAddresses, "daemon.feed.turn_addresses_unreadable",
 		logsite.Msg("the replayed turns' recorded output addresses could not be read; the page is drawn at the addresses the feed already holds"))
 }

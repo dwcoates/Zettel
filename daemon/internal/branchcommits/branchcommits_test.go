@@ -10,14 +10,15 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 const theWorkspace ids.WorkspaceID = "ws-1"
 
 type fakeDB struct {
 	mu       sync.Mutex
-	records  map[ids.WorkspaceID]wsm.Workspace
+	records  map[ids.WorkspaceID]workspacestate.Workspace
 	readErr  error
 	writeErr error
 	// mergedOnWrite answers the live write as refused, as the store does for
@@ -29,23 +30,23 @@ type fakeDB struct {
 	writes        []uint32
 }
 
-func (f *fakeDB) Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (f *fakeDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	if f.readErr != nil {
-		return wsm.Workspace{}, f.readErr
+		return workspacestate.Workspace{}, f.readErr
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	return rec, nil
 }
 
-func (f *fakeDB) SetLiveCommitCount(ctx context.Context, _ wsm.WorkspaceID, count uint32) (bool, error) {
+func (f *fakeDB) SetLiveCommitCount(ctx context.Context, _ ids.WorkspaceID, count uint32) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -58,7 +59,7 @@ func (f *fakeDB) SetLiveCommitCount(ctx context.Context, _ wsm.WorkspaceID, coun
 		for id := range f.records {
 			delete(f.records, id)
 		}
-		return false, fmt.Errorf("wsm: workspace %s: %w", theWorkspace, wsm.ErrNotFound)
+		return false, fmt.Errorf("wsm: workspace %s: %w", theWorkspace, state.ErrNotFound)
 	}
 	if f.mergedOnWrite {
 		return false, nil
@@ -120,14 +121,14 @@ type harness struct {
 	r            *Recounter
 }
 
-func live() wsm.Workspace {
-	return wsm.Workspace{ID: theWorkspace, Dir: "/work/ws-1", Branch: "feature", ParentBranch: "master"}
+func live() workspacestate.Workspace {
+	return workspacestate.Workspace{ID: theWorkspace, Dir: "/work/ws-1", Branch: "feature", ParentBranch: "master"}
 }
 
-func newHarness(t *testing.T, rec wsm.Workspace) *harness {
+func newHarness(t *testing.T, rec workspacestate.Workspace) *harness {
 	t.Helper()
 	h := &harness{
-		db:        &fakeDB{records: map[ids.WorkspaceID]wsm.Workspace{rec.ID: rec}},
+		db:        &fakeDB{records: map[ids.WorkspaceID]workspacestate.Workspace{rec.ID: rec}},
 		git:       &fakeGit{count: 4},
 		log:       dlog.NewTestSurfaces(),
 		published: make(chan struct{}, 16),
@@ -242,14 +243,14 @@ func TestRecountSkips(t *testing.T) {
 	merged := time.Unix(1_700_000_000, 0)
 	tests := []struct {
 		name    string
-		rec     func() wsm.Workspace
+		rec     func() workspacestate.Workspace
 		message string
 		asksGit bool
 	}{
-		{name: "a merged workspace", rec: func() wsm.Workspace { r := live(); r.MergedAt = &merged; return r }, message: "the workspace has merged; it keeps the count its merge landed"},
-		{name: "a workspace with no branch", rec: func() wsm.Workspace { r := live(); r.Branch = ""; return r }, message: "the workspace names no branch pair to count between"},
-		{name: "a workspace with no parent branch", rec: func() wsm.Workspace { r := live(); r.ParentBranch = ""; return r }, message: "the workspace names no branch pair to count between"},
-		{name: "an unchanged count", rec: func() wsm.Workspace { r := live(); r.CommitCount = countPtr(4); return r }, message: "the branch's commit count is unchanged", asksGit: true},
+		{name: "a merged workspace", rec: func() workspacestate.Workspace { r := live(); r.MergedAt = &merged; return r }, message: "the workspace has merged; it keeps the count its merge landed"},
+		{name: "a workspace with no branch", rec: func() workspacestate.Workspace { r := live(); r.Branch = ""; return r }, message: "the workspace names no branch pair to count between"},
+		{name: "a workspace with no parent branch", rec: func() workspacestate.Workspace { r := live(); r.ParentBranch = ""; return r }, message: "the workspace names no branch pair to count between"},
+		{name: "an unchanged count", rec: func() workspacestate.Workspace { r := live(); r.CommitCount = countPtr(4); return r }, message: "the branch's commit count is unchanged", asksGit: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

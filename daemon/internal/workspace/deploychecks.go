@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -12,7 +15,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DEPLOY MEDIATOR (repoconfig.v1.LifecycleConfig.deploy_checks; owner
@@ -56,11 +58,11 @@ func LeadAgentOf(cfg *repoconfigv1.LeadAgent) LeadAgent {
 // leadSpec is the create of the merge queue lead of the repository at
 // REPODIR: shown, since it stands in its repository's section for good
 // (owner ruling, 2026-11-19), on MODEL, with no initial prompt. Its name and
-// branch are wsm.MergeQueueLeadName, which no other workspace may take
+// branch are workspacestate.MergeQueueLeadName, which no other workspace may take
 // (IsStandingName).
 func leadSpec(repoDir string, model string) CreateSpec {
 	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
-	spec.RepoDir, spec.Name, spec.Model = repoDir, wsm.MergeQueueLeadName, model
+	spec.RepoDir, spec.Name, spec.Model = repoDir, workspacestate.MergeQueueLeadName, model
 	spec.standing = true
 	return spec
 }
@@ -72,17 +74,17 @@ func leadSpec(repoDir string, model string) CreateSpec {
 // IT IS MADE IN REMOTE CONTROL (owner ruling, 2026-11-16): the user settles
 // an escalation from wherever they are, so its mode is recorded on before
 // its first session starts, which puts the mode in force at bring-up.
-func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	spec := leadSpec(repoDir, LeadAgentOf(cfg).Model)
 	fields := dlog.Context{"repo": spec.RepoDir, "name": spec.Name, "model": spec.Model}
 	made, err := v.Create(ctx, spec)
 	if err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead could not be made", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, fmt.Errorf("make the standing lead %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("make the standing lead %q: %w", spec.Name, err)
 	}
-	if _, err := v.deps.DB.SetRemoteControlMode(ctx, made.ID, wsm.RemoteControlOn); err != nil {
+	if _, err := v.deps.DB.SetRemoteControlMode(ctx, made.ID, sessionstate.RemoteControlOn); err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead was made but its remote control could not be turned on", dlog.WithCause(withWorkspace(fields, made.ID), err))
-		return wsm.Workspace{}, fmt.Errorf("turn remote control on for the standing lead %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("turn remote control on for the standing lead %q: %w", spec.Name, err)
 	}
 	v.deps.Log.Global().Info(opDeployChecks, "made the standing lead", withWorkspace(fields, made.ID))
 	return made, nil
@@ -117,7 +119,7 @@ func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv
 // A REAL FAILURE STAYS AN ERROR: a level the live session's selector never
 // offered is refused here, before any pick, and a vendor's refusal of the
 // switch is recorded at ERROR by the fleet.
-func (v *verbs) SetLeadAgent(ctx context.Context, ws wsm.WorkspaceID, cfg *repoconfigv1.LeadAgent) error {
+func (v *verbs) SetLeadAgent(ctx context.Context, ws ids.WorkspaceID, cfg *repoconfigv1.LeadAgent) error {
 	agent := LeadAgentOf(cfg)
 	if err := v.setLeadModel(ctx, ws, agent.Model); err != nil {
 		return err
@@ -127,7 +129,7 @@ func (v *verbs) SetLeadAgent(ctx context.Context, ws wsm.WorkspaceID, cfg *repoc
 
 // setLeadModel records MODEL as WS's session model when it is not
 // already, and switches a live session to it.
-func (v *verbs) setLeadModel(ctx context.Context, ws wsm.WorkspaceID, model string) error {
+func (v *verbs) setLeadModel(ctx context.Context, ws ids.WorkspaceID, model string) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "model": model}
 	session, found, err := v.deps.DB.Session(ctx, ws)
 	if err != nil {
@@ -163,7 +165,7 @@ func (v *verbs) setLeadModel(ctx context.Context, ws wsm.WorkspaceID, model stri
 // starts on MODEL. Before, the model was written onto the absent row, the
 // write was refused, and the queue was held on a check nobody was briefed on
 // (2026-12-23 23:31:56Z).
-func (v *verbs) recordFirstLeadModel(ctx context.Context, ws wsm.WorkspaceID, model string, fields dlog.Context) error {
+func (v *verbs) recordFirstLeadModel(ctx context.Context, ws ids.WorkspaceID, model string, fields dlog.Context) error {
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the sessionless standing lead could not be read to record its model", dlog.WithCause(fields, err))
@@ -179,7 +181,7 @@ func (v *verbs) recordFirstLeadModel(ctx context.Context, ws wsm.WorkspaceID, mo
 
 // setLeadEffort puts WS at EFFORT. A sessionless workspace's shim starts
 // for it, so its standing is recorded before.
-func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort conversationv1.AgentEffortLevel) error {
+func (v *verbs) setLeadEffort(ctx context.Context, ws ids.WorkspaceID, effort conversationv1.AgentEffortLevel) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "effort": effort.String()}
 	// unset records the effort's failure, ERR, once for every way it fails.
 	unset := func(err error) error {
@@ -230,7 +232,7 @@ func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort co
 // The start runs the summarizer, about a minute on a long conversation, so
 // it is never asked beside a rollout that may hand WS to a successor
 // (OweDeployCheckCompaction).
-func (v *verbs) CompactDeployCheck(ctx context.Context, ws wsm.WorkspaceID) (bool, error) {
+func (v *verbs) CompactDeployCheck(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	log, ended, err := v.oweCompaction(ctx, "CompactDeployCheck", ws)
 	if err != nil || !ended {
 		return false, err
@@ -254,7 +256,7 @@ func (v *verbs) CompactDeployCheck(ctx context.Context, ws wsm.WorkspaceID) (boo
 // the next brief's when the deploy replaces no daemon. Nothing is in flight
 // for a handover to cut. A workspace with no conversation has nothing to
 // compact, and one running a turn is never cut: its next start compacts it.
-func (v *verbs) OweDeployCheckCompaction(ctx context.Context, ws wsm.WorkspaceID) (bool, error) {
+func (v *verbs) OweDeployCheckCompaction(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	log, ended, err := v.oweCompaction(ctx, "OweDeployCheckCompaction", ws)
 	if err != nil || !ended {
 		return false, err
@@ -270,7 +272,7 @@ func (v *verbs) OweDeployCheckCompaction(ctx context.Context, ws wsm.WorkspaceID
 // answers false, ending nothing, when WS has no conversation to compact or
 // runs a turn, which is never cut: the compaction stays owed to its next
 // start. VERB names the caller in the ownership check.
-func (v *verbs) oweCompaction(ctx context.Context, verb string, ws wsm.WorkspaceID) (dlog.Logger, bool, error) {
+func (v *verbs) oweCompaction(ctx context.Context, verb string, ws ids.WorkspaceID) (dlog.Logger, bool, error) {
 	_, log, err := v.owned(ctx, verb, ws)
 	if err != nil {
 		return nil, false, err
@@ -310,7 +312,7 @@ func (v *verbs) oweCompaction(ctx context.Context, verb string, ws wsm.Workspace
 // DeployCheckContextTokens implements Verbs: the context chip's figure for
 // deploy check WS, which the merge queue weighs against the bound past which
 // a quiet check compacts the lead.
-func (v *verbs) DeployCheckContextTokens(ws wsm.WorkspaceID) int64 {
+func (v *verbs) DeployCheckContextTokens(ws ids.WorkspaceID) int64 {
 	return v.deps.Topbar.ContextTokens(ws)
 }
 
@@ -328,7 +330,7 @@ func (v *verbs) DeployCheckContextTokens(ws wsm.WorkspaceID) int64 {
 // gate stood with no answerer (2026-11-26 02:04:57Z handover, the production
 // lead). A deploy check handed to a successor instead is left to the
 // daemon that serves it.
-func (v *verbs) AnswerDeployCheckColdGate(ctx context.Context, ws wsm.WorkspaceID) error {
+func (v *verbs) AnswerDeployCheckColdGate(ctx context.Context, ws ids.WorkspaceID) error {
 	// EVERY GATE RAISED COMES HERE, so a workspace that is no standing deploy
 	// check is passed over before any ownership is asked: a handover raises
 	// gates again on workspaces this daemon has not adopted yet (2026-11-17
@@ -370,7 +372,7 @@ func (v *verbs) AnswerDeployCheckColdGate(ctx context.Context, ws wsm.WorkspaceI
 // came up; false with no error when no gate stood or the re-open was
 // abandoned (a stand-down, or its shim taken); and the failure otherwise,
 // the gate standing again.
-func (v *verbs) CompactRequeuedMergeColdGate(ctx context.Context, ws wsm.WorkspaceID) (bool, error) {
+func (v *verbs) CompactRequeuedMergeColdGate(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	return v.compactColdGateUntilSettled(ctx, "CompactRequeuedMergeColdGate", ws,
 		logsite.Msg("a cold gate stands on the workspace of a requeued merge; it is answered by a compaction at once"))
 }
@@ -382,7 +384,7 @@ func (v *verbs) CompactRequeuedMergeColdGate(ctx context.Context, ws wsm.Workspa
 // stood or the re-open was abandoned, and the failure otherwise, the gate
 // standing again. The wait adds no deadline of its own (the re-open's steps
 // are each bounded); CTX ending stops only the wait.
-func (v *verbs) compactColdGateUntilSettled(ctx context.Context, verb string, ws wsm.WorkspaceID, why logsite.Message) (bool, error) {
+func (v *verbs) compactColdGateUntilSettled(ctx context.Context, verb string, ws ids.WorkspaceID, why logsite.Message) (bool, error) {
 	outcome, answered, err := v.compactColdGate(ctx, verb, ws, why)
 	if err != nil || !answered {
 		return false, err
@@ -401,7 +403,7 @@ func (v *verbs) compactColdGateUntilSettled(ctx context.Context, verb string, ws
 // compactColdGate is compactColdGateUntilSettled answering how the re-open
 // settled, and whether a gate stood to answer. An error is an answer refused
 // before its re-open started, or CTX ending the wait for it.
-func (v *verbs) compactColdGate(ctx context.Context, verb string, ws wsm.WorkspaceID, why logsite.Message) (ColdGateAnswerSettled, bool, error) {
+func (v *verbs) compactColdGate(ctx context.Context, verb string, ws ids.WorkspaceID, why logsite.Message) (ColdGateAnswerSettled, bool, error) {
 	settled := make(chan ColdGateAnswerSettled, 1)
 	answered, err := v.answerColdGateByCompaction(ctx, verb, ws, why,
 		func(outcome ColdGateAnswerSettled) { settled <- outcome })
@@ -427,7 +429,7 @@ func undeclaredGateOutcome(outcome ColdGateAnswerSettled) string {
 // summarizer (Haiku, coldCompactMenu), recording WHY. SETTLED, when given, is told how the re-open ended (answerColdGate). It
 // answers whether a gate stood to answer: a workspace with no gate standing
 // is left as it is.
-func (v *verbs) answerColdGateByCompaction(ctx context.Context, verb string, ws wsm.WorkspaceID, why logsite.Message, settled func(ColdGateAnswerSettled)) (bool, error) {
+func (v *verbs) answerColdGateByCompaction(ctx context.Context, verb string, ws ids.WorkspaceID, why logsite.Message, settled func(ColdGateAnswerSettled)) (bool, error) {
 	_, log, err := v.owned(ctx, verb, ws)
 	if err != nil {
 		return false, err
@@ -448,7 +450,7 @@ func (v *verbs) answerColdGateByCompaction(ctx context.Context, verb string, ws 
 // to its parent branch's tip before a new brief (advanceToParent), so its
 // work starts from every fix landed since. A worktree holding uncommitted
 // work or commits the main branch lacks stays where it is, and says so.
-func (v *verbs) RefreshDeployCheck(ctx context.Context, ws wsm.WorkspaceID) error {
+func (v *verbs) RefreshDeployCheck(ctx context.Context, ws ids.WorkspaceID) error {
 	record, log, err := v.owned(ctx, "RefreshDeployCheck", ws)
 	if err != nil {
 		return err
@@ -458,7 +460,7 @@ func (v *verbs) RefreshDeployCheck(ctx context.Context, ws wsm.WorkspaceID) erro
 
 // ResumeDeployCheck implements Verbs: shows backlogged deploy check workspace WS
 // again, for the brief that sends it back to work.
-func (v *verbs) ResumeDeployCheck(ctx context.Context, ws wsm.WorkspaceID) error {
+func (v *verbs) ResumeDeployCheck(ctx context.Context, ws ids.WorkspaceID) error {
 	_, log, err := v.owned(ctx, "ResumeDeployCheck", ws)
 	if err != nil {
 		return err
@@ -471,7 +473,7 @@ func (v *verbs) ResumeDeployCheck(ctx context.Context, ws wsm.WorkspaceID) error
 }
 
 // withWorkspace is FIELDS naming workspace WS.
-func withWorkspace(fields dlog.Context, ws wsm.WorkspaceID) dlog.Context {
+func withWorkspace(fields dlog.Context, ws ids.WorkspaceID) dlog.Context {
 	fields[dlog.KeyWorkspaceID] = string(ws)
 	return fields
 }

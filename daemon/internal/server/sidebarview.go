@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // foldRequester names who asked for a fold: RPC, and the request id the
@@ -77,47 +77,47 @@ func (s *server) foldSection(
 
 // sectionHeightChanges maps a validated SidebarViewSizeSections onto the
 // heights the store records, one per section it names.
-func sectionHeightChanges(size *zettelv1.SidebarViewSizeSections) []wsm.SectionHeightChange {
-	changes := make([]wsm.SectionHeightChange, 0, len(size.GetSizes()))
+func sectionHeightChanges(size *zettelv1.SidebarViewSizeSections) []viewstate.SectionHeightChange {
+	changes := make([]viewstate.SectionHeightChange, 0, len(size.GetSizes()))
 	for _, entry := range size.GetSizes() {
-		changes = append(changes, wsm.SectionHeightChange{Section: bandSection(entry), Height: sectionHeight(entry)})
+		changes = append(changes, viewstate.SectionHeightChange{Section: bandSection(entry), Height: sectionHeight(entry)})
 	}
 	return changes
 }
 
 // bandSection is the band section ENTRY names.
-func bandSection(entry *zettelv1.SidebarViewSectionSize) wsm.BandSection {
+func bandSection(entry *zettelv1.SidebarViewSectionSize) viewstate.BandSection {
 	switch section := entry.GetSection().(type) {
 	case *zettelv1.SidebarViewSectionSize_RecentlyMerged:
-		return wsm.BandMerged
+		return viewstate.BandMerged
 	case *zettelv1.SidebarViewSectionSize_Backlog:
-		return wsm.BandBacklog
+		return viewstate.BandBacklog
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: size section arm %T passed validation that no case handles", section))
 	}
 }
 
 // sectionHeight is the height ENTRY asks for.
-func sectionHeight(entry *zettelv1.SidebarViewSectionSize) wsm.SectionHeight {
+func sectionHeight(entry *zettelv1.SidebarViewSectionSize) viewstate.SectionHeight {
 	switch height := entry.GetHeight().(type) {
 	case *zettelv1.SidebarViewSectionSize_Fitted:
-		return wsm.FittedHeight()
+		return viewstate.FittedHeight()
 	case *zettelv1.SidebarViewSectionSize_Lines:
-		return wsm.SizedHeight(height.Lines.GetLines())
+		return viewstate.SizedHeight(height.Lines.GetLines())
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: size height arm %T passed validation that no case handles", height))
 	}
 }
 
 // shownSection is the section a validated SidebarViewShowSection names.
-func shownSection(section *frontendv1.RosterShownSection) wsm.ShownSection {
+func shownSection(section *frontendv1.RosterShownSection) viewstate.ShownSection {
 	switch arm := section.GetSection().(type) {
 	case *frontendv1.RosterShownSection_Open:
-		return wsm.ShowsOpen
+		return viewstate.ShowsOpen
 	case *frontendv1.RosterShownSection_RecentlyMerged:
-		return wsm.ShowsRecentlyMerged
+		return viewstate.ShowsRecentlyMerged
 	case *frontendv1.RosterShownSection_Backlog:
-		return wsm.ShowsBacklog
+		return viewstate.ShowsBacklog
 	default:
 		panic(fmt.Sprintf("UpdateSidebarView: shown section arm %T passed validation that no case handles", arm))
 	}

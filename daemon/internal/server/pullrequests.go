@@ -8,13 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/watcherpass"
-	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's pull-request follows: a workspace's subscription to a
@@ -48,12 +49,12 @@ type Watcher interface {
 const opPullRequests = "daemon.server.pull_requests"
 
 // watcherWorkspace is a resolved workspace as the Watcher names it.
-func watcherWorkspace(record wsm.WorkspaceHead) *watcherv1.Workspace {
+func watcherWorkspace(record workspacestate.WorkspaceHead) *watcherv1.Workspace {
 	return &watcherv1.Workspace{Id: string(record.ID)}
 }
 
 // watcherLife is the life a resolved workspace's subscribe is taken in.
-func watcherLife(record wsm.WorkspaceHead) *watcherv1.WorkspaceLife {
+func watcherLife(record workspacestate.WorkspaceHead) *watcherv1.WorkspaceLife {
 	return &watcherv1.WorkspaceLife{Number: record.Life}
 }
 
@@ -192,15 +193,15 @@ func (s *server) CommentOnPullRequest(
 }
 
 // watcherPullRequestRef is PR as the Watcher names it.
-func watcherPullRequestRef(pr wsm.PullRequestKey) *watcherv1.PullRequestRef {
+func watcherPullRequestRef(pr linkstate.PullRequestKey) *watcherv1.PullRequestRef {
 	return &watcherv1.PullRequestRef{Owner: pr.Owner, Repo: pr.Repo, Number: pr.Number}
 }
 
 // pullRequestOf resolves the pull request a subscribe names, against the
 // subscriber's worktree DIR for `#<number>`.
-func (s *server) pullRequestOf(ctx context.Context, dir string, req *zettelv1.SubscribePullRequestRequest) (wsm.PullRequestKey, *ghrefs.UnparsableError, error) {
+func (s *server) pullRequestOf(ctx context.Context, dir string, req *zettelv1.SubscribePullRequestRequest) (linkstate.PullRequestKey, *ghrefs.UnparsableError, error) {
 	if ref := req.GetRef(); ref != nil {
-		return wsm.PullRequestKey{Owner: ref.GetOwner(), Repo: ref.GetRepo(), Number: ref.GetNumber()}, nil, nil
+		return linkstate.PullRequestKey{Owner: ref.GetOwner(), Repo: ref.GetRepo(), Number: ref.GetNumber()}, nil, nil
 	}
 	pr, err := ghrefs.Resolve(ctx, s.deps.Remotes, dir, req.GetText())
 	var unparsable *ghrefs.UnparsableError

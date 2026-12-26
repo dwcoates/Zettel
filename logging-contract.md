@@ -377,7 +377,7 @@ Workspace records also include:
 - `workspace_id`
 
 `workspace_id` is the DAEMON-MINTED workspace identity in every runtime: 16
-hex characters (`daemon/internal/wsm.IDLength`), opaque, never derived from a
+hex characters (`daemon/internal/ids.IDLength`), opaque, never derived from a
 path. A runtime that is not the daemon receives it rather than computing it --
 the shim reads it off the `--listen` socket the daemon named after the
 workspace -- and a runtime that cannot resolve it refuses the record rather

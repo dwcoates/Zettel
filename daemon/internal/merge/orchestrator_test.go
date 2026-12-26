@@ -10,8 +10,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // TestNewRefusesAnIncompleteDependencySet covers the construction guard:
@@ -186,8 +187,8 @@ func TestRegisteredQueuesKeysEveryRegisteredRepositoryInOrder(t *testing.T) {
 	if err != nil || len(got) != 2 {
 		t.Fatalf("registeredQueues = %+v, %v; want both repositories", got, err)
 	}
-	if got[0].repository.ID != theRepository || got[0].key != wsm.RepoKey(h.repoRoot+"/.git") ||
-		got[1].repository.ID != "repo-2" || got[1].key != wsm.RepoKey(other+"/.git") {
+	if got[0].repository.ID != theRepository || got[0].key != mergestate.RepoKey(h.repoRoot+"/.git") ||
+		got[1].repository.ID != "repo-2" || got[1].key != mergestate.RepoKey(other+"/.git") {
 		t.Fatalf("registeredQueues = %+v, want each repository keyed by its common dir, in registration order", got)
 	}
 }
@@ -276,7 +277,7 @@ func (s sinklessSurfaces) WorkspaceOrCentral(dir string) dlog.Logger {
 func TestAWorkspacesRecordReachesALogWhateverItsSinkDoes(t *testing.T) {
 	tests := []struct {
 		name    string
-		ws      wsm.WorkspaceID
+		ws      ids.WorkspaceID
 		readErr error
 		sinkErr error
 		// wantWorkspace is whether the record goes to the workspace's own log;

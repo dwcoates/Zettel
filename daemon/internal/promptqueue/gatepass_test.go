@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // blockPasses scripts every pass of the harness's gate to wait for the test:
@@ -44,11 +44,11 @@ func TestAnAgentsPromptAtAColdGateStartsOnePassAndIsDeliveredAfterIt(t *testing.
 	got, err := h.q.Submit(context.Background(), agentSubmission("t1", "hello"))
 
 	// Assert: it waits at the gate with the pass running, and nothing went.
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitColdGate {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitColdGate {
 		t.Fatalf("Submit = (%+v, %v), want t1 waiting at the gate", got, err)
 	}
 	<-called
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	if len(h.sender.started()) != 0 {
 		t.Fatalf("started = %v, want nothing before the pass ends", h.sender.started())
 	}
@@ -141,7 +141,7 @@ func TestAnAgentsPromptWhoseRevivalParksAtTheGateWaitsThereAndPassesIt(t *testin
 	h.waitRevivals()
 
 	// Assert
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	passesOfTheWorkspace(t, h, 1)
 }
 
@@ -158,7 +158,7 @@ func TestAHandoverBetweenTheWaitAndTheAnswerKeepsThePromptAtTheGate(t *testing.T
 	// Act: the move's lease change on the predecessor, then the successor's
 	// boot over the same store, which raises the gate again on its revival.
 	h.q.driveArrivals(context.Background(), theWorkspace, arrivalLeaseChanged, h.log.Global())
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	successor, err := newQueue(h.q.deps)
 	if err != nil {
 		t.Fatalf("newQueue: %v", err)
@@ -173,7 +173,7 @@ func TestAHandoverBetweenTheWaitAndTheAnswerKeepsThePromptAtTheGate(t *testing.T
 	h.waitRevivals()
 
 	// Assert: the prompt waits at the successor's gate, which it passes.
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	passesOfTheWorkspace(t, h, 2)
 
 	// Act: the successor's answer settles it.
@@ -276,9 +276,9 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 			parkAtGate(h)
 			h.gatePass.run = func(ids.WorkspaceID) GatePass {
 				if tt.answerDrove {
-					if err := h.db.PutArrivalWait(context.Background(), wsm.ArrivalWait{
+					if err := h.db.PutArrivalWait(context.Background(), promptstate.ArrivalWait{
 						Workspace: theWorkspace, Turn: "t1", Said: userSaid("hello"), Origin: agentSubmission("t1", "").Origin.String(),
-						SentBy: agentSubmission("t1", "").SentBy, QueuedAt: instant, Reason: wsm.WaitSession, Why: "the answer brings the session up",
+						SentBy: agentSubmission("t1", "").SentBy, QueuedAt: instant, Reason: promptstate.WaitSession, Why: "the answer brings the session up",
 					}); err != nil {
 						t.Errorf("PutArrivalWait: %v", err)
 					}
@@ -293,7 +293,7 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 			passesOfTheWorkspace(t, h, 1)
 
 			// Assert: held at the gate, its sender told, the failure logged.
-			waitsUnder(t, h, "t1", wsm.WaitColdGate)
+			waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 			want := []toldPassFailed{{sender: theSender, ws: theWorkspace, end: GatePassFailed, cause: compactionFailed.Error()}}
 			if got := h.gatePass.toldFailed(); !slices.Equal(got, want) {
 				t.Fatalf("told = %+v, want %+v", got, want)
@@ -309,7 +309,7 @@ func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 
 			// Assert: it passed the gate once, so it starts no second pass.
 			passesOfTheWorkspace(t, h, 1)
-			waitsUnder(t, h, "t1", wsm.WaitColdGate)
+			waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 		})
 	}
 }

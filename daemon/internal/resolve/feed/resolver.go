@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -371,7 +371,7 @@ type wsState struct {
 	// opens, read before the replay (recordedCloses). A replayed turn left with
 	// no terminal of its own is ended from it (turnclosed.go). Nil outside a
 	// replay.
-	replayCloses map[ids.TurnID]wsm.RecordedClose
+	replayCloses map[ids.TurnID]promptstate.RecordedClose
 	// entryTurn is the STAMP of the entry being drawn (HistoryEntryAt.turn),
 	// in force only while that entry is drawn (drawingEntry). Nil for an
 	// unstamped entry, which is what selects the positional fallback.
@@ -1856,7 +1856,7 @@ func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 
 // upsertDurable is the one durable write: the row is published, then recorded
 // at the key it was published with — and when this publication settled a
-// pinned row, recorded as moving from its pin key (wsm.DurableFeedRow
+// pinned row, recorded as moving from its pin key (viewstate.DurableFeedRow
 // .SettledFrom). Called with r.mu held.
 //
 // A ROW THIS DAEMON NEVER DREW IS DRAWN WHERE THE STORE RECORDS IT, and the

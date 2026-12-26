@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // resolver is the footer resolver. One instance serves every workspace; each
@@ -42,8 +42,8 @@ type resolver struct {
 	deploy *deployprogress.Progress
 	states map[ids.WorkspaceID]*wsState
 	// keepalives is the cache keeper's next scheduled keep-alive per
-	// workspace (wsm.NextKeepalives), under mu.
-	keepalives wsm.NextKeepalives
+	// workspace (sessionstate.NextKeepalives), under mu.
+	keepalives sessionstate.NextKeepalives
 	topics     map[ids.WorkspaceID]*publish.Topic[*frontendv1.FooterView]
 	// accounts is every account root's usage evidence, keyed by the root's
 	// path and shared by the workspaces bound to it (account.go).
@@ -97,7 +97,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		log:        log,
 		opts:       o,
 		states:     map[ids.WorkspaceID]*wsState{},
-		keepalives: wsm.NextKeepalives{},
+		keepalives: sessionstate.NextKeepalives{},
 		topics:     map[ids.WorkspaceID]*publish.Topic[*frontendv1.FooterView]{},
 		accounts:   accounts,
 		persisted:  map[string]uint64{},
@@ -994,7 +994,7 @@ func (r *resolver) SetNextKeepalive(ws ids.WorkspaceID, next time.Time) {
 
 // parkLocked is WS's park as one fact: whether one stands, with the next
 // scheduled keep-alive held for it. r.mu is held.
-func (r *resolver) parkLocked(ws ids.WorkspaceID, s *wsState) wsm.Park {
+func (r *resolver) parkLocked(ws ids.WorkspaceID, s *wsState) sessionstate.Park {
 	return r.keepalives.Park(ws, s.parked)
 }
 

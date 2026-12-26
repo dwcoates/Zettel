@@ -71,19 +71,6 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 	return nil
 }
 
-// ServingClaim is the answer of ClaimUnownedServing and of
-// ClaimUnownedServingEvenFinished.
-type ServingClaim struct {
-	// Claimed reports that the claim stands: the row names the claimant.
-	Claimed bool
-	// Holder is the other instance that serves the workspace, empty when none
-	// does.
-	Holder InstanceID
-	// Finished reports that the workspace is finished. ClaimUnownedServing
-	// claims no such workspace, whose finish freed the row.
-	Finished bool
-}
-
 // ClaimUnownedServing records daemon as the workspace's serving owner ONLY
 // when the workspace is open and no instance serves it or daemon already
 // does, in one immediate transaction. It answers whether the claim stands

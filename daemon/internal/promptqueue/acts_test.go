@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -16,7 +19,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSubmitSessionActRefusesAKindThePathDoesNotCarry(t *testing.T) {
@@ -73,8 +75,8 @@ func TestSubmitSessionActSetsThePermissionModeDuringARunningTurn(t *testing.T) {
 func TestSubmitSessionActSetsThePermissionModeUnderAStandingHold(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	// Act
 	if err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActSetPermissionMode, Value: "plan"}); err != nil {
 		t.Fatalf("SubmitSessionAct: %v", err)
@@ -102,8 +104,8 @@ func TestSubmitSessionActQueuesBehindARunningTurn(t *testing.T) {
 func TestSubmitSessionActQueuesBehindAStandingHold(t *testing.T) {
 	// Arrange: a prompt is held under the drain lease, so the act waits too.
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -126,7 +128,7 @@ func TestAQueuedActRunsAtTheTurnsEnd(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if len(h.sender.models) != 1 || h.sender.models[0] != "opus" {
 		t.Fatalf("models = %v, want the queued act delivered at the turn's end", h.sender.models)
@@ -145,7 +147,7 @@ func TestAHeldActWaitsBehindThePromptHeldBeforeIt(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
@@ -165,10 +167,10 @@ func TestAHeldActIsAppliedAtTheEndOfThePromptAheadOfIt(t *testing.T) {
 		t.Fatalf("SubmitSessionAct: %v", err)
 	}
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 
 	// Assert
 	if len(h.sender.models) != 1 || h.sender.models[0] != "opus" {
@@ -473,7 +475,7 @@ func TestAPromptHeldDuringAContextCutIsDeliveredAfterIt(t *testing.T) {
 			cutRunsWithAnInterjectingPromptHeld(t, h, tt.kind)
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "cut-1", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "cut-1", promptstate.CloseCompleted)
 			// Assert
 			if started := h.sender.started(); len(started) != 2 || started[0] != "cut-1" || started[1] != "t1" {
 				t.Fatalf("started = %v, want the act and then the held prompt", started)
@@ -491,7 +493,7 @@ func TestAUserInterruptOfACompactStillEndsItAndDeliversWhatWaited(t *testing.T) 
 	cutRunsWithAnInterjectingPromptHeld(t, h, ActCompact)
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "cut-1", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "cut-1", promptstate.CloseKilled)
 	// Assert
 	if started := h.sender.started(); len(started) != 2 || started[1] != "t1" {
 		t.Fatalf("started = %v, want the held prompt delivered once the interrupt ended the act", started)
@@ -518,7 +520,7 @@ func TestATurnEndThatStartsAQueuedCompactDeliversNoHeldPromptIntoIt(t *testing.T
 	actQueuedBehindARunningTurn(t, h)
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "cut-1" {
 		t.Fatalf("started = %v, want the compaction alone", started)
@@ -561,7 +563,7 @@ func TestAPromptQueuedBehindAHeldCompactIsNotDeliveredIntoIt(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "cut-1" {
@@ -580,7 +582,7 @@ func TestActsQueuedAfterAContextCutWaitForItsEnd(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if len(h.sender.models) != 0 {
 		t.Fatalf("models = %v, want the model change held behind the running compaction", h.sender.models)
@@ -597,11 +599,11 @@ func TestActsQueuedAfterAContextCutRunAtItsEnd(t *testing.T) {
 		}
 	}
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.running("cut-1")
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "cut-1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "cut-1", promptstate.CloseCompleted)
 	// Assert
 	if len(h.sender.models) != 1 || h.sender.models[0] != "opus" {
 		t.Fatalf("models = %v, want the model change run at the compaction's end", h.sender.models)
@@ -620,7 +622,7 @@ func TestAContextCutOfTheTurnAlreadyInFlightStartsNothing(t *testing.T) {
 	err := h.q.SubmitSessionAct(context.Background(), theWorkspace,
 		Act{Kind: ActClear, Turn: "cut-1", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT})
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "cut-1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "cut-1", promptstate.CloseCompleted)
 	// Assert
 	if err != nil {
 		t.Fatalf("SubmitSessionAct: %v", err)
@@ -707,7 +709,7 @@ func TestAContextCutBehindAnotherRunningTurnStillQueues(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "cut-1" {
 		t.Fatalf("started = %v, want the queued cut started once at the turn's end", started)
@@ -805,7 +807,7 @@ func TestSubmitSessionActGatesAContextCutOnTheSession(t *testing.T) {
 				t.Fatalf("SubmitSessionAct = %v, want no error", err)
 			}
 			held := h.db.held["cut-1"]
-			if gotHold := held != nil && held.Hold != nil && *held.Hold == wsm.HoldReconnect; gotHold != tc.wantHold {
+			if gotHold := held != nil && held.Hold != nil && *held.Hold == promptstate.HoldReconnect; gotHold != tc.wantHold {
 				t.Fatalf("held = %+v, want the reconnect hold %t", held, tc.wantHold)
 			}
 			if got := len(h.sender.turns); got != tc.wantTurns {
@@ -890,7 +892,7 @@ func TestAnActWithNoShimIsHeldAndStartsTheShim(t *testing.T) {
 				t.Fatalf("SubmitSessionAct: %v", err)
 			}
 			held := h.db.held["act-1"]
-			if held == nil || held.Hold == nil || *held.Hold != wsm.HoldReconnect {
+			if held == nil || held.Hold == nil || *held.Hold != promptstate.HoldReconnect {
 				t.Fatalf("held = %+v, want the act held under the reconnect hold", held)
 			}
 			if !slices.Equal(h.reviveCauses, []shimlife.StartCause{tc.cause}) {
@@ -1122,7 +1124,7 @@ func TestASessionActTheShimsStandDownCutIsHeldForTheNextSession(t *testing.T) {
 				h.db.mu.Lock()
 				held := h.db.held[turn]
 				h.db.mu.Unlock()
-				if held.Hold == nil || *held.Hold != wsm.HoldReconnect || held.Tombstone != nil {
+				if held.Hold == nil || *held.Hold != promptstate.HoldReconnect || held.Tombstone != nil {
 					t.Fatalf("held = %+v, want the act standing under the reconnect hold", held)
 				}
 			})
@@ -1160,23 +1162,23 @@ func TestALeaseThatTakesTheShimAwayHoldsASessionAct(t *testing.T) {
 	mode := Act{Kind: ActSetPermissionMode, Value: "plan"}
 	tests := []struct {
 		name   string
-		holder wsm.LeaseHolder
+		holder sessionstate.LeaseHolder
 		act    Act
-		want   wsm.HoldKind
+		want   promptstate.HoldKind
 	}{
-		{name: "a compaction under a park", holder: wsm.HolderHibernate, act: compact, want: wsm.HoldReconnect},
-		{name: "a model change under a park", holder: wsm.HolderHibernate, act: model, want: wsm.HoldReconnect},
-		{name: "a permission mode under a park", holder: wsm.HolderHibernate, act: mode, want: wsm.HoldReconnect},
-		{name: "a permission mode under a relaunch", holder: wsm.HolderRestart, act: mode, want: wsm.HoldBuildRefresh},
-		{name: "a compaction under a relaunch", holder: wsm.HolderRestart, act: compact, want: wsm.HoldBuildRefresh},
-		{name: "a compaction under a drain", holder: wsm.HolderDrain, act: compact, want: wsm.HoldShutdown},
+		{name: "a compaction under a park", holder: sessionstate.HolderHibernate, act: compact, want: promptstate.HoldReconnect},
+		{name: "a model change under a park", holder: sessionstate.HolderHibernate, act: model, want: promptstate.HoldReconnect},
+		{name: "a permission mode under a park", holder: sessionstate.HolderHibernate, act: mode, want: promptstate.HoldReconnect},
+		{name: "a permission mode under a relaunch", holder: sessionstate.HolderRestart, act: mode, want: promptstate.HoldBuildRefresh},
+		{name: "a compaction under a relaunch", holder: sessionstate.HolderRestart, act: compact, want: promptstate.HoldBuildRefresh},
+		{name: "a compaction under a drain", holder: sessionstate.HolderDrain, act: compact, want: promptstate.HoldShutdown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.schedule = &wsm.DrainSchedule{}
-			h.lease(tt.holder, wsm.PolicyHold)
+			h.db.schedule = &deploystate.DrainSchedule{}
+			h.lease(tt.holder, sessionstate.PolicyHold)
 
 			// Act
 			err := h.q.SubmitSessionAct(context.Background(), theWorkspace, tt.act)
@@ -1204,8 +1206,8 @@ func TestALeaseThatTakesTheShimAwayHoldsASessionAct(t *testing.T) {
 func TestAPermissionModeUnderADrainWithNoShimIsHeld(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	h.noSession = true
 
 	// Act
@@ -1219,7 +1221,7 @@ func TestAPermissionModeUnderADrainWithNoShimIsHeld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HeldPrompts: %v", err)
 	}
-	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != wsm.HoldShutdown || h.revivals != 0 {
+	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != promptstate.HoldShutdown || h.revivals != 0 {
 		t.Fatalf("held = %+v, revivals = %d; want the mode under the shutdown hold and no revival", standing, h.revivals)
 	}
 }
@@ -1229,7 +1231,7 @@ func TestAPermissionModeUnderADrainWithNoShimIsHeld(t *testing.T) {
 func TestAMergeLeaseSendsItsCompactionToTheShim(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	err := h.q.SubmitSessionAct(context.Background(), theWorkspace,
@@ -1248,7 +1250,7 @@ func TestAMergeLeaseSendsItsCompactionToTheShim(t *testing.T) {
 func TestACompactionHeldUnderAParkIsDeliveredWhenTheLeaseIsReleased(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActCompact, Turn: "cut-1"}); err != nil {
 		t.Fatalf("SubmitSessionAct: %v", err)
 	}
@@ -1289,7 +1291,7 @@ func TestASessionActWhoseLeaseCannotBeReadIsRefused(t *testing.T) {
 func TestAPromptAndASessionActWaitOutALeaseUnderTheSameHold(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("turn-1", "hello")); err != nil {
@@ -1308,7 +1310,7 @@ func TestAPromptAndASessionActWaitOutALeaseUnderTheSameHold(t *testing.T) {
 		t.Fatalf("held = %+v, want both held", standing)
 	}
 	for _, held := range standing {
-		if held.Hold == nil || *held.Hold != wsm.HoldReconnect {
+		if held.Hold == nil || *held.Hold != promptstate.HoldReconnect {
 			t.Fatalf("held = %+v, want the reconnect hold", held)
 		}
 	}

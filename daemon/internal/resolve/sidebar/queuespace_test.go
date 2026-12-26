@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -18,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
 
@@ -32,7 +33,7 @@ import (
 // standing on its merge queue in every band, beside the lead's own fix.
 type queueFixture struct {
 	reg    sidebar.Registry
-	parent wsm.Workspace
+	parent workspacestate.Workspace
 	lead   ids.WorkspaceID
 }
 
@@ -43,7 +44,7 @@ func newQueueFixture() queueFixture {
 	lead := wsmtest.MergeQueueLeadID(repo.ID)
 	fix := placed(workspace("w-fix", "fix"), 2)
 	fix.Parent, fix.ParentFollows = &lead, true
-	member := func(id string, place int64) wsm.Workspace {
+	member := func(id string, place int64) workspacestate.Workspace {
 		return childOf(placed(workspace(id, id), place), parent)
 	}
 	return queueFixture{
@@ -55,12 +56,12 @@ func newQueueFixture() queueFixture {
 
 // queueAll tells R the fixture's queue: two merges at work, two waiting, one
 // evicted, the lead's own fix waiting first in line.
-func queueAll(r sidebar.Resolver, pause *wsm.MergeQueuePause) {
+func queueAll(r sidebar.Resolver, pause *mergestate.MergeQueuePause) {
 	queueAllHeld(r, pause, nil)
 }
 
 // queueAllHeld is queueAll with the queue held for its deploy check by CHECK.
-func queueAllHeld(r sidebar.Resolver, pause *wsm.MergeQueuePause, check *sidebar.DeployCheckHold) {
+func queueAllHeld(r sidebar.Resolver, pause *mergestate.MergeQueuePause, check *sidebar.DeployCheckHold) {
 	r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
 	r.SetMerge("w-rebasing", footer.MergeFacts{State: "merging", Step: footer.StepRebasing})
 	line := []sidebar.QueueEntry{
@@ -106,16 +107,16 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 	tests := []struct {
 		name  string
 		ws    ids.WorkspaceID
-		pause *wsm.MergeQueuePause
+		pause *mergestate.MergeQueuePause
 		check *sidebar.DeployCheckHold
 		want  string
 	}{
 		{name: "a merge suspended at its step by a deploy check waits", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
-		{name: "a pause is drawn over the deploy check's hold", ws: "w-testing", pause: &wsm.MergeQueuePause{}, check: &sidebar.DeployCheckHold{}, want: "active:paused"},
+		{name: "a pause is drawn over the deploy check's hold", ws: "w-testing", pause: &mergestate.MergeQueuePause{}, check: &sidebar.DeployCheckHold{}, want: "active:paused"},
 		{name: "a merge at work draws its step's word", ws: "w-testing", want: "active:testing"},
 		{name: "a merge resolving its conflicts says so", ws: "w-rebasing", want: "active:resolving conflicts"},
-		{name: "a merge at work in a paused queue draws paused", ws: "w-testing", pause: &wsm.MergeQueuePause{}, want: "active:paused"},
-		{name: "a repairing member behind the head keeps its word in a paused queue", ws: "w-rebasing", pause: &wsm.MergeQueuePause{}, want: "active:resolving conflicts"},
+		{name: "a merge at work in a paused queue draws paused", ws: "w-testing", pause: &mergestate.MergeQueuePause{}, want: "active:paused"},
+		{name: "a repairing member behind the head keeps its word in a paused queue", ws: "w-rebasing", pause: &mergestate.MergeQueuePause{}, want: "active:resolving conflicts"},
 		{name: "a repairing member keeps its word in a queue held for its deploy check", ws: "w-rebasing", check: &sidebar.DeployCheckHold{}, want: "active:resolving conflicts"},
 		{name: "a waiting merge draws its place among the waiting", ws: "w-wait-2", want: "waiting:3"},
 		{name: "an evicted merge draws evicted and its controls", ws: "w-evicted", want: "evicted:evicted:w-evicted"},
@@ -144,7 +145,7 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		step sidebar.BatchStep
 		// at is the step of the batch's merge that runs, unset between two of them.
 		at    footer.MergeStep
-		pause *wsm.MergeQueuePause
+		pause *mergestate.MergeQueuePause
 		check *sidebar.DeployCheckHold
 		want  string
 	}{
@@ -152,7 +153,7 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		{name: "being rebased", step: sidebar.BatchRunning, at: footer.StepRebasing, want: "active:rebasing"},
 		{name: "between two of its merges", step: sidebar.BatchRunning, want: "active:rebasing"},
 		{name: "being tested", step: sidebar.BatchRunning, at: footer.StepTesting, want: "active:testing"},
-		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: footer.StepTesting, pause: &wsm.MergeQueuePause{}, want: "awaiting repair:paused"},
+		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: footer.StepTesting, pause: &mergestate.MergeQueuePause{}, want: "awaiting repair:paused"},
 		{name: "held for the last deploy", step: sidebar.BatchRunning, at: footer.StepTesting, check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
 		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: footer.StepConflictResolution, want: "awaiting repair:resolving conflicts"},
 		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: footer.StepFixing, want: "awaiting repair:fixing tests"},
@@ -472,7 +473,7 @@ func TestARepairingHeadKeepsFixingInAPausedQueue(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(newQueueFixture().reg)
-	queueAll(r, &wsm.MergeQueuePause{})
+	queueAll(r, &mergestate.MergeQueuePause{})
 
 	// Act
 	r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepFixing})
@@ -495,7 +496,7 @@ func TestAnEmptyMergeQueueIsDrawnOnlyWhileItIsHeld(t *testing.T) {
 		wantRows []string
 	}{
 		{name: "running and empty is not drawn", wantRows: []string{"parent"}},
-		{name: "paused and empty is drawn", queue: sidebar.MergeQueue{Pause: &wsm.MergeQueuePause{}}, wantRows: []string{"parent", "[Merge queue:]"}},
+		{name: "paused and empty is drawn", queue: sidebar.MergeQueue{Pause: &mergestate.MergeQueuePause{}}, wantRows: []string{"parent", "[Merge queue:]"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -633,14 +634,14 @@ func TestTheHeadsStagesAreInItsDetailPanel(t *testing.T) {
 func TestTheMergeQueueHeader(t *testing.T) {
 	tests := []struct {
 		name      string
-		pause     *wsm.MergeQueuePause
+		pause     *mergestate.MergeQueuePause
 		folded    bool
 		wantRun   string
 		wantCount uint32
 	}{
 		{name: "a running unfolded queue counts none hidden", wantRun: "running", wantCount: 0},
 		{name: "a folded queue counts only the members it hides, never the ones it still draws", folded: true, wantRun: "running", wantCount: 3},
-		{name: "a paused queue says so", pause: &wsm.MergeQueuePause{Hard: true}, wantRun: "paused hard", wantCount: 0},
+		{name: "a paused queue says so", pause: &mergestate.MergeQueuePause{Hard: true}, wantRun: "paused hard", wantCount: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -825,19 +826,19 @@ func TestAPausedQueuesHeaderCarriesItsRecord(t *testing.T) {
 	deployCheck := &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_DeployCheck{DeployCheck: &frontendv1.RosterMergeQueuePauserDeployCheck{}}}
 	tests := []struct {
 		name  string
-		pause *wsm.MergeQueuePause
+		pause *mergestate.MergeQueuePause
 		hold  *sidebar.DeployCheckHold
 		want  *frontendv1.RosterOpenRowSpaceMergeQueuePaused
 	}{
 		{name: "the user's pause", pause: pausedBy(), want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{PausedAtMs: &at,
 			By: &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_User{User: &frontendv1.RosterMergeQueuePauserUser{}}}}},
-		{name: "the host's pause for its fault", pause: &wsm.MergeQueuePause{At: epoch, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserHost, Cause: "too many open files in system"}},
+		{name: "the host's pause for its fault", pause: &mergestate.MergeQueuePause{At: epoch, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserHost, Cause: "too many open files in system"}},
 			want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{PausedAtMs: &at,
 				By: &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_Host{Host: &frontendv1.RosterMergeQueuePauserHost{Cause: "too many open files in system"}}}}},
-		{name: "a workspace's hard stop", pause: &wsm.MergeQueuePause{At: epoch, Hard: true, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "doom"}},
+		{name: "a workspace's hard stop", pause: &mergestate.MergeQueuePause{At: epoch, Hard: true, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "doom"}},
 			want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{PausedAtMs: &at, Hard: true,
 				By: &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_Workspace{Workspace: &frontendv1.RosterMergeQueuePauserWorkspace{Name: "doom"}}}}},
-		{name: "a pause recorded before its record was kept", pause: &wsm.MergeQueuePause{}, want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{}},
+		{name: "a pause recorded before its record was kept", pause: &mergestate.MergeQueuePause{}, want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{}},
 		{name: "a queue its deploy check holds is paused by the deploy check since the hold began", hold: &sidebar.DeployCheckHold{Since: epoch},
 			want: &frontendv1.RosterOpenRowSpaceMergeQueuePaused{PausedAtMs: &at, By: deployCheck}},
 		{name: "a deploy check's hold whose start is not known carries no instant", hold: &sidebar.DeployCheckHold{},
@@ -1145,7 +1146,7 @@ func TestAQueuesChangeBuildsOnlyTheRowsItMoved(t *testing.T) {
 // TestARowPausedByTwoQueuesNamesTheFirst holds the one queue a row's paused
 // marker is drawn from when two paused queues hold it, whichever was told last.
 func TestARowPausedByTwoQueuesNamesTheFirst(t *testing.T) {
-	for _, order := range [][]wsm.RepoKey{{theRepo, otherQueue}, {otherQueue, theRepo}} {
+	for _, order := range [][]mergestate.RepoKey{{theRepo, otherQueue}, {otherQueue, theRepo}} {
 		t.Run(string(order[0])+" told first", func(t *testing.T) {
 			// Arrange
 			r := live(t, arrange(t))

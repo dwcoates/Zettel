@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // queuedPrompts parks each TURN with its TEXT, in order, behind a running
@@ -44,10 +44,10 @@ func fold(t *testing.T, h *harness, turn, above string) {
 
 // snapshot is every hold the fake store holds, retired or not, so a refusal
 // can be asserted to have changed none of them.
-func snapshot(h *harness) map[ids.TurnID]wsm.HeldPrompt {
+func snapshot(h *harness) map[ids.TurnID]promptstate.HeldPrompt {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	out := map[ids.TurnID]wsm.HeldPrompt{}
+	out := map[ids.TurnID]promptstate.HeldPrompt{}
 	for turn, held := range h.db.held {
 		copied := *held
 		out[turn] = copied
@@ -57,7 +57,7 @@ func snapshot(h *harness) map[ids.TurnID]wsm.HeldPrompt {
 
 // unchanged fails the test when any hold differs from BEFORE in its words,
 // retirement, verdict or coalesced mark.
-func unchanged(t *testing.T, h *harness, before map[ids.TurnID]wsm.HeldPrompt) {
+func unchanged(t *testing.T, h *harness, before map[ids.TurnID]promptstate.HeldPrompt) {
 	t.Helper()
 	after := snapshot(h)
 	if len(after) != len(before) {
@@ -148,7 +148,7 @@ func TestFoldDiscardsTheMergedPromptsVerdictAndReclassifiesIt(t *testing.T) {
 	if last := questions[len(questions)-1]; last[1] != "first words\n\nsecond words" {
 		t.Fatalf("the judge was last asked about %q, want the merged words", last[1])
 	}
-	if got := h.db.hold("t1"); got.Classification == nil || got.Classification.Arm != wsm.ArmAfterToolCall {
+	if got := h.db.hold("t1"); got.Classification == nil || got.Classification.Arm != promptstate.ArmAfterToolCall {
 		t.Fatalf("t1 = %+v, want the merged words' own verdict", got)
 	}
 }

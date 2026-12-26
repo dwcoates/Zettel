@@ -9,7 +9,8 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // addSupportBrief arranges the brief RequestCommandSupport composes from.
@@ -28,7 +29,7 @@ func supportFixture(t *testing.T) (*fixture, string) {
 	f := newFixture(t)
 	repo := mainWorktree(t, f)
 	ws := f.workspace("w1", t.TempDir())
-	f.db.repositories = []wsm.Repository{{ID: ws.Repo, Dir: repo}}
+	f.db.repositories = []workspacestate.Repository{{ID: ws.Repo, Dir: repo}}
 	addSupportBrief(f)
 	return f, repo
 }
@@ -282,7 +283,7 @@ func TestAWorkspaceScopedFaultIsNotClosedByABriefReading(t *testing.T) {
 	// Arrange.
 	f, _ := supportFixture(t)
 	ws := ids.WorkspaceID("w1")
-	if _, err := f.health.OpenFault(context.Background(), wsm.Fault{
+	if _, err := f.health.OpenFault(context.Background(), viewstate.Fault{
 		Kind:      health.KindPromptsDirMissing,
 		Workspace: &ws,
 	}); err != nil {

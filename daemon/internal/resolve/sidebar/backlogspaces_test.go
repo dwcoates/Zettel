@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // The Backlog grouped as the Open section is (sections.go's backlogSpaces;
@@ -41,7 +41,7 @@ func flatNames(roster *frontendv1.WorkspaceRoster) []string {
 }
 
 // hidden is workspace ID named NAME of REPO, backlogged D after the epoch.
-func hidden(id, name string, r wsm.Repository, d time.Duration) wsm.Workspace {
+func hidden(id, name string, r workspacestate.Repository, d time.Duration) workspacestate.Workspace {
 	ws := backloggedAt(workspace(id, name), d)
 	ws.Repo = r.ID
 	return ws
@@ -61,7 +61,7 @@ func TestTheBacklogIsGroupedAsTheOpenSectionIs(t *testing.T) {
 		hidden("w4", "loose-new", repo, 3*time.Minute),
 		hidden("w5", "beta-row", otherRepo, time.Minute),
 	)
-	reg.Subsections = []wsm.Subsection{shots, notes}
+	reg.Subsections = []workspacestate.Subsection{shots, notes}
 
 	// Act
 	r.SetRegistry(reg)
@@ -78,8 +78,8 @@ func TestTheFlatBacklogIsTheGroupingsWalk(t *testing.T) {
 	r, _ := newResolver(t)
 	notes := subsection("sub-notes", "notes", 1)
 	reg := registry(in(hidden("w1", "noted", repo, 3*time.Minute), notes), hidden("w2", "loose", repo, time.Minute))
-	reg.Subsections = []wsm.Subsection{notes}
-	reg.View.Shown = wsm.ShowsBacklog
+	reg.Subsections = []workspacestate.Subsection{notes}
+	reg.View.Shown = viewstate.ShowsBacklog
 
 	// Act
 	r.SetRegistry(reg)
@@ -116,7 +116,7 @@ func TestABackloggedRowInNoSubsectionIsLooseBesideItsRepositorysSubsections(t *t
 	r, _ := newResolver(t)
 	notes := subsection("sub-notes", "notes", 1)
 	reg := registry(in(workspace("w-open", "open"), notes), hidden("w1", "loose", repo, 0))
-	reg.Subsections = []wsm.Subsection{notes}
+	reg.Subsections = []workspacestate.Subsection{notes}
 
 	// Act
 	r.SetRegistry(reg)
@@ -132,7 +132,7 @@ func TestABacklogSubsectionCountsItsRows(t *testing.T) {
 	r, _ := newResolver(t)
 	notes := subsection("sub-notes", "notes", 1)
 	reg := registry(in(hidden("w1", "a", repo, 0), notes), in(hidden("w2", "b", repo, time.Minute), notes))
-	reg.Subsections = []wsm.Subsection{notes}
+	reg.Subsections = []workspacestate.Subsection{notes}
 
 	// Act
 	r.SetRegistry(reg)
@@ -147,7 +147,7 @@ func TestABacklogSubsectionCountsItsRows(t *testing.T) {
 func TestABackloggedRowOfAnUnregisteredRepositoryIsRecordedAndDrawnNowhere(t *testing.T) {
 	// Arrange
 	r, surfaces := newResolver(t)
-	stray := hidden("w-stray", "stray", wsm.Repository{ID: "repo-unregistered"}, 0)
+	stray := hidden("w-stray", "stray", workspacestate.Repository{ID: "repo-unregistered"}, 0)
 
 	// Act
 	r.SetRegistry(registry(stray))

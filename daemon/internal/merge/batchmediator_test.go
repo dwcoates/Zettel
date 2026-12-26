@@ -8,13 +8,14 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestABatchIsGivenTheMediatorTheLeadNames(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
-	var chosen wsm.QueueBatching
+	var chosen mergestate.QueueBatching
 	b.acts[BriefBatchChoose] = []func(){func() {
 		if err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha", "beta"}, "lisp-fixes", "one subsystem"); err != nil {
 			t.Errorf("ChooseBatch: %v", err)
@@ -55,7 +56,7 @@ func TestAMediatorNoBatchIsGivenIsTakenBack(t *testing.T) {
 			}
 		}},
 		{name: "a queue that wants no batch by then", arrange: func(t *testing.T, b *batched) {
-			b.h.mediators.onCreate = func() { b.setMode(t, func(m *wsm.QueueBatching) { m.Request = nil }) }
+			b.h.mediators.onCreate = func() { b.setMode(t, func(m *mergestate.QueueBatching) { m.Request = nil }) }
 		}, check: func(t *testing.T, err error) { wantBatchRefusal(t, err, BatchRefusal{NotAsked: true}) },
 			undone: []ids.WorkspaceID{"mediator-lisp-fixes"}},
 	}
@@ -63,7 +64,9 @@ func TestAMediatorNoBatchIsGivenIsTakenBack(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha")
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t", AskedAt: b.h.clock()} })
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+			})
 			tt.arrange(t, b)
 
 			// Act
@@ -86,30 +89,30 @@ func TestAMediatorAStoppedDaemonLeftIsRemovedByTheNextChoice(t *testing.T) {
 	tests := []struct {
 		name string
 		// left is the workspace that stands under the name being made, nil for none.
-		left   func(making wsm.MediatorMaking) *wsm.Workspace
+		left   func(making mergestate.MediatorMaking) *workspacestate.Workspace
 		undone []ids.WorkspaceID
 	}{
-		{name: "one was made", left: func(m wsm.MediatorMaking) *wsm.Workspace {
-			return &wsm.Workspace{ID: "left", Name: m.Name, Parent: &lead, CreatedAt: m.At}
+		{name: "one was made", left: func(m mergestate.MediatorMaking) *workspacestate.Workspace {
+			return &workspacestate.Workspace{ID: "left", Name: m.Name, Parent: &lead, CreatedAt: m.At}
 		}, undone: []ids.WorkspaceID{"left"}},
-		{name: "none was made", left: func(wsm.MediatorMaking) *wsm.Workspace { return nil }},
-		{name: "the name is an older workspace's", left: func(m wsm.MediatorMaking) *wsm.Workspace {
-			return &wsm.Workspace{ID: "left", Name: m.Name, Parent: &lead, CreatedAt: m.At.Add(-1)}
+		{name: "none was made", left: func(mergestate.MediatorMaking) *workspacestate.Workspace { return nil }},
+		{name: "the name is an older workspace's", left: func(m mergestate.MediatorMaking) *workspacestate.Workspace {
+			return &workspacestate.Workspace{ID: "left", Name: m.Name, Parent: &lead, CreatedAt: m.At.Add(-1)}
 		}},
-		{name: "the name is a followed child's", left: func(m wsm.MediatorMaking) *wsm.Workspace {
-			return &wsm.Workspace{ID: "left", Name: m.Name, Parent: &lead, ParentFollows: true, CreatedAt: m.At}
+		{name: "the name is a followed child's", left: func(m mergestate.MediatorMaking) *workspacestate.Workspace {
+			return &workspacestate.Workspace{ID: "left", Name: m.Name, Parent: &lead, ParentFollows: true, CreatedAt: m.At}
 		}},
-		{name: "the name is another parent's child", left: func(m wsm.MediatorMaking) *wsm.Workspace {
-			return &wsm.Workspace{ID: "left", Name: m.Name, CreatedAt: m.At}
+		{name: "the name is another parent's child", left: func(m mergestate.MediatorMaking) *workspacestate.Workspace {
+			return &workspacestate.Workspace{ID: "left", Name: m.Name, CreatedAt: m.At}
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha")
-			making := wsm.MediatorMaking{Name: "half-made", At: b.h.clock()}
-			b.setMode(t, func(m *wsm.QueueBatching) {
-				m.Request, m.Making = &wsm.BatchRequest{Turn: "t", AskedAt: making.At}, &making
+			making := mergestate.MediatorMaking{Name: "half-made", At: b.h.clock()}
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Request, m.Making = &mergestate.BatchRequest{Turn: "t", AskedAt: making.At}, &making
 			})
 			if left := tt.left(making); left != nil {
 				b.h.db.mu.Lock()
@@ -132,19 +135,19 @@ func TestAMediatorAStoppedDaemonLeftIsRemovedByTheNextChoice(t *testing.T) {
 }
 
 func TestMediatorsDone(t *testing.T) {
-	batch := func(name string) wsm.QueueBatch {
-		return wsm.QueueBatch{Mediator: ids.WorkspaceID("m-" + name), Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
+	batch := func(name string) mergestate.QueueBatch {
+		return mergestate.QueueBatch{Mediator: ids.WorkspaceID("m-" + name), Members: []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
 	head := batch("a")
 	tests := []struct {
 		name string
-		mode wsm.QueueBatching
+		mode mergestate.QueueBatching
 		want []ids.WorkspaceID
 	}{
-		{name: "the head's is needed", mode: wsm.QueueBatching{Batch: &head}},
-		{name: "a repaired batch's is needed", mode: wsm.QueueBatching{Repairing: []wsm.QueueBatch{head}}},
-		{name: "a landed batch's is needed while a merge concludes", mode: wsm.QueueBatching{Landed: []wsm.QueueBatch{head}}},
-		{name: "a landed batch's is done once its merges left", mode: wsm.QueueBatching{Landed: []wsm.QueueBatch{batch("gone")}, Mediators: []ids.WorkspaceID{"m-gone"}}, want: []ids.WorkspaceID{"m-a", "m-gone"}},
+		{name: "the head's is needed", mode: mergestate.QueueBatching{Batch: &head}},
+		{name: "a repaired batch's is needed", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{head}}},
+		{name: "a landed batch's is needed while a merge concludes", mode: mergestate.QueueBatching{Landed: []mergestate.QueueBatch{head}}},
+		{name: "a landed batch's is done once its merges left", mode: mergestate.QueueBatching{Landed: []mergestate.QueueBatch{batch("gone")}, Mediators: []ids.WorkspaceID{"m-gone"}}, want: []ids.WorkspaceID{"m-a", "m-gone"}},
 		{name: "one of no batch is done", want: []ids.WorkspaceID{"m-a"}},
 	}
 	for _, tt := range tests {
@@ -153,7 +156,7 @@ func TestMediatorsDone(t *testing.T) {
 			tt.mode.Mediators = append([]ids.WorkspaceID{"m-a"}, tt.mode.Mediators...)
 
 			// Act
-			got := mediatorsDone(tt.mode, []wsm.MergeQueueEntry{{Workspace: "ws-a"}})
+			got := mediatorsDone(tt.mode, []mergestate.MergeQueueEntry{{Workspace: "ws-a"}})
 
 			// Assert
 			if !slices.Equal(got, tt.want) {
@@ -173,7 +176,7 @@ func TestABatchsMediatorClosesOnceTheQueueGoesOn(t *testing.T) {
 	b.promote(t)
 	done := admitAsync(b.h, context.Background())
 	receiveWithin(t, entered, "the batch's tests starting")
-	if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &wsm.MergeQueuePause{}); err != nil {
+	if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &mergestate.MergeQueuePause{}); err != nil {
 		t.Fatal(err)
 	}
 	close(release)
@@ -226,9 +229,9 @@ func TestClosingAMediator(t *testing.T) {
 			// Arrange
 			b := batching(t)
 			b.h.db.mu.Lock()
-			b.h.db.workspaces["m-a"] = wsm.Workspace{ID: "m-a", Name: "a", Repo: theRepository}
+			b.h.db.workspaces["m-a"] = workspacestate.Workspace{ID: "m-a", Name: "a", Repo: theRepository}
 			b.h.db.mu.Unlock()
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Mediators = []ids.WorkspaceID{"m-a"} })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Mediators = []ids.WorkspaceID{"m-a"} })
 			tt.arrange(b)
 
 			// Act
@@ -283,7 +286,7 @@ func TestABatchWithNoMediatorIsTheLeadsToRepair(t *testing.T) {
 	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
 	b.chooses(t, "alpha beta")
 	b.round()
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Batch.Mediator = "" })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Batch.Mediator = "" })
 
 	// Act
 	b.settle(t)
@@ -298,7 +301,7 @@ func TestABatchWithNoMediatorIsTheLeadsToRepair(t *testing.T) {
 }
 
 func TestAMediatorDropsOnlyAMergeOfItsOwnBatch(t *testing.T) {
-	aside := wsm.QueueBatch{Mediator: "m-other", Members: []wsm.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}
+	aside := mergestate.QueueBatch{Mediator: "m-other", Members: []mergestate.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}
 	tests := []struct {
 		name  string
 		by    ids.WorkspaceID
@@ -326,12 +329,12 @@ func TestAMediatorDropsOnlyAMergeOfItsOwnBatch(t *testing.T) {
 			lead := ids.WorkspaceID("ws-fixer")
 			b.h.db.mu.Lock()
 			for _, id := range []ids.WorkspaceID{"m-own", "m-other", "m-none"} {
-				b.h.db.workspaces[id] = wsm.Workspace{ID: id, Name: string(id), Repo: theRepository, Parent: &lead}
+				b.h.db.workspaces[id] = workspacestate.Workspace{ID: id, Name: string(id), Repo: theRepository, Parent: &lead}
 			}
 			b.h.db.mu.Unlock()
-			b.setMode(t, func(m *wsm.QueueBatching) {
+			b.setMode(t, func(m *mergestate.QueueBatching) {
 				m.Mediators = []ids.WorkspaceID{"m-own", "m-other"}
-				m.Repairing = []wsm.QueueBatch{aside}
+				m.Repairing = []mergestate.QueueBatch{aside}
 			})
 
 			// Act

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestVendorRetryDelayFollowsTheOwnersSchedule(t *testing.T) {
@@ -135,9 +136,9 @@ func TestTheRetryingFaultIsReplacedOnEachFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "first"),
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -165,9 +166,9 @@ func TestTheRunsAnchorIsItsFirstFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "first"),
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -186,7 +187,7 @@ func TestASuccessResetsTheRunsAnchor(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.responses = []*shimv1.StartSessionResponse{
 		vendorRefusal(retryableVendorStart(), "first run"),
 		startedResponse("vendor-1"),
@@ -196,9 +197,9 @@ func TestASuccessResetsTheRunsAnchor(t *testing.T) {
 		t.Fatalf("first Resume: %v", err)
 	}
 	secondRunAt := f.clock.Now()
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -481,7 +482,7 @@ func TestASessionComingUpOnAResumeTellsTheQueue(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 
 	// Act.
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -551,9 +552,9 @@ func TestAnOfflineAttemptFilesNoVendorFault(t *testing.T) {
 	f.client.responses = []*shimv1.StartSessionResponse{
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -573,9 +574,9 @@ func TestAnOfflineAttemptClosesTheStandingVendorRetry(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "silent"),
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
-	var standing [][]wsm.Fault
+	var standing [][]viewstate.Fault
 	f.atEachWait(func() {
-		standing = append(standing, append([]wsm.Fault(nil), f.db.dbFaults...))
+		standing = append(standing, append([]viewstate.Fault(nil), f.db.dbFaults...))
 	})
 
 	// Act.
@@ -598,9 +599,9 @@ func TestOfflineAttemptsAreNotTheVendorsAttempts(t *testing.T) {
 		vendorRefusal(offlineVendorStart(), "offline"),
 		vendorRefusal(retryableVendorStart(), "silent"),
 	}
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -661,9 +662,9 @@ func TestARetryableVendorStartNamingNoCauseIsTheVendorsAndRecordedAtError(t *tes
 		vendorRefusal(&shimv1.StartSessionVendorStartFailed{
 			Retry: &shimv1.StartSessionVendorStartFailed_Retryable{Retryable: &shimv1.StartSessionVendorStartRetryable{}}}, "no cause"),
 	}
-	var standing []wsm.Fault
+	var standing []viewstate.Fault
 	f.atEachWait(func() {
-		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
+		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.

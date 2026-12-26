@@ -10,13 +10,13 @@ import (
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // successorFaults answers the standing daemon-scoped successor faults.
-func successorFaults(t *testing.T, h *harness) []wsm.Fault {
+func successorFaults(t *testing.T, h *harness) []viewstate.Fault {
 	t.Helper()
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Kind: health.KindSuccessorSpawnFailed})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Kind: health.KindSuccessorSpawnFailed})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestAServingSuccessorClosesTheDaemonFaultsWhoseLifetimeEndsThere(t *testing
 			// Arrange
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
-			fault := wsm.Fault{Kind: tt.kind}
+			fault := viewstate.Fault{Kind: tt.kind}
 			if tt.workspace {
 				fault.Workspace = &ws
 			}
@@ -233,7 +233,7 @@ func TestAServingSuccessorClosesTheDaemonFaultsWhoseLifetimeEndsThere(t *testing
 
 			// Act
 			h.c.closeSuccessorFaults(context.Background(), nil)
-			open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Kind: tt.kind})
+			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Kind: tt.kind})
 
 			// Assert
 			if err != nil {

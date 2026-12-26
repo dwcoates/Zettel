@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE OUTCOME MARKER (owner ruling, 2026-10-06): each ending's marker family
@@ -387,11 +387,11 @@ func TestAnAgentProcessDeathExpandsToTheProcess(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
 
 	// Assert
 	m := h.markerOf("turn-1")
-	want, _ := turnfault.OfClose(wsm.CloseAgentDied)
+	want, _ := turnfault.OfClose(promptstate.CloseAgentDied)
 	process := m.GetZettelFault().GetExpansion().GetWhatDied().GetProcess()
 	if m.GetDetail().GetText() != "process died" || process.GetLine().GetText() != want.Sentence {
 		t.Fatalf("marker = %+v, want zettel · process died expanding to the process", m)
@@ -404,7 +404,7 @@ func TestAnOrphanedCloseDrawsAVendorMarkerByItsStopWord(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseOrphaned)
+	h.closeTurn("turn-1", promptstate.CloseOrphaned)
 
 	// Assert
 	if got := h.markerOf("turn-1").GetVendorFault().GetExpansion().GetErrorType().GetText(); got != "closed:orphaned" {

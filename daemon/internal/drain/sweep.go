@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -28,7 +32,7 @@ import (
 // is looking at -- and parks them as the keep-alive cycle parks the rest.
 // A workspace in remote control is spared like every trigger spares it (owner
 // ruling, 2026-11-27, reversing the 2026-11-09 park of an idle one): the same gate, the same steps, the same
-// `parked` terminal (wsm.TerminalParked), with its own detail naming it.
+// `parked` terminal (sessionstate.TerminalParked), with its own detail naming it.
 //
 // A workspace is parked only when it is BOTH idle past the cutoff and FREE:
 // a stand-down never interrupts, so a busy session is deferred to a later
@@ -77,7 +81,7 @@ func (c *controller) Sweep(ctx context.Context, now time.Time) ([]ids.WorkspaceI
 			log.Debug(opSweep, "the workspace has no session to park", fields)
 			continue
 		}
-		// THE IDLE CLOCK IS THE WORKSPACE'S LAST REAL WORK (wsm.Workspace.
+		// THE IDLE CLOCK IS THE WORKSPACE'S LAST REAL WORK (workspacestate.Workspace.
 		// IdleSince), which no session start, keep-alive or bounce moves.
 		worked := ws.IdleSince()
 		idle := now.Sub(worked)
@@ -244,7 +248,7 @@ const remoteSpared = "remote control is on; the workspace has no park, and its s
 // under, the detail its terminal carries, and the sentence its success says.
 // Every trigger -- the idle sweep, a withheld workspace, the keep-alive cycle,
 // a settings visit -- takes the SAME steps (park) and leaves the SAME
-// park (wsm.TerminalParked); only these words differ, and the detail is where
+// park (sessionstate.TerminalParked); only these words differ, and the detail is where
 // the trigger stays on the record as evidence. No view reads it.
 type standDownReason struct {
 	op     string
@@ -314,7 +318,7 @@ type ParkTelemetry interface {
 
 // observeIdleBeforePark records how long the session just parked for WHY
 // stood idle, from SINCE to now: the workspace's last real work
-// (wsm.Workspace.IdleSince, the clock every park's grace is measured from,
+// (workspacestate.Workspace.IdleSince, the clock every park's grace is measured from,
 // which no session start, keep-alive or bounce moves). Every caller of park
 // holds the workspace from the reads that decided the park, so nothing is read
 // after it. A zero SINCE is a workspace with neither work nor a creation on
@@ -336,7 +340,7 @@ func (c *controller) observeIdleBeforePark(log dlog.Logger, fields dlog.Context,
 // parkOnce is park's one attempt, before its hold and its observation.
 func (c *controller) parkOnce(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, fields dlog.Context, why standDownReason) parkOutcome {
 	fields = dlog.Merge(fields, dlog.Context{"trigger": why.trigger})
-	lease, err := c.deps.DB.AcquireLease(ctx, ws, wsm.HolderHibernate, wsm.PolicyHold)
+	lease, err := c.deps.DB.AcquireLease(ctx, ws, sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if err != nil {
 		log.Debug(why.op, "another holder has the lease; deferring the park",
 			dlog.WithCause(fields, err))
@@ -345,7 +349,7 @@ func (c *controller) parkOnce(ctx context.Context, log dlog.Logger, ws ids.Works
 	defer func() {
 		if err := c.deps.DB.ReleaseLease(context.WithoutCancel(ctx), lease.ID); err != nil {
 			// A WORKSPACE FORGOTTEN DURING ITS PARK took its lease with it.
-			if errors.Is(err, wsm.ErrNotFound) {
+			if errors.Is(err, state.ErrNotFound) {
 				log.Debug(why.op, "the stand-down lease went with the forgotten workspace", dlog.WithCause(fields, err))
 				return
 			}
@@ -588,7 +592,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 // The sweep runs over every registry row, so its logging is TOTAL: a
 // workspace's unavailable directory can cost the record's placement, never the
 // sweep of that workspace.
-func (c *controller) workspaceLog(ws wsm.Workspace) dlog.Logger {
+func (c *controller) workspaceLog(ws workspacestate.Workspace) dlog.Logger {
 	return c.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 }
 
@@ -615,7 +619,7 @@ func hibernateRefusal(err *shimv1.HibernateError) string {
 // its own instant. Schedule and Cancel wake the loop so it re-sizes the wait
 // at once.
 //
-// A HOST SHORTAGE ENDS NO PART OF THIS LOOP (wsm.RefusedByShortage): a schedule
+// A HOST SHORTAGE ENDS NO PART OF THIS LOOP (sqlrows.RefusedByShortage): a schedule
 // read or a fire it refused is tried again on the shortage's backoff, and a
 // sweep it refused is taken at the next cadence. Any other failure ends it.
 func (c *controller) Run(ctx context.Context) error {
@@ -624,7 +628,7 @@ func (c *controller) Run(ctx context.Context) error {
 		dlog.Context{"sweep_every": c.deps.SweepEvery.String()})
 	for {
 		f, schedule, err := c.claimDue(ctx)
-		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
 				return err
 			}
@@ -639,7 +643,7 @@ func (c *controller) Run(ctx context.Context) error {
 			// A WITHDRAWN FIRE ENDS NOTHING BUT ITSELF: the loop goes on
 			// sweeping, and fires whatever schedule stands next.
 			err := c.fire(f, *schedule)
-			if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 				c.unclaimFire()
 				if err := retry.Wait(ctx, err); err != nil {
 					return err
@@ -670,7 +674,7 @@ func (c *controller) Run(ctx context.Context) error {
 			c.log.Debug(opRun, "the standing schedule changed; re-sizing the wait", nil)
 		case <-c.deps.Clock.After(wait):
 			_, err := c.Sweep(ctx, c.deps.Clock.Now())
-			if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 				// The sweep recorded the refusal at ERROR.
 				c.log.Info(opRun, "the host's shortage refused the idle sweep; the next one is taken on its cadence", dlog.WithCause(nil, err))
 				continue
@@ -709,7 +713,7 @@ func (c *controller) queuedSince(ctx context.Context) (map[ids.WorkspaceID]time.
 // clear, after the shim pid's had landed). Any other error is the caller's
 // to record at ERROR.
 func forgottenDuringPark(log dlog.Logger, op string, fields dlog.Context, err error) bool {
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		return false
 	}
 	log.Debug(op, "the workspace was forgotten during its park; nothing is left to record", dlog.WithCause(fields, err))

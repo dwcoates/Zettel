@@ -6,12 +6,13 @@ import (
 	"testing"
 	"zettel/protohelpers/rosterwalk"
 
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestRosterDoesNotNestAWorkspaceUnderTheBranchItWasCutFrom(t *testing.T) {
@@ -159,10 +160,10 @@ func crossRepositoryFamily() sidebar.Registry {
 	first := placed(workspace("w-b1", "beta-one"), 2)
 	second := placed(workspace("w-b2", "beta-two"), 3)
 	own := placed(workspace("w-a1", "alpha-one"), 4)
-	for _, ws := range []*wsm.Workspace{&first, &second} {
+	for _, ws := range []*workspacestate.Workspace{&first, &second} {
 		ws.Repo, ws.Dir = otherRepo.ID, "/repos/two/"+string(ws.ID)
 	}
-	for _, ws := range []*wsm.Workspace{&first, &second, &own} {
+	for _, ws := range []*workspacestate.Workspace{&first, &second, &own} {
 		ws.Parent = &parent.ID
 	}
 	reg := registry(parent, first, second, own)
@@ -196,22 +197,22 @@ func TestRosterNestsAChildOfAnotherRepositoryUnderItsParent(t *testing.T) {
 }
 
 // gammaRepo is a third repository, so a parent can carry two blocks.
-var gammaRepo = wsm.Repository{ID: "repo-3", Dir: "/repos/three", Name: "gamma", DefaultBranch: "main", Place: 3}
+var gammaRepo = workspacestate.Repository{ID: "repo-3", Dir: "/repos/three", Name: "gamma", DefaultBranch: "main", Place: 3}
 
 // blockFamily is a parent of repo with, in roster order, a child of
 // gammaRepo, a child of otherRepo, a child of its own repository, and a
 // second child of gammaRepo, with the arranged block order STORED.
-func blockFamily(stored ...wsm.RepositoryBlock) sidebar.Registry {
+func blockFamily(stored ...viewstate.RepositoryBlock) sidebar.Registry {
 	parent := placed(workspace("w-p", "parent"), 1)
 	g1 := placed(workspace("w-g1", "gamma-one"), 2)
 	b1 := placed(workspace("w-b1", "beta-one"), 3)
 	own := placed(workspace("w-a1", "alpha-one"), 4)
 	g2 := placed(workspace("w-g2", "gamma-two"), 5)
-	for _, ws := range []*wsm.Workspace{&g1, &g2} {
+	for _, ws := range []*workspacestate.Workspace{&g1, &g2} {
 		ws.Repo, ws.Dir = gammaRepo.ID, "/repos/three/"+string(ws.ID)
 	}
 	b1.Repo, b1.Dir = otherRepo.ID, "/repos/two/w-b1"
-	for _, ws := range []*wsm.Workspace{&g1, &b1, &own, &g2} {
+	for _, ws := range []*workspacestate.Workspace{&g1, &b1, &own, &g2} {
 		ws.Parent = &parent.ID
 	}
 	reg := registry(parent, g1, b1, own, g2)
@@ -233,16 +234,16 @@ func blockShape(row *frontendv1.RosterOpenRow) []string {
 func TestRosterGroupsAParentsChildrenIntoRepositoryBlocks(t *testing.T) {
 	tests := []struct {
 		name   string
-		stored []wsm.RepositoryBlock
+		stored []viewstate.RepositoryBlock
 		want   []string
 	}{
 		{name: "own-repository children come first and each other repository is one block in the repositories' order",
 			want: []string{"alpha-one", "beta[beta-one]", "gamma[gamma-one gamma-two]"}},
 		{name: "the arranged block order wins over the repositories' order",
-			stored: []wsm.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}, {Parent: "w-p", Repo: otherRepo.ID, Place: 2}},
+			stored: []viewstate.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}, {Parent: "w-p", Repo: otherRepo.ID, Place: 2}},
 			want:   []string{"alpha-one", "gamma[gamma-one gamma-two]", "beta[beta-one]"}},
 		{name: "another parent's arrangement does not order this parent's blocks",
-			stored: []wsm.RepositoryBlock{{Parent: "w-elsewhere", Repo: gammaRepo.ID, Place: 1}},
+			stored: []viewstate.RepositoryBlock{{Parent: "w-elsewhere", Repo: gammaRepo.ID, Place: 1}},
 			want:   []string{"alpha-one", "beta[beta-one]", "gamma[gamma-one gamma-two]"}},
 	}
 	for _, tc := range tests {
@@ -307,12 +308,12 @@ func TestADescendantStandingInForAClosedChildJoinsItsRepositorysBlock(t *testing
 func TestTheTabBarWalksABlockAfterTheOwnRepositoryChildren(t *testing.T) {
 	tests := []struct {
 		name   string
-		stored []wsm.RepositoryBlock
+		stored []viewstate.RepositoryBlock
 		want   []string
 	}{
 		{name: "blocks in the repositories' order", want: []string{"w-p", "w-a1", "w-b1", "w-g1", "w-g2"}},
 		{name: "blocks in their arranged order",
-			stored: []wsm.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}},
+			stored: []viewstate.RepositoryBlock{{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}},
 			want:   []string{"w-p", "w-a1", "w-g1", "w-g2", "w-b1"}},
 	}
 	for _, tc := range tests {
@@ -352,7 +353,7 @@ func TestABlocksRowsAreNumberedAfterTheOwnRepositoryChildren(t *testing.T) {
 
 func TestArrangedListsABlocksChildrenAfterTheOwnRepositoryChildren(t *testing.T) {
 	// Act.
-	got := sidebar.Arranged(blockFamily(wsm.RepositoryBlock{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}), dlog.NewTestLogger())
+	got := sidebar.Arranged(blockFamily(viewstate.RepositoryBlock{Parent: "w-p", Repo: gammaRepo.ID, Place: 1}), dlog.NewTestLogger())
 
 	// Assert.
 	if shape, want := arrangedShape(got[0]), []string{"lead-repo-1", "w-p(w-a1 w-g1 w-g2 w-b1)"}; !equal(shape, want) {
@@ -425,7 +426,7 @@ func TestABlockDividerNamesItsRepositorysMainWorkspace(t *testing.T) {
 			if tc.main {
 				main := placed(workspace("w-beta-main", "main (beta)"), 9)
 				main.Repo, main.Dir, main.Finished = otherRepo.ID, otherRepo.Dir, tc.closed
-				main.Leads = wsm.SpaceRepository
+				main.Leads = workspacestate.SpaceRepository
 				reg.Workspaces = append(reg.Workspaces, main)
 			}
 

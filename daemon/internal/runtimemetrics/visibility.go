@@ -4,13 +4,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/visibilitystate"
 )
 
 // The visibility series: how many workspaces stand in each visibility and
 // why, every visibility change, and every last turn result made read
 // (sidebar.VisibilityTelemetry). The roster derives each workspace's
-// visibility and its reason in one derivation (wsm.VisibilityReasons), so
+// visibility and its reason in one derivation (visibilitystate.VisibilityReasons), so
 // the workspaces counted by reason add up to those counted by visibility.
 const (
 	// WorkspacesVisibleName is how many registry workspaces stand under each
@@ -31,7 +31,7 @@ type visibilityTelemetry struct {
 	visible  *prometheus.GaugeVec
 	changes  *prometheus.CounterVec
 	read     *prometheus.CounterVec
-	byReason closedVocab[wsm.VisibilityReason, prometheus.Gauge]
+	byReason closedVocab[visibilitystate.VisibilityReason, prometheus.Gauge]
 	byReader closedVocab[sidebar.ResultReadBy, prometheus.Counter]
 }
 
@@ -47,7 +47,7 @@ func newVisibilityTelemetry() visibilityTelemetry {
 			Name: ResultsReadName, Help: "Last turn results made read, by what read them.",
 		}, []string{"by"}),
 	}
-	t.byReason = newClosedVocab(WorkspacesVisibleName, wsm.VisibilityReasonsAll, func(r wsm.VisibilityReason) prometheus.Gauge {
+	t.byReason = newClosedVocab(WorkspacesVisibleName, visibilitystate.VisibilityReasonsAll, func(r visibilitystate.VisibilityReason) prometheus.Gauge {
 		return t.visible.WithLabelValues(r.Visibility().String(), r.String())
 	})
 	t.byReader = newClosedVocab(ResultsReadName, sidebar.ResultReadersAll, func(by sidebar.ResultReadBy) prometheus.Counter {
@@ -59,7 +59,7 @@ func newVisibilityTelemetry() visibilityTelemetry {
 // SetVisibilityCounts implements sidebar.VisibilityTelemetry. The off
 // surface records nothing. A reason the vocabulary does not hold is a broken
 // invariant and panics.
-func (s *Surface) SetVisibilityCounts(counts map[wsm.VisibilityReason]int) {
+func (s *Surface) SetVisibilityCounts(counts map[visibilitystate.VisibilityReason]int) {
 	if s == nil {
 		return
 	}
@@ -70,7 +70,7 @@ func (s *Surface) SetVisibilityCounts(counts map[wsm.VisibilityReason]int) {
 
 // CountVisibilityChange implements sidebar.VisibilityTelemetry. The off
 // surface records nothing.
-func (s *Surface) CountVisibilityChange(from, to wsm.Visibility, reason wsm.VisibilityReason) {
+func (s *Surface) CountVisibilityChange(from, to visibilitystate.Visibility, reason visibilitystate.VisibilityReason) {
 	if s == nil {
 		return
 	}

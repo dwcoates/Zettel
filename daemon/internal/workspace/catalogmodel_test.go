@@ -5,9 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // catalogFixture is a workspace on the login /config, whose recorded catalog
@@ -17,7 +16,7 @@ func catalogFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 	f.db.modelCatalogs = map[string]*conversationv1.ModelCatalog{"/config": {Options: []*conversationv1.ModelOption{
 		{Model: &conversationv1.AgentModel{Name: "opus"}}, {Model: &conversationv1.AgentModel{Name: "sonnet"}}}}}
 	return f

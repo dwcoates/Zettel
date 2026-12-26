@@ -3,26 +3,25 @@ package main
 import (
 	"strings"
 
+	"zettel/daemon/internal/state/linkstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's spellings of the GitHub keys the command line reads, each
 // one mapping, here.
 
 // pullRequestRef spells KEY as the agent API does.
-func pullRequestRef(key wsm.PullRequestKey) *zettelv1.PullRequestRef {
+func pullRequestRef(key linkstate.PullRequestKey) *zettelv1.PullRequestRef {
 	return &zettelv1.PullRequestRef{Owner: key.Owner, Repo: key.Repo, Number: key.Number}
 }
 
 // mergeQueueRef spells KEY as the agent API does.
-func mergeQueueRef(key wsm.GithubMergeQueueKey) *zettelv1.GithubMergeQueueRef {
+func mergeQueueRef(key linkstate.GithubMergeQueueKey) *zettelv1.GithubMergeQueueRef {
 	return &zettelv1.GithubMergeQueueRef{Repository: &zettelv1.GithubRepositoryRef{Owner: key.Owner, Repo: key.Repo}, Branch: key.Branch}
 }
 
 // workflowRunRef spells KEY as the agent API does.
-func workflowRunRef(key wsm.GithubWorkflowRunKey) *zettelv1.GithubWorkflowRunRef {
+func workflowRunRef(key linkstate.GithubWorkflowRunKey) *zettelv1.GithubWorkflowRunRef {
 	return &zettelv1.GithubWorkflowRunRef{Repository: &zettelv1.GithubRepositoryRef{Owner: key.Owner, Repo: key.Repo}, RunId: key.RunID}
 }
 

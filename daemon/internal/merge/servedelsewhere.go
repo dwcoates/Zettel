@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 )
 
@@ -16,7 +16,7 @@ import (
 //
 // A MERGE TOUCHES ITS OWN WORKSPACE, WHOSE BRANCH IT REBASES, AND EVERY
 // WORKSPACE ITS LANDING CLOSES, WHOSE SESSION IT ENDS AND WHOSE WORKTREE IT
-// REMOVES (wsm.MergeQueueEntry.Touches). While several daemons run, any of
+// REMOVES (mergestate.MergeQueueEntry.Touches). While several daemons run, any of
 // them may be served by another one, with a turn running there that this daemon
 // cannot see. awayOf asks the one question about all of them, and every
 // admission asks it: such a merge keeps its place and is passed over.
@@ -70,7 +70,7 @@ type away struct {
 // dead process's, and deleted its lease (2026-12-26, deploy-tests-to-units). So
 // a merge is admitted only once it is held here, and the take that holds it
 // offers its queue again.
-func (o *orchestrator) awayOf(entry wsm.MergeQueueEntry) (away, bool) {
+func (o *orchestrator) awayOf(entry mergestate.MergeQueueEntry) (away, bool) {
 	for _, ws := range entry.Touches() {
 		if at, gone := o.servedAway(ws); gone {
 			return at, true
@@ -240,8 +240,8 @@ type WaitElsewhere struct {
 
 // waitElsewhereOf answers the WaitElsewhere of ENTRY, whose own workspace is
 // named NAME, nil for a merge that waits for no other daemon.
-func (o *orchestrator) waitElsewhereOf(entry wsm.MergeQueueEntry, name string) *WaitElsewhere {
-	if entry.State != wsm.MergeQueued {
+func (o *orchestrator) waitElsewhereOf(entry mergestate.MergeQueueEntry, name string) *WaitElsewhere {
+	if entry.State != mergestate.MergeQueued {
 		return nil
 	}
 	a, waits := o.awayOf(entry)

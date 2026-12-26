@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // frameFailed is the main agent's failed terminal, with the retry Zettel
@@ -60,7 +60,7 @@ func routeSteps(h *harness, steps []retryStep) {
 
 // settledAnswer is what one AwaitTurnSettled answered.
 type settledAnswer struct {
-	how wsm.TurnClose
+	how promptstate.TurnClose
 	err error
 }
 
@@ -81,17 +81,17 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 	tests := []struct {
 		name  string
 		steps []retryStep
-		want  wsm.TurnClose
+		want  promptstate.TurnClose
 	}{
 		{
 			name:  "a turn that completed is its own end",
 			steps: []retryStep{{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-1")}},
-			want:  wsm.CloseCompleted,
+			want:  promptstate.CloseCompleted,
 		},
 		{
 			name:  "a failure Zettel does not retry is its own end",
 			steps: []retryStep{{main: entryFrameAt(frameFailed("main-1", false), "ptr-2")}},
-			want:  wsm.CloseFailed,
+			want:  promptstate.CloseFailed,
 		},
 		{
 			name: "a retried failure ends with its retry's completion",
@@ -100,7 +100,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{main: entryVendorPrompt("turn-2", "main-1")},
 				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-4")},
 			},
-			want: wsm.CloseCompleted,
+			want: promptstate.CloseCompleted,
 		},
 		{
 			name: "a retried failure ends with its retry's interrupt",
@@ -109,7 +109,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{main: entryVendorPrompt("turn-2", "main-1")},
 				{main: entryFrameAt(frameSuccess("main-1", interrupted()), "ptr-6")},
 			},
-			want: wsm.CloseKilled,
+			want: promptstate.CloseKilled,
 		},
 		{
 			name: "a retry that fails retried again is followed to the next retry",
@@ -120,7 +120,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{main: entryVendorPrompt("turn-3", "main-1")},
 				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-9")},
 			},
-			want: wsm.CloseCompleted,
+			want: promptstate.CloseCompleted,
 		},
 		{
 			name: "a retry chain abandoned ends with the failure",
@@ -128,7 +128,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{main: entryFrameAt(frameFailed("main-1", true), "ptr-10")},
 				{session: retryAbandoned("turn-1")},
 			},
-			want: wsm.CloseFailed,
+			want: promptstate.CloseFailed,
 		},
 		{
 			name: "an abandonment routed before the terminal still ends the chain",
@@ -136,7 +136,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{session: retryAbandoned("turn-1")},
 				{main: entryFrameAt(frameFailed("main-1", true), "ptr-11")},
 			},
-			want: wsm.CloseFailed,
+			want: promptstate.CloseFailed,
 		},
 		{
 			name: "an abandonment after the chain moved changes nothing",
@@ -146,7 +146,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-13")},
 				{session: retryAbandoned("turn-1")},
 			},
-			want: wsm.CloseCompleted,
+			want: promptstate.CloseCompleted,
 		},
 	}
 	for _, tt := range tests {
@@ -188,7 +188,7 @@ func TestAwaitTurnSettledIsReleasedByTheRetry(t *testing.T) {
 
 	// Assert.
 	got := <-answered
-	if got.err != nil || got.how != wsm.CloseCompleted {
+	if got.err != nil || got.how != promptstate.CloseCompleted {
 		t.Fatalf("AwaitTurnSettled = (%v, %v), want the retry's CloseCompleted", got.how, got.err)
 	}
 	if !h.hasRecord("info", "daemon.sessionwatcher.retry_chain_opened") {
@@ -207,7 +207,7 @@ func TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt(t *testing.T) {
 	tests := []struct {
 		name  string
 		steps []retryStep
-		want  wsm.TurnClose
+		want  promptstate.TurnClose
 	}{
 		{
 			name: "by the retry's end",
@@ -215,12 +215,12 @@ func TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt(t *testing.T) {
 				{main: entryVendorPrompt("turn-3", "main-1")},
 				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-refused-1")},
 			},
-			want: wsm.CloseCompleted,
+			want: promptstate.CloseCompleted,
 		},
 		{
 			name:  "by the retry's abandonment",
 			steps: []retryStep{{session: retryAbandoned("turn-1")}},
-			want:  wsm.CloseFailed,
+			want:  promptstate.CloseFailed,
 		},
 	}
 	for _, tt := range tests {
@@ -296,7 +296,7 @@ func TestAFoldedPromptDoesNotMoveTheRetryChain(t *testing.T) {
 	h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-18"))
 
 	// Act.
-	h.routeNow(func(w *watcher) { w.turnEndedLocked(ids.TurnID("turn-folded"), wsm.CloseFolded, false) })
+	h.routeNow(func(w *watcher) { w.turnEndedLocked(ids.TurnID("turn-folded"), promptstate.CloseFolded, false) })
 
 	// Assert.
 	h.w.mu.Lock()
@@ -408,7 +408,7 @@ func TestARetryChainIsForgottenWithItsTurn(t *testing.T) {
 	// Act.
 	h.routeNow(func(w *watcher) {
 		for i := 0; i < closedTurnMemory; i++ {
-			w.turnEndedLocked(ids.TurnID("later-"+string(rune('a'+i))), wsm.CloseCompleted, false)
+			w.turnEndedLocked(ids.TurnID("later-"+string(rune('a'+i))), promptstate.CloseCompleted, false)
 		}
 	})
 

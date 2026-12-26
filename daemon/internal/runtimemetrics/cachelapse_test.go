@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestCacheSeriesAreServed(t *testing.T) {
@@ -44,7 +44,7 @@ func TestTheOffSurfaceRecordsNoCacheSeries(t *testing.T) {
 func TestAnEndedKeepaliveRunIsServedByItsEnd(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	run := wsm.KeepaliveRun{Beats: 7, Spent: wsm.KeepaliveRunTokens{CacheRead: 6300, Output: 14}, End: wsm.KeepaliveRunCapped}
+	run := sessionstate.KeepaliveRun{Beats: 7, Spent: sessionstate.KeepaliveRunTokens{CacheRead: 6300, Output: 14}, End: sessionstate.KeepaliveRunCapped}
 	// Act
 	s.ObserveKeepaliveRun("ws1", run)
 	// Assert
@@ -59,5 +59,5 @@ func TestTheOffSurfaceRecordsNoKeepaliveRun(t *testing.T) {
 	// Arrange
 	var s *Surface
 	// Act and Assert: the off surface records nothing and does not panic.
-	s.ObserveKeepaliveRun("ws1", wsm.KeepaliveRun{Beats: 1, End: wsm.KeepaliveRunResumed})
+	s.ObserveKeepaliveRun("ws1", sessionstate.KeepaliveRun{Beats: 1, End: sessionstate.KeepaliveRunResumed})
 }

@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 // enqueuePrompts carries the merge orchestrator's enqueue compaction to the
@@ -17,7 +17,7 @@ import (
 type enqueuePrompts struct {
 	latebound.Ref[prompthandler.Submitter]
 	// awaitTurnEnd waits for the compaction's turn (workspace.Fleet.AwaitTurnEnd).
-	awaitTurnEnd func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error)
+	awaitTurnEnd func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error)
 }
 
 // compactForQueue submits the `/compact` a workspace's merge enters the queue
@@ -25,7 +25,7 @@ type enqueuePrompts struct {
 // (merge.Deps.CompactForQueue). An error is a compaction that could not be
 // submitted or waited for; one asked for before the handler is bound is a
 // wiring defect, answered as an error.
-func (p *enqueuePrompts) compactForQueue(ctx context.Context, ws ids.WorkspaceID, instructions string) (wsm.TurnClose, error) {
+func (p *enqueuePrompts) compactForQueue(ctx context.Context, ws ids.WorkspaceID, instructions string) (promptstate.TurnClose, error) {
 	prompts, ok := p.Load()
 	if !ok {
 		return 0, fmt.Errorf("zettel: a merge's enqueue compaction was asked for before the prompt handler existed")

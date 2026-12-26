@@ -70,6 +70,7 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -98,7 +99,7 @@ type Views struct {
 	Children *children.Tracker
 	// Summaries takes a workspace's summary to the topbar and to its parent.
 	Summaries interface {
-		SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary)
+		SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary)
 	}
 }
 
@@ -203,7 +204,7 @@ func New(deps Deps) (*Path, error) {
 		// workspace's turn end draws its row as it stood, not `ready`. SO IS THE
 		// INSTANT ITS STATUS LAST CHANGED: a restart still ranks the row by it.
 		// SO IS EVERY WORKSPACE'S VISIBILITY: a boot and a deploy read it before
-		// they allocate anything (wsm.Workspace.Visibility).
+		// they allocate anything (workspacestate.Workspace.Visibility).
 		sidebar.WithResultSink(deps.RosterWrites.ResultSink()),
 		sidebar.WithViewedSink(deps.RosterWrites.ViewedSink()),
 		sidebar.WithStatusChangeSink(deps.RosterWrites.StatusChangeSink()),

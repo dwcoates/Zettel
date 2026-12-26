@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -23,7 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
 )
 
 // previousDaemon is the outgoing daemon writeHandoverManifest names, and so
@@ -1324,7 +1325,7 @@ func TestARefusedMidWorkAdoptionIsTakenBackAtOnce(t *testing.T) {
 	if exists(t, h.c.carryPath(ws)) || exists(t, h.c.refusalPath(ws)) {
 		t.Fatalf("the carry or the refusal marker outlived the take-back")
 	}
-	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws})
+	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -2090,7 +2091,7 @@ func TestASealCarriesTheHoldItsQuiesceTook(t *testing.T) {
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
 			if tc.mergeHeld {
-				if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+				if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 					t.Fatalf("AcquireLease: %v", err)
 				}
 			}
@@ -2107,7 +2108,7 @@ func TestASealCarriesTheHoldItsQuiesceTook(t *testing.T) {
 			if err != nil || !held {
 				t.Fatalf("Lease = (%+v, %v, %v), want the workspace held", lease, held, err)
 			}
-			if tc.wantTaken && (lease.Holder != wsm.HolderRestart || *hold != lease.ID) {
+			if tc.wantTaken && (lease.Holder != sessionstate.HolderRestart || *hold != lease.ID) {
 				t.Fatalf("carried hold = %q, want the quiesce's restart lease %q (holder %s)", *hold, lease.ID, lease.Holder)
 			}
 			if !tc.wantTaken && *hold != "" {

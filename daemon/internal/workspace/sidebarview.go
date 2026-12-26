@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // The operations UpdateSidebarView's records carry, one per change.
@@ -41,7 +41,7 @@ func (v *verbs) FoldOpenSection(ctx context.Context, folded bool) error {
 // ShowSection records SECTION as the one the section heading shows, then
 // republishes the roster to every page. There is nothing to refuse: the
 // heading shows exactly one of three, and showing the one shown is success.
-func (v *verbs) ShowSection(ctx context.Context, section wsm.ShownSection) error {
+func (v *verbs) ShowSection(ctx context.Context, section viewstate.ShownSection) error {
 	return v.recordView(ctx, opShowSection, "the section the heading shows", dlog.Context{"section": section.String()},
 		func(ctx context.Context) error {
 			if err := v.deps.DB.SetShownSection(ctx, section); err != nil {
@@ -58,8 +58,8 @@ func (v *verbs) ShowSection(ctx context.Context, section wsm.ShownSection) error
 // SizeSections records the heights of the band sections CHANGES names, in
 // one write, then republishes the roster to every page. There is nothing to
 // refuse: the roster carries exactly one of each band section.
-func (v *verbs) SizeSections(ctx context.Context, changes []wsm.SectionHeightChange) error {
-	return v.recordView(ctx, opSizeSections, "the band sections' heights", wsm.SectionHeightFields(changes),
+func (v *verbs) SizeSections(ctx context.Context, changes []viewstate.SectionHeightChange) error {
+	return v.recordView(ctx, opSizeSections, "the band sections' heights", viewstate.SectionHeightFields(changes),
 		func(ctx context.Context) error { return v.deps.DB.SetSectionHeights(ctx, changes) })
 }
 

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -17,7 +19,6 @@ import (
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // deliver sends a submission to the shim as the session's turn: the durable
@@ -61,7 +62,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub underway, sender S
 		return Disposition{Delivered: true}, nil
 	}
 	sub.Stages.Lap(promptstage.Decide)
-	record := wsm.Turn{
+	record := promptstate.Turn{
 		ID:        sub.Turn,
 		Workspace: sub.WS,
 		Text:      saidText(sub.Said),
@@ -160,7 +161,7 @@ func (q *queue) closeRecorded(ctx context.Context, ws ids.WorkspaceID, turn ids.
 		"cause":               cause.Error(),
 		"invariant_violation": "a delivered prompt's hold is retired with its delivery",
 	})
-	_ = q.closeTurn(ctx, ws, turn, wsm.CloseWithdrawn, log)
+	_ = q.closeTurn(ctx, ws, turn, promptstate.CloseWithdrawn, log)
 }
 
 // acceptOpenedTurn is the handover a successful StartTurn owes: the
@@ -252,7 +253,7 @@ func (q *queue) logRepeatedStart(log dlog.Logger, verb string, turn ids.TurnID) 
 // ONE write of a turn's record here and the one place a turn's address is
 // chosen, so the live draw (feed.Resolver.AddressTurn) and every replay
 // (feed.Deps.TurnAddresses) place the turn from one fact.
-func (q *queue) recordTurn(ctx context.Context, t wsm.Turn, log dlog.Logger) error {
+func (q *queue) recordTurn(ctx context.Context, t promptstate.Turn, log dlog.Logger) error {
 	t.Address = q.turnAddress(t, log)
 	if err := q.deps.DB.PutTurn(ctx, t); err != nil {
 		return err
@@ -267,7 +268,7 @@ func (q *queue) recordTurn(ctx context.Context, t wsm.Turn, log dlog.Logger) err
 // while a merge runs, the displaced turn resumed, a vendor-started turn --
 // draws on the root feed. A merge turn opened once no address stands (its
 // merge already ended) draws on the root feed, and that is said at INFO.
-func (q *queue) turnAddress(t wsm.Turn, log dlog.Logger) *wsm.OutputAddress {
+func (q *queue) turnAddress(t promptstate.Turn, log dlog.Logger) *promptstate.OutputAddress {
 	if !startedByMerge(t.Origin) {
 		return nil
 	}
@@ -337,7 +338,7 @@ func causedByMergeQueue(origin string) bool {
 // context cut) does not take the stamp with it.
 func (q *queue) recordWork(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) {
 	at := q.deps.Now()
-	if err := q.deps.DB.RecordWork(context.WithoutCancel(ctx), ws, at, wsm.WorkPromptDelivered); err != nil {
+	if err := q.deps.DB.RecordWork(context.WithoutCancel(ctx), ws, at, workspacestate.WorkPromptDelivered); err != nil {
 		log.Error(opDeliver, "could not record the delivered prompt as the workspace's last work; its session may be parked early",
 			dlog.Context{"at": at, "cause": err.Error()})
 	}
@@ -435,7 +436,7 @@ func (q *queue) holdForReconnect(ctx context.Context, sub underway, cause error,
 	log.Log(dlog.LevelInfo, opDeliver, why, dlog.Context{"cause": cause.Error()})
 	// A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD: it waits for the session.
 	if deliveredOnArrival(sub) {
-		return q.awaitArrival(ctx, sub, wsm.WaitSession, why.Template(), log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitSession, why.Template(), log)
 	}
 	return q.holdUntilReconnect(ctx, sub, log)
 }
@@ -447,9 +448,9 @@ func (q *queue) holdForReconnect(ctx context.Context, sub underway, cause error,
 // them (holdForReconnect, holdActForReconnect).
 func (q *queue) holdUntilReconnect(ctx context.Context, sub underway, log dlog.Logger) (Disposition, error) {
 	if !sub.fromHold {
-		return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
+		return q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect, forSession: sub.Act == nil}, log)
 	}
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	if err := q.deps.DB.UpdateHeldPromptHold(ctx, sub.Turn, &kind, ""); err != nil {
 		log.Error(opDeliver, "could not stamp the refused hold to wait for the session to reconnect", dlog.Context{"cause": err.Error()})
 		return Disposition{}, fmt.Errorf("hold %q on %q for the reconnect: %w", sub.Turn, sub.WS, err)
@@ -482,9 +483,9 @@ func (q *queue) setTurn(ws ids.WorkspaceID, turn *footer.TurnStarted) {
 // threadQuestionOf is a thread question's record on its turn: the words the
 // user typed, as they stand at delivery (an edit while held is already in
 // them), and where they asked them from. Nil for every other submission.
-func threadQuestionOf(sub underway) *wsm.ThreadQuestion {
+func threadQuestionOf(sub underway) *promptstate.ThreadQuestion {
 	if sub.Ask == nil {
 		return nil
 	}
-	return &wsm.ThreadQuestion{Text: saidText(sub.Said), Parent: sub.Ask.Parent}
+	return &promptstate.ThreadQuestion{Text: saidText(sub.Said), Parent: sub.Ask.Parent}
 }

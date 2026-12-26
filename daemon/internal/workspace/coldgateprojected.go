@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycle/ordinary"
-	"zettel/daemon/internal/wsm"
 )
 
 // A GATE RAISED THE MOMENT THE CACHE LAPSES (owner ruling, 2026-11-23). The
@@ -61,7 +61,7 @@ func (f *Fleet) RaiseProjectedGate(ctx context.Context, life *ordinary.Lifecycle
 	}
 	cold := proto.Clone(projected).(*conversationv1.SessionCold)
 	cold.RequestedModel = &conversationv1.AgentModel{Name: session.Model}
-	// A READ THE USER ALREADY PAID FOR IS NOT ASKED AGAIN (wsm.ColdReadPayment).
+	// A READ THE USER ALREADY PAID FOR IS NOT ASKED AGAIN (sessionstate.ColdReadPayment).
 	// Paying sends no request, so the projection the pay answer's session
 	// restates names the same lapsed read, already due: raised, the gate the
 	// user just answered stood again a second later (2026-11-23 22:41:58,
@@ -72,12 +72,12 @@ func (f *Fleet) RaiseProjectedGate(ctx context.Context, life *ordinary.Lifecycle
 	}
 	if paid {
 		log.Info(opColdGate, "the projected cold read is the one the user already paid for; no gate is raised",
-			coldReadFields(wsm.ColdReadPayment{VendorSessionID: session.VendorSessionID, LastRequestAtMs: cold.GetLastRequestAtMs(), Model: session.Model}))
+			coldReadFields(sessionstate.ColdReadPayment{VendorSessionID: session.VendorSessionID, LastRequestAtMs: cold.GetLastRequestAtMs(), Model: session.Model}))
 		return false, nil
 	}
 	configDir := accountRootFor(f.deps.Accounts, record.Dir, session)
 	f.raiseColdGate(ws, session.VendorSessionID, cold, configDir, RaiseJudged)
-	f.recordGate(ctx, log, ws, wsm.ColdGateRecord{VendorSessionID: session.VendorSessionID, Cold: cold, ConfigDir: configDir})
+	f.recordGate(ctx, log, ws, sessionstate.ColdGateRecord{VendorSessionID: session.VendorSessionID, Cold: cold, ConfigDir: configDir})
 	log.Info(opColdGate, "raised the workspace's cold gate from its shim's projection; no session is started until it is answered",
 		dlog.Context{"vendor_session_id": session.VendorSessionID, "context_tokens": cold.GetContextTokens()})
 	// AN IDLE SHIM THE GATE LEAVES IS STOOD DOWN AS AT EVERY RAISE. A session

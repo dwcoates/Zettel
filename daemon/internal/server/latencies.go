@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/runtimemetrics"
+	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 
 	"connectrpc.com/connect"
 
@@ -177,7 +177,7 @@ func (s *server) ReportLatencies(
 		case ended:
 			s.log.Info(rpc, "refused a request that arrived while the daemon was shutting down", dlog.Context{dlog.KeyWorkspaceID: string(id)})
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s: workspace %q: %w", rpc, id, errServingEnded))
-		case errors.Is(err, wsm.ErrNotFound):
+		case errors.Is(err, state.ErrNotFound):
 			known[id] = false
 			continue
 		case err != nil:

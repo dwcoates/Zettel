@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs"
-	"zettel/daemon/internal/wsm"
 )
 
 // insideTemp is the registry's refusal of a scratch folder, as the store
@@ -41,7 +41,7 @@ func TestRegisterAnswersTheRegistrysTemporaryRefusalByArm(t *testing.T) {
 	f.db.registerErr = insideTemp
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	assertTemporaryRefusal(t, f, err, "RegisterWorkspace")
@@ -101,7 +101,7 @@ func TestATestRunRefusalWithNoSeamIsRecordedAtError(t *testing.T) {
 	})
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	asRefusal(t, err, ArmInsideTemporaryDirectory)

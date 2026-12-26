@@ -6,9 +6,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // UpdateRemoteControlMode turns a workspace's remote control (its session
@@ -40,14 +39,14 @@ func (s *server) UpdateRemoteControlMode(
 }
 
 // remoteControlChange is the change a validated request's action arm asks.
-func remoteControlChange(req *zettelv1.UpdateRemoteControlModeRequest) wsm.RemoteControlChange {
+func remoteControlChange(req *zettelv1.UpdateRemoteControlModeRequest) sessionstate.RemoteControlChange {
 	switch req.GetAction().(type) {
 	case *zettelv1.UpdateRemoteControlModeRequest_On:
-		return wsm.RemoteControlOn
+		return sessionstate.RemoteControlOn
 	case *zettelv1.UpdateRemoteControlModeRequest_Off:
-		return wsm.RemoteControlOff
+		return sessionstate.RemoteControlOff
 	case *zettelv1.UpdateRemoteControlModeRequest_Toggle:
-		return wsm.RemoteControlToggle
+		return sessionstate.RemoteControlToggle
 	}
 	// validateUpdateRemoteControlModeRequest refused every other arm, so one
 	// reaching here is a contract this build does not know.

@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 func failureOf(arm any) *conversationv1.AgentFailure {
@@ -318,14 +317,14 @@ func TestALostArmNamingNoHowIsAnUnstatedFailure(t *testing.T) {
 func TestOfCloseWordsEveryFailingClose(t *testing.T) {
 	cases := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 		want Words
 	}{
-		{name: "the agent process died", how: wsm.CloseAgentDied,
+		{name: "the agent process died", how: promptstate.CloseAgentDied,
 			want: Words{Sentence: "the agent process died, and the turn it was running ended with it", Cause: "agent_process_died", Detail: "process died"}},
-		{name: "an orphaned turn", how: wsm.CloseOrphaned,
+		{name: "an orphaned turn", how: promptstate.CloseOrphaned,
 			want: Words{Sentence: "the turn was dropped: nothing saw it end", Cause: "closed:orphaned", Detail: "closed:orphaned"}},
-		{name: "a failed close no terminal explained", how: wsm.CloseFailed,
+		{name: "a failed close no terminal explained", how: promptstate.CloseFailed,
 			want: Words{Sentence: "the turn failed with an error, and no account of the failure was recorded", Cause: "closed:failed", Detail: "closed:failed"}},
 	}
 	for _, tc := range cases {
@@ -347,13 +346,13 @@ func TestOfCloseWordsEveryFailingClose(t *testing.T) {
 func TestOfCloseWordsNothingForACloseThatIsNoFailure(t *testing.T) {
 	cases := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 	}{
-		{name: "a completion", how: wsm.CloseCompleted},
-		{name: "an interrupt", how: wsm.CloseKilled},
-		{name: "a folded prompt", how: wsm.CloseFolded},
-		{name: "a withdrawn prompt", how: wsm.CloseWithdrawn},
-		{name: "a close this build does not know", how: wsm.TurnClose(99)},
+		{name: "a completion", how: promptstate.CloseCompleted},
+		{name: "an interrupt", how: promptstate.CloseKilled},
+		{name: "a folded prompt", how: promptstate.CloseFolded},
+		{name: "a withdrawn prompt", how: promptstate.CloseWithdrawn},
+		{name: "a close this build does not know", how: promptstate.TurnClose(99)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

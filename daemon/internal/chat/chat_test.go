@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -17,7 +19,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 const thr = ids.WorkspaceID("thread-1")
@@ -45,7 +46,7 @@ type fakeLearn struct {
 	onRecord func()
 }
 
-func (f *fakeLearn) RecordExchange(_ context.Context, thread ids.WorkspaceID, turn ids.TurnID, q wsm.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error) {
+func (f *fakeLearn) RecordExchange(_ context.Context, thread ids.WorkspaceID, turn ids.TurnID, q promptstate.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error) {
 	f.recordedAbbreviations = append(f.recordedAbbreviations, abbreviation)
 	if f.onRecord != nil {
 		f.onRecord()
@@ -145,31 +146,31 @@ func parentNode(parent, quote string) *learnv1.NodeParent {
 
 // fakeTurns is the prompt records.
 type fakeTurns struct {
-	turns   map[ids.TurnID]wsm.Turn
-	open    []wsm.Turn
-	held    []wsm.HeldPrompt
+	turns   map[ids.TurnID]promptstate.Turn
+	open    []promptstate.Turn
+	held    []promptstate.HeldPrompt
 	turnErr error
 	openErr error
 }
 
-func (f *fakeTurns) Turn(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error) {
+func (f *fakeTurns) Turn(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (promptstate.Turn, error) {
 	if f.turnErr != nil {
-		return wsm.Turn{}, f.turnErr
+		return promptstate.Turn{}, f.turnErr
 	}
 	return f.turns[turn], nil
 }
 
-func (f *fakeTurns) OpenTurns(context.Context, ids.WorkspaceID) ([]wsm.Turn, error) {
+func (f *fakeTurns) OpenTurns(context.Context, ids.WorkspaceID) ([]promptstate.Turn, error) {
 	return f.open, f.openErr
 }
 
-func (f *fakeTurns) HeldPrompts(context.Context, ids.WorkspaceID) ([]wsm.HeldPrompt, error) {
+func (f *fakeTurns) HeldPrompts(context.Context, ids.WorkspaceID) ([]promptstate.HeldPrompt, error) {
 	return f.held, nil
 }
 
 // ask opens a turn asking text of parent.
 func (f *fakeTurns) ask(turn ids.TurnID, text, parent, quote string) {
-	t := wsm.Turn{ID: turn, StartedAt: time.UnixMilli(int64(len(f.open))), Question: &wsm.ThreadQuestion{Text: text, Parent: parentNode(parent, quote)}}
+	t := promptstate.Turn{ID: turn, StartedAt: time.UnixMilli(int64(len(f.open))), Question: &promptstate.ThreadQuestion{Text: text, Parent: parentNode(parent, quote)}}
 	f.turns[turn] = t
 	f.open = append(f.open, t)
 }
@@ -228,7 +229,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, namer: &fakeNamer{}, abbrev: &fakeAbbreviator{}, learn: &fakeLearn{}, turns: &fakeTurns{turns: map[ids.TurnID]wsm.Turn{}}, log: dlog.NewTestLogger()}
+	f := &fixture{t: t, namer: &fakeNamer{}, abbrev: &fakeAbbreviator{}, learn: &fakeLearn{}, turns: &fakeTurns{turns: map[ids.TurnID]promptstate.Turn{}}, log: dlog.NewTestLogger()}
 	f.svc = New(Deps{
 		Learn: f.learn, Turns: f.turns, Context: context.Background(), Abbreviator: f.abbrev, Name: f.namer.Name,
 		Log: func(ids.WorkspaceID) dlog.Logger { return f.log },
@@ -814,8 +815,8 @@ func TestAHeldQuestionIsInFlightWaiting(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.learn.seed("", 0)
-	f.turns.held = []wsm.HeldPrompt{{
-		Turn: "turn-h", Ask: &wsm.ThreadAsk{Parent: parentNode("n1", "")},
+	f.turns.held = []promptstate.HeldPrompt{{
+		Turn: "turn-h", Ask: &promptstate.ThreadAsk{Parent: parentNode("n1", "")},
 		Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{
 			{Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: "held?"}}},
 		}}},
@@ -834,7 +835,7 @@ func TestAHeldQuestionIsInFlightWaiting(t *testing.T) {
 func TestAnAnsweredTurnThatAskedNoQuestionRecordsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.turns.turns["turn-x"] = wsm.Turn{ID: "turn-x"}
+	f.turns.turns["turn-x"] = promptstate.Turn{ID: "turn-x"}
 
 	// Act
 	f.svc.TurnAnswered("agent-ws", "turn-x", "an agent's answer")
@@ -851,7 +852,7 @@ func TestAnAnsweredTurnThatAskedNoQuestionRecordsNothing(t *testing.T) {
 func TestAnAnsweredTurnWithNoRecordRecordsNothingAndIsNoFault(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.turns.turnErr = fmt.Errorf("wsm: turn adopted-x of workspace agent-ws: %w", wsm.ErrNotFound)
+	f.turns.turnErr = fmt.Errorf("wsm: turn adopted-x of workspace agent-ws: %w", state.ErrNotFound)
 
 	// Act
 	f.svc.TurnAnswered("agent-ws", "adopted-x", "an adopted turn's answer")

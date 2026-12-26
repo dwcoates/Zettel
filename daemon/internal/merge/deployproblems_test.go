@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // sinkRecord is a record of the durable log sink warning, the problem the
@@ -17,19 +17,19 @@ import (
 var sinkRecord = rec("warn", "zettel.elisp-core-log-central-fallback", "elisp.core.log-central-fallback")
 
 // sinkKey is sinkRecord's problem key.
-var sinkKey = wsm.ProblemKey{Operation: sinkRecord.Operation, Message: sinkRecord.Message}
+var sinkKey = deploystate.ProblemKey{Operation: sinkRecord.Operation, Message: sinkRecord.Message}
 
 // toldWith records the owed check's window as holding GROUPS.
-func toldWith(t *testing.T, h *harness, groups ...wsm.WindowGroup) {
+func toldWith(t *testing.T, h *harness, groups ...deploystate.WindowGroup) {
 	t.Helper()
-	if ok, err := h.db.RecordDeployCheckWindow(context.Background(), deployCheckKey(h), deployStarted, wsm.CheckWindow{Start: deployStarted, Through: deployStarted.Add(time.Minute), Groups: groups}); err != nil || !ok {
+	if ok, err := h.db.RecordDeployCheckWindow(context.Background(), deployCheckKey(h), deployStarted, deploystate.CheckWindow{Start: deployStarted, Through: deployStarted.Add(time.Minute), Groups: groups}); err != nil || !ok {
 		t.Fatalf("RecordDeployCheckWindow = (%v, %v)", ok, err)
 	}
 }
 
 // sinkGroup is the sink warning's group standing as CLASS.
-func sinkGroup(class wsm.WindowClass) wsm.WindowGroup {
-	return wsm.WindowGroup{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: class}
+func sinkGroup(class deploystate.WindowClass) deploystate.WindowGroup {
+	return deploystate.WindowGroup{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: class}
 }
 
 func TestTheIntakesWindowStartsWhereTheLastCheckRead(t *testing.T) {
@@ -43,7 +43,7 @@ func TestTheIntakesWindowStartsWhereTheLastCheckRead(t *testing.T) {
 		// the production check's (owner ruling, 2026-11-23).
 		{name: "a later check reads from its landing's start, not from where the last one read to",
 			arrange: func(t *testing.T, h *harness) {
-				if ok, err := h.db.RecordDeployCheckWindow(context.Background(), deployCheckKey(h), deployStarted, wsm.CheckWindow{Start: deployStarted, Through: deployStarted.Add(30 * time.Second)}); err != nil || !ok {
+				if ok, err := h.db.RecordDeployCheckWindow(context.Background(), deployCheckKey(h), deployStarted, deploystate.CheckWindow{Start: deployStarted, Through: deployStarted.Add(30 * time.Second)}); err != nil || !ok {
 					t.Fatalf("RecordDeployCheckWindow = (%v, %v)", ok, err)
 				}
 				oweAt(t, h, deployStarted.Add(time.Minute))
@@ -85,17 +85,17 @@ func TestAWindowGroupStandsAgainstTheProblemsKept(t *testing.T) {
 	tests := []struct {
 		name     string
 		group    FindingGroup
-		problems []wsm.DeployProblem
-		want     wsm.WindowClass
+		problems []deploystate.DeployProblem
+		want     deploystate.WindowClass
 	}{
-		{name: "a group nobody names, unseen before, is new", group: FindingGroup{Operation: "a", Message: "m"}, want: wsm.WindowNew},
-		{name: "a group nobody names, seen before, is seen before", group: FindingGroup{Operation: "a", Message: "m", Before: 2}, want: wsm.WindowSeenBefore},
+		{name: "a group nobody names, unseen before, is new", group: FindingGroup{Operation: "a", Message: "m"}, want: deploystate.WindowNew},
+		{name: "a group nobody names, seen before, is seen before", group: FindingGroup{Operation: "a", Message: "m", Before: 2}, want: deploystate.WindowSeenBefore},
 		{name: "a group a problem at work names is owned", group: FindingGroup{Operation: "a", Message: "m"},
-			problems: []wsm.DeployProblem{{Key: wsm.ProblemKey{Operation: "a", Message: "m"}}}, want: wsm.WindowOwned},
+			problems: []deploystate.DeployProblem{{Key: deploystate.ProblemKey{Operation: "a", Message: "m"}}}, want: deploystate.WindowOwned},
 		{name: "a group a fixed problem names recurred", group: FindingGroup{Operation: "a", Message: "m", Before: 1},
-			problems: []wsm.DeployProblem{{Key: wsm.ProblemKey{Operation: "a", Message: "m"}, FixedAt: &fixed}}, want: wsm.WindowRecurred},
+			problems: []deploystate.DeployProblem{{Key: deploystate.ProblemKey{Operation: "a", Message: "m"}, FixedAt: &fixed}}, want: deploystate.WindowRecurred},
 		{name: "a recurred group carries its problem's fixes", group: FindingGroup{Operation: "a", Message: "m", Before: 1},
-			problems: []wsm.DeployProblem{{Key: wsm.ProblemKey{Operation: "a", Message: "m"}, FixedAt: &fixed, Fixes: 3}}, want: wsm.WindowRecurred},
+			problems: []deploystate.DeployProblem{{Key: deploystate.ProblemKey{Operation: "a", Message: "m"}, FixedAt: &fixed, Fixes: 3}}, want: deploystate.WindowRecurred},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,15 +116,15 @@ func TestAWindowGroupStandsAgainstTheProblemsKept(t *testing.T) {
 func TestAnApprovalIsNeverJudgedAgainstTheWindow(t *testing.T) {
 	tests := []struct {
 		name   string
-		groups []wsm.WindowGroup
+		groups []deploystate.WindowGroup
 	}{
 		{name: "an empty window is approved"},
-		{name: "a window of owned groups is approved", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowOwned)}},
-		{name: "a new group does not refuse it", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowNew)}},
-		{name: "an old group never taken on does not refuse it", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowSeenBefore)}},
-		{name: "a group back after its fix does not refuse it", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowRecurred)}},
-		{name: "a group back after more than five fixes does not refuse it", groups: []wsm.WindowGroup{
-			{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: wsm.WindowRecurred, Fixes: 6}}},
+		{name: "a window of owned groups is approved", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowOwned)}},
+		{name: "a new group does not refuse it", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowNew)}},
+		{name: "an old group never taken on does not refuse it", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowSeenBefore)}},
+		{name: "a group back after its fix does not refuse it", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowRecurred)}},
+		{name: "a group back after more than five fixes does not refuse it", groups: []deploystate.WindowGroup{
+			{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: deploystate.WindowRecurred, Fixes: 6}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -146,15 +146,15 @@ func TestAnApprovalIsNeverJudgedAgainstTheWindow(t *testing.T) {
 }
 
 func TestAnApprovalPassesTheGroupsItNamesIgnorable(t *testing.T) {
-	other := wsm.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: wsm.WindowNew}
+	other := deploystate.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: deploystate.WindowNew}
 	ignoreSink := []DeployProblem{{Statement: "a one-off user-driven error", Evidence: []string{sinkRecord.Raw}}}
 	tests := []struct {
 		name   string
-		groups []wsm.WindowGroup
+		groups []deploystate.WindowGroup
 	}{
-		{name: "an approval naming every unowned group ignorable is approved", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowNew)}},
-		{name: "an approval naming a recurred group ignorable is approved", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowRecurred)}},
-		{name: "an approval naming one group of two is approved", groups: []wsm.WindowGroup{sinkGroup(wsm.WindowNew), other}},
+		{name: "an approval naming every unowned group ignorable is approved", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowNew)}},
+		{name: "an approval naming a recurred group ignorable is approved", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowRecurred)}},
+		{name: "an approval naming one group of two is approved", groups: []deploystate.WindowGroup{sinkGroup(deploystate.WindowNew), other}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,7 +188,7 @@ func TestADispatchTakesOnTheGroupsItQuotes(t *testing.T) {
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	toldWith(t, h, sinkGroup(wsm.WindowSeenBefore))
+	toldWith(t, h, sinkGroup(deploystate.WindowSeenBefore))
 
 	// Act
 	err := dispatched(h, Decision{Problems: []DeployProblem{{Statement: "the sink warning recurs", Evidence: []string{sinkRecord.Raw}}}})
@@ -202,11 +202,11 @@ func TestADispatchTakesOnTheGroupsItQuotes(t *testing.T) {
 
 func TestAnEscalationTakesOnTheGroupsNeverTakenOn(t *testing.T) {
 	// Arrange
-	other := wsm.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: wsm.WindowNew}
+	other := deploystate.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: deploystate.WindowNew}
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	toldWith(t, h, sinkGroup(wsm.WindowRecurred), other)
+	toldWith(t, h, sinkGroup(deploystate.WindowRecurred), other)
 
 	// Act
 	err := decideTold(h, Decision{Kind: DeployCheckEscalate, Summary: "the user must grant the helper"})
@@ -225,11 +225,11 @@ func TestAnEscalationTakesOnTheGroupsNeverTakenOn(t *testing.T) {
 
 func TestADaemonsEscalationBriefListsTheOldGroups(t *testing.T) {
 	// Arrange
-	other := wsm.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: wsm.WindowNew}
+	other := deploystate.WindowGroup{Operation: "daemon.persistentwifi.failover", Message: "no networks", Class: deploystate.WindowNew}
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	toldWith(t, h, sinkGroup(wsm.WindowRecurred), other)
+	toldWith(t, h, sinkGroup(deploystate.WindowRecurred), other)
 
 	// Act
 	escalatedByTheDaemon(t, h, "the merge queue lead ended its turn without deciding the deploy")
@@ -245,13 +245,13 @@ func TestARemediationsDeployMarksItsProblemsFixed(t *testing.T) {
 	// Arrange
 	h := finishing(t)
 	ctx := context.Background()
-	if err := h.db.TakeOnDeployProblems(ctx, deployCheckKey(h), []wsm.ProblemKey{sinkKey}, "the sink warning", deployStarted); err != nil {
+	if err := h.db.TakeOnDeployProblems(ctx, deployCheckKey(h), []deploystate.ProblemKey{sinkKey}, "the sink warning", deployStarted); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationLanding, deployStarted); err != nil {
+	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", deploystate.RemediationGating, deploystate.RemediationLanding, deployStarted); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.RecordRemediationLanded(ctx, "ws-fixer", tipAfter, nil, deployStarted); err != nil {
@@ -273,10 +273,10 @@ func TestAProblemsEvidenceNamesTheGroupsItQuotes(t *testing.T) {
 	tests := []struct {
 		name     string
 		evidence []string
-		want     []wsm.ProblemKey
+		want     []deploystate.ProblemKey
 	}{
-		{name: "a record names its group", evidence: []string{sinkRecord.Raw}, want: []wsm.ProblemKey{sinkKey}},
-		{name: "a record quoted twice names it once", evidence: []string{sinkRecord.Raw, " " + sinkRecord.Raw}, want: []wsm.ProblemKey{sinkKey}},
+		{name: "a record names its group", evidence: []string{sinkRecord.Raw}, want: []deploystate.ProblemKey{sinkKey}},
+		{name: "a record quoted twice names it once", evidence: []string{sinkRecord.Raw, " " + sinkRecord.Raw}, want: []deploystate.ProblemKey{sinkKey}},
 		{name: "a line that is no record names nothing", evidence: []string{"0 of 349 units reused"}},
 	}
 	for _, tt := range tests {
@@ -300,7 +300,7 @@ func TestDecidedProblemsThatCannotBeTakenOnAreAnError(t *testing.T) {
 
 	// Act: a problem quoting a record whose group names no operation is
 	// refused by the store.
-	h.o.takeOnProblems(context.Background(), deployCheckKey(h), []DeployProblem{{Statement: "s"}}, []wsm.ProblemKey{{Message: "no operation"}}, "unstated", dlog.Context{})
+	h.o.takeOnProblems(context.Background(), deployCheckKey(h), []DeployProblem{{Statement: "s"}}, []deploystate.ProblemKey{{Message: "no operation"}}, "unstated", dlog.Context{})
 
 	// Assert
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: "the decided problems could not be recorded as taken on; the next check finds them untaken"}); !ok {
@@ -312,12 +312,12 @@ func TestDecidedProblemsThatCannotBeTakenOnAreAnError(t *testing.T) {
 // 2026-11-20: a window holding a group that came back after any number of
 // its fixes refuses no decision, where a dispatch was once refused past five.
 func TestADecisionIsNeverRefusedForAProblemThatCameBack(t *testing.T) {
-	recurred := func(fixes int) wsm.WindowGroup {
-		return wsm.WindowGroup{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: wsm.WindowRecurred, Fixes: fixes}
+	recurred := func(fixes int) deploystate.WindowGroup {
+		return deploystate.WindowGroup{Operation: sinkKey.Operation, Message: sinkKey.Message, Class: deploystate.WindowRecurred, Fixes: fixes}
 	}
 	tests := []struct {
 		name     string
-		group    wsm.WindowGroup
+		group    deploystate.WindowGroup
 		decision DeployCheckDecision
 	}{
 		{name: "a dispatch of a group past five fixes", group: recurred(6), decision: DeployCheckDispatch},

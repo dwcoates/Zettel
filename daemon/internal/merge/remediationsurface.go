@@ -6,7 +6,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // THE MEDIATOR'S FINISH IS DRAWN AS A MERGE (owner ruling, 2026-11-17). A
@@ -25,11 +26,11 @@ type finishSurface struct {
 
 // finishStep is the merging step finish F under way is drawn at, and false
 // for a finish at no step under way.
-func finishStep(f wsm.RemediationFinish) (mergeapi.MergeStep, bool) {
+func finishStep(f deploystate.RemediationFinish) (mergeapi.MergeStep, bool) {
 	switch f.Step {
-	case wsm.RemediationGating, wsm.RemediationLanding:
+	case deploystate.RemediationGating, deploystate.RemediationLanding:
 		return mergeapi.StepTestingFix, true
-	case wsm.RemediationDeploying:
+	case deploystate.RemediationDeploying:
 		return mergeapi.StepDeployingFix, true
 	}
 	return "", false
@@ -42,7 +43,7 @@ func finishStep(f wsm.RemediationFinish) (mergeapi.MergeStep, bool) {
 // its queue (republishDeployCheck), which calls this, so the drawing follows
 // the store. A store that cannot be read is recorded at ERROR, and the
 // surfaces keep what they drew.
-func (o *orchestrator) surfaceFinish(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) surfaceFinish(ctx context.Context, repo mergestate.RepoKey) {
 	finishes, err := o.deps.DB.RemediationFinishes(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read the remediation finishes to draw them; the surfaces keep what they drew", dlog.Context{"repo": string(repo), "error": err.Error()})

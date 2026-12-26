@@ -3,15 +3,15 @@
 // workspace was cut from, and the workspace whose conversation it forked.
 //
 // WHO IS TOLD WHAT. A derived workspace has up to two sources -- its owner
-// (wsm.Workspace.Parent, the branch it was cut from and lands into) and its
-// context source (wsm.Workspace.ContextFrom) -- and each source is told,
+// (workspacestate.Workspace.Parent, the branch it was cut from and lands into) and its
+// context source (workspacestate.Workspace.ContextFrom) -- and each source is told,
 // briefly, when the derived workspace is created, when it lands, and when it
 // closes without landing. A workspace that is both sources gets ONE notice.
-// The requester (wsm.Workspace.RequestedBy) is never told about its own act,
+// The requester (workspacestate.Workspace.RequestedBy) is never told about its own act,
 // and a closed source is not told: it runs no session to tell.
 //
 // A PARENT THAT DOES NOT FOLLOW ITS CHILD IS NEVER TOLD HERE, in any role
-// (wsm.Workspace.ParentFollows): a workspace the user made or moved under it,
+// (workspacestate.Workspace.ParentFollows): a workspace the user made or moved under it,
 // or an agent filed under it, is quiet to it (owner ruling, 2026-12-04). The
 // same fact decides the family notices: only a followed child is told to its
 // followed siblings, and told of them.
@@ -31,6 +31,9 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt"
@@ -39,7 +42,6 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -97,7 +99,7 @@ func (k Kind) String() string {
 type Event struct {
 	Kind Kind
 	// Workspace is the derived workspace as it stood when the event happened.
-	Workspace wsm.Workspace
+	Workspace workspacestate.Workspace
 	// unread marks an event whose Workspace carries only its ID (a landing,
 	// told by id): the delivery reads the rest from the registry.
 	unread bool
@@ -105,8 +107,8 @@ type Event struct {
 
 // Workspaces reads the registry.
 type Workspaces interface {
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error)
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error)
 }
 
 // Deps are the service's collaborators: everything but the prompt handler,
@@ -148,7 +150,7 @@ func New(deps Deps) *Service {
 func (s *Service) Report(event Event) { s.loop.Report(event) }
 
 // ReportCreated implements workspace.DerivedReporter: WS was just created.
-func (s *Service) ReportCreated(ws wsm.Workspace) {
+func (s *Service) ReportCreated(ws workspacestate.Workspace) {
 	s.Report(Event{Kind: Created, Workspace: ws})
 }
 
@@ -156,7 +158,7 @@ func (s *Service) ReportCreated(ws wsm.Workspace) {
 // retargeted under a parent. The workspace itself is told by the retarget
 // notice, which carries its sibling list.
 func (s *Service) ReportAdopted(ws ids.WorkspaceID) {
-	s.Report(Event{Kind: Adopted, Workspace: wsm.Workspace{ID: ws}, unread: true})
+	s.Report(Event{Kind: Adopted, Workspace: workspacestate.Workspace{ID: ws}, unread: true})
 }
 
 // SiblingNames names WS's open siblings, for a notice that lists them.
@@ -172,12 +174,12 @@ func (s *Service) SiblingNames(ctx context.Context, ws ids.WorkspaceID) ([]strin
 	return siblingNames(all, record), nil
 }
 
-func siblingNames(all []wsm.Workspace, ws wsm.Workspace) []string {
-	return quotedNames(wsm.Siblings(all, ws))
+func siblingNames(all []workspacestate.Workspace, ws workspacestate.Workspace) []string {
+	return quotedNames(viewstate.Siblings(all, ws))
 }
 
 // quotedNames names each of WORKSPACES as inline code.
-func quotedNames(workspaces []wsm.Workspace) []string {
+func quotedNames(workspaces []workspacestate.Workspace) []string {
 	var names []string
 	for _, ws := range workspaces {
 		names = append(names, "`"+ws.Name+"`")
@@ -186,11 +188,11 @@ func quotedNames(workspaces []wsm.Workspace) []string {
 }
 
 // followedSiblings are WS's open siblings its parent follows
-// (wsm.Workspace.ParentFollows), the family a followed child is told of: a
+// (workspacestate.Workspace.ParentFollows), the family a followed child is told of: a
 // sibling the parent does not follow is quiet, as it is to the parent.
-func followedSiblings(all []wsm.Workspace, ws wsm.Workspace) []wsm.Workspace {
-	var out []wsm.Workspace
-	for _, sib := range wsm.Siblings(all, ws) {
+func followedSiblings(all []workspacestate.Workspace, ws workspacestate.Workspace) []workspacestate.Workspace {
+	var out []workspacestate.Workspace
+	for _, sib := range viewstate.Siblings(all, ws) {
 		if sib.ParentFollows {
 			out = append(out, sib)
 		}
@@ -213,13 +215,13 @@ func (s *Service) NeedsInput(ids.WorkspaceID) {}
 
 // Landed implements wsedges.Observer: WS's branch landed.
 func (s *Service) Landed(ws ids.WorkspaceID) {
-	s.Report(Event{Kind: Landed, Workspace: wsm.Workspace{ID: ws}, unread: true})
+	s.Report(Event{Kind: Landed, Workspace: workspacestate.Workspace{ID: ws}, unread: true})
 }
 
 // Finished implements wsedges.Observer: a workspace finishing tells its
 // sources only when its branch never landed, since its landing was told at the
 // edge.
-func (s *Service) Finished(before wsm.Workspace, _ wsm.FinishOutcome) {
+func (s *Service) Finished(before workspacestate.Workspace, _ workspacestate.FinishOutcome) {
 	if before.MergedAt == nil {
 		s.Report(Event{Kind: FinishedWithoutLanding, Workspace: before})
 	}
@@ -227,7 +229,7 @@ func (s *Service) Finished(before wsm.Workspace, _ wsm.FinishOutcome) {
 
 // PullRequestOwned implements wsedges.Observer: a pull request is no derived
 // event.
-func (s *Service) PullRequestOwned(ids.WorkspaceID, wsm.PullRequestKey) {}
+func (s *Service) PullRequestOwned(ids.WorkspaceID, linkstate.PullRequestKey) {}
 
 // Evicted implements wsedges.Observer: an eviction is no derived event.
 func (s *Service) Evicted(ids.WorkspaceID, string) {}
@@ -236,7 +238,7 @@ func (s *Service) Evicted(ids.WorkspaceID, string) {}
 func (s *Service) ColdGated(ids.WorkspaceID) {}
 
 // Retargeted implements wsedges.Observer: a retarget derives no notice.
-func (s *Service) Retargeted(wsm.ParentChange) {}
+func (s *Service) Retargeted(workspacestate.ParentChange) {}
 
 // Run delivers every reported event, in order, until ctx ends, then delivers
 // every event still pending before it returns.
@@ -262,19 +264,19 @@ type Recipient struct {
 //
 //   - its PARENT (Owner), of its creation only, and only a parent that
 //     follows it. A one-shot child's landing is its parent's one update
-//     (wsm.ParentFollowedEvents), so the parent is told that landing there
+//     (noticestate.ParentFollowedEvents), so the parent is told that landing there
 //     and in no other role here; any other landing or close reaches it here
 //     in its other roles. A parent that does not follow it is told nothing
 //     here, in any role;
 //   - the workspace whose branch it lands into (Branch);
 //   - its context source (Context).
-func Recipients(ws wsm.Workspace, kind Kind) []Recipient {
+func Recipients(ws workspacestate.Workspace, kind Kind) []Recipient {
 	var out []Recipient
 	if kind == Adopted {
 		return nil
 	}
 	parentLeftOut := ws.Parent != nil && (!ws.ParentFollows || (kind == Landed && ws.OneShot))
-	add := func(id *wsm.WorkspaceID, mark func(*Recipient)) {
+	add := func(id *ids.WorkspaceID, mark func(*Recipient)) {
 		if id == nil || *id == ws.ID || (ws.RequestedBy != nil && *id == *ws.RequestedBy) || (parentLeftOut && *id == *ws.Parent) {
 			return
 		}

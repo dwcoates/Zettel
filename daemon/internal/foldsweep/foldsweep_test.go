@@ -9,22 +9,25 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 var now = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 
 type fakeDB struct {
-	arr      wsm.Arrangement
-	stamps   []wsm.UserAttention
+	arr      viewstate.Arrangement
+	stamps   []viewstate.UserAttention
 	arrErr   error
 	stampErr error
 }
 
-func (d *fakeDB) ReadArrangement(context.Context) (wsm.Arrangement, error) { return d.arr, d.arrErr }
-func (d *fakeDB) ListUserAttention(context.Context) ([]wsm.UserAttention, error) {
+func (d *fakeDB) ReadArrangement(context.Context) (viewstate.Arrangement, error) {
+	return d.arr, d.arrErr
+}
+func (d *fakeDB) ListUserAttention(context.Context) ([]viewstate.UserAttention, error) {
 	return d.stamps, d.stampErr
 }
 
@@ -47,28 +50,28 @@ func (f *fakeFolder) FoldSpace(_ context.Context, lead ids.WorkspaceID, folded b
 	f.requester = append(f.requester, r)
 	return nil
 }
-func prompt(ws string, ago time.Duration) wsm.UserAttention {
-	return wsm.UserAttention{Kind: wsm.AttentionPrompt, Target: ws, At: now.Add(-ago)}
+func prompt(ws string, ago time.Duration) viewstate.UserAttention {
+	return viewstate.UserAttention{Kind: viewstate.AttentionPrompt, Target: ws, At: now.Add(-ago)}
 }
 
-func open(kind wsm.AttentionKind, target string, ago time.Duration) wsm.UserAttention {
-	return wsm.UserAttention{Kind: kind, Target: target, At: now.Add(-ago)}
+func open(kind viewstate.AttentionKind, target string, ago time.Duration) viewstate.UserAttention {
+	return viewstate.UserAttention{Kind: kind, Target: target, At: now.Add(-ago)}
 }
 
-func sub(id string) *wsm.SubsectionID   { s := wsm.SubsectionID(id); return &s }
-func parent(id string) *wsm.WorkspaceID { w := wsm.WorkspaceID(id); return &w }
+func sub(id string) *ids.SubsectionID   { s := ids.SubsectionID(id); return &s }
+func parent(id string) *ids.WorkspaceID { w := ids.WorkspaceID(id); return &w }
 
 // world is one repository with a subsection holding a family (root > child)
 // and a loner in no subsection.
-func world() wsm.Arrangement {
-	arr := wsm.Arrangement{
-		Repositories: []wsm.Repository{{ID: "repo"}},
-		Subsections:  []wsm.Subsection{{ID: "sub", Repo: "repo"}},
-		Workspaces: []wsm.Workspace{
+func world() viewstate.Arrangement {
+	arr := viewstate.Arrangement{
+		Repositories: []workspacestate.Repository{{ID: "repo"}},
+		Subsections:  []workspacestate.Subsection{{ID: "sub", Repo: "repo"}},
+		Workspaces: []workspacestate.Workspace{
 			{ID: "root", Repo: "repo", Subsection: sub("sub")},
 			{ID: "child", Repo: "repo", Parent: parent("root"), Subsection: sub("sub")},
 			{ID: "loner", Repo: "repo"},
-			{ID: "main", Repo: "repo", Leads: wsm.SpaceRepository},
+			{ID: "main", Repo: "repo", Leads: workspacestate.SpaceRepository},
 		},
 	}
 	arr.SpaceLeads = wsmtest.SpaceLeads(arr.Workspaces, arr.Repositories, arr.Subsections)
@@ -89,7 +92,7 @@ func TestSweepFoldsWhatNoMemberWasPromptedInSixHours(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(*fakeDB)
-		stamps []wsm.UserAttention
+		stamps []viewstate.UserAttention
 		want   []string
 	}{
 		{
@@ -98,46 +101,46 @@ func TestSweepFoldsWhatNoMemberWasPromptedInSixHours(t *testing.T) {
 		},
 		{
 			name:   "a prompt just under six hours old to the loner spares the repository section only",
-			stamps: []wsm.UserAttention{prompt("loner", IdleAfter-time.Minute)},
+			stamps: []viewstate.UserAttention{prompt("loner", IdleAfter-time.Minute)},
 			want:   []string{"space:sub", "space:root"},
 		},
 		{
 			name:   "a prompt exactly six hours old no longer spares",
-			stamps: []wsm.UserAttention{prompt("loner", IdleAfter)},
+			stamps: []viewstate.UserAttention{prompt("loner", IdleAfter)},
 			want:   []string{"space:main", "space:sub", "space:root"},
 		},
 		{
 			name:   "a recent prompt to the child spares its parent's children, the subsection and the repository",
-			stamps: []wsm.UserAttention{prompt("child", time.Minute)},
+			stamps: []viewstate.UserAttention{prompt("child", time.Minute)},
 		},
 		{
 			name:   "a recent prompt to the root spares the subsection and repository but not the root's own children",
-			stamps: []wsm.UserAttention{prompt("root", time.Minute)},
+			stamps: []viewstate.UserAttention{prompt("root", time.Minute)},
 			want:   []string{"space:root"},
 		},
 		{
 			name:   "an open of the subsection under an hour ago spares it",
-			stamps: []wsm.UserAttention{open(wsm.AttentionOpenedSubsection, "sub", 59*time.Minute)},
+			stamps: []viewstate.UserAttention{open(viewstate.AttentionOpenedSubsection, "sub", 59*time.Minute)},
 			want:   []string{"space:main", "space:root"},
 		},
 		{
 			name:   "an open of the subsection an hour ago no longer spares it",
-			stamps: []wsm.UserAttention{open(wsm.AttentionOpenedSubsection, "sub", time.Hour)},
+			stamps: []viewstate.UserAttention{open(viewstate.AttentionOpenedSubsection, "sub", time.Hour)},
 			want:   []string{"space:main", "space:sub", "space:root"},
 		},
 		{
 			name:   "an open of the repository under an hour ago spares it",
-			stamps: []wsm.UserAttention{open(wsm.AttentionOpenedRepository, "repo", time.Minute)},
+			stamps: []viewstate.UserAttention{open(viewstate.AttentionOpenedRepository, "repo", time.Minute)},
 			want:   []string{"space:sub", "space:root"},
 		},
 		{
 			name:   "an open of root's children under an hour ago spares them",
-			stamps: []wsm.UserAttention{open(wsm.AttentionOpenedChildren, "root", time.Minute)},
+			stamps: []viewstate.UserAttention{open(viewstate.AttentionOpenedChildren, "root", time.Minute)},
 			want:   []string{"space:main", "space:sub"},
 		},
 		{
 			name:   "an open stamp of another target spares nothing",
-			stamps: []wsm.UserAttention{open(wsm.AttentionOpenedSubsection, "elsewhere", time.Minute)},
+			stamps: []viewstate.UserAttention{open(viewstate.AttentionOpenedSubsection, "elsewhere", time.Minute)},
 			want:   []string{"space:main", "space:sub", "space:root"},
 		},
 		{

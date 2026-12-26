@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -27,12 +28,12 @@ type Reporter interface {
 	Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error)
 	// OpenFault records a fault and returns its id. Faults stay open until
 	// they are explicitly closed.
-	OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error)
+	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
 	// CloseFault stamps a fault's persisted resolved-at.
 	CloseFault(ctx context.Context, id ids.FaultID) error
 	// OpenFaults lists the open faults in scope, for the topbar's warnings and
 	// the health answers.
-	OpenFaults(ctx context.Context, scope wsm.FaultScope) ([]wsm.Fault, error)
+	OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error)
 }
 
 // Deps are the reporter's collaborators.

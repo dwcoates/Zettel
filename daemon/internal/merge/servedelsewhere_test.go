@@ -11,16 +11,18 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // noneAway is an awayOf under which this daemon serves every workspace.
-func noneAway(wsm.MergeQueueEntry) (away, bool) { return away{}, false }
+func noneAway(mergestate.MergeQueueEntry) (away, bool) { return away{}, false }
 
 // awayFor is an awayOf under which another daemon serves the workspace of WS's
 // merge.
-func awayFor(ws ids.WorkspaceID) func(wsm.MergeQueueEntry) (away, bool) {
-	return func(entry wsm.MergeQueueEntry) (away, bool) {
+func awayFor(ws ids.WorkspaceID) func(mergestate.MergeQueueEntry) (away, bool) {
+	return func(entry mergestate.MergeQueueEntry) (away, bool) {
 		if entry.Workspace != ws {
 			return away{}, false
 		}
@@ -37,8 +39,8 @@ const closedByLanding = ids.WorkspaceID("ws-closed")
 func closesOnLanding(h *harness, ws ids.WorkspaceID) {
 	h.t.Helper()
 	h.registerOther(closedByLanding, "closed-one", "b-closed")
-	setRecord(h, ws, func(record *wsm.Workspace) {
-		record.OneShot, record.Effects = true, &wsm.LandingEffects{CloseAfter: closedByLanding}
+	setRecord(h, ws, func(record *workspacestate.Workspace) {
+		record.OneShot, record.Effects = true, &mergestate.LandingEffects{CloseAfter: closedByLanding}
 	})
 }
 
@@ -64,7 +66,7 @@ func TestAwayOf(t *testing.T) {
 	closedAlready.CloseAfterFinished = true
 	tests := []struct {
 		name    string
-		entry   wsm.MergeQueueEntry
+		entry   mergestate.MergeQueueEntry
 		arrange func(h *harness)
 		want    away
 		waits   bool
@@ -123,7 +125,7 @@ func TestAMergeIsAdmittedOnlyOnceItsAdoptionHasTakenIt(t *testing.T) {
 	entry := queuedEntry(theWorkspace)
 	entry.Repo, entry.Ledger = h.repoKey(), "ledger-carried"
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{entry}
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{entry}
 	h.db.mu.Unlock()
 
 	// Act
@@ -180,7 +182,7 @@ func TestAMergeThatClosesAWorkspaceServedElsewhereIsPassedOverAndKeepsItsPlace(t
 	if got := c.runner.ran(c.dirs["ws-b"]); got == 0 {
 		t.Fatal("the merge behind the passed-over one never ran its gate")
 	}
-	if state, inLine := c.h.entryState(); !inLine || state != wsm.MergeQueued {
+	if state, inLine := c.h.entryState(); !inLine || state != mergestate.MergeQueued {
 		t.Fatalf("the passed-over merge stands at %v (in line %v), want it waiting at its place", state, inLine)
 	}
 	if !loggedLike(c.h, logLike{level: "info", op: "daemon.merge.admit", text: "does not serve the workspace its landing closes yet",
@@ -200,11 +202,11 @@ func TestAMergeWaitingForTheWorkspaceItClosesIsTakenUpAgain(t *testing.T) {
 			return h.o.AdoptWorkspace(context.Background(), closedByLanding)
 		}},
 		{name: "once that workspace finished on the other daemon and was let go", act: func(h *harness) error {
-			setRecord(h, closedByLanding, func(record *wsm.Workspace) { record.Finished = true })
+			setRecord(h, closedByLanding, func(record *workspacestate.Workspace) { record.Finished = true })
 			return h.o.ReviewQueues(context.Background(), nothingHanded)
 		}},
 		{name: "once that workspace finished and is adopted here", act: func(h *harness) error {
-			setRecord(h, closedByLanding, func(record *wsm.Workspace) { record.Finished = true })
+			setRecord(h, closedByLanding, func(record *workspacestate.Workspace) { record.Finished = true })
 			return h.o.AdoptWorkspace(context.Background(), closedByLanding)
 		}},
 	}
@@ -212,8 +214,8 @@ func TestAMergeWaitingForTheWorkspaceItClosesIsTakenUpAgain(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			c := waitingForItsClose(t)
-			var kicked []wsm.RepoKey
-			c.h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+			var kicked []mergestate.RepoKey
+			c.h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 			// Act
 			err := tt.act(c.h)
@@ -241,17 +243,17 @@ func TestAMergeWaitingForAWorkspaceIsOfferedAgainThoughThatOnesMergesCouldNotBeT
 	c := waitingForItsClose(t)
 	c.h.db.mu.Lock()
 	c.h.db.queues[c.h.repoKey()] = append(c.h.db.queues[c.h.repoKey()], queuedEntry(closedByLanding))
-	c.h.db.jobDecodeErrs = map[ids.WorkspaceID]error{closedByLanding: &wsm.DecodeError{Table: "creation_jobs", Row: string(closedByLanding), Field: "layout", Err: errors.New("garbled")}}
+	c.h.db.jobDecodeErrs = map[ids.WorkspaceID]error{closedByLanding: &statepkg.DecodeError{Table: "creation_jobs", Row: string(closedByLanding), Field: "layout", Err: errors.New("garbled")}}
 	c.h.db.mu.Unlock()
 	c.h.standing.serve(closedByLanding, true)
-	var kicked []wsm.RepoKey
-	c.h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	c.h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := c.h.o.AdoptWorkspace(context.Background(), closedByLanding)
 
 	// Assert
-	var decodeErr *wsm.DecodeError
+	var decodeErr *statepkg.DecodeError
 	if !errors.As(err, &decodeErr) {
 		t.Fatalf("AdoptWorkspace = %v, want its own merge's failure answered", err)
 	}
@@ -265,8 +267,8 @@ func TestAdoptingAWorkspaceNoMergeClosesOffersNoOtherQueue(t *testing.T) {
 	h := newHarness(t)
 	h.registerOther(otherWorkspace, "ws-two", "other-branch")
 	enqueue(t, h)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.AdoptWorkspace(context.Background(), otherWorkspace)
@@ -290,8 +292,8 @@ func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T)
 			// Arrange: ws-a heads its chain; ws-b waits in line behind it.
 			waiting := queuedEntry("ws-b")
 			waiting.EnqueuedAt = time.UnixMilli(1)
-			waiting.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
-			h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), waiting})
+			waiting.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
+			h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a"), waiting})
 			h.registerOther("ws-b", "b", "b-b")
 			closesOnLanding(h, "ws-b")
 			standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
@@ -308,7 +310,7 @@ func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T)
 				t.Fatalf("extendOnce = %v with a chain of %d, want ws-b not started", started, members)
 			}
 			entry, err := h.o.entryOf(context.Background(), h.repoKey(), "ws-b")
-			if err != nil || entry.State != wsm.MergeQueued {
+			if err != nil || entry.State != mergestate.MergeQueued {
 				t.Fatalf("ws-b = %+v, %v; want it still waiting", entry, err)
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "a merge in line is passed over",
@@ -361,11 +363,11 @@ func TestTheChainStopsQuietlyAtAMergeWaitingAheadOfItsHead(t *testing.T) {
 			// Arrange: ws-away waits ahead of the running head ws-a, and ws-b
 			// behind it.
 			first, last := queuedEntry("ws-away"), queuedEntry("ws-b")
-			for i, entry := range []*wsm.MergeQueueEntry{&first, &last} {
+			for i, entry := range []*mergestate.MergeQueueEntry{&first, &last} {
 				entry.EnqueuedAt = time.UnixMilli(int64(i + 1))
-				entry.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+				entry.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
 			}
-			h := resumeWorld(t, []wsm.MergeQueueEntry{first, admittedEntry("ws-a"), last})
+			h := resumeWorld(t, []mergestate.MergeQueueEntry{first, admittedEntry("ws-a"), last})
 			h.registerOther("ws-away", "away", "b-away")
 			h.registerOther("ws-b", "b", "b-b")
 			closesOnLanding(h, "ws-away")
@@ -434,7 +436,7 @@ func TestALandingLeavesOpenTheWorkspaceItClosesWhenThatOneMovedMeanwhile(t *test
 			h.runner.before = func() { moveErr = tt.move(h) }
 
 			// Act
-			landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, nil)
+			landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 			// Assert
 			if moveErr != nil {

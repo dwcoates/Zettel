@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/storereader"
-	"zettel/daemon/internal/wsm"
 )
 
 // storePromptPage is a root page of one prompt AGENT was sent, as the store
@@ -33,7 +33,7 @@ func storePromptPage(agent string) *conversationv1.HistoryPage {
 // resumable records W1 with a session to resume, so its bring-up is a RESUME.
 func resumable(f *fleetFixture) ids.WorkspaceID {
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	return ws.ID
 }
 

@@ -2,14 +2,15 @@ package sidebar
 
 import (
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A FAMILY'S CHILDREN ARE GROUPED BY REPOSITORY (owner ruling, 2026-11-09;
 // frontend.v1.RosterOpenRow.repository_blocks): under each parent, first the
 // children of the parent's own repository, then ONE BLOCK per other
 // repository, the blocks in the parent's arranged order
-// (wsm.OrderRepositoryBlocks). Inside each group the children keep the order
+// (viewstate.OrderRepositoryBlocks). Inside each group the children keep the order
 // they are handed in (roster order). The tab bar, the sidebar and an agent's
 // arrangement read all walk the grouping this file states, so none of them
 // can disagree about where a block's rows stand.
@@ -24,23 +25,23 @@ type repoGroup[T any] struct {
 // blockOrder answers each parent's block order from the registry: its
 // arranged blocks and the repositories' stored places.
 type blockOrder struct {
-	stored map[ids.WorkspaceID][]wsm.RepositoryBlock
+	stored map[ids.WorkspaceID][]viewstate.RepositoryBlock
 	places map[ids.RepoID]int64
 }
 
 // newBlockOrder indexes REG's arranged blocks by parent.
 func newBlockOrder(reg Registry) blockOrder {
-	stored := map[ids.WorkspaceID][]wsm.RepositoryBlock{}
+	stored := map[ids.WorkspaceID][]viewstate.RepositoryBlock{}
 	for _, b := range reg.RepositoryBlocks {
 		stored[b.Parent] = append(stored[b.Parent], b)
 	}
-	return blockOrder{stored: stored, places: wsm.RepositoryPlaces(reg.Repositories)}
+	return blockOrder{stored: stored, places: viewstate.RepositoryPlaces(reg.Repositories)}
 }
 
 // group splits KIDS, the children drawn under PARENT (of repository OWN), into
 // its own-repository children and its blocks, in drawn order. REPO_OF answers
 // a child's repository.
-func group[T any](o blockOrder, parent wsm.Workspace, kids []T, repoOf func(T) ids.RepoID) (own []T, blocks []repoGroup[T]) {
+func group[T any](o blockOrder, parent workspacestate.Workspace, kids []T, repoOf func(T) ids.RepoID) (own []T, blocks []repoGroup[T]) {
 	byRepo := map[ids.RepoID][]T{}
 	var present []ids.RepoID
 	for _, kid := range kids {
@@ -54,7 +55,7 @@ func group[T any](o blockOrder, parent wsm.Workspace, kids []T, repoOf func(T) i
 		}
 		byRepo[repo] = append(byRepo[repo], kid)
 	}
-	for _, repo := range wsm.OrderRepositoryBlocks(present, o.stored[parent.ID], o.places) {
+	for _, repo := range viewstate.OrderRepositoryBlocks(present, o.stored[parent.ID], o.places) {
 		blocks = append(blocks, repoGroup[T]{repo: repo, members: byRepo[repo]})
 	}
 	return own, blocks

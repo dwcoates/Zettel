@@ -12,18 +12,18 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 )
 
 const testWS = ids.WorkspaceID("ws-1")
 
 // footerSummary is a whole summary of the footer work.
-var footerSummary = wsm.WorkspaceSummary{Long: "Fix the footer's stall detail. It reads wrong at a cold gate.", Short: "Fix the footer"}
+var footerSummary = workspacestate.WorkspaceSummary{Long: "Fix the footer's stall detail. It reads wrong at a cold gate.", Short: "Fix the footer"}
 
 // fakeStore is an in-memory summary store whose every call can be failed.
 type fakeStore struct {
-	summaries map[ids.WorkspaceID]wsm.WorkspaceSummary
+	summaries map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	titles    map[ids.WorkspaceID]string
 	putErr    error
 	dropErr   error
@@ -42,7 +42,7 @@ type fakeStore struct {
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{summaries: map[ids.WorkspaceID]wsm.WorkspaceSummary{}, titles: map[ids.WorkspaceID]string{},
+	return &fakeStore{summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{}, titles: map[ids.WorkspaceID]string{},
 		activities: map[ids.WorkspaceID]string{}}
 }
 
@@ -88,7 +88,7 @@ func (s *fakeStore) DropVendorTitle(_ context.Context, ws ids.WorkspaceID) (bool
 	return stood, nil
 }
 
-func (s *fakeStore) PutWorkspaceSummary(_ context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error {
+func (s *fakeStore) PutWorkspaceSummary(_ context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) error {
 	if s.putErr != nil {
 		return s.putErr
 	}
@@ -105,15 +105,15 @@ func (s *fakeStore) DropWorkspaceSummary(_ context.Context, ws ids.WorkspaceID) 
 	return stood, nil
 }
 
-func (s *fakeStore) WorkspaceSummaryOf(_ context.Context, ws ids.WorkspaceID) (wsm.WorkspaceSummary, bool, error) {
+func (s *fakeStore) WorkspaceSummaryOf(_ context.Context, ws ids.WorkspaceID) (workspacestate.WorkspaceSummary, bool, error) {
 	if s.readErr != nil {
-		return wsm.WorkspaceSummary{}, false, s.readErr
+		return workspacestate.WorkspaceSummary{}, false, s.readErr
 	}
 	summary, ok := s.summaries[ws]
 	return summary, ok, nil
 }
 
-func (s *fakeStore) WorkspaceSummariesOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceSummary, error) {
+func (s *fakeStore) WorkspaceSummariesOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.WorkspaceSummary, error) {
 	s.reads++
 	if s.readErr != nil {
 		return nil, s.readErr
@@ -142,10 +142,10 @@ func keptOf[T any](kept map[ids.WorkspaceID]T, workspaces []ids.WorkspaceID) map
 
 // fakeTopbar records every summary it is handed.
 type fakeTopbar struct {
-	installed []wsm.WorkspaceSummary
+	installed []workspacestate.WorkspaceSummary
 }
 
-func (t *fakeTopbar) SetSummary(_ ids.WorkspaceID, summary wsm.WorkspaceSummary) {
+func (t *fakeTopbar) SetSummary(_ ids.WorkspaceID, summary workspacestate.WorkspaceSummary) {
 	t.installed = append(t.installed, summary)
 }
 
@@ -278,7 +278,7 @@ func TestRestoreDrawsTheStoredSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if !reflect.DeepEqual(h.topbar.installed, []wsm.WorkspaceSummary{footerSummary}) {
+	if !reflect.DeepEqual(h.topbar.installed, []workspacestate.WorkspaceSummary{footerSummary}) {
 		t.Fatalf("installed %+v, want the stored summary", h.topbar.installed)
 	}
 }
@@ -334,7 +334,7 @@ func TestSetRecordsAndDrawsTheSummary(t *testing.T) {
 	if h.store.summaries[testWS] != footerSummary {
 		t.Fatalf("stored %+v, want the summary", h.store.summaries[testWS])
 	}
-	if !reflect.DeepEqual(h.topbar.installed, []wsm.WorkspaceSummary{footerSummary}) {
+	if !reflect.DeepEqual(h.topbar.installed, []workspacestate.WorkspaceSummary{footerSummary}) {
 		t.Fatalf("installed %+v, want the summary", h.topbar.installed)
 	}
 	if rec := h.recorded(t, "info", opSet); rec.Context["short_summary"] != footerSummary.Short || rec.Context["long_summary"] != footerSummary.Long {
@@ -374,7 +374,7 @@ func TestAClearDropsAndRetractsTheSummary(t *testing.T) {
 	if _, stands := h.store.summaries[testWS]; stands {
 		t.Fatalf("the summary still stands after a /clear")
 	}
-	if !reflect.DeepEqual(h.topbar.installed, []wsm.WorkspaceSummary{{}}) {
+	if !reflect.DeepEqual(h.topbar.installed, []workspacestate.WorkspaceSummary{{}}) {
 		t.Fatalf("installed %+v, want the retraction", h.topbar.installed)
 	}
 	if rec := h.recorded(t, "info", opReset); rec.Context["dropped"] != true {
@@ -493,7 +493,7 @@ func TestAWorkspaceWithASummaryOwesNothing(t *testing.T) {
 func TestAWorkspaceWithOnlyAShortSummaryOwesTheNote(t *testing.T) {
 	// Arrange: a summary set before long summaries existed.
 	h := newHarness(t)
-	h.store.summaries[testWS] = wsm.WorkspaceSummary{Short: "Fix the footer"}
+	h.store.summaries[testWS] = workspacestate.WorkspaceSummary{Short: "Fix the footer"}
 
 	// Act
 	note, owed, err := h.k.OwedNote(context.Background(), testWS)
@@ -510,7 +510,7 @@ func TestAWorkspaceWithOnlyAShortSummaryOwesTheNote(t *testing.T) {
 func TestRestoreDrawsAShortOnlySummary(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	shortOnly := wsm.WorkspaceSummary{Short: "Fix the footer"}
+	shortOnly := workspacestate.WorkspaceSummary{Short: "Fix the footer"}
 	h.store.summaries[testWS] = shortOnly
 
 	// Act
@@ -520,7 +520,7 @@ func TestRestoreDrawsAShortOnlySummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if !reflect.DeepEqual(h.topbar.installed, []wsm.WorkspaceSummary{shortOnly}) {
+	if !reflect.DeepEqual(h.topbar.installed, []workspacestate.WorkspaceSummary{shortOnly}) {
 		t.Fatalf("installed %+v, want the short summary drawn", h.topbar.installed)
 	}
 	if rec := h.recorded(t, "debug", opRestore); rec.Context["complete"] != false {

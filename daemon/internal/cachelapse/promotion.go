@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // A JOINING SUCCESSOR WRITES NOTHING, AND WRITES WHAT IT WITHHELD AT ITS
@@ -45,7 +45,7 @@ func (k *Keeper) withheldWhileJoining(log dlog.Logger, what string, fields dlog.
 // withholdEnd remembers WS's keep-alive run's end asked at ENDING for the
 // promotion, keeping the ending that decides more when one is already
 // withheld.
-func (k *Keeper) withholdEnd(ws ids.WorkspaceID, ending wsm.KeepaliveRunEnding) {
+func (k *Keeper) withholdEnd(ws ids.WorkspaceID, ending sessionstate.KeepaliveRunEnding) {
 	if held, ok := k.withheldEnds[ws]; ok && decisiveness(held) >= decisiveness(ending) {
 		return
 	}
@@ -62,11 +62,11 @@ func (k *Keeper) withholdEnd(ws ids.WorkspaceID, ending wsm.KeepaliveRunEnding) 
 // a standing closed row the cap records run_cap where the closure would
 // record closed, and run_cap is the truer end: the run had already spent its
 // break-even, which a close after it does not undo.
-func decisiveness(ending wsm.KeepaliveRunEnding) int {
+func decisiveness(ending sessionstate.KeepaliveRunEnding) int {
 	switch ending {
-	case wsm.RunEndingCap:
+	case sessionstate.RunEndingCap:
 		return 2
-	case wsm.RunEndingClosure:
+	case sessionstate.RunEndingClosure:
 		return 1
 	default:
 		return 0
@@ -101,7 +101,7 @@ func (k *Keeper) promoted(ctx context.Context) {
 		return
 	}
 	ends, owing := k.withheldEnds, k.withheldOwing
-	k.withheldEnds, k.withheldOwing = map[ids.WorkspaceID]wsm.KeepaliveRunEnding{}, map[ids.WorkspaceID]struct{}{}
+	k.withheldEnds, k.withheldOwing = map[ids.WorkspaceID]sessionstate.KeepaliveRunEnding{}, map[ids.WorkspaceID]struct{}{}
 	for _, ws := range slices.Sorted(maps.Keys(ends)) {
 		k.endRun(ctx, log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), ws, ends[ws])
 	}

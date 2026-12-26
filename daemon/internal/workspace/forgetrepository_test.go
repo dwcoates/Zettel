@@ -10,24 +10,26 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // forgettableRepository registers a repository of its own at a fresh main
 // worktree under parent (a fresh directory when empty), with its OPEN main
 // worktree workspace and `linked' more open workspaces, and answers the
 // repository and its workspaces, main worktree first.
-func forgettableRepository(t *testing.T, f *fixture, id ids.RepoID, parent string, linked int) (wsm.Repository, []wsm.Workspace) {
+func forgettableRepository(t *testing.T, f *fixture, id ids.RepoID, parent string, linked int) (workspacestate.Repository, []workspacestate.Workspace) {
 	t.Helper()
 	dir := worktreeDir(t)
 	if parent != "" {
 		dir = filepath.Join(parent, string(id))
 	}
-	repo := wsm.Repository{ID: id, Dir: dir}
+	repo := workspacestate.Repository{ID: id, Dir: dir}
 	f.db.repositories = append(f.db.repositories, repo)
-	workspaces := []wsm.Workspace{{ID: ids.WorkspaceID(string(id) + "-main"), Dir: dir, Repo: id, Name: string(id)}}
+	workspaces := []workspacestate.Workspace{{ID: ids.WorkspaceID(string(id) + "-main"), Dir: dir, Repo: id, Name: string(id)}}
 	for i := 0; i < linked; i++ {
-		workspaces = append(workspaces, wsm.Workspace{
+		workspaces = append(workspaces, workspacestate.Workspace{
 			ID: ids.WorkspaceID(fmt.Sprintf("%s-linked-%d", id, i)), Dir: worktreeDir(t), Repo: id, Name: fmt.Sprintf("%s-linked-%d", id, i),
 		})
 	}
@@ -235,7 +237,7 @@ func TestForgetRepositoryStandsDownASubsectionLeadsLiveSession(t *testing.T) {
 	f := newFixture(t)
 	repo, _ := forgettableRepository(t, f, "repo-a", "", 0)
 	pointGitAt(f, repo.Dir)
-	lead := wsm.Workspace{ID: "later-lead", Dir: worktreeDir(t), Repo: repo.ID, Name: "later", Leads: wsm.SpaceSubsection}
+	lead := workspacestate.Workspace{ID: "later-lead", Dir: worktreeDir(t), Repo: repo.ID, Name: "later", Leads: workspacestate.SpaceSubsection}
 	f.db.with(lead)
 	f.fleet.live[lead.ID] = true
 
@@ -289,19 +291,19 @@ func TestForgetRepositoryRefusesAPathOutsideEveryRepository(t *testing.T) {
 func TestForgetRepositoryRefusalsChangeNothing(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(f *fixture, ws wsm.Workspace)
+		arrange func(f *fixture, ws workspacestate.Workspace)
 		arm     string
 	}{
-		{name: "a merge the driver is running", arm: ArmMergePending, arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "a merge the driver is running", arm: ArmMergePending, arrange: func(f *fixture, ws workspacestate.Workspace) {
 			f.merge.facts[ws.ID] = footer.MergeFacts{State: "merging"}
 		}},
-		{name: "a merge standing on its queue", arm: ArmMergePending, arrange: func(f *fixture, ws wsm.Workspace) {
-			f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: ws.ID, State: wsm.MergeAdmitted}}}
+		{name: "a merge standing on its queue", arm: ArmMergePending, arrange: func(f *fixture, ws workspacestate.Workspace) {
+			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": {{Workspace: ws.ID, State: mergestate.MergeAdmitted}}}
 		}},
-		{name: "a workspace handed to a successor", arm: ArmTransferringAway, arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "a workspace handed to a successor", arm: ArmTransferringAway, arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.owner.standing = StandingTransferringAway
 		}},
-		{name: "a workspace not yet adopted", arm: ArmNotYetAdopted, arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "a workspace not yet adopted", arm: ArmNotYetAdopted, arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.owner.standing = StandingNotYetAdopted
 		}},
 	}
@@ -348,7 +350,7 @@ func TestForgetRepositoryAnswersAMergeTheDeletionRefusedAsMergePending(t *testin
 	f := newFixture(t)
 	repo, workspaces := forgettableRepository(t, f, "repo-a", "", 0)
 	pointGitAt(f, repo.Dir)
-	f.db.forgetRepositoryErr = &wsm.RepositoryInUseError{Repo: repo.ID, What: "merge-queue entries", Count: 1, Workspace: workspaces[0].ID}
+	f.db.forgetRepositoryErr = &workspacestate.RepositoryInUseError{Repo: repo.ID, What: "merge-queue entries", Count: 1, Workspace: workspaces[0].ID}
 
 	// Act
 	_, err := f.verbs.ForgetRepository(context.Background(), repo.Dir)
@@ -363,31 +365,31 @@ func TestForgetRepositoryAnswersAMergeTheDeletionRefusedAsMergePending(t *testin
 func TestForgetRepositoryFailuresKeepTheRepositoryAndSaySo(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(f *fixture, ws wsm.Workspace)
+		arrange func(f *fixture, ws workspacestate.Workspace)
 		message string
 		// cause is the failure the answer wraps; nil is errFake.
 		cause error
 	}{
-		{name: "the registered repositories cannot be read", message: "could not read the registered repositories; nothing was forgotten", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the registered repositories cannot be read", message: "could not read the registered repositories; nothing was forgotten", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.db.listRepositoriesErr = errFake
 		}},
-		{name: "the registered workspaces cannot be read", message: "could not read the registered workspaces; nothing was forgotten", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the registered workspaces cannot be read", message: "could not read the registered workspaces; nothing was forgotten", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.db.listWorkspacesErr = errFake
 		}},
-		{name: "the merge queues cannot be read", message: "could not read whether the workspace has a merge pending; nothing was forgotten", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the merge queues cannot be read", message: "could not read whether the workspace has a merge pending; nothing was forgotten", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.db.mergeQueuesErr = errFake
 		}},
-		{name: "a start under way will not end", message: "a workspace's start under way did not end; the repository was not forgotten", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "a start under way will not end", message: "a workspace's start under way did not end; the repository was not forgotten", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.fleet.fenceErr = errFake
 		}},
-		{name: "a session will not stand down", message: "the workspace's session could not be stood down; the repository was not forgotten", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "a session will not stand down", message: "the workspace's session could not be stood down; the repository was not forgotten", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			f.fleet.live[ws.ID] = true
 			f.fleet.stopErr = errFake
 		}},
-		{name: "the merging workspace cannot be read", message: "could not read the workspace whose merge kept the repository; it is still registered", cause: wsm.ErrNotFound, arrange: func(f *fixture, _ wsm.Workspace) {
-			f.db.forgetRepositoryErr = &wsm.RepositoryInUseError{What: "merge-queue entries", Count: 1, Workspace: "absent"}
+		{name: "the merging workspace cannot be read", message: "could not read the workspace whose merge kept the repository; it is still registered", cause: state.ErrNotFound, arrange: func(f *fixture, _ workspacestate.Workspace) {
+			f.db.forgetRepositoryErr = &workspacestate.RepositoryInUseError{What: "merge-queue entries", Count: 1, Workspace: "absent"}
 		}},
-		{name: "the registry deletion fails", message: "could not delete the repository's records; it is still registered", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the registry deletion fails", message: "could not delete the repository's records; it is still registered", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.db.forgetRepositoryErr = errFake
 		}},
 	}

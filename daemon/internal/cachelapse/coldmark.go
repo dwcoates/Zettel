@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// This file is the cold mark (wsm.Workspace.CacheKnownCold): the turn clock at
+// This file is the cold mark (workspacestate.Workspace.CacheKnownCold): the turn clock at
 // which a workspace's prompt cache was last known cold, on its row, so no
 // keep-alive is owed until a real turn closes after it (owner ruling,
 // 2026-10-29: passing the cold gate by any answer makes no LLM request of its

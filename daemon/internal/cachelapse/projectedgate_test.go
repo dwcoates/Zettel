@@ -8,27 +8,28 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
-func (f *fakeDB) SetProjectedColdGate(_ context.Context, id wsm.WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error {
+func (f *fakeDB) SetProjectedColdGate(_ context.Context, id ids.WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.projectedErr != nil {
 		return f.projectedErr
 	}
 	if f.projected == nil {
-		f.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{}
+		f.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{}
 	}
-	f.projected[id] = wsm.ProjectedColdGate{Workspace: id, DueAt: dueAt, Cold: cold}
+	f.projected[id] = sessionstate.ProjectedColdGate{Workspace: id, DueAt: dueAt, Cold: cold}
 	return nil
 }
 
-func (f *fakeDB) ClearProjectedColdGate(_ context.Context, id wsm.WorkspaceID) (bool, error) {
+func (f *fakeDB) ClearProjectedColdGate(_ context.Context, id ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.projectedErr != nil {
@@ -39,23 +40,23 @@ func (f *fakeDB) ClearProjectedColdGate(_ context.Context, id wsm.WorkspaceID) (
 	return had, nil
 }
 
-func (f *fakeDB) ProjectedColdGate(_ context.Context, id wsm.WorkspaceID) (wsm.ProjectedColdGate, bool, error) {
+func (f *fakeDB) ProjectedColdGate(_ context.Context, id ids.WorkspaceID) (sessionstate.ProjectedColdGate, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.projectedErr != nil {
-		return wsm.ProjectedColdGate{}, false, f.projectedErr
+		return sessionstate.ProjectedColdGate{}, false, f.projectedErr
 	}
 	p, ok := f.projected[id]
 	return p, ok, nil
 }
 
-func (f *fakeDB) ProjectedColdGates(context.Context) ([]wsm.ProjectedColdGate, error) {
+func (f *fakeDB) ProjectedColdGates(context.Context) ([]sessionstate.ProjectedColdGate, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.projectedErr != nil {
 		return nil, f.projectedErr
 	}
-	var all []wsm.ProjectedColdGate
+	var all []sessionstate.ProjectedColdGate
 	for _, p := range f.projected {
 		all = append(all, p)
 	}
@@ -73,12 +74,12 @@ func statedGate(at time.Time, tokens uint64) *conversationv1.SessionCacheLapse {
 	}
 }
 
-func projectedHarness(t *testing.T, rec wsm.Workspace) *harness {
+func projectedHarness(t *testing.T, rec workspacestate.Workspace) *harness {
 	t.Helper()
 	return newHarness(t, rec)
 }
 
-func visibleWorkspace() wsm.Workspace { return wsm.Workspace{ID: theWorkspace} }
+func visibleWorkspace() workspacestate.Workspace { return workspacestate.Workspace{ID: theWorkspace} }
 
 func TestAGatedProjectionIsKeptAndArmedForAnyWorkspace(t *testing.T) {
 	// Arrange
@@ -196,7 +197,7 @@ func TestRaiseGateLeavesAWorkspaceItShouldNotRaiseFor(t *testing.T) {
 	closed.Finished = true
 	tests := []struct {
 		name string
-		rec  wsm.Workspace
+		rec  workspacestate.Workspace
 		gate *conversationv1.SessionCold
 	}{
 		{name: "a backlogged workspace, whose cache lapse owns it", rec: backlogged},
@@ -208,7 +209,7 @@ func TestRaiseGateLeavesAWorkspaceItShouldNotRaiseFor(t *testing.T) {
 			// Arrange
 			h := projectedHarness(t, tt.rec)
 			h.gate = tt.gate
-			h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {
+			h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {
 				Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000},
 			}}
 
@@ -227,7 +228,7 @@ func TestRaiseGateRetiresTheProjectionOfAGateThatAlreadyStands(t *testing.T) {
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())
 	h.gate = &conversationv1.SessionCold{ContextTokens: 1}
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{}}}
 
 	// Act
 	h.keeper.raiseGate(context.Background(), theWorkspace, h.clock.Now())
@@ -242,7 +243,7 @@ func TestRaiseGateRearmsAProjectionRestatedLater(t *testing.T) {
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())
 	later := h.clock.Now().Add(time.Hour)
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: later, Cold: &conversationv1.SessionCold{}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: later, Cold: &conversationv1.SessionCold{}}}
 
 	// Act
 	h.keeper.raiseGate(context.Background(), theWorkspace, h.clock.Now())
@@ -257,7 +258,7 @@ func TestRaiseGateThatTheFleetDeclinesIsRecordedAndLeftForTheNextProjection(t *t
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())
 	h.raiseOutcome = false
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
 
 	// Act
 	h.keeper.raiseGate(context.Background(), theWorkspace, h.clock.Now())
@@ -277,7 +278,7 @@ func declinedGate(t *testing.T) *harness {
 	t.Helper()
 	h := projectedHarness(t, visibleWorkspace())
 	h.raiseOutcome = false
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
 	h.keeper.raiseGate(context.Background(), theWorkspace, h.clock.Now())
 	return h
 }
@@ -331,7 +332,7 @@ func TestRaiseGateThatFailsIsLoggedAndAskedAgainShortly(t *testing.T) {
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())
 	h.raiseErr = errors.New("session read failed")
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
 	now := h.clock.Now()
 
 	// Act
@@ -350,7 +351,7 @@ func TestRestoreArmsEveryRecordedProjection(t *testing.T) {
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())
 	due := h.clock.Now().Add(time.Hour)
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: due, Cold: &conversationv1.SessionCold{}}}
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: due, Cold: &conversationv1.SessionCold{}}}
 	h.db.listErr = nil
 
 	// Act

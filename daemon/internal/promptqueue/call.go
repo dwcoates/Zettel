@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // NO QUEUE LOCK IS EVER HELD ACROSS A CALL TO THE SHIM.
@@ -392,7 +392,7 @@ func (q *queue) runningTurn(ws ids.WorkspaceID) (ids.TurnID, bool) {
 // unclaimed refuses, with ErrBeingDelivered, a hold a call in flight claims:
 // the call may yet fail and return the hold to the tray, so the hold is
 // neither held nor delivered while it stands.
-func (q *queue) unclaimed(ws ids.WorkspaceID, held wsm.HeldPrompt, log dlog.Logger, op string) error {
+func (q *queue) unclaimed(ws ids.WorkspaceID, held promptstate.HeldPrompt, log dlog.Logger, op string) error {
 	if !q.claimedByCall(ws, held.Turn) {
 		return nil
 	}

@@ -10,6 +10,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -19,7 +23,6 @@ import (
 	"zettel/daemon/internal/landedbranch"
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -158,7 +161,7 @@ func (r *run) recordUndeployed(ctx context.Context, log dlog.Logger, out outcome
 		// only the deploy's notice will not name it.
 		return
 	}
-	landing := wsm.UndeployedLanding{MergeWorkspace: r.ws, MergeName: name, LandedAt: r.o.deps.Now()}
+	landing := deploystate.UndeployedLanding{MergeWorkspace: r.ws, MergeName: name, LandedAt: r.o.deps.Now()}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "merge_name": name, "commit": out.landed}
 	if err := r.o.deps.DB.RecordUndeployedLanding(ctx, landing); err != nil {
 		log.Error("daemon.merge.record_undeployed", "could not record the landing as waiting for its deploy; the deploy's notice will not name it", dlog.WithCause(fields, err))
@@ -272,7 +275,7 @@ func (o *orchestrator) raiseResolved(ws ids.WorkspaceID, out Ending) {
 // conversation, which stays open after it: a failure, or an abandonment, an
 // eviction included. A landing closed the workspace, so it is not reported;
 // the workspace's parent, if it has one, is told of it as the child's one
-// update (wsm.ParentFollowedEvents).
+// update (noticestate.ParentFollowedEvents).
 //
 // A MERGE THE USER OR THE OPERATOR RELEASED (an evict, a dequeue) IS NOT
 // REPORTED BACK (owner ruling, 2026-11-17): whoever released it already
@@ -383,7 +386,7 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 			log.Info(op, "the merged workspace owns pull requests not yet merged; it stays open until they merge", dlog.Context{dlog.KeyWorkspaceID: string(closes)})
 			continue
 		}
-		if err := r.o.deps.DB.MarkFinished(ctx, closes, wsm.Finish{At: r.o.deps.Now(), By: wsm.FinishByMerge, Outcome: wsm.OutcomeLanded}); err != nil {
+		if err := r.o.deps.DB.MarkFinished(ctx, closes, workspacestate.Finish{At: r.o.deps.Now(), By: workspacestate.FinishByMerge, Outcome: workspacestate.OutcomeLanded}); err != nil {
 			release()
 			log.Error(op, "could not finish the merged workspace", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
@@ -416,13 +419,13 @@ func (r *run) landedAt(ctx context.Context, log dlog.Logger, op string) time.Tim
 }
 
 // awaitsOwnedPullRequests reports whether WS owns pull requests that have not
-// all merged (wsm.OwnedPullRequestsMerged).
+// all merged (linkstate.OwnedPullRequestsMerged).
 func (r *run) awaitsOwnedPullRequests(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	links, err := r.o.deps.DB.WorkspaceLinks(ctx, ws)
 	if err != nil {
 		return false, err
 	}
-	owns, merged := wsm.OwnedPullRequestsMerged(links)
+	owns, merged := linkstate.OwnedPullRequestsMerged(links)
 	return owns && !merged, nil
 }
 
@@ -595,7 +598,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// THE DISPLACED TURN GOES BACK THE MOMENT THE LEASE IS RELEASED, before
 	// the terminal, the run leaving its line, or any close or tree removal.
 	// Each of those can let the cache keeper park the workspace's session
-	// (wsm.Session.BringUpHold, cachelapse.Keeper.ShimHoldChanged): put back
+	// (sessionstate.Session.BringUpHold, cachelapse.Keeper.ShimHoldChanged): put back
 	// after them, the turn met a parked session and a revival, the gap
 	// between work owed and work running the allocation forbids. The
 	// resubmission is also a workspace-bound act -- it records a turn and
@@ -632,7 +635,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	requeued := out.abandoned.requeues() && deploying.merge == nil
 	var ledger ids.LeaseID
 	if requeued {
-		ledger = ids.LeaseID(wsm.NewLeaseID())
+		ledger = ids.LeaseID(ids.NewLeaseID())
 	}
 	left := r.o.leaveLine(r, func() error {
 		if requeued {
@@ -790,7 +793,7 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 }
 
 // cleanupLanded removes the source worktree a landed one-shot was created to
-// clean up (wsm.LandingEffects.CleanupDir) through git's clean door, never forced: a
+// clean up (mergestate.LandingEffects.CleanupDir) through git's clean door, never forced: a
 // worktree that holds uncommitted changes is kept, and says so. One already
 // gone (its maker removed it while the merge stood in line) leaves nothing to
 // clean up, so git is asked nothing of it. The branch is never deleted.
@@ -1314,7 +1317,7 @@ func (r *run) resubmitDisplaced(ctx context.Context) {
 	// mark came down, would have the next boot put the same turn back a second
 	// time. A claim that answers false means the sweep already put it back,
 	// and this owner resubmits NOTHING.
-	again := wsm.NewTurnID()
+	again := ids.NewTurnID()
 	claimed, err := r.o.deps.Queue.ClaimDisplacedTurn(ctx, r.ws, displaced.Turn, again)
 	if err != nil {
 		r.o.log(ctx, r.ws).Error("daemon.merge.resubmit", "could not claim the displaced turn",
@@ -1399,7 +1402,7 @@ func (r *run) selfReload(ctx context.Context, out outcome) {
 // landing 7 added is `FeedMergeAbandoned.summary`: the resolved sentence for
 // the collapsed line, composed from the abandon CAUSE, so the cause reaches a
 // reader in prose even though the arm does not distinguish it.
-func (o *orchestrator) publishAbandoned(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry wsm.MergeQueueEntry, cause AbandonCause) {
+func (o *orchestrator) publishAbandoned(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry mergestate.MergeQueueEntry, cause AbandonCause) {
 	o.publishAbandonedWith(ctx, ws, ledger, entry, cause, o.abandonedSentence(ws, cause, false))
 }
 
@@ -1428,7 +1431,7 @@ func (o *orchestrator) abandonedSentence(ws ids.WorkspaceID, cause AbandonCause,
 // abandoned terminal reading SUMMARY, its banner and its hand-back, then its
 // surfaces. publishAbandoned is the merge that never ran; a merge a restart
 // took back and that left before it resumed reads the running sentence.
-func (o *orchestrator) publishAbandonedWith(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry wsm.MergeQueueEntry, cause AbandonCause, summary string) {
+func (o *orchestrator) publishAbandonedWith(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry mergestate.MergeQueueEntry, cause AbandonCause, summary string) {
 	const op = "daemon.merge.abandoned"
 	// THE ABANDONMENT IS AN INFO RECORD, keyed by the cause: which of the four
 	// ends a merge had is exactly what a reader of the run log comes for, and
@@ -1458,7 +1461,7 @@ func (o *orchestrator) publishAbandonedWith(ctx context.Context, ws ids.Workspac
 // ending publishAbandonedWith and a merge put back in line at its cold gate
 // share, and answers false when the entry carries no queued time, which is a
 // defect recorded at ERROR: the bubble is not ended.
-func (o *orchestrator) endAbandonedBubble(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry wsm.MergeQueueEntry, cause AbandonCause, summary string) bool {
+func (o *orchestrator) endAbandonedBubble(ctx context.Context, ws ids.WorkspaceID, ledger ids.LeaseID, entry mergestate.MergeQueueEntry, cause AbandonCause, summary string) bool {
 	const op = "daemon.merge.abandoned"
 	// THE HEAD'S CLOCK RUNS FROM WHEN THE MERGE WAS QUEUED, as every drawing
 	// of a merge still in line (headClockMS): it never ran here, so the queued
@@ -1483,7 +1486,7 @@ func (o *orchestrator) endAbandonedBubble(ctx context.Context, ws ids.WorkspaceI
 // abandonedLabel is the head's branch line for a merge that never ran. The
 // label is read where it is available and the workspace's own id stands in
 // where it is not: an unreadable label must not stop the bubble from ending.
-func (o *orchestrator) abandonedLabel(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) branchLine {
+func (o *orchestrator) abandonedLabel(ctx context.Context, ws ids.WorkspaceID, source mergestate.MergeSource) branchLine {
 	label, err := o.sourceLabel(ctx, ws, source)
 	if err != nil {
 		o.deps.Log.Global().Error("daemon.merge.abandoned",
@@ -1591,7 +1594,7 @@ func (o *orchestrator) prioritize(ctx context.Context, ws ids.WorkspaceID) error
 		failed:  logsite.Msg("could not move a merge to the front of the merges waiting in its queue"),
 		unmoved: logsite.Msg("a merge asked to run next is running or already first in line, and stays where it is"),
 		moved:   logsite.Msg("moved a merge to the front of the merges waiting in its queue"),
-		do: func(repo wsm.RepoKey) (bool, error) {
+		do: func(repo mergestate.RepoKey) (bool, error) {
 			return o.deps.DB.PrioritizeMerge(ctx, repo, ws)
 		},
 	})

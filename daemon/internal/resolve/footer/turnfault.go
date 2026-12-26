@@ -3,6 +3,7 @@ package footer
 import (
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -10,7 +11,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a turn that ended abnormally puts
@@ -81,7 +81,7 @@ func (s *wsState) recordQueryDeath(died *conversationv1.SessionQueryDied) {
 // SetTurnEnded takes the close the prompt queue's door recorded for the last
 // turn — the very call the roster takes beside it — and raises the turn fault
 // that close and the recorded failure resolve to (ladder.ResolveTurnFault).
-func (r *resolver) SetTurnEnded(ws ids.WorkspaceID, how wsm.TurnClose) {
+func (r *resolver) SetTurnEnded(ws ids.WorkspaceID, how promptstate.TurnClose) {
 	r.mutate(ws, "daemon.footer.set_turn_ended", logsite.Msg("the footer took the turn's close"),
 		dlog.Context{"close": how.String()}, func(s *wsState) {
 			log := r.logOf(ws, s)
@@ -119,7 +119,7 @@ func (r *resolver) SetTurnEnded(ws ids.WorkspaceID, how wsm.TurnClose) {
 			}
 			raised := &turnFaultState{fault: fault, at: r.opts.clock.Now()}
 			switch {
-			case ending != nil && class != ladder.NoFailure && how != wsm.CloseAgentDied:
+			case ending != nil && class != ladder.NoFailure && how != promptstate.CloseAgentDied:
 				raised.words = ending.words
 				raised.retryAt = ending.retryAt
 				raised.signInCures = ending.signInCures

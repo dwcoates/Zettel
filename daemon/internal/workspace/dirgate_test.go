@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // makeDirGate makes the directory of WS's gate, as its holder does, and answers
@@ -63,63 +63,71 @@ func (f *fixture) dirGateFree(ws ids.WorkspaceID) (bool, error) {
 // step went past the gate.
 func directoryGateUsers() []struct {
 	name    string
-	arrange func(t *testing.T, f *fixture) wsm.Workspace
-	run     func(ctx context.Context, f *fixture, ws wsm.Workspace) error
+	arrange func(t *testing.T, f *fixture) workspacestate.Workspace
+	run     func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error
 	acted   func(f *fixture) bool
 } {
 	return []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture) wsm.Workspace
-		run     func(ctx context.Context, f *fixture, ws wsm.Workspace) error
+		arrange func(t *testing.T, f *fixture) workspacestate.Workspace
+		run     func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error
 		acted   func(f *fixture) bool
 	}{
 		{
-			name:    "an open",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return finishedWorkspace(t, f, "w1", finishedAt) },
-			run:     func(ctx context.Context, f *fixture, _ wsm.Workspace) error { return f.verbs.Open(ctx, "w1", nil) },
-			acted:   func(f *fixture) bool { return !f.db.workspaces["w1"].Finished },
+			name: "an open",
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
+				return finishedWorkspace(t, f, "w1", finishedAt)
+			},
+			run: func(ctx context.Context, f *fixture, _ workspacestate.Workspace) error {
+				return f.verbs.Open(ctx, "w1", nil)
+			},
+			acted: func(f *fixture) bool { return !f.db.workspaces["w1"].Finished },
 		},
 		{
 			name: "a registration of a finished workspace's directory",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace {
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
 				ws := f.workspace("w1", worktreeDir(t))
 				ws.Finished = true
-				ws.Finish = &wsm.Finish{At: finishedAt, By: wsm.FinishByUser, Outcome: wsm.OutcomeDelivered}
+				ws.Finish = &workspacestate.Finish{At: finishedAt, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}
 				f.db.with(ws)
 				return ws
 			},
-			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
-				_, err := f.verbs.Register(ctx, ws.Dir, wsm.RegisterFacts{})
+			run: func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error {
+				_, err := f.verbs.Register(ctx, ws.Dir, workspacestate.RegisterFacts{})
 				return err
 			},
 			acted: func(f *fixture) bool { return !f.db.workspaces["w1"].Finished },
 		},
 		{
 			name: "a missing directory's settle",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace {
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
 				ws := goneWorkspace(t, f)
 				withBranch(f, ws)
 				return ws
 			},
-			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
+			run: func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error {
 				_, err := f.verbs.SettleMissingDirectory(ctx, testMissingDirOp, ws, errGone)
 				return err
 			},
 			acted: func(f *fixture) bool { return len(f.git.restored) != 0 },
 		},
 		{
-			name:    "a retire",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return finishedWorkspace(t, f, "w1", finishedAt) },
-			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
+			name: "a retire",
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
+				return finishedWorkspace(t, f, "w1", finishedAt)
+			},
+			run: func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error {
 				_, err := f.verbs.(*verbs).retireTree(ctx, f.log.logger, "retire", ws, filepath.Dir(ws.Dir), finishedAt, dlog.Context{})
 				return err
 			},
 			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.git.removedClean) != 0 },
 		},
 		{
-			name:    "a purge",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return finishedWorkspace(t, f, "w1", finishedAt) },
-			run: func(ctx context.Context, f *fixture, ws wsm.Workspace) error {
+			name: "a purge",
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
+				return finishedWorkspace(t, f, "w1", finishedAt)
+			},
+			run: func(ctx context.Context, f *fixture, ws workspacestate.Workspace) error {
 				return f.verbs.(*verbs).purge(ctx, f.log.logger, ws)
 			},
 			acted: func(f *fixture) bool {
@@ -128,8 +136,8 @@ func directoryGateUsers() []struct {
 		},
 		{
 			name:    "a creation's undo",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return f.workspace("w1", t.TempDir()) },
-			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace { return f.workspace("w1", t.TempDir()) },
+			run: func(ctx context.Context, f *fixture, _ workspacestate.Workspace) error {
 				return f.verbs.UndoCreation(ctx, "w1")
 			},
 			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.git.nuked) != 0 },
@@ -137,29 +145,29 @@ func directoryGateUsers() []struct {
 		{
 			name:    "an intake's retirement",
 			arrange: intakeWorkspace,
-			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+			run: func(ctx context.Context, f *fixture, _ workspacestate.Workspace) error {
 				return f.verbs.(*verbs).retireIntake(ctx, "w1")
 			},
 			acted: func(f *fixture) bool { return len(f.db.closures["w1"])+len(f.git.nuked) != 0 },
 		},
 		{
 			name:    "a finish",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace { return f.workspace("w1", t.TempDir()) },
-			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
-				return f.verbs.Finish(ctx, "w1", wsm.FinishByUser, wsm.OutcomeAbandoned, wsm.ChildrenHold)
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace { return f.workspace("w1", t.TempDir()) },
+			run: func(ctx context.Context, f *fixture, _ workspacestate.Workspace) error {
+				return f.verbs.Finish(ctx, "w1", workspacestate.FinishByUser, workspacestate.OutcomeAbandoned, workspacestate.ChildrenHold)
 			},
 			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.db.closures["w1"]) != 0 },
 		},
 		{
 			name: "a rename's owed move",
-			arrange: func(t *testing.T, f *fixture) wsm.Workspace {
+			arrange: func(t *testing.T, f *fixture) workspacestate.Workspace {
 				ws := f.workspace("w1", renameWorktree(t))
-				if err := f.db.Rename(context.Background(), "w1", "moved", &wsm.MoveTarget{Branch: "moved", Dir: ws.Dir + "-moved"}); err != nil {
+				if err := f.db.Rename(context.Background(), "w1", "moved", &workspacestate.MoveTarget{Branch: "moved", Dir: ws.Dir + "-moved"}); err != nil {
 					t.Fatalf("Rename: %v", err)
 				}
 				return ws
 			},
-			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+			run: func(ctx context.Context, f *fixture, _ workspacestate.Workspace) error {
 				return f.verbs.(*verbs).applyOwedMove(ctx, "w1")
 			},
 			acted: func(f *fixture) bool { return len(f.db.owedMoves) == 0 || f.db.owedMoves["w1"].Moving },
@@ -312,7 +320,7 @@ func TestAFinishHoldsItsGateAgainstAnotherDaemonUntilTheTreeIsGone(t *testing.T)
 	}
 
 	// Act.
-	err := f.verbs.Finish(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeAbandoned, wsm.ChildrenHold)
+	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeAbandoned, workspacestate.ChildrenHold)
 	awaitTreeRemovals(f)
 
 	// Assert.
@@ -335,7 +343,7 @@ func TestAFinishWhoseSessionCannotBeEndedGivesItsGateBack(t *testing.T) {
 	f.fleet.stopErr = errFake
 
 	// Act.
-	err := f.verbs.Finish(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeAbandoned, wsm.ChildrenHold)
+	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeAbandoned, workspacestate.ChildrenHold)
 
 	// Assert.
 	if !errors.Is(err, errFake) {

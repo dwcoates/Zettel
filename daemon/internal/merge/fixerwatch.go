@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
 )
 
 // fixerStoppedSummary is what the user is told when the lead's fix turn
@@ -24,11 +27,11 @@ const fixerStoppedSummary = "the merge queue lead's turn ended without landing a
 // under way ends with an edge that runs the next pass (FixerTurnEnded), and
 // a turn that ended while no daemon watched has its close in the turn
 // store, which the boot's pass reads. THE TURN IS THE CHECK'S OWN RECORD
-// (wsm.DeployCheck.FixerTurn), the latest brief the daemon gave the lead
+// (deploystate.DeployCheck.FixerTurn), the latest brief the daemon gave the lead
 // for its fix; one held or never submitted is brought on (bringTurnOn). A
 // finish under way owns the queue from there (finishFromStep), and
 // its failed gate briefs the lead again (briefFixer).
-func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) {
+func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, fields dlog.Context) {
 	finish, err := o.finishUnderWay(ctx, q.key)
 	if err != nil {
 		o.roundFailed(ctx, q, m, "could not read whether the merge queue lead's finish is under way", err, fields)
@@ -38,7 +41,7 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 		o.deps.Log.Global().Info(opDeployCheck, "the lead's finish is under way; the queue stays held for its deploy", withField(fields, "finishing", string(finish.Workspace)))
 		return
 	}
-	lead, found, err := o.deps.DB.LeadOf(ctx, wsm.SpaceMergeQueue, q.repository.ID)
+	lead, found, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceMergeQueue, q.repository.ID)
 	if err != nil {
 		o.roundFailed(ctx, q, m, "could not read the merge queue lead the fix is dispatched to", err, fields)
 		return
@@ -90,7 +93,7 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 	// A FIX TURN THE USER INTERRUPTED IS THE USER'S (owner ruling,
 	// 2026-11-18): nothing is escalated into the session they took over; the
 	// queue stays held for the fix they drive the lead to.
-	if closed == wsm.CloseKilled {
+	if closed == promptstate.CloseKilled {
 		o.deps.Log.Global().Info(opDeployCheck, "the user interrupted the lead's fix turn; the fix is left to the user's turns with the lead, and nothing is escalated", fields)
 		return
 	}
@@ -103,9 +106,9 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 // for it left the queue unsent, and when WS is
 // a merge queue lead whose check is dispatched, a pass settles that check
 // (watchFixer). Any other workspace's turn is no check's.
-func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID) {
+func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws ids.WorkspaceID) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
-	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
+	repo, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws)
 	if err != nil {
 		o.deployCheckFailed(ctx, fields, logsite.Msg("could not read whether the workspace whose turn ended is a merge queue lead; its check is settled by the next pass"), err)
 		return
@@ -136,7 +139,7 @@ func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID) {
 //
 // A SUBMISSION MAY BE CUT AT ANY POINT: the turn is on record, and whoever takes
 // the finish up next brings it on under the same id (settleStoppedFix).
-func (o *orchestrator) briefFixer(ctx context.Context, ws wsm.WorkspaceID, turn wsm.FixerTurn, watched bool, letGo func(), fields dlog.Context) error {
+func (o *orchestrator) briefFixer(ctx context.Context, ws ids.WorkspaceID, turn deploystate.FixerTurn, watched bool, letGo func(), fields dlog.Context) error {
 	fields = withField(fields, "turn", string(turn.ID))
 	_, err := o.submitCheckPrompt(ctx, ws, turn.ID, turn.Brief, conversationv1.PromptOrigin(turn.Origin))
 	letGo()

@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A MERGE QUEUE MEMBER'S TIMER COUNTS ITS LABEL (owner ruling, 2026-12-25):
@@ -19,7 +19,7 @@ import (
 // when it holds none. The daemon keeps it durable (wsm.SetQueueLabel). It is
 // called off the resolver's lock, in the report every caller of a combined
 // commit waits for, and returns at once just as the ResultSink does.
-type QueueLabelSink func(ws ids.WorkspaceID, label *wsm.QueueLabel)
+type QueueLabelSink func(ws ids.WorkspaceID, label *workspacestate.QueueLabel)
 
 // WithQueueLabelSink installs the sink the resolver tells its label changes.
 func WithQueueLabelSink(sink QueueLabelSink) Option {
@@ -29,7 +29,7 @@ func WithQueueLabelSink(sink QueueLabelSink) Option {
 // queueLabelChange is one workspace's changed merge queue label.
 type queueLabelChange struct {
 	ws    ids.WorkspaceID
-	label *wsm.QueueLabel
+	label *workspacestate.QueueLabel
 }
 
 // label is the word of active work the standing draws, empty for any other
@@ -68,7 +68,7 @@ func (r *resolver) noteQueueLabels(queue queueSpace) {
 		case s.queueLabel != nil && s.queueLabel.Word == word:
 			continue
 		default:
-			s.queueLabel = &wsm.QueueLabel{Word: word, Since: r.clock.Now()}
+			s.queueLabel = &workspacestate.QueueLabel{Word: word, Since: r.clock.Now()}
 		}
 		r.state.touch(ws)
 		r.logFor(ws).Debug("daemon.sidebar.queue_label", "the merge's label in its queue changed; the row's timer counts from it", dlog.Context{"label": word})
@@ -79,7 +79,7 @@ func (r *resolver) noteQueueLabels(queue queueSpace) {
 }
 
 // restoreQueueLabel seeds the label ONCE from the workspace's durable record.
-func (s *wsState) restoreQueueLabel(rec wsm.Workspace) {
+func (s *wsState) restoreQueueLabel(rec workspacestate.Workspace) {
 	if s.queueLabelSettled {
 		return
 	}
@@ -89,7 +89,7 @@ func (s *wsState) restoreQueueLabel(rec wsm.Workspace) {
 
 // labelledSince is when WS was given the label its row draws in QUEUE, nil for
 // a row drawing none.
-func (q queueSpace) labelledSince(ws wsm.Workspace, s *wsState) *time.Time {
+func (q queueSpace) labelledSince(ws workspacestate.Workspace, s *wsState) *time.Time {
 	if q.rowOf(ws).GetActive() == nil || s.queueLabel == nil {
 		return nil
 	}

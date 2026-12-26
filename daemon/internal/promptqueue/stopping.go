@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A RUNNING TURN WHOSE KILL THE SHIM CONFIRMED IS STOPPING (2026-12-14,
@@ -85,8 +85,8 @@ func (q *queue) runningStopping(ws ids.WorkspaceID) (ids.TurnID, bool) {
 
 // stoppingVerdict is the verdict a prompt earns while the running turn is
 // stopping: it waits for that turn's end and is never classified.
-func (q *queue) stoppingVerdict() wsm.Classification {
-	return wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, Reason: stoppingReason, At: q.deps.Now()}
+func (q *queue) stoppingVerdict() promptstate.Classification {
+	return promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, Reason: stoppingReason, At: q.deps.Now()}
 }
 
 // heldBehindStopping records, at INFO, a prompt held unjudged behind the

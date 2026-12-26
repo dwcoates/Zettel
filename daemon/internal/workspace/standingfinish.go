@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,21 +15,20 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 const opStandingFinish = "daemon.workspace.standing_finish"
 
 // FinishWaits is everything that blocks a delivered or abandoned finish: the
 // quietness blockers (blockedClose) and, for a user's or an agent's finish,
-// the family rule (wsm.HasOpenChildrenError). Each clears on its own, which is
+// the family rule (workspacestate.HasOpenChildrenError). Each clears on its own, which is
 // what lets a finish stand (zettel.v1.FinishWorkspaceDelivered.stand).
 type FinishWaits struct {
 	// Blocked is the quietness evidence, nil while the workspace is quiet.
 	Blocked *footer.FinishBlocked
 	// Family is the open children and workspaces landing into it, nil while
 	// it has none.
-	Family *wsm.HasOpenChildrenError
+	Family *workspacestate.HasOpenChildrenError
 }
 
 // None reports whether nothing blocks the finish.
@@ -106,7 +106,7 @@ func messageFields(m proto.Message) map[string]any {
 }
 
 // familyRefs is MEMBERS as workspace refs, in their order.
-func familyRefs(members []wsm.FamilyRef) []*workspacev1.WorkspaceRef {
+func familyRefs(members []workspacestate.FamilyRef) []*workspacev1.WorkspaceRef {
 	refs := make([]*workspacev1.WorkspaceRef, len(members))
 	for i, member := range members {
 		refs[i] = member.Ref()
@@ -115,7 +115,7 @@ func familyRefs(members []wsm.FamilyRef) []*workspacev1.WorkspaceRef {
 }
 
 // familyNames is MEMBERS' names, comma-separated, in their order.
-func familyNames(members []wsm.FamilyRef) string {
+func familyNames(members []workspacestate.FamilyRef) string {
 	names := make([]string, len(members))
 	for i, member := range members {
 		names[i] = member.Name
@@ -128,7 +128,7 @@ func familyNames(members []wsm.FamilyRef) string {
 // ERROR). OWNTURN discounts the turn in flight (blockedClose). The family rule
 // (wsm.RefuseFamilyFinish) is read only for a user's or an agent's finish of an
 // open row, as the finish's own write applies it.
-func (v *verbs) finishWaits(ctx context.Context, log dlog.Logger, record wsm.Workspace, by wsm.FinishCause, children wsm.ChildrenPolicy, ownTurn bool) (FinishWaits, error) {
+func (v *verbs) finishWaits(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, by workspacestate.FinishCause, children workspacestate.ChildrenPolicy, ownTurn bool) (FinishWaits, error) {
 	blocked, err := v.blockedClose(ctx, record.ID, ownTurn)
 	if err != nil {
 		log.Error(opFinish, "could not judge whether the workspace is quiet", dlog.Context{"cause": err.Error()})
@@ -139,7 +139,7 @@ func (v *verbs) finishWaits(ctx context.Context, log dlog.Logger, record wsm.Wor
 		return waits, nil
 	}
 	err = v.deps.DB.RefuseFamilyFinish(ctx, record.ID, children)
-	var family *wsm.HasOpenChildrenError
+	var family *workspacestate.HasOpenChildrenError
 	switch {
 	case err == nil:
 	case errors.As(err, &family):
@@ -169,7 +169,7 @@ func (v *verbs) finishWaits(ctx context.Context, log dlog.Logger, record wsm.Wor
 // UNCOMMITTED CHANGES NEVER STAND: they do not clear on their own, so a
 // delivered finish of a dirty worktree is refused at once
 // (refuseUncommitted), as the finish itself would refuse it.
-func (v *verbs) FinishStanding(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) (*FinishWaits, error) {
+func (v *verbs) FinishStanding(ctx context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (*FinishWaits, error) {
 	record, log, err := v.owned(ctx, "FinishWorkspace", ws)
 	if err != nil {
 		return nil, err
@@ -202,8 +202,8 @@ func (v *verbs) FinishStanding(ctx context.Context, ws ids.WorkspaceID, by wsm.F
 // OUTCOME and CHILDREN, stands what it waits on in the footer, and reports the workspace to
 // the standing finishes, so a blocker that cleared between the judgment and
 // the write is judged again rather than missed.
-func (v *verbs) standFinish(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy, waits FinishWaits) error {
-	if err := v.deps.DB.RequestFinish(ctx, ws, wsm.FinishRequest{At: v.now(), By: by, Outcome: outcome, Children: children}); err != nil {
+func (v *verbs) standFinish(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy, waits FinishWaits) error {
+	if err := v.deps.DB.RequestFinish(ctx, ws, workspacestate.FinishRequest{At: v.now(), By: by, Outcome: outcome, Children: children}); err != nil {
 		log.Error(opStandingFinish, "could not register the standing finish request", dlog.Context{"by": string(by), "outcome": outcome.String(), "children": children.String(), "cause": err.Error()})
 		return fmt.Errorf("finish %q: register the standing finish request: %w", ws, err)
 	}
@@ -246,13 +246,13 @@ func (v *verbs) FinishDue(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 // judgeableRequest answers WS's record and logger when it has a standing
 // finish request this daemon is to judge: none for a workspace another daemon
 // serves (owned), a finished one, or one with no request.
-func (v *verbs) judgeableRequest(ctx context.Context, ws ids.WorkspaceID) (wsm.Workspace, dlog.Logger, bool, error) {
+func (v *verbs) judgeableRequest(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, dlog.Logger, bool, error) {
 	record, log, err := v.owned(ctx, opStandingFinish, ws)
 	if err != nil {
 		if _, refused := AsRefusal(err); refused {
-			return wsm.Workspace{}, nil, false, nil
+			return workspacestate.Workspace{}, nil, false, nil
 		}
-		return wsm.Workspace{}, nil, false, err
+		return workspacestate.Workspace{}, nil, false, err
 	}
 	if record.Finished || record.FinishRequest == nil {
 		log.Debug(opStandingFinish, "no finish request stands, so there is nothing to judge", dlog.Context{"finished": record.Finished})

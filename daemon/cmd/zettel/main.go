@@ -36,6 +36,7 @@ import (
 	"zettel/daemon/internal/newsdigestfront"
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/watcherrpc"
@@ -505,7 +506,7 @@ func resolveSocket(sock serviceSocket, getenv func(string) string, zettelHome fu
 // status: success with `additive` or `breaking` on stdout, failure with the
 // reason on stderr when no chain reaches this binary's layout. chainKind is
 // wsm.ChainKind, the binary's own migration list.
-func answerMigrationKind(from int, chainKind func(int) (wsm.MigrationKind, error), stdout, stderr io.Writer) int {
+func answerMigrationKind(from int, chainKind func(int) (filestate.MigrationKind, error), stdout, stderr io.Writer) int {
 	kind, err := chainKind(from)
 	if err != nil {
 		fmt.Fprintln(stderr, err)

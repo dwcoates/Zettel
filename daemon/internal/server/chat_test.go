@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -26,7 +27,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE CHAT VERBS, over the real transport.
@@ -131,7 +131,7 @@ func (f *fakeChat) Search(_ context.Context, query string) ([]*learnv1.SearchThr
 
 // withThread registers a thread beside the harness's agent workspace.
 func withThread(h *harness) *workspacev1.WorkspaceRef {
-	h.DB.workspaces[testThreadID] = wsm.Workspace{ID: testThreadID, Kind: wsm.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
+	h.DB.workspaces[testThreadID] = workspacestate.Workspace{ID: testThreadID, Kind: workspacestate.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
 	return &workspacev1.WorkspaceRef{Id: string(testThreadID), Dir: "/zettel/threads/why"}
 }
 
@@ -146,7 +146,7 @@ func nodeParent(node, quote string) *learnv1.NodeParent {
 func TestCreateThreadCreatesAndSubmitsTheFirstQuestion(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.createThread = wsm.Workspace{ID: testThreadID, Kind: wsm.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
+	h.Verbs.createThread = workspacestate.Workspace{ID: testThreadID, Kind: workspacestate.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
 	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
 
 	// Act
@@ -174,7 +174,7 @@ func TestCreateThreadCreatesAndSubmitsTheFirstQuestion(t *testing.T) {
 func TestCreateThreadWhoseSelectionFailsIsAFailure(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.createThread = wsm.Workspace{ID: testThreadID, Kind: wsm.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
+	h.Verbs.createThread = workspacestate.Workspace{ID: testThreadID, Kind: workspacestate.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
 	h.Verbs.selectErr = errors.New("db gone")
 
 	// Act
@@ -588,12 +588,12 @@ func TestShowSidebarAppWithNothingToShowIsRefused(t *testing.T) {
 
 func TestMostRecentOfPicksTheLastInteractedOpenWorkspace(t *testing.T) {
 	at := func(s int64) *time.Time { v := time.Unix(s, 0); return &v }
-	records := []wsm.Workspace{
-		{ID: "old-thread", Kind: wsm.WorkspaceKindThread, LastSelectedAt: at(10)},
-		{ID: "new-thread", Kind: wsm.WorkspaceKindThread, LastActivityAt: at(30)},
-		{ID: "backlogged-thread", Kind: wsm.WorkspaceKindThread, LastSelectedAt: at(50), Backlogged: true},
-		{ID: "agent", Kind: wsm.WorkspaceKindRepository, LastSelectedAt: at(40)},
-		{ID: "closed-agent", Kind: wsm.WorkspaceKindRepository, LastSelectedAt: at(60), Finished: true},
+	records := []workspacestate.Workspace{
+		{ID: "old-thread", Kind: workspacestate.WorkspaceKindThread, LastSelectedAt: at(10)},
+		{ID: "new-thread", Kind: workspacestate.WorkspaceKindThread, LastActivityAt: at(30)},
+		{ID: "backlogged-thread", Kind: workspacestate.WorkspaceKindThread, LastSelectedAt: at(50), Backlogged: true},
+		{ID: "agent", Kind: workspacestate.WorkspaceKindRepository, LastSelectedAt: at(40)},
+		{ID: "closed-agent", Kind: workspacestate.WorkspaceKindRepository, LastSelectedAt: at(60), Finished: true},
 	}
 	cases := []struct {
 		name    string

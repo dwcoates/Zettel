@@ -6,8 +6,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // opSteps is the operation the step timing of a create and of an open is
@@ -75,7 +75,7 @@ func stepsOutcome(err error) workspacesteps.Outcome {
 	if _, refused := AsRefusal(err); refused {
 		return workspacesteps.Refused
 	}
-	var parent *wsm.ParentNotOpenError
+	var parent *workspacestate.ParentNotOpenError
 	if errors.As(err, &parent) {
 		return workspacesteps.Refused
 	}

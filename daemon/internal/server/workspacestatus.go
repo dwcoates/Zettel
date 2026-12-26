@@ -8,12 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/noticestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacesubs"
-	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's workspace reads and follows: a workspace's status, and one
@@ -69,16 +71,16 @@ func (s *server) SubscribeWorkspace(
 		return answer(resp, s.refuse(log, rpc, resp, s.fill(refusal{Arm: "follows_itself", Reason: "a workspace does not subscribe to itself"})))
 	}
 	events := workspacesubs.EventsOf(req.Msg.GetEvents())
-	replaced, err := s.deps.DB.SubscribeWorkspace(ctx, wsm.WorkspaceSubscription{
+	replaced, err := s.deps.DB.SubscribeWorkspace(ctx, noticestate.WorkspaceSubscription{
 		Subscriber: subscriber.Record.ID, Followed: followed.Record.ID, Events: events, SubscribedAt: time.Now(),
 	})
 	switch {
-	case errors.Is(err, wsm.ErrSubscriberClosed):
+	case errors.Is(err, noticestate.ErrSubscriberClosed):
 		return answer(resp, s.refuse(log, rpc, resp, s.fill(refusal{Arm: "subscriber_finished", Reason: "a finished workspace runs no agent to tell", Info: true})))
-	case errors.Is(err, wsm.ErrUnknownFollowed), errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, noticestate.ErrUnknownFollowed), errors.Is(err, state.ErrNotFound):
 		// The two were resolved above; one forgotten since is an answer.
 		arm := "unknown_followed"
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			arm = "unknown_subscriber"
 		}
 		return answer(resp, s.refuse(log, rpc, resp, s.fill(refusal{Arm: arm, Reason: err.Error(), NotFound: true})))
@@ -120,7 +122,7 @@ func (s *server) UnsubscribeWorkspace(
 	if done {
 		return answer(resp, refused)
 	}
-	followed := wsm.WorkspaceID(req.Msg.GetFollowed().GetId())
+	followed := ids.WorkspaceID(req.Msg.GetFollowed().GetId())
 	ended, err := s.deps.DB.UnsubscribeWorkspace(ctx, subscriber.Record.ID, followed)
 	if err != nil {
 		return nil, fail(subscriber.Log, rpc, fmt.Errorf("end the subscription of %s to %s: %w", subscriber.Record.ID, followed, err))

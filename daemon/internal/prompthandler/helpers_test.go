@@ -10,6 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -59,7 +64,7 @@ type fakeDB struct {
 	// revisions is the revisions the workspace's next prompt owes its
 	// agent; revisionsTakeErr fails their take and revisionsRestoreErr
 	// their restore.
-	revisions           []wsm.OwedRevision
+	revisions           []promptstate.OwedRevision
 	revisionsTakeErr    error
 	revisionsRestoreErr error
 	// renamed is the name the workspace's next prompt owes its agent, ""
@@ -68,22 +73,22 @@ type fakeDB struct {
 	// acceptErr fails the acceptance stamp when set.
 	acceptErr error
 	// standing, when set, overrides the standing every claim answers.
-	standing *wsm.ClaimStanding
+	standing *promptstate.ClaimStanding
 	// workspaceErr fails the workspace resolution when set.
 	workspaceErr error
 	// stamps records every user-attention stamp; stampErr fails the stamp.
-	stamps   []wsm.UserAttention
+	stamps   []viewstate.UserAttention
 	stampErr error
 }
 
 // StampUserAttention records the stamp the handler wrote.
-func (d *fakeDB) StampUserAttention(_ context.Context, kind wsm.AttentionKind, target string, at time.Time) error {
+func (d *fakeDB) StampUserAttention(_ context.Context, kind viewstate.AttentionKind, target string, at time.Time) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.stampErr != nil {
 		return d.stampErr
 	}
-	d.stamps = append(d.stamps, wsm.UserAttention{Kind: kind, Target: target, At: at})
+	d.stamps = append(d.stamps, viewstate.UserAttention{Kind: kind, Target: target, At: at})
 	return nil
 }
 
@@ -121,7 +126,7 @@ func (d *fakeDB) RestoreOwedContextSummary(_ context.Context, _ ids.WorkspaceID,
 }
 
 // TakeOwedRevisions takes the owed revisions, as the store does.
-func (d *fakeDB) TakeOwedRevisions(_ context.Context, _ ids.WorkspaceID) ([]wsm.OwedRevision, error) {
+func (d *fakeDB) TakeOwedRevisions(_ context.Context, _ ids.WorkspaceID) ([]promptstate.OwedRevision, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.revisionsTakeErr != nil {
@@ -133,7 +138,7 @@ func (d *fakeDB) TakeOwedRevisions(_ context.Context, _ ids.WorkspaceID) ([]wsm.
 }
 
 // RestoreOwedRevisions puts taken revisions back.
-func (d *fakeDB) RestoreOwedRevisions(_ context.Context, _ ids.WorkspaceID, owed []wsm.OwedRevision) error {
+func (d *fakeDB) RestoreOwedRevisions(_ context.Context, _ ids.WorkspaceID, owed []promptstate.OwedRevision) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.revisionsRestoreErr != nil {
@@ -161,7 +166,7 @@ func (d *fakeDB) RestoreOwedRename(_ context.Context, _ ids.WorkspaceID, name st
 }
 
 // TreeWrapColumns answers treeWrap, unset when zero; treeWrapErr fails it.
-func (d *fakeDB) TreeWrapColumns(context.Context, wsm.WorkspaceID) (uint32, bool, error) {
+func (d *fakeDB) TreeWrapColumns(context.Context, ids.WorkspaceID) (uint32, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.treeWrap, d.treeWrap != 0, d.treeWrapErr
@@ -174,8 +179,8 @@ func (d *fakeDB) TreeWrapColumns(context.Context, wsm.WorkspaceID) (uint32, bool
 type fakeProduction struct {
 	mu              sync.Mutex
 	leadOf          ids.WorkspaceID
-	leadRepo        wsm.RepoKey
-	pause           wsm.ProductionPause
+	leadRepo        mergestate.RepoKey
+	pause           deploystate.ProductionPause
 	leadErr         error
 	paused          []ids.WorkspaceID
 	pauseForUserErr error
@@ -188,14 +193,14 @@ func (p *fakeProduction) PauseProductionForUser(_ context.Context, ws ids.Worksp
 	return p.pauseForUserErr
 }
 
-func (p *fakeProduction) ProductionPauseOfLead(_ context.Context, ws ids.WorkspaceID) (wsm.ProductionPause, wsm.RepoKey, bool, error) {
+func (p *fakeProduction) ProductionPauseOfLead(_ context.Context, ws ids.WorkspaceID) (deploystate.ProductionPause, mergestate.RepoKey, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.leadErr != nil {
-		return wsm.ProductionPause{}, "", false, p.leadErr
+		return deploystate.ProductionPause{}, "", false, p.leadErr
 	}
 	if ws != p.leadOf {
-		return wsm.ProductionPause{}, "", false, nil
+		return deploystate.ProductionPause{}, "", false, nil
 	}
 	return p.pause, p.leadRepo, true, nil
 }
@@ -217,33 +222,33 @@ func (d *fakeDB) claimOn(key string) fakeClaim {
 	return fakeClaim{}
 }
 
-func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
-	return wsm.Workspace{ID: id, Dir: "/tmp/ws-1", DisabledAt: d.disabledAt}, nil
+	return workspacestate.Workspace{ID: id, Dir: "/tmp/ws-1", DisabledAt: d.disabledAt}, nil
 }
 
 // ClaimIdempotencyKey models wsm's three standings: minted, accepted, and
 // re-driven (kept on the turn the key was first bound to).
-func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key string, turn ids.TurnID) (wsm.IdempotencyClaim, error) {
+func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key string, turn ids.TurnID) (promptstate.IdempotencyClaim, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.claimErr != nil {
-		return wsm.IdempotencyClaim{}, d.claimErr
+		return promptstate.IdempotencyClaim{}, d.claimErr
 	}
 	if d.standing != nil {
-		return wsm.IdempotencyClaim{Standing: *d.standing, Turn: turn}, nil
+		return promptstate.IdempotencyClaim{Standing: *d.standing, Turn: turn}, nil
 	}
 	existing, ok := d.claimed[key]
 	switch {
 	case !ok:
 		d.claimed[key] = &fakeClaim{turn: turn}
-		return wsm.IdempotencyClaim{Standing: wsm.ClaimMinted, Turn: turn}, nil
+		return promptstate.IdempotencyClaim{Standing: promptstate.ClaimMinted, Turn: turn}, nil
 	case existing.accepted:
-		return wsm.IdempotencyClaim{Standing: wsm.ClaimAccepted, Turn: existing.turn}, nil
+		return promptstate.IdempotencyClaim{Standing: promptstate.ClaimAccepted, Turn: existing.turn}, nil
 	default:
-		return wsm.IdempotencyClaim{Standing: wsm.ClaimRedriven, Turn: existing.turn}, nil
+		return promptstate.IdempotencyClaim{Standing: promptstate.ClaimRedriven, Turn: existing.turn}, nil
 	}
 }
 
@@ -635,7 +640,7 @@ func (h *harness) panelsAsked() []conversationv1.SessionCommand {
 // submit runs one ordinary user submission of text.
 func (h *harness) submit(text string) (Outcome, error) {
 	return h.h.Submit(context.Background(), theWorkspace, userSaid(text), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 }
 
 // userSaid composes a one-block text submission.

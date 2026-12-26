@@ -10,6 +10,9 @@ import (
 
 	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/sessionapi"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	"zettel/logging/shortage"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -1119,7 +1122,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			c.deps.Shims.ResumeWatchesFrom(ws, *resumeFrom)
 		}
 		dialErr = c.dialAdopted(ctx, ws, parked, fields)
-		if finished := c.standDownLeftover(ctx, ws, fields); finished || errors.Is(dialErr, wsm.ErrFinished) {
+		if finished := c.standDownLeftover(ctx, ws, fields); finished || errors.Is(dialErr, workspacestate.ErrFinished) {
 			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL'S END. The dial's own
 			// claim was refused and dialAdopted let go of the shim, or the finish
 			// came right after it. The shim is stopped either way, by this look or by
@@ -1180,11 +1183,11 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	err = c.drainAdopted(ctx, ws, hold, fields)
 	switch {
 	case err == nil:
-	case record.Finished && errors.Is(err, wsm.ErrNotFound):
+	case record.Finished && errors.Is(err, statepkg.ErrNotFound):
 		// NOTHING ARBITRATES A FINISHED WORKSPACE BUT ITS HOLD, whose release
 		// exactly one daemon makes. The incumbent took this one back first.
 		c.log.Info(opAdopt, "the incumbent already released the finished workspace's hold", dlog.WithCause(fields, err))
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, statepkg.ErrNotFound):
 		// THE HOLD IS GONE, so the carry that names it is retired: kept, it
 		// would fail every retry on a hold nobody can drain.
 		c.log.Error(opAdopt, "the hold the carry names was already released", dlog.WithCause(fields, err))
@@ -1218,10 +1221,10 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// idle and usable while nothing serves it; the start itself runs once the
 	// adoption is complete and the workspace is this daemon's.
 	runs := false
-	var up []wsm.Workspace
-	var facts map[wsm.WorkspaceID]bringup.WasUp
+	var up []workspacestate.Workspace
+	var facts map[ids.WorkspaceID]bringup.WasUp
 	if !dial && !record.Finished {
-		up, _, facts, _ = c.takeoverSplit(ctx, []wsm.Workspace{record}, fields)
+		up, _, facts, _ = c.takeoverSplit(ctx, []workspacestate.Workspace{record}, fields)
 		runs = len(up) == 1
 	}
 	sessionless := !dial && !record.Finished && runs
@@ -1311,7 +1314,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 
 	if sessionless {
 		startsSession = true
-		c.startSessionless([]wsm.Workspace{record}, fields)
+		c.startSessionless([]workspacestate.Workspace{record}, fields)
 	}
 	if withheldInert {
 		c.standDownInert(ctx, ws, fields)
@@ -1800,7 +1803,7 @@ func (c *controller) lastDaemonsDuties(last lastdaemon.Last, promoted bool, wg *
 	// daemon's own from here on.
 	c.stopRosterMirror("no older daemon serves anything; this daemon took over")
 	// THE CONTRACT STEPS THE JOIN LEFT run now: no older daemon runs, so no
-	// running build reads what they remove (wsm.MigrationContract). A step
+	// running build reads what they remove (filestate.MigrationContract). A step
 	// that fails leaves the file as it was, rolled back and recorded by the
 	// store; this daemon serves on the shapes it reads either way.
 	if promoted {
@@ -1859,7 +1862,7 @@ func (c *controller) releaseGoneServing(last lastdaemon.Last, fields dlog.Contex
 		return
 	}
 	c.log.Info(opReleaseGone, "the takeover released the serving rows naming daemons that no longer run",
-		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+		dlog.Merge(fields, sessionstate.ReleasedServingContext(released)))
 }
 
 // releaseFinishedServing gives up the finished workspaces' serving rows this
@@ -1879,7 +1882,7 @@ func (c *controller) releaseFinishedServing(fields dlog.Context) {
 		return
 	}
 	c.log.Info(opReleaseGone, "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read",
-		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+		dlog.Merge(fields, sessionstate.ReleasedServingContext(released)))
 }
 
 // settleFinishedAlone does for WS, a finished workspace this daemon just took

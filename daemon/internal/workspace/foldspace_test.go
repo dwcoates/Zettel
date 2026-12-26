@@ -12,14 +12,16 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // foldRepository folds repository REPO's space through FoldSpace, naming its
 // lead, which the fixture's store gains as the store always holds one.
 func foldRepository(ctx context.Context, f *fixture, repo ids.RepoID, folded bool, requester FoldRequester) error {
-	return f.verbs.FoldSpace(ctx, spaceLead(f, ids.WorkspaceID("lead-"+string(repo)), repo, wsm.SpaceRepository), folded, requester)
+	return f.verbs.FoldSpace(ctx, spaceLead(f, ids.WorkspaceID("lead-"+string(repo)), repo, workspacestate.SpaceRepository), folded, requester)
 }
 
 // foldSubsection folds subsection SUB's space through FoldSpace, naming its
@@ -31,14 +33,14 @@ func foldSubsection(ctx context.Context, f *fixture, sub ids.SubsectionID, folde
 			repo = s.Repo
 		}
 	}
-	return f.verbs.FoldSpace(ctx, spaceLead(f, ids.WorkspaceID(sub), repo, wsm.SpaceSubsection), folded, requester)
+	return f.verbs.FoldSpace(ctx, spaceLead(f, ids.WorkspaceID(sub), repo, workspacestate.SpaceSubsection), folded, requester)
 }
 
 // spaceLead registers ID in the fixture's store as the lead of a space of
 // KIND in REPO, unless it is there already, and answers it.
-func spaceLead(f *fixture, id ids.WorkspaceID, repo ids.RepoID, kind wsm.SpaceKind) ids.WorkspaceID {
+func spaceLead(f *fixture, id ids.WorkspaceID, repo ids.RepoID, kind workspacestate.SpaceKind) ids.WorkspaceID {
 	if _, ok := f.db.workspaces[id]; !ok {
-		lead := wsm.Workspace{ID: id, Repo: repo, Leads: kind}
+		lead := workspacestate.Workspace{ID: id, Repo: repo, Leads: kind}
 		// A lead made with its space that the fixture makes no worktree for
 		// owes it, as the store holds one (wsmtest.SpaceLeads).
 		if kind.MadeWithItsSpace() {
@@ -59,7 +61,7 @@ func TestFoldRepositoryRecordsTheFoldAndRepublishesTheRoster(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Folded: !tt.folded})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Folded: !tt.folded})
 
 			// Act
 			err := foldRepository(context.Background(), f, "repo-1", tt.folded, testRequester)
@@ -81,7 +83,7 @@ func TestFoldRepositoryRecordsTheFoldAndRepublishesTheRoster(t *testing.T) {
 func TestFoldRepositorySurfacesAFailedWriteAtError(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.db.setFoldedErr = errors.New("disk I/O error")
 
 	// Act
@@ -118,7 +120,7 @@ func inRepo(f *fixture, ws ids.WorkspaceID, repo ids.RepoID, closed bool) {
 func TestCollapsingARepositoryStandsItsOpenWorkspacesDown(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", false)
 
@@ -136,7 +138,7 @@ func TestCollapsingARepositoryStandsItsOpenWorkspacesDown(t *testing.T) {
 func TestCollapsingARepositoryLeavesAnotherRepositorysWorkspaces(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-2", false)
 
@@ -168,7 +170,7 @@ func TestCollapsingARepositoryFoldsItsWorkspacesCrossRepositoryChildren(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"}, wsm.Repository{ID: "repo-2"})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"}, workspacestate.Repository{ID: "repo-2"})
 			f.workspace("p1", t.TempDir())
 			inRepo(f, "p1", "repo-1", false)
 			f.workspace("c1", t.TempDir())
@@ -196,7 +198,7 @@ func TestCollapsingARepositoryFoldsItsWorkspacesCrossRepositoryChildren(t *testi
 func TestCollapsingARepositoryLeavesItsClosedWorkspaces(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", true)
 
@@ -214,7 +216,7 @@ func TestCollapsingARepositoryLeavesItsClosedWorkspaces(t *testing.T) {
 func TestExpandingARepositoryStandsNothingDown(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Folded: true})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Folded: true})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", false)
 
@@ -232,7 +234,7 @@ func TestExpandingARepositoryStandsNothingDown(t *testing.T) {
 func TestCollapsingARepositoryWhoseWorkspacesCannotBeListedFailsLoudly(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.db.listWorkspacesErr = errors.New("disk I/O error")
 
 	// Act
@@ -288,8 +290,8 @@ func TestACollapseOverTheCurrentWorkspaceSelectsTheSpacesLeadAndFolds(t *testing
 			// Arrange
 			f := newFixture(t)
 			sub := ids.SubsectionID("sub-1")
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
-			f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
+			f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
 			inside := f.workspace("inside", t.TempDir())
 			inside.Repo, inside.Subsection = "repo-1", &sub
 			f.db.with(inside)
@@ -315,10 +317,10 @@ func TestACollapseOverTheCurrentWorkspaceSelectsTheSpacesLeadAndFolds(t *testing
 func TestACollapseNeverStandsDownItsOwnLead(t *testing.T) {
 	// Arrange: the repository's lead is itself one of the repository's workspaces.
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", false)
-	spaceLead(f, "lead-repo-1", "repo-1", wsm.SpaceRepository)
+	spaceLead(f, "lead-repo-1", "repo-1", workspacestate.SpaceRepository)
 
 	// Act
 	err := foldRepository(context.Background(), f, "repo-1", true, testRequester)
@@ -358,7 +360,7 @@ func TestFoldSpaceSurfacesAFailedReadOfItsLeadAtError(t *testing.T) {
 func TestCollapsingARepositoryWhoseCurrentWorkspaceIsElsewhereSucceeds(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", false)
 	f.workspace("w2", t.TempDir())
@@ -380,7 +382,7 @@ func TestCollapsingARepositoryWhoseCurrentWorkspaceIsElsewhereSucceeds(t *testin
 func TestExpandingARepositoryHoldingTheCurrentWorkspaceSucceeds(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Folded: true})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Folded: true})
 	f.workspace("w1", t.TempDir())
 	inRepo(f, "w1", "repo-1", false)
 	current(f, "w1")
@@ -407,7 +409,7 @@ func TestFoldTabs(t *testing.T) {
 	}{
 		{name: "a collapse stands down the open workspaces it holds", folded: true, wantRepublish: 1, wantStandDown: []ids.WorkspaceID{"held"}},
 		{name: "an expand stands nothing down", folded: false, wantRepublish: 1},
-		{name: "an unknown lead answers unknown_workspace", folded: true, writeErr: wsm.ErrNotFound, wantArm: ArmUnknownWorkspace},
+		{name: "an unknown lead answers unknown_workspace", folded: true, writeErr: state.ErrNotFound, wantArm: ArmUnknownWorkspace},
 		{name: "a failed write is surfaced", folded: true, writeErr: errWrite, wantErr: errWrite},
 	}
 	for _, tt := range tests {
@@ -424,8 +426,10 @@ func TestFoldTabs(t *testing.T) {
 			// Act
 			err := f.verbs.(*verbs).foldTabs(context.Background(), log, foldTabsSpec{
 				op: "daemon.workspace.test", what: "thing", target: "t1", folded: tt.folded,
-				write:   func() error { return tt.writeErr },
-				members: func([]wsm.Workspace) wsm.FoldMembers { return func(ws wsm.Workspace) bool { return ws.ID != "other" } },
+				write: func() error { return tt.writeErr },
+				members: func([]workspacestate.Workspace) viewstate.FoldMembers {
+					return func(ws workspacestate.Workspace) bool { return ws.ID != "other" }
+				},
 			})
 
 			// Assert
@@ -451,7 +455,7 @@ func TestFoldSubsectionRecordsTheFoldAndStandsDownOnlyItsOwnWorkspaces(t *testin
 	// Arrange
 	f := newFixture(t)
 	sub := ids.SubsectionID("sub-1")
-	f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
+	f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
 	inside := f.workspace("inside", t.TempDir())
 	inside.Subsection = &sub
 	f.db.with(inside)
@@ -499,8 +503,8 @@ func TestACollapseIsWrittenUnderTheSelectionLock(t *testing.T) {
 					}
 					return nil
 				},
-				members: func(all []wsm.Workspace) wsm.FoldMembers {
-					return wsm.RepositoryMembers(wsm.SectionRepos(all), "repo-1")
+				members: func(all []workspacestate.Workspace) viewstate.FoldMembers {
+					return viewstate.RepositoryMembers(workspacestate.SectionRepos(all), "repo-1")
 				},
 			})
 
@@ -518,16 +522,16 @@ var testRequester = FoldRequester{RPC: "UpdateSidebarView", RequestID: "webhost-
 func TestCollapsingARepositorySparesWhatTheRecordSpares(t *testing.T) {
 	tests := []struct {
 		name  string
-		spare func(ws *wsm.Workspace)
+		spare func(ws *workspacestate.Workspace)
 	}{
-		{"a one-shot", func(ws *wsm.Workspace) { ws.OneShot = true }},
-		{"a merge pending", func(ws *wsm.Workspace) { ws.MergePending = true }},
+		{"a one-shot", func(ws *workspacestate.Workspace) { ws.OneShot = true }},
+		{"a merge pending", func(ws *workspacestate.Workspace) { ws.MergePending = true }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 			spared := f.workspace("spared", t.TempDir())
 			spared.Repo = "repo-1"
 			tt.spare(&spared)
@@ -551,7 +555,7 @@ func TestCollapsingARepositorySparesWhatTheRecordSpares(t *testing.T) {
 func TestCollapsingARepositoryRecordsWhoAskedAndWhatItHid(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 	oneShot := f.workspace("one-shot", t.TempDir())
 	oneShot.Repo, oneShot.OneShot = "repo-1", true
 	f.db.with(oneShot)
@@ -581,7 +585,7 @@ func TestCollapsingARepositoryRecordsWhoAskedAndWhatItHid(t *testing.T) {
 		t.Fatalf("hidden = %v, want every open workspace of the repository", rec.Context["hidden"])
 	}
 	spared, _ := rec.Context["spared"].(map[string]string)
-	if spared["one-shot"] != string(wsm.FoldSpareOneShot) || spared["queued"] != string(wsm.FoldSpareMergePending) || len(spared) != 2 {
+	if spared["one-shot"] != string(workspacestate.FoldSpareOneShot) || spared["queued"] != string(workspacestate.FoldSpareMergePending) || len(spared) != 2 {
 		t.Fatalf("spared = %v, want the one-shot and the queued workspace with their reasons", rec.Context["spared"])
 	}
 	if standing, _ := rec.Context["standing_down"].([]string); !slices.Equal(standing, []string{"idle"}) {
@@ -677,8 +681,8 @@ func TestACollapseSelectsALeadAnotherDaemonServes(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	sub := ids.SubsectionID("sub-1")
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
-	f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
+	f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
 	inside := f.workspace("inside", t.TempDir())
 	inside.Repo, inside.Subsection = "repo-1", &sub
 	f.db.with(inside)
@@ -750,7 +754,7 @@ func landingFixture(t *testing.T) (*fixture, ids.SubsectionID) {
 		ws.Place = int64(i + 1)
 		if id == "inside" {
 			ws.Subsection = &sub
-			f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Repo: ws.Repo, Name: "later", Place: 1})
+			f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: sub, Repo: ws.Repo, Name: "later", Place: 1})
 		}
 		f.db.with(ws)
 	}
@@ -791,7 +795,7 @@ func TestSelectingIntoAFoldLeavesItCollapsedAndStandsNothingDown(t *testing.T) {
 			name: "a subsection",
 			build: func(f *fixture) {
 				sub := ids.SubsectionID("sub-1")
-				f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Name: "later", Place: 1, Folded: true})
+				f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: sub, Name: "later", Place: 1, Folded: true})
 				ws := f.db.workspaces["target"]
 				ws.Subsection = &sub
 				f.db.with(ws)
@@ -862,7 +866,7 @@ func TestSelectingIntoAFoldLeavesItCollapsedAndStandsNothingDown(t *testing.T) {
 // expandCase is one fold an expand of which the user made.
 type expandCase struct {
 	name   string
-	kind   wsm.AttentionKind
+	kind   viewstate.AttentionKind
 	target string
 	expand func(t *testing.T, f *fixture) error
 }
@@ -871,21 +875,21 @@ func expandCases() []expandCase {
 	ctx := context.Background()
 	return []expandCase{
 		{
-			name: "a repository's section", kind: wsm.AttentionOpenedRepository, target: "repo-1",
+			name: "a repository's section", kind: viewstate.AttentionOpenedRepository, target: "repo-1",
 			expand: func(t *testing.T, f *fixture) error {
-				f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Folded: true})
+				f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Folded: true})
 				return foldRepository(ctx, f, "repo-1", false, testRequester)
 			},
 		},
 		{
-			name: "a subsection", kind: wsm.AttentionOpenedSubsection, target: "sub-1",
+			name: "a subsection", kind: viewstate.AttentionOpenedSubsection, target: "sub-1",
 			expand: func(t *testing.T, f *fixture) error {
-				f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1, Folded: true})
+				f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1, Folded: true})
 				return foldSubsection(ctx, f, "sub-1", false, testRequester)
 			},
 		},
 		{
-			name: "a workspace's children", kind: wsm.AttentionOpenedChildren, target: "p1",
+			name: "a workspace's children", kind: viewstate.AttentionOpenedChildren, target: "p1",
 			expand: func(t *testing.T, f *fixture) error {
 				childFamily(t, f)
 				return f.verbs.FoldSpace(ctx, "p1", false, testRequester)
@@ -917,7 +921,7 @@ func TestAnExpandStampsTheUsersOpenOfThatFold(t *testing.T) {
 func TestACollapseStampsNoOpen(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1"})
 
 	// Act
 	err := foldRepository(context.Background(), f, "repo-1", true, testRequester)
@@ -967,7 +971,7 @@ func foldedAbove(t *testing.T, f *fixture) {
 		}
 		f.db.workspaces[id] = record
 	}
-	f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1, Folded: true})
+	f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1, Folded: true})
 	for i := range f.db.repositories {
 		f.db.repositories[i].Folded = true
 	}
@@ -977,7 +981,7 @@ func TestFoldChildrenExpandAlsoExpandsEveryFoldAboveInOneRepublish(t *testing.T)
 	// Arrange
 	f := newFixture(t)
 	foldedAbove(t, f)
-	f.db.workspaces["g1"] = func() wsm.Workspace { g := f.db.workspaces["g1"]; g.ChildrenFolded = true; return g }()
+	f.db.workspaces["g1"] = func() workspacestate.Workspace { g := f.db.workspaces["g1"]; g.ChildrenFolded = true; return g }()
 
 	// Act
 	err := f.verbs.FoldSpace(context.Background(), "g1", false, testRequester)
@@ -1078,12 +1082,12 @@ func TestFoldChildrenExpandRefusesAnUnknownWorkspaceAndWritesNothing(t *testing.
 func TestACollapseNeitherHidesNorStandsDownAWorkspaceOfTopPriority(t *testing.T) {
 	tests := []struct {
 		name     string
-		priority *wsm.Priority
+		priority *workspacestate.Priority
 		standing bool
 	}{
-		{name: "P0.5", priority: &[]wsm.Priority{wsm.PriorityP05}[0]},
-		{name: "P1", priority: &[]wsm.Priority{wsm.PriorityP1}[0]},
-		{name: "P2", priority: &[]wsm.Priority{wsm.PriorityP2}[0], standing: true},
+		{name: "P0.5", priority: &[]workspacestate.Priority{workspacestate.PriorityP05}[0]},
+		{name: "P1", priority: &[]workspacestate.Priority{workspacestate.PriorityP1}[0]},
+		{name: "P2", priority: &[]workspacestate.Priority{workspacestate.PriorityP2}[0], standing: true},
 		{name: "no priority", standing: true},
 	}
 	for _, tt := range tests {
@@ -1161,9 +1165,9 @@ func TestExpandingASpaceLeavesEveryOtherFoldUntouched(t *testing.T) {
 		{
 			name: "an expanded sibling repository stays expanded",
 			arrange: func(f *fixture) {
-				f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-a"}, wsm.Repository{ID: "repo-b", Folded: true})
-				spaceLead(f, "lead-repo-a", "repo-a", wsm.SpaceRepository)
-				spaceLead(f, "lead-repo-b", "repo-b", wsm.SpaceRepository)
+				f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-a"}, workspacestate.Repository{ID: "repo-b", Folded: true})
+				spaceLead(f, "lead-repo-a", "repo-a", workspacestate.SpaceRepository)
+				spaceLead(f, "lead-repo-b", "repo-b", workspacestate.SpaceRepository)
 			},
 			expand: "lead-repo-b",
 			open: func(f *fixture) bool {
@@ -1179,7 +1183,7 @@ func TestExpandingASpaceLeavesEveryOtherFoldUntouched(t *testing.T) {
 			name: "an expanded subsection stays expanded",
 			arrange: func(f *fixture) {
 				expandedParent(t, f, "b", true)
-				f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: "sub-open", Repo: "repo-1", Name: "open", Place: 0})
+				f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: "sub-open", Repo: "repo-1", Name: "open", Place: 0})
 			},
 			expand: "b",
 			open:   func(f *fixture) bool { return !f.db.subsections[0].Folded },
@@ -1265,11 +1269,11 @@ func TestEveryFoldRecordCarriesTheFoldAskedAsItsFlag(t *testing.T) {
 		op   string
 	}{
 		{"a repository", func(f *fixture, folded bool) error {
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Folded: !folded})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Folded: !folded})
 			return foldRepository(context.Background(), f, "repo-1", folded, testRequester)
 		}, opFoldRepository},
 		{"a subsection", func(f *fixture, folded bool) error {
-			f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: "sub-1", Repo: "repo-1", Name: "s", Place: 0})
+			f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "s", Place: 0})
 			return foldSubsection(context.Background(), f, "sub-1", folded, testRequester)
 		}, opFoldSubsection},
 		{"a parent workspace's children", func(f *fixture, folded bool) error {

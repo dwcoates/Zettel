@@ -28,6 +28,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 
 	"zettel/daemon/internal/boot"
@@ -1366,7 +1368,7 @@ func TestSettleReleasedRowsSettlesEachRowTheBootReleased(t *testing.T) {
 	}{
 		{name: "none released"},
 		{name: "a closed workspace's", report: boot.Report{ClosedServingReleased: []ids.WorkspaceID{"ws-closed"}}, want: []ids.WorkspaceID{"ws-closed"}},
-		{name: "gone daemons'", report: boot.Report{GoneServingReleased: []wsm.ServingRelease{{Workspace: "ws-1"}, {Workspace: "ws-2"}}}, want: []ids.WorkspaceID{"ws-1", "ws-2"}},
+		{name: "gone daemons'", report: boot.Report{GoneServingReleased: []sessionstate.ServingRelease{{Workspace: "ws-1"}, {Workspace: "ws-2"}}}, want: []ids.WorkspaceID{"ws-1", "ws-2"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1406,7 +1408,7 @@ func TestOpenSurfaceSettlesTheReleasedRowsOnceTheViewsArePublished(t *testing.T)
 			}
 			report := boot.Report{
 				ClosedServingReleased: []ids.WorkspaceID{"ws-closed"},
-				GoneServingReleased:   []wsm.ServingRelease{{Workspace: "ws-gone"}},
+				GoneServingReleased:   []sessionstate.ServingRelease{{Workspace: "ws-gone"}},
 			}
 
 			// Act
@@ -1851,7 +1853,7 @@ func (s *stalledSequence) Run(ctx context.Context) (boot.Report, error) {
 
 func (s *stalledSequence) Joining() bool { return false }
 
-func (s *stalledSequence) BringUp(context.Context, []wsm.Workspace) boot.BringUpReport {
+func (s *stalledSequence) BringUp(context.Context, []workspacestate.Workspace) boot.BringUpReport {
 	return boot.BringUpReport{}
 }
 
@@ -1864,7 +1866,7 @@ type answeringSequence struct {
 func (s *answeringSequence) Run(context.Context) (boot.Report, error) { return s.report, s.err }
 func (s *answeringSequence) Joining() bool                            { return false }
 
-func (s *answeringSequence) BringUp(context.Context, []wsm.Workspace) boot.BringUpReport {
+func (s *answeringSequence) BringUp(context.Context, []workspacestate.Workspace) boot.BringUpReport {
 	return boot.BringUpReport{}
 }
 
@@ -2916,11 +2918,11 @@ func TestTheNoticesOutliveTheMergeDrain(t *testing.T) {
 
 // fakeWorkspaceList answers arranged workspaces, or an error.
 type fakeWorkspaceList struct {
-	workspaces []wsm.Workspace
+	workspaces []workspacestate.Workspace
 	err        error
 }
 
-func (f fakeWorkspaceList) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (f fakeWorkspaceList) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	return f.workspaces, f.err
 }
 
@@ -2929,7 +2931,7 @@ func TestABootExpectsEveryOpenWorkspacesStreamsBack(t *testing.T) {
 	started := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 	var rec restarttimingtest.Recorder
 	r := restarttiming.NewReconnects(&rec, restarttiming.NoWindows{}, func() time.Time { return started.Add(2 * time.Second) })
-	db := fakeWorkspaceList{workspaces: []wsm.Workspace{
+	db := fakeWorkspaceList{workspaces: []workspacestate.Workspace{
 		{ID: "open"}, {ID: "backlogged", Backlogged: true}, {ID: "closed", Finished: true},
 	}}
 
@@ -3587,11 +3589,11 @@ type bringingUp struct {
 	// given is what the bring-up was asked to bring up, and joined whether it
 	// runs as one of the loops the exit joins. Both are set before entered
 	// closes.
-	given  []wsm.Workspace
+	given  []workspacestate.Workspace
 	joined bool
 }
 
-func newBringingUp(pending ...wsm.Workspace) *bringingUp {
+func newBringingUp(pending ...workspacestate.Workspace) *bringingUp {
 	return &bringingUp{
 		answeringSequence: answeringSequence{report: boot.Report{PendingBringUp: pending}},
 		entered:           make(chan struct{}), finish: make(chan struct{}),
@@ -3599,7 +3601,7 @@ func newBringingUp(pending ...wsm.Workspace) *bringingUp {
 	}
 }
 
-func (s *bringingUp) BringUp(ctx context.Context, pending []wsm.Workspace) boot.BringUpReport {
+func (s *bringingUp) BringUp(ctx context.Context, pending []workspacestate.Workspace) boot.BringUpReport {
 	s.given = pending
 	s.joined = strings.Contains(string(debug.Stack()), "(*runningLoops).Go")
 	close(s.entered)
@@ -3673,7 +3675,7 @@ func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
 	stateInMemory(t)
-	pending := wsm.Workspace{ID: "w-pending"}
+	pending := workspacestate.Workspace{ID: "w-pending"}
 	sequence := newBringingUp(pending)
 	th := servingHooks(sequence)
 	serving := servedAddress(th)
@@ -3804,7 +3806,7 @@ func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
 		EnsureServices:         never,
 		EnsureSidecar:          never,
 		EnsureStandalones:      never,
-		SettleMissingDirectory: func(context.Context, string, wsm.Workspace, error) (bool, error) { return false, past },
+		SettleMissingDirectory: func(context.Context, string, workspacestate.Workspace, error) (bool, error) { return false, past },
 		Adopted:                func(context.Context, ids.WorkspaceID, shimclient.Client) error { return past },
 		SessionAdopted:         func(ids.WorkspaceID) {},
 		StartSession:           func(context.Context, ids.WorkspaceID) error { return past },

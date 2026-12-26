@@ -11,7 +11,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // pauseProduction pauses the production harness's repository, failing the
@@ -99,7 +100,7 @@ func TestALandingDuringAPauseOwesNoSpanAndCountsItPaused(t *testing.T) {
 	pauseProduction(t, h)
 
 	// Act
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 
 	// Assert
 	if c, err := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h)); err != nil || c != nil {
@@ -118,7 +119,7 @@ func TestPausingProductionWithNoSpanToldInterruptsNothing(t *testing.T) {
 	// Arrange: a due span the lead was not told yet, so no turn of it runs;
 	// any turn the lead runs is the user's or another agent's.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	h.interruptRunning = true
 
 	// Act
@@ -303,7 +304,7 @@ func TestAPauseWhoseConfigCannotBeReadIsRefusedAndRecorded(t *testing.T) {
 func TestAPausedRepositoryTellsItsLeadNoSpan(t *testing.T) {
 	// Arrange: a span falls due, then the checks are paused.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	pauseProduction(t, h)
 
 	// Act
@@ -563,7 +564,7 @@ func TestAProductionTurnEndingUnderAPauseSaysItsSpanWasDropped(t *testing.T) {
 	pauseProduction(t, h)
 
 	// Act
-	h.o.productionTurnEnded(context.Background(), q, "ws-fixer", *told, wsm.CloseKilled, dlog.Context{})
+	h.o.productionTurnEnded(context.Background(), q, "ws-fixer", *told, promptstate.CloseKilled, dlog.Context{})
 
 	// Assert
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opProduction,

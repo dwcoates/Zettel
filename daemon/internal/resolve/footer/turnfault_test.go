@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/resolve/turnfault"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a failed turn's cause puts its
@@ -180,12 +180,12 @@ func TestATurnFaultOutlivesASessionStart(t *testing.T) {
 func TestACloseNoTerminalExplainedRaisesItsOwnFault(t *testing.T) {
 	cases := []struct {
 		name     string
-		how      wsm.TurnClose
+		how      promptstate.TurnClose
 		wantStep string
 	}{
-		{name: "the agent process died", how: wsm.CloseAgentDied, wantStep: "zettel_fault·turn_died"},
-		{name: "an orphaned turn", how: wsm.CloseOrphaned, wantStep: "vendor_fault·vendor_error"},
-		{name: "a failed close with no account", how: wsm.CloseFailed, wantStep: "vendor_fault·vendor_error"},
+		{name: "the agent process died", how: promptstate.CloseAgentDied, wantStep: "zettel_fault·turn_died"},
+		{name: "an orphaned turn", how: promptstate.CloseOrphaned, wantStep: "vendor_fault·vendor_error"},
+		{name: "a failed close with no account", how: promptstate.CloseFailed, wantStep: "vendor_fault·vendor_error"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,10 +213,10 @@ func TestACloseNoTerminalExplainedRaisesItsOwnFault(t *testing.T) {
 func TestACloseThatIsNoFailureRaisesNoFault(t *testing.T) {
 	cases := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 	}{
-		{name: "a completion", how: wsm.CloseCompleted},
-		{name: "an interrupt", how: wsm.CloseKilled},
+		{name: "a completion", how: promptstate.CloseCompleted},
+		{name: "an interrupt", how: promptstate.CloseKilled},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestACloseThisBuildDoesNotKnowIsAnInvariantViolationAndRaisesNothing(t *tes
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 
 	// Act
-	h.r.SetTurnEnded(testWS, wsm.TurnClose(99))
+	h.r.SetTurnEnded(testWS, promptstate.TurnClose(99))
 
 	// Assert
 	if got := h.status(t); got == "vendor_fault" || got == "zettel_fault" {

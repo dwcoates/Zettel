@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // THE 2026-10-13 INCIDENT, deterministically: the owner answered a cold gate
@@ -72,7 +72,7 @@ func TestTheTrayDrawsAWaitingPromptAtTheGateOnlyWhileItStands(t *testing.T) {
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert
-	if drawnAtColdGate(t, h) || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if drawnAtColdGate(t, h) || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("at the gate = %v, t1 = %+v; want it waiting on the session alone", drawnAtColdGate(t, h), h.db.hold("t1"))
 	}
 }
@@ -133,7 +133,7 @@ func TestTheClearLeavesAPromptOfAnotherHoldStanding(t *testing.T) {
 	// Arrange
 	h := revivedIntoTheGate(t)
 	strandedRow(t, h, "t2")
-	refresh := wsm.HoldBuildRefresh
+	refresh := promptstate.HoldBuildRefresh
 	if err := h.db.UpdateHeldPromptHold(context.Background(), "t2", &refresh, ""); err != nil {
 		t.Fatalf("UpdateHeldPromptHold: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestTheClearLeavesAPromptOfAnotherHoldStanding(t *testing.T) {
 	answered(t, h, GateDiscard)
 
 	// Assert
-	if !heldUnder(h, "t2", wsm.HoldBuildRefresh) {
+	if !heldUnder(h, "t2", promptstate.HoldBuildRefresh) {
 		t.Fatalf("t2 = %+v, want the build-refresh hold untouched", h.db.hold("t2"))
 	}
 }
@@ -170,7 +170,7 @@ func TestAClearWhoseDiscardFailsIsRefusedAndDiscardsNothing(t *testing.T) {
 	err := h.q.ColdGateAnswered(context.Background(), theWorkspace, GateDiscard)
 
 	// Assert
-	if err == nil || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if err == nil || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("ColdGateAnswered = %v, t1 = %+v; want an error and t1 still held at the gate", err, h.db.hold("t1"))
 	}
 }
@@ -213,10 +213,10 @@ func TestAnUnknownFateIsRefusedLoudly(t *testing.T) {
 
 	// Assert
 	r, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opColdGate, Message: "the cold gate's answer named no fate for its held prompts"})
-	if err == nil || !ok || r.Context["invariant_violation"] == nil || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if err == nil || !ok || r.Context["invariant_violation"] == nil || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("ColdGateAnswered = %v, records = %+v; want an error, the invariant record, and t1 unmoved", err, h.log.Records())
 	}
 }
 
 // kindPtr is a hold kind's address.
-func kindPtr(k wsm.HoldKind) *wsm.HoldKind { return &k }
+func kindPtr(k promptstate.HoldKind) *promptstate.HoldKind { return &k }

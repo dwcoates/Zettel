@@ -11,29 +11,30 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // remediatingEntry is a merge out of line for ASIDE at SLOT.
-func remediatingEntry(ws ids.WorkspaceID, aside wsm.MergeAside, slot wsm.MergeSlot) wsm.MergeQueueEntry {
-	return wsm.MergeQueueEntry{Workspace: ws, State: wsm.MergeRemediating, Aside: aside, Slot: slot}
+func remediatingEntry(ws ids.WorkspaceID, aside mergestate.MergeAside, slot mergestate.MergeSlot) mergestate.MergeQueueEntry {
+	return mergestate.MergeQueueEntry{Workspace: ws, State: mergestate.MergeRemediating, Aside: aside, Slot: slot}
 }
 
 func TestArmRepairsArmsOnlyTheHolderOfEachSlot(t *testing.T) {
 	cases := []struct {
 		name      string
-		entries   []wsm.MergeQueueEntry
+		entries   []mergestate.MergeQueueEntry
 		wantArmed map[ids.WorkspaceID]bool
 	}{
 		{name: "the holder of the fixing-tests slot is armed, the merge awaiting it is not",
-			entries: []wsm.MergeQueueEntry{admittedEntry("ws-head"),
-				remediatingEntry("ws-a", wsm.MergeAsideTests, wsm.MergeSlotFixingTests),
-				remediatingEntry("ws-b", wsm.MergeAsideTests, wsm.MergeSlotAwaitingFixingTests)},
+			entries: []mergestate.MergeQueueEntry{admittedEntry("ws-head"),
+				remediatingEntry("ws-a", mergestate.MergeAsideTests, mergestate.MergeSlotFixingTests),
+				remediatingEntry("ws-b", mergestate.MergeAsideTests, mergestate.MergeSlotAwaitingFixingTests)},
 			wantArmed: map[ids.WorkspaceID]bool{"ws-a": true, "ws-b": false}},
 		{name: "each repair slot's holder is armed",
-			entries: []wsm.MergeQueueEntry{admittedEntry("ws-head"),
-				remediatingEntry("ws-a", wsm.MergeAsideTests, wsm.MergeSlotFixingTests),
-				remediatingEntry("ws-b", wsm.MergeAsideWaitingConflicts, wsm.MergeSlotResolvingConflicts)},
+			entries: []mergestate.MergeQueueEntry{admittedEntry("ws-head"),
+				remediatingEntry("ws-a", mergestate.MergeAsideTests, mergestate.MergeSlotFixingTests),
+				remediatingEntry("ws-b", mergestate.MergeAsideWaitingConflicts, mergestate.MergeSlotResolvingConflicts)},
 			wantArmed: map[ids.WorkspaceID]bool{"ws-a": true, "ws-b": true}},
 	}
 	for _, tc := range cases {
@@ -61,7 +62,7 @@ func TestArmRepairsArmsOnlyTheHolderOfEachSlot(t *testing.T) {
 
 func TestArmRepairsArmsAHolderOnce(t *testing.T) {
 	// Arrange: the holder is already armed.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{remediatingEntry("ws-a", wsm.MergeAsideTests, wsm.MergeSlotFixingTests)})
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{remediatingEntry("ws-a", mergestate.MergeAsideTests, mergestate.MergeSlotFixingTests)})
 	h.o.registerRemediation("ws-a", &remediation{repo: h.repoKey()})
 	h.o.armRepairs(context.Background(), h.repoKey())
 	h.o.mu.Lock()
@@ -86,7 +87,7 @@ func TestArmRepairsArmsAHolderOnce(t *testing.T) {
 func TestArmRepairsFailsHardOnASecondMergeAtWorkInOneSlot(t *testing.T) {
 	// Arrange: ws-b holds the fixing slot by the store; ws-a, no longer on
 	// the queue, still has a wait armed for it.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{remediatingEntry("ws-b", wsm.MergeAsideTests, wsm.MergeSlotFixingTests)})
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{remediatingEntry("ws-b", mergestate.MergeAsideTests, mergestate.MergeSlotFixingTests)})
 	h.o.registerRemediation("ws-a", &remediation{repo: h.repoKey(), armed: true, cancel: func() {}})
 	h.o.registerRemediation("ws-b", &remediation{repo: h.repoKey()})
 
@@ -136,7 +137,7 @@ func TestAReturnGrantsTheFixingSlotToTheMergeAwaitingIt(t *testing.T) {
 		t.Fatalf("ws-b's admission ended on: %v", err)
 	}
 	c.settle(t, "ws-b's step aside settling")
-	if entry, _ := c.entryOf(t, "ws-b"); entry.Slot != wsm.MergeSlotAwaitingFixingTests {
+	if entry, _ := c.entryOf(t, "ws-b"); entry.Slot != mergestate.MergeSlotAwaitingFixingTests {
 		t.Fatalf("ws-b = %+v, want it awaiting the fixing slot", entry)
 	}
 	if n := c.prompts("ws-b", fixOrigin); n != 0 {
@@ -149,7 +150,7 @@ func TestAReturnGrantsTheFixingSlotToTheMergeAwaitingIt(t *testing.T) {
 	}
 
 	// Assert
-	if entry, _ := c.entryOf(t, "ws-b"); entry.Slot != wsm.MergeSlotFixingTests {
+	if entry, _ := c.entryOf(t, "ws-b"); entry.Slot != mergestate.MergeSlotFixingTests {
 		t.Fatalf("ws-b = %+v, want it granted the fixing slot by the return", entry)
 	}
 	c.h.o.mu.Lock()
@@ -238,7 +239,7 @@ func TestARestartDrawsAMergeBackInLineWaiting(t *testing.T) {
 func TestRecoverRemediatingRefusesAnEntryNamingNoRepair(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	entry := remediatingEntry(theWorkspace, wsm.MergeAsideNone, wsm.MergeSlotNone)
+	entry := remediatingEntry(theWorkspace, mergestate.MergeAsideNone, mergestate.MergeSlotNone)
 
 	// Act
 	err := h.o.recoverRemediating(context.Background(), h.repoKey(), entry)
@@ -259,11 +260,11 @@ func TestRecoverRemediatingRefusesARecordOfAnotherRepair(t *testing.T) {
 	h := newHarness(t)
 	enqueue(t, h)
 	ctx := context.Background()
-	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("taking the lease: %v", err)
 	}
 	putProgressAt(t, h, theWorkspace, TabConflicts)
-	entry := remediatingEntry(theWorkspace, wsm.MergeAsideTests, wsm.MergeSlotFixingTests)
+	entry := remediatingEntry(theWorkspace, mergestate.MergeAsideTests, mergestate.MergeSlotFixingTests)
 
 	// Act
 	err := h.o.recoverRemediating(ctx, h.repoKey(), entry)
@@ -279,7 +280,7 @@ func TestRecoverRemediatingRefusesARecordOfAnotherRepair(t *testing.T) {
 
 func TestRecoverRemediatingArmsAWaitingMergesConflictWithNoRecord(t *testing.T) {
 	// Arrange
-	h := resumeWorld(t, []wsm.MergeQueueEntry{remediatingEntry("ws-c", wsm.MergeAsideWaitingConflicts, wsm.MergeSlotResolvingConflicts)})
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{remediatingEntry("ws-c", mergestate.MergeAsideWaitingConflicts, mergestate.MergeSlotResolvingConflicts)})
 	entry := h.db.queues[h.repoKey()][0]
 
 	// Act
@@ -350,15 +351,15 @@ func TestTheGateFailsHardForARunNotHoldingTheTestingSlot(t *testing.T) {
 
 func TestRepairOf(t *testing.T) {
 	cases := []struct {
-		slot wsm.MergeSlot
+		slot mergestate.MergeSlot
 		want QueueRepair
 	}{
-		{slot: wsm.MergeSlotNone, want: RepairNone},
-		{slot: wsm.MergeSlotWaiting, want: RepairNone},
-		{slot: wsm.MergeSlotHead, want: RepairNone},
-		{slot: wsm.MergeSlotFixingTests, want: RepairFixingTests},
-		{slot: wsm.MergeSlotResolvingConflicts, want: RepairResolvingConflicts},
-		{slot: wsm.MergeSlotAwaitingFixingTests, want: RepairAwaitingFixingTests},
+		{slot: mergestate.MergeSlotNone, want: RepairNone},
+		{slot: mergestate.MergeSlotWaiting, want: RepairNone},
+		{slot: mergestate.MergeSlotHead, want: RepairNone},
+		{slot: mergestate.MergeSlotFixingTests, want: RepairFixingTests},
+		{slot: mergestate.MergeSlotResolvingConflicts, want: RepairResolvingConflicts},
+		{slot: mergestate.MergeSlotAwaitingFixingTests, want: RepairAwaitingFixingTests},
 	}
 	for _, tc := range cases {
 		t.Run(tc.slot.String(), func(t *testing.T) {

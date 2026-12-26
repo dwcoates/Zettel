@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"sync"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -19,7 +22,6 @@ import (
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/turnpath"
-	"zettel/daemon/internal/wsm"
 )
 
 // MainAgent is every shim's main agent.
@@ -68,13 +70,13 @@ func (d *Driver) register(name string, parent *ids.WorkspaceID) *Workspace {
 	d.t.Helper()
 	w, repo := &Workspace{d: d}, d.t.TempDir()
 	d.Do("register the workspace "+name, func(ctx context.Context) error {
-		if _, _, err := d.DB.RegisterWorkspace(ctx, repo, wsm.RegisterFacts{
+		if _, _, err := d.DB.RegisterWorkspace(ctx, repo, workspacestate.RegisterFacts{
 			Name: "main-of-" + name, Branch: "master", ParentBranch: "master", RepoDir: repo, DefaultBranch: "master",
 		}); err != nil {
 			return fmt.Errorf("register the repository's main checkout: %w", err)
 		}
 		dir := filepath.Join(repo, name)
-		record, _, err := d.DB.RegisterWorkspace(ctx, dir, wsm.RegisterFacts{
+		record, _, err := d.DB.RegisterWorkspace(ctx, dir, workspacestate.RegisterFacts{
 			Name: name, Branch: name, ParentBranch: "master", Parent: parent, RepoDir: repo, DefaultBranch: "master",
 		})
 		if err != nil {
@@ -126,7 +128,7 @@ func (d *Driver) listRegistry(ctx context.Context, change func(*sidebar.Registry
 	registry := sidebar.Registry{
 		Workspaces: arrangement.RosterWorkspaces(), Repositories: arrangement.Repositories,
 		Subsections: arrangement.Subsections, RepositoryBlocks: arrangement.RepositoryBlocks,
-		View: wsm.DefaultSidebarView,
+		View: viewstate.DefaultSidebarView,
 	}
 	change(&registry)
 	d.Path.Sidebar.SetRegistry(registry)
@@ -159,7 +161,7 @@ func (w *Workspace) bringUp(ctx context.Context, wiring turnpath.SessionWiring) 
 	if w.shim.fresh() {
 		wiring.Feed.NoteFreshBook(w.ID)
 	}
-	if err := wiring.State.PutSession(w.d.ctx, wsm.Session{
+	if err := wiring.State.PutSession(w.d.ctx, sessionstate.Session{
 		Workspace: w.ID, HostSessionID: "host-" + string(w.ID), VendorSessionID: w.shim.started.GetVendorSessionId(),
 		ConfigDir: ConfigDir, Model: shimfacts.DefaultModel, PermissionMode: "auto", StartedAt: w.d.Clock.Now(),
 	}); err != nil {
@@ -205,7 +207,7 @@ func (w *Workspace) Submit(text string) ids.TurnID {
 func (w *Workspace) SubmitAs(text string, change func(*promptqueue.Submission)) (ids.TurnID, promptqueue.Disposition) {
 	w.d.t.Helper()
 	sub := promptqueue.Submission{
-		WS: w.ID, Turn: wsm.NewTurnID(), Said: Said(text), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
+		WS: w.ID, Turn: ids.NewTurnID(), Said: Said(text), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}
 	change(&sub)
 	var did promptqueue.Disposition

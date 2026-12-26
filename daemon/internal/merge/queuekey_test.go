@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 func TestQueueKeyOfKeysTheMatchedRepositoryByItsCommonDir(t *testing.T) {
@@ -25,7 +25,7 @@ func TestQueueKeyOfKeysTheMatchedRepositoryByItsCommonDir(t *testing.T) {
 			got, err := h.o.queueKeyOf(context.Background(), "daemon.merge.test", "a test request", tt.scope(h))
 
 			// Assert.
-			if err != nil || got != wsm.RepoKey(h.repoRoot+"/.git") {
+			if err != nil || got != mergestate.RepoKey(h.repoRoot+"/.git") {
 				t.Fatalf("queueKeyOf = %q, %v; want %q", got, err, h.repoRoot+"/.git")
 			}
 		})

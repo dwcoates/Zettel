@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestAnEditReadiesTheClassifierOnlyForAPromptItWouldJudge pins which edits
@@ -31,7 +32,7 @@ func TestAnEditReadiesTheClassifierOnlyForAPromptItWouldJudge(t *testing.T) {
 		{name: "no turn", arrange: func(*testing.T, *harness) {}},
 		{name: "no session", arrange: func(t *testing.T, h *harness) {
 			running(t, h, "t1", "the work")
-			h.q.deps.Watcher = func(wsm.WorkspaceID) (Watcher, bool) { return nil, false }
+			h.q.deps.Watcher = func(ids.WorkspaceID) (Watcher, bool) { return nil, false }
 		}},
 		{name: "a stopping turn", arrange: func(t *testing.T, h *harness) {
 			running(t, h, "t1", "the work")
@@ -139,7 +140,7 @@ func TestTheReadyProcessStopsWithWhatItWaitedBehind(t *testing.T) {
 		{name: "the turn ends", end: func(t *testing.T, h *harness) {
 			running(t, h, "t1", "the work")
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 		}, want: "unprepare t1"},
 		{name: "the workspace moves to another daemon", end: func(t *testing.T, h *harness) {
 			transfer := sealedBusyMove(t, h)

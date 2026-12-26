@@ -14,7 +14,10 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/logging/clock"
@@ -54,7 +57,7 @@ const (
 	TabRebasing   = "rebasing"
 	TabConflicts  = "conflicts"
 	TabTests      = "tests"
-	TabFixes      = wsm.MergeStepFixes
+	TabFixes      = mergestate.MergeStepFixes
 	TabCommitting = "committing"
 )
 
@@ -98,7 +101,7 @@ type orchestrator struct {
 	offQueueLanded offQueueLanded
 	// redraws runs the queues' redraws off every merge's path, by repository
 	// (redraw.go).
-	redraws coalescer[wsm.RepoKey]
+	redraws coalescer[mergestate.RepoKey]
 	// surfacing serializes, per workspace, composing what the surfaces draw
 	// with handing it to them (surface), so an older composition never lands
 	// after a newer one.
@@ -113,15 +116,15 @@ type orchestrator struct {
 	// at a time (batchround.go). batchDrops say why a merge being taken out of its
 	// batch leaves the queue, by workspace, while it does (leaveBatch). Guarded by
 	// mu.
-	batchRounds map[wsm.RepoKey]*batchRound
+	batchRounds map[mergestate.RepoKey]*batchRound
 	// batchTending are the rebases of the batches behind a queue's head, kept as
 	// batchRounds is (batchahead.go).
-	batchTending map[wsm.RepoKey]*batchRound
+	batchTending map[mergestate.RepoKey]*batchRound
 	batchDrops   map[ids.WorkspaceID]string
 	// mediatorLocks serialize each queue's makings of a batch's mediator
 	// (makeMediator). closingMediators are the mediators being closed
 	// (closeMediators), guarded by mu.
-	mediatorLocks    keyedmutex.Set[wsm.RepoKey]
+	mediatorLocks    keyedmutex.Set[mergestate.RepoKey]
 	closingMediators map[ids.WorkspaceID]bool
 	// batchChoiceBound is batchChoiceBound; a test gives the lead no time.
 	batchChoiceBound time.Duration
@@ -183,28 +186,28 @@ type orchestrator struct {
 	// merge that may move the target. A second admission for one repository
 	// is impossible in this process as well as across processes (the
 	// repository's kernel lock is held while any run of its chain stands).
-	running map[wsm.RepoKey]*run
+	running map[mergestate.RepoKey]*run
 	// chains are each repository's runs IN QUEUE ORDER (chain.go): the head
 	// first, when it stands, then the merges rebased and tested ahead of their
 	// turn behind it, never more than the window in all (queueWindow). A run joins
 	// it before it starts and leaves it at its one release (releaseSlot).
-	chains map[wsm.RepoKey][]*run
+	chains map[mergestate.RepoKey][]*run
 	// chainSignals are each repository's chain-change broadcast: closed and
 	// replaced, under mu, whenever a member joins, leaves, is promoted or
 	// publishes a new tip, so a waiter that read the chain under mu and then
 	// waits on the channel it read misses no change.
-	chainSignals map[wsm.RepoKey]chan struct{}
+	chainSignals map[mergestate.RepoKey]chan struct{}
 	// repoLocks are the repositories' kernel locks this process holds: taken
 	// when a repository's first run is admitted, released when its chain and
 	// slot are both empty again.
-	repoLocks map[wsm.RepoKey]*repoLock
+	repoLocks map[mergestate.RepoKey]*repoLock
 	// kicked records a kick that arrived while the repository's pump was
 	// running. The pump reads it under the same lock before it goes idle, so
 	// a kick is never lost between the pump's last look and its exit.
-	kicked map[wsm.RepoKey]bool
+	kicked map[mergestate.RepoKey]bool
 	// syncing marks the repositories whose target a main sync holds
 	// (synchold.go): no merge is admitted while it does. Guarded by mu.
-	syncing map[wsm.RepoKey]bool
+	syncing map[mergestate.RepoKey]bool
 	// displaces records the workspaces whose merge the USER asked for, which
 	// alone may displace the turn in flight at admission (see Requester).
 	displaces map[ids.WorkspaceID]bool
@@ -256,7 +259,7 @@ type orchestrator struct {
 	// productionLocks serialize each repository's span briefs with its
 	// production pause (productionpause.go), so no brief is told after a
 	// pause.
-	productionLocks keyedmutex.Set[wsm.RepoKey]
+	productionLocks keyedmutex.Set[mergestate.RepoKey]
 	// leadLocks serialize each queue's finding or making of its standing
 	// lead in one role (leadOf), so a round and an on-demand
 	// production run asking at once never both make one.
@@ -268,7 +271,7 @@ type orchestrator struct {
 	offers map[ids.WorkspaceID]bool
 	// repoOf remembers which queue a workspace was enqueued on, so an evict
 	// does not have to re-derive geometry that may no longer resolve.
-	repoOf map[ids.WorkspaceID]wsm.RepoKey
+	repoOf map[ids.WorkspaceID]mergestate.RepoKey
 	// ledgerOf is the merge's LEDGER identity, minted when the merge is put in
 	// line. It addresses the merge bubble -- which a QUEUED merge already has,
 	// showing its queue tab -- and it is the identity the occupancy lease is
@@ -305,7 +308,7 @@ type orchestrator struct {
 	// passedOverOf is, per queue, the merges its last admission passed over
 	// and why (notePassedOver), so each is recorded once per change of why.
 	// Guarded by mu.
-	passedOverOf map[wsm.RepoKey]map[ids.WorkspaceID]passWhy
+	passedOverOf map[mergestate.RepoKey]map[ids.WorkspaceID]passWhy
 	// abandonsAtTakeBack are the abandonments that reached a merge after a
 	// suspension took it: the suspension stands, and the take-back that
 	// clears takenAway drops the merge instead of resuming it. Recorded and
@@ -320,10 +323,10 @@ type orchestrator struct {
 	// and a restart's hold of them (testservicehold.go).
 	serviceGates serviceGates
 	// pumping guards one admission pump per repository.
-	pumping map[wsm.RepoKey]bool
+	pumping map[mergestate.RepoKey]bool
 	// drainRetries are the re-offers of each repository's queue that a failed
 	// queue_drained script armed (drained.go). Guarded by mu.
-	drainRetries map[wsm.RepoKey]*drainRetry
+	drainRetries map[mergestate.RepoKey]*drainRetry
 	// scheduler arms a failed drain's re-offer.
 	scheduler clock.Scheduler
 	// lines serializes, per repository, every decision that reads its line
@@ -333,7 +336,7 @@ type orchestrator struct {
 	// chain's members: a remediated merge returning (returnRemediated), a
 	// race recorded (claimRace), and a run leaving its line (leaveLine). See
 	// lineWrite.
-	lines keyedmutex.Set[wsm.RepoKey]
+	lines keyedmutex.Set[mergestate.RepoKey]
 	// frontClaims are the workspaces the head admission holds from the moment
 	// it finds no run of theirs to the end of the run it starts
 	// (claimFront). A waiting member's rebase registers only where no claim
@@ -349,12 +352,12 @@ type orchestrator struct {
 	// headLeases are the merge leases admitFront took for the heads it
 	// admitted, handed to start: the lease goes first and the admission
 	// after, so an admitted head always has its run's lease.
-	headLeases map[ids.WorkspaceID]wsm.Lease
+	headLeases map[ids.WorkspaceID]sessionstate.Lease
 	// leaseWaits are the queue fronts whose workspace another holder (a
 	// restart, a drain, a hibernation) held when they came to be admitted,
 	// by workspace, with their repository: each waits, unadmitted, and its
 	// workspace's next lease change kicks its repository (LeaseChanged).
-	leaseWaits map[ids.WorkspaceID]wsm.RepoKey
+	leaseWaits map[ids.WorkspaceID]mergestate.RepoKey
 	// admissions counts the admission steps in flight -- the store reads and
 	// the admission write the pump makes before a run starts. It is held under
 	// mu: a step is added only while not draining (enterAdmission) and
@@ -406,7 +409,7 @@ type orchestrator struct {
 	// wakes on it, so an edge that would have pumped production's queue
 	// (a waiting member's rebase settling) is never lost to it. Nil in
 	// production.
-	onKick func(repo wsm.RepoKey)
+	onKick func(repo mergestate.RepoKey)
 	// onGitStopWait, when set, is called once the drain has stopped every
 	// suspended run's git gate, immediately before it waits for the commands
 	// in flight: a test releases a held command from inside that wait.
@@ -418,7 +421,7 @@ type orchestrator struct {
 	// onLineWait, when set, is called with the repository as a line write
 	// begins waiting for its line lock (lineWrite): THE TEST SEAM, NIL IN
 	// PRODUCTION, that shows the write held behind a decision reading the line.
-	onLineWait func(repo wsm.RepoKey)
+	onLineWait func(repo mergestate.RepoKey)
 	// onDropWait, when set, is called with the workspace as a drop of its
 	// waiting merge begins waiting for its drop lock (takeOffQueue): THE TEST
 	// SEAM, NIL IN PRODUCTION, that shows a second drop held behind the first.
@@ -480,14 +483,14 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		facts:              map[ids.WorkspaceID]MergeFacts{},
 		github:             map[ids.WorkspaceID]GithubDeployment{},
 		finishing:          map[ids.WorkspaceID]finishSurface{},
-		running:            map[wsm.RepoKey]*run{},
-		chains:             map[wsm.RepoKey][]*run{},
-		chainSignals:       map[wsm.RepoKey]chan struct{}{},
-		repoLocks:          map[wsm.RepoKey]*repoLock{},
+		running:            map[mergestate.RepoKey]*run{},
+		chains:             map[mergestate.RepoKey][]*run{},
+		chainSignals:       map[mergestate.RepoKey]chan struct{}{},
+		repoLocks:          map[mergestate.RepoKey]*repoLock{},
 		checking:           map[checkClaim]bool{},
 		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
-		batchRounds:        map[wsm.RepoKey]*batchRound{},
-		batchTending:       map[wsm.RepoKey]*batchRound{},
+		batchRounds:        map[mergestate.RepoKey]*batchRound{},
+		batchTending:       map[mergestate.RepoKey]*batchRound{},
 		batchDrops:         map[ids.WorkspaceID]string{},
 		closingMediators:   map[ids.WorkspaceID]bool{},
 		batchChoiceBound:   batchChoiceBound,
@@ -495,8 +498,8 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		landingsLeft:       map[ids.WorkspaceID]chan struct{}{},
 		settling:           map[ids.WorkspaceID]bool{},
 		briefHolds:         map[ids.WorkspaceID]chan struct{}{},
-		kicked:             map[wsm.RepoKey]bool{},
-		syncing:            map[wsm.RepoKey]bool{},
+		kicked:             map[mergestate.RepoKey]bool{},
+		syncing:            map[mergestate.RepoKey]bool{},
 		displaces:          map[ids.WorkspaceID]bool{},
 		coldAnswering:      map[ids.WorkspaceID]*coldAnswer{},
 		coldFailed:         map[ids.WorkspaceID]bool{},
@@ -510,19 +513,19 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		resumes:            map[ids.WorkspaceID]progressDoc{},
 		remediating:        map[ids.WorkspaceID]*remediation{},
 		takenAway:          map[ids.WorkspaceID]suspension{},
-		passedOverOf:       map[wsm.RepoKey]map[ids.WorkspaceID]passWhy{},
+		passedOverOf:       map[mergestate.RepoKey]map[ids.WorkspaceID]passWhy{},
 		abandonsAtTakeBack: map[ids.WorkspaceID]AbandonCause{},
 		offers:             map[ids.WorkspaceID]bool{},
-		repoOf:             map[ids.WorkspaceID]wsm.RepoKey{},
+		repoOf:             map[ids.WorkspaceID]mergestate.RepoKey{},
 		drawMoves:          map[ids.LeaseID]uint64{},
 		leaving:            map[ids.LeaseID]bool{},
-		pumping:            map[wsm.RepoKey]bool{},
-		drainRetries:       map[wsm.RepoKey]*drainRetry{},
+		pumping:            map[mergestate.RepoKey]bool{},
+		drainRetries:       map[mergestate.RepoKey]*drainRetry{},
 		scheduler:          clock.System{},
 		frontClaims:        map[ids.WorkspaceID]chan struct{}{},
 		owedTakeBacks:      map[ids.WorkspaceID]*owedTakeBack{},
-		headLeases:         map[ids.WorkspaceID]wsm.Lease{},
-		leaseWaits:         map[ids.WorkspaceID]wsm.RepoKey{},
+		headLeases:         map[ids.WorkspaceID]sessionstate.Lease{},
+		leaseWaits:         map[ids.WorkspaceID]mergestate.RepoKey{},
 		events:             newQueueEvents(),
 		serviceGates:       serviceGates{on: map[*serviceGate]struct{}{}},
 	}
@@ -635,7 +638,7 @@ const opWorkspaceLog = "daemon.merge.workspace_log"
 func (o *orchestrator) log(ctx context.Context, ws ids.WorkspaceID) dlog.Logger {
 	global := o.deps.Log.Global()
 	dir, err := o.deps.DB.WorkspaceDir(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return global
 	}
 	if err != nil {
@@ -670,7 +673,7 @@ func (o *orchestrator) Facts(ws ids.WorkspaceID) (MergeFacts, bool) {
 // REPO, the queue the merge stands in, from here (noteFacts), since a step
 // is no queue write. Every caller names the queue it publishes for, so a
 // step can never be reported against no queue.
-func (o *orchestrator) publish(repo wsm.RepoKey, ws ids.WorkspaceID, facts MergeFacts) {
+func (o *orchestrator) publish(repo mergestate.RepoKey, ws ids.WorkspaceID, facts MergeFacts) {
 	o.install(repo, ws, func(MergeFacts, bool) (MergeFacts, bool) { return facts, true }, true)
 }
 
@@ -682,7 +685,7 @@ func (o *orchestrator) publish(repo wsm.RepoKey, ws ids.WorkspaceID, facts Merge
 // (noteMoveLocked). ITS PROGRESS WITHIN A STEP IS NO MOVE: no row a redraw
 // draws shows it, and counted, every suite edge and replayed commit of a
 // running merge would have the whole line redrawn again.
-func (o *orchestrator) install(repo wsm.RepoKey, ws ids.WorkspaceID, change func(standing MergeFacts, stands bool) (MergeFacts, bool), moves bool) {
+func (o *orchestrator) install(repo mergestate.RepoKey, ws ids.WorkspaceID, change func(standing MergeFacts, stands bool) (MergeFacts, bool), moves bool) {
 	o.mu.Lock()
 	standing, hadFacts := o.facts[ws]
 	facts, install := change(standing, hadFacts)
@@ -770,18 +773,18 @@ func (o *orchestrator) runFor(ws ids.WorkspaceID) (*run, bool) {
 // repoKeyFor resolves the queue a merge belongs on: the repository's canonical
 // common dir, read off a directory inside it. Every source a request can name
 // is in the requester's own repository, so the requester's directory keys it.
-func (o *orchestrator) repoKeyFor(ctx context.Context, dir string) (wsm.RepoKey, error) {
+func (o *orchestrator) repoKeyFor(ctx context.Context, dir string) (mergestate.RepoKey, error) {
 	common, err := o.deps.Git.CommonDir(ctx, dir)
 	if err != nil {
 		return "", fmt.Errorf("merge: resolving the repository of %s: %w", dir, err)
 	}
-	return wsm.RepoKey(common), nil
+	return mergestate.RepoKey(common), nil
 }
 
 // registeredQueue is a registered repository and its merge queue's key.
 type registeredQueue struct {
-	repository wsm.Repository
-	key        wsm.RepoKey
+	repository workspacestate.Repository
+	key        mergestate.RepoKey
 }
 
 // registeredQueues resolves the queue key of every registered repository, in
@@ -815,21 +818,21 @@ func (o *orchestrator) registeredQueues(ctx context.Context, op string) ([]regis
 // when the creation job holds none. Geometry is recorded at creation and NEVER
 // inferred later: a workspace materialized without it can never be merged, and
 // guessing would land a merge somewhere nobody chose.
-func (o *orchestrator) layoutFor(ctx context.Context, ws ids.WorkspaceID) (wsm.CreationJob, error) {
+func (o *orchestrator) layoutFor(ctx context.Context, ws ids.WorkspaceID) (workspacestate.CreationJob, error) {
 	return layoutIn(ctx, o.deps.DB, ws)
 }
 
 // layoutIn is layoutFor, reading through READS.
-func layoutIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID) (wsm.CreationJob, error) {
+func layoutIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID) (workspacestate.CreationJob, error) {
 	job, found, err := reads.CreationJob(ctx, ws)
 	if err != nil {
-		return wsm.CreationJob{}, err
+		return workspacestate.CreationJob{}, err
 	}
 	if !found {
-		return wsm.CreationJob{}, refuse(ArmNoLayoutFacts, ws, "no creation job records this workspace's merge geometry")
+		return workspacestate.CreationJob{}, refuse(ArmNoLayoutFacts, ws, "no creation job records this workspace's merge geometry")
 	}
 	if job.Layout.SourceBranch == "" || job.Layout.SourceDir == "" || job.Layout.TargetDir == "" {
-		return wsm.CreationJob{}, refuse(ArmNoLayoutFacts, ws, "the creation job's merge geometry is incomplete")
+		return workspacestate.CreationJob{}, refuse(ArmNoLayoutFacts, ws, "the creation job's merge geometry is incomplete")
 	}
 	return job, nil
 }

@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestARestartOverASuspendedMergesLeaseRelaunches pins the 2026-10-08 fix: a
@@ -22,7 +23,7 @@ func TestARestartOverASuspendedMergesLeaseRelaunches(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -44,7 +45,7 @@ func TestARestartOverAMergesLeaseLeavesTheLeaseToTheMerge(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -53,7 +54,7 @@ func TestARestartOverAMergesLeaseLeavesTheLeaseToTheMerge(t *testing.T) {
 
 	// Assert.
 	lease, held, err := h.db.Lease(context.Background(), ws)
-	if err != nil || !held || lease.Holder != wsm.HolderMerge {
+	if err != nil || !held || lease.Holder != sessionstate.HolderMerge {
 		t.Fatalf("lease = %+v held %v (%v), want the merge's lease still standing", lease, held, err)
 	}
 }
@@ -73,7 +74,7 @@ func TestAStaleBuildBounceOverAMergesLeaseIsDeferred(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
-			if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+			if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 				t.Fatalf("AcquireLease: %v", err)
 			}
 
@@ -113,7 +114,7 @@ func TestABounceWhoseRestartHoldAMergeTookFirstIsDeferred(t *testing.T) {
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
 			h.fleet.onPrelaunch = func(ids.WorkspaceID) {
-				if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+				if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 					t.Errorf("AcquireLease: %v", err)
 				}
 			}
@@ -155,7 +156,7 @@ func TestABounceWhoseRestartHoldAHibernateTookFirstIsDeferred(t *testing.T) {
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
 			h.fleet.onPrelaunch = func(ids.WorkspaceID) {
-				if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderHibernate, wsm.PolicyHold); err != nil {
+				if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderHibernate, sessionstate.PolicyHold); err != nil {
 					t.Errorf("AcquireLease: %v", err)
 				}
 			}
@@ -190,26 +191,26 @@ func TestABounceWhoseRestartHoldAHibernateTookFirstIsDeferred(t *testing.T) {
 // TestDeferredBehindLeaseNamesWhichHoldersDeferWhichBounces pins the
 // classification every take failure goes through.
 func TestDeferredBehindLeaseNamesWhichHoldersDeferWhichBounces(t *testing.T) {
-	held := func(holder wsm.LeaseHolder) error {
-		return fmt.Errorf("take: %w", &wsm.LeaseHeldError{Workspace: "ws-1", Lease: "lease-1", Holder: holder, Policy: wsm.PolicyHold})
+	held := func(holder sessionstate.LeaseHolder) error {
+		return fmt.Errorf("take: %w", &sessionstate.LeaseHeldError{Workspace: "ws-1", Lease: "lease-1", Holder: holder, Policy: sessionstate.PolicyHold})
 	}
 	tests := []struct {
 		name       string
 		reason     RelaunchReason
 		force      bool
 		err        error
-		wantHolder wsm.LeaseHolder
+		wantHolder sessionstate.LeaseHolder
 		wantDefer  bool
 	}{
-		{name: "a merge defers a stale build", reason: ReasonBuildStale, err: held(wsm.HolderMerge), wantHolder: wsm.HolderMerge, wantDefer: true},
-		{name: "a merge does not defer a forced stale build", reason: ReasonBuildStale, force: true, err: held(wsm.HolderMerge), wantHolder: wsm.HolderMerge},
-		{name: "a merge does not defer the query's death", reason: ReasonQueryDied, err: held(wsm.HolderMerge), wantHolder: wsm.HolderMerge},
-		{name: "a hibernate defers the query's death", reason: ReasonQueryDied, err: held(wsm.HolderHibernate), wantHolder: wsm.HolderHibernate, wantDefer: true},
-		{name: "a hibernate defers a forced bounce", reason: ReasonRestartVerb, force: true, err: held(wsm.HolderHibernate), wantHolder: wsm.HolderHibernate, wantDefer: true},
-		{name: "a finish defers a stale build", reason: ReasonBuildStale, err: held(wsm.HolderFinish), wantHolder: wsm.HolderFinish, wantDefer: true},
-		{name: "a finish defers a forced bounce", reason: ReasonRestartVerb, force: true, err: held(wsm.HolderFinish), wantHolder: wsm.HolderFinish, wantDefer: true},
-		{name: "a drain does not defer", reason: ReasonBuildStale, err: held(wsm.HolderDrain), wantHolder: wsm.HolderDrain},
-		{name: "another restart does not defer", reason: ReasonBuildStale, err: held(wsm.HolderRestart), wantHolder: wsm.HolderRestart},
+		{name: "a merge defers a stale build", reason: ReasonBuildStale, err: held(sessionstate.HolderMerge), wantHolder: sessionstate.HolderMerge, wantDefer: true},
+		{name: "a merge does not defer a forced stale build", reason: ReasonBuildStale, force: true, err: held(sessionstate.HolderMerge), wantHolder: sessionstate.HolderMerge},
+		{name: "a merge does not defer the query's death", reason: ReasonQueryDied, err: held(sessionstate.HolderMerge), wantHolder: sessionstate.HolderMerge},
+		{name: "a hibernate defers the query's death", reason: ReasonQueryDied, err: held(sessionstate.HolderHibernate), wantHolder: sessionstate.HolderHibernate, wantDefer: true},
+		{name: "a hibernate defers a forced bounce", reason: ReasonRestartVerb, force: true, err: held(sessionstate.HolderHibernate), wantHolder: sessionstate.HolderHibernate, wantDefer: true},
+		{name: "a finish defers a stale build", reason: ReasonBuildStale, err: held(sessionstate.HolderFinish), wantHolder: sessionstate.HolderFinish, wantDefer: true},
+		{name: "a finish defers a forced bounce", reason: ReasonRestartVerb, force: true, err: held(sessionstate.HolderFinish), wantHolder: sessionstate.HolderFinish, wantDefer: true},
+		{name: "a drain does not defer", reason: ReasonBuildStale, err: held(sessionstate.HolderDrain), wantHolder: sessionstate.HolderDrain},
+		{name: "another restart does not defer", reason: ReasonBuildStale, err: held(sessionstate.HolderRestart), wantHolder: sessionstate.HolderRestart},
 		{name: "a failure that is no lease refusal does not defer", reason: ReasonBuildStale, err: errors.New("the store is down")},
 	}
 	for _, tt := range tests {
@@ -303,7 +304,7 @@ func TestABounceWhoseWorkspaceFinishedBeforeItsHoldEndsUnregistered(t *testing.T
 	h := newHarness(t)
 	ws, _ := h.linkedWorkspace(t)
 	h.fleet.onPrelaunch = func(ids.WorkspaceID) {
-		if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: time.Now(), By: wsm.FinishByAgent, Outcome: wsm.OutcomeAbandoned}); err != nil {
+		if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 			t.Errorf("MarkFinished: %v", err)
 		}
 	}

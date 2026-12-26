@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // repoFile writes a FILE inside a directory and answers its path. It is the
@@ -328,7 +328,7 @@ func TestRegisterRepositoryMintsTheWorkspaceForARepositoryItAlreadyHeld(t *testi
 	f := newFixture(t)
 	dir := worktreeDir(t)
 	f.git.mainWorktree = dir
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-seeded", Dir: dir, DefaultBranch: "master"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-seeded", Dir: dir, DefaultBranch: "master"})
 
 	// Act.
 	registered, err := f.verbs.RegisterRepository(context.Background(), dir)
@@ -376,11 +376,11 @@ func TestRegisterRepositoryAdoptsAWorkspaceItAlreadyHeld(t *testing.T) {
 // registeredThenRegisterRepository registers the main worktree through
 // RegisterWorkspace's own path first, then registers its repository from a
 // file inside it, answering the first registration and the second's answer.
-func registeredThenRegisterRepository(t *testing.T, f *fixture) (wsm.Workspace, RegisteredRepository, string) {
+func registeredThenRegisterRepository(t *testing.T, f *fixture) (workspacestate.Workspace, RegisteredRepository, string) {
 	t.Helper()
 	dir := worktreeDir(t)
 	f.git.mainWorktree = dir
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -477,7 +477,7 @@ func TestRegisterRepositoryRefusesAWorkspaceNamingAnUnregisteredRepository(t *te
 	f := newFixture(t)
 	dir := worktreeDir(t)
 	f.git.mainWorktree = dir
-	f.db.with(wsm.Workspace{ID: "ws-main", Dir: dir, Repo: "repo-ghost"})
+	f.db.with(workspacestate.Workspace{ID: "ws-main", Dir: dir, Repo: "repo-ghost"})
 
 	// Act.
 	_, err := f.verbs.RegisterRepository(context.Background(), dir)

@@ -9,13 +9,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspacefind"
-	"zettel/daemon/internal/wsm"
 )
 
 // LocateWorkspace answers which workspace a name, a directory, or a directory
@@ -86,10 +87,10 @@ func locateByOf(req *zettelv1.LocateWorkspaceRequest) (workspacefind.LocateBy, *
 // the daemon holds none by it: a repository or workspace the daemon does not
 // hold matches no space, as the contract says, so the name is still matched
 // as a workspace's.
-func (s *server) locateWithin(ctx context.Context, named *zettelv1.LocateWorkspaceNamed) (*wsm.RepoID, error) {
+func (s *server) locateWithin(ctx context.Context, named *zettelv1.LocateWorkspaceNamed) (*ids.RepoID, error) {
 	if of := named.GetRepositoryOf(); of != nil {
-		head, err := s.deps.DB.WorkspaceHead(ctx, wsm.WorkspaceID(of.GetId()))
-		if errors.Is(err, wsm.ErrNotFound) {
+		head, err := s.deps.DB.WorkspaceHead(ctx, ids.WorkspaceID(of.GetId()))
+		if errors.Is(err, state.ErrNotFound) {
 			return nil, nil
 		}
 		if err != nil {
@@ -102,7 +103,7 @@ func (s *server) locateWithin(ctx context.Context, named *zettelv1.LocateWorkspa
 		return nil, err
 	}
 	repository := named.GetRepository()
-	if repo, found := wsm.RepositoryNamed(repos, wsm.RepoID(repository.GetId()), repository.GetDir()); found {
+	if repo, found := workspacestate.RepositoryNamed(repos, ids.RepoID(repository.GetId()), repository.GetDir()); found {
 		return &repo.ID, nil
 	}
 	return nil, nil

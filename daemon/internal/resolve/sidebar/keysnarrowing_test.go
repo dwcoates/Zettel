@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // The number keys' narrowing (keysnarrowing.go): the roster numbers only
@@ -23,7 +23,7 @@ func narrowedRegistry(narrowed *ids.WorkspaceID, folded bool) sidebar.Registry {
 	sub := subsection("sub-1", "later", 2)
 	sub.Folded = folded
 	reg := registry(placed(workspace("w1", "one"), 1), in(placed(workspace("w2", "two"), 2), sub), in(placed(workspace("w3", "three"), 3), sub))
-	reg.Subsections = []wsm.Subsection{sub}
+	reg.Subsections = []workspacestate.Subsection{sub}
 	reg.View.KeysNarrowedTo = narrowed
 	return reg
 }

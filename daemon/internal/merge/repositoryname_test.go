@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // namedRepository registers the harness's target as the repository NAME, so
@@ -51,7 +51,7 @@ func TestRepositoryNameReadsTheRegistryOnce(t *testing.T) {
 func TestRepositoryNameOfAForgottenRepositorysQueueIsRecordedAtInfo(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	key := wsm.RepoKey("/nowhere/.git")
+	key := mergestate.RepoKey("/nowhere/.git")
 
 	// Act
 	got := h.o.repositoryName(context.Background(), key)

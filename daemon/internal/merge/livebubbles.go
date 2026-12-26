@@ -3,6 +3,8 @@ package merge
 import (
 	"context"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -151,7 +153,7 @@ func (o *orchestrator) endBubblesOffQueue(ctx context.Context, why string) error
 // queuedLedgers answers the ledger of every merge the stored QUEUES hold: the
 // one its row carries, or, for a row an earlier build queued without one, the
 // one this daemon minted for it (ledgerOfEntry).
-func (o *orchestrator) queuedLedgers(queues map[wsm.RepoKey][]wsm.MergeQueueEntry) map[ids.LeaseID]bool {
+func (o *orchestrator) queuedLedgers(queues map[mergestate.RepoKey][]mergestate.MergeQueueEntry) map[ids.LeaseID]bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	named := map[ids.LeaseID]bool{}
@@ -296,7 +298,7 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 }
 
 // decodeStored decodes one durable row (wsm.DecodeDurableFeedRow).
-func decodeStored(stored wsm.DurableFeedRow) (*frontendv1.FeedRow, error) {
+func decodeStored(stored viewstate.DurableFeedRow) (*frontendv1.FeedRow, error) {
 	row, _, err := wsm.DecodeDurableFeedRow(stored.Row)
 	return row, err
 }

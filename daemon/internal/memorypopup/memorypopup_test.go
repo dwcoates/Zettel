@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/visibilitystate"
 )
 
 type fakeProcesses struct {
@@ -76,11 +76,11 @@ func newPopupsWith(t *testing.T, procs fakeProcesses, up sessionwhy.Census, page
 	p, err := New(Deps{
 		Census: up,
 		Pages:  pages,
-		Visibility: func(ws ids.WorkspaceID) wsm.Visibility {
+		Visibility: func(ws ids.WorkspaceID) visibilitystate.Visibility {
 			if visible[ws] {
-				return wsm.UnselectedVisible
+				return visibilitystate.UnselectedVisible
 			}
-			return wsm.NotVisible
+			return visibilitystate.NotVisible
 		},
 		Processes:   procs,
 		Stalls:      fakeStalls{count: 3, blocked: 1200},

@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -34,7 +36,7 @@ type mergeQueueObservedDB struct {
 }
 
 // QueueMerge records the entry, then tells the sink.
-func (o *mergeQueueObservedDB) QueueMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, ledger wsm.LeaseID) (int, error) {
+func (o *mergeQueueObservedDB) QueueMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) (int, error) {
 	place, err := o.DB.QueueMerge(ctx, repo, id, ledger)
 	if err != nil {
 		return place, err
@@ -44,7 +46,7 @@ func (o *mergeQueueObservedDB) QueueMerge(ctx context.Context, repo wsm.RepoKey,
 }
 
 // RemoveMergeQueueEntry records the removal, then tells the sink.
-func (o *mergeQueueObservedDB) RemoveMergeQueueEntry(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, cause string) error {
+func (o *mergeQueueObservedDB) RemoveMergeQueueEntry(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, cause string) error {
 	if err := o.DB.RemoveMergeQueueEntry(ctx, repo, id, cause); err != nil {
 		return err
 	}
@@ -54,7 +56,7 @@ func (o *mergeQueueObservedDB) RemoveMergeQueueEntry(ctx context.Context, repo w
 
 // LeaveQueueDeploying records a landing's removal as it records it
 // deploying, then tells the sink.
-func (o *mergeQueueObservedDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, cause string) (*wsm.DeployingMerge, error) {
+func (o *mergeQueueObservedDB) LeaveQueueDeploying(ctx context.Context, m deploystate.DeployingMerge, cause string) (*deploystate.DeployingMerge, error) {
 	replaced, err := o.DB.LeaveQueueDeploying(ctx, m, cause)
 	if err != nil {
 		return nil, err
@@ -64,7 +66,7 @@ func (o *mergeQueueObservedDB) LeaveQueueDeploying(ctx context.Context, m wsm.De
 }
 
 // DropAdmittedMerge records the drop, then tells the sink.
-func (o *mergeQueueObservedDB) DropAdmittedMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, lease wsm.LeaseID, cause string) error {
+func (o *mergeQueueObservedDB) DropAdmittedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, cause string) error {
 	if err := o.DB.DropAdmittedMerge(ctx, repo, id, lease, cause); err != nil {
 		return err
 	}

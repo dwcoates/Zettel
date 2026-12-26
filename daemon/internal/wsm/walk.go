@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
+
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // THE REPOSITORY WALK is one order of a repository's entries: its ROOT
@@ -41,33 +42,6 @@ const subsectionSlotsDDL = `
 ALTER TABLE subsections ADD COLUMN slot INTEGER;
 `
 
-// WalkEntry is one entry of a repository's walk: a root in no subsection
-// (Subsection nil), or a subsection.
-type WalkEntry[R any] struct {
-	Root       R
-	Subsection *Subsection
-}
-
-// Walk orders ROOTS, one repository's roots in no subsection, and SUBS, its
-// subsections, into the repository's walk: the roots in ascending PLACE,
-// then the subsections in ascending Place. THE ONE STATEMENT OF THE ORDER:
-// the store's writes and the roster's drawing both read it here. It sorts
-// copies.
-func Walk[R any](roots []R, place func(R) int64, subs []Subsection) []WalkEntry[R] {
-	rs := slices.Clone(roots)
-	sort.SliceStable(rs, func(i, j int) bool { return place(rs[i]) < place(rs[j]) })
-	ss := slices.Clone(subs)
-	sort.SliceStable(ss, func(i, j int) bool { return ss[i].Place < ss[j].Place })
-	out := make([]WalkEntry[R], 0, len(rs)+len(ss))
-	for _, r := range rs {
-		out = append(out, WalkEntry[R]{Root: r})
-	}
-	for k := range ss {
-		out = append(out, WalkEntry[R]{Subsection: &ss[k]})
-	}
-	return out
-}
-
 // walkStep is one entry of a stored walk: a root in no subsection, or a
 // subsection and its roots in registry order.
 type walkStep struct {
@@ -89,7 +63,7 @@ type rootAt struct {
 // (every workspace that reads as top-level and as in no subsection, closed
 // ones included: a closed root keeps its point, and its open children are
 // drawn there), the repository's lead among them, and then its standing
-// subsections, each with its members, each kind ordered by place (Walk).
+// subsections, each with its members, each kind ordered by place (viewstate.Walk).
 func readWalk(ctx context.Context, tx *sql.Tx, repo RepoID) (repoWalk, error) {
 	rows, err := tx.QueryContext(ctx,
 		`SELECT id, place, `+rootSubsectionColumn+` FROM workspaces
@@ -123,7 +97,7 @@ func readWalk(ctx context.Context, tx *sql.Tx, repo RepoID) (repoWalk, error) {
 		return nil, err
 	}
 	var out repoWalk
-	for _, entry := range Walk(unsectioned, func(r rootAt) int64 { return r.place }, subs) {
+	for _, entry := range viewstate.Walk(unsectioned, func(r rootAt) int64 { return r.place }, subs) {
 		if entry.Subsection == nil {
 			out = append(out, walkStep{root: entry.Root.id})
 			continue

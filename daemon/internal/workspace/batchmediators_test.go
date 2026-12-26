@@ -7,16 +7,16 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
 // mergeQueueLead registers the workspace leading the merge queue of the repository at
 // REPO, which every mediator is a child of.
-func mergeQueueLead(t *testing.T, f *fixture, repo string) wsm.Workspace {
+func mergeQueueLead(t *testing.T, f *fixture, repo string) workspacestate.Workspace {
 	t.Helper()
 	lead := f.workspaceInRepo(t, "lead", repo)
-	lead.Leads = wsm.SpaceMergeQueue
+	lead.Leads = workspacestate.SpaceMergeQueue
 	f.db.workspaces[lead.ID] = lead
 	return lead
 }

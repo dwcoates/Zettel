@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
@@ -19,7 +22,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -34,26 +36,26 @@ func idp(id ids.WorkspaceID) *ids.WorkspaceID { return &id }
 // fakeWorkspaces answers the registry: the named workspaces, closed when
 // listed in closed, and err for every id in failFor.
 type fakeWorkspaces struct {
-	byID    map[ids.WorkspaceID]wsm.Workspace
+	byID    map[ids.WorkspaceID]workspacestate.Workspace
 	failFor map[ids.WorkspaceID]error
 }
 
-func (f fakeWorkspaces) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (f fakeWorkspaces) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if err := f.failFor[id]; err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	ws, ok := f.byID[id]
 	if !ok {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	return ws, nil
 }
 
-func (f fakeWorkspaces) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (f fakeWorkspaces) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	if err := f.failFor["list"]; err != nil {
 		return nil, err
 	}
-	var out []wsm.Workspace
+	var out []workspacestate.Workspace
 	for _, id := range slices.Sorted(maps.Keys(f.byID)) {
 		out = append(out, f.byID[id])
 	}
@@ -76,13 +78,13 @@ type fakePrompts struct {
 
 var _ prompthandler.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
 		return prompthandler.Outcome{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == wsm.DeliveryDeferred})
+	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == promptstate.DeliveryDeferred})
 	return prompthandler.Outcome{Turn: ids.TurnID("turn-" + string(ws))}, nil
 }
 
@@ -102,7 +104,7 @@ func newFixture() *fixture { return newFixtureFamily(true) }
 // newFixtureFamily is newFixture with family notices on or off.
 func newFixtureFamily(family bool) *fixture {
 	f := &fixture{prompts: &fakePrompts{}, logs: dlog.NewTestSurfaces(), meter: &briefprompttest.Meter{}}
-	f.reg = fakeWorkspaces{byID: map[ids.WorkspaceID]wsm.Workspace{
+	f.reg = fakeWorkspaces{byID: map[ids.WorkspaceID]workspacestate.Workspace{
 		owner:     {ID: owner, Name: "owner"},
 		source:    {ID: source, Name: "source"},
 		requester: {ID: requester, Name: "asker"},
@@ -139,13 +141,13 @@ func (f *fixture) deliverNow(event Event) {
 
 // derived is a workspace derived from PARENT, which it lands into and which
 // follows it, and CONTEXTFROM, whose conversation it forked.
-func derived(parent, contextFrom, requestedBy *ids.WorkspaceID) wsm.Workspace {
-	return wsm.Workspace{ID: child, Name: "child", Branch: "b-child", Parent: parent, ParentFollows: parent != nil, LandsInto: parent, ContextFrom: contextFrom, RequestedBy: requestedBy}
+func derived(parent, contextFrom, requestedBy *ids.WorkspaceID) workspacestate.Workspace {
+	return workspacestate.Workspace{ID: child, Name: "child", Branch: "b-child", Parent: parent, ParentFollows: parent != nil, LandsInto: parent, ContextFrom: contextFrom, RequestedBy: requestedBy}
 }
 
 // quiet is derived with a parent that does not follow it: the user made or
 // moved it there.
-func quiet(parent, contextFrom *ids.WorkspaceID) wsm.Workspace {
+func quiet(parent, contextFrom *ids.WorkspaceID) workspacestate.Workspace {
 	ws := derived(parent, contextFrom, nil)
 	ws.ParentFollows = false
 	return ws
@@ -153,24 +155,24 @@ func quiet(parent, contextFrom *ids.WorkspaceID) wsm.Workspace {
 
 func TestRecipients(t *testing.T) {
 	into := ids.WorkspaceID("ws-into")
-	peerInto := func() wsm.Workspace {
+	peerInto := func() workspacestate.Workspace {
 		ws := derived(nil, idp(source), nil)
 		ws.LandsInto = &into
 		return ws
 	}
-	childInto := func() wsm.Workspace {
+	childInto := func() workspacestate.Workspace {
 		ws := derived(idp(owner), nil, nil)
 		ws.LandsInto = &into
 		return ws
 	}
-	oneShot := func() wsm.Workspace {
+	oneShot := func() workspacestate.Workspace {
 		ws := derived(idp(owner), idp(source), nil)
 		ws.OneShot = true
 		return ws
 	}
 	tests := []struct {
 		name string
-		ws   wsm.Workspace
+		ws   workspacestate.Workspace
 		kind Kind
 		want []Recipient
 	}{
@@ -302,7 +304,7 @@ func TestDeliverDoesNotTellASourceWhoseFinishStands(t *testing.T) {
 	// Arrange: the source asked to finish and waits on the derived workspace.
 	f := newFixture()
 	finishing := f.reg.byID[source]
-	finishing.FinishRequest = &wsm.FinishRequest{By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}
+	finishing.FinishRequest = &workspacestate.FinishRequest{By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered}
 	f.reg.byID[source] = finishing
 
 	// Act
@@ -447,8 +449,10 @@ func TestTheEdgesReportOnlyTheDerivedEvents(t *testing.T) {
 		{name: "a turn ending unobserved reports nothing", edge: func(s *Service) { s.TurnEndedUnobserved(child) }},
 		{name: "an ask opening reports nothing", edge: func(s *Service) { s.NeedsInput(child) }},
 		{name: "a landing reports the landing", edge: func(s *Service) { s.Landed(child) }, want: []Kind{Landed}},
-		{name: "a finish after a landing reports nothing more", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: child, MergedAt: &landedAt}, wsm.OutcomeLanded) }},
-		{name: "a finish without a landing reports it", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: child}, wsm.OutcomeAbandoned) }, want: []Kind{FinishedWithoutLanding}},
+		{name: "a finish after a landing reports nothing more", edge: func(s *Service) {
+			s.Finished(workspacestate.Workspace{ID: child, MergedAt: &landedAt}, workspacestate.OutcomeLanded)
+		}},
+		{name: "a finish without a landing reports it", edge: func(s *Service) { s.Finished(workspacestate.Workspace{ID: child}, workspacestate.OutcomeAbandoned) }, want: []Kind{FinishedWithoutLanding}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -474,7 +478,7 @@ func TestALandingToldByIDReadsTheWorkspaceAtDelivery(t *testing.T) {
 	f.reg.byID[child] = landed
 
 	// Act
-	f.deliverNow(Event{Kind: Landed, Workspace: wsm.Workspace{ID: child}, unread: true})
+	f.deliverNow(Event{Kind: Landed, Workspace: workspacestate.Workspace{ID: child}, unread: true})
 
 	// Assert
 	if len(f.prompts.got) != 1 || f.prompts.got[0].ws != owner {
@@ -488,7 +492,7 @@ func TestALandingWhoseWorkspaceCannotBeReadTellsNobody(t *testing.T) {
 	f.reg.failFor[child] = errors.New("db gone")
 
 	// Act
-	f.deliverNow(Event{Kind: Landed, Workspace: wsm.Workspace{ID: child}, unread: true})
+	f.deliverNow(Event{Kind: Landed, Workspace: workspacestate.Workspace{ID: child}, unread: true})
 
 	// Assert
 	if len(f.prompts.got) != 0 {
@@ -502,8 +506,8 @@ func TestALandingWhoseWorkspaceCannotBeReadTellsNobody(t *testing.T) {
 // withSiblings registers two open children owner follows besides the new
 // child.
 func (f *fixture) withSiblings() {
-	f.reg.byID["ws-sib1"] = wsm.Workspace{ID: "ws-sib1", Name: "sib1", Parent: idp(owner), ParentFollows: true}
-	f.reg.byID["ws-sib2"] = wsm.Workspace{ID: "ws-sib2", Name: "sib2", Parent: idp(owner), ParentFollows: true}
+	f.reg.byID["ws-sib1"] = workspacestate.Workspace{ID: "ws-sib1", Name: "sib1", Parent: idp(owner), ParentFollows: true}
+	f.reg.byID["ws-sib2"] = workspacestate.Workspace{ID: "ws-sib2", Name: "sib2", Parent: idp(owner), ParentFollows: true}
 }
 
 func TestDeliverTellsASiblingAboutANewChildAndTheChildItsFamily(t *testing.T) {
@@ -534,7 +538,7 @@ func TestDeliverAdoptedTellsOnlyTheSiblings(t *testing.T) {
 	f.reg.byID[child] = derived(idp(owner), nil, nil)
 
 	// Act
-	f.deliverNow(Event{Kind: Adopted, Workspace: wsm.Workspace{ID: child}, unread: true})
+	f.deliverNow(Event{Kind: Adopted, Workspace: workspacestate.Workspace{ID: child}, unread: true})
 
 	// Assert
 	want := []submission{
@@ -558,7 +562,7 @@ func TestFamilyNoticesOffTellsNoFamilyAndCountsWhatItSuppressed(t *testing.T) {
 			wantSuppressed: []string{BriefSibling, BriefSibling, BriefChild},
 			wantTold:       []submission{{ws: owner, text: "derived|workspace `child`: created|is a child of this workspace and was cut from this workspace's branch and lands into it|It was just created, at branch `b-child`.", origin: OriginDerived, defer_: true}}},
 		{name: "an adopted child: its siblings are not told",
-			event:          Event{Kind: Adopted, Workspace: wsm.Workspace{ID: child}, unread: true},
+			event:          Event{Kind: Adopted, Workspace: workspacestate.Workspace{ID: child}, unread: true},
 			wantSuppressed: []string{BriefSibling, BriefSibling}},
 	}
 	for _, tt := range tests {
@@ -593,7 +597,7 @@ func TestEverySentNoticeIsMeasuredByItsTypeAndSize(t *testing.T) {
 	f.reg.byID[child] = derived(idp(owner), nil, nil)
 
 	// Act
-	f.deliverNow(Event{Kind: Adopted, Workspace: wsm.Workspace{ID: child}, unread: true})
+	f.deliverNow(Event{Kind: Adopted, Workspace: workspacestate.Workspace{ID: child}, unread: true})
 
 	// Assert: one observation per sibling told, sized by its composed text.
 	want := []briefprompttest.Observed{{Notice: BriefSibling, Bytes: len("sibling|child|owner")}, {Notice: BriefSibling, Bytes: len("sibling|child|owner")}}
@@ -660,7 +664,7 @@ func TestSiblingNamesRefusesAnUnknownWorkspace(t *testing.T) {
 	_, err := f.s.SiblingNames(context.Background(), "ws-nobody")
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -700,7 +704,7 @@ func TestFamilyNoticesSkipQuietSiblings(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.withSiblings()
-	f.reg.byID["ws-sib3"] = wsm.Workspace{ID: "ws-sib3", Name: "sib3", Parent: idp(owner)}
+	f.reg.byID["ws-sib3"] = workspacestate.Workspace{ID: "ws-sib3", Name: "sib3", Parent: idp(owner)}
 	f.reg.byID[child] = derived(idp(owner), nil, nil)
 
 	// Act

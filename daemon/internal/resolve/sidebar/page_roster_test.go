@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -14,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // pageName reads a row's page verdict arm by name.
@@ -38,7 +40,7 @@ type pageRig struct {
 // newPageRig is a roster of workspaces "a" and "b", both live and idle, on a
 // clock standing at epoch; MARK, when set, edits a's record first. Its recent
 // floor is zero, so the rules alone decide every verdict.
-func newPageRig(t *testing.T, mark ...func(*wsm.Workspace)) *pageRig {
+func newPageRig(t *testing.T, mark ...func(*workspacestate.Workspace)) *pageRig {
 	t.Helper()
 	return newFloorRig(t, 0, []string{"a", "b"}, mark...)
 }
@@ -46,13 +48,13 @@ func newPageRig(t *testing.T, mark ...func(*wsm.Workspace)) *pageRig {
 // newFloorRig is a roster of workspaces NAMES, all live and idle, on a clock
 // standing at epoch, whose recent floor holds FLOOR pages; MARK, when set,
 // edits the first workspace's record first.
-func newFloorRig(t *testing.T, floor int, names []string, mark ...func(*wsm.Workspace)) *pageRig {
+func newFloorRig(t *testing.T, floor int, names []string, mark ...func(*workspacestate.Workspace)) *pageRig {
 	t.Helper()
 	rig := &pageRig{clock: clocktest.NewFake(t, epoch)}
 	r, surfaces := newResolver(t,
 		sidebar.WithPageRecentFloor(floor),
 		sidebar.WithClock(rig.clock))
-	var wss []wsm.Workspace
+	var wss []workspacestate.Workspace
 	for _, name := range names {
 		wss = append(wss, workspace(name, name))
 	}
@@ -111,7 +113,7 @@ func TestAPageTheRosterHoldsOnItsFirstRenderIsRecordedWithWhy(t *testing.T) {
 	var ws ids.WorkspaceID = "a"
 
 	// Act
-	rig := newPageRig(t, func(w *wsm.Workspace) { w.OneShot = true })
+	rig := newPageRig(t, func(w *workspacestate.Workspace) { w.OneShot = true })
 
 	// Assert
 	rec, ok := dlog.FindRecord(rig.surfaces.Records(), dlog.RecordQuery{
@@ -205,7 +207,7 @@ func TestAFoldedUnreadWorkspaceKeepsItsPageWhileItsHopIsDown(t *testing.T) {
 
 func TestAOneShotOffScreenKeepsItsPageForTheAwayGraceEvenWhileWorking(t *testing.T) {
 	// Arrange: a working one-shot the user is not looking at.
-	rig := newPageRig(t, func(ws *wsm.Workspace) { ws.OneShot = true })
+	rig := newPageRig(t, func(ws *workspacestate.Workspace) { ws.OneShot = true })
 	rig.SetSelected("b")
 	working(rig.sidebarResolver, "a")
 	during := rig.pageOf(t, "a")
@@ -345,8 +347,10 @@ func TestEverySelectionPathBeginsAVisitForTheWorkspaceSelected(t *testing.T) {
 // daemon's view of a reaches this one with the select that leaves a, and a's
 // visit is still the one that first viewed it.
 func TestAViewArrivingWithTheNextSelectKeepsThePageForTheFirstViewGrace(t *testing.T) {
-	unread := func(ws *wsm.Workspace) { ws.Result = &wsm.TurnResult{End: wsm.TurnResultDone} }
-	recorded := func(viewed string) wsm.Workspace {
+	unread := func(ws *workspacestate.Workspace) {
+		ws.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	}
+	recorded := func(viewed string) workspacestate.Workspace {
 		a := workspace("a", "a")
 		unread(&a)
 		a.ViewedStatus = viewed
@@ -623,7 +627,7 @@ func TestTheRecentFloorHoldsAPageTheUserInteractedWithBeforeAHandover(t *testing
 	at := epoch.Add(-time.Hour)
 
 	// Act
-	rig := newFloorRig(t, 1, []string{"a", "b"}, func(ws *wsm.Workspace) { ws.InteractedAt = &at })
+	rig := newFloorRig(t, 1, []string{"a", "b"}, func(ws *workspacestate.Workspace) { ws.InteractedAt = &at })
 
 	// Assert
 	if got := rig.pagesOf(t, []string{"a", "b"}); got["a"] != "loaded" || got["b"] != "unloaded" {
@@ -673,7 +677,7 @@ func TestLeavingAWorkspaceCountsItsShimHoldFromTheLastInteractionWithIt(t *testi
 	r.SetSelected("b")
 
 	// Assert
-	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+	if got, want := r.ShimHold("a").Until, moved.Add(sessionstate.ShimIdleHold); !got.Equal(want) {
 		t.Fatalf("the shim is held until %v, want %v", got, want)
 	}
 }
@@ -693,7 +697,7 @@ func TestTheNextFactMovesTheShimHoldOfAnInteractionThatRenderedNothing(t *testin
 	r.Settle()
 
 	// Assert
-	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+	if got, want := r.ShimHold("a").Until, moved.Add(sessionstate.ShimIdleHold); !got.Equal(want) {
 		t.Fatalf("the shim is held until %v, want %v", got, want)
 	}
 }

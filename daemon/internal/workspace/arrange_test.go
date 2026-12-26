@@ -7,12 +7,14 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 func subsectionID(id string) *ids.SubsectionID {
@@ -38,11 +40,11 @@ func TestTheArrangementVerbsWriteAndRepublish(t *testing.T) {
 			act: func(ctx context.Context, v Verbs) error { return v.DeleteSubsection(ctx, "sub-1") }},
 		{name: "move a subsection", op: opMoveSubsection, want: "MoveSubsection sub-1 before subsection sub-2",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.MoveSubsection(ctx, "sub-1", wsm.BeforeSubsection{ID: "sub-2"})
+				return v.MoveSubsection(ctx, "sub-1", viewstate.BeforeSubsection{ID: "sub-2"})
 			}},
 		{name: "move a subsection before a workspace", op: opMoveSubsection, want: "MoveSubsection sub-1 before workspace w2",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.MoveSubsection(ctx, "sub-1", wsm.BeforeWorkspace{ID: "w2"})
+				return v.MoveSubsection(ctx, "sub-1", viewstate.BeforeWorkspace{ID: "w2"})
 			}},
 		{name: "move a repository", op: opMoveRepository, want: "MoveRepository repo-1 ",
 			act: func(ctx context.Context, v Verbs) error { return v.MoveRepository(ctx, "repo-1", nil) }},
@@ -62,11 +64,11 @@ func TestTheArrangementVerbsWriteAndRepublish(t *testing.T) {
 			act: func(ctx context.Context, v Verbs) error { return v.MoveChild(ctx, "w1", nil) }},
 		{name: "place workspaces", op: opPlaceWorkspace, want: "PlaceWorkspaces [w1] sub-1 before workspace w2",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), wsm.BeforeWorkspace{ID: "w2"})
+				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), viewstate.BeforeWorkspace{ID: "w2"})
 			}},
 		{name: "place workspaces before a subsection", op: opPlaceWorkspace, want: "PlaceWorkspaces [w1]  before subsection sub-1",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, nil, wsm.BeforeSubsection{ID: "sub-1"})
+				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, nil, viewstate.BeforeSubsection{ID: "sub-1"})
 			}},
 		{name: "create an agent's subsection", op: opCreateAgentSubsection, want: "CreateAgentSubsection w1 auth [w1 w2]",
 			act: func(ctx context.Context, v Verbs) error {
@@ -75,11 +77,11 @@ func TestTheArrangementVerbsWriteAndRepublish(t *testing.T) {
 			}},
 		{name: "place workspaces as an agent", op: opPlaceWorkspaceByAgent, want: "PlaceWorkspacesByAgent [w1] sub-1 end",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.PlaceWorkspacesByAgent(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), wsm.AtEnd{})
+				return v.PlaceWorkspacesByAgent(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), viewstate.AtEnd{})
 			}},
 		{name: "place workspaces at a subsection's end", op: opPlaceWorkspace, want: "PlaceWorkspaces [w1] sub-1 end",
 			act: func(ctx context.Context, v Verbs) error {
-				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), wsm.AtEnd{})
+				return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), viewstate.AtEnd{})
 			}},
 	}
 	for _, tt := range tests {
@@ -115,18 +117,18 @@ func TestTheArrangementVerbsAnswerTheStoresRefusalsOnTheirArms(t *testing.T) {
 		err  error
 		arm  string
 	}{
-		{name: "an unknown subsection", err: &wsm.UnknownSubsectionError{ID: "sub-1"}, arm: ArmUnknownSubsection},
-		{name: "an unknown repository", err: fmt.Errorf("x: %w", wsm.ErrUnknownRepository), arm: ArmUnknownRepository},
-		{name: "an unknown workspace", err: fmt.Errorf("x: %w", wsm.ErrNotFound), arm: ArmUnknownWorkspace},
-		{name: "a blank name", err: wsm.ErrBlankSubsectionName, arm: ArmBlankName},
-		{name: "two repositories", err: wsm.ErrOtherRepository, arm: ArmOtherRepository},
-		{name: "an anchor elsewhere", err: wsm.ErrAnchorElsewhere, arm: ArmAnchorElsewhere},
-		{name: "a subsection above a loose row", err: wsm.ErrRowsBeforeSubsections, arm: ArmRowsBeforeSubsections},
-		{name: "no open workspace", err: wsm.ErrNoOpenConstituent, arm: ArmNoOpenWorkspace},
-		{name: "a main workspace an agent may not sort", err: fmt.Errorf("x: %w", wsm.ErrMainWorkspaceNotSortable), arm: ArmMainWorkspaceNotSortable},
-		{name: "no such repository block", err: wsm.ErrNoRepositoryBlock, arm: ArmNoRepositoryBlock},
-		{name: "a top-level workspace moved as a child", err: wsm.ErrNotAChild, arm: ArmNotAChild},
-		{name: "a before that is no sibling", err: fmt.Errorf("x: %w", wsm.ErrNotSiblings), arm: ArmNotSiblings},
+		{name: "an unknown subsection", err: &viewstate.UnknownSubsectionError{ID: "sub-1"}, arm: ArmUnknownSubsection},
+		{name: "an unknown repository", err: fmt.Errorf("x: %w", viewstate.ErrUnknownRepository), arm: ArmUnknownRepository},
+		{name: "an unknown workspace", err: fmt.Errorf("x: %w", state.ErrNotFound), arm: ArmUnknownWorkspace},
+		{name: "a blank name", err: workspacestate.ErrBlankSubsectionName, arm: ArmBlankName},
+		{name: "two repositories", err: viewstate.ErrOtherRepository, arm: ArmOtherRepository},
+		{name: "an anchor elsewhere", err: viewstate.ErrAnchorElsewhere, arm: ArmAnchorElsewhere},
+		{name: "a subsection above a loose row", err: viewstate.ErrRowsBeforeSubsections, arm: ArmRowsBeforeSubsections},
+		{name: "no open workspace", err: workspacestate.ErrNoOpenConstituent, arm: ArmNoOpenWorkspace},
+		{name: "a main workspace an agent may not sort", err: fmt.Errorf("x: %w", workspacestate.ErrMainWorkspaceNotSortable), arm: ArmMainWorkspaceNotSortable},
+		{name: "no such repository block", err: viewstate.ErrNoRepositoryBlock, arm: ArmNoRepositoryBlock},
+		{name: "a top-level workspace moved as a child", err: viewstate.ErrNotAChild, arm: ArmNotAChild},
+		{name: "a before that is no sibling", err: fmt.Errorf("x: %w", viewstate.ErrNotSiblings), arm: ArmNotSiblings},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,7 +138,7 @@ func TestTheArrangementVerbsAnswerTheStoresRefusalsOnTheirArms(t *testing.T) {
 			f.db.arrangeErr = tt.err
 
 			// Act
-			err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), wsm.AtEnd{})
+			err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1"}, subsectionID("sub-1"), viewstate.AtEnd{})
 
 			// Assert
 			refusal := asRefusal(t, err, tt.arm)
@@ -156,7 +158,7 @@ func TestTheArrangementVerbsAnswerTheStoresRefusalsOnTheirArms(t *testing.T) {
 func TestAnUnknownSubsectionRefusalNamesTheSubsection(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.arrangeErr = &wsm.UnknownSubsectionError{ID: "sub-gone"}
+	f.db.arrangeErr = &viewstate.UnknownSubsectionError{ID: "sub-gone"}
 
 	// Act
 	err := f.verbs.DeleteSubsection(context.Background(), "sub-gone")
@@ -220,17 +222,17 @@ func TestTheArrangementVerbsTakeAWorkspaceAnotherDaemonServes(t *testing.T) {
 		arrange func(context.Context, Verbs) error
 	}{
 		{name: "a placement", arrange: func(ctx context.Context, v Verbs) error {
-			return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, nil, wsm.BeforeWorkspace{ID: sibling})
+			return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, nil, viewstate.BeforeWorkspace{ID: sibling})
 		}},
 		{name: "an agent's placement", arrange: func(ctx context.Context, v Verbs) error {
-			return v.PlaceWorkspacesByAgent(ctx, []ids.WorkspaceID{"w1"}, nil, wsm.AtEnd{})
+			return v.PlaceWorkspacesByAgent(ctx, []ids.WorkspaceID{"w1"}, nil, viewstate.AtEnd{})
 		}},
 		{name: "an agent's subsection", arrange: func(ctx context.Context, v Verbs) error {
 			_, err := v.CreateAgentSubsection(ctx, "w1", "auth", []ids.WorkspaceID{sibling})
 			return err
 		}},
 		{name: "a subsection moved before one", arrange: func(ctx context.Context, v Verbs) error {
-			return v.MoveSubsection(ctx, "sub-1", wsm.BeforeWorkspace{ID: "w1"})
+			return v.MoveSubsection(ctx, "sub-1", viewstate.BeforeWorkspace{ID: "w1"})
 		}},
 		{name: "a parent's repository block", arrange: func(ctx context.Context, v Verbs) error {
 			return v.MoveRepositoryBlock(ctx, "w1", "repo-2", nil)
@@ -265,7 +267,7 @@ func TestPlaceWorkspacesRefusesAnUnknownAnchor(t *testing.T) {
 	absent := ids.WorkspaceID("absent")
 
 	// Act
-	err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1"}, nil, wsm.BeforeWorkspace{ID: absent})
+	err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1"}, nil, viewstate.BeforeWorkspace{ID: absent})
 
 	// Assert
 	asRefusal(t, err, ArmUnknownWorkspace)
@@ -279,7 +281,7 @@ func TestMoveSubsectionRefusesAnUnknownWorkspaceAnchor(t *testing.T) {
 	f := newFixture(t)
 
 	// Act
-	err := f.verbs.MoveSubsection(context.Background(), "sub-1", wsm.BeforeWorkspace{ID: "absent"})
+	err := f.verbs.MoveSubsection(context.Background(), "sub-1", viewstate.BeforeWorkspace{ID: "absent"})
 
 	// Assert
 	asRefusal(t, err, ArmUnknownWorkspace)
@@ -292,7 +294,7 @@ func TestTheRepublishedRosterCarriesTheSubsections(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.subsections = []wsm.Subsection{{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}
+	f.db.subsections = []workspacestate.Subsection{{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}
 
 	// Act
 	if err := f.verbs.RenameSubsection(context.Background(), "sub-1", "sooner"); err != nil {
@@ -327,7 +329,7 @@ func TestPlaceWorkspacesRefusesAnyUnregisteredWorkspace(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act
-	err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1", "absent"}, nil, wsm.AtEnd{})
+	err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1", "absent"}, nil, viewstate.AtEnd{})
 
 	// Assert
 	asRefusal(t, err, ArmUnknownWorkspace)

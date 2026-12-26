@@ -13,7 +13,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // bannerRaisedFor reports whether a banner of KIND was raised whose click
@@ -188,7 +189,7 @@ func heldEscalation(t *testing.T, h *harness) ids.WorkspaceID {
 	if !m.EscalationTold {
 		return ""
 	}
-	lead, found, err := h.db.LeadOf(context.Background(), wsm.SpaceMergeQueue, theRepository)
+	lead, found, err := h.db.LeadOf(context.Background(), workspacestate.SpaceMergeQueue, theRepository)
 	if err != nil || !found {
 		t.Fatalf("MergeQueueLeadOf = (%v, %v), want the lead the escalation was told to", found, err)
 	}
@@ -196,10 +197,10 @@ func heldEscalation(t *testing.T, h *harness) ids.WorkspaceID {
 }
 
 // aProblemKey is aProblem's one group.
-var aProblemKey = wsm.ProblemKey{Operation: "daemon.worktreereap.pass", Message: "boom"}
+var aProblemKey = deploystate.ProblemKey{Operation: "daemon.worktreereap.pass", Message: "boom"}
 
 // problemOf reads the problem KEY of the harness's queue.
-func problemOf(t *testing.T, h *harness, key wsm.ProblemKey) wsm.DeployProblem {
+func problemOf(t *testing.T, h *harness, key deploystate.ProblemKey) deploystate.DeployProblem {
 	t.Helper()
 	problems, err := h.db.DeployProblems(context.Background(), deployCheckKey(h))
 	if err != nil {
@@ -211,7 +212,7 @@ func problemOf(t *testing.T, h *harness, key wsm.ProblemKey) wsm.DeployProblem {
 		}
 	}
 	t.Fatalf("problems %+v, want one for %+v", problems, key)
-	return wsm.DeployProblem{}
+	return deploystate.DeployProblem{}
 }
 
 func TestAnEscalationTakesOnAgainAProblemWhoseFixDeployed(t *testing.T) {
@@ -221,13 +222,13 @@ func TestAnEscalationTakesOnAgainAProblemWhoseFixDeployed(t *testing.T) {
 	owe(t, h)
 	withLead(t, h)
 	ctx := context.Background()
-	if err := h.db.TakeOnDeployProblems(ctx, deployCheckKey(h), []wsm.ProblemKey{aProblemKey}, "the location grant", deployStarted); err != nil {
+	if err := h.db.TakeOnDeployProblems(ctx, deployCheckKey(h), []deploystate.ProblemKey{aProblemKey}, "the location grant", deployStarted); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.FixDeployProblems(ctx, deployCheckKey(h), deployStarted); err != nil {
 		t.Fatal(err)
 	}
-	toldWith(t, h, wsm.WindowGroup{Operation: aProblemKey.Operation, Message: aProblemKey.Message, Class: wsm.WindowRecurred, Fixes: 1})
+	toldWith(t, h, deploystate.WindowGroup{Operation: aProblemKey.Operation, Message: aProblemKey.Message, Class: deploystate.WindowRecurred, Fixes: 1})
 
 	// Act
 	err := decideTold(h, Decision{Kind: DeployCheckEscalate, Summary: "the grant is missing again", Problems: aProblem})
@@ -311,10 +312,10 @@ func TestTheLeadsOwnFixDeployingEndsItsEscalation(t *testing.T) {
 	esc := escalatedBy(t, h)
 	ctx := context.Background()
 	landed := deployStarted.Add(30 * time.Second)
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: esc, Repo: deployCheckKey(h), StartedAt: landed}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: esc, Repo: deployCheckKey(h), StartedAt: landed}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.AdvanceRemediationFinish(ctx, esc, wsm.RemediationGating, wsm.RemediationLanding, landed); err != nil {
+	if _, err := h.db.AdvanceRemediationFinish(ctx, esc, deploystate.RemediationGating, deploystate.RemediationLanding, landed); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.RecordRemediationLanded(ctx, esc, tipAfter, nil, landed); err != nil {
@@ -397,10 +398,10 @@ func TestTheLeadIsNeverToldWhatItSaidItself(t *testing.T) {
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	if err := h.db.TakeOnDeployProblems(context.Background(), deployCheckKey(h), []wsm.ProblemKey{aProblemKey}, "the location grant", deployStarted); err != nil {
+	if err := h.db.TakeOnDeployProblems(context.Background(), deployCheckKey(h), []deploystate.ProblemKey{aProblemKey}, "the location grant", deployStarted); err != nil {
 		t.Fatal(err)
 	}
-	toldWith(t, h, wsm.WindowGroup{Operation: aProblemKey.Operation, Message: aProblemKey.Message, Class: wsm.WindowOwned})
+	toldWith(t, h, deploystate.WindowGroup{Operation: aProblemKey.Operation, Message: aProblemKey.Message, Class: deploystate.WindowOwned})
 
 	// Act
 	err := decideTold(h, Decision{Kind: DeployCheckEscalate, Summary: "the grant is missing", Problems: aProblem})
@@ -471,7 +472,7 @@ func TestAnEscalationTheDaemonsExitCutIsRecordedAtInfo(t *testing.T) {
 	m := owedCheck(t, h)
 
 	// Act
-	h.o.holdEscalated(ctx, queueOf(t, h), *m, "yours", nil, wsm.CheckWindow{}, false, dlog.Context{})
+	h.o.holdEscalated(ctx, queueOf(t, h), *m, "yours", nil, deploystate.CheckWindow{}, false, dlog.Context{})
 
 	// Assert: held for the next pass, and no ERROR for the cut.
 	if heldEscalation(t, h) != "" {
@@ -638,7 +639,7 @@ func TestTheApprovedWindowOfACheckThatCouldNotRunEndsAtALogSiteMark(t *testing.T
 		t.Fatalf("DecideDeployCheck = %v, CheckedThrough = (%v, %v)", err, found, readErr)
 	}
 	edge, err := h.db.checks().LogSiteEdgeAt(context.Background(), through)
-	if err != nil || edge != wsm.LogSiteEdgeMark {
+	if err != nil || edge != deploystate.LogSiteEdgeMark {
 		t.Fatalf("LogSiteEdgeAt(%v) = (%v, %v), want a mark", through, edge, err)
 	}
 }
@@ -705,7 +706,7 @@ func TestAnEscalationWithNoLeadRecordedNotifiesNoOneAndIsAnError(t *testing.T) {
 	h.checks.createErr = errors.New("worktree gone")
 
 	// Act
-	h.o.holdEscalated(context.Background(), queueOf(t, h), *owedCheck(t, h), "yours", nil, wsm.CheckWindow{}, false, dlog.Context{"repo": string(deployCheckKey(h))})
+	h.o.holdEscalated(context.Background(), queueOf(t, h), *owedCheck(t, h), "yours", nil, deploystate.CheckWindow{}, false, dlog.Context{"repo": string(deployCheckKey(h))})
 
 	// Assert
 	if h.bannerRaised(mergeapi.KindDeployChecked) {

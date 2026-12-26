@@ -10,11 +10,13 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/startsteps"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/logsite"
 )
@@ -28,7 +30,7 @@ import (
 // checked out, and the parent branch is the repository's default branch. A
 // directory that is not a git worktree at all is REFUSED — registering it would
 // put a row in the roster that no git verb could ever act on.
-func (v *verbs) Register(ctx context.Context, dir string, facts wsm.RegisterFacts) (wsm.Workspace, error) {
+func (v *verbs) Register(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
 	record, _, err := v.register(ctx, dir, facts)
 	return record, namedRefusal(err, "RegisterWorkspace")
 }
@@ -50,7 +52,7 @@ func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 	answers := make([]Registered, 0, len(dirs))
 	registered := 0
 	for _, dir := range dirs {
-		record, _, err := v.registerRow(ctx, dir, wsm.RegisterFacts{})
+		record, _, err := v.registerRow(ctx, dir, workspacestate.RegisterFacts{})
 		if err == nil {
 			registered++
 		}
@@ -74,10 +76,10 @@ func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 // repository verb whether it MINTED the workspace or adopted one the registry
 // already held. Register itself has no field to put that in
 // (RegisterWorkspaceSuccess carries the ref and nothing else) and drops it.
-func (v *verbs) register(ctx context.Context, dir string, facts wsm.RegisterFacts) (wsm.Workspace, bool, error) {
+func (v *verbs) register(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
 	record, created, err := v.registerRow(ctx, dir, facts)
 	if err != nil {
-		return wsm.Workspace{}, false, err
+		return workspacestate.Workspace{}, false, err
 	}
 	v.republishRegistry(ctx, v.deps.Log.Global().With(dlog.Context{"dir": dir}), opRegister)
 	return record, created, nil
@@ -90,14 +92,14 @@ func (v *verbs) register(ctx context.Context, dir string, facts wsm.RegisterFact
 //
 // EVERY FAILURE IS RECORDED HERE, once: a fault at ERROR, a refusal at INFO
 // through its typed refusal. A caller wraps it and records nothing more.
-func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterFacts) (wsm.Workspace, bool, error) {
+func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
 	noDefaultBranch := logsite.Msg("could not resolve the repository default branch")
 	global := v.deps.Log.Global().With(dlog.Context{"dir": dir})
 
 	normalized, err := normalizeDir(dir)
 	if err != nil {
 		global.Error(opRegister, "the announced directory cannot be normalized", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, false, fmt.Errorf("register %q: %w", dir, err)
+		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: %w", dir, err)
 	}
 	// A DIRECTORY THE REGISTRY HOLDS AS ANOTHER KIND IS ANSWERED AS ITSELF.
 	// Registration is idempotent by dir, and Emacs re-announces every
@@ -121,25 +123,25 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 	// reclaim), never a registration.
 	if err == nil {
 		if err := v.refuseHandedAway(ctx, global, held); err != nil {
-			return wsm.Workspace{}, false, err
+			return workspacestate.Workspace{}, false, err
 		}
 	}
 	switch {
-	case err == nil && held.Kind != wsm.WorkspaceKindRepository:
+	case err == nil && held.Kind != workspacestate.WorkspaceKindRepository:
 		global.Debug(opRegister, "the announced directory is a workspace of a kind git does not describe", dlog.Context{
 			dlog.KeyWorkspaceID: string(held.ID), "kind": string(held.Kind),
 		})
 		record, err := v.settleRegistered(ctx, global, normalized, held, false, facts)
 		return record, false, err
-	case err != nil && !errors.Is(err, wsm.ErrNotFound):
+	case err != nil && !errors.Is(err, state.ErrNotFound):
 		global.Error(opRegister, "could not look up the announced directory's workspace", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, false, fmt.Errorf("register %q: look up the held workspace: %w", normalized, err)
+		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: look up the held workspace: %w", normalized, err)
 	}
 	if !IsWorktree(normalized) {
 		// THE RPC IS THE CALLER'S TO NAME. This body serves two of them, so
 		// it raises the refusal unnamed and each verb stamps its own through
 		// namedRefusal.
-		return wsm.Workspace{}, false, refuse(global, "", ArmNotAWorktree,
+		return workspacestate.Workspace{}, false, refuse(global, "", ArmNotAWorktree,
 			fmt.Sprintf("%q is not a git worktree", normalized), false)
 	}
 
@@ -165,14 +167,14 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 	// fails the registration with nothing written.
 	main, err := v.repositoryOfWorktree(ctx, global, normalized, facts.RepoDir)
 	if err != nil {
-		return wsm.Workspace{}, false, err
+		return workspacestate.Workspace{}, false, err
 	}
 	facts.RepoDir = main
 	if facts.Branch == "" {
 		branch, err := v.deps.Git.CurrentBranch(ctx, normalized)
 		if err != nil {
 			global.Error(opRegister, "could not resolve the checked-out branch", dlog.Context{"cause": err.Error()})
-			return wsm.Workspace{}, false, fmt.Errorf("register %q: current branch: %w", normalized, err)
+			return workspacestate.Workspace{}, false, fmt.Errorf("register %q: current branch: %w", normalized, err)
 		}
 		facts.Branch = branch
 		global.Debug(opRegister, "derived the branch from git", dlog.Context{"branch": branch})
@@ -184,7 +186,7 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 		branch, err := v.deps.Git.DefaultBranch(ctx, facts.RepoDir)
 		if err != nil {
 			global.Log(dlog.LevelError, opRegister, noDefaultBranch, dlog.Context{"cause": err.Error()})
-			return wsm.Workspace{}, false, fmt.Errorf("register %q: default branch: %w", normalized, err)
+			return workspacestate.Workspace{}, false, fmt.Errorf("register %q: default branch: %w", normalized, err)
 		}
 		facts.DefaultBranch = branch
 		global.Debug(opRegister, "derived the repository default branch from git", dlog.Context{
@@ -197,8 +199,8 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 	}
 	if facts.Name == "" {
 		facts.Name = filepath.Base(normalized)
-		if wsm.IsMainWorktree(normalized, facts.RepoDir) {
-			facts.Name = wsm.MainWorkspaceName(filepath.Base(facts.RepoDir))
+		if workspacestate.IsMainWorktree(normalized, facts.RepoDir) {
+			facts.Name = workspacestate.MainWorkspaceName(filepath.Base(facts.RepoDir))
 		}
 		global.Debug(opRegister, "derived the display name from the directory", dlog.Context{"name": facts.Name})
 	}
@@ -207,28 +209,28 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 	// mints a repository only from that registration (wsm.ensureRepo), so a
 	// linked worktree's announcement registers the main worktree before
 	// itself, as the repository's open lead.
-	if !wsm.IsMainWorktree(normalized, facts.RepoDir) {
+	if !workspacestate.IsMainWorktree(normalized, facts.RepoDir) {
 		if _, err := v.ensureMainWorktree(ctx, global, facts.RepoDir, facts.DefaultBranch); err != nil {
-			return wsm.Workspace{}, false, err
+			return workspacestate.Workspace{}, false, err
 		}
 	}
 
 	record, created, err := v.deps.DB.RegisterWorkspace(ctx, normalized, facts)
 	if refused := temporaryRefusal(global, "", err); refused != nil {
 		// THE RPC IS THE CALLER'S TO NAME, as for not_a_worktree above.
-		return wsm.Workspace{}, false, refused
+		return workspacestate.Workspace{}, false, refused
 	}
 	// A NEW CHILD OF A PARENT THAT IS NOT OPEN IS REFUSED (wsm/family.go).
 	if refusedByFamily(global, opRegister, err) {
-		return wsm.Workspace{}, false, err
+		return workspacestate.Workspace{}, false, err
 	}
 	if err != nil {
 		global.Error(opRegister, "could not record the workspace", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, false, fmt.Errorf("register %q: %w", normalized, err)
+		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: %w", normalized, err)
 	}
 	record, err = v.settleRegistered(ctx, global, normalized, record, created, facts)
 	if err != nil {
-		return wsm.Workspace{}, false, err
+		return workspacestate.Workspace{}, false, err
 	}
 	return record, created, nil
 }
@@ -237,13 +239,13 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 // found it: recorded on the workspace's own sink, re-opened if the
 // announcement means to hold it, and admitted. CREATED says the
 // registration minted the row. Every failure is recorded here, once.
-func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normalized string, record wsm.Workspace, created bool, facts wsm.RegisterFacts) (wsm.Workspace, error) {
+func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normalized string, record workspacestate.Workspace, created bool, facts workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
 	log, err := v.deps.Log.Workspace(normalized)
 	if err != nil {
 		global.Error(opRegister, "could not resolve the workspace log sink", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 		})
-		return wsm.Workspace{}, fmt.Errorf("register %q: resolve log sink: %w", normalized, err)
+		return workspacestate.Workspace{}, fmt.Errorf("register %q: resolve log sink: %w", normalized, err)
 	}
 	if created {
 		// A WORKSPACE IS OWNED BY THE DAEMON THAT CREATED IT, from this
@@ -288,7 +290,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		// purge or retire takes the tree in between.
 		release, err := v.holdDirGate(ctx, log, opRegister, record.ID)
 		if err != nil {
-			return wsm.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
+			return workspacestate.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
 		}
 		err = v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance)
 		release()
@@ -296,12 +298,12 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 			// A CLOSED CHILD OF A PARENT THAT IS NOT OPEN STAYS CLOSED
 			// (wsm/family.go): the announcement is refused parent_not_open.
 			if refusedByFamily(log, opRegister, err) {
-				return wsm.Workspace{}, err
+				return workspacestate.Workspace{}, err
 			}
 			log.Error(opRegister, "could not re-open the announced workspace", dlog.Context{
 				dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 			})
-			return wsm.Workspace{}, fmt.Errorf("register %q: re-open the closed workspace: %w", normalized, err)
+			return workspacestate.Workspace{}, fmt.Errorf("register %q: re-open the closed workspace: %w", normalized, err)
 		}
 		record.Finished = false
 		log.Info(opRegister, "the announcement re-opened a closed workspace", dlog.Context{
@@ -309,7 +311,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		})
 	}
 	if err := v.admit(ctx, log, record, created); err != nil {
-		return wsm.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
+		return workspacestate.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
 	}
 	return record, nil
 }
@@ -323,7 +325,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 // minted by this registration.
 //
 // Every failure is recorded here, once; the caller wraps it.
-func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace, created bool) error {
+func (v *verbs) admit(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, created bool) error {
 	// THE RESOLVERS ARE BOUND HERE. The footer, the topbar and the hold tray
 	// each write their records to the workspace's own log sink and resolve
 	// nothing themselves, so a frame for a workspace they were never told the
@@ -382,7 +384,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			return nil
 		}
 		err = v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance)
-		if errors.Is(err, wsm.ErrFinished) {
+		if errors.Is(err, workspacestate.ErrFinished) {
 			// IT FINISHED SINCE THE RECORD WAS READ, so it is registered as
 			// one born closed is, and served by nobody.
 			log.Info(opRegister, "the workspace finished while it was registered; its serving is not claimed", dlog.Context{
@@ -410,7 +412,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 // standing that cannot be read fails the registration, recorded at ERROR: a
 // registration that went ahead on it could claim back a workspace the
 // successor serves.
-func (v *verbs) refuseHandedAway(ctx context.Context, log dlog.Logger, held wsm.Workspace) error {
+func (v *verbs) refuseHandedAway(ctx context.Context, log dlog.Logger, held workspacestate.Workspace) error {
 	standing, err := v.deps.Ownership.Standing(ctx, held.ID)
 	if err != nil {
 		log.Error(opRegister, "could not read whether the workspace was handed to a successor; nothing is registered", dlog.Context{
@@ -486,13 +488,13 @@ func (v *verbs) ensureMainWorktree(ctx context.Context, log dlog.Logger, repoDir
 	case err == nil:
 		log.Debug(opRegister, "the repository's main worktree is already a registered workspace", dlog.Context{"repo_dir": repoDir})
 		return false, nil
-	case !errors.Is(err, wsm.ErrNotFound):
+	case !errors.Is(err, state.ErrNotFound):
 		log.Error(opRegister, "could not look up the repository's main-worktree workspace", dlog.Context{"repo_dir": repoDir, "cause": err.Error()})
 		return false, fmt.Errorf("ensure the main worktree %q: %w", repoDir, err)
 	}
 	// registerRow recorded any failure itself (at ERROR, or a refusal at
 	// INFO), so it is wrapped and not recorded again.
-	main, _, err := v.registerRow(ctx, repoDir, wsm.RegisterFacts{
+	main, _, err := v.registerRow(ctx, repoDir, workspacestate.RegisterFacts{
 		RepoDir:       repoDir,
 		DefaultBranch: defaultBranch,
 	})
@@ -562,12 +564,12 @@ func (v *verbs) EnsureMainWorktrees(ctx context.Context) error {
 }
 
 // nameMainWorktree gives REPO's main worktree workspace its rule name
-// (wsm.MainWorkspaceName) when it holds another, and answers whether it
+// (workspacestate.MainWorkspaceName) when it holds another, and answers whether it
 // renamed it. It is how a main workspace registered before the rule is brought
 // under it. The name is written directly: the rule's name is not one a user
 // may supply, so the supplied-name check (SetName) would refuse it. A name
 // another workspace already holds is a defect and fails the boot.
-func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo wsm.Repository) (bool, error) {
+func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo workspacestate.Repository) (bool, error) {
 	main, err := v.deps.DB.WorkspaceByDir(ctx, repo.Dir)
 	if err != nil {
 		log.Error(opRegister, "could not read the repository's main-worktree workspace to name it", dlog.Context{
@@ -575,7 +577,7 @@ func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo wsm.
 		})
 		return false, fmt.Errorf("name the main worktree %q: %w", repo.Dir, err)
 	}
-	name := wsm.MainWorkspaceName(repo.Name)
+	name := workspacestate.MainWorkspaceName(repo.Name)
 	if main.Name == name {
 		return false, nil
 	}
@@ -602,7 +604,7 @@ func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo wsm.
 }
 
 // The session terminal registration reads beside a park. `deleted` refuses
-// resurrection outright; a park (wsm.Session.Parked) is a stand-down the
+// resurrection outright; a park (sessionstate.Session.Parked) is a stand-down the
 // daemon performed ON PURPOSE and a look, a prompt or a keep-alive is what
 // revives it, so neither is revived by an announcement.
 const terminalDeleted = "deleted"
@@ -615,12 +617,12 @@ const terminalDeleted = "deleted"
 // anything is drawn for it. A failure is the caller's, never absorbed: a
 // resolver that does not know where a workspace is cannot serve its views at
 // all.
-func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace) error {
 	id, dir := record.ID, record.Dir
 	leave := facts.enter("workspace_dirs")
 	binds := []struct {
 		name string
-		bind func(wsm.WorkspaceID, string) error
+		bind func(ids.WorkspaceID, string) error
 	}{
 		{"footer", v.deps.Footer.SetWorkspaceDir},
 		{"topbar", v.deps.Topbar.SetWorkspaceDir},
@@ -655,7 +657,7 @@ func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, facts viewFa
 // so the caller only propagates one.
 //
 // FACTS are what the views state, and where the caller's pass reads each from.
-func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace) error {
 	if err := v.bindResolvers(ctx, log, facts, record); err != nil {
 		return err
 	}
@@ -669,7 +671,7 @@ func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, facts viewFac
 // bringUpViewsAlone is bringUpViews for a pass that brings up ONE
 // workspace, reading the production standings it names it with. A thread
 // names no production checks (publishNaming), so none are read for it.
-func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	var standings productionStandings
 	if !record.IsThread() {
 		read, err := v.readProductionStandings(ctx)
@@ -684,9 +686,9 @@ func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record w
 
 // topbarName is the name the topbar draws for RECORD: a repository's lead and
 // its merge queue's lead, and a subsection's or the one-shots space's lead are
-// shown under wsm.LeadDisplayName, every other workspace under its own name. The failure is recorded here, at ERROR.
-func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) (string, error) {
-	if record.Leads == wsm.LeadsNothing {
+// shown under workspacestate.LeadDisplayName, every other workspace under its own name. The failure is recorded here, at ERROR.
+func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace) (string, error) {
+	if record.Leads == workspacestate.LeadsNothing {
 		return record.Name, nil
 	}
 	repos, err := facts.repositories(ctx)
@@ -694,12 +696,12 @@ func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, facts viewFacts
 		log.Error(opRegister, "could not read the repositories for the lead's topbar name", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return "", fmt.Errorf("read the repositories for %q's topbar name: %w", record.ID, err)
 	}
-	repo, found := wsm.RepositoryWithID(repos, record.Repo)
+	repo, found := workspacestate.RepositoryWithID(repos, record.Repo)
 	if !found {
 		log.Error(opRegister, "the lead's repository is not registered, so its topbar name has no repository name", dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "repo": string(record.Repo)})
 		return "", fmt.Errorf("workspace %q's repository %q is not registered", record.ID, record.Repo)
 	}
-	return wsm.LeadDisplayName(record, repo.Name), nil
+	return workspacestate.LeadDisplayName(record, repo.Name), nil
 }
 
 // publishNaming installs the topbar's naming and account lines: both are
@@ -712,7 +714,7 @@ func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, facts viewFacts
 //
 // EVERY FAILURE IS RECORDED HERE, at ERROR, before it is returned, so its
 // callers propagate it and never record it again.
-func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace) error {
 	configDir, err := v.accountRootIn(ctx, facts, record)
 	if err != nil {
 		log.Error(opRegister, "could not read the workspace's account root for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
@@ -783,12 +785,12 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFa
 // the reader's choice, then the root the session is filed under, then the path
 // routing. It is what the topbar's account cell reports and what the session
 // line names.
-func (v *verbs) accountRoot(ctx context.Context, record wsm.Workspace) (string, error) {
+func (v *verbs) accountRoot(ctx context.Context, record workspacestate.Workspace) (string, error) {
 	return v.accountRootIn(ctx, v.factsNow(nil), record)
 }
 
 // accountRootIn is accountRoot reading the session record from FACTS.
-func (v *verbs) accountRootIn(ctx context.Context, facts viewFacts, record wsm.Workspace) (string, error) {
+func (v *verbs) accountRootIn(ctx context.Context, facts viewFacts, record workspacestate.Workspace) (string, error) {
 	session, err := facts.session(ctx, record.ID)
 	if err != nil {
 		return "", err
@@ -803,7 +805,7 @@ func (v *verbs) accountRootIn(ctx context.Context, facts viewFacts, record wsm.W
 // options (owner ruling, 2026-09-13), so the options are what makes the click
 // mean anything — a cell published without them is the empty reveal the ruling
 // was about.
-func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace, configDir string) error {
+func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace, configDir string) error {
 	roster, err := facts.roster(ctx)
 	if err != nil {
 		log.Error(opRegister, "the account roster could not be read", dlog.Context{"cause": err.Error()})
@@ -887,7 +889,7 @@ func (v *verbs) BindViews(ctx context.Context) error {
 	}
 	bindings := newStartBindings()
 	bound := 0
-	var gone []wsm.WorkspaceID
+	var gone []ids.WorkspaceID
 	for _, ws := range workspaces {
 		leave := steps.Enter("stat")
 		_, err := os.Stat(ws.Dir)
@@ -945,7 +947,7 @@ func (v *verbs) BindViews(ctx context.Context) error {
 // that serves is writing them: a merge that landed calls this. The start, which
 // serves nothing yet, publishes through PublishOpeningViews instead.
 func (v *verbs) PublishRegistry(ctx context.Context) error {
-	return v.publishWalkedRoster(ctx, nil, func(_ []wsm.Workspace, standings productionStandings) (rosterWalk, error) {
+	return v.publishWalkedRoster(ctx, nil, func(_ []workspacestate.Workspace, standings productionStandings) (rosterWalk, error) {
 		return servingWalk{v: v, facts: v.factsOfWalk(nil, standings)}, nil
 	})
 }
@@ -955,7 +957,7 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 // daemon that serves.
 type rosterWalk interface {
 	// bringUp brings one workspace's views up.
-	bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error
+	bringUp(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace) error
 	// finish ends the walk, before the roster is installed.
 	finish(ctx context.Context, log dlog.Logger) error
 }
@@ -966,7 +968,7 @@ type servingWalk struct {
 	facts walkFacts
 }
 
-func (w servingWalk) bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error {
+func (w servingWalk) bringUp(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace) error {
 	return w.v.bringUpViews(ctx, log, w.facts, ws)
 }
 
@@ -975,7 +977,7 @@ func (servingWalk) finish(context.Context, dlog.Logger) error { return nil }
 // publishWalkedRoster is PublishRegistry over the walk BEGIN answers for the
 // roster's members and the repositories' production standings, timed by STEPS
 // when the start runs it.
-func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recorder, begin func([]wsm.Workspace, productionStandings) (rosterWalk, error)) error {
+func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recorder, begin func([]workspacestate.Workspace, productionStandings) (rosterWalk, error)) error {
 	log := v.deps.Log.Global()
 	leave := steps.Enter("arrangement")
 	arrangement, err := v.deps.DB.ReadArrangement(ctx)
@@ -1019,7 +1021,7 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 	}
 	// A SPACE'S LEAD WHOSE DIRECTORY IS GONE IS SETTLED TOO. The leads of the
 	// subsections and the one-shots are not among the arrangement's members
-	// (wsm.Arrangement.SpaceLeads reads them apart), so the walk above never
+	// (viewstate.Arrangement.SpaceLeads reads them apart), so the walk above never
 	// met them, and a lead whose worktree went stayed open with no directory.
 	// Only the settle is theirs here: their views are bound where a lead's
 	// are, never by this walk.
@@ -1070,7 +1072,7 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 // A WORKSPACE THAT OWES ITS WORKTREE HAS NO DIRECTORY YET, and none is gone:
 // its views are bound once the owed-worktree service has made it (the
 // session start's binding).
-func (v *verbs) settleGoneDirectory(ctx context.Context, ws wsm.Workspace) (bool, error) {
+func (v *verbs) settleGoneDirectory(ctx context.Context, ws workspacestate.Workspace) (bool, error) {
 	if ws.WorktreeOwed() {
 		return false, nil
 	}

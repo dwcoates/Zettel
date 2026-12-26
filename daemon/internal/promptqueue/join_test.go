@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A PROMPT THAT ADDS TO THE RUNNING WORK JOINS THE RUNNING TURN (owner ruling,
@@ -33,7 +33,7 @@ func sentToJoin(t *testing.T, h *harness) {
 }
 
 // verdictOf reads the verdict stamped on TURN's hold.
-func verdictOf(t *testing.T, h *harness, turn ids.TurnID) wsm.Classification {
+func verdictOf(t *testing.T, h *harness, turn ids.TurnID) promptstate.Classification {
 	t.Helper()
 	held, ok, err := h.db.HeldPromptByTurn(context.Background(), turn)
 	if err != nil || !ok || held.Classification == nil {
@@ -121,7 +121,7 @@ func TestAJoinTheShimRefusesWaitsForTheRunningTurnAndIsLogged(t *testing.T) {
 
 	// Assert
 	c := verdictOf(t, h, "t1")
-	if c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != "the session would not take the prompt into the running turn, so it waits for it to end" {
+	if c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != "the session would not take the prompt into the running turn, so it waits for it to end" {
 		t.Fatalf("verdict = %+v, want the prompt waiting with the refusal's reason", c)
 	}
 	if !logged(h.log.Records(), dlog.LevelError, opJoin, "the shim refused the prompt sent to join the running turn; it waits for it to end") {
@@ -142,7 +142,7 @@ func TestAJoinBehindAVendorStartedTurnWaitsForIt(t *testing.T) {
 
 	// Assert
 	c := verdictOf(t, h, "t1")
-	if len(h.sender.joins) != 0 || c.Arm != wsm.ArmHoldForTurnEnd {
+	if len(h.sender.joins) != 0 || c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("joins = %v, verdict = %+v; want nothing sent and the prompt waiting", h.sender.joins, c)
 	}
 }
@@ -181,7 +181,7 @@ func TestAPromptBehindAJoiningPromptIsNeverClassified(t *testing.T) {
 
 	// Assert
 	c := verdictOf(t, h, "t2")
-	if askedCount(h) != asked || c.Arm != wsm.ArmHoldForTurnEnd {
+	if askedCount(h) != asked || c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("asked %d more times, verdict = %+v; want the prompt waiting unjudged", askedCount(h)-asked, c)
 	}
 }
@@ -191,22 +191,22 @@ func TestASecondJoinWhileOneWaitsWaitsItsTurn(t *testing.T) {
 	h := newHarness(t)
 	sentToJoin(t, h)
 	sub := submission("t2", "and another thing")
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: "t2", Said: sub.Said, Origin: sub.Origin.String(), QueuedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutHeldPrompt: %v", err)
 	}
 
 	// Act
-	h.q.settle(context.Background(), underway{Submission: sub}, "running-turn", h.q.contentEpoch(theWorkspace, "t2"), wsm.Classification{
-		Arm: wsm.ArmAfterToolCall, Reason: "it adds", At: instant,
+	h.q.settle(context.Background(), underway{Submission: sub}, "running-turn", h.q.contentEpoch(theWorkspace, "t2"), promptstate.Classification{
+		Arm: promptstate.ArmAfterToolCall, Reason: "it adds", At: instant,
 	}, classifier.RouteAfterToolCall, dlog.NewTestLogger())
 
 	// Assert
 	if got := h.sender.joins; len(got) != 1 {
 		t.Fatalf("joins = %v, want only the first prompt sent", got)
 	}
-	if c := verdictOf(t, h, "t2"); c.Arm != wsm.ArmHoldForTurnEnd {
+	if c := verdictOf(t, h, "t2"); c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("verdict = %+v, want the second prompt waiting", c)
 	}
 }
@@ -221,7 +221,7 @@ func TestAFoldedJoinClosesItsTurnAsFoldedAndRaisesNoBanner(t *testing.T) {
 
 	// Assert
 	how, ok := h.db.closedTurn("t1")
-	if !ok || how != wsm.CloseFolded {
+	if !ok || how != promptstate.CloseFolded {
 		t.Fatalf("close = (%s, %v), want folded", how, ok)
 	}
 	if ended := h.banners.ended; len(ended) != 0 {
@@ -242,7 +242,7 @@ func TestAFoldedJoinLeavesTheSessionFreeAtTheRunningTurnsEnd(t *testing.T) {
 
 	// Act: the running turn ends, then the next prompt arrives.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	if _, err := h.q.Submit(context.Background(), submission("t2", "an unrelated question")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -258,11 +258,11 @@ func TestAnUnfoldedJoinRunsAsItsOwnTurnAndTheNextPromptFollowsIt(t *testing.T) {
 	h := newHarness(t)
 	sentToJoin(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Act: the joining prompt's own turn ends, then the next prompt arrives.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 	if _, err := h.q.Submit(context.Background(), submission("t2", "an unrelated question")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -300,7 +300,7 @@ func TestAFoldReadWhileTheJoinIsAnsweredIsTheJoiningPrompts(t *testing.T) {
 	if logged(h.log.Records(), dlog.LevelError, opJoin, "a turn closed as folded that was not the prompt joining the running turn") {
 		t.Fatalf("records = %+v, want the fold taken as the joining prompt's", h.log.Records())
 	}
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseFolded {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseFolded {
 		t.Fatalf("close = (%s, %v), want folded", how, ok)
 	}
 }
@@ -379,7 +379,7 @@ func TestAJoinThatRunsAsItsOwnTurnTakesTheTurnFact(t *testing.T) {
 	before := len(h.footer.startedTurns())
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	turns := h.footer.startedTurns()
@@ -396,7 +396,7 @@ func TestAJoinThatRanAsItsOwnTurnNoLongerHoldsPromptsBack(t *testing.T) {
 	h := newHarness(t)
 	sentToJoin(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	asked := askedCount(h)
 	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
 
@@ -419,7 +419,7 @@ func TestAJoinThatDidNotStandWhenItsTurnEndedIsAnError(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if !logged(h.log.Records(), dlog.LevelError, opJoin, "the turn a prompt was sent to join ended, but the prompt does not run in its place") {
@@ -454,11 +454,11 @@ func TestAnAfterToolCallVerdictAgainstAQueuedPromptCoalescesTheTwo(t *testing.T)
 func TestRouteArmRecordsEachRouteAsItsVerdict(t *testing.T) {
 	tests := []struct {
 		route classifier.Route
-		want  wsm.ClassificationArm
+		want  promptstate.ClassificationArm
 	}{
-		{route: classifier.RouteQueue, want: wsm.ArmHoldForTurnEnd},
-		{route: classifier.RouteAfterToolCall, want: wsm.ArmAfterToolCall},
-		{route: classifier.RouteInterrupt, want: wsm.ArmInterject},
+		{route: classifier.RouteQueue, want: promptstate.ArmHoldForTurnEnd},
+		{route: classifier.RouteAfterToolCall, want: promptstate.ArmAfterToolCall},
+		{route: classifier.RouteInterrupt, want: promptstate.ArmInterject},
 	}
 	for _, tt := range tests {
 		t.Run(tt.route.String(), func(t *testing.T) {
@@ -488,7 +488,7 @@ func TestRouteArmRefusesAnUndeclaredRoute(t *testing.T) {
 
 // foldedThenEnded sends T1 to join the running turn, has the vendor fold it
 // in, and ends the running turn as HOW with the session left free.
-func foldedThenEnded(t *testing.T, h *harness, how wsm.TurnClose) {
+func foldedThenEnded(t *testing.T, h *harness, how promptstate.TurnClose) {
 	t.Helper()
 	sentToJoin(t, h)
 	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
@@ -511,7 +511,7 @@ func resubmitted(h *harness) []ids.TurnID {
 func TestAPromptFoldedIntoATurnThatFailedRunsAsItsOwnTurn(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 
 	// Assert
 	turns := resubmitted(h)
@@ -529,7 +529,7 @@ func TestAPromptFoldedIntoATurnThatFailedRunsAsItsOwnTurn(t *testing.T) {
 func TestAResubmittedFoldedPromptIsCountedOnce(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 
 	// Assert
 	if turns := resubmitted(h); len(turns) != 1 {
@@ -543,7 +543,7 @@ func TestAResubmittedFoldedPromptIsCountedOnce(t *testing.T) {
 func TestAPromptFoldedIntoATurnWhoseAgentDiedRunsAsItsOwnTurn(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseAgentDied)
+	foldedThenEnded(t, h, promptstate.CloseAgentDied)
 
 	// Assert
 	if turns := resubmitted(h); len(turns) != 1 {
@@ -554,7 +554,7 @@ func TestAPromptFoldedIntoATurnWhoseAgentDiedRunsAsItsOwnTurn(t *testing.T) {
 func TestAPromptFoldedIntoATurnThatCompletedIsNotResubmitted(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseCompleted)
+	foldedThenEnded(t, h, promptstate.CloseCompleted)
 
 	// Assert
 	if turns := resubmitted(h); len(turns) != 0 {
@@ -565,7 +565,7 @@ func TestAPromptFoldedIntoATurnThatCompletedIsNotResubmitted(t *testing.T) {
 func TestAPromptFoldedIntoATurnTheUserStoppedIsNotResubmitted(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseKilled)
+	foldedThenEnded(t, h, promptstate.CloseKilled)
 
 	// Assert
 	if turns := resubmitted(h); len(turns) != 0 {
@@ -576,14 +576,14 @@ func TestAPromptFoldedIntoATurnTheUserStoppedIsNotResubmitted(t *testing.T) {
 func TestAResubmittedFoldedPromptRecordsItsMoveToItsNewTurn(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 
 	// Assert
 	turns := resubmitted(h)
 	if len(turns) != 1 {
 		t.Fatalf("resubmitted = %v, want one turn", turns)
 	}
-	want := wsm.TurnSuccession{Workspace: theWorkspace, Turn: "t1", Kind: wsm.SuccessionResubmitted, Successor: turns[0]}
+	want := promptstate.TurnSuccession{Workspace: theWorkspace, Turn: "t1", Kind: promptstate.SuccessionResubmitted, Successor: turns[0]}
 	got := h.db.recordedSuccessions()
 	if len(got) != 1 || got[0].Workspace != want.Workspace || got[0].Turn != want.Turn || got[0].Kind != want.Kind || got[0].Successor != want.Successor {
 		t.Fatalf("successions = %+v, want the folded prompt's own turn moved to %s", got, turns[0])
@@ -596,7 +596,7 @@ func TestAFoldedPromptWhoseMoveCannotBeRecordedIsNotResubmitted(t *testing.T) {
 	h.db.successionErr = errors.New("disk full")
 
 	// Act
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 
 	// Assert
 	if turns := resubmitted(h); len(turns) != 0 {
@@ -610,7 +610,7 @@ func TestAFoldedPromptWhoseMoveCannotBeRecordedIsNotResubmitted(t *testing.T) {
 func TestAResubmittedFoldedPromptKeepsItsOrigin(t *testing.T) {
 	// Arrange, Act
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 
 	// Assert
 	turns := resubmitted(h)
@@ -626,7 +626,7 @@ func TestAResubmittedFoldedPromptKeepsItsOrigin(t *testing.T) {
 func TestAFoldedPromptIsResubmittedOnlyOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	foldedThenEnded(t, h, wsm.CloseFailed)
+	foldedThenEnded(t, h, promptstate.CloseFailed)
 	turns := resubmitted(h)
 	if len(turns) != 1 {
 		t.Fatalf("resubmitted = %v, want one turn", turns)
@@ -634,7 +634,7 @@ func TestAFoldedPromptIsResubmittedOnlyOnce(t *testing.T) {
 
 	// Act: the resubmitted turn fails too.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, turns[0], wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, turns[0], promptstate.CloseFailed)
 
 	// Assert
 	if again := resubmitted(h); len(again) != 1 {
@@ -656,7 +656,7 @@ func TestAResubmittedFoldedPromptKeepsItsSender(t *testing.T) {
 	// Act
 	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 
 	// Assert
 	joined, _ := h.db.startedTurn("t1")
@@ -701,8 +701,8 @@ func TestAnAgentsPromptJoiningTheRunningTurnDeclaresItsSender(t *testing.T) {
 // vendor once one opened (conversation.v1.SessionJoinWithdrawn).
 
 // reheld answers the standing holds other than ORIGINAL, the prompt's first.
-func reheld(h *harness, original ids.TurnID) []wsm.HeldPrompt {
-	var out []wsm.HeldPrompt
+func reheld(h *harness, original ids.TurnID) []promptstate.HeldPrompt {
+	var out []promptstate.HeldPrompt
 	for turn, held := range snapshot(h) {
 		if turn != original && held.Tombstone == nil {
 			out = append(out, held)
@@ -720,7 +720,7 @@ func TestAJoinRefusedForAnOpenAskWaitsWithTheAsksReason(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Assert
-	if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != askOpenReason {
+	if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != askOpenReason {
 		t.Fatalf("verdict = %+v, want the prompt waiting for the running turn's end with the ask's reason", c)
 	}
 }
@@ -755,7 +755,7 @@ func TestAJoinRefusedForNoTurnToJoinWaitsForTheRunningTurnsEnd(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Assert
-	if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != askOpenReason {
+	if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != askOpenReason {
 		t.Fatalf("verdict = %+v, want the prompt waiting for the running turn's end as under ask_open", c)
 	}
 }
@@ -789,7 +789,7 @@ func TestAJoinRefusedForADeadVendorQueryHoldsThePromptForTheReconnect(t *testing
 
 	// Assert
 	t.Run("the prompt is held under the reconnect hold", func(t *testing.T) {
-		if !heldUnder(h, "t1", wsm.HoldReconnect) {
+		if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 			t.Fatalf("hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
 		}
 	})
@@ -842,7 +842,7 @@ func TestAJoinRefusedAfterTheTurnItWasSentIntoDied(t *testing.T) {
 	h.sender.callHook = func(what string) {
 		if what == "JoinRunningTurn" {
 			h.watcher.running("t1")
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 		}
 	}
 
@@ -857,7 +857,7 @@ func TestAJoinRefusedAfterTheTurnItWasSentIntoDied(t *testing.T) {
 		}
 	})
 	t.Run("holds the prompt for the reconnect and starts nothing", func(t *testing.T) {
-		if !heldUnder(h, "t1", wsm.HoldReconnect) || h.sender.attempts != 0 {
+		if !heldUnder(h, "t1", promptstate.HoldReconnect) || h.sender.attempts != 0 {
 			t.Fatalf("hold = %+v, starts = %d; want the reconnect hold and no start", h.db.hold("t1"), h.sender.attempts)
 		}
 	})
@@ -902,10 +902,10 @@ func TestAWithdrawnJoinClosesItsTurnAsWithdrawnAndRaisesNoBanner(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseWithdrawn {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseWithdrawn {
 		t.Fatalf("close = (%s, %v), want withdrawn", how, ok)
 	}
 	if ended := h.banners.ended; len(ended) != 0 {
@@ -919,7 +919,7 @@ func TestAWithdrawnJoinTakesItsAcceptedRowDown(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	if got := h.feed.retiredPrompts(); len(got) != 1 || got[0] != "t1" {
@@ -934,7 +934,7 @@ func TestAWithdrawnJoinIsHeldAgainInItsPlaceUnderANewTurn(t *testing.T) {
 	original := snapshot(h)["t1"]
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	again := reheld(h, "t1")
@@ -945,7 +945,7 @@ func TestAWithdrawnJoinIsHeldAgainInItsPlaceUnderANewTurn(t *testing.T) {
 	if got.Turn == "t1" || !got.QueuedAt.Equal(original.QueuedAt) || saidText(got.Said) != "also cover the edge case" {
 		t.Fatalf("held again = %+v, want t1's words in t1's place under a new turn", got)
 	}
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd || got.Classification.Reason != askOpenReason {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd || got.Classification.Reason != askOpenReason {
 		t.Fatalf("verdict = %+v, want the prompt waiting for the running turn's end with the ask's reason", got.Classification)
 	}
 }
@@ -956,7 +956,7 @@ func TestAWithdrawnJoinLeavesNoJoiningPrompt(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	if joined, ok := h.q.joining(theWorkspace); ok {
@@ -970,7 +970,7 @@ func TestAWithdrawnJoinLeavesTheRunningTurnAlone(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 0 {
@@ -988,7 +988,7 @@ func TestAWithdrawnJoinWhoseHoldCannotBeReadIsAnError(t *testing.T) {
 	h.db.byTurnErr = errors.New("the store is gone")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	if !logged(h.log.Records(), dlog.LevelError, opJoin, "could not read the withdrawn prompt's hold; it is lost from the queue") {
@@ -1021,7 +1021,7 @@ func TestAWithdrawnJoinThatCannotBeHeldAgainIsAnError(t *testing.T) {
 	h.db.putHeldErr = errors.New("disk full")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	if !logged(h.log.Records(), dlog.LevelError, opJoin, "could not hold the withdrawn prompt again; it is lost from the queue") {
@@ -1037,14 +1037,14 @@ func TestAWithdrawnPromptThatHadStoodAsItsOwnTurnIsDeliveredAgain(t *testing.T) 
 	h := newHarness(t)
 	sentToJoin(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseWithdrawn {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseWithdrawn {
 		t.Fatalf("close = (%s, %v), want withdrawn", how, ok)
 	}
 	started := h.sender.started()
@@ -1052,7 +1052,7 @@ func TestAWithdrawnPromptThatHadStoodAsItsOwnTurnIsDeliveredAgain(t *testing.T) 
 		t.Fatalf("started = %v, want the withdrawn prompt delivered again under a new turn", started)
 	}
 	for _, how := range h.footer.turnEnds() {
-		if how == wsm.CloseWithdrawn {
+		if how == promptstate.CloseWithdrawn {
 			t.Fatalf("footer ends = %v, want no result for a turn that never ran", h.footer.turnEnds())
 		}
 	}
@@ -1072,7 +1072,7 @@ func TestARecordedPromptSentToJoinJoinsNothingAndRetiresAsDelivered(t *testing.T
 	how, closed := h.db.closedTurn("t1")
 	retired := h.db.retired("t1")
 	_, joining := h.q.joining(theWorkspace)
-	if !closed || how != wsm.CloseWithdrawn || retired == nil || retired.Kind != tombstoneDelivered || joining {
+	if !closed || how != promptstate.CloseWithdrawn || retired == nil || retired.Kind != tombstoneDelivered || joining {
 		t.Fatalf("t1 close = (%v, %v), tombstone = %+v, joining = %v; want withdrawn, retired as delivered, and nothing joining",
 			how, closed, retired, joining)
 	}
@@ -1084,7 +1084,7 @@ func joinEndsUnderItsTurn(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	sentToJoin(t, h)
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 	return h
 }
 
@@ -1116,7 +1116,7 @@ func TestAJoinStandingInItsTurnsPlaceIsNotRecordedAtError(t *testing.T) {
 	h.watcher.running("t1")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opJoin}); ok {

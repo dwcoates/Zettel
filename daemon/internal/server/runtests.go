@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	testrunv1 "zettel/proto/testrun/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -28,7 +29,6 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // runtests.go — RunTests: the daemon is the one runner of tests on the host.
@@ -611,17 +611,17 @@ func (s *server) handCutWorktreeOf(ctx context.Context, own testWorktree, dir st
 // testRunWorkspace reads the whole row of the workspace whose run W is, for
 // what it leads: the head a run is resolved by carries no derived fact. DIR is
 // the worktree the run is for. A read its caller left is no failure.
-func (s *server) testRunWorkspace(ctx context.Context, w testWorktree, dir string) (wsm.Workspace, error) {
+func (s *server) testRunWorkspace(ctx context.Context, w testWorktree, dir string) (workspacestate.Workspace, error) {
 	record, err := s.deps.DB.Workspace(ctx, w.id)
 	switch {
 	case err == nil:
 		return record, nil
 	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
 		w.log.Info(opRunTests, "a test run's caller went away before its run started", dlog.WithCause(dlog.Context{"dir": dir}, err))
-		return wsm.Workspace{}, connect.NewError(connect.CodeCanceled, err)
+		return workspacestate.Workspace{}, connect.NewError(connect.CodeCanceled, err)
 	}
 	w.log.Error(opRunTests, "could not read the workspace a test run is for", dlog.WithCause(dlog.Context{"dir": dir}, err))
-	return wsm.Workspace{}, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+	return workspacestate.Workspace{}, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
 }
 
 // mergeWorksIn reports whether the merge queue is working on the merge of the

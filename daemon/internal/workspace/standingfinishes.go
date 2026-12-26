@@ -6,7 +6,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // StandingFinishes judges standing finish requests again
@@ -85,13 +86,15 @@ func (s *StandingFinishes) Landed(ws ids.WorkspaceID) { s.Reconsider(ws) }
 
 // Finished implements wsedges.Observer: a finished workspace
 // leaves its ancestors' and its landing target's families.
-func (s *StandingFinishes) Finished(wsm.Workspace, wsm.FinishOutcome) { s.ReconsiderAll() }
+func (s *StandingFinishes) Finished(workspacestate.Workspace, workspacestate.FinishOutcome) {
+	s.ReconsiderAll()
+}
 
 // Retargeted implements wsedges.Observer: a retarget may leave a family.
-func (s *StandingFinishes) Retargeted(wsm.ParentChange) { s.ReconsiderAll() }
+func (s *StandingFinishes) Retargeted(workspacestate.ParentChange) { s.ReconsiderAll() }
 
 // PullRequestOwned implements wsedges.Observer: a pull request clears nothing.
-func (s *StandingFinishes) PullRequestOwned(ids.WorkspaceID, wsm.PullRequestKey) {}
+func (s *StandingFinishes) PullRequestOwned(ids.WorkspaceID, linkstate.PullRequestKey) {}
 
 // Evicted implements wsedges.Observer: the merge left the queue unlanded.
 func (s *StandingFinishes) Evicted(ws ids.WorkspaceID, _ string) { s.Reconsider(ws) }

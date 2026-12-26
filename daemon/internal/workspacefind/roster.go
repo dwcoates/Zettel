@@ -3,11 +3,11 @@ package workspacefind
 import (
 	"fmt"
 
+	idspkg "zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/wsm"
 )
 
 // Section is the roster section a workspace's row is drawn in.
@@ -53,12 +53,12 @@ type Drawn struct {
 // row with no status arm is a roster contract breach, and a workspace drawn
 // twice breaks the roster's one-row-per-workspace rule: both fail rather than
 // answer a guess.
-func Placements(push *frontendv1.RosterPush, merged []*frontendv1.RosterRow) (map[wsm.WorkspaceID]Drawn, error) {
+func Placements(push *frontendv1.RosterPush, merged []*frontendv1.RosterRow) (map[idspkg.WorkspaceID]Drawn, error) {
 	var open []*frontendv1.RosterRow
 	for _, row := range rosterwalk.OpenRows(push.GetWorkspaces()) {
 		open = append(open, row.GetRow())
 	}
-	out := map[wsm.WorkspaceID]Drawn{}
+	out := map[idspkg.WorkspaceID]Drawn{}
 	for _, section := range []struct {
 		section Section
 		rows    []*frontendv1.RosterRow
@@ -68,7 +68,7 @@ func Placements(push *frontendv1.RosterPush, merged []*frontendv1.RosterRow) (ma
 		{MergedSection, merged},
 	} {
 		for _, row := range section.rows {
-			id := wsm.WorkspaceID(row.GetWorkspace().GetWorkspace().GetId())
+			id := idspkg.WorkspaceID(row.GetWorkspace().GetWorkspace().GetId())
 			status, ok := protoarm.Name(row.ProtoReflect(), "status")
 			if !ok {
 				return nil, fmt.Errorf("workspacefind: the roster's %s row of workspace %s sets no status arm", section.section, id)

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
@@ -20,10 +21,10 @@ func TestTheReaderReadsWhatWsmWrites(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "wsm.db")
 	db := wsmtest.OpenFile(t, path, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if _, _, err := db.RegisterWorkspace(ctx, "/repo", wsm.RegisterFacts{Name: "repo", Branch: "master", RepoDir: "/repo", DefaultBranch: "master"}); err != nil {
+	if _, _, err := db.RegisterWorkspace(ctx, "/repo", workspacestate.RegisterFacts{Name: "repo", Branch: "master", RepoDir: "/repo", DefaultBranch: "master"}); err != nil {
 		t.Fatal(err)
 	}
-	ws, _, err := db.RegisterWorkspace(ctx, "/repo/wt", wsm.RegisterFacts{Name: "wt", Branch: "feat", ParentBranch: "master", RepoDir: "/repo", DefaultBranch: "master"})
+	ws, _, err := db.RegisterWorkspace(ctx, "/repo/wt", workspacestate.RegisterFacts{Name: "wt", Branch: "feat", ParentBranch: "master", RepoDir: "/repo", DefaultBranch: "master"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestTheReaderReadsWhatWsmWrites(t *testing.T) {
 	if err := db.SetMergedAt(ctx, ws.ID, merged, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.MarkFinished(ctx, ws.ID, wsm.Finish{At: merged.Add(time.Minute), By: wsm.FinishByMerge, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: merged.Add(time.Minute), By: workspacestate.FinishByMerge, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatal(err)
 	}
 	wantWorkspaces, err := db.ListWorkspaces(ctx)
@@ -72,7 +73,7 @@ func TestTheReaderReadsWhatWsmWrites(t *testing.T) {
 	// THE LISTING ALSO HOLDS THE REPOSITORY'S SPACE LEADS, so the closed
 	// workspace is found by its id in each.
 	var got wsrecord.Workspace
-	var want wsm.Workspace
+	var want workspacestate.Workspace
 	for _, listed := range wantWorkspaces {
 		if listed.ID == ws.ID {
 			want = listed
@@ -108,10 +109,10 @@ func TestTheReaderReadsWhatWsmWrites(t *testing.T) {
 // TestTheCloseCausesAreWsms holds the respelled closed set to wsm's.
 func TestTheCloseCausesAreWsms(t *testing.T) {
 	for _, pair := range [][2]string{
-		{string(wsrecord.CloseByUser), string(wsm.FinishByUser)},
-		{string(wsrecord.CloseByAgent), string(wsm.FinishByAgent)},
-		{string(wsrecord.CloseByMerge), string(wsm.FinishByMerge)},
-		{string(wsrecord.CloseByDaemon), string(wsm.FinishByDaemon)},
+		{string(wsrecord.CloseByUser), string(workspacestate.FinishByUser)},
+		{string(wsrecord.CloseByAgent), string(workspacestate.FinishByAgent)},
+		{string(wsrecord.CloseByMerge), string(workspacestate.FinishByMerge)},
+		{string(wsrecord.CloseByDaemon), string(workspacestate.FinishByDaemon)},
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("wsrecord spells %q, wsm %q", pair[0], pair[1])

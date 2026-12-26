@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 )
 
 func TestAHeldSlotLeavesTheDaemonServing(t *testing.T) {
@@ -177,7 +177,7 @@ func TestAWaitForAHeldSlotEnds(t *testing.T) {
 
 func TestTheHoldsBoundOutlastsTheCompactionsOwn(t *testing.T) {
 	// Assert
-	if HoldBound <= wsm.CompactionBound {
-		t.Fatalf("a rollout waits %v for a holder that may take %v", HoldBound, wsm.CompactionBound)
+	if HoldBound <= filestate.CompactionBound {
+		t.Fatalf("a rollout waits %v for a holder that may take %v", HoldBound, filestate.CompactionBound)
 	}
 }

@@ -25,7 +25,9 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/shortage"
@@ -173,7 +175,7 @@ func removeFile(path string) error { return os.Remove(path) }
 // lands during a sweep is already pending and wakes the next one at once.
 //
 // TWO THINGS ARE TIMED, since no change need follow either. A SWEEP A HOST
-// SHORTAGE CUT is taken again on the shortage's backoff (wsm.RefusedByShortage),
+// SHORTAGE CUT is taken again on the shortage's backoff (sqlrows.RefusedByShortage),
 // and A QUESTION WHOSE HAND-OFF FAILED is handed over again on its own
 // (paceHandOff).
 func (i *ingress) Run(ctx context.Context) error {
@@ -190,7 +192,7 @@ func (i *ingress) Run(ctx context.Context) error {
 	for {
 		intake, serving := i.deps.IntakeChanged(), i.deps.ServingChanged()
 		err := i.Sweep(ctx)
-		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
 				sweptFleet()
 				log.Info(opRun, "stopped watching the held-prompt ingress during a host shortage", nil)
@@ -525,19 +527,19 @@ type lostMet struct {
 
 // noteShortage keeps ERR as the sweep's refusal when it is a host shortage.
 func (sw *sweep) noteShortage(err error) {
-	if wsm.RefusedByShortage(err) {
+	if sqlrows.RefusedByShortage(err) {
 		sw.refused = err
 	}
 }
 
 // lookup is one project directory's workspace lookup.
 type lookup struct {
-	record wsm.Workspace
+	record workspacestate.Workspace
 	err    error
 }
 
 // workspaceOf resolves DIR's workspace once per sweep.
-func (i *ingress) workspaceOf(ctx context.Context, sw *sweep, dir string) (wsm.Workspace, error) {
+func (i *ingress) workspaceOf(ctx context.Context, sw *sweep, dir string) (workspacestate.Workspace, error) {
 	if got, ok := sw.lookups[dir]; ok {
 		return got.record, got.err
 	}
@@ -624,7 +626,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		sw.waiting[dir] = true
 		sw.noteShortage(lookupErr)
 		level, kind := dlog.LevelError, kindLookupFailed
-		if errors.Is(lookupErr, wsm.ErrNotFound) {
+		if errors.Is(lookupErr, state.ErrNotFound) {
 			level, kind = dlog.LevelWarn, kindUnregistered
 		}
 		i.deferEntry(log, level, path, kind, logsite.Msg("no workspace is registered at the entry's directory"), lookupErr)

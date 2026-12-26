@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -23,7 +26,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/zettelhome"
 )
 
@@ -219,16 +221,16 @@ type checkoutUnread struct {
 	err error
 }
 
-func (m checkoutUnread) WorkspaceByDir(context.Context, string) (wsm.Workspace, error) {
-	return wsm.Workspace{}, m.err
+func (m checkoutUnread) WorkspaceByDir(context.Context, string) (workspacestate.Workspace, error) {
+	return workspacestate.Workspace{}, m.err
 }
 
-func (m checkoutUnread) LeadOf(context.Context, wsm.SpaceKind, wsm.RepoID) (wsm.Lead, bool, error) {
+func (m checkoutUnread) LeadOf(context.Context, workspacestate.SpaceKind, ids.RepoID) (workspacestate.Lead, bool, error) {
 	m.t.Error("the merge queue lead was read for a repository that was never resolved")
-	return wsm.Lead{}, false, nil
+	return workspacestate.Lead{}, false, nil
 }
 
-func (m checkoutUnread) WorkspaceName(context.Context, wsm.WorkspaceID) (string, error) {
+func (m checkoutUnread) WorkspaceName(context.Context, ids.WorkspaceID) (string, error) {
 	m.t.Error("a workspace was named for a card that was never drawn")
 	return "", nil
 }
@@ -260,7 +262,7 @@ func TestAHotReloadWhoseRepositoryCannotBeResolvedDrawsNoCardAndSaysWhy(t *testi
 func TestAHotReloadOfACheckoutNoWorkspaceIsRegisteredAtDrawsNoCard(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: wsm.ErrNotFound}, hotReloadLandings{}, "/checkout", false, log)
+	tracker, err := newHotReloadTracker(checkoutUnread{t: t, err: state.ErrNotFound}, hotReloadLandings{}, "/checkout", false, log)
 	if err != nil {
 		t.Fatalf("newHotReloadTracker: %v", err)
 	}
@@ -484,14 +486,16 @@ func (noProgress) SetDeployProgress(*deployprogress.Progress) {}
 
 // deployFaults is a fault table holding one standing deploy fault.
 type deployFaults struct {
-	standing wsm.Fault
+	standing viewstate.Fault
 	closed   []ids.FaultID
 }
 
-func (f *deployFaults) OpenFault(context.Context, wsm.Fault) (ids.FaultID, error) { return "", nil }
+func (f *deployFaults) OpenFault(context.Context, viewstate.Fault) (ids.FaultID, error) {
+	return "", nil
+}
 
-func (f *deployFaults) OpenFaults(context.Context, wsm.FaultScope) ([]wsm.Fault, error) {
-	return []wsm.Fault{f.standing}, nil
+func (f *deployFaults) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
+	return []viewstate.Fault{f.standing}, nil
 }
 
 func (f *deployFaults) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) error {
@@ -515,7 +519,7 @@ func TestTheBootingDeployerClosesTheDeployFaultsAnEarlierDaemonLeft(t *testing.T
 			if err := os.WriteFile(exe, []byte("binary"), 0o755); err != nil {
 				t.Fatalf("write: %v", err)
 			}
-			faults := &deployFaults{standing: wsm.Fault{ID: "earlier", Kind: health.KindDeployFailed,
+			faults := &deployFaults{standing: viewstate.Fault{ID: "earlier", Kind: health.KindDeployFailed,
 				Evidence: health.DeployFailure{Step: health.DeployStepBuild}.Evidence()}}
 			p := deployerParamsFor(t, exe)
 			p.Rollout, p.Progress, p.Faults, p.Joining = idleRollout{}, noProgress{}, faults, tc.joining

@@ -12,7 +12,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -387,7 +388,7 @@ func (c *controller) takeOverEnded(ended lastdaemon.Ended, fields dlog.Context) 
 		c.log.Debug(opReleaseGone, "the ended daemon left no serving row naming it", fields)
 		return
 	}
-	c.log.Info(opReleaseGone, "released the serving rows naming a daemon that has ended", dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+	c.log.Info(opReleaseGone, "released the serving rows naming a daemon that has ended", dlog.Merge(fields, sessionstate.ReleasedServingContext(released)))
 	c.mu.Lock()
 	var left []ids.WorkspaceID
 	for _, r := range released {
@@ -535,7 +536,7 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 			released = true
 		case read := <-reads:
 			switch {
-			case errors.Is(read.err, wsm.ErrNotFound):
+			case errors.Is(read.err, state.ErrNotFound):
 				released = true
 			case read.lifetimeEnded:
 				return

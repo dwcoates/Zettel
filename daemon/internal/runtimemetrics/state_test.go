@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // fakeCounter answers arranged counts, or an error, and keeps the deadline
 // each read was given.
 type fakeCounter struct {
-	counts    []wsm.WorkspaceCount
-	space     wsm.FileSpace
+	counts    []workspacestate.WorkspaceCount
+	space     filestate.FileSpace
 	err       error
 	spaceErr  error
 	deadlines []time.Time
@@ -25,13 +26,13 @@ type fakeCounter struct {
 	spaceDeadlines []time.Time
 }
 
-func (f *fakeCounter) FileSpace(ctx context.Context) (wsm.FileSpace, error) {
+func (f *fakeCounter) FileSpace(ctx context.Context) (filestate.FileSpace, error) {
 	deadline, _ := ctx.Deadline()
 	f.spaceDeadlines = append(f.spaceDeadlines, deadline)
 	return f.space, f.spaceErr
 }
 
-func (f *fakeCounter) CountWorkspaces(ctx context.Context) ([]wsm.WorkspaceCount, error) {
+func (f *fakeCounter) CountWorkspaces(ctx context.Context) ([]workspacestate.WorkspaceCount, error) {
 	deadline, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, deadline)
 	return f.counts, f.err
@@ -88,11 +89,11 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 	writeSized(t, logs, "daemon.run.log.next", 3) // a roll's replacement is no log yet
 	dbPath := filepath.Join(t.TempDir(), "wsm.db")
 	writeSized(t, filepath.Dir(dbPath), "wsm.db", 4096)
-	counter := &fakeCounter{counts: []wsm.WorkspaceCount{
-		{Repository: "doom", Standing: wsm.StandingOpen, Count: 2},
-		{Repository: "doom", Standing: wsm.StandingBacklogged, Count: 1},
-		{Repository: "doom", Standing: wsm.StandingClosed, Count: 1},
-		{Repository: "learn", Standing: wsm.StandingOpen, Count: 3},
+	counter := &fakeCounter{counts: []workspacestate.WorkspaceCount{
+		{Repository: "doom", Standing: workspacestate.StandingOpen, Count: 2},
+		{Repository: "doom", Standing: workspacestate.StandingBacklogged, Count: 1},
+		{Repository: "doom", Standing: workspacestate.StandingClosed, Count: 1},
+		{Repository: "learn", Standing: workspacestate.StandingOpen, Count: 3},
 	}}
 	if err := s.RegisterState(logs, dbPath, counter); err != nil {
 		t.Fatalf("RegisterState: %v", err)
@@ -117,7 +118,7 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 func TestTheWorkspacesCountIsBoundedByItsMeasuredBound(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	counter := &fakeCounter{counts: []wsm.WorkspaceCount{{Repository: "doom", Standing: wsm.StandingOpen, Count: 1}}}
+	counter := &fakeCounter{counts: []workspacestate.WorkspaceCount{{Repository: "doom", Standing: workspacestate.StandingOpen, Count: 1}}}
 	if err := s.RegisterState(t.TempDir(), filepath.Join(t.TempDir(), "wsm.db"), counter); err != nil {
 		t.Fatalf("RegisterState: %v", err)
 	}
@@ -180,7 +181,7 @@ func TestTheOffSurfaceRegistersNoState(t *testing.T) {
 func TestTheStateDatabasesFreeSpaceIsServedAsItStands(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	store := &fakeCounter{space: wsm.FileSpace{PageSize: 4096, Pages: 10, FreePages: 3}}
+	store := &fakeCounter{space: filestate.FileSpace{PageSize: 4096, Pages: 10, FreePages: 3}}
 	if err := s.RegisterState(t.TempDir(), filepath.Join(t.TempDir(), "wsm.db"), store); err != nil {
 		t.Fatalf("RegisterState: %v", err)
 	}

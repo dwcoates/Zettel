@@ -61,17 +61,6 @@ import (
 // about 5 MB with its page cache full.
 const readConns = 4
 
-// ConnectionRole says whose connection an operation ran on.
-type ConnectionRole string
-
-// The roles.
-const (
-	// ConnectionReader is one of the reads' own connections.
-	ConnectionReader ConnectionRole = "reader"
-	// ConnectionWriter is the one connection writes queue for.
-	ConnectionWriter ConnectionRole = "writer"
-)
-
 // connHoldBudget is how long one operation may hold the connection before its
 // release is recorded with its caller. The goal set on 2026-12-23 is that no
 // hold passes 50ms (250ms until then); a healthy read or write holds it for
@@ -355,7 +344,7 @@ type connHold struct {
 // operation.
 func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
+		u.meter.ObserveStateWait(op, OperationUse{Kind: kind, Conn: u.role}, waited)
 	}
 }
 
@@ -364,8 +353,8 @@ func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller callStack, fields dlog.Context, asked, taken, released time.Time) {
 	waited, held := taken.Sub(asked), released.Sub(taken)
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
-		u.meter.ObserveStateHold(op, OperationUse{kind, u.role}, held)
+		u.meter.ObserveStateWait(op, OperationUse{Kind: kind, Conn: u.role}, waited)
+		u.meter.ObserveStateHold(op, OperationUse{Kind: kind, Conn: u.role}, held)
 	}
 	over, starved := u.keep(connHold{op: op, caller: caller, released: released, held: held}, asked, taken)
 	// THE RECORDS ARE BUILT AND WRITTEN OUTSIDE THE LOCK every operation takes.

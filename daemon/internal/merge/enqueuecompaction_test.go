@@ -11,7 +11,10 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // requestAndWait files the harness workspace's own-branch finish and runs its
@@ -39,7 +42,7 @@ func TestAFinishEntersTheQueueCompactedOnSonnet(t *testing.T) {
 	if want := []modelSwitch{{ws: theWorkspace, model: EnqueueModel, applied: true}}; !slices.Equal(h.modelSwitches, want) {
 		t.Fatalf("model switches = %v, want %v", h.modelSwitches, want)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued once compacted", state)
 	}
 	if got := h.db.restoreModels[theWorkspace]; got != testSessionModel {
@@ -53,14 +56,14 @@ func TestAFinishEntersTheQueueCompactedOnSonnet(t *testing.T) {
 func TestTheMergeIsNotInLineWhileItsEnqueueCompactionRuns(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	var stateWhileCompacting wsm.MergeQueueState
+	var stateWhileCompacting mergestate.MergeQueueState
 	h.duringQueueCompaction = func() { stateWhileCompacting, _ = h.entryState() }
 
 	// Act
 	requestAndWait(t, h)
 
 	// Assert
-	if stateWhileCompacting != wsm.MergeRequested {
+	if stateWhileCompacting != mergestate.MergeRequested {
 		t.Fatalf("queue entry state while compacting = %v, want only requested", stateWhileCompacting)
 	}
 }
@@ -68,7 +71,7 @@ func TestTheMergeIsNotInLineWhileItsEnqueueCompactionRuns(t *testing.T) {
 func TestTheMergeIsNotInLineUntilItsModelSwitchIsApplied(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	var stateWhileSwitching wsm.MergeQueueState
+	var stateWhileSwitching mergestate.MergeQueueState
 	var compactedBeforeSwitch []ids.WorkspaceID
 	h.duringModelSwitch = func() {
 		stateWhileSwitching, _ = h.entryState()
@@ -81,13 +84,13 @@ func TestTheMergeIsNotInLineUntilItsModelSwitchIsApplied(t *testing.T) {
 	requestAndWait(t, h)
 
 	// Assert
-	if stateWhileSwitching != wsm.MergeRequested {
+	if stateWhileSwitching != mergestate.MergeRequested {
 		t.Fatalf("queue entry state while switching = %v, want only requested", stateWhileSwitching)
 	}
 	if !slices.Equal(compactedBeforeSwitch, []ids.WorkspaceID{theWorkspace}) {
 		t.Fatalf("compactions when the switch was asked for = %v, want the compaction already ended", compactedBeforeSwitch)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued once the switch is applied", state)
 	}
 }
@@ -112,7 +115,7 @@ func TestAFailedFinishStageIsNeverCompacted(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.finishHooks(anyTarget(promptHookOf("open the pull request")))
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 
 	// Act
 	requestAndWait(t, h)
@@ -138,7 +141,7 @@ func TestAnEnqueueCompactionThatFailsKeepsTheMergeOutOfLine(t *testing.T) {
 		},
 		{
 			name:    "the session names no model",
-			arrange: func(h *harness) { h.db.sessions[theWorkspace] = wsm.Session{Workspace: theWorkspace} },
+			arrange: func(h *harness) { h.db.sessions[theWorkspace] = sessionstate.Session{Workspace: theWorkspace} },
 			message: "could not record the model the workspace returns to; it is not compacted",
 		},
 		{
@@ -207,11 +210,11 @@ func TestAnEnqueueCompactionThatFailsKeepsTheMergeOutOfLine(t *testing.T) {
 func TestAnEnqueueCompactionThatEndsUncompletedWithdrawsTheDeploy(t *testing.T) {
 	tests := []struct {
 		name   string
-		closed wsm.TurnClose
+		closed promptstate.TurnClose
 	}{
-		{name: "the user stopped it", closed: wsm.CloseKilled},
-		{name: "the vendor failed it", closed: wsm.CloseFailed},
-		{name: "its agent died under it", closed: wsm.CloseAgentDied},
+		{name: "the user stopped it", closed: promptstate.CloseKilled},
+		{name: "the vendor failed it", closed: promptstate.CloseFailed},
+		{name: "its agent died under it", closed: promptstate.CloseAgentDied},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -273,7 +276,7 @@ func TestAnEnqueueCompactionCutByTheRequestsWithdrawalIsNoError(t *testing.T) {
 	if recs := h.recordsFor("info", "daemon.merge.request", "the merge request was withdrawn during its enqueue compaction"); len(recs) != 1 {
 		t.Fatalf("records = %v, want the withdrawal recorded once", h.logs.Records())
 	}
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("queue entry state = %v, want still only requested", state)
 	}
 	if len(h.modelSwitches) != 0 {
@@ -301,7 +304,7 @@ func TestAModelSwitchCutByTheRequestsWithdrawalIsNoError(t *testing.T) {
 	if recs := h.recordsFor("info", "daemon.merge.request", "the merge request was withdrawn during its enqueue compaction"); len(recs) != 1 {
 		t.Fatalf("records = %v, want the withdrawal recorded once", h.logs.Records())
 	}
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("queue entry state = %v, want still only requested", state)
 	}
 }
@@ -335,7 +338,7 @@ func TestAnEnqueueCompactionTheWorkspaceMovedAwayFromIsNoError(t *testing.T) {
 			requestAndWait(t, h)
 
 			// Assert
-			if state, _ := h.entryState(); state != wsm.MergeRequested {
+			if state, _ := h.entryState(); state != mergestate.MergeRequested {
 				t.Fatalf("queue entry state = %v, want still only requested", state)
 			}
 			if got := len(h.modelSwitches) == 1; got != tt.wantSwitch {
@@ -363,7 +366,7 @@ type snapshotHandBacks struct {
 	switches [][]modelSwitch
 }
 
-func (s *snapshotHandBacks) HandBack(_ context.Context, _ ids.WorkspaceID, _ wsm.Workspace, _ Ending) error {
+func (s *snapshotHandBacks) HandBack(_ context.Context, _ ids.WorkspaceID, _ workspacestate.Workspace, _ Ending) error {
 	s.h.mu.Lock()
 	defer s.h.mu.Unlock()
 	s.switches = append(s.switches, slices.Clone(s.h.modelSwitches))
@@ -554,7 +557,7 @@ func TestARequeueOfAFailedEnqueueCompactionCompactsAgainAndPutsItInLine(t *testi
 	if got := len(h.queueCompactions) - before; got != 1 {
 		t.Fatalf("compactions on requeue = %d, want the workspace compacted again once", got)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 	if _, kept, _ := h.db.OffQueueMergeOf(context.Background(), theWorkspace); kept {
@@ -719,7 +722,7 @@ func TestATestRepairThatCannotReadyItsModelIsNeverHandedToTheWorkspace(t *testin
 		},
 		{
 			name:    "the compaction ends uncompleted",
-			arrange: func(h *harness) { h.queueCompactionClose = wsm.CloseKilled },
+			arrange: func(h *harness) { h.queueCompactionClose = promptstate.CloseKilled },
 			message: "the compaction before the test repair did not complete; the repair is not handed to the workspace",
 		},
 	}
@@ -776,7 +779,7 @@ func TestASwitchBackIsNotMadeAgainForASessionAlreadyOnSonnet(t *testing.T) {
 	// back once more.
 	h := newHarness(t)
 	ws := ids.WorkspaceID("ws-1")
-	h.db.sessions[ws] = wsm.Session{Workspace: ws, Model: EnqueueModel}
+	h.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: EnqueueModel}
 	h.db.restoreModels[ws] = testSessionModel
 
 	// Act

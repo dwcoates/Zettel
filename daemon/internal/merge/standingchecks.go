@@ -8,7 +8,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
@@ -24,7 +26,7 @@ import (
 // start and the session ended (compactLeadAfterRemediation); after a
 // quiet check, only past QuietCheckCompactionTokens, it is compacted at once
 // (compactLead). It stays open and warm
-// (wsm.Workspace.Lead). The daemon makes it only for a queue
+// (workspacestate.Workspace.Lead). The daemon makes it only for a queue
 // that has none, and reopens it when the user closed it.
 
 // leadRole is what tells one checking lead from the other: the one
@@ -32,9 +34,9 @@ import (
 // 2026-11-23-production-mediator-plan.md), and every way they differ is a
 // field here, never a branch on the lead's kind.
 type leadRole struct {
-	// role is the kind of space the checking lead leads (wsm.Workspace.Leads):
+	// role is the kind of space the checking lead leads (workspacestate.Workspace.Leads):
 	// the merge queue, or the repository itself (ruling B16).
-	role wsm.SpaceKind
+	role workspacestate.SpaceKind
 	// agent is the section of a repository's lifecycle config that says how
 	// the role's lead runs, nil when the role's checks are off.
 	agent func(*repoconfigv1.LifecycleConfig) (*repoconfigv1.LeadAgent, bool)
@@ -63,7 +65,7 @@ type leadRole struct {
 // deployRole is the merge queue lead's: it checks each landing and holds the
 // queue until it decides.
 var deployRole = leadRole{
-	role: wsm.SpaceMergeQueue,
+	role: workspacestate.SpaceMergeQueue,
 	agent: func(cfg *repoconfigv1.LifecycleConfig) (*repoconfigv1.LeadAgent, bool) {
 		return cfg.GetDeployChecks().GetAgent(), cfg.GetDeployChecks() != nil
 	},
@@ -76,7 +78,7 @@ var deployRole = leadRole{
 // productionRole is the repository's lead's: it reviews the span between
 // landings and dispatches children, holding nothing (ruling B16).
 var productionRole = leadRole{
-	role: wsm.SpaceRepository,
+	role: workspacestate.SpaceRepository,
 	agent: func(cfg *repoconfigv1.LifecycleConfig) (*repoconfigv1.LeadAgent, bool) {
 		return cfg.GetProductionChecks().GetAgent(), cfg.GetProductionChecks() != nil
 	},
@@ -93,8 +95,8 @@ func (r leadRole) roleFields(fields dlog.Context) dlog.Context {
 // queueLeadKey names one queue's standing lead in one role, the key its
 // finding or making is serialized under.
 type queueLeadKey struct {
-	role wsm.SpaceKind
-	repo wsm.RepoKey
+	role workspacestate.SpaceKind
+	repo mergestate.RepoKey
 }
 
 // standing is a queue's lead, as a check finds it.
@@ -120,7 +122,7 @@ type standing struct {
 // daemon's serving standing of it; a queue with none recorded answers no
 // lead, served, since one made here (makeLead) is owned from its
 // creation. A failed read is answered.
-func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo wsm.RepoKey) (ids.WorkspaceID, ServingStanding, error) {
+func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo mergestate.RepoKey) (ids.WorkspaceID, ServingStanding, error) {
 	recorded, found, err := o.leadOfQueue(ctx, r.role, repo)
 	if err != nil || !found {
 		return "", ServedHere, err
@@ -146,7 +148,7 @@ func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo wsm.Re
 func (o *orchestrator) checkAdopted(ctx context.Context, ws ids.WorkspaceID) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	var (
-		repo   wsm.RepoKey
+		repo   mergestate.RepoKey
 		isLead bool
 	)
 	for _, r := range standingRoles {
@@ -203,7 +205,7 @@ func (o *orchestrator) leadOf(ctx context.Context, r leadRole, q checkedQueue, f
 	if found {
 		record, err := o.deps.DB.Workspace(ctx, recorded.Workspace)
 		switch {
-		case errors.Is(err, wsm.ErrNotFound):
+		case errors.Is(err, state.ErrNotFound):
 			o.deps.Log.Global().Info(opDeployCheck, "the lead is gone from the registry; a new one is made", withField(fields, "gone", string(recorded.Workspace)))
 		case err != nil:
 			o.deps.Log.Global().Error(opDeployCheck, "could not read the lead", withField(withField(fields, "workspace", string(recorded.Workspace)), "error", err.Error()))
@@ -232,16 +234,16 @@ func (o *orchestrator) leadOf(ctx context.Context, r leadRole, q checkedQueue, f
 func (o *orchestrator) makeLead(ctx context.Context, r leadRole, q checkedQueue, fields dlog.Context) (ids.WorkspaceID, error) {
 	fields = r.roleFields(fields)
 	if !r.made {
-		err := fmt.Errorf("merge: repository %s has no %s lead: %w", q.key, r.role, wsm.ErrNoRepositoryLead)
+		err := fmt.Errorf("merge: repository %s has no %s lead: %w", q.key, r.role, workspacestate.ErrNoRepositoryLead)
 		o.deps.Log.Global().Error(opDeployCheck, "the repository has no lead of its own space, which its registration makes; its checks wait", withField(fields, "error", err.Error()))
 		return "", err
 	}
-	fields = withField(fields, "name", wsm.MergeQueueLeadName)
+	fields = withField(fields, "name", workspacestate.MergeQueueLeadName)
 	agent, _ := r.agent(q.config)
 	made, err := o.deps.DeployChecks.CreateLead(ctx, q.repository.Dir, agent)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the lead could not be made", withField(fields, "error", err.Error()))
-		return "", fmt.Errorf("merge: make the %s lead %s: %w", r.role, wsm.MergeQueueLeadName, err)
+		return "", fmt.Errorf("merge: make the %s lead %s: %w", r.role, workspacestate.MergeQueueLeadName, err)
 	}
 	fields = withField(fields, "workspace", string(made.ID))
 	if err := o.deps.DB.RecordMergeQueueLead(ctx, q.key, made.ID); err != nil {
@@ -370,8 +372,8 @@ const QuietCheckCompactionTokens = 200_000
 // dispatch and no escalation only when its context passed
 // QuietCheckCompactionTokens: an approval that changed nothing leaves the
 // conversation warm for the next brief.
-func (o *orchestrator) noteQuietCheck(ctx context.Context, q wsm.RepoKey, fields dlog.Context) {
-	recorded, found, err := o.leadOfQueue(ctx, wsm.SpaceMergeQueue, q)
+func (o *orchestrator) noteQuietCheck(ctx context.Context, q mergestate.RepoKey, fields dlog.Context) {
+	recorded, found, err := o.leadOfQueue(ctx, workspacestate.SpaceMergeQueue, q)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read the merge queue lead to size its context; it is not compacted", withField(fields, "error", err.Error()))
 		return
@@ -403,7 +405,7 @@ func (o *orchestrator) noteQuietCheck(ctx context.Context, q wsm.RepoKey, fields
 // next brief's when the deploy replaces no daemon. It runs inline, since it
 // runs no summarizer, and its caller tells the rollout of the landing only
 // after it, on CTX, the deploy check's lifetime.
-func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.RepoKey, fields dlog.Context) {
+func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q mergestate.RepoKey, fields dlog.Context) {
 	// A CUT IS NO FAILURE: the finish stands deploying, and the daemon that
 	// takes it up owes the compaction.
 	cut := func(err error) bool {
@@ -413,7 +415,7 @@ func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.Re
 		o.deps.Log.Global().Info(opDeployCheck, "owing the merge queue lead's compaction was cut with its finish; the daemon that takes the finish up owes it", withField(fields, "cause", err.Error()))
 		return true
 	}
-	recorded, found, err := o.leadOfQueue(ctx, wsm.SpaceMergeQueue, q)
+	recorded, found, err := o.leadOfQueue(ctx, workspacestate.SpaceMergeQueue, q)
 	if cut(err) {
 		return
 	}
@@ -450,8 +452,8 @@ func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.Re
 // and its next start compacts it (workspace.CompactDeployCheck). The
 // compaction runs off the decision's path, under the deploy check's lifetime,
 // since it takes a summarizer's run.
-func (o *orchestrator) compactLead(ctx context.Context, q wsm.RepoKey, why string, fields dlog.Context) {
-	recorded, found, err := o.leadOfQueue(ctx, wsm.SpaceMergeQueue, q)
+func (o *orchestrator) compactLead(ctx context.Context, q mergestate.RepoKey, why string, fields dlog.Context) {
+	recorded, found, err := o.leadOfQueue(ctx, workspacestate.SpaceMergeQueue, q)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read the merge queue lead to compact; it is not compacted", withField(fields, "error", err.Error()))
 		return
@@ -496,14 +498,14 @@ func (o *orchestrator) compactLead(ctx context.Context, q wsm.RepoKey, why strin
 // leadOfQueue answers the lead of KIND of the repository whose queue is keyed
 // KEY, and whether it has one. A key no registered repository's queue has
 // answers none.
-func (o *orchestrator) leadOfQueue(ctx context.Context, kind wsm.SpaceKind, key wsm.RepoKey) (wsm.Lead, bool, error) {
+func (o *orchestrator) leadOfQueue(ctx context.Context, kind workspacestate.SpaceKind, key mergestate.RepoKey) (workspacestate.Lead, bool, error) {
 	queues, err := o.registeredQueues(ctx, opDeployCheck)
 	if err != nil {
-		return wsm.Lead{}, false, err
+		return workspacestate.Lead{}, false, err
 	}
 	q, found := queueKeyed(queues, key)
 	if !found {
-		return wsm.Lead{}, false, nil
+		return workspacestate.Lead{}, false, nil
 	}
 	return o.deps.DB.LeadOf(ctx, kind, q.repository.ID)
 }
@@ -512,7 +514,7 @@ func (o *orchestrator) leadOfQueue(ctx context.Context, kind wsm.SpaceKind, key 
 // whether WS leads one. It resolves that repository alone, never the others
 // registered. A lead whose repository is not registered, or whose repository's
 // queue cannot be resolved, is a failure, answered with its cause.
-func (o *orchestrator) queueOfLead(ctx context.Context, kind wsm.SpaceKind, ws ids.WorkspaceID) (wsm.RepoKey, bool, error) {
+func (o *orchestrator) queueOfLead(ctx context.Context, kind workspacestate.SpaceKind, ws ids.WorkspaceID) (mergestate.RepoKey, bool, error) {
 	id, isLead, err := o.deps.DB.LeadRepoOf(ctx, kind, ws)
 	if err != nil || !isLead {
 		return "", false, err

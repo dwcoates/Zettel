@@ -16,7 +16,7 @@
 // whose /clear dropped it, or one whose agent set a short summary before long
 // summaries existed — every user's or agent's prompt to the workspace is
 // closed by the BriefOwed note asking the agent to set one (OwedNote). The
-// stored row, read whole (wsm.WorkspaceSummary.Complete), IS the owed state,
+// stored row, read whole (workspacestate.WorkspaceSummary.Complete), IS the owed state,
 // so the two can never disagree.
 package wssummary
 
@@ -28,8 +28,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 )
 
 // BriefOwed is the note a prompt to a workspace with no summary closes with.
@@ -94,12 +94,12 @@ func ValidateLong(long string) error {
 type Store interface {
 	// PutWorkspaceSummary records the summary, both parts, replacing any it
 	// had.
-	PutWorkspaceSummary(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error
+	PutWorkspaceSummary(ctx context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) error
 	// DropWorkspaceSummary deletes the summary, reporting whether one stood.
 	DropWorkspaceSummary(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// WorkspaceSummaryOf loads the summary; the bool is false when none
 	// stands.
-	WorkspaceSummaryOf(ctx context.Context, ws ids.WorkspaceID) (wsm.WorkspaceSummary, bool, error)
+	WorkspaceSummaryOf(ctx context.Context, ws ids.WorkspaceID) (workspacestate.WorkspaceSummary, bool, error)
 	// PutVendorTitle records the vendor's title for the conversation,
 	// replacing any it had.
 	PutVendorTitle(ctx context.Context, ws ids.WorkspaceID, title string) error
@@ -116,7 +116,7 @@ type Store interface {
 	WorkspaceActivityOf(ctx context.Context, ws ids.WorkspaceID) (string, bool, error)
 	// WorkspaceSummariesOf and WorkspaceActivitiesOf load them for several
 	// workspaces, each in one read; a workspace that has none is absent.
-	WorkspaceSummariesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceSummary, error)
+	WorkspaceSummariesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.WorkspaceSummary, error)
 	WorkspaceActivitiesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]string, error)
 }
 
@@ -129,7 +129,7 @@ type Footer interface {
 // Topbar installs the summary the title line draws.
 type Topbar interface {
 	// SetSummary installs the summary; the zero summary retracts it.
-	SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary)
+	SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary)
 }
 
 // Deps are the keeper's collaborators.
@@ -191,7 +191,7 @@ func (k *Keeper) Restore(ctx context.Context, ws ids.WorkspaceID) error {
 // summary's format is the caller's to have validated (ValidateLong,
 // ValidateShort); a write that fails is recorded and returned, with the
 // topbar left on the summary it had.
-func (k *Keeper) Set(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error {
+func (k *Keeper) Set(ctx context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "short_summary": summary.Short, "long_summary": summary.Long}
 	if err := k.deps.Store.PutWorkspaceSummary(ctx, ws, summary); err != nil {
 		k.deps.Log.Error(opSet, "the workspace summary could not be recorded", dlog.WithCause(fields, err))
@@ -215,7 +215,7 @@ func (k *Keeper) OnContextReset(ws ids.WorkspaceID) {
 		k.deps.Log.Error(opReset, "the summary a /clear ended could not be dropped; it stands until the workspace sets another", dlog.WithCause(fields, err))
 		return
 	}
-	k.deps.Topbar.SetSummary(ws, wsm.WorkspaceSummary{})
+	k.deps.Topbar.SetSummary(ws, workspacestate.WorkspaceSummary{})
 	fields["dropped"] = dropped
 	k.deps.Log.Info(opReset, "a /clear ended the summarized conversation; the workspace owes a new summary", fields)
 }

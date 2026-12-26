@@ -12,7 +12,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // THE WINDOW'S GROUPS. Every warning and error since the repository's last
@@ -89,23 +90,23 @@ type FindingGroup struct {
 	// Class is how the group stands against the problems the repository's
 	// deploy checks keep (classifyFindings); Findings is what the lead
 	// stated of the problem, for an owned or recurred one.
-	Class    wsm.WindowClass
+	Class    deploystate.WindowClass
 	Findings string
 	// Fixes is how many fixes of the group's problem deployed.
 	Fixes int
 }
 
 // Key is the group's problem key.
-func (g FindingGroup) Key() wsm.ProblemKey {
-	return wsm.ProblemKey{Operation: g.Operation, Message: g.Message}
+func (g FindingGroup) Key() deploystate.ProblemKey {
+	return deploystate.ProblemKey{Operation: g.Operation, Message: g.Message}
 }
 
 // classifyFindings stands each of GROUPS against PROBLEMS, the problems the
 // lead took on: a group a problem names is TAKEN ON while the lead is
 // at work on it and RECURRED once its fix deployed; any other is NEW or SEEN
 // BEFORE by the span before.
-func classifyFindings(groups []FindingGroup, problems []wsm.DeployProblem) []FindingGroup {
-	byKey := make(map[wsm.ProblemKey]wsm.DeployProblem, len(problems))
+func classifyFindings(groups []FindingGroup, problems []deploystate.DeployProblem) []FindingGroup {
+	byKey := make(map[deploystate.ProblemKey]deploystate.DeployProblem, len(problems))
 	for _, p := range problems {
 		byKey[p.Key] = p
 	}
@@ -114,13 +115,13 @@ func classifyFindings(groups []FindingGroup, problems []wsm.DeployProblem) []Fin
 		p, kept := byKey[g.Key()]
 		switch {
 		case kept && p.FixedAt != nil:
-			g.Class = wsm.WindowRecurred
+			g.Class = deploystate.WindowRecurred
 		case kept:
-			g.Class = wsm.WindowOwned
+			g.Class = deploystate.WindowOwned
 		case g.New():
-			g.Class = wsm.WindowNew
+			g.Class = deploystate.WindowNew
 		default:
-			g.Class = wsm.WindowSeenBefore
+			g.Class = deploystate.WindowSeenBefore
 		}
 		if kept {
 			g.Findings, g.Fixes = p.Findings, p.Fixes
@@ -131,10 +132,10 @@ func classifyFindings(groups []FindingGroup, problems []wsm.DeployProblem) []Fin
 }
 
 // windowGroups is GROUPS as a check's window records them.
-func windowGroups(groups []FindingGroup) []wsm.WindowGroup {
-	out := make([]wsm.WindowGroup, 0, len(groups))
+func windowGroups(groups []FindingGroup) []deploystate.WindowGroup {
+	out := make([]deploystate.WindowGroup, 0, len(groups))
 	for _, g := range groups {
-		out = append(out, wsm.WindowGroup{Operation: g.Operation, Message: g.Message, Class: g.Class, Fixes: g.Fixes})
+		out = append(out, deploystate.WindowGroup{Operation: g.Operation, Message: g.Message, Class: g.Class, Fixes: g.Fixes})
 	}
 	return out
 }
@@ -205,13 +206,13 @@ func severity(level string) int {
 // LeftOut is one kind of record a window's read left out, and how many of
 // the window's records were of it.
 type LeftOut struct {
-	Kind  wsm.IgnoredRecordKind
+	Kind  deploystate.IgnoredRecordKind
 	Count int
 }
 
 // leaveOut drops from RECORDS every record of one of KINDS, answering what
 // is left and, per kind that matched, how many it dropped, in KINDS' order.
-func leaveOut(records []LogRecord, kinds []wsm.IgnoredRecordKind) ([]LogRecord, []LeftOut) {
+func leaveOut(records []LogRecord, kinds []deploystate.IgnoredRecordKind) ([]LogRecord, []LeftOut) {
 	counts := make([]int, len(kinds))
 	kept := make([]LogRecord, 0, len(records))
 	for _, r := range records {
@@ -237,7 +238,7 @@ func leaveOut(records []LogRecord, kinds []wsm.IgnoredRecordKind) ([]LogRecord, 
 }
 
 // IgnoreRecords implements Orchestrator.
-func (o *orchestrator) IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, kind wsm.IgnoredRecordKind) error {
+func (o *orchestrator) IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, kind deploystate.IgnoredRecordKind) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "operation": kind.Operation, "message_contains": kind.MessageContains, "why": kind.Why}
 	if err := o.leadOnly(ctx, ws, fields); err != nil {
 		return err
@@ -351,13 +352,13 @@ func RenderDigest(sites []DigestSite, left []LeftOut, since, through time.Time) 
 
 // DigestPath is where the digest of the check REPO's queue owed at OWED is
 // written (checkLogPath).
-func DigestPath(dir string, repo wsm.RepoKey, owed time.Time) string {
+func DigestPath(dir string, repo mergestate.RepoKey, owed time.Time) string {
 	return checkLogPath(dir, "deploy_check", repo, owed)
 }
 
 // writeDigest writes WINDOW's digest for the check REPO's queue owed at OWED
 // and answers its path.
-func (o *orchestrator) writeDigest(repo wsm.RepoKey, window []LogRecord, left []LeftOut, owed, since, through time.Time) (string, error) {
+func (o *orchestrator) writeDigest(repo mergestate.RepoKey, window []LogRecord, left []LeftOut, owed, since, through time.Time) (string, error) {
 	path := DigestPath(LogsDir(o.deps.StateDir), repo, owed)
 	if err := writeLog(path, RenderDigest(DigestSites(window), left, since, through)); err != nil {
 		return "", fmt.Errorf("merge: write the check's digest: %w", err)
@@ -425,38 +426,38 @@ func (o *orchestrator) readWindow(ctx context.Context, repoDir string, since, th
 // THE WINDOW'S END IS A LOG SITE MARK (wsm.DB.RecordLogSiteMark): the next
 // production span starts where this check read to, and the tally reads a
 // span from a mark exactly.
-func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m wsm.DeployCheck) (string, wsm.CheckWindow, bool, error) {
+func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m deploystate.DeployCheck) (string, deploystate.CheckWindow, bool, error) {
 	now, err := o.deps.DB.RecordLogSiteMark(ctx, o.deps.Now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: mark where the deploy's window ends: %w", err)
+		return "", deploystate.CheckWindow{}, false, fmt.Errorf("merge: mark where the deploy's window ends: %w", err)
 	}
 	since, err := o.windowStart(ctx, q.key, m)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
 	window, err := o.readWindow(ctx, q.repository.Dir, since, now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
 	before, err := o.sitesBefore(ctx, since, now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
 	// THE KINDS OF RECORD KNOWN TO BE TRANSIENT OR IGNORABLE ARE LEFT OUT
 	// (wsm ignoredrecords.go): a window holding only such records holds nothing for the lead.
 	kinds, err := o.deps.DB.IgnoredRecordKinds(ctx)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the kinds of record the checks leave out: %w", err)
+		return "", deploystate.CheckWindow{}, false, fmt.Errorf("merge: read the kinds of record the checks leave out: %w", err)
 	}
 	window, left := leaveOut(window, kinds)
 	problems, err := o.deps.DB.DeployProblems(ctx, q.key)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the repository's deploy problems: %w", err)
+		return "", deploystate.CheckWindow{}, false, fmt.Errorf("merge: read the repository's deploy problems: %w", err)
 	}
 	groups := classifyFindings(SortFindings(window, before), problems)
 	gate, gated, err := lastGateReuseBefore(LogsDir(o.deps.StateDir), m.OwedAt)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
 	gateLog := "none logged one"
 	if gated {
@@ -467,14 +468,14 @@ func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m wsm.De
 	// its count and one sample.
 	digest, err := o.writeDigest(q.key, window, left, m.OwedAt, since, now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
 	// THE QUEUE'S RACE FINDINGS ARE THE CHECK'S INPUT BESIDE ITS WINDOW
 	// (owner ruling, 2026-11-25): every open one is the lead's to
 	// dispatch, as a problem the deploy caused is.
 	races, err := o.deps.DB.RaceFindings(ctx, q.key)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the repository's race findings: %w", err)
+		return "", deploystate.CheckWindow{}, false, fmt.Errorf("merge: read the repository's race findings: %w", err)
 	}
 	brief, err := o.deps.Briefs(BriefDeployIntake, map[string]string{
 		"occasion":       RenderOccasion(m.DeployEnding, q.repository.Dir, m.OwedAt, deployCheckVersion(m)),
@@ -485,21 +486,21 @@ func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m wsm.De
 		"race_findings":  RenderRaceFindings(races),
 	})
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, err
+		return "", deploystate.CheckWindow{}, false, err
 	}
-	return brief, wsm.CheckWindow{Start: since, Through: now, Groups: windowGroups(groups)}, anyOpenRace(races), nil
+	return brief, deploystate.CheckWindow{Start: since, Through: now, Groups: windowGroups(groups)}, anyOpenRace(races), nil
 }
 
 // windowStart is where check M's window starts: the start of the window its
 // intake was told, when it was told one. Otherwise the merge queue lead reads
 // its LANDING (owner ruling, 2026-11-23): from when the landing began
-// (wsm.DeployCheck.LandingStartedAt), so its merge's own records are read
+// (deploystate.DeployCheck.LandingStartedAt), so its merge's own records are read
 // (owner ruling, 2026-11-16), and the production checks read the span
 // between landings. A window never starts before where REPO's last check
 // read to, so two landings that overlap are never read twice. A check of a
 // crash has no landing, and reads from where the last check read to, which
 // holds the death; its deploy's start when the repository was never checked.
-func (o *orchestrator) windowStart(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck) (time.Time, error) {
+func (o *orchestrator) windowStart(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck) (time.Time, error) {
 	if m.Prompted() {
 		told, found, err := o.deps.DB.DeployCheckWindowOf(ctx, repo)
 		if err != nil {
@@ -514,7 +515,7 @@ func (o *orchestrator) windowStart(ctx context.Context, repo wsm.RepoKey, m wsm.
 	if err != nil {
 		return time.Time{}, fmt.Errorf("merge: read where the last check read to: %w", err)
 	}
-	if m.DeployEnding == wsm.DaemonCrashed {
+	if m.DeployEnding == deploystate.DaemonCrashed {
 		if read {
 			return through, nil
 		}
@@ -532,7 +533,7 @@ func (o *orchestrator) windowStart(ctx context.Context, repo wsm.RepoKey, m wsm.
 const raceFailureBytes = 1500
 
 // anyOpenRace reports whether one of FINDINGS waits for a dispatch.
-func anyOpenRace(findings []wsm.RaceFinding) bool {
+func anyOpenRace(findings []deploystate.RaceFinding) bool {
 	for _, f := range findings {
 		if f.Open() {
 			return true
@@ -548,7 +549,7 @@ func anyOpenRace(findings []wsm.RaceFinding) bool {
 // suite and its test apart, because a test name may itself hold a slash (a Go
 // subtest), so `suite/test` cannot be split back into the two names a
 // dispatch must give.
-func RenderRaceFindings(findings []wsm.RaceFinding) string {
+func RenderRaceFindings(findings []deploystate.RaceFinding) string {
 	var open, atWork []string
 	for _, f := range findings {
 		switch {
@@ -589,7 +590,7 @@ func RenderRaceFindings(findings []wsm.RaceFinding) string {
 
 // renderRaceRef names a race finding's suite and test apart, each verbatim, as
 // a dispatch's race_findings entry gives them.
-func renderRaceRef(ref wsm.RaceFindingRef) string {
+func renderRaceRef(ref deploystate.RaceFindingRef) string {
 	return fmt.Sprintf("suite `%s`, test `%s`", ref.Suite, ref.Test)
 }
 
@@ -598,9 +599,9 @@ func renderRaceRef(ref wsm.RaceFindingRef) string {
 // installed (VERSION); a check of a crash names no deploy, since none ran:
 // the daemon restarted because the one before it died without its orderly
 // exit.
-func RenderOccasion(ending wsm.DeployEnding, repo string, owed time.Time, version string) string {
+func RenderOccasion(ending deploystate.DeployEnding, repo string, owed time.Time, version string) string {
 	at := owed.UTC().Format(time.RFC3339)
-	if ending == wsm.DaemonCrashed {
+	if ending == deploystate.DaemonCrashed {
 		return fmt.Sprintf("No deploy ran: the daemon serving `%s` restarted at %s (%s) because the one before it died without its orderly exit.", repo, at, version)
 	}
 	return fmt.Sprintf("A deploy of `%s` began at %s (%s).", repo, at, version)
@@ -609,15 +610,15 @@ func RenderOccasion(ending wsm.DeployEnding, repo string, owed time.Time, versio
 // RenderEnding is how the checked deploy ended, as the intake's brief says
 // it: a deploy that stopped short is a problem of the deploy itself, its
 // records in the window like any other's.
-func RenderEnding(ending wsm.DeployEnding) string {
+func RenderEnding(ending deploystate.DeployEnding) string {
 	switch ending {
-	case wsm.DaemonCrashed:
+	case deploystate.DaemonCrashed:
 		return "Find what killed it and fix it: `daemon.boot.predecessor_died` in the digest names the panic and the site it died at."
-	case wsm.DeployFinished:
+	case deploystate.DeployFinished:
 		return "It finished: every component built and rolled out."
-	case wsm.DeployUnchanged:
+	case deploystate.DeployUnchanged:
 		return "It finished, changing nothing."
-	case wsm.DeployStoppedShort:
+	case deploystate.DeployStoppedShort:
 		return "It STOPPED SHORT of finishing: a build, a restart or a rollout failed or could not finish."
 	case "":
 		return "How it ended was not recorded."

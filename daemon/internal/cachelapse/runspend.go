@@ -6,7 +6,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // A KEEP-ALIVE RUN'S SPEND IS ITS KEEP-ALIVES' OWN, READ AT EACH ANSWER.
@@ -42,14 +43,14 @@ func (k *Keeper) addRunSpend(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	}
 	now := k.deps.KeepaliveSpent(ws)
 	k.runSpendMark[ws] = now
-	grew := wsm.KeepaliveRunTokens{
+	grew := sessionstate.KeepaliveRunTokens{
 		Uncached:  growth(mark.GetUncachedInput(), now.GetUncachedInput()),
 		CacheRead: growth(mark.GetCacheRead(), now.GetCacheRead()),
 		Write5m:   growth(mark.GetCacheWrite_5M(), now.GetCacheWrite_5M()),
 		Write1h:   growth(mark.GetCacheWrite_1H(), now.GetCacheWrite_1H()),
 		Output:    growth(mark.GetOutput(), now.GetOutput()),
 	}
-	if grew == (wsm.KeepaliveRunTokens{}) {
+	if grew == (sessionstate.KeepaliveRunTokens{}) {
 		return
 	}
 	took, err := k.deps.DB.AddKeepaliveRunSpend(ctx, ws, grew)
@@ -80,7 +81,7 @@ func growth(was, now uint64) uint64 {
 // promotion, so the end is withheld, and the loop asks it again at the same
 // ending the moment the handle writes (promotion.go). It is never left to
 // some later moment, which would read a run capped at boot as resumed.
-func (k *Keeper) endRun(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, ending wsm.KeepaliveRunEnding) {
+func (k *Keeper) endRun(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, ending sessionstate.KeepaliveRunEnding) {
 	if k.withheldWhileJoining(log, "the end of the workspace's keep-alive run", dlog.Context{"ending": int(ending)}, func() { k.withholdEnd(ws, ending) }) {
 		return
 	}
@@ -88,7 +89,7 @@ func (k *Keeper) endRun(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID
 	if err != nil {
 		// A WORKSPACE FORGOTTEN MEANWHILE HAS NO RUN TO END: its row left the
 		// store with its runs, as reconcile finds it, so nothing is asked again.
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			log.Info(opDrive, "the workspace is no longer registered; it has no keep-alive run to end", dlog.Context{"ending": int(ending)})
 			k.forget(ws)
 			return

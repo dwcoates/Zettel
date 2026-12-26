@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge whose workspace stands at its COLD GATE (owner ruling,
@@ -281,7 +282,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, edge coldGateEdge) bo
 	}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	marked, taken, waiting, gated := false, false, false, false
-	var state wsm.MergeQueueState
+	var state mergestate.MergeQueueState
 	err := o.lineWrite(repo, func() error {
 		entry, err := o.entryOf(ctx, repo, ws)
 		if err != nil {
@@ -299,22 +300,22 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, edge coldGateEdge) bo
 		// merge out of line under (stepAside): the raise either meets the
 		// merge out of line, and leaves it, or claims it first, and it does
 		// not step aside. dequeue then ends the run on this cause.
-		if running && !background && !r.suspending && r.abandonedBy == "" && entry.State == wsm.MergeAdmitted {
+		if running && !background && !r.suspending && r.abandonedBy == "" && entry.State == mergestate.MergeAdmitted {
 			r.abandonedBy = CauseColdGate
 		}
 		o.mu.Unlock()
 		// A MERGE OUT OF LINE ON ITS REPAIR holds a pending resume too, and is
 		// left to its repairing turn, which passes the gate (passColdGate).
-		if entry.State == wsm.MergeRemediating {
+		if entry.State == mergestate.MergeRemediating {
 			return nil
 		}
 		// A MERGE BACK IN LINE FROM ITS REPAIR waits like any merge: its
 		// pending resume is no run, and it is marked where it stands.
-		if (running && !background) || away || (pending && entry.State != wsm.MergeQueued) {
+		if (running && !background) || away || (pending && entry.State != mergestate.MergeQueued) {
 			taken = true
 			return nil
 		}
-		if entry.State != wsm.MergeQueued {
+		if entry.State != mergestate.MergeQueued {
 			return nil
 		}
 		waiting = true
@@ -324,7 +325,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, edge coldGateEdge) bo
 		marked, err = o.deps.DB.SetMergeColdGated(ctx, repo, ws)
 		return err
 	})
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		log.Debug(opColdGate, "the workspace's merge left its queue before its cold gate was applied", fields)
 		return false
 	}
@@ -359,7 +360,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, edge coldGateEdge) bo
 // queue, now or at its take-back (dequeue), and the gate of a merge that is
 // gone is not the queue's to answer. An answer compacts the workspace's
 // conversation.
-func (o *orchestrator) staysInLine(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) bool {
+func (o *orchestrator) staysInLine(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) bool {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	still, err := o.stillQueued(ctx, repo, ws)
 	if err != nil {
@@ -651,7 +652,7 @@ func (o *orchestrator) coldGateRetired(ctx context.Context, ws ids.WorkspaceID) 
 
 // unmarkColdGated retires WS's cold-gate mark in REPO's queue, WHY naming the
 // reason, and republishes and kicks the queue when it changed.
-func (o *orchestrator) unmarkColdGated(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, why string) {
+func (o *orchestrator) unmarkColdGated(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, why string) {
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "why": why}
 	cleared := false
@@ -660,7 +661,7 @@ func (o *orchestrator) unmarkColdGated(ctx context.Context, repo wsm.RepoKey, ws
 		cleared, err = o.deps.DB.ClearMergeColdGated(ctx, repo, ws, o.workedOn(repo))
 		return err
 	})
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		log.Debug(opColdGate, "the workspace's merge left its queue before its cold gate's retirement was applied", fields)
 		return
 	}
@@ -680,7 +681,7 @@ func (o *orchestrator) unmarkColdGated(ctx context.Context, repo wsm.RepoKey, ws
 // coldGateQueue answers the queue WS's merge stands on, false when it has
 // none (recorded at DEBUG, the ordinary answer for most workspaces) or when
 // it cannot be read (recorded at ERROR). EDGE names the gate's edge.
-func (o *orchestrator) coldGateQueue(ctx context.Context, ws ids.WorkspaceID, edge string) (wsm.RepoKey, bool) {
+func (o *orchestrator) coldGateQueue(ctx context.Context, ws ids.WorkspaceID, edge string) (mergestate.RepoKey, bool) {
 	repo, err := o.queueOf(ctx, ws)
 	if err == nil {
 		return repo, true
@@ -712,7 +713,7 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 		return
 	}
 	entry, err := o.entryOf(ctx, repo, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		return
 	}
 	if err != nil {
@@ -732,11 +733,11 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 
 // recoverColdGated reads, at the take-back of ENTRY's waiting merge (a boot or
 // an adoption), whether its workspace's cold gate still stands. THE GATE'S
-// RECORD IS ITS DURABLE TRUTH across daemons (wsm.ColdGateRecord): a mark
+// RECORD IS ITS DURABLE TRUTH across daemons (sessionstate.ColdGateRecord): a mark
 // whose gate has no record was passed where no edge could reach this queue
 // (the daemon that saw the session come up was exiting), so the merge resumes
 // at its place. A gate that still stands keeps the mark.
-func (o *orchestrator) recoverColdGated(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) {
+func (o *orchestrator) recoverColdGated(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) {
 	ws := entry.Workspace
 	_, standing, err := o.deps.DB.ColdGate(ctx, ws)
 	if err != nil {

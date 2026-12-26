@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -16,7 +19,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // submission is one recorded SubmitHeld call.
@@ -25,7 +27,7 @@ type submission struct {
 	Key      string
 	Text     string
 	Origin   conversationv1.PromptOrigin
-	Delivery wsm.Delivery
+	Delivery promptstate.Delivery
 	// Reference is the row the prompt replies to, "" for none.
 	Reference string
 }
@@ -67,7 +69,7 @@ func (h *fakeHandler) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (held
 	}
 	h.accepted[key] = true
 	h.deliveries[key]++
-	held := wsm.HoldReconnect
+	held := promptstate.HoldReconnect
 	return heldsubmit.Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}}, nil
 }
 
@@ -118,7 +120,7 @@ type world struct {
 	handler *fakeHandler
 	pending *fakePending
 	log     *dlog.TestSurfaces
-	byDir   map[string]wsm.Workspace
+	byDir   map[string]workspacestate.Workspace
 	// submitBound is the ingress's SubmitBound; zero takes the default.
 	submitBound time.Duration
 	published   []ids.WorkspaceID
@@ -142,7 +144,7 @@ func newWorld(t *testing.T) *world {
 		handler: newFakeHandler(),
 		pending: &fakePending{},
 		log:     dlog.NewTestSurfaces(),
-		byDir: map[string]wsm.Workspace{
+		byDir: map[string]workspacestate.Workspace{
 			"/work/one": {ID: "ws-one", Dir: "/work/one"},
 			"/work/two": {ID: "ws-two", Dir: "/work/two"},
 		},
@@ -184,10 +186,10 @@ func (w *world) ingress() Ingress {
 
 // ingressLookup resolves a directory against the world's registry.
 func (w *world) ingressLookup() WorkspaceByDirFunc {
-	return func(_ context.Context, dir string) (wsm.Workspace, error) {
+	return func(_ context.Context, dir string) (workspacestate.Workspace, error) {
 		ws, ok := w.byDir[dir]
 		if !ok {
-			return wsm.Workspace{}, wsm.ErrNotFound
+			return workspacestate.Workspace{}, state.ErrNotFound
 		}
 		return ws, nil
 	}

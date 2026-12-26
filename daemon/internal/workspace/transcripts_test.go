@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // transcript builds one shim-side transcript with the fields a case cares
@@ -61,7 +61,7 @@ func shimAnswers(f *fixture, specs ...transcriptSpec) {
 // bindTo records a workspace's session binding, which is what the daemon's own
 // `current` and `held` facts are read from.
 func bindTo(f *fixture, ws ids.WorkspaceID, vendorSessionID string) {
-	f.db.sessions[ws] = wsm.Session{
+	f.db.sessions[ws] = sessionstate.Session{
 		Workspace: ws, HostSessionID: "host-" + string(ws), VendorSessionID: vendorSessionID,
 	}
 }
@@ -415,7 +415,7 @@ func TestBindSessionForgetsTheForkTheWorkspaceWas(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 	bindTo(f, "w1", "a")
 	shimAnswers(f, transcriptSpec{id: "a"}, transcriptSpec{id: "b"})
-	f.db.lineage = map[ids.WorkspaceID][]wsm.ForkLineage{"w1": {{Workspace: "w1", Parent: "p", ParentBook: "book", ThroughMs: 1}}}
+	f.db.lineage = map[ids.WorkspaceID][]sessionstate.ForkLineage{"w1": {{Workspace: "w1", Parent: "p", ParentBook: "book", ThroughMs: 1}}}
 
 	// Act.
 	if err := f.verbs.BindSession(context.Background(), "w1", "b", nil); err != nil {
@@ -622,7 +622,7 @@ func TestBindSessionRefusesWhileATurnIsInFlight(t *testing.T) {
 	// Arrange: a bind is not an interrupt.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	shimAnswers(f, transcriptSpec{id: "b"})
 
@@ -639,7 +639,7 @@ func TestBindSessionStopsNothingWhileATurnIsInFlight(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	shimAnswers(f, transcriptSpec{id: "b"})
 

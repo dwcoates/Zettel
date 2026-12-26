@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file is a repository's TESTING SLOT and its KERNEL LOCK.
@@ -27,7 +27,7 @@ import (
 // holdRepoLock answers the repository's kernel lock: the one this process
 // already holds for the repository's chain, or a fresh one. The bool is false
 // when another daemon holds it.
-func (o *orchestrator) holdRepoLock(repo wsm.RepoKey) (bool, error) {
+func (o *orchestrator) holdRepoLock(repo mergestate.RepoKey) (bool, error) {
 	o.mu.Lock()
 	_, held := o.repoLocks[repo]
 	o.mu.Unlock()
@@ -46,7 +46,7 @@ func (o *orchestrator) holdRepoLock(repo wsm.RepoKey) (bool, error) {
 
 // releaseRepoLockIfIdle gives back the repository's kernel lock when no run of
 // its chain stands and nothing holds its slot.
-func (o *orchestrator) releaseRepoLockIfIdle(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) releaseRepoLockIfIdle(ctx context.Context, repo mergestate.RepoKey) {
 	o.mu.Lock()
 	lock := o.repoLocks[repo]
 	if lock == nil || len(o.chains[repo]) > 0 || o.running[repo] != nil {

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,7 +16,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 )
 
 // rpcChangeWorkspaceLinks is the rpc every links verb answers for.
@@ -35,10 +36,10 @@ type WatcherFollows interface {
 	ReconcileFollows(ctx context.Context) error
 	// SubscribeSlackThreadAtCreation subscribes WS, which a create is making
 	// for the thread URL, to it in MODE.
-	SubscribeSlackThreadAtCreation(ctx context.Context, ws wsm.Workspace, url string, mode wsm.SlackThreadMode) error
+	SubscribeSlackThreadAtCreation(ctx context.Context, ws workspacestate.Workspace, url string, mode linkstate.SlackThreadMode) error
 	// PullRequestSubscriptions answers every pull request WS follows, ended
 	// ones included, as the agent API spells each.
-	PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription, error)
+	PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription, error)
 }
 
 // SetLink stores URL under LABEL on the workspace, owned or a reference, or
@@ -55,12 +56,12 @@ type WatcherFollows interface {
 // already holds that it announces (zettel.v1.WorkspaceLinkOwned.announces);
 // an announced url it does not hold is refused unknown_announced_link. An
 // owned GNS subpage of a GNS page the workspace already owns is refused
-// subpage_of_owned_link (wsm.SubpageOfOwnedLinkError), nothing stored. It
+// subpage_of_owned_link (linkstate.SubpageOfOwnedLinkError), nothing stored. It
 // answers every link the workspace then holds. Every workspace following
 // WS is given a reference link to an owned pull request in the same write
 // (wsm.SetWorkspaceLink), whose merge the Watcher follows for it, and its
 // links are republished.
-func (v *verbs) SetLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string) ([]wsm.WorkspaceLink, error) {
+func (v *verbs) SetLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string) ([]linkstate.WorkspaceLink, error) {
 	fields := dlog.Context{"url": url, "label": label, "owned": owned, "announces": announces}
 	links, err := v.setLink(ctx, ws, url, label, owned, announces, fields)
 	if err != nil || !owned {
@@ -97,8 +98,8 @@ func (v *verbs) republishFollowersLinks(ctx context.Context, ws ids.WorkspaceID)
 }
 
 // setLink is SetLink's write and its own workspace's republish.
-func (v *verbs) setLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string, fields dlog.Context) ([]wsm.WorkspaceLink, error) {
-	return v.changeLinks(ctx, ws, fields, logsite.Msg("set a link"), func(log dlog.Logger) ([]wsm.WorkspaceLink, error) {
+func (v *verbs) setLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string, fields dlog.Context) ([]linkstate.WorkspaceLink, error) {
+	return v.changeLinks(ctx, ws, fields, logsite.Msg("set a link"), func(log dlog.Logger) ([]linkstate.WorkspaceLink, error) {
 		if err := externalbrowser.Validate(url); err != nil {
 			return nil, refuseWith(log, rpcChangeWorkspaceLinks, ArmInvalidLink,
 				fmt.Sprintf("%q is not a link the external browser opens: %v", url, err), false,
@@ -109,7 +110,7 @@ func (v *verbs) setLink(ctx context.Context, ws ids.WorkspaceID, url, label stri
 				fmt.Sprintf("%q is not a label the menu draws: %v", label, err), false,
 				map[string]any{"label": label, "reason": err.Error()})
 		}
-		set := wsm.LinkSet{URL: url, Label: label, Owned: owned, Announces: announces}
+		set := linkstate.LinkSet{URL: url, Label: label, Owned: owned, Announces: announces}
 		if pr, ok := ghrefs.ParseURL(url); ok {
 			set.PullRequest = &pr
 			fields["pull_request"] = pr.String()
@@ -134,8 +135,8 @@ func (v *verbs) wakeFollows(ctx context.Context, log dlog.Logger, fields dlog.Co
 
 // RemoveLink removes one stored link (zettel.v1.ChangeWorkspaceLinksRemove);
 // a url the workspace does not hold is refused unknown_link.
-func (v *verbs) RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) ([]wsm.WorkspaceLink, error) {
-	return v.changeLinks(ctx, ws, dlog.Context{"url": url}, logsite.Msg("removed a link"), func(dlog.Logger) ([]wsm.WorkspaceLink, error) {
+func (v *verbs) RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) ([]linkstate.WorkspaceLink, error) {
+	return v.changeLinks(ctx, ws, dlog.Context{"url": url}, logsite.Msg("removed a link"), func(dlog.Logger) ([]linkstate.WorkspaceLink, error) {
 		return v.deps.DB.RemoveWorkspaceLink(ctx, ws, url)
 	})
 }
@@ -144,13 +145,13 @@ func (v *verbs) RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) 
 // (zettel.v1.ChangeWorkspaceLinksShow). More than the menu shows is refused
 // too_many_shown, a url the workspace does not hold unknown_link, and a show
 // leaving an owned link out while it shows a reference owned_link_unshown
-// (wsm.OwnedLinkUnshownError), with nothing changed.
-func (v *verbs) ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string) ([]wsm.WorkspaceLink, error) {
-	return v.changeLinks(ctx, ws, dlog.Context{"urls": urls}, logsite.Msg("chose the shown links"), func(log dlog.Logger) ([]wsm.WorkspaceLink, error) {
-		if len(urls) > wsm.ShownLinkLimit {
+// (linkstate.OwnedLinkUnshownError), with nothing changed.
+func (v *verbs) ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string) ([]linkstate.WorkspaceLink, error) {
+	return v.changeLinks(ctx, ws, dlog.Context{"urls": urls}, logsite.Msg("chose the shown links"), func(log dlog.Logger) ([]linkstate.WorkspaceLink, error) {
+		if len(urls) > linkstate.ShownLinkLimit {
 			return nil, refuseWith(log, rpcChangeWorkspaceLinks, ArmTooManyShown,
-				fmt.Sprintf("a show names at most %d links, not %d", wsm.ShownLinkLimit, len(urls)), false,
-				map[string]any{"named": uint32(len(urls)), "limit": uint32(wsm.ShownLinkLimit)})
+				fmt.Sprintf("a show names at most %d links, not %d", linkstate.ShownLinkLimit, len(urls)), false,
+				map[string]any{"named": uint32(len(urls)), "limit": uint32(linkstate.ShownLinkLimit)})
 		}
 		return v.deps.DB.ShowWorkspaceLinks(ctx, ws, urls)
 	})
@@ -162,8 +163,8 @@ func (v *verbs) ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string
 // sentence is refused invalid_label, a url the workspace does not hold
 // unknown_link, and a label another link carries duplicate_label, with
 // nothing changed.
-func (v *verbs) RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []wsm.LinkLabel) ([]wsm.WorkspaceLink, error) {
-	return v.changeLinks(ctx, ws, dlog.Context{"labels": labels}, logsite.Msg("relabeled links"), func(log dlog.Logger) ([]wsm.WorkspaceLink, error) {
+func (v *verbs) RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []linkstate.LinkLabel) ([]linkstate.WorkspaceLink, error) {
+	return v.changeLinks(ctx, ws, dlog.Context{"labels": labels}, logsite.Msg("relabeled links"), func(log dlog.Logger) ([]linkstate.WorkspaceLink, error) {
 		for _, l := range labels {
 			if err := validLinkLabel(l.Label); err != nil {
 				return nil, refuseWith(log, rpcChangeWorkspaceLinks, ArmInvalidLabel,
@@ -176,8 +177,8 @@ func (v *verbs) RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []w
 }
 
 // ClearLinks removes every stored link (zettel.v1.ChangeWorkspaceLinksClear).
-func (v *verbs) ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
-	return v.changeLinks(ctx, ws, dlog.Context{}, logsite.Msg("cleared the links"), func(dlog.Logger) ([]wsm.WorkspaceLink, error) {
+func (v *verbs) ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
+	return v.changeLinks(ctx, ws, dlog.Context{}, logsite.Msg("cleared the links"), func(dlog.Logger) ([]linkstate.WorkspaceLink, error) {
 		return nil, v.deps.DB.ClearWorkspaceLinks(ctx, ws)
 	})
 }
@@ -187,18 +188,18 @@ func (v *verbs) ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]wsm.Works
 // link into the rpc's arm, republish the topbar with the shown links, and
 // record the outcome once.
 func (v *verbs) changeLinks(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, done logsite.Message,
-	change func(log dlog.Logger) ([]wsm.WorkspaceLink, error)) ([]wsm.WorkspaceLink, error) {
+	change func(log dlog.Logger) ([]linkstate.WorkspaceLink, error)) ([]linkstate.WorkspaceLink, error) {
 	_, log, err := v.owned(ctx, rpcChangeWorkspaceLinks, ws)
 	if err != nil {
 		return nil, err
 	}
 	links, err := change(log)
-	var unknown *wsm.UnknownLinkError
-	var unannounced *wsm.UnknownAnnouncedLinkError
-	var ownedElsewhere *wsm.PullRequestOwnedElsewhereError
-	var subpage *wsm.SubpageOfOwnedLinkError
-	var ownedUnshown *wsm.OwnedLinkUnshownError
-	var duplicate *wsm.DuplicateLabelError
+	var unknown *linkstate.UnknownLinkError
+	var unannounced *workspacestate.UnknownAnnouncedLinkError
+	var ownedElsewhere *linkstate.PullRequestOwnedElsewhereError
+	var subpage *linkstate.SubpageOfOwnedLinkError
+	var ownedUnshown *linkstate.OwnedLinkUnshownError
+	var duplicate *linkstate.DuplicateLabelError
 	_, refused := AsRefusal(err)
 	switch {
 	case errors.As(err, &ownedElsewhere):
@@ -235,12 +236,12 @@ func (v *verbs) changeLinks(ctx context.Context, ws ids.WorkspaceID, fields dlog
 
 // publishLinks hands every view of a workspace's links what it draws: the
 // topbar title the shown links, and the sidebar row whether the workspace
-// owns a pull request still open (wsm.OwnedPullRequestOpen). Every verb that
+// owns a pull request still open (linkstate.OwnedPullRequestOpen). Every verb that
 // changes the links, or what their pull requests' subscriptions record, ends
 // here, so the two views never disagree about the links.
-func (v *verbs) publishLinks(ws ids.WorkspaceID, links []wsm.WorkspaceLink) {
+func (v *verbs) publishLinks(ws ids.WorkspaceID, links []linkstate.WorkspaceLink) {
 	v.deps.Topbar.SetLinks(ws, ShownLinks(links))
-	v.deps.Sidebar.SetOpenOwnedPullRequest(ws, wsm.OwnedPullRequestOpen(links))
+	v.deps.Sidebar.SetOpenOwnedPullRequest(ws, linkstate.OwnedPullRequestOpen(links))
 	v.deps.Merge.WorkspaceLinksChanged(ws)
 }
 
@@ -259,7 +260,7 @@ func (v *verbs) RepublishLinks(ctx context.Context, ws ids.WorkspaceID) error {
 		return fmt.Errorf("republish the links of %q: %w", ws, err)
 	}
 	v.publishLinks(ws, links)
-	log.Debug(opRepublishLinks, "republished the workspace's links", dlog.Context{"links": len(links), "open_owned_pull_request": wsm.OwnedPullRequestOpen(links)})
+	log.Debug(opRepublishLinks, "republished the workspace's links", dlog.Context{"links": len(links), "open_owned_pull_request": linkstate.OwnedPullRequestOpen(links)})
 	return nil
 }
 
@@ -280,7 +281,7 @@ func (v *verbs) PullRequestEnded(ctx context.Context, ws ids.WorkspaceID, merged
 // refuseOwnedElsewhere refuses a set owning a pull request another open
 // workspace owns (zettel.v1.ChangeWorkspaceLinksPullRequestOwnedElsewhere),
 // naming the owner. An owner whose row cannot be read is a store failure.
-func (v *verbs) refuseOwnedElsewhere(ctx context.Context, log dlog.Logger, fields dlog.Context, e *wsm.PullRequestOwnedElsewhereError) error {
+func (v *verbs) refuseOwnedElsewhere(ctx context.Context, log dlog.Logger, fields dlog.Context, e *linkstate.PullRequestOwnedElsewhereError) error {
 	owner, err := v.deps.DB.Workspace(ctx, e.Owner)
 	if err != nil {
 		log.Error(opChangeLinks, "could not read the workspace that owns the pull request, so the refusal cannot name it",
@@ -310,7 +311,7 @@ func LinkOwnershipView(owned bool) *zettelv1.WorkspaceLinkOwnership {
 
 // ShownLinks is the links the summary's menu shows, in the order given (most
 // recently set first, as the store reads them).
-func ShownLinks(links []wsm.WorkspaceLink) []topbar.Link {
+func ShownLinks(links []linkstate.WorkspaceLink) []topbar.Link {
 	var shown []topbar.Link
 	for _, link := range links {
 		if link.Shown {
@@ -325,7 +326,7 @@ func ShownLinks(links []wsm.WorkspaceLink) []topbar.Link {
 // with (LinksView): Subscriptions by pull request, or Unreachable when the
 // Watcher did not answer.
 type LinkFollows struct {
-	Subscriptions map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription
+	Subscriptions map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription
 	// Unreachable is why the Watcher could not be asked, empty when it
 	// answered.
 	Unreachable string
@@ -336,7 +337,7 @@ type LinkFollows struct {
 // asked otherwise. A Watcher that does not answer is recorded and answered as
 // Unreachable, which the view draws as such: the follow stands, its details
 // are unknown.
-func (v *verbs) LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []wsm.WorkspaceLink) LinkFollows {
+func (v *verbs) LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []linkstate.WorkspaceLink) LinkFollows {
 	asks := false
 	for _, link := range links {
 		if link.Owned && link.PullRequest != nil && link.Follow != nil && link.Follow.Ended == nil {
@@ -359,7 +360,7 @@ func (v *verbs) LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []w
 // LinksView renders a workspace's stored links as an agent reads them
 // (zettel.v1.WorkspaceLinks): every link with its placement, and whether
 // the menu has room for another, each owned pull request with its follow.
-func LinksView(links []wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinks {
+func LinksView(links []linkstate.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinks {
 	out := &zettelv1.WorkspaceLinks{Links: make([]*zettelv1.WorkspaceLink, len(links))}
 	var shown uint32
 	for i, link := range links {
@@ -372,19 +373,19 @@ func LinksView(links []wsm.WorkspaceLink, follows LinkFollows) *zettelv1.Workspa
 		}
 		out.Links[i] = &zettelv1.WorkspaceLink{Url: link.URL, Label: link.Label, Placement: placement, Ownership: ownershipView(link, follows)}
 	}
-	if shown < wsm.ShownLinkLimit {
+	if shown < linkstate.ShownLinkLimit {
 		out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{
-			Room: &zettelv1.WorkspaceLinksMenuRoom{Free: wsm.ShownLinkLimit - shown}}}
+			Room: &zettelv1.WorkspaceLinksMenuRoom{Free: linkstate.ShownLinkLimit - shown}}}
 	} else {
 		out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{
-			Full: &zettelv1.WorkspaceLinksMenuFull{Limit: wsm.ShownLinkLimit, Unshown: uint32(len(links)) - shown}}}
+			Full: &zettelv1.WorkspaceLinksMenuFull{Limit: linkstate.ShownLinkLimit, Unshown: uint32(len(links)) - shown}}}
 	}
 	return out
 }
 
 // ownershipView renders whether the workspace's work made what LINK points
 // at, and for an owned link how the daemon follows it.
-func ownershipView(link wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnership {
+func ownershipView(link linkstate.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnership {
 	view := LinkOwnershipView(link.Owned)
 	if owned := view.GetOwned(); owned != nil {
 		owned.Follow = followView(link, follows)
@@ -396,9 +397,9 @@ func ownershipView(link wsm.WorkspaceLink, follows LinkFollows) *zettelv1.Worksp
 }
 
 // followView renders how the daemon follows an owned LINK: its standing from
-// the attach (wsm.WorkspaceLink.Follow), and a live follow's subscription from
+// the attach (linkstate.WorkspaceLink.Follow), and a live follow's subscription from
 // the Watcher's answer.
-func followView(link wsm.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnedFollow {
+func followView(link linkstate.WorkspaceLink, follows LinkFollows) *zettelv1.WorkspaceLinkOwnedFollow {
 	follow := &zettelv1.WorkspaceLinkOwnedFollow{}
 	switch sub := link.Follow; {
 	case link.PullRequest == nil:

@@ -3,9 +3,8 @@ package health
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 func TestDeployFailureReadsBackWhatItRecorded(t *testing.T) {
@@ -37,7 +36,7 @@ func TestDeployFailureReadsBackWhatItRecorded(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			fault := wsm.Fault{Kind: KindDeployFailed, Evidence: tt.failure.Evidence()}
+			fault := viewstate.Fault{Kind: KindDeployFailed, Evidence: tt.failure.Evidence()}
 
 			// Act.
 			got := DeployFailureOf(fault)
@@ -100,7 +99,7 @@ func TestDeployFailedDetailNamesTheStepAndTheLastLine(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			fault := wsm.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: tt.failure.Evidence()}
+			fault := viewstate.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: tt.failure.Evidence()}
 
 			// Act.
 			got := DeployFailedDetail(fault)
@@ -115,7 +114,7 @@ func TestDeployFailedDetailNamesTheStepAndTheLastLine(t *testing.T) {
 
 func TestDeployFailedDetailOfARecordWithNoEvidenceIsItsProse(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindDeployFailed, Detail: "the deploy failed"}
+	fault := viewstate.Fault{Kind: KindDeployFailed, Detail: "the deploy failed"}
 
 	// Act.
 	got := DeployFailedDetail(fault)

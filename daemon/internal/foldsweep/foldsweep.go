@@ -2,10 +2,10 @@
 // starts building: every repository section, subsection and workspace's
 // children none of whose members the user has prompted within IdleAfter.
 //
-// A MEMBER IS A WORKSPACE THE FOLD WOULD HIDE (wsm.FoldMembers), so a
+// A MEMBER IS A WORKSPACE THE FOLD WOULD HIDE (viewstate.FoldMembers), so a
 // workspace's own prompts never keep its own children's fold open: only its
 // descendants' do. A PROMPT IS THE USER'S OWN, held or sent: the prompt
-// handler stamps it (wsm.AttentionPrompt) and an agent's prompt, a daemon
+// handler stamps it (viewstate.AttentionPrompt) and an agent's prompt, a daemon
 // notice and a keep-alive leave no stamp.
 //
 // A SECTION THE USER OPENED THEMSELVES within OpenedGrace is spared, as is one
@@ -21,8 +21,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // IdleAfter is how long a section's members go without a prompt from the
@@ -42,8 +43,8 @@ const opSweep = "daemon.foldsweep.sweep"
 
 // DB is the slice of wsm.DB the sweep reads.
 type DB interface {
-	ReadArrangement(ctx context.Context) (wsm.Arrangement, error)
-	ListUserAttention(ctx context.Context) ([]wsm.UserAttention, error)
+	ReadArrangement(ctx context.Context) (viewstate.Arrangement, error)
+	ListUserAttention(ctx context.Context) ([]viewstate.UserAttention, error)
 }
 
 // Folder is the verb the sweep collapses with: the same one the sidebar's own
@@ -88,9 +89,9 @@ func New(deps Deps) (*Sweeper, error) {
 type candidate struct {
 	// what and target name it in records.
 	what, target string
-	members      wsm.FoldMembers
+	members      viewstate.FoldMembers
 	// opened is the stamp the user's own open of it leaves.
-	opened wsm.UserAttention
+	opened viewstate.UserAttention
 	fold   func(ctx context.Context) error
 }
 
@@ -109,9 +110,9 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 	}
 	now := s.deps.Now()
 	prompted := map[ids.WorkspaceID]time.Time{}
-	opened := map[wsm.AttentionKind]map[string]time.Time{}
+	opened := map[viewstate.AttentionKind]map[string]time.Time{}
 	for _, stamp := range stamps {
-		if stamp.Kind == wsm.AttentionPrompt {
+		if stamp.Kind == viewstate.AttentionPrompt {
 			prompted[ids.WorkspaceID(stamp.Target)] = stamp.At
 			continue
 		}
@@ -142,9 +143,9 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 
 // candidates lists every unfolded space: each repository's, each
 // subsection's and the one-shots', and every other workspace's children, each
-// with what its fold covers (wsm.SpaceFoldOf). A repository's lead is found by
+// with what its fold covers (viewstate.SpaceFoldOf). A repository's lead is found by
 // its record; one with none is a broken store, recorded and left unswept.
-func (s *Sweeper) candidates(ctx context.Context, arr wsm.Arrangement) []candidate {
+func (s *Sweeper) candidates(ctx context.Context, arr viewstate.Arrangement) []candidate {
 	requester := workspace.FoldRequester{RPC: RequesterRPC}
 	led := map[ids.RepoID]bool{}
 	for _, ws := range arr.Workspaces {
@@ -163,10 +164,10 @@ func (s *Sweeper) candidates(ctx context.Context, arr wsm.Arrangement) []candida
 		if lead.ChildrenFolded {
 			continue
 		}
-		fold := wsm.SpaceFoldOf(lead, arr.Workspaces)
+		fold := viewstate.SpaceFoldOf(lead, arr.Workspaces)
 		out = append(out, candidate{
 			what: sweptWhat[fold.Opened.Kind], target: fold.Opened.Target, members: fold.Members,
-			opened: wsm.UserAttention{Kind: fold.Opened.Kind},
+			opened: viewstate.UserAttention{Kind: fold.Opened.Kind},
 			fold:   func(ctx context.Context) error { return s.deps.Folder.FoldSpace(ctx, lead.ID, true, requester) },
 		})
 	}
@@ -175,14 +176,14 @@ func (s *Sweeper) candidates(ctx context.Context, arr wsm.Arrangement) []candida
 
 // sweptWhat names each kind of swept space in the sweep's records, by the
 // stamp its open leaves.
-var sweptWhat = map[wsm.AttentionKind]string{
-	wsm.AttentionOpenedRepository: "repository section",
-	wsm.AttentionOpenedSubsection: "subsection",
-	wsm.AttentionOpenedChildren:   "workspace's children",
+var sweptWhat = map[viewstate.AttentionKind]string{
+	viewstate.AttentionOpenedRepository: "repository section",
+	viewstate.AttentionOpenedSubsection: "subsection",
+	viewstate.AttentionOpenedChildren:   "workspace's children",
 }
 
 // spareReason answers why C stays unfolded, "" when the sweep folds it.
-func spareReason(c candidate, all []wsm.Workspace, prompted map[ids.WorkspaceID]time.Time, openedAt time.Time, now time.Time) string {
+func spareReason(c candidate, all []workspacestate.Workspace, prompted map[ids.WorkspaceID]time.Time, openedAt time.Time, now time.Time) string {
 	hasOpenMember := false
 	for _, ws := range all {
 		if !c.members(ws) {

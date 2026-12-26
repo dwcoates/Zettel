@@ -10,6 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -19,13 +24,12 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // The resumed merge's fixtures: the lease the dead run held, the tip it
 // rebased onto, the branch's head before that rebase, and the gated head.
 const (
-	deadLease  wsm.LeaseID = "lease-dead-run"
+	deadLease  ids.LeaseID = "lease-dead-run"
 	resumeTip              = "tip0000000000001"
 	branchHead             = "head000000000001"
 	gatedHead              = "gated00000000001"
@@ -67,7 +71,7 @@ func interruptedAt(t *testing.T, h *harness, mutate func(*progressDoc)) {
 	if err := h.db.AdmitMerge(ctx, h.repoKey(), theWorkspace); err != nil {
 		t.Fatalf("admitting: %v", err)
 	}
-	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("taking the lease: %v", err)
 	}
 	entries, _ := h.db.MergeQueue(ctx, h.repoKey())
@@ -95,7 +99,7 @@ func putDeadProgress(t *testing.T, h *harness, doc progressDoc) {
 	if err != nil {
 		t.Fatalf("encoding the record: %v", err)
 	}
-	if err := h.db.PutMergeProgress(context.Background(), wsm.MergeProgress{
+	if err := h.db.PutMergeProgress(context.Background(), mergestate.MergeProgress{
 		Workspace: theWorkspace, Lease: deadLease, UpdatedAt: h.clock(), Document: encoded,
 	}); err != nil {
 		t.Fatalf("recording the progress: %v", err)
@@ -129,7 +133,7 @@ func resume(t *testing.T, h *harness) {
 }
 
 // headIDOf is the row identity of one lease's bubble head, as text.
-func headIDOf(lease wsm.LeaseID) string {
+func headIDOf(lease ids.LeaseID) string {
 	return prototext.Format(feedid.Encode(headRef(theWorkspace, lease)))
 }
 
@@ -267,7 +271,7 @@ func TestRecoverRefusesTheBootOnAProgressRecordThatWillNotDecode(t *testing.T) {
 	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert.
-	var decodeErr *wsm.DecodeError
+	var decodeErr *state.DecodeError
 	if !errors.As(err, &decodeErr) {
 		t.Fatalf("Recover = %v, want the DecodeError refusing the boot", err)
 	}
@@ -283,7 +287,7 @@ func TestRecoverLeavesAResumedMergesDisplacedTurnToIt(t *testing.T) {
 	// Arrange: the dead run displaced a user turn, which its record names.
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], wsm.Turn{ID: "turn-user", Workspace: theWorkspace, Text: "hi", Displaced: true})
+	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], promptstate.Turn{ID: "turn-user", Workspace: theWorkspace, Text: "hi", Displaced: true})
 	h.db.mu.Unlock()
 	interruptedAt(t, h, func(d *progressDoc) { d.Displaced = &displacedDoc{Turn: "turn-user", Text: "hi"} })
 
@@ -509,10 +513,10 @@ func atFixWithNoRecordedTests(t *testing.T) func(*progressDoc) {
 }
 
 // recordTurn stands the dead run's turn in the store, closed when how is set.
-func recordTurn(h *harness, how *wsm.TurnClose) {
+func recordTurn(h *harness, how *promptstate.TurnClose) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	turn := wsm.Turn{ID: deadTurn, Workspace: theWorkspace, Close: how}
+	turn := promptstate.Turn{ID: deadTurn, Workspace: theWorkspace, Close: how}
 	if how != nil {
 		at := time.Unix(1700000001, 0)
 		turn.ClosedAt = &at
@@ -543,7 +547,7 @@ func TestAMergeResumedAtAFixWhoseTurnEndedGoesOnWithoutWaiting(t *testing.T) {
 	// Arrange: the fixing turn ended while the daemon was down.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	completed := wsm.CloseCompleted
+	completed := promptstate.CloseCompleted
 	recordTurn(h, &completed)
 	landsAfterResume(h)
 
@@ -562,7 +566,7 @@ func TestARecordAnOlderDaemonSavedWithItsMachineryStillResumes(t *testing.T) {
 	// Arrange: the stored record carries the retired fields.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	completed := wsm.CloseCompleted
+	completed := promptstate.CloseCompleted
 	recordTurn(h, &completed)
 	landsAfterResume(h)
 	h.db.mu.Lock()
@@ -705,11 +709,11 @@ func TestAMergeResumedAtItsCommittingStepGoesOnWithTheLandingItRecorded(t *testi
 func TestALandingResumedAfterARestartEndsOnlyAWorkspaceItFinishes(t *testing.T) {
 	tests := []struct {
 		name      string
-		links     []wsm.WorkspaceLink
+		links     []linkstate.WorkspaceLink
 		wantEnded bool
 	}{
 		{name: "a workspace that finishes is ended", wantEnded: true},
-		{name: "a workspace waiting for its owned pull request keeps its session and worktree", links: []wsm.WorkspaceLink{ownedPR(1, nil)}},
+		{name: "a workspace waiting for its owned pull request keeps its session and worktree", links: []linkstate.WorkspaceLink{ownedPR(1, nil)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -717,7 +721,7 @@ func TestALandingResumedAfterARestartEndsOnlyAWorkspaceItFinishes(t *testing.T) 
 			h := newHarness(t)
 			interruptedAt(t, h, atCommit)
 			h.git.refs["HEAD"] = mergeSHA
-			h.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{theWorkspace: tt.links}
+			h.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{theWorkspace: tt.links}
 
 			// Act
 			resume(t, h)
@@ -879,7 +883,7 @@ func TestAMergeResumedAtAPromptWhoseTurnEndedWhileSuspendedGoesOnWithoutWaiting(
 		d.Active = roundDoc{Kind: TabPreDeploy, N: 1, StartedMS: d.StartedMS}
 		d.Open = []roundDoc{d.Active}
 	})
-	completed := wsm.CloseCompleted
+	completed := promptstate.CloseCompleted
 	recordTurn(h, &completed)
 	landsAfterResume(h)
 	h.git.ancestry = map[string]bool{}
@@ -1015,13 +1019,13 @@ func TestACheckpointThatCannotBeWrittenStopsTheMerge(t *testing.T) {
 
 func TestDecodeProgressRefusesARecordWithNoStep(t *testing.T) {
 	// Arrange.
-	stored := wsm.MergeProgress{Workspace: theWorkspace, Lease: deadLease, Document: []byte(`{"version":1}`)}
+	stored := mergestate.MergeProgress{Workspace: theWorkspace, Lease: deadLease, Document: []byte(`{"version":1}`)}
 
 	// Act.
 	_, err := decodeProgress(stored)
 
 	// Assert.
-	var decodeErr *wsm.DecodeError
+	var decodeErr *state.DecodeError
 	if !errors.As(err, &decodeErr) {
 		t.Fatalf("decodeProgress = %v, want a DecodeError", err)
 	}
@@ -1057,7 +1061,7 @@ func TestAResumedFixTheRestartOrphanedIsPromptedAgain(t *testing.T) {
 	// Arrange: the fixing turn was reconciled with no terminal.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	orphaned := wsm.CloseOrphaned
+	orphaned := promptstate.CloseOrphaned
 	recordTurn(h, &orphaned)
 	landsAfterResume(h)
 
@@ -1074,7 +1078,7 @@ func TestAResumedFixTheRestartCutSpendsNoAttempt(t *testing.T) {
 	// Arrange: the fixing turn was reconciled with no terminal.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	orphaned := wsm.CloseOrphaned
+	orphaned := promptstate.CloseOrphaned
 	recordTurn(h, &orphaned)
 	landsAfterResume(h)
 
@@ -1091,7 +1095,7 @@ func TestAResumedFixWhoseAgentDiedWhileSuspendedIsPromptedAgain(t *testing.T) {
 	// Arrange: the fixing turn's agent died while the daemon was down.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	died := wsm.CloseAgentDied
+	died := promptstate.CloseAgentDied
 	recordTurn(h, &died)
 	landsAfterResume(h)
 
@@ -1118,7 +1122,7 @@ func TestAResumedConflictTheRestartOrphanedIsPromptedAgainWithoutSpendingAnAttem
 	// Arrange: the bound's last attempt was in flight when the restart cut it.
 	h := newHarness(t)
 	interruptedAt(t, h, atConflict(MaxConflictAttempts))
-	orphaned := wsm.CloseOrphaned
+	orphaned := promptstate.CloseOrphaned
 	recordTurn(h, &orphaned)
 	h.git.standing = true
 	h.git.rebaseTotal, h.git.between = 3, commits(3)
@@ -1142,7 +1146,7 @@ func TestAResumedConflictKeepsTheAttemptsItSpent(t *testing.T) {
 	// was down.
 	h := newHarness(t)
 	interruptedAt(t, h, atConflict(MaxConflictAttempts))
-	completed := wsm.CloseCompleted
+	completed := promptstate.CloseCompleted
 	recordTurn(h, &completed)
 	h.git.standing = true
 	h.git.rebaseTotal, h.git.between = 3, commits(3)
@@ -1225,7 +1229,7 @@ func TestAMergeResumedAtAFixRebasesOntoATargetThatMovedBeforeItsGate(t *testing.
 	// Arrange: the fixing turn ended while the daemon was down.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	closed := wsm.CloseCompleted
+	closed := promptstate.CloseCompleted
 	recordTurn(h, &closed)
 	landsAfterResume(h)
 	targetMovedWhileDown(h)
@@ -1286,7 +1290,7 @@ func TestAResumedFixTheHardStopInterruptedIsPromptedAgain(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	interruptedAt(t, h, atFixStopped(t))
-	killed := wsm.CloseKilled
+	killed := promptstate.CloseKilled
 	recordTurn(h, &killed)
 	landsAfterResume(h)
 
@@ -1303,7 +1307,7 @@ func TestAResumedFixTheHardStopInterruptedSpendsNoAttempt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	interruptedAt(t, h, atFixStopped(t))
-	killed := wsm.CloseKilled
+	killed := promptstate.CloseKilled
 	recordTurn(h, &killed)
 	landsAfterResume(h)
 
@@ -1323,7 +1327,7 @@ func TestAResumedConflictTheHardStopInterruptedIsPromptedAgainWithoutSpendingAnA
 		atConflict(MaxConflictAttempts)(d)
 		d.StoppedTurn = string(deadTurn)
 	})
-	killed := wsm.CloseKilled
+	killed := promptstate.CloseKilled
 	recordTurn(h, &killed)
 	h.git.standing = true
 	h.git.rebaseTotal, h.git.between = 3, commits(3)
@@ -1347,14 +1351,14 @@ func TestAReattachedTurnStillHeldAsksTheQueueToDeliverItBeforeAwaitingIt(t *test
 	// deliver it (2026-11-15 05:56:36).
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.held["turn-held"] = wsm.HeldPrompt{Turn: "turn-held"}
+	h.db.held["turn-held"] = promptstate.HeldPrompt{Turn: "turn-held"}
 	h.db.mu.Unlock()
 
 	// Act
 	close, err := h.o.reattachTurn(context.Background(), theWorkspace, dlog.Context{}, "turn-held", "", fixOrigin)
 
 	// Assert
-	if err != nil || close != wsm.CloseCompleted {
+	if err != nil || close != promptstate.CloseCompleted {
 		t.Fatalf("reattachTurn = (%v, %v), want the held turn awaited to its end", close, err)
 	}
 	h.queue.mu.Lock()
@@ -1374,7 +1378,7 @@ func TestAReattachedTurnWhoseDeliveryCannotBeAskedFailsWithTheCause(t *testing.T
 	// Arrange
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.held["turn-held"] = wsm.HeldPrompt{Turn: "turn-held"}
+	h.db.held["turn-held"] = promptstate.HeldPrompt{Turn: "turn-held"}
 	h.db.mu.Unlock()
 	h.queue.mu.Lock()
 	h.queue.deliverErr = errors.New("the holds could not be read")
@@ -1399,7 +1403,7 @@ func TestAReattachedTurnWhoseDeliveryCannotBeAskedFailsWithTheCause(t *testing.T
 func retireHeld(h *harness, turn ids.TurnID, kind string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.held[turn] = wsm.HeldPrompt{Turn: turn, Tombstone: &wsm.Tombstone{Kind: kind}}
+	h.db.held[turn] = promptstate.HeldPrompt{Turn: turn, Tombstone: &promptstate.Tombstone{Kind: kind}}
 	delete(h.db.delivered, turn)
 }
 
@@ -1446,7 +1450,7 @@ func TestBringTurnOnNeverWaitsForTheTurn(t *testing.T) {
 	}{
 		{name: "a running turn is under way", wantPlace: turnUnderWay, arrange: func(h *harness) {
 			h.db.mu.Lock()
-			h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], wsm.Turn{Workspace: theWorkspace, ID: "turn-1"})
+			h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], promptstate.Turn{Workspace: theWorkspace, ID: "turn-1"})
 			h.db.mu.Unlock()
 		}},
 		{name: "a turn no store knows is submitted and under way", wantPlace: turnUnderWay, wantSubs: 1, arrange: func(*harness) {}},
@@ -1549,7 +1553,7 @@ func TestAReattachedTurnStillHeldIsDeliveredPastAStandingColdGate(t *testing.T) 
 	// the workspace's cold gate.
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.held["turn-held"] = wsm.HeldPrompt{Turn: "turn-held"}
+	h.db.held["turn-held"] = promptstate.HeldPrompt{Turn: "turn-held"}
 	h.db.mu.Unlock()
 	standAtColdGate(h, theWorkspace)
 

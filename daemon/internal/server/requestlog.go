@@ -14,8 +14,8 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const requestIDHeader = "X-Zettel-Request-Id"
@@ -86,7 +86,7 @@ func (s *server) beginRequest(
 				// of the client meeting an internal error raised by logging.
 				log = s.deps.Log.WorkspaceOrCentral(record.Dir).
 					With(dlog.Context{dlog.KeyWorkspaceID: workspaceIDText, dlog.KeyWorkspaceDir: record.Dir})
-			case errors.Is(err, wsm.ErrNotFound):
+			case errors.Is(err, state.ErrNotFound):
 				log = log.With(dlog.Context{"workspace_id": workspaceIDText, "workspace_known": false})
 			case ctxend.Is(err):
 				// The caller went away before its workspace was read: the

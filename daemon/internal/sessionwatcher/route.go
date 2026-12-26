@@ -3,6 +3,7 @@ package sessionwatcher
 import (
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- the session's standing stream ----
@@ -375,7 +375,7 @@ func (w *watcher) endQueryTurnsLocked(update *conversationv1.SessionUpdate) {
 	w.mu.later(func() { w.sinks.Sidebar.OnSessionUpdate(w.ws, update) })
 
 	for w.turn != nil && w.turnAccepted {
-		w.turnEndedLocked(*w.turn, wsm.CloseFailed, false)
+		w.turnEndedLocked(*w.turn, promptstate.CloseFailed, false)
 		if w.turn != nil && w.turnAccepted {
 			w.sinks.Feed.OnTurnOpened(w.ws, *w.turn)
 		}
@@ -1808,12 +1808,12 @@ func (w *watcher) mainWatchLocked() *agentWatch {
 // from there.
 func turnCloseOf(success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure) TurnClose {
 	if failure != nil {
-		return wsm.CloseFailed
+		return promptstate.CloseFailed
 	}
 	if success.GetInterrupted() != nil {
-		return wsm.CloseKilled
+		return promptstate.CloseKilled
 	}
-	return wsm.CloseCompleted
+	return promptstate.CloseCompleted
 }
 
 // ---- detached work ----

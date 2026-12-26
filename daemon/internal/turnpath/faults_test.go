@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // recordingFooter records the faults the sink drew on the footer.
@@ -272,7 +272,7 @@ func loudIDs(l *health.LoudFaults) []string {
 
 // failedBuildLine is a failed deploy's daemon-scoped fault line.
 func failedBuildLine(id ids.FaultID) health.FaultLine {
-	record := wsm.Fault{Kind: health.KindDeployFailed, Evidence: health.DeployFailure{
+	record := viewstate.Fault{Kind: health.KindDeployFailed, Evidence: health.DeployFailure{
 		Step: health.DeployStepBuild, BuildStep: "webapp", Detail: "tsc"}.Evidence()}
 	return health.FaultLine{ID: id, Kind: health.KindDeployFailed, Record: record, Loud: health.FaultLoudLine(record, true)}
 }

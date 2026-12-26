@@ -6,18 +6,18 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestCreateTaskAnswersTheMintedRef pins the ordinary path.
 func TestCreateTaskAnswersTheMintedRef(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.createTask = wsm.Task{ID: "task-1", Title: "ship it"}
+	h.Verbs.createTask = workspacestate.Task{ID: "task-1", Title: "ship it"}
 
 	// Act.
 	resp, err := h.Client.CreateTask(context.Background(),

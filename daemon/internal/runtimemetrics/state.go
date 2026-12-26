@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
+	"zettel/daemon/internal/state/workspacestate"
 
 	"zettel/logging"
 	"zettel/logging/causelog"
@@ -65,13 +66,13 @@ const fileSpaceReadBound = workspacesReadBound
 type StateStore interface {
 	WorkspaceCounter
 	// FileSpace answers what the state database's file is made of.
-	FileSpace(ctx context.Context) (wsm.FileSpace, error)
+	FileSpace(ctx context.Context) (filestate.FileSpace, error)
 }
 
 // WorkspaceCounter counts the registry's workspaces per repository and
 // standing. wsm.DB is the production one.
 type WorkspaceCounter interface {
-	CountWorkspaces(ctx context.Context) ([]wsm.WorkspaceCount, error)
+	CountWorkspaces(ctx context.Context) ([]workspacestate.WorkspaceCount, error)
 }
 
 // stateCollector serves the logs directory's size and file count per

@@ -12,7 +12,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // Records of a landing left running.
@@ -23,7 +24,7 @@ const (
 )
 
 // checkoutHeld reports whether something holds the lock of REPO's main checkout.
-func checkoutHeld(t *testing.T, h *harness, repo wsm.RepoKey) bool {
+func checkoutHeld(t *testing.T, h *harness, repo mergestate.RepoKey) bool {
 	t.Helper()
 	lock, err := recordlock.TryHoldInheritable(h.o.mainCheckoutLock(repo))
 	if err != nil {
@@ -87,7 +88,7 @@ func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing
 	if err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationLanding || f.GateRounds != 0 || !checkoutHeld(t, h, deployCheckKey(h)) {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationLanding || f.GateRounds != 0 || !checkoutHeld(t, h, deployCheckKey(h)) {
 		t.Fatalf("finish %+v, checkout held %v; want it at its landing with the script running on", f, checkoutHeld(t, h, deployCheckKey(h)))
 	}
 	late, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: landingLateRecord})
@@ -115,7 +116,7 @@ func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing
 
 	// Assert
 	receiveWithin(t, deploys, "the finish's deploy")
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || len(h.hooks.ran()) != 2 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying || len(h.hooks.ran()) != 2 {
 		t.Fatalf("finish %+v after %d landings, want the second to have completed it", f, len(h.hooks.ran()))
 	}
 	if over, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opRemediationFinish, Message: landingOverRecord}); !ok || over.Context["exit_code"] == nil {
@@ -143,7 +144,7 @@ func TestALandingLeftRunningWhoseWorkspaceMovedIsNotRunHere(t *testing.T) {
 
 	// Assert
 	awaitLogged(t, h, dlog.RecordQuery{Level: "info", Operation: opRemediationFinish, Message: finishHandedOnRecord})
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationLanding || len(h.hooks.ran()) != 1 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationLanding || len(h.hooks.ran()) != 1 {
 		t.Fatalf("finish %+v after %d landings, want it left at its landing for the next daemon", f, len(h.hooks.ran()))
 	}
 }
@@ -169,7 +170,7 @@ func TestALandingWhoseLogCannotBeMadeRunsNoScript(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing || len(h.hooks.ran()) != 0 || checkoutHeld(t, h, deployCheckKey(h)) {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationFixing || len(h.hooks.ran()) != 0 || checkoutHeld(t, h, deployCheckKey(h)) {
 		t.Fatalf("finish %+v after %d landings, want it sent back, nothing run and the checkout free", f, len(h.hooks.ran()))
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: stepFailedRecord})
@@ -187,7 +188,7 @@ func TestALandingWhoseLogsOwnCopyCannotBeClosedStillLands(t *testing.T) {
 	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
 
 	// Assert
-	if f := finishOf(t, h); err != nil || f == nil || f.Step != wsm.RemediationDeploying {
+	if f := finishOf(t, h); err != nil || f == nil || f.Step != deploystate.RemediationDeploying {
 		t.Fatalf("FinishRemediation = %v, finish %+v; want it landed", err, f)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: "the daemon's own copy of the direct landing's log could not be closed"})

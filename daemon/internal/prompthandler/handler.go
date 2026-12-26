@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -23,7 +25,6 @@ import (
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/runecap"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/wsm"
 )
 
 // The handler's operation names. Every logical branch records under one of
@@ -117,7 +118,7 @@ func newHandler(deps Deps) (*handler, error) {
 		return nil, fmt.Errorf("the prompt handler needs the briefs' directory")
 	}
 	if deps.MintTurn == nil {
-		deps.MintTurn = wsm.NewTurnID
+		deps.MintTurn = ids.NewTurnID
 	}
 	if deps.Now == nil {
 		deps.Now = time.Now
@@ -137,7 +138,7 @@ func (h *handler) movedOn(ctx context.Context, ws ids.WorkspaceID) {
 // is checked before anything is minted or mirrored, the addressed feed is
 // checked against the workspace, recognition forks the answer, and only an
 // ordinary prompt reaches the queue.
-func (h *handler) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (Outcome, error) {
+func (h *handler) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (Outcome, error) {
 	return h.submit(ctx, ws, said, idempotencyKey, origin, sentBy, delivery, target, nil)
 }
 
@@ -145,16 +146,16 @@ func (h *handler) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 // reaches the queue carrying where its question was asked from. A thread
 // question is never classified (the queue holds it for the running turn's
 // end), so its delivery is the ordinary one and it addresses the root feed.
-func (h *handler) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (Outcome, error) {
+func (h *handler) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (Outcome, error) {
 	if ask == nil {
 		panic("prompthandler: SubmitThreadQuestion needs the question's ask")
 	}
-	return h.submit(ctx, ws, said, idempotencyKey, origin, nil, wsm.DeliveryOrdinary, nil, ask)
+	return h.submit(ctx, ws, said, idempotencyKey, origin, nil, promptstate.DeliveryOrdinary, nil, ask)
 }
 
 // submit is Submit's body; ask is nil for every submission but a thread
 // question's.
-func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref, ask *wsm.ThreadAsk) (Outcome, error) {
+func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref, ask *promptstate.ThreadAsk) (Outcome, error) {
 	stages, ctx := TakeStages(ctx)
 	log, err := h.logger(ctx, ws)
 	if err != nil {
@@ -205,7 +206,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	// and a typed answer to a standing ask. An agent's prompt, a daemon notice
 	// and a keep-alive are none of them.
 	if sentBy == nil && promptorigin.UserSent(origin) {
-		if err := h.deps.DB.StampUserAttention(ctx, wsm.AttentionPrompt, string(ws), h.deps.Now()); err != nil {
+		if err := h.deps.DB.StampUserAttention(ctx, viewstate.AttentionPrompt, string(ws), h.deps.Now()); err != nil {
 			log.Error(opSubmit, "could not stamp the user's prompt; nothing was queued", dlog.WithCause(nil, err))
 			return Outcome{}, fmt.Errorf("stamp the user's prompt to workspace %s: %w", ws, err)
 		}
@@ -346,7 +347,7 @@ func (h *handler) EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotenc
 // are never anyone's statement of the workspace's task. Nor does a slash
 // command the vendor runs: the vendor reads the whole prompt as the command
 // and its argument, so a note with it would become part of the command.
-func carriesWorkspaceNote(said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, target *feedid.Ref, ask *wsm.ThreadAsk) bool {
+func carriesWorkspaceNote(said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, target *feedid.Ref, ask *promptstate.ThreadAsk) bool {
 	if target != nil || ask != nil || (sentBy == nil && !promptorigin.UserSent(origin)) {
 		return false
 	}
@@ -358,7 +359,7 @@ func carriesWorkspaceNote(said *conversationv1.UserSaid, origin conversationv1.P
 // /clear dropped it. Only a prompt that carries a workspace note asks
 // (carriesWorkspaceNote). The note rides as its own text block, wholly a meta
 // span, so the bubble draws the user's words alone.
-func (h *handler) askForOwedSummary(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, target *feedid.Ref, ask *wsm.ThreadAsk) (*conversationv1.UserSaid, error) {
+func (h *handler) askForOwedSummary(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, target *feedid.Ref, ask *promptstate.ThreadAsk) (*conversationv1.UserSaid, error) {
 	if !carriesWorkspaceNote(said, origin, sentBy, target, ask) {
 		return said, nil
 	}
@@ -510,15 +511,15 @@ func (h *handler) openWithContextSummary(ctx context.Context, ws ids.WorkspaceID
 // each revision ran on a fork that persisted nothing, so the agent's own
 // record still holds its original words.
 func (h *handler) openWithOwedRevisions(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, carries bool, log dlog.Logger) (*conversationv1.UserSaid, func(), error) {
-	return openWithOwed(ctx, ws, said, carries, owedNote[[]wsm.OwedRevision]{
+	return openWithOwed(ctx, ws, said, carries, owedNote[[]promptstate.OwedRevision]{
 		op: opRevisionsTold,
-		take: func(ctx context.Context, ws ids.WorkspaceID) ([]wsm.OwedRevision, bool, error) {
+		take: func(ctx context.Context, ws ids.WorkspaceID) ([]promptstate.OwedRevision, bool, error) {
 			owed, err := h.deps.DB.TakeOwedRevisions(ctx, ws)
 			return owed, len(owed) > 0, err
 		},
 		restore: h.deps.DB.RestoreOwedRevisions,
-		compose: func(owed []wsm.OwedRevision) (string, error) { return revisionsNote(h.deps.PromptsDir, owed) },
-		fields: func(owed []wsm.OwedRevision) dlog.Context {
+		compose: func(owed []promptstate.OwedRevision) (string, error) { return revisionsNote(h.deps.PromptsDir, owed) },
+		fields: func(owed []promptstate.OwedRevision) dlog.Context {
 			units := make([]string, 0, len(owed))
 			for _, one := range owed {
 				units = append(units, one.Unit)
@@ -570,7 +571,7 @@ const revisionHeadRunes = 200
 // revisionsNote composes the meta-wrapped note telling the agent what each of
 // OWED now says, from the BriefRevisionsTold brief in PROMPTSDIR. Each names
 // its response by the words it opened with, and quotes it as revised whole.
-func revisionsNote(promptsDir string, owed []wsm.OwedRevision) (string, error) {
+func revisionsNote(promptsDir string, owed []promptstate.OwedRevision) (string, error) {
 	brief, err := prompts.Load(promptsDir, BriefRevisionsTold)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefRevisionsTold, err)
@@ -899,7 +900,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		return claim{}, fmt.Errorf("claim the idempotency key on %q: %w", ws, err)
 	}
 	switch got.Standing {
-	case wsm.ClaimAccepted:
+	case promptstate.ClaimAccepted:
 		release()
 		fields := dlog.Context{"existing_turn": string(got.Turn), "evidence": got.Evidence}
 		if isRedrive(ctx) {
@@ -908,7 +909,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		}
 		log.Warn(opSubmit, "the idempotency key already claimed a turn", fields)
 		return claim{}, &DuplicateSubmission{Turn: got.Turn}
-	case wsm.ClaimRedriven:
+	case promptstate.ClaimRedriven:
 		// THE RETRY KEEPS THE FIRST SUBMISSION'S TURN ID. A process that died
 		// after the shim accepted that turn and before the stamp committed left
 		// exactly this claim, and the shim answers a repeated start of a turn
@@ -923,7 +924,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		}
 		level(opSubmit, "the key's earlier submission never reached the queue's acceptance; the retry is driven under the same turn",
 			dlog.Context{"turn": string(got.Turn), "offered_turn": string(turn), "reopened": got.Reopened})
-	case wsm.ClaimMinted:
+	case promptstate.ClaimMinted:
 		log.Debug(opSubmit, "claimed the idempotency key", dlog.Context{"turn": string(got.Turn)})
 	default:
 		release()
@@ -1005,8 +1006,8 @@ func feedPanel(panel *zettelv1.SubmitPromptCommandPanel) *frontendv1.FeedCommand
 // prompt sent now asked for nothing that excludes answering the ask its
 // session waits on; a re-drive's ask may be long gone; an image cannot be
 // part of an answer.
-func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, delivery wsm.Delivery) bool {
-	if !TypedAnswerOrigins[origin] || delivery == wsm.DeliveryDeferred || isRedrive(ctx) {
+func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, delivery promptstate.Delivery) bool {
+	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || isRedrive(ctx) {
 		return false
 	}
 	words := false

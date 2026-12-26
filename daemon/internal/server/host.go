@@ -6,6 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +21,6 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE HOST VIEW. WatchHostWorkspace carries one STATE arm (`host`, whole-
@@ -127,7 +130,7 @@ func (s *server) PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID) {
 		return
 	}
 	log, err := s.workspaceLog(ctx, "WatchHostWorkspace", ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		// A FORGOTTEN WORKSPACE HAS NO HOST VIEW. An edge that fires off the
 		// caller's goroutine (a shim link's detach, a detached teardown's end)
 		// can land after the forget removed the record; there is no view left
@@ -249,7 +252,7 @@ func (s *server) composeHostWorkspace(
 		logHostStreamRead(log, op, logsite.Msg("the host view was not composed, its footer panel unread; the stream's context was cancelled"), logsite.Msg("could not read the workspace's footer panel"), err, nil)
 		return nil, false
 	}
-	if panel != wsm.FooterPanelNeverTold {
+	if panel != viewstate.FooterPanelNeverTold {
 		view.SparePageAllowed = &zettelv1.HostSparePageAllowed{}
 	}
 
@@ -358,7 +361,7 @@ func (s *server) hostExisting(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	session wsm.Session,
+	session sessionstate.Session,
 	hasSession bool,
 	facts HostFacts,
 ) (*zettelv1.HostSessionExisting, bool) {
@@ -378,7 +381,7 @@ func (s *server) hostExisting(
 	// TERMINAL WINS. A session whose record carries a death is terminal no
 	// matter what the fleet still holds for it: the record is the durable
 	// truth and the fleet's entry is what has not been reaped yet.
-	// A PARK IS NOT A DEATH (wsm.Session.Parked). The idle sweep, or the
+	// A PARK IS NOT A DEATH (sessionstate.Session.Parked). The idle sweep, or the
 	// keep-alive cycle, stands the shim down and a prompt brings the session
 	// straight back, so the host keeps
 	// the LIVE arm with the shim UNATTACHED — which is exactly what "live but
@@ -411,7 +414,7 @@ func (s *server) hostLive(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	session wsm.Session,
+	session sessionstate.Session,
 	hasSession bool,
 	facts HostFacts,
 ) (*zettelv1.HostSessionLive, bool) {
@@ -471,21 +474,21 @@ func (s *server) setHostComposer(
 		return true
 	}
 	switch lease.Holder {
-	case wsm.HolderMerge:
+	case sessionstate.HolderMerge:
 		// A HOLDING MERGE LEASE LEAVES THE COMPOSER OPEN: what is submitted
 		// while the merge runs is held until it ends, so the gate agrees with
 		// the queue. A merge lease an older build wrote refuses, and closes it.
-		if lease.Policy == wsm.PolicyHold {
+		if lease.Policy == sessionstate.PolicyHold {
 			out.Composer = &zettelv1.HostSessionLive_Open{Open: &zettelv1.HostComposerOpen{}}
 			return true
 		}
 		out.Composer = &zettelv1.HostSessionLive_Merging{Merging: &zettelv1.HostComposerMerging{}}
 		return true
-	case wsm.HolderRestart:
+	case sessionstate.HolderRestart:
 		out.Composer = &zettelv1.HostSessionLive_Restarting{
 			Restarting: &zettelv1.HostComposerRestarting{}}
 		return true
-	case wsm.HolderDrain, wsm.HolderHibernate, wsm.HolderFinish:
+	case sessionstate.HolderDrain, sessionstate.HolderHibernate, sessionstate.HolderFinish:
 		// Hibernation is a drain of one workspace, a finish ends its session
 		// for good, and the composer arm the contract spells for "the daemon
 		// is standing this down" is draining.
@@ -508,7 +511,7 @@ func (s *server) setHostComposer(
 func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) []*zettelv1.HostFault {
 	const op = "daemon.server.compose_host_workspace"
 	scope := ws
-	open, err := s.deps.Health.OpenFaults(ctx, wsm.FaultScope{Workspace: &scope})
+	open, err := s.deps.Health.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scope})
 	if err != nil {
 		logHostStreamRead(log, op, logsite.Msg("the open faults were not read; the stream's context was cancelled"),
 			logsite.Msg("could not read the workspace's open faults"), err, nil)
@@ -549,7 +552,7 @@ func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // The kinds are SessionHealth's kinds and the arm messages are the same
 // messages: a session's fault classes do not change because the host stream is
 // what reports them.
-func hostFault(f wsm.Fault) (*zettelv1.HostFault, bool) {
+func hostFault(f viewstate.Fault) (*zettelv1.HostFault, bool) {
 	out := &zettelv1.HostFault{Detail: f.Detail, OpenedAtMs: f.OpenedAt.UnixMilli()}
 	if out.Detail == "" {
 		out.Detail = f.Kind
@@ -645,13 +648,13 @@ func hostFault(f wsm.Fault) (*zettelv1.HostFault, bool) {
 // faultExitCode reads a recorded exit code, answering zero when the record
 // carries none — the arm's field is not optional, and an absent exit code is
 // reported through the detail line rather than invented as a number.
-func faultExitCode(f wsm.Fault) int32 {
+func faultExitCode(f viewstate.Fault) int32 {
 	return health.EvidenceExitCode(f)
 }
 
 // faultEvidence reads one evidence value, falling back to the fault's prose
 // detail so an arm is never empty when the record said something.
-func faultEvidence(f wsm.Fault, key string) string {
+func faultEvidence(f viewstate.Fault, key string) string {
 	if v := f.Evidence[key]; v != "" {
 		return v
 	}
@@ -706,7 +709,7 @@ func logHostStreamRead(log dlog.Logger, op string, skipped, failed logsite.Messa
 // recorded as logHostStreamRead records it. Reads of anything else a live
 // workspace owns keep logHostStreamRead, where a not-found stays a fault.
 func logHostWorkspaceRecordRead(log dlog.Logger, op string, forgotten, skipped, failed logsite.Message, err error, fields dlog.Context) {
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		out := hostReadFields(err, fields)
 		out["workspace_record"] = "forgotten"
 		log.Log(dlog.LevelInfo, op, forgotten, out)
@@ -725,7 +728,7 @@ func hostReadFields(err error, fields dlog.Context) dlog.Context {
 	return out
 }
 
-func hostNaming(record wsm.Workspace) *zettelv1.HostWorkspaceNaming {
+func hostNaming(record workspacestate.Workspace) *zettelv1.HostWorkspaceNaming {
 	out := &zettelv1.HostWorkspaceNaming{}
 	if record.Name != "" {
 		slug := record.Name

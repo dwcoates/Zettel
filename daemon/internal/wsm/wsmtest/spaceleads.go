@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // RepositoryLeadID is the id of the fixture lead SpaceLeads gives REPO.
@@ -34,7 +34,7 @@ var LeadWorktreeOwedAt = time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 // A LEAD MADE WITH ITS SPACE OWES ITS WORKTREE (wsm's worktreeowed.go), as the
 // store holds one whose worktree the daemon has not made: the fixture makes
 // none, so it names no directory and owes one from LeadWorktreeOwedAt.
-func SpaceLeads(workspaces []wsm.Workspace, repositories []wsm.Repository, subsections []wsm.Subsection) []wsm.Workspace {
+func SpaceLeads(workspaces []workspacestate.Workspace, repositories []workspacestate.Repository, subsections []workspacestate.Subsection) []workspacestate.Workspace {
 	listed := map[ids.WorkspaceID]bool{}
 	led := map[ids.RepoID]bool{}
 	queueLed := map[ids.RepoID]bool{}
@@ -47,19 +47,19 @@ func SpaceLeads(workspaces []wsm.Workspace, repositories []wsm.Repository, subse
 			queueLed[ws.Repo] = true
 		}
 	}
-	var out []wsm.Workspace
+	var out []workspacestate.Workspace
 	for _, repo := range repositories {
 		if !led[repo.ID] {
 			led[repo.ID] = true
-			out = append(out, wsm.Workspace{
-				ID: RepositoryLeadID(repo.ID), Repo: repo.ID, Dir: repo.Dir, Name: wsm.MainWorkspaceName(repo.Name),
-				Branch: repo.DefaultBranch, Leads: wsm.SpaceRepository, ChildrenFolded: repo.Folded,
+			out = append(out, workspacestate.Workspace{
+				ID: RepositoryLeadID(repo.ID), Repo: repo.ID, Dir: repo.Dir, Name: workspacestate.MainWorkspaceName(repo.Name),
+				Branch: repo.DefaultBranch, Leads: workspacestate.SpaceRepository, ChildrenFolded: repo.Folded,
 			})
 		}
 		if !queueLed[repo.ID] {
 			queueLed[repo.ID] = true
-			out = append(out, wsm.Workspace{
-				ID: MergeQueueLeadID(repo.ID), Repo: repo.ID, Name: wsm.MergeQueueLeadName, Leads: wsm.SpaceMergeQueue,
+			out = append(out, workspacestate.Workspace{
+				ID: MergeQueueLeadID(repo.ID), Repo: repo.ID, Name: workspacestate.MergeQueueLeadName, Leads: workspacestate.SpaceMergeQueue,
 				WorktreeOwedAt: owedAt(),
 			})
 		}
@@ -68,11 +68,11 @@ func SpaceLeads(workspaces []wsm.Workspace, repositories []wsm.Repository, subse
 		if listed[ids.WorkspaceID(sub.ID)] {
 			continue
 		}
-		kind := wsm.SpaceSubsection
+		kind := workspacestate.SpaceSubsection
 		if sub.OneShots {
-			kind = wsm.SpaceOneShots
+			kind = workspacestate.SpaceOneShots
 		}
-		out = append(out, wsm.Workspace{
+		out = append(out, workspacestate.Workspace{
 			ID: ids.WorkspaceID(sub.ID), Repo: sub.Repo, Name: sub.Name, Leads: kind, ChildrenFolded: sub.Folded,
 			WorktreeOwedAt: owedAt(),
 		})

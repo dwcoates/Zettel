@@ -12,6 +12,9 @@ import (
 	"errors"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -221,7 +224,7 @@ type Submitter interface {
 	// minted or mirrored. sentBy is the workspace whose agent sent the prompt,
 	// set exactly when origin is PROMPT_ORIGIN_AGENT_SENT; a submission
 	// breaking either half is refused (ErrSenderMismatch). delivery is how the prompt asked to be delivered
-	// (zettel.v1 SubmitPromptDelivery; wsm.DeliveryOrdinary for an absent
+	// (zettel.v1 SubmitPromptDelivery; promptstate.DeliveryOrdinary for an absent
 	// field) and is carried to the queue, which stores it on any hold. feed,
 	// when set, addresses a subagent bubble's composer; recognition is
 	// unchanged either way.
@@ -229,7 +232,7 @@ type Submitter interface {
 	// Every submission holds its idempotency key while it runs and records it
 	// accepted once it is done, a recognized command included, so another try
 	// of one send waits for the first and is then ErrDuplicateSubmission.
-	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (Outcome, error)
+	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (Outcome, error)
 }
 
 // Handler is SubmitPrompt's body.
@@ -240,7 +243,7 @@ type Handler interface {
 	// where its question was asked from, so the turn it is delivered as records
 	// the question whole. A recognized command, panel or act is handled as
 	// Submit handles it and carries no ask: it is not a question.
-	SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (Outcome, error)
+	SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (Outcome, error)
 	// HandOff runs SEND, a submission to WS under IDEMPOTENCYKEY that starts
 	// no turn there: a question handed to another workspace, or a revision of
 	// a response. It holds the key exactly as Submit does and records it
@@ -302,7 +305,7 @@ type Deps struct {
 	// panel command cannot be answered without one.
 	Panels PanelFunc
 	// MintTurn mints the turn the daemon acknowledges with. nil means
-	// wsm.NewTurnID.
+	// ids.NewTurnID.
 	MintTurn func() ids.TurnID
 	// MovedOn, when set, is told each time the queue ACCEPTED a submission of
 	// the workspace's own (a prompt or a session act): the workspace has moved
@@ -310,7 +313,7 @@ type Deps struct {
 	// (merge.Orchestrator.RetireConcluded). nil tells nobody.
 	MovedOn func(ctx context.Context, ws ids.WorkspaceID)
 	// Now supplies the instant a user's prompt is stamped at
-	// (wsm.AttentionPrompt). nil means time.Now.
+	// (viewstate.AttentionPrompt). nil means time.Now.
 	Now func() time.Time
 	// Log is the handler's logger.
 	Log dlog.Surfaces
@@ -340,7 +343,7 @@ type ProductionPauser interface {
 	PauseProductionForUser(ctx context.Context, ws ids.WorkspaceID) error
 	// ProductionPauseOfLead answers the pause of the repository WS leads,
 	// its queue key, and whether WS leads its repository.
-	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionPause, wsm.RepoKey, bool, error)
+	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (deploystate.ProductionPause, mergestate.RepoKey, bool, error)
 }
 
 // OwedPlacements is the workspace verbs' owed placement note, seen from the

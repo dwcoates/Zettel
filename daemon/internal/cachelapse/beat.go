@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the user's keep-alive for the backlog
@@ -55,7 +55,7 @@ func (k *Keeper) SendBackloggedKeepalives(ctx context.Context) *zettelv1.SendBac
 			}},
 		}}
 	}
-	var backlogged []wsm.Workspace
+	var backlogged []workspacestate.Workspace
 	for _, ws := range workspaces {
 		if ws.InBacklog() {
 			backlogged = append(backlogged, ws)
@@ -80,7 +80,7 @@ func (k *Keeper) SendBackloggedKeepalives(ctx context.Context) *zettelv1.SendBac
 
 // beat asks one backlogged workspace's shim for its keep-alive, and records how
 // it went.
-func (k *Keeper) beat(ctx context.Context, ws wsm.Workspace) *zettelv1.SendBackloggedKeepalivesWorkspace {
+func (k *Keeper) beat(ctx context.Context, ws workspacestate.Workspace) *zettelv1.SendBackloggedKeepalivesWorkspace {
 	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	out := &zettelv1.SendBackloggedKeepalivesWorkspace{Workspace: ws.Ref()}
 	shim, ok := k.deps.Shim(ws.ID)

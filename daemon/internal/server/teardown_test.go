@@ -8,12 +8,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- a kill acknowledges at once when the request carries an op_id ----
@@ -140,11 +140,11 @@ func TestAKillsTerminalReachesTheHostStreamsAlreadyOpen(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID, VendorSessionID: "vendor-1"}}
+			h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID, VendorSessionID: "vendor-1"}}
 			h.Facts.facts[testWorkspaceID] = liveFacts()
 			h.Verbs.teardownWork = func() {
-				h.DB.sessions[testWorkspaceID] = wsm.Session{
-					Workspace: testWorkspaceID, VendorSessionID: "vendor-1", Terminal: &wsm.SessionTerminal{Kind: "killed"},
+				h.DB.sessions[testWorkspaceID] = sessionstate.Session{
+					Workspace: testWorkspaceID, VendorSessionID: "vendor-1", Terminal: &sessionstate.SessionTerminal{Kind: "killed"},
 				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), openBound)

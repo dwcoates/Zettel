@@ -8,7 +8,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // rosterWrites makes the roster's durable writes off the roster's callers.
@@ -22,11 +24,11 @@ import (
 // workspace on its own goroutine, and the exit closes them after the watchers
 // and before the state client, so no change is lost.
 type rosterWrites struct {
-	results       *latestwrite.Writer[ids.WorkspaceID, *wsm.TurnResult]
+	results       *latestwrite.Writer[ids.WorkspaceID, *promptstate.TurnResult]
 	viewed        *latestwrite.Writer[ids.WorkspaceID, string]
 	statusChanges *latestwrite.Writer[ids.WorkspaceID, time.Time]
-	queueLabels   *latestwrite.Writer[ids.WorkspaceID, *wsm.QueueLabel]
-	visibilities  *latestwrite.Writer[ids.WorkspaceID, wsm.Visibility]
+	queueLabels   *latestwrite.Writer[ids.WorkspaceID, *workspacestate.QueueLabel]
+	visibilities  *latestwrite.Writer[ids.WorkspaceID, visibilitystate.Visibility]
 }
 
 // newRosterWrites starts the writers behind the roster's five sinks: RESULTS,
@@ -34,17 +36,17 @@ type rosterWrites struct {
 // themselves (rosterResults, rosterViewed, rosterStatusChanges,
 // rosterQueueLabels, rosterVisibilities) and record their own failures.
 func newRosterWrites(
-	results func(ids.WorkspaceID, *wsm.TurnResult) error,
+	results func(ids.WorkspaceID, *promptstate.TurnResult) error,
 	viewed func(ids.WorkspaceID, string) error,
 	statusChanges func(ids.WorkspaceID, time.Time) error,
-	queueLabels func(ids.WorkspaceID, *wsm.QueueLabel) error,
-	visibilities func(map[ids.WorkspaceID]wsm.Visibility) map[ids.WorkspaceID]error,
+	queueLabels func(ids.WorkspaceID, *workspacestate.QueueLabel) error,
+	visibilities func(map[ids.WorkspaceID]visibilitystate.Visibility) map[ids.WorkspaceID]error,
 ) *rosterWrites {
 	return &rosterWrites{
 		// THE NEWER RESULT IS THE ONE THAT STANDS: a result submitted later
 		// replaces one not yet written, as its write would have overwritten it.
 		results: latestwrite.New(results,
-			func(_, next *wsm.TurnResult) *wsm.TurnResult { return next }),
+			func(_, next *promptstate.TurnResult) *promptstate.TurnResult { return next }),
 		// THE NEWER VIEWED FACT IS THE ONE THAT STANDS, as a result is: the
 		// roster is its one author, and reports it in the order it changed.
 		viewed: latestwrite.New(viewed,
@@ -59,10 +61,10 @@ func newRosterWrites(
 				return held
 			}),
 		// THE NEWER LABEL IS THE ONE THAT STANDS, as a viewed fact is.
-		queueLabels: latestwrite.New(queueLabels, func(_, next *wsm.QueueLabel) *wsm.QueueLabel { return next }),
+		queueLabels: latestwrite.New(queueLabels, func(_, next *workspacestate.QueueLabel) *workspacestate.QueueLabel { return next }),
 		// THE NEWER VISIBILITY IS THE ONE THAT STANDS, as a result is. THEY ARE
 		// WRITTEN TOGETHER: one page shown or one takeover changes many rows'.
-		visibilities: latestwrite.NewTogether(visibilities, func(_, next wsm.Visibility) wsm.Visibility { return next }),
+		visibilities: latestwrite.NewTogether(visibilities, func(_, next visibilitystate.Visibility) visibilitystate.Visibility { return next }),
 	}
 }
 

@@ -7,11 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeRPC is the Watcher's client: the calls a case makes answer from its
@@ -50,14 +51,14 @@ func (f *fakeRPC) ReconcileFollows(context.Context, *connect.Request[watcherv1.R
 
 // fakeRegistry answers the registry's directories, or err.
 type fakeRegistry struct {
-	workspaces []wsm.Workspace
+	workspaces []workspacestate.Workspace
 	err        error
 }
 
-func (r *fakeRegistry) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (r *fakeRegistry) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	return r.workspaces, r.err
 }
-func (r *fakeRegistry) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (r *fakeRegistry) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	return nil, r.err
 }
 
@@ -86,7 +87,7 @@ func TestNewClientRefusesAMissingCollaborator(t *testing.T) {
 
 func TestAPassedThroughAnswerIsTheMirrorWithItsDirsFilled(t *testing.T) {
 	// Arrange
-	c, _ := newClient(t, &fakeRPC{list: oneSubscription()}, &fakeRegistry{workspaces: []wsm.Workspace{{ID: "w1", Dir: "/w1"}}})
+	c, _ := newClient(t, &fakeRPC{list: oneSubscription()}, &fakeRegistry{workspaces: []workspacestate.Workspace{{ID: "w1", Dir: "/w1"}}})
 
 	// Act
 	got, err := c.ListPullRequestSubscriptions(context.Background(), &watcherv1.ListPullRequestSubscriptionsRequest{})
@@ -156,7 +157,7 @@ func TestPullRequestSubscriptionsAnswersEachByItsPullRequest(t *testing.T) {
 			if (err != nil) != tt.wantErr || len(got) != tt.want {
 				t.Fatalf("PullRequestSubscriptions = %v, %v; want %d, an error %v", got, err, tt.want, tt.wantErr)
 			}
-			if tt.want == 1 && got[wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 7}] == nil {
+			if tt.want == 1 && got[linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 7}] == nil {
 				t.Fatalf("subscriptions = %v, want o/r#7's", got)
 			}
 		})
@@ -180,7 +181,7 @@ func TestSubscribeSlackThreadAtCreationSubscribesAsTheCreation(t *testing.T) {
 			c, _ := newClient(t, rpc, &fakeRegistry{})
 
 			// Act
-			err := c.SubscribeSlackThreadAtCreation(context.Background(), wsm.Workspace{ID: "w1", Life: 2}, "https://acme.slack.com/archives/C1/p1", wsm.SlackThreadModeRespond)
+			err := c.SubscribeSlackThreadAtCreation(context.Background(), workspacestate.Workspace{ID: "w1", Life: 2}, "https://acme.slack.com/archives/C1/p1", linkstate.SlackThreadModeRespond)
 
 			// Assert
 			if (err != nil) != tt.wantErr || len(rpc.slackAsked) != 1 {
@@ -222,12 +223,12 @@ func TestReconcileFollowsWakesTheWatcher(t *testing.T) {
 
 func TestSlackModeWatcherSpellsEveryMode(t *testing.T) {
 	tests := []struct {
-		mode wsm.SlackThreadMode
+		mode linkstate.SlackThreadMode
 		arm  func(*watcherv1.SlackThreadMode) bool
 	}{
-		{mode: wsm.SlackThreadModeListen, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetListen() != nil }},
-		{mode: wsm.SlackThreadModeRespond, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetRespond() != nil }},
-		{mode: wsm.SlackThreadModeInteract, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetInteract() != nil }},
+		{mode: linkstate.SlackThreadModeListen, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetListen() != nil }},
+		{mode: linkstate.SlackThreadModeRespond, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetRespond() != nil }},
+		{mode: linkstate.SlackThreadModeInteract, arm: func(m *watcherv1.SlackThreadMode) bool { return m.GetInteract() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.mode), func(t *testing.T) {

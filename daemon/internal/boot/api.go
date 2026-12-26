@@ -35,6 +35,8 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wsm"
 )
@@ -105,7 +107,7 @@ type Report struct {
 	// GoneServingReleased are the serving rows this boot cleared because they
 	// named a daemon that no longer runs: this daemon boots alone, so every
 	// other instance a row names is gone.
-	GoneServingReleased []wsm.ServingRelease
+	GoneServingReleased []sessionstate.ServingRelease
 	// ClosedServingReleased are the CLOSED workspaces whose row still named a
 	// serving instance (or a spawned shim pid), which this boot released: a
 	// closed workspace is served by no daemon.
@@ -123,11 +125,11 @@ type Report struct {
 	// daemon does not answer a single unary until the reconciliation has
 	// returned. The caller runs `BringUp` over this set once the listener is
 	// accepting. See BringUp for the invariant.
-	PendingBringUp []wsm.Workspace
+	PendingBringUp []workspacestate.Workspace
 	// WithheldBringUp are the open, client-less workspaces the bring-up does
 	// NOT start because their shim was not up when the last daemon stopped
 	// (bringup.OnlyWasUp). Each is started by its next prompt.
-	WithheldBringUp []wsm.Workspace
+	WithheldBringUp []workspacestate.Workspace
 	// Undetermined are the workspaces whose kernel lock probe could not tell.
 	// They are neither adopted nor orphan-closed: "could not tell" is never
 	// read as free, and this record is the only place that says so.
@@ -142,7 +144,7 @@ type Report struct {
 	// took them is gone: a previous daemon that died without the orderly close
 	// that releases what it holds. Each one is an invariant violation this
 	// boot repaired, and was stated at ERROR.
-	OrphanLeases []wsm.Lease
+	OrphanLeases []sessionstate.Lease
 }
 
 // BringUpReport is what the bring-up step did. It is separate from Report
@@ -199,7 +201,7 @@ type Sequence interface {
 	// runs it on its own goroutine once the daemon is serving. It still logs
 	// its per-workspace records and its one summary, and every failure is
 	// still per workspace and still raises that workspace's own fault.
-	BringUp(ctx context.Context, pending []wsm.Workspace) BringUpReport
+	BringUp(ctx context.Context, pending []workspacestate.Workspace) BringUpReport
 	// Joining reports whether an older daemon runs beside this one, or may: it
 	// was started as a successor, or without the proof that it is the last
 	// (Deps.Last). It then takes ownership workspace by workspace.
@@ -269,7 +271,7 @@ type Deps struct {
 	// answers whether the tree was recreated, records every outcome under the
 	// op it is given, and errs only when the close could not be written.
 	// Required.
-	SettleMissingDirectory func(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error)
+	SettleMissingDirectory func(ctx context.Context, op string, ws workspacestate.Workspace, statErr error) (bool, error)
 	// RunDir is the kernel-lock directory the workspace locks are probed in.
 	RunDir string
 	// Last proves this daemon is the last of its state root. Only then does

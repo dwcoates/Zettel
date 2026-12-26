@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/wsm"
 )
 
 // ErrCompactionKey is a compaction whose idempotency key could not be minted:
@@ -40,5 +40,5 @@ func SubmitCompaction(ctx context.Context, prompts Submitter, ws ids.WorkspaceID
 	if err != nil {
 		return Outcome{}, fmt.Errorf("%w: %w", ErrCompactionKey, err)
 	}
-	return prompts.Submit(ctx, ws, feed.SaidText(CompactionText(instructions)), key, origin, nil, wsm.DeliveryDeferred, nil)
+	return prompts.Submit(ctx, ws, feed.SaidText(CompactionText(instructions)), key, origin, nil, promptstate.DeliveryDeferred, nil)
 }

@@ -8,7 +8,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // recordLandings records one queue landing per workspace, at the given
@@ -16,7 +17,7 @@ import (
 func recordLandings(t *testing.T, h *harness, landed map[ids.WorkspaceID]time.Time) {
 	t.Helper()
 	for ws, at := range landed {
-		landing := wsm.MergeLanding{Repo: scopedKey(h), Head: "head-" + string(ws), Path: wsm.LandingThroughQueue,
+		landing := mergestate.MergeLanding{Repo: scopedKey(h), Head: "head-" + string(ws), Path: mergestate.LandingThroughQueue,
 			Branch: "branch-" + string(ws), Workspace: ws, WorkspaceName: string(ws), LandedAt: at}
 		if _, err := h.db.checks().RecordMergeLanding(context.Background(), landing); err != nil {
 			t.Fatal(err)
@@ -220,16 +221,16 @@ func TestALandingToldItsVerdictAwaitsJudgmentNoMore(t *testing.T) {
 func TestADeploysEndIsToldToTheLandingsItCarried(t *testing.T) {
 	tests := []struct {
 		name         string
-		ending       wsm.DeployEnding
+		ending       deploystate.DeployEnding
 		takenOver    bool
 		wantTold     bool
 		wantDeployed bool
 	}{
-		{name: "rolled out", ending: wsm.DeployFinished, wantTold: true, wantDeployed: true},
-		{name: "rolled out, seen by the daemon that took it over", ending: wsm.DeployFinished, takenOver: true, wantTold: true, wantDeployed: true},
-		{name: "nothing to roll out", ending: wsm.DeployUnchanged, wantTold: true, wantDeployed: true},
-		{name: "stopped short", ending: wsm.DeployStoppedShort, wantTold: true},
-		{name: "a crash is no deploy", ending: wsm.DaemonCrashed},
+		{name: "rolled out", ending: deploystate.DeployFinished, wantTold: true, wantDeployed: true},
+		{name: "rolled out, seen by the daemon that took it over", ending: deploystate.DeployFinished, takenOver: true, wantTold: true, wantDeployed: true},
+		{name: "nothing to roll out", ending: deploystate.DeployUnchanged, wantTold: true, wantDeployed: true},
+		{name: "stopped short", ending: deploystate.DeployStoppedShort, wantTold: true},
+		{name: "a crash is no deploy", ending: deploystate.DaemonCrashed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -264,7 +265,7 @@ func TestACheckReleasedAfterItsDeploysEndTellsNothingMore(t *testing.T) {
 	owe(t, h)
 	withLead(t, h)
 	recordLandings(t, h, map[ids.WorkspaceID]time.Time{"ws-a": deployStarted.Add(-time.Minute)})
-	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished); err != nil {
+	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployFinished); err != nil {
 		t.Fatal(err)
 	}
 
@@ -292,8 +293,8 @@ func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testi
 			h := checked(t)
 			owe(t, h)
 			at := deployStarted.Add(-time.Minute)
-			if _, err := h.db.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *wsm.QueueBatching) error {
-				m.Landed = []wsm.QueueBatch{{LandedHead: "made-1", LandedAt: at, Members: []wsm.BatchMember{{Workspace: theWorkspace}}}}
+			if _, err := h.db.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *mergestate.QueueBatching) error {
+				m.Landed = []mergestate.QueueBatch{{LandedHead: "made-1", LandedAt: at, Members: []mergestate.BatchMember{{Workspace: theWorkspace}}}}
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -301,7 +302,7 @@ func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testi
 			if tt.recorded {
 				recordLandings(t, h, map[ids.WorkspaceID]time.Time{theWorkspace: at})
 			}
-			if err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished); err != nil {
+			if err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployFinished); err != nil {
 				t.Fatal(err)
 			}
 

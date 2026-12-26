@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 func TestTheTurnEdgesAreToldWhereTheyHappen(t *testing.T) {
@@ -20,7 +20,7 @@ func TestTheTurnEdgesAreToldWhereTheyHappen(t *testing.T) {
 		{name: "a turn closing is an end", act: func(t *testing.T, h *harness) {
 			running(t, h, "running-turn", "the running work")
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 		}, want: []string{"ended:" + string(theWorkspace)}},
 		{name: "turns an adoption found ended are one unobserved end", act: func(_ *testing.T, h *harness) {
 			h.q.OnTurnsEndedUnobserved(theWorkspace, []ids.TurnID{"t1", "t2"})

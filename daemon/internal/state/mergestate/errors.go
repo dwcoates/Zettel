@@ -157,3 +157,8 @@ type MergePlaceOutOfRangeError struct {
 func (e *MergePlaceOutOfRangeError) Error() string {
 	return fmt.Sprintf("wsm: waiting place %d is past the last of the %d merges waiting", e.Index, e.Waiting)
 }
+
+// ErrMergeAheadReturned refuses to take a merge off its queue for its merge
+// ahead not landing (MergeLeftAheadDidNotLand) when its entry records no such
+// departure: the merge ahead was requeued, and the entry waits on it again.
+var ErrMergeAheadReturned = errors.New("wsm: the merge ahead stands in the queue again")

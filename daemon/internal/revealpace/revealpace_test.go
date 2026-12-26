@@ -9,13 +9,13 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // fakeStore is the durable record, in memory, with injectable failures. The
 // tests read puts once the pacer is closed, and taken while it writes.
 type fakeStore struct {
-	windows []wsm.RevealSpeedWindow
+	windows []viewstate.RevealSpeedWindow
 	readErr error
 	putErr  error
 	// busy, when set, holds every write until it is closed, and started is
@@ -24,7 +24,7 @@ type fakeStore struct {
 	started chan struct{}
 
 	mu   sync.Mutex
-	puts []wsm.RevealSpeedWindow
+	puts []viewstate.RevealSpeedWindow
 }
 
 // taken is how many windows the store took.
@@ -34,7 +34,7 @@ func (f *fakeStore) taken() int {
 	return len(f.puts)
 }
 
-func (f *fakeStore) PutRevealSpeedWindow(_ context.Context, w wsm.RevealSpeedWindow) error {
+func (f *fakeStore) PutRevealSpeedWindow(_ context.Context, w viewstate.RevealSpeedWindow) error {
 	if f.started != nil {
 		f.started <- struct{}{}
 	}
@@ -50,13 +50,13 @@ func (f *fakeStore) PutRevealSpeedWindow(_ context.Context, w wsm.RevealSpeedWin
 	return nil
 }
 
-func (f *fakeStore) RevealSpeedWindows(context.Context) ([]wsm.RevealSpeedWindow, error) {
+func (f *fakeStore) RevealSpeedWindows(context.Context) ([]viewstate.RevealSpeedWindow, error) {
 	return f.windows, f.readErr
 }
 
 var (
-	prose    = Key{Model: "claude-opus-5", Kind: wsm.RevealKindProse}
-	thinking = Key{Model: "claude-opus-5", Kind: wsm.RevealKindThinking}
+	prose    = Key{Model: "claude-opus-5", Kind: viewstate.RevealKindProse}
+	thinking = Key{Model: "claude-opus-5", Kind: viewstate.RevealKindThinking}
 )
 
 // ramp answers n speeds 1, 2, ..., n, so the p-th percentile of a window of
@@ -93,11 +93,11 @@ func hasRecord(log *dlog.TestLogger, level, operation string) (dlog.Record, bool
 func TestDefaultBoundsPerKind(t *testing.T) {
 	cases := []struct {
 		name string
-		kind wsm.RevealKind
+		kind viewstate.RevealKind
 		want Bounds
 	}{
-		{name: "thinking", kind: wsm.RevealKindThinking, want: Bounds{MinCharsPerSecond: 45, MaxCharsPerSecond: 55}},
-		{name: "prose", kind: wsm.RevealKindProse, want: Bounds{MinCharsPerSecond: 49, MaxCharsPerSecond: 90}},
+		{name: "thinking", kind: viewstate.RevealKindThinking, want: Bounds{MinCharsPerSecond: 45, MaxCharsPerSecond: 55}},
+		{name: "prose", kind: viewstate.RevealKindProse, want: Bounds{MinCharsPerSecond: 49, MaxCharsPerSecond: 90}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestBoundsIsTheKindsDefaultUntilEnoughBlocks(t *testing.T) {
 	got := p.Bounds(prose)
 
 	// Assert
-	if want := DefaultBounds(wsm.RevealKindProse); got != want {
+	if want := DefaultBounds(viewstate.RevealKindProse); got != want {
 		t.Fatalf("Bounds with %d blocks = %+v, want the default %+v", MinBlocks-1, got, want)
 	}
 }
@@ -228,7 +228,7 @@ func TestObservePanicsOnASpeedThatIsNotPositiveAndFinite(t *testing.T) {
 				if recover() == nil {
 					t.Fatalf("Observe accepted %v", tc.speed)
 				}
-				if got := p.Bounds(prose); got != DefaultBounds(wsm.RevealKindProse) {
+				if got := p.Bounds(prose); got != DefaultBounds(viewstate.RevealKindProse) {
 					t.Fatalf("a refused speed changed the window: Bounds = %+v", got)
 				}
 			}()
@@ -248,13 +248,13 @@ func TestWindowsAreKeptPerModelAndKind(t *testing.T) {
 
 	// Act
 	gotThinking := p.Bounds(thinking)
-	gotOtherModel := p.Bounds(Key{Model: "claude-haiku-4-5", Kind: wsm.RevealKindProse})
+	gotOtherModel := p.Bounds(Key{Model: "claude-haiku-4-5", Kind: viewstate.RevealKindProse})
 
 	// Assert
-	if want := DefaultBounds(wsm.RevealKindThinking); gotThinking != want {
+	if want := DefaultBounds(viewstate.RevealKindThinking); gotThinking != want {
 		t.Fatalf("thinking Bounds = %+v, want its own default %+v", gotThinking, want)
 	}
-	if want := DefaultBounds(wsm.RevealKindProse); gotOtherModel != want {
+	if want := DefaultBounds(viewstate.RevealKindProse); gotOtherModel != want {
 		t.Fatalf("another model's Bounds = %+v, want its own default %+v", gotOtherModel, want)
 	}
 }
@@ -265,14 +265,14 @@ func TestKindBoundsPoolsEveryModelOfTheKind(t *testing.T) {
 	p, _ := load(t, &fakeStore{})
 	for range MinBlocks / 2 {
 		p.Observe(prose, 60)
-		p.Observe(Key{Model: "claude-haiku-4-5", Kind: wsm.RevealKindProse}, 60)
+		p.Observe(Key{Model: "claude-haiku-4-5", Kind: viewstate.RevealKindProse}, 60)
 	}
 	for range MinBlocks {
 		p.Observe(thinking, 7)
 	}
 
 	// Act
-	got := p.KindBounds(wsm.RevealKindProse)
+	got := p.KindBounds(viewstate.RevealKindProse)
 
 	// Assert
 	if want := (Bounds{MinCharsPerSecond: 60, MaxCharsPerSecond: 60}); got != want {
@@ -286,17 +286,17 @@ func TestKindBoundsIsTheKindsDefaultUntilEnoughBlocks(t *testing.T) {
 	observeAll(p, prose, ramp(MinBlocks-1))
 
 	// Act
-	got := p.KindBounds(wsm.RevealKindProse)
+	got := p.KindBounds(viewstate.RevealKindProse)
 
 	// Assert
-	if want := DefaultBounds(wsm.RevealKindProse); got != want {
+	if want := DefaultBounds(viewstate.RevealKindProse); got != want {
 		t.Fatalf("KindBounds = %+v, want the default %+v", got, want)
 	}
 }
 
 func TestLoadResumesTheStoredWindows(t *testing.T) {
 	// Arrange
-	store := &fakeStore{windows: []wsm.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: ramp(40)}}}
+	store := &fakeStore{windows: []viewstate.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: ramp(40)}}}
 
 	// Act
 	p, log := load(t, store)
@@ -319,7 +319,7 @@ func TestLoadKeepsOnlyTheNewestSpeedsOfAnOversizedWindow(t *testing.T) {
 	for range WindowSize {
 		speeds = append(speeds, 100)
 	}
-	store := &fakeStore{windows: []wsm.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: speeds}}}
+	store := &fakeStore{windows: []viewstate.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: speeds}}}
 
 	// Act
 	p, _ := load(t, store)
@@ -365,7 +365,7 @@ func TestPersistWritesTheKeysWindowOldestFirst(t *testing.T) {
 	p.Close()
 
 	// Assert
-	want := []wsm.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: []float64{10, 20}}}
+	want := []viewstate.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: []float64{10, 20}}}
 	if !reflect.DeepEqual(store.puts, want) {
 		t.Fatalf("puts = %+v, want %+v", store.puts, want)
 	}
@@ -406,7 +406,7 @@ func TestAWindowOwedTwiceIsWrittenOnceWithItsNewestSpeed(t *testing.T) {
 	p.Close()
 
 	// Assert
-	want := []wsm.RevealSpeedWindow{
+	want := []viewstate.RevealSpeedWindow{
 		{Model: thinking.Model, Kind: thinking.Kind, CharsPerSecond: []float64{5}},
 		{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: []float64{10, 20}},
 	}

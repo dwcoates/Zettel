@@ -8,14 +8,16 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // fixture is a registry of workspaces, each with a session and a sidecar dir,
 // and the subagent files on disk.
 type fixture struct {
-	workspaces    []wsm.Workspace
-	sessions      map[wsm.WorkspaceID]wsm.Session
+	workspaces    []workspacestate.Workspace
+	sessions      map[ids.WorkspaceID]sessionstate.Session
 	sidecars      map[string]string // workspace dir -> sidecar dir
 	files         map[string]bool
 	registryErr   error
@@ -27,7 +29,7 @@ type fixture struct {
 
 func newFixture() *fixture {
 	return &fixture{
-		sessions: map[wsm.WorkspaceID]wsm.Session{},
+		sessions: map[ids.WorkspaceID]sessionstate.Session{},
 		sidecars: map[string]string{},
 		files:    map[string]bool{},
 		log:      dlog.NewTestLogger(),
@@ -36,10 +38,10 @@ func newFixture() *fixture {
 
 // add registers a workspace of REPO with a session whose sidecar is SIDECAR,
 // holding the subagents named in AGENTS.
-func (f *fixture) add(id wsm.WorkspaceID, repo wsm.RepoID, sidecar string, agents ...string) {
+func (f *fixture) add(id ids.WorkspaceID, repo ids.RepoID, sidecar string, agents ...string) {
 	dir := "/wt/" + string(id)
-	f.workspaces = append(f.workspaces, wsm.Workspace{ID: id, Repo: repo, Dir: dir})
-	f.sessions[id] = wsm.Session{Workspace: id, VendorSessionID: "vendor-" + string(id)}
+	f.workspaces = append(f.workspaces, workspacestate.Workspace{ID: id, Repo: repo, Dir: dir})
+	f.sessions[id] = sessionstate.Session{Workspace: id, VendorSessionID: "vendor-" + string(id)}
 	f.sidecars[dir] = sidecar
 	for _, agent := range agents {
 		f.files[TranscriptFile(sidecar, agent)] = true
@@ -48,10 +50,10 @@ func (f *fixture) add(id wsm.WorkspaceID, repo wsm.RepoID, sidecar string, agent
 
 func (f *fixture) finder() *Finder {
 	return New(Deps{
-		Workspaces: func(context.Context) ([]wsm.Workspace, error) { return f.workspaces, f.registryErr },
-		Session: func(_ context.Context, id wsm.WorkspaceID) (wsm.Session, bool, error) {
+		Workspaces: func(context.Context) ([]workspacestate.Workspace, error) { return f.workspaces, f.registryErr },
+		Session: func(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 			if f.sessionErr != nil {
-				return wsm.Session{}, false, f.sessionErr
+				return sessionstate.Session{}, false, f.sessionErr
 			}
 			s, ok := f.sessions[id]
 			return s, ok, nil

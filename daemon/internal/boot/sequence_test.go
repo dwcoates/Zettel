@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -85,7 +89,7 @@ func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 			ws := h.register(t, t.TempDir(), tt.lock)
 			workspace := ws.ID
 			h.rollout.onReconcile = func() {
-				if _, err := h.db.OpenFault(context.Background(), wsm.Fault{
+				if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{
 					Workspace: &workspace, Kind: health.KindBounceUnknown,
 				}); err != nil {
 					t.Errorf("OpenFault: %v", err)
@@ -96,7 +100,7 @@ func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 			if _, err := h.seq.Run(context.Background()); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &workspace, Kind: health.KindBounceUnknown})
+			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &workspace, Kind: health.KindBounceUnknown})
 
 			// Assert.
 			if err != nil {
@@ -241,8 +245,8 @@ func TestAClientLessWorkspaceHasItsOrphanedTurnsClosed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	turn := wsm.NewTurnID()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
+	turn := ids.NewTurnID()
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 
@@ -257,7 +261,7 @@ func TestAClientLessWorkspaceHasItsOrphanedTurnsClosed(t *testing.T) {
 		t.Fatalf("report.Orphaned = %v, want [%v]", report.Orphaned, turn)
 	}
 	owed, err := h.db.OwedTurns(context.Background(), ws.ID)
-	if err != nil || !slices.Equal(owed, []wsm.TurnID{turn}) {
+	if err != nil || !slices.Equal(owed, []ids.TurnID{turn}) {
 		t.Fatalf("OwedTurns = %v, %v; want the crash's cut turn %v resumed by the next session", owed, err, turn)
 	}
 }
@@ -269,8 +273,8 @@ func TestAnAdoptedWorkspaceKeepsItsInFlightTurns(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
-	turn := wsm.NewTurnID()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
+	turn := ids.NewTurnID()
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 
@@ -316,7 +320,7 @@ func TestAClosedWorkspaceIsSkipped(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
-	if err := h.db.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -353,7 +357,7 @@ func TestBootReleasesAClosedWorkspacesServing(t *testing.T) {
 			h := newHarness(t)
 			ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
 			if tt.closed {
-				if err := h.db.MarkFinished(ctx, ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+				if err := h.db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 					t.Fatalf("MarkFinished: %v", err)
 				}
 			}
@@ -361,7 +365,7 @@ func TestBootReleasesAClosedWorkspacesServing(t *testing.T) {
 			// still takes a finished workspace's row and never given up. The
 			// open row is this daemon's own: one naming another instance is
 			// released whatever its standing (releaseGoneServing).
-			claimant, claim := wsm.NewInstanceID(), h.db.ClaimUnownedServingEvenFinished
+			claimant, claim := ids.NewInstanceID(), h.db.ClaimUnownedServingEvenFinished
 			if !tt.closed {
 				claimant, claim = testInstance, h.db.ClaimUnownedServing
 			}
@@ -476,8 +480,8 @@ func TestTheRestoredHoldsAreCounted(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	turn := wsm.NewTurnID()
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	turn := ids.NewTurnID()
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Turn:      turn,
 		Workspace: ws.ID,
 		Said:      userSaid("hello"),
@@ -506,7 +510,7 @@ func TestAMergeHeldLeaseIsReportedAsRecovered(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	if _, err := h.db.AcquireLease(context.Background(), ws.ID, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws.ID, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -747,8 +751,8 @@ func TestTheOrphanCloseIsStampedWithTheInjectedInstant(t *testing.T) {
 	stamp := instant.Add(3 * time.Hour)
 	h := newHarness(t, func(d *Deps, _ *harness) { d.Now = func() time.Time { return stamp } })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	turn := wsm.NewTurnID()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
+	turn := ids.NewTurnID()
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 
@@ -822,7 +826,7 @@ func TestRunRefusesWhenAStaleSocketCannotBeCleared(t *testing.T) {
 // answer for as if it were still running.
 func TestRunRefusesWhenAClientLessWorkspacesTurnsCannotBeClosed(t *testing.T) {
 	// Arrange.
-	var ws wsm.Workspace
+	var ws workspacestate.Workspace
 	h := newHarness(t, func(d *Deps, h *harness) {
 		d.DB = failingCloseOrphans{DB: h.db, only: &ws.ID, err: errBoom}
 	})
@@ -846,7 +850,7 @@ func TestRunRefusesWhenAClientLessWorkspacesTurnsCannotBeClosed(t *testing.T) {
 // a lease that could not be read is never guessed at.
 func TestRunRefusesWhenAWorkspacesLeaseCannotBeRead(t *testing.T) {
 	// Arrange.
-	var only wsm.WorkspaceID
+	var only ids.WorkspaceID
 	h := newHarness(t, func(d *Deps, h *harness) {
 		d.DB = failingLease{DB: h.db, err: errBoom, only: &only}
 	})
@@ -870,7 +874,7 @@ func TestRunRefusesWhenAWorkspacesLeaseCannotBeRead(t *testing.T) {
 // merge whose in-flight set is unknown is worse than refusing the boot.
 func TestRunDoesNotRecoverMergesAfterAnUnreadableLease(t *testing.T) {
 	// Arrange.
-	var only wsm.WorkspaceID
+	var only ids.WorkspaceID
 	h := newHarness(t, func(d *Deps, h *harness) {
 		d.DB = failingLease{DB: h.db, err: errBoom, only: &only}
 	})
@@ -967,8 +971,8 @@ func TestAnUnreachableSurvivorKeepsItsInFlightTurns(t *testing.T) {
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = 20 * time.Millisecond })
 	h.supervisor.hang = true
 	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
-	turn := wsm.NewTurnID()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
+	turn := ids.NewTurnID()
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 
@@ -1157,7 +1161,7 @@ func TestAWorkspaceWhoseDirectoryIsGoneIsClosed(t *testing.T) {
 
 // restoringDir makes the harness's restorer RECREATE the directory, as a
 // worktree add from a surviving branch does.
-func restoringDir(ws wsm.Workspace) (bool, error) {
+func restoringDir(ws workspacestate.Workspace) (bool, error) {
 	return true, os.MkdirAll(ws.Dir, 0o755)
 }
 
@@ -1246,7 +1250,7 @@ func TestAWorkspaceWhoseRestoreFailsIsClosedAndTheBootCompletes(t *testing.T) {
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
-	h.restore = func(wsm.Workspace) (bool, error) { return false, errors.New("git exploded") }
+	h.restore = func(workspacestate.Workspace) (bool, error) { return false, errors.New("git exploded") }
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -1262,7 +1266,7 @@ func TestAWorkspaceWhoseRestoreFailsIsClosedAndTheBootCompletes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Workspace(%v): %v", ws.ID, err)
 	}
-	if record.Finish == nil || record.Finish.By != wsm.FinishByDaemon {
+	if record.Finish == nil || record.Finish.By != workspacestate.FinishByDaemon {
 		t.Fatalf("close record = %v, want the daemon's own close", record.Finish)
 	}
 }
@@ -1273,7 +1277,7 @@ func TestAnAlreadyClosedMissingDirectoryIsNeverRecreated(t *testing.T) {
 	h := newHarness(t)
 	dir := t.TempDir()
 	ws := h.register(t, dir, sessionlock.StateFree)
-	if err := h.db.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -1321,9 +1325,9 @@ type settledRowUnreadable struct {
 	h *harness
 }
 
-func (d settledRowUnreadable) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d settledRowUnreadable) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if len(d.h.settleAsked) != 0 {
-		return wsm.Workspace{}, errBoom
+		return workspacestate.Workspace{}, errBoom
 	}
 	return d.DB.Workspace(ctx, id)
 }
@@ -1395,7 +1399,7 @@ func TestAnAlreadyClosedMissingDirectoryIsNotReClosed(t *testing.T) {
 	h := newHarness(t)
 	dir := t.TempDir()
 	ws := h.register(t, dir, sessionlock.StateFree)
-	if err := h.db.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -1527,11 +1531,11 @@ func TestABootTimesEachWorkspaceItStarts(t *testing.T) {
 func TestABootLeavesAWorkspaceWhoseShimWasNotUpAsItIs(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(t *testing.T, h *harness, ws wsm.Workspace)
+		arrange func(t *testing.T, h *harness, ws workspacestate.Workspace)
 	}{
-		{name: "a hibernated workspace stays hibernated", arrange: func(t *testing.T, h *harness, ws wsm.Workspace) { h.hibernate(t, ws) }},
-		{name: "a killed workspace stays down", arrange: func(t *testing.T, h *harness, ws wsm.Workspace) {
-			if err := h.db.SetSessionTerminal(context.Background(), ws.ID, wsm.SessionTerminal{Kind: "killed", At: instant}); err != nil {
+		{name: "a hibernated workspace stays hibernated", arrange: func(t *testing.T, h *harness, ws workspacestate.Workspace) { h.hibernate(t, ws) }},
+		{name: "a killed workspace stays down", arrange: func(t *testing.T, h *harness, ws workspacestate.Workspace) {
+			if err := h.db.SetSessionTerminal(context.Background(), ws.ID, sessionstate.SessionTerminal{Kind: "killed", At: instant}); err != nil {
 				t.Fatalf("SetSessionTerminal: %v", err)
 			}
 		}},
@@ -1913,7 +1917,7 @@ func TestABootStartsNoSessionForAClosedRow(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	if err := h.db.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -2478,7 +2482,7 @@ func TestAnInertSurvivorsHoldsAreSettledAfterItsCarriedGateStands(t *testing.T) 
 
 	// Assert.
 	h.queue.mu.Lock()
-	got := append([]wsm.WorkspaceID(nil), h.queue.reconnects...)
+	got := append([]ids.WorkspaceID(nil), h.queue.reconnects...)
 	h.queue.mu.Unlock()
 	if settledAtTakeUp != 0 || len(got) != 1 || got[0] != ws.ID {
 		t.Fatalf("settled at take-up = %d, settled = %v, want [%v] settled after the carries", settledAtTakeUp, got, ws.ID)
@@ -2572,7 +2576,7 @@ func contains(list []ids.WorkspaceID, want ids.WorkspaceID) bool {
 }
 
 // containsWorkspace reports whether a list of workspace records holds one id.
-func containsWorkspace(list []wsm.Workspace, want ids.WorkspaceID) bool {
+func containsWorkspace(list []workspacestate.Workspace, want ids.WorkspaceID) bool {
 	for _, ws := range list {
 		if ws.ID == want {
 			return true
@@ -2675,7 +2679,7 @@ func TestTheMainWorktreesAreEnsuredAfterTheGoneRepositoriesAreRetired(t *testing
 	}
 
 	// Assert
-	if _, found := wsm.RepositoryWithID(h.reposAtMainEnsure, main.Repo); found {
+	if _, found := workspacestate.RepositoryWithID(h.reposAtMainEnsure, main.Repo); found {
 		t.Fatalf("EnsureMainWorktrees ran while the gone repository %s was still registered", main.Repo)
 	}
 }
@@ -2767,7 +2771,7 @@ func TestTheBootReleasesALeaseItsOwnerLeftBehind(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	orphan := h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+	orphan := h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
 	report, err := h.seq.Run(context.Background())
@@ -2798,7 +2802,7 @@ func TestTheBootKeepsALeaseItsOwnLiveOperationHolds(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	own, err := h.db.AcquireLease(context.Background(), ws.ID, wsm.HolderRestart, wsm.PolicyHold)
+	own, err := h.db.AcquireLease(context.Background(), ws.ID, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -2825,7 +2829,7 @@ func TestAJoiningBootReleasesNoLease(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { joins(d) })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	incumbents := h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+	incumbents := h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
 	report, err := h.seq.Run(context.Background())
@@ -2847,7 +2851,7 @@ func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{DB: d.DB, err: errBoom} })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
 	_, err := h.seq.Run(context.Background())
@@ -2862,7 +2866,7 @@ func TestABootReportsNoLeaseTheStoreDidNotRelease(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{DB: d.DB} })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
 	report, err := h.seq.Run(context.Background())
@@ -2885,7 +2889,7 @@ func TestABootAloneReleasesTheServingRowsOfGoneDaemons(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
 	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
-	gone := wsm.NewInstanceID()
+	gone := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, gone); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
@@ -2904,7 +2908,7 @@ func TestABootAloneReleasesTheServingRowsOfGoneDaemons(t *testing.T) {
 		}
 	})
 	t.Run("the report names the row and the gone instance", func(t *testing.T) {
-		want := wsm.ServingRelease{Workspace: ws.ID, Instance: gone}
+		want := sessionstate.ServingRelease{Workspace: ws.ID, Instance: gone}
 		if len(report.GoneServingReleased) != 1 || report.GoneServingReleased[0] != want {
 			t.Fatalf("report.GoneServingReleased = %+v, want %+v", report.GoneServingReleased, want)
 		}
@@ -2928,7 +2932,7 @@ func TestAJoiningBootReleasesNoServingRow(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
-	incumbent := wsm.NewInstanceID()
+	incumbent := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, incumbent); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
@@ -2954,7 +2958,7 @@ func TestTheBootFailsWhenTheGoneDaemonsServingRowsCannotBeReleased(t *testing.T)
 	ctx := context.Background()
 	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingOthersServing{DB: d.DB, err: errBoom} })
 	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
-	gone := wsm.NewInstanceID()
+	gone := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, gone); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
@@ -2997,7 +3001,7 @@ func TestTheBootTakesUpTheCarriesBeforeReleasingTheOutgoingDaemonsHolds(t *testi
 	// Arrange
 	h := newFileHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.previousProcessLease(t, ws.ID, wsm.HolderRestart)
+	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 	releasedAtTakeUp, releasedAtFinish := -1, -1
 	h.rollout.onTakeUp = func() { releasedAtTakeUp = len(h.queue.leaseChanges()) }
 	h.rollout.onFinish = func() { releasedAtFinish = len(h.queue.leaseChanges()) }
@@ -3060,14 +3064,14 @@ func TestTheBootFailsWhenTheCarriesCannotBeTakenUp(t *testing.T) {
 func TestAShimThatWasUpComesBackBackloggedOrNot(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(t *testing.T, h *harness, ws wsm.Workspace)
+		arrange func(t *testing.T, h *harness, ws workspacestate.Workspace)
 	}{
-		{name: "a backlogged workspace", arrange: func(t *testing.T, h *harness, ws wsm.Workspace) {
+		{name: "a backlogged workspace", arrange: func(t *testing.T, h *harness, ws workspacestate.Workspace) {
 			if err := h.db.SetBacklogged(context.Background(), ws.ID, true, time.Unix(1_700_000_000, 0)); err != nil {
 				t.Fatalf("SetBacklogged: %v", err)
 			}
 		}},
-		{name: "a workspace in a collapsed repository section", arrange: func(t *testing.T, h *harness, ws wsm.Workspace) {
+		{name: "a workspace in a collapsed repository section", arrange: func(t *testing.T, h *harness, ws workspacestate.Workspace) {
 			if err := h.db.SetRepositoryFolded(context.Background(), ws.Repo, true); err != nil {
 				t.Fatalf("SetRepositoryFolded: %v", err)
 			}
@@ -3315,7 +3319,7 @@ func TestAWorkspaceAtItsRecordedColdGateIsNeverMarkedBringingUp(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	if err := h.db.SetColdGate(context.Background(), ws.ID, wsm.ColdGateRecord{
+	if err := h.db.SetColdGate(context.Background(), ws.ID, sessionstate.ColdGateRecord{
 		VendorSessionID: "vendor-" + string(ws.ID), Cold: &conversationv1.SessionCold{},
 	}); err != nil {
 		t.Fatalf("SetColdGate: %v", err)
@@ -3350,7 +3354,7 @@ func TestTheBootFinishesTheMovingMovesBeforeItReadsTheRegistry(t *testing.T) {
 	moved := t.TempDir()
 	h.finishMoves = func(ctx context.Context) {
 		to := moved
-		if err := h.db.Rename(ctx, ws.ID, "moved", &wsm.MoveTarget{Branch: "moved", Dir: to}); err != nil {
+		if err := h.db.Rename(ctx, ws.ID, "moved", &workspacestate.MoveTarget{Branch: "moved", Dir: to}); err != nil {
 			t.Fatalf("Rename: %v", err)
 		}
 		if _, _, err := h.db.CompleteMove(ctx, ws.ID); err != nil {

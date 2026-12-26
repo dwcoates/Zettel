@@ -6,7 +6,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -20,7 +21,7 @@ import (
 // (2026-12-24), most to be rebased again at the next landing.
 //
 // A MERGE ALREADY OUT OF LINE FOR SUCH A CONFLICT
-// (wsm.MergeAsideWaitingConflicts), recorded by the build before this ruling,
+// (mergestate.MergeAsideWaitingConflicts), recorded by the build before this ruling,
 // is still brought home: its session resolves the conflict and it returns to
 // the line (resolveWaiting). Nothing steps a merge aside so any more.
 //
@@ -157,7 +158,7 @@ func (r *run) settleBackground(ctx context.Context, end backgroundEnd) {
 // returns to the line (settleBackground). A workspace that is busy or held by
 // another lease cannot be rebased now: the merge returns to the line at once,
 // recorded at INFO, giving the slot on, and meets the conflict at the head.
-func (o *orchestrator) resolveWaiting(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
+func (o *orchestrator) resolveWaiting(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) {
 	const op = "daemon.merge.rebase_waiting"
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
@@ -187,7 +188,7 @@ func (o *orchestrator) resolveWaiting(ctx context.Context, repo wsm.RepoKey, ws 
 		return
 	}
 	defer close(r.finished)
-	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), wsm.HolderMerge, wsm.PolicyHold)
+	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if other, held := heldByAnother(err); held {
 		fields["holder"], fields["lease"] = other.Holder.String(), string(other.Lease)
 		o.unregisterBackground(r)
@@ -331,7 +332,7 @@ func (v standingVerdict) String() string {
 // decideStandingRebase decides what a run about to rebase onto TIP does with
 // the rebase in its worktree: STANDING is whether one stands, and RESOLVED the
 // rebase the merge's own conflict repair worked on, as its queue entry
-// records it (wsm.ResolvedRebase), nil when it records none. FINISHED is
+// records it (mergestate.ResolvedRebase), nil when it records none. FINISHED is
 // whether the branch left the head that rebase began at for its tip.
 //
 // "RESOLVED BY THIS MERGE'S REPAIR" IS A RECORDED FACT, never read off the
@@ -341,7 +342,7 @@ func (v standingVerdict) String() string {
 // target only adds the rebase onto its new tip after it (2026-11-20:
 // gh-workflow-run-subscribe's resolution was aborted at every landing); any
 // other standing rebase is a cut run's, and aborted.
-func decideStandingRebase(standing, finished bool, resolved *wsm.ResolvedRebase, tip string) standingVerdict {
+func decideStandingRebase(standing, finished bool, resolved *mergestate.ResolvedRebase, tip string) standingVerdict {
 	switch {
 	case !standing && resolved != nil && finished:
 		return checkFinished
@@ -363,7 +364,7 @@ func decideStandingRebase(standing, finished bool, resolved *wsm.ResolvedRebase,
 // tree: a fresh rebase never starts over another's. A resolved rebase that no
 // longer stands is cleared from the entry. The decision is recorded at INFO
 // with its context.
-func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.ResolvedRebase, error) {
+func (r *run) settleStandingRebase(ctx context.Context, tip string) (*mergestate.ResolvedRebase, error) {
 	const op = "daemon.merge.rebase"
 	dir := r.subject.dir
 	standing, err := r.git.RebaseInProgress(ctx, dir)
@@ -415,7 +416,7 @@ func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.Resolv
 
 // finishedRebase reports whether the branch stands on RESOLVED's tip, having
 // left the head that rebase began at.
-func (r *run) finishedRebase(ctx context.Context, resolved wsm.ResolvedRebase) (bool, error) {
+func (r *run) finishedRebase(ctx context.Context, resolved mergestate.ResolvedRebase) (bool, error) {
 	dir, branch := r.subject.dir, r.subject.branch
 	head, err := r.git.ResolveRef(ctx, dir, branch)
 	if err != nil {

@@ -7,13 +7,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A BATCH HAS ONE BUBBLE (owner ruling, 2026-12-25): its mediator's. Every run of
@@ -148,10 +148,10 @@ func (b *bubbles) drawIn(ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubb
 // placeBubbles has every merge of ENTRIES, REPO's stored queue, draw where MODE says:
 // in its batch's bubble, or in its own. It answers the bubble of each batch being
 // worked on, by its mediator.
-func (o *orchestrator) placeBubbles(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) (map[ids.WorkspaceID]batchBubble, error) {
+func (o *orchestrator) placeBubbles(ctx context.Context, repo mergestate.RepoKey, mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) (map[ids.WorkspaceID]batchBubble, error) {
 	standing := map[ids.WorkspaceID]batchBubble{}
 	members := map[ids.WorkspaceID]*batchBubble{}
-	place := func(batch wsm.QueueBatch, landed bool) error {
+	place := func(batch mergestate.QueueBatch, landed bool) error {
 		if batch.Mediator == "" {
 			return nil
 		}
@@ -200,11 +200,11 @@ func (o *orchestrator) placeBubbles(ctx context.Context, repo wsm.RepoKey, mode 
 
 // batchBegun reports whether any merge of BATCH was started on, given the queue's
 // stored ENTRIES.
-func batchBegun(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) bool {
+func batchBegun(batch mergestate.QueueBatch, entries []mergestate.MergeQueueEntry) bool {
 	return batch.Tested || batch.Repaired ||
-		slices.ContainsFunc(batch.Members, func(m wsm.BatchMember) bool { return m.MergeCommit != "" }) ||
-		slices.ContainsFunc(entries, func(e wsm.MergeQueueEntry) bool {
-			return batch.Has(e.Workspace) && (e.State == wsm.MergeAdmitted || e.State == wsm.MergeRemediating)
+		slices.ContainsFunc(batch.Members, func(m mergestate.BatchMember) bool { return m.MergeCommit != "" }) ||
+		slices.ContainsFunc(entries, func(e mergestate.MergeQueueEntry) bool {
+			return batch.Has(e.Workspace) && (e.State == mergestate.MergeAdmitted || e.State == mergestate.MergeRemediating)
 		})
 }
 
@@ -215,7 +215,7 @@ func batchBegun(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) bool {
 // bubble's hold is (moveHold), so no hold's redraw draws a tab it copied from the one
 // bubble into the other. CTX's end is read under that lock and before the move, so a
 // cut redraw writes no tab and the next one still finds the merge to move.
-func (o *orchestrator) drawBubbleIn(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
+func (o *orchestrator) drawBubbleIn(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
 	if ctx.Err() != nil {
@@ -239,10 +239,10 @@ func (o *orchestrator) drawBubbleIn(ctx context.Context, repo wsm.RepoKey, ws id
 
 // placeBubbleOf reads where WS's merge, taken back by a restart, draws. A read that
 // fails is an ERROR, and the queue's next drawing reads it again.
-func (o *orchestrator) placeBubbleOf(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
+func (o *orchestrator) placeBubbleOf(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err == nil && (mode.BatchOf(ws) != nil || mode.LandedBatchOf(ws) != nil) {
-		var entries []wsm.MergeQueueEntry
+		var entries []mergestate.MergeQueueEntry
 		if entries, err = o.deps.DB.MergeQueue(ctx, repo); err == nil {
 			_, err = o.placeBubbles(ctx, repo, mode, entries)
 		}
@@ -257,12 +257,12 @@ func (o *orchestrator) placeBubbleOf(ctx context.Context, repo wsm.RepoKey, ws i
 // queue's stored line, which says what the batch lands on. One whose mediator this
 // daemon does not serve is left to the daemon that does. It is part of a redraw, which
 // draws no row once CTX ended (stopRedraws), and DID counts what it drew.
-func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool, did *redrawn) {
+func (o *orchestrator) drawBatchHeads(ctx context.Context, mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool, did *redrawn) {
 	for ws, bubble := range standing {
 		if _, elsewhere := o.servedAway(ws); elsewhere {
 			continue
 		}
-		at := slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool {
+		at := slices.IndexFunc(entries, func(e mergestate.MergeQueueEntry) bool {
 			batch := mode.BatchOf(e.Workspace)
 			return batch != nil && batch.Mediator == ws
 		})

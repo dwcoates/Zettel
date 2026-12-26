@@ -4,6 +4,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/wifitranslate"
 	"zettel/logging/logsite"
 
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE VALIDATION INVARIANT (ARCHITECTURE.md "Cross-cutting conventions"): one
@@ -2201,7 +2201,7 @@ func validateSetFooterPanelRequest(req *zettelv1.SetFooterPanelRequest) *connect
 	case *zettelv1.SetFooterPanelRequest_Closed:
 		return nil
 	case *zettelv1.SetFooterPanelRequest_Open:
-		if footerPanelNamed(choice.Open) == wsm.FooterPanelNeverTold {
+		if footerPanelNamed(choice.Open) == viewstate.FooterPanelNeverTold {
 			return invalid("open", "the panel is not one this contract defines")
 		}
 		return nil

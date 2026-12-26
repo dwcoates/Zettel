@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // THE FAN-OUT CAP: AN AGENT NEVER BROADCASTS TO THE FLEET.
@@ -56,7 +56,7 @@ func newFanOut() *fanOut {
 // admit decides one agent-sent prompt from sender to recipient at now and
 // records it when admitted. It answers false when the prompt would take the
 // sender past fanOutCap unrelated recipients in the window.
-func (f *fanOut) admit(sender, recipient *wsm.Workspace, asUser bool, now time.Time) bool {
+func (f *fanOut) admit(sender, recipient *workspacestate.Workspace, asUser bool, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	from, to := sender.ID, recipient.ID
@@ -82,12 +82,12 @@ func (f *fanOut) answers(from, to ids.WorkspaceID) bool {
 
 // related reports whether the two workspaces stand in any relationship the
 // registry records, in either direction.
-func related(a, b *wsm.Workspace) bool {
+func related(a, b *workspacestate.Workspace) bool {
 	return names(a, b.ID) || names(b, a.ID)
 }
 
 // names reports whether w's record points at other.
-func names(w *wsm.Workspace, other ids.WorkspaceID) bool {
+func names(w *workspacestate.Workspace, other ids.WorkspaceID) bool {
 	for _, p := range []*ids.WorkspaceID{w.Parent, w.ContextFrom, w.LandsInto, w.RequestedBy, w.Awaiting} {
 		if p != nil && *p == other {
 			return true

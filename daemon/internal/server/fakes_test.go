@@ -19,6 +19,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	rmv1 "zettel/proto/resourcemanager/v1"
@@ -183,15 +193,15 @@ func (f *fakeSurfaces) CentralClientLog(rec dlog.ClientRecord) error {
 type fakeDB struct {
 	// workspaceLinks is each workspace's stored links (WorkspaceLinks);
 	// workspaceLinksErr fails the read.
-	workspaceLinks    map[ids.WorkspaceID][]wsm.WorkspaceLink
+	workspaceLinks    map[ids.WorkspaceID][]linkstate.WorkspaceLink
 	workspaceLinksErr error
 	// turnCloses are the turns with a recorded close (TurnCloses);
 	// turnClosesErr fails the read.
-	turnCloses    map[ids.TurnID]wsm.RecordedClose
+	turnCloses    map[ids.TurnID]promptstate.RecordedClose
 	turnClosesErr error
 	// bypass is each workspace's queue-bypass standing, and bypassErr fails
 	// its read.
-	bypass map[ids.WorkspaceID]wsm.QueueBypass
+	bypass map[ids.WorkspaceID]sessionstate.QueueBypass
 	// bypassReads is every workspace QueueBypass was asked about, in order.
 	bypassReads []ids.WorkspaceID
 	bypassErr   error
@@ -203,10 +213,10 @@ type fakeDB struct {
 
 	// prOwners is each pull request's owner PullRequestOwnerOf answers, and
 	// prOwnerErr fails that read.
-	prOwners   map[wsm.PullRequestKey]wsm.PullRequestOwner
+	prOwners   map[linkstate.PullRequestKey]linkstate.PullRequestOwner
 	prOwnerErr error
 	// mergeQueues are the merge queues AllMergeQueues answers.
-	mergeQueues map[wsm.RepoKey][]wsm.MergeQueueEntry
+	mergeQueues map[mergestate.RepoKey][]mergestate.MergeQueueEntry
 	// runOutputs is each merge run's stored test output, by workspace and the
 	// run's row, and runOutputErr fails its read.
 	runOutputs   map[ids.WorkspaceID]map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
@@ -214,19 +224,19 @@ type fakeDB struct {
 	wsm.DB
 	// subscribed records every workspace subscription; replacesSub,
 	// subscribeErr, endsSub and unsubscribeErr answer them.
-	subscribed     []wsm.WorkspaceSubscription
+	subscribed     []noticestate.WorkspaceSubscription
 	replacesSub    bool
 	subscribeErr   error
 	unsubscribed   [][2]ids.WorkspaceID
 	endsSub        bool
 	unsubscribeErr error
-	workspaces     map[ids.WorkspaceID]wsm.Workspace
+	workspaces     map[ids.WorkspaceID]workspacestate.Workspace
 	// descendsErr fails DescendsFrom.
 	descendsErr  error
-	repositories []wsm.Repository
+	repositories []workspacestate.Repository
 	// spaceWithin records the repository each SpaceLeadHeadsNamed read was
 	// within, nil for none.
-	spaceWithin []*wsm.RepoID
+	spaceWithin []*ids.RepoID
 	// listRepositoriesErr fails the repository read, which the slice cannot.
 	listRepositoriesErr error
 	// readRegistryErr fails the registry snapshot (ReadRegistry).
@@ -242,16 +252,16 @@ type fakeDB struct {
 	// headsErr fails WorkspaceHeadsAt and WorkspaceHeadsNamed.
 	headsErr error
 	// subsections are the subsections ReadArrangement answers.
-	subsections []wsm.Subsection
+	subsections []workspacestate.Subsection
 	// summaries are the stored workspace summaries ListWorkspaceSummaries
 	// answers; summariesErr fails that read.
-	summaries    map[ids.WorkspaceID]wsm.WorkspaceSummary
+	summaries    map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	summariesErr error
 	// titles are the stored vendor titles ListVendorTitles answers;
 	// titlesErr fails that read.
 	titles    map[ids.WorkspaceID]string
 	titlesErr error
-	drainPut  []wsm.DrainSchedule
+	drainPut  []deploystate.DrainSchedule
 	// feedScalePut records every persisted feed text zoom; feedScalePutErr
 	// fails the write; feedScaleRead is what FeedTextScale answers (0 means the
 	// default).
@@ -263,12 +273,12 @@ type fakeDB struct {
 	sidebarScalePut    []float64
 	sidebarScalePutErr error
 	// sessions are the durable session records, by workspace.
-	sessions map[ids.WorkspaceID]wsm.Session
+	sessions map[ids.WorkspaceID]sessionstate.Session
 	// sessionErr fails every session read.
 	sessionErr error
 	// turnStarts are the recorded turn starts TurnStarts answers;
 	// turnStartsErr fails that read.
-	turnStarts    []wsm.TurnStart
+	turnStarts    []promptstate.TurnStart
 	turnStartsErr error
 	// folds are the folded production children FoldedChildren answers, each
 	// mapped to its survivor; foldsErr fails that read.
@@ -276,10 +286,10 @@ type fakeDB struct {
 	foldsErr error
 	// creationJobs are the creation jobs CreationJob answers, by workspace;
 	// creationJobErr fails every creation-job read.
-	creationJobs   map[ids.WorkspaceID]wsm.CreationJob
+	creationJobs   map[ids.WorkspaceID]workspacestate.CreationJob
 	creationJobErr error
 	// leases are the occupancy leases in force, by workspace.
-	leases map[ids.WorkspaceID]wsm.Lease
+	leases map[ids.WorkspaceID]sessionstate.Lease
 	// leaseErr fails every lease read.
 	leaseErr error
 	// workspaceErr fails every registry read, standing in for the closed
@@ -295,11 +305,11 @@ type fakeDB struct {
 	// after its request resolved.
 	rowErr error
 	// turnStarted answers Turn's start by turn; turnStartedErr fails every
-	// read instead (wsm.ErrNotFound for a turn the workspace never recorded).
+	// read instead (state.ErrNotFound for a turn the workspace never recorded).
 	turnStarted    map[ids.TurnID]time.Time
 	turnStartedErr error
 	// openTurns is what OpenTurns answers; openTurnsErr fails the read.
-	openTurns    []wsm.Turn
+	openTurns    []promptstate.Turn
 	openTurnsErr error
 	// workspaceEntered, when set, is closed as the first registry read
 	// begins, and that read then waits for workspaceRelease: the seam a test
@@ -310,39 +320,39 @@ type fakeDB struct {
 	headReads, rowReads atomic.Int64
 	// footerPanels is every footer panel recorded, footerPanelErr failing the
 	// read of one and setFooterPanelErr the write.
-	footerPanels                      map[ids.WorkspaceID]wsm.FooterPanel
+	footerPanels                      map[ids.WorkspaceID]viewstate.FooterPanel
 	footerPanelErr, setFooterPanelErr error
 }
 
-func (f *fakeDB) FooterPanel(_ context.Context, id ids.WorkspaceID) (wsm.FooterPanel, error) {
+func (f *fakeDB) FooterPanel(_ context.Context, id ids.WorkspaceID) (viewstate.FooterPanel, error) {
 	return f.footerPanels[id], f.footerPanelErr
 }
 
-func (f *fakeDB) SetFooterPanel(_ context.Context, id ids.WorkspaceID, panel wsm.FooterPanel) error {
+func (f *fakeDB) SetFooterPanel(_ context.Context, id ids.WorkspaceID, panel viewstate.FooterPanel) error {
 	if f.setFooterPanelErr != nil {
 		return f.setFooterPanelErr
 	}
 	if f.footerPanels == nil {
-		f.footerPanels = map[ids.WorkspaceID]wsm.FooterPanel{}
+		f.footerPanels = map[ids.WorkspaceID]viewstate.FooterPanel{}
 	}
 	f.footerPanels[id] = panel
 	return nil
 }
 
-func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if f.sessionErr != nil {
-		return wsm.Session{}, false, f.sessionErr
+		return sessionstate.Session{}, false, f.sessionErr
 	}
 	session, ok := f.sessions[id]
 	return session, ok, nil
 }
 
 // Sessions answers every seeded session, by workspace, or sessionErr.
-func (f *fakeDB) Sessions(context.Context) ([]wsm.Session, error) {
+func (f *fakeDB) Sessions(context.Context) ([]sessionstate.Session, error) {
 	if f.sessionErr != nil {
 		return nil, f.sessionErr
 	}
-	out := make([]wsm.Session, 0, len(f.sessions))
+	out := make([]sessionstate.Session, 0, len(f.sessions))
 	for _, session := range f.sessions {
 		out = append(out, session)
 	}
@@ -351,7 +361,7 @@ func (f *fakeDB) Sessions(context.Context) ([]wsm.Session, error) {
 }
 
 // TurnStarts answers the seeded turn starts, or turnStartsErr.
-func (f *fakeDB) TurnStarts(context.Context) ([]wsm.TurnStart, error) {
+func (f *fakeDB) TurnStarts(context.Context) ([]promptstate.TurnStart, error) {
 	if f.turnStartsErr != nil {
 		return nil, f.turnStartsErr
 	}
@@ -365,25 +375,25 @@ func (f *fakeDB) FoldedChildren(context.Context) (map[ids.WorkspaceID]ids.Worksp
 	return f.folds, nil
 }
 
-func (f *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (wsm.CreationJob, bool, error) {
+func (f *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (workspacestate.CreationJob, bool, error) {
 	if f.creationJobErr != nil {
-		return wsm.CreationJob{}, false, f.creationJobErr
+		return workspacestate.CreationJob{}, false, f.creationJobErr
 	}
 	job, ok := f.creationJobs[id]
 	return job, ok, nil
 }
 
-func (f *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (f *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if f.leaseErr != nil {
-		return wsm.Lease{}, false, f.leaseErr
+		return sessionstate.Lease{}, false, f.leaseErr
 	}
 	lease, ok := f.leases[id]
 	return lease, ok, nil
 }
 
-func (f *fakeDB) PullRequestOwnerOf(_ context.Context, pr wsm.PullRequestKey) (wsm.PullRequestOwner, bool, error) {
+func (f *fakeDB) PullRequestOwnerOf(_ context.Context, pr linkstate.PullRequestKey) (linkstate.PullRequestOwner, bool, error) {
 	if f.prOwnerErr != nil {
-		return wsm.PullRequestOwner{}, false, f.prOwnerErr
+		return linkstate.PullRequestOwner{}, false, f.prOwnerErr
 	}
 	owner, ok := f.prOwners[pr]
 	return owner, ok, nil
@@ -391,11 +401,11 @@ func (f *fakeDB) PullRequestOwnerOf(_ context.Context, pr wsm.PullRequestKey) (w
 
 // WorkspaceHead answers the head of what Workspace answers, through every one
 // of Workspace's seams.
-func (f *fakeDB) WorkspaceHead(ctx context.Context, id ids.WorkspaceID) (wsm.WorkspaceHead, error) {
+func (f *fakeDB) WorkspaceHead(ctx context.Context, id ids.WorkspaceID) (workspacestate.WorkspaceHead, error) {
 	f.headReads.Add(1)
 	record, err := f.workspace(ctx, id)
 	if err != nil {
-		return wsm.WorkspaceHead{}, err
+		return workspacestate.WorkspaceHead{}, err
 	}
 	return record.Head(), nil
 }
@@ -412,7 +422,7 @@ func (f *fakeDB) DescendsFrom(_ context.Context, ws, ancestor ids.WorkspaceID) (
 		}
 		record, ok := f.workspaces[at]
 		if !ok {
-			return false, wsm.ErrNotFound
+			return false, state.ErrNotFound
 		}
 		if record.Parent == nil {
 			return false, nil
@@ -421,16 +431,16 @@ func (f *fakeDB) DescendsFrom(_ context.Context, ws, ancestor ids.WorkspaceID) (
 	}
 }
 
-func (f *fakeDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (f *fakeDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	f.rowReads.Add(1)
 	if f.rowErr != nil {
-		return wsm.Workspace{}, f.rowErr
+		return workspacestate.Workspace{}, f.rowErr
 	}
 	return f.workspace(ctx, id)
 }
 
 // workspace is the one answer Workspace and WorkspaceHead share.
-func (f *fakeDB) workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (f *fakeDB) workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if f.workspaceEntered != nil {
 		close(f.workspaceEntered)
 		f.workspaceEntered = nil
@@ -440,18 +450,18 @@ func (f *fakeDB) workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace
 		err := f.workspaceReadErrs[0]
 		f.workspaceReadErrs = f.workspaceReadErrs[1:]
 		if err != nil {
-			return wsm.Workspace{}, err
+			return workspacestate.Workspace{}, err
 		}
 	}
 	if f.workspaceErr != nil {
-		return wsm.Workspace{}, f.workspaceErr
+		return workspacestate.Workspace{}, f.workspaceErr
 	}
 	if err := f.workspaceErrs[id]; err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	record, ok := f.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	return record, nil
 }
@@ -482,11 +492,11 @@ func (f *fakeDB) ForgetTestCases(_ context.Context, id ids.WorkspaceID, cases []
 	return before - len(f.testCases[id]), nil
 }
 
-func (f *fakeDB) TurnCloses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]wsm.RecordedClose, error) {
+func (f *fakeDB) TurnCloses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]promptstate.RecordedClose, error) {
 	return f.turnCloses, f.turnClosesErr
 }
 
-func (f *fakeDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (f *fakeDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	if f.listRepositoriesErr != nil {
 		return nil, f.listRepositoriesErr
 	}
@@ -497,11 +507,11 @@ func (f *fakeDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
 // snapshot, failing with readRegistryErr. It reads the seeds directly, never
 // through ListWorkspaces or ListRepositories, so a caller that reads only the
 // snapshot is untouched by those reads' failures.
-func (f *fakeDB) ReadRegistry(context.Context) (wsm.Registry, error) {
+func (f *fakeDB) ReadRegistry(context.Context) (workspacestate.Registry, error) {
 	if f.readRegistryErr != nil {
-		return wsm.Registry{}, f.readRegistryErr
+		return workspacestate.Registry{}, f.readRegistryErr
 	}
-	out := wsm.Registry{Repositories: f.repositories}
+	out := workspacestate.Registry{Repositories: f.repositories}
 	for _, ws := range f.workspaces {
 		out.Workspaces = append(out.Workspaces, ws)
 	}
@@ -511,17 +521,17 @@ func (f *fakeDB) ReadRegistry(context.Context) (wsm.Registry, error) {
 // ReadArrangement answers the seeded workspaces, repositories and
 // subsections as one snapshot, failing with listRepositoriesErr: the folds
 // OpenTabs reads come from it (bringup.OnlyVisible).
-func (f *fakeDB) ReadArrangement(context.Context) (wsm.Arrangement, error) {
+func (f *fakeDB) ReadArrangement(context.Context) (viewstate.Arrangement, error) {
 	if f.listRepositoriesErr != nil {
-		return wsm.Arrangement{}, f.listRepositoriesErr
+		return viewstate.Arrangement{}, f.listRepositoriesErr
 	}
-	workspaces := make([]wsm.Workspace, 0, len(f.workspaces))
+	workspaces := make([]workspacestate.Workspace, 0, len(f.workspaces))
 	for _, ws := range f.workspaces {
 		workspaces = append(workspaces, ws)
 	}
 	// THE STORE ALWAYS HOLDS EVERY SPACE'S LEAD (wsm's spaces.go), so the
 	// arrangement carries the ones the seeded workspaces leave out.
-	return wsm.Arrangement{Workspaces: workspaces, Repositories: f.repositories, Subsections: f.subsections,
+	return viewstate.Arrangement{Workspaces: workspaces, Repositories: f.repositories, Subsections: f.subsections,
 		SpaceLeads: wsmtest.SpaceLeads(workspaces, f.repositories, f.subsections)}, nil
 }
 
@@ -535,26 +545,26 @@ func (f *fakeDB) MergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row 
 }
 
 // AllMergeQueues answers the seeded merge queues: whether a workspace has a
-// merge queued decides whether it runs (wsm.Workspace.Runs).
-func (f *fakeDB) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+// merge queued decides whether it runs (workspacestate.Workspace.Runs).
+func (f *fakeDB) AllMergeQueues(context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	return f.mergeQueues, nil
 }
 
 // Turn answers the turn with its seeded start time, or turnStartedErr when
-// set (e.g. wsm.ErrNotFound for a turn the workspace never recorded).
-func (f *fakeDB) Turn(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error) {
+// set (e.g. state.ErrNotFound for a turn the workspace never recorded).
+func (f *fakeDB) Turn(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.Turn, error) {
 	if f.turnStartedErr != nil {
-		return wsm.Turn{}, f.turnStartedErr
+		return promptstate.Turn{}, f.turnStartedErr
 	}
-	return wsm.Turn{ID: turn, Workspace: ws, StartedAt: f.turnStarted[turn]}, nil
+	return promptstate.Turn{ID: turn, Workspace: ws, StartedAt: f.turnStarted[turn]}, nil
 }
 
 // OpenTurns answers the seeded open turns, or openTurnsErr when set.
-func (f *fakeDB) OpenTurns(context.Context, ids.WorkspaceID) ([]wsm.Turn, error) {
+func (f *fakeDB) OpenTurns(context.Context, ids.WorkspaceID) ([]promptstate.Turn, error) {
 	return f.openTurns, f.openTurnsErr
 }
 
-func (f *fakeDB) PutDrainSchedule(_ context.Context, s wsm.DrainSchedule) error {
+func (f *fakeDB) PutDrainSchedule(_ context.Context, s deploystate.DrainSchedule) error {
 	f.drainPut = append(f.drainPut, s)
 	return nil
 }
@@ -583,7 +593,7 @@ func (f *fakeDB) PutSidebarTextScale(_ context.Context, scale float64) error {
 // store's absent-row case.
 func (f *fakeDB) FeedTextScale(context.Context) (float64, error) {
 	if f.feedScaleRead == 0 {
-		return wsm.DefaultFeedTextScale, nil
+		return viewstate.DefaultFeedTextScale, nil
 	}
 	return f.feedScaleRead, nil
 }
@@ -630,7 +640,7 @@ type fakeRetarget struct {
 	calls []retargetCall
 }
 
-func (f *fakeRetarget) Retarget(_ context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) error {
+func (f *fakeRetarget) Retarget(_ context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) error {
 	call := retargetCall{ws: ws, keep: retarget.KeepParent, asker: string(ids.Optional(retarget.Asker))}
 	if retarget.Parent != nil {
 		call.parent = string(*retarget.Parent)
@@ -707,9 +717,9 @@ type fakeVerbs struct {
 	// its failure, and cardAddressee the workspace already addressing the
 	// card, which it sends the question to instead when set.
 	intakeQuestions   []fakeIntakeQuestion
-	questionIntake    wsm.Workspace
+	questionIntake    workspacestate.Workspace
 	questionIntakeErr error
-	cardAddressee     *wsm.Workspace
+	cardAddressee     *workspacestate.Workspace
 	// duringIntakeQuestion runs inside every AskAboutCard, under the context it
 	// was given, and fails it with what it answers.
 	duringIntakeQuestion func(ctx context.Context) error
@@ -754,11 +764,11 @@ type fakeVerbs struct {
 	restarts       int
 	idleRestarts   int
 
-	createTask    wsm.Task
+	createTask    workspacestate.Task
 	createTaskErr error
 	// taskChanges records every UpdateTask change the handler resolved, and
 	// updateTaskErr is what UpdateTask answers.
-	taskChanges   []wsm.TaskChange
+	taskChanges   []workspacestate.TaskChange
 	updateTaskErr error
 
 	selectErr error
@@ -789,7 +799,7 @@ type fakeVerbs struct {
 	// linkChanges records every links verb received, as "<verb> <args>";
 	// linksErr is what each answers, and a success answers links.
 	linkChanges []string
-	links       []wsm.WorkspaceLink
+	links       []linkstate.WorkspaceLink
 	linksErr    error
 	// names records every name SetName received; setNameErr is what it
 	// answers, and a success answers the name it received.
@@ -799,7 +809,7 @@ type fakeVerbs struct {
 	renamed workspace.Renamed
 	// summaries records every summary SetSummary received; setSummaryErr is
 	// what it answers, and a success answers the summary it received.
-	summaries     []wsm.WorkspaceSummary
+	summaries     []workspacestate.WorkspaceSummary
 	setSummaryErr error
 	// activities records every activity SetActivity received;
 	// setActivityErr is its refusal or failure.
@@ -820,7 +830,7 @@ type fakeVerbs struct {
 	selected   []ids.WorkspaceID
 	// createThread and createThreadErr answer CreateThread; threadQuestions
 	// records each question it was handed.
-	createThread    wsm.Workspace
+	createThread    workspacestate.Workspace
 	createThreadErr error
 	threadQuestions []string
 	// registerAllDirs records every dir list RegisterAll was handed, and
@@ -829,7 +839,7 @@ type fakeVerbs struct {
 	registerAllAnswers []workspace.Registered
 	// registerRecord is what a lone Register answers, or registerErr when
 	// set.
-	registerRecord wsm.Workspace
+	registerRecord workspacestate.Workspace
 	registerErr    error
 	// registeredPaths records every RegisterRepository path the verb received;
 	// registerRepositoryAnswer is what it answers, or registerRepositoryErr
@@ -866,7 +876,7 @@ type fakeVerbs struct {
 	sectionFoldErr error
 	// sectionSizes records every SizeSections call's changes, and
 	// sectionSizeErr is what each answers.
-	sectionSizes   [][]wsm.SectionHeightChange
+	sectionSizes   [][]viewstate.SectionHeightChange
 	sectionSizeErr error
 	finishErr      error
 	// finishes is every Finish the handler made, in order.
@@ -915,7 +925,7 @@ type fakeVerbs struct {
 
 	// remoteChanges is every UpdateRemoteControlMode change, answered with
 	// remoteOn and remoteErr.
-	remoteChanges []wsm.RemoteControlChange
+	remoteChanges []sessionstate.RemoteControlChange
 	// remoteWorkspaces is the workspace each of remoteChanges was asked of.
 	remoteWorkspaces []ids.WorkspaceID
 	remoteOn         bool
@@ -954,7 +964,7 @@ type fakeVerbs struct {
 
 	// createRec is the workspace a Create returns on success; createErr, when
 	// set, is the failure it returns instead.
-	createRec wsm.Workspace
+	createRec workspacestate.Workspace
 	createErr error
 	// creationCatalog is what CreationCatalog answers; creationCatalogErr
 	// fails it. creationCatalogDirs records each repository dir it was asked
@@ -1033,7 +1043,7 @@ func (f *fakeVerbs) begin() (workspace.Teardown, error) {
 // at the point of return is itself returned as the failure, so a test proves
 // detachment by asserting Create still SUCCEEDED after the request was
 // cancelled.
-func (f *fakeVerbs) Create(ctx context.Context, spec workspace.CreateSpec) (wsm.Workspace, error) {
+func (f *fakeVerbs) Create(ctx context.Context, spec workspace.CreateSpec) (workspacestate.Workspace, error) {
 	f.createSpecs = append(f.createSpecs, spec)
 	for _, stage := range f.createStages {
 		if spec.Progress != nil {
@@ -1047,10 +1057,10 @@ func (f *fakeVerbs) Create(ctx context.Context, spec workspace.CreateSpec) (wsm.
 		<-f.createRelease
 	}
 	if err := ctx.Err(); err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	if f.createErr != nil {
-		return wsm.Workspace{}, f.createErr
+		return workspacestate.Workspace{}, f.createErr
 	}
 	return f.createRec, nil
 }
@@ -1084,7 +1094,7 @@ func (f *fakeVerbs) EnterCreate(spec workspace.CreateSpec) *workspace.CreateTick
 
 // RunCreate runs the ticket's request through Create, or answers the create
 // held for the network when createHeld names one, telling its reporter.
-func (f *fakeVerbs) RunCreate(ctx context.Context, ticket *workspace.CreateTicket) (wsm.Workspace, error) {
+func (f *fakeVerbs) RunCreate(ctx context.Context, ticket *workspace.CreateTicket) (workspacestate.Workspace, error) {
 	spec := ticket.Spec()
 	if f.createPanic != nil {
 		panic(f.createPanic)
@@ -1094,14 +1104,14 @@ func (f *fakeVerbs) RunCreate(ctx context.Context, ticket *workspace.CreateTicke
 		if spec.Progress != nil {
 			spec.Progress.WaitingForRequesterTurn(f.createTurnHeld)
 		}
-		return wsm.Workspace{}, &workspace.RequesterTurnWaitError{ID: f.createTurnHeld, Requester: "ws-requester"}
+		return workspacestate.Workspace{}, &workspace.RequesterTurnWaitError{ID: f.createTurnHeld, Requester: "ws-requester"}
 	}
 	if f.createHeld != "" {
 		f.createSpecs = append(f.createSpecs, spec)
 		if spec.Progress != nil {
 			spec.Progress.WaitingForNetwork(f.createHeld)
 		}
-		return wsm.Workspace{}, &workspace.NetworkWaitError{ID: f.createHeld, Evidence: netstate.EvidenceFaultOpen}
+		return workspacestate.Workspace{}, &workspace.NetworkWaitError{ID: f.createHeld, Evidence: netstate.EvidenceFaultOpen}
 	}
 	return f.Create(ctx, spec)
 }
@@ -1114,7 +1124,7 @@ func (f *fakeVerbs) UpdateTreeWrapColumns(_ context.Context, ws ids.WorkspaceID,
 	return f.treeWrapErr
 }
 
-func (f *fakeVerbs) UpdateRemoteControlMode(_ context.Context, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error) {
+func (f *fakeVerbs) UpdateRemoteControlMode(_ context.Context, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error) {
 	f.remoteChanges = append(f.remoteChanges, change)
 	f.remoteWorkspaces = append(f.remoteWorkspaces, ws)
 	return f.remoteOn, f.remoteErr
@@ -1235,12 +1245,12 @@ func (f *fakeVerbs) Interrupt(_ context.Context, _ ids.WorkspaceID, target works
 	return f.interruptOutcome, f.interruptErr
 }
 
-func (f *fakeVerbs) CreateThread(_ context.Context, question string) (wsm.Workspace, error) {
+func (f *fakeVerbs) CreateThread(_ context.Context, question string) (workspacestate.Workspace, error) {
 	f.threadQuestions = append(f.threadQuestions, question)
 	return f.createThread, f.createThreadErr
 }
 
-func (f *fakeVerbs) CreateTask(context.Context, string) (wsm.Task, error) {
+func (f *fakeVerbs) CreateTask(context.Context, string) (workspacestate.Task, error) {
 	return f.createTask, f.createTaskErr
 }
 
@@ -1287,7 +1297,7 @@ func (f *fakeVerbs) SetBacklogged(_ context.Context, ws ids.WorkspaceID, backlog
 }
 
 // linkChange records one links verb's call and answers the fake's links.
-func (f *fakeVerbs) linkChange(change string) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) linkChange(change string) ([]linkstate.WorkspaceLink, error) {
 	f.linkChanges = append(f.linkChanges, change)
 	if f.linksErr != nil {
 		return nil, f.linksErr
@@ -1295,7 +1305,7 @@ func (f *fakeVerbs) linkChange(change string) ([]wsm.WorkspaceLink, error) {
 	return f.links, nil
 }
 
-func (f *fakeVerbs) SetLink(_ context.Context, _ ids.WorkspaceID, url, label string, owned bool, announces string) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) SetLink(_ context.Context, _ ids.WorkspaceID, url, label string, owned bool, announces string) ([]linkstate.WorkspaceLink, error) {
 	ownership := "reference"
 	if owned {
 		ownership = "owned"
@@ -1306,19 +1316,19 @@ func (f *fakeVerbs) SetLink(_ context.Context, _ ids.WorkspaceID, url, label str
 	return f.linkChange("set " + url + " " + label + " " + ownership)
 }
 
-func (f *fakeVerbs) RemoveLink(_ context.Context, _ ids.WorkspaceID, url string) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) RemoveLink(_ context.Context, _ ids.WorkspaceID, url string) ([]linkstate.WorkspaceLink, error) {
 	return f.linkChange("remove " + url)
 }
 
-func (f *fakeVerbs) ShowLinks(_ context.Context, _ ids.WorkspaceID, urls []string) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) ShowLinks(_ context.Context, _ ids.WorkspaceID, urls []string) ([]linkstate.WorkspaceLink, error) {
 	return f.linkChange("show " + strings.Join(urls, ","))
 }
 
-func (f *fakeVerbs) ClearLinks(_ context.Context, _ ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) ClearLinks(_ context.Context, _ ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	return f.linkChange("clear")
 }
 
-func (f *fakeVerbs) RelabelLinks(_ context.Context, _ ids.WorkspaceID, labels []wsm.LinkLabel) ([]wsm.WorkspaceLink, error) {
+func (f *fakeVerbs) RelabelLinks(_ context.Context, _ ids.WorkspaceID, labels []linkstate.LinkLabel) ([]linkstate.WorkspaceLink, error) {
 	named := make([]string, len(labels))
 	for i, l := range labels {
 		named[i] = l.URL + "=" + l.Label
@@ -1336,10 +1346,10 @@ func (f *fakeVerbs) SetName(_ context.Context, _ ids.WorkspaceID, name string) (
 	return renamed, nil
 }
 
-func (f *fakeVerbs) SetSummary(_ context.Context, _ ids.WorkspaceID, summary wsm.WorkspaceSummary) (wsm.WorkspaceSummary, error) {
+func (f *fakeVerbs) SetSummary(_ context.Context, _ ids.WorkspaceID, summary workspacestate.WorkspaceSummary) (workspacestate.WorkspaceSummary, error) {
 	f.summaries = append(f.summaries, summary)
 	if f.setSummaryErr != nil {
-		return wsm.WorkspaceSummary{}, f.setSummaryErr
+		return workspacestate.WorkspaceSummary{}, f.setSummaryErr
 	}
 	return summary, nil
 }
@@ -1353,9 +1363,9 @@ func (f *fakeVerbs) SetActivity(_ context.Context, _ ids.WorkspaceID, activity s
 }
 
 // Register answers registerRecord, or registerErr when set.
-func (f *fakeVerbs) Register(context.Context, string, wsm.RegisterFacts) (wsm.Workspace, error) {
+func (f *fakeVerbs) Register(context.Context, string, workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
 	if f.registerErr != nil {
-		return wsm.Workspace{}, f.registerErr
+		return workspacestate.Workspace{}, f.registerErr
 	}
 	return f.registerRecord, nil
 }
@@ -1398,7 +1408,7 @@ func (f *fakeVerbs) ForgetRepositoriesUnder(_ context.Context, dir string) ([]wo
 	return f.forgetRepositoryAnswer, nil
 }
 
-func (f *fakeVerbs) UpdateTask(_ context.Context, _ ids.TaskID, change wsm.TaskChange) error {
+func (f *fakeVerbs) UpdateTask(_ context.Context, _ ids.TaskID, change workspacestate.TaskChange) error {
 	f.taskChanges = append(f.taskChanges, change)
 	return f.updateTaskErr
 }
@@ -1502,24 +1512,24 @@ func (f *fakeVerbs) Status(context.Context, ids.WorkspaceID) (*zettelv1.Workspac
 // fakeFinish is one Finish or FinishStanding the fake verbs were asked for.
 type fakeFinish struct {
 	ws       ids.WorkspaceID
-	by       wsm.FinishCause
-	outcome  wsm.FinishOutcome
-	children wsm.ChildrenPolicy
+	by       workspacestate.FinishCause
+	outcome  workspacestate.FinishOutcome
+	children workspacestate.ChildrenPolicy
 }
 
 // fakeSelfFinish is one FinishSelf the fake verbs were asked for.
 type fakeSelfFinish struct {
 	ws       ids.WorkspaceID
-	outcome  wsm.FinishOutcome
-	children wsm.ChildrenPolicy
+	outcome  workspacestate.FinishOutcome
+	children workspacestate.ChildrenPolicy
 }
 
-func (f *fakeVerbs) FinishSelf(_ context.Context, ws ids.WorkspaceID, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) (bool, *workspace.FinishWaits, error) {
+func (f *fakeVerbs) FinishSelf(_ context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (bool, *workspace.FinishWaits, error) {
 	f.api.selfFinishes = append(f.api.selfFinishes, fakeSelfFinish{ws: ws, outcome: outcome, children: children})
 	return f.api.finishesLater, f.api.selfFinishWaits, f.api.finishSelfErr
 }
 
-func (f *fakeVerbs) FinishStanding(_ context.Context, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) (*workspace.FinishWaits, error) {
+func (f *fakeVerbs) FinishStanding(_ context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (*workspace.FinishWaits, error) {
 	f.api.standingFinishes = append(f.api.standingFinishes, fakeFinish{ws: ws, by: by, outcome: outcome, children: children})
 	return f.api.standingWaits, f.api.standingErr
 }
@@ -1556,13 +1566,13 @@ func (f *fakeVerbs) SetCorrespondence(_ context.Context, ws ids.WorkspaceID, ask
 	return f.api.awaitErr
 }
 
-func (f *fakeVerbs) Finish(_ context.Context, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) error {
+func (f *fakeVerbs) Finish(_ context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) error {
 	f.finishes = append(f.finishes, fakeFinish{ws: ws, by: by, outcome: outcome, children: children})
 	return f.finishErr
 }
 
-func (f *fakeVerbs) FinishForced(_ context.Context, ws ids.WorkspaceID, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) error {
-	f.forcedFinishes = append(f.forcedFinishes, fakeFinish{ws: ws, by: wsm.FinishByUser, outcome: outcome, children: children})
+func (f *fakeVerbs) FinishForced(_ context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) error {
+	f.forcedFinishes = append(f.forcedFinishes, fakeFinish{ws: ws, by: workspacestate.FinishByUser, outcome: outcome, children: children})
 	return f.finishErr
 }
 
@@ -1598,7 +1608,7 @@ type fakePrompts struct {
 	// lastKey is the idempotency key the last submission was handed with.
 	lastKey string
 	// lastDelivery is the delivery the last submission was handed with.
-	lastDelivery wsm.Delivery
+	lastDelivery promptstate.Delivery
 	// lastOrigin is the origin the last submission was handed with.
 	lastOrigin conversationv1.PromptOrigin
 	// lastSentBy is the sender the last submission was handed with.
@@ -1667,7 +1677,7 @@ type threadSubmission struct {
 	said   *conversationv1.UserSaid
 	key    string
 	origin conversationv1.PromptOrigin
-	ask    *wsm.ThreadAsk
+	ask    *promptstate.ThreadAsk
 }
 
 // lap laps ctx's stage timer through every scripted stage.
@@ -1697,13 +1707,13 @@ func (f *fakeStages) observed() []promptstage.Stage {
 	return append([]promptstage.Stage(nil), f.got...)
 }
 
-func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (prompthandler.Outcome, error) {
+func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (prompthandler.Outcome, error) {
 	f.threadSubmissions = append(f.threadSubmissions, threadSubmission{ws, said, key, origin, ask})
 	f.lap(ctx)
 	return f.outcome, f.err
 }
 
-func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	f.lastWorkspace = ws
 	f.lastKey = key
 	f.lastSaid = said
@@ -1722,7 +1732,7 @@ func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conv
 // release.
 type fakeTurns struct {
 	// closes is how every awaited turn ends.
-	closes wsm.TurnClose
+	closes promptstate.TurnClose
 	// err fails every await.
 	err error
 	// entered, when set, is signalled once an await is standing.
@@ -1733,7 +1743,7 @@ type fakeTurns struct {
 	awaited []ids.TurnID
 }
 
-func (f *fakeTurns) await(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+func (f *fakeTurns) await(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 	f.awaited = append(f.awaited, turn)
 	if f.entered != nil {
 		f.entered <- struct{}{}
@@ -1793,7 +1803,7 @@ type fakeQueue struct {
 
 	// heldRolledBack, heldRollBackOK and heldRollBackErr are what
 	// RollBackHeld answers; heldRollBackCalls counts its calls.
-	heldRolledBack    wsm.HeldPrompt
+	heldRolledBack    promptstate.HeldPrompt
 	heldRollBackOK    bool
 	heldRollBackErr   error
 	heldRollBackCalls int
@@ -1881,7 +1891,7 @@ func (f *fakeQueue) RollBack(ctx context.Context, _ ids.WorkspaceID, since time.
 }
 
 // RollBackHeld counts the call and answers the scripted held prompt.
-func (f *fakeQueue) RollBackHeld(context.Context, ids.WorkspaceID) (wsm.HeldPrompt, bool, error) {
+func (f *fakeQueue) RollBackHeld(context.Context, ids.WorkspaceID) (promptstate.HeldPrompt, bool, error) {
 	f.heldRollBackCalls++
 	return f.heldRolledBack, f.heldRollBackOK, f.heldRollBackErr
 }
@@ -1901,7 +1911,7 @@ type fakeMerge struct {
 	productionRunLead   ids.WorkspaceID
 	productionRunErr    error
 	folds               [][3]ids.WorkspaceID
-	productionMade      []wsm.Workspace
+	productionMade      []workspacestate.Workspace
 	productionErr       error
 	// releasedEscalations is every ReleaseEscalation asked, and
 	// escalationReleaseErr what each answers.
@@ -1948,7 +1958,7 @@ type fakeMerge struct {
 	// directReports is every RecordDirectLanding, answered directPath or
 	// directErr.
 	directReports []merge.DirectLanding
-	directPath    wsm.LandingPath
+	directPath    mergestate.LandingPath
 	directErr     error
 	// ignoredKinds and unignoredKinds record every IgnoreRecords and
 	// UnignoreRecords, which ignoreErr answers.
@@ -2089,7 +2099,7 @@ func (f *fakeMerge) Landings(_ context.Context, scope merge.RepositoryScope, sin
 	return f.landings, f.landingsErr
 }
 
-func (f *fakeMerge) RecordDirectLanding(_ context.Context, report merge.DirectLanding) (wsm.LandingPath, error) {
+func (f *fakeMerge) RecordDirectLanding(_ context.Context, report merge.DirectLanding) (mergestate.LandingPath, error) {
 	f.directReports = append(f.directReports, report)
 	return f.directPath, f.directErr
 }
@@ -2122,7 +2132,7 @@ func (f *fakeMerge) Enqueue(_ context.Context, req merge.Request) error {
 }
 
 // FileIntoSpace records the filing and answers fileErr.
-func (v *fakeVerbs) FileIntoSpace(_ context.Context, ws ids.WorkspaceID, filing wsm.Filing) error {
+func (v *fakeVerbs) FileIntoSpace(_ context.Context, ws ids.WorkspaceID, filing workspacestate.Filing) error {
 	v.filings = append(v.filings, filedCall{ws: ws, filing: filing})
 	return v.fileErr
 }
@@ -2130,7 +2140,7 @@ func (v *fakeVerbs) FileIntoSpace(_ context.Context, ws ids.WorkspaceID, filing 
 // filedCall is one FileIntoSpace a fakeVerbs recorded.
 type filedCall struct {
 	ws     ids.WorkspaceID
-	filing wsm.Filing
+	filing workspacestate.Filing
 }
 
 func (v *fakeVerbs) OpenInEditor(_ context.Context, _ ids.WorkspaceID, path string, line *uint32) error {
@@ -2227,16 +2237,16 @@ func (f *fakeMerge) Evict(_ context.Context, ws ids.WorkspaceID) error {
 // fakeMove is one move fakeMerge was asked for.
 type fakeMove struct {
 	ws   ids.WorkspaceID
-	move wsm.MergeMove
+	move mergestate.MergeMove
 }
 
 // fakeMoveTo is one move to a place the fake was asked for.
 type fakeMoveTo struct {
 	ws, anchor ids.WorkspaceID
-	side       wsm.MergeSide
+	side       mergestate.MergeSide
 }
 
-func (f *fakeMerge) MoveTo(_ context.Context, ws, anchor ids.WorkspaceID, side wsm.MergeSide) (bool, error) {
+func (f *fakeMerge) MoveTo(_ context.Context, ws, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error) {
 	f.movesTo = append(f.movesTo, fakeMoveTo{ws: ws, anchor: anchor, side: side})
 	return f.moveErr == nil, f.moveErr
 }
@@ -2251,7 +2261,7 @@ func (f *fakeMerge) Place(_ context.Context, ws ids.WorkspaceID, place merge.Mov
 	return f.moveErr == nil, f.moveErr
 }
 
-func (f *fakeMerge) Move(_ context.Context, ws ids.WorkspaceID, move wsm.MergeMove) error {
+func (f *fakeMerge) Move(_ context.Context, ws ids.WorkspaceID, move mergestate.MergeMove) error {
 	f.moves = append(f.moves, fakeMove{ws: ws, move: move})
 	return f.moveErr
 }
@@ -2311,7 +2321,7 @@ type fakeDecision struct {
 	decision merge.Decision
 }
 
-func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]wsm.Workspace, error) {
+func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	f.productionDecisions = append(f.productionDecisions, d)
 	if f.productionErr != nil {
 		return nil, f.productionErr
@@ -2319,7 +2329,7 @@ func (f *fakeMerge) DecideProduction(_ context.Context, ws ids.WorkspaceID, d me
 	return f.productionMade, nil
 }
 
-func (f *fakeMerge) DispatchApprovedProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]wsm.Workspace, error) {
+func (f *fakeMerge) DispatchApprovedProduction(_ context.Context, ws ids.WorkspaceID, d merge.ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	f.productionApproved = append(f.productionApproved, d)
 	if f.productionErr != nil {
 		return nil, f.productionErr
@@ -2366,20 +2376,20 @@ func (f *fakeMerge) ObserveTestRun(ctx context.Context, dir string, ws ids.Works
 	}
 }
 
-func (f *fakeMerge) IgnoreRecords(_ context.Context, ws ids.WorkspaceID, kind wsm.IgnoredRecordKind) error {
+func (f *fakeMerge) IgnoreRecords(_ context.Context, ws ids.WorkspaceID, kind deploystate.IgnoredRecordKind) error {
 	f.ignoredKinds = append(f.ignoredKinds, fakeIgnoredKind{ws: ws, kind: kind})
 	return f.ignoreErr
 }
 
 func (f *fakeMerge) UnignoreRecords(_ context.Context, ws ids.WorkspaceID, operation, messageContains string) error {
-	f.unignoredKinds = append(f.unignoredKinds, fakeIgnoredKind{ws: ws, kind: wsm.IgnoredRecordKind{Operation: operation, MessageContains: messageContains}})
+	f.unignoredKinds = append(f.unignoredKinds, fakeIgnoredKind{ws: ws, kind: deploystate.IgnoredRecordKind{Operation: operation, MessageContains: messageContains}})
 	return f.ignoreErr
 }
 
 // fakeIgnoredKind is one change to the ignored records the fake was asked for.
 type fakeIgnoredKind struct {
 	ws   ids.WorkspaceID
-	kind wsm.IgnoredRecordKind
+	kind deploystate.IgnoredRecordKind
 }
 
 // fakeContextChange is one SetContextOptimization the fake was asked for.
@@ -2422,7 +2432,7 @@ func (f *fakeMerge) LandsDirectly(_ context.Context, ws ids.WorkspaceID) (bool, 
 	return f.remediations[ws], f.remediationErr
 }
 
-func (f *fakeMerge) FinishRemediation(_ context.Context, ws ids.WorkspaceID, _ *wsm.VersionIncrement) error {
+func (f *fakeMerge) FinishRemediation(_ context.Context, ws ids.WorkspaceID, _ *mergestate.VersionIncrement) error {
 	f.remediationFinishes = append(f.remediationFinishes, ws)
 	return f.remediationFinishErr
 }
@@ -2430,7 +2440,7 @@ func (f *fakeMerge) FinishRemediation(_ context.Context, ws ids.WorkspaceID, _ *
 // fakeDrain answers the schedule verbs and records what it was handed.
 type fakeDrain struct {
 	drain.Controller
-	scheduled []wsm.DrainSchedule
+	scheduled []deploystate.DrainSchedule
 	cancelErr error
 	nowReason *zettelv1.DrainReason
 	// cycled are the workspaces CycleDown was asked to park.
@@ -2441,7 +2451,7 @@ func (f *fakeDrain) CycleDown(ws ids.WorkspaceID, _ time.Time) {
 	f.cycled = append(f.cycled, ws)
 }
 
-func (f *fakeDrain) Schedule(_ context.Context, s wsm.DrainSchedule) error {
+func (f *fakeDrain) Schedule(_ context.Context, s deploystate.DrainSchedule) error {
 	f.scheduled = append(f.scheduled, s)
 	return nil
 }
@@ -2507,18 +2517,18 @@ func (f *fakeRollout) AwaitMoveSettled(_ context.Context, ws ids.WorkspaceID) (r
 // fakeMakers answers which workspace spawned a subagent: the workspace
 // seeded for its id, subagentmaker.ErrNotFound for any other, or err.
 type fakeMakers struct {
-	spawners map[string]wsm.Workspace
+	spawners map[string]workspacestate.Workspace
 	err      error
 }
 
-func (f *fakeMakers) Find(_ context.Context, _ wsm.RepoID, agentID string) (wsm.Workspace, error) {
+func (f *fakeMakers) Find(_ context.Context, _ ids.RepoID, agentID string) (workspacestate.Workspace, error) {
 	if f.err != nil {
-		return wsm.Workspace{}, f.err
+		return workspacestate.Workspace{}, f.err
 	}
 	if ws, ok := f.spawners[agentID]; ok {
 		return ws, nil
 	}
-	return wsm.Workspace{}, subagentmaker.ErrNotFound
+	return workspacestate.Workspace{}, subagentmaker.ErrNotFound
 }
 
 // fakeDeployer answers the Deploy rpc with a scripted result.
@@ -2634,12 +2644,12 @@ type fakeHealth struct {
 	// daemonErr, when set, fails every daemon report.
 	daemonErr error
 	// faults are the open faults every scope answers with.
-	faults []wsm.Fault
+	faults []viewstate.Fault
 	// faultsErr fails every open-fault read.
 	faultsErr error
 }
 
-func (f *fakeHealth) OpenFaults(context.Context, wsm.FaultScope) ([]wsm.Fault, error) {
+func (f *fakeHealth) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
 	if f.faultsErr != nil {
 		return nil, f.faultsErr
 	}
@@ -3241,7 +3251,7 @@ type fakeSidebar struct {
 	// visibility is each workspace's seeded visibility (Visibility), which a
 	// test may change while the server reads it, under visibilityMu.
 	visibilityMu sync.Mutex
-	visibility   map[ids.WorkspaceID]wsm.Visibility
+	visibility   map[ids.WorkspaceID]visibilitystate.Visibility
 	sidebar.Resolver
 	topic publish.Topic[*frontendv1.RosterPush]
 	// revision is what Revision answers.
@@ -3304,21 +3314,21 @@ func (f *fakeSidebar) Revision() uint64 { return f.revision }
 
 // Visibility answers the seeded visibility of WS, UnselectedVisible for a
 // workspace no test seeded: the ordinary workspace a test drives is visible.
-func (f *fakeSidebar) Visibility(ws ids.WorkspaceID) wsm.Visibility {
+func (f *fakeSidebar) Visibility(ws ids.WorkspaceID) visibilitystate.Visibility {
 	f.visibilityMu.Lock()
 	defer f.visibilityMu.Unlock()
 	if v, ok := f.visibility[ws]; ok {
 		return v
 	}
-	return wsm.UnselectedVisible
+	return visibilitystate.UnselectedVisible
 }
 
 // setVisibility seeds the visibility of WS.
-func (f *fakeSidebar) setVisibility(ws ids.WorkspaceID, v wsm.Visibility) {
+func (f *fakeSidebar) setVisibility(ws ids.WorkspaceID, v visibilitystate.Visibility) {
 	f.visibilityMu.Lock()
 	defer f.visibilityMu.Unlock()
 	if f.visibility == nil {
-		f.visibility = map[ids.WorkspaceID]wsm.Visibility{}
+		f.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{}
 	}
 	f.visibility[ws] = v
 }
@@ -3580,7 +3590,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		t:                 t,
 		IncumbentAddress:  "127.0.0.1:8888",
 		KnownAccountRoots: []string{defaultAccountRoot, "/home/.claude-work"},
-		DB: &fakeDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{
+		DB: &fakeDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{
 			testWorkspaceID: {ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"},
 		}},
 		Ownership:    &fakeOwnership{standing: workspace.StandingOwned},
@@ -3968,12 +3978,12 @@ func (v *fakeVerbs) arrange(call string) error {
 	return v.arrangeErr
 }
 
-func (v *fakeVerbs) CreateSubsection(_ context.Context, repo ids.RepoID, name string) (wsm.Subsection, error) {
-	return wsm.Subsection{ID: "sub-new", Repo: repo, Name: name, Place: 1}, v.arrange("CreateSubsection " + string(repo) + " " + name)
+func (v *fakeVerbs) CreateSubsection(_ context.Context, repo ids.RepoID, name string) (workspacestate.Subsection, error) {
+	return workspacestate.Subsection{ID: "sub-new", Repo: repo, Name: name, Place: 1}, v.arrange("CreateSubsection " + string(repo) + " " + name)
 }
 
-func (v *fakeVerbs) CreateAgentSubsection(_ context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (wsm.Subsection, error) {
-	return wsm.Subsection{ID: "sub-agent", Name: name, Place: 1, CreatedBy: &creator},
+func (v *fakeVerbs) CreateAgentSubsection(_ context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (workspacestate.Subsection, error) {
+	return workspacestate.Subsection{ID: "sub-agent", Name: name, Place: 1, CreatedBy: &creator},
 		v.arrange(fmt.Sprintf("CreateAgentSubsection %s %s %v", creator, name, members))
 }
 
@@ -3985,8 +3995,8 @@ func (v *fakeVerbs) DeleteSubsection(_ context.Context, id ids.SubsectionID) err
 	return v.arrange("DeleteSubsection " + string(id))
 }
 
-func (v *fakeVerbs) MoveSubsection(_ context.Context, id ids.SubsectionID, to wsm.Anchor) error {
-	return v.arrange("MoveSubsection " + string(id) + " " + wsm.AnchorField(to))
+func (v *fakeVerbs) MoveSubsection(_ context.Context, id ids.SubsectionID, to viewstate.Anchor) error {
+	return v.arrange("MoveSubsection " + string(id) + " " + viewstate.AnchorField(to))
 }
 
 func (v *fakeVerbs) MoveChild(_ context.Context, ws ids.WorkspaceID, before *ids.WorkspaceID) error {
@@ -4001,12 +4011,12 @@ func (v *fakeVerbs) MoveRepository(_ context.Context, id ids.RepoID, before *ids
 	return v.arrange("MoveRepository " + string(id) + " " + ids.Optional(before))
 }
 
-func (v *fakeVerbs) PlaceWorkspaces(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
-	return v.arrange(fmt.Sprintf("PlaceWorkspaces %v %s %s", ws, ids.Optional(into), wsm.AnchorField(at)))
+func (v *fakeVerbs) PlaceWorkspaces(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
+	return v.arrange(fmt.Sprintf("PlaceWorkspaces %v %s %s", ws, ids.Optional(into), viewstate.AnchorField(at)))
 }
 
-func (v *fakeVerbs) PlaceWorkspacesByAgent(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
-	return v.arrange(fmt.Sprintf("PlaceWorkspacesByAgent %v %s %s", ws, ids.Optional(into), wsm.AnchorField(at)))
+func (v *fakeVerbs) PlaceWorkspacesByAgent(_ context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error {
+	return v.arrange(fmt.Sprintf("PlaceWorkspacesByAgent %v %s %s", ws, ids.Optional(into), viewstate.AnchorField(at)))
 }
 
 func (v *fakeVerbs) SidebarArrangement(context.Context) ([]sidebar.ArrangedRepository, error) {
@@ -4032,14 +4042,14 @@ func (v *fakeVerbs) FoldBacklog(_ context.Context, folded bool) error {
 	return v.sectionFoldErr
 }
 
-func (v *fakeVerbs) SizeSections(_ context.Context, changes []wsm.SectionHeightChange) error {
+func (v *fakeVerbs) SizeSections(_ context.Context, changes []viewstate.SectionHeightChange) error {
 	v.sectionSizes = append(v.sectionSizes, changes)
 	return v.sectionSizeErr
 }
 
 // ShowSection records the section shown as an arrangement call and answers
 // arrangeErr.
-func (v *fakeVerbs) ShowSection(_ context.Context, section wsm.ShownSection) error {
+func (v *fakeVerbs) ShowSection(_ context.Context, section viewstate.ShownSection) error {
 	return v.arrange("ShowSection " + section.String())
 }
 
@@ -4551,7 +4561,7 @@ func (f *fakeLatencies) startups() []string {
 	return out
 }
 
-func (f *fakeDB) SubscribeWorkspace(_ context.Context, sub wsm.WorkspaceSubscription) (bool, error) {
+func (f *fakeDB) SubscribeWorkspace(_ context.Context, sub noticestate.WorkspaceSubscription) (bool, error) {
 	if f.subscribeErr != nil {
 		return false, f.subscribeErr
 	}
@@ -4660,11 +4670,11 @@ func (f *fakeQueue) Supersede(context.Context, ids.WorkspaceID, ids.TurnID) (boo
 }
 
 // ListWorkspaces answers every registered workspace, by id.
-func (d *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (d *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	if d.listWorkspacesErr != nil {
 		return nil, d.listWorkspacesErr
 	}
-	out := make([]wsm.Workspace, 0, len(d.workspaces))
+	out := make([]workspacestate.Workspace, 0, len(d.workspaces))
 	for _, ws := range d.workspaces {
 		out = append(out, ws)
 	}
@@ -4674,15 +4684,15 @@ func (d *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
 
 // WorkspaceHeadsAt answers the heads of the registered workspaces at one of
 // DIRS, by id, or headsErr.
-func (d *fakeDB) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]wsm.WorkspaceHead, error) {
-	return d.heads(func(ws wsm.Workspace) bool { return slices.Contains(dirs, ws.Dir) })
+func (d *fakeDB) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]workspacestate.WorkspaceHead, error) {
+	return d.heads(func(ws workspacestate.Workspace) bool { return slices.Contains(dirs, ws.Dir) })
 }
 
 // WorkspaceHeadsNamed answers the heads of the registered workspaces named
 // NAME, by id, or headsErr.
-func (d *fakeDB) WorkspaceHeadsNamed(_ context.Context, name string) ([]wsm.WorkspaceHead, error) {
-	return d.heads(func(ws wsm.Workspace) bool {
-		return ws.Name == name && (ws.Leads == wsm.LeadsNothing || ws.Leads == wsm.SpaceRepository)
+func (d *fakeDB) WorkspaceHeadsNamed(_ context.Context, name string) ([]workspacestate.WorkspaceHead, error) {
+	return d.heads(func(ws workspacestate.Workspace) bool {
+		return ws.Name == name && (ws.Leads == workspacestate.LeadsNothing || ws.Leads == workspacestate.SpaceRepository)
 	})
 }
 
@@ -4690,13 +4700,13 @@ func (d *fakeDB) WorkspaceHeadsNamed(_ context.Context, name string) ([]wsm.Work
 // leads whose own name is NAME standing for spaces of every kind: a
 // repository's lead of any repository, every other lead within WITHIN alone.
 // It records WITHIN.
-func (d *fakeDB) SpaceLeadHeadsNamed(_ context.Context, name string, within *wsm.RepoID) ([]wsm.WorkspaceHead, error) {
+func (d *fakeDB) SpaceLeadHeadsNamed(_ context.Context, name string, within *ids.RepoID) ([]workspacestate.WorkspaceHead, error) {
 	d.spaceWithin = append(d.spaceWithin, within)
-	return d.heads(func(ws wsm.Workspace) bool {
+	return d.heads(func(ws workspacestate.Workspace) bool {
 		switch {
-		case ws.Leads == wsm.LeadsNothing || ws.Name != name:
+		case ws.Leads == workspacestate.LeadsNothing || ws.Name != name:
 			return false
-		case ws.Leads == wsm.SpaceRepository:
+		case ws.Leads == workspacestate.SpaceRepository:
 			return true
 		}
 		return within != nil && ws.Repo == *within
@@ -4705,11 +4715,11 @@ func (d *fakeDB) SpaceLeadHeadsNamed(_ context.Context, name string, within *wsm
 
 // heads is the one answer of the head reads: the registered workspaces KEEP
 // holds, by id.
-func (d *fakeDB) heads(keep func(wsm.Workspace) bool) ([]wsm.WorkspaceHead, error) {
+func (d *fakeDB) heads(keep func(workspacestate.Workspace) bool) ([]workspacestate.WorkspaceHead, error) {
 	if d.headsErr != nil {
 		return nil, d.headsErr
 	}
-	var out []wsm.WorkspaceHead
+	var out []workspacestate.WorkspaceHead
 	for _, ws := range d.workspaces {
 		if keep(ws) {
 			out = append(out, ws.Head())
@@ -4728,7 +4738,7 @@ func (d *fakeDB) ListVendorTitles(context.Context) (map[ids.WorkspaceID]string, 
 }
 
 // ListWorkspaceSummaries answers the seeded summaries, or summariesErr.
-func (d *fakeDB) ListWorkspaceSummaries(context.Context) (map[ids.WorkspaceID]wsm.WorkspaceSummary, error) {
+func (d *fakeDB) ListWorkspaceSummaries(context.Context) (map[ids.WorkspaceID]workspacestate.WorkspaceSummary, error) {
 	if d.summariesErr != nil {
 		return nil, d.summariesErr
 	}
@@ -4846,7 +4856,7 @@ type fakeIntakeQuestion struct {
 // AskAboutCard records the call, then sends the question to cardAddressee
 // when one is set, as the verb does for a card already addressed, and answers
 // questionIntake otherwise.
-func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
+func (f *fakeVerbs) AskAboutCard(ctx context.Context, card workspacestate.IntakeCard, key, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
 	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, key: key, question: question})
 	if f.duringIntakeQuestion != nil {
 		if err := f.duringIntakeQuestion(ctx); err != nil {
@@ -4866,7 +4876,7 @@ func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, 
 	return workspace.CardQuestionAnswer{Recipient: f.questionIntake}, nil
 }
 
-func (f *fakeVerbs) CreateIntake(_ context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+func (f *fakeVerbs) CreateIntake(_ context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
 	f.intakeSpecs = append(f.intakeSpecs, spec)
 	return f.questionIntake, nil
 }
@@ -4877,14 +4887,14 @@ func (d *fakeDB) SubmissionClaimed(_ context.Context, ws ids.WorkspaceID, key st
 }
 
 // QueueBypass answers the standing the test set, none by default.
-func (d *fakeDB) QueueBypass(_ context.Context, ws ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (d *fakeDB) QueueBypass(_ context.Context, ws ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	d.bypassReads = append(d.bypassReads, ws)
 	if d.bypassErr != nil {
-		return wsm.QueueBypass{}, d.bypassErr
+		return sessionstate.QueueBypass{}, d.bypassErr
 	}
 	if ws == "" {
 		// The store answers no workspace for the empty id, as wsm does.
-		return wsm.QueueBypass{}, fmt.Errorf("wsm: workspace %s: %w", ws, wsm.ErrNotFound)
+		return sessionstate.QueueBypass{}, fmt.Errorf("wsm: workspace %s: %w", ws, state.ErrNotFound)
 	}
 	return d.bypass[ws], nil
 }
@@ -4910,7 +4920,7 @@ func (f *fakeMentions) Topic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWo
 
 // fakeSelection is one selection the server handed the record.
 type fakeSelection struct {
-	Kind wsm.ComposerSelectionKind
+	Kind viewstate.ComposerSelectionKind
 	Name string
 }
 
@@ -4924,7 +4934,7 @@ type fakeSelections struct {
 	selected []fakeSelection
 }
 
-func (f *fakeSelections) Selected(_ context.Context, kind wsm.ComposerSelectionKind, name string) error {
+func (f *fakeSelections) Selected(_ context.Context, kind viewstate.ComposerSelectionKind, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.selected = append(f.selected, fakeSelection{Kind: kind, Name: name})
@@ -4965,7 +4975,7 @@ func (h *harness) accountRootFor(dir string) string {
 	return defaultAccountRoot
 }
 
-func (d *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (d *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	if d.workspaceLinksErr != nil {
 		return nil, d.workspaceLinksErr
 	}
@@ -5141,7 +5151,7 @@ func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watche
 }
 
 // LinkFollowsOf answers follows.
-func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []wsm.WorkspaceLink) workspace.LinkFollows {
+func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []linkstate.WorkspaceLink) workspace.LinkFollows {
 	return v.follows
 }
 

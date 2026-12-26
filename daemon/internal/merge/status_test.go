@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // statusHarness is a harness whose registered repository keys the queue its
@@ -20,9 +21,9 @@ func statusHarness(t *testing.T) *harness {
 	h.keyRegisteredRepo()
 	h.registerOther(otherWorkspace, "ws-two", "agent/two")
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{
-		{Repo: h.repoKey(), Workspace: theWorkspace, State: wsm.MergeAdmitted, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, Branch: "agent/one"}},
-		{Repo: h.repoKey(), Workspace: otherWorkspace, State: wsm.MergeQueued, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, Branch: "agent/two", Front: true}},
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{
+		{Repo: h.repoKey(), Workspace: theWorkspace, State: mergestate.MergeAdmitted, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, Branch: "agent/one"}},
+		{Repo: h.repoKey(), Workspace: otherWorkspace, State: mergestate.MergeQueued, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, Branch: "agent/two", Front: true}},
 	}
 	h.db.mu.Unlock()
 	holdMerges(h, theWorkspace, otherWorkspace)
@@ -110,8 +111,8 @@ func TestStatusSaysWhichWorkspaceAWaitingMergeWaitsFor(t *testing.T) {
 func TestStatusAnswersThoughTheWorkspaceAMergeWaitsForHasNoRecord(t *testing.T) {
 	// Arrange: the workspace the landing closes was purged.
 	h := statusHarness(t)
-	setRecord(h, otherWorkspace, func(record *wsm.Workspace) {
-		record.Effects = &wsm.LandingEffects{CloseAfter: "ws-gone"}
+	setRecord(h, otherWorkspace, func(record *workspacestate.Workspace) {
+		record.Effects = &mergestate.LandingEffects{CloseAfter: "ws-gone"}
 	})
 	h.standing.serve("ws-gone", false)
 
@@ -225,7 +226,7 @@ func TestStatusAnswersAMergeBackInLineFromItsRepairAsWaiting(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.db.mu.Lock()
-			h.db.progress[theWorkspace] = wsm.MergeProgress{Workspace: theWorkspace, Document: encoded}
+			h.db.progress[theWorkspace] = mergestate.MergeProgress{Workspace: theWorkspace, Document: encoded}
 			h.db.mu.Unlock()
 
 			// Act
@@ -245,13 +246,13 @@ func TestStatusAnswersAMergeBackInLineFromItsRepairAsWaiting(t *testing.T) {
 func TestStatusAnswersWhatTheQueueDoesToAnEnteringContext(t *testing.T) {
 	// Arrange
 	h := statusHarness(t)
-	h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+	h.db.contextOff = mergestate.QueueContextOptimization{ModelSwitch: true}
 
 	// Act
 	got, err := h.o.Status(context.Background(), nil)
 
 	// Assert
-	if want := (wsm.QueueContextOptimization{Compaction: true}); err != nil || len(got) != 1 || got[0].ContextOptimization != want {
+	if want := (mergestate.QueueContextOptimization{Compaction: true}); err != nil || len(got) != 1 || got[0].ContextOptimization != want {
 		t.Fatalf("Status = %+v, %v; want the context optimization %+v", got, err, want)
 	}
 }

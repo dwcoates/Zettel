@@ -5,11 +5,12 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestSubmitHoldsUnderTheMergeLeaseUnclassified covers a prompt submitted
@@ -17,7 +18,7 @@ import (
 func TestSubmitHoldsUnderTheMergeLeaseUnclassified(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
@@ -26,7 +27,7 @@ func TestSubmitHoldsUnderTheMergeLeaseUnclassified(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldMerge || got.Classification != nil {
+	if got.Held == nil || *got.Held != promptstate.HoldMerge || got.Classification != nil {
 		t.Fatalf("disposition = %+v, want an unclassified merge hold", got)
 	}
 	if len(h.sender.started()) != 0 {
@@ -39,7 +40,7 @@ func TestSubmitHoldsUnderTheMergeLeaseUnclassified(t *testing.T) {
 func TestSubmitPassesTheMergesOwnBriefsUnderItsLease(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	sub := submission("t1", "repair the conflicts")
 	sub.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR
 
@@ -65,7 +66,7 @@ func TestSubmitPassesTheMergesOwnBriefsUnderItsLease(t *testing.T) {
 func TestSubmitTakesTheOrdinaryPathWhenTheMergeReleasesAsItHolds(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	h.db.beforeHoldWrite = func(d *fakeDB) { delete(d.leases, theWorkspace) }
 
 	// Act
@@ -106,7 +107,7 @@ func TestOnLeaseChangedStampsUserHoldsAndNotTheMergesBriefs(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), brief); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	h.q.OnLeaseChanged(theWorkspace)
@@ -114,7 +115,7 @@ func TestOnLeaseChangedStampsUserHoldsAndNotTheMergesBriefs(t *testing.T) {
 	// Assert
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	if user := h.db.held["t-user"]; user.Hold == nil || *user.Hold != wsm.HoldMerge {
+	if user := h.db.held["t-user"]; user.Hold == nil || *user.Hold != promptstate.HoldMerge {
 		t.Fatalf("the user's hold = %v, want merge", user.Hold)
 	}
 	if b := h.db.held["t-brief"]; b.Hold != nil {
@@ -132,7 +133,7 @@ func TestOnLeaseChangedLeavesAStampTheReleaseOutranToTheRelease(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	h.db.beforeHoldWrite = func(d *fakeDB) { delete(d.leases, theWorkspace) }
 
 	// Act
@@ -155,7 +156,7 @@ func TestOnLeaseChangedLeavesAStampTheReleaseOutranToTheRelease(t *testing.T) {
 func TestReleaseOfAMergeHoldWaitsForTheMerge(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -194,11 +195,11 @@ func TestATurnEndUnderAHoldingLeaseDeliversOnlyWhatItExempts(t *testing.T) {
 				t.Fatalf("Submit: %v", err)
 			}
 			h.q.waitForClassifications()
-			h.lease(wsm.HolderMerge, wsm.PolicyHold)
+			h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 			// Assert
 			if got := h.sender.started(); !slices.Equal(got, tt.wantStarted) {
@@ -216,14 +217,14 @@ func TestAPromptHeldForTheTurnsEndIsStampedByAMergeLeaseThatArrives(t *testing.T
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	h.q.OnLeaseChanged(theWorkspace)
 
 	// Assert
 	held := h.db.hold("t1")
-	if held.Hold == nil || *held.Hold != wsm.HoldMerge {
+	if held.Hold == nil || *held.Hold != promptstate.HoldMerge {
 		t.Fatalf("hold = %v, want the merge's stamp", held.Hold)
 	}
 	if held.Tombstone != nil {

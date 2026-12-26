@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	"zettel/protohelpers/rosterwalk"
 
@@ -23,7 +25,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
 
@@ -177,7 +178,7 @@ func renderAgain(r interface {
 }
 
 // repositoryLeadID is the id of REPO's fixture lead (wsmtest.SpaceLeads).
-func repositoryLeadID(r wsm.Repository) ids.WorkspaceID {
+func repositoryLeadID(r workspacestate.Repository) ids.WorkspaceID {
 	return wsmtest.RepositoryLeadID(r.ID)
 }
 
@@ -424,7 +425,7 @@ func subscribe(t *testing.T, r sidebar.Resolver) <-chan *frontendv1.RosterPush {
 
 // repo is the repository every test workspace belongs to unless it names
 // another.
-var repo = wsm.Repository{
+var repo = workspacestate.Repository{
 	ID:            ids.RepoID("repo-1"),
 	Dir:           "/repos/one",
 	Name:          "alpha",
@@ -434,8 +435,8 @@ var repo = wsm.Repository{
 
 // workspace builds a registered workspace record with a distinct dir and
 // branch derived from its id, cut from the repository's default branch.
-func workspace(id, name string) wsm.Workspace {
-	return wsm.Workspace{
+func workspace(id, name string) workspacestate.Workspace {
+	return workspacestate.Workspace{
 		ID:           ids.WorkspaceID(id),
 		Repo:         repo.ID,
 		Dir:          "/repos/one/" + id,
@@ -448,22 +449,22 @@ func workspace(id, name string) wsm.Workspace {
 
 // registry builds a snapshot carrying one repository, its lead
 // (withSpaceLeads) and the given workspaces.
-func registry(workspaces ...wsm.Workspace) sidebar.Registry {
+func registry(workspaces ...workspacestate.Workspace) sidebar.Registry {
 	return withSpaceLeads(sidebar.Registry{
 		Workspaces:   workspaces,
-		Repositories: []wsm.Repository{repo},
-		View:         wsm.DefaultSidebarView,
+		Repositories: []workspacestate.Repository{repo},
+		View:         viewstate.DefaultSidebarView,
 	})
 }
 
 // placed stamps a roster place on a workspace.
-func placed(ws wsm.Workspace, place int64) wsm.Workspace {
+func placed(ws workspacestate.Workspace, place int64) workspacestate.Workspace {
 	ws.Place = place
 	return ws
 }
 
 // prioritized stamps a priority on a workspace.
-func prioritized(ws wsm.Workspace, p wsm.Priority) wsm.Workspace {
+func prioritized(ws workspacestate.Workspace, p workspacestate.Priority) workspacestate.Workspace {
 	ws.Priority = &p
 	return ws
 }
@@ -687,14 +688,14 @@ func hasError(records []dlog.Record, operation string) bool {
 
 // twoRepoRegistry is a registry carrying the fixture repository and a second
 // one, with WS registered across them.
-func twoRepoRegistry(ws ...wsm.Workspace) sidebar.Registry {
+func twoRepoRegistry(ws ...workspacestate.Workspace) sidebar.Registry {
 	reg := registry(ws...)
-	reg.Repositories = []wsm.Repository{repo, otherRepo}
+	reg.Repositories = []workspacestate.Repository{repo, otherRepo}
 	return reg
 }
 
 // otherRepo is a second repository, so a section or the merged band can span two.
-var otherRepo = wsm.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Place: 2}
+var otherRepo = workspacestate.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Place: 2}
 
 // hasRecord reports whether any captured record was at LEVEL under operation.
 func hasRecord(records []dlog.Record, level, operation string) bool {

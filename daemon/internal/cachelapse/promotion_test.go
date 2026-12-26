@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 const (
@@ -19,7 +21,7 @@ const (
 
 // joining is a harness whose state handle is a joining successor's, with a
 // promotion latch the test closes.
-func joining(t *testing.T, rec wsm.Workspace) *harness {
+func joining(t *testing.T, rec workspacestate.Workspace) *harness {
 	t.Helper()
 	h := newHarness(t, rec)
 	h.db.readOnly = true
@@ -29,7 +31,7 @@ func joining(t *testing.T, rec wsm.Workspace) *harness {
 
 // capped is a visible workspace whose keep-alive run stands at its cap, its
 // cache already marked cold.
-func capped() wsm.Workspace {
+func capped() workspacestate.Workspace {
 	rec := beatable(visible(), KeepaliveInterval/2)
 	rec.KeepaliveRunBeats = KeepaliveRunCap
 	rec.CacheColdTurnAt = rec.LastTurnEndedAt
@@ -65,14 +67,14 @@ func await(t *testing.T, log *dlog.TestLogger, q dlog.RecordQuery) dlog.Record {
 func TestAWithheldRunEndKeepsTheEndingThatDecidesMore(t *testing.T) {
 	tests := []struct {
 		name          string
-		first, second wsm.KeepaliveRunEnding
-		want          wsm.KeepaliveRunEnding
+		first, second sessionstate.KeepaliveRunEnding
+		want          sessionstate.KeepaliveRunEnding
 	}{
-		{name: "the cap outranks a later closure", first: wsm.RunEndingCap, second: wsm.RunEndingClosure, want: wsm.RunEndingCap},
-		{name: "the cap outranks an earlier closure", first: wsm.RunEndingClosure, second: wsm.RunEndingCap, want: wsm.RunEndingCap},
-		{name: "the closure outranks a later turn's close", first: wsm.RunEndingClosure, second: wsm.RunEndingTurnClosed, want: wsm.RunEndingClosure},
-		{name: "the closure outranks an earlier beat", first: wsm.RunEndingBeat, second: wsm.RunEndingClosure, want: wsm.RunEndingClosure},
-		{name: "of two that decide alike the first stands", first: wsm.RunEndingBeat, second: wsm.RunEndingTurnClosed, want: wsm.RunEndingBeat},
+		{name: "the cap outranks a later closure", first: sessionstate.RunEndingCap, second: sessionstate.RunEndingClosure, want: sessionstate.RunEndingCap},
+		{name: "the cap outranks an earlier closure", first: sessionstate.RunEndingClosure, second: sessionstate.RunEndingCap, want: sessionstate.RunEndingCap},
+		{name: "the closure outranks a later turn's close", first: sessionstate.RunEndingClosure, second: sessionstate.RunEndingTurnClosed, want: sessionstate.RunEndingClosure},
+		{name: "the closure outranks an earlier beat", first: sessionstate.RunEndingBeat, second: sessionstate.RunEndingClosure, want: sessionstate.RunEndingClosure},
+		{name: "of two that decide alike the first stands", first: sessionstate.RunEndingBeat, second: sessionstate.RunEndingTurnClosed, want: sessionstate.RunEndingBeat},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,7 +95,7 @@ func TestAWithheldRunEndKeepsTheEndingThatDecidesMore(t *testing.T) {
 func TestAPromotionAsksAgainForTheRunEndTheBootPassWithheld(t *testing.T) {
 	// Arrange
 	h := joining(t, capped())
-	run := wsm.KeepaliveRun{Beats: KeepaliveRunCap, End: wsm.KeepaliveRunCapped}
+	run := sessionstate.KeepaliveRun{Beats: KeepaliveRunCap, End: sessionstate.KeepaliveRunCapped}
 	h.db.endedRun = &run
 	log, stop := runKeeper(t, h)
 	await(t, log, dlog.RecordQuery{Level: "info", Operation: opDrive, Message: bootArmed})
@@ -108,7 +110,7 @@ func TestAPromotionAsksAgainForTheRunEndTheBootPassWithheld(t *testing.T) {
 	await(t, log, dlog.RecordQuery{Level: "info", Operation: opDrive, Message: promotedAsked})
 	stop()
 	// Assert
-	if len(h.db.runEndings) == 0 || h.db.runEndings[0] != wsm.RunEndingCap {
+	if len(h.db.runEndings) == 0 || h.db.runEndings[0] != sessionstate.RunEndingCap {
 		t.Fatalf("run endings asked = %v, want the cap first", h.db.runEndings)
 	}
 	if len(h.telemetry.runs) != 1 || h.telemetry.runs[0] != run {
@@ -162,7 +164,7 @@ func TestARunEndThatFailsAfterThePromotionIsAnError(t *testing.T) {
 		Message: "could not record the end of the workspace's keep-alive run; it is asked again at its next moment"})
 	stop()
 	// Assert
-	if rec.Context["ending"] != int(wsm.RunEndingCap) || rec.Context["cause"] != "store unreachable" {
+	if rec.Context["ending"] != int(sessionstate.RunEndingCap) || rec.Context["cause"] != "store unreachable" {
 		t.Fatalf("error record = %+v, want the cap's ending and the cause", rec)
 	}
 }
@@ -170,7 +172,7 @@ func TestARunEndThatFailsAfterThePromotionIsAnError(t *testing.T) {
 func TestARunEndForAWorkspaceForgottenMeanwhileIsRecordedAtInfo(t *testing.T) {
 	// Arrange
 	h := joining(t, capped())
-	h.db.endErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, wsm.ErrNotFound)
+	h.db.endErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, state.ErrNotFound)
 	log, stop := runKeeper(t, h)
 	await(t, log, dlog.RecordQuery{Level: "info", Operation: opDrive, Message: bootArmed})
 	// Act
@@ -179,7 +181,7 @@ func TestARunEndForAWorkspaceForgottenMeanwhileIsRecordedAtInfo(t *testing.T) {
 		Message: "the workspace is no longer registered; it has no keep-alive run to end"})
 	stop()
 	// Assert
-	if rec.Context["ending"] != int(wsm.RunEndingCap) {
+	if rec.Context["ending"] != int(sessionstate.RunEndingCap) {
 		t.Fatalf("record = %+v, want the cap's ending", rec)
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrive}); ok {
@@ -191,14 +193,14 @@ func TestALatchClosedOnAReadOnlyHandleIsAnError(t *testing.T) {
 	// Arrange
 	h := overdue(t)
 	h.db.readOnly = true
-	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, wsm.RunEndingCap)
+	h.keeper.endRun(context.Background(), h.log.Global(), theWorkspace, sessionstate.RunEndingCap)
 	// Act
 	h.keeper.promoted(context.Background())
 	// Assert
 	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrive}); !ok {
 		t.Fatalf("records = %+v, want the broken latch at ERROR", h.log.Records())
 	}
-	if len(h.db.runEndings) != 0 || h.keeper.withheldEnds[theWorkspace] != wsm.RunEndingCap {
+	if len(h.db.runEndings) != 0 || h.keeper.withheldEnds[theWorkspace] != sessionstate.RunEndingCap {
 		t.Fatalf("run endings = %v, withheld = %v; want nothing asked and the end still withheld", h.db.runEndings, h.keeper.withheldEnds)
 	}
 }

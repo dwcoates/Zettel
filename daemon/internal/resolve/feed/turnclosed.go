@@ -3,6 +3,7 @@ package feed
 import (
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -12,7 +13,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DOOR'S FEED HALF. A turn's durable row closes only through the prompt
@@ -30,7 +30,7 @@ import (
 
 // OnTurnClosed draws the ending of a turn the door just closed, unless the
 // feed already drew one.
-func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.RecordedClose) {
+func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close promptstate.RecordedClose) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -40,7 +40,7 @@ func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.R
 	}
 	// A FOLDED PROMPT'S TURN NEVER RAN: its bubble was drawn under the turn it
 	// joined, whose own terminal settles it, so there is no ending to draw.
-	if close.How == wsm.CloseFolded {
+	if close.How == promptstate.CloseFolded {
 		r.logger(ws).Debug("daemon.feed.turn_closed_folded",
 			"a prompt folded into another turn closed; the turn it joined carries its ending",
 			dlog.Context{"turn": string(turn)})
@@ -48,7 +48,7 @@ func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.R
 	}
 	// A WITHDRAWN PROMPT'S TURN NEVER RAN EITHER: the vendor gave the prompt
 	// back and it is held again, so there is no ending to draw.
-	if close.How == wsm.CloseWithdrawn {
+	if close.How == promptstate.CloseWithdrawn {
 		r.logger(ws).Debug("daemon.feed.turn_closed_withdrawn",
 			"a prompt withdrawn from the running turn's join closed; it is held again, so no ending is drawn",
 			dlog.Context{"turn": string(turn)})
@@ -75,7 +75,7 @@ func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.R
 // next turn's prompt is drawn (endReplayedTurn), but the ending is composed
 // from the close, not drawn from that prompt, so it follows the turn's own
 // rows exactly as the live close's ending does, and keeps the same key.
-func (r *resolver) endClosedTurn(s *wsState, turn ids.TurnID, close wsm.RecordedClose) {
+func (r *resolver) endClosedTurn(s *wsState, turn ids.TurnID, close promptstate.RecordedClose) {
 	log := r.logger(s.id)
 	if s.endedTurns[turn] {
 		log.Debug("daemon.feed.turn_closed_already_ended",
@@ -120,13 +120,13 @@ func (r *resolver) endClosedTurn(s *wsState, turn ids.TurnID, close wsm.Recorded
 // closedEnding composes the ending a recorded close draws. The two ordinary
 // closes draw what their terminal would have (a conclusion, a stop); every
 // other close is the turn ending abnormally and says so in plain words.
-func (r *resolver) closedEnding(s *wsState, turn ids.TurnID, close wsm.RecordedClose) *frontendv1.FeedTurnEnded {
+func (r *resolver) closedEnding(s *wsState, turn ids.TurnID, close promptstate.RecordedClose) *frontendv1.FeedTurnEnded {
 	ended := &frontendv1.FeedTurnEnded{EndedAtMs: close.At.UnixMilli()}
 	switch close.How {
-	case wsm.CloseCompleted:
+	case promptstate.CloseCompleted:
 		concludedArm(&frontendv1.FeedTurnEndedConcluded{})(ended)
 		return ended
-	case wsm.CloseKilled:
+	case promptstate.CloseKilled:
 		// NO `by_user` REACHES THIS PATH. It draws only a turn whose terminal
 		// never reached this feed (a terminal that did reach it drew the
 		// ending first, and this close is then a no-op), and a recorded close
@@ -146,7 +146,7 @@ func (r *resolver) closedEnding(s *wsState, turn ids.TurnID, close wsm.RecordedC
 		}
 	}
 	e := &frontendv1.FeedTurnEndedErrored{}
-	if close.How == wsm.CloseAgentDied {
+	if close.How == promptstate.CloseAgentDied {
 		e.Error = &frontendv1.FeedTurnEndedErrored_AgentProcessDied{
 			AgentProcessDied: &frontendv1.FeedTurnErrorAgentProcessDied{},
 		}
@@ -171,7 +171,7 @@ func (r *resolver) closedEnding(s *wsState, turn ids.TurnID, close wsm.RecordedC
 // A FAILED READ IS RECORDED, NEVER SWALLOWED, and the page still draws: its
 // turns' own terminals are drawn either way, and refusing the page because the
 // fallback could not be read would hide the whole conversation.
-func (r *resolver) recordedCloses(ws ids.WorkspaceID, page *conversationv1.HistoryPage) map[ids.TurnID]wsm.RecordedClose {
+func (r *resolver) recordedCloses(ws ids.WorkspaceID, page *conversationv1.HistoryPage) map[ids.TurnID]promptstate.RecordedClose {
 	var turns []ids.TurnID
 	for _, at := range page.GetEntries() {
 		if turn := at.GetEntry().GetUserPrompt().GetId().GetValue(); turn != "" {

@@ -7,12 +7,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // olderQueued holds "older" behind the running turn with a waiting verdict.
@@ -37,7 +39,7 @@ func TestAnInterruptVerdictInterruptsThePromptAheadWhenItStartedMeanwhile(t *tes
 	}
 	<-h.judge.asking()
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.running("older")
 
 	// Act
@@ -61,7 +63,7 @@ func TestAnAfterToolCallVerdictJoinsThePromptAheadWhenItStartedMeanwhile(t *test
 	}
 	<-h.judge.asking()
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.running("older")
 
 	// Act
@@ -94,7 +96,7 @@ func TestAnInterruptVerdictWaitsWhenThePromptAheadWasDroppedMeanwhile(t *testing
 
 	// Assert
 	standing, err := h.db.HeldPrompts(context.Background(), theWorkspace)
-	if err != nil || len(standing) != 1 || standing[0].Turn != "later" || standing[0].Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if err != nil || len(standing) != 1 || standing[0].Turn != "later" || standing[0].Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("standing = (%+v, %v), want later waiting its turn", standing, err)
 	}
 	if killed := h.sender.killed(); len(killed) != 0 {
@@ -144,8 +146,8 @@ func TestAnActWithNothingAheadIsAppliedAtOnce(t *testing.T) {
 func TestAnActBehindOnlyAHeldPromptIsHeld(t *testing.T) {
 	// Arrange: no turn runs, but a prompt is held (a lease holds it).
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -240,7 +242,7 @@ func TestTheQueueReadsSessionActsThroughHoldfold(t *testing.T) {
 			if got := saidText(sub.Said); got != holdfold.SaidText(sub.Said) {
 				t.Fatalf("saidText = %q, want holdfold's %q", got, holdfold.SaidText(sub.Said))
 			}
-			if got := holdfold.SessionAct(wsm.HeldPrompt{Said: sub.Said}); got != cut {
+			if got := holdfold.SessionAct(promptstate.HeldPrompt{Said: sub.Said}); got != cut {
 				t.Fatalf("holdfold.SessionAct = %v, want it to agree with the queue's cut reading %v", got, cut)
 			}
 		})

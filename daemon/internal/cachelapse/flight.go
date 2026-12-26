@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // NO PARK CUTS A KEEP-ALIVE IN FLIGHT, WHOEVER ASKS FOR IT. The shim refuses a
@@ -126,7 +126,7 @@ func (f *flights) park(ws ids.WorkspaceID, inherited *time.Time, interval time.D
 // again once the keep-alive settles.
 //
 // A PREDECESSOR'S KEEP-ALIVE COUNTS. A workspace handed over with one out
-// carries it on the row (wsm.Workspace.LastKeepaliveAt), and the shim restates
+// carries it on the row (workspacestate.Workspace.LastKeepaliveAt), and the shim restates
 // its projected lapse to every new watch, so one sent within AnswerBound whose
 // restated lapse has not moved is still in flight. The loop then awaits its
 // answer as it awaits its own.
@@ -147,7 +147,7 @@ func (k *Keeper) HoldForPark(ctx context.Context, ws ids.WorkspaceID) (release f
 // has ended since.
 func (k *Keeper) rowKeepalive(ctx context.Context, ws ids.WorkspaceID) (*time.Time, error) {
 	record, err := k.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {

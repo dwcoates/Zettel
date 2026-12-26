@@ -13,6 +13,8 @@ import (
 	"errors"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -30,7 +32,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/viewquiet"
-	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals the read side answers with. Each is a fact about the
@@ -191,12 +192,12 @@ type Resolver interface {
 	OutputAddress(ws ids.WorkspaceID) *sessionwatcher.OutputAddress
 	// AddressTurn records the address one turn draws at, nil for the root
 	// feed: the address the prompt queue recorded on the turn
-	// (wsm.Turn.Address), handed over as it is recorded, so the live draw and
+	// (promptstate.Turn.Address), handed over as it is recorded, so the live draw and
 	// every replay (TurnAddresses) place the turn from one fact.
 	AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress)
 	// SenderTurn records the workspace whose agent sent one turn's prompt, nil
 	// for a prompt no agent sent: the sender the prompt queue recorded on the
-	// turn (wsm.Turn.SentBy), handed over as it is recorded, so the live draw
+	// turn (promptstate.Turn.SentBy), handed over as it is recorded, so the live draw
 	// and every replay (TurnSenders) head the prompt from one fact.
 	SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID)
 	// PromptHeader answers the header one turn's prompt is drawn under: the
@@ -251,7 +252,7 @@ type Resolver interface {
 	// own terminal drew the ending) is left as it is; any other turn it has
 	// seen opened is ended from the close, so every turn that ends has exactly
 	// one ending row. See turnclosed.go.
-	OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.RecordedClose)
+	OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close promptstate.RecordedClose)
 	// UpsertSynthesized upserts a daemon-synthesized row: a merge tab, the
 	// cold gate, a session separation, or the mirror of an accepted user
 	// prompt. The mirror is a user_prompt row stamped with the minted TurnId
@@ -549,7 +550,7 @@ type Deps struct {
 	//
 	// nil draws no ending from a record, which is what a test that is not
 	// about replayed closes wants.
-	TurnCloses func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]wsm.RecordedClose, error)
+	TurnCloses func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]promptstate.RecordedClose, error)
 	// TurnAddresses answers the output address each named turn was recorded
 	// with (wsm.DB.TurnAddresses): a recorded turn answers its address, nil for
 	// the root feed, and an unrecorded one is absent. A replay takes each
@@ -557,7 +558,7 @@ type Deps struct {
 	// (turnaddress.go), so a turn replays where it was drawn live. Required:
 	// without it a restarted daemon would draw a merge's own turns on the root
 	// feed, in silence.
-	TurnAddresses func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error)
+	TurnAddresses func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*promptstate.OutputAddress, error)
 	// TurnSenders answers the workspace whose agent sent each named turn's
 	// prompt (wsm.DB.TurnSenders), for the turns that have one. A replay takes
 	// each into the table the live draw heads agent-sent prompts by
@@ -574,7 +575,7 @@ type Deps struct {
 	//
 	// nil restores no open turn, which is what a test that is not about a
 	// turn an earlier daemon opened wants.
-	OpenTurns func(context.Context, ids.WorkspaceID) ([]wsm.Turn, error)
+	OpenTurns func(context.Context, ids.WorkspaceID) ([]promptstate.Turn, error)
 	// DurableRows records the rows UpsertDurable publishes and answers them
 	// again to a new daemon (wsm.DB's durable feed rows).
 	//
@@ -810,8 +811,8 @@ type Topic = publish.Topic[*frontendv1.FeedRow]
 type DurableRows interface {
 	// PutDurableFeedRow answers whether the row is IN THE RECORD: false is a
 	// row a read-only handle holds until its promotion writes it.
-	PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) (bool, error)
-	DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error)
+	PutDurableFeedRow(ctx context.Context, row viewstate.DurableFeedRow) (bool, error)
+	DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error)
 	ClearDurableFeedRows(ctx context.Context, id ids.WorkspaceID) error
 	// DurableFeedRowRank answers the plane and order key one durable row is
 	// recorded at, found false for a row never recorded.

@@ -3,12 +3,12 @@ package feed
 import (
 	"strings"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE TEXT OF AN OPEN BLOCK, response and thinking alike, is kept here from two
@@ -61,7 +61,7 @@ func (r *resolver) arrivingBubble(s *wsState, fold *proseState, pace revealSourc
 // answers whether the fold took it. BEGINSAT is the length of the block's text
 // before the fragment, nil from a shim too old to state one, whose fragment is
 // appended.
-func (r *resolver) takeFragment(s *wsState, agent *conversationv1.AgentId, unit string, kind wsm.RevealKind, fold *proseState, beginsAt *uint64, text string) bool {
+func (r *resolver) takeFragment(s *wsState, agent *conversationv1.AgentId, unit string, kind viewstate.RevealKind, fold *proseState, beginsAt *uint64, text string) bool {
 	fold.begun = true
 	if beginsAt != nil {
 		held, begins := uint64(len(fold.markdown)), *beginsAt

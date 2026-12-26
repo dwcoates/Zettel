@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // disable marks the harness's workspace disabled, or enabled.
@@ -87,7 +86,7 @@ func TestDriveWaitingBringsTheSessionUpOnlyForAWaitingPrompt(t *testing.T) {
 			h := newHarness(t)
 			h.noSession = !tt.shim
 			if tt.held {
-				putHeld(t, h, wsm.HeldPrompt{Turn: "t1", Said: userSaid("later")})
+				putHeld(t, h, promptstate.HeldPrompt{Turn: "t1", Said: userSaid("later")})
 			}
 
 			// Act
@@ -105,11 +104,11 @@ func TestDriveWaitingBringsTheSessionUpOnlyForAWaitingPrompt(t *testing.T) {
 func TestADisabledWorkspaceIsPoppedNothing(t *testing.T) {
 	// Arrange: a turn runs and a prompt is held behind it when the disable lands.
 	h := newHarness(t)
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t2", Said: userSaid("next")})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t2", Said: userSaid("next")})
 	h.disable(true)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 
 	// Assert
 	if got := h.sender.started(); len(got) != 0 {

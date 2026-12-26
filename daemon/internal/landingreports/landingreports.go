@@ -6,7 +6,7 @@
 //
 // A MERGE THAT LANDED CLOSED ITS WORKSPACE, so it hands nothing back to it: a
 // child's landing reaches its parent as the child's one update, once the
-// build that carries it runs (wsm.ParentFollowedEvents, wsedges.Hub). A merge
+// build that carries it runs (noticestate.ParentFollowedEvents, wsedges.Hub). A merge
 // that did not land is handed back to its own workspace, which stays open.
 package landingreports
 
@@ -14,6 +14,8 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -68,7 +70,7 @@ func New(deps Deps) *Service {
 // A MERGE THE USER OR THE OPERATOR RELEASED (merge.Ending.Released)
 // HANDS NOTHING BACK: whoever released it already knows, and its bubble shows
 // the abandoned terminal.
-func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record wsm.Workspace, out merge.Ending) error {
+func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, out merge.Ending) error {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "branch": out.Branch}
 	if out.Released() {
@@ -92,7 +94,7 @@ func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record wsm.W
 		return err
 	}
 	outcome, err := s.deps.Prompts.Submit(ctx, ws, feed.SaidText(text), key,
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK, nil, wsm.DeliveryDeferred, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		failedUnlessStoodDown(ctx, log, "handback", logsite.Msg("could not submit a merge's handback to its workspace"), fields, err)
 		return err

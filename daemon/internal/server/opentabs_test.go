@@ -8,12 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // openBound is how long a test waits on one open's next frame: a small
@@ -169,15 +170,15 @@ func TestOpenTabsAnswersAWorkspaceThatIsNotVisibleHidden(t *testing.T) {
 			record := h.DB.workspaces[testWorkspaceID]
 			record.Repo = "r"
 			h.DB.workspaces[testWorkspaceID] = record
-			h.DB.repositories = []wsm.Repository{{ID: "r", Folded: true, Place: 1}}
+			h.DB.repositories = []workspacestate.Repository{{ID: "r", Folded: true, Place: 1}}
 		}},
 		{name: "a workspace in a collapsed subsection", arrange: func(h *harness) {
 			record := h.DB.workspaces[testWorkspaceID]
 			sub := ids.SubsectionID("s")
 			record.Repo, record.Subsection = "r", &sub
 			h.DB.workspaces[testWorkspaceID] = record
-			h.DB.repositories = []wsm.Repository{{ID: "r", Place: 1}}
-			h.DB.subsections = []wsm.Subsection{{ID: sub, Repo: "r", Name: "s", Place: 1, Folded: true}}
+			h.DB.repositories = []workspacestate.Repository{{ID: "r", Place: 1}}
+			h.DB.subsections = []workspacestate.Subsection{{ID: sub, Repo: "r", Name: "s", Place: 1, Folded: true}}
 		}},
 	}
 	for _, tc := range cases {
@@ -185,8 +186,8 @@ func TestOpenTabsAnswersAWorkspaceThatIsNotVisibleHidden(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			tc.arrange(h)
-			// The roster shows none of them (wsm.Visibility).
-			h.Sidebar.setVisibility(testWorkspaceID, wsm.NotVisible)
+			// The roster shows none of them (visibilitystate.Visibility).
+			h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
 			ctx, cancel := context.WithTimeout(context.Background(), openBound)
 			defer cancel()
 
@@ -208,9 +209,9 @@ func TestOpenTabsOpensAWorkspaceTheRosterShowsBeforeItsVisibilityIsStored(t *tes
 	// Arrange: the store still holds the workspace not visible.
 	h := newHarness(t)
 	record := h.DB.workspaces[testWorkspaceID]
-	record.Visibility = wsm.NotVisible
+	record.Visibility = visibilitystate.NotVisible
 	h.DB.workspaces[testWorkspaceID] = record
-	h.Sidebar.setVisibility(testWorkspaceID, wsm.UnselectedVisible)
+	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.UnselectedVisible)
 	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
 

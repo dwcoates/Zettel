@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestCreateTaskRecordsTheTask(t *testing.T) {
@@ -52,7 +52,7 @@ func TestCreateTaskSurfacesTheRecordFailure(t *testing.T) {
 
 // arrangeTask records one task the update verbs can resolve.
 func arrangeTask(f *fixture, id ids.TaskID, title string, done bool) {
-	f.db.tasks = append(f.db.tasks, wsm.Task{ID: id, Title: title, Done: done})
+	f.db.tasks = append(f.db.tasks, workspacestate.Task{ID: id, Title: title, Done: done})
 }
 
 func TestUpdateTaskRetitles(t *testing.T) {
@@ -62,7 +62,7 @@ func TestUpdateTaskRetitles(t *testing.T) {
 	title := "renamed"
 
 	// Act.
-	if err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Title: &title}); err != nil {
+	if err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Title: &title}); err != nil {
 		t.Fatalf("UpdateTask: %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestUpdateTaskRefusesAChangeThatSaysNothing(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{})
+	err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{})
 
 	// Assert.
 	asRefusal(t, err, ArmBlankTitle)
@@ -90,7 +90,7 @@ func TestUpdateTaskRefusesABlankRetitle(t *testing.T) {
 	blank := "  "
 
 	// Act.
-	err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Title: &blank})
+	err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Title: &blank})
 
 	// Assert.
 	asRefusal(t, err, ArmBlankTitle)
@@ -103,7 +103,7 @@ func TestUpdateTaskCompletesATask(t *testing.T) {
 	done := true
 
 	// Act.
-	if err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Done: &done}); err != nil {
+	if err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Done: &done}); err != nil {
 		t.Fatalf("UpdateTask: %v", err)
 	}
 
@@ -121,7 +121,7 @@ func TestUpdateTaskReopensADoneTask(t *testing.T) {
 	open := false
 
 	// Act.
-	if err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Done: &open}); err != nil {
+	if err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Done: &open}); err != nil {
 		t.Fatalf("UpdateTask: %v", err)
 	}
 
@@ -188,7 +188,7 @@ func TestUpdateTaskRefusesAnUnknownTask(t *testing.T) {
 	done := true
 
 	// Act.
-	err := f.verbs.UpdateTask(context.Background(), "no-such-task", wsm.TaskChange{Done: &done})
+	err := f.verbs.UpdateTask(context.Background(), "no-such-task", workspacestate.TaskChange{Done: &done})
 
 	// Assert.
 	asRefusal(t, err, ArmUnknownTask)
@@ -203,7 +203,7 @@ func TestUpdateTaskRefusesACompletionOfADoneTask(t *testing.T) {
 	done := true
 
 	// Act.
-	err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Done: &done})
+	err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Done: &done})
 
 	// Assert.
 	asRefusal(t, err, ArmNoChange)
@@ -218,7 +218,7 @@ func TestUpdateTaskRefusesARetitleToTheSameTitle(t *testing.T) {
 	title := "original"
 
 	// Act.
-	err := f.verbs.UpdateTask(context.Background(), "task-1", wsm.TaskChange{Title: &title})
+	err := f.verbs.UpdateTask(context.Background(), "task-1", workspacestate.TaskChange{Title: &title})
 
 	// Assert.
 	asRefusal(t, err, ArmNoChange)

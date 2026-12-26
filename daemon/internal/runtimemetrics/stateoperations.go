@@ -5,9 +5,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"zettel/daemon/internal/wsm"
-
 	"github.com/prometheus/client_golang/prometheus"
+
+	"zettel/daemon/internal/state/filestate"
 )
 
 // The state database's series: what each of its operations costs
@@ -37,7 +37,7 @@ var stateBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25,
 // stateOperation names one operation's series.
 type stateOperation struct {
 	op  string
-	use wsm.OperationUse
+	use filestate.OperationUse
 }
 
 // stateTally is one operation's running totals.
@@ -59,8 +59,8 @@ type stateOperations struct {
 	runs, held, waited *prometheus.Desc
 
 	holds, waits *prometheus.HistogramVec
-	holdsByUse   closedVocab[wsm.OperationUse, prometheus.Observer]
-	waitsByUse   closedVocab[wsm.OperationUse, prometheus.Observer]
+	holdsByUse   closedVocab[filestate.OperationUse, prometheus.Observer]
+	waitsByUse   closedVocab[filestate.OperationUse, prometheus.Observer]
 }
 
 func newStateOperations() *stateOperations {
@@ -76,10 +76,10 @@ func newStateOperations() *stateOperations {
 		waits:  histogram(StateWaitName, "How long a state database operation waited for a connection, abandoned waits included, by kind and connection."),
 	}
 	o.tallies.Store(&map[stateOperation]*stateTally{})
-	o.holdsByUse = newClosedVocab(StateHoldName, wsm.OperationUses, func(u wsm.OperationUse) prometheus.Observer {
+	o.holdsByUse = newClosedVocab(StateHoldName, filestate.OperationUses, func(u filestate.OperationUse) prometheus.Observer {
 		return o.holds.WithLabelValues(string(u.Kind), string(u.Conn))
 	})
-	o.waitsByUse = newClosedVocab(StateWaitName, wsm.OperationUses, func(u wsm.OperationUse) prometheus.Observer {
+	o.waitsByUse = newClosedVocab(StateWaitName, filestate.OperationUses, func(u filestate.OperationUse) prometheus.Observer {
 		return o.waits.WithLabelValues(string(u.Kind), string(u.Conn))
 	})
 	return o
@@ -122,7 +122,7 @@ func (o *stateOperations) Collect(ch chan<- prometheus.Metric) {
 
 // ObserveStateWait implements wsm.OperationMeter. The off surface records
 // nothing.
-func (s *Surface) ObserveStateWait(op string, use wsm.OperationUse, waited time.Duration) {
+func (s *Surface) ObserveStateWait(op string, use filestate.OperationUse, waited time.Duration) {
 	if s == nil {
 		return
 	}
@@ -132,7 +132,7 @@ func (s *Surface) ObserveStateWait(op string, use wsm.OperationUse, waited time.
 
 // ObserveStateHold implements wsm.OperationMeter. The off surface records
 // nothing.
-func (s *Surface) ObserveStateHold(op string, use wsm.OperationUse, held time.Duration) {
+func (s *Surface) ObserveStateHold(op string, use filestate.OperationUse, held time.Duration) {
 	if s == nil {
 		return
 	}

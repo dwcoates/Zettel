@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeStages records every prompt stage observed, by name.
@@ -63,7 +63,7 @@ func TestASubmissionCarriesItsStagesToTheQueue(t *testing.T) {
 
 	// Act
 	_, err := h.h.Submit(WithStages(context.Background(), timer), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}

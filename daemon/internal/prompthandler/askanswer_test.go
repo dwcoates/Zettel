@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/wsm"
 )
 
 // A PLAIN USER SEND MADE WHILE AN ASK STANDS IS THAT ASK'S TYPED ANSWER: it is
@@ -58,7 +58,7 @@ func TestASendSentNowCanBeATypedAnswer(t *testing.T) {
 
 	// Act.
 	outcome, err := h.h.Submit(context.Background(), theWorkspace, userSaid("use OAuth"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryNow, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryNow, nil)
 
 	// Assert.
 	if err != nil {
@@ -96,7 +96,7 @@ func TestABubbleAddressedSendLooksForTheAskOnThatBubble(t *testing.T) {
 
 	// Act.
 	if _, err := h.h.Submit(context.Background(), theWorkspace, userSaid("yes"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, nil, wsm.DeliveryOrdinary, target); err != nil {
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, nil, promptstate.DeliveryOrdinary, target); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 
@@ -113,21 +113,21 @@ func TestOnlyAPlainUserSendCanBeATypedAnswer(t *testing.T) {
 		ctx      context.Context
 		said     *conversationv1.UserSaid
 		origin   conversationv1.PromptOrigin
-		delivery wsm.Delivery
+		delivery promptstate.Delivery
 	}{
 		{"a decorated send", context.Background(), userSaid("hello"),
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT_WITH_METAPROMPT, wsm.DeliveryOrdinary},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT_WITH_METAPROMPT, promptstate.DeliveryOrdinary},
 		{"a program's submission", context.Background(), userSaid("hello"),
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED, wsm.DeliveryOrdinary},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED, promptstate.DeliveryOrdinary},
 		{"a deferred prompt", context.Background(), userSaid("hello"),
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, wsm.DeliveryDeferred},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryDeferred},
 		{"a re-drive", WithRedrive(context.Background()), userSaid("hello"),
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, wsm.DeliveryOrdinary},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryOrdinary},
 		{"a send with an image", context.Background(), &conversationv1.UserSaid{Content: &conversationv1.UserContent{
 			Blocks: append(userSaid("look").GetContent().GetBlocks(), image),
-		}}, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, wsm.DeliveryOrdinary},
+		}}, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryOrdinary},
 		{"a blank send", context.Background(), userSaid("  \n "),
-			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, wsm.DeliveryOrdinary},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, promptstate.DeliveryOrdinary},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

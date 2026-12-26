@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DOOR ITSELF: the row closes and the feed is told together, and a failed
@@ -21,13 +21,13 @@ func TestTheDoorTellsTheFeedTheCloseItRecorded(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "turn-1", wsm.CloseAgentDied)
+	h.q.OnTurnEnded(theWorkspace, "turn-1", promptstate.CloseAgentDied)
 
 	// Assert
-	if got := h.db.closedTurns["turn-1"]; got != wsm.CloseAgentDied {
+	if got := h.db.closedTurns["turn-1"]; got != promptstate.CloseAgentDied {
 		t.Fatalf("durable close = %s, want agent_died", got.String())
 	}
-	if got := h.feed.closedTells(); len(got) != 1 || got[0] != (closedTell{turn: "turn-1", how: wsm.CloseAgentDied}) {
+	if got := h.feed.closedTells(); len(got) != 1 || got[0] != (closedTell{turn: "turn-1", how: promptstate.CloseAgentDied}) {
 		t.Fatalf("feed tells = %+v, want the one agent_died close", got)
 	}
 }
@@ -41,7 +41,7 @@ func TestTheDoorRecordsTheDurableClose(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "turn-1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "turn-1", promptstate.CloseCompleted)
 
 	// Assert
 	if !logged(h.log.Records(), "debug", opTurnEnded, "stamped the turn's close") {
@@ -55,7 +55,7 @@ func TestTheDoorDrawsTheEndingWhenTheDurableWriteFails(t *testing.T) {
 	h.db.closeTurnErrs = map[ids.TurnID]error{"turn-1": errors.New("the store is down")}
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "turn-1", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "turn-1", promptstate.CloseFailed)
 
 	// Assert
 	if got := h.feed.closedTells(); len(got) != 1 {
@@ -76,10 +76,10 @@ func TestATurnOfAnUnresolvableWorkspaceStillCloses(t *testing.T) {
 	h.db.workspaceErr = errors.New("the workspace read failed")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "turn-1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "turn-1", promptstate.CloseCompleted)
 
 	// Assert
-	if got := h.db.closedTurns["turn-1"]; got != wsm.CloseCompleted {
+	if got := h.db.closedTurns["turn-1"]; got != promptstate.CloseCompleted {
 		t.Fatalf("durable close = %s, want completed", got.String())
 	}
 	if got := h.feed.closedTells(); len(got) != 1 {
@@ -91,17 +91,17 @@ func TestCloseOrphansTellsTheFeedEveryTurnItClosed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	for _, turn := range []ids.TurnID{"turn-1", "turn-2"} {
-		h.db.turns[turn] = &wsm.Turn{ID: turn, Workspace: theWorkspace}
+		h.db.turns[turn] = &promptstate.Turn{ID: turn, Workspace: theWorkspace}
 	}
 
 	// Act
-	report, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), wsm.ResumeCut)
+	report, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), promptstate.ResumeCut)
 
 	// Assert
 	if err != nil || len(report.Turns) != 2 {
 		t.Fatalf("CloseOrphans = (%+v, %v), want both turns closed", report, err)
 	}
-	if got := h.feed.closedTells(); len(got) != 2 || got[0].how != wsm.CloseKilled || got[1].how != wsm.CloseKilled {
+	if got := h.feed.closedTells(); len(got) != 2 || got[0].how != promptstate.CloseKilled || got[1].how != promptstate.CloseKilled {
 		t.Fatalf("feed tells = %+v, want both turns told killed, which draws interrupted", got)
 	}
 }
@@ -109,11 +109,11 @@ func TestCloseOrphansTellsTheFeedEveryTurnItClosed(t *testing.T) {
 func TestCloseOrphansThatFailsTellsTheFeedNothing(t *testing.T) {
 	// Arrange: the transaction is whole or nothing, so nothing closed.
 	h := newHarness(t)
-	h.db.turns["turn-1"] = &wsm.Turn{ID: "turn-1", Workspace: theWorkspace}
+	h.db.turns["turn-1"] = &promptstate.Turn{ID: "turn-1", Workspace: theWorkspace}
 	h.db.orphansErr = errors.New("the store is down")
 
 	// Act
-	_, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), wsm.ResumeCut)
+	_, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), promptstate.ResumeCut)
 
 	// Assert
 	if err == nil {
@@ -127,7 +127,7 @@ func TestCloseOrphansThatFailsTellsTheFeedNothing(t *testing.T) {
 func TestClaimingAnOpenDisplacedTurnDrawsItsEnding(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.turns["turn-1"] = &wsm.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true}
+	h.db.turns["turn-1"] = &promptstate.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true}
 
 	// Act
 	claimed, err := h.q.ClaimDisplacedTurn(context.Background(), theWorkspace, "turn-1", "resubmitted-1")
@@ -136,7 +136,7 @@ func TestClaimingAnOpenDisplacedTurnDrawsItsEnding(t *testing.T) {
 	if err != nil || !claimed {
 		t.Fatalf("ClaimDisplacedTurn = (%v, %v), want (true, nil)", claimed, err)
 	}
-	if got := h.feed.closedTells(); len(got) != 1 || got[0].how != wsm.CloseOrphaned {
+	if got := h.feed.closedTells(); len(got) != 1 || got[0].how != promptstate.CloseOrphaned {
 		t.Fatalf("feed tells = %+v, want the orphaned ending", got)
 	}
 }
@@ -144,8 +144,8 @@ func TestClaimingAnOpenDisplacedTurnDrawsItsEnding(t *testing.T) {
 func TestClaimingAnAlreadyClosedDisplacedTurnDrawsNothing(t *testing.T) {
 	// Arrange: the capture's kill ended the turn through the door already.
 	h := newHarness(t)
-	how := wsm.CloseKilled
-	h.db.turns["turn-1"] = &wsm.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true, Close: &how}
+	how := promptstate.CloseKilled
+	h.db.turns["turn-1"] = &promptstate.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true, Close: &how}
 
 	// Act
 	claimed, err := h.q.ClaimDisplacedTurn(context.Background(), theWorkspace, "turn-1", "resubmitted-1")
@@ -182,7 +182,7 @@ func TestTheDoorRetiresARunningCutWhoseTurnItCloses(t *testing.T) {
 		close func(h *harness) error
 	}{
 		{name: "an orphan close", close: func(h *harness) error {
-			_, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), wsm.ResumeCut)
+			_, err := h.q.CloseOrphans(context.Background(), theWorkspace, time.UnixMilli(1), promptstate.ResumeCut)
 			return err
 		}},
 		{name: "a displaced claim", close: func(h *harness) error {
@@ -194,7 +194,7 @@ func TestTheDoorRetiresARunningCutWhoseTurnItCloses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.turns["cut-1"] = &wsm.Turn{ID: "cut-1", Workspace: theWorkspace, Displaced: true}
+			h.db.turns["cut-1"] = &promptstate.Turn{ID: "cut-1", Workspace: theWorkspace, Displaced: true}
 			h.beginCut("cut-1", conversationv1.SessionCommand_SESSION_COMMAND_COMPACT)
 			// Act
 			if err := tt.close(h); err != nil {
@@ -211,7 +211,7 @@ func TestTheDoorRetiresARunningCutWhoseTurnItCloses(t *testing.T) {
 func TestTheDoorLeavesARunningCutWhenAnotherTurnCloses(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.turns["turn-1"] = &wsm.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true}
+	h.db.turns["turn-1"] = &promptstate.Turn{ID: "turn-1", Workspace: theWorkspace, Displaced: true}
 	h.beginCut("cut-1", conversationv1.SessionCommand_SESSION_COMMAND_COMPACT)
 	// Act
 	if _, err := h.q.ClaimDisplacedTurn(context.Background(), theWorkspace, "turn-1", "resubmitted-1"); err != nil {
@@ -250,7 +250,7 @@ func TestDroppingAPromptNoSessionTookClosesItsTurn(t *testing.T) {
 	err := h.q.Drop(context.Background(), theWorkspace, "t1")
 
 	// Assert
-	if how, closed := h.db.closedTurns["t1"]; err != nil || !closed || how != wsm.CloseWithdrawn {
+	if how, closed := h.db.closedTurns["t1"]; err != nil || !closed || how != promptstate.CloseWithdrawn {
 		t.Fatalf("Drop = %v, close = (%s, %v); want the row closed withdrawn", err, how.String(), closed)
 	}
 }
@@ -281,7 +281,7 @@ func TestSupersedingANoticeNoSessionTookClosesItsTurn(t *testing.T) {
 	superseded, err := h.q.Supersede(context.Background(), theWorkspace, "t1")
 
 	// Assert
-	if how, closed := h.db.closedTurns["t1"]; err != nil || !superseded || !closed || how != wsm.CloseWithdrawn {
+	if how, closed := h.db.closedTurns["t1"]; err != nil || !superseded || !closed || how != promptstate.CloseWithdrawn {
 		t.Fatalf("Supersede = (%v, %v), close = (%s, %v); want the row closed withdrawn", superseded, err, how.String(), closed)
 	}
 }
@@ -289,7 +289,7 @@ func TestSupersedingANoticeNoSessionTookClosesItsTurn(t *testing.T) {
 func TestARetiredPromptsClosedTurnStaysAsItClosed(t *testing.T) {
 	// Arrange
 	h := refusedStart(t)
-	if err := h.db.CloseTurn(context.Background(), "t1", instant, wsm.CloseKilled); err != nil {
+	if err := h.db.CloseTurn(context.Background(), "t1", instant, promptstate.CloseKilled); err != nil {
 		t.Fatalf("CloseTurn: %v", err)
 	}
 
@@ -297,7 +297,7 @@ func TestARetiredPromptsClosedTurnStaysAsItClosed(t *testing.T) {
 	err := closeT1(t, h)
 
 	// Assert
-	if how := h.db.closedTurns["t1"]; err != nil || how != wsm.CloseKilled {
+	if how := h.db.closedTurns["t1"]; err != nil || how != promptstate.CloseKilled {
 		t.Fatalf("closeUndelivered = %v, close = %s; want the first close kept", err, how.String())
 	}
 }

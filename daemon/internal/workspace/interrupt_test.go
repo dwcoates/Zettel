@@ -16,13 +16,12 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // runningTurn arranges an open turn with the given number of live detached
 // agents, which is the axis the confirm challenge turns on.
 func runningTurn(f *fixture, agents int) {
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.running.LiveWork = sessionwatcher.LiveWorkSet{}
 	for i := 0; i < agents; i++ {
@@ -1503,7 +1502,7 @@ func TestAStopNamingItsTurnEndsOnlyThatTurn(t *testing.T) {
 		name string
 		// arrange shapes what runs.
 		arrange func(f *fixture)
-		only    wsm.TurnID
+		only    ids.TurnID
 		// wantKilled is whether the named turn is killed.
 		wantKilled bool
 	}{

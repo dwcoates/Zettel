@@ -16,6 +16,9 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -177,7 +180,7 @@ func TestTheTakeoverLeavesAClosedWorkspaceAlone(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphanLinked(t, h)
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -335,7 +338,7 @@ func TestTheTakeoverStartsTheSessionOfAFreeLockAtAColdGate(t *testing.T) {
 	h := newHarness(t)
 	ws := orphan(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
 	takeOver(h)
@@ -379,7 +382,7 @@ func TestTheTakeoverStartsNoSessionForAClosedWorkspace(t *testing.T) {
 	h := newHarness(t)
 	ws := orphanLinked(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -431,7 +434,7 @@ func TestTheTakeoverSettlesEachRowItDecidesOnce(t *testing.T) {
 		{name: "a row at a cold gate after its start raised the gate", started: true, arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphan(t, h)
 			lockOf(t, h, ws, sessionlock.StateFree)
-			h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+			h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 			return ws
 		}},
 		{name: "a row whose shim was not up at once", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
@@ -448,7 +451,7 @@ func TestTheTakeoverSettlesEachRowItDecidesOnce(t *testing.T) {
 		}},
 		{name: "a closed row", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphanLinked(t, h)
-			if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatalf("MarkFinished: %v", err)
 			}
 			return ws
@@ -512,7 +515,7 @@ func TestATakeoverWithAnElderRunningSettlesNoRowUntilTheOrphanPassDecidesIt(t *t
 	h := newHarness(t, withElder(t, release))
 	ws := orphan(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act: the takeover settles with the elder still running.
 	takeOver(h)
@@ -637,7 +640,7 @@ func (d *retireRecordingDB) RetireParksInRemoteControl(ctx context.Context) ([]i
 	return d.DB.RetireParksInRemoteControl(ctx)
 }
 
-func (d *retireRecordingDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d *retireRecordingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	d.mu.Lock()
 	d.calls = append(d.calls, "list")
 	d.mu.Unlock()
@@ -798,7 +801,7 @@ type failingReleaseDB struct {
 	wsm.DB
 }
 
-func (failingReleaseDB) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]wsm.ServingRelease, error) {
+func (failingReleaseDB) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]sessionstate.ServingRelease, error) {
 	return nil, errors.New("rollout test: the release failed")
 }
 
@@ -832,7 +835,7 @@ type claimedThenDB struct {
 	then func()
 }
 
-func (d claimedThenDB) ClaimServing(ctx context.Context, ws wsm.WorkspaceID, instance wsm.InstanceID) error {
+func (d claimedThenDB) ClaimServing(ctx context.Context, ws ids.WorkspaceID, instance ids.InstanceID) error {
 	if err := d.DB.ClaimServing(ctx, ws, instance); err != nil {
 		return err
 	}
@@ -852,8 +855,8 @@ type unreadableDB struct {
 	err error
 }
 
-func (d unreadableDB) Workspace(context.Context, wsm.WorkspaceID) (wsm.Workspace, error) {
-	return wsm.Workspace{}, d.err
+func (d unreadableDB) Workspace(context.Context, ids.WorkspaceID) (workspacestate.Workspace, error) {
+	return workspacestate.Workspace{}, d.err
 }
 
 // TestALookForALeftoverShimWaitsForNothingUnlessTheWorkspaceIsFinished: it ends
@@ -872,7 +875,7 @@ func TestALookForALeftoverShimWaitsForNothingUnlessTheWorkspaceIsFinished(t *tes
 	}{
 		{name: "an open workspace"},
 		{name: "a finished one", finish: true},
-		{name: "one purged meanwhile", readErr: wsm.ErrNotFound},
+		{name: "one purged meanwhile", readErr: state.ErrNotFound},
 		{name: "one that cannot be read", readErr: errFake, wantLevel: "error", wantMessage: unread},
 		{name: "a daemon that is exiting", readErr: context.Canceled, wantLevel: "info", wantMessage: cut},
 	}
@@ -923,7 +926,7 @@ func TestAnOrphanWhoseWorkspaceFinishesHasItsShimStopped(t *testing.T) {
 		}},
 		{name: "the fleet's claim is refused", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
-			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
+			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", workspacestate.ErrFinished)
 		}},
 		{name: "the finish stops the shim under the dial", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }

@@ -8,7 +8,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opBringUp is the operation a successor's session starts are recorded under.
@@ -93,7 +94,7 @@ func takeoverRuleOf(facts bringup.WasUp) takeoverRule {
 // of each stale record (takeoverRecordStale). A read that fails splits
 // nothing, at ERROR, and answers ok false: each still starts on its next
 // prompt.
-func (c *controller) takeoverSplit(ctx context.Context, pending []wsm.Workspace, fields dlog.Context) (up, left []wsm.Workspace, facts map[wsm.WorkspaceID]bringup.WasUp, ok bool) {
+func (c *controller) takeoverSplit(ctx context.Context, pending []workspacestate.Workspace, fields dlog.Context) (up, left []workspacestate.Workspace, facts map[ids.WorkspaceID]bringup.WasUp, ok bool) {
 	if len(pending) == 0 {
 		return nil, nil, nil, true
 	}
@@ -129,11 +130,11 @@ func (c *controller) takeoverSplit(ctx context.Context, pending []wsm.Workspace,
 // running with no shim behind it, as a park. A failure is recorded at ERROR
 // and starts nothing: the next takeover repairs it again, and a prompt brings
 // the workspace up meanwhile.
-func (c *controller) recordStale(ctx context.Context, ws wsm.Workspace, fields dlog.Context) {
+func (c *controller) recordStale(ctx context.Context, ws workspacestate.Workspace, fields dlog.Context) {
 	// THROUGH THE FLEET, under the lock that orders it against a session's
 	// clear: a prompt drained during the adoption may revive the workspace
 	// meanwhile, and its session's record must never read parked.
-	if err := c.deps.Shims.RecordEndedUnlessHeld(ctx, c.log.With(fields), ws.ID, wsm.TerminalParked, staleDetail); err != nil {
+	if err := c.deps.Shims.RecordEndedUnlessHeld(ctx, c.log.With(fields), ws.ID, sessionstate.TerminalParked, staleDetail); err != nil {
 		c.log.Error(opBringUp, "could not record the end of a session whose record read running with no shim behind it; it is not started",
 			dlog.WithCause(fields, err))
 	}
@@ -142,7 +143,7 @@ func (c *controller) recordStale(ctx context.Context, ws wsm.Workspace, fields d
 // takeoverFacts states, for one workspace's takeover decision, the rule and
 // every fact it was decided on: what the records say of its shim, and its
 // visibility and standing in the roster.
-func takeoverFacts(ws wsm.Workspace, facts bringup.WasUp, rule takeoverRule) dlog.Context {
+func takeoverFacts(ws workspacestate.Workspace, facts bringup.WasUp, rule takeoverRule) dlog.Context {
 	ctx := dlog.Merge(facts.Context(), dlog.Context{
 		dlog.KeyWorkspaceID: string(ws.ID),
 		"rule":              string(rule),
@@ -165,7 +166,7 @@ func takeoverFacts(ws wsm.Workspace, facts bringup.WasUp, rule takeoverRule) dlo
 // marker is raised for it (bringup.RaiseMarkers). It answers the workspaces
 // left, and ok false when the split could not be read and nothing was
 // decided.
-func (c *controller) bringUpSessionless(pending []wsm.Workspace, fields dlog.Context) (left []wsm.Workspace, ok bool) {
+func (c *controller) bringUpSessionless(pending []workspacestate.Workspace, fields dlog.Context) (left []workspacestate.Workspace, ok bool) {
 	up, left, facts, ok := c.takeoverSplit(c.lifetime(context.Background()), pending, fields)
 	bringup.RaiseMarkers(c.deps.BringingUp, up, facts)
 	c.startSessionless(up, fields)
@@ -179,7 +180,7 @@ func (c *controller) bringUpSessionless(pending []wsm.Workspace, fields dlog.Con
 // raised by the start and counted by bringup.Run, which lowers each marker.
 // Each workspace's facts are settled the moment its own start ends, however it
 // ended: the start is what raises a cold gate (sidebar carry.go).
-func (c *controller) startSessionless(pending []wsm.Workspace, fields dlog.Context) {
+func (c *controller) startSessionless(pending []workspacestate.Workspace, fields dlog.Context) {
 	if len(pending) == 0 {
 		return
 	}

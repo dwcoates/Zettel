@@ -891,7 +891,7 @@ func namesRunning(expr ast.Expr) bool {
 
 // TestResolveSubjectReadsWhatAMergeClosesFromLandingCloses pins the one
 // statement of what a merge closes: every arm of resolveSubject reads it from
-// wsm.MergeSource.LandingCloses, which the family rules read too, and none
+// mergestate.MergeSource.LandingCloses, which the family rules read too, and none
 // spells a closing workspace by hand.
 func TestResolveSubjectReadsWhatAMergeClosesFromLandingCloses(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)

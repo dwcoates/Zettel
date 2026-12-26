@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -23,7 +27,6 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestWorkspaceFleetTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
@@ -126,7 +129,7 @@ func TestFleetLifecycleEdgesRecordTheirCompletionAtInfo(t *testing.T) {
 			name: "a cold session finishes parking", operation: opBringUp,
 			message: "the session is parked at its cold gate",
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {
-				f.db.sessions[ws] = wsm.Session{Workspace: ws, VendorSessionID: "vendor-1"}
+				f.db.sessions[ws] = sessionstate.Session{Workspace: ws, VendorSessionID: "vendor-1"}
 				f.client.response = coldResponse()
 				return f.fleet.Start(context.Background(), ws)
 			},
@@ -375,10 +378,10 @@ func TestCaptureDisplacedReportsNothingInFlight(t *testing.T) {
 // stop. Every failure is recorded through the fleet's own logger or returned.
 func TestCaptureDisplacedEndsOnlyTheTurn(t *testing.T) {
 	const ws, turn = ids.WorkspaceID("ws-1"), ids.TurnID("turn-1")
-	record := wsm.Turn{ID: turn, Workspace: ws, Text: "keep going"}
+	record := promptstate.Turn{ID: turn, Workspace: ws, Text: "keep going"}
 	tests := []struct {
 		name         string
-		openTurns    []wsm.Turn
+		openTurns    []promptstate.Turn
 		openTurnsErr error
 		putTurnErr   error
 		killTurnErr  error
@@ -391,25 +394,25 @@ func TestCaptureDisplacedEndsOnlyTheTurn(t *testing.T) {
 		wantCause    any
 	}{
 		{
-			name: "the turn is marked and ended unforced", openTurns: []wsm.Turn{record},
+			name: "the turn is marked and ended unforced", openTurns: []promptstate.Turn{record},
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "debug", wantMsg: "captured the displaced turn",
 		},
 		{
-			name: "a refused kill leaves the turn captured", openTurns: []wsm.Turn{record},
+			name: "a refused kill leaves the turn captured", openTurns: []promptstate.Turn{record},
 			killTurnErr:  errors.New("the shim would not answer"),
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "warn", wantMsg: "the displaced turn could not be ended", wantCause: "the shim would not answer",
 		},
 		{
-			name: "a kill that finds the turn already ended leaves the turn captured", openTurns: []wsm.Turn{record},
+			name: "a kill that finds the turn already ended leaves the turn captured", openTurns: []promptstate.Turn{record},
 			killTurnErr:  &ShimRefusal{Verb: "KillTurn", Arm: ArmShimNoTurnOpen, Detail: "no turn is open"},
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "info", wantMsg: "the displaced turn had already ended when the kill landed",
 			wantCause: "shim KillTurn refused: no_turn_open: no turn is open",
 		},
 		{
-			name: "a kill the shim's stand-down cut leaves the turn captured", openTurns: []wsm.Turn{record},
+			name: "a kill the shim's stand-down cut leaves the turn captured", openTurns: []promptstate.Turn{record},
 			killTurnErr:  fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Verb: "KillTurn", Arm: "query_dead", Detail: "Query closed before response received"}),
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "info", wantMsg: "the displaced turn's shim went under the kill; its session ends with it",
@@ -421,7 +424,7 @@ func TestCaptureDisplacedEndsOnlyTheTurn(t *testing.T) {
 			wantErr:      "the store is down",
 		},
 		{
-			name: "an unwritable mark ends nothing", openTurns: []wsm.Turn{record},
+			name: "an unwritable mark ends nothing", openTurns: []promptstate.Turn{record},
 			putTurnErr: errors.New("the store is read-only"),
 			wantErr:    "the store is read-only",
 		},
@@ -493,7 +496,7 @@ func TestCaptureDisplacedReportsNothingWhenNoTurnIsInFlight(t *testing.T) {
 	// Arrange
 	const ws = ids.WorkspaceID("ws-1")
 	f := newFleetFixture(t)
-	f.db.openTurns = []wsm.Turn{{ID: "turn-1", Workspace: ws, Text: "keep going"}}
+	f.db.openTurns = []promptstate.Turn{{ID: "turn-1", Workspace: ws, Text: "keep going"}}
 	f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{}})
 
 	// Act
@@ -620,7 +623,7 @@ func TestAdoptParkedRaisesTheGateAndStandsTheAdoptedShimDown(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
 	cold := &conversationv1.SessionCold{ContextTokens: 123456}
 
 	// Act.
@@ -774,7 +777,7 @@ func TestAdoptParkedServesTheCompactMenuForAWorkAccount(t *testing.T) {
 	f := newFleetFixture(t)
 	f.accounts.multiRepoDir = "/work"
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1", ConfigDir: "/work"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1", ConfigDir: "/work"}
 
 	// Act.
 	if _, err := f.fleet.AdoptParked(context.Background(), ws.ID, &conversationv1.SessionCold{ContextTokens: 1}); err != nil {
@@ -792,7 +795,7 @@ func TestRaiseColdGateServesTheCompactMenuForAWorkAccount(t *testing.T) {
 	f := newFleetFixture(t)
 	f.accounts.multiRepoDir = "/work"
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/work"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/work"}
 
 	// Act.
 	if err := f.fleet.RaiseColdGate(context.Background(), ws.ID, &conversationv1.SessionCold{ContextTokens: 1}); err != nil {
@@ -980,7 +983,7 @@ func TestResumeComesUpFreshWhenTheRecordedTranscriptIsMissing(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-never-turned"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-never-turned"}
 	f.accounts.transcriptErr = errors.New("no such file")
 
 	// Act.
@@ -1007,7 +1010,7 @@ func TestResumeKeepsTheVendorIdWhenTheTranscriptIsFound(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 
 	// Act.
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -1046,7 +1049,7 @@ func TestResumeRunsOnTheWorkspacesRecordedModel(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", Model: tt.recorded}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", Model: tt.recorded}
 
 			// Act.
 			if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -1071,7 +1074,7 @@ func TestResumePropagatesTheUnknownSessionArm(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.response = &shimv1.StartSessionResponse{
 		Result: &shimv1.StartSessionResponse_Failure{Failure: &shimv1.StartSessionFailure{
 			Cause:  &shimv1.StartSessionFailure_UnknownSession{UnknownSession: &shimv1.StartSessionUnknownSession{}},
@@ -1093,7 +1096,7 @@ func TestResumeDoesNotRetryARejectedVendorStart(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.response = &shimv1.StartSessionResponse{
 		Result: &shimv1.StartSessionResponse_Failure{Failure: &shimv1.StartSessionFailure{
 			Cause:  &shimv1.StartSessionFailure_VendorStartFailed{VendorStartFailed: rejectedVendorStart()},
@@ -1277,7 +1280,7 @@ func TestResumeOpensItsWatchesOnAContextItsCallerCannotCancel(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var opened context.Context
 	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ shimclient.Client, _ sessionwatcher.Session, _ sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
 		opened = ctx
@@ -1521,9 +1524,9 @@ func TestKillSessionSkipsTheDirectiveWhenNoSessionWasStarted(t *testing.T) {
 // does.
 type endedReadsDB struct{ *fakeDB }
 
-func (d endedReadsDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d endedReadsDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if err := ctx.Err(); err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	return d.fakeDB.Workspace(ctx, id)
 }
@@ -1745,9 +1748,9 @@ func TestAnInstallHandsTheWatcherTheTurnsOpenAtAttach(t *testing.T) {
 	// Arrange: an adopted conversation with two turn rows left open.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	started := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
-	f.db.openTurns = []wsm.Turn{
+	f.db.openTurns = []promptstate.Turn{
 		{ID: "turn-1", Workspace: ws.ID, StartedAt: started},
 		{ID: "turn-2", Workspace: ws.ID, StartedAt: started.Add(time.Minute)},
 	}
@@ -1776,23 +1779,23 @@ func TestAnInstallHandsTheWatcherTheTurnsOpenAtAttach(t *testing.T) {
 // of it.
 func TestAnInstallHandsTheFeedEachOpenTurnBeforeTheWatches(t *testing.T) {
 	sender := ids.WorkspaceID("w-sender")
-	address := &wsm.OutputAddress{}
+	address := &promptstate.OutputAddress{}
 	tests := []struct {
 		name string
-		turn wsm.Turn
+		turn promptstate.Turn
 	}{
-		{name: "a turn another workspace's agent sent", turn: wsm.Turn{ID: "turn-1", SentBy: &sender}},
-		{name: "a turn drawn at an address of its own", turn: wsm.Turn{ID: "turn-1", Address: address}},
-		{name: "a turn with neither", turn: wsm.Turn{ID: "turn-1"}},
+		{name: "a turn another workspace's agent sent", turn: promptstate.Turn{ID: "turn-1", SentBy: &sender}},
+		{name: "a turn drawn at an address of its own", turn: promptstate.Turn{ID: "turn-1", Address: address}},
+		{name: "a turn with neither", turn: promptstate.Turn{ID: "turn-1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			tt.turn.Workspace = ws.ID
-			f.db.openTurns = []wsm.Turn{tt.turn}
+			f.db.openTurns = []promptstate.Turn{tt.turn}
 
 			// Act.
 			if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
@@ -1844,13 +1847,13 @@ func TestAnInstallOverACorruptSessionRowIsRefused(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessionErr = &wsm.DecodeError{Table: "sessions", Row: string(ws.ID), Field: "shim_pid", Err: errors.New("-1 is not positive")}
+	f.db.sessionErr = &statepkg.DecodeError{Table: "sessions", Row: string(ws.ID), Field: "shim_pid", Err: errors.New("-1 is not positive")}
 
 	// Act.
 	err := f.fleet.Install(context.Background(), ws.ID, f.client)
 
 	// Assert.
-	var corrupt *wsm.DecodeError
+	var corrupt *statepkg.DecodeError
 	if !errors.As(err, &corrupt) || corrupt.Field != "shim_pid" {
 		t.Fatalf("Install() = %v, want the corrupt shim_pid named", err)
 	}
@@ -1865,7 +1868,7 @@ func TestABringUpHandsTheWatcherNoTurnsOpenAtAttach(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.openTurns = []wsm.Turn{{ID: "turn-1", Workspace: ws.ID}}
+	f.db.openTurns = []promptstate.Turn{{ID: "turn-1", Workspace: ws.ID}}
 
 	// Act.
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
@@ -2001,7 +2004,7 @@ func TestRaiseCarriedColdGateRaisesTheGateOverTheAdoptedShim(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
@@ -2062,7 +2065,7 @@ func TestRaiseCarriedColdGateRefusesAWorkspaceWithNoShim(t *testing.T) {
 func installedForResume(t *testing.T, f *fleetFixture) ids.WorkspaceID {
 	t.Helper()
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
@@ -2140,7 +2143,7 @@ func TestResumeFilesTheSessionUnderAHostIdentity(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			if tt.recorded != "" {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: tt.recorded}
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: tt.recorded}
 			}
 			f.fleet.sessions[ws.ID] = &live{client: f.client, hostSessionID: tt.carried}
 
@@ -2436,7 +2439,7 @@ func TestResumeTimesItsVendorStartAsARelaunch(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 
 	// Act.
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -2540,10 +2543,10 @@ func TestAStartAskedDuringAHoldWaitsForTheRelease(t *testing.T) {
 func TestAwaitTurnEndWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 	// Arrange: the turn is held, and the workspace has no session yet.
 	f := newFleetFixture(t)
-	f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
-	w := &fakeWatcher{turnEnded: make(chan wsm.TurnClose, 1)}
+	f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+	w := &fakeWatcher{turnEnded: make(chan promptstate.TurnClose, 1)}
 	answered := make(chan error, 1)
-	var got wsm.TurnClose
+	var got promptstate.TurnClose
 	go func() {
 		var err error
 		got, err = f.fleet.AwaitTurnEnd(context.Background(), "ws-1", "t-1")
@@ -2551,13 +2554,13 @@ func TestAwaitTurnEndWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 	}()
 
 	// Act: the session comes up and the turn ends on it.
-	w.turnEnded <- wsm.CloseCompleted
+	w.turnEnded <- promptstate.CloseCompleted
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 
 	// Assert
 	select {
 	case err := <-answered:
-		if err != nil || got != wsm.CloseCompleted {
+		if err != nil || got != promptstate.CloseCompleted {
 			t.Fatalf("AwaitTurnEnd = (%v, %v), want the turn's end on the session that came up", got, err)
 		}
 	case <-time.After(5 * time.Second):
@@ -2572,23 +2575,23 @@ func TestAwaitTurnEndWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 func TestTheFleetsTurnWaitsEachAskTheirOwnWatcherWait(t *testing.T) {
 	tests := []struct {
 		name string
-		wait func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error)
-		want wsm.TurnClose
+		wait func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error)
+		want promptstate.TurnClose
 	}{
-		{name: "AwaitTurnEnd asks the turn's end", wait: func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error) {
+		{name: "AwaitTurnEnd asks the turn's end", wait: func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error) {
 			return f.AwaitTurnEnd
-		}, want: wsm.CloseFailed},
-		{name: "AwaitTurnSettled asks the work's end", wait: func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error) {
+		}, want: promptstate.CloseFailed},
+		{name: "AwaitTurnSettled asks the work's end", wait: func(f *Fleet) func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error) {
 			return f.AwaitTurnSettled
-		}, want: wsm.CloseCompleted},
+		}, want: promptstate.CloseCompleted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the turn's own end failed; its work, retried, completed.
 			f := newFleetFixture(t)
-			w := &fakeWatcher{turnEnded: make(chan wsm.TurnClose, 1), settled: make(chan wsm.TurnClose, 1)}
-			w.turnEnded <- wsm.CloseFailed
-			w.settled <- wsm.CloseCompleted
+			w := &fakeWatcher{turnEnded: make(chan promptstate.TurnClose, 1), settled: make(chan promptstate.TurnClose, 1)}
+			w.turnEnded <- promptstate.CloseFailed
+			w.settled <- promptstate.CloseCompleted
 			f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 
 			// Act
@@ -2607,10 +2610,10 @@ func TestTheFleetsTurnWaitsEachAskTheirOwnWatcherWait(t *testing.T) {
 func TestAwaitTurnSettledWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 	// Arrange: the turn is held, and the workspace has no session yet.
 	f := newFleetFixture(t)
-	f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
-	w := &fakeWatcher{settled: make(chan wsm.TurnClose, 1)}
+	f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+	w := &fakeWatcher{settled: make(chan promptstate.TurnClose, 1)}
 	answered := make(chan error, 1)
-	var got wsm.TurnClose
+	var got promptstate.TurnClose
 	go func() {
 		var err error
 		got, err = f.fleet.AwaitTurnSettled(context.Background(), "ws-1", "t-1")
@@ -2618,13 +2621,13 @@ func TestAwaitTurnSettledWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 	}()
 
 	// Act: the session comes up and the turn's work ends on it.
-	w.settled <- wsm.CloseCompleted
+	w.settled <- promptstate.CloseCompleted
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 
 	// Assert
 	select {
 	case err := <-answered:
-		if err != nil || got != wsm.CloseCompleted {
+		if err != nil || got != promptstate.CloseCompleted {
 			t.Fatalf("AwaitTurnSettled = (%v, %v), want the work's end on the session that came up", got, err)
 		}
 	case <-time.After(5 * time.Second):
@@ -2635,7 +2638,7 @@ func TestAwaitTurnSettledWaitsForTheSessionOfAHeldTurn(t *testing.T) {
 func TestAwaitTurnEndOfAHeldTurnWaitsRatherThanRefusing(t *testing.T) {
 	// Arrange: the turn is held, no session is up, and the caller has gone.
 	f := newFleetFixture(t)
-	f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+	f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -2653,15 +2656,15 @@ func TestAwaitTurnEndOfAHeldTurnWaitsRatherThanRefusing(t *testing.T) {
 }
 
 func TestAwaitTurnEndRefusesATurnNoSessionWillRun(t *testing.T) {
-	retired := wsm.Tombstone{Kind: "delivered"}
+	retired := promptstate.Tombstone{Kind: "delivered"}
 	tests := []struct {
 		name    string
-		holds   map[ids.TurnID]wsm.HeldPrompt
+		holds   map[ids.TurnID]promptstate.HeldPrompt
 		holdErr error
 	}{
 		{name: "a turn never held"},
-		{name: "a hold already retired", holds: map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1", Tombstone: &retired}}},
-		{name: "another workspace's hold", holds: map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-2", Turn: "t-1"}}},
+		{name: "a hold already retired", holds: map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1", Tombstone: &retired}}},
+		{name: "another workspace's hold", holds: map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-2", Turn: "t-1"}}},
 		{name: "a hold that cannot be read", holdErr: errors.New("disk gone")},
 	}
 	for _, tt := range tests {
@@ -2701,13 +2704,13 @@ func TestAwaitTurnEndOfAHeldTurnMovesPastAWatcherClosedBeforeIt(t *testing.T) {
 			// Arrange: the turn is held, and the wait stands on the
 			// session-less shim's watcher.
 			f := newFleetFixture(t)
-			f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+			f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
 			inert := &fakeWatcher{turnErr: make(chan error)}
-			started := &fakeWatcher{turnEnded: make(chan wsm.TurnClose, 1)}
+			started := &fakeWatcher{turnEnded: make(chan promptstate.TurnClose, 1)}
 			f.fleet.remember("ws-1", &live{client: f.client, watcher: inert})
-			started.turnEnded <- wsm.CloseCompleted
+			started.turnEnded <- promptstate.CloseCompleted
 			answered := make(chan error, 1)
-			var got wsm.TurnClose
+			var got promptstate.TurnClose
 			go func() {
 				var err error
 				got, err = f.fleet.AwaitTurnEnd(context.Background(), "ws-1", "t-1")
@@ -2727,7 +2730,7 @@ func TestAwaitTurnEndOfAHeldTurnMovesPastAWatcherClosedBeforeIt(t *testing.T) {
 			// Assert
 			select {
 			case err := <-answered:
-				if err != nil || got != wsm.CloseCompleted {
+				if err != nil || got != promptstate.CloseCompleted {
 					t.Fatalf("AwaitTurnEnd = (%v, %v), want the turn's end on the started session's watcher", got, err)
 				}
 			case <-time.After(5 * time.Second):
@@ -2759,7 +2762,7 @@ func TestAwaitTurnEndReturnsAWatchersCloseUnchanged(t *testing.T) {
 			// Arrange
 			f := newFleetFixture(t)
 			if tt.held {
-				f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+				f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
 			}
 			w := &fakeWatcher{turnErr: make(chan error, 1)}
 			f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
@@ -2791,7 +2794,7 @@ func TestATurnWaitCutByAHandoverSaysTheTurnMovedAway(t *testing.T) {
 			f.fleet.handedOver["ws-1"] = true
 		}},
 		{name: "a held turn whose session never came up here", arrange: func(f *fleetFixture) {
-			f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+			f.db.holds = map[ids.TurnID]promptstate.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
 			if _, err := f.fleet.HandOver("ws-1"); err != nil {
 				panic(err)
 			}
@@ -2843,8 +2846,8 @@ func TestAwaitTurnEndSurfacesAHoldReadFailureBeforeAWatchersWait(t *testing.T) {
 	f := newFleetFixture(t)
 	boom := errors.New("disk gone")
 	f.db.holdErr = boom
-	w := &fakeWatcher{turnEnded: make(chan wsm.TurnClose, 1)}
-	w.turnEnded <- wsm.CloseCompleted
+	w := &fakeWatcher{turnEnded: make(chan promptstate.TurnClose, 1)}
+	w.turnEnded <- promptstate.CloseCompleted
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 
 	// Act
@@ -2867,7 +2870,7 @@ func TestAwaitTurnEndRecordsACallerThatLeftDuringTheHoldReadAsNoError(t *testing
 	// Arrange
 	f := newFleetFixture(t)
 	f.db.holdErr = context.Canceled
-	w := &fakeWatcher{turnEnded: make(chan wsm.TurnClose, 1)}
+	w := &fakeWatcher{turnEnded: make(chan promptstate.TurnClose, 1)}
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -2907,7 +2910,7 @@ func TestAnInstallKeepsAGateWhoseAnswerIsInFlightAndDropsOneNobodyAnswers(t *tes
 			// Arrange
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			f.fleet.coldGates[ws.ID] = coldGate{served: ServedColdGate{VendorSessionID: "vendor-1"}}
 			if tt.answering && !f.fleet.TakeColdGate(ws.ID, "vendor-1") {
 				t.Fatal("TakeColdGate refused the standing gate")
@@ -2941,37 +2944,37 @@ func TestStandDownFinished(t *testing.T) {
 		name string
 		// arrange sets what the look meets, over a finished workspace whose
 		// shim listens.
-		arrange func(f *fleetFixture, ws *wsm.Workspace)
+		arrange func(f *fleetFixture, ws *workspacestate.Workspace)
 		stood   bool
 		wantErr bool
 	}{
 		{name: "the leftover shim is stopped", stood: true},
-		{name: "no shim listens", arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.socketState = shimsocket.StateAbsent }},
-		{name: "its socket cannot be probed", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) {
+		{name: "no shim listens", arrange: func(f *fleetFixture, _ *workspacestate.Workspace) { f.socketState = shimsocket.StateAbsent }},
+		{name: "its socket cannot be probed", wantErr: true, arrange: func(f *fleetFixture, _ *workspacestate.Workspace) {
 			f.socketState, f.socketErr = shimsocket.StateUndetermined, failed
 		}},
-		{name: "the dial fails", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.supervisor.adoptErr = failed }},
-		{name: "the kill fails", wantErr: true, arrange: func(f *fleetFixture, _ *wsm.Workspace) { f.client.killErr = failed }},
-		{name: "the workspace is open again", arrange: func(_ *fleetFixture, ws *wsm.Workspace) { ws.Finished = false }},
-		{name: "this daemon holds its shim", stood: true, arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+		{name: "the dial fails", wantErr: true, arrange: func(f *fleetFixture, _ *workspacestate.Workspace) { f.supervisor.adoptErr = failed }},
+		{name: "the kill fails", wantErr: true, arrange: func(f *fleetFixture, _ *workspacestate.Workspace) { f.client.killErr = failed }},
+		{name: "the workspace is open again", arrange: func(_ *fleetFixture, ws *workspacestate.Workspace) { ws.Finished = false }},
+		{name: "this daemon holds its shim", stood: true, arrange: func(f *fleetFixture, ws *workspacestate.Workspace) {
 			f.fleet.remember(ws.ID, &live{client: f.client})
 		}},
-		{name: "the held shim will not stop", wantErr: true, arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+		{name: "the held shim will not stop", wantErr: true, arrange: func(f *fleetFixture, ws *workspacestate.Workspace) {
 			f.client.killErr = failed
 			f.fleet.remember(ws.ID, &live{client: f.client})
 		}},
-		{name: "a stop of it under way is waited for, and no shim is dialed after", arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+		{name: "a stop of it under way is waited for, and no shim is dialed after", arrange: func(f *fleetFixture, ws *workspacestate.Workspace) {
 			ended := &teardownRun{done: make(chan struct{})}
 			close(ended.done)
 			f.fleet.teardowns[ws.ID] = ended
 			f.socketState = shimsocket.StateAbsent
 		}},
-		{name: "a stop of it under way fails", wantErr: true, arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+		{name: "a stop of it under way fails", wantErr: true, arrange: func(f *fleetFixture, ws *workspacestate.Workspace) {
 			ended := &teardownRun{done: make(chan struct{}), err: failed}
 			close(ended.done)
 			f.fleet.teardowns[ws.ID] = ended
 		}},
-		{name: "a held shim of a workspace open again keeps serving", arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+		{name: "a held shim of a workspace open again keeps serving", arrange: func(f *fleetFixture, ws *workspacestate.Workspace) {
 			ws.Finished = false
 			f.fleet.remember(ws.ID, &live{client: f.client})
 		}},

@@ -7,7 +7,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The operations a space's fold records carry, one per kind of space.
@@ -45,7 +47,7 @@ func (v *verbs) FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool
 	log := v.deps.Log.Global().With(dlog.Merge(dlog.Context{dlog.KeyWorkspaceID: string(lead), "folded": folded}, requester.context()))
 	record, err := v.deps.DB.Workspace(ctx, lead)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			return refuseWith(log, "UpdateSidebarView", ArmUnknownWorkspace, fmt.Sprintf("no workspace %q is registered", lead), true, nil)
 		}
 		log.Error(opFoldChildren, "could not read the workspace whose space is folded; nothing was recorded", dlog.Context{"cause": err.Error()})
@@ -57,20 +59,22 @@ func (v *verbs) FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool
 // spaceFold is the fold of the space LEAD leads as a foldTabsSpec, by the kind
 // of space it leads: each kind's fold is the lead's children fold, its write
 // the kind's own, and its members and open stamp the space's
-// (wsm.SpaceFoldOf).
-func (v *verbs) spaceFold(ctx context.Context, lead wsm.Workspace, folded bool) foldTabsSpec {
-	opened := wsm.SpaceFoldOf(lead, nil).Opened
+// (viewstate.SpaceFoldOf).
+func (v *verbs) spaceFold(ctx context.Context, lead workspacestate.Workspace, folded bool) foldTabsSpec {
+	opened := viewstate.SpaceFoldOf(lead, nil).Opened
 	spec := foldTabsSpec{lead: lead.ID, folded: folded, attention: opened.Kind, target: opened.Target}
-	spec.members = func(all []wsm.Workspace) wsm.FoldMembers { return wsm.SpaceFoldOf(lead, all).Members }
+	spec.members = func(all []workspacestate.Workspace) viewstate.FoldMembers {
+		return viewstate.SpaceFoldOf(lead, all).Members
+	}
 	switch lead.Leads {
-	case wsm.SpaceRepository:
+	case workspacestate.SpaceRepository:
 		spec.op, spec.what = opFoldRepository, "repository"
 		spec.write = func() error { return v.deps.DB.SetRepositoryFolded(ctx, lead.Repo, folded) }
-	case wsm.SpaceSubsection, wsm.SpaceOneShots:
+	case workspacestate.SpaceSubsection, workspacestate.SpaceOneShots:
 		spec.op, spec.what = opFoldSubsection, "subsection"
 		spec.write = func() error { return v.deps.DB.SetSubsectionFolded(ctx, ids.SubsectionID(lead.ID), folded) }
 	default:
-		var above []wsm.OpenedFold
+		var above []viewstate.OpenedFold
 		spec.op, spec.what = opFoldChildren, "workspace's children"
 		spec.write = func() error {
 			if folded {
@@ -80,7 +84,7 @@ func (v *verbs) spaceFold(ctx context.Context, lead wsm.Workspace, folded bool) 
 			above, err = v.deps.DB.ExpandChildrenWithAncestry(ctx, lead.ID)
 			return err
 		}
-		spec.alsoOpened = func() []wsm.OpenedFold { return above }
+		spec.alsoOpened = func() []viewstate.OpenedFold { return above }
 	}
 	return spec
 }
@@ -95,7 +99,7 @@ type foldTabsSpec struct {
 	// attention is the stamp an EXPAND of the fold leaves: the user opened
 	// it themselves, which the deploy's fold sweep spares for an hour
 	// (internal/foldsweep).
-	attention wsm.AttentionKind
+	attention viewstate.AttentionKind
 	// folded is the fold asked for.
 	folded bool
 	// write records the fold.
@@ -103,11 +107,11 @@ type foldTabsSpec struct {
 	// alsoOpened answers the other folds an expand's write opened, read after
 	// it; each leaves its own attention stamp beside the target's. Nil for a
 	// fold that opens only its target.
-	alsoOpened func() []wsm.OpenedFold
+	alsoOpened func() []viewstate.OpenedFold
 	// members are the workspaces whose tabs the fold hides, given every
 	// workspace as it stands (a subsection's membership reads none of them).
 	// The lead itself is never one.
-	members func(all []wsm.Workspace) wsm.FoldMembers
+	members func(all []workspacestate.Workspace) viewstate.FoldMembers
 	// lead is the workspace that leads the space: a collapse over the current
 	// workspace selects it (recordFold).
 	lead ids.WorkspaceID
@@ -118,7 +122,7 @@ type foldTabsSpec struct {
 // hidden. Expanding starts nothing: the editor asks with OpenTabs.
 //
 // A FOLD HIDES; IT NEVER CHANGES A STATUS (owner ruling, 2026-10-25). A
-// workspace its record spares (wsm.Workspace.FoldSpare: a one-shot, a merge
+// workspace its record spares (workspacestate.Workspace.FoldSpare: a one-shot, a merge
 // pending) keeps its session. Every other one is asked to stand down
 // drain.FoldStandDownDelay after the latest collapse that folded it (owner
 // request, 2026-10-30: the pages go at once, the shims the delay later), and
@@ -137,7 +141,7 @@ func (v *verbs) foldTabs(ctx context.Context, log dlog.Logger, spec foldTabsSpec
 	if !spec.folded {
 		// EVERY EXPAND IS THE USER'S OWN: only the sidebar's rpcs reach a
 		// fold, and the sweep never expands.
-		stamps := []wsm.OpenedFold{{Kind: spec.attention, Target: spec.target}}
+		stamps := []viewstate.OpenedFold{{Kind: spec.attention, Target: spec.target}}
 		if spec.alsoOpened != nil {
 			stamps = append(stamps, spec.alsoOpened()...)
 		}
@@ -152,7 +156,7 @@ func (v *verbs) foldTabs(ctx context.Context, log dlog.Logger, spec foldTabsSpec
 	hidden, spared, standingDown := []string{}, map[string]string{}, []string{}
 	for _, ws := range workspaces {
 		// A TOP-PRIORITY WORKSPACE STAYS VISIBLE UNDER A FOLD
-		// (wsm.Workspace.TopPriority), so the fold neither hides nor stands it down.
+		// (workspacestate.Workspace.TopPriority), so the fold neither hides nor stands it down.
 		if !members.StandsDown(ws) || ws.TopPriority() {
 			continue
 		}
@@ -180,9 +184,9 @@ func (v *verbs) foldTabs(ctx context.Context, log dlog.Logger, spec foldTabsSpec
 // the selection (selectCurrent), so a switch racing the collapse lands wholly
 // before the check or wholly after the write: no interleaving records a
 // collapse over the workspace the user has just switched to.
-func (v *verbs) recordFold(ctx context.Context, log dlog.Logger, spec foldTabsSpec) ([]wsm.Workspace, wsm.FoldMembers, error) {
-	var workspaces []wsm.Workspace
-	var members wsm.FoldMembers
+func (v *verbs) recordFold(ctx context.Context, log dlog.Logger, spec foldTabsSpec) ([]workspacestate.Workspace, viewstate.FoldMembers, error) {
+	var workspaces []workspacestate.Workspace
+	var members viewstate.FoldMembers
 	if spec.folded {
 		v.selection.Lock()
 		defer v.selection.Unlock()
@@ -203,7 +207,7 @@ func (v *verbs) recordFold(ctx context.Context, log dlog.Logger, spec foldTabsSp
 		workspaces = listed
 	}
 	if err := spec.write(); err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			return nil, nil, refuseWith(log, "UpdateSidebarView", ArmUnknownWorkspace, fmt.Sprintf("no workspace %q leads the folded %s", spec.lead, spec.what), true, nil)
 		}
 		log.Error(spec.op, "could not record the {what}'s fold", dlog.Context{"what": spec.what, "cause": err.Error()})

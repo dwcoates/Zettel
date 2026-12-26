@@ -12,6 +12,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/wsm"
 )
 
 // lateDaemon is a daemon over stores of its own, on a clock the test sets.
@@ -65,7 +65,7 @@ func (d *lateDaemon) assertKeepsNothing(t *testing.T) {
 }
 
 // drawnRecord decodes row ID as D's store holds it.
-func (d *lateDaemon) drawnRecord(t *testing.T, id string) (*frontendv1.FeedRow, wsm.DurableFeedRow) {
+func (d *lateDaemon) drawnRecord(t *testing.T, id string) (*frontendv1.FeedRow, viewstate.DurableFeedRow) {
 	t.Helper()
 	recorded, ok := d.rows.recorded(testWorkspace, id)
 	if !ok {
@@ -278,17 +278,17 @@ func TestALateRowWhoseRecordCannotBeReadIsStillWrittenAndIsAnError(t *testing.T)
 func TestALateRowIsRankedWithoutAPlaceThatCannotBeRead(t *testing.T) {
 	tests := []struct {
 		name   string
-		stored wsm.DurableFeedRow
+		stored viewstate.DurableFeedRow
 	}{
-		{"its key is no order key", wsm.DurableFeedRow{RowID: namedHeadRow("bad").GetId().GetValue(), OrderKey: "x"}},
-		{"its id names no feed", wsm.DurableFeedRow{RowID: "", OrderKey: "x"}},
+		{"its key is no order key", viewstate.DurableFeedRow{RowID: namedHeadRow("bad").GetId().GetValue(), OrderKey: "x"}},
+		{"its id names no feed", viewstate.DurableFeedRow{RowID: "", OrderKey: "x"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			d := newLateDaemon(t, nil)
 			d.release()
-			d.rows.rows[testWorkspace] = map[string]wsm.DurableFeedRow{tt.stored.RowID: tt.stored}
+			d.rows.rows[testWorkspace] = map[string]viewstate.DurableFeedRow{tt.stored.RowID: tt.stored}
 
 			// Act.
 			push(d.resolver, stateAbandoned)
@@ -373,7 +373,7 @@ func TestALateFoldAnswersWhetherTheStoreHoldsTheMergeHead(t *testing.T) {
 		}, MergeFoldStoreFailed, opDurable},
 		{"a recorded head that cannot be read back", func(d *lateDaemon) {
 			push(d.resolver, stateAbandoned)
-			d.rows.rows[testWorkspace][head.GetValue()] = wsm.DurableFeedRow{
+			d.rows.rows[testWorkspace][head.GetValue()] = viewstate.DurableFeedRow{
 				Workspace: testWorkspace, RowID: head.GetValue(), OrderKey: "a", Row: []byte{0xff},
 			}
 		}, MergeFoldStoreFailed, opDurable},

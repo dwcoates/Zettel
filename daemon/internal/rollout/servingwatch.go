@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
 )
 
 // servingWatch answers every adoption waiting on its workspace's serving
@@ -164,7 +164,7 @@ func (w *servingWatch) answer(ctx context.Context, waiters []*servingWaiter) {
 			owner, held := owners[waiter.ws]
 			read.owner = owner
 			if !held {
-				read.err = fmt.Errorf("rollout: serving watch: workspace %s: %w", waiter.ws, wsm.ErrNotFound)
+				read.err = fmt.Errorf("rollout: serving watch: workspace %s: %w", waiter.ws, state.ErrNotFound)
 			}
 		}
 		waiter.give(read)

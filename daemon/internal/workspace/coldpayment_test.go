@@ -6,17 +6,17 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // paidRead is the payment for the read coldResponse states on vendor-1.
-func paidRead() wsm.ColdReadPayment {
-	return wsm.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 1, Model: "opus", PaidAt: fixedNow}
+func paidRead() sessionstate.ColdReadPayment {
+	return sessionstate.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 1, Model: "opus", PaidAt: fixedNow}
 }
 
 // coldAt is coldResponse's refusal for the read whose last request was at AT.
@@ -145,7 +145,7 @@ func TestResumeColdWithPayRefusesWhenTheGatesFactsAreGone(t *testing.T) {
 	// Arrange: a live session with no gate ever raised on it.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
 	f.fleet.remember(ws.ID, &live{client: f.client})
 
 	// Act.
@@ -172,7 +172,7 @@ func TestABringUpRefusedColdForAPaidReadPaysIt(t *testing.T) {
 	// Arrange: the user paid for this read; then a bounce restarted the shim.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	if err := f.db.PutColdReadPayment(context.Background(), ws.ID, paidRead()); err != nil {
 		t.Fatalf("seed the payment: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestABringUpRefusedColdForADifferentReadDropsThePaymentAndAsks(t *testing.T
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			if err := f.db.PutColdReadPayment(context.Background(), ws.ID, paidRead()); err != nil {
 				t.Fatalf("seed the payment: %v", err)
 			}
@@ -266,7 +266,7 @@ func TestABringUpRefusesWhenThePaymentCannotBeSettled(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			if err := f.db.PutColdReadPayment(context.Background(), ws.ID, paidRead()); err != nil {
 				t.Fatalf("seed the payment: %v", err)
 			}
@@ -295,14 +295,14 @@ func TestCoversColdReadNamesOneRead(t *testing.T) {
 	cold := coldResponse().GetFailure().GetCold()
 	tests := []struct {
 		name    string
-		payment wsm.ColdReadPayment
+		payment sessionstate.ColdReadPayment
 		vendor  string
 		want    bool
 	}{
 		{name: "the same read", payment: paidRead(), vendor: "vendor-1", want: true},
 		{name: "another conversation", payment: paidRead(), vendor: "vendor-2", want: false},
-		{name: "another last request", payment: wsm.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 2, Model: "opus"}, vendor: "vendor-1", want: false},
-		{name: "another model", payment: wsm.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 1, Model: "sonnet"}, vendor: "vendor-1", want: false},
+		{name: "another last request", payment: sessionstate.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 2, Model: "opus"}, vendor: "vendor-1", want: false},
+		{name: "another model", payment: sessionstate.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: 1, Model: "sonnet"}, vendor: "vendor-1", want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

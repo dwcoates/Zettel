@@ -815,7 +815,7 @@ func retiredKeepaliveHits(path string, source io.Reader) ([]string, error) {
 }
 
 // TestNoOtherDaemonSourceBuildsAPriorityByHand holds every site to
-// prioritywire, the one mapping between wsm.Priority, the wire's
+// prioritywire, the one mapping between workspacestate.Priority, the wire's
 // zettel.v1.WorkspacePriority and the -priority spelling: a composite
 // literal of a priority arm anywhere else in the daemon is a second mapping
 // that can drift from it.

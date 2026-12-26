@@ -14,6 +14,9 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -24,7 +27,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestOtherRepoTabSequence covers the other method: landing, tests and PR work
@@ -123,7 +125,7 @@ func TestPrePromptFailureFailsTheRun(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -150,7 +152,7 @@ func TestAPrePromptWhoseAgentProcessDiedFailsTheRun(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseAgentDied}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseAgentDied}
 	enqueue(t, h)
 
 	// Act
@@ -174,7 +176,7 @@ func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -492,7 +494,7 @@ func TestAPostDeployHookFailureFailsADeployWithNoLocalMerge(t *testing.T) {
 	h := newHarness(t)
 	h.configurePromptHooks(nil, []string{"after"})
 	h.briefs["after"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -515,7 +517,7 @@ func TestAFailedPromptHookIsRecorded(t *testing.T) {
 	h := newHarness(t)
 	h.configurePromptHooks(nil, []string{"after"})
 	h.briefs["after"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -526,7 +528,7 @@ func TestAFailedPromptHookIsRecorded(t *testing.T) {
 	if !ok || record.Message != "a prompt hook did not complete; the deploy fails" {
 		t.Fatalf("daemon.merge.hook record = %+v (found %v), want the failed hook named", record, ok)
 	}
-	if record.Context["stage"] != TabPostDeploy || record.Context["hook"] != 0 || record.Context["close"] != wsm.CloseFailed.String() {
+	if record.Context["stage"] != TabPostDeploy || record.Context["hook"] != 0 || record.Context["close"] != promptstate.CloseFailed.String() {
 		t.Fatalf("the record's context is %v, want the stage, the hook's index and its close", record.Context)
 	}
 }
@@ -569,7 +571,7 @@ func TestAFailedPromptHooksTabSettlesFailed(t *testing.T) {
 			h := newHarness(t)
 			h.configurePromptHooks(tc.before, tc.after)
 			h.briefs["hook"] = nil
-			h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+			h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 			enqueue(t, h)
 
 			// Act.
@@ -1670,7 +1672,7 @@ func TestAConflictResolutionWhoseTurnFailedGivesUp(t *testing.T) {
 	h := newHarness(t)
 	landing(h, 1)
 	h.git.rebaseConflicts[1] = []string{"a.go"}
-	h.turnCloses = everyAttemptCloses(wsm.CloseFailed)
+	h.turnCloses = everyAttemptCloses(promptstate.CloseFailed)
 
 	// Act.
 	admitted(t, h)
@@ -2113,7 +2115,7 @@ func TestAResolvedConflictStartsTheCountOver(t *testing.T) {
 	r.rebasing.Commits[0].Conflict = &conflictView{Span: span{StartedMS: 1}, Files: []string{"a.go"}}
 
 	// Act.
-	left, ended, err := r.resolutionEnded(context.Background(), p, round, wsm.CloseCompleted, "master", false)
+	left, ended, err := r.resolutionEnded(context.Background(), p, round, promptstate.CloseCompleted, "master", false)
 
 	// Assert.
 	if err != nil || ended != nil || left != nil {
@@ -2127,16 +2129,16 @@ func TestAResolvedConflictStartsTheCountOver(t *testing.T) {
 func TestCutByRestartReadsOnlyARestartsCloses(t *testing.T) {
 	tests := []struct {
 		name    string
-		close   wsm.TurnClose
+		close   promptstate.TurnClose
 		resumed bool
 		want    bool
 	}{
-		{name: "an orphaned turn", close: wsm.CloseOrphaned, want: true},
-		{name: "an agent that died while the merge was suspended", close: wsm.CloseAgentDied, resumed: true, want: true},
-		{name: "an agent that died under a live merge", close: wsm.CloseAgentDied, want: false},
-		{name: "a failed turn read back on a resume", close: wsm.CloseFailed, resumed: true, want: false},
-		{name: "a completed turn", close: wsm.CloseCompleted, resumed: true, want: false},
-		{name: "a user's interrupt", close: wsm.CloseKilled, resumed: true, want: false},
+		{name: "an orphaned turn", close: promptstate.CloseOrphaned, want: true},
+		{name: "an agent that died while the merge was suspended", close: promptstate.CloseAgentDied, resumed: true, want: true},
+		{name: "an agent that died under a live merge", close: promptstate.CloseAgentDied, want: false},
+		{name: "a failed turn read back on a resume", close: promptstate.CloseFailed, resumed: true, want: false},
+		{name: "a completed turn", close: promptstate.CloseCompleted, resumed: true, want: false},
+		{name: "a user's interrupt", close: promptstate.CloseKilled, resumed: true, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2262,7 +2264,7 @@ func TestTheReplayHeaderNamesItsPartsAndTheTargetsWorkspace(t *testing.T) {
 			landing(h, 2)
 			if tt.registered {
 				h.db.mu.Lock()
-				h.db.workspaces["ws-target"] = wsm.Workspace{ID: "ws-target", Dir: h.targetD}
+				h.db.workspaces["ws-target"] = workspacestate.Workspace{ID: "ws-target", Dir: h.targetD}
 				h.db.mu.Unlock()
 			}
 
@@ -2850,17 +2852,17 @@ func TestTheLastFailedFixSettlesTheTestsTabFailed(t *testing.T) {
 func TestStoppedByQueue(t *testing.T) {
 	tests := []struct {
 		name    string
-		close   wsm.TurnClose
+		close   promptstate.TurnClose
 		resumed bool
 		turn    string
 		stopped string
 		want    bool
 	}{
-		{name: "the turn the hard stop recorded, killed", close: wsm.CloseKilled, resumed: true, turn: "t1", stopped: "t1", want: true},
-		{name: "a user's kill with no hard stop recorded", close: wsm.CloseKilled, resumed: true, turn: "t1", want: false},
-		{name: "a kill of a later turn than the one stopped", close: wsm.CloseKilled, resumed: true, turn: "t2", stopped: "t1", want: false},
-		{name: "a stopped turn that completed after all", close: wsm.CloseCompleted, resumed: true, turn: "t1", stopped: "t1", want: false},
-		{name: "a kill read under a live merge", close: wsm.CloseKilled, resumed: false, turn: "t1", stopped: "t1", want: false},
+		{name: "the turn the hard stop recorded, killed", close: promptstate.CloseKilled, resumed: true, turn: "t1", stopped: "t1", want: true},
+		{name: "a user's kill with no hard stop recorded", close: promptstate.CloseKilled, resumed: true, turn: "t1", want: false},
+		{name: "a kill of a later turn than the one stopped", close: promptstate.CloseKilled, resumed: true, turn: "t2", stopped: "t1", want: false},
+		{name: "a stopped turn that completed after all", close: promptstate.CloseCompleted, resumed: true, turn: "t1", stopped: "t1", want: false},
+		{name: "a kill read under a live merge", close: promptstate.CloseKilled, resumed: false, turn: "t1", stopped: "t1", want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2886,13 +2888,13 @@ func TestStoppedByQueue(t *testing.T) {
 func TestCutShort(t *testing.T) {
 	tests := []struct {
 		name    string
-		close   wsm.TurnClose
+		close   promptstate.TurnClose
 		stopped string
 		want    string
 	}{
-		{name: "a turn a restart orphaned", close: wsm.CloseOrphaned, want: "a restart"},
-		{name: "a turn the hard stop killed", close: wsm.CloseKilled, stopped: "t1", want: "the queue's hard stop"},
-		{name: "a turn that completed", close: wsm.CloseCompleted, want: ""},
+		{name: "a turn a restart orphaned", close: promptstate.CloseOrphaned, want: "a restart"},
+		{name: "a turn the hard stop killed", close: promptstate.CloseKilled, stopped: "t1", want: "the queue's hard stop"},
+		{name: "a turn that completed", close: promptstate.CloseCompleted, want: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3638,7 +3640,7 @@ func TestAConflictTurnIsHandedOverOnlyOnceItsRebaseIsRecordedOnTheEntry(t *testi
 	h := newHarness(t)
 	landing(h, 1)
 	h.git.rebaseConflicts[1] = []string{"a.go"}
-	var atSubmit *wsm.ResolvedRebase
+	var atSubmit *mergestate.ResolvedRebase
 	var turn ids.TurnID
 	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR || turn != "" {

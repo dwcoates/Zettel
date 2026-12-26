@@ -6,16 +6,17 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // fakeQueueLabelWriter records SetQueueLabel calls and answers err.
 type fakeQueueLabelWriter struct {
-	calls []*wsm.QueueLabel
+	calls []*workspacestate.QueueLabel
 	err   error
 }
 
-func (f *fakeQueueLabelWriter) SetQueueLabel(_ context.Context, _ wsm.WorkspaceID, label *wsm.QueueLabel) error {
+func (f *fakeQueueLabelWriter) SetQueueLabel(_ context.Context, _ ids.WorkspaceID, label *workspacestate.QueueLabel) error {
 	f.calls = append(f.calls, label)
 	return f.err
 }
@@ -23,14 +24,14 @@ func (f *fakeQueueLabelWriter) SetQueueLabel(_ context.Context, _ wsm.WorkspaceI
 func TestRosterQueueLabelsWritesEachReportedLabel(t *testing.T) {
 	tests := []struct {
 		name  string
-		label *wsm.QueueLabel
+		label *workspacestate.QueueLabel
 		err   error
 		// wantLabel is the label a failed write's record names.
 		wantLabel string
 	}{
-		{name: "a label", label: &wsm.QueueLabel{Word: "testing", Since: statusChangeInstant}},
+		{name: "a label", label: &workspacestate.QueueLabel{Word: "testing", Since: statusChangeInstant}},
 		{name: "a cleared label"},
-		{name: "a label that failed to be written", label: &wsm.QueueLabel{Word: "testing", Since: statusChangeInstant}, err: errors.New("disk full"), wantLabel: "testing"},
+		{name: "a label that failed to be written", label: &workspacestate.QueueLabel{Word: "testing", Since: statusChangeInstant}, err: errors.New("disk full"), wantLabel: "testing"},
 		{name: "a clearing that failed to be written", err: errors.New("disk full")},
 	}
 	for _, tt := range tests {

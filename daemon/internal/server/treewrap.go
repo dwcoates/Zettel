@@ -6,9 +6,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // UpdateTreeWrapColumns sets or clears the column width a workspace's response
@@ -30,11 +29,11 @@ func (s *server) UpdateTreeWrapColumns(
 	}
 	columns := treeWrapColumnsOf(req.Msg)
 	if err := s.deps.Verbs.UpdateTreeWrapColumns(ctx, subject.Record.ID, columns); err != nil {
-		var outside *wsm.TreeWrapRangeError
+		var outside *viewstate.TreeWrapRangeError
 		if errors.As(err, &outside) {
 			resp.Result = &zettelv1.UpdateTreeWrapColumnsResponse_Error{Error: &zettelv1.UpdateTreeWrapColumnsError{
 				Cause: &zettelv1.UpdateTreeWrapColumnsError_InvalidColumns{InvalidColumns: &zettelv1.UpdateTreeWrapColumnsInvalidColumns{
-					Requested: outside.Requested, Minimum: wsm.MinTreeWrapColumns, Maximum: wsm.MaxTreeWrapColumns,
+					Requested: outside.Requested, Minimum: viewstate.MinTreeWrapColumns, Maximum: viewstate.MaxTreeWrapColumns,
 				}},
 			}}
 			return connect.NewResponse(resp), nil

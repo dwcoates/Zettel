@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE PRODUCTION PAUSE (zettel.v1.UpdateProductionPause; the store's half
@@ -55,7 +57,7 @@ type ProductionPaused struct {
 // underProductionLock runs PERFORM holding REPO's production lock, which
 // serializes its span briefs with its pause: every step that tells the
 // lead a span, and the pause.
-func (o *orchestrator) underProductionLock(repo wsm.RepoKey, perform func()) {
+func (o *orchestrator) underProductionLock(repo mergestate.RepoKey, perform func()) {
 	defer o.productionLocks.Lock(repo)()
 	perform()
 }
@@ -86,13 +88,13 @@ func (o *orchestrator) PauseProduction(ctx context.Context, scope RepositoryScop
 	if err != nil {
 		return ProductionPaused{}, err
 	}
-	lead, hasLead, err := o.deps.DB.LeadOf(ctx, wsm.SpaceRepository, q.repository.ID)
+	lead, hasLead, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceRepository, q.repository.ID)
 	if err != nil {
 		log.Error(opPauseProduction, "could not read the repository's lead; nothing is paused", withField(fields, "error", err.Error()))
 		return ProductionPaused{}, err
 	}
 	var (
-		dropped []wsm.ProductionCheck
+		dropped []deploystate.ProductionCheck
 		retired []error
 	)
 	o.underProductionLock(q.key, func() {
@@ -100,12 +102,12 @@ func (o *orchestrator) PauseProduction(ctx context.Context, scope RepositoryScop
 		// user's prompt to the lead, and a write the store refuses is a
 		// transaction and an ERROR record for nothing. Every pause holds this
 		// lock, so none can begin between the read and the write.
-		var standing wsm.ProductionPause
+		var standing deploystate.ProductionPause
 		if standing, err = o.deps.DB.ProductionPauseOf(ctx, q.key); err != nil {
 			return
 		}
 		if standing.Paused {
-			err = wsm.ErrProductionPaused
+			err = deploystate.ErrProductionPaused
 			return
 		}
 		dropped, err = o.deps.DB.PauseProduction(ctx, q.key, o.deps.Now())
@@ -114,7 +116,7 @@ func (o *orchestrator) PauseProduction(ctx context.Context, scope RepositoryScop
 		}
 		retired = o.retireHeldBriefs(ctx, lead.Workspace, dropped, fields)
 	})
-	if errors.Is(err, wsm.ErrProductionPaused) {
+	if errors.Is(err, deploystate.ErrProductionPaused) {
 		log.Info(opPauseProduction, "refused a pause of production checks already paused", fields)
 		return ProductionPaused{}, refuse(ArmAlreadyPaused, "", "the repository's production checks are already paused")
 	}
@@ -167,7 +169,7 @@ func (o *orchestrator) PauseProduction(ctx context.Context, scope RepositoryScop
 // WS's prompt queue, so none starts a turn after the pause. A brief already
 // delivered is left to the interrupt. It answers each failure, recorded at
 // ERROR.
-func (o *orchestrator) retireHeldBriefs(ctx context.Context, ws ids.WorkspaceID, dropped []wsm.ProductionCheck, fields dlog.Context) []error {
+func (o *orchestrator) retireHeldBriefs(ctx context.Context, ws ids.WorkspaceID, dropped []deploystate.ProductionCheck, fields dlog.Context) []error {
 	var errs []error
 	for _, c := range dropped {
 		if c.Turn == "" {
@@ -193,7 +195,7 @@ func (o *orchestrator) ResumeProduction(ctx context.Context, scope RepositorySco
 		return err
 	}
 	err = o.deps.DB.ResumeProduction(ctx, q.key, o.deps.Now())
-	if errors.Is(err, wsm.ErrProductionNotPaused) {
+	if errors.Is(err, deploystate.ErrProductionNotPaused) {
 		log.Info(opResumeProduction, "refused a resume of production checks that are not paused", fields)
 		return refuse(ArmNotPaused, "", "the repository's production checks are not paused")
 	}
@@ -201,7 +203,7 @@ func (o *orchestrator) ResumeProduction(ctx context.Context, scope RepositorySco
 		log.Error(opResumeProduction, "could not resume the repository's production checks; they stay paused", withField(fields, "error", err.Error()))
 		return err
 	}
-	lead, hasLead, err := o.deps.DB.LeadOf(ctx, wsm.SpaceRepository, q.repository.ID)
+	lead, hasLead, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceRepository, q.repository.ID)
 	if err != nil {
 		log.Error(opResumeProduction, "resumed the repository's production checks, but could not read its lead to turn its auto-compaction back on", withField(fields, "error", err.Error()))
 		return err
@@ -218,7 +220,7 @@ func (o *orchestrator) ResumeProduction(ctx context.Context, scope RepositorySco
 
 // refuseWhilePaused refuses repository lead WS's ACTION while REPO's
 // checks are paused, answering nil while they run.
-func (o *orchestrator) refuseWhilePaused(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, action string, fields dlog.Context) error {
+func (o *orchestrator) refuseWhilePaused(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, action string, fields dlog.Context) error {
 	pause, err := o.deps.DB.ProductionPauseOf(ctx, repo)
 	if err != nil {
 		o.deps.Log.Global().Error(opProduction, "could not read whether the production checks are paused", withField(withField(fields, "action", action), "error", err.Error()))
@@ -265,7 +267,7 @@ func (o *orchestrator) ProductionStandings(ctx context.Context) (map[ids.RepoID]
 			o.deps.Log.Global().Error(op, "could not read whether the repository's production checks are paused", withField(fields, "error", err.Error()))
 			return nil, err
 		}
-		lead, _, err := o.deps.DB.LeadOf(ctx, wsm.SpaceRepository, q.repository.ID)
+		lead, _, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceRepository, q.repository.ID)
 		if err != nil {
 			o.deps.Log.Global().Error(op, "could not read the repository's lead", withField(fields, "error", err.Error()))
 			return nil, err
@@ -288,7 +290,7 @@ const opPauseForUser = "daemon.merge.pause_production_for_user"
 // them off, are answered as done: nothing is owed to pause. Any other failure
 // is answered.
 func (o *orchestrator) PauseProductionForUser(ctx context.Context, ws ids.WorkspaceID) error {
-	repo, isLead, err := o.deps.DB.LeadRepoOf(ctx, wsm.SpaceRepository, ws)
+	repo, isLead, err := o.deps.DB.LeadRepoOf(ctx, workspacestate.SpaceRepository, ws)
 	if err != nil || !isLead {
 		return err
 	}
@@ -308,10 +310,10 @@ func (o *orchestrator) PauseProductionForUser(ctx context.Context, ws ids.Worksp
 // ProductionPauseOfLead implements Orchestrator: the production checks' pause
 // of the repository WS leads, that repository's queue key, and whether WS
 // leads its repository.
-func (o *orchestrator) ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionPause, wsm.RepoKey, bool, error) {
-	key, isLead, err := o.queueOfLead(ctx, wsm.SpaceRepository, ws)
+func (o *orchestrator) ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (deploystate.ProductionPause, mergestate.RepoKey, bool, error) {
+	key, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceRepository, ws)
 	if err != nil || !isLead {
-		return wsm.ProductionPause{}, "", false, err
+		return deploystate.ProductionPause{}, "", false, err
 	}
 	pause, err := o.deps.DB.ProductionPauseOf(ctx, key)
 	return pause, key, true, err

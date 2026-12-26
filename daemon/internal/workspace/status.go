@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -15,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 const opStatus = "daemon.workspace.status"
@@ -29,7 +30,7 @@ const opStatus = "daemon.workspace.status"
 // a finish is recorded before its worktree goes (finish.go).
 func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error) {
 	record, err := v.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return nil, refuse(v.deps.Log.Global(), "GetWorkspaceStatus", ArmUnknownWorkspace, fmt.Sprintf("no workspace %q is registered", ws), true)
 	}
 	if err != nil {
@@ -106,7 +107,7 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 
 // sessionSettingsOf fills OUT's model and effort: what RECORD's workspace runs
 // under, or starts under next. A fact nobody recorded is left unset.
-func (v *verbs) sessionSettingsOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
+func (v *verbs) sessionSettingsOf(ctx context.Context, record workspacestate.Workspace, out *zettelv1.WorkspaceStatus) error {
 	model, _, err := v.recordedModelOf(ctx, record)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the model of the workspace whose status was asked was not read: the status request ended first"),
@@ -123,9 +124,9 @@ func (v *verbs) sessionSettingsOf(ctx context.Context, record wsm.Workspace, out
 }
 
 // mergeTargetOf answers where RECORD's branch lands: the workspace whose
-// worktree its creation job targets (wsm.Workspace.LandsInto), the primary
+// worktree its creation job targets (workspacestate.Workspace.LandsInto), the primary
 // branch otherwise.
-func (v *verbs) mergeTargetOf(ctx context.Context, record wsm.Workspace) (*zettelv1.WorkspaceStatusMergeTarget, error) {
+func (v *verbs) mergeTargetOf(ctx context.Context, record workspacestate.Workspace) (*zettelv1.WorkspaceStatusMergeTarget, error) {
 	if record.LandsInto == nil {
 		return &zettelv1.WorkspaceStatusMergeTarget{Target: &zettelv1.WorkspaceStatusMergeTarget_Primary{Primary: &zettelv1.WorkspaceStatusMergeTargetPrimary{}}}, nil
 	}
@@ -139,7 +140,7 @@ func (v *verbs) mergeTargetOf(ctx context.Context, record wsm.Workspace) (*zette
 
 // relationshipOf fills OUT's relationship facts from RECORD: child or peer,
 // its owner, who asked for it, and its open children.
-func (v *verbs) relationshipOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
+func (v *verbs) relationshipOf(ctx context.Context, record workspacestate.Workspace, out *zettelv1.WorkspaceStatus) error {
 	out.Relationship = &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}}
 	if record.Parent != nil {
 		parent, err := v.refOf(ctx, *record.Parent, "its owner")
@@ -266,7 +267,7 @@ func mergingActivity() *zettelv1.WorkspaceStatusActivity {
 // finishRequestOf fills OUT's standing finish request from RECORD: when it was
 // registered, who asked, the outcome it records, and what blocks the finish as
 // the status is read. Nothing is filled while none stands.
-func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
+func (v *verbs) finishRequestOf(ctx context.Context, record workspacestate.Workspace, out *zettelv1.WorkspaceStatus) error {
 	request := record.FinishRequest
 	if request == nil {
 		return nil
@@ -278,17 +279,17 @@ func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *
 	}
 	status := &zettelv1.WorkspaceStatusFinishRequest{RequestedAtMs: request.At.UnixMilli(), Waits: waits.Proto()}
 	switch request.By {
-	case wsm.FinishByUser:
+	case workspacestate.FinishByUser:
 		status.RequestedBy = &zettelv1.WorkspaceStatusFinishRequest_User{User: &zettelv1.WorkspaceStatusFinishRequestByUser{}}
-	case wsm.FinishByAgent:
+	case workspacestate.FinishByAgent:
 		status.RequestedBy = &zettelv1.WorkspaceStatusFinishRequest_Agent{Agent: &zettelv1.WorkspaceStatusFinishRequestByAgent{}}
 	default:
 		panic(fmt.Sprintf("workspace: %s's standing finish request names the cause %q, which the registry never stores", record.ID, request.By))
 	}
 	switch request.Outcome {
-	case wsm.OutcomeDelivered:
+	case workspacestate.OutcomeDelivered:
 		status.Outcome = &zettelv1.WorkspaceStatusFinishRequest_Delivered{Delivered: &zettelv1.WorkspaceStatusFinishRequestDelivered{}}
-	case wsm.OutcomeAbandoned:
+	case workspacestate.OutcomeAbandoned:
 		status.Outcome = &zettelv1.WorkspaceStatusFinishRequest_Abandoned{Abandoned: &zettelv1.WorkspaceStatusFinishRequestAbandoned{}}
 	default:
 		panic(fmt.Sprintf("workspace: %s's standing finish request records the outcome %s, which no request carries", record.ID, request.Outcome))

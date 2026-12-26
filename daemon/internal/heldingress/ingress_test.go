@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -25,7 +27,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/kernelevent"
 )
@@ -857,9 +858,9 @@ func TestRunTakesASweepAShortageCutAgain(t *testing.T) {
 		}},
 		{name: "at the workspace's lookup", refuse: func(in *ingress) {
 			refuse, byDir := once(), in.deps.WorkspaceByDir
-			in.deps.WorkspaceByDir = func(ctx context.Context, dir string) (wsm.Workspace, error) {
+			in.deps.WorkspaceByDir = func(ctx context.Context, dir string) (workspacestate.Workspace, error) {
 				if refuse() {
-					return wsm.Workspace{}, syscall.ENFILE
+					return workspacestate.Workspace{}, syscall.ENFILE
 				}
 				return byDir(ctx, dir)
 			}
@@ -1151,10 +1152,10 @@ func TestSweepSubmitsAnEntryUnderItsOwnDelivery(t *testing.T) {
 	tests := []struct {
 		name     string
 		delivery string
-		want     wsm.Delivery
+		want     promptstate.Delivery
 	}{
-		{name: "an ordinary entry", delivery: "", want: wsm.DeliveryOrdinary},
-		{name: "a deferred entry stays deferred", delivery: "SUBMIT_PROMPT_DELIVERY_DEFERRED", want: wsm.DeliveryDeferred},
+		{name: "an ordinary entry", delivery: "", want: promptstate.DeliveryOrdinary},
+		{name: "a deferred entry stays deferred", delivery: "SUBMIT_PROMPT_DELIVERY_DEFERRED", want: promptstate.DeliveryDeferred},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

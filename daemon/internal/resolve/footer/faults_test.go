@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // faultOf is the fault the health package would hand the footer for one kind,
@@ -21,7 +21,7 @@ func faultOf(t *testing.T, id, kind string, daemonScope bool) Fault {
 	if !ok {
 		t.Fatalf("health.FaultFooterCell(%q) has no cell", kind)
 	}
-	record := wsm.Fault{Kind: kind, Detail: "the record's own prose"}
+	record := viewstate.Fault{Kind: kind, Detail: "the record's own prose"}
 	return Fault{
 		ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, Cause: cell.Cause,
 		Detail: health.FaultLineDetail(record), At: instant,
@@ -334,7 +334,7 @@ func TestADaemonScopedNonEscalatingFaultIsRecordedOnceAndNeverStands(t *testing.
 func vendorFaultOf(t *testing.T, id, kind string) Fault {
 	t.Helper()
 	cell, _ := health.FaultFooterCell(kind, false)
-	record := wsm.Fault{Kind: kind, Evidence: map[string]string{
+	record := viewstate.Fault{Kind: kind, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "3",
 		health.EvidenceCause:          "supportedModels did not answer in 3s",
 	}}

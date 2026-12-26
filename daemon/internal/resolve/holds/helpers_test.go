@@ -4,13 +4,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // textBody draws a body of one text block per text block of CONTENT, so a
@@ -37,7 +37,7 @@ var queuedAt = time.UnixMilli(1_700_000_000_000)
 // renderer is a test stand-in for the held section's prompt half: it takes
 // the same setters the feed resolver does and renders through holds.Prompts.
 type renderer struct {
-	held    []wsm.HeldPrompt
+	held    []promptstate.HeldPrompt
 	editing ids.TurnID
 	// loading and relaunching are the shim start facts it was told.
 	loading, relaunching bool
@@ -49,7 +49,7 @@ type renderer struct {
 
 // SetHeldPrompts records the standing holds, as the prompt queue states them,
 // and renders them at once, as the feed resolver does on every change.
-func (r *renderer) SetHeldPrompts(_ ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool) {
+func (r *renderer) SetHeldPrompts(_ ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool) {
 	r.atColdGate = atColdGate
 	r.held = held
 	r.render()
@@ -57,7 +57,7 @@ func (r *renderer) SetHeldPrompts(_ ids.WorkspaceID, held []wsm.HeldPrompt, atCo
 
 // FoldHeldPrompts records the standing holds a fold left, and renders them
 // as SetHeldPrompts does: the fold itself is the feed resolver's to publish.
-func (r *renderer) FoldHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, _ holds.Fold) {
+func (r *renderer) FoldHeldPrompts(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool, _ holds.Fold) {
 	r.SetHeldPrompts(ws, held, atColdGate)
 }
 
@@ -112,8 +112,8 @@ func said(text string) *conversationv1.UserSaid {
 }
 
 // hold builds a standing hold with the given turn and text.
-func hold(turn, text string) wsm.HeldPrompt {
-	return wsm.HeldPrompt{
+func hold(turn, text string) promptstate.HeldPrompt {
+	return promptstate.HeldPrompt{
 		Workspace: testWS,
 		Turn:      ids.TurnID(turn),
 		Said:      said(text),
@@ -122,8 +122,8 @@ func hold(turn, text string) wsm.HeldPrompt {
 }
 
 // verdict stamps a classification on a hold.
-func verdict(h wsm.HeldPrompt, arm wsm.ClassificationArm, reason string) wsm.HeldPrompt {
-	h.Classification = &wsm.Classification{Arm: arm, Reason: reason, At: queuedAt}
+func verdict(h promptstate.HeldPrompt, arm promptstate.ClassificationArm, reason string) promptstate.HeldPrompt {
+	h.Classification = &promptstate.Classification{Arm: arm, Reason: reason, At: queuedAt}
 	return h
 }
 
@@ -161,4 +161,4 @@ func hasError(records []dlog.Record, operation string) bool {
 }
 
 // noSender is the SenderHeader of a renderer whose holds no agent sent.
-func noSender(wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return nil }
+func noSender(promptstate.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return nil }

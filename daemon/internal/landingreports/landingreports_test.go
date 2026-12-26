@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -13,12 +14,12 @@ import (
 // coveredOnly it was asked with.
 type takingDB struct {
 	wsm.DB
-	taken       []wsm.UndeployedLanding
+	taken       []deploystate.UndeployedLanding
 	err         error
 	coveredOnly []bool
 }
 
-func (d *takingDB) TakeDeployedLandings(_ context.Context, coveredOnly bool) ([]wsm.UndeployedLanding, error) {
+func (d *takingDB) TakeDeployedLandings(_ context.Context, coveredOnly bool) ([]deploystate.UndeployedLanding, error) {
 	d.coveredOnly = append(d.coveredOnly, coveredOnly)
 	return d.taken, d.err
 }
@@ -36,7 +37,7 @@ func TestADeployEndSettlesTheLandingsItCarriesAndTellsNobody(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			db := &takingDB{taken: []wsm.UndeployedLanding{{MergeWorkspace: "ws-1"}, {MergeWorkspace: "ws-2"}}}
+			db := &takingDB{taken: []deploystate.UndeployedLanding{{MergeWorkspace: "ws-1"}, {MergeWorkspace: "ws-2"}}}
 			logs := dlog.NewTestSurfaces()
 			s := New(Deps{DB: db, Log: logs})
 

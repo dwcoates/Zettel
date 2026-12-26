@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // letGoHarness is a watcher whose shim handed on a session running turn-1 with
@@ -187,7 +187,7 @@ func TestLostEndsTheWorkAsADeathDoes(t *testing.T) {
 
 	// Assert.
 	ended, cut := find(h.rec.drain(), "lifecycle.OnTurnEnded")
-	if !cut || *ended.turn != ids.TurnID("turn-1") || ended.close != wsm.CloseAgentDied {
+	if !cut || *ended.turn != ids.TurnID("turn-1") || ended.close != promptstate.CloseAgentDied {
 		t.Fatalf("turn end = %+v (told %v), want turn-1 agent_died", ended, cut)
 	}
 	if departed.departure.Ordered || departed.departure.Cause != DepartureNotTakenUp {

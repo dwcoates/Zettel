@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/mergestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The landings on a repository's main branch: the read of a window of them,
@@ -84,8 +84,8 @@ func (s *server) RecordDirectLanding(
 
 // directLandingOf renders the path a reported landing took. The queue's own is a
 // batch's landing, whose finish records each of its merges.
-func directLandingOf(path wsm.LandingPath) *zettelv1.RecordDirectLandingSuccess {
-	if path == wsm.LandingThroughQueue {
+func directLandingOf(path mergestate.LandingPath) *zettelv1.RecordDirectLandingSuccess {
+	if path == mergestate.LandingThroughQueue {
 		return &zettelv1.RecordDirectLandingSuccess{Recorded: &zettelv1.RecordDirectLandingSuccess_Batch{Batch: &zettelv1.RecordDirectLandingBatch{}}}
 	}
 	return &zettelv1.RecordDirectLandingSuccess{Recorded: &zettelv1.RecordDirectLandingSuccess_Path{Path: otherwisePathOf(path)}}
@@ -102,7 +102,7 @@ func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *zette
 	}
 	queue := &zettelv1.ListMergeLandingsThroughQueue{Count: uint32(len(window.ThroughQueue))}
 	for _, l := range window.ThroughQueue {
-		if l.Path != wsm.LandingThroughQueue || l.Workspace == "" {
+		if l.Path != mergestate.LandingThroughQueue || l.Workspace == "" {
 			panic("server: a landing through the queue is the queue's and names its workspace (" + l.Head + ")")
 		}
 		queue.Landings = append(queue.Landings, &zettelv1.MergeLandingThroughQueue{
@@ -126,19 +126,19 @@ func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *zette
 }
 
 // landingWorkspaceOf renders the workspace a landing names.
-func landingWorkspaceOf(l wsm.MergeLanding) *zettelv1.MergeLandingWorkspace {
+func landingWorkspaceOf(l mergestate.MergeLanding) *zettelv1.MergeLandingWorkspace {
 	return &zettelv1.MergeLandingWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: string(l.Workspace)}, Name: l.WorkspaceName}
 }
 
 // otherwisePathOf renders a landing path other than the queue's. The queue's
 // path, or one the store does not name, reaching it is a defect, and panics.
-func otherwisePathOf(path wsm.LandingPath) *zettelv1.MergeLandingOtherwisePath {
+func otherwisePathOf(path mergestate.LandingPath) *zettelv1.MergeLandingOtherwisePath {
 	switch path {
-	case wsm.LandingQueueBypass:
+	case mergestate.LandingQueueBypass:
 		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_QueueBypass{QueueBypass: &zettelv1.MergeLandingOtherwisePathQueueBypass{}}}
-	case wsm.LandingMergeQueueLead:
+	case mergestate.LandingMergeQueueLead:
 		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_MergeQueueLead{MergeQueueLead: &zettelv1.MergeLandingOtherwisePathMergeQueueLead{}}}
-	case wsm.LandingDirect:
+	case mergestate.LandingDirect:
 		return &zettelv1.MergeLandingOtherwisePath{Path: &zettelv1.MergeLandingOtherwisePath_Direct{Direct: &zettelv1.MergeLandingOtherwisePathDirect{}}}
 	}
 	panic("server: a landing outside the queue took no path it can name (" + string(path) + ")")

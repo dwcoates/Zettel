@@ -10,7 +10,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -80,9 +81,9 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		return err
 	}
 	// A ONE-SHOT ITS CREATOR ASKED TO PROFILE PROFILES ITS OWN GATE
-	// (wsm.LandingEffects.ProfileGate): the creator decided it, so the
+	// (mergestate.LandingEffects.ProfileGate): the creator decided it, so the
 	// one-shot's finish carries it whether or not it asked again.
-	if e := record.Effects; e != nil && e.ProfileGate && source.Kind == wsm.MergeSourceOwnBranch {
+	if e := record.Effects; e != nil && e.ProfileGate && source.Kind == mergestate.MergeSourceOwnBranch {
 		source.ProfileGate = true
 		fields["profile_gate"] = "landing_effect"
 	}
@@ -127,7 +128,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 	// changes nothing; the request's own transaction checks again, which is
 	// the guarantee. The refusal is the answer, has_open_children.
 	if err := o.deps.DB.RequireNoOpenChildren(ctx, source.Closes(ws, record.Effects)...); err != nil {
-		if wsm.IsFamilyRefusal(err) {
+		if workspacestate.IsFamilyRefusal(err) {
 			logRefusal(log, op, openChildren, fields, err)
 			return err
 		}
@@ -140,7 +141,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 	// flushed or recorded; the request's own transaction checks again, which
 	// is the guarantee. The refusal is the answer, parent_not_open.
 	if err := o.deps.DB.RequireOpenLandingTarget(ctx, ws); err != nil {
-		if wsm.IsFamilyRefusal(err) {
+		if workspacestate.IsFamilyRefusal(err) {
 			logRefusal(log, op, landsIntoFinished, fields, err)
 			return err
 		}
@@ -200,10 +201,10 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		requestMerge = o.deps.DB.RequestOneShotMerge
 	}
 	if err := requestMerge(ctx, repo, ws, source, o.deps.Now()); err != nil {
-		var queued *wsm.MergeQueuedError
+		var queued *mergestate.MergeQueuedError
 		if errors.As(err, &queued) {
 			arm := ArmAlreadyQueued
-			if queued.State == wsm.MergeAdmitted {
+			if queued.State == mergestate.MergeAdmitted {
 				arm = ArmAlreadyMerging
 			}
 			refusal := refuse(arm, ws, "%s", duplicateRequestText(record, queued))
@@ -212,18 +213,18 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 			logRefusal(log, op, logsite.Msg("refused a duplicate merge request"), withField(fields, "repo", string(repo)), refusal)
 			return refusal
 		}
-		var offQueue *wsm.MergeOffQueueError
+		var offQueue *mergestate.MergeOffQueueError
 		if errors.As(err, &offQueue) {
 			refusal := mergeOffQueueRefusal(record, offQueue.Cause)
 			logRefusal(log, op, besideOffQueue, withField(fields, "repo", string(repo)), refusal)
 			return refusal
 		}
-		var finishedTarget *wsm.ParentNotOpenError
+		var finishedTarget *workspacestate.ParentNotOpenError
 		if errors.As(err, &finishedTarget) {
 			logRefusal(log, op, landsIntoFinished, fields, err)
 			return err
 		}
-		if wsm.IsFamilyRefusal(err) {
+		if workspacestate.IsFamilyRefusal(err) {
 			logRefusal(log, op, openChildren, fields, err)
 			return err
 		}
@@ -259,9 +260,9 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 // duplicateRequestText says where the request standing for RECORD's workspace
 // is: its repository's queue, its place and its state, and which verbs reach
 // it.
-func duplicateRequestText(record wsm.Workspace, queued *wsm.MergeQueuedError) string {
+func duplicateRequestText(record workspacestate.Workspace, queued *mergestate.MergeQueuedError) string {
 	where := fmt.Sprintf("the merge of %s already stands %s at position %d of repository %s's queue", record.Name, queued.State, queued.Position, queued.Repo)
-	if queued.State == wsm.MergeRequested {
+	if queued.State == mergestate.MergeRequested {
 		return where + ": it is recorded and not yet in line, waiting for its requesting turn to end, its finish stage and its enqueue compaction, and a failure of any of them takes it off the queue for `zettel merge-queue requeue " + record.Name + "` or `discard`"
 	}
 	return where + ", which `zettel merge-queue status` lists"
@@ -269,9 +270,9 @@ func duplicateRequestText(record wsm.Workspace, queued *wsm.MergeQueuedError) st
 
 // checkAsker refuses an in-place merge of WS asked by a workspace that may not
 // land it. The user (an empty ASKER) lands anything, WS always lands itself,
-// and so do its owner and the workspace it lands into (wsm.Workspace.MayAct);
+// and so do its owner and the workspace it lands into (workspacestate.Workspace.MayAct);
 // any other workspace is refused (requester_may_not_land).
-func checkAsker(ws wsm.Workspace, asker ids.WorkspaceID) error {
+func checkAsker(ws workspacestate.Workspace, asker ids.WorkspaceID) error {
 	if ws.MayAct(asker) {
 		return nil
 	}
@@ -290,38 +291,38 @@ func checkAsker(ws wsm.Workspace, asker ids.WorkspaceID) error {
 // (2026-10-01: `footer-activity-updates` was requested while the worktree had
 // `merge-queue-rework` checked out, and the merge failed at its first git
 // command). A worktree with no branch checked out is refused at once.
-func (o *orchestrator) checkSource(ctx context.Context, requester wsm.Workspace, source wsm.MergeSource) (wsm.MergeSource, error) {
+func (o *orchestrator) checkSource(ctx context.Context, requester workspacestate.Workspace, source mergestate.MergeSource) (mergestate.MergeSource, error) {
 	ws := requester.ID
 	switch source.Kind {
-	case wsm.MergeSourceOwnBranch:
+	case mergestate.MergeSourceOwnBranch:
 		return o.withCheckedOutBranch(ctx, ws, ws, source)
-	case wsm.MergeSourceBranch:
+	case mergestate.MergeSourceBranch:
 		exists, err := o.deps.Git.BranchExists(ctx, requester.Dir, source.Branch)
 		if err != nil {
-			return wsm.MergeSource{}, fmt.Errorf("merge: asking whether branch %q exists: %w", source.Branch, err)
+			return mergestate.MergeSource{}, fmt.Errorf("merge: asking whether branch %q exists: %w", source.Branch, err)
 		}
 		if !exists {
 			refusal := refuse(ArmUnknownBranch, ws, "no branch %q exists in the repository", source.Branch)
 			refusal.Fields = map[string]any{"branch": source.Branch}
-			return wsm.MergeSource{}, refusal
+			return mergestate.MergeSource{}, refusal
 		}
 		return source, nil
 	default:
-		return wsm.MergeSource{}, fmt.Errorf("merge: a request for %s names the undeclared source %s", ws, source.Kind)
+		return mergestate.MergeSource{}, fmt.Errorf("merge: a request for %s names the undeclared source %s", ws, source.Kind)
 	}
 }
 
 // withCheckedOutBranch answers source carrying the branch checked out in the
 // worktree of workspace of, refused for requester when of has no recorded
 // geometry or no branch checked out.
-func (o *orchestrator) withCheckedOutBranch(ctx context.Context, requester, of ids.WorkspaceID, source wsm.MergeSource) (wsm.MergeSource, error) {
+func (o *orchestrator) withCheckedOutBranch(ctx context.Context, requester, of ids.WorkspaceID, source mergestate.MergeSource) (mergestate.MergeSource, error) {
 	job, err := o.layoutFor(ctx, of)
 	if err != nil {
-		return wsm.MergeSource{}, err
+		return mergestate.MergeSource{}, err
 	}
 	branch, err := o.checkedOutBranch(ctx, requester, job.Layout.SourceDir)
 	if err != nil {
-		return wsm.MergeSource{}, err
+		return mergestate.MergeSource{}, err
 	}
 	source.Branch = branch
 	return source, nil
@@ -345,7 +346,7 @@ func (o *orchestrator) checkedOutBranch(ctx context.Context, ws ids.WorkspaceID,
 // requestWait is one request's wait for its requesting turn's end.
 type requestWait struct {
 	ws     ids.WorkspaceID
-	repo   wsm.RepoKey
+	repo   mergestate.RepoKey
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -355,7 +356,7 @@ type requestWait struct {
 // turn in flight is put in line at once. The wait ends early -- the request
 // staying recorded, for the next boot's recovery -- when the request is
 // withdrawn (an evict, the workspace's close).
-func (o *orchestrator) awaitRequestingTurn(ws ids.WorkspaceID, repo wsm.RepoKey) *requestWait {
+func (o *orchestrator) awaitRequestingTurn(ws ids.WorkspaceID, repo mergestate.RepoKey) *requestWait {
 	ctx, cancel := context.WithCancel(context.Background())
 	wait := &requestWait{ws: ws, repo: repo, ctx: ctx, cancel: cancel}
 	turn, inFlight := o.deps.TurnInFlight(ws)
@@ -454,7 +455,7 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 // withdrawEnqueueFailed takes WS's request, which failed after it was recorded
 // and before it was put in line, off REPO's queue as causeEnqueueFailed and
 // tells its workspace WHY (withdrawUnqueued).
-func (o *orchestrator) withdrawEnqueueFailed(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, fields dlog.Context, why string) {
+func (o *orchestrator) withdrawEnqueueFailed(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, fields dlog.Context, why string) {
 	o.withdrawUnqueued(ctx, ws, repo, unqueuedWithdrawal{
 		op: "daemon.merge.request", cause: causeEnqueueFailed, fields: fields, summary: why,
 		failedMessage: logsite.Msg("could not withdraw the request that failed before it was put in line; it stays recorded"),
@@ -500,7 +501,7 @@ func (o *orchestrator) withdrawRequest(ws ids.WorkspaceID) bool {
 // queueRequest moves a recorded request into line: the FIRST moment anything
 // about the merge is reported. It mints the bubble's ledger identity,
 // publishes the queue, and kicks the pump.
-func (o *orchestrator) queueRequest(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) error {
+func (o *orchestrator) queueRequest(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey) error {
 	_, _, err := o.queueRequestAt(ctx, ws, repo)
 	return err
 }
@@ -508,7 +509,7 @@ func (o *orchestrator) queueRequest(ctx context.Context, ws ids.WorkspaceID, rep
 // queueRequestAt is queueRequest answering the merge's one-based place in
 // line, and false for the place when the daemon is draining: the request then
 // stays recorded, and joins the line at the next boot.
-func (o *orchestrator) queueRequestAt(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) (int, bool, error) {
+func (o *orchestrator) queueRequestAt(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey) (int, bool, error) {
 	position, inLine, _, err := o.queueRequestGated(ctx, ws, repo, false)
 	return position, inLine, err
 }
@@ -523,7 +524,7 @@ func (o *orchestrator) queueRequestAt(ctx context.Context, ws ids.WorkspaceID, r
 // READINGS MUST SAY IT STANDS. The fleet's (Deps.AtColdGate) goes on standing
 // after the retirement until the answer's re-open is over, and the edges'
 // (standsAtColdGate) goes on standing after a kill, which sends no edge.
-func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, markAtGate bool) (int, bool, bool, error) {
+func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, markAtGate bool) (int, bool, bool, error) {
 	const op = "daemon.merge.request"
 	if o.isDraining() {
 		o.log(ctx, ws).Info(op, "the daemon is draining; the merge request stays recorded for the next boot",
@@ -576,17 +577,17 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 }
 
 // requestOf answers WS's row in REPO's queue, false when it has none.
-func (o *orchestrator) requestOf(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (wsm.MergeQueueEntry, bool, error) {
+func (o *orchestrator) requestOf(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool, error) {
 	entries, err := o.deps.DB.MergeQueue(ctx, repo)
 	if err != nil {
-		return wsm.MergeQueueEntry{}, false, err
+		return mergestate.MergeQueueEntry{}, false, err
 	}
 	for _, entry := range entries {
 		if entry.Workspace == ws {
 			return entry, true, nil
 		}
 	}
-	return wsm.MergeQueueEntry{}, false, nil
+	return mergestate.MergeQueueEntry{}, false, nil
 }
 
 // publishOneShot republishes the roster's DURABLE half once a one-shot merge
@@ -601,7 +602,7 @@ func (o *orchestrator) publishOneShot(ctx context.Context, log dlog.Logger, ws i
 // placeBehind resolves the merge REQ is placed behind, by the name the queue
 // lists it under, to its queue workspace. It must stand in the requester's
 // queue, waiting or running.
-func (o *orchestrator) placeBehind(ctx context.Context, record wsm.Workspace, req Request) (wsm.WorkspaceID, error) {
+func (o *orchestrator) placeBehind(ctx context.Context, record workspacestate.Workspace, req Request) (ids.WorkspaceID, error) {
 	repo, err := o.repoKeyFor(ctx, record.Dir)
 	if err != nil {
 		return "", err
@@ -627,7 +628,7 @@ func (o *orchestrator) namesMerge(name, asked string) bool {
 
 // memberNamed answers the workspace of the merge in line on QUEUE (running or
 // waiting) that ASKED names (namesMerge).
-func (o *orchestrator) memberNamed(queue QueueSnapshot, asked string) (wsm.WorkspaceID, bool) {
+func (o *orchestrator) memberNamed(queue QueueSnapshot, asked string) (ids.WorkspaceID, bool) {
 	for _, member := range queue.Members {
 		if o.namesMerge(member.Name, asked) {
 			return member.Workspace, true
@@ -647,7 +648,7 @@ func namesInLine(queue QueueSnapshot) []string {
 
 // behindNotInLine is the placement_behind_not_in_line refusal of WS's merge,
 // asked to go behind ASKED while only NAMES stand in line.
-func behindNotInLine(ws wsm.WorkspaceID, asked string, names []string) *RefusalError {
+func behindNotInLine(ws ids.WorkspaceID, asked string, names []string) *RefusalError {
 	refusal := refuse(ArmPlacementBehindNotInLine, ws, "no merge named %q stands in the queue to be placed behind (in line: %s)", asked, strings.Join(names, ", "))
 	refusal.Fields = map[string]any{"behind": asked}
 	return refusal
@@ -660,7 +661,7 @@ func behindNotInLine(ws wsm.WorkspaceID, asked string, names []string) *RefusalE
 // and the drain takes it only while that entry still waits, never under a
 // turn (drain.Controller.MergeQueuedDown). Every other merge's session is
 // left as it stands.
-func (o *orchestrator) parkQueued(ctx context.Context, op string, repo wsm.RepoKey, source wsm.MergeSource, ws ids.WorkspaceID, ledger ids.LeaseID) {
+func (o *orchestrator) parkQueued(ctx context.Context, op string, repo mergestate.RepoKey, source mergestate.MergeSource, ws ids.WorkspaceID, ledger ids.LeaseID) {
 	if !source.ParksWhileQueued() {
 		return
 	}

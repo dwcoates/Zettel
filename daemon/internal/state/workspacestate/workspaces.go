@@ -27,3 +27,12 @@ func VacatedDir(dir string, id ids.WorkspaceID) string {
 func IsVacatedDir(dir string) bool {
 	return strings.Contains(dir, vacatedDirMark)
 }
+
+// Registry is every workspace and every repository, read as ONE snapshot
+// (ReadRegistry). Read apart, a repository and its first workspace
+// registered between the two reads left the workspace naming a repository
+// the list did not hold (2026-11-22, FindWorkspaces on a shared test daemon).
+type Registry struct {
+	Workspaces   []Workspace
+	Repositories []Repository
+}

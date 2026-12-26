@@ -12,13 +12,13 @@
 package holds
 
 import (
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // Sink is what the prompt queue tells the held section. The feed resolver
@@ -28,14 +28,14 @@ type Sink interface {
 	// queue is the only caller.
 	// AT COLD GATE says an unanswered cold gate stands on the workspace, so
 	// what waits on its session is drawn at the gate.
-	SetHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool)
+	SetHeldPrompts(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool)
 	// FoldHeldPrompts installs a workspace's standing holds, whole, as
 	// SetHeldPrompts does, in the change that FOLD made: the section is
 	// published naming the fold (WatchFeedHeldChange.folds), so a client
 	// flashes the entry folded into and shows the folded card leaving. The
 	// prompt queue calls it after every fold, the user's and the
 	// classifier's alike, and nothing else does.
-	FoldHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, fold Fold)
+	FoldHeldPrompts(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool, fold Fold)
 	// SetEditing names the held prompt being edited (EditHeldPrompt), or
 	// clears it with the empty turn. Its card carries HeldPrompt.editing. The
 	// prompt queue is the only caller.
@@ -100,7 +100,7 @@ type DrawBody func(content *conversationv1.UserContent) *frontendv1.FeedUserProm
 // another workspace's agent sent it (the one its settled row carries), nil for
 // a prompt no agent sent. The feed resolver supplies it, because it owns the
 // workspace names.
-type SenderHeader func(h wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress
+type SenderHeader func(h promptstate.HeldPrompt) *frontendv1.FeedAgentPromptAddress
 
 // Prompts renders the standing holds as the held section's prompt cards, in
 // delivery order: oldest first, a retired hold skipped, each card's "fold
@@ -112,7 +112,7 @@ type SenderHeader func(h wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress
 //
 // The answer pairs each card with the hold it was drawn from, because the
 // section's caller keys each item by the hold's turn.
-func Prompts(held []wsm.HeldPrompt, editing ids.TurnID, start ShimStart, atColdGate bool, draw DrawBody, sender SenderHeader, log dlog.Logger) []Card {
+func Prompts(held []promptstate.HeldPrompt, editing ids.TurnID, start ShimStart, atColdGate bool, draw DrawBody, sender SenderHeader, log dlog.Logger) []Card {
 	cards := make([]Card, 0, len(held))
 	ordered := orderedHolds(held)
 	for _, h := range ordered {
@@ -122,7 +122,7 @@ func Prompts(held []wsm.HeldPrompt, editing ids.TurnID, start ShimStart, atColdG
 		}
 		// THE "FOLD ABOVE" TARGET IS holdfold.Ahead's, the one FoldHeldPrompt
 		// folds into, so the button stands exactly when the fold is taken.
-		var ahead *wsm.HeldPrompt
+		var ahead *promptstate.HeldPrompt
 		if above, ok := holdfold.Ahead(ordered, h.Turn); ok {
 			ahead = &above
 		}

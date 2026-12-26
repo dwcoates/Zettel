@@ -21,6 +21,8 @@ import (
 	"errors"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -38,13 +40,13 @@ type Controller interface {
 	// Schedule puts a drain-and-exit schedule in force, replacing any current
 	// one, and publishes drain_scheduled to every WatchDaemon subscriber. It is
 	// the deploy tooling's control.
-	Schedule(ctx context.Context, s wsm.DrainSchedule) error
+	Schedule(ctx context.Context, s deploystate.DrainSchedule) error
 	// Cancel clears the schedule in force and publishes drain_cancelled. It
 	// REFUSES when nothing is scheduled: the caller asked to cancel something,
 	// and there was nothing to cancel.
 	Cancel(ctx context.Context) error
 	// Current reports the schedule in force, nil when none is.
-	Current(ctx context.Context) (*wsm.DrainSchedule, error)
+	Current(ctx context.Context) (*deploystate.DrainSchedule, error)
 	// Republish re-arms and re-announces a schedule that OUTLIVED the process
 	// that put it in force. The daemon topic replays only this process's own
 	// latest value, so without this a client reconnecting after a bounce would
@@ -81,7 +83,7 @@ type Controller interface {
 	// suppressed count for the window just closed and the running total.
 	NoteRefusal(ws ids.WorkspaceID)
 	// Sweep runs one pass of the idle sweep: every session whose last
-	// engagement is older than the cutoff is PARKED (wsm.TerminalParked) under
+	// engagement is older than the cutoff is PARKED (sessionstate.TerminalParked) under
 	// the stand-down lease, as every other trigger of the one park parks it.
 	// The relaunch engine deliberately does not use it.
 	Sweep(ctx context.Context, now time.Time) ([]ids.WorkspaceID, error)
@@ -142,7 +144,7 @@ type Controller interface {
 	// 2026-11-21; cycle.go): never under a turn or live detached work, never
 	// in remote control, and only while that entry still waits in line. The
 	// workspace in view is parked all the same. It returns at once.
-	MergeQueuedDown(ws ids.WorkspaceID, repo wsm.RepoKey, ledger wsm.LeaseID)
+	MergeQueuedDown(ws ids.WorkspaceID, repo mergestate.RepoKey, ledger ids.LeaseID)
 }
 
 // Deps are the controller's collaborators.

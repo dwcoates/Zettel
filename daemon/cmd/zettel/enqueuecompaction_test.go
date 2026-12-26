@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 // enqueueSubmitter is a prompt handler that answers one outcome and records
@@ -25,7 +25,7 @@ type enqueueSubmitter struct {
 
 var _ prompthandler.Submitter = (*enqueueSubmitter)(nil)
 
-func (s *enqueueSubmitter) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (s *enqueueSubmitter) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	s.origins = append(s.origins, origin)
 	s.texts = append(s.texts, said.GetContent().GetBlocks()[0].GetText().GetText())
 	return s.outcome, s.err
@@ -38,13 +38,13 @@ func TestEnqueuePromptsCompactForQueue(t *testing.T) {
 		bind      bool
 		submitErr error
 		turn      ids.TurnID
-		closed    wsm.TurnClose
+		closed    promptstate.TurnClose
 		awaitErr  error
 		wantErr   string
 	}{
-		{name: "a completed compaction answers its close", bind: true, turn: turn, closed: wsm.CloseCompleted},
-		{name: "a stopped compaction answers its close, not an error", bind: true, turn: turn, closed: wsm.CloseKilled},
-		{name: "a failed compaction answers its close, not an error", bind: true, turn: turn, closed: wsm.CloseFailed},
+		{name: "a completed compaction answers its close", bind: true, turn: turn, closed: promptstate.CloseCompleted},
+		{name: "a stopped compaction answers its close, not an error", bind: true, turn: turn, closed: promptstate.CloseKilled},
+		{name: "a failed compaction answers its close, not an error", bind: true, turn: turn, closed: promptstate.CloseFailed},
 		{name: "an unbound handler is a wiring defect", wantErr: "before the prompt handler existed"},
 		{name: "a refused submission is answered", bind: true, submitErr: errors.New("cold gate"), wantErr: "cold gate"},
 		{name: "a submission answering no turn is answered", bind: true, wantErr: "answered no turn"},
@@ -55,7 +55,7 @@ func TestEnqueuePromptsCompactForQueue(t *testing.T) {
 			// Arrange
 			submitter := &enqueueSubmitter{outcome: prompthandler.Outcome{Turn: tt.turn}, err: tt.submitErr}
 			var awaited []ids.TurnID
-			p := &enqueuePrompts{awaitTurnEnd: func(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+			p := &enqueuePrompts{awaitTurnEnd: func(_ context.Context, _ ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 				awaited = append(awaited, turn)
 				return tt.closed, tt.awaitErr
 			}}
@@ -84,8 +84,8 @@ func TestEnqueuePromptsCompactForQueue(t *testing.T) {
 func TestEnqueuePromptsCompactForQueueSubmitsTheEnqueueCompaction(t *testing.T) {
 	// Arrange
 	submitter := &enqueueSubmitter{outcome: prompthandler.Outcome{Turn: "turn-compact"}}
-	p := &enqueuePrompts{awaitTurnEnd: func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error) {
-		return wsm.CloseCompleted, nil
+	p := &enqueuePrompts{awaitTurnEnd: func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error) {
+		return promptstate.CloseCompleted, nil
 	}}
 	p.Bind(submitter)
 

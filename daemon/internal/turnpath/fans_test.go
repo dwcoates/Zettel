@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/children"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
 )
 
 // childRowsFeed records every row upserted into a feed, for the children forwarder.
@@ -43,7 +43,7 @@ func TestChildrenForwarderCarriesARegistryToTheBoundTracker(t *testing.T) {
 	parent := ids.WorkspaceID("ws-parent")
 
 	// Act
-	f.SetRegistry(sidebar.Registry{Workspaces: []wsm.Workspace{{ID: parent}, {ID: "ws-child", Parent: &parent}}})
+	f.SetRegistry(sidebar.Registry{Workspaces: []workspacestate.Workspace{{ID: parent}, {ID: "ws-child", Parent: &parent}}})
 
 	// Assert
 	if len(feed.rows) != 1 || feed.rows[0].GetChild() == nil {
@@ -59,7 +59,7 @@ func TestChildrenForwarderPanicsOnAFactBeforeTheTracker(t *testing.T) {
 		{name: "a registry", call: func(f *childrenForwarder) { f.SetRegistry(sidebar.Registry{}) }},
 		{name: "a mark move", call: func(f *childrenForwarder) { f.SetMark("ws-1", sidebar.Mark{Arm: "ready", Tone: "green"}) }},
 		{name: "a summary", call: func(f *childrenForwarder) {
-			summaryFan{children: f}.children.tracker().SetSummary("ws-1", wsm.WorkspaceSummary{})
+			summaryFan{children: f}.children.tracker().SetSummary("ws-1", workspacestate.WorkspaceSummary{})
 		}},
 	}
 	for _, tt := range tests {

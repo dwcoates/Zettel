@@ -10,9 +10,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
@@ -37,7 +37,7 @@ func TestRestartForceEndsTheRunningTurnFirst(t *testing.T) {
 	// gentleness before the bounce.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 
 	// Act.
@@ -59,7 +59,7 @@ func TestRestartEndsTheTurnInsideTheBounce(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	killedAtAsk := -1
 	f.rollout.onBounceAsked = func() { killedAtAsk = len(f.shim.killedTurns) }
@@ -88,7 +88,7 @@ func TestARestartTheRegistryRefusesEndsNoTurn(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.rollout.refuseErr = errors.New("refused")
 
@@ -111,7 +111,7 @@ func TestRestartOwesTheTurnItCutsItsResumption(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 
 	// Act.
@@ -131,7 +131,7 @@ func TestRestartKillStatesNoCommand(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 
 	// Act.
@@ -295,7 +295,7 @@ func TestRestartProceedsPastAFailedTurnKill(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.shim.killTurnErr = errors.New("no turn open")
 
@@ -316,7 +316,7 @@ func TestRestartProceedsPastATurnKillThatHangs(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.shim.killTurnHangs = true
 	f.verbs.(*verbs).restartStopBound = time.Millisecond
@@ -747,7 +747,7 @@ func TestARestartWhenIdleInterruptsNothing(t *testing.T) {
 	// Arrange: a busy workspace, whose restart the registry registers.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.rollout.registered = &bounce.Decision{TurnInFlight: true}
 

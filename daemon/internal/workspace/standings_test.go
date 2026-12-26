@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/wsm"
 )
 
 // standingWorkspace is a fixture whose workspace w1, created, is owned by
@@ -22,7 +22,7 @@ func standingWorkspace(t *testing.T) *fixture {
 	owner := ids.WorkspaceID("ws-owner")
 	ws.Parent = &owner
 	f.db.with(ws)
-	f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1"}
+	f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1"}
 	oneShotBriefs(f)
 	return f
 }
@@ -120,7 +120,7 @@ func TestSetOneShotRefuses(t *testing.T) {
 		{name: "its repository's main workspace, asked by a stranger", arrange: asMainWorkspace, asker: idOf("ws-stranger"), arm: ArmMainWorkspace},
 		{name: "a subsection's lead", arrange: func(f *fixture) {
 			ws := f.db.workspaces["w1"]
-			ws.Leads = wsm.SpaceSubsection
+			ws.Leads = workspacestate.SpaceSubsection
 			f.db.workspaces["w1"] = ws
 		}, arm: ArmMainWorkspace},
 	}
@@ -146,8 +146,8 @@ func TestSetOneShotRefuses(t *testing.T) {
 // is registered at w1's own directory.
 func asMainWorkspace(f *fixture) {
 	ws := f.db.workspaces["w1"]
-	f.db.repositories = []wsm.Repository{{ID: "repo-1", Dir: ws.Dir}}
-	ws.Leads = wsm.SpaceRepository
+	f.db.repositories = []workspacestate.Repository{{ID: "repo-1", Dir: ws.Dir}}
+	ws.Leads = workspacestate.SpaceRepository
 	f.db.workspaces["w1"] = ws
 }
 
@@ -324,7 +324,7 @@ func TestTakeBackOneShotFailsHardWhenTheMarkCannotBeCleared(t *testing.T) {
 func TestSetCorrespondenceMarksAndClears(t *testing.T) {
 	// Arrange
 	f := standingWorkspace(t)
-	f.db.with(wsm.Workspace{ID: "w2", Name: "planner"})
+	f.db.with(workspacestate.Workspace{ID: "w2", Name: "planner"})
 
 	// Act
 	markErr := f.verbs.SetCorrespondence(context.Background(), "w1", idOf("w1"), idOf("w2"))
@@ -359,7 +359,7 @@ func TestSetCorrespondenceRefuses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := standingWorkspace(t)
-			f.db.with(wsm.Workspace{ID: "w2", Name: "planner"})
+			f.db.with(workspacestate.Workspace{ID: "w2", Name: "planner"})
 
 			// Act
 			err := f.verbs.SetCorrespondence(context.Background(), "w1", tt.asker, tt.awaited)
@@ -376,7 +376,7 @@ func TestSetCorrespondenceRefuses(t *testing.T) {
 func TestRegisteringAWorkspaceThatAwaitsDrawsItInTheBackground(t *testing.T) {
 	// Arrange
 	f := standingWorkspace(t)
-	f.db.with(wsm.Workspace{ID: "w2", Name: "planner"})
+	f.db.with(workspacestate.Workspace{ID: "w2", Name: "planner"})
 	v := f.verbs.(*verbs)
 	record := f.db.workspaces["w1"]
 	record.Awaiting = idOf("w2")
@@ -397,10 +397,10 @@ func rootOneShot(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	ws := f.workspace("w1", t.TempDir())
-	f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1"}
+	f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1"}
 	oneShotBriefs(f)
 	placementBrief(f)
-	f.db.subsections = []wsm.Subsection{{ID: "sub-1", Repo: ws.Repo, Name: "later", Place: 1}}
+	f.db.subsections = []workspacestate.Subsection{{ID: "sub-1", Repo: ws.Repo, Name: "later", Place: 1}}
 	if err := f.db.SetOneShot(context.Background(), "w1", true); err != nil {
 		t.Fatalf("mark: %v", err)
 	}

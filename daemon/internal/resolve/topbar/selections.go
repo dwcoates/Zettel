@@ -3,12 +3,12 @@ package topbar
 import (
 	"context"
 
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE CONTROLS OUTLIVE THE SHIM (owner request, 2026-10-29). The model
@@ -22,12 +22,12 @@ import (
 // SelectionStore keeps a workspace's last-known controls and context reading,
 // and each login's catalog (wsm.DB's selections.go).
 type SelectionStore interface {
-	WorkspaceSelections(ctx context.Context, id ids.WorkspaceID) (wsm.Selections, bool, error)
+	WorkspaceSelections(ctx context.Context, id ids.WorkspaceID) (sessionstate.Selections, bool, error)
 	PutWorkspaceModel(ctx context.Context, id ids.WorkspaceID, model string) error
 	PutWorkspacePermissionMode(ctx context.Context, id ids.WorkspaceID, mode string) error
 	PutWorkspaceEffort(ctx context.Context, id ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
 	RetractWorkspaceEffort(ctx context.Context, id ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error
-	WorkspaceContextUsage(ctx context.Context, id ids.WorkspaceID) (wsm.ContextUsageRecord, bool, error)
+	WorkspaceContextUsage(ctx context.Context, id ids.WorkspaceID) (sessionstate.ContextUsageRecord, bool, error)
 	PutWorkspaceContextUsage(ctx context.Context, id ids.WorkspaceID, usage *conversationv1.SessionContextUsage) error
 	PutWorkspaceContextCut(ctx context.Context, id ids.WorkspaceID, banked int64) error
 	AccountModelCatalog(ctx context.Context, configDir string) (*conversationv1.ModelCatalog, bool, error)

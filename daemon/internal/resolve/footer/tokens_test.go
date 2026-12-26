@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // usage builds one canonical token record.
@@ -1022,7 +1022,7 @@ func TestTheLastTurnsFigureStandsUntilTheNextSubmission(t *testing.T) {
 		},
 		{
 			name: "the prompt queue closed the turn with no terminal",
-			act:  func(h *harness) { h.r.SetTurnEnded(testWS, wsm.CloseFailed) },
+			act:  func(h *harness) { h.r.SetTurnEnded(testWS, promptstate.CloseFailed) },
 			want: "18.2k in",
 		},
 		{

@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -21,7 +25,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestQueueStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
@@ -121,7 +124,7 @@ func TestSubmitRefusesAnUnspecifiedOrigin(t *testing.T) {
 func TestSubmitRefusesUnderTheMergeLease(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse)
 	// Act
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
@@ -136,7 +139,7 @@ func TestSubmitRefusesUnderTheMergeLease(t *testing.T) {
 func TestSubmitRefusesUnderARetiredParkedMergeLease(t *testing.T) {
 	// Arrange: a lease row an older build wrote parked.
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyParked)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyParked)
 	// Act
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
@@ -151,15 +154,15 @@ func TestSubmitRefusesUnderARetiredParkedMergeLease(t *testing.T) {
 func TestSubmitHoldsUnderTheDrainLease(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	// Act
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if !got.Parked() || got.Held == nil || *got.Held != wsm.HoldShutdown {
+	if !got.Parked() || got.Held == nil || *got.Held != promptstate.HoldShutdown {
 		t.Fatalf("disposition = %+v, want a shutdown hold", got)
 	}
 }
@@ -167,8 +170,8 @@ func TestSubmitHoldsUnderTheDrainLease(t *testing.T) {
 func TestSubmitStampsTheDrainsScheduleOnTheDurableShutdownHold(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	want := drain.ScheduleID(*h.db.schedule)
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "fix the flaky test")); err != nil {
@@ -176,7 +179,7 @@ func TestSubmitStampsTheDrainsScheduleOnTheDurableShutdownHold(t *testing.T) {
 	}
 	// Assert
 	held, ok := h.db.held["t1"]
-	if !ok || held.Hold == nil || *held.Hold != wsm.HoldShutdown {
+	if !ok || held.Hold == nil || *held.Hold != promptstate.HoldShutdown {
 		t.Fatalf("held row = %+v (found %v), want it held under the shutdown hold", held, ok)
 	}
 	if want == "" || held.ScheduleID != want {
@@ -187,8 +190,8 @@ func TestSubmitStampsTheDrainsScheduleOnTheDurableShutdownHold(t *testing.T) {
 func TestSubmitNotesEveryDrainRefusedSubmission(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -203,7 +206,7 @@ func TestSubmitRefusesADrainLeaseWithNoScheduleInForce(t *testing.T) {
 	// Arrange: a drain lease stands but nothing is scheduled — the hold has no
 	// schedule to wait on, and the queue never invents one.
 	h := newHarness(t)
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	// Act
 	_, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
@@ -215,14 +218,14 @@ func TestSubmitRefusesADrainLeaseWithNoScheduleInForce(t *testing.T) {
 func TestSubmitHoldsUnderARestartLeaseAsABuildRefresh(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderRestart, wsm.PolicyHold)
+	h.lease(sessionstate.HolderRestart, sessionstate.PolicyHold)
 	// Act
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldBuildRefresh {
+	if got.Held == nil || *got.Held != promptstate.HoldBuildRefresh {
 		t.Fatalf("disposition = %+v, want a build-refresh hold", got)
 	}
 }
@@ -303,7 +306,7 @@ func TestSubmitAnswersAHoldWithTheClassifyingVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmClassifying {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmClassifying {
 		t.Fatalf("disposition = %+v, want the classifying verdict", got)
 	}
 }
@@ -329,7 +332,7 @@ func TestSubmitMirrorsAHeldPromptToTheTrayOnly(t *testing.T) {
 func TestSubmitRefusesALeasePolicyItDoesNotKnow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.LeasePolicy(99))
+	h.lease(sessionstate.HolderMerge, sessionstate.LeasePolicy(99))
 	// Act
 	_, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 	// Assert
@@ -351,7 +354,7 @@ func TestTurnsOnALiveSessionBringNothingUp(t *testing.T) {
 			t.Fatalf("Submit(%s): %v", turn, err)
 		}
 		h.watcher.idle()
-		h.q.OnTurnEnded(theWorkspace, turn, wsm.CloseCompleted)
+		h.q.OnTurnEnded(theWorkspace, turn, promptstate.CloseCompleted)
 	}
 	h.waitRevivals()
 
@@ -382,7 +385,7 @@ func TestSubmitRevivesAParkedWorkspaceRatherThanRefusingIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit onto a parked workspace = %v, want it held pending the revival", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)
 	}
 	h.waitRevivals()
@@ -537,7 +540,7 @@ func TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp(t *testing.T) {
 	case <-time.After(answerBound):
 		t.Fatal("Submit waited for the bring-up, which has not finished; want an answer at once")
 	}
-	if got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)
 	}
 }
@@ -656,7 +659,7 @@ func TestSubmitSurfacesAFailedRevival(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit = %v, want the submission held pending the revival", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)
 	}
 }
@@ -680,7 +683,7 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 			message: "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it", notLevel: "error"},
 		{name: "a shim that would not spawn is a failure", reviveErr: errors.New("the shim would not spawn"), level: "error",
 			message: "the revival failed; the submission cannot be delivered", notLevel: "info"},
-		{name: "a workspace forgotten while the revival ran is no failure", reviveErr: fmt.Errorf("claim serving: %w", wsm.ErrNotFound), level: "info",
+		{name: "a workspace forgotten while the revival ran is no failure", reviveErr: fmt.Errorf("claim serving: %w", statepkg.ErrNotFound), level: "info",
 			message: "the workspace was forgotten while its revival ran; the submission cannot be delivered", notLevel: "error"},
 		{name: "a closed workspace is never revived", reviveErr: fmt.Errorf("start session: %w", bringup.ErrWorkspaceClosed), level: "info",
 			message: "the workspace is closed, so it is never revived; the submission stays held until the workspace is opened", notLevel: "error"},
@@ -697,7 +700,7 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 			h.waitRevivals()
 
 			// Assert
-			if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+			if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 				t.Fatalf("Submit = %+v, %v; want the revival-pending hold", got, err)
 			}
 			if !logged(h.log.Records(), tt.level, opSubmit, tt.message) {
@@ -738,7 +741,7 @@ func TestAClosedWorkspacesRevivalDeliversNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the standing holds: %v", err)
 	}
-	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != wsm.HoldReconnect {
+	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != promptstate.HoldReconnect {
 		t.Fatalf("standing holds = %+v, want t1 still held under the reconnect hold", standing)
 	}
 	if !logged(h.log.Records(), "info", opSubmit, "the workspace is closed, so it is never revived; its prompts stay held under the reconnect hold until the workspace is opened") {
@@ -794,7 +797,7 @@ func TestAFailedRevivalKeepsItsReconnectHolds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the standing holds: %v", err)
 	}
-	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != wsm.HoldReconnect {
+	if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != promptstate.HoldReconnect {
 		t.Fatalf("standing holds = %+v, want t1 still held under the reconnect hold", standing)
 	}
 	if retired := h.db.retired("t1"); retired != nil {
@@ -963,7 +966,7 @@ var gateWaitingOrigins = []conversationv1.PromptOrigin{
 func gateWaitingSubmission(turn ids.TurnID, origin conversationv1.PromptOrigin) Submission {
 	sub := submission(turn, "a brief nobody resends")
 	sub.Origin = origin
-	sub.Delivery = wsm.DeliveryDeferred
+	sub.Delivery = promptstate.DeliveryDeferred
 	return sub
 }
 
@@ -995,7 +998,7 @@ func TestAGateWaitingPromptStandsOnTheGatesHoldOrWait(t *testing.T) {
 			}
 			// Assert: a notice is never held; it waits out the gate instead.
 			if promptorigin.DeliveredOnArrival(origin) {
-				waitsUnder(t, h, "t1", wsm.WaitColdGate)
+				waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 				noHolds(t, h)
 				return
 			}
@@ -1003,7 +1006,7 @@ func TestAGateWaitingPromptStandsOnTheGatesHoldOrWait(t *testing.T) {
 			if err != nil {
 				t.Fatalf("HeldPrompts: %v", err)
 			}
-			if len(held) != 1 || held[0].Hold == nil || *held[0].Hold != wsm.HoldReconnect {
+			if len(held) != 1 || held[0].Hold == nil || *held[0].Hold != promptstate.HoldReconnect {
 				t.Fatalf("held = %+v, want the prompt on the cold gate's hold", held)
 			}
 		})
@@ -1095,7 +1098,7 @@ func TestSubmitHoldsBehindACutTheWatcherHasNotYetSeenAsUninterruptible(t *testin
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmUninterruptibleTurn {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmUninterruptibleTurn {
 		t.Fatalf("classification = %+v, want uninterruptible_turn", got.Classification)
 	}
 }
@@ -1475,7 +1478,7 @@ func TestSubmitRecordsAStandingRefusalAtItsLevelOrDebugForARedrive(t *testing.T)
 
 func mergingHarness(t *testing.T) *harness {
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse)
 	return h
 }
 
@@ -1502,7 +1505,7 @@ func TestSubmitHoldsAPromptForASessionThatIsNotStarted(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 	// Assert
-	if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("Submit = (%+v, %v), want the reconnect hold", got, err)
 	}
 }
@@ -1519,7 +1522,7 @@ func TestSubmitHoldsAPromptForAStartedSessionWithNoWatcherYet(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 	// Assert
-	if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("Submit = (%+v, %v), want the reconnect hold", got, err)
 	}
 	if !logged(h.log.Records(), "info", opSubmit, "the workspace's session does not serve yet; the prompt is held until it comes up") {
@@ -1989,7 +1992,7 @@ func TestAStopUnderAStartNoSessionTookWithdrawsThePrompt(t *testing.T) {
 			if tomb := h.db.hold("t1").Tombstone; tomb == nil || tomb.Kind != tombstoneWithdrawn {
 				t.Fatalf("tombstone = %+v, want a withdrawn tombstone", tomb)
 			}
-			if how, closed := h.db.closedTurns["t1"]; !closed || how != wsm.CloseWithdrawn {
+			if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
 				t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
 			}
 			if !logged(h.log.Records(), "info", opWithdraw, "a stop withdrew a prompt whose start no session took") {
@@ -2034,7 +2037,7 @@ func TestAStopOfAPromptDeliveredOnArrivalWithdrawsItsWait(t *testing.T) {
 		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the waiting prompt withdrawn", withdrawn, err)
 	}
 	noWaits(t, h)
-	if how, closed := h.db.closedTurns["t1"]; !closed || how != wsm.CloseWithdrawn {
+	if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
 		t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
 	}
 }
@@ -2075,7 +2078,7 @@ func TestAStopLeavesAnotherPromptsArrivalWaitStanding(t *testing.T) {
 	if err != nil || withdrawn {
 		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want nothing withdrawn", withdrawn, err)
 	}
-	waitsUnder(t, h, "t2", wsm.WaitSession)
+	waitsUnder(t, h, "t2", promptstate.WaitSession)
 }
 
 func TestAStopThatCannotReadTheArrivalWaitsFailsLoudly(t *testing.T) {
@@ -2367,7 +2370,7 @@ func TestHoldAndRevive(t *testing.T) {
 				t.Fatalf("holdAndRevive = %v, want an error %t", err, tc.wantErr)
 			}
 			held := h.db.held["t1"]
-			if gotHeld := held != nil && held.Hold != nil && *held.Hold == wsm.HoldReconnect; gotHeld != tc.wantHeld {
+			if gotHeld := held != nil && held.Hold != nil && *held.Hold == promptstate.HoldReconnect; gotHeld != tc.wantHeld {
 				t.Fatalf("held = %+v, want the reconnect hold %t", held, tc.wantHeld)
 			}
 			if !reflect.DeepEqual(h.reviveCauses, tc.wantCauses) {
@@ -2511,7 +2514,7 @@ func TestSubmitCountsNoRefusedSubmission(t *testing.T) {
 		},
 		{
 			name:    "the merge lease's refusal",
-			arrange: func(h *harness) { h.lease(wsm.HolderMerge, wsm.PolicyRefuse) },
+			arrange: func(h *harness) { h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse) },
 			sub:     func() Submission { return agentSubmission("t1", "hello") },
 		},
 	}

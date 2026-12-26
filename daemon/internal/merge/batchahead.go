@@ -6,7 +6,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -28,8 +29,8 @@ const batchesWanted = 2
 // waitingBatches are the batches of MODE that wait behind the head with nothing of
 // them repaired, given the queue's stored ENTRIES, in the order they take it: a
 // fixed one first.
-func waitingBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) []wsm.QueueBatch {
-	var fixed, others []wsm.QueueBatch
+func waitingBatches(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) []mergestate.QueueBatch {
+	var fixed, others []mergestate.QueueBatch
 	for _, b := range mode.Repairing {
 		switch {
 		case !batchBackInLine(b, entries) || len(batchMembersIn(b, entries)) == 0:
@@ -44,7 +45,7 @@ func waitingBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) []wsm
 
 // batchesShort reports whether MODE has fewer batches ready than batchesWanted,
 // given the queue's stored ENTRIES.
-func batchesShort(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) bool {
+func batchesShort(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) bool {
 	ready := len(waitingBatches(mode, entries))
 	if mode.Batch != nil {
 		ready++
@@ -54,7 +55,7 @@ func batchesShort(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) bool {
 
 // tendBatches has REPO's queue choose the batch it is short of and rebase the ones
 // that wait, both beside whatever its head runs.
-func (o *orchestrator) tendBatches(repo wsm.RepoKey) {
+func (o *orchestrator) tendBatches(repo mergestate.RepoKey) {
 	if !o.async {
 		return
 	}
@@ -62,12 +63,12 @@ func (o *orchestrator) tendBatches(repo wsm.RepoKey) {
 }
 
 // tendBatchesOnce is one tending of REPO, its failure recorded.
-func (o *orchestrator) tendBatchesOnce(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) tendBatchesOnce(ctx context.Context, repo mergestate.RepoKey) {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err == nil && !mode.Enabled {
 		return
 	}
-	var entries []wsm.MergeQueueEntry
+	var entries []mergestate.MergeQueueEntry
 	if err == nil {
 		entries, err = o.deps.DB.MergeQueue(ctx, repo)
 	}
@@ -85,7 +86,7 @@ func (o *orchestrator) tendBatchesOnce(ctx context.Context, repo wsm.RepoKey) {
 
 // rebaseAhead brings one merge of a batch waiting in REPO's queue onto what it
 // stands on, and answers whether there may be another to bring.
-func (o *orchestrator) rebaseAhead(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+func (o *orchestrator) rebaseAhead(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
 	held, err := o.queueHeld(ctx, repo)
 	if err != nil {
 		return false, err
@@ -113,7 +114,7 @@ func (o *orchestrator) rebaseAhead(ctx context.Context, repo wsm.RepoKey) (bool,
 		if !found || walk.ready || o.pendingResume(walk.next.Workspace) {
 			continue
 		}
-		entry := entries[slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
+		entry := entries[slices.IndexFunc(entries, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
 		if _, away := o.awayOf(entry); away {
 			continue
 		}
@@ -128,7 +129,7 @@ func (o *orchestrator) rebaseAhead(ctx context.Context, repo wsm.RepoKey) (bool,
 // runAhead runs the merge of ENTRY, in a batch behind the head, up to its tests, and
 // answers whether that changed anything. A workspace at work is waited for; one
 // held by another lease offers its queue again once that changes (LeaseChanged).
-func (o *orchestrator) runAhead(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) (bool, error) {
+func (o *orchestrator) runAhead(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) (bool, error) {
 	ws := entry.Workspace
 	// A CONFLICT TURN A RESTART LEFT RUNNING ends before its rebase is taken up.
 	if waited, err := o.awaitTurns(ctx, ws); err != nil || waited {
@@ -142,7 +143,7 @@ func (o *orchestrator) runAhead(ctx context.Context, repo wsm.RepoKey, entry wsm
 		return false, nil
 	}
 	defer close(r.finished)
-	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), wsm.HolderMerge, wsm.PolicyHold)
+	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), sessionstate.HolderMerge, sessionstate.PolicyHold)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	if other, held := heldByAnother(err); held {
 		o.unregisterBackground(r)
@@ -215,7 +216,7 @@ func (r *run) settleAhead(ctx context.Context, out outcome, failed error) (bool,
 		return true, r.finish(settle, out)
 	case out.alreadyOn != "":
 		// THE TARGET CARRIES IT: it leaves its batch and concludes at the head.
-		_, err := o.updateBatching(settle, r.repo, func(m *wsm.QueueBatching) error {
+		_, err := o.updateBatching(settle, r.repo, func(m *mergestate.QueueBatching) error {
 			leaveQueueBatch(m, r.ws)
 			if !slices.Contains(m.Ending, r.ws) {
 				m.Ending = append(m.Ending, r.ws)
@@ -232,7 +233,7 @@ func (r *run) settleAhead(ctx context.Context, out outcome, failed error) (bool,
 
 // batchNamed answers the batch of MODE called NAME, at the head or behind it, nil
 // for none.
-func batchNamed(mode *wsm.QueueBatching, name string) *wsm.QueueBatch {
+func batchNamed(mode *mergestate.QueueBatching, name string) *mergestate.QueueBatch {
 	if mode.Batch != nil && mode.Batch.Name == name {
 		return mode.Batch
 	}
@@ -245,10 +246,10 @@ func batchNamed(mode *wsm.QueueBatching, name string) *wsm.QueueBatch {
 }
 
 // batchMemberOf answers WS's place in the batch of MODE that holds it, nil for none.
-func batchMemberOf(mode *wsm.QueueBatching, ws ids.WorkspaceID) *wsm.BatchMember {
+func batchMemberOf(mode *mergestate.QueueBatching, ws ids.WorkspaceID) *mergestate.BatchMember {
 	batch := mode.BatchOf(ws)
 	if batch == nil {
 		return nil
 	}
-	return &batch.Members[slices.IndexFunc(batch.Members, func(m wsm.BatchMember) bool { return m.Workspace == ws })]
+	return &batch.Members[slices.IndexFunc(batch.Members, func(m mergestate.BatchMember) bool { return m.Workspace == ws })]
 }

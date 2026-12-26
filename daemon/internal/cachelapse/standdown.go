@@ -8,7 +8,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // EVERY LIVE SESSION HAS EXACTLY ONE STAND-DOWN OWNER (owner request,
@@ -27,7 +29,7 @@ import (
 // up (a handover's adoption included), and every daemon start. Nothing of it
 // lives only in memory, so a successor decides the same owner. The owners:
 //
-//   - the settings visit, while a pick's visit stands (wsm.Workspace.
+//   - the settings visit, while a pick's visit stands (workspacestate.Workspace.
 //     SettingsVisitAt) and no turn has run since it: stood down at once
 //     unless in view, so a pick through the agent API, which no switch away
 //     ever ends, ends by the same rule;
@@ -39,7 +41,7 @@ import (
 //     once the workspace's shim hold ends (ownCold).
 //
 // WHICHEVER OWNS IT, AN IDLE SESSION IS PARKED ONCE ITS SHIM HOLD ENDS (owner
-// rulings, 2026-11-24; Deps.Hold, wsm.ShimHold): the roster's workspace
+// rulings, 2026-11-24; Deps.Hold, visibilitystate.ShimHold): the roster's workspace
 // resource allocation says until when an idle shim stays up (the selection
 // and work for as long as they stand, an unread result for fifteen minutes
 // after its turn, a workspace the user left for as long as its page), and the
@@ -98,7 +100,7 @@ type standing struct {
 // THE ASK IS MADE ON EVERY RECONCILE, not only when the owner changes: the
 // drain settles an ask it finds in view without parking, and the next edge
 // must ask again. The drain coalesces repeated asks.
-func (k *Keeper) own(ctx context.Context, log dlog.Logger, record wsm.Workspace, queued bool, beat time.Time, nb noBeat, why string) {
+func (k *Keeper) own(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, queued bool, beat time.Time, nb noBeat, why string) {
 	ws := record.ID
 	// AN IDLE PARK'S INSTANT IS ARMED ONLY WHILE ITS OWNER OWNS THE SESSION:
 	// ownCold and ownIdle re-arm it from the row.
@@ -161,12 +163,12 @@ func (k *Keeper) own(ctx context.Context, log dlog.Logger, record wsm.Workspace,
 // first prompt on its way, a cold gate's answer re-opening the session the
 // user asked for -- is not parked under it, since that prompt's delivery is
 // work; one adopted or started after hours idle is parked at once. The
-// instant is on the row (wsm.Workspace.LastWorkAt), so a successor arms the
+// instant is on the row (workspacestate.Workspace.LastWorkAt), so a successor arms the
 // same one. The parks the keeper takes the moment it
 // learns the cache cold (a gate raised, a beat judged lapsed) are not this
 // one, and take no grace. ARMED is the instant armed before this decision,
 // when WASARMED, so its wait is recorded at INFO only when it moves.
-func (k *Keeper) ownCold(ctx context.Context, log dlog.Logger, record wsm.Workspace, why string, armed time.Time, wasArmed bool) {
+func (k *Keeper) ownCold(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, why string, armed time.Time, wasArmed bool) {
 	since, hold, ok := k.idleSince(ctx, log, record)
 	if !ok {
 		return
@@ -191,7 +193,7 @@ func (k *Keeper) ownCold(ctx context.Context, log dlog.Logger, record wsm.Worksp
 //     is awaited, is never parked under that beat.
 //
 // ARMED and WASARMED are ownCold's.
-func (k *Keeper) ownIdle(ctx context.Context, log dlog.Logger, record wsm.Workspace, beat time.Time, armed time.Time, wasArmed bool) {
+func (k *Keeper) ownIdle(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, beat time.Time, armed time.Time, wasArmed bool) {
 	ws := record.ID
 	restoreAt := beat.Add(-RestoreLead)
 	if _, awaiting := k.answering[ws]; awaiting {
@@ -221,7 +223,7 @@ func (k *Keeper) ownIdle(ctx context.Context, log dlog.Logger, record wsm.Worksp
 // ends, and arms that instant until then (idleParksDue): the lapse's and the
 // sweep's sessions are parked at the same hold as every other's.
 // ARMED and WASARMED are ownCold's.
-func (k *Keeper) parkIdle(ctx context.Context, log dlog.Logger, record wsm.Workspace, armed time.Time, wasArmed bool) {
+func (k *Keeper) parkIdle(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, armed time.Time, wasArmed bool) {
 	since, hold, ok := k.idleSince(ctx, log, record)
 	if !ok || k.parkWaits(log, record.ID, hold, since, armed, wasArmed) {
 		return
@@ -231,22 +233,22 @@ func (k *Keeper) parkIdle(ctx context.Context, log dlog.Logger, record wsm.Works
 }
 
 // idleSince answers when RECORD's workspace last did real work
-// (wsm.Workspace.IdleSince), for the record, and until when its idle shim is
+// (workspacestate.Workspace.IdleSince), for the record, and until when its idle shim is
 // held up (shimHold), telling the facts table of a hold with no end of its own
 // (sessionwhy.HeldByAllocation). False when the session is gone (disowned) or cannot be
 // read (recorded at ERROR).
-func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record wsm.Workspace) (time.Time, wsm.ShimHold, bool) {
+func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) (time.Time, visibilitystate.ShimHold, bool) {
 	ws := record.ID
 	session, found, err := k.deps.DB.Session(ctx, ws)
 	if err != nil {
 		if !leaving(ctx, log, opOwner, "reading the workspace's session", err) {
 			log.Error(opOwner, "could not read the workspace's session; its idle park is not armed", dlog.Context{"cause": err.Error()})
 		}
-		return time.Time{}, wsm.ShimHold{}, false
+		return time.Time{}, visibilitystate.ShimHold{}, false
 	}
 	if !found {
 		k.disown(log, ws)
-		return time.Time{}, wsm.ShimHold{}, false
+		return time.Time{}, visibilitystate.ShimHold{}, false
 	}
 	hold := k.shimHold(record, session)
 	if hold.Indefinite {
@@ -256,11 +258,11 @@ func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record wsm.Work
 }
 
 // shimHold answers until when RECORD's idle SESSION is held up: the later of
-// what its own bring-up holds (wsm.Session.BringUpHold: initializing for a
+// what its own bring-up holds (sessionstate.Session.BringUpHold: initializing for a
 // turn not yet closed, or a user-asked start's ShimIdleHold), read from its
 // own durable row so no roster render can lag it, and the roster's resource
 // allocation (Deps.Hold).
-func (k *Keeper) shimHold(record wsm.Workspace, session wsm.Session) wsm.ShimHold {
+func (k *Keeper) shimHold(record workspacestate.Workspace, session sessionstate.Session) visibilitystate.ShimHold {
 	return session.BringUpHold(record.LastTurnEndedAt, k.deps.Clock.Now()).Later(k.deps.Hold(record.ID))
 }
 
@@ -270,7 +272,7 @@ func (k *Keeper) shimHold(record wsm.Workspace, session wsm.Session) wsm.ShimHol
 // keeper as an edge (ShimHoldChanged, TurnClosed). SINCE is when the session
 // last did real work, for the record. The wait is recorded at INFO only when
 // the armed instant moved from ARMED (WASARMED).
-func (k *Keeper) parkWaits(log dlog.Logger, ws ids.WorkspaceID, hold wsm.ShimHold, since, armed time.Time, wasArmed bool) bool {
+func (k *Keeper) parkWaits(log dlog.Logger, ws ids.WorkspaceID, hold visibilitystate.ShimHold, since, armed time.Time, wasArmed bool) bool {
 	now := k.deps.Clock.Now()
 	if hold.Indefinite {
 		log.Debug(opOwner, "the session's resource allocation holds it up while what decided it stands; its park waits", dlog.Context{"idle_since": since})
@@ -337,7 +339,7 @@ func (k *Keeper) disown(log dlog.Logger, ws ids.WorkspaceID) {
 // endStoodDownVisit ends RECORD's settings visit once the session the visit
 // started has been stood down: its park is later than the pick. The park the
 // pick revived is earlier, so a visit noted before its own bring-up stands.
-func (k *Keeper) endStoodDownVisit(ctx context.Context, log dlog.Logger, record wsm.Workspace) {
+func (k *Keeper) endStoodDownVisit(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) {
 	since := record.SettingsVisitAt
 	if since == nil {
 		return

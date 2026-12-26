@@ -56,3 +56,7 @@ func NewFaultID() FaultID { return FaultID(Mint()) }
 // a client's record of painting it is keyed to that select. It is stored
 // nowhere: it lives as long as the selection it names.
 func NewSelectionID() string { return Mint() }
+
+// NewSummaryID mints the name of one summary asked of a shim
+// (shim.v1.SummarizeConversationRequest.summary_id).
+func NewSummaryID() string { return Mint() }

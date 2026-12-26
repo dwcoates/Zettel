@@ -56,6 +56,8 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -72,7 +74,6 @@ import (
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -91,10 +92,10 @@ const Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_MAIN_SYNC_REPAIR
 
 // Store is the part of the state client the sync reads and writes.
 type Store interface {
-	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
-	WorkspaceByDir(ctx context.Context, dir string) (wsm.Workspace, error)
-	MainSyncTold(ctx context.Context, repo ids.RepoID) (wsm.MainSyncTold, bool, error)
-	RecordMainSyncTold(ctx context.Context, repo ids.RepoID, told wsm.MainSyncTold) error
+	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
+	WorkspaceByDir(ctx context.Context, dir string) (workspacestate.Workspace, error)
+	MainSyncTold(ctx context.Context, repo ids.RepoID) (mergestate.MainSyncTold, bool, error)
+	RecordMainSyncTold(ctx context.Context, repo ids.RepoID, told mergestate.MainSyncTold) error
 }
 
 // Git is the part of the git leaf the sync uses.
@@ -362,7 +363,7 @@ func servedElsewhere(err error) (daemon string, putOff bool) {
 // answered as errTurnMayRun, errHandingOver or an error servedElsewhere
 // reads, and a fast-forward that failed as a fastForwardError; any other error
 // is a hold or a read that failed before the checkout was touched.
-func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstream string) error {
+func (s *Syncer) fastForward(ctx context.Context, main workspacestate.Workspace, dir, upstream string) error {
 	if main.Finished {
 		if err := s.servedHere(main.ID); err != nil {
 			return err
@@ -506,7 +507,7 @@ func kindOf(f *zettelv1.MainSyncFailure) string {
 
 // tell asks MAIN to repair its checkout, once per upstream commit and cause,
 // reopening it first when it is closed.
-func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main wsm.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
+func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main workspacestate.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
 	kind := kindOf(f)
 	fields["cause"] = kind
 	repo := ids.RepoID(f.GetRepository().GetId())
@@ -558,7 +559,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 	}
 	s.forgetPutOff(repo)
 	fields["turn"] = string(turn)
-	if err := s.deps.Store.RecordMainSyncTold(ctx, repo, wsm.MainSyncTold{UpstreamSHA: f.GetUpstreamSha(), Cause: kind, At: s.deps.Clock.Now()}); err != nil {
+	if err := s.deps.Store.RecordMainSyncTold(ctx, repo, mergestate.MainSyncTold{UpstreamSHA: f.GetUpstreamSha(), Cause: kind, At: s.deps.Clock.Now()}); err != nil {
 		s.deps.Log.Error(opSync, "told the main workspace but could not record it; the next sweep may tell it again", dlog.WithCause(fields, err))
 		return
 	}
@@ -599,13 +600,13 @@ func briefValues(f *zettelv1.MainSyncFailure) map[string]string {
 }
 
 // repository finds REPO in the registry.
-func (s *Syncer) repository(ctx context.Context, id ids.RepoID) (wsm.Repository, error) {
+func (s *Syncer) repository(ctx context.Context, id ids.RepoID) (workspacestate.Repository, error) {
 	repos, err := s.deps.Store.ListRepositories(ctx)
 	if err != nil {
-		return wsm.Repository{}, err
+		return workspacestate.Repository{}, err
 	}
-	if repo, ok := wsm.RepositoryWithID(repos, id); ok {
+	if repo, ok := workspacestate.RepositoryWithID(repos, id); ok {
 		return repo, nil
 	}
-	return wsm.Repository{}, fmt.Errorf("mainsync: repository %s is not registered", id)
+	return workspacestate.Repository{}, fmt.Errorf("mainsync: repository %s is not registered", id)
 }

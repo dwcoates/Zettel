@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -15,7 +17,6 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // A PROMPT THAT ADDS TO THE RUNNING WORK JOINS THE RUNNING TURN (owner ruling,
@@ -26,7 +27,7 @@ import (
 // reads it:
 //
 //   - FOLDED into the running turn: its prompt row names that turn, and its
-//     own turn ends unrun (wsm.CloseFolded);
+//     own turn ends unrun (promptstate.CloseFolded);
 //   - NOT FOLDED, because the running turn ended with no tool boundary left:
 //     it runs as the next turn, standing in flight the moment the running
 //     turn ends, so the turn end pops nothing into it.
@@ -90,9 +91,9 @@ func (q *queue) joining(ws ids.WorkspaceID) (joiningPrompt, bool) {
 
 // behindJoinVerdict is the verdict a prompt earns while another waits to join
 // the running turn: it waits its turn and is never classified.
-func (q *queue) behindJoinVerdict() wsm.Classification {
-	return wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+func (q *queue) behindJoinVerdict() promptstate.Classification {
+	return promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "another prompt is joining the running turn; this one waits its turn and is never classified",
 		At:     q.deps.Now(),
 	}
@@ -112,7 +113,7 @@ func behindJoinNeverClassified(log dlog.Logger, held ids.TurnID, joining joining
 // takes them in, and joins under the delivery lock: a turn end pops under it,
 // so the running turn's end cannot deliver this prompt a second time while it
 // is being sent to join that turn.
-func (q *queue) settleJoin(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, cause joinCause, log dlog.Logger) {
+func (q *queue) settleJoin(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c promptstate.Classification, cause joinCause, log dlog.Logger) {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -280,7 +281,7 @@ var ErrNoTurnToJoin = errors.New("promptqueue: the shim holds no turn to join")
 // itself (call.go).
 func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, running ids.TurnID, sender Sender, watcher Watcher, claims []ids.TurnID, cause string, log dlog.Logger) (joinSendOutcome, error) {
 	text := saidText(sub.Said)
-	if err := q.recordTurn(ctx, wsm.Turn{
+	if err := q.recordTurn(ctx, promptstate.Turn{
 		ID: sub.Turn, Workspace: sub.WS, Text: text, Origin: sub.Origin.String(), SentBy: sub.SentBy, StartedAt: q.deps.Now(),
 	}, log); err != nil {
 		watcher.OnTurnOpenFailed(sub.WS, sub.Turn)
@@ -391,7 +392,7 @@ func (c joinCause) String() string {
 // flush sends every prompt beside the rest), the workspace drains for a
 // bounce, or an edit withholds the prompt. A shim call in flight is not among
 // them: it defers the join to its settle (joinLocked).
-func (q *queue) joinBlocked(ws ids.WorkspaceID, held wsm.HeldPrompt, running ids.TurnID, cause joinCause) (string, bool) {
+func (q *queue) joinBlocked(ws ids.WorkspaceID, held promptstate.HeldPrompt, running ids.TurnID, cause joinCause) (string, bool) {
 	if !q.isRunning(ws, running) {
 		return "the turn it was to join ended before it was sent, so it waits its turn", true
 	}
@@ -576,7 +577,7 @@ func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn, into ids
 
 // closeFolded closes a folded prompt's turn, beside a turn that goes on.
 func (q *queue) closeFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, fields dlog.Context, log dlog.Logger) {
-	_ = q.closeTurn(ctx, ws, turn, wsm.CloseFolded, log)
+	_ = q.closeTurn(ctx, ws, turn, promptstate.CloseFolded, log)
 	log.Info(opJoin, "the vendor folded the prompt into the running turn; its own turn closed unrun", fields)
 }
 
@@ -587,7 +588,7 @@ func (q *queue) closeFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 func (q *queue) foldTargetOver(ctx context.Context, ws ids.WorkspaceID, into ids.TurnID, log dlog.Logger) (over, failed bool) {
 	record, err := q.deps.DB.Turn(ctx, ws, into)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, statepkg.ErrNotFound):
 		return false, false
 	case err != nil:
 		log.Error(opJoin, "could not read whether the turn that took a folded prompt is over; if it failed, the prompt is not resubmitted",
@@ -609,7 +610,7 @@ const askOpenReason = "a question or permission ask is waiting on you, so the pr
 // stand in the feed as accepted beside a card the user has not answered.
 //
 //   - Its accepted row comes down, and its own turn closes unrun
-//     (wsm.CloseWithdrawn), drawing no ending.
+//     (promptstate.CloseWithdrawn), drawing no ending.
 //   - It is held again in its ORIGINAL PLACE (its hold's QueuedAt) under a
 //     NEW turn id, waiting for the running turn's end: a turn id is started
 //     once, and the shim derives the prompt's vendor uuid from it, so the
@@ -632,7 +633,7 @@ func (q *queue) onWithdrawn(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 	d := q.lockDelivery(ws)
 	defer d.unlock()
 	q.retractAccepted(ws, turn)
-	_ = q.closeTurn(ctx, ws, turn, wsm.CloseWithdrawn, log)
+	_ = q.closeTurn(ctx, ws, turn, promptstate.CloseWithdrawn, log)
 	q.reholdWithdrawn(ctx, ws, turn, log)
 	log.Info(opJoin, "an ask opened before the vendor took in the prompt sent to join the running turn; it is held again", dlog.Context{
 		"joined_turn": string(joined.into),
@@ -658,7 +659,7 @@ func (q *queue) reholdWithdrawn(ctx context.Context, ws ids.WorkspaceID, turn id
 		q.rewaitWithdrawnArrival(ctx, ws, turn, fields, log)
 		return
 	}
-	again := heldAgain(held, nil, &wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, Reason: askOpenReason, At: q.deps.Now()})
+	again := heldAgain(held, nil, &promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, Reason: askOpenReason, At: q.deps.Now()})
 	fields["held_turn"] = string(again.Turn)
 	if err := q.deps.DB.PutHeldPrompt(ctx, again); err != nil {
 		log.Error(opJoin, "could not hold the withdrawn prompt again; it is lost from the queue", dlog.Merge(fields, dlog.Context{"cause": err.Error()}))
@@ -691,16 +692,16 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 		return
 	}
 	origin := promptorigin.Named(record.Origin)
-	again := wsm.NewTurnID()
+	again := ids.NewTurnID()
 	fields["waiting_turn"] = string(again)
-	if err := q.deps.DB.RecordTurnSuccession(ctx, wsm.TurnSuccession{
-		Workspace: ws, Turn: turn, Kind: wsm.SuccessionReheld, Successor: again, At: q.deps.Now(),
+	if err := q.deps.DB.RecordTurnSuccession(ctx, promptstate.TurnSuccession{
+		Workspace: ws, Turn: turn, Kind: promptstate.SuccessionReheld, Successor: again, At: q.deps.Now(),
 	}); err != nil {
 		log.Error(opJoin, "could not record the move of the withdrawn prompt; it is lost from the queue", dlog.WithCause(fields, err))
 		return
 	}
-	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: wsm.DeliveryDeferred}}
-	if _, err := q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, askOpenReason, log); err != nil {
+	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: promptstate.DeliveryDeferred}}
+	if _, err := q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, askOpenReason, log); err != nil {
 		log.Error(opJoin, "could not put the withdrawn prompt back under its wait; it is lost from the queue", dlog.WithCause(fields, err))
 		return
 	}
@@ -743,14 +744,14 @@ func (q *queue) resubmitFolded(ws ids.WorkspaceID, failed ids.TurnID, folded []j
 			})
 			continue
 		}
-		again := wsm.NewTurnID()
+		again := ids.NewTurnID()
 		fields := dlog.Context{"failed_turn": string(failed), "folded_turn": string(prompt.turn), "resubmitted_turn": string(again)}
 		// THE MOVE IS RECORDED BEFORE THE NEW TURN IS SUBMITTED, so what
 		// follows the prompt already follows it there when it runs. A move
 		// that could not be recorded leaves the prompt unresubmitted: it
 		// would run as a turn nothing following it can find.
-		if err := q.deps.DB.RecordTurnSuccession(context.Background(), wsm.TurnSuccession{
-			Workspace: ws, Turn: prompt.turn, Kind: wsm.SuccessionResubmitted, Successor: again, At: q.deps.Now(),
+		if err := q.deps.DB.RecordTurnSuccession(context.Background(), promptstate.TurnSuccession{
+			Workspace: ws, Turn: prompt.turn, Kind: promptstate.SuccessionResubmitted, Successor: again, At: q.deps.Now(),
 		}); err != nil {
 			fields["cause"] = err.Error()
 			log.Error(opJoin, "could not record the move of a prompt folded into a turn that failed; it is not resubmitted and stays unanswered", fields)
@@ -760,7 +761,7 @@ func (q *queue) resubmitFolded(ws ids.WorkspaceID, failed ids.TurnID, folded []j
 			WS: ws, Turn: again, Said: prompt.said, Origin: prompt.origin, SentBy: prompt.sentBy,
 			// DEFERRED: it runs as its own turn and never interrupts one the
 			// failed turn's end delivered ahead of it.
-			Delivery: wsm.DeliveryDeferred,
+			Delivery: promptstate.DeliveryDeferred,
 		}})
 		if err != nil {
 			fields["cause"] = err.Error()

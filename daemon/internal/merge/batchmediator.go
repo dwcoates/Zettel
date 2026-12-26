@@ -9,7 +9,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
@@ -32,7 +34,7 @@ type BatchMediators interface {
 	// Create makes a mediator named NAME in the repository at REPODIR: a child of
 	// LEAD that LEAD does not follow, unprompted, on the model and effort AGENT
 	// configures. A name that cannot be taken is answered as MediatorNameError.
-	Create(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error)
+	Create(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error)
 	// Undo removes a mediator no batch was given, its worktree and branch with it.
 	Undo(ctx context.Context, ws ids.WorkspaceID) error
 	// Close closes a mediator whose batch is done, interrupting nothing. One that
@@ -67,7 +69,7 @@ func (o *orchestrator) makeMediator(ctx context.Context, q checkedQueue, lead id
 			return "", err
 		}
 	}
-	if err := o.recordMaking(ctx, q.key, &wsm.MediatorMaking{Name: name, At: o.deps.Now()}); err != nil {
+	if err := o.recordMaking(ctx, q.key, &mergestate.MediatorMaking{Name: name, At: o.deps.Now()}); err != nil {
 		return "", err
 	}
 	agent, _ := deployRole.agent(q.config)
@@ -85,13 +87,13 @@ func (o *orchestrator) makeMediator(ctx context.Context, q checkedQueue, lead id
 }
 
 // recordMaking records MAKING as the mediator REPO's queue is making, nil for none.
-func (o *orchestrator) recordMaking(ctx context.Context, repo wsm.RepoKey, making *wsm.MediatorMaking) error {
-	_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error { m.Making = making; return nil })
+func (o *orchestrator) recordMaking(ctx context.Context, repo mergestate.RepoKey, making *mergestate.MediatorMaking) error {
+	_, err := o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error { m.Making = making; return nil })
 	return err
 }
 
 // undoMediator takes back mediator WS, which no batch was given.
-func (o *orchestrator) undoMediator(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, fields dlog.Context) error {
+func (o *orchestrator) undoMediator(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, fields dlog.Context) error {
 	ctx = context.WithoutCancel(ctx)
 	if err := o.deps.BatchMediators.Undo(ctx, ws); err != nil {
 		return fmt.Errorf("merge: removing the mediator %s no batch was given: %w", ws, err)
@@ -102,12 +104,12 @@ func (o *orchestrator) undoMediator(ctx context.Context, repo wsm.RepoKey, ws id
 
 // undoUnrecorded removes the workspace MODE says a mediator was being made as, when
 // a stopped daemon made it and recorded no batch for it.
-func (o *orchestrator) undoUnrecorded(ctx context.Context, q checkedQueue, lead ids.WorkspaceID, mode wsm.QueueBatching, fields dlog.Context) error {
+func (o *orchestrator) undoUnrecorded(ctx context.Context, q checkedQueue, lead ids.WorkspaceID, mode mergestate.QueueBatching, fields dlog.Context) error {
 	all, err := o.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		return err
 	}
-	at := slices.IndexFunc(all, func(ws wsm.Workspace) bool {
+	at := slices.IndexFunc(all, func(ws workspacestate.Workspace) bool {
 		return ws.Name == mode.Making.Name && !ws.Finished && ws.Parent != nil && *ws.Parent == lead && !ws.ParentFollows &&
 			!ws.CreatedAt.Before(mode.Making.At) && !slices.Contains(mode.Mediators, ws.ID)
 	})
@@ -119,7 +121,7 @@ func (o *orchestrator) undoUnrecorded(ctx context.Context, q checkedQueue, lead 
 
 // mediatorOf answers the workspace that repairs BATCH, reopened when it was closed
 // under its batch.
-func (o *orchestrator) mediatorOf(ctx context.Context, batch wsm.QueueBatch, fields dlog.Context) (ids.WorkspaceID, error) {
+func (o *orchestrator) mediatorOf(ctx context.Context, batch mergestate.QueueBatch, fields dlog.Context) (ids.WorkspaceID, error) {
 	record, err := o.deps.DB.Workspace(ctx, batch.Mediator)
 	if err != nil {
 		return "", fmt.Errorf("merge: reading the mediator %s of a batch: %w", batch.Mediator, err)
@@ -136,7 +138,7 @@ func (o *orchestrator) mediatorOf(ctx context.Context, batch wsm.QueueBatch, fie
 
 // mediates answers the queue WS is the mediator of a batch of, false for a
 // workspace that is none.
-func (o *orchestrator) mediates(ctx context.Context, ws ids.WorkspaceID) (wsm.RepoKey, bool, error) {
+func (o *orchestrator) mediates(ctx context.Context, ws ids.WorkspaceID) (mergestate.RepoKey, bool, error) {
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return "", false, err
@@ -152,12 +154,12 @@ func (o *orchestrator) mediates(ctx context.Context, ws ids.WorkspaceID) (wsm.Re
 // mediatorsDone answers the mediators of MODE no batch of the queue needs any more:
 // those of no batch that stands, nor of a landed one with a merge of ENTRIES still
 // concluding.
-func mediatorsDone(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) []ids.WorkspaceID {
+func mediatorsDone(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) []ids.WorkspaceID {
 	var done []ids.WorkspaceID
 	for _, ws := range mode.Mediators {
 		held := mode.Batch != nil && mode.Batch.Mediator == ws ||
-			slices.ContainsFunc(mode.Repairing, func(b wsm.QueueBatch) bool { return b.Mediator == ws }) ||
-			slices.ContainsFunc(mode.Landed, func(b wsm.QueueBatch) bool { return b.Mediator == ws && len(batchMembersIn(b, entries)) > 0 })
+			slices.ContainsFunc(mode.Repairing, func(b mergestate.QueueBatch) bool { return b.Mediator == ws }) ||
+			slices.ContainsFunc(mode.Landed, func(b mergestate.QueueBatch) bool { return b.Mediator == ws && len(batchMembersIn(b, entries)) > 0 })
 		if !held {
 			done = append(done, ws)
 		}
@@ -169,7 +171,7 @@ func mediatorsDone(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) []ids.
 // (mediatorsDone), each once the turn it runs ends. It is asked by an admission of a
 // queue nothing holds, so a landed batch's deploy was approved. One that cannot close
 // yet is asked again at the queue's next change.
-func (o *orchestrator) closeMediators(repo wsm.RepoKey, done []ids.WorkspaceID) {
+func (o *orchestrator) closeMediators(repo mergestate.RepoKey, done []ids.WorkspaceID) {
 	for _, ws := range done {
 		o.mu.Lock()
 		closing := o.closingMediators[ws]
@@ -205,11 +207,11 @@ func (o *orchestrator) closeMediators(repo wsm.RepoKey, done []ids.WorkspaceID) 
 }
 
 // closeMediator closes mediator WS of a batch of REPO, and forgets it.
-func (o *orchestrator) closeMediator(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
+func (o *orchestrator) closeMediator(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) {
 	log := o.deps.Log.Global()
 	fields := dlog.Context{"repo": string(repo), "mediator": string(ws)}
 	forget := func() error {
-		_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+		_, err := o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error {
 			m.Mediators = slices.DeleteFunc(m.Mediators, func(other ids.WorkspaceID) bool { return other == ws })
 			return nil
 		})
@@ -217,7 +219,7 @@ func (o *orchestrator) closeMediator(ctx context.Context, repo wsm.RepoKey, ws i
 	}
 	err := func() error {
 		record, err := o.deps.DB.Workspace(ctx, ws)
-		if errors.Is(err, wsm.ErrNotFound) || err == nil && record.Finished {
+		if errors.Is(err, state.ErrNotFound) || err == nil && record.Finished {
 			log.Info(opBatching, "a done batch's mediator was closed already", fields)
 			return forget()
 		}

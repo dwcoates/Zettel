@@ -3,25 +3,25 @@ package ladder
 import (
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 func TestResolveTurnEndReadsEveryCloseAndClass(t *testing.T) {
 	cases := []struct {
 		name  string
-		how   wsm.TurnClose
+		how   promptstate.TurnClose
 		class FailureClass
 		want  TurnEnd
 	}{
-		{name: "a completion is done", how: wsm.CloseCompleted, class: NoFailure, want: TurnEndDone},
-		{name: "an interrupt is interrupted", how: wsm.CloseKilled, class: NoFailure, want: TurnEndInterrupted},
-		{name: "a failed turn is turn_failed", how: wsm.CloseFailed, class: VendorFailed, want: TurnEndFailed},
-		{name: "a vendor block is turn_failed", how: wsm.CloseFailed, class: VendorBlocked, want: TurnEndFailed},
-		{name: "an orphaned turn is turn_failed", how: wsm.CloseOrphaned, class: NoFailure, want: TurnEndFailed},
-		{name: "an agent death is turn_failed", how: wsm.CloseAgentDied, class: NoFailure, want: TurnEndFailed},
-		{name: "an expected stop on a failed close is done", how: wsm.CloseFailed, class: ExpectedStop, want: TurnEndDone},
-		{name: "an expected stop on an agent death is done", how: wsm.CloseAgentDied, class: ExpectedStop, want: TurnEndDone},
-		{name: "a query death is turn_failed", how: wsm.CloseFailed, class: ZettelFailed, want: TurnEndFailed},
+		{name: "a completion is done", how: promptstate.CloseCompleted, class: NoFailure, want: TurnEndDone},
+		{name: "an interrupt is interrupted", how: promptstate.CloseKilled, class: NoFailure, want: TurnEndInterrupted},
+		{name: "a failed turn is turn_failed", how: promptstate.CloseFailed, class: VendorFailed, want: TurnEndFailed},
+		{name: "a vendor block is turn_failed", how: promptstate.CloseFailed, class: VendorBlocked, want: TurnEndFailed},
+		{name: "an orphaned turn is turn_failed", how: promptstate.CloseOrphaned, class: NoFailure, want: TurnEndFailed},
+		{name: "an agent death is turn_failed", how: promptstate.CloseAgentDied, class: NoFailure, want: TurnEndFailed},
+		{name: "an expected stop on a failed close is done", how: promptstate.CloseFailed, class: ExpectedStop, want: TurnEndDone},
+		{name: "an expected stop on an agent death is done", how: promptstate.CloseAgentDied, class: ExpectedStop, want: TurnEndDone},
+		{name: "a query death is turn_failed", how: promptstate.CloseFailed, class: ZettelFailed, want: TurnEndFailed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,7 +41,7 @@ func TestResolveTurnEndReadsEveryCloseAndClass(t *testing.T) {
 
 func TestResolveTurnEndRefusesAnUnknownClose(t *testing.T) {
 	// Act
-	_, ok := ResolveTurnEnd(wsm.TurnClose(99), NoFailure)
+	_, ok := ResolveTurnEnd(promptstate.TurnClose(99), NoFailure)
 
 	// Assert
 	if ok {
@@ -73,7 +73,7 @@ func TestTurnEndNamesTheRosterArm(t *testing.T) {
 
 func TestResolveTurnEndReadsNoEndForAFoldedPrompt(t *testing.T) {
 	// Act
-	_, ok := ResolveTurnEnd(wsm.CloseFolded, NoFailure)
+	_, ok := ResolveTurnEnd(promptstate.CloseFolded, NoFailure)
 
 	// Assert
 	if ok {
@@ -83,7 +83,7 @@ func TestResolveTurnEndReadsNoEndForAFoldedPrompt(t *testing.T) {
 
 func TestResolveTurnEndReadsNoEndForAWithdrawnPrompt(t *testing.T) {
 	// Act
-	_, ok := ResolveTurnEnd(wsm.CloseWithdrawn, NoFailure)
+	_, ok := ResolveTurnEnd(promptstate.CloseWithdrawn, NoFailure)
 
 	// Assert
 	if ok {
@@ -94,23 +94,23 @@ func TestResolveTurnEndReadsNoEndForAWithdrawnPrompt(t *testing.T) {
 func TestResolveTurnFaultReadsEveryCloseAndClass(t *testing.T) {
 	cases := []struct {
 		name  string
-		how   wsm.TurnClose
+		how   promptstate.TurnClose
 		class FailureClass
 		want  TurnFault
 	}{
-		{name: "a completion raises no fault", how: wsm.CloseCompleted, class: NoFailure, want: NoTurnFault},
-		{name: "an interrupt raises no fault", how: wsm.CloseKilled, class: NoFailure, want: NoTurnFault},
-		{name: "a folded prompt raises no fault", how: wsm.CloseFolded, class: NoFailure, want: NoTurnFault},
-		{name: "a withdrawn prompt raises no fault", how: wsm.CloseWithdrawn, class: NoFailure, want: NoTurnFault},
-		{name: "a vendor-failed turn is a vendor fault", how: wsm.CloseFailed, class: VendorFailed, want: VendorTurnFault},
-		{name: "a vendor-blocked turn is a vendor fault", how: wsm.CloseFailed, class: VendorBlocked, want: VendorTurnFault},
-		{name: "a failed close no terminal explained is a vendor fault", how: wsm.CloseFailed, class: NoFailure, want: VendorTurnFault},
-		{name: "a query death is a Zettel fault", how: wsm.CloseFailed, class: ZettelFailed, want: ZettelTurnFault},
-		{name: "a request that never reached the API is a network fault", how: wsm.CloseFailed, class: NetworkFailed, want: NetworkTurnFault},
-		{name: "an orphaned turn is a vendor fault", how: wsm.CloseOrphaned, class: NoFailure, want: VendorTurnFault},
-		{name: "an agent process death is a Zettel fault", how: wsm.CloseAgentDied, class: NoFailure, want: ZettelTurnFault},
-		{name: "an expected stop on a failed close raises no fault", how: wsm.CloseFailed, class: ExpectedStop, want: NoTurnFault},
-		{name: "an expected stop on an agent death raises no fault", how: wsm.CloseAgentDied, class: ExpectedStop, want: NoTurnFault},
+		{name: "a completion raises no fault", how: promptstate.CloseCompleted, class: NoFailure, want: NoTurnFault},
+		{name: "an interrupt raises no fault", how: promptstate.CloseKilled, class: NoFailure, want: NoTurnFault},
+		{name: "a folded prompt raises no fault", how: promptstate.CloseFolded, class: NoFailure, want: NoTurnFault},
+		{name: "a withdrawn prompt raises no fault", how: promptstate.CloseWithdrawn, class: NoFailure, want: NoTurnFault},
+		{name: "a vendor-failed turn is a vendor fault", how: promptstate.CloseFailed, class: VendorFailed, want: VendorTurnFault},
+		{name: "a vendor-blocked turn is a vendor fault", how: promptstate.CloseFailed, class: VendorBlocked, want: VendorTurnFault},
+		{name: "a failed close no terminal explained is a vendor fault", how: promptstate.CloseFailed, class: NoFailure, want: VendorTurnFault},
+		{name: "a query death is a Zettel fault", how: promptstate.CloseFailed, class: ZettelFailed, want: ZettelTurnFault},
+		{name: "a request that never reached the API is a network fault", how: promptstate.CloseFailed, class: NetworkFailed, want: NetworkTurnFault},
+		{name: "an orphaned turn is a vendor fault", how: promptstate.CloseOrphaned, class: NoFailure, want: VendorTurnFault},
+		{name: "an agent process death is a Zettel fault", how: promptstate.CloseAgentDied, class: NoFailure, want: ZettelTurnFault},
+		{name: "an expected stop on a failed close raises no fault", how: promptstate.CloseFailed, class: ExpectedStop, want: NoTurnFault},
+		{name: "an expected stop on an agent death raises no fault", how: promptstate.CloseAgentDied, class: ExpectedStop, want: NoTurnFault},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestResolveTurnFaultReadsEveryCloseAndClass(t *testing.T) {
 
 func TestResolveTurnFaultRefusesAnUnknownClose(t *testing.T) {
 	// Act
-	_, ok := ResolveTurnFault(wsm.TurnClose(99), NoFailure)
+	_, ok := ResolveTurnFault(promptstate.TurnClose(99), NoFailure)
 
 	// Assert
 	if ok {

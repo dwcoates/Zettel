@@ -8,7 +8,7 @@
 // `repositories`. It writes nothing, so a sweep never waits on the daemon's
 // write lock and the daemon never waits on a sweep.
 //
-// The types spell again the few fields of wsm.Workspace and wsm.Repository the
+// The types spell again the few fields of workspacestate.Workspace and workspacestate.Repository the
 // storage sweep and the worktree reaper judge by, decoded exactly as wsm
 // decodes them: a stored value outside a closed set is a corrupt row and an
 // error, never a default.

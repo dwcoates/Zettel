@@ -12,6 +12,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -19,7 +22,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // findRosterRow is a roster row of the workspace REF, drawn with STATUS.
@@ -64,20 +66,20 @@ func thinking(r *frontendv1.RosterRow) {
 func findHarness(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := newHarness(t, opts...)
-	repo := wsm.Repository{ID: "repo-1", Dir: "/src/repo"}
-	h.DB.repositories = []wsm.Repository{repo}
+	repo := workspacestate.Repository{ID: "repo-1", Dir: "/src/repo"}
+	h.DB.repositories = []workspacestate.Repository{repo}
 	created := time.UnixMilli(1_000)
 	merged := time.UnixMilli(5_000)
-	h.DB.workspaces = map[ids.WorkspaceID]wsm.Workspace{
+	h.DB.workspaces = map[ids.WorkspaceID]workspacestate.Workspace{
 		"ws-open":   {ID: "ws-open", Repo: repo.ID, Dir: "/src/open", Name: "open-one", Branch: "open-one", CreatedAt: created, LastActivityAt: ptrTo(time.UnixMilli(9_000))},
 		"ws-landed": {ID: "ws-landed", Repo: repo.ID, Dir: "/src/landed", Name: "landed-one", Branch: "landed-one", CreatedAt: created, Finished: true, MergedAt: &merged},
 	}
-	h.DB.summaries = map[ids.WorkspaceID]wsm.WorkspaceSummary{"ws-open": {Long: "The footer stalls. Fix its detail.", Short: "Fix the footer"}}
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{
+	h.DB.summaries = map[ids.WorkspaceID]workspacestate.WorkspaceSummary{"ws-open": {Long: "The footer stalls. Fix its detail.", Short: "Fix the footer"}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{
 		"ws-open":   {Workspace: "ws-open", ConfigDir: "/home/.claude-work"},
 		"ws-landed": {Workspace: "ws-landed", ConfigDir: "/home/.claude"},
 	}
-	h.DB.turnStarts = []wsm.TurnStart{
+	h.DB.turnStarts = []promptstate.TurnStart{
 		{Workspace: "ws-landed", StartedAt: time.UnixMilli(2_000), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT},
 		{Workspace: "ws-open", StartedAt: time.UnixMilli(8_000), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT},
 		{Workspace: "ws-open", StartedAt: time.UnixMilli(9_000), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT},
@@ -115,7 +117,7 @@ func TestFindWorkspacesAnswersEveryMatchWithItsSummary(t *testing.T) {
 func TestFindWorkspacesAnswersEachWorkspacesConfigDirAndLastAgentTurn(t *testing.T) {
 	// Arrange
 	h := findHarness(t)
-	h.DB.workspaces["ws-new"] = wsm.Workspace{ID: "ws-new", Repo: "repo-1", Dir: "/src/new", Name: "new-one", CreatedAt: time.UnixMilli(500)}
+	h.DB.workspaces["ws-new"] = workspacestate.Workspace{ID: "ws-new", Repo: "repo-1", Dir: "/src/new", Name: "new-one", CreatedAt: time.UnixMilli(500)}
 
 	// Act
 	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{}))
@@ -216,8 +218,8 @@ func TestFindWorkspacesAnswersALimitedFindAsPartial(t *testing.T) {
 func TestFindWorkspacesAnswersAFinishedWorkspaceWithItsFinishInstant(t *testing.T) {
 	// Arrange
 	h := findHarness(t)
-	h.DB.workspaces["ws-closed"] = wsm.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
-		CreatedAt: time.UnixMilli(1_000), Finished: true, Finish: &wsm.Finish{At: time.UnixMilli(3_000), By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}}
+	h.DB.workspaces["ws-closed"] = workspacestate.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
+		CreatedAt: time.UnixMilli(1_000), Finished: true, Finish: &workspacestate.Finish{At: time.UnixMilli(3_000), By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered}}
 
 	// Act
 	resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(&zettelv1.FindWorkspacesRequest{Text: ptrTo("closed-one")}))
@@ -323,23 +325,23 @@ func TestFindWorkspacesAnswersHowAFinishedWorkspaceEnded(t *testing.T) {
 	at := time.UnixMilli(3_000)
 	cases := []struct {
 		name   string
-		finish *wsm.Finish
+		finish *workspacestate.Finish
 		fold   ids.WorkspaceID
 		want   func(*zettelv1.FoundWorkspaceFinishOutcome) bool
 	}{
-		{name: "a delivered finish", finish: &wsm.Finish{At: at, By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered},
+		{name: "a delivered finish", finish: &workspacestate.Finish{At: at, By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered},
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o.GetDelivered() != nil }},
-		{name: "an abandoned finish", finish: &wsm.Finish{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned},
+		{name: "an abandoned finish", finish: &workspacestate.Finish{At: at, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned},
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o.GetAbandoned() != nil }},
-		{name: "a finish recorded before its outcome answers none", finish: &wsm.Finish{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeUnrecorded},
+		{name: "a finish recorded before its outcome answers none", finish: &workspacestate.Finish{At: at, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeUnrecorded},
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
 		{name: "a finish with no record answers none",
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool { return o == nil }},
-		{name: "a fold names the child it went into", finish: &wsm.Finish{At: at, By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}, fold: "ws-open",
+		{name: "a fold names the child it went into", finish: &workspacestate.Finish{At: at, By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}, fold: "ws-open",
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool {
 				return o.GetFolded().GetInto().GetDir() == "/src/open"
 			}},
-		{name: "a fold into a forgotten child names none", finish: &wsm.Finish{At: at, By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}, fold: "ws-gone",
+		{name: "a fold into a forgotten child names none", finish: &workspacestate.Finish{At: at, By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}, fold: "ws-gone",
 			want: func(o *zettelv1.FoundWorkspaceFinishOutcome) bool {
 				return o.GetFolded() != nil && o.GetFolded().Into == nil
 			}},
@@ -348,7 +350,7 @@ func TestFindWorkspacesAnswersHowAFinishedWorkspaceEnded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := findHarness(t)
-			h.DB.workspaces["ws-closed"] = wsm.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
+			h.DB.workspaces["ws-closed"] = workspacestate.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
 				CreatedAt: time.UnixMilli(1_000), Finished: true, Finish: tc.finish}
 			if tc.fold != "" {
 				h.DB.folds = map[ids.WorkspaceID]ids.WorkspaceID{"ws-closed": tc.fold}
@@ -424,7 +426,7 @@ func TestFindWorkspacesFailsAndRecordsAFailedRead(t *testing.T) {
 		{name: "the turn starts", edit: func(d *fakeDB) { d.turnStartsErr = errors.New("disk gone") }, cause: "list the turn starts: disk gone"},
 		{name: "the folded production children", edit: func(d *fakeDB) { d.foldsErr = errors.New("disk gone") }, cause: "list the folded production children: disk gone"},
 		{name: "a workspace of an unregistered repository", edit: func(d *fakeDB) {
-			d.workspaces["ws-orphan"] = wsm.Workspace{ID: "ws-orphan", Repo: "repo-gone", Name: "orphan"}
+			d.workspaces["ws-orphan"] = workspacestate.Workspace{ID: "ws-orphan", Repo: "repo-gone", Name: "orphan"}
 		}, cause: "workspacefind: workspace ws-orphan names repository repo-gone, which the registry does not hold"},
 	}
 	for _, tt := range tests {
@@ -470,7 +472,7 @@ func TestFindWorkspacesReadsTheRegistryAsOneSnapshot(t *testing.T) {
 
 // closedUndrawn adds a closed workspace the roster draws no row of.
 func closedUndrawn(h *harness) {
-	h.DB.workspaces["ws-closed"] = wsm.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
+	h.DB.workspaces["ws-closed"] = workspacestate.Workspace{ID: "ws-closed", Repo: "repo-1", Dir: "/src/closed", Name: "closed-one",
 		CreatedAt: time.UnixMilli(1_000), Finished: true}
 }
 
@@ -632,7 +634,7 @@ func TestRegisteredRefAnswersTheRecordARefNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			byID := map[wsm.WorkspaceID]wsm.Workspace{"ws-1": {ID: "ws-1", Dir: "/src/one"}}
+			byID := map[ids.WorkspaceID]workspacestate.Workspace{"ws-1": {ID: "ws-1", Dir: "/src/one"}}
 
 			// Act
 			got, ok := registeredRef(byID, tt.ref)
@@ -651,11 +653,11 @@ func TestRegisteredRefAnswersTheRecordARefNames(t *testing.T) {
 func loginHarness(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := findHarness(t, opts...)
-	h.DB.repositories = append(h.DB.repositories, wsm.Repository{ID: "repo-2", Dir: "/src/personal"})
+	h.DB.repositories = append(h.DB.repositories, workspacestate.Repository{ID: "repo-2", Dir: "/src/personal"})
 	parent := ids.WorkspaceID("ws-open")
-	h.DB.workspaces["ws-child"] = wsm.Workspace{ID: "ws-child", Repo: "repo-2", Dir: "/src/child", Name: "child-one", Branch: "child-one",
+	h.DB.workspaces["ws-child"] = workspacestate.Workspace{ID: "ws-child", Repo: "repo-2", Dir: "/src/child", Name: "child-one", Branch: "child-one",
 		CreatedAt: time.UnixMilli(2_000), Parent: &parent}
-	h.DB.workspaces["ws-personal"] = wsm.Workspace{ID: "ws-personal", Repo: "repo-2", Dir: "/src/mine", Name: "personal-one", Branch: "personal-one",
+	h.DB.workspaces["ws-personal"] = workspacestate.Workspace{ID: "ws-personal", Repo: "repo-2", Dir: "/src/mine", Name: "personal-one", Branch: "personal-one",
 		CreatedAt: time.UnixMilli(3_000)}
 	h.AccountRoots = map[string]string{"/src/repo": "/home/.claude-work"}
 	return h
@@ -823,12 +825,12 @@ func TestFindWorkspacesResolvesASpaceLeadInEveryReference(t *testing.T) {
 		"login workspace": {Login: &zettelv1.FindWorkspacesLogin{
 			Login: &zettelv1.FindWorkspacesLogin_OfWorkspace{OfWorkspace: ref}}},
 	}
-	for _, kind := range []wsm.SpaceKind{wsm.SpaceRepository, wsm.SpaceSubsection, wsm.SpaceOneShots, wsm.SpaceMergeQueue} {
+	for _, kind := range []workspacestate.SpaceKind{workspacestate.SpaceRepository, workspacestate.SpaceSubsection, workspacestate.SpaceOneShots, workspacestate.SpaceMergeQueue} {
 		for name, request := range requests {
 			t.Run(string(kind)+" lead as "+name, func(t *testing.T) {
 				// Arrange
 				h := findHarness(t)
-				h.DB.workspaces["ws-lead"] = wsm.Workspace{ID: "ws-lead", Repo: "repo-1", Dir: "/src/lead", Name: "lead", Leads: kind}
+				h.DB.workspaces["ws-lead"] = workspacestate.Workspace{ID: "ws-lead", Repo: "repo-1", Dir: "/src/lead", Name: "lead", Leads: kind}
 
 				// Act
 				resp, err := h.Client.FindWorkspaces(context.Background(), connect.NewRequest(request))
@@ -847,7 +849,7 @@ func TestFindWorkspacesResolvesASpaceLeadInEveryReference(t *testing.T) {
 func TestFindWorkspacesNamesTheSpaceLeadAWorkspaceReferences(t *testing.T) {
 	// Arrange
 	h := findHarness(t)
-	h.DB.workspaces["ws-lead"] = wsm.Workspace{ID: "ws-lead", Repo: "repo-1", Dir: "/src/lead", Name: "lead", Leads: wsm.SpaceSubsection}
+	h.DB.workspaces["ws-lead"] = workspacestate.Workspace{ID: "ws-lead", Repo: "repo-1", Dir: "/src/lead", Name: "lead", Leads: workspacestate.SpaceSubsection}
 	open := h.DB.workspaces["ws-open"]
 	lead := ids.WorkspaceID("ws-lead")
 	open.Parent, open.RequestedBy = &lead, &lead

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -264,7 +265,7 @@ func TestAPickALaterOneReplacedIsKeptAndSucceeds(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.cards.effort = effortlevel.Accepting(effortHigh)
-	f.db.selections = map[ids.WorkspaceID]wsm.Selections{"w1": {Effort: effortLow}}
+	f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{"w1": {Effort: effortLow}}
 	f.fleet.effortErr = &ShimRefusal{Verb: "SetSessionEffort", Arm: ArmShimEffortNotLanded}
 
 	// Act.
@@ -323,12 +324,12 @@ func TestFleetSetEffortLeavesThePickAloneAndLogsWhenTheShimRefuses(t *testing.T)
 // asks the new shim nothing after it: a second call was what a handover cut.
 func TestEveryStartStatesTheRecordedEffort(t *testing.T) {
 	begin := func(f *fleetFixture, ws ids.WorkspaceID) error { return f.fleet.Start(context.Background(), ws) }
-	resumed := func(t *testing.T, f *fleetFixture, ws wsm.Workspace) {
-		f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	resumed := func(t *testing.T, f *fleetFixture, ws workspacestate.Workspace) {
+		f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	}
 	paths := []struct {
 		name    string
-		arrange func(t *testing.T, f *fleetFixture, ws wsm.Workspace)
+		arrange func(t *testing.T, f *fleetFixture, ws workspacestate.Workspace)
 		act     func(f *fleetFixture, ws ids.WorkspaceID) error
 	}{
 		{name: "a fresh start", act: begin},
@@ -337,7 +338,7 @@ func TestEveryStartStatesTheRecordedEffort(t *testing.T) {
 			_, err := f.fleet.Resume(context.Background(), ws, f.client)
 			return err
 		}},
-		{name: "a cold gate's answer", arrange: func(t *testing.T, f *fleetFixture, ws wsm.Workspace) { parkedGate(t, f, ws) },
+		{name: "a cold gate's answer", arrange: func(t *testing.T, f *fleetFixture, ws workspacestate.Workspace) { parkedGate(t, f, ws) },
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {
 				return f.fleet.ResumeCold(context.Background(), ws, ColdResume{VendorSessionID: "vendor-1", Remediation: payRemediation()})
 			}},
@@ -356,7 +357,7 @@ func TestEveryStartStatesTheRecordedEffort(t *testing.T) {
 				// Arrange.
 				f := newFleetFixture(t)
 				ws := f.workspace("w1")
-				f.db.selections = map[ids.WorkspaceID]wsm.Selections{ws.ID: {Effort: pick.pick}}
+				f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{ws.ID: {Effort: pick.pick}}
 				if path.arrange != nil {
 					path.arrange(t, f, ws)
 				}
@@ -389,7 +390,7 @@ func TestAStartItsHandoverCutHasAlreadyStatedTheEffort(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.selections = map[ids.WorkspaceID]wsm.Selections{ws.ID: {Effort: effortHigh}}
+	f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{ws.ID: {Effort: effortHigh}}
 	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
 
 	// Act.
@@ -542,7 +543,7 @@ func TestAFailedSwitchKeepsThePickUnlessTheSessionRefusedIt(t *testing.T) {
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
 			f.cards.effort = effortlevel.Accepting(effortHigh)
-			f.db.selections = map[ids.WorkspaceID]wsm.Selections{"w1": {Effort: effortLow}}
+			f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{"w1": {Effort: effortLow}}
 			f.fleet.effortErr = tt.err
 
 			// Act.
@@ -582,7 +583,7 @@ func TestRegistrationReadsTheConfigRootsEffortSettings(t *testing.T) {
 	f.effortSettings = claudesettings.Effort{Path: "/config/settings.json", Default: effortHigh}
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -603,7 +604,7 @@ func TestAnUnreadableSettingsFileIsStatedAndTheRootNamesNoLevel(t *testing.T) {
 	f.effortErr = errors.New("unexpected end of JSON input")
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -622,7 +623,7 @@ func TestSelectAccountRereadsTheEffortSettingsOfTheChosenRoot(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act.
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -1059,7 +1060,7 @@ func effortCatalogOf(name string, levels ...conversationv1.AgentEffortLevel) *co
 func TestSetEffortWithNoSessionIsCheckedAgainstTheLoginsCatalog(t *testing.T) {
 	tests := []struct {
 		name    string
-		session wsm.Session
+		session sessionstate.Session
 		// loginDefault is the login's chosen default model.
 		loginDefault string
 		catalog      *conversationv1.ModelCatalog
@@ -1067,13 +1068,13 @@ func TestSetEffortWithNoSessionIsCheckedAgainstTheLoginsCatalog(t *testing.T) {
 		// wantModel is the model a capabilities_unknown refusal names.
 		wantModel any
 	}{
-		{name: "the recorded model accepts it", session: wsm.Session{Model: "opus"}, catalog: effortCatalogOf("opus", effortLow, effortHigh)},
+		{name: "the recorded model accepts it", session: sessionstate.Session{Model: "opus"}, catalog: effortCatalogOf("opus", effortLow, effortHigh)},
 		{name: "the login's default accepts it", loginDefault: "opus", catalog: effortCatalogOf("opus", effortHigh)},
-		{name: "the recorded model does not accept it", session: wsm.Session{Model: "opus"}, catalog: effortCatalogOf("opus", effortLow), wantArm: ArmEffortNotSupported},
-		{name: "the recorded model takes no level", session: wsm.Session{Model: "opus"}, catalog: effortCatalogOf("opus"), wantArm: ArmEffortNotSupported},
-		{name: "the login served no catalog", session: wsm.Session{Model: "opus"}, wantArm: ArmEffortCapabilitiesUnknown, wantModel: "opus"},
-		{name: "the catalog states nothing of the model's effort", session: wsm.Session{Model: "opus"}, catalog: catalogOf("opus"), wantArm: ArmEffortCapabilitiesUnknown, wantModel: "opus"},
-		{name: "a session that recorded no model is not read as the login's default", session: wsm.Session{VendorSessionID: "vendor-1"},
+		{name: "the recorded model does not accept it", session: sessionstate.Session{Model: "opus"}, catalog: effortCatalogOf("opus", effortLow), wantArm: ArmEffortNotSupported},
+		{name: "the recorded model takes no level", session: sessionstate.Session{Model: "opus"}, catalog: effortCatalogOf("opus"), wantArm: ArmEffortNotSupported},
+		{name: "the login served no catalog", session: sessionstate.Session{Model: "opus"}, wantArm: ArmEffortCapabilitiesUnknown, wantModel: "opus"},
+		{name: "the catalog states nothing of the model's effort", session: sessionstate.Session{Model: "opus"}, catalog: catalogOf("opus"), wantArm: ArmEffortCapabilitiesUnknown, wantModel: "opus"},
+		{name: "a session that recorded no model is not read as the login's default", session: sessionstate.Session{VendorSessionID: "vendor-1"},
 			loginDefault: "opus", catalog: effortCatalogOf("opus", effortHigh), wantArm: ArmEffortCapabilitiesUnknown},
 	}
 	for _, tt := range tests {

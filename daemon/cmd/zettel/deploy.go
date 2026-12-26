@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/buildreport"
 	"zettel/logging/sockethold"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -26,7 +28,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/testsclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
@@ -156,9 +157,9 @@ type deployerParams struct {
 // hotReloadLeads is the slice of the state store the hot reload reads
 // the merge queue lead and the workspaces' names from.
 type hotReloadLeads interface {
-	WorkspaceByDir(ctx context.Context, dir string) (wsm.Workspace, error)
-	LeadOf(ctx context.Context, kind wsm.SpaceKind, repo wsm.RepoID) (wsm.Lead, bool, error)
-	WorkspaceName(ctx context.Context, id wsm.WorkspaceID) (string, error)
+	WorkspaceByDir(ctx context.Context, dir string) (workspacestate.Workspace, error)
+	LeadOf(ctx context.Context, kind workspacestate.SpaceKind, repo ids.RepoID) (workspacestate.Lead, bool, error)
+	WorkspaceName(ctx context.Context, id ids.WorkspaceID) (string, error)
 }
 
 // newHotReloadTracker builds the deploy's hot reload tracker: its card is
@@ -171,13 +172,13 @@ func newHotReloadTracker(db hotReloadLeads, landings hotreload.Landings, checkou
 		Launcher: launcher,
 		Lead: func(ctx context.Context) (ids.WorkspaceID, bool, error) {
 			main, err := db.WorkspaceByDir(ctx, checkout)
-			if errors.Is(err, wsm.ErrNotFound) {
+			if errors.Is(err, state.ErrNotFound) {
 				return "", false, nil
 			}
 			if err != nil {
 				return "", false, fmt.Errorf("resolve the repository of %s: %w", checkout, err)
 			}
-			m, found, err := db.LeadOf(ctx, wsm.SpaceMergeQueue, main.Repo)
+			m, found, err := db.LeadOf(ctx, workspacestate.SpaceMergeQueue, main.Repo)
 			return m.Workspace, found, err
 		},
 		WorkspaceName: db.WorkspaceName,

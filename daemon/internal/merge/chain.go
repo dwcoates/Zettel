@@ -9,7 +9,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // This file is a repository's CHAIN: the deploys waiting in its queue that
@@ -35,7 +37,7 @@ func (r *run) isSpeculative() bool {
 
 // signalChainLocked tells every waiter on the repository's chain that it
 // changed. Called with o.mu held.
-func (o *orchestrator) signalChainLocked(repo wsm.RepoKey) {
+func (o *orchestrator) signalChainLocked(repo mergestate.RepoKey) {
 	if ch, ok := o.chainSignals[repo]; ok {
 		close(ch)
 	}
@@ -44,7 +46,7 @@ func (o *orchestrator) signalChainLocked(repo wsm.RepoKey) {
 
 // chainSignalLocked answers the repository's current chain signal. Called
 // with o.mu held.
-func (o *orchestrator) chainSignalLocked(repo wsm.RepoKey) <-chan struct{} {
+func (o *orchestrator) chainSignalLocked(repo mergestate.RepoKey) <-chan struct{} {
 	ch, ok := o.chainSignals[repo]
 	if !ok {
 		ch = make(chan struct{})
@@ -89,7 +91,7 @@ func (o *orchestrator) chainPosition(r *run) chainPlace {
 
 // extendChainAsync offers the repository's chain its next member on its own
 // goroutine: the pump's kick, in production.
-func (o *orchestrator) extendChainAsync(repo wsm.RepoKey) {
+func (o *orchestrator) extendChainAsync(repo mergestate.RepoKey) {
 	if !o.async {
 		return
 	}
@@ -105,7 +107,7 @@ func (o *orchestrator) extendChainAsync(repo wsm.RepoKey) {
 // chain's last run, when the head runs concurrent stages and the entry is
 // waiting in line -- or an entry the boot recovery handed back to resume
 // there. It repeats while it starts resumed runs.
-func (o *orchestrator) extendChain(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) extendChain(ctx context.Context, repo mergestate.RepoKey) {
 	for o.extendOnce(ctx, repo) {
 	}
 }
@@ -113,8 +115,8 @@ func (o *orchestrator) extendChain(ctx context.Context, repo wsm.RepoKey) {
 // chainable reports whether ENTRY may start its concurrent stages behind its
 // queue's head: it waits in line, and waits on no merge ahead that still
 // stands or left without landing (nextInLine).
-func chainable(entry wsm.MergeQueueEntry) bool {
-	return entry.State == wsm.MergeQueued && !entry.HeldBehind() && !entry.AheadFailed()
+func chainable(entry mergestate.MergeQueueEntry) bool {
+	return entry.State == mergestate.MergeQueued && !entry.HeldBehind() && !entry.AheadFailed()
 }
 
 // servedElsewhere reports whether PASSED holds WS's merge as passed over for a
@@ -129,7 +131,7 @@ func servedElsewhere(passed []passedOver, ws ids.WorkspaceID) bool {
 // resumed run (after which the chain may grow again at once). It never waits
 // on the progress of the run ahead: a member runs its concurrent stages on
 // its own, and waits for its turn only at its first one-at-a-time stage.
-func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
+func (o *orchestrator) extendOnce(ctx context.Context, repo mergestate.RepoKey) bool {
 	const op = "daemon.merge.chain"
 	o.mu.Lock()
 	members, current := len(o.chains[repo]), o.running[repo]
@@ -292,9 +294,9 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 // speculativeAdmission is what admitting a merge behind its chain's head took:
 // its entry, its creation job and its lease.
 type speculativeAdmission struct {
-	entry wsm.MergeQueueEntry
-	job   wsm.CreationJob
-	lease wsm.Lease
+	entry mergestate.MergeQueueEntry
+	job   workspacestate.CreationJob
+	lease sessionstate.Lease
 }
 
 // admitBehind admits the merge R starts behind its chain's head, under the
@@ -334,7 +336,7 @@ func (o *orchestrator) admitBehind(ctx context.Context, r *run) (speculativeAdmi
 	o.mu.Lock()
 	o.leaseWaits[ws] = r.repo
 	o.mu.Unlock()
-	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), wsm.HolderMerge, wsm.PolicyHold)
+	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if other, held := heldByAnother(err); held {
 		log.Info(op, "the workspace of the merge behind the head is held by another lease; it is admitted once that lease changes",
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "holder": other.Holder.String(), "lease": string(other.Lease)})
@@ -417,7 +419,7 @@ func chainView(chain []*run) string {
 }
 
 // lineView names each entry of a queue's line, in order, with its state.
-func lineView(line []wsm.MergeQueueEntry) string {
+func lineView(line []mergestate.MergeQueueEntry) string {
 	parts := make([]string, 0, len(line))
 	for _, entry := range line {
 		parts = append(parts, fmt.Sprintf("%s(%s)", entry.Workspace, entry.State))
@@ -437,7 +439,7 @@ func lineView(line []wsm.MergeQueueEntry) string {
 // it meets a chain that no longer counts it. The write is made under the line
 // lock the read is held under, so the run can never leave its chain between a
 // read that held its entry and the check. Called with o.mu held.
-func standingFront(chain []*run, line []wsm.MergeQueueEntry) ([]*run, []wsm.MergeQueueEntry) {
+func standingFront(chain []*run, line []mergestate.MergeQueueEntry) ([]*run, []mergestate.MergeQueueEntry) {
 	left := map[ids.WorkspaceID]bool{}
 	front := make([]*run, 0, len(chain))
 	for _, member := range chain {
@@ -450,7 +452,7 @@ func standingFront(chain []*run, line []wsm.MergeQueueEntry) ([]*run, []wsm.Merg
 	if len(left) == 0 {
 		return front, line
 	}
-	entries := make([]wsm.MergeQueueEntry, 0, len(line))
+	entries := make([]mergestate.MergeQueueEntry, 0, len(line))
 	for _, entry := range line {
 		if !left[entry.Workspace] {
 			entries = append(entries, entry)
@@ -461,7 +463,7 @@ func standingFront(chain []*run, line []wsm.MergeQueueEntry) ([]*run, []wsm.Merg
 
 // inChainLocked reports whether ws has a run in the repository's chain.
 // Called with o.mu held.
-func (o *orchestrator) inChainLocked(repo wsm.RepoKey, ws ids.WorkspaceID) bool {
+func (o *orchestrator) inChainLocked(repo mergestate.RepoKey, ws ids.WorkspaceID) bool {
 	for _, member := range o.chains[repo] {
 		if member.ws == ws {
 			return true
@@ -473,9 +475,9 @@ func (o *orchestrator) inChainLocked(repo wsm.RepoKey, ws ids.WorkspaceID) bool 
 // promote moves the chain's first run into the repository's slot once its
 // entry stands first in line: the merge ahead of it landed, or left the
 // queue. Only the pump calls it.
-func (o *orchestrator) promote(repo wsm.RepoKey, entries []wsm.MergeQueueEntry) (*run, bool) {
+func (o *orchestrator) promote(repo mergestate.RepoKey, entries []mergestate.MergeQueueEntry) (*run, bool) {
 	line := admissible(inLine(entries))
-	if len(line) == 0 || line[0].State != wsm.MergeAdmitted {
+	if len(line) == 0 || line[0].State != mergestate.MergeAdmitted {
 		return nil, false
 	}
 	o.mu.Lock()

@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // fakeEndings answers one filed ending per turn.
@@ -72,22 +72,22 @@ func newTurnBanners(endings fakeEndings) turnFixture {
 func TestTurnBannerForEachTurnEnd(t *testing.T) {
 	cases := []struct {
 		name      string
-		how       wsm.TurnClose
+		how       promptstate.TurnClose
 		ending    feed.TurnEnding
 		wantTitle string
 		wantBody  string
 	}{
-		{name: "completed", how: wsm.CloseCompleted, ending: feed.TurnEnding{Answer: "answer"},
+		{name: "completed", how: promptstate.CloseCompleted, ending: feed.TurnEnding{Answer: "answer"},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "interrupted", how: wsm.CloseKilled, ending: feed.TurnEnding{},
+		{name: "interrupted", how: promptstate.CloseKilled, ending: feed.TurnEnding{},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "expected stop", how: wsm.CloseFailed, ending: feed.TurnEnding{Failure: ladder.ExpectedStop, Error: "stopped by a hook"},
+		{name: "expected stop", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.ExpectedStop, Error: "stopped by a hook"},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "failed", how: wsm.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorFailed, Error: "rate limited: slow down"},
+		{name: "failed", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorFailed, Error: "rate limited: slow down"},
 			wantTitle: "❌ my-ws", wantBody: "rate limited: slow down"},
-		{name: "vendor blocked", how: wsm.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorBlocked, Error: "usage limit"},
+		{name: "vendor blocked", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorBlocked, Error: "usage limit"},
 			wantTitle: "❌ my-ws", wantBody: "usage limit"},
-		{name: "agent died", how: wsm.CloseAgentDied, ending: feed.TurnEnding{Error: "the agent process died"},
+		{name: "agent died", how: promptstate.CloseAgentDied, ending: feed.TurnEnding{Error: "the agent process died"},
 			wantTitle: "❌ my-ws", wantBody: "the agent process died"},
 	}
 	for _, tc := range cases {
@@ -116,7 +116,7 @@ func TestTurnBannerSummarizesTheFinalAnswer(t *testing.T) {
 	f := newTurnBanners(fakeEndings{"turn-1": {Answer: "the final answer"}})
 
 	// Act
-	f.banners.OnTurnEnded("ws1", "turn-1", wsm.CloseCompleted)
+	f.banners.OnTurnEnded("ws1", "turn-1", promptstate.CloseCompleted)
 
 	// Assert
 	if f.summaries.answer != "the final answer" {
@@ -129,7 +129,7 @@ func TestTurnBannerRaisesNothingWithoutALiveEnding(t *testing.T) {
 	f := newTurnBanners(fakeEndings{})
 
 	// Act
-	f.banners.OnTurnEnded("ws1", "turn-1", wsm.CloseCompleted)
+	f.banners.OnTurnEnded("ws1", "turn-1", promptstate.CloseCompleted)
 
 	// Assert
 	if len(f.poster.banners) != 0 {
@@ -145,7 +145,7 @@ func TestTurnBannerRefusesAnUnknownClose(t *testing.T) {
 	f := newTurnBanners(fakeEndings{"turn-1": {}})
 
 	// Act
-	f.banners.OnTurnEnded("ws1", "turn-1", wsm.TurnClose(99))
+	f.banners.OnTurnEnded("ws1", "turn-1", promptstate.TurnClose(99))
 
 	// Assert
 	if len(f.poster.banners) != 0 {

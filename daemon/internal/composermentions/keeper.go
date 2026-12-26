@@ -28,13 +28,13 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/recency"
-	"zettel/daemon/internal/wsm"
 )
 
 // The keeper's operations, one per logical branch.
@@ -46,9 +46,9 @@ const (
 // Store is the durable record (wsm).
 type Store interface {
 	// PutComposerMentions records mentions, each instant only moving forward.
-	PutComposerMentions(ctx context.Context, mentions []wsm.ComposerMention) error
+	PutComposerMentions(ctx context.Context, mentions []viewstate.ComposerMention) error
 	// ComposerMentions loads every workspace's recorded mentions.
-	ComposerMentions(ctx context.Context) ([]wsm.ComposerMention, error)
+	ComposerMentions(ctx context.Context) ([]viewstate.ComposerMention, error)
 }
 
 // Deps are the keeper's collaborators.
@@ -65,7 +65,7 @@ type Deps struct {
 
 // record is one workspace's mentions: each kind's names, by the instant
 // (epoch ms) of the latest response mentioning each.
-type record map[wsm.ComposerMentionKind]map[string]int64
+type record map[viewstate.ComposerMentionKind]map[string]int64
 
 // Keeper keeps every workspace's mentions.
 type Keeper struct {
@@ -112,18 +112,18 @@ func (k *Keeper) Answered(ws ids.WorkspaceID, markdown string, settledAtMs int64
 		k.deps.Log.Error(opAnswered, "a final response reached the composer mentions with no settle instant; its mentions are not recorded", fields)
 		return
 	}
-	found := map[wsm.ComposerMentionKind][]string{
-		wsm.ComposerMentionCommand:   SlashWords(markdown),
-		wsm.ComposerMentionWorkspace: Mentions(markdown, k.deps.WorkspaceNames()),
+	found := map[viewstate.ComposerMentionKind][]string{
+		viewstate.ComposerMentionCommand:   SlashWords(markdown),
+		viewstate.ComposerMentionWorkspace: Mentions(markdown, k.deps.WorkspaceNames()),
 	}
 
 	k.mu.Lock()
 	rec := k.recordLocked(ws)
-	var changed []wsm.ComposerMention
+	var changed []viewstate.ComposerMention
 	for kind, names := range found {
 		for _, name := range names {
 			if rec.put(kind, name, settledAtMs) {
-				changed = append(changed, wsm.ComposerMention{Workspace: ws, Kind: kind, Name: name, MentionedAtMs: settledAtMs})
+				changed = append(changed, viewstate.ComposerMention{Workspace: ws, Kind: kind, Name: name, MentionedAtMs: settledAtMs})
 			}
 		}
 	}
@@ -132,8 +132,8 @@ func (k *Keeper) Answered(ws ids.WorkspaceID, markdown string, settledAtMs int64
 	}
 	k.mu.Unlock()
 
-	fields["commands"] = len(found[wsm.ComposerMentionCommand])
-	fields["workspaces"] = len(found[wsm.ComposerMentionWorkspace])
+	fields["commands"] = len(found[viewstate.ComposerMentionCommand])
+	fields["workspaces"] = len(found[viewstate.ComposerMentionWorkspace])
 	fields["changed"] = len(changed)
 	if len(changed) == 0 {
 		k.deps.Log.Debug(opAnswered, "the final response mentioned nothing newer than the record holds", fields)
@@ -192,7 +192,7 @@ func (r record) empty() bool {
 }
 
 // put moves NAME's instant of KIND forward to AT, reporting whether it moved.
-func (r record) put(kind wsm.ComposerMentionKind, name string, at int64) bool {
+func (r record) put(kind viewstate.ComposerMentionKind, name string, at int64) bool {
 	names, ok := r[kind]
 	if !ok {
 		names = map[string]int64{}
@@ -209,7 +209,7 @@ func (r record) put(kind wsm.ComposerMentionKind, name string, at int64) bool {
 // most recently mentioned first, a tie by name.
 func (r record) view() *zettelv1.HostWorkspaceMentions {
 	return &zettelv1.HostWorkspaceMentions{
-		Commands:   recency.NewestFirst(r[wsm.ComposerMentionCommand]),
-		Workspaces: recency.NewestFirst(r[wsm.ComposerMentionWorkspace]),
+		Commands:   recency.NewestFirst(r[viewstate.ComposerMentionCommand]),
+		Workspaces: recency.NewestFirst(r[viewstate.ComposerMentionWorkspace]),
 	}
 }

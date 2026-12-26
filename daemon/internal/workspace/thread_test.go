@@ -11,7 +11,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // THE THREAD VERB: a chat thread named after its first question, a directory
@@ -24,17 +25,17 @@ type threadRegistry struct {
 	registered []string
 }
 
-func (r *threadRegistry) RegisterThread(_ context.Context, dir, name string) (wsm.Workspace, error) {
+func (r *threadRegistry) RegisterThread(_ context.Context, dir, name string) (workspacestate.Workspace, error) {
 	if r.err != nil {
-		return wsm.Workspace{}, r.err
+		return workspacestate.Workspace{}, r.err
 	}
 	r.registered = append(r.registered, name)
 	// wsm records the normalized directory, as it does every workspace's.
 	normalized, err := normalizeDir(dir)
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
-	ws := wsm.Workspace{ID: wsm.NewWorkspaceID(), Kind: wsm.WorkspaceKindThread, Dir: normalized, Name: name}
+	ws := workspacestate.Workspace{ID: ids.NewWorkspaceID(), Kind: workspacestate.WorkspaceKindThread, Dir: normalized, Name: name}
 	r.with(ws)
 	return ws, nil
 }
@@ -155,7 +156,7 @@ func TestCreateThreadOpensTheThreadInTheChatService(t *testing.T) {
 func TestNameThreadNamesTheThreadAndRepublishes(t *testing.T) {
 	// Arrange
 	f, _ := newThreadFixture(t)
-	f.db.with(wsm.Workspace{ID: "thr", Kind: wsm.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
+	f.db.with(workspacestate.Workspace{ID: "thr", Kind: workspacestate.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
 
 	// Act
 	err := f.verbs.NameThread(context.Background(), "thr", "Why the sky is blue")
@@ -169,7 +170,7 @@ func TestNameThreadNamesTheThreadAndRepublishes(t *testing.T) {
 func TestNameThreadLeavesAThreadAlreadySoNamed(t *testing.T) {
 	// Arrange
 	f, _ := newThreadFixture(t)
-	f.db.with(wsm.Workspace{ID: "thr", Kind: wsm.WorkspaceKindThread, Dir: "/z/t-a", Name: "Why"})
+	f.db.with(workspacestate.Workspace{ID: "thr", Kind: workspacestate.WorkspaceKindThread, Dir: "/z/t-a", Name: "Why"})
 	f.db.setNameErr = errors.New("a rename was attempted")
 
 	// Act
@@ -194,7 +195,7 @@ func TestNameThreadFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			f, _ := newThreadFixture(t)
-			f.db.with(wsm.Workspace{ID: "thr", Kind: wsm.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
+			f.db.with(workspacestate.Workspace{ID: "thr", Kind: workspacestate.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
 			tc.arrange(f)
 
 			// Act
@@ -215,7 +216,7 @@ func TestNameThreadFailures(t *testing.T) {
 func TestNameThreadPanicsOnANonThread(t *testing.T) {
 	// Arrange
 	f, _ := newThreadFixture(t)
-	f.db.with(wsm.Workspace{ID: "ws", Kind: wsm.WorkspaceKindRepository, Dir: "/r/ws", Name: "fix-flaky"})
+	f.db.with(workspacestate.Workspace{ID: "ws", Kind: workspacestate.WorkspaceKindRepository, Dir: "/r/ws", Name: "fix-flaky"})
 	defer func() {
 		if recover() == nil {
 			t.Fatal("NameThread named a repository workspace")
@@ -229,9 +230,9 @@ func TestNameThreadPanicsOnANonThread(t *testing.T) {
 func TestOpenThreadsOpensEveryThread(t *testing.T) {
 	// Arrange: two threads and an agent workspace.
 	f, _ := newThreadFixture(t)
-	f.db.with(wsm.Workspace{ID: "a", Kind: wsm.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
-	f.db.with(wsm.Workspace{ID: "b", Kind: wsm.WorkspaceKindThread, Dir: "/z/t-b", Name: "Rust lifetimes"})
-	f.db.with(wsm.Workspace{ID: "ws", Kind: wsm.WorkspaceKindRepository, Dir: "/r/ws", Name: "fix-flaky"})
+	f.db.with(workspacestate.Workspace{ID: "a", Kind: workspacestate.WorkspaceKindThread, Dir: "/z/t-a", Name: ThreadTitlePlaceholder})
+	f.db.with(workspacestate.Workspace{ID: "b", Kind: workspacestate.WorkspaceKindThread, Dir: "/z/t-b", Name: "Rust lifetimes"})
+	f.db.with(workspacestate.Workspace{ID: "ws", Kind: workspacestate.WorkspaceKindRepository, Dir: "/r/ws", Name: "fix-flaky"})
 
 	// Act
 	err := f.verbs.OpenThreads(context.Background())
@@ -377,9 +378,9 @@ func TestAGoneThreadDirectoryIsMadeAgainWithNoGit(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	dir := filepath.Join(f.home, "zettel", "threads", "why")
-	ws := wsm.Workspace{ID: "t1", Kind: wsm.WorkspaceKindThread, Dir: dir, Name: "why"}
+	ws := workspacestate.Workspace{ID: "t1", Kind: workspacestate.WorkspaceKindThread, Dir: dir, Name: "why"}
 	f.db.with(ws)
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID}
 
 	// Act
 	restored, err := f.verbs.(*verbs).RestoreMissingWorktree(context.Background(), opOpen, ws)
@@ -398,7 +399,7 @@ func TestAGoneThreadDirectoryIsMadeAgainWithNoGit(t *testing.T) {
 
 // heldThread is a thread CreateThread made on F, its row then closed when
 // CLOSED.
-func heldThread(t *testing.T, f *fixture, closed bool) wsm.Workspace {
+func heldThread(t *testing.T, f *fixture, closed bool) workspacestate.Workspace {
 	t.Helper()
 	record, err := f.verbs.CreateThread(context.Background(), "why is the sky blue?")
 	if err != nil {
@@ -417,7 +418,7 @@ func TestReRegisteringAHeldThreadAnswersTheThread(t *testing.T) {
 	thread := heldThread(t, f, false)
 
 	// Act
-	again, err := f.verbs.Register(context.Background(), thread.Dir, wsm.RegisterFacts{})
+	again, err := f.verbs.Register(context.Background(), thread.Dir, workspacestate.RegisterFacts{})
 
 	// Assert: the thread itself, and no git registration of its directory.
 	if err != nil || again.ID != thread.ID || !again.IsThread() {
@@ -434,7 +435,7 @@ func TestReRegisteringAClosedThreadReopensIt(t *testing.T) {
 	thread := heldThread(t, f, true)
 
 	// Act
-	again, err := f.verbs.Register(context.Background(), thread.Dir, wsm.RegisterFacts{})
+	again, err := f.verbs.Register(context.Background(), thread.Dir, workspacestate.RegisterFacts{})
 
 	// Assert
 	if err != nil || again.Finished {
@@ -449,7 +450,7 @@ func TestAnUnreadableRegistryFailsTheAnnouncementAndIsRecorded(t *testing.T) {
 	f.db.workspaceByDirErr = errors.New("sql: database is locked")
 
 	// Act
-	_, err := f.verbs.Register(context.Background(), thread.Dir, wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), thread.Dir, workspacestate.RegisterFacts{})
 
 	// Assert
 	if !errors.Is(err, f.db.workspaceByDirErr) {

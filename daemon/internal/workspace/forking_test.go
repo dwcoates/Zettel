@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -17,7 +19,6 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/turnlatch"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeForkPeers is the daemons serving forks' parents: served answers
@@ -118,14 +119,14 @@ const parentAccountRoot = "/accounts/parent"
 
 // pendingFork arranges a parent with a conversation and a child owing a fork
 // of it, with a session row and no vendor id yet.
-func pendingFork(f *fleetFixture) (parent, child wsm.Workspace) {
+func pendingFork(f *fleetFixture) (parent, child workspacestate.Workspace) {
 	parent, child = f.workspace("parent"), f.workspace("child")
-	f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-parent", ConfigDir: parentAccountRoot}
-	f.db.sessions[child.ID] = wsm.Session{Workspace: child.ID, HostSessionID: "host-child"}
+	f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-parent", ConfigDir: parentAccountRoot}
+	f.db.sessions[child.ID] = sessionstate.Session{Workspace: child.ID, HostSessionID: "host-child"}
 	if f.db.pendingForks == nil {
-		f.db.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{}
+		f.db.pendingForks = map[ids.WorkspaceID]sessionstate.PendingFork{}
 	}
-	f.db.pendingForks[child.ID] = wsm.PendingFork{Workspace: child.ID, Parent: parent.ID}
+	f.db.pendingForks[child.ID] = sessionstate.PendingFork{Workspace: child.ID, Parent: parent.ID}
 	return parent, child
 }
 
@@ -311,12 +312,12 @@ func TestAForkOfARunningParentCutsWhereTheParentsShimSays(t *testing.T) {
 func TestAForkThatCannotBeMadeLeavesItOwedAndSaysWhy(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(f *fleetFixture, parent wsm.Workspace)
+		arrange func(f *fleetFixture, parent workspacestate.Workspace)
 		message string
 	}{
 		{
 			name: "the parent's shim names no point",
-			arrange: func(f *fleetFixture, parent wsm.Workspace) {
+			arrange: func(f *fleetFixture, parent workspacestate.Workspace) {
 				if err := f.fleet.Start(context.Background(), parent.ID); err != nil {
 					t.Fatalf("Start parent: %v", err)
 				}
@@ -329,7 +330,7 @@ func TestAForkThatCannotBeMadeLeavesItOwedAndSaysWhy(t *testing.T) {
 		},
 		{
 			name: "the parent's shim cannot be asked",
-			arrange: func(f *fleetFixture, parent wsm.Workspace) {
+			arrange: func(f *fleetFixture, parent workspacestate.Workspace) {
 				if err := f.fleet.Start(context.Background(), parent.ID); err != nil {
 					t.Fatalf("Start parent: %v", err)
 				}
@@ -339,14 +340,14 @@ func TestAForkThatCannotBeMadeLeavesItOwedAndSaysWhy(t *testing.T) {
 		},
 		{
 			name: "the parent's rolled-back turns cannot be read",
-			arrange: func(f *fleetFixture, _ wsm.Workspace) {
+			arrange: func(f *fleetFixture, _ workspacestate.Workspace) {
 				f.db.rolledBackErr = errors.New("database is locked")
 			},
 			message: "the rolled-back turns of the conversation being forked could not be read",
 		},
 		{
 			name: "the child's shim refuses the fork",
-			arrange: func(f *fleetFixture, _ wsm.Workspace) {
+			arrange: func(f *fleetFixture, _ workspacestate.Workspace) {
 				f.client.forkSession = &shimv1.ForkSessionResponse{Result: &shimv1.ForkSessionResponse_Failure{Failure: &shimv1.ForkSessionFailure{
 					Cause:  &shimv1.ForkSessionFailure_UnknownSession{UnknownSession: &shimv1.ForkSessionUnknownSession{}},
 					Detail: "no transcript",
@@ -356,22 +357,22 @@ func TestAForkThatCannotBeMadeLeavesItOwedAndSaysWhy(t *testing.T) {
 		},
 		{
 			name: "the child's shim cannot be asked",
-			arrange: func(f *fleetFixture, _ wsm.Workspace) {
+			arrange: func(f *fleetFixture, _ workspacestate.Workspace) {
 				f.client.forkSessionErr = errors.New("socket closed")
 			},
 			message: "the child's shim could not be asked for the fork",
 		},
 		{
 			name: "the parent's conversation records no account root",
-			arrange: func(f *fleetFixture, parent wsm.Workspace) {
-				f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-parent"}
+			arrange: func(f *fleetFixture, parent workspacestate.Workspace) {
+				f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-parent"}
 			},
 			message: "the fork's parent conversation records no account root",
 		},
 		{
 			name: "the parent has no conversation",
-			arrange: func(f *fleetFixture, parent wsm.Workspace) {
-				f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID}
+			arrange: func(f *fleetFixture, parent workspacestate.Workspace) {
+				f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID}
 			},
 			message: "the fork's parent has no conversation to fork",
 		},
@@ -440,8 +441,8 @@ func TestAForksLaterBringUpStatesItsRecordedLineage(t *testing.T) {
 	// Arrange: a fork already made.
 	f := newFleetFixture(t)
 	parent, child := f.workspace("parent"), f.workspace("child")
-	f.db.sessions[child.ID] = wsm.Session{Workspace: child.ID, VendorSessionID: "vendor-1"}
-	f.db.lineage = map[ids.WorkspaceID][]wsm.ForkLineage{child.ID: {{
+	f.db.sessions[child.ID] = sessionstate.Session{Workspace: child.ID, VendorSessionID: "vendor-1"}
+	f.db.lineage = map[ids.WorkspaceID][]sessionstate.ForkLineage{child.ID: {{
 		Workspace: child.ID, Parent: parent.ID, ParentBook: "book-parent", ThroughMs: 5, Uninherited: []ids.TurnID{"t"},
 	}}}
 
@@ -616,13 +617,13 @@ const ownAccountRoot = "/accounts/own"
 
 // ownPendingFork arranges a workspace bound to a fork of its own queue
 // conversation, as the first switch into the queue bypass mode leaves it.
-func ownPendingFork(f *fleetFixture) wsm.Workspace {
+func ownPendingFork(f *fleetFixture) workspacestate.Workspace {
 	ws := f.workspace("own")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: "host-own", ConfigDir: ownAccountRoot}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: "host-own", ConfigDir: ownAccountRoot}
 	if f.db.pendingForks == nil {
-		f.db.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{}
+		f.db.pendingForks = map[ids.WorkspaceID]sessionstate.PendingFork{}
 	}
-	f.db.pendingForks[ws.ID] = wsm.PendingFork{Workspace: ws.ID, Parent: ws.ID, ParentVendorSessionID: "vendor-queue"}
+	f.db.pendingForks[ws.ID] = sessionstate.PendingFork{Workspace: ws.ID, Parent: ws.ID, ParentVendorSessionID: "vendor-queue"}
 	return ws
 }
 
@@ -726,7 +727,7 @@ func TestAnOwnForkOfASessionRecordingNoAccountRootIsRefused(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := ownPendingFork(f)
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: "host-own"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: "host-own"}
 
 	// Act
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -747,8 +748,8 @@ func TestAnOwnForkOfATranscriptForksItWhereTheTranscriptIsFiled(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := ownPendingFork(f)
-	transcript := wsm.ForkTranscript{Dir: "/work/forgotten", AccountRoot: "/accounts/personal"}
-	f.db.pendingForks[ws.ID] = wsm.PendingFork{Workspace: ws.ID, Parent: ws.ID, ParentVendorSessionID: "vendor-old", Transcript: transcript}
+	transcript := sessionstate.ForkTranscript{Dir: "/work/forgotten", AccountRoot: "/accounts/personal"}
+	f.db.pendingForks[ws.ID] = sessionstate.PendingFork{Workspace: ws.ID, Parent: ws.ID, ParentVendorSessionID: "vendor-old", Transcript: transcript}
 	f.client.response = startedResponse("forked-1")
 
 	// Act
@@ -1472,7 +1473,7 @@ func TestAForkCopiesTheConversationTheParentHoldsUnderTheHold(t *testing.T) {
 	parent, child := pendingFork(f)
 	f.client.response = startedResponse("forked-1")
 	f.fleet.probe = func(string, string) (sessionlock.State, error) {
-		f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-cleared", ConfigDir: parentAccountRoot}
+		f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-cleared", ConfigDir: parentAccountRoot}
 		return sessionlock.StateFree, nil
 	}
 

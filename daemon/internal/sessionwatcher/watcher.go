@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -1030,7 +1030,7 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 	w.log.Info("daemon.sessionwatcher.turn_folded", "the vendor folded a joining prompt into the turn in flight; its own turn ends unrun", dlog.Context{
 		"turn_id": string(turn), "folded_into": string(into),
 	})
-	w.endTurnLocked(endedTurn{turn: turn, how: wsm.CloseFolded, into: into}, false)
+	w.endTurnLocked(endedTurn{turn: turn, how: promptstate.CloseFolded, into: into}, false)
 }
 
 // nextToStandLocked moves the joining turn `turn` ahead of every other turn
@@ -1047,7 +1047,7 @@ func (w *watcher) nextToStandLocked(turn ids.TurnID) {
 
 // withdrawJoinLocked ends a joining turn the vendor gave back before taking
 // it in, because an ask opened (conversation.v1.SessionJoinWithdrawn): it ends
-// unrun as wsm.CloseWithdrawn, and the prompt queue holds the prompt again.
+// unrun as promptstate.CloseWithdrawn, and the prompt queue holds the prompt again.
 // One that already stood in flight (the turn it joined ended first) ends as
 // that turn. A withdrawal served again, or one for a turn this watcher never
 // had in hand, ends nothing.
@@ -1066,7 +1066,7 @@ func (w *watcher) withdrawJoinLocked(turn, into ids.TurnID) {
 		return
 	}
 	w.log.Info("daemon.sessionwatcher.turn_withdrawn", "the vendor gave back a joining prompt before taking it in; its own turn ends unrun", fields)
-	w.turnEndedLocked(turn, wsm.CloseWithdrawn, false)
+	w.turnEndedLocked(turn, promptstate.CloseWithdrawn, false)
 }
 
 // acceptedLocked reports whether `turn` is the turn in flight and past its
@@ -1371,7 +1371,7 @@ func (w *watcher) Close() error {
 // terminal will ever arrive for it: left standing, its prompt row spun as
 // working forever and its durable row stayed open until the next boot closed
 // it as an orphan. The turn's end reaches the queue as the agent process
-// dying (wsm.CloseAgentDied), and the queue's door closes its row and draws
+// dying (promptstate.CloseAgentDied), and the queue's door closes its row and draws
 // that ending in the feed; the feed is only told the turn, so the door has a
 // turn to end. The footer and the roster are told nothing here: they draw the
 // link, and the bring-up that follows is what they show.
@@ -1385,7 +1385,7 @@ func (w *watcher) endCutTurnLocked() {
 		})
 		w.flushHeldTerminalLocked()
 		w.sinks.Feed.OnTurnOpened(w.ws, turn)
-		w.turnEndedLocked(turn, wsm.CloseAgentDied, false)
+		w.turnEndedLocked(turn, promptstate.CloseAgentDied, false)
 	}
 }
 
@@ -3054,7 +3054,7 @@ func (w *watcher) flushTurnEnds() {
 		w.sinks.Lifecycle.OnTurnAdopted(w.ws, turn)
 	}
 	for _, ended := range pending {
-		if ended.how == wsm.CloseFolded {
+		if ended.how == promptstate.CloseFolded {
 			w.sinks.Lifecycle.OnTurnFolded(w.ws, ended.turn, ended.into)
 			continue
 		}

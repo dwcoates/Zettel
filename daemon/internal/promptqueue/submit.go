@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"slices"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -18,7 +22,6 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // ArmMerging is the refusal arm a submission under a merge lease answers with.
@@ -127,7 +130,7 @@ func (q *queue) submit(ctx context.Context, sub underway) (Disposition, error) {
 
 	if q.isDraining(sub.WS) {
 		log.Info(opSubmit, "the workspace is draining for a bounce; the submission is held for the new shim", nil)
-		return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldBuildRefresh}, log)
+		return q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldBuildRefresh}, log)
 	}
 	// A SHIM CALL IN FLIGHT IS A DELIVERY ALREADY UNDER WAY, made with this
 	// lock released (call.go): the submission is held behind it, never
@@ -142,8 +145,8 @@ func (q *queue) submit(ctx context.Context, sub underway) (Disposition, error) {
 	if sub.Target == nil {
 		if atGate, why, waiting := q.sessionWait(sub.WS); waiting && atGate {
 			log.Log(dlog.LevelInfo, opSubmit, heldUntilServing,
-				dlog.Context{"hold": wsm.HoldReconnect.String(), "why": why})
-			return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)
+				dlog.Context{"hold": promptstate.HoldReconnect.String(), "why": why})
+			return q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect}, log)
 		}
 	}
 	sender, ok := q.deps.Client(sub.WS)
@@ -170,7 +173,7 @@ func (q *queue) submit(ctx context.Context, sub underway) (Disposition, error) {
 	// (ReleaseReconnectHolds).
 	if sub.Target == nil {
 		if _, why, waiting := q.sessionWait(sub.WS); waiting {
-			kind := wsm.HoldReconnect
+			kind := promptstate.HoldReconnect
 			log.Log(dlog.LevelInfo, opSubmit, heldUntilServing,
 				dlog.Context{"hold": kind.String(), "why": why})
 			return q.hold(ctx, sub, "", &leaseHold{kind: kind, forSession: true}, log)
@@ -252,19 +255,19 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub underway, log dlog.Log
 	// A RETIRED PARKED LEASE refuses as any merge lease does: nothing parks
 	// any more, a build before 2026-09-30 is the only writer of one, and the
 	// boot's merge recovery releases every merge lease it finds.
-	case wsm.PolicyRefuse, wsm.PolicyParked:
+	case sessionstate.PolicyRefuse, sessionstate.PolicyParked:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch", dlog.Context{"function": "queue", "branch": "case wsm.PolicyRefuse"})
 		disposition, err := q.refuseMerging(ctx, lease, sub, log)
 		return disposition, true, err
 
-	case wsm.PolicyHold:
+	case sessionstate.PolicyHold:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.PolicyHold", dlog.Context{"function": "queue", "branch": "case wsm.PolicyHold"})
 		disposition, err := q.holdUnderLease(ctx, lease, sub, log)
 		// THE MERGE RELEASED ITS LEASE between the read above and the hold's
 		// write, and the store refused the hold (wsm.bindMergeHold): the
 		// workspace has no merge now, so the submission takes the path of a
 		// workspace with none.
-		if errors.Is(err, wsm.ErrMergeLeaseGone) {
+		if errors.Is(err, mergestate.ErrMergeLeaseGone) {
 			log.Info(opSubmit, "the merge released its lease as the prompt was held; the submission takes the ordinary path", fields)
 			return Disposition{}, false, nil
 		}
@@ -279,7 +282,7 @@ func (q *queue) applyLeasePolicy(ctx context.Context, sub underway, log dlog.Log
 
 // holdUnderLease holds SUB under the hold LEASE's holder projects: the one way
 // a prompt and a session act wait out a holding lease.
-func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub underway, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdUnderLease(ctx context.Context, lease sessionstate.Lease, sub underway, log dlog.Logger) (Disposition, error) {
 	kind, scheduleID, err := q.holdForLease(ctx, lease, log)
 	if err != nil {
 		return Disposition{}, err
@@ -292,8 +295,8 @@ func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub underwa
 // takesShimAway reports whether HOLDER's lease covers the shim being stood
 // down or replaced, so nothing may be sent to it: a park, a relaunch or a
 // drain. A merge's lease is not one: the merge drives the session itself.
-func takesShimAway(holder wsm.LeaseHolder) bool {
-	return holder == wsm.HolderHibernate || holder == wsm.HolderRestart || holder == wsm.HolderDrain
+func takesShimAway(holder sessionstate.LeaseHolder) bool {
+	return holder == sessionstate.HolderHibernate || holder == sessionstate.HolderRestart || holder == sessionstate.HolderDrain
 }
 
 // refuseMerging is the refusal a refusing lease gives SUB: the one refusal
@@ -303,9 +306,9 @@ func takesShimAway(holder wsm.LeaseHolder) bool {
 // A FINISH'S LEASE REFUSES THE SAME WAY: a finishing workspace closes as a
 // merged one does, so a prompt that arrived under it would be orphaned too.
 // The record names which it was.
-func (q *queue) refuseMerging(ctx context.Context, lease wsm.Lease, sub underway, log dlog.Logger) (Disposition, error) {
+func (q *queue) refuseMerging(ctx context.Context, lease sessionstate.Lease, sub underway, log dlog.Logger) (Disposition, error) {
 	msg := logsite.Msg("the submission is refused: a merge is in flight")
-	if lease.Holder == wsm.HolderFinish {
+	if lease.Holder == sessionstate.HolderFinish {
 		msg = logsite.Msg("the submission is refused: the workspace is finishing")
 	}
 	log.Log(refusalLevel(ctx, dlog.LevelWarn), opSubmit, msg,
@@ -316,7 +319,7 @@ func (q *queue) refuseMerging(ctx context.Context, lease wsm.Lease, sub underway
 
 // leaseHold is the daemon-side condition a holding lease projects.
 type leaseHold struct {
-	kind       wsm.HoldKind
+	kind       promptstate.HoldKind
 	scheduleID string
 	// forSession reports that the prompt waits for its session to come up,
 	// which nobody has to act for: a wait at a standing cold gate is the
@@ -333,9 +336,9 @@ type leaseHold struct {
 // lease is the shutdown hold; a shim relaunch is the build-refresh bounce; a
 // hibernation's revival is the session-starting hold; a merge holds until it
 // ends. A merge lease an older build wrote refuses and never reaches here.
-func (q *queue) holdForLease(ctx context.Context, lease wsm.Lease, log dlog.Logger) (wsm.HoldKind, string, error) {
+func (q *queue) holdForLease(ctx context.Context, lease sessionstate.Lease, log dlog.Logger) (promptstate.HoldKind, string, error) {
 	switch lease.Holder {
-	case wsm.HolderDrain:
+	case sessionstate.HolderDrain:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderDrain", dlog.Context{"function": "queue", "branch": "case wsm.HolderDrain"})
 		schedule, err := q.deps.DB.DrainSchedule(ctx)
 		if err != nil {
@@ -347,16 +350,16 @@ func (q *queue) holdForLease(ctx context.Context, lease wsm.Lease, log dlog.Logg
 			log.Error(opHold, "a drain lease stands with no schedule in force", nil)
 			return 0, "", fmt.Errorf("a drain lease stands on %q with no schedule in force", lease.Workspace)
 		}
-		return wsm.HoldShutdown, drain.ScheduleID(*schedule), nil
-	case wsm.HolderRestart:
+		return promptstate.HoldShutdown, drain.ScheduleID(*schedule), nil
+	case sessionstate.HolderRestart:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderRestart", dlog.Context{"function": "queue", "branch": "case wsm.HolderRestart"})
-		return wsm.HoldBuildRefresh, "", nil
-	case wsm.HolderHibernate:
+		return promptstate.HoldBuildRefresh, "", nil
+	case sessionstate.HolderHibernate:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderHibernate", dlog.Context{"function": "queue", "branch": "case wsm.HolderHibernate"})
-		return wsm.HoldReconnect, "", nil
-	case wsm.HolderMerge:
+		return promptstate.HoldReconnect, "", nil
+	case sessionstate.HolderMerge:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderMerge", dlog.Context{"function": "queue", "branch": "case wsm.HolderMerge"})
-		return wsm.HoldMerge, "", nil
+		return promptstate.HoldMerge, "", nil
 	default:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: default", dlog.Context{"function": "queue", "branch": "default"})
 		log.Error(opHold, "a holding lease names a holder with no hold kind",
@@ -367,8 +370,8 @@ func (q *queue) holdForLease(ctx context.Context, lease wsm.Lease, log dlog.Logg
 
 // noteDrainRefusal reports one drain-refused submission to the controller,
 // which rate-limits its own record.
-func (q *queue) noteDrainRefusal(holder wsm.LeaseHolder, ws ids.WorkspaceID) {
-	if holder == wsm.HolderDrain && q.deps.DrainRefusals != nil {
+func (q *queue) noteDrainRefusal(holder sessionstate.LeaseHolder, ws ids.WorkspaceID) {
+	if holder == sessionstate.HolderDrain && q.deps.DrainRefusals != nil {
 		q.deps.DrainRefusals.NoteRefusal(ws)
 	}
 }
@@ -383,8 +386,8 @@ func (q *queue) noteDrainRefusal(holder wsm.LeaseHolder, ws ids.WorkspaceID) {
 // displaced turn's resume -- carry merge origins. Holding or refusing those
 // against the merge's own lease deadlocks the merge: it submits the brief it
 // is waiting on and the brief waits for the merge to end.
-func exemptFromLease(lease wsm.Lease, origin conversationv1.PromptOrigin) bool {
-	return lease.Holder == wsm.HolderMerge && mergeOrigin(origin)
+func exemptFromLease(lease sessionstate.Lease, origin conversationv1.PromptOrigin) bool {
+	return lease.Holder == sessionstate.HolderMerge && mergeOrigin(origin)
 }
 
 // waitsOutColdGate reports whether a prompt of ORIGIN is HELD at a standing
@@ -514,7 +517,7 @@ func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logge
 // here, so the two cannot drift. A settings revival takes no turn: a pick is
 // no turn, and the roster must not read `submitting` for it.
 func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
-	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
+	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect, forSession: sub.Act == nil}, log)
 	if err != nil {
 		return Disposition{}, err
 	}
@@ -807,7 +810,7 @@ func (q *queue) WithdrawRevivalTurn(ctx context.Context, ws ids.WorkspaceID) (bo
 // the session, because a stop landed on it, recording WHY. The status shows
 // the first of them while a revival runs, so it shows no turn once the last is
 // gone. The caller holds the delivery lock (d).
-func (q *queue) withdrawWaitingLocked(ctx context.Context, d *delivery, waiting []wsm.HeldPrompt, at int, why logsite.Message, log dlog.Logger) error {
+func (q *queue) withdrawWaitingLocked(ctx context.Context, d *delivery, waiting []promptstate.HeldPrompt, at int, why logsite.Message, log dlog.Logger) error {
 	turnLog := log.With(dlog.Context{"turn": string(waiting[at].Turn)})
 	if err := q.dropLocked(ctx, d, waiting[at], tombstoneWithdrawn, opWithdraw, turnLog); err != nil {
 		return err
@@ -860,7 +863,7 @@ func (q *queue) withdrawHeldStart(ctx context.Context, ws ids.WorkspaceID, turn 
 	if err != nil {
 		return false, false, err
 	}
-	at := slices.IndexFunc(waiting, func(h wsm.HeldPrompt) bool { return h.Turn == turn })
+	at := slices.IndexFunc(waiting, func(h promptstate.HeldPrompt) bool { return h.Turn == turn })
 	if at < 0 {
 		// A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD: the start no session
 		// took left it an arrival wait instead (holdForReconnect).
@@ -915,7 +918,7 @@ func (q *queue) RevivalTurn(ctx context.Context, ws ids.WorkspaceID) (ids.TurnID
 // first: the first of them is the accepted turn the status surfaces show. It
 // answers none when no revival is in flight or every prompt was delivered. The
 // caller holds the delivery lock, and records under OP.
-func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op string, log dlog.Logger) ([]wsm.HeldPrompt, error) {
+func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op string, log dlog.Logger) ([]promptstate.HeldPrompt, error) {
 	if !q.isReviving(ws) {
 		log.Debug(op, "no revival is in flight; no accepted turn waits on a bring-up", nil)
 		return nil, nil
@@ -930,13 +933,13 @@ func (q *queue) revivalHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op s
 // sessionHoldsLocked answers the prompts of WS that wait on the session,
 // oldest first, a revival in flight or not. The caller holds the delivery
 // lock, and records under OP.
-func (q *queue) sessionHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op string, log dlog.Logger) ([]wsm.HeldPrompt, error) {
+func (q *queue) sessionHoldsLocked(ctx context.Context, ws ids.WorkspaceID, op string, log dlog.Logger) ([]promptstate.HeldPrompt, error) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the holds waiting on the bring-up", dlog.Context{"cause": err.Error()})
 		return nil, err
 	}
-	var waiting []wsm.HeldPrompt
+	var waiting []promptstate.HeldPrompt
 	for _, h := range standing {
 		if standingSessionHold(h) {
 			waiting = append(waiting, h)
@@ -1035,7 +1038,7 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 	// A SESSION THAT DOES NOT SERVE IS HANDED NOTHING: what waits on it is
 	// held under the hold that names why, and the session coming up releases it.
 	if atGate, why, waiting := q.sessionWait(ws); waiting {
-		kind := wsm.HoldReconnect
+		kind := promptstate.HoldReconnect
 		moved := q.holdForSession(ctx, ws, kind, atGate, opSubmit, log)
 		// NOTHING MOVED AND THE TRAY IS REPUBLISHED ANYWAY: what it draws of
 		// these prompts follows whether the gate stands (publishTray, which
@@ -1082,7 +1085,7 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 			dlog.Context{"cause": err.Error()})
 		return
 	}
-	var released, unjudged []wsm.HeldPrompt
+	var released, unjudged []promptstate.HeldPrompt
 	for _, h := range standing {
 		if h.Tombstone != nil || q.claimedByCall(ws, h.Turn) {
 			continue
@@ -1171,7 +1174,7 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 			// back. The start's own record says it was refused.
 			log.Info(opSubmit, "the workspace is closed, so it is never revived; the submission stays held until the workspace is opened",
 				dlog.Context{"cause": err.Error()})
-		} else if errors.Is(err, wsm.ErrNotFound) {
+		} else if errors.Is(err, statepkg.ErrNotFound) {
 			log.Info(opSubmit, "the workspace was forgotten while its revival ran; the submission cannot be delivered",
 				dlog.Context{"cause": err.Error()})
 		} else if bounce.Exiting(ctx) {

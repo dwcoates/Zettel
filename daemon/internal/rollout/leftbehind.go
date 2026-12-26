@@ -13,7 +13,8 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/standdown"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -73,7 +74,7 @@ func (c *controller) releaseDeadLeases(ctx context.Context, last lastdaemon.Last
 	}
 	released := 0
 	for _, lease := range leases {
-		if lease.Holder == wsm.HolderRestart || (lease.Holder == wsm.HolderMerge && queued[lease.Workspace]) {
+		if lease.Holder == sessionstate.HolderRestart || (lease.Holder == sessionstate.HolderMerge && queued[lease.Workspace]) {
 			continue
 		}
 		if c.releaseDeadLease(ctx, last, lease, fields) {
@@ -102,8 +103,8 @@ func (c *controller) releaseLeasesLeftBy(ctx context.Context, ended lastdaemon.E
 		c.log.Error(opDeadLeases, "could not read the leases an ended daemon may have left; they stand until every older daemon has ended", dlog.WithCause(fields, err))
 		return
 	}
-	leases = slices.DeleteFunc(leases, func(l wsm.Lease) bool {
-		return (l.Holder != wsm.HolderHibernate && l.Holder != wsm.HolderFinish) || !slices.Contains(workspaces, l.Workspace)
+	leases = slices.DeleteFunc(leases, func(l sessionstate.Lease) bool {
+		return (l.Holder != sessionstate.HolderHibernate && l.Holder != sessionstate.HolderFinish) || !slices.Contains(workspaces, l.Workspace)
 	})
 	if len(leases) == 0 {
 		return
@@ -127,7 +128,7 @@ func (c *controller) releaseLeasesLeftBy(ctx context.Context, ended lastdaemon.E
 // releaseDeadLease releases LEASE, whose process PROOF covers, and tells the
 // prompt queue and the composer, answering whether it did. It is an invariant violation repaired,
 // so it is recorded at ERROR, as the cold boot's is.
-func (c *controller) releaseDeadLease(ctx context.Context, proof lastdaemon.Departed, lease wsm.Lease, fields dlog.Context) bool {
+func (c *controller) releaseDeadLease(ctx context.Context, proof lastdaemon.Departed, lease sessionstate.Lease, fields dlog.Context) bool {
 	fields = dlog.Merge(fields, dlog.Context{
 		dlog.KeyWorkspaceID: string(lease.Workspace), "lease": string(lease.ID), "holder": lease.Holder.String(),
 		"policy": lease.Policy.String(), "acquired_at": lease.AcquiredAt,
@@ -183,15 +184,15 @@ func (c *controller) finishInterruptedMoveOf(ctx context.Context, ended lastdaem
 // interruptedMoveOf answers the move of WS whose steps have begun and have not
 // ended, and false when there is none or it could not be read, which is
 // recorded.
-func (c *controller) interruptedMoveOf(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (wsm.OwedMove, bool) {
+func (c *controller) interruptedMoveOf(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (workspacestate.OwedMove, bool) {
 	m, owed, err := c.deps.DB.OwedMoveOf(ctx, ws)
 	if standdown.CutShort(ctx, err) {
 		c.log.Info(opOwedMove, "the daemon stood down before it read whether a dead daemon left the workspace's move part way; it stays owed", dlog.WithCause(fields, err))
-		return wsm.OwedMove{}, false
+		return workspacestate.OwedMove{}, false
 	}
 	if err != nil {
 		c.log.Error(opOwedMove, "could not read whether a dead daemon left the workspace's move part way; it stays owed", dlog.WithCause(fields, err))
-		return wsm.OwedMove{}, false
+		return workspacestate.OwedMove{}, false
 	}
 	return m, owed && m.Moving
 }
@@ -214,7 +215,7 @@ func (c *controller) interruptedMoveOf(ctx context.Context, ws ids.WorkspaceID, 
 // workspace for as long as its shim takes to attach, which nothing bounds; a
 // landing holds the directory while it waits for that start. The move is tried
 // again when those holds end (finishOnceLetGo).
-func (c *controller) finishInterruptedMove(ctx context.Context, m wsm.OwedMove, fields dlog.Context) {
+func (c *controller) finishInterruptedMove(ctx context.Context, m workspacestate.OwedMove, fields dlog.Context) {
 	if !m.Moving {
 		return
 	}
@@ -254,7 +255,7 @@ func (c *controller) finishInterruptedMove(ctx context.Context, m wsm.OwedMove, 
 // moves none before it seals and is abandoned only before it moved one. The wait
 // holds neither the directory nor the starts, which the transfer it waits for may
 // need.
-func (c *controller) finishOnceLetGo(m wsm.OwedMove, fields dlog.Context) {
+func (c *controller) finishOnceLetGo(m workspacestate.OwedMove, fields dlog.Context) {
 	ctx := c.lifetime(context.Background())
 	for {
 		move, err := c.deps.Moves.HoldMove(ctx, m.Workspace)
@@ -294,7 +295,7 @@ func (c *controller) finishOnceLetGo(m wsm.OwedMove, fields dlog.Context) {
 
 // finishUnderHold is finishInterruptedMove once the workspace's directory, for
 // MOVE, and its starts are held.
-func (c *controller) finishUnderHold(ctx context.Context, m wsm.OwedMove, move HeldMove, fields dlog.Context) {
+func (c *controller) finishUnderHold(ctx context.Context, m workspacestate.OwedMove, move HeldMove, fields dlog.Context) {
 	if _, begun := c.interruptedMoveOf(ctx, m.Workspace, fields); !begun {
 		return
 	}

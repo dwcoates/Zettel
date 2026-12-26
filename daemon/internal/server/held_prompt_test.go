@@ -10,6 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -25,7 +27,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The references a held prompt of these tests is held with.
@@ -205,7 +206,7 @@ func TestAHeldQuestionSentOnToAWorkspaceIsNoRedriveThere(t *testing.T) {
 	// Arrange: the send on to the card's workspace is a first submission.
 	h := newHarness(t)
 	withAskable(h)
-	work := wsm.Workspace{ID: "ws-work", Dir: "/tmp/work", Name: "card-work"}
+	work := workspacestate.Workspace{ID: "ws-work", Dir: "/tmp/work", Name: "card-work"}
 	h.DB.workspaces[work.ID] = work
 	h.Verbs.cardAddressee = &work
 
@@ -222,7 +223,7 @@ func TestAHeldQuestionSentOnToAWorkspaceIsNoRedriveThere(t *testing.T) {
 }
 
 func TestAHeldQuestionsFailureIsToldOnceThenTriedAgain(t *testing.T) {
-	refused := wsm.Workspace{ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"}
+	refused := workspacestate.Workspace{ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"}
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
@@ -271,7 +272,7 @@ func TestAHeldQuestionInAWorkspaceThatAnswersItsOwnIsDeliveredToIt(t *testing.T)
 	// Arrange
 	h := newHarness(t)
 	withAskable(h)
-	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
 
 	// Act
@@ -292,7 +293,7 @@ func TestAHeldQuestionAlreadyBeingHandedOverIsNeverDeliveredToItsAsker(t *testin
 	h := newHarness(t)
 	withAskable(h)
 	withQuestionIntake(h)
-	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 	h.Verbs.questionsBegun = map[string]bool{"k1": true}
 
 	// Act
@@ -574,7 +575,7 @@ func TestAHeldPromptThatCannotBeSubmittedAnswersWhy(t *testing.T) {
 		{name: "a workspace that moved away", arrange: func(h *harness) { h.Ownership.standing = workspace.StandingTransferringAway }, want: bounce.ErrMovedAway},
 		{name: "a question's record that cannot be read in a workspace that answers its own", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {
 			withAskable(h)
-			h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+			h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 			h.Verbs.questionBegunErr = broken
 		}},
 		{name: "a bypass standing that cannot be read", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {

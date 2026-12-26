@@ -8,17 +8,18 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // holdingBypass makes the test workspace hold its repository's queue bypass
 // mode.
 func holdingBypass(h *harness) {
-	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 }
 
 // bypassOneShotCreate is a one-shot create the test workspace asks for.
@@ -65,7 +66,7 @@ func TestEveryCreateAskedWhileHoldingTheBypassModeIsRefused(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			holdingBypass(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 			// Act
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(tt.req(h)))
@@ -81,7 +82,7 @@ func TestEveryCreateAskedWhileHoldingTheBypassModeIsRefused(t *testing.T) {
 func TestAOneShotAskedWithoutTheBypassModeIsCreated(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 	// Act
 	resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(bypassOneShotCreate(h)))

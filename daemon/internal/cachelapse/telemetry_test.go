@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 type beatObservation struct {
@@ -32,10 +33,10 @@ type fakeTelemetry struct {
 	beats  []beatObservation
 	lapses []string
 	gates  []gateObservation
-	runs   []wsm.KeepaliveRun
+	runs   []sessionstate.KeepaliveRun
 }
 
-func (f *fakeTelemetry) ObserveKeepaliveRun(_ ids.WorkspaceID, run wsm.KeepaliveRun) {
+func (f *fakeTelemetry) ObserveKeepaliveRun(_ ids.WorkspaceID, run sessionstate.KeepaliveRun) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.runs = append(f.runs, run)
@@ -101,11 +102,11 @@ func TestADueBeatIsReportedByHowItEnded(t *testing.T) {
 func TestADueBeatWithNoSessionToAskIsReported(t *testing.T) {
 	tests := []struct {
 		name    string
-		session func() wsm.Session
+		session func() sessionstate.Session
 		outcome string
 	}{
-		{name: "a parked session", session: func() wsm.Session { return parkedSession(theWorkspace) }, outcome: BeatOutcomeSessionParked},
-		{name: "no session served", session: func() wsm.Session { return liveSession(theWorkspace) }, outcome: BeatOutcomeNotServed},
+		{name: "a parked session", session: func() sessionstate.Session { return parkedSession(theWorkspace) }, outcome: BeatOutcomeSessionParked},
+		{name: "no session served", session: func() sessionstate.Session { return liveSession(theWorkspace) }, outcome: BeatOutcomeNotServed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,24 +145,24 @@ func TestABeatATurnMovedIsNotReported(t *testing.T) {
 func TestACameDueLapseIsReportedByWhatBecameOfIt(t *testing.T) {
 	tests := []struct {
 		name    string
-		rec     func() wsm.Workspace
+		rec     func() workspacestate.Workspace
 		queued  bool
 		outcome string
 	}{
-		{name: "stood down", rec: func() wsm.Workspace {
+		{name: "stood down", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, outcome: LapseStoodDown},
 		{name: "shown first", rec: visible, outcome: LapseShownFirst},
-		{name: "kept for a queued merge", rec: func() wsm.Workspace {
+		{name: "kept for a queued merge", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, queued: true, outcome: LapseMergeQueued},
-		{name: "moved later", rec: func() wsm.Workspace {
+		{name: "moved later", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt.Add(time.Hour)}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt.Add(time.Hour)}
 			return rec
 		}, outcome: LapseMovedLater},
 	}

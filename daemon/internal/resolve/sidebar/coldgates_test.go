@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 )
@@ -27,7 +27,7 @@ func TestTheRosterCarriesTheShownColdGates(t *testing.T) {
 	row := &frontendv1.FeedId{Value: "cold-gate:w1"}
 	tests := []struct {
 		name   string
-		listed wsm.Workspace
+		listed workspacestate.Workspace
 		gate   *frontendv1.FeedColdGate
 		want   []*frontendv1.RosterColdGate
 	}{
@@ -82,7 +82,7 @@ func TestARowIDWithoutACardIsRefused(t *testing.T) {
 }
 
 func TestAnExpandedParentCountsWhatItsColdGatedChildHides(t *testing.T) {
-	child := func(id, name string, parent ids.WorkspaceID) wsm.Workspace {
+	child := func(id, name string, parent ids.WorkspaceID) workspacestate.Workspace {
 		ws := workspace(id, name)
 		ws.Parent = &parent
 		return ws

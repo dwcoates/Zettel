@@ -10,6 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -203,9 +210,9 @@ func TestAFinishedChildIsInItsParentsMenu(t *testing.T) {
 
 	// Act
 	d.ListRegistry(func(registry *sidebar.Registry) {
-		i := slices.IndexFunc(registry.Workspaces, func(ws wsm.Workspace) bool { return ws.ID == child.ID })
+		i := slices.IndexFunc(registry.Workspaces, func(ws workspacestate.Workspace) bool { return ws.ID == child.ID })
 		registry.Workspaces[i].Finished = true
-		registry.Workspaces[i].Finish = &wsm.Finish{At: turnpathtest.Epoch, By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}
+		registry.Workspaces[i].Finish = &workspacestate.Finish{At: turnpathtest.Epoch, By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered}
 	})
 
 	// Assert
@@ -250,7 +257,7 @@ func TestAnOpenChildIsDrawnOnItsParentsFooter(t *testing.T) {
 	// Act
 	child.ServeUpdate(turnpathtest.VendorTitle("what the child does"))
 	d.Do("set the child's summary", func(context.Context) error {
-		d.Path.Summaries.SetSummary(child.ID, wsm.WorkspaceSummary{Short: "its short summary"})
+		d.Path.Summaries.SetSummary(child.ID, workspacestate.WorkspaceSummary{Short: "its short summary"})
 		return nil
 	})
 
@@ -297,9 +304,9 @@ func TestAStoredSubscriptionIsListedOnTheFooter(t *testing.T) {
 	// workspaces.
 	const subscriber, followed = "ws-subscriber", "ws-followed"
 	d := turnpathtest.NewWith(t, func(deps *turnpath.Deps) {
-		deps.State = subscriptions{DB: deps.State, held: []wsm.WorkspaceSubscription{{
+		deps.State = subscriptions{DB: deps.State, held: []noticestate.WorkspaceSubscription{{
 			Subscriber: subscriber, Followed: followed, SubscribedAt: turnpathtest.Epoch,
-			Events: wsm.AllWorkspaceEvents(),
+			Events: noticestate.AllWorkspaceEvents(),
 		}}}
 		resolve, dir := deps.WorkspaceDir, t.TempDir()
 		deps.WorkspaceDir = func(ws ids.WorkspaceID) (string, error) {
@@ -314,7 +321,7 @@ func TestAStoredSubscriptionIsListedOnTheFooter(t *testing.T) {
 
 	// Act: both open.
 	d.ListRegistry(func(registry *sidebar.Registry) {
-		i := slices.IndexFunc(registry.Workspaces, func(ws wsm.Workspace) bool { return ws.ID == home.ID })
+		i := slices.IndexFunc(registry.Workspaces, func(ws workspacestate.Workspace) bool { return ws.ID == home.ID })
 		for _, id := range []ids.WorkspaceID{subscriber, followed} {
 			listed := registry.Workspaces[i]
 			listed.ID, listed.Name = id, strings.TrimPrefix(string(id), "ws-")
@@ -336,10 +343,10 @@ func TestAStoredSubscriptionIsListedOnTheFooter(t *testing.T) {
 // subscriptions is a state client that holds these workspace subscriptions.
 type subscriptions struct {
 	wsm.DB
-	held []wsm.WorkspaceSubscription
+	held []noticestate.WorkspaceSubscription
 }
 
-func (s subscriptions) WorkspaceSubscriptions(context.Context) ([]wsm.WorkspaceSubscription, error) {
+func (s subscriptions) WorkspaceSubscriptions(context.Context) ([]noticestate.WorkspaceSubscription, error) {
 	return s.held, nil
 }
 
@@ -440,7 +447,7 @@ func TestALoudFaultReachesEveryEmacs(t *testing.T) {
 
 	// Act
 	d.Do("fail a deploy", func(ctx context.Context) error {
-		_, err := d.Path.State.OpenFault(ctx, wsm.Fault{Kind: health.KindDeployFailed, Detail: "the build failed", OpenedAt: turnpathtest.Epoch})
+		_, err := d.Path.State.OpenFault(ctx, viewstate.Fault{Kind: health.KindDeployFailed, Detail: "the build failed", OpenedAt: turnpathtest.Epoch})
 		return err
 	})
 
@@ -524,7 +531,7 @@ func TestAForkIsMadeWhileDeliveriesAreHeld(t *testing.T) {
 	during := "never made"
 
 	// Act: a prompt is submitted while the fork is made.
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	d.Do("make a fork", func(ctx context.Context) error {
 		return d.Path.Deliveries.Exclusively(ctx, ws.ID, "a fork", func(ctx context.Context) error {
 			_, err := d.Path.Queue.Submit(ctx, promptqueue.Submission{
@@ -777,10 +784,10 @@ func TestAnAccountsUsageIsKept(t *testing.T) {
 func TestAKeptAccountsUsageIsDrawnFromTheFirstView(t *testing.T) {
 	// Arrange: an earlier daemon kept the account's week.
 	d := turnpathtest.NewWith(t, func(deps *turnpath.Deps) {
-		if err := deps.State.SetAccountUsage(t.Context(), wsm.AccountUsage{
+		if err := deps.State.SetAccountUsage(t.Context(), accountstate.AccountUsage{
 			ConfigDir: turnpathtest.ConfigDir, ObservedAt: turnpathtest.Epoch,
-			Weekly: &wsm.AllowanceFigures{
-				Utilization: 0.53, ResetsAtS: turnpathtest.Epoch.Add(24 * time.Hour).Unix(), Verdict: wsm.VerdictAllowed,
+			Weekly: &accountstate.AllowanceFigures{
+				Utilization: 0.53, ResetsAtS: turnpathtest.Epoch.Add(24 * time.Hour).Unix(), Verdict: accountstate.VerdictAllowed,
 			},
 		}); err != nil {
 			t.Fatal(err)
@@ -848,7 +855,7 @@ func TestAMergesLabelInItsQueueIsKept(t *testing.T) {
 			return err
 		}
 		d.Path.Sidebar.SetMerge(ws.ID, footer.MergeFacts{State: "queued", QueuedAt: d.Clock.Now(), Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
-		d.Path.Sidebar.SetMergeQueue(wsm.RepoKey(record.Repo), sidebar.MergeQueue{
+		d.Path.Sidebar.SetMergeQueue(mergestate.RepoKey(record.Repo), sidebar.MergeQueue{
 			Repository: record.Repo, Line: []sidebar.QueueEntry{{Workspace: ws.ID, Batch: sidebar.BatchRunning}},
 		})
 		return nil
@@ -859,7 +866,7 @@ func TestAMergesLabelInItsQueueIsKept(t *testing.T) {
 	if len(kept) != 1 {
 		t.Fatalf("%d labels were kept, want the one the queue gave the merge", len(kept))
 	}
-	if label, _ := kept[0].(*wsm.QueueLabel); label == nil || label.Word == "" || !label.Since.Equal(d.Clock.Now()) {
+	if label, _ := kept[0].(*workspacestate.QueueLabel); label == nil || label.Word == "" || !label.Since.Equal(d.Clock.Now()) {
 		t.Fatalf("the label kept is %+v, want the row's word from now", label)
 	}
 }
@@ -982,12 +989,12 @@ func TestAPromptADrainHoldsIsNotedAsARefusal(t *testing.T) {
 	d := turnpathtest.New(t)
 	ws := d.OpenWorkspace("feature")
 	d.Do("drain the workspace", func(ctx context.Context) error {
-		if err := d.DB.PutDrainSchedule(ctx, wsm.DrainSchedule{
+		if err := d.DB.PutDrainSchedule(ctx, deploystate.DrainSchedule{
 			Reason: "deploy", Deadline: turnpathtest.Epoch.Add(time.Hour), SetAt: turnpathtest.Epoch,
 		}); err != nil {
 			return err
 		}
-		_, err := d.DB.AcquireLease(ctx, ws.ID, wsm.HolderDrain, wsm.PolicyHold)
+		_, err := d.DB.AcquireLease(ctx, ws.ID, sessionstate.HolderDrain, sessionstate.PolicyHold)
 		return err
 	})
 
@@ -1012,7 +1019,7 @@ func TestAPromptIsRefusedAtTheColdGate(t *testing.T) {
 	var refused error
 	d.Do("submit a prompt at the gate", func(ctx context.Context) error {
 		_, refused = d.Path.Queue.Submit(ctx, promptqueue.Submission{
-			WS: ws.ID, Turn: wsm.NewTurnID(), Said: turnpathtest.Said("asks"),
+			WS: ws.ID, Turn: ids.NewTurnID(), Said: turnpathtest.Said("asks"),
 			Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 		})
 		return nil
@@ -1066,14 +1073,14 @@ type failingReads struct {
 	usages, subscriptions error
 }
 
-func (f failingReads) AccountUsages(ctx context.Context) ([]wsm.AccountUsage, error) {
+func (f failingReads) AccountUsages(ctx context.Context) ([]accountstate.AccountUsage, error) {
 	if f.usages != nil {
 		return nil, f.usages
 	}
 	return f.DB.AccountUsages(ctx)
 }
 
-func (f failingReads) WorkspaceSubscriptions(ctx context.Context) ([]wsm.WorkspaceSubscription, error) {
+func (f failingReads) WorkspaceSubscriptions(ctx context.Context) ([]noticestate.WorkspaceSubscription, error) {
 	if f.subscriptions != nil {
 		return nil, f.subscriptions
 	}

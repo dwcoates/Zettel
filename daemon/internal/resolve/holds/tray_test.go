@@ -5,19 +5,19 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestTrayConvertsEachClassificationArm(t *testing.T) {
 	tests := []struct {
 		name string
-		held wsm.HeldPrompt
+		held promptstate.HeldPrompt
 		want string
 	}{
 		{
@@ -27,22 +27,22 @@ func TestTrayConvertsEachClassificationArm(t *testing.T) {
 		},
 		{
 			name: "classifying",
-			held: verdict(hold("t1", "fix it"), wsm.ArmClassifying, ""),
+			held: verdict(hold("t1", "fix it"), promptstate.ArmClassifying, ""),
 			want: "classifying",
 		},
 		{
 			name: "interject",
-			held: verdict(hold("t1", "stop and rebase"), wsm.ArmInterject, "explicit stop"),
+			held: verdict(hold("t1", "stop and rebase"), promptstate.ArmInterject, "explicit stop"),
 			want: "interject",
 		},
 		{
 			name: "after this tool call",
-			held: verdict(hold("t1", "also cover the edge case"), wsm.ArmAfterToolCall, "adds to the running work"),
+			held: verdict(hold("t1", "also cover the edge case"), promptstate.ArmAfterToolCall, "adds to the running work"),
 			want: "after_tool_call",
 		},
 		{
 			name: "hold for turn end",
-			held: verdict(hold("t1", "then run the tests"), wsm.ArmHoldForTurnEnd, "no urgency"),
+			held: verdict(hold("t1", "then run the tests"), promptstate.ArmHoldForTurnEnd, "no urgency"),
 			want: "hold_for_turn_end",
 		},
 		{
@@ -52,19 +52,23 @@ func TestTrayConvertsEachClassificationArm(t *testing.T) {
 		},
 		{
 			name: "classification error",
-			held: verdict(hold("t1", "who knows"), wsm.ArmClassificationError, "the judge answered neither token"),
+			held: verdict(hold("t1", "who knows"), promptstate.ArmClassificationError, "the judge answered neither token"),
 			want: "classification_error",
 		},
 		{
 			name: "unjudged under a daemon hold draws daemon_held",
-			held: func() wsm.HeldPrompt { h := hold("t1", "after the merge"); h.Hold = kindOf(wsm.HoldMerge); return h }(),
+			held: func() promptstate.HeldPrompt {
+				h := hold("t1", "after the merge")
+				h.Hold = kindOf(promptstate.HoldMerge)
+				return h
+			}(),
 			want: "daemon_held",
 		},
 		{
 			name: "a verdict under a daemon hold keeps its verdict",
-			held: func() wsm.HeldPrompt {
-				h := verdict(hold("t1", "then run the tests"), wsm.ArmHoldForTurnEnd, "no urgency")
-				h.Hold = kindOf(wsm.HoldMerge)
+			held: func() promptstate.HeldPrompt {
+				h := verdict(hold("t1", "then run the tests"), promptstate.ArmHoldForTurnEnd, "no urgency")
+				h.Hold = kindOf(promptstate.HoldMerge)
 				return h
 			}(),
 			want: "hold_for_turn_end",
@@ -76,7 +80,7 @@ func TestTrayConvertsEachClassificationArm(t *testing.T) {
 			r, _ := newRenderer(t)
 
 			// Act.
-			r.SetHeldPrompts(testWS, []wsm.HeldPrompt{tc.held}, false)
+			r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{tc.held}, false)
 
 			// Assert.
 			if got := classificationName(onlyPrompt(t, latest(t, r))); got != tc.want {
@@ -91,7 +95,7 @@ func TestTrayCardCarriesTheBodyItsDrawerResolves(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("t1", "look at this")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("t1", "look at this")}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetBody().GetBlocks()[0].GetText().GetProse().GetSource().GetMarkdown(); got != "drawn:look at this" {
@@ -102,10 +106,10 @@ func TestTrayCardCarriesTheBodyItsDrawerResolves(t *testing.T) {
 func TestTrayCarriesTheAfterToolCallRationale(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
-	held := verdict(hold("t1", "also cover the edge case"), wsm.ArmAfterToolCall, "adds to the running work")
+	held := verdict(hold("t1", "also cover the edge case"), promptstate.ArmAfterToolCall, "adds to the running work")
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetAfterToolCall().GetRationale(); got != "adds to the running work" {
@@ -116,10 +120,10 @@ func TestTrayCarriesTheAfterToolCallRationale(t *testing.T) {
 func TestTrayCarriesTheInterjectRationale(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
-	held := verdict(hold("t1", "stop"), wsm.ArmInterject, "the user said stop")
+	held := verdict(hold("t1", "stop"), promptstate.ArmInterject, "the user said stop")
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	got := onlyPrompt(t, latest(t, r)).GetInterject().GetRationale()
@@ -134,7 +138,7 @@ func TestTrayNamesTheUninterruptibleCommand(t *testing.T) {
 	held := uninterruptible(hold("t1", "wait"), conversationv1.SessionCommand_SESSION_COMMAND_CLEAR)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	got := onlyPrompt(t, latest(t, r)).GetUninterruptibleTurn().GetCommand()
@@ -149,7 +153,7 @@ func TestTrayRecordsAnUninterruptibleVerdictThatNamesNoCommand(t *testing.T) {
 	held := uninterruptible(hold("t1", "wait"), conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if !hasError(surfaces.Records(), "daemon.holds.classification") {
@@ -163,7 +167,7 @@ func TestTrayStillDrawsAnUninterruptibleVerdictThatNamesNoCommand(t *testing.T) 
 	held := uninterruptible(hold("t1", "wait"), conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert: the prompt is really held, so hiding it would hide pending work.
 	if len(prompts(t, latest(t, r))) != 1 {
@@ -174,15 +178,15 @@ func TestTrayStillDrawsAnUninterruptibleVerdictThatNamesNoCommand(t *testing.T) 
 func TestTrayConvertsEachHoldArm(t *testing.T) {
 	tests := []struct {
 		name     string
-		kind     *wsm.HoldKind
+		kind     *promptstate.HoldKind
 		schedule string
 		want     string
 	}{
 		{name: "no condition leaves the oneof unset", kind: nil, want: ""},
-		{name: "shutdown", kind: kindOf(wsm.HoldShutdown), schedule: "sched-1", want: "shutdown"},
-		{name: "reconnect", kind: kindOf(wsm.HoldReconnect), want: "reconnect"},
-		{name: "build refresh", kind: kindOf(wsm.HoldBuildRefresh), want: "build_refresh"},
-		{name: "merge", kind: kindOf(wsm.HoldMerge), want: "merge"},
+		{name: "shutdown", kind: kindOf(promptstate.HoldShutdown), schedule: "sched-1", want: "shutdown"},
+		{name: "reconnect", kind: kindOf(promptstate.HoldReconnect), want: "reconnect"},
+		{name: "build refresh", kind: kindOf(promptstate.HoldBuildRefresh), want: "build_refresh"},
+		{name: "merge", kind: kindOf(promptstate.HoldMerge), want: "merge"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,7 +197,7 @@ func TestTrayConvertsEachHoldArm(t *testing.T) {
 			held.ScheduleID = tc.schedule
 
 			// Act.
-			r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+			r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 			// Assert.
 			if got := holdName(onlyPrompt(t, latest(t, r))); got != tc.want {
@@ -222,8 +226,8 @@ func TestASessionHoldIsAfterLoadingWhileAShimLoads(t *testing.T) {
 			// Arrange.
 			r, _ := newRenderer(t)
 			held := hold("t1", "queued")
-			held.Hold = kindOf(wsm.HoldReconnect)
-			r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+			held.Hold = kindOf(promptstate.HoldReconnect)
+			r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 			// Act.
 			r.SetShimLoading(testWS, tc.loading)
@@ -241,11 +245,11 @@ func TestTrayCarriesTheShutdownSchedule(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
 	held := hold("t1", "queued")
-	held.Hold = kindOf(wsm.HoldShutdown)
+	held.Hold = kindOf(promptstate.HoldShutdown)
 	held.ScheduleID = "sched-7"
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetShutdown().GetScheduleId(); got != "sched-7" {
@@ -257,10 +261,10 @@ func TestTrayRecordsAShutdownHoldThatNamesNoSchedule(t *testing.T) {
 	// Arrange.
 	r, surfaces := newRenderer(t)
 	held := hold("t1", "queued")
-	held.Hold = kindOf(wsm.HoldShutdown)
+	held.Hold = kindOf(promptstate.HoldShutdown)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if !hasError(surfaces.Records(), "daemon.holds.hold") {
@@ -278,7 +282,7 @@ func TestTrayCarriesTheWholeSaid(t *testing.T) {
 	})
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if got := len(onlyPrompt(t, latest(t, r)).GetSaid().GetContent().GetBlocks()); got != 2 {
@@ -291,7 +295,7 @@ func TestTrayCarriesTheMintedTurn(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("turn-42", "queued")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("turn-42", "queued")}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetTurn().GetValue(); got != "turn-42" {
@@ -304,7 +308,7 @@ func TestTrayStampsWhenThePromptWasQueued(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("t1", "queued")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("t1", "queued")}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetQueuedAt().GetAtMs(); got != queuedAt.UnixMilli() {
@@ -316,10 +320,10 @@ func TestTraySkipsARetiredHold(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
 	retired := hold("t1", "already delivered")
-	retired.Tombstone = &wsm.Tombstone{Kind: "delivered", At: queuedAt}
+	retired.Tombstone = &promptstate.Tombstone{Kind: "delivered", At: queuedAt}
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{retired, hold("t2", "still standing")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{retired, hold("t2", "still standing")}, false)
 
 	// Assert.
 	got := prompts(t, latest(t, r))
@@ -336,7 +340,7 @@ func TestTrayDrawsHoldsOldestFirst(t *testing.T) {
 	older := hold("t-older", "first")
 
 	// Act: handed to the tray newest-first, so only the resolver's order can fix it.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{newer, older}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{newer, older}, false)
 
 	// Assert.
 	got := prompts(t, latest(t, r))
@@ -350,7 +354,7 @@ func TestTrayBreaksAnOrderTieOnTheTurnId(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("t-b", "second"), hold("t-a", "first")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("t-b", "second"), hold("t-a", "first")}, false)
 
 	// Assert.
 	got := prompts(t, latest(t, r))
@@ -364,7 +368,7 @@ func TestTrayNeverReordersTheCallersSlice(t *testing.T) {
 	r, _ := newRenderer(t)
 	newer := hold("t-newer", "second")
 	newer.QueuedAt = queuedAt.Add(time.Second)
-	given := []wsm.HeldPrompt{newer, hold("t-older", "first")}
+	given := []promptstate.HeldPrompt{newer, hold("t-older", "first")}
 
 	// Act.
 	r.SetHeldPrompts(testWS, given, false)
@@ -376,9 +380,9 @@ func TestTrayNeverReordersTheCallersSlice(t *testing.T) {
 }
 
 // uninterruptible stamps the uninterruptible-turn verdict with its command.
-func uninterruptible(h wsm.HeldPrompt, command conversationv1.SessionCommand) wsm.HeldPrompt {
-	h.Classification = &wsm.Classification{
-		Arm:     wsm.ArmUninterruptibleTurn,
+func uninterruptible(h promptstate.HeldPrompt, command conversationv1.SessionCommand) promptstate.HeldPrompt {
+	h.Classification = &promptstate.Classification{
+		Arm:     promptstate.ArmUninterruptibleTurn,
 		Command: command,
 		At:      queuedAt,
 	}
@@ -386,7 +390,7 @@ func uninterruptible(h wsm.HeldPrompt, command conversationv1.SessionCommand) ws
 }
 
 // kindOf takes a hold kind's address, which the record stores as a pointer.
-func kindOf(k wsm.HoldKind) *wsm.HoldKind { return &k }
+func kindOf(k promptstate.HoldKind) *promptstate.HoldKind { return &k }
 
 // classificationName names the verdict arm the entry carries.
 func classificationName(p *frontendv1.HeldPrompt) string {
@@ -714,11 +718,11 @@ func TestHeldStatusShutdownWithNoScheduleOmitsTheId(t *testing.T) {
 func TestHeldStatusNeverEmitsAnEmptyLabel(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
-	held := []wsm.HeldPrompt{
+	held := []promptstate.HeldPrompt{
 		hold("t0", "a"),
-		verdict(hold("t1", "b"), wsm.ArmInterject, ""),
-		verdict(hold("t2", "c"), wsm.ArmHoldForTurnEnd, ""),
-		verdict(hold("t3", "d"), wsm.ArmClassificationError, ""),
+		verdict(hold("t1", "b"), promptstate.ArmInterject, ""),
+		verdict(hold("t2", "c"), promptstate.ArmHoldForTurnEnd, ""),
+		verdict(hold("t3", "d"), promptstate.ArmClassificationError, ""),
 		uninterruptible(hold("t4", "e"), conversationv1.SessionCommand_SESSION_COMMAND_COMPACT),
 	}
 
@@ -736,12 +740,12 @@ func TestHeldStatusNeverEmitsAnEmptyLabel(t *testing.T) {
 func TestTrayCarriesTheComposedBadge(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
-	held := verdict(hold("t1", "then run the tests"), wsm.ArmHoldForTurnEnd, "no urgency")
-	held.Hold = kindOf(wsm.HoldShutdown)
+	held := verdict(hold("t1", "then run the tests"), promptstate.ArmHoldForTurnEnd, "no urgency")
+	held.Hold = kindOf(promptstate.HoldShutdown)
 	held.ScheduleID = "s-7"
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	got := promptStatus(onlyPrompt(t, latest(t, r)))
@@ -754,11 +758,11 @@ func TestTrayCarriesTheComposedBadge(t *testing.T) {
 func TestTrayCarriesTheSentNowMark(t *testing.T) {
 	// Arrange.
 	r, _ := newRenderer(t)
-	held := verdict(hold("t1", "then run the tests"), wsm.ArmHoldForTurnEnd, "no urgency")
-	held.SentNow = &wsm.SentNow{WaitsFor: "the bounce brings up the new session"}
+	held := verdict(hold("t1", "then run the tests"), promptstate.ArmHoldForTurnEnd, "no urgency")
+	held.SentNow = &promptstate.SentNow{WaitsFor: "the bounce brings up the new session"}
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	prompt := onlyPrompt(t, latest(t, r))
@@ -777,7 +781,7 @@ func TestTrayCarriesNoSentNowWithoutAMark(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{verdict(hold("t1", "x"), wsm.ArmHoldForTurnEnd, "no urgency")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{verdict(hold("t1", "x"), promptstate.ArmHoldForTurnEnd, "no urgency")}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetSentNow(); got != nil {
@@ -796,12 +800,12 @@ func uninterruptibleArm(command conversationv1.SessionCommand) *frontendv1.HeldP
 func TestTrayCarriesAHeldSessionAct(t *testing.T) {
 	tests := []struct {
 		name string
-		act  wsm.HeldAct
+		act  promptstate.HeldAct
 		want func(*frontendv1.HeldSessionAct) string
 	}{
-		{name: "a model change", act: wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"},
+		{name: "a model change", act: promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"},
 			want: func(a *frontendv1.HeldSessionAct) string { return a.GetModel().GetModel() }},
-		{name: "a permission-mode change", act: wsm.HeldAct{Kind: wsm.ActPermissionMode, Value: "plan"},
+		{name: "a permission-mode change", act: promptstate.HeldAct{Kind: promptstate.ActPermissionMode, Value: "plan"},
 			want: func(a *frontendv1.HeldSessionAct) string { return a.GetPermissionMode().GetMode() }},
 	}
 	for _, tc := range tests {
@@ -813,7 +817,7 @@ func TestTrayCarriesAHeldSessionAct(t *testing.T) {
 			held.Act = &act
 
 			// Act.
-			r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+			r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 			// Assert.
 			if got := tc.want(onlyPrompt(t, latest(t, r)).GetAct()); got != tc.act.Value {
@@ -828,7 +832,7 @@ func TestTrayCarriesNoActForAPrompt(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("t1", "fix it")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("t1", "fix it")}, false)
 
 	// Assert.
 	if act := onlyPrompt(t, latest(t, r)).GetAct(); act != nil {
@@ -840,10 +844,10 @@ func TestTrayRecordsAnUnknownActLoudly(t *testing.T) {
 	// Arrange.
 	r, sink := newRenderer(t)
 	held := hold("t1", "theme dark")
-	held.Act = &wsm.HeldAct{Kind: "theme", Value: "dark"}
+	held.Act = &promptstate.HeldAct{Kind: "theme", Value: "dark"}
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if act := onlyPrompt(t, latest(t, r)).GetAct(); act != nil {
@@ -861,7 +865,7 @@ func TestTrayMarksACoalescedHold(t *testing.T) {
 	held.Coalesced = true
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	if onlyPrompt(t, latest(t, r)).GetCoalesced() == nil {
@@ -874,11 +878,11 @@ func TestTrayComposesTheCoalescedNote(t *testing.T) {
 	r, _ := newRenderer(t)
 	// A classifier in flight is the stamped arm: an unjudged record draws
 	// awaiting_delivery since 2026-10-10.
-	held := verdict(hold("t1", "a\nb"), wsm.ArmClassifying, "")
+	held := verdict(hold("t1", "a\nb"), promptstate.ArmClassifying, "")
 	held.Coalesced = true
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, false)
 
 	// Assert.
 	got := promptStatus(onlyPrompt(t, latest(t, r)))
@@ -888,7 +892,7 @@ func TestTrayComposesTheCoalescedNote(t *testing.T) {
 }
 
 // queuedSecond is a hold queued one second after queuedAt, behind hold().
-func queuedSecond(turn, text string) wsm.HeldPrompt {
+func queuedSecond(turn, text string) promptstate.HeldPrompt {
 	h := hold(turn, text)
 	h.QueuedAt = queuedAt.Add(time.Second)
 	return h
@@ -904,43 +908,47 @@ func foldAboveOf(p *frontendv1.HeldPrompt) string {
 }
 
 func TestTrayOffersFoldAbove(t *testing.T) {
-	modelChange := func(turn string) wsm.HeldPrompt {
+	modelChange := func(turn string) promptstate.HeldPrompt {
 		h := hold(turn, "model")
-		h.Act = &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}
+		h.Act = &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}
 		return h
 	}
 	tests := []struct {
 		name    string
-		holds   []wsm.HeldPrompt
+		holds   []promptstate.HeldPrompt
 		editing ids.TurnID
 		// want is each drawn entry's fold target, in display order.
 		want []string
 	}{
 		{
 			name:  "the second of two prompts folds into the first, and the first offers nothing",
-			holds: []wsm.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
+			holds: []promptstate.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
 			want:  []string{"", "t1"},
 		},
 		{
 			name:  "nothing is offered behind a held model change",
-			holds: []wsm.HeldPrompt{modelChange("t1"), queuedSecond("t2", "second")},
+			holds: []promptstate.HeldPrompt{modelChange("t1"), queuedSecond("t2", "second")},
 			want:  []string{"", ""},
 		},
 		{
 			name:  "nothing is offered behind a held /compact",
-			holds: []wsm.HeldPrompt{hold("t1", "/compact"), queuedSecond("t2", "second")},
+			holds: []promptstate.HeldPrompt{hold("t1", "/compact"), queuedSecond("t2", "second")},
 			want:  []string{"", ""},
 		},
 		{
-			name:  "a held model change offers nothing itself",
-			holds: []wsm.HeldPrompt{hold("t1", "first"), func() wsm.HeldPrompt { h := modelChange("t2"); h.QueuedAt = queuedAt.Add(time.Second); return h }()},
-			want:  []string{"", ""},
+			name: "a held model change offers nothing itself",
+			holds: []promptstate.HeldPrompt{hold("t1", "first"), func() promptstate.HeldPrompt {
+				h := modelChange("t2")
+				h.QueuedAt = queuedAt.Add(time.Second)
+				return h
+			}()},
+			want: []string{"", ""},
 		},
 		{
 			name: "nothing is offered behind a prompt with another author",
-			holds: []wsm.HeldPrompt{hold("t1", "first"), func() wsm.HeldPrompt {
+			holds: []promptstate.HeldPrompt{hold("t1", "first"), func() promptstate.HeldPrompt {
 				h := queuedSecond("t2", "second")
-				sender := wsm.WorkspaceID("ws-sender")
+				sender := ids.WorkspaceID("ws-sender")
 				h.Origin, h.SentBy = "PROMPT_ORIGIN_AGENT_SENT", &sender
 				return h
 			}()},
@@ -948,39 +956,47 @@ func TestTrayOffersFoldAbove(t *testing.T) {
 		},
 		{
 			name:    "nothing is offered while the entry ahead is being edited",
-			holds:   []wsm.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
+			holds:   []promptstate.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
 			editing: "t1",
 			want:    []string{"", ""},
 		},
 		{
 			name:    "nothing is offered while the entry itself is being edited",
-			holds:   []wsm.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
+			holds:   []promptstate.HeldPrompt{hold("t1", "first"), queuedSecond("t2", "second")},
 			editing: "t2",
 			want:    []string{"", ""},
 		},
 		{
 			name: "a retired entry between two prompts is skipped: the fold names the standing one",
-			holds: []wsm.HeldPrompt{
+			holds: []promptstate.HeldPrompt{
 				hold("t1", "first"),
-				func() wsm.HeldPrompt {
+				func() promptstate.HeldPrompt {
 					h := queuedSecond("t2", "gone")
-					h.Tombstone = &wsm.Tombstone{Kind: "dropped", At: queuedAt}
+					h.Tombstone = &promptstate.Tombstone{Kind: "dropped", At: queuedAt}
 					return h
 				}(),
-				func() wsm.HeldPrompt { h := hold("t3", "third"); h.QueuedAt = queuedAt.Add(2 * time.Second); return h }(),
+				func() promptstate.HeldPrompt {
+					h := hold("t3", "third")
+					h.QueuedAt = queuedAt.Add(2 * time.Second)
+					return h
+				}(),
 			},
 			want: []string{"", "t1"},
 		},
 		{
 			name: "an entry drawn nowhere between two prompts is skipped: the fold names the drawn one",
-			holds: []wsm.HeldPrompt{
+			holds: []promptstate.HeldPrompt{
 				hold("t1", "first"),
-				func() wsm.HeldPrompt {
+				func() promptstate.HeldPrompt {
 					h := queuedSecond("t2", "file yourself into a subsection")
 					h.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_SUBSECTION_PLACEMENT.String()
 					return h
 				}(),
-				func() wsm.HeldPrompt { h := hold("t3", "third"); h.QueuedAt = queuedAt.Add(2 * time.Second); return h }(),
+				func() promptstate.HeldPrompt {
+					h := hold("t3", "third")
+					h.QueuedAt = queuedAt.Add(2 * time.Second)
+					return h
+				}(),
 			},
 			want: []string{"", "t1"},
 		},
@@ -1018,7 +1034,7 @@ func TestTrayDrawsNoCardForADaemonNotice(t *testing.T) {
 	sent.QueuedAt = queuedAt.Add(time.Second)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{notice, sent}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{notice, sent}, false)
 
 	// Assert.
 	cards := latest(t, r)
@@ -1034,10 +1050,10 @@ func TestTrayDrawsNoCardForADaemonNotice(t *testing.T) {
 func TestTrayCardCarriesTheSenderHeaderItsResolverNames(t *testing.T) {
 	// Arrange.
 	header := &frontendv1.FeedAgentPromptAddress{Name: &frontendv1.FeedAgentPromptAddressName{Text: "parser-fix"}}
-	held := []wsm.HeldPrompt{hold("t1", "look at this")}
+	held := []promptstate.HeldPrompt{hold("t1", "look at this")}
 
 	// Act.
-	cards := holds.Prompts(held, "", holds.ShimStartNone, false, textBody, func(wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return header }, dlog.NewTestSurfaces().Global())
+	cards := holds.Prompts(held, "", holds.ShimStartNone, false, textBody, func(promptstate.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return header }, dlog.NewTestSurfaces().Global())
 
 	// Assert.
 	if len(cards) != 1 || cards[0].Prompt.GetSender() != header {
@@ -1050,7 +1066,7 @@ func TestTrayCardOfAPromptNoAgentSentHasNoSender(t *testing.T) {
 	r, _ := newRenderer(t)
 
 	// Act.
-	r.SetHeldPrompts(testWS, []wsm.HeldPrompt{hold("t1", "look at this")}, false)
+	r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{hold("t1", "look at this")}, false)
 
 	// Assert.
 	if got := onlyPrompt(t, latest(t, r)).GetSender(); got != nil {
@@ -1063,14 +1079,14 @@ func TestTrayCardOfAPromptNoAgentSentHasNoSender(t *testing.T) {
 func TestTrayDrawsTheColdGateExactlyWhileItStands(t *testing.T) {
 	tests := []struct {
 		name string
-		kind wsm.HoldKind
+		kind promptstate.HoldKind
 		gate bool
 		want string
 	}{
-		{name: "a session wait, the gate there", kind: wsm.HoldReconnect, gate: true, want: "cold_gate"},
-		{name: "a session wait, the gate not there", kind: wsm.HoldReconnect, gate: false, want: "reconnect"},
-		{name: "a merge's hold, the gate there", kind: wsm.HoldMerge, gate: true, want: "merge"},
-		{name: "a build refresh's hold, the gate there", kind: wsm.HoldBuildRefresh, gate: true, want: "build_refresh"},
+		{name: "a session wait, the gate there", kind: promptstate.HoldReconnect, gate: true, want: "cold_gate"},
+		{name: "a session wait, the gate not there", kind: promptstate.HoldReconnect, gate: false, want: "reconnect"},
+		{name: "a merge's hold, the gate there", kind: promptstate.HoldMerge, gate: true, want: "merge"},
+		{name: "a build refresh's hold, the gate there", kind: promptstate.HoldBuildRefresh, gate: true, want: "build_refresh"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1080,7 +1096,7 @@ func TestTrayDrawsTheColdGateExactlyWhileItStands(t *testing.T) {
 			held.Hold = kindOf(tc.kind)
 
 			// Act.
-			r.SetHeldPrompts(testWS, []wsm.HeldPrompt{held}, tc.gate)
+			r.SetHeldPrompts(testWS, []promptstate.HeldPrompt{held}, tc.gate)
 
 			// Assert.
 			if got := holdName(onlyPrompt(t, latest(t, r))); got != tc.want {

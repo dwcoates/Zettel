@@ -8,6 +8,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -23,14 +25,14 @@ var errStub = errors.New("health test: unstubbed call")
 type stubDB struct {
 	wsm.DB
 
-	workspaces   map[ids.WorkspaceID]wsm.Workspace
+	workspaces   map[ids.WorkspaceID]workspacestate.Workspace
 	workspaceErr error
 
-	faults    []wsm.Fault
+	faults    []viewstate.Fault
 	faultsErr error
-	scopes    []wsm.FaultScope
+	scopes    []viewstate.FaultScope
 
-	openedFault wsm.Fault
+	openedFault viewstate.Fault
 	openedID    ids.FaultID
 	openErr     error
 
@@ -39,18 +41,18 @@ type stubDB struct {
 	closeErr error
 }
 
-func (d *stubDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *stubDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
 	w, ok := d.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, errors.New("no such workspace")
+		return workspacestate.Workspace{}, errors.New("no such workspace")
 	}
 	return w, nil
 }
 
-func (d *stubDB) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (d *stubDB) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	d.scopes = append(d.scopes, scope)
 	if d.faultsErr != nil {
 		return nil, d.faultsErr
@@ -58,7 +60,7 @@ func (d *stubDB) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Faul
 	return d.faults, nil
 }
 
-func (d *stubDB) OpenFault(_ context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (d *stubDB) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	if d.openErr != nil {
 		return "", d.openErr
 	}
@@ -159,7 +161,7 @@ type memFaults struct {
 	wsm.DB
 
 	seq    int
-	faults []wsm.Fault
+	faults []viewstate.Fault
 	closed map[ids.FaultID]time.Time
 
 	readErr  error
@@ -169,12 +171,12 @@ type memFaults struct {
 func newMemFaults() *memFaults { return &memFaults{closed: map[ids.FaultID]time.Time{}} }
 
 // seed records a standing fault directly and answers its id.
-func (m *memFaults) seed(f wsm.Fault) ids.FaultID {
+func (m *memFaults) seed(f viewstate.Fault) ids.FaultID {
 	id, _ := m.OpenFault(context.Background(), f)
 	return id
 }
 
-func (m *memFaults) OpenFault(_ context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (m *memFaults) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	m.seq++
 	f.ID = ids.FaultID("fault-" + string(rune('0'+m.seq)))
 	m.faults = append(m.faults, f)
@@ -189,11 +191,11 @@ func (m *memFaults) CloseFault(_ context.Context, id ids.FaultID, at time.Time) 
 	return nil
 }
 
-func (m *memFaults) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (m *memFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	if m.readErr != nil {
 		return nil, m.readErr
 	}
-	var out []wsm.Fault
+	var out []viewstate.Fault
 	for _, f := range m.faults {
 		if _, gone := m.closed[f.ID]; gone {
 			continue

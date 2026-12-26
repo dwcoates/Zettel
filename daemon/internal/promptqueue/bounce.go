@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"io/fs"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -14,7 +18,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -594,7 +597,7 @@ func (q *queue) decideDeparture(ws ids.WorkspaceID, departed Watcher, departure 
 		case departure.Ordered:
 			fields["why"] = "this daemon ended the session itself; the next bring-up spawns the installed build"
 			unregister = bounce.ErrUnregistered
-		case errors.Is(recordErr, wsm.ErrNotFound):
+		case errors.Is(recordErr, statepkg.ErrNotFound):
 			fields["why"] = "the workspace is no longer registered"
 			unregister = bounce.ErrUnregistered
 		case recordErr != nil:
@@ -659,9 +662,9 @@ func (q *queue) decideDeparture(ws ids.WorkspaceID, departed Watcher, departure 
 // ONE UNATTENDED REVIVAL UNTIL A TURN ENDS. A shim that dies again before any
 // turn has ended since the last one cannot hold a session; respawning it would
 // loop. That second death is left down, loudly, and the next prompt revives it.
-func (q *queue) reviveAfterDeath(ws ids.WorkspaceID, state *wsState, record wsm.Workspace, recordErr error, log dlog.Logger) {
+func (q *queue) reviveAfterDeath(ws ids.WorkspaceID, state *wsState, record workspacestate.Workspace, recordErr error, log dlog.Logger) {
 	switch {
-	case errors.Is(recordErr, wsm.ErrNotFound):
+	case errors.Is(recordErr, statepkg.ErrNotFound):
 		log.Debug(opRevive, "the shim died with its workspace no longer registered; nothing is brought back", nil)
 		return
 	case recordErr != nil:
@@ -805,10 +808,10 @@ func (q *queue) heldBehindOccupantLocked(ctx context.Context, d *delivery, pendi
 	}
 	fields := dlog.Context{"reason": reason, "lease": string(lease.ID)}
 	switch lease.Holder {
-	case wsm.HolderHibernate:
+	case sessionstate.HolderHibernate:
 		log.Info(opBounce, "a stand-down's lease holds the workspace; the bounce stays registered, the workspace is not drained, and the lease's release takes it", fields)
 		return true
-	case wsm.HolderFinish:
+	case sessionstate.HolderFinish:
 		log.Info(opBounce, "a finish's lease holds the workspace; the bounce stays registered, the workspace is not drained, and the finish's record drops it or its refusal's release takes it", fields)
 		return true
 	}
@@ -843,7 +846,7 @@ func (q *queue) heldBehindMergeLocked(ctx context.Context, d *delivery, pending 
 		})
 		return true
 	}
-	if !held || lease.Holder != wsm.HolderMerge {
+	if !held || lease.Holder != sessionstate.HolderMerge {
 		return false
 	}
 	// A DISPATCH-QUIET MOVE NEVER WAITS BEHIND A MERGE: the handover it runs
@@ -1449,7 +1452,7 @@ func (q *queue) releaseDrainHoldsLocked(ctx context.Context, ws ids.WorkspaceID,
 		log.Error(opBounce, "could not read the occupancy lease before resuming dispatch", dlog.Context{"cause": err.Error()})
 		return false
 	}
-	holding := held && lease.Policy == wsm.PolicyHold
+	holding := held && lease.Policy == sessionstate.PolicyHold
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(opBounce, "could not read the holds the drain stamped", dlog.Context{"cause": err.Error()})
@@ -1457,7 +1460,7 @@ func (q *queue) releaseDrainHoldsLocked(ctx context.Context, ws ids.WorkspaceID,
 	}
 	released, kept := 0, 0
 	for _, h := range standing {
-		if h.Tombstone != nil || h.Hold == nil || *h.Hold != wsm.HoldBuildRefresh {
+		if h.Tombstone != nil || h.Hold == nil || *h.Hold != promptstate.HoldBuildRefresh {
 			continue
 		}
 		if holding && !exemptFromLease(lease, submissionOf(h).Origin) {

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/wsm"
 )
 
 // longOutage is an outage long enough to pull beats forward.
@@ -22,7 +22,7 @@ func outageOf(down time.Duration) netstate.Outage {
 }
 
 // dueIn is a visible workspace whose next beat is due IN from now.
-func dueIn(in time.Duration) wsm.Workspace {
+func dueIn(in time.Duration) workspacestate.Workspace {
 	return beatable(visible(), KeepaliveInterval-in)
 }
 

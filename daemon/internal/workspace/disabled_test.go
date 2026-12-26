@@ -7,16 +7,16 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // disabledRecord is WS, disabled.
-func disabledRecord(ws wsm.Workspace) wsm.Workspace {
+func disabledRecord(ws workspacestate.Workspace) workspacestate.Workspace {
 	at := time.Unix(100, 0)
 	ws.DisabledAt = &at
 	return ws

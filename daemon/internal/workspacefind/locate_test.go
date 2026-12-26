@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	idspkg "zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // locateRegistry is a registry of an open workspace, a hidden merge
@@ -18,22 +18,22 @@ import (
 // workspace the closed stream draws, a closed one it no longer draws, a
 // merged workspace (in no stream), and a thread sharing the open workspace's
 // directory.
-func locateRegistry() []wsm.WorkspaceHead {
+func locateRegistry() []workspacestate.WorkspaceHead {
 	landed := epoch()
 	return heads(
-		wsm.Workspace{ID: "ws-open", Dir: "/wt/open", Name: "open-one"},
-		wsm.Workspace{ID: "ws-backlogged", Dir: "/wt/backlogged", Name: "backlogged-one", Backlogged: true},
-		wsm.Workspace{ID: "ws-nested", Dir: "/wt/open/nested", Name: "nested-one"},
-		wsm.Workspace{ID: "ws-drawn", Dir: "/wt/drawn", Name: "drawn-one", Finished: true},
-		wsm.Workspace{ID: "ws-gone", Dir: "/wt/gone", Name: "gone-one", Finished: true},
-		wsm.Workspace{ID: "ws-merged", Dir: "/wt/merged", Name: "merged-one", Finished: true, MergedAt: &landed},
-		wsm.Workspace{ID: "ws-thread", Dir: "/wt/open", Name: "open-one", Kind: wsm.WorkspaceKindThread},
+		workspacestate.Workspace{ID: "ws-open", Dir: "/wt/open", Name: "open-one"},
+		workspacestate.Workspace{ID: "ws-backlogged", Dir: "/wt/backlogged", Name: "backlogged-one", Backlogged: true},
+		workspacestate.Workspace{ID: "ws-nested", Dir: "/wt/open/nested", Name: "nested-one"},
+		workspacestate.Workspace{ID: "ws-drawn", Dir: "/wt/drawn", Name: "drawn-one", Finished: true},
+		workspacestate.Workspace{ID: "ws-gone", Dir: "/wt/gone", Name: "gone-one", Finished: true},
+		workspacestate.Workspace{ID: "ws-merged", Dir: "/wt/merged", Name: "merged-one", Finished: true, MergedAt: &landed},
+		workspacestate.Workspace{ID: "ws-thread", Dir: "/wt/open", Name: "open-one", Kind: workspacestate.WorkspaceKindThread},
 	)
 }
 
 // heads answers the heads of WORKSPACES, in order.
-func heads(workspaces ...wsm.Workspace) []wsm.WorkspaceHead {
-	out := make([]wsm.WorkspaceHead, 0, len(workspaces))
+func heads(workspaces ...workspacestate.Workspace) []workspacestate.WorkspaceHead {
+	out := make([]workspacestate.WorkspaceHead, 0, len(workspaces))
 	for _, ws := range workspaces {
 		out = append(out, ws.Head())
 	}
@@ -53,21 +53,21 @@ func TestLocate(t *testing.T) {
 	tests := []struct {
 		name string
 		by   LocateBy
-		want []wsm.WorkspaceID
+		want []idspkg.WorkspaceID
 	}{
-		{name: "an open workspace by name, its thread left out", by: LocateBy{Name: "open-one"}, want: []wsm.WorkspaceID{"ws-open"}},
-		{name: "a backlogged workspace by name", by: LocateBy{Name: "backlogged-one"}, want: []wsm.WorkspaceID{"ws-backlogged"}},
-		{name: "a closed workspace the closed stream draws by name", by: LocateBy{Name: "drawn-one"}, want: []wsm.WorkspaceID{"ws-drawn"}},
-		{name: "a merged workspace, in no stream, by name", by: LocateBy{Name: "merged-one"}, want: []wsm.WorkspaceID{"ws-merged"}},
-		{name: "a merged workspace contains its worktree's subdirectory", by: LocateBy{Containing: "/wt/merged/src"}, want: []wsm.WorkspaceID{"ws-merged"}},
+		{name: "an open workspace by name, its thread left out", by: LocateBy{Name: "open-one"}, want: []idspkg.WorkspaceID{"ws-open"}},
+		{name: "a backlogged workspace by name", by: LocateBy{Name: "backlogged-one"}, want: []idspkg.WorkspaceID{"ws-backlogged"}},
+		{name: "a closed workspace the closed stream draws by name", by: LocateBy{Name: "drawn-one"}, want: []idspkg.WorkspaceID{"ws-drawn"}},
+		{name: "a merged workspace, in no stream, by name", by: LocateBy{Name: "merged-one"}, want: []idspkg.WorkspaceID{"ws-merged"}},
+		{name: "a merged workspace contains its worktree's subdirectory", by: LocateBy{Containing: "/wt/merged/src"}, want: []idspkg.WorkspaceID{"ws-merged"}},
 		{name: "a closed workspace the roster no longer draws is not located", by: LocateBy{Name: "gone-one"}},
 		{name: "an unknown name", by: LocateBy{Name: "nobody"}},
-		{name: "a backlogged workspace at its directory", by: LocateBy{At: "/wt/backlogged"}, want: []wsm.WorkspaceID{"ws-backlogged"}},
-		{name: "an exact directory reads a trailing slash as the same", by: LocateBy{At: "/wt/open/"}, want: []wsm.WorkspaceID{"ws-open"}},
+		{name: "a backlogged workspace at its directory", by: LocateBy{At: "/wt/backlogged"}, want: []idspkg.WorkspaceID{"ws-backlogged"}},
+		{name: "an exact directory reads a trailing slash as the same", by: LocateBy{At: "/wt/open/"}, want: []idspkg.WorkspaceID{"ws-open"}},
 		{name: "a directory inside a worktree is not at it", by: LocateBy{At: "/wt/open/src"}},
-		{name: "a backlogged workspace contains its worktree's subdirectory", by: LocateBy{Containing: "/wt/backlogged/modules/app"}, want: []wsm.WorkspaceID{"ws-backlogged"}},
-		{name: "the deepest of nested worktrees contains", by: LocateBy{Containing: "/wt/open/nested/src"}, want: []wsm.WorkspaceID{"ws-nested"}},
-		{name: "the outer worktree contains outside the nested one", by: LocateBy{Containing: "/wt/open/src"}, want: []wsm.WorkspaceID{"ws-open"}},
+		{name: "a backlogged workspace contains its worktree's subdirectory", by: LocateBy{Containing: "/wt/backlogged/modules/app"}, want: []idspkg.WorkspaceID{"ws-backlogged"}},
+		{name: "the deepest of nested worktrees contains", by: LocateBy{Containing: "/wt/open/nested/src"}, want: []idspkg.WorkspaceID{"ws-nested"}},
+		{name: "the outer worktree contains outside the nested one", by: LocateBy{Containing: "/wt/open/src"}, want: []idspkg.WorkspaceID{"ws-open"}},
 		{name: "a sibling sharing a prefix is not contained", by: LocateBy{Containing: "/wt/openly"}},
 		{name: "a directory in no worktree", by: LocateBy{Containing: "/elsewhere"}},
 	}
@@ -77,7 +77,7 @@ func TestLocate(t *testing.T) {
 			located := Locate(Candidates{Workspaces: locateRegistry()}, locatePush(), tt.by)
 
 			// Assert
-			var got []wsm.WorkspaceID
+			var got []idspkg.WorkspaceID
 			for _, ws := range located {
 				got = append(got, ws.ID)
 			}
@@ -90,7 +90,7 @@ func TestLocate(t *testing.T) {
 
 func TestLocateAnswersEveryWorkspaceOfAName(t *testing.T) {
 	// Arrange
-	registry := heads(wsm.Workspace{ID: "ws-1", Dir: "/wt/one", Name: "twin"}, wsm.Workspace{ID: "ws-2", Dir: "/wt/two", Name: "twin"})
+	registry := heads(workspacestate.Workspace{ID: "ws-1", Dir: "/wt/one", Name: "twin"}, workspacestate.Workspace{ID: "ws-2", Dir: "/wt/two", Name: "twin"})
 
 	// Act
 	located := Locate(Candidates{Workspaces: registry}, &frontendv1.RosterPush{}, LocateBy{Name: "twin"})
@@ -104,7 +104,7 @@ func TestLocateAnswersEveryWorkspaceOfAName(t *testing.T) {
 func TestLocateContainingPrefersTheOpenWorkspaceAtAReusedDirectory(t *testing.T) {
 	// Arrange: a drawn closed workspace and an open one at the same worktree,
 	// the closed one first in registry order.
-	registry := heads(wsm.Workspace{ID: "ws-old", Dir: "/wt/reused", Finished: true}, wsm.Workspace{ID: "ws-new", Dir: "/wt/reused"})
+	registry := heads(workspacestate.Workspace{ID: "ws-old", Dir: "/wt/reused", Finished: true}, workspacestate.Workspace{ID: "ws-new", Dir: "/wt/reused"})
 	roster := &frontendv1.RosterPush{Finished: &frontendv1.RosterFinishedRows{Rows: []*frontendv1.RosterFinishedRow{{
 		Row: &frontendv1.RosterRow{Workspace: &frontendv1.RosterRowWorkspace{Workspace: &workspacev1.WorkspaceRef{Id: "ws-old"}}}}}}}
 
@@ -132,28 +132,28 @@ func TestLocatePanicsOnALocateThatNamesNothing(t *testing.T) {
 // recordingReader answers the head reads with ANSWER (or ERR) and records
 // what each was asked.
 type recordingReader struct {
-	answer []wsm.WorkspaceHead
-	spaces []wsm.WorkspaceHead
+	answer []workspacestate.WorkspaceHead
+	spaces []workspacestate.WorkspaceHead
 	err    error
 	dirs   []string
 	name   string
-	within *wsm.RepoID
+	within *idspkg.RepoID
 	reads  int
 }
 
-func (r *recordingReader) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]wsm.WorkspaceHead, error) {
+func (r *recordingReader) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]workspacestate.WorkspaceHead, error) {
 	r.reads++
 	r.dirs = dirs
 	return r.answer, r.err
 }
 
-func (r *recordingReader) WorkspaceHeadsNamed(_ context.Context, name string) ([]wsm.WorkspaceHead, error) {
+func (r *recordingReader) WorkspaceHeadsNamed(_ context.Context, name string) ([]workspacestate.WorkspaceHead, error) {
 	r.reads++
 	r.name = name
 	return r.answer, r.err
 }
 
-func (r *recordingReader) SpaceLeadHeadsNamed(_ context.Context, name string, within *wsm.RepoID) ([]wsm.WorkspaceHead, error) {
+func (r *recordingReader) SpaceLeadHeadsNamed(_ context.Context, name string, within *idspkg.RepoID) ([]workspacestate.WorkspaceHead, error) {
 	r.reads++
 	r.name, r.within = name, within
 	return r.spaces, r.err
@@ -193,7 +193,7 @@ func TestReadCandidatesReadsOnlyTheRowsALocateCouldMatch(t *testing.T) {
 			if reader.reads != tt.wantReads || !reflect.DeepEqual(reader.dirs, tt.wantDirs) || reader.name != tt.wantName {
 				t.Fatalf("read %d times, dirs %v name %q; want %d, dirs %v name %q", reader.reads, reader.dirs, reader.name, tt.wantReads, tt.wantDirs, tt.wantName)
 			}
-			wantSpaces := []wsm.WorkspaceHead(nil)
+			wantSpaces := []workspacestate.WorkspaceHead(nil)
 			if tt.wantSpaces {
 				wantSpaces = spaces
 			}
@@ -274,10 +274,10 @@ func TestReadCandidatesThenLocateMatchesLocateOverTheWholeRegistry(t *testing.T)
 
 // registryReader answers the head reads by filtering a whole registry, as
 // the store's indexed reads do.
-type registryReader []wsm.WorkspaceHead
+type registryReader []workspacestate.WorkspaceHead
 
-func (r registryReader) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]wsm.WorkspaceHead, error) {
-	var out []wsm.WorkspaceHead
+func (r registryReader) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]workspacestate.WorkspaceHead, error) {
+	var out []workspacestate.WorkspaceHead
 	for _, h := range r {
 		for _, dir := range dirs {
 			if h.Dir == dir {
@@ -288,8 +288,8 @@ func (r registryReader) WorkspaceHeadsAt(_ context.Context, dirs []string) ([]ws
 	return out, nil
 }
 
-func (r registryReader) WorkspaceHeadsNamed(_ context.Context, name string) ([]wsm.WorkspaceHead, error) {
-	var out []wsm.WorkspaceHead
+func (r registryReader) WorkspaceHeadsNamed(_ context.Context, name string) ([]workspacestate.WorkspaceHead, error) {
+	var out []workspacestate.WorkspaceHead
 	for _, h := range r {
 		if h.Name == name {
 			out = append(out, h)
@@ -299,7 +299,7 @@ func (r registryReader) WorkspaceHeadsNamed(_ context.Context, name string) ([]w
 }
 
 // SpaceLeadHeadsNamed answers no lead: the registry holds no space's lead.
-func (r registryReader) SpaceLeadHeadsNamed(context.Context, string, *wsm.RepoID) ([]wsm.WorkspaceHead, error) {
+func (r registryReader) SpaceLeadHeadsNamed(context.Context, string, *idspkg.RepoID) ([]workspacestate.WorkspaceHead, error) {
 	return nil, nil
 }
 
@@ -307,11 +307,11 @@ func TestLocateAnswersTheLeadsOfASpaceAfterTheWorkspacesOfItsName(t *testing.T) 
 	// Arrange: a workspace named "doom" and the repository doom's lead,
 	// whose own name is "main (doom)"; a closed subsection lead the roster
 	// does not draw; and a lead matched both ways.
-	workspaces := heads(wsm.Workspace{ID: "ws-doom", Dir: "/wt/doom", Name: "doom"}, wsm.Workspace{ID: "ws-both", Dir: "/wt/both", Name: "doom"})
+	workspaces := heads(workspacestate.Workspace{ID: "ws-doom", Dir: "/wt/doom", Name: "doom"}, workspacestate.Workspace{ID: "ws-both", Dir: "/wt/both", Name: "doom"})
 	spaces := heads(
-		wsm.Workspace{ID: "ws-main", Dir: "/repos/doom", Name: "main (doom)", Leads: wsm.SpaceRepository},
-		wsm.Workspace{ID: "ws-ended", Dir: "/wt/ended", Name: "doom", Leads: wsm.SpaceSubsection, Finished: true},
-		wsm.Workspace{ID: "ws-both", Dir: "/wt/both", Name: "doom"},
+		workspacestate.Workspace{ID: "ws-main", Dir: "/repos/doom", Name: "main (doom)", Leads: workspacestate.SpaceRepository},
+		workspacestate.Workspace{ID: "ws-ended", Dir: "/wt/ended", Name: "doom", Leads: workspacestate.SpaceSubsection, Finished: true},
+		workspacestate.Workspace{ID: "ws-both", Dir: "/wt/both", Name: "doom"},
 	)
 
 	// Act
@@ -319,11 +319,11 @@ func TestLocateAnswersTheLeadsOfASpaceAfterTheWorkspacesOfItsName(t *testing.T) 
 
 	// Assert: both are answered, which the caller refuses as ambiguous; the
 	// ended space is not located, and no lead is answered twice.
-	var ids []wsm.WorkspaceID
+	var ids []idspkg.WorkspaceID
 	for _, ws := range got {
 		ids = append(ids, ws.ID)
 	}
-	if !reflect.DeepEqual(ids, []wsm.WorkspaceID{"ws-doom", "ws-both", "ws-main"}) {
+	if !reflect.DeepEqual(ids, []idspkg.WorkspaceID{"ws-doom", "ws-both", "ws-main"}) {
 		t.Fatalf("located %v, want the workspaces then the repository's lead", ids)
 	}
 }

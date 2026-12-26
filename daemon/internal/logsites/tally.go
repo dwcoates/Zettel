@@ -45,11 +45,11 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -57,15 +57,15 @@ const opPass = "daemon.logsites.pass"
 
 // Store is the part of the daemon's store the tally keeps its rows in.
 type Store interface {
-	LogSiteSnapshot(ctx context.Context, now func() time.Time) (wsm.LogSiteBoundaries, time.Time, error)
+	LogSiteSnapshot(ctx context.Context, now func() time.Time) (deploystate.LogSiteBoundaries, time.Time, error)
 	RecordLogSiteDeploy(ctx context.Context, now func() time.Time) (time.Time, error)
 	PruneLogSiteDeploys(ctx context.Context, keep int) (int64, error)
 	LogSiteCursor(ctx context.Context, file string) (int64, bool, error)
-	TallyLogSites(ctx context.Context, c wsm.LogSiteChunk) (bool, error)
+	TallyLogSites(ctx context.Context, c deploystate.LogSiteChunk) (bool, error)
 	ForgetLogSiteCursors(ctx context.Context, live []string) (int64, error)
-	LogSiteRows(ctx context.Context, from, to time.Time, levels []string) ([]wsm.LogSiteRow, error)
+	LogSiteRows(ctx context.Context, from, to time.Time, levels []string) ([]deploystate.LogSiteRow, error)
 	OldestLogSiteHour(ctx context.Context) (time.Time, bool, error)
-	LogSiteEdgeAt(ctx context.Context, at time.Time) (wsm.LogSiteEdge, error)
+	LogSiteEdgeAt(ctx context.Context, at time.Time) (deploystate.LogSiteEdge, error)
 }
 
 const (
@@ -250,7 +250,7 @@ func (t *Tallier) fileFailed(path, reason string, err error) error {
 
 // tallyFile tallies SRC from its cursor, one chunk per transaction, to the
 // end of its last whole line or its first record at or after UNTIL.
-func (t *Tallier) tallyFile(ctx context.Context, src source, id string, bounds wsm.LogSiteBoundaries, until time.Time, report *Report) error {
+func (t *Tallier) tallyFile(ctx context.Context, src source, id string, bounds deploystate.LogSiteBoundaries, until time.Time, report *Report) error {
 	offset, _, err := t.store.LogSiteCursor(ctx, id)
 	if err != nil {
 		return err
@@ -287,7 +287,7 @@ func (t *Tallier) tallyFile(ctx context.Context, src source, id string, bounds w
 			return err
 		}
 		if chunk.to > offset {
-			applied, err := t.store.TallyLogSites(ctx, wsm.LogSiteChunk{
+			applied, err := t.store.TallyLogSites(ctx, deploystate.LogSiteChunk{
 				File: id, Path: src.path, From: offset, To: chunk.to, Counts: chunk.counts(), At: t.now(),
 			})
 			if err != nil {
@@ -329,12 +329,12 @@ type countKey struct {
 type chunkTally struct {
 	to      int64
 	records int64
-	rows    map[countKey]*wsm.LogSiteCount
+	rows    map[countKey]*deploystate.LogSiteCount
 }
 
 // counts answers the chunk's rows in a stable order.
-func (c chunkTally) counts() []wsm.LogSiteCount {
-	out := make([]wsm.LogSiteCount, 0, len(c.rows))
+func (c chunkTally) counts() []deploystate.LogSiteCount {
+	out := make([]deploystate.LogSiteCount, 0, len(c.rows))
 	for _, n := range c.rows {
 		out = append(out, *n)
 	}
@@ -361,9 +361,9 @@ const readBufferBytes = 64 << 10
 // readChunk reads whole lines from R, which stands at FROM, until a chunk's
 // worth, the end of its last whole line, or a record at or after UNTIL; DONE
 // reports that the file holds nothing more for this pass.
-func readChunk(ctx context.Context, r *bufio.Reader, from int64, bounds wsm.LogSiteBoundaries, until time.Time,
+func readChunk(ctx context.Context, r *bufio.Reader, from int64, bounds deploystate.LogSiteBoundaries, until time.Time,
 	report *Report, malformed, malformedAt *int64) (chunkTally, bool, error) {
-	c := chunkTally{to: from, rows: map[countKey]*wsm.LogSiteCount{}}
+	c := chunkTally{to: from, rows: map[countKey]*deploystate.LogSiteCount{}}
 	for c.to-from < ChunkBytes {
 		if err := ctx.Err(); err != nil {
 			return c, true, err
@@ -428,7 +428,7 @@ func (c *chunkTally) add(deploy, bucket time.Time, rec record) {
 	key := countKey{deploy: deploy, site: rec.site, level: rec.level, bucket: bucket}
 	n, ok := c.rows[key]
 	if !ok {
-		n = &wsm.LogSiteCount{Deploy: deploy, Site: rec.site, Level: rec.level, Bucket: bucket, FirstSeen: rec.at}
+		n = &deploystate.LogSiteCount{Deploy: deploy, Site: rec.site, Level: rec.level, Bucket: bucket, FirstSeen: rec.at}
 		c.rows[key] = n
 	}
 	n.Count += rec.records

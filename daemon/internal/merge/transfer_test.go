@@ -15,7 +15,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/wsm"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -141,7 +143,7 @@ func TestATransferWithdrawsARequestWaitingForItsTurnLeavingItRecorded(t *testing
 	if waiting {
 		t.Fatal("the request's wait stands here after its workspace moved")
 	}
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("entry state = %v, want the request still recorded for the adopting daemon", state)
 	}
 }
@@ -220,7 +222,7 @@ func TestATakenBackTransferResumesItsMergeHere(t *testing.T) {
 
 // queuedLedger reads the ledger identity the harness workspace's queued merge
 // carries on its row.
-func queuedLedger(t *testing.T, h *harness) wsm.LeaseID {
+func queuedLedger(t *testing.T, h *harness) ids.LeaseID {
 	t.Helper()
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
 	for _, entry := range entries {
@@ -241,7 +243,7 @@ func queuedLedger(t *testing.T, h *harness) wsm.LeaseID {
 
 // queuedHeadsAre fails unless HEADS is a non-empty run of LEDGER's head, every
 // one published pinned.
-func queuedHeadsAre(t *testing.T, heads []synthesized, ledger wsm.LeaseID) {
+func queuedHeadsAre(t *testing.T, heads []synthesized, ledger ids.LeaseID) {
 	t.Helper()
 	if len(heads) == 0 {
 		t.Fatal("no bubble was drawn for the queued merge")
@@ -307,7 +309,7 @@ func TestAQueuedMergeAnEarlierBuildRecordedIsGivenABubble(t *testing.T) {
 		t.Fatalf("RequestMerge: %v", err)
 	}
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()][0].State = wsm.MergeQueued
+	h.db.queues[h.repoKey()][0].State = mergestate.MergeQueued
 	h.db.mu.Unlock()
 
 	// Act.
@@ -453,7 +455,7 @@ func TestAHeldQueueSuspendsItsRunningMergesInWorkspaceOrder(t *testing.T) {
 	}
 
 	// Act.
-	err := h.o.suspendHeld(context.Background(), []wsm.RepoKey{h.repoKey()}, suspendPause)
+	err := h.o.suspendHeld(context.Background(), []mergestate.RepoKey{h.repoKey()}, suspendPause)
 
 	// Assert.
 	if err != nil {
@@ -697,7 +699,7 @@ func TestATakeBackWhoseHeldAbandonmentFailsAnswersTheFailure(t *testing.T) {
 }
 
 func TestATakeBackThatFailsLeavesTheWorkspaceThisDaemons(t *testing.T) {
-	garbled := &wsm.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("garbled")}
+	garbled := &statepkg.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("garbled")}
 	locked := errors.New("database is locked")
 	tests := []struct {
 		name    string
@@ -710,7 +712,7 @@ func TestATakeBackThatFailsLeavesTheWorkspaceThisDaemons(t *testing.T) {
 	}{
 		{name: "its merge cannot be taken up", arrange: func(h *harness) { h.db.jobDecodeErrs[theWorkspace] = garbled }, cause: garbled, owed: true,
 			record: logLike{level: "error", op: "daemon.merge.adopt", text: "could not take up a merge",
-				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": wsm.MergeQueued.String(), "holds_back_its_queue": "false"}}},
+				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": mergestate.MergeQueued.String(), "holds_back_its_queue": "false"}}},
 		{name: "the queues cannot be read", arrange: func(h *harness) { h.db.allQueuesErr = locked }, cause: locked, owed: true,
 			record: logLike{level: "error", op: "daemon.merge.adopt", text: "could not read the merge queues to take the workspace's merges",
 				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}},
@@ -795,7 +797,7 @@ func TestATakeBackLeavesAMergeStillEndingHereToItsRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("AdoptWorkspace: %v", err)
 			}
-			if state, inLine := h.entryState(); !inLine || state != wsm.MergeAdmitted {
+			if state, inLine := h.entryState(); !inLine || state != mergestate.MergeAdmitted {
 				t.Fatalf("the entry stands %v (in line %v), want it left admitted for its run to take off", state, inLine)
 			}
 			if h.o.pendingResume(theWorkspace) {
@@ -805,7 +807,7 @@ func TestATakeBackLeavesAMergeStillEndingHereToItsRun(t *testing.T) {
 				t.Fatalf("the workspace still counts as taken away: %+v", waits)
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the workspace's merge is still ending here",
-				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": wsm.MergeAdmitted.String()}}) {
+				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": mergestate.MergeAdmitted.String()}}) {
 				t.Fatalf("no record of the merge left to its run: %+v", h.logs.Records())
 			}
 		})
@@ -1247,13 +1249,13 @@ func TestAPausedMergeOfAWorkspaceThatStaysGoesBackToItsPlaceInLine(t *testing.T)
 	tests := []struct {
 		name      string
 		lease     bool
-		wantState wsm.MergeQueueState
+		wantState mergestate.MergeQueueState
 		wantLevel string
 		wantMsg   string
 	}{
-		{name: "a paused merge holding its lease goes back in line", lease: true, wantState: wsm.MergeQueued,
+		{name: "a paused merge holding its lease goes back in line", lease: true, wantState: mergestate.MergeQueued,
 			wantLevel: "info", wantMsg: "the workspace waits here for its work to end, so the merge a handover paused goes back to its place in line; it starts again once its workspace moves"},
-		{name: "an admitted merge holding no lease is a broken store and moves nothing", wantState: wsm.MergeAdmitted,
+		{name: "an admitted merge holding no lease is a broken store and moves nothing", wantState: mergestate.MergeAdmitted,
 			wantLevel: "error", wantMsg: "the paused merge's lease could not be read; it holds its queue until the workspace moves"},
 	}
 	for _, tt := range tests {
@@ -1262,9 +1264,9 @@ func TestAPausedMergeOfAWorkspaceThatStaysGoesBackToItsPlaceInLine(t *testing.T)
 			h := newHarness(t)
 			enqueue(t, h)
 			h.db.mu.Lock()
-			h.db.queues[h.repoKey()][0].State = wsm.MergeAdmitted
+			h.db.queues[h.repoKey()][0].State = mergestate.MergeAdmitted
 			if tt.lease {
-				h.db.leases[theWorkspace] = wsm.Lease{ID: "lease-paused", Workspace: theWorkspace, Holder: wsm.HolderMerge}
+				h.db.leases[theWorkspace] = sessionstate.Lease{ID: "lease-paused", Workspace: theWorkspace, Holder: sessionstate.HolderMerge}
 			}
 			h.db.mu.Unlock()
 
@@ -1288,7 +1290,7 @@ func TestAPausedMergeOfAWorkspaceThatStaysGoesBackToItsPlaceInLine(t *testing.T)
 
 // liveRoundOf answers the live round of the harness workspace's ledger, nil
 // when none stands live.
-func liveRoundOf(t *testing.T, h *harness) *wsm.TabInterval {
+func liveRoundOf(t *testing.T, h *harness) *sessionstate.TabInterval {
 	t.Helper()
 	ledgers, err := h.db.MergeLedger(context.Background(), theWorkspace)
 	if err != nil {

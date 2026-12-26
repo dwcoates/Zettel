@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestARenameBounceMovesBetweenTheStandDownAndThePrelaunch(t *testing.T) {
@@ -140,7 +140,7 @@ func TestAFreshBootsSettleTakesUpEveryOwedMove(t *testing.T) {
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
 	h.registry.park = true
-	if err := h.db.Rename(context.Background(), ws, "moved", &wsm.MoveTarget{Branch: "moved", Dir: dir + "-moved"}); err != nil {
+	if err := h.db.Rename(context.Background(), ws, "moved", &workspacestate.MoveTarget{Branch: "moved", Dir: dir + "-moved"}); err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
 	h.moves.owed[ws] = true

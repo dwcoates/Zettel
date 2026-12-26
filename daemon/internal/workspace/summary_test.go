@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // footerSummary is a whole summary of the footer work.
-var footerSummary = wsm.WorkspaceSummary{
+var footerSummary = workspacestate.WorkspaceSummary{
 	Long:  "The footer's stall detail reads wrong at a cold gate. Fix what it states.",
 	Short: "Fix the footer's stall detail.",
 }
@@ -40,19 +40,19 @@ func TestSetSummaryRecordsTheSummaryThroughTheKeeper(t *testing.T) {
 func TestSetSummaryRefusesAPartThatBreaksItsForm(t *testing.T) {
 	tests := []struct {
 		name     string
-		summary  wsm.WorkspaceSummary
+		summary  workspacestate.WorkspaceSummary
 		part     any
 		textKey  string
 		wantText string
 	}{
 		{name: "a long summary of one sentence",
-			summary: wsm.WorkspaceSummary{Long: "Fix the footer.", Short: "Fix the footer"},
+			summary: workspacestate.WorkspaceSummary{Long: "Fix the footer.", Short: "Fix the footer"},
 			part:    summaryPartLong, textKey: "long_summary", wantText: "Fix the footer."},
 		{name: "a short summary joining clauses",
-			summary: wsm.WorkspaceSummary{Long: footerSummary.Long, Short: "Fix the footer, then the topbar"},
+			summary: workspacestate.WorkspaceSummary{Long: footerSummary.Long, Short: "Fix the footer, then the topbar"},
 			part:    summaryPartShort, textKey: "short_summary", wantText: "Fix the footer, then the topbar"},
 		{name: "both broken names the long one first",
-			summary: wsm.WorkspaceSummary{Long: "Fix the footer.", Short: "Fix the footer, then the topbar"},
+			summary: workspacestate.WorkspaceSummary{Long: "Fix the footer.", Short: "Fix the footer, then the topbar"},
 			part:    summaryPartLong, textKey: "long_summary", wantText: "Fix the footer."},
 	}
 	for _, tt := range tests {
@@ -118,13 +118,13 @@ func TestSummaryFieldsAnswerEachPartAsTheWireCarriesIt(t *testing.T) {
 	short, long := "Fix the footer", "The footer stalls. Fix it."
 	tests := []struct {
 		name      string
-		summary   *wsm.WorkspaceSummary
+		summary   *workspacestate.WorkspaceSummary
 		wantShort *string
 		wantLong  *string
 	}{
 		{name: "no summary stands", summary: nil},
-		{name: "a whole summary", summary: &wsm.WorkspaceSummary{Long: long, Short: short}, wantShort: &short, wantLong: &long},
-		{name: "a short summary alone", summary: &wsm.WorkspaceSummary{Short: short}, wantShort: &short},
+		{name: "a whole summary", summary: &workspacestate.WorkspaceSummary{Long: long, Short: short}, wantShort: &short, wantLong: &long},
+		{name: "a short summary alone", summary: &workspacestate.WorkspaceSummary{Short: short}, wantShort: &short},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

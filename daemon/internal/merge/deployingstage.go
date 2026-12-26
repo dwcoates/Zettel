@@ -6,13 +6,15 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE MERGE'S DEPLOYING STAGE SPANS ITS DEPLOY'S CHECK (owner request,
@@ -22,7 +24,7 @@ import (
 // merge queue lead's approval, an escalation, a dispatch of what the deploy
 // broke, or a release without the lead's word (a deploy that changed
 // nothing, a quiet window, a repository that checks no deploys now). Its
-// record is durable (wsm.DeployingMerge), since the deploy replaces the
+// record is durable (deploystate.DeployingMerge), since the deploy replaces the
 // daemon that wrote it.
 //
 // THE RECORD HOLDS THE QUEUE'S HEAD (deployHold), TAKEN IN THE TEARDOWN'S
@@ -33,7 +35,7 @@ import (
 // deploy's Building edge, asynchronously after the kick (2026-11-24: the pump
 // admitted the next merge in that instant, and the sidebar kept it as the
 // head while the landed merge's check ran). The record's stage
-// (wsm.DeployingStage) ties it to the deploy that carries it, so only that
+// (deploystate.DeployingStage) ties it to the deploy that carries it, so only that
 // deploy's check ends it, and its release ends it in the same write: the
 // head is held at every instant from the teardown to that check's end.
 //
@@ -41,7 +43,7 @@ import (
 // serves (DeployUncheckedLandings): the deploy its predecessor was asked for
 // is not carried across a restart, and nothing else would end the hold. A
 // remediation finish's hold is tied to its covering deploy the same way
-// (wsm.RemediationFinish.Covered).
+// (deploystate.RemediationFinish.Covered).
 //
 // THE STEP IS MEASURED ONCE (zettel_merge_step_seconds{step="deploying"}):
 // at the check's end when the deploy is checked (closeDeploying), at the
@@ -69,7 +71,7 @@ func (o *orchestrator) observeDeploying(repository string, span deployingSpan) {
 // once its exit is written (span).
 type deployingExit struct {
 	span  deployingSpan
-	merge *wsm.DeployingMerge
+	merge *deploystate.DeployingMerge
 }
 
 // deployingExitOf takes the run's deploying step for its teardown, deciding
@@ -137,23 +139,23 @@ func (e deployingExit) settle(r *run, left error) {
 // begin. Its queue entry still stands (the teardown reads it before the run
 // leaves its line), and an admitted head's clock is active; one that is not
 // is a broken invariant, answered.
-func (r *run) deployingMerge(ctx context.Context, span deployingSpan) (wsm.DeployingMerge, error) {
+func (r *run) deployingMerge(ctx context.Context, span deployingSpan) (deploystate.DeployingMerge, error) {
 	entry, err := r.o.entryOf(ctx, r.repo, r.ws)
 	if err != nil {
-		return wsm.DeployingMerge{}, err
+		return deploystate.DeployingMerge{}, err
 	}
-	if entry.Clock.Phase != wsm.MergeClockActive {
-		return wsm.DeployingMerge{}, fmt.Errorf("merge: the landing merge %s in %s stands on a %s clock, not an active one", r.ws, r.repo, entry.Clock.Phase)
+	if entry.Clock.Phase != mergestate.MergeClockActive {
+		return deploystate.DeployingMerge{}, fmt.Errorf("merge: the landing merge %s in %s stands on a %s clock, not an active one", r.ws, r.repo, entry.Clock.Phase)
 	}
 	record, err := r.o.deps.DB.Workspace(ctx, r.ws)
 	if err != nil {
-		return wsm.DeployingMerge{}, err
+		return deploystate.DeployingMerge{}, err
 	}
 	since, timed := span.began, true
 	if since.IsZero() {
 		since, timed = r.o.deps.Now(), false
 	}
-	return wsm.DeployingMerge{
+	return deploystate.DeployingMerge{
 		Repo: r.repo, Workspace: r.ws, Lease: r.lease.ID, Name: record.Name,
 		Branch: r.subject.branch, TargetDir: r.subject.targetDir,
 		ActiveSince: entry.Clock.Since, DeployingSince: since, Timed: timed,
@@ -163,11 +165,11 @@ func (r *run) deployingMerge(ctx context.Context, span deployingSpan) (wsm.Deplo
 // endDeployingMerge ends REPO's landed merge still deploying whose deploy
 // owes the check that ended OUTCOME without being released (an escalation, a
 // dispatch): its deploying step is measured to now. A merge a later deploy
-// carries is left holding the head (wsm.DeployingChecked). A failure is
+// carries is left holding the head (deploystate.DeployingChecked). A failure is
 // recorded at ERROR: the merge holds the head until the check's release ends
 // it in the release's own write (wsm.ReleaseDeployCheck).
-func (o *orchestrator) endDeployingMerge(ctx context.Context, repo wsm.RepoKey, outcome string) {
-	m, err := o.deps.DB.EndDeployingMerge(ctx, repo, wsm.DeployingChecked)
+func (o *orchestrator) endDeployingMerge(ctx context.Context, repo mergestate.RepoKey, outcome string) {
+	m, err := o.deps.DB.EndDeployingMerge(ctx, repo, deploystate.DeployingChecked)
 	if err != nil {
 		o.deps.Log.Global().Error("daemon.merge.deploying", "could not end the landed merge's deploying stage as its check ended; it holds the head until the check is released", dlog.Context{
 			"repo": string(repo), "outcome": outcome, "error": err.Error()})
@@ -183,8 +185,8 @@ func (o *orchestrator) endDeployingMerge(ctx context.Context, repo wsm.RepoKey, 
 // check (OweDeployChecks), so nothing else would end its hold. One no deploy
 // covered yet holds on: its deploy is still to commit. A queue whose merge
 // ended is republished and kicked.
-func (o *orchestrator) endUncheckedDeploying(ctx context.Context, repo wsm.RepoKey) error {
-	m, err := o.deps.DB.EndDeployingMerge(ctx, repo, wsm.DeployingCovered)
+func (o *orchestrator) endUncheckedDeploying(ctx context.Context, repo mergestate.RepoKey) error {
+	m, err := o.deps.DB.EndDeployingMerge(ctx, repo, deploystate.DeployingCovered)
 	if err != nil || m == nil {
 		return err
 	}
@@ -234,7 +236,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 		landings = append(landings, fmt.Sprintf("merge %s:%s:%s", m.Repo, m.Workspace, m.Stage))
 	}
 	for _, f := range finishes {
-		if f.Step == wsm.RemediationDeploying {
+		if f.Step == deploystate.RemediationDeploying {
 			landings = append(landings, fmt.Sprintf("remediation %s:%s:covered=%v", f.Repo, f.Workspace, f.Covered))
 		}
 	}
@@ -248,7 +250,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 
 // closeDeploying measures M's deploying step, when its record is timed, to
 // now, its check having ended OUTCOME.
-func (o *orchestrator) closeDeploying(ctx context.Context, m wsm.DeployingMerge, outcome string) {
+func (o *orchestrator) closeDeploying(ctx context.Context, m deploystate.DeployingMerge, outcome string) {
 	took := o.deps.Now().Sub(m.DeployingSince)
 	if m.Timed {
 		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergeapi.StepDeploying), took)
@@ -259,18 +261,18 @@ func (o *orchestrator) closeDeploying(ctx context.Context, m wsm.DeployingMerge,
 
 // deployingMember is M as the queue's status lists it: running, on its
 // deploying step.
-func deployingMember(m wsm.DeployingMerge) QueueMember {
+func deployingMember(m deploystate.DeployingMerge) QueueMember {
 	return QueueMember{Workspace: m.Workspace, Name: m.Name, Branch: m.Branch, Started: true, Step: mergeapi.StepDeploying}
 }
 
 // rosterDeploying is M as the roster's queue draws it: its head, being worked
 // on, its stages read from its ledger with its deploy stage live.
-func (o *orchestrator) rosterDeploying(ctx context.Context, m wsm.DeployingMerge) (*mergeapi.QueueEntry, error) {
+func (o *orchestrator) rosterDeploying(ctx context.Context, m deploystate.DeployingMerge) (*mergeapi.QueueEntry, error) {
 	ledgers, err := o.deps.DB.MergeLedger(ctx, m.Workspace)
 	if err != nil {
 		return nil, err
 	}
-	var intervals []wsm.TabInterval
+	var intervals []sessionstate.TabInterval
 	for _, ledger := range ledgers {
 		if ledger.Lease == m.Lease {
 			intervals = ledger.Intervals
@@ -304,7 +306,7 @@ func deployingView(view mergeView) mergeView {
 // deployingTabEntry is M as every merge's queue tab draws it, ahead of the
 // line: merging, on its deploy tab since its deploying step began. DIR is its
 // workspace's directory.
-func deployingTabEntry(m wsm.DeployingMerge, dir string) *frontendv1.FeedMergeQueueEntry {
+func deployingTabEntry(m deploystate.DeployingMerge, dir string) *frontendv1.FeedMergeQueueEntry {
 	return &frontendv1.FeedMergeQueueEntry{
 		Workspace: &frontendv1.FeedMergeQueueWorkspace{Ref: &workspacev1.WorkspaceRef{Id: string(m.Workspace), Dir: dir}},
 		Label:     &frontendv1.FeedMergeQueueLabel{Text: m.Name},

@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
@@ -18,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/slugrule"
-	"zettel/daemon/internal/wsm"
 )
 
 // priorDeploy is when the deploy before the production harness's began: a
@@ -52,14 +54,14 @@ func production(t *testing.T) *harness {
 func withRepositoryLead(t *testing.T, h *harness) {
 	t.Helper()
 	h.db.mu.Lock()
-	h.db.workspaces["ws-fixer"] = wsm.Workspace{ID: "ws-fixer", Name: "main (repo)", Repo: theRepository, Leads: wsm.SpaceRepository}
+	h.db.workspaces["ws-fixer"] = workspacestate.Workspace{ID: "ws-fixer", Name: "main (repo)", Repo: theRepository, Leads: workspacestate.SpaceRepository}
 	h.db.mu.Unlock()
 	h.db.recordRepositoryLead(theRepository, "ws-fixer")
 }
 
 // deployEnds owes the production span of the deploy at deployStarted and
 // ends that deploy as ENDING.
-func deployEnds(t *testing.T, h *harness, ending wsm.DeployEnding) {
+func deployEnds(t *testing.T, h *harness, ending deploystate.DeployEnding) {
 	t.Helper()
 	owe(t, h)
 	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, ending); err != nil {
@@ -80,13 +82,13 @@ func site(key, level string, last time.Time) logsites.Site {
 func TestALandingOwesTheSpanBeforeItAndItsEndMakesItDue(t *testing.T) {
 	cases := []struct {
 		name   string
-		ending wsm.DeployEnding
+		ending deploystate.DeployEnding
 		// wantDue is whether the span is to be told after the ending.
 		wantDue bool
 	}{
-		{name: "a finished deploy makes its span due", ending: wsm.DeployFinished, wantDue: true},
-		{name: "a deploy that stopped short makes its span due", ending: wsm.DeployStoppedShort, wantDue: true},
-		{name: "a crash drops its span, which runs on", ending: wsm.DaemonCrashed},
+		{name: "a finished deploy makes its span due", ending: deploystate.DeployFinished, wantDue: true},
+		{name: "a deploy that stopped short makes its span due", ending: deploystate.DeployStoppedShort, wantDue: true},
+		{name: "a crash drops its span, which runs on", ending: deploystate.DaemonCrashed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -175,7 +177,7 @@ func TestARepositoryWithoutProductionChecksOwesNoSpan(t *testing.T) {
 	}
 
 	// Act
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 
 	// Assert
 	if c, err := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h)); err != nil || c != nil {
@@ -186,7 +188,7 @@ func TestARepositoryWithoutProductionChecksOwesNoSpan(t *testing.T) {
 func TestADueSpanIsToldToTheRepositoryLeadWithItsSiteFile(t *testing.T) {
 	// Arrange: one site new to the span.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	h.sites.answers[priorDeploy] = logsites.Answer{Sites: []logsites.Site{site("aaaaaaaaaaaa", "error", deployStarted.Add(-time.Minute))}}
 	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if strings.HasPrefix(submittedText(sub), BriefProductionIntake+" ") {
@@ -220,7 +222,7 @@ func TestADueSpanIsToldToTheRepositoryLeadWithItsSiteFile(t *testing.T) {
 func TestASpanTheTallyNoLongerKeepsIsToldWithItsLossDeclared(t *testing.T) {
 	// Arrange: the span ended before the tally's oldest kept row.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	oldest := deployStarted.Add(3 * time.Hour)
 	h.sites.errs[priorDeploy] = &logsites.UnrecordedWindowError{Oldest: oldest}
 	h.queue.onSubmit = func(sub promptapi.Submission) {
@@ -260,7 +262,7 @@ func TestASpanTheTallyNoLongerKeepsIsToldWithItsLossDeclared(t *testing.T) {
 func TestAnUndecidedProductionTurnIsResumedOnceThenRecordedUnanswered(t *testing.T) {
 	// Arrange: the lead decides nothing in any turn.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 
 	// Act
 	h.o.Check(context.Background())
@@ -299,11 +301,11 @@ func TestASpanToldToAWorkspaceNoLongerTheLeadIsToldToTheLeadAfresh(t *testing.T)
 			// Arrange: the span was told to the production mediator
 			// the repository's lead replaced, in a turn of the mediator's.
 			h := production(t)
-			deployEnds(t, h, wsm.DeployFinished)
+			deployEnds(t, h, deploystate.DeployFinished)
 			if told, err := h.db.MarkProductionCheckPrompted(context.Background(), deployCheckKey(h), deployStarted, deployStarted.Add(time.Minute), "turn-retired"); err != nil || !told {
 				t.Fatalf("MarkProductionCheckPrompted = (%v, %v)", told, err)
 			}
-			h.db.turnWorkspaces = map[wsm.TurnID]ids.WorkspaceID{"turn-retired": "ws-retired"}
+			h.db.turnWorkspaces = map[ids.TurnID]ids.WorkspaceID{"turn-retired": "ws-retired"}
 			h.db.retellErr = tc.retellErr
 			h.queue.onSubmit = func(sub promptapi.Submission) {
 				if strings.HasPrefix(submittedText(sub), BriefProductionIntake+" ") {
@@ -330,8 +332,8 @@ func TestASpanToldToAWorkspaceNoLongerTheLeadIsToldToTheLeadAfresh(t *testing.T)
 func TestAProductionTurnTheUserInterruptedIsLeftToTheUser(t *testing.T) {
 	// Arrange
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
-	h.turnCloses = []wsm.TurnClose{wsm.CloseKilled}
+	deployEnds(t, h, deploystate.DeployFinished)
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseKilled}
 
 	// Act
 	h.o.Check(context.Background())
@@ -354,9 +356,9 @@ func TestDiffProductionSitesListsWhatIsNewToTheSpan(t *testing.T) {
 		span []logsites.Site
 		// before is the span before's sites; nil for no baseline.
 		before      []logsites.Site
-		owned       map[string]wsm.WorkspaceID
-		fixed       []wsm.FixedSite
-		kinds       []wsm.IgnoredRecordKind
+		owned       map[string]ids.WorkspaceID
+		fixed       []deploystate.FixedSite
+		kinds       []deploystate.IgnoredRecordKind
 		wantNew     []string
 		wantRefired []string
 		wantOwned   int
@@ -379,53 +381,53 @@ func TestDiffProductionSitesListsWhatIsNewToTheSpan(t *testing.T) {
 		{
 			name:      "a site an open child owns is left out",
 			span:      []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
-			owned:     map[string]wsm.WorkspaceID{"aaaaaaaaaaaa": "child"},
+			owned:     map[string]ids.WorkspaceID{"aaaaaaaaaaaa": "child"},
 			wantOwned: 1,
 		},
 		{
 			name:        "a site of an ignored kind is left out",
 			span:        []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
-			kinds:       []wsm.IgnoredRecordKind{{Operation: "daemon.aaaaaaaaaaaa", Why: "outside"}},
+			kinds:       []deploystate.IgnoredRecordKind{{Operation: "daemon.aaaaaaaaaaaa", Why: "outside"}},
 			wantIgnored: 1,
 		},
 		{
 			name:        "a fixed site firing after its fix landed is refired, even when the span before had it",
 			span:        []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
 			before:      []logsites.Site{site("aaaaaaaaaaaa", "warn", priorDeploy)},
-			fixed:       []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: fixedAt}},
+			fixed:       []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: fixedAt}},
 			wantRefired: []string{"aaaaaaaaaaaa"},
 		},
 		{
 			name:          "a site whose fix landed after the span ended is left out, not new",
 			span:          []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
-			fixed:         []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
+			fixed:         []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
 			wantUnshipped: 1,
 		},
 		{
 			name:          "a site whose fix landed after the span ended is left out, not refired, when the span before had it",
 			span:          []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
 			before:        []logsites.Site{site("aaaaaaaaaaaa", "warn", priorDeploy)},
-			fixed:         []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
+			fixed:         []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
 			wantUnshipped: 1,
 		},
 		{
 			name:    "a site whose fix landed as the span ended was in production for it",
 			span:    []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
-			fixed:   []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd}},
+			fixed:   []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd}},
 			wantNew: []string{"aaaaaaaaaaaa"},
 		},
 		{
 			name:      "a site an open child owns is counted owned even when another child's fix is unshipped",
 			span:      []logsites.Site{site("aaaaaaaaaaaa", "warn", deployStarted)},
-			owned:     map[string]wsm.WorkspaceID{"aaaaaaaaaaaa": "child-2"},
-			fixed:     []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
+			owned:     map[string]ids.WorkspaceID{"aaaaaaaaaaaa": "child-2"},
+			fixed:     []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: spanEnd.Add(time.Second)}},
 			wantOwned: 1,
 		},
 		{
 			name:   "a fixed site last seen before its fix landed is not refired",
 			span:   []logsites.Site{site("aaaaaaaaaaaa", "warn", fixedAt.Add(-time.Minute))},
 			before: []logsites.Site{site("aaaaaaaaaaaa", "warn", priorDeploy)},
-			fixed:  []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: fixedAt}},
+			fixed:  []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "child", LandedAt: fixedAt}},
 		},
 	}
 	for _, tc := range cases {
@@ -470,7 +472,7 @@ func TestDiffProductionSitesCarriesTheHoursTheTallyCovered(t *testing.T) {
 
 func TestRenderProductionSitesCountsWhatItLeftOut(t *testing.T) {
 	// Arrange
-	c := wsm.ProductionCheck{Since: priorDeploy, Until: deployStarted}
+	c := deploystate.ProductionCheck{Since: priorDeploy, Until: deployStarted}
 	sites := ProductionSites{Baseline: "no earlier span", Owned: 2, Unshipped: 3, Ignored: 4}
 
 	// Act
@@ -484,7 +486,7 @@ func TestRenderProductionSitesCountsWhatItLeftOut(t *testing.T) {
 }
 
 func TestSpanBeforeBaselineSaysHowTheSpanBeforeWasRead(t *testing.T) {
-	prev := wsm.ProductionCheck{Since: time.Date(2026, 11, 25, 19, 37, 44, 0, time.UTC), Until: time.Date(2026, 11, 25, 20, 13, 44, 0, time.UTC)}
+	prev := deploystate.ProductionCheck{Since: time.Date(2026, 11, 25, 19, 37, 44, 0, time.UTC), Until: time.Date(2026, 11, 25, 20, 13, 44, 0, time.UTC)}
 	tests := []struct {
 		name   string
 		answer logsites.Answer
@@ -523,7 +525,7 @@ func TestDiffProductionSitesCarriesWhetherTheSpanWasReadWidened(t *testing.T) {
 
 func TestRenderProductionSitesSaysHowMuchOfTheSpanTheTallyRead(t *testing.T) {
 	from, to := time.Date(2026, 11, 25, 16, 0, 0, 0, time.UTC), time.Date(2026, 11, 25, 17, 0, 0, 0, time.UTC)
-	c := wsm.ProductionCheck{Since: time.Date(2026, 11, 25, 4, 58, 6, 0, time.UTC), Until: time.Date(2026, 11, 25, 16, 31, 21, 0, time.UTC)}
+	c := deploystate.ProductionCheck{Since: time.Date(2026, 11, 25, 4, 58, 6, 0, time.UTC), Until: time.Date(2026, 11, 25, 16, 31, 21, 0, time.UTC)}
 	cases := []struct {
 		name       string
 		partial    bool
@@ -578,7 +580,7 @@ func TestRenderProductionSitesSaysHowMuchOfTheSpanTheTallyRead(t *testing.T) {
 // toldProduction makes the production harness's lead told of a due span.
 func toldProduction(t *testing.T, h *harness) {
 	t.Helper()
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	q := productionQueueOf(t, h)
 	if _, err := h.o.leadOf(context.Background(), productionRole, q, dlog.Context{}); err != nil {
 		t.Fatal(err)
@@ -601,8 +603,8 @@ func productionQueueOf(t *testing.T, h *harness) checkedQueue {
 // twoChildren is a dispatch of a remediation and an investigation.
 func twoChildren() ProductionDecisionRequest {
 	return ProductionDecisionRequest{Summary: "two problems", Children: []ProductionChildRequest{
-		{Name: "fix-tail", Kind: wsm.ProductionRemediation, Findings: []ProductionFinding{{Statement: "the shim's tail lags", Sites: []string{"aaaaaaaaaaaa"}, Evidence: []string{"tail lag 9s"}}}},
-		{Name: "ask-footer", Kind: wsm.ProductionInvestigation, Findings: []ProductionFinding{{Statement: "the footer flickers", Sites: []string{"bbbbbbbbbbbb"}, Evidence: []string{"redraw x40"}}}},
+		{Name: "fix-tail", Kind: deploystate.ProductionRemediation, Findings: []ProductionFinding{{Statement: "the shim's tail lags", Sites: []string{"aaaaaaaaaaaa"}, Evidence: []string{"tail lag 9s"}}}},
+		{Name: "ask-footer", Kind: deploystate.ProductionInvestigation, Findings: []ProductionFinding{{Statement: "the footer flickers", Sites: []string{"bbbbbbbbbbbb"}, Evidence: []string{"redraw x40"}}}},
 	}}
 }
 
@@ -639,7 +641,7 @@ func TestADispatchIsRefusedWholeAndUndone(t *testing.T) {
 		wantUndone int
 	}{
 		{name: "a site an open child owns refuses before anything is made", arm: ArmSiteOwned, arrange: func(t *testing.T, h *harness) {
-			if err := h.db.DecideProductionCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, wsm.ProductionDispatched, "held", []wsm.ProductionChild{{Workspace: "holder", Kind: wsm.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
+			if err := h.db.DecideProductionCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, deploystate.ProductionDispatched, "held", []deploystate.ProductionChild{{Workspace: "holder", Kind: deploystate.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
 				t.Fatal(err)
 			}
 			if _, _, err := h.db.checks().OweProductionCheck(context.Background(), deployCheckKey(h), deployStarted.Add(time.Hour), ""); err != nil {
@@ -694,7 +696,7 @@ func TestAProductionDecisionIsRefusedOutsideItsLeadsToldSpan(t *testing.T) {
 			if tc.told {
 				toldProduction(t, h)
 			} else {
-				deployEnds(t, h, wsm.DeployFinished)
+				deployEnds(t, h, deploystate.DeployFinished)
 				if _, err := h.o.leadOf(context.Background(), productionRole, productionQueueOf(t, h), dlog.Context{}); err != nil {
 					t.Fatal(err)
 				}
@@ -863,24 +865,24 @@ func TestRenderSpanChildrenSaysHowEachStands(t *testing.T) {
 	names := map[ids.WorkspaceID]string{"ws-a": "fix-tail", "ws-survivor": "fix-all"}
 	cases := []struct {
 		name  string
-		child wsm.ProductionChild
+		child deploystate.ProductionChild
 		want  string
 	}{
-		{name: "an open child owns its sites", child: wsm.ProductionChild{Workspace: "ws-a", Kind: wsm.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}},
+		{name: "an open child owns its sites", child: deploystate.ProductionChild{Workspace: "ws-a", Kind: deploystate.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}},
 			want: "\n- `fix-tail` (remediation): open, owning aaaaaaaaaaaa"},
-		{name: "an open child that owns no site says so", child: wsm.ProductionChild{Workspace: "ws-a", Kind: wsm.ProductionInvestigation},
+		{name: "an open child that owns no site says so", child: deploystate.ProductionChild{Workspace: "ws-a", Kind: deploystate.ProductionInvestigation},
 			want: "\n- `fix-tail` (investigation): open, owning no site"},
-		{name: "a landed child names its landing and the sites it fixed", child: wsm.ProductionChild{Workspace: "ws-a", Kind: wsm.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: wsm.ProductionChildLanded, EndedAt: &endedAt},
+		{name: "a landed child names its landing and the sites it fixed", child: deploystate.ProductionChild{Workspace: "ws-a", Kind: deploystate.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: deploystate.ProductionChildLanded, EndedAt: &endedAt},
 			want: "\n- `fix-tail` (remediation): landed 2026-11-13T22:00:00Z, its fix for aaaaaaaaaaaa"},
-		{name: "a closed child names its close", child: wsm.ProductionChild{Workspace: "ws-a", Kind: wsm.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: wsm.ProductionChildClosed, EndedAt: &endedAt},
+		{name: "a closed child names its close", child: deploystate.ProductionChild{Workspace: "ws-a", Kind: deploystate.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: deploystate.ProductionChildClosed, EndedAt: &endedAt},
 			want: "\n- `fix-tail` (remediation): closed unlanded 2026-11-13T22:00:00Z, given aaaaaaaaaaaa"},
-		{name: "a folded child names the child it went into", child: wsm.ProductionChild{Workspace: "ws-a", Kind: wsm.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: wsm.ProductionChildFolded, EndedAt: &endedAt, FoldedInto: &into},
+		{name: "a folded child names the child it went into", child: deploystate.ProductionChild{Workspace: "ws-a", Kind: deploystate.ProductionRemediation, Named: []string{"aaaaaaaaaaaa"}, Ending: deploystate.ProductionChildFolded, EndedAt: &endedAt, FoldedInto: &into},
 			want: "\n- `fix-tail` (remediation): folded into `fix-all` 2026-11-13T22:00:00Z, given aaaaaaaaaaaa"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := renderSpanChildren(names, []wsm.ProductionChild{tc.child})
+			got := renderSpanChildren(names, []deploystate.ProductionChild{tc.child})
 
 			// Assert
 			if got != tc.want {
@@ -904,11 +906,11 @@ func TestChildStandingPanicsOnACorruptEnding(t *testing.T) {
 	endedAt := deployStarted
 	cases := []struct {
 		name  string
-		child wsm.ProductionChild
+		child deploystate.ProductionChild
 	}{
-		{name: "an ending at no instant", child: wsm.ProductionChild{Workspace: "ws-a", Ending: wsm.ProductionChildLanded}},
-		{name: "a fold into no child", child: wsm.ProductionChild{Workspace: "ws-a", Ending: wsm.ProductionChildFolded, EndedAt: &endedAt}},
-		{name: "an unknown ending", child: wsm.ProductionChild{Workspace: "ws-a", Ending: wsm.ProductionChildEnding("vanished"), EndedAt: &endedAt}},
+		{name: "an ending at no instant", child: deploystate.ProductionChild{Workspace: "ws-a", Ending: deploystate.ProductionChildLanded}},
+		{name: "a fold into no child", child: deploystate.ProductionChild{Workspace: "ws-a", Ending: deploystate.ProductionChildFolded, EndedAt: &endedAt}},
+		{name: "an unknown ending", child: deploystate.ProductionChild{Workspace: "ws-a", Ending: deploystate.ProductionChildEnding("vanished"), EndedAt: &endedAt}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -935,10 +937,10 @@ func TestTheProductionBriefListsTheChildrenOpenDuringTheSpan(t *testing.T) {
 		t.Fatal(err)
 	}
 	spanSince := deployStarted.Add(time.Hour)
-	if _, err := h.db.EndProductionChild(context.Background(), made[0].ID, wsm.ProductionChildLanded, spanSince); err != nil {
+	if _, err := h.db.EndProductionChild(context.Background(), made[0].ID, deploystate.ProductionChildLanded, spanSince); err != nil {
 		t.Fatal(err)
 	}
-	c := wsm.ProductionCheck{Since: spanSince, Until: spanSince.Add(time.Hour)}
+	c := deploystate.ProductionCheck{Since: spanSince, Until: spanSince.Add(time.Hour)}
 
 	// Act
 	brief, err := h.o.productionBrief(context.Background(), productionQueueOf(t, h), c)
@@ -952,7 +954,7 @@ func TestTheProductionBriefListsTheChildrenOpenDuringTheSpan(t *testing.T) {
 func TestAProductionBriefWhoseChildrenCannotBeReadIsAnError(t *testing.T) {
 	// Arrange
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
+	deployEnds(t, h, deploystate.DeployFinished)
 	h.db.mu.Lock()
 	h.db.spanChildrenErr = errors.New("database is locked")
 	h.db.mu.Unlock()
@@ -977,8 +979,8 @@ func TestAProductionBriefWhoseChildrenCannotBeReadIsAnError(t *testing.T) {
 func TestASpansDroppedBriefIsSubmittedAgain(t *testing.T) {
 	// Arrange: the span was told, and its brief left the queue unsent.
 	h := production(t)
-	deployEnds(t, h, wsm.DeployFinished)
-	h.turnCloses = []wsm.TurnClose{wsm.CloseKilled, wsm.CloseKilled}
+	deployEnds(t, h, deploystate.DeployFinished)
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseKilled, promptstate.CloseKilled}
 	h.o.Check(context.Background())
 	c, err := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h))
 	if err != nil || c == nil || c.Turn == "" {

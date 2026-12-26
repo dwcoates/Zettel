@@ -15,6 +15,7 @@ import (
 	"time"
 	"zettel/logging/clock"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/proflabel"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // LinkState is the daemon-to-shim hop of connectivity truth, as the watcher
@@ -33,11 +33,11 @@ type LinkState = shimclient.LinkState
 
 // TurnClose is how a turn ended. It aliases wsm's spelling so the durable
 // record and the lifecycle notification cannot disagree.
-type TurnClose = wsm.TurnClose
+type TurnClose = promptstate.TurnClose
 
-// OutputAddress is where a turn's rows land (wsm.OutputAddress). It aliases
+// OutputAddress is where a turn's rows land (promptstate.OutputAddress). It aliases
 // wsm's spelling for the same reason.
-type OutputAddress = wsm.OutputAddress
+type OutputAddress = promptstate.OutputAddress
 
 // LiveWorkSet is the set of detached work items currently live on a session:
 // detached subagents and detached shells. An EMPTY set plus no turn in flight
@@ -917,7 +917,7 @@ type Watcher interface {
 	// in flight (shim.v1.StartTurnRequest.join_running_turn), before StartTurn
 	// is dispatched. It waits BEHIND the turn in flight: when the vendor folds
 	// its prompt in, its prompt row (conversation.v1.AgentPrompt.folded_into)
-	// ends it as wsm.CloseFolded; when the turn in flight ends first, it stands
+	// ends it as promptstate.CloseFolded; when the turn in flight ends first, it stands
 	// in flight in its place. With no turn in flight it stands at once, as the
 	// shim then starts it as its own turn.
 	//

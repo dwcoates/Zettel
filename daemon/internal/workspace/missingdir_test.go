@@ -13,7 +13,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
 
@@ -27,25 +28,25 @@ func TestSettleMissingDirectory(t *testing.T) {
 	merged := time.Unix(1, 0)
 	tests := []struct {
 		name         string
-		arrange      func(f *fixture, ws wsm.Workspace)
+		arrange      func(f *fixture, ws workspacestate.Workspace)
 		wantRestored bool
 		wantMessage  string
 		wantRestErr  bool
 	}{
 		{
 			name:         "the branch survives: recreated, left open",
-			arrange:      func(f *fixture, ws wsm.Workspace) { withBranch(f, ws) },
+			arrange:      func(f *fixture, ws workspacestate.Workspace) { withBranch(f, ws) },
 			wantRestored: true,
 			wantMessage:  "the workspace directory was gone; its worktree was recreated from its branch",
 		},
 		{
 			name:        "the branch is gone: closed by the daemon",
-			arrange:     func(*fixture, wsm.Workspace) {},
+			arrange:     func(*fixture, workspacestate.Workspace) {},
 			wantMessage: "the workspace directory is gone; the workspace is finished as abandoned",
 		},
 		{
 			name: "the workspace was merged: closed, never recreated",
-			arrange: func(f *fixture, ws wsm.Workspace) {
+			arrange: func(f *fixture, ws workspacestate.Workspace) {
 				withBranch(f, ws)
 				ws.MergedAt = &merged
 				f.db.with(ws)
@@ -54,7 +55,7 @@ func TestSettleMissingDirectory(t *testing.T) {
 		},
 		{
 			name: "git cannot add the worktree: closed, carrying the restore's error",
-			arrange: func(f *fixture, ws wsm.Workspace) {
+			arrange: func(f *fixture, ws workspacestate.Workspace) {
 				withBranch(f, ws)
 				f.git.restoreErr = errors.New("git exploded")
 			},
@@ -81,7 +82,7 @@ func TestSettleMissingDirectory(t *testing.T) {
 			if tt.wantRestored && len(closures) != 0 {
 				t.Fatalf("closures = %+v, want none for a recreated workspace", closures)
 			}
-			if !tt.wantRestored && (len(closures) != 1 || closures[0].By != wsm.FinishByDaemon || closures[0].Outcome != wsm.OutcomeAbandoned) {
+			if !tt.wantRestored && (len(closures) != 1 || closures[0].By != workspacestate.FinishByDaemon || closures[0].Outcome != workspacestate.OutcomeAbandoned) {
 				t.Fatalf("closures = %+v, want one abandoned finish by the daemon", closures)
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: testMissingDirOp, Message: tt.wantMessage})
@@ -137,7 +138,7 @@ func TestSettleMissingDirectoryLeavesAWorkspaceThatOwesANuke(t *testing.T) {
 // What another daemon may still hold is neither recreated nor finished: a
 // daemon that joined an older one draws the workspaces that one is working in.
 func TestSettleMissingDirectoryLeavesWhatAnotherDaemonMayHold(t *testing.T) {
-	moving := map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true, To: wsm.MoveTarget{Branch: "to", Dir: "/to"}}}
+	moving := map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1", Moving: true, To: workspacestate.MoveTarget{Branch: "to", Dir: "/to"}}}
 	tests := []struct {
 		name    string
 		arrange func(f *fixture)
@@ -222,7 +223,7 @@ func TestADirectoryLeftToAMoveThatEndsMeanwhileIsSettledByItsEnd(t *testing.T) {
 	f := newFixture(t)
 	ws := goneWorkspace(t, f)
 	withBranch(f, ws)
-	f.db.owedMoves = map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true, To: wsm.MoveTarget{Branch: "to", Dir: "/to"}}}
+	f.db.owedMoves = map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1", Moving: true, To: workspacestate.MoveTarget{Branch: "to", Dir: "/to"}}}
 	settled := make(chan struct{})
 	f.db.onOwedMoveRead = sync.OnceFunc(func() {
 		f.db.owedMoves = nil
@@ -252,7 +253,7 @@ func TestSettleLeftDirectoriesGoesOnPastAWorkspaceItCannotRead(t *testing.T) {
 		level string
 		want  string
 	}{
-		{name: "forgotten meanwhile", err: wsm.ErrNotFound, level: dlog.LevelDebug, want: "a workspace whose gone directory was left alone was forgotten meanwhile"},
+		{name: "forgotten meanwhile", err: state.ErrNotFound, level: dlog.LevelDebug, want: "a workspace whose gone directory was left alone was forgotten meanwhile"},
 		{name: "the read fails", err: errors.New("database locked"), level: dlog.LevelError, want: "could not read a workspace whose gone directory was left alone; the next boot settles it"},
 	}
 	for _, tt := range tests {
@@ -280,7 +281,7 @@ func TestSettleMissingDirectoryLeavesARepositorysLeadOpen(t *testing.T) {
 	f := newFixture(t)
 	ws := goneWorkspace(t, f)
 	ws = f.db.workspaces["w1"]
-	ws.Leads = wsm.SpaceRepository
+	ws.Leads = workspacestate.SpaceRepository
 	f.db.with(ws)
 
 	// Act.
@@ -344,13 +345,13 @@ func TestSettleMissingDirectoryActsOnTheRowReadAfterTheStat(t *testing.T) {
 	merged := time.Unix(1, 0)
 	tests := []struct {
 		name   string
-		landed func(ws wsm.Workspace) wsm.Workspace
+		landed func(ws workspacestate.Workspace) workspacestate.Workspace
 	}{
-		{name: "merged and closed meanwhile", landed: func(ws wsm.Workspace) wsm.Workspace {
+		{name: "merged and closed meanwhile", landed: func(ws workspacestate.Workspace) workspacestate.Workspace {
 			ws.MergedAt, ws.Finished = &merged, true
 			return ws
 		}},
-		{name: "closed meanwhile", landed: func(ws wsm.Workspace) wsm.Workspace {
+		{name: "closed meanwhile", landed: func(ws workspacestate.Workspace) workspacestate.Workspace {
 			ws.Finished = true
 			return ws
 		}},
@@ -611,13 +612,13 @@ func TestSettleMissingDirectorySurfacesAStatThatCannotTell(t *testing.T) {
 // space, or the repository's, has nothing to cut again from.
 func TestSettleMissingDirectoryCutsASpaceLeadsGoneBranchAgain(t *testing.T) {
 	cases := []struct {
-		leads   wsm.SpaceKind
+		leads   workspacestate.SpaceKind
 		wantCut bool
 	}{
-		{leads: wsm.SpaceSubsection, wantCut: true},
-		{leads: wsm.SpaceOneShots, wantCut: true},
-		{leads: wsm.SpaceMergeQueue, wantCut: true},
-		{leads: wsm.LeadsNothing, wantCut: false},
+		{leads: workspacestate.SpaceSubsection, wantCut: true},
+		{leads: workspacestate.SpaceOneShots, wantCut: true},
+		{leads: workspacestate.SpaceMergeQueue, wantCut: true},
+		{leads: workspacestate.LeadsNothing, wantCut: false},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.leads), func(t *testing.T) {
@@ -658,20 +659,20 @@ func TestSettleMissingDirectoryCutsASpaceLeadsGoneBranchAgain(t *testing.T) {
 }
 
 // TestPublishRegistrySettlesASpaceLeadsMissingDirectory covers the leads the
-// arrangement's members leave out (wsm.Arrangement.SpaceLeads): an open
+// arrangement's members leave out (viewstate.Arrangement.SpaceLeads): an open
 // subsection or one-shots lead whose directory is gone is settled by the
 // roster's publish, and one that still owes its worktree is left for its
 // owed create.
 func TestPublishRegistrySettlesASpaceLeadsMissingDirectory(t *testing.T) {
 	cases := []struct {
 		name    string
-		leads   wsm.SpaceKind
+		leads   workspacestate.SpaceKind
 		owed    bool
 		wantCut bool
 	}{
-		{name: "a subsection's lead is cut again", leads: wsm.SpaceSubsection, wantCut: true},
-		{name: "the one-shots' lead is cut again", leads: wsm.SpaceOneShots, wantCut: true},
-		{name: "a lead owing its worktree is left for its owed create", leads: wsm.SpaceSubsection, owed: true},
+		{name: "a subsection's lead is cut again", leads: workspacestate.SpaceSubsection, wantCut: true},
+		{name: "the one-shots' lead is cut again", leads: workspacestate.SpaceOneShots, wantCut: true},
+		{name: "a lead owing its worktree is left for its owed create", leads: workspacestate.SpaceSubsection, owed: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

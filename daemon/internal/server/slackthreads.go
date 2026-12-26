@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/watcherpass"
 	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's Slack follows: a workspace's subscription to a Slack
@@ -63,7 +63,7 @@ func validateSlackThreadURL(field, url string) *connect.Error {
 }
 
 // slackModeOf reads a contract mode, false for one with no arm set.
-func slackModeOf(m *zettelv1.SlackThreadMode) (wsm.SlackThreadMode, bool) {
+func slackModeOf(m *zettelv1.SlackThreadMode) (linkstate.SlackThreadMode, bool) {
 	switch m.GetMode().(type) {
 	case *zettelv1.SlackThreadMode_Listen:
 		return watchkeys.SlackThreadModeListen, true

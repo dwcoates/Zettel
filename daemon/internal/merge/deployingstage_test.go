@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // deployingSince is when the harness's seeded landing began deploying.
@@ -20,9 +22,9 @@ var deployingSince = deployStarted.Add(-30 * time.Second)
 
 // seedDeploying records theWorkspace's landing as queue REPO's merge still
 // deploying since deployingSince, TIMED as its run saw the step begin.
-func seedDeploying(t *testing.T, h *harness, repo wsm.RepoKey, timed bool) wsm.DeployingMerge {
+func seedDeploying(t *testing.T, h *harness, repo mergestate.RepoKey, timed bool) deploystate.DeployingMerge {
 	t.Helper()
-	m := wsm.DeployingMerge{
+	m := deploystate.DeployingMerge{
 		Repo: repo, Workspace: theWorkspace, Lease: "lease-deploying", Name: "ws-one", Branch: "agent/one",
 		TargetDir: h.targetD, ActiveSince: deployingSince.Add(-time.Minute), DeployingSince: deployingSince, Timed: timed,
 	}
@@ -34,7 +36,7 @@ func seedDeploying(t *testing.T, h *harness, repo wsm.RepoKey, timed bool) wsm.D
 
 // seedCovered seeds the landing as seedDeploying does and covers it by the
 // deploy committing now, so the next check owed is its own.
-func seedCovered(t *testing.T, h *harness, repo wsm.RepoKey, timed bool) wsm.DeployingMerge {
+func seedCovered(t *testing.T, h *harness, repo mergestate.RepoKey, timed bool) deploystate.DeployingMerge {
 	t.Helper()
 	m := seedDeploying(t, h, repo, timed)
 	coverLandings(t, h)
@@ -42,7 +44,7 @@ func seedCovered(t *testing.T, h *harness, repo wsm.RepoKey, timed bool) wsm.Dep
 }
 
 // deployingOf reads queue REPO's merge still deploying.
-func deployingOf(t *testing.T, h *harness, repo wsm.RepoKey) *wsm.DeployingMerge {
+func deployingOf(t *testing.T, h *harness, repo mergestate.RepoKey) *deploystate.DeployingMerge {
 	t.Helper()
 	m, err := h.db.DeployingMergeOf(context.Background(), repo)
 	if err != nil {
@@ -211,11 +213,11 @@ func landsOwnCheckout(t *testing.T, h *harness, checks bool) {
 	h.db.onAdmit = func(ws ids.WorkspaceID) {
 		for i := range h.db.queues[h.repoKey()] {
 			if entry := &h.db.queues[h.repoKey()][i]; entry.Workspace == ws {
-				clock, _, err := wsm.StampClock(entry.Clock, wsm.MergeAdmitted, wsm.MergeSlotHead, deployingSince.Add(-time.Minute))
+				clock, _, err := mergestate.StampClock(entry.Clock, mergestate.MergeAdmitted, mergestate.MergeSlotHead, deployingSince.Add(-time.Minute))
 				if err != nil {
 					t.Errorf("stamp the admitted head: %v", err)
 				}
-				entry.Slot, entry.Clock = wsm.MergeSlotHead, clock
+				entry.Slot, entry.Clock = mergestate.MergeSlotHead, clock
 			}
 		}
 	}
@@ -259,7 +261,7 @@ func TestALandingsTeardownSettlesItsDeployingStep(t *testing.T) {
 				// it holds the head, and a running merge lands nothing under it.
 				h.db.mu.Lock()
 				h.db.beforeRelease = func(*fakeDB) {
-					m := wsm.DeployingMerge{Repo: h.repoKey(), Workspace: otherWorkspace, Lease: "lease-earlier", Name: "ws-two",
+					m := deploystate.DeployingMerge{Repo: h.repoKey(), Workspace: otherWorkspace, Lease: "lease-earlier", Name: "ws-two",
 						TargetDir: h.targetD, ActiveSince: deployingSince.Add(-time.Minute), DeployingSince: deployingSince, Timed: true}
 					if _, err := h.db.checks().RecordDeployingMerge(context.Background(), m); err != nil {
 						t.Errorf("RecordDeployingMerge: %v", err)
@@ -295,7 +297,7 @@ func TestALandingsTeardownSettlesItsDeployingStep(t *testing.T) {
 				t.Fatalf("records = %v, want the earlier landing's stage ended superseded", h.logs.Records())
 			}
 			h.db.mu.Lock()
-			inLine := slices.ContainsFunc(h.db.queues[h.repoKey()], func(e wsm.MergeQueueEntry) bool { return e.Workspace == theWorkspace })
+			inLine := slices.ContainsFunc(h.db.queues[h.repoKey()], func(e mergestate.MergeQueueEntry) bool { return e.Workspace == theWorkspace })
 			leftDeploying := slices.Clone(h.db.leftDeploying)
 			h.db.mu.Unlock()
 			if inLine != tt.wantInLine {
@@ -360,7 +362,7 @@ func TestTheRosterDrawsTheMergeStillDeployingWithItsDeployStageLive(t *testing.T
 	started := deployingSince.Add(-time.Minute)
 	ended := deployingSince.Add(time.Second)
 	h.db.mu.Lock()
-	h.db.ledger[theWorkspace] = []wsm.MergeLedgerEntry{{Workspace: theWorkspace, Lease: m.Lease, Intervals: []wsm.TabInterval{
+	h.db.ledger[theWorkspace] = []mergestate.MergeLedgerEntry{{Workspace: theWorkspace, Lease: m.Lease, Intervals: []sessionstate.TabInterval{
 		{Round: 1, Kind: TabQueue, StartedAt: started, EndedAt: &deployingSince, Outcome: "succeeded"},
 		{Round: 1, Kind: TabDeploy, StartedAt: deployingSince, EndedAt: &ended, Outcome: "succeeded"},
 	}}}
@@ -473,7 +475,7 @@ func TestALandingsTeardownHoldsTheHeadBeforeItsDeployOwesTheCheck(t *testing.T) 
 		t.Fatalf("pumpOnce = (%v, %v), want the landing still deploying to hold the head", ran, err)
 	}
 	entry, err := h.o.entryOf(context.Background(), h.repoKey(), otherWorkspace)
-	if err != nil || entry.Slot == wsm.MergeSlotHead {
+	if err != nil || entry.Slot == mergestate.MergeSlotHead {
 		t.Fatalf("the merge behind = (%+v, %v), want it waiting, not admitted", entry, err)
 	}
 }
@@ -567,7 +569,7 @@ func TestAnEarlierChecksReleaseNamesTheLandedMergeThatStillHoldsTheHead(t *testi
 func TestARepositoryCheckingNoDeploysEndsOnlyACoveredLandedMerge(t *testing.T) {
 	tests := []struct {
 		name      string
-		seed      func(t *testing.T, h *harness, repo wsm.RepoKey, timed bool) wsm.DeployingMerge
+		seed      func(t *testing.T, h *harness, repo mergestate.RepoKey, timed bool) deploystate.DeployingMerge
 		wantEnded bool
 	}{
 		{name: "a merge its deploy covered ends unmediated", seed: seedCovered, wantEnded: true},

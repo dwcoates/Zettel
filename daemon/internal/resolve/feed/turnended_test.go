@@ -3,6 +3,7 @@ package feed
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -10,7 +11,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestInterruptedArmSetsTheInterruptedOutcome covers the one interruption
@@ -165,7 +165,7 @@ func TestARebuiltUserStopDrawsItsRecordedCommand(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseKilled, At: closedAt}}
+			h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseKilled, At: closedAt}}
 
 			// Act
 			h.replay(historyPage(&conversationv1.HistoryFloor{},
@@ -1664,11 +1664,11 @@ func TestEveryFailureHeadlineIsTheSharedTurnFaultSentence(t *testing.T) {
 func TestEveryFailingCloseHeadlineIsTheSharedTurnFaultSentence(t *testing.T) {
 	cases := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 	}{
-		{name: "agent died", how: wsm.CloseAgentDied},
-		{name: "orphaned", how: wsm.CloseOrphaned},
-		{name: "failed", how: wsm.CloseFailed},
+		{name: "agent died", how: promptstate.CloseAgentDied},
+		{name: "orphaned", how: promptstate.CloseOrphaned},
+		{name: "failed", how: promptstate.CloseFailed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

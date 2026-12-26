@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -611,7 +612,7 @@ type Deps struct {
 	// answers ErrNotNewest when that daemon hands over itself. Both nil in
 	// tests whose handovers have one successor.
 	NewestDaemon   func() (string, error)
-	AnnounceHanded func(ctx context.Context, address string, ws wsm.Workspace, outgoing ids.InstanceID, expected Participants) error
+	AnnounceHanded func(ctx context.Context, address string, ws workspacestate.Workspace, outgoing ids.InstanceID, expected Participants) error
 	// ShimBuild answers the INSTALLED shim bundle's build: the content hash a
 	// fresh spawn would report. It is the staleness authority every reported
 	// build is judged against.
@@ -916,7 +917,7 @@ func (p Participants) Count() int {
 // It answers the lease it TOOK, empty when another holder's lease already held
 // the intake: a transfer that fails, or whose adoption window expires, releases
 // exactly that lease and never another holder's. A finished workspace is
-// answered by an error wrapping wsm.ErrFinished, with nothing held.
+// answered by an error wrapping workspacestate.ErrFinished, with nothing held.
 type QuiesceFunc func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error)
 
 // LeaseChangedFunc re-evaluates one workspace's standing holds against its new

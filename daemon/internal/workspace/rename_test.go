@@ -9,6 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -18,7 +21,6 @@ import (
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 // renameFixture is a fixture with no workspace-name prefix and workspace w1,
@@ -197,13 +199,13 @@ func TestSetNameMayNameTheWorkspaceAfterItsOwnBranch(t *testing.T) {
 func TestSetNameGivesTheMergeQueueLeadItsOwnName(t *testing.T) {
 	cases := []struct {
 		name      string
-		leads     wsm.SpaceKind
+		leads     workspacestate.SpaceKind
 		requested string
 		wantArm   string
 	}{
-		{name: "the merge queue lead takes its own name, unprefixed", leads: wsm.SpaceMergeQueue, requested: wsm.MergeQueueLeadName},
-		{name: "the merge queue lead may not take another reserved name", leads: wsm.SpaceMergeQueue, requested: "prod-mediator", wantArm: ArmInvalidName},
-		{name: "a workspace that leads nothing may not take the lead's name", requested: wsm.MergeQueueLeadName, wantArm: ArmInvalidName},
+		{name: "the merge queue lead takes its own name, unprefixed", leads: workspacestate.SpaceMergeQueue, requested: workspacestate.MergeQueueLeadName},
+		{name: "the merge queue lead may not take another reserved name", leads: workspacestate.SpaceMergeQueue, requested: "prod-mediator", wantArm: ArmInvalidName},
+		{name: "a workspace that leads nothing may not take the lead's name", requested: workspacestate.MergeQueueLeadName, wantArm: ArmInvalidName},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -280,13 +282,13 @@ func TestSetNameRefusesANameAlreadyHeld(t *testing.T) {
 		holder ids.WorkspaceID
 	}{
 		{name: "another workspace's name", holder: "w2", arrange: func(t *testing.T, f *fixture) {
-			f.db.with(wsm.Workspace{ID: "w2", Name: "better-name", Branch: "other-branch", Dir: t.TempDir(), Repo: "repo-1"})
+			f.db.with(workspacestate.Workspace{ID: "w2", Name: "better-name", Branch: "other-branch", Dir: t.TempDir(), Repo: "repo-1"})
 		}},
 		{name: "another workspace's branch, renamed away from", holder: "w2", arrange: func(t *testing.T, f *fixture) {
-			f.db.with(wsm.Workspace{ID: "w2", Name: "something-else", Branch: "better-name", Dir: t.TempDir(), Repo: "repo-1"})
+			f.db.with(workspacestate.Workspace{ID: "w2", Name: "something-else", Branch: "better-name", Dir: t.TempDir(), Repo: "repo-1"})
 		}},
 		{name: "a closed workspace's name", holder: "w2", arrange: func(t *testing.T, f *fixture) {
-			f.db.with(wsm.Workspace{ID: "w2", Name: "better-name", Branch: "better-name", Dir: t.TempDir(), Repo: "repo-1", Finished: true})
+			f.db.with(workspacestate.Workspace{ID: "w2", Name: "better-name", Branch: "better-name", Dir: t.TempDir(), Repo: "repo-1", Finished: true})
 		}},
 		{name: "a create's claim in flight", arrange: func(t *testing.T, f *fixture) {
 			v := f.mutable(t)
@@ -388,7 +390,7 @@ func TestSetNameRelabelsTheFootersOfTheWorkspacesAwaitingIt(t *testing.T) {
 	f := renameFixture(t)
 	for _, waiting := range []struct{ id, awaits ids.WorkspaceID }{{"w2", "w1"}, {"w3", "w2"}} {
 		awaited := waiting.awaits
-		f.db.with(wsm.Workspace{ID: waiting.id, Name: string(waiting.id), Branch: string(waiting.id), Dir: t.TempDir(), Repo: "repo-1", Awaiting: &awaited})
+		f.db.with(workspacestate.Workspace{ID: waiting.id, Name: string(waiting.id), Branch: string(waiting.id), Dir: t.TempDir(), Repo: "repo-1", Awaiting: &awaited})
 	}
 
 	// Act.
@@ -449,7 +451,7 @@ func TestSetNameStandsWhenASurfaceCannotBeRepublished(t *testing.T) {
 func carriesName(t *testing.T, f *fixture, ws ids.WorkspaceID, name string) {
 	t.Helper()
 	record := f.db.workspaces[ws]
-	repo, _ := wsm.RepositoryWithID(f.db.repositories, record.Repo)
+	repo, _ := workspacestate.RepositoryWithID(f.db.repositories, record.Repo)
 	dir, err := WorktreeDir(repo.Dir, name)
 	if err != nil {
 		t.Fatalf("WorktreeDir: %v", err)
@@ -464,7 +466,7 @@ func carriesName(t *testing.T, f *fixture, ws ids.WorkspaceID, name string) {
 // targetOf is the directory a rename of WS to NAME moves it to.
 func targetOf(t *testing.T, f *fixture, ws ids.WorkspaceID, name string) string {
 	t.Helper()
-	repo, _ := wsm.RepositoryWithID(f.db.repositories, f.db.workspaces[ws].Repo)
+	repo, _ := workspacestate.RepositoryWithID(f.db.repositories, f.db.workspaces[ws].Repo)
 	dir, err := WorktreeDir(repo.Dir, name)
 	if err != nil {
 		t.Fatalf("WorktreeDir: %v", err)
@@ -538,8 +540,8 @@ func TestSetNameOfAMainCheckoutMovesNothing(t *testing.T) {
 	// Arrange: w1 is its repository's main checkout.
 	f := renameFixture(t)
 	ws := f.db.workspaces["w1"]
-	f.db.repositories = []wsm.Repository{{ID: ws.Repo, Dir: ws.Dir}}
-	ws.Leads = wsm.SpaceRepository
+	f.db.repositories = []workspacestate.Repository{{ID: ws.Repo, Dir: ws.Dir}}
+	ws.Leads = workspacestate.SpaceRepository
 	f.db.workspaces["w1"] = ws
 
 	// Act
@@ -562,13 +564,13 @@ func TestSetNameRefusesAMoveItCannotMake(t *testing.T) {
 		field   string
 	}{
 		{name: "its own merge stands in a queue", arm: ArmMerging, arrange: func(_ *testing.T, f *fixture) {
-			f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"r": {{Workspace: "w1"}}}
+			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"r": {{Workspace: "w1"}}}
 		}},
 		{name: "a merge in a queue lands its branch", arm: ArmMerging, arrange: func(_ *testing.T, f *fixture) {
-			f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"r": {{Workspace: "m1", Source: wsm.MergeSource{Branch: "ABC/sample"}}}}
+			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"r": {{Workspace: "m1", Source: mergestate.MergeSource{Branch: "ABC/sample"}}}}
 		}},
 		{name: "a merge holds its lease", arm: ArmMerging, arrange: func(_ *testing.T, f *fixture) {
-			f.db.lease = &wsm.Lease{Holder: wsm.HolderMerge}
+			f.db.lease = &sessionstate.Lease{Holder: sessionstate.HolderMerge}
 		}},
 		{name: "its branch tracks a remote one", arm: ArmBranchPublished, field: "upstream", arrange: func(_ *testing.T, f *fixture) {
 			f.git.existingBranches = map[string]bool{"ABC/sample": true}
@@ -583,7 +585,7 @@ func TestSetNameRefusesAMoveItCannotMake(t *testing.T) {
 			}
 		}},
 		{name: "its previous move is under way", arm: ArmMoving, arrange: func(_ *testing.T, f *fixture) {
-			f.db.owedMoves = map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true}}
+			f.db.owedMoves = map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1", Moving: true}}
 		}},
 	}
 	for _, tt := range tests {
@@ -839,12 +841,12 @@ func TestApplyOwedMoveRunsOneMoveOnceForTwoCallers(t *testing.T) {
 func TestMoveOwedIsTrueOnlyForAMoveNotUnderWay(t *testing.T) {
 	tests := []struct {
 		name  string
-		moves map[ids.WorkspaceID]wsm.OwedMove
+		moves map[ids.WorkspaceID]workspacestate.OwedMove
 		want  bool
 	}{
 		{name: "no move owed", want: false},
-		{name: "a move owed", moves: map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1"}}, want: true},
-		{name: "a move under way", moves: map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", Moving: true}}, want: false},
+		{name: "a move owed", moves: map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1"}}, want: true},
+		{name: "a move under way", moves: map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1", Moving: true}}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -878,14 +880,14 @@ func TestWorktreeOccupied(t *testing.T) {
 		}},
 		{name: "a directory a rename's move is owed to", want: true, arrange: func(t *testing.T, f *fixture, repo string) {
 			dir, _ := WorktreeDir(repo, "better-name")
-			f.db.owedMoves = map[ids.WorkspaceID]wsm.OwedMove{"w1": {Workspace: "w1", To: wsm.MoveTarget{Branch: "better-name", Dir: dir}}}
+			f.db.owedMoves = map[ids.WorkspaceID]workspacestate.OwedMove{"w1": {Workspace: "w1", To: workspacestate.MoveTarget{Branch: "better-name", Dir: dir}}}
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := renameFixture(t)
-			repo, _ := wsm.RepositoryWithID(f.db.repositories, f.db.workspaces["w1"].Repo)
+			repo, _ := workspacestate.RepositoryWithID(f.db.repositories, f.db.workspaces["w1"].Repo)
 			if tt.arrange != nil {
 				tt.arrange(t, f, repo.Dir)
 			}
@@ -908,7 +910,7 @@ func TestSetNameMovesAWorkspaceWhoseForkedMergeLandsAnotherBranch(t *testing.T) 
 	ws := f.db.workspaces["w1"]
 	ws.MergePending = true
 	f.db.workspaces["w1"] = ws
-	f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"r": {{Workspace: "m1", Source: wsm.MergeSource{Branch: "other-branch"}}}}
+	f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"r": {{Workspace: "m1", Source: mergestate.MergeSource{Branch: "other-branch"}}}}
 
 	// Act
 	renamed, err := f.verbs.SetName(context.Background(), "w1", "better-name")

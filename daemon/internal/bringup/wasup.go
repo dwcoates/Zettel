@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A SHIM COMES BACK AT A BOOT ONLY IF IT WAS UP WHEN THE LAST DAEMON STOPPED
@@ -30,9 +32,9 @@ import (
 // SessionLister reads every session record in one read, every recorded cold
 // gate, and a workspace's remote-control mode.
 type SessionLister interface {
-	Sessions(ctx context.Context) ([]wsm.Session, error)
-	ColdGateWorkspaces(ctx context.Context) ([]wsm.WorkspaceID, error)
-	RemoteControl(ctx context.Context, id wsm.WorkspaceID) (wsm.RemoteControl, error)
+	Sessions(ctx context.Context) ([]sessionstate.Session, error)
+	ColdGateWorkspaces(ctx context.Context) ([]ids.WorkspaceID, error)
+	RemoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error)
 }
 
 // WasUp is what the records say of one workspace's shim when the last daemon
@@ -53,7 +55,7 @@ type WasUp struct {
 	RemoteControl bool
 	// Terminal is the terminal its session record carries, nil when none
 	// does: why its shim was stood down (a park, a kill) when one was.
-	Terminal *wsm.SessionTerminal
+	Terminal *sessionstate.SessionTerminal
 }
 
 // Up reports that the records say the workspace's shim was up when the last
@@ -79,7 +81,7 @@ func (w WasUp) StartsShim() bool { return w.Live && !w.ColdGate }
 // and pages booted for workspaces the daemon then stopped serving. Every
 // caller that raises the marker ahead of a bring-up raises it here. Run lowers
 // each marker whether or not it was raised, which states nothing false.
-func RaiseMarkers(raise func(ws wsm.WorkspaceID, underWay bool), up []wsm.Workspace, facts map[wsm.WorkspaceID]WasUp) {
+func RaiseMarkers(raise func(ws ids.WorkspaceID, underWay bool), up []workspacestate.Workspace, facts map[ids.WorkspaceID]WasUp) {
 	for _, ws := range up {
 		if facts[ws.ID].StartsShim() {
 			raise(ws.ID, true)
@@ -108,8 +110,8 @@ func (w WasUp) Context() dlog.Context {
 // WasUpFacts answers, for each of pending, what the session records and the
 // recorded cold gates say of its shim when the last daemon stopped. A read
 // that fails answers nothing.
-func WasUpFacts(ctx context.Context, sessions SessionLister, pending []wsm.Workspace) (map[wsm.WorkspaceID]WasUp, error) {
-	out := make(map[wsm.WorkspaceID]WasUp, len(pending))
+func WasUpFacts(ctx context.Context, sessions SessionLister, pending []workspacestate.Workspace) (map[ids.WorkspaceID]WasUp, error) {
+	out := make(map[ids.WorkspaceID]WasUp, len(pending))
 	if len(pending) == 0 {
 		return out, nil
 	}
@@ -165,7 +167,7 @@ func WasUpFacts(ctx context.Context, sessions SessionLister, pending []wsm.Works
 //
 // It answers the facts it split by too, for the bring-up markers
 // (RaiseMarkers).
-func OnlyWasUp(ctx context.Context, sessions SessionLister, pending []wsm.Workspace) (up, left []wsm.Workspace, facts map[wsm.WorkspaceID]WasUp, err error) {
+func OnlyWasUp(ctx context.Context, sessions SessionLister, pending []workspacestate.Workspace) (up, left []workspacestate.Workspace, facts map[ids.WorkspaceID]WasUp, err error) {
 	if len(pending) == 0 {
 		return nil, nil, nil, nil
 	}

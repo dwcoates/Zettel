@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -22,7 +26,6 @@ import (
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -34,22 +37,22 @@ const repoID ids.RepoID = "repo-1"
 var t0 = time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
 type fakeStore struct {
-	main wsm.Workspace
+	main workspacestate.Workspace
 	// rereads, when set, answers every read of the main workspace after the
 	// first.
-	rereads func() (wsm.Workspace, error)
+	rereads func() (workspacestate.Workspace, error)
 	reads   int
-	told    map[ids.RepoID]wsm.MainSyncTold
+	told    map[ids.RepoID]mergestate.MainSyncTold
 	noWS    bool
 }
 
-func (f *fakeStore) ListRepositories(context.Context) ([]wsm.Repository, error) {
-	return []wsm.Repository{{ID: repoID, Dir: "/repos/main"}}, nil
+func (f *fakeStore) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
+	return []workspacestate.Repository{{ID: repoID, Dir: "/repos/main"}}, nil
 }
 
-func (f *fakeStore) WorkspaceByDir(context.Context, string) (wsm.Workspace, error) {
+func (f *fakeStore) WorkspaceByDir(context.Context, string) (workspacestate.Workspace, error) {
 	if f.noWS {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	if f.reads++; f.reads > 1 && f.rereads != nil {
 		return f.rereads()
@@ -57,12 +60,12 @@ func (f *fakeStore) WorkspaceByDir(context.Context, string) (wsm.Workspace, erro
 	return f.main, nil
 }
 
-func (f *fakeStore) MainSyncTold(_ context.Context, repo ids.RepoID) (wsm.MainSyncTold, bool, error) {
+func (f *fakeStore) MainSyncTold(_ context.Context, repo ids.RepoID) (mergestate.MainSyncTold, bool, error) {
 	t, ok := f.told[repo]
 	return t, ok, nil
 }
 
-func (f *fakeStore) RecordMainSyncTold(_ context.Context, repo ids.RepoID, t wsm.MainSyncTold) error {
+func (f *fakeStore) RecordMainSyncTold(_ context.Context, repo ids.RepoID, t mergestate.MainSyncTold) error {
 	f.told[repo] = t
 	return nil
 }
@@ -127,7 +130,7 @@ type fakePrompts struct {
 	attempts int
 }
 
-func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	p.attempts++
 	if len(p.refusals) > 0 {
 		refusal := p.refusals[0]
@@ -171,7 +174,7 @@ func (r *rig) whoServes(ids.WorkspaceID) (string, bool) {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{store: &fakeStore{main: wsm.Workspace{ID: "main-ws", Dir: "/repos/main"}, told: map[ids.RepoID]wsm.MainSyncTold{}},
+	r := &rig{store: &fakeStore{main: workspacestate.Workspace{ID: "main-ws", Dir: "/repos/main"}, told: map[ids.RepoID]mergestate.MainSyncTold{}},
 		git: &fakeGit{}, target: &fakeTarget{}, turns: &fakeTurns{}, prompts: &fakePrompts{}, log: dlog.NewTestLogger()}
 	var err error
 	r.s, err = New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns,
@@ -307,7 +310,7 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 		}, m: behind(0, 3), want: "info main-ws " + movingAway},
 		{name: "a finished one that left before the fast-forward", arrange: func(r *rig) {
 			r.store.main.Finished = true
-			r.store.rereads = func() (wsm.Workspace, error) { r.elsewhere = "newer"; return r.store.main, nil }
+			r.store.rereads = func() (workspacestate.Workspace, error) { r.elsewhere = "newer"; return r.store.main, nil }
 		}, m: behind(0, 3), want: "info main-ws newer"},
 		{name: "the repair prompt is refused as moved away", arrange: func(r *rig) { r.prompts.refusals = []error{bounce.ErrMovedAway} }, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 		{name: "no daemon asked takes the repair prompt", arrange: func(r *rig) {
@@ -364,7 +367,7 @@ func TestAMainWorkspaceReopenedBeforeTheTargetIsHeldIsSyncedUnderItsTurnHold(t *
 	// Arrange
 	r := newRig(t)
 	r.store.main.Finished = true
-	r.store.rereads = func() (wsm.Workspace, error) { r.store.main.Finished = false; return r.store.main, nil }
+	r.store.rereads = func() (workspacestate.Workspace, error) { r.store.main.Finished = false; return r.store.main, nil }
 
 	// Act
 	r.sync(behind(0, 1))
@@ -378,7 +381,9 @@ func TestAMainWorkspaceReopenedBeforeTheTargetIsHeldIsSyncedUnderItsTurnHold(t *
 func TestAMainWorkspaceUnreadableUnderTheTargetsHoldIsNotSynced(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.store.rereads = func() (wsm.Workspace, error) { return wsm.Workspace{}, errors.New("disk I/O error") }
+	r.store.rereads = func() (workspacestate.Workspace, error) {
+		return workspacestate.Workspace{}, errors.New("disk I/O error")
+	}
 
 	// Act
 	r.sync(behind(0, 1))
@@ -704,7 +709,7 @@ func TestARepairRefusedAtTheColdGateIsToldOnTheSweepAfterTheGateIsAnswered(t *te
 func TestANewUpstreamCommitIsToldAgain(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.store.told[repoID] = wsm.MainSyncTold{UpstreamSHA: "an-older-commit", Cause: "diverged"}
+	r.store.told[repoID] = mergestate.MainSyncTold{UpstreamSHA: "an-older-commit", Cause: "diverged"}
 
 	// Act
 	r.sync(behind(1, 1))

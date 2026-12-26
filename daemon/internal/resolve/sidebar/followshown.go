@@ -3,7 +3,8 @@ package sidebar
 import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -32,12 +33,12 @@ import (
 // shownFollow is the shown section and what it last followed.
 type shownFollow struct {
 	// shown is the section the roster draws.
-	shown wsm.ShownSection
+	shown viewstate.ShownSection
 	// pickSeen and picked are the registry's persisted pick as last seen, so
 	// a registry that carries another pick (a writer other than the heading's
 	// menu) is read as a hand pick too.
 	pickSeen bool
-	picked   wsm.ShownSection
+	picked   viewstate.ShownSection
 	// followed is the selection and the section it was drawn in at the last
 	// settle, nil before any selection settled.
 	followed *followedSelection
@@ -46,26 +47,26 @@ type shownFollow struct {
 // followedSelection is a selection and the section it was drawn in.
 type followedSelection struct {
 	ws      ids.WorkspaceID
-	section wsm.ShownSection
+	section viewstate.ShownSection
 }
 
 // sectionOfList is the section a workspace of LIST is drawn in, and false for
 // a list no section draws (a thread, a closed or retired workspace).
-func sectionOfList(l list) (wsm.ShownSection, bool) {
+func sectionOfList(l list) (viewstate.ShownSection, bool) {
 	switch l {
 	case listOpen:
-		return wsm.ShowsOpen, true
+		return viewstate.ShowsOpen, true
 	case listBacklog:
-		return wsm.ShowsBacklog, true
+		return viewstate.ShowsBacklog, true
 	case listMerged:
-		return wsm.ShowsRecentlyMerged, true
+		return viewstate.ShowsRecentlyMerged, true
 	case listClosed, listThreads, listNone:
 	}
 	return 0, false
 }
 
 // pick records a hand pick of SECTION, whatever the persisted pick was.
-func (f *shownFollow) pick(section wsm.ShownSection) {
+func (f *shownFollow) pick(section viewstate.ShownSection) {
 	f.shown = section
 	f.picked, f.pickSeen = section, true
 }
@@ -74,7 +75,7 @@ func (f *shownFollow) pick(section wsm.ShownSection) {
 // rules above). REG is the registry the roster holds, SELECTED the selection
 // and SELECTED_REC its record, nil when the registry carries none. It answers
 // whether the shown section moved.
-func (f *shownFollow) settle(reg Registry, selected *ids.WorkspaceID, selectedRec *wsm.Workspace) bool {
+func (f *shownFollow) settle(reg Registry, selected *ids.WorkspaceID, selectedRec *workspacestate.Workspace) bool {
 	before := f.shown
 	if !f.pickSeen || f.picked != reg.View.Shown {
 		f.pick(reg.View.Shown)
@@ -97,7 +98,7 @@ func (f *shownFollow) settle(reg Registry, selected *ids.WorkspaceID, selectedRe
 // holds now, moving every row's version when it moved (the rows' numbers
 // follow the shown section). It runs under the lock.
 func (r *resolver) settleShown() {
-	var rec *wsm.Workspace
+	var rec *workspacestate.Workspace
 	if r.state.selected != nil {
 		rec, _ = r.state.record(*r.state.selected)
 	}
@@ -108,7 +109,7 @@ func (r *resolver) settleShown() {
 
 // PickSection records the section the heading's menu picked as the one shown,
 // until the next selection or standing change of the selected workspace.
-func (r *resolver) PickSection(section wsm.ShownSection) {
+func (r *resolver) PickSection(section viewstate.ShownSection) {
 	r.mutate("daemon.sidebar.pick_section", logsite.Msg("the roster took the section the heading picked"),
 		dlog.Context{"section": section.String()}, r.log.Global(), func() {
 			r.state.follow.pick(section)

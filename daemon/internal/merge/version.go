@@ -8,7 +8,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -48,7 +49,7 @@ const (
 // requestDeploy reads where a request's deploy lands and its repository's
 // deploy config, refusing a repository that states no usable deploy. Nothing
 // is recorded before it answers.
-func (o *orchestrator) requestDeploy(ctx context.Context, requester wsm.Workspace, req Request) (deployTarget, error) {
+func (o *orchestrator) requestDeploy(ctx context.Context, requester workspacestate.Workspace, req Request) (deployTarget, error) {
 	target, err := o.requestTarget(ctx, requester, req)
 	if err != nil {
 		return deployTarget{}, err
@@ -82,11 +83,11 @@ func checkVersion(ws ids.WorkspaceID, req Request, d deployTarget) error {
 // the target recorded at creation (the main worktree for the main checkout,
 // which has no creation), another workspace's in that workspace's, and a named
 // branch run in place in the repository's main worktree.
-func (o *orchestrator) requestTarget(ctx context.Context, requester wsm.Workspace, req Request) (string, error) {
+func (o *orchestrator) requestTarget(ctx context.Context, requester workspacestate.Workspace, req Request) (string, error) {
 	switch {
-	case req.Source.Kind == wsm.MergeSourceBranch:
+	case req.Source.Kind == mergestate.MergeSourceBranch:
 		return o.deps.Git.MainWorktree(ctx, requester.Dir)
-	case req.Source.Kind == wsm.MergeSourceWorkspace:
+	case req.Source.Kind == mergestate.MergeSourceWorkspace:
 		job, err := o.layoutFor(ctx, req.Source.Workspace)
 		if err != nil {
 			return "", err
@@ -124,7 +125,7 @@ type landedVersion struct {
 // THE DAEMON'S EXIT IS NO FAULT, and it is the one error answered: the step
 // must stop BEFORE its landing is recorded, so the next boot resumes it at
 // the committing step, finds the target on the merge commit, and tags it then.
-func (r *run) tagVersion(ctx context.Context, increment *wsm.VersionIncrement, commit, base string) (*landedVersion, error) {
+func (r *run) tagVersion(ctx context.Context, increment *mergestate.VersionIncrement, commit, base string) (*landedVersion, error) {
 	const op = "daemon.merge.version"
 	if increment == nil {
 		return nil, nil

@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -16,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
 
@@ -82,7 +85,7 @@ func working(r sidebarResolver, ws ids.WorkspaceID) {
 // finished runs one turn of WS to its end, its result unread.
 func turnFinished(r sidebarResolver, ws ids.WorkspaceID) {
 	working(r, ws)
-	r.SetTurnEnded(ws, wsm.CloseCompleted)
+	r.SetTurnEnded(ws, promptstate.CloseCompleted)
 }
 
 func TestAFoldedWorkingWorkspaceIsVisible(t *testing.T) {
@@ -215,13 +218,13 @@ func TestAFoldedStartingWorkspaceIsVisible(t *testing.T) {
 func TestAFoldedWorkspaceOfTopPriorityIsVisible(t *testing.T) {
 	tests := []struct {
 		name     string
-		priority wsm.Priority
+		priority workspacestate.Priority
 		want     string
 	}{
-		{name: "P0.5", priority: wsm.PriorityP05, want: "unselected_visible"},
-		{name: "P1", priority: wsm.PriorityP1, want: "unselected_visible"},
-		{name: "P2", priority: wsm.PriorityP2, want: "not_visible"},
-		{name: "P3", priority: wsm.PriorityP3, want: "not_visible"},
+		{name: "P0.5", priority: workspacestate.PriorityP05, want: "unselected_visible"},
+		{name: "P1", priority: workspacestate.PriorityP1, want: "unselected_visible"},
+		{name: "P2", priority: workspacestate.PriorityP2, want: "not_visible"},
+		{name: "P3", priority: workspacestate.PriorityP3, want: "not_visible"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -340,19 +343,19 @@ func TestAThreadIsSelectedOnlyWhileItIsTheSelection(t *testing.T) {
 // visibilitySink records every change the resolver hands its visibility sink.
 type visibilitySink struct {
 	mu      sync.Mutex
-	changes []map[ids.WorkspaceID]wsm.Visibility
+	changes []map[ids.WorkspaceID]visibilitystate.Visibility
 }
 
-func (s *visibilitySink) record(changes map[ids.WorkspaceID]wsm.Visibility) {
+func (s *visibilitySink) record(changes map[ids.WorkspaceID]visibilitystate.Visibility) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.changes = append(s.changes, changes)
 }
 
-func (s *visibilitySink) all() []map[ids.WorkspaceID]wsm.Visibility {
+func (s *visibilitySink) all() []map[ids.WorkspaceID]visibilitystate.Visibility {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]map[ids.WorkspaceID]wsm.Visibility(nil), s.changes...)
+	return append([]map[ids.WorkspaceID]visibilitystate.Visibility(nil), s.changes...)
 }
 
 func TestEveryVisibilityChangeIsHandedToTheSink(t *testing.T) {
@@ -368,14 +371,14 @@ func TestEveryVisibilityChangeIsHandedToTheSink(t *testing.T) {
 
 	// Assert
 	got := sink.all()
-	if len(got) != 2 || got[0][theWS] != wsm.UnselectedVisible || got[1][theWS] != wsm.NotVisible {
+	if len(got) != 2 || got[0][theWS] != visibilitystate.UnselectedVisible || got[1][theWS] != visibilitystate.NotVisible {
 		t.Fatalf("changes = %v, want visible then not visible", got)
 	}
 }
 
 // of answers the visibilities of WS handed over, in order.
-func (s *visibilitySink) of(ws ids.WorkspaceID) []wsm.Visibility {
-	var handed []wsm.Visibility
+func (s *visibilitySink) of(ws ids.WorkspaceID) []visibilitystate.Visibility {
+	var handed []visibilitystate.Visibility
 	for _, changes := range s.all() {
 		if v, ok := changes[ws]; ok {
 			handed = append(handed, v)
@@ -388,30 +391,30 @@ func (s *visibilitySink) of(ws ids.WorkspaceID) []wsm.Visibility {
 // store may hold that daemon's last value by then, so it is handed over
 // whether or not this roster ever saw it change.
 func TestTheVisibilityOfARowAnotherDaemonServesIsHandedOverOnceItIsLetGo(t *testing.T) {
-	stored := func(v wsm.Visibility) sidebar.Registry {
+	stored := func(v visibilitystate.Visibility) sidebar.Registry {
 		rec := workspace(string(theWS), "one")
 		rec.Visibility = v
 		return registry(rec)
 	}
-	visible := []wsm.Visibility{wsm.UnselectedVisible}
+	visible := []visibilitystate.Visibility{visibilitystate.UnselectedVisible}
 	tests := []struct {
 		name   string
-		stored wsm.Visibility
+		stored visibilitystate.Visibility
 		act    func(r sidebar.Resolver)
-		want   []wsm.Visibility
+		want   []visibilitystate.Visibility
 	}{
-		{name: "a change while it is mirrored is withheld", stored: wsm.NotVisible, act: func(sidebar.Resolver) {}},
-		{name: "a withheld change is handed over as the mirror lets go", stored: wsm.NotVisible,
+		{name: "a change while it is mirrored is withheld", stored: visibilitystate.NotVisible, act: func(sidebar.Resolver) {}},
+		{name: "a withheld change is handed over as the mirror lets go", stored: visibilitystate.NotVisible,
 			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil) }, want: visible},
-		{name: "no change, and its facts not settled", stored: wsm.UnselectedVisible,
+		{name: "no change, and its facts not settled", stored: visibilitystate.UnselectedVisible,
 			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil) }},
-		{name: "no change, settled after the mirror lets go", stored: wsm.UnselectedVisible,
+		{name: "no change, settled after the mirror lets go", stored: visibilitystate.UnselectedVisible,
 			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil); r.SettleFacts(theWS) }, want: visible},
-		{name: "no change, settled while it is mirrored", stored: wsm.UnselectedVisible,
+		{name: "no change, settled while it is mirrored", stored: visibilitystate.UnselectedVisible,
 			act: func(r sidebar.Resolver) { r.SettleFacts(theWS) }},
-		{name: "no change, settled before the mirror lets go", stored: wsm.UnselectedVisible,
+		{name: "no change, settled before the mirror lets go", stored: visibilitystate.UnselectedVisible,
 			act: func(r sidebar.Resolver) { r.SettleFacts(theWS); r.SetIncumbentArms(nil) }, want: visible},
-		{name: "settled again, as a taken-back row is", stored: wsm.UnselectedVisible,
+		{name: "settled again, as a taken-back row is", stored: visibilitystate.UnselectedVisible,
 			act: func(r sidebar.Resolver) {
 				r.SetIncumbentArms(nil)
 				r.SettleFacts(theWS)
@@ -459,7 +462,7 @@ func TestAnOpenOfAFoldedUnviewedWorkspaceHandsTheSinkNoChange(t *testing.T) {
 	if got := sink.all()[before:]; len(got) != 0 {
 		t.Fatalf("changes = %v, want none: an open acts on the visibility and moves none", got)
 	}
-	if got := r.Visibility(theWS); got != wsm.UnselectedVisible {
+	if got := r.Visibility(theWS); got != visibilitystate.UnselectedVisible {
 		t.Fatalf("visibility = %v, want unselected_visible after the opens", got)
 	}
 }
@@ -489,7 +492,7 @@ func TestATabOpenAndCloseOfAFoldedUnviewedWorkspaceHandsTheSinkNoChange(t *testi
 	if got := sink.all()[before:]; len(got) != 0 {
 		t.Fatalf("changes = %v, want none: the editor's streams act on the visibility and move none", got)
 	}
-	if got := r.Visibility(theWS); got != wsm.UnselectedVisible {
+	if got := r.Visibility(theWS); got != visibilitystate.UnselectedVisible {
 		t.Fatalf("visibility = %v, want unselected_visible after the opens", got)
 	}
 }
@@ -519,7 +522,7 @@ func TestAVisibilityTheStoreAlreadyHoldsIsNotWrittenAgain(t *testing.T) {
 	// not_visible; every other workspace is drawn unselected.
 	for i := range reg.Workspaces {
 		if reg.Workspaces[i].ID != wsmtest.MergeQueueLeadID(reg.Repositories[0].ID) {
-			reg.Workspaces[i].Visibility = wsm.UnselectedVisible
+			reg.Workspaces[i].Visibility = visibilitystate.UnselectedVisible
 		}
 	}
 
@@ -536,18 +539,18 @@ func TestVisibilityBeforeAnyRenderIsTheStoredOne(t *testing.T) {
 	cases := []struct {
 		name string
 		ws   ids.WorkspaceID
-		want wsm.Visibility
+		want visibilitystate.Visibility
 	}{
-		{name: "a workspace stored visible", ws: "w-visible", want: wsm.UnselectedVisible},
-		{name: "a workspace the registry does not carry", ws: "w-unknown", want: wsm.NotVisible},
+		{name: "a workspace stored visible", ws: "w-visible", want: visibilitystate.UnselectedVisible},
+		{name: "a workspace the registry does not carry", ws: "w-unknown", want: visibilitystate.NotVisible},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a resolver that booted or joined and has not rendered.
 			r := sidebar.UnrenderedHolding(
-				wsm.Workspace{ID: "w-selected", Visibility: wsm.Selected},
-				wsm.Workspace{ID: "w-visible", Visibility: wsm.UnselectedVisible},
-				wsm.Workspace{ID: "w-backlogged", Visibility: wsm.NotVisible},
+				workspacestate.Workspace{ID: "w-selected", Visibility: visibilitystate.Selected},
+				workspacestate.Workspace{ID: "w-visible", Visibility: visibilitystate.UnselectedVisible},
+				workspacestate.Workspace{ID: "w-backlogged", Visibility: visibilitystate.NotVisible},
 			)
 
 			// Act
@@ -567,16 +570,16 @@ func TestStandingAnswersTheLastRendersVisibilityAndFold(t *testing.T) {
 		name     string
 		reg      func() sidebar.Registry
 		ws       ids.WorkspaceID
-		wantVis  wsm.Visibility
+		wantVis  visibilitystate.Visibility
 		wantFold *sidebar.Fold
 	}{
-		{name: "an idle workspace a fold covers names the fold", reg: foldedOne, ws: theWS, wantVis: wsm.NotVisible, wantFold: repositoryFold},
+		{name: "an idle workspace a fold covers names the fold", reg: foldedOne, ws: theWS, wantVis: visibilitystate.NotVisible, wantFold: repositoryFold},
 		{name: "a top-priority workspace a fold covers is visible and still names the fold", reg: func() sidebar.Registry {
 			reg := foldedOne()
-			reg.Workspaces[0] = prioritized(reg.Workspaces[0], wsm.PriorityP1)
+			reg.Workspaces[0] = prioritized(reg.Workspaces[0], workspacestate.PriorityP1)
 			return reg
-		}, ws: theWS, wantVis: wsm.UnselectedVisible, wantFold: repositoryFold},
-		{name: "a workspace the registry does not carry names none", reg: foldedOne, ws: "w-gone", wantVis: wsm.NotVisible},
+		}, ws: theWS, wantVis: visibilitystate.UnselectedVisible, wantFold: repositoryFold},
+		{name: "a workspace the registry does not carry names none", reg: foldedOne, ws: "w-gone", wantVis: visibilitystate.NotVisible},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -610,7 +613,7 @@ func TestStandingFollowsTheRenderThatUnfoldsTheWorkspace(t *testing.T) {
 	r.SetRegistry(registry(foldedOne().Workspaces...))
 
 	// Assert
-	if vis, fold := r.Standing(theWS); vis != wsm.UnselectedVisible || fold != nil {
+	if vis, fold := r.Standing(theWS); vis != visibilitystate.UnselectedVisible || fold != nil {
 		t.Fatalf("Standing = %v under %+v, want visible under no fold once unfolded", vis, fold)
 	}
 }
@@ -618,7 +621,7 @@ func TestStandingFollowsTheRenderThatUnfoldsTheWorkspace(t *testing.T) {
 func TestStandingBeforeAnyRenderFoldsByTheHeldRegistry(t *testing.T) {
 	// Arrange: a resolver that booted or joined and has not rendered.
 	reg := foldedOne()
-	reg.Workspaces[0].Visibility = wsm.NotVisible
+	reg.Workspaces[0].Visibility = visibilitystate.NotVisible
 	r := sidebar.UnrenderedRegistry(reg)
 
 	// Act
@@ -626,7 +629,7 @@ func TestStandingBeforeAnyRenderFoldsByTheHeldRegistry(t *testing.T) {
 
 	// Assert
 	want := &sidebar.Fold{By: sidebar.FoldedByRepository, Repository: repo.Name}
-	if vis != wsm.NotVisible || !reflect.DeepEqual(fold, want) {
+	if vis != visibilitystate.NotVisible || !reflect.DeepEqual(fold, want) {
 		t.Fatalf("Standing = %v under %+v, want the stored visibility under %+v", vis, fold, want)
 	}
 }
@@ -747,18 +750,18 @@ func TestACommitThatPublishesNothingTellsNoNextPublication(t *testing.T) {
 // telemetry.
 type visibilityTelemetry struct {
 	mu      sync.Mutex
-	counts  []map[wsm.VisibilityReason]int
+	counts  []map[visibilitystate.VisibilityReason]int
 	changes []string
 	reads   []sidebar.ResultReadBy
 }
 
-func (v *visibilityTelemetry) SetVisibilityCounts(counts map[wsm.VisibilityReason]int) {
+func (v *visibilityTelemetry) SetVisibilityCounts(counts map[visibilitystate.VisibilityReason]int) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.counts = append(v.counts, counts)
 }
 
-func (v *visibilityTelemetry) CountVisibilityChange(from, to wsm.Visibility, reason wsm.VisibilityReason) {
+func (v *visibilityTelemetry) CountVisibilityChange(from, to visibilitystate.Visibility, reason visibilitystate.VisibilityReason) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.changes = append(v.changes, from.String()+">"+to.String()+":"+reason.String())
@@ -770,7 +773,7 @@ func (v *visibilityTelemetry) CountResultRead(by sidebar.ResultReadBy) {
 	v.reads = append(v.reads, by)
 }
 
-func (v *visibilityTelemetry) last() map[wsm.VisibilityReason]int {
+func (v *visibilityTelemetry) last() map[visibilitystate.VisibilityReason]int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if len(v.counts) == 0 {
@@ -795,7 +798,7 @@ func TestTheVisibilityCountsNameEveryWorkspacesReason(t *testing.T) {
 
 	// Assert
 	got := tel.last()
-	if got[wsm.ReasonCoveredWorking] != 1 || got[wsm.ReasonCovered] != 1 || len(got) != len(wsm.VisibilityReasonsAll) {
+	if got[visibilitystate.ReasonCoveredWorking] != 1 || got[visibilitystate.ReasonCovered] != 1 || len(got) != len(visibilitystate.VisibilityReasonsAll) {
 		t.Fatalf("counts = %v, want one covered_working, one covered, every reason named", got)
 	}
 }
@@ -907,7 +910,7 @@ func subsectionFamily(repositoryFolded, subsectionFolded bool) sidebar.Registry 
 	grand.Parent = &kid.ID
 	reg := registry(parent, kid, grand, placed(workspace("s-loose", "loose"), 2))
 	reg.Repositories[0].Folded = repositoryFolded
-	reg.Subsections = []wsm.Subsection{sub}
+	reg.Subsections = []workspacestate.Subsection{sub}
 	return reg
 }
 
@@ -1074,9 +1077,9 @@ func TestTheParentOfAWorkingChildWouldBeDrawnUnderAFold(t *testing.T) {
 func TestAnAlwaysShownWorkspaceIsVisibleUnderAFold(t *testing.T) {
 	tests := []struct {
 		name string
-		mark func(ws *wsm.Workspace)
+		mark func(ws *workspacestate.Workspace)
 	}{
-		{name: "a queue-bypass holder", mark: func(ws *wsm.Workspace) { ws.QueueBypassHeld = true }},
+		{name: "a queue-bypass holder", mark: func(ws *workspacestate.Workspace) { ws.QueueBypassHeld = true }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1134,11 +1137,11 @@ func TestAMergeInTheQueueDrawsItsVisibility(t *testing.T) {
 func TestAnUnfoldedRepositorysDrawnLeadsAreVisible(t *testing.T) {
 	tests := []struct {
 		name          string
-		pause         *wsm.MergeQueuePause
-		wantQueueLead wsm.Visibility
+		pause         *mergestate.MergeQueuePause
+		wantQueueLead visibilitystate.Visibility
 	}{
-		{name: "an empty running queue's lead is not drawn", wantQueueLead: wsm.NotVisible},
-		{name: "an empty paused queue's lead is drawn", pause: &wsm.MergeQueuePause{}, wantQueueLead: wsm.UnselectedVisible},
+		{name: "an empty running queue's lead is not drawn", wantQueueLead: visibilitystate.NotVisible},
+		{name: "an empty paused queue's lead is drawn", pause: &mergestate.MergeQueuePause{}, wantQueueLead: visibilitystate.UnselectedVisible},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1152,7 +1155,7 @@ func TestAnUnfoldedRepositorysDrawnLeadsAreVisible(t *testing.T) {
 			r.SetRegistry(reg)
 
 			// Assert
-			if got := r.Visibility(wsmtest.RepositoryLeadID(repo)); got != wsm.UnselectedVisible {
+			if got := r.Visibility(wsmtest.RepositoryLeadID(repo)); got != visibilitystate.UnselectedVisible {
 				t.Fatalf("repository lead visibility = %v, want unselected_visible: an unfolded repository keeps its lead's page loaded", got)
 			}
 			if got := r.Visibility(wsmtest.MergeQueueLeadID(repo)); got != tt.wantQueueLead {
@@ -1173,7 +1176,7 @@ func TestAFoldedRepositorysLeadsAreNotVisible(t *testing.T) {
 
 	// Assert
 	for name, id := range map[string]ids.WorkspaceID{"repository lead": wsmtest.RepositoryLeadID(repo), "merge queue lead": wsmtest.MergeQueueLeadID(repo)} {
-		if got := r.Visibility(id); got != wsm.NotVisible {
+		if got := r.Visibility(id); got != visibilitystate.NotVisible {
 			t.Fatalf("%s visibility = %v, want not_visible: a folded repository holds no lead's page", name, got)
 		}
 	}
@@ -1181,7 +1184,7 @@ func TestAFoldedRepositorysLeadsAreNotVisible(t *testing.T) {
 
 // foldedLeadAwaiting is foldedOne with its repository's lead's record changed
 // by EDIT, and that lead's id.
-func foldedLeadAwaiting(edit func(*wsm.Workspace)) (sidebar.Registry, ids.WorkspaceID) {
+func foldedLeadAwaiting(edit func(*workspacestate.Workspace)) (sidebar.Registry, ids.WorkspaceID) {
 	reg := foldedOne()
 	lead := wsmtest.RepositoryLeadID(reg.Repositories[0].ID)
 	for i := range reg.Workspaces {
@@ -1193,28 +1196,28 @@ func foldedLeadAwaiting(edit func(*wsm.Workspace)) (sidebar.Registry, ids.Worksp
 }
 
 func TestAFoldedRepositorysLeadIsVisibleWhileItAwaitsTheUser(t *testing.T) {
-	asking := func(ws *wsm.Workspace) { ws.Attention = true }
+	asking := func(ws *workspacestate.Workspace) { ws.Attention = true }
 	tests := []struct {
 		name string
-		edit func(*wsm.Workspace)
+		edit func(*workspacestate.Workspace)
 		act  func(t *testing.T, r sidebarResolver, lead ids.WorkspaceID)
-		want wsm.Visibility
+		want visibilitystate.Visibility
 	}{
 		{name: "a lead whose turn ended with its result unread holds its page",
-			edit: func(*wsm.Workspace) {},
+			edit: func(*workspacestate.Workspace) {},
 			act:  func(_ *testing.T, r sidebarResolver, lead ids.WorkspaceID) { turnFinished(r, lead) },
-			want: wsm.UnselectedVisible},
+			want: visibilitystate.UnselectedVisible},
 		{name: "a lead whose unread result the user then read holds none",
-			edit: func(*wsm.Workspace) {},
+			edit: func(*workspacestate.Workspace) {},
 			act: func(_ *testing.T, r sidebarResolver, lead ids.WorkspaceID) {
 				turnFinished(r, lead)
 				r.SetInteracted(lead, afterTurnEnd)
 			},
-			want: wsm.NotVisible},
+			want: visibilitystate.NotVisible},
 		{name: "a lead whose ask waits on the user holds its page",
 			edit: asking,
 			act:  func(_ *testing.T, r sidebarResolver, lead ids.WorkspaceID) { liveSession(r, lead) },
-			want: wsm.UnselectedVisible},
+			want: visibilitystate.UnselectedVisible},
 		{name: "a lead whose ask waits at its cold gate holds none",
 			edit: asking,
 			act: func(t *testing.T, r sidebarResolver, lead ids.WorkspaceID) {
@@ -1222,7 +1225,7 @@ func TestAFoldedRepositorysLeadIsVisibleWhileItAwaitsTheUser(t *testing.T) {
 				footerOf(t, r).SetColdGate(lead, footer.ColdGate{Standing: true})
 				r.FooterStatusChanged(lead)
 			},
-			want: wsm.NotVisible},
+			want: visibilitystate.NotVisible},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

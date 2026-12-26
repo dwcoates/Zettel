@@ -3,7 +3,8 @@ package topbar
 import (
 	"reflect"
 	"testing"
-	"zettel/daemon/internal/wsm"
+
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestAnEmptyStateIsNotReady(t *testing.T) {
@@ -228,7 +229,7 @@ func TestSessionlessUnderAPark(t *testing.T) {
 }
 
 // TestTheNextKeepaliveIsHeldInTheSharedTable pins that this view holds the
-// cache keeper's schedule in the shared wsm.NextKeepalives, so it composes a
+// cache keeper's schedule in the shared sessionstate.NextKeepalives, so it composes a
 // park exactly as the other session-scoped view does rather than through a
 // field of its own on a workspace's state.
 func TestTheNextKeepaliveIsHeldInTheSharedTable(t *testing.T) {
@@ -236,7 +237,7 @@ func TestTheNextKeepaliveIsHeldInTheSharedTable(t *testing.T) {
 	field, ok := reflect.TypeOf(resolver{}).FieldByName("keepalives")
 
 	// Assert
-	if !ok || field.Type != reflect.TypeOf(wsm.NextKeepalives{}) {
+	if !ok || field.Type != reflect.TypeOf(sessionstate.NextKeepalives{}) {
 		t.Fatalf("resolver.keepalives = %v (found %v), want a wsm.NextKeepalives", field.Type, ok)
 	}
 	for _, own := range []string{"park", "nextKeepalive"} {

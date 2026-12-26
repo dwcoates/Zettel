@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -29,7 +30,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestSetResponseErrorSetsTheNamedArm pins the mapping's core: an arm the rpc's
@@ -939,10 +939,10 @@ func TestSetResponseErrorFillsTheOpenWorktreeUnrestorableEvidence(t *testing.T) 
 }
 
 // familyChildren is a family rule's refusal of a parent with two open children.
-var familyChildren = &wsm.HasOpenChildrenError{
-	Parent:      wsm.FamilyRef{ID: "ws-parent", Dir: "/w/parent"},
-	Children:    []wsm.FamilyRef{{ID: "ws-a", Dir: "/w/a"}, {ID: "ws-b", Dir: "/w/b"}},
-	LandingInto: []wsm.FamilyRef{{ID: "ws-c", Dir: "/w/c"}},
+var familyChildren = &workspacestate.HasOpenChildrenError{
+	Parent:      workspacestate.FamilyRef{ID: "ws-parent", Dir: "/w/parent"},
+	Children:    []workspacestate.FamilyRef{{ID: "ws-a", Dir: "/w/a"}, {ID: "ws-b", Dir: "/w/b"}},
+	LandingInto: []workspacestate.FamilyRef{{ID: "ws-c", Dir: "/w/c"}},
 }
 
 // TestFamilyRefusalMapsOpenChildrenOntoItsArm pins has_open_children's
@@ -980,18 +980,18 @@ func TestFamilyRefusalMapsOpenChildrenOntoItsArm(t *testing.T) {
 // nested state for every state the store names.
 func TestFamilyRefusalMapsEachParentStateOntoItsArm(t *testing.T) {
 	tests := []struct {
-		state wsm.ParentState
+		state workspacestate.ParentState
 		want  func(*zettelv1.WorkspaceParentNotOpen) bool
 	}{
-		{wsm.ParentBacklogged, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetBacklogged() != nil }},
-		{wsm.ParentFinished, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinished() != nil }},
-		{wsm.ParentFinishing, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinishing() != nil }},
+		{workspacestate.ParentBacklogged, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetBacklogged() != nil }},
+		{workspacestate.ParentFinished, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinished() != nil }},
+		{workspacestate.ParentFinishing, func(m *zettelv1.WorkspaceParentNotOpen) bool { return m.GetFinishing() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.state.String(), func(t *testing.T) {
 			// Arrange.
 			resp := &zettelv1.OpenWorkspaceResponse{}
-			r, ok := familyRefusal(&wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "ws-parent", Dir: "/w/parent"}, State: tt.state})
+			r, ok := familyRefusal(&workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "ws-parent", Dir: "/w/parent"}, State: tt.state})
 
 			// Act.
 			set := ok && setResponseError(resp, r.Arm, r.Fields)
@@ -1235,7 +1235,7 @@ func TestARequestReadsItsWorkspaceOnce(t *testing.T) {
 }
 
 func TestAHandedHeadIsTakenOnceForItsOwnWorkspace(t *testing.T) {
-	head := wsm.WorkspaceHead{ID: testWorkspaceID, Dir: "/repo/ws"}
+	head := workspacestate.WorkspaceHead{ID: testWorkspaceID, Dir: "/repo/ws"}
 	tests := []struct {
 		name      string
 		handed    bool
@@ -1291,7 +1291,7 @@ func TestWholeRowReadsTheWorkspacesWholeRow(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			tt.arrange(h)
-			subject := resolved{Record: wsm.WorkspaceHead{ID: testWorkspaceID}}
+			subject := resolved{Record: workspacestate.WorkspaceHead{ID: testWorkspaceID}}
 
 			// Act.
 			record, err := h.Server.(*server).wholeRow(context.Background(), subject)

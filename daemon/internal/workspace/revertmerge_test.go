@@ -8,11 +8,12 @@ import (
 	"testing"
 	"zettel/daemon/internal/ids"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
 )
 
 // revertMessage is the record a queued merge-revert brief ends on.
@@ -20,7 +21,7 @@ const revertMessage = "reopened the merged workspace and queued its merge-revert
 
 // mergedForRevert registers w1 as a landed requester and the merge-revert
 // brief it is given.
-func mergedForRevert(t *testing.T, f *fixture) wsm.Workspace {
+func mergedForRevert(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	ws := mergedWorkspace(t, f)
 	f.briefs[BriefMergeRevert] = prompts.Prompt{
@@ -66,7 +67,7 @@ func TestOpenToRevertMergeQueuesTheBriefAsADeferredMergeRevert(t *testing.T) {
 		t.Fatalf("submissions = %+v, want the one brief", f.queue.submissions)
 	}
 	sub := f.queue.submissions[0]
-	if sub.WS != "w1" || sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_REVERT || sub.Delivery != wsm.DeliveryDeferred {
+	if sub.WS != "w1" || sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_REVERT || sub.Delivery != promptstate.DeliveryDeferred {
 		t.Fatalf("submission = %+v, want w1's deferred MERGE_REVERT brief", sub)
 	}
 }

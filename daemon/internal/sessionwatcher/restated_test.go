@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- a book that answers as shim.v1 says ----
@@ -641,7 +641,7 @@ func TestARestatedFoldedPromptEndsItsJoiningTurn(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != ids.TurnID("turn-2") || ended.close != wsm.CloseFolded {
+	if ended.turn == nil || *ended.turn != ids.TurnID("turn-2") || ended.close != promptstate.CloseFolded {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 folded", ended.turn, ended.close)
 	}
 }

@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -26,7 +29,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // A CREATE IS PENDING from the moment it is asked for until its outcome is
@@ -36,7 +38,7 @@ import (
 // create. So a request identical to a pending create cannot start a second
 // one: entering the set either makes the create or joins the one standing,
 // under the set's one lock. A held create is also a durable row keyed the
-// same way (wsm.QueuedCreate), so a successor daemon holds the same create
+// same way (mergestate.QueuedCreate), so a successor daemon holds the same create
 // under the same key and the same pending ref.
 //
 // A HELD CREATE RESUMES ON A LATCH, never on a timer: the network-restored
@@ -221,7 +223,7 @@ type pendingCreate struct {
 }
 
 type attemptResult struct {
-	created wsm.Workspace
+	created workspacestate.Workspace
 	err     error
 }
 
@@ -261,7 +263,7 @@ func (v *verbs) EnterCreate(spec CreateSpec) *CreateTicket {
 
 // RunCreate runs the create TICKET names to its answer: the workspace, its
 // failure, or a *NetworkWaitError once it is held.
-func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (wsm.Workspace, error) {
+func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (workspacestate.Workspace, error) {
 	entry := ticket.entryOrPanic()
 	log := v.deps.Log.Global().With(dlog.Context{"create_id": string(entry.id), "repo_dir": entry.spec.RepoDir})
 	if ticket.joined {
@@ -280,12 +282,12 @@ func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (wsm.Worksp
 			if ticket.progress != nil {
 				tellHeld(ticket.progress, entry.id)
 			}
-			return wsm.Workspace{}, standingResult.err
+			return workspacestate.Workspace{}, standingResult.err
 		}
 		select {
 		case <-attempt:
 		case <-ctx.Done():
-			return wsm.Workspace{}, ctx.Err()
+			return workspacestate.Workspace{}, ctx.Err()
 		}
 		v.pending.mu.Lock()
 		result := entry.result
@@ -356,19 +358,19 @@ func recordCreatePanic(log dlog.Logger, spec CreateSpec, err error) *CreatePanic
 }
 
 // attemptCreate is one run of the create.
-func (v *verbs) attemptCreate(ctx context.Context, spec CreateSpec) (wsm.Workspace, error) {
+func (v *verbs) attemptCreate(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
 	return v.attemptHeldCreate(ctx, spec)
 }
 
 // attemptHeldCreate is one run of the create, under a create-gate ticket. A
 // failure is reported to the repository's main worktree; a create held for
 // the network is not a failure and is not reported.
-func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Workspace, error) {
+func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
 	spec.steps.Enter(workspacesteps.Waiting)
 	ctx, release, err := v.holdCreateGate(ctx, spec.RepoDir)
 	spec.steps.Enter(workspacesteps.Checking)
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	defer release()
 	created, err := v.create(ctx, spec)
@@ -463,7 +465,7 @@ func (v *verbs) heldReason(err error) (holdReason, bool) {
 // settle ends ENTRY's attempt with its outcome: a network failure holds the
 // create, durably, and starts its wait for the network; anything else ends
 // the create and takes it out of the set.
-func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreate, created wsm.Workspace, err error) attemptResult {
+func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreate, created workspacestate.Workspace, err error) attemptResult {
 	if why, waits := v.heldReason(err); waits {
 		held, holdErr := v.hold(ctx, log, entry, why)
 		if holdErr == nil {
@@ -527,7 +529,7 @@ func (v *verbs) hold(ctx context.Context, log dlog.Logger, entry *pendingCreate,
 		log.Error(opPendingCreate, "the held create could not be encoded; it fails instead", dlog.Context{"cause": err.Error(), "held_for": why.cause})
 		return attemptResult{}, fmt.Errorf("hold the create for %s: %w", why.cause, err)
 	}
-	if err := v.deps.DB.PutQueuedCreate(context.WithoutCancel(ctx), wsm.QueuedCreate{
+	if err := v.deps.DB.PutQueuedCreate(context.WithoutCancel(ctx), mergestate.QueuedCreate{
 		Key: entry.key, ID: string(entry.id), Spec: encoded, OpIDs: opIDsOf(reporters), QueuedAt: v.now(),
 	}); err != nil {
 		log.Error(opPendingCreate, "the held create could not be recorded; it fails instead", dlog.Context{"cause": err.Error(), "held_for": why.cause})
@@ -666,7 +668,7 @@ func heldWhy(heldFor string) string {
 // ended, held for HELDFOR: the requester was answered only that it waits. A
 // requester that has closed since is told nothing: nothing of it reads the
 // notice.
-func (v *verbs) tellRequesterDequeued(ctx context.Context, log dlog.Logger, spec CreateSpec, heldFor string, created wsm.Workspace, cause error) {
+func (v *verbs) tellRequesterDequeued(ctx context.Context, log dlog.Logger, spec CreateSpec, heldFor string, created workspacestate.Workspace, cause error) {
 	if spec.Requester == nil {
 		return
 	}
@@ -731,7 +733,7 @@ func (p entryProgress) WaitingForRequesterTurn(id PendingCreateID) {
 	}
 }
 
-func (p entryProgress) Created(created wsm.Workspace) {
+func (p entryProgress) Created(created workspacestate.Workspace) {
 	for _, r := range p.reporters() {
 		r.Created(created)
 	}
@@ -962,7 +964,7 @@ func createPlacementOf(held *heldPlacement) *CreatePlacement {
 	}
 	out := &CreatePlacement{Subsection: held.Subsection}
 	if held.HasNew {
-		out.NewSubsection = &wsm.NewSubsectionPlacement{Name: held.NewSubsection, Gather: held.Gather}
+		out.NewSubsection = &workspacestate.NewSubsectionPlacement{Name: held.NewSubsection, Gather: held.Gather}
 	}
 	return out
 }
@@ -1000,7 +1002,7 @@ type heldLanding struct {
 // landingKey spells an explicit landing target for a create's key: empty for
 // the relationship's default, so a default and an explicit landing that
 // happen to agree stay distinct requests.
-func landingKey(landing *wsm.LandingChoice) string {
+func landingKey(landing *workspacestate.LandingChoice) string {
 	if landing == nil {
 		return ""
 	}
@@ -1016,7 +1018,7 @@ type heldEffects struct {
 }
 
 // heldEffectsOf is E as a held create records it, nil for none.
-func heldEffectsOf(e *wsm.LandingEffects) *heldEffects {
+func heldEffectsOf(e *mergestate.LandingEffects) *heldEffects {
 	if e == nil {
 		return nil
 	}
@@ -1024,11 +1026,11 @@ func heldEffectsOf(e *wsm.LandingEffects) *heldEffects {
 }
 
 // effects is the held effects as a spec carries them, nil for none.
-func (h *heldEffects) effects() *wsm.LandingEffects {
+func (h *heldEffects) effects() *mergestate.LandingEffects {
 	if h == nil {
 		return nil
 	}
-	return &wsm.LandingEffects{CloseAfter: wsm.WorkspaceID(h.CloseAfter), CompactRequester: h.CompactRequester, ProfileGate: h.ProfileGate}
+	return &mergestate.LandingEffects{CloseAfter: ids.WorkspaceID(h.CloseAfter), CompactRequester: h.CompactRequester, ProfileGate: h.ProfileGate}
 }
 
 // encodeHeldSpec encodes SPEC for its durable row.
@@ -1099,16 +1101,16 @@ func decodeHeldSpec(encoded string) (CreateSpec, error) {
 	spec.SourceBranch, spec.Parent = held.SourceBranch, optionalID(held.Parent)
 	spec.ForkSubagent, spec.CleanupSourceWorktree, spec.Effects = held.ForkSubagent, held.CleanupSourceWorktree, held.Effects.effects()
 	spec.ForkFrom, spec.ForkTranscript, spec.Requester = optionalID(held.ForkFrom), held.ForkTranscript, optionalID(held.Requester)
-	spec.ConsentedUngatedMode, spec.DeployHooks = held.ConsentedUngatedMode, wsm.DeployHooks{PreDeploy: pre, PostDeploy: post}
+	spec.ConsentedUngatedMode, spec.DeployHooks = held.ConsentedUngatedMode, workspacestate.DeployHooks{PreDeploy: pre, PostDeploy: post}
 	spec.Name, spec.Model, spec.PermissionMode, spec.SlackThread = held.Name, held.Model, held.PermissionMode, held.SlackThread
-	spec.SlackSubscribe = wsm.SlackThreadMode(held.SlackSubscribe)
+	spec.SlackSubscribe = linkstate.SlackThreadMode(held.SlackSubscribe)
 	spec.Backlogged, spec.Placement = held.Backlogged, createPlacementOf(held.Placement)
 	if held.Priority != nil {
-		p := wsm.Priority(*held.Priority)
+		p := workspacestate.Priority(*held.Priority)
 		spec.Priority = &p
 	}
 	if held.Landing != nil {
-		spec.Landing = &wsm.LandingChoice{Into: optionalID(held.Landing.Into)}
+		spec.Landing = &workspacestate.LandingChoice{Into: optionalID(held.Landing.Into)}
 	}
 	return spec, nil
 }

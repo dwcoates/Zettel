@@ -9,13 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/metricsquery"
-	"zettel/daemon/internal/wsm"
 )
 
 // summaryOf asks for the summary of SCOPE over WINDOW.
@@ -28,8 +30,8 @@ func oneRepository(id string) *zettelv1.GetMergeQueueSummaryRequest_Repository {
 }
 
 func queueOf(id, name string) merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: wsm.RepoID(id), Name: name},
-		ContextOptimization: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
+	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: workspacestate.Repository{ID: ids.RepoID(id), Name: name},
+		ContextOptimization: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 func TestGetMergeQueueSummaryAsksForTheScopedRepositoryOnly(t *testing.T) {

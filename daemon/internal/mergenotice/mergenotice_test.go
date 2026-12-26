@@ -9,6 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
@@ -19,13 +22,12 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // The repositories and workspaces the tests name.
 const (
-	repoDoom  = wsm.RepoKey("/repos/doom/.git")
-	repoOther = wsm.RepoKey("/repos/other/.git")
+	repoDoom  = mergestate.RepoKey("/repos/doom/.git")
+	repoOther = mergestate.RepoKey("/repos/other/.git")
 	alice     = ids.WorkspaceID("ws-alice")
 	bob       = ids.WorkspaceID("ws-bob")
 )
@@ -34,18 +36,18 @@ const (
 // every subscription it is asked to end; endErr fails those ends, and
 // takenAgain answers each end as a subscription taken again since the read.
 type fakeSubscriptions struct {
-	subs       []wsm.MergeQueueSubscription
+	subs       []noticestate.MergeQueueSubscription
 	err        error
 	endErr     error
 	takenAgain bool
-	ended      []wsm.MergeQueueSubscription
+	ended      []noticestate.MergeQueueSubscription
 }
 
-func (f *fakeSubscriptions) MergeQueueSubscriptions(context.Context) ([]wsm.MergeQueueSubscription, error) {
+func (f *fakeSubscriptions) MergeQueueSubscriptions(context.Context) ([]noticestate.MergeQueueSubscription, error) {
 	return f.subs, f.err
 }
 
-func (f *fakeSubscriptions) EndMergeQueueSubscription(_ context.Context, sub wsm.MergeQueueSubscription) (bool, error) {
+func (f *fakeSubscriptions) EndMergeQueueSubscription(_ context.Context, sub noticestate.MergeQueueSubscription) (bool, error) {
 	if f.endErr != nil {
 		return false, f.endErr
 	}
@@ -62,7 +64,7 @@ type submission struct {
 	text     string
 	key      string
 	origin   conversationv1.PromptOrigin
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 	target   *feedid.Ref
 }
 
@@ -78,7 +80,7 @@ type fakePrompts struct {
 
 var _ prompthandler.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
 		return prompthandler.Outcome{}, err
 	}
@@ -127,20 +129,20 @@ func (h *fakeHolds) Supersede(_ context.Context, _ ids.WorkspaceID, turn ids.Tur
 // fakeUntold is the durable untold-notice store in memory; readErr and
 // recordErr fail its reads and records.
 type fakeUntold struct {
-	rows      map[[2]string]wsm.UntoldMergeNotice
+	rows      map[[2]string]noticestate.UntoldMergeNotice
 	readErr   error
 	recordErr error
 }
 
-func (u *fakeUntold) UntoldMergeNotice(_ context.Context, subscriber ids.WorkspaceID, repo wsm.RepoKey) (wsm.UntoldMergeNotice, bool, error) {
+func (u *fakeUntold) UntoldMergeNotice(_ context.Context, subscriber ids.WorkspaceID, repo mergestate.RepoKey) (noticestate.UntoldMergeNotice, bool, error) {
 	if u.readErr != nil {
-		return wsm.UntoldMergeNotice{}, false, u.readErr
+		return noticestate.UntoldMergeNotice{}, false, u.readErr
 	}
 	n, ok := u.rows[[2]string{string(subscriber), string(repo)}]
 	return n, ok, nil
 }
 
-func (u *fakeUntold) RecordUntoldMergeNotice(_ context.Context, n wsm.UntoldMergeNotice) error {
+func (u *fakeUntold) RecordUntoldMergeNotice(_ context.Context, n noticestate.UntoldMergeNotice) error {
 	if u.recordErr != nil {
 		return u.recordErr
 	}
@@ -163,7 +165,7 @@ type fixture struct {
 // splice the real brief's placeholders into "scope|changes|queue|lifetime",
 // and whose keys count up.
 func newFixture(subs fakeSubscriptions) *fixture {
-	f := &fixture{subs: &subs, prompts: &fakePrompts{}, holds: &fakeHolds{retired: true}, untold: &fakeUntold{rows: map[[2]string]wsm.UntoldMergeNotice{}}, logs: dlog.NewTestSurfaces()}
+	f := &fixture{subs: &subs, prompts: &fakePrompts{}, holds: &fakeHolds{retired: true}, untold: &fakeUntold{rows: map[[2]string]noticestate.UntoldMergeNotice{}}, logs: dlog.NewTestSurfaces()}
 	f.s = New(Deps{
 		Subscriptions: f.subs,
 		Holds:         f.holds,
@@ -190,14 +192,14 @@ func member(ws ids.WorkspaceID, name string, started bool, step footer.MergeStep
 }
 
 // change is a change of KIND about SUBJECT in REPO, leaving MEMBERS in line.
-func change(kind merge.QueueChangeKind, repo wsm.RepoKey, subject merge.QueueMember, members ...merge.QueueMember) merge.QueueChange {
+func change(kind merge.QueueChangeKind, repo mergestate.RepoKey, subject merge.QueueMember, members ...merge.QueueMember) merge.QueueChange {
 	return merge.QueueChange{Kind: kind, Subject: subject, Queue: merge.QueueSnapshot{Repo: repo, Members: members},
 		Depleted: kind.Leaves() && len(members) == 0}
 }
 
 // sub is WS's subscription to REPO.
-func sub(ws ids.WorkspaceID, repo wsm.RepoKey) wsm.MergeQueueSubscription {
-	return wsm.MergeQueueSubscription{Subscriber: ws, Repo: repo}
+func sub(ws ids.WorkspaceID, repo mergestate.RepoKey) noticestate.MergeQueueSubscription {
+	return noticestate.MergeQueueSubscription{Subscriber: ws, Repo: repo}
 }
 
 // landedLast is the last merge of doom's queue landing.
@@ -274,7 +276,7 @@ func TestAdmitsFailsHardOnAnUndeclaredKind(t *testing.T) {
 
 func TestRecipientsAreTheSubscribersOfTheChangesScope(t *testing.T) {
 	// Arrange.
-	subs := []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, wsm.EveryRepository), sub("ws-carol", repoOther)}
+	subs := []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, noticestate.EveryRepository), sub("ws-carol", repoOther)}
 
 	// Act.
 	got := Recipients(subs, landedLast)
@@ -287,7 +289,7 @@ func TestRecipientsAreTheSubscribersOfTheChangesScope(t *testing.T) {
 
 func TestRecipientsAreNobodyForAChangeNeverTold(t *testing.T) {
 	// Arrange.
-	subs := []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, wsm.EveryRepository)}
+	subs := []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, noticestate.EveryRepository)}
 
 	// Act.
 	got := Recipients(subs, steppedFix)
@@ -300,7 +302,7 @@ func TestRecipientsAreNobodyForAChangeNeverTold(t *testing.T) {
 
 func TestASubscriberHoldingTwoSubscriptionsInScopeIsToldOnce(t *testing.T) {
 	// Arrange.
-	subs := []wsm.MergeQueueSubscription{sub(alice, wsm.EveryRepository), sub(alice, repoDoom)}
+	subs := []noticestate.MergeQueueSubscription{sub(alice, noticestate.EveryRepository), sub(alice, repoDoom)}
 
 	// Act.
 	got := Recipients(subs, landedLast)
@@ -313,7 +315,7 @@ func TestASubscriberHoldingTwoSubscriptionsInScopeIsToldOnce(t *testing.T) {
 
 func TestDeliverSubmitsOneDeferredHiddenNoticePerSubscriber(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, wsm.EveryRepository)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, noticestate.EveryRepository)}})
 
 	// Act.
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -324,7 +326,7 @@ func TestDeliverSubmitsOneDeferredHiddenNoticePerSubscriber(t *testing.T) {
 		t.Fatalf("submissions = %+v, want alice then bob", got)
 	}
 	for _, s := range got {
-		if s.origin != Origin || s.delivery != wsm.DeliveryDeferred || s.target != nil {
+		if s.origin != Origin || s.delivery != promptstate.DeliveryDeferred || s.target != nil {
 			t.Fatalf("submission = %+v, want a deferred %v to the root feed", s, Origin)
 		}
 	}
@@ -338,7 +340,7 @@ func TestDeliverSubmitsOneDeferredHiddenNoticePerSubscriber(t *testing.T) {
 
 func TestDeliverRecordsEachNoticeTold(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 
 	// Act.
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -358,7 +360,7 @@ func TestDeliverRecordsEachNoticeTold(t *testing.T) {
 
 func TestDeliverTellsNobodyOutsideTheChangesScope(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoOther)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoOther)}})
 
 	// Act.
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -372,7 +374,7 @@ func TestDeliverTellsNobodyOutsideTheChangesScope(t *testing.T) {
 func TestDeliverDropsAChangeNeverToldWithoutReadingTheSubscriptions(t *testing.T) {
 	// Arrange: a subscription read would fail, so a change that read them
 	// would leave an error record.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}, err: errors.New("the store is gone")})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}, err: errors.New("the store is gone")})
 
 	// Act.
 	f.s.deliver(context.Background(), f.prompts, steppedFix)
@@ -409,7 +411,7 @@ func TestDeliverRecordsAnUnreadableSubscriptionSetAndTellsNobody(t *testing.T) {
 
 func TestAFailedSubmissionIsRecordedAndTheOtherSubscribersAreStillTold(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
 	f.prompts.failFor = map[ids.WorkspaceID]error{alice: errors.New("the session is parked at its cold gate")}
 
 	// Act.
@@ -427,7 +429,7 @@ func TestAFailedSubmissionIsRecordedAndTheOtherSubscribersAreStillTold(t *testin
 
 func TestAnUncomposableNoticeIsRecordedAndNotSubmitted(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deps.Briefs = func(string, map[string]string) (string, error) { return "", errors.New("the brief is missing") }
 
 	// Act.
@@ -445,7 +447,7 @@ func TestAnUncomposableNoticeIsRecordedAndNotSubmitted(t *testing.T) {
 
 func TestAnUnmintableKeyIsRecordedAndNotSubmitted(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deps.MintKey = func(string) (string, error) { return "", errors.New("no entropy") }
 
 	// Act.
@@ -462,7 +464,7 @@ func TestAnUnmintableKeyIsRecordedAndNotSubmitted(t *testing.T) {
 
 func TestRunDeliversEveryToldChangeInOrder(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.holds.retired = false
 	f.prompts.submitted = make(chan submission)
 	fix := member("ws-fix", "fix", false, "")
@@ -494,7 +496,7 @@ func TestRunDeliversEveryToldChangeInOrder(t *testing.T) {
 
 func TestAChangeReportedAfterRunEndedIsRecordedUntold(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f.s.Run(ctx, f.prompts)
@@ -516,7 +518,7 @@ func TestAChangeReportedAfterRunEndedIsRecordedUntold(t *testing.T) {
 func TestAChangePendingWhenRunIsEndedIsStillDelivered(t *testing.T) {
 	// Arrange: a landing reported, and the daemon ending the notifier before
 	// its loop took it.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.QueueChanged(landedLast)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -721,7 +723,7 @@ func TestANoticeOfALongQueueStaysOneShortLine(t *testing.T) {
 
 func TestANewChangeSupersedesTheSubscribersUntoldNotice(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
 	// Act.
@@ -735,7 +737,7 @@ func TestANewChangeSupersedesTheSubscribersUntoldNotice(t *testing.T) {
 
 func TestTheSupersedingNoticeSaysEveryChangeOldestFirstThenTheQueueAsItNowStands(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
 	// Act.
@@ -752,7 +754,7 @@ func TestTheSupersedingNoticeSaysEveryChangeOldestFirstThenTheQueueAsItNowStands
 
 func TestASupersessionIsRecordedWithWhatItCarries(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
 	// Act.
@@ -767,7 +769,7 @@ func TestASupersessionIsRecordedWithWhatItCarries(t *testing.T) {
 
 func TestANoticeAfterOneAlreadyToldSaysOnlyTheNewChange(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.holds.retired = false
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
@@ -786,7 +788,7 @@ func TestANoticeAfterOneAlreadyToldSaysOnlyTheNewChange(t *testing.T) {
 
 func TestANoticeThatCannotBeSupersededStandsAndTheNextSaysOnlyTheNewChange(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.holds.err = errors.New("the store is gone")
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
@@ -833,7 +835,7 @@ func TestANoticeThatWasNeverSubmittedIsSaidByTheNextWithoutAskingTheQueue(t *tes
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+			f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 			tt.fail(f)
 			f.s.deliver(context.Background(), f.prompts, pausedDoom)
 			tt.heal(f)
@@ -855,7 +857,7 @@ func TestANoticeThatWasNeverSubmittedIsSaidByTheNextWithoutAskingTheQueue(t *tes
 
 func TestEachQueuesNoticesSupersedeOnlyTheirOwn(t *testing.T) {
 	// Arrange.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, wsm.EveryRepository)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, noticestate.EveryRepository)}})
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
 	// Act.
@@ -882,7 +884,7 @@ func TestValuesFailsHardOnANoticeOfNoChange(t *testing.T) {
 func TestTheUntoldNoticeSurvivesARestartAndIsSuperseded(t *testing.T) {
 	// Arrange: the first daemon tells a change, then a restart builds a new
 	// service over the same durable store.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 	restarted := New(f.s.deps)
 
@@ -898,7 +900,7 @@ func TestTheUntoldNoticeSurvivesARestartAndIsSuperseded(t *testing.T) {
 
 func TestEachNoticeIsRecordedAsTheSubscribersUntoldNotice(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
@@ -912,7 +914,7 @@ func TestEachNoticeIsRecordedAsTheSubscribersUntoldNotice(t *testing.T) {
 
 func TestAnUnreadableUntoldNoticeIsRecordedAndTheNextSaysOnlyTheNewChange(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.untold.readErr = errors.New("the store is gone")
 
 	// Act
@@ -931,7 +933,7 @@ func TestAnUnreadableUntoldNoticeIsRecordedAndTheNextSaysOnlyTheNewChange(t *tes
 
 func TestAnUnrecordableUntoldNoticeIsRecordedAndTheNoticeStillTold(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 	f.untold.recordErr = errors.New("disk full")
 
 	// Act
@@ -952,14 +954,14 @@ const carol = ids.WorkspaceID("ws-carol")
 
 func TestADepletionEndsEverySubscriptionInItsScopeAndTellsItsLastNotice(t *testing.T) {
 	// Arrange
-	scoped, unscoped, elsewhere := sub(alice, repoDoom), sub(bob, wsm.EveryRepository), sub(carol, repoOther)
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{scoped, unscoped, elsewhere}})
+	scoped, unscoped, elsewhere := sub(alice, repoDoom), sub(bob, noticestate.EveryRepository), sub(carol, repoOther)
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{scoped, unscoped, elsewhere}})
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, landedLast)
 
 	// Assert
-	if want := []wsm.MergeQueueSubscription{scoped, unscoped}; !reflect.DeepEqual(f.subs.ended, want) {
+	if want := []noticestate.MergeQueueSubscription{scoped, unscoped}; !reflect.DeepEqual(f.subs.ended, want) {
 		t.Fatalf("ended = %+v, want %+v", f.subs.ended, want)
 	}
 	got := f.prompts.submissions()
@@ -975,7 +977,7 @@ func TestADepletionEndsEverySubscriptionInItsScopeAndTellsItsLastNotice(t *testi
 
 func TestADepletionRecordsEachSubscriptionItEnds(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -1011,7 +1013,7 @@ func TestAQueueLeftNonEmptyKeepsItsSubscriptions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+			f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 
 			// Act
 			f.s.deliver(context.Background(), f.prompts, tt.change)
@@ -1033,7 +1035,7 @@ func TestAQueueLeftNonEmptyKeepsItsSubscriptions(t *testing.T) {
 
 func TestASubscriptionTakenAgainSinceTheReadStandsAndIsNotToldItEnded(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}, takenAgain: true})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}, takenAgain: true})
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -1050,7 +1052,7 @@ func TestASubscriptionTakenAgainSinceTheReadStandsAndIsNotToldItEnded(t *testing
 
 func TestAnUnendableSubscriptionIsRecordedAndItsNoticeSaysItStands(t *testing.T) {
 	// Arrange
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}, endErr: errors.New("the store is gone")})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}, endErr: errors.New("the store is gone")})
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -1068,8 +1070,8 @@ func TestAnUnendableSubscriptionIsRecordedAndItsNoticeSaysItStands(t *testing.T)
 func TestASubscriberWithOneSubscriptionLeftStandingIsNotToldItEnded(t *testing.T) {
 	// Arrange: alice's scoped subscription ends; her unscoped one was taken
 	// again since the read, so she still holds a subscription.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, wsm.EveryRepository), sub(alice, repoDoom)}})
-	f.s.deps.Subscriptions = &partialEnd{fakeSubscriptions: f.subs, stands: wsm.EveryRepository}
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, noticestate.EveryRepository), sub(alice, repoDoom)}})
+	f.s.deps.Subscriptions = &partialEnd{fakeSubscriptions: f.subs, stands: noticestate.EveryRepository}
 
 	// Act
 	f.s.deliver(context.Background(), f.prompts, landedLast)
@@ -1083,10 +1085,10 @@ func TestASubscriberWithOneSubscriptionLeftStandingIsNotToldItEnded(t *testing.T
 // partialEnd ends every subscription but the one in scope stands.
 type partialEnd struct {
 	*fakeSubscriptions
-	stands wsm.RepoKey
+	stands mergestate.RepoKey
 }
 
-func (p *partialEnd) EndMergeQueueSubscription(ctx context.Context, sub wsm.MergeQueueSubscription) (bool, error) {
+func (p *partialEnd) EndMergeQueueSubscription(ctx context.Context, sub noticestate.MergeQueueSubscription) (bool, error) {
 	if sub.Repo == p.stands {
 		return false, nil
 	}
@@ -1096,12 +1098,12 @@ func (p *partialEnd) EndMergeQueueSubscription(ctx context.Context, sub wsm.Merg
 func TestInScopeIsTheChangesQueueOrEveryQueue(t *testing.T) {
 	tests := []struct {
 		name   string
-		sub    wsm.MergeQueueSubscription
+		sub    noticestate.MergeQueueSubscription
 		change merge.QueueChange
 		want   bool
 	}{
 		{name: "the change's own queue", sub: sub(alice, repoDoom), change: landedLast, want: true},
-		{name: "every queue", sub: sub(alice, wsm.EveryRepository), change: landedLast, want: true},
+		{name: "every queue", sub: sub(alice, noticestate.EveryRepository), change: landedLast, want: true},
 		{name: "another queue", sub: sub(alice, repoOther), change: landedLast, want: false},
 	}
 	for _, tt := range tests {
@@ -1126,7 +1128,7 @@ func madeAt(change merge.QueueChange, seq uint64) merge.QueueChange {
 
 func TestASubscriptionTakenAfterAChangeIsNotToldIt(t *testing.T) {
 	// Arrange: bob subscribed after the landing was made, before it was delivered.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
 	f.s.Subscribed(alice, repoDoom, 4)
 	f.s.Subscribed(bob, repoDoom, 5)
 
@@ -1142,7 +1144,7 @@ func TestASubscriptionTakenAfterAChangeIsNotToldIt(t *testing.T) {
 
 func TestASubscriptionTakenAfterADepletionIsNotEndedByIt(t *testing.T) {
 	// Arrange: bob subscribed just after the depletion, his answer showing the empty queue.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom), sub(bob, repoDoom)}})
 	f.s.Subscribed(alice, repoDoom, 1)
 	f.s.Subscribed(bob, repoDoom, 2)
 
@@ -1157,7 +1159,7 @@ func TestASubscriptionTakenAfterADepletionIsNotEndedByIt(t *testing.T) {
 
 func TestASubscriptionThisDaemonNeverSawTakenIsToldEveryChange(t *testing.T) {
 	// Arrange: alice subscribed before this daemon made any change.
-	f := newFixture(fakeSubscriptions{subs: []wsm.MergeQueueSubscription{sub(alice, repoDoom)}})
+	f := newFixture(fakeSubscriptions{subs: []noticestate.MergeQueueSubscription{sub(alice, repoDoom)}})
 
 	// Act.
 	f.s.deliver(context.Background(), f.prompts, madeAt(landedLast, 1))

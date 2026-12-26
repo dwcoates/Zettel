@@ -11,7 +11,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // summaryOf reads the one queue's summary facts, failing the test on an error.
@@ -25,7 +26,7 @@ func summaryOf(t *testing.T, h *harness) SummaryFacts {
 }
 
 // setEntry changes the stored queue entry of WS with CHANGE.
-func setEntry(h *harness, ws ids.WorkspaceID, change func(*wsm.MergeQueueEntry)) {
+func setEntry(h *harness, ws ids.WorkspaceID, change func(*mergestate.MergeQueueEntry)) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	queue := h.db.queues[h.repoKey()]
@@ -40,11 +41,11 @@ func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 	// Arrange
 	h := statusHarness(t)
 	at := time.Unix(1_700_000_000, 0)
-	setEntry(h, theWorkspace, func(e *wsm.MergeQueueEntry) {
-		e.Clock = wsm.MergeClock{Phase: wsm.MergeClockActive, Since: at}
-		e.Source.Version = &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
+	setEntry(h, theWorkspace, func(e *mergestate.MergeQueueEntry) {
+		e.Clock = mergestate.MergeClock{Phase: mergestate.MergeClockActive, Since: at}
+		e.Source.Version = &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
 	})
-	setEntry(h, otherWorkspace, func(e *wsm.MergeQueueEntry) {
+	setEntry(h, otherWorkspace, func(e *mergestate.MergeQueueEntry) {
 		e.ColdGated, e.WaitsOn, e.WaitsOnName, e.EnqueuedAt = true, theWorkspace, "ws-one", at
 	})
 	h.git.mu.Lock()
@@ -76,8 +77,8 @@ func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 func TestSummaryLeavesAMergeWhoseAheadLandedUnmarkedAsWaitingBehind(t *testing.T) {
 	// Arrange
 	h := statusHarness(t)
-	setEntry(h, otherWorkspace, func(e *wsm.MergeQueueEntry) {
-		e.WaitsOn, e.WaitsOnName, e.WaitsOnLeft = theWorkspace, "ws-one", wsm.MergeLeftLanded
+	setEntry(h, otherWorkspace, func(e *mergestate.MergeQueueEntry) {
+		e.WaitsOn, e.WaitsOnName, e.WaitsOnLeft = theWorkspace, "ws-one", mergestate.MergeLeftLanded
 	})
 
 	// Act
@@ -99,7 +100,7 @@ func TestSummaryTellsTheRepairsOfTheActiveMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.db.mu.Lock()
-	h.db.progress[theWorkspace] = wsm.MergeProgress{Workspace: theWorkspace, Document: encoded}
+	h.db.progress[theWorkspace] = mergestate.MergeProgress{Workspace: theWorkspace, Document: encoded}
 	h.db.mu.Unlock()
 
 	// Act
@@ -145,8 +146,8 @@ func TestSummaryTellsAVersionThatCouldNotBeReadAndLogsIt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := statusHarness(t)
-			setEntry(h, theWorkspace, func(e *wsm.MergeQueueEntry) {
-				e.Source.Version = &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
+			setEntry(h, theWorkspace, func(e *mergestate.MergeQueueEntry) {
+				e.Source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
 			})
 			h.git.mu.Lock()
 			h.git.tagsMerged, h.git.tagsMergedErr = tc.tags, tc.tagsErr
@@ -178,8 +179,8 @@ func TestSummaryCarriesThePauseAndTheDeployHold(t *testing.T) {
 	since := time.Unix(1_700_000_000, 0)
 	h.db.mu.Lock()
 	h.db.paused[h.repoKey()] = true
-	h.db.pauses[h.repoKey()] = &wsm.MergeQueuePause{At: since, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "ws-two"}, Hard: true}
-	h.db.deployHold = wsm.DeployHold{Held: true, Since: since, Skipped: 3}
+	h.db.pauses[h.repoKey()] = &mergestate.MergeQueuePause{At: since, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "ws-two"}, Hard: true}
+	h.db.deployHold = deploystate.DeployHold{Held: true, Since: since, Skipped: 3}
 	h.db.mu.Unlock()
 
 	// Act

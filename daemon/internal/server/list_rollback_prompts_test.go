@@ -9,13 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // listRollbackPrompts calls ListRollbackPrompts for the harness workspace.
@@ -88,7 +88,7 @@ func TestListRollbackPromptsLeavesAnAdoptedPromptsSendTimeUnset(t *testing.T) {
 	h := newHarness(t)
 	h.Topbar.contextWindow = 200_000
 	h.Feed.rollbackChoices = []feed.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("adopted")}}
-	h.DB.turnStartedErr = wsm.ErrNotFound
+	h.DB.turnStartedErr = state.ErrNotFound
 
 	// Act.
 	msg, err := listRollbackPrompts(t, h)

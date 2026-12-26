@@ -9,11 +9,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // remoteControlFailure is a shim refusal carrying CAUSE.
@@ -30,7 +31,7 @@ func vendorRefusedRemoteControl() *shimv1.SetSessionRemoteControlResponse {
 }
 
 // startedFleet is the fleet fixture with workspace w1's session up.
-func startedFleet(t *testing.T) (*fleetFixture, wsm.Workspace) {
+func startedFleet(t *testing.T) (*fleetFixture, workspacestate.Workspace) {
 	t.Helper()
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
@@ -71,7 +72,7 @@ func TestFleetSetRemoteControlRecordsTheModeWithNoShim(t *testing.T) {
 	ws := f.workspace("w1")
 
 	// Act.
-	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	var refusal *ShimRefusal
@@ -89,7 +90,7 @@ func TestFleetSetRemoteControlStatesTheModeToTheTopbar(t *testing.T) {
 	ws := f.workspace("w1")
 
 	// Act.
-	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlToggle)
+	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlToggle)
 
 	// Assert.
 	if len(f.topbarRemote) != 1 || !f.topbarRemote[0] {
@@ -102,7 +103,7 @@ func TestFleetSetRemoteControlTurnsTheLiveShimsBridgeOn(t *testing.T) {
 	f, ws := startedFleet(t)
 
 	// Act.
-	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if err != nil || !on {
@@ -121,7 +122,7 @@ func TestFleetSetRemoteControlKeepsTheBridgeSession(t *testing.T) {
 	f, ws := startedFleet(t)
 
 	// Act.
-	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if got := f.db.remoteOf(ws.ID).BridgeSessionID; got != "bridge-new" {
@@ -132,10 +133,10 @@ func TestFleetSetRemoteControlKeepsTheBridgeSession(t *testing.T) {
 func TestFleetSetRemoteControlReBindsTheKeptBridgeSession(t *testing.T) {
 	// Arrange.
 	f, ws := startedFleet(t)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{BridgeSessionID: "bridge-kept"})
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{BridgeSessionID: "bridge-kept"})
 
 	// Act.
-	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if got := f.client.remoteControls[0].GetReattachBridgeSessionId(); got != "bridge-kept" {
@@ -146,10 +147,10 @@ func TestFleetSetRemoteControlReBindsTheKeptBridgeSession(t *testing.T) {
 func TestFleetSetRemoteControlTurnsTheLiveShimsBridgeOff(t *testing.T) {
 	// Arrange.
 	f, ws := startedFleet(t)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{BridgeSessionID: "bridge-kept"})
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{BridgeSessionID: "bridge-kept"})
 
 	// Act.
-	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOff)
+	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOff)
 
 	// Assert.
 	if err != nil || on {
@@ -169,7 +170,7 @@ func TestFleetSetRemoteControlCarriesTheVendorsRefusal(t *testing.T) {
 	f.client.remoteControlResponse = vendorRefusedRemoteControl()
 
 	// Act.
-	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	on, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	var refusal *ShimRefusal
@@ -184,7 +185,7 @@ func TestFleetSetRemoteControlKeepsTheModeTheVendorRefused(t *testing.T) {
 	f.client.remoteControlResponse = vendorRefusedRemoteControl()
 
 	// Act.
-	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if got := f.db.remoteOf(ws.ID); !got.On || !got.Recorded {
@@ -198,7 +199,7 @@ func TestFleetSetRemoteControlStatesTheVendorsRefusalLoudly(t *testing.T) {
 	f.client.remoteControlResponse = vendorRefusedRemoteControl()
 
 	// Act.
-	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, _ = f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 1 {
@@ -214,7 +215,7 @@ func TestFleetSetRemoteControlLeavesAShimWithNoSessionToItsStart(t *testing.T) {
 	})
 
 	// Act.
-	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	var refusal *ShimRefusal
@@ -229,7 +230,7 @@ func TestFleetSetRemoteControlSendsNothingWhenTheModeCannotBeRecorded(t *testing
 	f.db.remoteSetErr = errors.New("disk full")
 
 	// Act.
-	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	if err == nil || len(f.client.remoteControls) != 0 || len(f.topbarRemote) != 0 {
@@ -345,14 +346,14 @@ func lastStartedRemote(t *testing.T, f *fleetFixture) *shimv1.StartSessionRemote
 func TestAStartStatesRemoteControlAsTheModeStands(t *testing.T) {
 	tests := []struct {
 		name         string
-		mode         wsm.RemoteControl
+		mode         sessionstate.RemoteControl
 		want         bool
 		wantReattach string
 	}{
-		{"off states nothing", wsm.RemoteControl{}, false, ""},
-		{"off with a kept bridge states nothing", wsm.RemoteControl{BridgeSessionID: "bridge-kept", Recorded: true}, false, ""},
-		{"on with no bridge yet", wsm.RemoteControl{On: true}, true, ""},
-		{"on re-binds the kept bridge", wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"}, true, "bridge-kept"},
+		{"off states nothing", sessionstate.RemoteControl{}, false, ""},
+		{"off with a kept bridge states nothing", sessionstate.RemoteControl{BridgeSessionID: "bridge-kept", Recorded: true}, false, ""},
+		{"on with no bridge yet", sessionstate.RemoteControl{On: true}, true, ""},
+		{"on re-binds the kept bridge", sessionstate.RemoteControl{On: true, BridgeSessionID: "bridge-kept"}, true, "bridge-kept"},
 		{"a lifted queue bypass holder", lifted, true, ""},
 	}
 	for _, tt := range tests {
@@ -388,7 +389,7 @@ func TestAStartCutByAHandoverStillTellsTheShimRemoteControl(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{On: true})
 	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
 
 	// Act.
@@ -407,8 +408,8 @@ func TestARelaunchStatesRemoteControlInItsStart(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
 
 	// Act.
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -426,7 +427,7 @@ func TestAColdGatesAnswerStatesRemoteControlInItsStart(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	parkedGate(t, f, ws)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{On: true})
 
 	// Act.
 	if err := f.fleet.ResumeCold(context.Background(), ws.ID,
@@ -496,7 +497,7 @@ func TestAChangeWhoseShimDiedUnderItIsLeftToTheNextBringUp(t *testing.T) {
 	f.client.remoteControlErr = fmt.Errorf("%w: unavailable", shimclient.ErrShimDied)
 
 	// Act.
-	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)
 
 	// Assert.
 	var refusal *ShimRefusal
@@ -533,10 +534,10 @@ func TestUpdateRemoteControlModeAsksTheFleetForTheChange(t *testing.T) {
 	f.fleet.remoteOn = true
 
 	// Act.
-	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlToggle)
+	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlToggle)
 
 	// Assert.
-	if err != nil || !on || len(f.fleet.remoteChanges) != 1 || f.fleet.remoteChanges[0] != wsm.RemoteControlToggle {
+	if err != nil || !on || len(f.fleet.remoteChanges) != 1 || f.fleet.remoteChanges[0] != sessionstate.RemoteControlToggle {
 		t.Fatalf("UpdateRemoteControlMode = (%v, %v), fleet asks %v; want on from one toggle", on, err, f.fleet.remoteChanges)
 	}
 }
@@ -557,7 +558,7 @@ func TestUpdateRemoteControlModeTellsTheCacheKeeper(t *testing.T) {
 			f.fleet.remoteErr = tt.remoteErr
 
 			// Act.
-			_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlOff)
+			_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlOff)
 
 			// Assert.
 			if err != nil || len(f.remoteEdges) != 1 || f.remoteEdges[0] != "w1" {
@@ -575,7 +576,7 @@ func TestUpdateRemoteControlModeStartsAShimForAnOnWithNone(t *testing.T) {
 	f.fleet.remoteErr = &ShimRefusal{Verb: "SetSessionRemoteControl", Arm: ArmShimNoSession}
 
 	// Act.
-	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlOn)
+	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlOn)
 
 	// Assert.
 	if err != nil || !on || len(f.queue.settingsRevivals) != 1 {
@@ -590,7 +591,7 @@ func TestUpdateRemoteControlModeRecordsAnOffWithNoShimAlone(t *testing.T) {
 	f.fleet.remoteErr = &ShimRefusal{Verb: "SetSessionRemoteControl", Arm: ArmShimNoSession}
 
 	// Act.
-	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlOff)
+	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlOff)
 
 	// Assert.
 	if err != nil || on || len(f.queue.settingsRevivals) != 0 {
@@ -607,7 +608,7 @@ func TestUpdateRemoteControlModeSurfacesAFailedStart(t *testing.T) {
 	f.queue.reviveErr = errors.New("no revival wired")
 
 	// Act.
-	_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlOn)
+	_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlOn)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "no revival wired") {
@@ -623,7 +624,7 @@ func TestUpdateRemoteControlModeSurfacesTheVendorsRefusal(t *testing.T) {
 	f.fleet.remoteErr = &ShimRefusal{Verb: "SetSessionRemoteControl", Arm: ArmShimVendorRefused, Detail: "no"}
 
 	// Act.
-	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", wsm.RemoteControlOn)
+	on, err := f.verbs.UpdateRemoteControlMode(context.Background(), "w1", sessionstate.RemoteControlOn)
 
 	// Assert.
 	var refusal *ShimRefusal
@@ -637,7 +638,7 @@ func TestUpdateRemoteControlModeRefusesAnUnknownWorkspace(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "nope", wsm.RemoteControlOn)
+	_, err := f.verbs.UpdateRemoteControlMode(context.Background(), "nope", sessionstate.RemoteControlOn)
 
 	// Assert.
 	asRefusal(t, err, ArmUnknownWorkspace)
@@ -651,10 +652,10 @@ func TestUpdateRemoteControlModeRefusesAnUnknownWorkspace(t *testing.T) {
 func TestRegistrationStatesTheRemoteControlModeOnTheNaming(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	f.db.remoteUnscripted = wsm.RemoteControl{On: true}
+	f.db.remoteUnscripted = sessionstate.RemoteControl{On: true}
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -670,7 +671,7 @@ func TestRegistrationFailsOnAnUnreadableRemoteControlMode(t *testing.T) {
 	f.db.remoteErr = errors.New("database is locked")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "database is locked") {
@@ -684,15 +685,15 @@ func TestRemoteControlRequest(t *testing.T) {
 	kept := "bridge-kept"
 	tests := []struct {
 		name     string
-		standing wsm.RemoteControl
+		standing sessionstate.RemoteControl
 		on       bool
 		want     *shimv1.SetSessionRemoteControlRequest
 	}{
-		{"an on names the workspace and re-binds the kept bridge", wsm.RemoteControl{On: true, BridgeSessionID: kept}, true,
+		{"an on names the workspace and re-binds the kept bridge", sessionstate.RemoteControl{On: true, BridgeSessionID: kept}, true,
 			&shimv1.SetSessionRemoteControlRequest{Enabled: true, Name: "name-w1", ReattachBridgeSessionId: &kept}},
-		{"an on with no kept bridge re-binds none", wsm.RemoteControl{On: true}, true,
+		{"an on with no kept bridge re-binds none", sessionstate.RemoteControl{On: true}, true,
 			&shimv1.SetSessionRemoteControlRequest{Enabled: true, Name: "name-w1"}},
-		{"an off names nothing", wsm.RemoteControl{BridgeSessionID: kept}, false,
+		{"an off names nothing", sessionstate.RemoteControl{BridgeSessionID: kept}, false,
 			&shimv1.SetSessionRemoteControlRequest{}},
 	}
 	for _, tt := range tests {
@@ -733,14 +734,14 @@ func TestRemoteControlRequestRefusesAnUnreadableStanding(t *testing.T) {
 func TestALiveBridgeIsAskedTheBuiltRequest(t *testing.T) {
 	// Arrange.
 	f, ws := startedFleet(t)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
+	f.db.setRemote(ws.ID, sessionstate.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
 	want, err := f.fleet.remoteControlRequest(context.Background(), ws.ID, true)
 	if err != nil {
 		t.Fatalf("remoteControlRequest: %v", err)
 	}
 
 	// Act.
-	if _, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, wsm.RemoteControlOn); err != nil {
+	if _, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn); err != nil {
 		t.Fatalf("SetRemoteControl: %v", err)
 	}
 
@@ -754,19 +755,19 @@ func TestALiveBridgeIsAskedTheBuiltRequest(t *testing.T) {
 
 // lifted is the standing the store reads for a holder whose take lifted
 // remote control.
-var lifted = wsm.RemoteControl{On: true, LiftedByQueueBypass: true}
+var lifted = sessionstate.RemoteControl{On: true, LiftedByQueueBypass: true}
 
 func TestFleetRestateRemoteControlPutsEachTransitionsModeInForce(t *testing.T) {
 	tests := []struct {
 		name       string
 		transition string
-		standing   wsm.RemoteControl
+		standing   sessionstate.RemoteControl
 		wantOn     bool
 	}{
 		{name: "entering with remote control off turns the bridge on", transition: queueBypassEntered, standing: lifted, wantOn: true},
-		{name: "entering with remote control already on keeps the bridge on", transition: queueBypassEntered, standing: wsm.RemoteControl{On: true, Recorded: true}, wantOn: true},
-		{name: "leaving a lift turns the bridge off", transition: queueBypassLeft, standing: wsm.RemoteControl{}},
-		{name: "leaving with remote control on before keeps the bridge on", transition: queueBypassLeft, standing: wsm.RemoteControl{On: true, Recorded: true}, wantOn: true},
+		{name: "entering with remote control already on keeps the bridge on", transition: queueBypassEntered, standing: sessionstate.RemoteControl{On: true, Recorded: true}, wantOn: true},
+		{name: "leaving a lift turns the bridge off", transition: queueBypassLeft, standing: sessionstate.RemoteControl{}},
+		{name: "leaving with remote control on before keeps the bridge on", transition: queueBypassLeft, standing: sessionstate.RemoteControl{On: true, Recorded: true}, wantOn: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -865,7 +866,7 @@ func TestEveryModeChangeSharesTheInForceTail(t *testing.T) {
 	transition.db.setRemote(other.ID, lifted)
 
 	// Act.
-	_, errExplicit := explicit.fleet.SetRemoteControl(context.Background(), explicit.log.logger, ws.ID, wsm.RemoteControlOn)
+	_, errExplicit := explicit.fleet.SetRemoteControl(context.Background(), explicit.log.logger, ws.ID, sessionstate.RemoteControlOn)
 	errTransition := transition.fleet.RestateRemoteControl(context.Background(), transition.log.logger, other.ID, queueBypassEntered)
 
 	// Assert.
@@ -887,7 +888,7 @@ func TestARegisteredHolderStatesItsLiftOnTheNaming(t *testing.T) {
 	f.db.remoteUnscripted = lifted
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
