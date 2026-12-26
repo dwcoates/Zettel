@@ -198,7 +198,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		FeedSources: func(status turnpath.Status) (turnpath.FeedSources, error) {
 			var err error
 			reporter, err = health.New(health.Deps{
-				DB: status.State, Log: o.surfaces, Instance: instance, PID: os.Getpid(), Now: o.Clock.Now,
+				DB: turnpath.HealthState{DB: status.State}, Log: o.surfaces, Instance: instance, PID: os.Getpid(), Now: o.Clock.Now,
 				Live:     func(ids.WorkspaceID) (exists, connected bool) { return true, true },
 				BuildSHA: func() (string, error) { return shimfacts.DefaultBuildSHA, nil },
 			})

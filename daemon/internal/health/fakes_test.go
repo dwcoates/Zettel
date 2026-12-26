@@ -39,7 +39,7 @@ type stubDB struct {
 	closeErr error
 }
 
-func (d *stubDB) WorkspaceDir(_ context.Context, id ids.WorkspaceID) (string, error) {
+func (d *stubDB) StoredDir(_ context.Context, id ids.WorkspaceID) (string, error) {
 	if d.workspaceErr != nil {
 		return "", d.workspaceErr
 	}

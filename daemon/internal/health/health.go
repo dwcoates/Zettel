@@ -107,7 +107,7 @@ func (r *reporter) Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, 
 func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error) {
 	log := r.log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
-	dir, err := r.db.WorkspaceDir(ctx, ws)
+	dir, err := r.db.StoredDir(ctx, ws)
 	if err != nil {
 		log.Error(opSession, "unknown workspace", dlog.Context{"cause": err.Error()})
 		return nil, fmt.Errorf("health: unknown workspace %q: %w", ws, err)
@@ -239,7 +239,7 @@ func (r *reporter) openedFaultLog(ctx context.Context, f faultstate.Fault, globa
 	if f.Workspace == nil {
 		return global
 	}
-	dir, err := r.db.WorkspaceDir(ctx, *f.Workspace)
+	dir, err := r.db.StoredDir(ctx, *f.Workspace)
 	if err != nil {
 		global.Error(opOpenFault, "could not resolve the fault's workspace for its record", dlog.Context{
 			"kind": f.Kind, "cause": err.Error(),
