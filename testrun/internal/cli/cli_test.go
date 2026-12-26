@@ -467,7 +467,7 @@ func TestPrintMiscostedNamesTheUnitsFurthestOff(t *testing.T) {
 	if len(lines) != 1+miscostedShown || !strings.Contains(lines[0], "core costs: 13 of 14 units used other cores than they were given; the furthest off:") {
 		t.Fatalf("log = %s; want the count and the %d furthest off", out, miscostedShown)
 	}
-	if !strings.Contains(lines[1], "unit new [s] used 1.0 cores on average (100.0s cpu in 100.0s) and was given 4.0 from the default, having no history") ||
+	if !strings.Contains(lines[1], "unit new [s] used 1.0 cores on average (100.0s cpu in 100.0s) and was given 4.0 from the default, having no history of its own") ||
 		!strings.Contains(lines[2], "unit u11 [s] used 1.0 cores on average (21.0s cpu in 21.0s) and was given 2.0 from its history") {
 		t.Fatalf("log = %s; want new, then u11", out)
 	}

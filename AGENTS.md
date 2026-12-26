@@ -651,8 +651,11 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     run whole is costed. A size never measured is costed by the unit's cores
     over every size (`plan.CoresKey`), and a unit never measured costs
     `cores.DefaultCoresPerSlot` (2) a slot. A module's build or vet that runs
-    wider on the core budget keeps a history of its own at each width, and costs
-    half its width in cores until it has one (`plan.CoresPerPackageAbreast`). A unit states
+    wider on the core budget keeps a history of its own at each width. A size
+    never run at that width, but run at the pinned one, is estimated from that
+    run before any other size at the wider width: its CPU spread over the cores
+    (`plan.widthEst`), and at least half the width in cores
+    (`plan.CoresPerPackageAbreast`). A unit states
     its rank, width and cores on the ledger in the seat pool's directory
     before it asks for seats, and its start once it holds them
     (`cores/ledger.go`; a dead run's records go with its lock), and wakes the
