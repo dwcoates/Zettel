@@ -13,15 +13,27 @@ import (
 // the child's own budget for its page's mount once vitest has collected it.
 const WlBootBudget = 5 * time.Second
 
+// WlViteCacheDir is where vite and vitest keep their cache in the webapp's
+// package directory (viteCacheDir in `webapp/vite-cache.ts`).
+const WlViteCacheDir = ".vite-cache"
+
 // WlWebappWritable answers whether the webapp package directory can hold the
-// cache vite and vitest write there, by actually creating and removing one —
-// a stat of the mode bits would answer for the wrong uid on a mount that
-// disagrees with them.
+// cache vite and vitest write there, by making the cache directory as they do
+// and creating and removing a directory in it — a stat of the mode bits would
+// answer for the wrong uid on a mount that disagrees with them.
 //
 // A DIRECTORY, not a file: what vite creates is a directory, and a filesystem
 // can refuse that while a file write would have succeeded.
+//
+// IN THE CACHE, never beside it: a keyed run refuses the suite every path of
+// the checkout it does not declare, and the cache is what it declares
+// (testrun/roster, Reuse.Generated).
 func WlWebappWritable(webappDir string) error {
-	probe, err := os.MkdirTemp(webappDir, ".vite-cache-writeprobe-")
+	cache := filepath.Join(webappDir, WlViteCacheDir)
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		return fmt.Errorf("%s is not writable: %w", webappDir, err)
+	}
+	probe, err := os.MkdirTemp(cache, "writeprobe-")
 	if err != nil {
 		return fmt.Errorf("%s is not writable: %w", webappDir, err)
 	}

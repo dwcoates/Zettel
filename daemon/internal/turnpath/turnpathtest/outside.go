@@ -162,7 +162,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		LoudFaults: o.Loud, Network: o.Network,
 
 		SlashCommands: commandcatalog.New(), Configuration: configuration{}, ResponseLinks: responseLinks{told},
-		Home: "/home/turnpathtest",
+		Home: "/home/user",
 
 		Edges: edges{told}, MergeAsks: mergeAsks{told}, Measurements: measurements{told},
 

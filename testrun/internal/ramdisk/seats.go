@@ -33,8 +33,8 @@ import (
 // (seats.Pool.Admit). Small disks fit where a large one does not, so without
 // the line a stream of them would keep a full run waiting for as long as it
 // lasted. A run lets the next one ask once its own disk is recorded (Acquire),
-// so the runs of one rank never queue for the registry lock, whose bound is
-// sized for one holder ahead (LockBound).
+// so the runs of one rank never queue for the registry lock behind each
+// other's attach.
 //
 // HOW A WAITING RUN WAKES. A run refused for memory or for the ceiling blocks
 // on the kernel's locks of the held seats, waking the moment one is let go, and

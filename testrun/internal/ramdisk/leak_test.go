@@ -196,8 +196,8 @@ func TestTroubleString(t *testing.T) {
 		},
 		{
 			name:    "a stuck registry lock",
-			trouble: Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holders: "testrun[7583]"}},
-			want:    "the RAM disk registry lock /r/registry.mutex was not taken within 1s, so its holder is taken to be stuck (processes with it open: testrun[7583]); the disk manager answered hdiutil info in 0s; the disk manager answered diskutil list in 0s",
+			trouble: Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holder: "testrun[7583]"}},
+			want:    "the RAM disk registry lock /r/registry.mutex did not change hands within 1s, so its holder is taken to be stuck (testrun[7583]); the disk manager answered hdiutil info in 0s; the disk manager answered diskutil list in 0s",
 		},
 		{
 			name:    "a disk manager that did not answer",
@@ -394,22 +394,22 @@ func TestSetupWaitsOnAStuckRegistryLockOnce(t *testing.T) {
 	// Arrange: a dead run's record makes the reclaim wait on the lock first.
 	h := &fakeHost{info: attachedInfo}
 	m := newManager(t, h)
-	m.LockBound = 20 * time.Millisecond
+	waits := 0
+	m.LockTick = func(time.Duration) <-chan time.Time {
+		waits++
+		passed := make(chan time.Time, 1)
+		passed <- time.Time{}
+		return passed
+	}
 	deadRecord(t, m, "7", "/dev/disk7", filepath.Join(t.TempDir(), "artr-7"))
 	holdRegistryLock(t, m)
 
 	// Act
-	m.Setup(16) //nolint:errcheck // the calls are the subject
+	m.Setup(16) //nolint:errcheck // the waits and the calls are the subject
 
 	// Assert
-	lsofs := 0
-	for _, call := range h.calls {
-		if strings.HasPrefix(call, "lsof") {
-			lsofs++
-		}
-	}
-	if lsofs != 1 || attachCalled(h.calls) {
-		t.Fatalf("calls = %q, want one timed-out wait and no attach", h.calls)
+	if waits != 1 || attachCalled(h.calls) {
+		t.Fatalf("waits = %d, calls = %q, want one timed-out wait and no attach", waits, h.calls)
 	}
 }
 
@@ -628,17 +628,17 @@ func TestProbeBoundsCoverTwiceTheSlowestHealthyRead(t *testing.T) {
 	}
 }
 
-func TestLockBoundCoversTwiceTheLongestHealthyAcquireHold(t *testing.T) {
-	// Arrange: an acquire's hold is its listing and its attach, at their
-	// slowest healthy times recorded by the runs (2026-10-12 and 13).
-	const longestHold = 471*time.Millisecond + 332*time.Millisecond
+func TestLockBoundIsTwoToThreeTimesTheLongestHealthyHold(t *testing.T) {
+	// Arrange: an acquire's hold is its attach, measured by the runs
+	// (2026-12-24), between two listings that each fail past InfoBound.
+	const longestHold = 6416*time.Millisecond + 2*InfoBound
 
 	// Act
 	bound := LockBound
 
 	// Assert
-	if bound < 2*longestHold {
-		t.Fatalf("LockBound = %s, want at least twice the longest healthy hold %s", bound, longestHold)
+	if bound < 2*longestHold || bound > 3*longestHold {
+		t.Fatalf("LockBound = %s, want two to three times the longest healthy hold %s", bound, longestHold)
 	}
 }
 

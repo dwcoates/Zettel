@@ -15,6 +15,7 @@ import (
 
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/scripttest"
 	"zettel/testrun/reap"
@@ -217,6 +218,7 @@ func newManager(t *testing.T, h *fakeHost) Manager {
 		Log:       &fakeLog{},
 		Now:       tickingClock(),
 		LockBound: 10 * time.Second,
+		LockTick:  time.After,
 		Memory:    func() (Memory, error) { return Memory{TotalBytes: 64 << 30, AvailableBytes: 64 << 30}, nil },
 		Recheck:   func() <-chan time.Time { return nil },
 		Rank:      19,
@@ -879,6 +881,27 @@ func TestRunBoundedFailsACommandThatOutlivesItsBound(t *testing.T) {
 	}
 }
 
+func TestOnlyADiskCommandsSilenceBlamesTheDiskManager(t *testing.T) {
+	cases := []struct{ name, want string }{
+		{name: "hdiutil", want: diskHint},
+		{name: "diskutil", want: diskHint},
+		{name: "sysctl"},
+		{name: "lsof"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Act
+			err := unansweredError(time.Second, c.name, nil, context.DeadlineExceeded)
+
+			// Assert
+			var unanswered *command.Unanswered
+			if !errors.As(err, &unanswered) || unanswered.Hint != c.want {
+				t.Fatalf("unanswered %s = %v, want the hint %q", c.name, err, c.want)
+			}
+		})
+	}
+}
+
 func TestRunBoundedAnswersACommandThatFinishesInTime(t *testing.T) {
 	// Act
 	out, err := runBounded(clock.System{}, 10*time.Second, "echo", "attached")
@@ -1247,8 +1270,6 @@ func holdRegistryLock(t *testing.T, m Manager) func() {
 	return release
 }
 
-const lockLsof = "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\ntestrun  7583 me    3u    REG   1,30       0    5 /tmp/zettel-test-ramdisks/registry.mutex\n"
-
 func TestLockRegistryTakesAFreeLock(t *testing.T) {
 	// Arrange
 	m := newManager(t, &fakeHost{})
@@ -1306,84 +1327,113 @@ func TestLockRegistryTimesOutOnAStuckHolder(t *testing.T) {
 	}
 }
 
-func TestLockRegistryNamesTheProcessesWithTheLockOpen(t *testing.T) {
-	// Arrange
-	m := newManager(t, &fakeHost{lsof: lockLsof})
-	m.LockBound = 20 * time.Millisecond
-	holdRegistryLock(t, m)
-
-	// Act
-	_, err := m.lockRegistry()
-
-	// Assert
-	var stuck *LockTimeoutError
-	if !errors.As(err, &stuck) || stuck.Holders != "testrun[7583]" {
-		t.Fatalf("lockRegistry = %v, want testrun[7583] named", err)
+// recordHolder writes a holder's record into the registry's lock file.
+func recordHolder(t *testing.T, m Manager, pid int, taken string) {
+	t.Helper()
+	body := fmt.Sprintf("pid=%d\ntaken=%s\n", pid, taken)
+	if err := os.WriteFile(filepath.Join(m.Registry, registryLockName), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestLockRegistryLeavesThisProcessOutOfTheHolders(t *testing.T) {
-	// Arrange
-	self := fmt.Sprintf("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\ntestrun %d me 3u REG 1,30 0 5 /x\n", os.Getpid())
-	m := newManager(t, &fakeHost{lsof: self})
-	m.LockBound = 20 * time.Millisecond
-	holdRegistryLock(t, m)
+func TestLockRegistryNamesTheHolderThatRecordedItself(t *testing.T) {
+	cases := []struct {
+		name   string
+		alive  bool
+		record bool
+		want   string
+	}{
+		{name: "a live holder", alive: true, record: true, want: "the last holder to record itself is pid 7583, still alive, which took it at T1"},
+		{name: "a gone holder", record: true, want: "the last holder to record itself is pid 7583, not alive, which took it at T1"},
+		{name: "a holder that recorded nothing", want: `no holder recorded itself in the lock file, which holds ""`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			m := newManager(t, &fakeHost{})
+			m.LockBound = 20 * time.Millisecond
+			m.Alive = func(int) bool { return c.alive }
+			holdRegistryLock(t, m)
+			if c.record {
+				recordHolder(t, m, 7583, "T1")
+			}
 
-	// Act
-	_, err := m.lockRegistry()
+			// Act
+			_, err := m.lockRegistry()
 
-	// Assert
-	var stuck *LockTimeoutError
-	if !errors.As(err, &stuck) || stuck.Holders != "no other process lsof could see" {
-		t.Fatalf("lockRegistry = %v, want this process left out", err)
+			// Assert
+			var stuck *LockTimeoutError
+			if !errors.As(err, &stuck) || stuck.Holder != c.want {
+				t.Fatalf("lockRegistry = %v, want the holder %q", err, c.want)
+			}
+		})
 	}
 }
 
-func TestLockRegistrySaysWhenLsofSeesNoOtherProcess(t *testing.T) {
-	// Arrange: lsof answers exit 1 and no output when nothing has it open.
-	m := newManager(t, &fakeHost{lsofErr: errors.New("lsof -n -P -- x: exit status 1: ")})
-	m.LockBound = 20 * time.Millisecond
-	holdRegistryLock(t, m)
+// A queue of runs, each holding the lock for less than the bound, is no stuck
+// holder however long the waiter waits (2026-12-24).
+func TestLockRegistryWaitsOnWhileTheLockChangesHands(t *testing.T) {
+	// Arrange: the test fires every look itself.
+	m := newManager(t, &fakeHost{})
+	release := holdRegistryLock(t, m)
+	recordHolder(t, m, 1, "T1")
+	armed := make(chan chan time.Time)
+	m.LockTick = func(time.Duration) <-chan time.Time {
+		tick := make(chan time.Time)
+		armed <- tick
+		return tick
+	}
+	answered := make(chan error, 1)
+	go func() {
+		unlock, err := m.lockRegistry()
+		if err == nil {
+			err = unlock()
+		}
+		answered <- err
+	}()
 
-	// Act
-	_, err := m.lockRegistry()
+	// Act: three looks, each finding another holder, then the lock is let go.
+	for pid := 2; pid <= 4; pid++ {
+		tick := <-armed
+		recordHolder(t, m, pid, "T1")
+		tick <- time.Time{}
+	}
+	<-armed
+	release()
 
 	// Assert
-	var stuck *LockTimeoutError
-	if !errors.As(err, &stuck) || stuck.Holders != "no other process lsof could see" {
-		t.Fatalf("lockRegistry = %v, want lsof's empty answer stated", err)
+	if err := <-answered; err != nil {
+		t.Fatalf("lockRegistry = %v, want the lock taken behind a moving queue", err)
 	}
 }
 
-func TestLockRegistryNamesAnLsofFailureInPlaceOfTheHolders(t *testing.T) {
+func TestLockRegistryRecordsItsHolderAtEveryTake(t *testing.T) {
 	// Arrange
-	m := newManager(t, &fakeHost{lsofErr: errors.New("lsof did not answer within 600ms")})
-	m.LockBound = 20 * time.Millisecond
-	holdRegistryLock(t, m)
-
-	// Act
-	_, err := m.lockRegistry()
-
-	// Assert
-	var stuck *LockTimeoutError
-	if !errors.As(err, &stuck) || stuck.Holders != "unknown, lsof failed: lsof did not answer within 600ms" {
-		t.Fatalf("lockRegistry = %v, want lsof's failure named", err)
+	m := newManager(t, &fakeHost{})
+	m.Pid = 4242
+	path := filepath.Join(m.Registry, registryLockName)
+	take := func() string {
+		unlock, err := m.lockRegistry()
+		if err != nil {
+			t.Fatalf("lockRegistry: %v", err)
+		}
+		defer unlock() //nolint:errcheck // cleanup
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
 	}
-}
-
-func TestLockRegistryRunsLsofWithinItsBound(t *testing.T) {
-	// Arrange
-	h := &fakeHost{}
-	m := newManager(t, h)
-	m.LockBound = 20 * time.Millisecond
-	holdRegistryLock(t, m)
+	if err := os.MkdirAll(m.Registry, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	// Act
-	m.lockRegistry() //nolint:errcheck // the bound is the subject
+	first, second := take(), take()
 
 	// Assert
-	if got := h.bounds["lsof -n -P -- "+filepath.Join(m.Registry, registryLockName)]; got != LsofBound {
-		t.Fatalf("lsof ran under %s, want LsofBound %s", got, LsofBound)
+	if !strings.HasPrefix(first, "pid=4242\ntaken=") || first == second {
+		t.Fatalf("records %q then %q, want this run named, differently at each take", first, second)
 	}
 }
 

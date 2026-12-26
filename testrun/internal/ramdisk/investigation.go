@@ -60,7 +60,8 @@ type Investigation struct {
 // InvestigationOutcome is what EnsureInvestigation did.
 type InvestigationOutcome struct {
 	// Existing names the investigation already there (the workspace holding
-	// its name, and whether it is open); empty when one was created.
+	// its name and whether it is open, or the create in flight claiming it);
+	// empty when one was created.
 	Existing string
 }
 
@@ -109,7 +110,8 @@ func mainWorktree(inv Investigation) (string, error) {
 
 // createAnswer is the part of the daemon's CreateWorkspaceResponse, as the
 // agent CLI prints it (protojson), that says the name is already held
-// (zettel.v1.CreateWorkspaceError.name_held).
+// (zettel.v1.CreateWorkspaceError.name_held), or claimed by a create still in
+// flight (name_reserved).
 type createAnswer struct {
 	Error struct {
 		NameHeld *struct {
@@ -120,15 +122,28 @@ type createAnswer struct {
 			} `json:"workspace"`
 			Open bool `json:"open"`
 		} `json:"nameHeld"`
+		NameReserved *struct {
+			Branch string `json:"branch"`
+		} `json:"nameReserved"`
 	} `json:"error"`
 }
 
-// nameHeld reads PRINTED, a refused create's answer, for the name_held arm,
-// and describes the workspace holding the name for the log. Any other answer,
-// or one that is no JSON, is no held name.
+// nameHeld reads PRINTED, a refused create's answer, for the name_held and
+// name_reserved arms, and describes who has the name for the log. Any other
+// answer, or one that is no JSON, is no held name.
+//
+// A CREATE IN FLIGHT COUNTS AS THERE. Runs that hit the same trouble together
+// ask together, and every one but the first is answered name_reserved: taken
+// for a failure, six such runs logged five false ERRORs (2026-12-24).
 func nameHeld(printed []byte) (string, bool) {
 	var answer createAnswer
-	if err := json.Unmarshal(printed, &answer); err != nil || answer.Error.NameHeld == nil {
+	if err := json.Unmarshal(printed, &answer); err != nil {
+		return "", false
+	}
+	if reserved := answer.Error.NameReserved; reserved != nil {
+		return fmt.Sprintf("another create in flight claims the name %s", reserved.Branch), true
+	}
+	if answer.Error.NameHeld == nil {
 		return "", false
 	}
 	held := answer.Error.NameHeld
@@ -167,7 +182,7 @@ func investigationPrompt(t *Trouble, runLog string) string {
 	b.WriteString("The Zettel test runner (testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
 	switch {
 	case t.Lock != nil:
-		fmt.Fprintf(&b, "the RAM disk registry lock %s was not taken within %s (processes with it open: %s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holders)
+		fmt.Fprintf(&b, "the RAM disk registry lock %s did not change hands within %s (%s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holder)
 	case t.Answered():
 		b.WriteString("RAM disks it made had leaked.\n\n")
 	default:
@@ -199,9 +214,19 @@ func investigationPrompt(t *Trouble, runLog string) string {
 	writeAnswer(&b, "diskutil list", t.List)
 	writeBlock(&b, "The host when the disk manager did not answer:", t.Host)
 	b.WriteString("\n## What the owner wants\n\n")
-	b.WriteString("- Find why the runner's RAM disks leak, why the disk manager wedged and why the registry lock's holder is stuck, with every link evidenced in logs.\n")
+	// ONLY WHAT WAS SEEN IS ASKED ABOUT. Asked why disks leaked, the manager
+	// wedged and the holder stuck when only the lock's wait had run out, a
+	// reader takes all three as fact (2026-12-24, when none was).
+	question := "why the disk manager did not answer"
+	switch {
+	case t.Lock != nil:
+		question = "what kept the registry lock's holder from letting it go"
+	case t.Answered():
+		question = "why the runner's RAM disks leaked"
+	}
+	fmt.Fprintf(&b, "- Find %s, with every link evidenced in logs.\n", question)
 	b.WriteString("- Fix the root cause in code, with tests.\n")
-	b.WriteString("- Never hand-repair: do not detach the leaked disks or restart the disk manager by hand; land the fix and let it heal the live state.\n")
+	b.WriteString("- Never hand-repair: do not detach a RAM disk, restart the disk manager or remove the registry lock by hand; land the fix and let it heal the live state.\n")
 	b.WriteString("- Mock every hdiutil, diskutil and workspace call in tests; never attach or detach a real RAM disk while developing.\n")
 	return b.String()
 }

@@ -540,19 +540,19 @@ func (h *host) readUnits() (map[string]MarkGrowth, error) {
 	return growth, nil
 }
 
-// clock is the governor's settable clock.
-type clock struct {
+// settableClock is the governor's settable clock.
+type settableClock struct {
 	mu  sync.Mutex
 	now time.Time
 }
 
-func (c *clock) Now() time.Time {
+func (c *settableClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
 }
 
-func (c *clock) advance(d time.Duration) {
+func (c *settableClock) advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
@@ -562,7 +562,7 @@ func (c *clock) advance(d time.Duration) {
 type govRig struct {
 	pool   seats.Pool
 	host   *host
-	clock  *clock
+	clock  *settableClock
 	ledger *ledger
 	log    *govLog
 	ticks  chan time.Time
@@ -576,7 +576,7 @@ func newGovRig(t *testing.T, dir string) *govRig {
 	return &govRig{
 		pool:   seats.Pool{Dir: dir, Prefix: "core", N: 10, What: "core"},
 		host:   &host{power: onBattery},
-		clock:  &clock{now: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)},
+		clock:  &settableClock{now: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)},
 		ledger: &ledger{dir: dir},
 		log:    &govLog{},
 		ticks:  make(chan time.Time),

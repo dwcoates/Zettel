@@ -190,6 +190,21 @@ func TestEnsureInvestigationTakesTheDaemonsNameHeldAsAlreadyThere(t *testing.T) 
 	}
 }
 
+// A create another run has in flight holds the name too (name_reserved).
+func TestEnsureInvestigationTakesACreateInFlightAsAlreadyThere(t *testing.T) {
+	// Arrange
+	f := &fakeWorkspaces{porcelain: mainOnly, printed: `{"error":{"nameReserved":{"branch":"ramdisk-leak-investigation"}}}`, dispatchErr: errors.New("exit status 6")}
+	m := newManager(t, &fakeHost{})
+
+	// Act
+	out, err := m.EnsureInvestigation(newInvestigation(t, f), leakTrouble)
+
+	// Assert
+	if want := "another create in flight claims the name ramdisk-leak-investigation"; err != nil || out.Existing != want {
+		t.Fatalf("EnsureInvestigation = %+v, %v; want %q", out, err, want)
+	}
+}
+
 // TestEnsureInvestigationIgnoresAWorktreeOnTheInvestigationsBranch covers the
 // stale branch: a worktree or branch of the investigation's name is no longer
 // read as an open investigation, so the create is always asked, and only the
@@ -250,7 +265,7 @@ func TestEnsureInvestigationSurfacesADispatchFailure(t *testing.T) {
 	}
 }
 
-var stuckLock = &Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holders: "testrun[7583]"}}
+var stuckLock = &Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holder: "testrun[7583]"}}
 
 func TestInvestigationPrompt(t *testing.T) {
 	wedged := &Trouble{ListErr: errors.New("diskutil list did not answer within 100ms"), ListTook: 100 * time.Millisecond, Info: "framework : 1\n", InfoTook: 9 * time.Millisecond}
@@ -268,9 +283,11 @@ func TestInvestigationPrompt(t *testing.T) {
 		{name: "carries hdiutil info's answer", trouble: wedged, want: "`hdiutil info` answered:\n\n```\nframework : 1\n```\n"},
 		{name: "names the run's log", trouble: leakTrouble, runLog: "/tmp/runs/1/test-all.log", want: "- The run's log: /tmp/runs/1/test-all.log\n"},
 		{name: "says when the run's log is unnamed", trouble: leakTrouble, want: "- The run's log: not named (ZETTEL_TEST_RUN_LOG was unset)"},
-		{name: "says the cause is a stuck registry lock", trouble: stuckLock, want: "because the RAM disk registry lock /r/registry.mutex was not taken within 1s (processes with it open: testrun[7583])."},
+		{name: "says the cause is a stuck registry lock", trouble: stuckLock, want: "because the RAM disk registry lock /r/registry.mutex did not change hands within 1s (testrun[7583])."},
 		{name: "says the leak check never ran", trouble: stuckLock, want: "- Leaked RAM disks: none found (the check runs under the registry lock, so it never ran).\n"},
-		{name: "asks for the root cause", trouble: leakTrouble, want: "- Find why the runner's RAM disks leak, why the disk manager wedged and why the registry lock's holder is stuck"},
+		{name: "asks why disks leaked", trouble: leakTrouble, want: "- Find why the runner's RAM disks leaked, with every link evidenced in logs.\n"},
+		{name: "asks why the disk manager did not answer", trouble: wedged, want: "- Find why the disk manager did not answer, with every link evidenced in logs.\n"},
+		{name: "asks what held the lock", trouble: stuckLock, want: "- Find what kept the registry lock's holder from letting it go, with every link evidenced in logs.\n"},
 		{name: "forbids hand repair", trouble: leakTrouble, want: "- Never hand-repair:"},
 		{name: "says when the check began", trouble: &Trouble{At: time.Date(2026, 10, 13, 3, 19, 9, 120e6, time.UTC)}, want: "- The check began at 2026-10-13T03:19:09.120Z.\n"},
 		{name: "carries the host's state", trouble: &Trouble{InfoErr: errors.New("timed out"), Host: "load average 28.72 21.45 17.25\nno disk process running\n"}, want: "The host when the disk manager did not answer:\n\n```\nload average 28.72 21.45 17.25\nno disk process running\n```\n"},

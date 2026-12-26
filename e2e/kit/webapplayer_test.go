@@ -74,6 +74,27 @@ func TestWebappWritableAcceptsAWritablePackageDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WlWebappWritable(%s) = %v, want nil", dir, err)
 	}
+	left, err := os.ReadDir(filepath.Join(dir, WlViteCacheDir))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("the cache directory holds %v (%v), want it made and the probe removed", left, err)
+	}
+}
+
+func TestWebappWritableRejectsACacheItCannotWriteIn(t *testing.T) {
+	t.Parallel()
+	// Arrange: the package directory is writable and a file is where the cache goes.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, WlViteCacheDir), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	err := WlWebappWritable(dir)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), dir+" is not writable") {
+		t.Fatalf("WlWebappWritable(%s) = %v, want the directory named as not writable", dir, err)
+	}
 }
 
 func TestWebappLayerCoverageEnvHandsEachDriverADirectoryOfItsOwn(t *testing.T) {
