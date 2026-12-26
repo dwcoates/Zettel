@@ -48,6 +48,8 @@ const (
 	jams
 	// throngs ends the process where as many tests run as the binary's throng.
 	throngs
+	// pairs fails beside just one other test, and passes else.
+	pairs
 	// drags is jams, working on, unless it has togetherBound.
 	drags
 )
@@ -145,6 +147,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == throngs {
 			if d = 0; len(names) >= b.throng {
 				d = crashes
+			}
+		}
+		if d == pairs {
+			if d = 0; len(names) == 2 {
+				d = fails
 			}
 		}
 		if d == drags {
@@ -252,12 +259,16 @@ func TestProcessNotesWhatIsNotSlowness(t *testing.T) {
 			_, err := m.process(context.Background(), p, tc.ids, []int{0, 1}, 1, 0)
 
 			// Assert
-			groups, only := p.Journal.slowed(1)
-			if _, other := p.Journal.slowed(2); err != nil || only != tc.slows || !other {
+			groups, only := p.Journal.noted(1)
+			if _, other := p.Journal.noted(2); err != nil || only != tc.slows || !other {
 				t.Fatalf("only slows %t (%v), want %t", only, err, tc.slows)
 			}
-			if worked := tc.do == drags && !tc.still; (len(groups) == 1) != worked {
-				t.Errorf("left at work %v, want one %t", groups, worked)
+			want := []group{{[]int{0, 1}, !tc.slows}}
+			if tc.slows && tc.do != drags {
+				want = nil
+			}
+			if !reflect.DeepEqual(groups, want) {
+				t.Errorf("groups %v, want %v", groups, want)
 			}
 		})
 	}

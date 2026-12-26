@@ -336,8 +336,8 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 }
 
 // dropFallen voids each proof by several tests that no longer stands, and keeps
-// what may catch its fault, every row included: those of the proof, and where
-// all the tests it changes fall together, all of them.
+// what may catch its fault, every row included: those of the proof, and all the
+// tests it changes where they fall together, or else each group that does.
 func (c *choice) dropFallen(ctx context.Context, all []*table) error {
 	var fallen []*FaultResult
 	for i := range c.x.Faults {
@@ -346,17 +346,23 @@ func (c *choice) dropFallen(ctx context.Context, all []*table) error {
 		}
 	}
 	if err := c.m.Each(ctx, len(fallen), c.p.Name+": all the tests together, under the faults whose proof fell", func(ctx context.Context, n int) error {
-		kept, gone, _ := c.changed(fallen[n])
+		f := fallen[n]
+		c.mayFail(f.ID, f.Proof.Together)
+		kept, gone, _ := c.changed(f)
 		tests := slices.Concat(kept, gone)
-		if c.isUnsure(fallen[n].ID, tests) {
-			c.mayFail(fallen[n].ID, tests)
+		if c.isUnsure(f.ID, tests) {
+			c.mayFail(f.ID, tests)
 			return nil
 		}
-		e, err := c.m.inOne(ctx, c.p, fallen[n].ID, tests, 0)
-		if err == nil && e.fell() {
-			c.mayFail(fallen[n].ID, tests)
+		e, err := c.m.inOne(ctx, c.p, f.ID, tests, 0)
+		if err != nil {
+			return err
 		}
-		return err
+		if e.fell() {
+			c.mayFail(f.ID, tests)
+			return nil
+		}
+		return c.askGroups(ctx, f, false)
 	}); err != nil {
 		return err
 	}

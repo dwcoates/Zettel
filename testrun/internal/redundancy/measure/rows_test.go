@@ -454,6 +454,7 @@ func TestAProofFallenWhileNarrowingKeepsWhatMayCatchIt(t *testing.T) {
 		err  string
 	}{
 		"all fall together":             {map[string]behavior{"TestC": follows}, nil, 0, []bool{true, true, true, true}, ""},
+		"two fall, and not beside all":  {map[string]behavior{"TestD": pairs}, nil, 0, []bool{true, true, true, true}, ""},
 		"all pass together":             {nil, nil, 0, []bool{true, true, false, false}, ""},
 		"all fell together, not always": {nil, []int{0, 1, 2, 3}, 0, []bool{true, true, true, true}, ""},
 		"they cannot run":               {nil, nil, 1, []bool{true, true, false, false}, "cut"},
@@ -465,6 +466,8 @@ func TestAProofFallenWhileNarrowingKeepsWhatMayCatchIt(t *testing.T) {
 			if tc.cut > 0 {
 				b.runs = append(b.runs, "an earlier one")
 			}
+			// C and D fell once, before.
+			p.Journal.note(1, []int{2, 3}, Ending{Exit: 1})
 			f := &x.Faults[0]
 			f.Killers, f.Proof = []int{0}, &Proof{Test: several, Together: []int{0, 1}}
 			c := newChoice(m, p, x, []bool{true, true, false, false})

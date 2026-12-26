@@ -166,6 +166,13 @@ func (c *choice) hidden(id int) bool {
 	return len(c.beside[id]) > 0
 }
 
+// allSuspected says each of the tests may fail fault id only beside others.
+func (c *choice) allSuspected(id int, tests []int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !slices.ContainsFunc(tests, func(t int) bool { return !c.beside[id][t] })
+}
+
 // drop voids f's proof, whose tests are still what may fail it.
 func (c *choice) drop(f *FaultResult) {
 	if f.Proof.Test == several {
@@ -322,74 +329,91 @@ func (c *choice) changed(f *FaultResult) (kept, gone []int, all bool) {
 }
 
 // together looks for f's proof by the kept tests, and says whether they and
-// those that would go fall by it where the kept ones prove nothing.
-//
-// Where all of them pass, again and again, each stall that hid a test may have
-// been only the fault's slowness (onlySlow). Then none is suspected any longer.
+// those that would go fall by it where the kept ones prove nothing. Where they do
+// not either, some fewer may (askGroups).
 func (c *choice) together(ctx context.Context, f *FaultResult) (wider bool, err error) {
+	wider, slow, err := c.asOne(ctx, f)
+	if err != nil || wider || f.Proof != nil {
+		return wider, err
+	}
+	return false, c.askGroups(ctx, f, slow)
+}
+
+// asOne asks the kept tests, and then all that f changes. Where all of them pass,
+// again and again, each stall that hid a test may have been only the fault's
+// slowness, which slow says.
+func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, err error) {
 	kept, gone, every := c.changed(f)
 	proof, falls, err := c.jointly(ctx, c.p, f, kept, 2)
 	if err != nil || proof != nil {
 		f.Proof = proof
-		return false, err
+		return false, false, err
 	}
 	fell := falls > 0
 	if fell {
 		c.mayFail(f.ID, kept)
 	}
 	if len(gone) == 0 {
-		return false, nil
+		return false, false, nil
 	}
 	all := slices.Concat(kept, gone)
 	if _, falls, err = c.jointly(ctx, c.p, f, all, 2); err != nil || falls == 2 {
-		return falls == 2, err
+		return falls == 2, false, err
 	}
-	slow := every && !fell && falls == 0 && len(f.Killers) == 0 && c.hidden(f.ID) && !c.everCaught(f.ID)
+	slow = every && !fell && falls == 0 && len(f.Killers) == 0 && c.hidden(f.ID) && !c.everCaught(f.ID)
 	if falls == 0 && !slow {
-		return false, nil
+		return false, false, nil
 	}
 	for range repeats {
 		e, err := c.m.inOne(ctx, c.p, f.ID, all, togetherBound)
 		if err != nil || e.fell() {
-			return e.fell(), err
+			return e.fell(), false, err
 		}
 		slow = slow && len(e.Left) == 0
 	}
-	if !slow {
-		return false, nil
+	return false, slow, nil
+}
+
+// askGroups runs again each group that did not end well under f, and suspects
+// all of one that does not now. THAT ALL THE TESTS TOGETHER PASS SAYS NOTHING OF
+// FEWER: one of the others may undo what these never get over. A group that fell
+// is asked as often as any catch before it was chance, one only left at work once.
+//
+// Where slow says all of them passed again and again, f never did more than slow
+// a process, and each group it did ends well, given time, nobody is suspected
+// any longer.
+func (c *choice) askGroups(ctx context.Context, f *FaultResult, slow bool) error {
+	groups, slows := c.p.Journal.noted(f.ID)
+	passed := slow // all of them did, as often as any group is asked
+	slow = slow && slows
+	kept, gone, _ := c.changed(f)
+	all := slices.Sorted(slices.Values(slices.Concat(kept, gone)))
+	for _, g := range groups {
+		if passed && slices.Equal(g.tests, all) || !slow && c.allSuspected(f.ID, g.tests) {
+			continue
+		}
+		times := 1
+		if g.fell {
+			times += repeats
+		}
+		for range times {
+			e, err := c.m.inOne(ctx, c.p, f.ID, g.tests, togetherBound)
+			if err != nil {
+				return err
+			}
+			if e.fell() || len(e.Left) > 0 {
+				c.mayFail(f.ID, g.tests)
+				slow = false
+				break
+			}
+		}
 	}
-	if slow, err = c.onlySlow(ctx, f, all); slow {
+	if slow {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		delete(c.beside, f.ID)
 	}
-	return false, err
-}
-
-// onlySlow says f does nothing but slow a process: none under it alone ever
-// failed or stood still, and EACH GROUP IT LEFT AT WORK ENDS WELL, GIVEN TIME. That
-// all the tests together do says nothing of those: a test of the others may undo
-// what one of them never gets over. passed need not be asked again.
-func (c *choice) onlySlow(ctx context.Context, f *FaultResult, passed []int) (bool, error) {
-	groups, only := c.p.Journal.slowed(f.ID)
-	if !only {
-		return false, nil
-	}
-	passed = slices.Sorted(slices.Values(passed))
-	for _, g := range groups {
-		if slices.Equal(g, passed) {
-			continue
-		}
-		e, err := c.m.inOne(ctx, c.p, f.ID, g, togetherBound)
-		if err != nil {
-			return false, err
-		}
-		if e.fell() || len(e.Left) > 0 {
-			c.mayFail(f.ID, g)
-			return false, nil
-		}
-	}
-	return true, nil
+	return nil
 }
 
 // widen puts back as few of the tests that would go as catch f beside the kept

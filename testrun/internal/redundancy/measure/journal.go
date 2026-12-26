@@ -62,10 +62,17 @@ type Journal struct {
 	// that ends otherwise, and before it.
 	doubtful []byte
 	// more are the faults, by id, that did more to a process of their own than
-	// slow it, and slow the groups of tests one left at work past their time.
-	// Neither is written: a measurement that goes on asks for the same again.
-	more map[int]bool
-	slow map[int][][]int
+	// slow it, and groups the tests each felled or left at work together. Neither
+	// is written: a measurement that goes on asks for the same again.
+	more   map[int]bool
+	groups map[int][]group
+}
+
+// group is tests that did not all end well together under a fault. fell says
+// they did more than take long.
+type group struct {
+	tests []int
+	fell  bool
 }
 
 // tracedTest is one candidate as its traces left it.
@@ -205,33 +212,37 @@ func (j *Journal) record(name string, e Ending) error {
 	return j.write(line)
 }
 
-// note keeps what a process of the tests under fault id alone says of it.
+// note keeps what a process of the tests under fault id alone says of it. ONE
+// THAT DID NOT END WELL IS KEPT WHOLE, whichever test was blamed: another of them
+// may be why that one failed.
 func (j *Journal) note(id int, tests []int, e Ending) {
+	fell := !e.busy && (e.fell() || len(e.Left) > 0)
+	if !fell && !e.busy {
+		return
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	switch {
-	case e.busy:
-		tests = slices.Sorted(slices.Values(tests))
-		if !slices.ContainsFunc(j.slow[id], func(g []int) bool { return slices.Equal(g, tests) }) {
-			if j.slow == nil {
-				j.slow = map[int][][]int{}
-			}
-			j.slow[id] = append(j.slow[id], tests)
-		}
-	case e.fell() || len(e.Left) > 0:
-		if j.more == nil {
-			j.more = map[int]bool{}
-		}
-		j.more[id] = true
+	if j.more == nil {
+		j.more, j.groups = map[int]bool{}, map[int][]group{}
 	}
+	j.more[id] = j.more[id] || fell
+	if len(tests) < 2 {
+		return
+	}
+	tests = slices.Sorted(slices.Values(tests))
+	i := slices.IndexFunc(j.groups[id], func(g group) bool { return slices.Equal(g.tests, tests) })
+	if i < 0 {
+		i, j.groups[id] = len(j.groups[id]), append(j.groups[id], group{tests: tests})
+	}
+	j.groups[id][i].fell = j.groups[id][i].fell || fell
 }
 
-// slowed are the groups fault id left at work past their time, and only says no
-// process under it alone ever did anything else.
-func (j *Journal) slowed(id int) (groups [][]int, only bool) {
+// noted are the groups that did not end well under fault id, and slows says no
+// process under it alone ever did worse than take long.
+func (j *Journal) noted(id int) (groups []group, slows bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return slices.Clone(j.slow[id]), !j.more[id]
+	return slices.Clone(j.groups[id]), !j.more[id]
 }
 
 // RecordTraces keeps p's traces.

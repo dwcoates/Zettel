@@ -602,21 +602,21 @@ func TestASlowFaultKeepsItsSuspectsInDoubt(t *testing.T) {
 // passes.
 func TestASlowGroupMustEnd(t *testing.T) {
 	for name, tc := range map[string]struct {
-		does  behavior // of D, beside C
-		more  bool
-		cut   int
-		slow  bool
-		asked int
-		err   string
+		does   behavior // of C, beside D
+		more   bool
+		cut    int
+		forgot bool
+		asked  int
+		err    string
 	}{
 		"it ends":                    {drags, false, 0, true, 1, ""},
 		"it never does":              {jams, false, 0, false, 1, ""},
 		"it ends too soon":           {strays, false, 0, false, 1, ""},
-		"the fault did more already": {drags, true, 0, false, 0, ""},
+		"the fault did more already": {drags, true, 0, false, 1, ""},
 		"it cannot run":              {drags, false, 1, false, 1, "cut"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// Arrange
+			// Arrange: both groups were left at work, the smaller one twice.
 			b := &binary{does: map[string]map[string]behavior{"1": {"TestC": tc.does}}}
 			m, p, x := bench(t, b, 1, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
 			for range 2 {
@@ -627,25 +627,62 @@ func TestASlowGroupMustEnd(t *testing.T) {
 				p.Journal.note(1, []int{0}, Ending{Exit: 1})
 			}
 			c := newChoice(m, p, x, []bool{true, true, false, false})
+			c.mayFail(1, []int{2})
 			if tc.cut > 0 {
 				b.cut, b.runs = 1, []string{"an earlier one"}
 			}
 
 			// Act
-			slow, err := c.onlySlow(context.Background(), &x.Faults[0], []int{3, 2, 1, 0})
+			err := c.askGroups(context.Background(), &x.Faults[0], true)
 
 			// Assert
 			if tc.err != "" {
-				if err == nil || err.Error() != tc.err {
-					t.Fatalf("ended with %v, want %s", err, tc.err)
+				if err == nil || err.Error() != tc.err || !c.hidden(1) {
+					t.Fatalf("ended with %v, want %s, suspecting %v", err, tc.err, c.beside)
 				}
 				return
 			}
-			if err != nil || slow != tc.slow || len(b.runs) != tc.asked {
-				t.Fatalf("only slow %t (%v) after %q", slow, err, b.runs)
+			if err != nil || c.hidden(1) == tc.forgot || b.asked["1 TestD"] != tc.asked {
+				t.Fatalf("(%v) suspecting %v after %q", err, c.beside, b.runs)
 			}
-			if fell := !tc.slow && !tc.more; c.beside[1][2] != fell || c.beside[1][3] != fell {
+			if fell := !tc.forgot && !tc.more; c.beside[1][3] != fell {
 				t.Errorf("suspects %v", c.beside)
+			}
+		})
+	}
+}
+
+// WHOM A TEST FAILED BESIDE is asked with it again, though alone it passes, and
+// so do all the tests together. Whoever is seen to fail so again stays.
+func TestTheCompanyOfACatchIsAskedAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		does  behavior // of D, and E, beside just one other test
+		lasts map[string]int
+		kept  string
+	}{
+		"they fail again":  {pairs, nil, "TestA TestB TestC TestD TestE TestF"},
+		"one of them does": {pairs, map[string]int{"1 TestE": 1}, "TestA TestB TestC TestD"},
+		"never again":      {pairs, map[string]int{"1 TestD": 1, "1 TestE": 1}, "TestA TestB TestD"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: A and B are kept, each for a fault of its own. The search
+			// saw D fail beside C, and E beside F.
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestD": tc.does, "TestE": tc.does}, "2": {"TestA": fails}, "3": {"TestB": fails}}, lasts: tc.lasts}
+			m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC", "TestD", "TestE", "TestF")
+			blind(p, 4)
+			for _, g := range [][]int{{2, 3}, {4, 5}} {
+				if _, err := m.try(context.Background(), p, []int{1}, g, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			x.Faults[0].Killers, x.Faults[1].Killers, x.Faults[2].Killers = []int{3, 4}, []int{0}, []int{1}
+
+			// Act
+			chosen(t, b, x, m, p)
+
+			// Assert
+			if f := x.Faults[0]; x.kept() != tc.kept || f.Proof != nil || !f.Unrepeated {
+				t.Fatalf("keeps %q, fault %+v after %q", x.kept(), f, b.runs)
 			}
 		})
 	}

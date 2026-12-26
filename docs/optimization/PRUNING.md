@@ -153,13 +153,16 @@ a fault changes run together in one process:
 5. Where all of them pass, three times over with ten minutes each, the timeouts may
    have been its slowness. Then each group of tests that ran into one runs again with
    ten minutes. If all end well, no test stays for having shared such a process, but
-   the one test a timeout found running. That holds only if no process of any tests
+   the one test a timeout found running stays. That holds only if no process of any tests
    under the fault alone ever failed, ended early, or stood still, and no test was
    left out by point 3. A process stood still if it used no more CPU than its tests
    cost with nothing broken, or no more than a quarter of the time it had.
-6. Otherwise a test that caught it once stays, and each that shared a process some
-   test failed when the fault was asked about again, but for one that failed only by
-   point 4's chance. In both cases the fault is listed as never caught again.
+6. Otherwise each group of tests that ever failed, ended early or stood still under
+   the fault alone runs again, up to four times: that all of them pass together says
+   nothing of fewer. If a group does so again, all its tests stay. So does one test
+   that caught the fault once, and each that shared a process some test failed when
+   the fault was asked about again, but for one that failed only by point 4's
+   chance. In both cases the fault is listed as never caught again.
 
 The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
 processes were ended at another test each time, never standing still. Only a
@@ -174,7 +177,8 @@ that holds exactly the rows that will stay. If they do not, each keeps every row
 they then turn out to fail with nothing broken, the whole tests are asked again, and
 where they prove nothing either, the proof is void. The fault is then listed as never
 caught again, and the proof's tests stay whole, as does every test the fault changes
-if all of them together still fail or never end, or were known to do so at times.
+if all of them together still fail or never end, or were known to do so at times. If
+they pass, point 6's groups run again.
 
 A test that a fault never let run stays whatever the others catch together, because
 nothing is known of it. A fault only several tests catch is still asked of the
