@@ -4,7 +4,19 @@
  * every word and standing; nothing here words a merge.
  */
 import type { MergeRecord } from "../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { onClientVerdict } from "./rpc/link.js";
 import { MalformedView } from "./rpc/malformed.js";
+
+/** The page root's mark while what it shows of a merge is out of date. */
+export const MERGE_STALE_ATTRIBUTE = "data-merge-stale";
+
+/**
+ * Mark ROOT while the page cannot complete its calls to the daemon: what it
+ * shows of a merge is then the last it was told. Returns the unsubscriber.
+ */
+export function markMergeStatusStale(root: Element): () => void {
+  return onClientVerdict((verdict) => root.toggleAttribute(MERGE_STALE_ATTRIBUTE, verdict !== null));
+}
 
 /** The mark a paused merge draws beside its word. */
 export const PAUSED_WORD = "paused";

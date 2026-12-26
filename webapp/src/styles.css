@@ -10707,3 +10707,7 @@ bubble-body.bubble-body { display: block; }
   padding: 0.5rem 0.75rem;
   font-size: 0.85rem;
 }
+
+/* A DISCONNECTED PAGE'S MERGE STATUS IS THE LAST IT WAS TOLD, and says so. */
+:root[data-merge-stale] :is(.merge-head .merge-badge.is-live, #ws-sidebar .sb-mq-label) { opacity: 0.55; }
+:root[data-merge-stale] :is(.merge-head .merge-badge.is-live, #ws-sidebar .sb-mq-label)::after { content: " (out of date)"; }
