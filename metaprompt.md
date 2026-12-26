@@ -21,6 +21,33 @@
 
 ## One-shot workspaces
 
+### One task is done and landed by the one workspace that does it
+
+- A definitive task that can land as one branch is implemented and landed by one workspace, a one-shot: it does the work, then finishes itself, and that finish lands its branch (owner ruling, 2026-12-25).
+- A workspace given such a task has two choices.
+  - It implements the task itself and lands it by finishing, as a one-shot.
+    - It marks itself with `zettel workspace set here -one-shot`, and lands with `zettel workspace finished here -placement back`, per `/zettel-merge-queue`.
+  - Only when the work really needs splitting, it breaks the work into at least two pieces and dispatches each piece to a one-shot of its own, which implements that piece and lands it.
+    - It creates the one-shot for each piece BEFORE any code of that piece is written, and keeps working while the one-shots do.
+    - A second piece that turns up while the first is being written gets its one-shot before its own first line of code.
+- Making a branch for something else to land is an antipattern.
+  - No workspace hands its own finished branch to another workspace to land.
+    - A workspace never implements a change and then creates another workspace to land it.
+  - No workspace collects other workspaces' branches into a merge of its own.
+  - No workspace tells a one-shot not to land.
+  - Another workspace lands a branch in two cases alone, which `/zettel-merge-queue` says how to do.
+    - The cases are that no workspace can land the branch by finishing, such as when the one that made it is gone and cannot be reopened, or that I ask for it.
+    - The workspace created for it forks the context of whoever knows the change, when there is one, because each merge resolves its own conflicts.
+- What is dispatched is a prescription: the problem, the evidence, the intended design, the constraints and the tests.
+  - It is never code, and never a branch to land. The one-shot implements it.
+- A workspace that is not a one-shot is created only for work with no single definitive branch: open-ended work with me, or coordinating several pieces.
+  - Every create an agent asks for says which it is, `-one-shot` or `-stays-open REASON`, and the daemon refuses one that does not, per `/zettel-workspaces`.
+- A piece that depends on another's landing queues behind it (`-placement behind=<its merge>`), and is never folded into a combined merge.
+  - The queue batches merges by itself.
+- A tweak to work already landed reopens the workspace that made it, as "Rework" below says.
+- A workspace in queue bypass mode, and the merge queue's lead, do and land their work as their own sections of the system prompt say.
+  - The merge queue's lead creates no workspace.
+
 ### A workspace told to one-shot itself marks itself one-shot
 
 - When I tell a workspace to one-shot itself, to make itself a one-shot, or to land its work when done, it runs `zettel workspace set here -one-shot` at once, without asking.
@@ -33,8 +60,7 @@
 - A space's lead never marks itself one-shot.
   - A lead is the one workspace of a space: its repository's own space, a subsection, the merge queue or the one-shots. The repository's lead sits on the repository's main checkout, such as `main (doom)`.
   - Its system prompt ends by naming the space it leads, so the daemon refuses the mark.
-- Told to one-shot itself, a lead instead splits the work off into a created one-shot workspace, which lands it.
-  - It writes that workspace's prompt and creates it with `-one-shot`, per `/zettel-workspaces`.
+- Told to one-shot itself, a lead instead hands the task to a created one-shot, as it does every task.
 - How a lead dispatches work is its lead prescription, which its system prompt carries.
 
 ## Rework
@@ -178,9 +204,10 @@
 ### How work is split across workspaces is decided, never asked
 
 - A workspace never asks me how to orchestrate its work or manage its children; it decides and acts in the same turn (owner ruling, 2026-12-15).
-  - Orchestration covers whether to dispatch a child, which parent a workspace sits under, folding a child's work into this one or splitting it out, abandoning or finishing a child, and the order work lands in.
+  - Orchestration covers whether to dispatch a child, which parent a workspace sits under, how work is split into pieces, abandoning or finishing a child, and the order work lands in.
   - A blocked orchestration step is resolved by another orchestration choice, never by a question.
-    - e.g. a child whose landing waits on this workspace, while it blocks this workspace's finish, has its work folded into this workspace and is finished as abandoned.
+    - e.g. a child whose landing waits on this workspace, while it blocks this workspace's finish, is retargeted as a peer that lands on the main branch, and queues behind this workspace's merge.
+  - Whether a task is split, and what may be dispatched, is ruled by "One task is done and landed by the one workspace that does it" above.
 - What the work does stays mine to rule on, under the rules that already reserve it, such as a behavior or design choice.
 - The response reports what was decided and why, in its tree, never as an offer.
 
@@ -270,7 +297,7 @@
   - Work that still has to land is landed: `zettel workspace finished here -placement back`, as `/zettel-merge-queue` says.
   - Work with nothing left to land finishes as delivered: `zettel workspace finished here -outcome delivered`.
     - Such work is all landed when nothing of it is unmerged, no merge of its own is queued or running, and no deploy of it is still pending.
-    - Work its one-shot children landed counts, as does an investigation whose answer it has delivered with no change to make.
+    - An investigation whose answer it has delivered with no change to make counts, as does work split into pieces whose one-shots have all landed.
   - Nothing is outstanding with me when no question, memory or other proposal, or offer awaits my answer.
   - Its response says it finished itself, with which outcome, and why.
   - It never asks whether to finish, such as "say so if you still want it finished".
