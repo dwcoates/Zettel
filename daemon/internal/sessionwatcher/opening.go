@@ -23,18 +23,6 @@ import "errors"
 // would silently open from no pointers, which is exactly the defect this type
 // exists to make unrepresentable.
 
-// Pointers is how far each of a watcher's watches brought the daemon: what a
-// successor watcher's opens state, so its opening pages carry only what was
-// first written since, and its watches also what was updated since (Held).
-type Pointers struct {
-	// Main is what is held of the MAIN agent's watch, empty when that watch was
-	// never served anything.
-	Main Held
-	// Agents is what is held of every other watched agent, keyed by
-	// AgentId.value. An agent with no key was never served anything.
-	Agents map[string]Held
-}
-
 // replayCause names why a watcher serves first pages. Empty is a resume.
 type replayCause string
 
@@ -102,6 +90,18 @@ func (o Opening) validate() error {
 		return errUndecidedOpening
 	}
 	return nil
+}
+
+// Pointers is how far each of a watcher's watches brought the daemon: what a
+// successor watcher's opens state, so its opening pages carry only what was
+// first written since, and its watches also what was updated since (Held).
+type Pointers struct {
+	// Main is what is held of the MAIN agent's watch, empty when that watch was
+	// never served anything.
+	Main Held
+	// Agents is what is held of every other watched agent, keyed by
+	// AgentId.value. An agent with no key was never served anything.
+	Agents map[string]Held
 }
 
 // clone copies the pointer map so a caller's later writes never reach a
