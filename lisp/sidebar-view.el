@@ -48,7 +48,6 @@
 (declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
 (declare-function zettel-workspace--frontend-owned-widget "frontend" (buf))
 (declare-function zettel-workspace--frontend-webview-execute-script-value "frontend" (xw script callback))
-(declare-function zettel-workspace--frontend-webview-navigate-widget "frontend" (xwidget uri))
 (declare-function zettel-workspace--frontend-kill-webview "frontend" (buf))
 (declare-function zettel-workspace-webhost-origin "webhost" (conn))
 (declare-function zettel-workspace-webhost-document-url "webhost" (url))
@@ -58,6 +57,7 @@
 (declare-function zettel-workspace--webview-on-commit "webhost" (status own-url uri take-back replay))
 (declare-function zettel-workspace--webview-on-finish "webhost" (status own-url uri xw global callback))
 (declare-function zettel-workspace--webview-record-boot "webhost" (scope view raw))
+(declare-function zettel-workspace--webview-load-document "webhost" (xw url))
 (declare-function zettel-workspace--webview-make-hidden "webhost" (url name refuse-kill kill what))
 (declare-function zettel-workspace--webview-call-prior "webhost" (xwidget event-type))
 (declare-function zettel-workspace--webview-watch-load "webhost" (xw callback))
@@ -239,8 +239,7 @@ that reached the sidebar is a defect in the page, recorded at ERROR."
   (zettel-workspace--error zettel-workspace--sidebar-view-central
                      "elisp.sidebar-view.navigated-away uri={uri}: an outward link escaped the sidebar's routing; the sidebar is taken back and the link was not opened"
                      :uri uri)
-  (zettel-workspace--frontend-webview-navigate-widget
-   (zettel-workspace-sidebar-view-xwidget) (zettel-workspace-webhost-document-url zettel-workspace--sidebar-view-url)))
+  (zettel-workspace--webview-load-document (zettel-workspace-sidebar-view-xwidget) zettel-workspace--sidebar-view-url))
 
 (defun zettel-workspace--sidebar-view-replay ()
   "Hand the sidebar everything it should know, after a load: it starts empty."
@@ -265,8 +264,7 @@ two documents always run the webapp build the daemon serves."
       (progn
         (setq zettel-workspace--sidebar-view-url (zettel-workspace-sidebar-view-url conn)
               zettel-workspace--sidebar-view-daemon-origin nil)
-        (zettel-workspace--frontend-webview-navigate-widget
-         xw (zettel-workspace-webhost-document-url zettel-workspace--sidebar-view-url))
+        (zettel-workspace--webview-load-document xw zettel-workspace--sidebar-view-url)
         (zettel-workspace--info zettel-workspace--sidebar-view-central "elisp.sidebar-view.reloaded url={url}"
                           :url zettel-workspace--sidebar-view-url))
     (zettel-workspace--log zettel-workspace--sidebar-view-central "elisp.sidebar-view.reload-skipped reason=no-sidebar")))
@@ -312,7 +310,7 @@ elisp, an ERROR no reload heals."
       (zettel-workspace--info zettel-workspace--sidebar-view-central
                         "elisp.sidebar-view.predates-call op={op} action=reload url={url}" :op op :url url)
       (when-let ((xw (zettel-workspace-sidebar-view-xwidget)))
-        (zettel-workspace--frontend-webview-navigate-widget xw (zettel-workspace-webhost-document-url url))))))
+        (zettel-workspace--webview-load-document xw url)))))
 
 (defun zettel-workspace-sidebar-view-mark-shown (id)
   "Highlight workspace ID's row in the sidebar; kept for its reloads."
