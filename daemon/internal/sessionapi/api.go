@@ -220,3 +220,27 @@ type AdoptedTurn struct {
 	// attach; nil means it is starting now, or the shim did not say.
 	StartedAt *time.Time
 }
+
+// WatchStart is what the caller learned when it opened the session, and how the
+// watcher's watches begin. The watcher needs both: the SessionStarted states
+// the LEVEL it must open watches for (the turn in flight and every live
+// detached item), and the Opening decides whether each opening page is the
+// first page (a replay) or a catch-up from a predecessor's pointers. See
+// opening.go.
+type WatchStart struct {
+	// Started is StartSession's success, whole.
+	Started *conversationv1.SessionStarted
+	// Opening is REQUIRED: Start refuses the zero value.
+	Opening Opening
+	// OpenAtAttach is the workspace's turn rows that were OPEN when this
+	// watcher attached to an already-running shim: the adoption's snapshot,
+	// taken before the adopted client could be served. When the session facts
+	// arrive, every one the shim does not name as its turn in flight, a turn
+	// waiting behind it, or a turn joining it ended while no daemon was
+	// watching, and is handed to LifecycleSink.OnTurnsEndedUnobserved. A turn delivered after the snapshot
+	// is never in it, so a turn this daemon opens is never closed this way.
+	// The one the shim names as its turn in flight is still running: the
+	// views are told it stands (OnTurnRunningAtAttach), from its row's own
+	// start.
+	OpenAtAttach []OpenTurn
+}

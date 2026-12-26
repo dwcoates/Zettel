@@ -1787,3 +1787,4 @@ internal/sessionwatcher	errUndecidedOpening	internal/sessionapi
 internal/sessionwatcher	replayCause	internal/sessionapi
 internal/sessionwatcher	replayTranscriptSelected	internal/sessionapi
 internal/sessionwatcher	replayWorkspaceOpened	internal/sessionapi
+internal/sessionwatcher	Session	internal/sessionapi

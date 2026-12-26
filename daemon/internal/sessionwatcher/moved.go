@@ -52,3 +52,7 @@ var (
 	WorkspaceOpened             = sessionapi.WorkspaceOpened
 	errUndecidedOpening         = sessionapi.ErrUndecidedOpening
 )
+
+type (
+	Session = sessionapi.WatchStart
+)
