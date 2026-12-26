@@ -329,19 +329,38 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 	}
 }
 
-func TestReadFailingTestsCompilesTheSourcesThatFailedAlone(t *testing.T) {
-	// Arrange.
-	out := failedUnit("byte-compile/lisp.1#00", "byte-compile", "=== lisp/core.el", "core.el:3:1: Warning: unused", "FAIL: lisp/core.el", "FAIL: emacs/init.el")
-
-	// Act.
-	s := suiteOf(t, readFailing(t, out, testWorktree), "byte-compile")
-
-	// Assert.
-	if len(s.groups) != 1 || !slices.Equal(s.groups[0].shown, []string{"lisp/core.el", "emacs/init.el"}) {
-		t.Fatalf("groups = %+v, want the two sources", s.groups)
+func TestReadFailingTestsChecksTheSourcesThatFailedAlone(t *testing.T) {
+	tests := []struct {
+		suite, unit string
+		lines       []string
+		shown       []string
+		command     string
+	}{
+		{suite: "byte-compile", unit: "byte-compile/lisp/core.el#00",
+			lines:   []string{"=== lisp/core.el", "core.el:3:1: Warning: unused", "FAIL: lisp/core.el", "FAIL: emacs/init.el"},
+			shown:   []string{"lisp/core.el", "emacs/init.el"},
+			command: " -harness '/wt/bin/byte-compile.sh=lisp/core.el,emacs/init.el'"},
+		{suite: "shellcheck", unit: "shellcheck/bin/a.sh#00",
+			lines:   []string{"bin/a.sh:2:1: warning: unused. [SC2034]", "FAIL: bin/a.sh"},
+			shown:   []string{"bin/a.sh"},
+			command: " -harness '/wt/bin/shellcheck.sh=bin/a.sh'"},
 	}
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -harness '/wt/bin/byte-compile.sh=lisp/core.el,emacs/init.el'" {
-		t.Fatalf("command = %q, want those two sources compiled", got)
+	for _, tt := range tests {
+		t.Run(tt.suite, func(t *testing.T) {
+			// Arrange.
+			out := failedUnit(tt.unit, tt.suite, tt.lines...)
+
+			// Act.
+			s := suiteOf(t, readFailing(t, out, testWorktree), tt.suite)
+
+			// Assert.
+			if len(s.groups) != 1 || !slices.Equal(s.groups[0].shown, tt.shown) {
+				t.Fatalf("groups = %+v, want %v", s.groups, tt.shown)
+			}
+			if got := s.groups[0].command(testWorktree); got != TestRunCommand+tt.command {
+				t.Fatalf("command = %q, want those sources checked alone", got)
+			}
+		})
 	}
 }
 

@@ -22,7 +22,7 @@ import (
 
 // REUSE IS PER UNIT. A suite is cut into the units the runner records one
 // pass for (roster.Reuse): a Go package, a vitest or ERT test file, an
-// elisp source to compile, a suite-wide check, or a whole script suite. Each unit has its own input set
+// source to check, a suite-wide check, or a whole script suite. Each unit has its own input set
 // (Derive), its own key, its own profile and its own records, so a run skips
 // every unit whose inputs an earlier run passed it on, a suite whose every
 // unit is reused never starts, and a unit that passed is recorded even when

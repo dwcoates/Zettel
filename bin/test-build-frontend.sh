@@ -53,11 +53,16 @@ SCRIPT_UNDER_TEST="$THIS_DIR/build-frontend.sh"
 # It is named by its physical path, as build-frontend.sh names its checkout.
 HARNESS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/test-build-frontend.XXXXXX")"
 HARNESS_TMP="$(cd "$HARNESS_TMP" && pwd -P)"
+# in_node_store COMMAND ARG...: run COMMAND, one of the node store library's
+# functions or one here that uses them, in a subshell that sources the library.
+# It is sourced here alone: shellcheck analyzes it again at each source.
+in_node_store() ( . "$THIS_DIR/lib-node-store.sh"; "$@" )
+
 # scrap PATH... — remove fixtures, whose store trees are read-only
 # (lib-node-store.sh's node_store_remove).
 scrap() {
     local path
-    for path in "$@"; do ( . "$THIS_DIR/lib-node-store.sh"; node_store_remove "$path" ); done
+    for path in "$@"; do in_node_store node_store_remove "$path"; done
 }
 trap 'scrap "$HARNESS_TMP"' EXIT
 export TMPDIR="$HARNESS_TMP"
@@ -2505,9 +2510,11 @@ t_ensure_deps_fails_when_the_vitest_cache_cannot_be_cleared() {
     scrap "$root"
 }
 
+print_vitest_cache() { echo "$NODE_STORE_VITEST_CACHE"; }
+
 t_the_cleared_vitest_cache_is_the_one_every_package_uses() {
     local cache pkg bad=""
-    cache="$(. "$THIS_DIR/lib-node-store.sh"; echo "$NODE_STORE_VITEST_CACHE")"
+    cache="$(in_node_store print_vitest_cache)"
     for pkg in webapp agent-shim/claude/shim; do
         grep -qF "vitestModuleCacheDir = fileURLToPath(new URL(\"$cache\"" "$THIS_DIR/../$pkg/vite-cache.ts" || bad="$bad $pkg"
     done
@@ -3034,8 +3041,8 @@ t_heal_record_rule_agrees_with_the_test_runners() {
     ' "$THIS_DIR/../testrun/internal/reuse/testdata/npm-records.json" "$root"
     for dir in "$root"/case-*; do
         count=$((count + 1)); rc=0
-        got="$(. "$THIS_DIR/lib-node-store.sh"; node_tree_record_mismatch "$dir")" || true
-        ( export STUB_LOG="$root/stub.log" PATH="$root:$PATH"; . "$THIS_DIR/lib-node-store.sh"; node_tree_complete "$dir" ) || rc=$?
+        got="$(in_node_store node_tree_record_mismatch "$dir")" || true
+        STUB_LOG="$root/stub.log" PATH="$root:$PATH" in_node_store node_tree_complete "$dir" || rc=$?
         want="$(cat "$dir/mismatch")"
         [ "$rc" -eq "$(cat "$dir/agree")" ] || bad="$bad [$(cat "$dir/name"): complete answered $rc]"
         # A record that cannot be read is named in each program's own words.
@@ -3060,23 +3067,22 @@ t_store_answers_are_each_packages_own() {
     mkdir -p "$root/locked" "$root/unlocked" "$root/empty"
     echo '{"lockfileVersion":3}' > "$root/locked/package-lock.json"; echo '{}' > "$root/locked/package.json"
     echo '{"name":"u"}' > "$root/unlocked/package.json"
-    (
-        export ZETTEL_NODE_STORE="$root/store"; . "$THIS_DIR/lib-node-store.sh"
+    wrong_store_answers() {
         load_node_store_entry "$root/locked" && [ "$NODE_STORE_ENTRY" = "$root/store/locked-$(store_key_of "$root/locked/package-lock.json")" ] || echo locked
         load_node_store_entry "$root/unlocked" && [ "$NODE_STORE_ENTRY" = "$root/store/unlocked-$(store_key_of "$root/unlocked/package.json")" ] || echo unlocked
         ! load_node_store_entry "$root/empty" && [ -z "$NODE_STORE_ENTRY" ] || echo empty
-        unset ZETTEL_NODE_STORE; ZETTEL_HOME="$root/home"
+        ZETTEL_NODE_STORE=""; ZETTEL_HOME="$root/home"
         load_node_store_root && [ "$NODE_STORE_ROOT" = "$root/home/node-store" ] || echo home
-        # shellcheck disable=SC2030,SC2031 # each case's setting is its own
         ZETTEL_HOME=relative
         ! load_node_store_root 2>/dev/null && [ -z "$NODE_STORE_ROOT" ] || echo no-home
-    ) > "$root/bad"
+    }
+    ZETTEL_NODE_STORE="$root/store" in_node_store wrong_store_answers > "$root/bad"
     # What links into the store: an entry directly under it, however the link is
     # spelled, and nothing else.
     mkdir -p "$root/store/e-1/node_modules" "$root/store/deep/e-2/node_modules" "$root/other/node_modules"
     while IFS='|' read -r target entry; do
         ln -sfn "$root/$target" "$root/link"
-        got="$(export ZETTEL_NODE_STORE="$root/store"; . "$THIS_DIR/lib-node-store.sh"; node_store_entry_of_link "$root/link")" || true
+        got="$(ZETTEL_NODE_STORE="$root/store" in_node_store node_store_entry_of_link "$root/link")" || true
         [ "$got" = "${entry:+$root/$entry}" ] || echo "link:$target=$got" >> "$root/bad"
     done <<'LINKS'
 store/e-1/node_modules|store/e-1
@@ -3461,9 +3467,11 @@ t_seal_a_fresh_install_is_read_only() {
     scrap "$root"
 }
 
+print_writable_dirs() { echo "${NODE_STORE_WRITABLE_DIRS[*]}"; }
+
 t_seal_the_listed_directories_stay_writable() {
     local root entry name bad="" names; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
-    names="$(. "$THIS_DIR/lib-node-store.sh" && echo "${NODE_STORE_WRITABLE_DIRS[*]}")"
+    names="$(in_node_store print_writable_dirs)"
     run_script "$root" deps >/dev/null 2>"$root/err"
     for name in $names; do
         ( echo x > "$entry/node_modules/$name/made" && mkdir "$entry/node_modules/$name/sub" ) 2>/dev/null || bad="$bad $name"
@@ -3525,7 +3533,7 @@ t_seal_a_removal_cut_short_is_locked_again() {
     heal_ensure_deps "$root"
     # Cut short once the permission is back and before anything is removed.
     mkdir "$root/norm"; printf '#!/usr/bin/env bash\nexit 1\n' > "$root/norm/rm"; chmod +x "$root/norm/rm"
-    ( . "$THIS_DIR/lib-node-store.sh"; PATH="$root/norm:$PATH"; node_store_remove "$entry" ) || rc=$?
+    PATH="$root/norm:$PATH" in_node_store node_store_remove "$entry" || rc=$?
     open="$(seal_unlocked "$entry/node_modules/")"
     heal_ensure_deps "$root"
     left="$(seal_unlocked "$entry/node_modules/")"
@@ -3539,7 +3547,7 @@ t_seal_a_removal_cut_short_is_locked_again() {
 
 t_seal_a_tree_that_is_gone_is_not_made_again() {
     local root rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    ( . "$THIS_DIR/lib-node-store.sh"; node_store_seal "$root/gone/node_modules" ) 2>/dev/null || rc=$?
+    in_node_store node_store_seal "$root/gone/node_modules" 2>/dev/null || rc=$?
     if [ "$rc" -ne 0 ] && [ ! -e "$root/gone" ]; then
         pass "read-only: locking a tree that is gone fails and makes nothing"
     else
@@ -3572,9 +3580,11 @@ t_seal_breaking_a_dead_holders_lock_spares_a_new_one() {
     mkdir -p "$lock"; : > "$lock/holder.$dead"
     # The faster waiter's lock is there by the time the slower acts on the dead
     # holder's name, which it read before.
-    ( . "$THIS_DIR/lib-node-store.sh"
-      node_store_say() { command rm -rf "$lock"; mkdir "$lock"; : > "$lock/holder.$PPID"; }
-      node_store_try_lock "$entry" ) || rc=$?
+    lock_taken_since() {
+        node_store_say() { command rm -rf "$lock"; mkdir "$lock"; : > "$lock/holder.$PPID"; }
+        node_store_try_lock "$entry"
+    }
+    in_node_store lock_taken_since || rc=$?
     if [ "$rc" -eq 1 ] && [ "$(ls "$lock")" = "holder.$PPID" ] && [ -z "$(find "$root" -name '*.lock.*')" ]; then
         pass "read-only: breaking a dead holder's lock leaves one taken since alone"
     else

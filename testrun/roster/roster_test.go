@@ -104,13 +104,13 @@ func TestEveryHarnessTestsAScriptInTheModulesBin(t *testing.T) {
 	}
 	for _, n := range names {
 		s, _ := Lookup(n)
-		isHarnessKind := s.Kind == Script || s.Kind == SplitScript
+		isHarnessKind := s.Kind == Script || s.Kind == SplitScript || s.Kind == SourceCheck
 		// A harness runs a bin/test- script, or is a lint gate in bin/ that
 		// reads bin/'s scripts (shellcheck): either way a change under bin/
 		// is in its blast radius.
 		// So is a harness kept elsewhere whose scripts come from bin/.
 		testsBin := strings.HasPrefix(s.Path, "bin/test-") || slices.Contains(s.Reuse.Scripts, "bin/")
-		lintsBin := strings.HasPrefix(s.Path, "bin/") && s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "bin/")
+		lintsBin := s.Sources != nil && slices.Contains(s.Sources.Dirs, "bin/")
 		if !isHarnessKind || !(testsBin || lintsBin) {
 			t.Errorf("%s is marked a bin/ harness but runs %q", n, s.Path)
 		}
@@ -371,6 +371,7 @@ func TestNoUnitIsWiderThanTheGovernorsFirstUnit(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
+	elisp := &Sources{Dirs: []string{"lisp/"}, Language: Elisp}
 	tests := []struct {
 		name  string
 		suite Suite
@@ -405,7 +406,7 @@ func TestCheck(t *testing.T) {
 			"s declares MinUnits -1: a floor is at least 2 units"},
 		{"a batching on a suite that is not batched", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},
 			"s declares a Batch, but only a vitest or ERT suite's files are batched together"},
-		{"a batching on an elisp compile suite", Suite{Name: "s", Kind: ElispCompile, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},
+		{"a batching on a source check", Suite{Name: "s", Kind: SourceCheck, Sources: elisp, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},
 			"s declares a Batch, but only a vitest or ERT suite's files are batched together"},
 		{"a batching whose max is below one", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, Batch: &Batching{Max: 0, Min: 1}},
 			"s declares Batch max 0 min 1"},
@@ -418,8 +419,16 @@ func TestCheck(t *testing.T) {
 		{"imports on a suite of many units", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{Imports: []string{"web/test/"}}},
 			"s declares Imports, which only a suite that is one unit reads"},
 		{"a script suite's unread files", Suite{Name: "s", Kind: Script, Reuse: &Reuse{Unread: []string{".md"}}}, ""},
+		{"a source check's unread files", Suite{Name: "s", Kind: SourceCheck, Sources: elisp, Reuse: &Reuse{Unread: []string{".md"}}}, ""},
+		{"a source check of no sources", Suite{Name: "s", Kind: SourceCheck, Reuse: &Reuse{}}, "s is a source check that declares no Sources"},
+		{"a source check of no directory", Suite{Name: "s", Kind: SourceCheck, Sources: &Sources{Language: Shell}, Reuse: &Reuse{}}, "s is a source check that declares no Sources"},
+		{"a source directory not ended by a slash", Suite{Name: "s", Kind: SourceCheck, Sources: &Sources{Dirs: []string{"bin"}, Language: Shell}, Reuse: &Reuse{}},
+			`s declares the source directory "bin", which does not end in "/"`},
+		{"sources in no language", Suite{Name: "s", Kind: SourceCheck, Sources: &Sources{Dirs: []string{"bin/"}}, Reuse: &Reuse{}},
+			"s declares sources in the unknown language 0"},
+		{"sources on a suite that checks none", Suite{Name: "s", Kind: Script, Sources: elisp, Reuse: &Reuse{}}, "s declares Sources, which only a source check has"},
 		{"unread files on a suite of many units", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{Unread: []string{".md"}}},
-			"s declares Unread, which only a Script suite's one unit is held to"},
+			"s declares Unread, which only a Script suite's one unit or a source check's sources are held to"},
 		{"a suite of another kind reading sources alone", Suite{Name: "s", Kind: E2E, Reuse: &Reuse{SourcesOnly: true}},
 			"s declares SourcesOnly, but only a Go suite's tests are told what git ignores"},
 		{"an ERT suite's own files", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{}, ERTFiles: "test-rules-*.el"}, ""},
@@ -660,7 +669,7 @@ func TestSuiteBatching(t *testing.T) {
 		label string
 	}{
 		{"a suite declaring none takes the default", Suite{Kind: Vitest}, DefaultBatching, "max48-min12"},
-		{"an elisp source is a batch of its own", Suite{Kind: ElispCompile}, Batching{Max: 1, Min: 1}, "max1-min1"},
+		{"a checked source is a batch of its own", Suite{Kind: SourceCheck}, Batching{Max: 1, Min: 1}, "max1-min1"},
 		{"a suite declaring its own takes it", Suite{Kind: ERT, Batch: &Batching{Max: 20, Min: 5}}, Batching{Max: 20, Min: 5}, "max20-min5"},
 	}
 	for _, tt := range tests {
@@ -731,7 +740,7 @@ func TestTheWifiHelperIsReadByTheShellcheckGateAndItsOwnHarness(t *testing.T) {
 	}
 	var readers []string
 	for _, s := range Suites {
-		if s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "wifi-helper/") {
+		if s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "wifi-helper/") || s.Sources != nil && slices.Contains(s.Sources.Dirs, "wifi-helper/") {
 			readers = append(readers, s.Name)
 		}
 	}

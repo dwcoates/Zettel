@@ -24,15 +24,7 @@ func compileFixture(t *testing.T, f fixture) (roster.Suite, suites.Units) {
 	} {
 		write(t, f.d.Repo, p, body)
 	}
-	// What the real suite declares every compile reads, declared here too.
-	i := slices.IndexFunc(roster.Suites, func(s roster.Suite) bool { return s.Kind == roster.ElispCompile })
-	s := roster.Suites[i]
-	s.Name, s.Path = "bc", "bin/bc.sh"
-	var u suites.Units
-	for _, f := range []string{"lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el", "emacs/init.el"} {
-		u.Splits = append(u.Splits, suites.Split{Group: "bc/" + f, Items: []string{f}, Chunk: specChunk})
-	}
-	return s, u
+	return sourceCheck(t, "byte-compile", "bin/bc.sh", "lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el", "emacs/init.el")
 }
 
 func TestElispCompileReads(t *testing.T) {
@@ -78,100 +70,5 @@ func TestElispCompileReads(t *testing.T) {
 				t.Fatalf("reads = %v, %v; want %v", got, err, tt.want)
 			}
 		})
-	}
-}
-
-func TestAnEditCompilesOnlyTheSourcesThatReadIt(t *testing.T) {
-	all := []string{"emacs/init.el", "lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}
-	tests := []struct {
-		name string
-		file string
-		want []string
-	}{
-		{name: "a test file", file: "lisp/test-base.el"},
-		{name: "a new file of lisp/", file: "lisp/test-new.el"},
-		{name: "a source nothing requires", file: "lisp/top.el", want: []string{"lisp/top.el"}},
-		{name: "a source others require", file: "lisp/base.el", want: []string{"lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}},
-		{name: "the script", file: "bin/bc.sh", want: all},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			f := newFixture(t)
-			s, u := compileFixture(t, f)
-			before := digests(f.decide(t, Reusing, s, u))
-
-			// Act
-			write(t, f.d.Repo, tt.file, "(provide 'edited)")
-			f.d.Hashes = NewHashCache()
-			after := digests(f.decide(t, Reusing, s, u))
-
-			// Assert
-			if len(before) != len(all) {
-				t.Fatalf("keys = %v, want one for each of %v", before, all)
-			}
-			var moved []string
-			for _, file := range all {
-				if before[file] != after[file] {
-					moved = append(moved, file)
-				}
-			}
-			if !slices.Equal(moved, tt.want) {
-				t.Errorf("the edit moved the keys of %v, want %v", moved, tt.want)
-			}
-		})
-	}
-}
-
-func TestDeriveElispCompileFailures(t *testing.T) {
-	tests := []struct {
-		name    string
-		arrange func(u *suites.Units)
-		want    string
-	}{
-		{"a unit that is no batch", func(u *suites.Units) { u.Atomic = append(u.Atomic, spec("bc:mystery")) }, "bc:mystery is no batch of sources"},
-		{"a group of no batch", func(u *suites.Units) { u.Splits[0].Group = "bc" }, "is no batch group of bc"},
-		{"a source outside the compiled directories", func(u *suites.Units) { u.Splits[0].Items = []string{"bin/bc.sh"} }, "bin/bc.sh, which lies in none of lisp, emacs"},
-		{"two sources in one sandbox", func(u *suites.Units) { u.Splits[0].Items = []string{"lisp/base.el", "lisp/mid.el"} }, "compiles lisp/base.el, lisp/mid.el in one sandbox"},
-		{"one source in two batches", func(u *suites.Units) { u.Splits[1].Items = u.Splits[0].Items }, "runs lisp/base.el in two batches"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			f := newFixture(t)
-			s, u := compileFixture(t, f)
-			tt.arrange(&u)
-
-			// Act
-			_, err := derive(f.d, s, u, true)
-
-			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q in it", err, tt.want)
-			}
-		})
-	}
-}
-
-func TestASourceIsCompiledInASandboxOfItsOwnInputsAlone(t *testing.T) {
-	// Arrange: base.el loads mid.el in a spelling the scan does not read.
-	f := newFixture(t)
-	s, u := compileFixture(t, f)
-	write(t, f.d.Repo, "lisp/base.el", `(eval-when-compile (load "mid" t))`)
-
-	// Act
-	su, err := derive(f.d, s, u, true)
-
-	// Assert: that load finds nothing there, so the source fails rather than
-	// passing on a file it is not keyed on.
-	if err != nil {
-		t.Fatal(err)
-	}
-	set := unitsByName(su)["lisp/base.el"].Set
-	if !set.Contains("lisp/base.el") || set.Contains("lisp/mid.el") {
-		t.Fatalf("base.el's sandbox holds %v, want itself, and not mid.el", set.Files())
-	}
-	if slices.Contains(set.Dirs(), "bin") {
-		t.Error("base.el is keyed on the listing of bin/, so any script added there would compile it again")
 	}
 }

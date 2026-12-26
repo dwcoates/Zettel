@@ -590,10 +590,46 @@ func TestRunFiresTheScheduleWhenItsDeadlinePasses(t *testing.T) {
 
 	// Act
 	go func() { done <- h.c.Run(ctx) }()
-	waitForWait(t, h)
+	waitForWait(t, h) // ended at once by Schedule's own wake
+	waitForWait(t, h) // the wait that stands until the deadline
 	h.clock.Advance(2 * time.Minute)
-	<-h.exits
-	<-done
+	awaited(t, h.exits, "the fired schedule's exit")
+	awaited(t, done, "the drain loop's end")
+
+	// Assert
+	if len(h.announcer.Shutdowns()) != 1 {
+		t.Fatalf("shutdown announcements = %d, want 1 from the fired schedule", len(h.announcer.Shutdowns()))
+	}
+}
+
+// TestRunFiresAScheduleWhoseDeadlinePassesAsItSizesItsWait pins the loop's two
+// readings of the clock: a deadline still to come at the first and past at the
+// second is due now, never a whole cadence later.
+func TestRunFiresAScheduleWhoseDeadlinePassesAsItSizesItsWait(t *testing.T) {
+	// Arrange: a schedule whose wake is already taken, so nothing but the wait
+	// brings the loop round again, and a clock that passes the deadline right
+	// after the loop first reads it.
+	h := newHarness(t)
+	h.workspace(t, instant)
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
+		Reason: deployReason(t), Deadline: instant.Add(time.Minute), SetAt: instant,
+	}); err != nil {
+		t.Fatalf("Schedule: %v", err)
+	}
+	awaited(t, h.c.rearm, "the schedule's wake")
+	h.clock.OnNow(func() {
+		h.clock.OnNow(nil)
+		h.clock.Advance(2 * time.Minute)
+	})
+
+	// Act
+	ended := runLoop(t, h, func() {
+		if got := waitForWait(t, h); got != 0 {
+			t.Fatalf("first wait = %v, want none for a deadline that has passed", got)
+		}
+	})
+	awaited(t, h.exits, "the fired schedule's exit")
+	awaited(t, ended, "the drain loop's end")
 
 	// Assert
 	if len(h.announcer.Shutdowns()) != 1 {

@@ -35,18 +35,22 @@ type firing struct {
 // claimDue answers the fire of the schedule in force when its deadline has
 // passed and this daemon may fire it, and the schedule as read. The reading
 // and the claim are one step (scheduleMu), so a schedule cancelled between
-// them never fires.
-func (c *controller) claimDue(ctx context.Context) (*firing, *deploystate.DrainSchedule, error) {
+// them never fires. AHEAD is whether that same reading of the clock found the
+// deadline still to come.
+func (c *controller) claimDue(ctx context.Context) (f *firing, schedule *deploystate.DrainSchedule, ahead bool, err error) {
 	c.scheduleMu.Lock()
 	defer c.scheduleMu.Unlock()
-	schedule, err := c.deps.DB.DrainSchedule(ctx)
+	schedule, err = c.deps.DB.DrainSchedule(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
-	if schedule == nil || c.deps.Clock.Now().Before(schedule.Deadline) {
-		return nil, schedule, nil
+	if schedule == nil {
+		return nil, nil, false, nil
 	}
-	return c.claimFire(ctx), schedule, nil
+	if c.deps.Clock.Now().Before(schedule.Deadline) {
+		return nil, schedule, true, nil
+	}
+	return c.claimFire(ctx), schedule, false, nil
 }
 
 // claimFire claims the schedule's one fire, or answers nil: a deadline

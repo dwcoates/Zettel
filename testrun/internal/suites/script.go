@@ -67,10 +67,10 @@ func splitScriptUnitsForItems(path string, s roster.Suite, items []string) Units
 	return Units{Splits: []Split{{Group: s.Name, Suite: s.Name, Items: items, MinChunks: s.MinUnits, Chunk: chunk}}}
 }
 
-// elispCompileUnits is the byte-compiler's sources, each a batch of its own:
-// one Emacs for several would hide a missing require, and one sandbox for
-// several would let a source read what only another's key names.
-func elispCompileUnits(l Layout, s roster.Suite) (Units, error) {
+// sourceCheckUnits is a source check's sources, each a batch of its own: one
+// sandbox for several would let a source read what only another's key names,
+// and one Emacs for several would hide a missing require.
+func sourceCheckUnits(l Layout, s roster.Suite) (Units, error) {
 	script, sources, err := listHarness(l, s)
 	if err != nil {
 		return Units{}, err
@@ -78,10 +78,17 @@ func elispCompileUnits(l Layout, s roster.Suite) (Units, error) {
 	chunk := func(id string, selected []string) run.Spec {
 		sp := spec(id, s.Name, filepath.Dir(script), []string{script, "--only", strings.Join(selected, ",")})
 		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, selected) }
-		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) { return unitout.ParseCompiled(s.Name, out, selected) }
+		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) {
+			return unitout.ParseSourceCheck(s.Name, out, selected)
+		}
 		return sp
 	}
-	return Units{Splits: batchSplits(s.Name, s.Name, BatchFiles(sources, path.Dir, nil, PooledArea, s.Batching()), chunk, nil)}, nil
+	splits := batchSplits(s.Name, s.Name, BatchFiles(sources, path.Dir, nil, PooledArea, s.Batching()), chunk, nil)
+	for i := range splits {
+		// shellcheck, and an Emacs that compiles, run one thread.
+		splits[i].OneThread = true
+	}
+	return Units{Splits: splits}, nil
 }
 
 func parseScriptList(out []byte) ([]string, error) {

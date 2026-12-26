@@ -31,11 +31,31 @@ const (
 	// E2E is the cross-system Go suite: one build, its top-level tests split
 	// into chunks.
 	E2E
-	// ElispCompile is the byte-compiler over the elisp sources: a script
-	// implementing --list and --only whose items are the sources it compiles,
-	// repository-relative, each with a verdict of its own.
-	ElispCompile
+	// SourceCheck is a gate over source files (the byte-compiler, shellcheck):
+	// a script implementing --list and --only whose items are the sources it
+	// checks, repository-relative, each with a verdict of its own
+	// (Suite.Sources).
+	SourceCheck
 )
+
+// Language is what a SourceCheck suite's sources are written in, which decides
+// how the files one source's check reads are found (zettel/testrun/internal/reuse).
+type Language int
+
+const (
+	// Elisp sources read what they require and load.
+	Elisp Language = iota + 1
+	// Shell scripts read what they source.
+	Shell
+)
+
+// Sources are what a SourceCheck suite checks.
+type Sources struct {
+	// Dirs are the subtrees every source lies in, spelled as Suite.Path is,
+	// each ending in "/".
+	Dirs     []string
+	Language Language
+}
 
 // RunCondition is when a suite runs.
 type RunCondition int
@@ -75,8 +95,8 @@ type Suite struct {
 	Name string
 	Kind Kind
 	// Batch is a batched suite's own batching, measured for that suite;
-	// nil is DefaultBatching. No other kind declares one (Check): byte-compile
-	// always runs one source a batch (Batching).
+	// nil is DefaultBatching. No other kind declares one (Check): a
+	// source check always runs one source a batch (Batching).
 	Batch *Batching
 	// ERTFiles is an ERT suite's own test files: a glob (filepath.Match) of
 	// file names in Path. The suite runs exactly the files it matches, each
@@ -91,6 +111,8 @@ type Suite struct {
 	// suite (or, when it starts with "/", relative to the repository root),
 	// the module or package directory otherwise.
 	Path string
+	// Sources are what a SourceCheck suite checks; no other kind has any.
+	Sources *Sources
 	// Args are a Script suite's arguments.
 	Args []string
 	// Runs is when the suite runs; the zero value is in every run that
@@ -237,9 +259,9 @@ type Suite struct {
 // THE UNIT is what the runner records one pass for: a Go package (unit or
 // integration, named by its path relative to Suite.Path, "." the root, and
 // "[tags]" after a tagged pass's: "integration[integration]"), a vitest test
-// file or an ERT test file (named by its path relative to Suite.Path), an
-// elisp source an ElispCompile suite compiles (named by its path relative to
-// the module root), a suite-wide check ("vet", "vet[perf]", "typecheck",
+// file or an ERT test file (named by its path relative to Suite.Path), a
+// source a SourceCheck suite checks (named by its path relative to the module
+// root), a suite-wide check ("vet", "vet[perf]", "typecheck",
 // "knip", "lint"), or, for a script or e2e
 // suite, the whole suite (named "").
 //
@@ -267,7 +289,8 @@ type Reuse struct {
 	// contents are not, and the unit's profile refuses them. It cannot refuse
 	// their size and times without failing a walk that looks at each file's
 	// kind, and neither is keyed: a suite declares this only when it looks at
-	// no more than names and kinds. Only a Script suite declares it (Check).
+	// no more than names and kinds. Only a Script suite, or a SourceCheck over
+	// its Sources, declares it (Check).
 	Unread []string
 	// Units are what one unit reads beyond Inputs and its derived graph, by
 	// unit name: the prompts, the vocabulary, the goldens, a tree a source
@@ -836,7 +859,8 @@ var Suites = []Suite{
 	// THE LINT GATES, each failing on any warning so none lands to
 	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources, each
 	// reused on what its own compile reads (reuse.elispCompileReads):
-	{Name: "byte-compile", Kind: ElispCompile, Path: "bin/byte-compile.sh", Rules: true, Reuse: &Reuse{}},
+	{Name: "byte-compile", Kind: SourceCheck, Path: "bin/byte-compile.sh", Rules: true,
+		Sources: &Sources{Dirs: []string{"lisp/", "emacs/"}, Language: Elisp}, Reuse: &Reuse{}},
 	// The same compiler over what lisp/loader.el loads: the modules compiled as
 	// the editor has them compiled, then loaded, compiled, in its order. One
 	// unit, since the load reads them all, with the vocabularies and the
@@ -846,12 +870,14 @@ var Suites = []Suite{
 	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Slots: 2, Keeps: "test-elisp-cache",
 		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "metaprompt.md")},
 	// shellcheck over every shell script of the module and of the
-	// repository's hooks, .claude scripts and bin/. It reads exactly the
-	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
+	// repository's hooks, .claude scripts and bin/, each reused on itself and
+	// what it sources (reuse.shellReads). They lie in exactly the roots
+	// `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
 	// daemon/reposcans holds to the script).
-	{Name: "shellcheck", Kind: Script, Path: "bin/shellcheck.sh", Harness: true, Rules: true,
+	{Name: "shellcheck", Kind: SourceCheck, Path: "bin/shellcheck.sh", Harness: true, Rules: true,
+		Sources: &Sources{Dirs: ShellcheckRoots, Language: Shell},
 		// Documentation is no script (bin/shellcheck.sh, is_script).
-		Reuse: &Reuse{Inputs: ShellcheckRoots, Unread: []string{".md"}}},
+		Reuse: &Reuse{Unread: []string{".md"}}},
 	// The density report over every system's logging calls, which fails when a
 	// system that must log makes no call. Its cases, on fixtures, are
 	// logging-density-harness, which reads none of these sources.
@@ -1302,7 +1328,7 @@ func Check(suites []Suite) error {
 		}
 		if b := s.Batch; b != nil {
 			switch {
-			case !s.Batched() || s.Kind == ElispCompile:
+			case !s.Batched() || s.Kind == SourceCheck:
 				errs = append(errs, fmt.Errorf("roster: %s declares a Batch, but only a vitest or ERT suite's files are batched together", s.Name))
 			case b.Max < 1 || b.Min < 1 || b.Min > b.Max:
 				errs = append(errs, fmt.Errorf("roster: %s declares Batch max %d min %d: both must be at least 1, and min no more than max", s.Name, b.Max, b.Min))
@@ -1331,6 +1357,7 @@ func Check(suites []Suite) error {
 				errs = append(errs, fmt.Errorf("roster: %s declares ERTFiles %q, which is no glob: %w", s.Name, s.ERTFiles, err))
 			}
 		}
+		errs = append(errs, checkSources(s)...)
 		errs = append(errs, checkVitestConfig(s)...)
 		errs = append(errs, checkIntegrationBuild(s)...)
 		if s.Reuse == nil {
@@ -1343,8 +1370,8 @@ func Check(suites []Suite) error {
 		if s.Reuse.SourcesOnly && s.Kind != GoModule {
 			errs = append(errs, fmt.Errorf("roster: %s declares SourcesOnly, but only a Go suite's tests are told what git ignores", s.Name))
 		}
-		if len(s.Reuse.Unread) > 0 && s.Kind != Script {
-			errs = append(errs, fmt.Errorf("roster: %s declares Unread, which only a Script suite's one unit is held to", s.Name))
+		if len(s.Reuse.Unread) > 0 && s.Kind != Script && s.Kind != SourceCheck {
+			errs = append(errs, fmt.Errorf("roster: %s declares Unread, which only a Script suite's one unit or a source check's sources are held to", s.Name))
 		}
 		var both []string
 		for unit, why := range s.Reuse.Never {
@@ -1486,6 +1513,29 @@ func (s Suite) OwnsVitestFile(rel string) bool {
 	return s.VitestDir != "" && strings.HasPrefix(filepath.ToSlash(rel), s.VitestDir)
 }
 
+// checkSources refuses a source check that does not say what it checks, or in
+// which language, and any other suite that does.
+func checkSources(s Suite) []error {
+	switch {
+	case s.Kind != SourceCheck && s.Sources != nil:
+		return []error{fmt.Errorf("roster: %s declares Sources, which only a source check has", s.Name)}
+	case s.Kind != SourceCheck:
+		return nil
+	case s.Sources == nil || len(s.Sources.Dirs) == 0:
+		return []error{fmt.Errorf("roster: %s is a source check that declares no Sources", s.Name)}
+	}
+	var errs []error
+	for _, dir := range s.Sources.Dirs {
+		if !strings.HasSuffix(dir, "/") {
+			errs = append(errs, fmt.Errorf("roster: %s declares the source directory %q, which does not end in \"/\"", s.Name, dir))
+		}
+	}
+	if l := s.Sources.Language; l != Elisp && l != Shell {
+		errs = append(errs, fmt.Errorf("roster: %s declares sources in the unknown language %d", s.Name, l))
+	}
+	return errs
+}
+
 // checkBuilds refuses a build directory that is not a directory ("/"-ended),
 // and two suites whose build directories are one, or one inside the other.
 func checkBuilds(suites []Suite) []error {
@@ -1509,10 +1559,10 @@ func checkBuilds(suites []Suite) []error {
 	return errs
 }
 
-// Batching is the suite's batching: its own, or DefaultBatching. An elisp
-// source is never compiled beside another (suites.elispCompileUnits).
+// Batching is the suite's batching: its own, or DefaultBatching. No source is
+// checked beside another (suites.sourceCheckUnits).
 func (s Suite) Batching() Batching {
-	if s.Kind == ElispCompile {
+	if s.Kind == SourceCheck {
 		return Batching{Max: 1, Min: 1}
 	}
 	if s.Batch != nil {
@@ -1523,15 +1573,15 @@ func (s Suite) Batching() Batching {
 
 // Batched reports whether the suite's files are cut into batches.
 func (s Suite) Batched() bool {
-	return s.Kind == Vitest || s.Kind == ERT || s.Kind == ElispCompile
+	return s.Kind == Vitest || s.Kind == ERT || s.Kind == SourceCheck
 }
 
 // ListsItems reports whether the suite's script implements --list and --only.
-func (s Suite) ListsItems() bool { return s.Kind == SplitScript || s.Kind == ElispCompile }
+func (s Suite) ListsItems() bool { return s.Kind == SplitScript || s.Kind == SourceCheck }
 
 // RunsScript reports whether Path is one script the suite runs.
 func (s Suite) RunsScript() bool {
-	return s.Kind == Script || s.Kind == SplitScript || s.Kind == ElispCompile
+	return s.Kind == Script || s.Kind == SplitScript || s.Kind == SourceCheck
 }
 
 // Resolve turns a roster path, relative to the repository root ROOT, into an

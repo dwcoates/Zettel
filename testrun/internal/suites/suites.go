@@ -87,6 +87,9 @@ type Split struct {
 	// MinChunks is the least number of chunks the planner cuts the split into
 	// (roster.Suite.MinUnits); zero leaves the count to the planner.
 	MinChunks int
+	// OneThread is a group whose every chunk is one single-threaded process
+	// (run.Spec.OneThread).
+	OneThread bool
 	// Chunk builds the spec of one chunk from its items. The chunk's unit,
 	// width included, is the scheduler's (sched.Chunkable), so Chunk never
 	// sets it.
@@ -236,8 +239,8 @@ func buildKind(l Layout, s roster.Suite) (Units, error) {
 		return scriptUnits(l, s)
 	case roster.SplitScript:
 		return splitScriptUnits(l, s)
-	case roster.ElispCompile:
-		return elispCompileUnits(l, s)
+	case roster.SourceCheck:
+		return sourceCheckUnits(l, s)
 	case roster.ERT:
 		return ertUnits(l, s)
 	case roster.GoModule:

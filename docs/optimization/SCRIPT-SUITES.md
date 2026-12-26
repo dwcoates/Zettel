@@ -261,7 +261,7 @@ before the key was narrowed.
 | `requirements-harness` | 5 | | | 1 | 4 | 27 |
 | `proto` | 10 | | | | 10 | 69 |
 | `launcher` | 18 | 16 | | | 2 | 10 |
-| `shellcheck` | 40 | 21 | 10 | 2 | 7 | 44 |
+| `shellcheck` (as one unit) | 40 | 21 | 10 | 2 | 7 | 44 |
 | `readiness-harness` | 22 | 16 | | 2 | 4 | 17 |
 | `realtest-harness` | 22 | 16 | | 2 | 4 | 20 |
 | `logging-density-harness` | 40 | 18 | | 2 | 20 | 14, from 226 |
@@ -282,17 +282,37 @@ before the key was narrowed.
   (`bin/test-report-logging-density.sh repository`), and the harness is keyed on
   `bin/` scripts alone. Its 2.9 CPU-s run about 2 times a day, not 32.
 
+**`shellcheck` has a verdict per script** (2026-12-26). It was one unit over 141
+scripts, about 22 CPU-s a run and 64 gate runs in the day before. Each script is now
+a unit keyed on itself, `bin/shellcheck.sh`, every file it sources and shellcheck's
+version (`SourceCheck`, the kind `byte-compile` is; `testrun/internal/reuse/shellsources.go`).
+
+- All 141 at once: 24.4, 26.3, 26.2 and 28.2 CPU-s in four runs on a busy host, the
+  process starts included. The last two took 6.1 and 5.7 s of wall from the first
+  unit, against 22.3 s as one unit. The second took 10.1 s: each unit was still
+  costed at two cores, and is costed at one now, so six run where three did.
+- Replayed over the 58 commits of the week that touched a script or what one
+  sources: median 3.4 CPU-s and 14 scripts, nine in ten under 17, 294 in all. One
+  whole run each would be about 1,300. An edit to `bin/lib-home.sh` or
+  `bin/lib-harness-report.sh` still reruns every script that sources it.
+- `bin/test-build-frontend.sh` alone took 5.6 CPU-s: it sourced the node store
+  library in eleven places, and shellcheck analyzes a sourced file again at each. It
+  sources it in one now, and takes 2.3.
+- A source that shellcheck cannot follow is only a note, below the level the gate
+  reports, so a file missing from a key and refused by the sandbox would have passed
+  with less checked. `bin/shellcheck.sh` fails on that note, in the script or in a
+  library it sources, and on a directive that would hide it.
+- Proven on a copy of the tree by the old gate and the new: no finding from either
+  on the tree as it is, and the same 11 from both with faults put in by hand (in a
+  script, in a library whose fault shows in the scripts that source it, in new
+  scripts, one of them unparsable).
+
 What is left, not done:
 
 - **The listing of `bin/`.** Every harness is keyed on it, so a script added there
   reruns them all: 10 landings in that week. It costs about 105 CPU-s a day over all
   of them. Without it a harness that lists the directory would be refused the read,
   and a glob hides that refusal.
-- **`shellcheck`**: 20 CPU-s a run, 44 landings in a week, so about 130 a day. It is
-  one unit, and shellcheck shares nothing between files: one at a time costs the same.
-  `bin/test-build-frontend.sh` alone is 3.9, `bin/test-requirements.sh` 1.6 and
-  `bin/requirements.sh` 1.5. A unit for each script, keyed on what it sources, would
-  save about 100 a day. It needs a new kind of suite, like `byte-compile`'s.
 - **`launcher`**: 58 and 67 CPU-s in two gates, nearly all of it compiling
   `swift-protobuf` and itself in a new worktree ("The Swift suites" below). About 95
   a day at 10 landings a week.
@@ -971,7 +991,7 @@ Likely, to be proven by whoever takes the piece (4 is proven: "The Swift suites"
 | 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. Done for the first two and the library; `deploy-stamp`'s fixture is still rebuilt per case, and `bin/build-frontend.sh` itself waits for unlanded branches. | this team | 70% of each run |
 | 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. Done. | this team | Half of each run |
 | 8 | `realtest`, `logs` | Move the log reader's cases to its Go tests, which exist. `realtest` starts no process for each field any more. | later | 70% of each run |
-| 9 | `shellcheck` | One verdict per script | `test-builds` | About 900 a week |
+| 9 | `shellcheck` | Done: one verdict per script | this team | About 1,000 a week |
 | 10 | The harnesses that wait: bounce, runtime, store-reset, deploy-hook-probe, doctor, second-install | Done: each wait ends on its event, or the script is given its bound | this team | 36 s of held seats a full gate |
 | 11 | The other 32 | Not worth a rewrite. Piece 1 stops nearly all their runs. | | |
 

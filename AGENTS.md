@@ -357,7 +357,8 @@ unit".
 
 - **The unit** is what the runner records one pass for: a Go package (unit
   or integration; a tagged pass's is `<package>[<tags>]`), a vitest test file,
-  an ERT test file, an elisp source `bin/byte-compile.sh` compiles, a
+  an ERT test file, a source a source check checks (an elisp source of
+  `bin/byte-compile.sh`, a script of `bin/shellcheck.sh`), a
   suite-wide check (the e2e suite's `vet` and
   `vet[<tag>]`, a GoModule suite's `VetTags` vets, `typecheck`, `lint`), or a whole
   script or e2e suite. Vitest and ERT files run in BATCHES, one
@@ -402,7 +403,9 @@ unit".
   loads, what the file loads, and the generated Go files it reads as text
   (`ertloads.go`); an elisp source's compile, that source, the script,
   every source it requires or loads, and the directory
-  settings over it (`elispcompile.go`); a script suite's script.
+  settings over it (`elispcompile.go`); a script's shellcheck, that script,
+  `bin/shellcheck.sh` and every file it sources, directly or not
+  (`shellsources.go`); a script suite's script.
   Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
   `Units["<unit>"]` for one). Its toolchain (each tool
   the suites run, by resolved path and version) and environment complete it. No checkout

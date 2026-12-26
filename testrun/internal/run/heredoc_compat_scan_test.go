@@ -36,7 +36,7 @@ var hereDocumentGlobs = []string{
 // setting.
 func notScanned(name string) bool {
 	switch name {
-	case "land-direct.sh", "byte-compile.sh", "shellcheck.sh", "test-run.sh":
+	case "land-direct.sh", "byte-compile.sh", "test-run.sh":
 		return true
 	}
 	return strings.HasPrefix(name, "test-") || strings.HasPrefix(name, "lib-")

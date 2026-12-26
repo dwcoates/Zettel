@@ -8,25 +8,16 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
-	"strings"
-
-	"zettel/testrun/internal/confine"
-	"zettel/testrun/internal/suites"
 )
 
-// ELISP COMPILE. Each source is its own unit, compiled in its own Emacs, named
-// by its path. It reads the script, itself, and what its compile loads:
-// sources of lisp/ (elispCompileReads). Until
+// ELISP COMPILE. Each source is compiled in its own Emacs, and reads what its
+// compile loads: sources of lisp/ (elispCompileReads). Until
 // 2026-12-24 the suite was one unit over lisp/ and emacs/ whole, so a change to
 // any test file compiled all 96 sources, 0.2 CPU-seconds each, nearly all of it
 // Emacs starting.
 
-// elispSourceDirs are where the compiled sources lie.
-var elispSourceDirs = []string{"lisp", "emacs"}
-
-// elispLibraryDir is the one of them the compile searches for what a source
+// elispLibraryDir is the source directory the compile searches for what a source
 // requires, after Emacs's own libraries (bin/byte-compile.sh).
 const elispLibraryDir = "lisp"
 
@@ -121,57 +112,4 @@ func elispCompileReads(repo, file string) ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
-}
-
-func deriveElispCompile(k unitKeyer, u suites.Units) ([]Unit, error) {
-	d, s := k.d, k.s
-	b := newUnitBuilder(s)
-	if len(u.Atomic) > 0 {
-		return nil, fmt.Errorf("reuse: %s's unit %s is no batch of sources", s.Name, u.Atomic[0].ID)
-	}
-	for _, sp := range u.Splits {
-		batch, ok := strings.CutPrefix(sp.Group, s.Name+"/")
-		if !ok || batch == "" {
-			return nil, fmt.Errorf("reuse: %q is no batch group of %s", sp.Group, s.Name)
-		}
-		if len(sp.Items) != 1 {
-			return nil, fmt.Errorf("reuse: %s compiles %s in one sandbox: each source is keyed on what it alone may read", s.Name, strings.Join(sp.Items, ", "))
-		}
-		for _, f := range sp.Items {
-			if !slices.Contains(elispSourceDirs, path.Dir(f)) {
-				return nil, fmt.Errorf("reuse: %s compiles %s, which lies in none of %s", s.Name, f, strings.Join(elispSourceDirs, ", "))
-			}
-		}
-		if err := b.batch(batch, sp); err != nil {
-			return nil, err
-		}
-	}
-	for _, name := range b.order {
-		unit := b.units[name]
-		if unit.Never != "" {
-			continue
-		}
-		common, err := declaredSet(d, s, name)
-		if err != nil {
-			return nil, err
-		}
-		if err := placeRosterPath(d, common, s.Path, false); err != nil {
-			return nil, err
-		}
-		if err := b.keyMembers(k, unit, common, func(own *confine.InputSet, m string) error {
-			reads, err := elispCompileReads(d.Repo, m)
-			if err != nil {
-				return err
-			}
-			for _, f := range reads {
-				if err := own.AddFile(f); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
-	}
-	return b.list(), nil
 }

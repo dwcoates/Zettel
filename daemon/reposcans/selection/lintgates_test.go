@@ -25,24 +25,23 @@ func shellcheckOutput(t *testing.T, arg string) []string {
 	return strings.Fields(string(out))
 }
 
-// TestTheShellcheckSuiteDeclaresTheRootsItsScriptWalks holds the roster's
-// reuse declaration for the shellcheck suite to the roots its script reads: a
-// root the script walks but the roster does not declare would be refused by
-// the unit's confinement (an empty listing), and one the roster declares but
-// the script never walks would rerun the suite for nothing.
+// TestTheShellcheckSuiteDeclaresTheRootsItsScriptWalks holds what the
+// roster declares the shellcheck suite checks to the roots its script reads: a
+// script of a root the roster does not declare is refused by the runner, and a
+// root the script never walks is one nothing checks.
 func TestTheShellcheckSuiteDeclaresTheRootsItsScriptWalks(t *testing.T) {
 	// Arrange.
 	suite, ok := roster.Lookup("shellcheck")
-	if !ok || suite.Reuse == nil {
-		t.Fatal("the roster has no shellcheck suite declaring its inputs")
+	if !ok || suite.Sources == nil {
+		t.Fatal("the roster has no shellcheck suite declaring its sources")
 	}
 
 	// Act.
 	roots := shellcheckOutput(t, "--roots")
 
 	// Assert.
-	if !slices.Equal(roots, roster.ShellcheckRoots) || !slices.Equal(suite.Reuse.Inputs, roster.ShellcheckRoots) {
-		t.Errorf("bin/shellcheck.sh walks %v; roster.ShellcheckRoots is %v and the suite declares %v", roots, roster.ShellcheckRoots, suite.Reuse.Inputs)
+	if !slices.Equal(roots, roster.ShellcheckRoots) || !slices.Equal(suite.Sources.Dirs, roster.ShellcheckRoots) {
+		t.Errorf("bin/shellcheck.sh walks %v; roster.ShellcheckRoots is %v and the suite declares %v", roots, roster.ShellcheckRoots, suite.Sources.Dirs)
 	}
 }
 
@@ -51,16 +50,16 @@ func TestTheShellcheckSuiteDeclaresTheRootsItsScriptWalks(t *testing.T) {
 // through a merge whose gate never ran it.
 func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 	// Arrange.
-	files := shellcheckOutput(t, "--files")
+	files := shellcheckOutput(t, "--list")
 	if len(files) == 0 {
-		t.Fatal("bin/shellcheck.sh --files listed no script")
+		t.Fatal("bin/shellcheck.sh --list listed no script")
 	}
 
 	// A root the unit may not read lists no script, which find reports on its
 	// error stream alone.
 	for _, root := range roster.ShellcheckRoots {
 		if !slices.ContainsFunc(files, func(file string) bool { return strings.HasPrefix(file, root) }) {
-			t.Fatalf("bin/shellcheck.sh --files listed no script under %s", root)
+			t.Fatalf("bin/shellcheck.sh --list listed no script under %s", root)
 		}
 	}
 
