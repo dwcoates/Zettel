@@ -59,8 +59,9 @@ var (
 )
 
 // DuplicateSubmission is the ErrDuplicateSubmission Submit answers, naming the
-// turn the key's earlier submission runs as, so a caller repeating a request
-// can await that turn.
+// turn the key was claimed for, so a caller repeating a request can await that
+// turn. A key accepted by a command, a typed answer or a hand-off
+// (Handler.HandOff) has no such turn to await.
 type DuplicateSubmission struct {
 	Turn ids.TurnID
 }
@@ -68,6 +69,19 @@ type DuplicateSubmission struct {
 func (d *DuplicateSubmission) Error() string { return ErrDuplicateSubmission.Error() }
 
 func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
+
+// InFlightError answers a held prompt's re-drive (WithHeldRedrive) of a key
+// whose earlier submission is still running in this process. Every other
+// submission, another caller's re-drive included, waits for the running one
+// instead.
+type InFlightError struct {
+	// Done closes when the running submission has ended.
+	Done <-chan struct{}
+}
+
+func (e *InFlightError) Error() string {
+	return "prompthandler: the idempotency key's earlier submission is still running"
+}
 
 // WithRedrive marks ctx's submission as a re-drive of an attempt its caller
 // already made under the same idempotency key -- the held-prompt ingress's
@@ -81,6 +95,29 @@ func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
 // queue read ONE mark, so the two can never disagree about a submission.
 func WithRedrive(ctx context.Context) context.Context {
 	return promptqueue.WithRedrive(ctx)
+}
+
+// heldRedriveKey marks a context whose submission is a held prompt's re-drive.
+type heldRedriveKey struct{}
+
+// WithHeldRedrive is WithRedrive for the held-prompt ingress, which goes through
+// many workspaces' entries one after another: a submission whose first try still
+// runs is told so at once (InFlightError), and the ingress looks again when that
+// try ends, rather than wait here in front of all the others.
+func WithHeldRedrive(ctx context.Context) context.Context {
+	return WithRedrive(context.WithValue(ctx, heldRedriveKey{}, true))
+}
+
+// WithoutRedrive clears WithRedrive's and WithHeldRedrive's marks, for a
+// submission of its own that a re-driven one makes (promptqueue.WithoutRedrive).
+func WithoutRedrive(ctx context.Context) context.Context {
+	return promptqueue.WithoutRedrive(context.WithValue(ctx, heldRedriveKey{}, false))
+}
+
+// isHeldRedrive reports whether ctx carries WithHeldRedrive's mark.
+func isHeldRedrive(ctx context.Context) bool {
+	marked, _ := ctx.Value(heldRedriveKey{}).(bool)
+	return marked
 }
 
 // isRedrive reports whether ctx carries WithRedrive's mark.
@@ -188,6 +225,10 @@ type Submitter interface {
 	// field) and is carried to the queue, which stores it on any hold. feed,
 	// when set, addresses a subagent bubble's composer; recognition is
 	// unchanged either way.
+	//
+	// Every submission holds its idempotency key while it runs and records it
+	// accepted once it is done, a recognized command included, so another try
+	// of one send waits for the first and is then ErrDuplicateSubmission.
 	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (Outcome, error)
 }
 
@@ -200,6 +241,21 @@ type Handler interface {
 	// the question whole. A recognized command, panel or act is handled as
 	// Submit handles it and carries no ask: it is not a question.
 	SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (Outcome, error)
+	// HandOff runs SEND, a submission to WS under IDEMPOTENCYKEY that starts
+	// no turn there: a question handed to another workspace, or a revision of
+	// a response. It holds the key exactly as Submit does and records it
+	// accepted once SEND answers that it was TAKEN, so a retry, by whatever
+	// path, answers ErrDuplicateSubmission. A send that was refused or failed
+	// leaves the key unaccepted, and its retry runs SEND again. SEND must
+	// itself be safe to run again after a process that died in it.
+	HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (taken bool, err error)) error
+	// EarlierTry reports how an earlier try of the submission IDEMPOTENCYKEY
+	// names stands, claiming nothing: ErrDuplicateSubmission when it was
+	// accepted, *InFlightError while it runs in this process, nil when there
+	// is none to be answered by. A re-driver asks it before it judges anything
+	// else about the submission, so a prompt already delivered is never judged
+	// by what has changed since.
+	EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string) error
 	// Recognize reports what the daemon makes of a submission's text without
 	// acting on it. It is exported so the recognition table has one home and
 	// one test surface.

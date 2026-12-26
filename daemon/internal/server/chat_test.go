@@ -35,19 +35,25 @@ const testThreadID = ids.WorkspaceID("thread-1")
 
 // fakeChat is the chat service, scripted.
 type fakeChat struct {
-	topics    map[ids.WorkspaceID]*publish.Topic[*frontendv1.ChatView]
-	openErr   error
-	parent    *learnv1.NodeParent
-	askErr    error
-	gestErr   error
-	asked     []*learnv1.NodeParent
-	switches  []string
-	selects   []*chat.Highlight
-	shows     []chat.NodeID
-	sightings [][]chat.NodeID
-	matches   []*learnv1.SearchThreadsMatch
-	searchErr error
-	searched  []string
+	topics  map[ids.WorkspaceID]*publish.Topic[*frontendv1.ChatView]
+	openErr error
+	parent  *learnv1.NodeParent
+	askErr  error
+	gestErr error
+	asked   []*learnv1.NodeParent
+	// from is what AskFrom answers, and askFroms the answer and words of each
+	// one asked for. next is each thread's NextAsk topic.
+	from       *learnv1.NodeParent
+	askFromErr error
+	askFroms   []string
+	next       map[ids.WorkspaceID]*publish.Topic[*learnv1.NodeParent]
+	switches   []string
+	selects    []*chat.Highlight
+	shows      []chat.NodeID
+	sightings  [][]chat.NodeID
+	matches    []*learnv1.SearchThreadsMatch
+	searchErr  error
+	searched   []string
 }
 
 func (f *fakeChat) Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.ChatView] {
@@ -72,6 +78,21 @@ func (f *fakeChat) Open(_ context.Context, ws ids.WorkspaceID) error {
 
 func (f *fakeChat) Ask(context.Context, ids.WorkspaceID) (*learnv1.NodeParent, error) {
 	return f.parent, f.askErr
+}
+
+func (f *fakeChat) AskFrom(_ context.Context, _ ids.WorkspaceID, node chat.NodeID, quote *learnv1.NodeQuote) (*learnv1.NodeParent, error) {
+	f.askFroms = append(f.askFroms, string(node)+"/"+quote.GetText())
+	return f.from, f.askFromErr
+}
+
+func (f *fakeChat) NextAsk(ws ids.WorkspaceID) *publish.Topic[*learnv1.NodeParent] {
+	if f.next == nil {
+		f.next = map[ids.WorkspaceID]*publish.Topic[*learnv1.NodeParent]{}
+	}
+	if f.next[ws] == nil {
+		f.next[ws] = publish.NewLatestOnly[*learnv1.NodeParent]()
+	}
+	return f.next[ws]
 }
 
 func (f *fakeChat) Asked(_ context.Context, _ ids.WorkspaceID, asked *learnv1.NodeParent) error {

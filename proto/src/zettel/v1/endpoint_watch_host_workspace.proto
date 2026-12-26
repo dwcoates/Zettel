@@ -16,6 +16,7 @@ import "zettel/v1/endpoint_open_in_editor.proto";
 import "zettel/v1/endpoint_session_health.proto";
 import "conversation/v1/turn.proto";
 import "conversation/v1/user.proto";
+import "learn/v1/learn.proto";
 import "frontend/v1/feed.proto";
 import "frontend/v1/workspace_mention.proto";
 
@@ -66,8 +67,9 @@ message WatchHostWorkspaceResponse {
     // THE FEED'S SELECTION, whole-replaced on every change: Emacs's copy of
     // what the webapp draws as selected, for the composer's escape handling.
     // State, not an event: a late subscriber is sent the selection in force
-    // first. Emacs never acts on its copy beyond that; a sent prompt and a
-    // rollback read the daemon's own selection.
+    // first. Emacs never acts on its copy beyond that; a rollback reads the
+    // daemon's own selection. What the next prompt refers to is
+    // `next_prompt_reference`, never this.
     HostWorkspaceSelection selection = 8;
     // A HOST-RAISED CLICK on a landed merge's commit, relayed verbatim from
     // OpenInEditor's `commit_log` target: open the branch's log with point on
@@ -167,6 +169,15 @@ message WatchHostWorkspaceResponse {
     // how Emacs is hydrated after either side restarts. The daemon keeps the
     // record durably.
     HostComposerSelections composer_selections = 24;
+    // WHAT THE NEXT PROMPT SENT TO THIS WORKSPACE REFERS TO, whole-replaced on
+    // every change: the one fact the daemon would act on if the person sent a
+    // prompt now, already resolved by its own precedence. Emacs takes it when a
+    // prompt is sent and keeps it with that prompt, so a prompt the daemon did
+    // not take is written to the held-prompt ingress with what it referred to
+    // (daemon/ARCHITECTURE.md, "heldingress"). A prompt the daemon does take
+    // reads the daemon's own state and never this. State, not an event: a late
+    // subscriber is sent the reference in force first.
+    HostWorkspaceNextPromptReference next_prompt_reference = 25;
   }
   // Retired: desktop notifications are posted by the daemon and never cross
   // this stream, and the tab blink is drawn from the roster's attention
@@ -637,20 +648,74 @@ message HostFault {
 }
 
 
+// What the next prompt sent to a workspace refers to. The arms are in the
+// order the daemon prefers them where more than one could hold: a question
+// about a card, then words highlighted in a final response, then the selected
+// bubble. A chat thread has only `none` and `chat_node`.
+//
+// AN ECHO: Emacs reads which arm is set and nothing inside it, and hands the
+// whole message back unchanged in a held prompt's entry.
+message HostWorkspaceNextPromptReference {
+  // Exactly one is set on every push.
+  oneof reference {
+    // The next prompt refers to nothing.
+    HostWorkspaceNextPromptReferenceNone none = 1;
+    // The next prompt is the question asked about a card.
+    HostWorkspaceNextPromptReferenceQuestion question = 2;
+    // The next prompt revises a final response, in answer to words
+    // highlighted in it.
+    HostWorkspaceNextPromptReferenceResponseWords response_words = 3;
+    // The next prompt replies to the selected bubble, which is quoted into it.
+    HostWorkspaceNextPromptReferenceReply reply = 4;
+    // The next question of a chat thread is asked of one of its answers.
+    HostWorkspaceNextPromptReferenceChatNode chat_node = 5;
+  }
+}
+// The next prompt refers to nothing: no question stands, no words are
+// highlighted and nothing is selected, or the chat thread holds no answer yet.
+message HostWorkspaceNextPromptReferenceNone {}
+// The next prompt is the question asked about a card (AskAboutResponse).
+message HostWorkspaceNextPromptReferenceQuestion {
+  // The asked card's row, on any of the workspace's feeds.
+  frontend.v1.FeedId row = 1;
+}
+// The next prompt revises a final response (SelectResponseText).
+message HostWorkspaceNextPromptReferenceResponseWords {
+  // The highlighted response's row on the root feed.
+  frontend.v1.FeedId row = 1;
+  // The highlighted words, never blank.
+  string words = 2;
+}
+// The next prompt replies to the feed's selected bubble (SelectFeedRow).
+message HostWorkspaceNextPromptReferenceReply {
+  // The selected bubble's row on the root feed.
+  frontend.v1.FeedId row = 1;
+}
+// A chat thread's next question is asked of one of its answers.
+message HostWorkspaceNextPromptReferenceChatNode {
+  // The node whose answer is asked about.
+  learn.v1.NodeId node = 1;
+  // The words highlighted in that answer (SelectChatText). UNSET = none are,
+  // and the node is the end of the path the thread shows.
+  optional learn.v1.NodeQuote quote = 2;
+}
+
 // What the workspace's feed has selected, as Emacs needs it: which kind of
 // row, never the row, because Emacs never names it back. The kind is what the
-// composer's escape-twice clear and its `RET` on a selection act on.
+// composer's escape-twice clear and its `RET` on a selection act on. It says
+// nothing of what the next prompt refers to
+// (HostWorkspaceNextPromptReference).
 message HostWorkspaceSelection {
   // Exactly one is set on every push.
   oneof selection {
     // Nothing is selected.
     HostWorkspaceSelectionNone none = 1;
-    // A final response is selected; the next prompt replies to it.
+    // A final response is selected.
     HostWorkspaceSelectionResponse response = 2;
     // A prompt a rollback can reach is selected; the rollback keys roll back
-    // to just before it, and the next prompt replies to it.
+    // to just before it.
     HostWorkspaceSelectionPrompt prompt = 3;
-    // Any other bubble is selected; the next prompt replies to it.
+    // Any other bubble is selected.
     HostWorkspaceSelectionBubble bubble = 4;
   }
 }

@@ -352,6 +352,41 @@ func TestAServiceRequestAnswersTheWorkspaceItMade(t *testing.T) {
 	}
 }
 
+func TestServiceRequestOfAnswersTheRequestAWorkspaceWasMadeFor(t *testing.T) {
+	tests := []struct {
+		name      string
+		service   string
+		wantFound bool
+	}{
+		{name: "the service whose request made it", service: ServiceCardIntake, wantFound: true},
+		{name: "a service that made nothing here", service: ServiceWatcher},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			dir := t.TempDir()
+			registerMain(t, s, dir)
+			made := &ServiceRequest{Service: ServiceCardIntake, ID: "w1:k1"}
+			ws, _, err := s.RegisterWorkspace(context.Background(), t.TempDir(), RegisterFacts{Name: "intake", Branch: "feature", ParentBranch: "master", RepoDir: dir, Intake: true, Request: made})
+			if err != nil {
+				t.Fatalf("arrange RegisterWorkspace: %v", err)
+			}
+
+			// Act
+			got, found, err := s.ServiceRequestOf(context.Background(), tt.service, ws.ID)
+
+			// Assert
+			if err != nil || found != tt.wantFound {
+				t.Fatalf("ServiceRequestOf = %+v, %v, %v; want found %v", got, found, err, tt.wantFound)
+			}
+			if found && got != *made {
+				t.Fatalf("ServiceRequestOf = %+v, want %+v", got, *made)
+			}
+		})
+	}
+}
+
 func TestASecondCreateOfOneServiceRequestIsRefused(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
@@ -436,5 +471,42 @@ func TestAReadOnlyHandleDrawsTheWatchersViewsAndStillWritesNothing(t *testing.T)
 	}
 	if _, err := ro.db().ExecContext(context.Background(), `UPDATE workspaces SET name = 'x'`); err == nil {
 		t.Fatal("the read-only handle wrote after declaring the Watcher's views")
+	}
+}
+
+func TestPutServiceRequestNamesTheLatestWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	first, second := testWorkspace(t, s).ID, testWorkspace(t, s).ID
+	if err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", first); err != nil {
+		t.Fatalf("arrange PutServiceRequest: %v", err)
+	}
+
+	// Act
+	err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", second)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("PutServiceRequest: %v", err)
+	}
+	got, found, err := s.ServiceRequestWorkspace(context.Background(), ServiceCardQuestion, "w1:k1")
+	if err != nil || !found || got != second {
+		t.Fatalf("ServiceRequestWorkspace = %v, %v, %v; want %s", got, found, err, second)
+	}
+}
+
+func TestPutServiceRequestRefusesAnUnknownWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+
+	// Act
+	err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", "absent")
+
+	// Assert
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("PutServiceRequest = %v, want ErrNotFound", err)
+	}
+	if _, found, err := s.ServiceRequestWorkspace(context.Background(), ServiceCardQuestion, "w1:k1"); err != nil || found {
+		t.Fatalf("the refused record stands: %v, %v", found, err)
 	}
 }

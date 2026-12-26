@@ -328,6 +328,35 @@ func TestHasTurnsIsTrueForAClosedTurn(t *testing.T) {
 	}
 }
 
+func TestHasTurnOfOriginReadsOnlyThatOriginsTurnsOfTheWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	made, prompted := testWorkspace(t, s), testWorkspaceNamed(t, s, "prompted")
+	for ws, origin := range map[WorkspaceID]string{made.ID: "created", prompted.ID: "emacs"} {
+		if err := s.PutTurn(context.Background(), Turn{ID: NewTurnID(), Workspace: ws, Origin: origin, StartedAt: instant}); err != nil {
+			t.Fatalf("PutTurn: %v", err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		ws   WorkspaceID
+		want bool
+	}{
+		{name: "a workspace with a turn of the origin", ws: made.ID, want: true},
+		{name: "a workspace with another origin's turn", ws: prompted.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got, err := s.HasTurnOfOrigin(context.Background(), tc.ws, "created")
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("HasTurnOfOrigin = (%v, %v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestHasTurnsIsScopedPerWorkspace(t *testing.T) {
 	// Arrange: another workspace's turn is not this workspace's engagement.
 	s, _ := testStore(t)
@@ -1871,4 +1900,82 @@ func loggedAt(log *dlog.TestLogger, operation string) bool {
 		}
 	}
 	return false
+}
+
+func TestSubmissionClaimedReadsWhetherTheKeyWasEverClaimed(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange claimArrangement
+		key     string
+		want    bool
+	}{
+		{name: "a key never claimed", arrange: arrangeNothing, key: "key-1"},
+		{name: "a claim the queue never took", arrange: arrangeUnaccepted, key: "key-1", want: true},
+		{name: "an accepted claim", arrange: arrangeAccepted, key: "key-1", want: true},
+		{name: "another key's claim", arrange: arrangeAccepted, key: "key-2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s)
+			arrangeClaim(t, s, ws.ID, "key-1", NewTurnID(), tc.arrange)
+			claims := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys`)
+
+			// Act
+			got, err := s.SubmissionClaimed(context.Background(), ws.ID, tc.key)
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("SubmissionClaimed = %v, %v; want %v", got, err, tc.want)
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys`); n != claims {
+				t.Fatalf("%d claims after the read, want the %d before it", n, claims)
+			}
+		})
+	}
+}
+
+// TestSubmissionAcceptedReadsWhatTheClaimReads pins that a key reads accepted
+// exactly when claiming it again would answer it accepted, and that the read
+// changes nothing.
+func TestSubmissionAcceptedReadsWhatTheClaimReads(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange claimArrangement
+		// close is the close of the claimed turn's row; nil records no row.
+		close *TurnClose
+		want  bool
+	}{
+		{name: "a key never claimed", arrange: arrangeNothing},
+		{name: "a claim the queue never took", arrange: arrangeUnaccepted},
+		{name: "an accepted claim", arrange: arrangeAccepted, want: true},
+		{name: "an unstamped claim whose prompt is held", arrange: arrangeHeldUnstamped, want: true},
+		{name: "an unstamped claim whose turn completed", arrange: arrangeUnaccepted, close: closePtr(CloseCompleted), want: true},
+		{name: "an unstamped claim whose turn was orphaned", arrange: arrangeUnaccepted, close: closePtr(CloseOrphaned)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s)
+			turn := NewTurnID()
+			arrangeClaim(t, s, ws.ID, "key-1", turn, tc.arrange)
+			if tc.close != nil {
+				arrangeTurnRow(t, s, ws.ID, turn, tc.close)
+			}
+			stamped := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL`)
+
+			// Act
+			got, err := s.SubmissionAccepted(context.Background(), ws.ID, "key-1")
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("SubmissionAccepted = %v, %v; want %v", got, err, tc.want)
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL`); n != stamped {
+				t.Fatalf("%d stamped claims after the read, want the %d before it", n, stamped)
+			}
+		})
+	}
 }

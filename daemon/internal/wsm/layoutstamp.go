@@ -110,16 +110,10 @@ func (st layoutStamp) after(m migration) (layoutStamp, error) {
 	return st, nil
 }
 
-// stampReader is what reads a stamp: the store's connection, or a step's
-// transaction.
-type stampReader interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 // readLayoutStamp reads the stamp of the file at path through q, and whether
 // the file carries the additive_through column at all. A file carrying no
 // layout row is undecodable, not merely foreign.
-func readLayoutStamp(ctx context.Context, q stampReader, path string) (st layoutStamp, column bool, err error) {
+func readLayoutStamp(ctx context.Context, q rowQuerier, path string) (st layoutStamp, column bool, err error) {
 	err = q.QueryRowContext(ctx, `SELECT version FROM layout WHERE id = 1`).Scan(&st.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, false, &DecodeError{Table: "layout", Row: "1", Err: errors.New("no layout row")}

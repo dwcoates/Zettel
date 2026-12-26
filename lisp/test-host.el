@@ -3126,6 +3126,94 @@ workspace, once recorded."
     ;; Assert
     (should (zettel-workspace-test-host--logged-p :info "elisp.host.selection ws=ws-1 kind=:response"))))
 
+;;;; ---- What the next prompt refers to ----
+
+(defconst zettel-workspace-test-host--reference '((reply . ((row . ((value . "r1"))))))
+  "What a next prompt that replies to row r1 refers to, as the daemon says it.")
+
+(defun zettel-workspace-test-host--say-reference (reference)
+  "Push REFERENCE as what ws-1's next prompt refers to."
+  (zettel-workspace-test-host--push "ws-1" (list :arm :next-prompt-reference :value reference)))
+
+(ert-deftest zettel-workspace-test-host-next-prompt-reference-is-the-last-one-pushed ()
+  "The reference reads back as pushed, and nothing before a push or after nil."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (zettel-workspace-test-host--subscribe "ws-1")
+    (let ((before (zettel-workspace-host-next-prompt-reference "ws-1"))
+          said after)
+      ;; Act
+      (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+      (setq said (zettel-workspace-host-next-prompt-reference "ws-1"))
+      (zettel-workspace-test-host--say-reference nil)
+      (setq after (zettel-workspace-host-next-prompt-reference "ws-1"))
+      ;; Assert
+      (should (equal (list before said after)
+                     (list nil zettel-workspace-test-host--reference nil)))
+      (should (zettel-workspace-test-host--logged-p
+               :info "elisp.host.next-prompt-reference ws=ws-1 kind=reply")))))
+
+(ert-deftest zettel-workspace-test-host-a-spent-reference-goes-with-no-other-prompt ()
+  "Between a send and its answer the next prompt refers to nothing."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (zettel-workspace-test-host--subscribe "ws-1")
+    (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+    ;; Act
+    (zettel-workspace-host-spend-next-prompt-reference
+     "ws-1" (zettel-workspace-host-next-prompt-reference "ws-1"))
+    ;; Assert
+    (should-not (zettel-workspace-host-next-prompt-reference "ws-1"))))
+
+(ert-deftest zettel-workspace-test-host-an-answered-prompts-reference-is-given-back ()
+  "An answer gives the reference back, which the daemon has not ended."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (zettel-workspace-test-host--subscribe "ws-1")
+    (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+    (let ((sent (zettel-workspace-host-next-prompt-reference "ws-1")))
+      (zettel-workspace-host-spend-next-prompt-reference "ws-1" sent)
+      ;; Act
+      (zettel-workspace-host-give-back-next-prompt-reference "ws-1" sent)
+      ;; Assert
+      (should (eq (zettel-workspace-host-next-prompt-reference "ws-1") sent)))))
+
+(ert-deftest zettel-workspace-test-host-the-daemons-newer-word-outlives-a-give-back ()
+  "What the daemon said after the send stands, whether something or nothing."
+  (dolist (newer (list nil '((reply . ((row . ((value . "r2"))))))))
+    (zettel-workspace-test-host--with-harness
+      ;; Arrange
+      (zettel-workspace-test-host--subscribe "ws-1")
+      (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+      (let ((sent (zettel-workspace-host-next-prompt-reference "ws-1")))
+        (zettel-workspace-host-spend-next-prompt-reference "ws-1" sent)
+        (zettel-workspace-test-host--say-reference newer)
+        ;; Act
+        (zettel-workspace-host-give-back-next-prompt-reference "ws-1" sent)
+        (zettel-workspace-host-spend-next-prompt-reference "ws-1" sent)
+        ;; Assert
+        (should (equal (zettel-workspace-host-next-prompt-reference "ws-1") newer))))))
+
+(ert-deftest zettel-workspace-test-host-an-accepted-subscription-forgets-the-last-reference ()
+  "What an earlier subscription said, spent or not, is dropped once the daemon
+accepts a new one, and stands until then."
+  (dolist (spent '(nil t))
+    (zettel-workspace-test-host--with-harness
+      ;; Arrange
+      (zettel-workspace-test-host--subscribe "ws-1")
+      (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+      (let ((sent (zettel-workspace-host-next-prompt-reference "ws-1")))
+        (when spent (zettel-workspace-host-spend-next-prompt-reference "ws-1" sent))
+        (zettel-workspace-test-host--subscribe "ws-1")
+        (let ((before (zettel-workspace-host-next-prompt-reference "ws-1")))
+          ;; Act
+          (funcall (plist-get (zettel-workspace-host-stream "ws-1") :on-open))
+          ;; Assert
+          (should (equal before (unless spent sent)))
+          (should-not (zettel-workspace-host-next-prompt-reference "ws-1"))
+          (zettel-workspace-host-give-back-next-prompt-reference "ws-1" sent)
+          (should-not (zettel-workspace-host-next-prompt-reference "ws-1")))))))
+
 ;;;; ---- The notification click ----
 
 (ert-deftest zettel-workspace-test-host-notification-click-activates-the-workspace-it-names ()

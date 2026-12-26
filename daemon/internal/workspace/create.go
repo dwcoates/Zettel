@@ -1417,8 +1417,11 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 		text = decorated
 	}
 
-	turn := wsm.NewTurnID()
 	said := feed.SaidTextWithImages(text, spec.InitialImages)
+	if spec.Request != nil {
+		return v.submitRequestedPrompt(ctx, log, record, *spec.Request, said)
+	}
+	turn := wsm.NewTurnID()
 	if err := v.deps.DB.PutTurn(ctx, wsm.Turn{
 		ID:        turn,
 		Workspace: record.ID,

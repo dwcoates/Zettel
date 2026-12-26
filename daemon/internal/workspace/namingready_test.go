@@ -59,7 +59,7 @@ func TestACreateIsNamedByTheProcessItsPromptOpened(t *testing.T) {
 			arrange: func(f *fixture) { f.headless.prepared[0].endedUnasked = true },
 			spec:    func(s *CreateSpec) { s.CreatePrompt = "p1" }, wantAsked: 1, wantRuns: 1, wantProcess: "cold"},
 		{name: "an account changed since the opening is never billed on the old one", opened: []string{"p1"},
-			arrange: func(f *fixture) { f.account.configDir = "/home/other/.claude" },
+			arrange: func(f *fixture) { f.account.configDir = "/home/someone/.claude" },
 			spec:    func(s *CreateSpec) { s.CreatePrompt = "p1" }, wantRuns: 1, wantDiscarded: 1, wantProcess: "cold"},
 		{name: "the retry of a refused answer starts its own", opened: []string{"p1"},
 			answers: []headlessAnswer{{text: "one-two-three-four-five"}, {text: "one-two"}},

@@ -8,10 +8,10 @@
 ;; answer (no daemon, a stuck one) or a handover refusal, the composer hands
 ;; the prompt HERE, and this file writes it into the daemon-owned ingress
 ;; at `$ZETTEL_STATE_DIR/held-prompts/' -- a directory that needs no
-;; live daemon.  The daemon sweeps it at start and every 250ms, submits each
-;; entry through SubmitPrompt's own body under the entry's idempotency key,
-;; and removes the file only once the queue accepted it
-;; (daemon/ARCHITECTURE.md "heldingress").  From there the prompt is an
+;; live daemon.  The daemon sweeps it at start and at every change that can
+;; let an entry in, submits each entry through SubmitPrompt's own body under
+;; the entry's idempotency key, and removes the file only once the queue
+;; accepted it (daemon/ARCHITECTURE.md "heldingress").  From there the prompt is an
 ;; ordinary daemon-held prompt: it shows in the feed's held tray and is
 ;; delivered by the queue's rules.
 ;;
@@ -24,12 +24,15 @@
 ;; which the daemon's glob does not match, and is renamed into place.
 ;;
 ;; THE FILE NAME IS
-;;   held_<UTC %Y%m%dT%H%M%S.%N>_<workspace dir hash>_<idempotency key>.json
+;;   <prefix><UTC %Y%m%dT%H%M%S.%N>_<workspace dir hash>_<idempotency key>.json
 ;; whose instant is when the prompt was SENT, never when its failure was
-;; handled: Emacs reports the failures of two sends in no fixed order.  So
-;; name order is the order the prompts were sent in (the daemon ingests in
-;; name order), and the composer can count a workspace's waiting prompts from
-;; the names alone.
+;; handled: Emacs reports the failures of two sends in no fixed order.  So the
+;; order of what follows the prefix is the order the prompts were sent in (the
+;; order the daemon ingests in), and the composer can count a workspace's
+;; waiting prompts from the names alone.  The prefix is `held_', or `held-ref_'
+;; for a prompt that referred to something: a daemon older than references does
+;; not read that name, so it never takes such a prompt without what it referred
+;; to.
 ;;
 ;; THE WAITING LINE.  While a workspace has entries on disk its composer
 ;; records "N prompts waiting for the daemon"; the page draws the prompts
@@ -93,9 +96,18 @@ Resolved on every call, never baked at load: the state root follows
   (or (zettel-workspace--ws-dir-hash-cached ws)
       (error "Zettel held-ingress: workspace %s has no project directory" ws)))
 
+(defconst zettel-workspace-held-ingress--prefix "held_"
+  "What the name of an entry without a reference begins with.")
+
+(defconst zettel-workspace-held-ingress--reference-prefix "held-ref_"
+  "What the name of an entry with a reference begins with.")
+
 (defun zettel-workspace-held-ingress--name-regexp (hash &optional key)
-  "Return the regexp matching HASH's entry names; KEY's alone when given."
-  (format "\\`held_[0-9T.]+_%s_%s\\.json\\'"
+  "Return the regexp matching HASH's entry names; KEY's alone when given.
+Its first group is what follows the prefix, which entries are ordered by."
+  (format "\\`\\(?:%s\\|%s\\)\\([0-9T.]+_%s_%s\\.json\\)\\'"
+          (regexp-quote zettel-workspace-held-ingress--prefix)
+          (regexp-quote zettel-workspace-held-ingress--reference-prefix)
           (regexp-quote hash)
           (if key (regexp-quote key) "[A-Za-z0-9-]+")))
 
@@ -104,8 +116,11 @@ Resolved on every call, never baked at load: the state root follows
   (let ((dir (zettel-workspace-held-ingress-dir))
         (hash (zettel-workspace--ws-dir-hash-cached ws)))
     (and hash (file-directory-p dir)
-         (sort (directory-files dir t (zettel-workspace-held-ingress--name-regexp hash) t)
-               #'string<))))
+         (let ((regexp (zettel-workspace-held-ingress--name-regexp hash)))
+           (cl-sort (directory-files dir t regexp t) #'string<
+                    :key (lambda (path)
+                           (replace-regexp-in-string
+                            regexp "\\1" (file-name-nondirectory path))))))))
 
 (defun zettel-workspace-held-ingress-waiting (ws)
   "Return how many of WS's prompts wait in the ingress for the daemon."
@@ -174,12 +189,14 @@ its page the entries when they changed.  Returns the count."
     (zettel-workspace-held-ingress--push ws paths)
     count))
 
-(defun zettel-workspace-held-ingress--body (ws said origin key &optional delivery)
+(defun zettel-workspace-held-ingress--body (ws said origin key &optional delivery reference)
   "Return the JSON body of WS's entry for SAID under ORIGIN and KEY.
 DELIVERY is the attempt's own `SubmitPromptDelivery' keyword, nil for the
 ordinary delivery; a set one rides the entry as `delivery', so the daemon
 re-drives the prompt exactly as it was asked for -- a deferred prompt stays
 deferred, never classified and never interjected.
+REFERENCE is what the prompt referred to when it was sent, as the daemon
+said it (`zettel-workspace-host-next-prompt-reference'), nil for nothing.
 `json-serialize' answers UTF-8 BYTES; they are decoded to text here so
 the file is written as the UTF-8 it already is, never re-encoded byte by
 byte."
@@ -194,15 +211,18 @@ byte."
        (said . ,(zettel-workspace-wire-call 'encode #'zettel-workspace-wire-encode-user-said said))
        (queued_at . ,(format-time-string "%Y-%m-%dT%H:%M:%S.%NZ" nil t)))
      (when delivery
-       `((delivery . ,(zettel-workspace-wire-call 'encode #'zettel-workspace-wire-encode-submit-prompt-delivery delivery))))))
+       `((delivery . ,(zettel-workspace-wire-call 'encode #'zettel-workspace-wire-encode-submit-prompt-delivery delivery))))
+     (when reference
+       `((reference . ,reference)))))
    'utf-8))
 
-(defun zettel-workspace-held-ingress-write (ws said origin key sent-at &optional delivery)
+(defun zettel-workspace-held-ingress-write (ws said origin key sent-at &optional delivery reference)
   "Write SAID, submitted for WS under ORIGIN and KEY, into the ingress.
 SENT-AT is when it was submitted, in float seconds, and names the entry, so
 the entries stand in the order they were sent.
 DELIVERY is the attempt's `SubmitPromptDelivery' keyword, nil for the
-ordinary delivery (see `zettel-workspace-held-ingress--body').
+ordinary delivery, and REFERENCE what the prompt referred to, nil for
+nothing (see `zettel-workspace-held-ingress--body').
 Returns the entry's path.  An entry already written under KEY for WS is
 left as it is and its path returned: one attempt is one prompt, however
 many failure paths report it.  A failure to write SIGNALS -- the caller
@@ -219,13 +239,17 @@ owns telling the user their words were not saved."
           (zettel-workspace--info ws "elisp.held-ingress.already-written ws={ws} key={key} file={file}"
                             :ws ws :key key :file existing)
           existing)
-      (let* ((name (format "held_%s_%s_%s.json"
+      (let* ((name (format "%s%s_%s_%s.json"
+                           (if reference
+                               zettel-workspace-held-ingress--reference-prefix
+                             zettel-workspace-held-ingress--prefix)
                            (format-time-string "%Y%m%dT%H%M%S.%N" sent-at t) hash key))
              (path (expand-file-name name dir)))
         (zettel-workspace--write-file-atomically
-         path (zettel-workspace-held-ingress--body ws said origin key delivery))
-        (zettel-workspace--info ws "elisp.held-ingress.written ws={ws} key={key} origin={origin} delivery={delivery} file={file}"
-                          :ws ws :key key :origin (prin1-to-string origin) :delivery (prin1-to-string delivery) :file path)
+         path (zettel-workspace-held-ingress--body ws said origin key delivery reference))
+        (zettel-workspace--info ws "elisp.held-ingress.written ws={ws} key={key} origin={origin} delivery={delivery} reference={reference} file={file}"
+                          :ws ws :key key :origin (prin1-to-string origin) :delivery (prin1-to-string delivery)
+                          :reference (prin1-to-string (caar reference)) :file path)
         (zettel-workspace-held-ingress-refresh ws)
         path))))
 

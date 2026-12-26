@@ -1,18 +1,21 @@
 // Package heldingress is the held-prompt ingress:
-// $ZETTEL_STATE_DIR/held-prompts/held_*.json.
+// $ZETTEL_STATE_DIR/held-prompts/, the files Glob and ReferenceGlob match.
 //
 // A client whose SubmitPrompt the daemon did not answer (no daemon, a stuck
 // one, a handover refusal) writes the prompt here instead of holding it in its
 // own memory. The directory needs no live daemon, survives a restart of the
 // client, the daemon and the shim alike, and is read by the ONE path a typed
-// prompt takes: every entry is handed to prompthandler.Handler.Submit under
-// the idempotency key the client first submitted it with. So the queue holds,
+// prompt takes: every entry is handed to the server's SubmitHeld (heldsubmit.Submitter)
+// under the idempotency key the client first submitted it with, and with what
+// it referred to when it was sent. So the queue holds,
 // classifies and delivers it by its ordinary rules, it lands in the held tray
 // like any other held prompt, and a prompt the daemon DID accept before the
 // client gave up is answered duplicate_submission and never delivered twice.
 //
 // THE FILE IS REMOVED ONLY AFTER THE QUEUE ACCEPTED ITS PROMPT (or answered
-// that it already had). A crash anywhere before the removal leaves the file,
+// that it already had). The one entry that leaves otherwise is one whose
+// reference is gone, or that is malformed: it is moved to the quarantine
+// directory. A crash anywhere before the removal leaves the file,
 // and the next sweep resubmits it under the same key, which the handler's
 // durable claim answers as the duplicate it is. So a crash mid-ingest neither
 // loses nor duplicates a prompt.
@@ -28,9 +31,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
@@ -48,6 +51,10 @@ type Ingress interface {
 	// every change that can let an entry in (Deps.IntakeChanged,
 	// Deps.FleetChanges, and an entry written or removed).
 	Run(ctx context.Context) error
+	// PersonPrompted says a prompt the person sent WS directly was accepted.
+	// The entries of WS drawn as having lost their reference are then moved
+	// aside at the next sweep, which it wakes.
+	PersonPrompted(ws ids.WorkspaceID)
 }
 
 // WorkspaceByDirFunc resolves an entry's project directory to its
@@ -62,10 +69,10 @@ type Deps struct {
 	// key because it is the one identity a client holds while no daemon is
 	// serving to tell it an id.
 	WorkspaceByDir WorkspaceByDirFunc
-	// Prompts is the same SubmitPrompt body the rpc calls, which is what makes
-	// an ingested prompt indistinguishable from a typed one — and what dedupes
-	// it by its idempotency key.
-	Prompts prompthandler.Handler
+	// Prompts is the SubmitPrompt body the rpc shares, which is what makes an
+	// ingested prompt indistinguishable from a typed one — and what dedupes it
+	// by its idempotency key.
+	Prompts heldsubmit.Submitter
 	// Pending is the held section: told every workspace's unaccepted entries
 	// after each sweep, and each entry the queue answered at once.
 	Pending holds.IngressSink
@@ -101,7 +108,8 @@ type Deps struct {
 	// SubmitBound bounds one entry's submission. Zero means
 	// DefaultSubmitBound.
 	SubmitBound time.Duration
-	// QuarantineDir is where a malformed file is renamed to; empty means
+	// QuarantineDir is where a file that will never be submitted is renamed to
+	// (a malformed one, and one whose reference is gone); empty means
 	// "quarantine" beneath Dir.
 	QuarantineDir string
 	// LockPath is the kernel lock a sweep holds for its whole run; empty means
@@ -111,6 +119,8 @@ type Deps struct {
 	// seam so a test can stand in for a crash between the acceptance and the
 	// removal.
 	Remove func(path string) error
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
 }
 
 // DefaultSubmitBound bounds one entry's submission: the bound the editor
@@ -121,13 +131,17 @@ type Deps struct {
 // and every stop and restart of its workspace waited behind it.
 const DefaultSubmitBound = 10 * time.Second
 
-// Glob matches the entries the ingress ingests. A producer writes a
-// dot-prefixed temporary name and renames it into place, and the dot-prefixed
-// names deliberately do not match, so a half-written entry is never read.
-const Glob = "held_*.json"
+// Glob and ReferenceGlob match the entries the ingress ingests: those without
+// a reference and those with one (Entry). A producer writes a dot-prefixed
+// temporary name and renames it into place, and the dot-prefixed names
+// deliberately do not match, so a half-written entry is never read.
+const (
+	Glob          = entryPrefix + "*.json"
+	ReferenceGlob = referencePrefix + "*.json"
+)
 
 // LockName is the sweep lock's file name beneath the ingress directory. It
-// does not match Glob, so it is never read as an entry.
+// matches neither glob, so it is never read as an entry.
 const LockName = ".sweep.lock"
 
 // New builds the ingress.
@@ -138,7 +152,7 @@ func New(deps Deps) (Ingress, error) {
 	case deps.WorkspaceByDir == nil:
 		return nil, fmt.Errorf("heldingress: the workspace lookup is required")
 	case deps.Prompts == nil:
-		return nil, fmt.Errorf("heldingress: the prompt handler is required")
+		return nil, fmt.Errorf("heldingress: the prompt submission is required")
 	case deps.Pending == nil:
 		return nil, fmt.Errorf("heldingress: the held section is required")
 	case deps.PublishHost == nil:
@@ -166,9 +180,14 @@ func New(deps Deps) (Ingress, error) {
 	if deps.Remove == nil {
 		deps.Remove = removeFile
 	}
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
 	return &ingress{
 		deps:    deps,
 		retries: map[string]retry{},
+		lost:    map[string]*lostEntry{},
+		wakes:   make(chan struct{}, 1),
 		clock:   clock.System{}, hold: recordlock.HoldIn, readFile: os.ReadFile,
 		gate: intakegate.New(deps.Serves, deps.Log.Global().With(dlog.Context{"dir": deps.Dir}), opGate),
 	}, nil

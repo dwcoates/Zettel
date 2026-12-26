@@ -247,6 +247,17 @@ func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key s
 	}
 }
 
+// SubmissionAccepted reads the claim standing on KEY without claiming it.
+func (d *fakeDB) SubmissionAccepted(_ context.Context, _ ids.WorkspaceID, key string) (bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.claimErr != nil {
+		return false, d.claimErr
+	}
+	claim, ok := d.claimed[key]
+	return ok && claim.accepted, nil
+}
+
 // AcceptIdempotencyKey stamps the claim bound to turn accepted, refusing a key
 // not bound to it, as wsm does.
 func (d *fakeDB) AcceptIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key string, turn ids.TurnID) error {

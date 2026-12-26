@@ -526,6 +526,9 @@ type DB interface {
 	// it to tell a conversation that was never engaged from one that was, and
 	// a listing would make that answer cost the whole table.
 	HasTurns(ctx context.Context, id WorkspaceID) (bool, error)
+	// HasTurnOfOrigin reports whether a workspace has ever recorded a turn of
+	// one origin, named as Turn.Origin holds it.
+	HasTurnOfOrigin(ctx context.Context, id WorkspaceID, origin string) (bool, error)
 	// RecentConversationPrompts answers the most recent `limit` prompts of a
 	// workspace's conversation, oldest first: its own turns and, when those
 	// fall short, the turns it inherited through its fork lineage.
@@ -638,6 +641,13 @@ type DB interface {
 	// key is bound to under turn. It refuses a key not bound to that turn, or
 	// already accepted.
 	AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key string, turn TurnID) error
+	// SubmissionAccepted reports whether the submission a key names was
+	// accepted, by its stamp or by the evidence ClaimIdempotencyKey reads. It
+	// binds and stamps nothing.
+	SubmissionAccepted(ctx context.Context, id WorkspaceID, key string) (bool, error)
+	// SubmissionClaimed reports whether a key was ever claimed on a workspace,
+	// whatever became of its submission. It binds nothing.
+	SubmissionClaimed(ctx context.Context, id WorkspaceID, key string) (bool, error)
 
 	// CloseOrphans closes every turn without a terminal in one transaction and
 	// reports what it closed.
@@ -1332,9 +1342,15 @@ type DB interface {
 	// ServiceRequestWorkspace answers the workspace a service's request made
 	// (watcherservice.go), false when it made none.
 	ServiceRequestWorkspace(ctx context.Context, service, request string) (WorkspaceID, bool, error)
+	// ServiceRequestOf answers the newest request of a service a workspace is
+	// recorded for, false when it is recorded for none.
+	ServiceRequestOf(ctx context.Context, service string, ws WorkspaceID) (ServiceRequest, bool, error)
 	// ClaimServiceRequest records a service's request as acted on for a
 	// workspace, answering whether this was its first claim.
 	ClaimServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) (bool, error)
+	// PutServiceRequest records the workspace a service's request is acted on
+	// for, in place of any it named before.
+	PutServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) error
 	// SetWorkspaceSlackOrigin records the Slack thread a workspace was
 	// created for, once (slackorigin.go).
 	SetWorkspaceSlackOrigin(ctx context.Context, id WorkspaceID, url string) error

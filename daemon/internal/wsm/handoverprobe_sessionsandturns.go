@@ -659,8 +659,20 @@ var readSessionsAndTurns = []readStep{
 		_, err := db.AllDisplacedTurns(ctx)
 		return err
 	}},
+	{"SubmissionAccepted", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.SubmissionAccepted(ctx, ws.ID, "key-held")
+		return err
+	})},
+	{"SubmissionClaimed", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.SubmissionClaimed(ctx, ws.ID, "key-held")
+		return err
+	})},
 	{"HasTurns", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.HasTurns(ctx, ws.ID)
+		return err
+	})},
+	{"HasTurnOfOrigin", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.HasTurnOfOrigin(ctx, ws.ID, "PROMPT_ORIGIN_WORKSPACE_CREATED")
 		return err
 	})},
 	{"OpenTurns", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {

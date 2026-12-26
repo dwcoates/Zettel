@@ -20,6 +20,14 @@ func WithRedrive(ctx context.Context) context.Context {
 	return context.WithValue(ctx, redriveKey{}, true)
 }
 
+// WithoutRedrive clears WithRedrive's mark, for a submission of its own that a
+// re-driven one makes on the way, such as a card's question sent on to the
+// workspace answering the card: nobody re-drives that one, so its refusal is
+// recorded at its own level.
+func WithoutRedrive(ctx context.Context) context.Context {
+	return context.WithValue(ctx, redriveKey{}, false)
+}
+
 // IsRedrive reports whether ctx carries WithRedrive's mark.
 func IsRedrive(ctx context.Context) bool {
 	marked, _ := ctx.Value(redriveKey{}).(bool)

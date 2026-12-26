@@ -354,6 +354,16 @@ func TestWithRedriveSetsTheQueuesOwnMark(t *testing.T) {
 	}
 }
 
+func TestWithoutRedriveClearsTheQueuesOwnMark(t *testing.T) {
+	// Act
+	ctx := WithoutRedrive(WithHeldRedrive(context.Background()))
+
+	// Assert
+	if promptqueue.IsRedrive(ctx) || isHeldRedrive(ctx) {
+		t.Fatal("a mark stands after WithoutRedrive, want both cleared, the queue's too")
+	}
+}
+
 func TestSubmitForwardsWithoutAKeyWhenNoneWasSupplied(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
@@ -854,24 +864,93 @@ func TestSubmitDeliversARetryOfASubmissionTheQueueNeverAccepted(t *testing.T) {
 	}
 }
 
-// TestSubmitRefusesARetryOfAnAcceptedContextCut pins the act path's duplicate:
-// a context cut the queue accepted refuses its retry.
-func TestSubmitRefusesARetryOfAnAcceptedContextCut(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	if _, err := h.submit("/clear"); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
+// TestSubmitAnswersACommandOnceForOneSend pins that every recognized command is
+// claimed as a prompt is: a retry of a send that was answered is a duplicate and
+// acts on nothing, so a model change sent again never undoes a newer one.
+func TestSubmitAnswersACommandOnceForOneSend(t *testing.T) {
+	for _, text := range []string{"/clear", "/model opus", "/status", "/model"} {
+		t.Run(text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if _, err := h.submit(text); err != nil {
+				t.Fatalf("arrange Submit: %v", err)
+			}
+			acts, panels, refusals := len(h.queue.sessionActs()), len(h.feed.mirroredPanels()), len(h.feed.mirroredRefusals())
 
-	// Act
-	_, err := h.submit("/clear")
+			// Act
+			_, err := h.submit(text)
 
-	// Assert
-	if !errors.Is(err, ErrDuplicateSubmission) {
-		t.Fatalf("err = %v, want ErrDuplicateSubmission", err)
+			// Assert
+			if !errors.Is(err, ErrDuplicateSubmission) {
+				t.Fatalf("err = %v, want ErrDuplicateSubmission", err)
+			}
+			if got := acts + panels + refusals; got != 1 {
+				t.Fatalf("the first try acted %d times, want once", got)
+			}
+			if len(h.queue.sessionActs()) != acts || len(h.feed.mirroredPanels()) != panels || len(h.feed.mirroredRefusals()) != refusals {
+				t.Fatal("the retry acted again")
+			}
+		})
 	}
-	if n := h.deliveries(); n != 1 {
-		t.Fatalf("%d deliveries, want exactly one", n)
+}
+
+// TestSubmitLeavesAFailedCommandsKeyClaimedAndUnaccepted pins what a later try
+// reads of a command that failed: it was tried, and it is still to be answered.
+func TestSubmitLeavesAFailedCommandsKeyClaimedAndUnaccepted(t *testing.T) {
+	tests := []struct {
+		text string
+		fail func(h *harness)
+	}{
+		{text: "/model opus", fail: func(h *harness) { h.queue.actErr = errors.New("the workspace has no session") }},
+		{text: "/status", fail: func(h *harness) { h.panelErr = errPanel }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.fail(h)
+
+			// Act
+			_, err := h.submit(tc.text)
+
+			// Assert
+			if err == nil {
+				t.Fatal("Submit succeeded")
+			}
+			if claim := h.db.claimOn("key-1"); claim.turn != firstTurn || claim.accepted {
+				t.Fatalf("claim = %+v, want it standing and unaccepted", claim)
+			}
+		})
+	}
+}
+
+// TestSubmitSurfacesACommandsClaimFailure pins that a command whose key cannot
+// be claimed, or recorded accepted, is a failure, and that an unclaimed one is
+// never acted on.
+func TestSubmitSurfacesACommandsClaimFailure(t *testing.T) {
+	broken := errors.New("the store is gone")
+	tests := []struct {
+		name     string
+		fail     func(h *harness)
+		wantActs int
+	}{
+		{name: "the claim", fail: func(h *harness) { h.db.claimErr = broken }},
+		{name: "the acceptance", fail: func(h *harness) { h.db.acceptErr = broken }, wantActs: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.fail(h)
+
+			// Act
+			_, err := h.submit("/model opus")
+
+			// Assert
+			if !errors.Is(err, broken) || len(h.queue.sessionActs()) != tc.wantActs {
+				t.Fatalf("Submit = %v with %d acts, want the failure and %d", err, len(h.queue.sessionActs()), tc.wantActs)
+			}
+		})
 	}
 }
 
@@ -1943,6 +2022,222 @@ func TestSubmitSurfacesAFailedUserPromptStamp(t *testing.T) {
 	}
 	if !loggedAt(h, opSubmit, "error") {
 		t.Fatal("the failed stamp was not recorded at error")
+	}
+}
+
+func TestHandOffRecordsItsKeyOnlyWhenTheSendWasTaken(t *testing.T) {
+	refused := errors.New("the addressee's daemon is shutting down")
+	tests := []struct {
+		name    string
+		taken   bool
+		sendErr error
+		// wantSends is how many times two tries of one key ran the send.
+		wantSends int
+		wantAgain error
+	}{
+		{name: "a taken send is a duplicate from then on", taken: true, wantSends: 1, wantAgain: ErrDuplicateSubmission},
+		{name: "a refused send runs again", wantSends: 2},
+		{name: "a failed send runs again", sendErr: refused, wantSends: 2, wantAgain: refused},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			sends := 0
+			send := func() (bool, error) { sends++; return tc.taken, tc.sendErr }
+			if err := h.h.HandOff(context.Background(), theWorkspace, "key-1", send); !errors.Is(err, tc.sendErr) {
+				t.Fatalf("the first HandOff = %v, want %v", err, tc.sendErr)
+			}
+
+			// Act
+			err := h.h.HandOff(context.Background(), theWorkspace, "key-1", send)
+
+			// Assert
+			if !errors.Is(err, tc.wantAgain) {
+				t.Fatalf("the second HandOff = %v, want %v", err, tc.wantAgain)
+			}
+			if sends != tc.wantSends {
+				t.Fatalf("the send ran %d times, want %d", sends, tc.wantSends)
+			}
+			if n := h.deliveries(); n != 0 {
+				t.Fatalf("%d prompts reached the queue, want none", n)
+			}
+		})
+	}
+}
+
+func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	if err := h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) { return true, nil }); err != nil {
+		t.Fatalf("arrange HandOff: %v", err)
+	}
+
+	// Act: the held copy of the same send, re-driven.
+	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+
+	// Assert
+	if !errors.Is(err, ErrDuplicateSubmission) {
+		t.Fatalf("Submit = %v, want ErrDuplicateSubmission", err)
+	}
+	if n := h.deliveries(); n != 0 {
+		t.Fatalf("%d deliveries, want none beside the hand-off", n)
+	}
+}
+
+func TestOnlyAHeldPromptsRedriveIsToldAtOnceThatItsFirstTryRuns(t *testing.T) {
+	tests := []struct {
+		name string
+		mark func(context.Context) context.Context
+		// waits is whether the submission waits for the first try, which its
+		// caller, already gone, then ends.
+		waits bool
+	}{
+		{name: "a held prompt's", mark: WithHeldRedrive},
+		{name: "another caller's re-drive", mark: WithRedrive, waits: true},
+		{name: "an ordinary retry", mark: func(ctx context.Context) context.Context { return ctx }, waits: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a hand-off runs until gate closes.
+			h := newHarness(t)
+			entered, gate := make(chan struct{}), make(chan struct{})
+			first := make(chan error, 1)
+			go func() {
+				first <- h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) {
+					close(entered)
+					<-gate
+					return true, nil
+				})
+			}()
+			<-entered
+			gone, leave := context.WithCancel(context.Background())
+			leave()
+
+			// Act
+			_, err := h.h.Submit(tc.mark(gone), theWorkspace, userSaid("hello"), "key-1",
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+
+			// Assert
+			close(gate)
+			if firstErr := <-first; firstErr != nil {
+				t.Fatalf("the hand-off: %v", firstErr)
+			}
+			var running *InFlightError
+			if errors.Is(err, context.Canceled) != tc.waits || errors.As(err, &running) == tc.waits {
+				t.Fatalf("Submit = %v, want it to wait: %v", err, tc.waits)
+			}
+			if running != nil {
+				<-running.Done
+			}
+		})
+	}
+}
+
+func TestHandOffSurfacesItsFailures(t *testing.T) {
+	failed := errors.New("disk I/O error")
+	tests := []struct {
+		name      string
+		arrange   func(h *harness)
+		wantSends int
+	}{
+		{name: "the workspace cannot be resolved", arrange: func(h *harness) { h.db.workspaceErr = failed }},
+		{name: "the acceptance cannot be recorded", arrange: func(h *harness) { h.db.acceptErr = failed }, wantSends: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.arrange(h)
+			sends := 0
+
+			// Act
+			err := h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) { sends++; return true, nil })
+
+			// Assert
+			if !errors.Is(err, failed) || sends != tc.wantSends {
+				t.Fatalf("HandOff = %v after %d sends, want %v after %d", err, sends, failed, tc.wantSends)
+			}
+			if !loggedAt(h, opSubmit, "error") {
+				t.Fatal("the failure was not recorded at error")
+			}
+		})
+	}
+}
+
+func TestEarlierTrySaysHowTheSubmissionStands(t *testing.T) {
+	tests := []struct {
+		name    string
+		claimed map[string]*fakeClaim
+		want    error
+	}{
+		{name: "never tried"},
+		{name: "claimed and never accepted", claimed: map[string]*fakeClaim{"key-1": {turn: "turn-1"}}},
+		{name: "accepted", claimed: map[string]*fakeClaim{"key-1": {turn: "turn-1", accepted: true}}, want: ErrDuplicateSubmission},
+		{name: "another submission accepted", claimed: map[string]*fakeClaim{"key-2": {turn: "turn-1", accepted: true}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tc.claimed != nil {
+				h.db.claimed = tc.claimed
+			}
+			before := len(h.db.claimed)
+
+			// Act
+			err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+			// Assert
+			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
+				t.Fatalf("EarlierTry = %v, want %v", err, tc.want)
+			}
+			if got := len(h.db.claimed); got != before {
+				t.Fatalf("%d claims stand, want the %d there were: asking claims nothing", got, before)
+			}
+		})
+	}
+}
+
+func TestEarlierTryOfARunningSubmissionNamesItsEnd(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.queue.entered = make(chan struct{}, 1)
+	h.queue.gate = make(chan struct{})
+	go func() {
+		if _, err := h.submit("hello"); err != nil {
+			t.Errorf("the first Submit: %v", err)
+		}
+	}()
+	<-h.queue.entered
+
+	// Act
+	err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+	// Assert
+	close(h.queue.gate)
+	var running *InFlightError
+	if !errors.As(err, &running) {
+		t.Fatalf("EarlierTry = %v, want the submission still running", err)
+	}
+	<-running.Done
+	if err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1"); !errors.Is(err, ErrDuplicateSubmission) {
+		t.Fatalf("EarlierTry after its end = %v, want a duplicate", err)
+	}
+}
+
+func TestEarlierTryWhoseRecordCannotBeReadFailsAndIsLogged(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.claimErr = errors.New("the store is gone")
+
+	// Act
+	err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+	// Assert
+	if !errors.Is(err, h.db.claimErr) || !loggedAt(h, opSubmit, dlog.LevelError) {
+		t.Fatalf("EarlierTry = %v, want the read's failure, recorded at error", err)
 	}
 }
 

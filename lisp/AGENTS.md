@@ -181,7 +181,9 @@ handover refusal, goes down ONE path, `zettel-workspace--input-hold`, which writ
 it through `held-ingress.el` into the daemon-owned ingress at
 `$ZETTEL_STATE_DIR/held-prompts/` (format: daemon ARCHITECTURE.md
 "heldingress"), under the failed attempt's own idempotency key, atomically
-(temp name, then rename). The daemon ingests it into its held queue once it
+(temp name, then rename), with what the prompt referred to when it was sent:
+the last `next_prompt_reference` the daemon pushed, read ONCE at the start of
+the send (`zettel-workspace-host-next-prompt-reference`). The daemon ingests it into its held queue once it
 serves; Emacs never re-sends it and keeps no copy in memory. The composer's
 mode line shows "N prompts waiting for the daemon", counted from the
 directory at composer birth, on each write and on each host push while the

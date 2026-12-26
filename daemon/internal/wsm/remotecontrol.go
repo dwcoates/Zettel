@@ -166,15 +166,9 @@ func (s *store) SetRemoteControlBridgeSession(ctx context.Context, id WorkspaceI
 	})
 }
 
-// remoteControlQuerier is what a remote-control read runs on: the store's own
-// handle, or a write's transaction.
-type remoteControlQuerier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 // readRemoteControl reads workspace ID's standing on Q (scanRemoteControl). A
 // workspace the registry does not hold is ErrNotFound.
-func readRemoteControl(ctx context.Context, q remoteControlQuerier, id WorkspaceID) (RemoteControl, error) {
+func readRemoteControl(ctx context.Context, q rowQuerier, id WorkspaceID) (RemoteControl, error) {
 	_, out, err := scanRemoteControl(q.QueryRowContext(ctx, remoteControlRows+` WHERE w.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return RemoteControl{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)

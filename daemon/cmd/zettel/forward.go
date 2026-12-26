@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/latebound"
@@ -856,6 +857,22 @@ func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, rec
 		return err
 	}
 	return target.HandBack(ctx, ws, record, out)
+}
+
+// heldPromptsForwarder is the server's SubmitHeld for the held-prompt ingress,
+// which is built before the server: bound once the server exists. A prompt that
+// arrives before it is answered with an error, and its entry stays.
+type heldPromptsForwarder struct {
+	latebound.Ref[heldsubmit.Submitter]
+}
+
+// SubmitHeld implements heldsubmit.Submitter through the bound server.
+func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+	target, ok := f.Load()
+	if !ok {
+		return heldsubmit.Answer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")
+	}
+	return target.SubmitHeld(ctx, p)
 }
 
 // holdsForwarder is the prompt queue's Supersede for a notifier built before

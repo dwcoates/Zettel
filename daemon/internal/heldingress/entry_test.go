@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/wsm"
 )
@@ -50,7 +51,7 @@ func TestParseDecodesAWellFormedEntry(t *testing.T) {
 	data := []byte(entryJSON(nil))
 
 	// Act
-	got, err := parse(data)
+	got, err := parse("held_1_a.json", data)
 
 	// Assert
 	if err != nil {
@@ -92,7 +93,7 @@ func TestParseRefusesAnEntryItCouldOnlyActOnByGuessing(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			_, err := parse([]byte(tc.body))
+			_, err := parse("held_1_a.json", []byte(tc.body))
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.wantCause) {
@@ -121,11 +122,79 @@ func TestParseReadsTheEntrysDelivery(t *testing.T) {
 			data := []byte(entryJSON(overrides))
 
 			// Act
-			got, err := parse(data)
+			got, err := parse("held_1_a.json", data)
 
 			// Assert
 			if err != nil || got.delivery != tc.want {
 				t.Fatalf("parse = (%v, %v), want delivery %s", got.delivery, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseReadsWhatTheEntryRefersTo(t *testing.T) {
+	tests := []struct {
+		name, reference string
+		want            func(*zettelv1.HostWorkspaceNextPromptReference) string
+		wantValue       string
+	}{
+		{name: "a question about a card", reference: `{"question":{"row":{"value":"r-1"}}}`,
+			want: func(r *zettelv1.HostWorkspaceNextPromptReference) string { return r.GetQuestion().GetRow().GetValue() }, wantValue: "r-1"},
+		{name: "highlighted words", reference: `{"responseWords":{"row":{"value":"r-1"},"words":"these"}}`,
+			want: func(r *zettelv1.HostWorkspaceNextPromptReference) string { return r.GetResponseWords().GetWords() }, wantValue: "these"},
+		{name: "a reply", reference: `{"reply":{"row":{"value":"r-1"}}}`,
+			want: func(r *zettelv1.HostWorkspaceNextPromptReference) string { return r.GetReply().GetRow().GetValue() }, wantValue: "r-1"},
+		{name: "a chat's answer", reference: `{"chatNode":{"node":{"id":"n-1"}}}`,
+			want: func(r *zettelv1.HostWorkspaceNextPromptReference) string { return r.GetChatNode().GetNode().GetId() }, wantValue: "n-1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			data := []byte(entryJSON(map[string]string{"reference": tc.reference}))
+
+			// Act
+			got, err := parse("held-ref_1_a.json", data)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("parse = %v, want the reference read", err)
+			}
+			if value := tc.want(got.reference); value != tc.wantValue {
+				t.Fatalf("reference = %v, want %q", got.reference, tc.wantValue)
+			}
+		})
+	}
+}
+
+func TestParseRefusesAReferenceItCouldOnlyActOnByGuessing(t *testing.T) {
+	reply := `{"reply":{"row":{"value":"r-1"}}}`
+	tests := []struct {
+		name, file, reference, wantCause string
+	}{
+		{name: "a name that promises one the entry has not", file: "held-ref_1_a.json", wantCause: "it has none"},
+		{name: "a reference in a file an older daemon would take", file: "held_1_a.json", reference: reply, wantCause: "only a file named held-ref_*"},
+		{name: "an arm this reader does not know", file: "held-ref_1_a.json", reference: `{"telepathy":{}}`, wantCause: "decode reference"},
+		{name: "a reference to nothing", file: "held-ref_1_a.json", reference: `{"none":{}}`, wantCause: "does not name"},
+		{name: "no arm", file: "held-ref_1_a.json", reference: `{}`, wantCause: "does not name"},
+		{name: "a question of no card", file: "held-ref_1_a.json", reference: `{"question":{}}`, wantCause: "does not name"},
+		{name: "a highlight with no words", file: "held-ref_1_a.json", reference: `{"responseWords":{"row":{"value":"r-1"}}}`, wantCause: "does not name"},
+		{name: "a reply to no row", file: "held-ref_1_a.json", reference: `{"reply":{}}`, wantCause: "does not name"},
+		{name: "a chat's answer without its id", file: "held-ref_1_a.json", reference: `{"chatNode":{}}`, wantCause: "does not name"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			overrides := map[string]string{}
+			if tc.reference != "" {
+				overrides["reference"] = tc.reference
+			}
+
+			// Act
+			_, err := parse(tc.file, []byte(entryJSON(overrides)))
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tc.wantCause) {
+				t.Fatalf("parse = %v, want a refusal naming %q", err, tc.wantCause)
 			}
 		})
 	}

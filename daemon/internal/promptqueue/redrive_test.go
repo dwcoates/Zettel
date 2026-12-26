@@ -16,6 +16,7 @@ func TestIsRedriveReadsTheMark(t *testing.T) {
 	}{
 		{name: "an unmarked submission", ctx: context.Background(), want: false},
 		{name: "a re-driven submission", ctx: WithRedrive(context.Background()), want: true},
+		{name: "a submission a re-driven one makes", ctx: WithoutRedrive(WithRedrive(context.Background())), want: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

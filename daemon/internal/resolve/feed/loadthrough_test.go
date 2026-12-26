@@ -6,7 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+
+	kinds "zettel/daemon/internal/detachedkindtest"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/storereader"
+	"zettel/daemon/internal/wsm"
 )
 
 // loadThrough walks reader-1 from above its oldest held row (from the newest
@@ -230,5 +237,205 @@ func TestLoadThroughWithNoSourceIsHistoryUnavailableNotNotFound(t *testing.T) {
 	// Assert: no shim to read from says nothing about where the target is.
 	if !errors.Is(err, ErrHistoryUnavailable) || !errors.Is(err, ErrNoHistorySource) {
 		t.Fatalf("LoadThrough err = %v, want ErrHistoryUnavailable wrapping ErrNoHistorySource", err)
+	}
+}
+
+func TestFindRowLoadsOlderPagesUntilTheRowsTextReads(t *testing.T) {
+	// Arrange: only the newest page is loaded, or none is.
+	tests := []struct {
+		name   string
+		opened bool
+	}{
+		{name: "from below the page a reader drew", opened: true},
+		{name: "in a feed no reader drew"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.mainBook(2, promptsBook(7))
+			if tc.opened {
+				h.openPage(rootFeed(), "reader-1")
+			}
+			row := &frontendv1.FeedId{Value: h.promptRowID("turn-1")}
+
+			// Act.
+			err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("FindRow: %v", err)
+			}
+			if _, ok := h.resolver.BubbleText(testWorkspace, row); !ok {
+				t.Fatal("the row's text does not read once the row was found")
+			}
+		})
+	}
+}
+
+// mergeTabPromptRow is the row of TURN's prompt in the merge tab of LEASE.
+func mergeTabPromptRow(lease ids.LeaseID, turn string) *frontendv1.FeedId {
+	return testEncode(feedid.Ref{WS: testWorkspace, Feed: feedid.Feed{Merge: &lease}, Row: feedid.RowKey{Kind: feedid.KindPrompt, ID: turn}})
+}
+
+func TestFindRowFindsAMergeTabsRowOnTheRootsPages(t *testing.T) {
+	// Arrange: a merge tab is no agent's book, and its turn is on an old page
+	// of the main agent's.
+	h := newHarness(t)
+	h.mainBook(2, promptsBook(7))
+	lease := ids.LeaseID("lease-7")
+	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	row := mergeTabPromptRow(lease, "turn-1")
+
+	// Act.
+	err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("FindRow: %v", err)
+	}
+	if _, ok := h.resolver.CardText(testWorkspace, row); !ok {
+		t.Fatal("the row's text does not read once the row was found")
+	}
+}
+
+// activityEntry is one activity on AGENT's book.
+func activityEntry(agent *conversationv1.AgentId, activity *conversationv1.AgentActivity) bookEntry {
+	return bookEntry{entry: frameEntry(agent, &conversationv1.AgentUpdate{Update: &conversationv1.AgentUpdate_Activity{Activity: activity}})}
+}
+
+// nestedShell arranges a detached shell with output, started by a subagent of a
+// subagent, with no page of any book loaded. It answers the books and the
+// shell's output row.
+func nestedShell(h *harness) (*fakeHistory, *frontendv1.FeedId) {
+	sub, nested := &conversationv1.AgentId{Value: "agent-sub"}, &conversationv1.AgentId{Value: "agent-nested"}
+	store := h.mainBook(2, append([]bookEntry{activityEntry(mainAgent(), spawnCall("toolu_spawn", sub))}, promptsBook(4)...))
+	store.books["agent-sub"] = newestFirst([]bookEntry{activityEntry(sub, spawnCall("toolu_spawn_nested", nested))})
+	store.books["agent-nested"] = newestFirst([]bookEntry{activityEntry(nested, bashCall("toolu_bash", "npm test"))})
+	h.bashUnplaced("toolu_bash", tailOf("compiling"))
+	h.announceDetachment(mainAgent(), nil, "toolu_bash", "toolu_bash", kinds.Bash())
+	return store, testEncode(feedid.Ref{WS: testWorkspace, Feed: shellSubFeed("toolu_bash"), Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_bash"}})
+}
+
+func TestFindRowFindsAShellsOutputOnThePagesOfTheAgentThatStartedIt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	_, row := nestedShell(h)
+	if _, ok := h.resolver.CardText(testWorkspace, row); ok {
+		t.Fatal("arrange: the shell's output already reads")
+	}
+
+	// Act
+	err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("FindRow: %v", err)
+	}
+	if _, ok := h.resolver.CardText(testWorkspace, row); !ok {
+		t.Fatal("the shell's output does not read once its row was found")
+	}
+}
+
+func TestFindRowTellsAShellThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	absent := testEncode(feedid.Ref{WS: testWorkspace, Feed: shellSubFeed("toolu_absent"), Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_absent"}})
+	tests := []struct {
+		name string
+		// failFrom is the first read that fails, 0 for none. The main agent's
+		// five entries are read in three pages.
+		failFrom int
+		failWith error
+		want     error
+	}{
+		{name: "every agent's pages were read", want: ErrTargetNotFound},
+		{name: "a subagent's pages could not be", failFrom: 4, want: ErrHistoryUnavailable},
+		{name: "the store holds nothing for a subagent", failFrom: 4, failWith: &storereader.Refusal{Arm: storereader.ArmUnknownAgent}, want: ErrTargetNotFound},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			store, _ := nestedShell(h)
+			store.failFrom, store.failWith = tc.failFrom, tc.failWith
+
+			// Act
+			err := h.resolver.FindRow(context.Background(), testWorkspace, absent)
+
+			// Assert
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFindRowTellsASubagentsRowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	sub := feedid.Feed{Agent: &conversationv1.AgentId{Value: "agent-sub"}}
+	absent := testEncode(feedid.Ref{WS: testWorkspace, Feed: sub, Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_absent"}})
+	tests := []struct {
+		name     string
+		failWith error
+		want     error
+	}{
+		{name: "the store holds nothing for the subagent", failWith: &storereader.Refusal{Arm: storereader.ArmUnknownAgent}, want: ErrTargetNotFound},
+		{name: "the subagent's pages could not be read", want: ErrHistoryUnavailable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			store := h.mainBook(2, promptsBook(4))
+			store.failFrom, store.failWith = 1, tc.failWith
+
+			// Act
+			err := h.resolver.FindRow(context.Background(), testWorkspace, absent)
+
+			// Assert
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		ws      ids.WorkspaceID
+		row     func(h *harness) string
+		want    error
+	}{
+		{name: "a row the conversation never had", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(h *harness) string { return h.promptRowID("turn-absent") }},
+		{name: "a merge tab's row the conversation never had", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(*harness) string { return mergeTabPromptRow("lease-7", "turn-absent").GetValue() }},
+		{name: "a row that does not decode", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(*harness) string { return "not a row" }},
+		{name: "another workspace's row", ws: "ws-other", want: ErrTargetNotFound,
+			row: func(h *harness) string { return h.promptRowID("turn-1") }},
+		{name: "no source to read from", ws: testWorkspace, want: ErrHistoryUnavailable, arrange: func(h *harness) {
+			h.mainBook(2, promptsBook(4)).noSource = true
+		}, row: func(h *harness) string { return h.promptRowID("turn-0") }},
+		{name: "a merge tab's row with no source to read from", ws: testWorkspace, want: ErrHistoryUnavailable, arrange: func(h *harness) {
+			h.mainBook(2, promptsBook(4)).noSource = true
+		}, row: func(*harness) string { return mergeTabPromptRow("lease-7", "turn-0").GetValue() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.mainBook(2, promptsBook(4))
+			if tc.arrange != nil {
+				tc.arrange(h)
+			}
+
+			// Act.
+			err := h.resolver.FindRow(context.Background(), tc.ws, &frontendv1.FeedId{Value: tc.row(h)})
+
+			// Assert.
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

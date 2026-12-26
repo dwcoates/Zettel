@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -53,6 +54,7 @@ func (s *server) entryLabels(subject resolved, said string) []string {
 // branches they answer asks for, or the prompt is refused when its entries
 // name no one response.
 func (s *server) submitUpdateResponse(
+	ctx context.Context,
 	subject resolved,
 	req *zettelv1.SubmitPromptRequest,
 	resp *zettelv1.SubmitPromptResponse,
@@ -91,5 +93,5 @@ func (s *server) submitUpdateResponse(
 	}
 	// THE STANDING HIGHLIGHT, IF ANY, ENDS WITH THE PROMPT that took it.
 	s.takeResponseHighlight(ws)
-	return s.submitRevision(subject, req, resp, responseHighlight{row: row, words: words})
+	return s.submitRevision(ctx, subject, req, resp, responseHighlight{row: row, words: words})
 }

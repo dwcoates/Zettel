@@ -511,6 +511,101 @@ func TestAskDecidesWhereTheQuestionIsAskedFrom(t *testing.T) {
 	}
 }
 
+func TestAskFromNamesTheAnswerAnEarlierSendWasAskedOf(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(f *fixture)
+		node    NodeID
+		quote   string
+		want    string
+		start   bool
+		wantErr error
+	}{
+		{name: "an answer the path has moved past", node: "n1", quote: "words", want: "n1", arrange: func(f *fixture) {
+			f.learn.seed("", 0)
+			f.learn.seed("n1", 0)
+		}},
+		{name: "none, ignoring the highlight that stands now", want: "n2", arrange: func(f *fixture) {
+			f.learn.seed("", 0)
+			f.learn.seed("n1", 0)
+			f.open()
+			_ = f.svc.Select(context.Background(), thr, &Highlight{Node: "n1", Quote: &learnv1.NodeQuote{Text: "later"}})
+		}},
+		{name: "none in an empty thread", start: true},
+		{name: "an answer the thread does not hold", node: "n9", wantErr: ErrUnknownNode},
+		{name: "none while the first question runs", wantErr: ErrAwaitingFirstAnswer, arrange: func(f *fixture) {
+			f.turns.ask("turn-1", "first?", "", "")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the thread was never opened, as after a restart.
+			f := newFixture(t)
+			if tc.arrange != nil {
+				tc.arrange(f)
+			}
+			var quote *learnv1.NodeQuote
+			if tc.quote != "" {
+				quote = &learnv1.NodeQuote{Text: tc.quote}
+			}
+
+			// Act
+			parent, err := f.svc.AskFrom(context.Background(), thr, tc.node, quote)
+
+			// Assert
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if got := parent.GetNode().GetNode().GetId(); got != tc.want {
+				t.Fatalf("asked of %q, want %q", got, tc.want)
+			}
+			if got := parent.GetNode().GetQuote().GetText(); got != tc.quote {
+				t.Fatalf("quote = %q, want %q", got, tc.quote)
+			}
+			if got := parent.GetThreadStart() != nil; got != tc.start {
+				t.Fatalf("thread start = %v, want %v", got, tc.start)
+			}
+		})
+	}
+}
+
+func TestNextAskFollowsWhatAskAnswers(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	f.learn.seed("", 0)
+	f.learn.seed("n1", 0)
+	if _, told := f.svc.NextAsk(thr).Latest(); told {
+		t.Fatal("a thread not loaded says where its next question is asked from")
+	}
+	steps := []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{name: "the open", do: f.open, want: "n2/"},
+		{name: "a highlight", want: "n1/words", do: func() {
+			_ = f.svc.Select(context.Background(), thr, &Highlight{Node: "n1", Quote: &learnv1.NodeQuote{Text: "words"}})
+		}},
+		{name: "its clear", want: "n2/", do: func() { _ = f.svc.Select(context.Background(), thr, nil) }},
+	}
+	for _, step := range steps {
+		// Act
+		step.do()
+
+		// Assert
+		told, _ := f.svc.NextAsk(thr).Latest()
+		asked, err := f.svc.Ask(context.Background(), thr)
+		if err != nil {
+			t.Fatalf("after %s: Ask: %v", step.name, err)
+		}
+		for name, parent := range map[string]*learnv1.NodeParent{"told": told, "asked": asked} {
+			if got := parent.GetNode().GetNode().GetId() + "/" + parent.GetNode().GetQuote().GetText(); got != step.want {
+				t.Fatalf("after %s: %s %q, want %q", step.name, name, got, step.want)
+			}
+		}
+	}
+}
+
 func TestTheSubmittedQuestionConsumesTheHighlightItQuoted(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -830,16 +925,32 @@ func TestAnUnreadableGraphIsLoggedAndRefused(t *testing.T) {
 }
 
 func TestUnreadablePromptRecordsAreLoggedAndRefused(t *testing.T) {
-	// Arrange
-	f := newFixture(t)
-	f.turns.openErr = errors.New("db gone")
+	cases := []struct {
+		name string
+		act  func(f *fixture) error
+	}{
+		{name: "opening the thread", act: func(f *fixture) error {
+			return f.svc.Open(context.Background(), thr)
+		}},
+		{name: "a question sent earlier", act: func(f *fixture) error {
+			_, err := f.svc.AskFrom(context.Background(), thr, "", nil)
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			f.turns.openErr = errors.New("db gone")
 
-	// Act
-	err := f.svc.Open(context.Background(), thr)
+			// Act
+			err := tc.act(f)
 
-	// Assert
-	if err == nil || f.records("error", "daemon.chat.refresh_failed") != 1 {
-		t.Fatalf("err = %v, records = %+v, want a refresh_failed error", err, f.log.Records())
+			// Assert
+			if !errors.Is(err, f.turns.openErr) || f.records("error", "daemon.chat.refresh_failed") != 1 {
+				t.Fatalf("err = %v, records = %+v, want a refresh_failed error", err, f.log.Records())
+			}
+		})
 	}
 }
 

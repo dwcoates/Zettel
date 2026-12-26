@@ -89,7 +89,7 @@ func TestTheUnstatedStaysOpenRefusalSaysWhichChoiceIsForWhat(t *testing.T) {
 func TestTheUnstatedStaysOpenRefusalIsRecordedOnce(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 
 	// Act
 	if _, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(askedStandard(h, nil))); err != nil {

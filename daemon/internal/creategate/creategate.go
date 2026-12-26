@@ -59,7 +59,7 @@ type ticketKey struct{}
 // create run under it is not entered a second time; release ends the ticket
 // and is safe to call more than once.
 func (g *Gate) Admit(ctx context.Context) (context.Context, func(), error) {
-	if held(ctx) {
+	if Held(ctx) {
 		return ctx, func() {}, nil
 	}
 	g.mu.Lock()
@@ -75,7 +75,7 @@ func (g *Gate) Admit(ctx context.Context) (context.Context, func(), error) {
 // than refusing, so a stand-down that goes ahead ends it through ctx before
 // it has started anything, and one that is abandoned lets it run.
 func (g *Gate) Hold(ctx context.Context) (context.Context, func(), error) {
-	if held(ctx) {
+	if Held(ctx) {
 		return ctx, func() {}, nil
 	}
 	for {
@@ -183,7 +183,8 @@ func (g *Gate) InFlight() int {
 	return g.inFlight
 }
 
-func held(ctx context.Context) bool {
+// Held reports whether CTX carries a ticket of the gate.
+func Held(ctx context.Context) bool {
 	held, _ := ctx.Value(ticketKey{}).(bool)
 	return held
 }

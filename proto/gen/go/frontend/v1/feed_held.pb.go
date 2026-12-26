@@ -3034,8 +3034,12 @@ type HeldIngressPromptBadge_MovedAway struct {
 }
 
 type HeldIngressPromptBadge_Refused struct {
-	// The queue refused it for a reason that is a fault, not a standing
-	// condition; the daemon has logged it and keeps retrying.
+	// The daemon did not take the entry, and no standing condition is why. The
+	// badge's `detail` is ALWAYS SET here and says which: a fault, which the
+	// daemon has logged and tries again, or a prompt whose reference (the
+	// quoted bubble, the highlighted words, the asked card) can no longer be
+	// found, which is never tried again and leaves the held section once the
+	// person's next prompt to the workspace is accepted.
 	Refused *HeldIngressPromptBadgeRefused `protobuf:"bytes,8,opt,name=refused,proto3,oneof"`
 }
 
@@ -3236,7 +3240,8 @@ func (*HeldIngressPromptBadgeMovedAway) Descriptor() ([]byte, []int) {
 	return file_frontend_v1_feed_held_proto_rawDescGZIP(), []int{49}
 }
 
-// The badge shows the queue refused the entry by a fault.
+// The badge shows the daemon did not take the entry: a fault, or a reference
+// that can no longer be found.
 type HeldIngressPromptBadgeRefused struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

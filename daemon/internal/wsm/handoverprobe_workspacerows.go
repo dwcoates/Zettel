@@ -432,6 +432,10 @@ var readWorkspaceRows = []readStep{
 		_, _, err := db.ServiceRequestWorkspace(ctx, ServiceWatcher, "")
 		return err
 	}},
+	{"ServiceRequestOf", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, _, err := db.ServiceRequestOf(ctx, ServiceCardIntake, ws.ID)
+		return err
+	})},
 	{"PendingFork", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, _, err := db.PendingFork(ctx, ws.ID)
 		return err

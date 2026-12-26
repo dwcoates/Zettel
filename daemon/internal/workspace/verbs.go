@@ -73,6 +73,9 @@ type verbs struct {
 	restartStopBound time.Duration
 	// worktreeBound bounds a create's worktree step; see DefaultWorktreeBound.
 	worktreeBound time.Duration
+	// cardQuestionBound bounds one try at handing a card's question over; see
+	// DefaultCardQuestionBound.
+	cardQuestionBound time.Duration
 
 	// selection serializes Select's selection section — the store's write
 	// through the roster push — and EVERY WHOLE REGISTRY INSTALL
@@ -110,8 +113,9 @@ type verbs struct {
 	// threadOpens counts the boot's thread opens still running
 	// (OpenThreads).
 	threadOpens sync.WaitGroup
-	// stopped holds the workspaces whose turn the user stopped and whom no
-	// user prompt has followed yet (standings.go TakeBackOneShot).
+	// stopped holds, as a userStop, the workspaces whose turn the user stopped
+	// and whom at most one user prompt has followed (standings.go
+	// TakeBackOneShot).
 	stopped sync.Map
 	// dirGates serialize, per workspace, every step that finds its directory
 	// gone and brings it back: an Open, and the missing-directory settle
@@ -133,6 +137,13 @@ type verbs struct {
 	// workspace and that intake's retirement one after the other (intake.go
 	// AskAboutCard, retireIntake).
 	intakeHandoffs sync.Mutex
+	// intakeCards make the questions about one card run one after the other, so
+	// none judges, or is handed to, an intake another is still making
+	// (intake.go AskAboutCard). Taken before intakeHandoffs.
+	intakeCards keyedmutex.Set[wsm.IntakeCard]
+	// intakeRequests do the same for the tries of one request made for no card,
+	// a Watcher's (intake.go CreateIntake).
+	intakeRequests keyedmutex.Set[wsm.ServiceRequest]
 }
 
 // load resolves one workspace's durable record and its own logger. A REGISTERED

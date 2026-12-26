@@ -248,6 +248,69 @@ Answers the symbol `absent' when the body carries no such member."
     ;; Act, Assert
     (should (equal (zettel-workspace-held-ingress--waiting-text (car case)) (cdr case)))))
 
+;;;; ---- What a prompt referred to ----
+
+(defconst zettel-workspace-test-hi--reference '((reply . ((row . ((value . "r1"))))))
+  "What a prompt that replies to row r1 referred to, as the daemon says it.")
+
+(defun zettel-workspace-test-hi--write-reply (key)
+  "Write ws-one's entry under KEY of a prompt that replies to row r1."
+  (zettel-workspace-held-ingress-write
+   "ws-one" (zettel-workspace-test--user-said "about that") :user-sent key (zettel-workspace--now) nil
+   zettel-workspace-test-hi--reference))
+
+(ert-deftest zettel-workspace-held-ingress-write-carries-what-the-prompt-referred-to ()
+  "The entry holds the reference as the daemon sent it, under the name an older
+daemon does not read."
+  (zettel-workspace-test-hi--with
+    ;; Act
+    (let* ((path (zettel-workspace-test-hi--write-reply "k-1"))
+           (body (with-temp-buffer
+                   (insert-file-contents path)
+                   (json-parse-buffer :object-type 'alist))))
+      ;; Assert
+      (should (equal (alist-get 'reference body) zettel-workspace-test-hi--reference))
+      (should (string-match-p "\\`held-ref_[0-9T.]+_[0-9a-f]+_k-1\\.json\\'"
+                              (file-name-nondirectory path))))))
+
+(ert-deftest zettel-workspace-held-ingress-write-names-no-reference-for-a-prompt-with-none ()
+  "A prompt that referred to nothing is the entry every daemon reads."
+  (zettel-workspace-test-hi--with
+    ;; Act
+    (let* ((path (zettel-workspace-held-ingress-write
+                  "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now)))
+           (body (with-temp-buffer
+                   (insert-file-contents path)
+                   (json-parse-buffer :object-type 'alist))))
+      ;; Assert
+      (should-not (assq 'reference body))
+      (should (string-prefix-p "held_" (file-name-nondirectory path))))))
+
+(ert-deftest zettel-workspace-held-ingress-entries-with-and-without-a-reference-are-in-write-order ()
+  "Both kinds of entry are listed and counted, oldest first."
+  (zettel-workspace-test-hi--with
+    ;; Arrange: one of each, in both orders.
+    (let ((paths (list (zettel-workspace-test-hi--write-reply "k-1")
+                       (zettel-workspace-held-ingress-write
+                        "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-2" (zettel-workspace--now))
+                       (zettel-workspace-test-hi--write-reply "k-3"))))
+      ;; Act, Assert
+      (should (equal (zettel-workspace-held-ingress-entries "ws-one") paths))
+      (should (equal (mapcar #'zettel-workspace-held-ingress--entry-key paths) '("k-1" "k-2" "k-3")))
+      (should (equal (zettel-workspace-test-hi--shown "ws-one") "3 prompts waiting for the daemon")))))
+
+(ert-deftest zettel-workspace-held-ingress-write-of-a-key-held-with-a-reference-keeps-one-entry ()
+  "One attempt is one entry, whichever name it was first written under."
+  (zettel-workspace-test-hi--with
+    ;; Arrange
+    (let ((first (zettel-workspace-test-hi--write-reply "k-1")))
+      ;; Act
+      (let ((second (zettel-workspace-held-ingress-write
+                     "ws-one" (zettel-workspace-test--user-said "about that") :user-sent "k-1" (zettel-workspace--now))))
+        ;; Assert
+        (should (equal second first))
+        (should (equal (length (zettel-workspace-test-hi--files)) 1))))))
+
 ;;;; ---- Surviving a restart ----
 
 (ert-deftest zettel-workspace-held-ingress-a-restarted-emacs-shows-the-waiting-line-from-disk ()

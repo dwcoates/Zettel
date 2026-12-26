@@ -97,7 +97,7 @@ func (s *store) RecordAlone(ctx context.Context) error {
 func (s *store) Alone() <-chan struct{} { return s.alone }
 
 // aloneThrough reads the statement through q, 0 when no daemon has made it.
-func aloneThrough(ctx context.Context, q stampReader) (int, error) {
+func aloneThrough(ctx context.Context, q rowQuerier) (int, error) {
 	var through sql.NullInt64
 	if err := q.QueryRowContext(ctx, `SELECT alone_through FROM layout WHERE id = 1`).Scan(&through); err != nil {
 		return 0, fmt.Errorf("wsm: read which builds can still read the state database: %w", err)
@@ -108,7 +108,7 @@ func aloneThrough(ctx context.Context, q stampReader) (int, error) {
 // readsOnlyFrom reports, as the transaction or connection q sees the file,
 // whether no build from before LAYOUT can read it again: the question every
 // writer of a form that layout introduced asks inside its own transaction.
-func readsOnlyFrom(ctx context.Context, q stampReader, layout int) (bool, error) {
+func readsOnlyFrom(ctx context.Context, q rowQuerier, layout int) (bool, error) {
 	through, err := aloneThrough(ctx, q)
 	return through >= layout, err
 }

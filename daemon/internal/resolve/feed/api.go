@@ -113,6 +113,11 @@ type Resolver interface {
 	// start without it; ErrHistoryUnavailable (wrapped): a page could not be
 	// read.
 	LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error)
+	// FindRow loads older pages of the feed ROW is on until ROW is held, so a
+	// caller that drew no page can read its text. ErrTargetNotFound says the
+	// conversation holds no such row; ErrHistoryUnavailable (wrapped) that it
+	// could not be told.
+	FindRow(ctx context.Context, ws ids.WorkspaceID, row *frontendv1.FeedId) error
 	// LoadOlder loads the root feed's next older store page for a feature
 	// that reads held rows past the oldest loaded one, pushing its rows to
 	// every tail; false when nothing older can be loaded (loadthrough.go).

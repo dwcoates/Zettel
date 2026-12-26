@@ -45,15 +45,9 @@ func (f *inflight) acquire(ctx context.Context, ws ids.WorkspaceID, key string) 
 		f.mu.Lock()
 		busy, taken := f.held[k]
 		if !taken {
-			done := make(chan struct{})
-			f.held[k] = done
+			release := f.takeLocked(k)
 			f.mu.Unlock()
-			return func() {
-				f.mu.Lock()
-				delete(f.held, k)
-				f.mu.Unlock()
-				close(done)
-			}, waited, nil
+			return release, waited, nil
 		}
 		f.mu.Unlock()
 		waited = true
@@ -62,6 +56,43 @@ func (f *inflight) acquire(ctx context.Context, ws ids.WorkspaceID, key string) 
 		case <-ctx.Done():
 			return nil, waited, ctx.Err()
 		}
+	}
+}
+
+// tryAcquire takes the key when no other submission of it is in flight in this
+// process, and otherwise answers the channel that closes when the one that is
+// ends.
+func (f *inflight) tryAcquire(ws ids.WorkspaceID, key string) (release func(), running <-chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	k := inflightKey{ws: ws, key: key}
+	if busy, taken := f.held[k]; taken {
+		return nil, busy
+	}
+	return f.takeLocked(k), nil
+}
+
+// running answers the channel that closes when the submission of key in flight
+// in this process ends, nil when none is in flight.
+func (f *inflight) running(ws ids.WorkspaceID, key string) <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	busy, taken := f.held[inflightKey{ws: ws, key: key}]
+	if !taken {
+		return nil
+	}
+	return busy
+}
+
+// takeLocked takes the free key K. The caller holds f.mu.
+func (f *inflight) takeLocked(k inflightKey) (release func()) {
+	done := make(chan struct{})
+	f.held[k] = done
+	return func() {
+		f.mu.Lock()
+		delete(f.held, k)
+		f.mu.Unlock()
+		close(done)
 	}
 }
 

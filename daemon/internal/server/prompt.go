@@ -26,10 +26,34 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// SubmitPrompt is the composer's submission, whole. The handler validates,
-// resolves the workspace, decodes the addressed feed and DELEGATES to the
-// prompt handler; recognition, mirroring and delivery all live there.
+// HeldPrompts is what the held-prompt ingress is told of the prompts it does
+// not carry itself.
+type HeldPrompts interface {
+	// PersonPrompted says a prompt the person sent WS was accepted.
+	PersonPrompted(ws ids.WorkspaceID)
+}
+
+// SubmitPrompt is the composer's submission, whole (submitPrompt), and tells
+// the held-prompt ingress of each one of the person's that was accepted.
 func (s *server) SubmitPrompt(
+	ctx context.Context,
+	req *connect.Request[zettelv1.SubmitPromptRequest],
+) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
+	resp, err := s.submitPrompt(ctx, req)
+	if err == nil && resp.Msg.GetSuccess() != nil && req.Msg.GetSentBy() == nil && promptorigin.UserSent(req.Msg.GetOrigin()) {
+		s.deps.HeldPrompts.PersonPrompted(ids.WorkspaceID(req.Msg.GetWorkspace().GetId()))
+	}
+	return resp, err
+}
+
+// submitPrompt is SubmitPrompt's body. The handler validates, resolves the
+// workspace, decodes the addressed feed and DELEGATES to the prompt handler;
+// recognition, mirroring and delivery all live there.
+//
+// WHAT THE PROMPT REFERS TO is decided here in one order: the question, the
+// highlight, the selection. Emacs is told the same one before the send
+// (nextPromptParts.reference), and SubmitHeld submits a prompt held with it.
+func (s *server) submitPrompt(
 	ctx context.Context,
 	req *connect.Request[zettelv1.SubmitPromptRequest],
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
@@ -129,7 +153,7 @@ func (s *server) SubmitPrompt(
 	// the question, a highlight and the selection: it is the one thing the
 	// user pressed for this prompt (update_response.go).
 	if isUpdateResponse(req.Msg) {
-		return s.submitUpdateResponse(subject, req.Msg, resp)
+		return s.submitUpdateResponse(ctx, subject, req.Msg, resp)
 	}
 
 	// A QUESTION ABOUT A FINAL RESPONSE STANDS: the user's prompt to the root
@@ -161,7 +185,7 @@ func (s *server) SubmitPrompt(
 	// highlight is the user's, in the feed they are reading.
 	if sentBy == nil && target == nil && directQuestion == nil {
 		if held, ok := s.takeResponseHighlight(subject.Record.ID); ok {
-			return s.submitRevision(subject, req.Msg, resp, held)
+			return s.submitRevision(ctx, subject, req.Msg, resp, held)
 		}
 	}
 
@@ -215,16 +239,9 @@ func (s *server) SubmitPrompt(
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	// THE USER STEPPING IN TAKES A ONE-SHOT BACK, before the prompt reaches
-	// the agent: it no longer finishes unattended. An agent's prompt never
-	// does (promptorigin.UserSent).
+	// An agent's prompt never steps in (promptorigin.UserSent).
 	if sentBy == nil && promptorigin.UserSent(req.Msg.GetOrigin()) {
-		if err := s.deps.Verbs.TakeBackOneShot(ctx, subject.Record.ID, workspace.TakenBackByUserPrompt); err != nil {
-			return nil, fail(subject.Log, rpc, err)
-		}
-		// THE USER WORKING WITH THE WORKSPACE AGAIN WITHDRAWS ITS STANDING
-		// CLOSE, so it is never closed under them.
-		if _, err := s.deps.Verbs.WithdrawFinishRequest(ctx, subject.Record.ID, workspace.WithdrawnByUserPrompt); err != nil {
+		if err := s.personStepsIn(ctx, subject, req.Msg.GetIdempotencyKey()); err != nil {
 			return nil, fail(subject.Log, rpc, err)
 		}
 	}

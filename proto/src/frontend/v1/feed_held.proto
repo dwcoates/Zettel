@@ -632,8 +632,12 @@ message HeldIngressPromptBadge {
     HeldIngressPromptBadgeColdGate cold_gate = 6;
     // The queue refused it because the workspace is moving to another daemon.
     HeldIngressPromptBadgeMovedAway moved_away = 7;
-    // The queue refused it for a reason that is a fault, not a standing
-    // condition; the daemon has logged it and keeps retrying.
+    // The daemon did not take the entry, and no standing condition is why. The
+    // badge's `detail` is ALWAYS SET here and says which: a fault, which the
+    // daemon has logged and tries again, or a prompt whose reference (the
+    // quoted bubble, the highlighted words, the asked card) can no longer be
+    // found, which is never tried again and leaves the held section once the
+    // person's next prompt to the workspace is accepted.
     HeldIngressPromptBadgeRefused refused = 8;
   }
 }
@@ -647,5 +651,6 @@ message HeldIngressPromptBadgeMerge {}
 message HeldIngressPromptBadgeColdGate {}
 // The badge shows the workspace moving to another daemon holds it back.
 message HeldIngressPromptBadgeMovedAway {}
-// The badge shows the queue refused the entry by a fault.
+// The badge shows the daemon did not take the entry: a fault, or a reference
+// that can no longer be found.
 message HeldIngressPromptBadgeRefused {}

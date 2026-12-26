@@ -28,7 +28,6 @@ type fakeHostDB struct {
 	workspaces   map[wsm.WorkspaceID]wsm.Workspace
 	workspaceErr error
 	repositories []wsm.Repository
-	requests     map[string]wsm.WorkspaceID
 	claims       map[string]bool
 	claimErr     error
 }
@@ -46,11 +45,6 @@ func (d *fakeHostDB) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Works
 
 func (d *fakeHostDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
 	return d.repositories, nil
-}
-
-func (d *fakeHostDB) ServiceRequestWorkspace(_ context.Context, _, request string) (wsm.WorkspaceID, bool, error) {
-	ws, ok := d.requests[request]
-	return ws, ok, nil
 }
 
 func (d *fakeHostDB) ClaimServiceRequest(_ context.Context, _, request string, ws wsm.WorkspaceID) (bool, error) {
@@ -154,7 +148,7 @@ func newHostRig(t *testing.T) *hostRig {
 	t.Helper()
 	r := &hostRig{
 		db: &fakeHostDB{workspaces: map[wsm.WorkspaceID]wsm.Workspace{"w1": {ID: "w1"}, "gone": {ID: "gone", Finished: true}},
-			repositories: []wsm.Repository{{ID: "r1", Dir: "/r1"}}, requests: map[string]wsm.WorkspaceID{}, claims: map[string]bool{}},
+			repositories: []wsm.Repository{{ID: "r1", Dir: "/r1"}}, claims: map[string]bool{}},
 		prompts: &fakePrompts{}, holds: &fakeHolds{}, verbs: &fakeVerbs{}, deployments: &fakeDeployments{}, comments: &fakeComments{}, hotspot: hotspotpace.New(dlog.NewTestLogger()),
 		notices: &briefprompttest.Meter{}, log: dlog.NewTestLogger(),
 	}
@@ -422,20 +416,6 @@ func TestCreateIntakeMakesTheIntakeUnderTheRequestID(t *testing.T) {
 	spec := r.verbs.intakes[0]
 	if spec.RepoDir != "/r1" || spec.Name != "ack-1" || spec.Brief != "slack-intake" || spec.Values["k"] != "v" || spec.Request == nil || spec.Request.ID != "i1" || spec.Request.Service != wsm.ServiceWatcher {
 		t.Fatalf("spec = %+v, want the request's intake carrying its id", spec)
-	}
-}
-
-func TestCreateIntakeOfARequestAlreadyMadeAnswersItsWorkspace(t *testing.T) {
-	// Arrange
-	r := newHostRig(t)
-	r.db.requests["i1"] = "made-1"
-
-	// Act
-	resp, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess().GetWorkspace().GetId() != "made-1" || len(r.verbs.intakes) != 0 {
-		t.Fatalf("CreateIntake = %v, %v; intakes %v; want the first one answered and none made", resp, err, r.verbs.intakes)
 	}
 }
 

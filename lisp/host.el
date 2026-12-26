@@ -1667,6 +1667,7 @@ tombstoned workspace), where it is the best name the record has."
                     (let ((now (funcall current)))
                       (zettel-workspace--info now "elisp.host.subscribed ws={ws} method={method} id={id}"
                                         :ws now :method (prin1-to-string "WatchHostWorkspace") :id (prin1-to-string id))
+                      (zettel-workspace-host--forget-next-prompt-reference now)
                       ;; THE DAEMON HOLDS THE PAGE STATE ONLY WHILE THIS
                       ;; STREAM STANDS (endpoint_report_page_state.proto), so
                       ;; it is restated on every subscribe.
@@ -1903,6 +1904,7 @@ re-create bookkeeping for a workspace whose tab is gone (measured
   (pcase arm
     (:host (zettel-workspace-host--apply-state ws value))
     (:selection (zettel-workspace-host--apply-selection ws value))
+    (:next-prompt-reference (zettel-workspace-host--apply-next-prompt-reference ws value))
     (:mentions (zettel-workspace-host--apply-mentions ws value))
     (:composer-selections (zettel-workspace-host--apply-composer-selections ws value))
     (:mention-targets (zettel-workspace-host--apply-mention-targets ws value))
@@ -2000,6 +2002,73 @@ One of `:none', `:response', `:prompt' and `:bubble', as the host watch
 last pushed it.  Nil means no selection push has arrived yet, which is
 nothing selected."
   (plist-get (zettel-workspace-host--entry ws) :selection))
+
+;;;; ---- What the next prompt refers to ----
+
+;; A PROMPT THE DAEMON DID NOT TAKE IS HELD WITH WHAT IT REFERRED TO, which
+;; only the daemon decides: it pushes that as state, and Emacs keeps the last
+;; one to echo into the entry (held-ingress.el).
+;;
+;; ONE REFERENCE GOES WITH ONE PROMPT.  The daemon ends it as it takes the
+;; prompt, and says so on the same stream.  While a send has no answer Emacs
+;; cannot know that yet, so the send itself SPENDS the reference: a second
+;; prompt sent meanwhile must not be held with it too.  An answer that did not
+;; hold the prompt gives it back, unless the daemon has said something newer.
+;;
+;; IT IS THE WORD OF THE DAEMON THE STREAM IS TO.  A subscription the daemon
+;; accepted states it again at once, so what an earlier one said is forgotten
+;; there; until then it stands, since a prompt sent while no daemon answers is
+;; held with it.
+
+(defun zettel-workspace-host--apply-next-prompt-reference (ws reference)
+  "Record REFERENCE as what WS's next prompt refers to, nil for nothing.
+REFERENCE is the decoded `HostWorkspaceNextPromptReference': the host
+watch's `next_prompt_reference' push, which is state, sent first on every
+subscription."
+  (zettel-workspace-host--put ws :next-prompt-reference reference)
+  (zettel-workspace-host--put ws :next-prompt-reference-spent nil)
+  (zettel-workspace--info ws "elisp.host.next-prompt-reference ws={ws} kind={kind}"
+                    :ws ws :kind (prin1-to-string (caar reference))))
+
+(defun zettel-workspace-host--forget-next-prompt-reference (ws)
+  "Forget what an earlier subscription said WS's next prompt refers to.
+A daemon that predates the push never says it again, and an entry held with
+a reference is one such a daemon does not read."
+  (let ((entry (zettel-workspace-host--entry ws)))
+    (when-let* ((said (or (plist-get entry :next-prompt-reference)
+                          (plist-get entry :next-prompt-reference-spent))))
+      (zettel-workspace-host--put ws :next-prompt-reference nil)
+      (zettel-workspace-host--put ws :next-prompt-reference-spent nil)
+      (zettel-workspace--log ws "elisp.host.next-prompt-reference-forgotten ws={ws} kind={kind}"
+                       :ws ws :kind (prin1-to-string (caar said))))))
+
+(defun zettel-workspace-host-next-prompt-reference (ws)
+  "Return what WS's next prompt refers to, as the daemon said it, or nil.
+Nil is nothing, and is also what stands before the first push: a daemon
+that predates the push never says."
+  (plist-get (zettel-workspace-host--entry ws) :next-prompt-reference))
+
+(defun zettel-workspace-host-spend-next-prompt-reference (ws reference)
+  "Record that a prompt of WS was sent with REFERENCE, so no other is.
+Does nothing for nil, or once the daemon has said something newer."
+  (when (and reference
+             (eq reference (zettel-workspace-host-next-prompt-reference ws)))
+    (zettel-workspace-host--put ws :next-prompt-reference nil)
+    (zettel-workspace-host--put ws :next-prompt-reference-spent reference)
+    (zettel-workspace--log ws "elisp.host.next-prompt-reference-spent ws={ws} kind={kind}"
+                     :ws ws :kind (prin1-to-string (caar reference)))))
+
+(defun zettel-workspace-host-give-back-next-prompt-reference (ws reference)
+  "Record that the daemon answered the prompt of WS sent with REFERENCE.
+What the next prompt refers to is the daemon's to say again: its last word
+stands, which is REFERENCE when it has said nothing since."
+  (when (and reference
+             (eq reference (plist-get (zettel-workspace-host--entry ws)
+                                      :next-prompt-reference-spent)))
+    (zettel-workspace-host--put ws :next-prompt-reference reference)
+    (zettel-workspace-host--put ws :next-prompt-reference-spent nil)
+    (zettel-workspace--log ws "elisp.host.next-prompt-reference-given-back ws={ws} kind={kind}"
+                     :ws ws :kind (prin1-to-string (caar reference)))))
 
 ;;;; ---- The composer mentions ----
 

@@ -1996,13 +1996,16 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Log:     p.Surfaces,
 	})
 	// THE HELD-PROMPT INGRESS is where a client leaves a prompt it could not
-	// hand to a live daemon. It submits through the same handler the rpc
-	// does, under the prompt's own idempotency key, so a prompt this daemon
+	// hand to a live daemon. It submits through the body the rpc shares,
+	// under the prompt's own idempotency key, so a prompt this daemon
 	// (or its predecessor) already accepted is never delivered twice.
+	// WHAT IT SUBMITS THROUGH IS THE SERVER'S, which is built last, so it is
+	// bound below (Bind), before the ingress first sweeps.
+	heldPrompts := &heldPromptsForwarder{}
 	held, err := heldingress.New(heldingress.Deps{
 		Dir:             p.Layout.HeldPromptDir(),
 		WorkspaceByDir:  p.DB.WorkspaceByDir,
-		Prompts:         handler,
+		Prompts:         heldPrompts,
 		Pending:         feedResolver,
 		PublishHost:     relay.PublishHostWorkspace,
 		Serves:          rolloutController.ServesIntake,
@@ -2240,6 +2243,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Selections:        selections,
 			DB:                followingsDB{DB: p.DB, tracker: path.Children},
 			Prompts:           handler,
+			HeldPrompts:       held,
 			Queue:             queue,
 			HeldRollback:      queue,
 			Verbs:             verbs,
@@ -2362,6 +2366,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			relay.Bind(srv.Relay())
 			clicks.Bind(srv)
 			clients.Bind(srv)
+			heldPrompts.Bind(srv)
 		},
 		Background:        background,
 		CloseWatchers:     fleet.CloseWatchers,

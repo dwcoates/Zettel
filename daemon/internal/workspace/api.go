@@ -583,8 +583,11 @@ type Verbs interface {
 	// workspace follows (standings.go).
 	SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.WorkspaceID, oneShot bool) (string, error)
 	// TakeBackOneShot clears a marked workspace's one-shot mark because the
-	// user took it back, as BY says (standings.go).
-	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack) error
+	// user took it back, as BY says (standings.go). SEND is the idempotency key
+	// of the prompt that took it back, empty for a reopen: every try of one
+	// send is one step in, so a prompt tried again does no more than it did
+	// the first time.
+	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) error
 	// SetCorrespondence marks a workspace awaiting another, or clears the mark
 	// with nil, as the asker (nil for the user) asks (standings.go).
 	SetCorrespondence(ctx context.Context, ws ids.WorkspaceID, asker *ids.WorkspaceID, awaited *ids.WorkspaceID) error
@@ -973,13 +976,22 @@ type Verbs interface {
 	OpenFeedLink(ctx context.Context, ws ids.WorkspaceID, href string, report bool) (*UnresolvedLink, error)
 	// CreateIntake creates an ephemeral intake workspace: backlogged, with a
 	// fresh context, handed one brief, and retired by the daemon when a turn
-	// of it ends (intake.go).
+	// of it ends (intake.go). A spec whose Request already has an intake
+	// answers that one, finishing its hand-over first if an earlier try did
+	// not.
 	CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error)
 	// AskAboutCard hands QUESTION, a `?` question about CARD from its asker,
 	// to the workspace already addressing the card's questions, through SEND,
 	// or to an intake workspace created for it in the repository Zettel's
-	// own checkout is in, and answers the recipient (intake.go).
-	AskAboutCard(ctx context.Context, card wsm.IntakeCard, question string, send CardQuestionSend) (CardQuestionAnswer, error)
+	// own checkout is in, and answers the recipient (intake.go). KEY is the
+	// send's idempotency key: every try of one send reaches one workspace.
+	AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
+	// BeginCardQuestion records that the prompt ASKER sent under KEY is a
+	// question about a card, before its key is claimed for the hand-off.
+	BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error
+	// CardQuestionBegun reports whether BeginCardQuestion recorded the prompt
+	// ASKER sent under KEY.
+	CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error)
 	// Notify raises one host notification: it raises the workspace's desktop
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
 	// attention marker, which SelectWorkspace and AsksSettled clear. It is the
@@ -1206,6 +1218,10 @@ type Deps struct {
 	// DefaultWorktreeBound, where the sizing is stated; it is a field so the
 	// overrun is exercised without waiting the real bound out.
 	WorktreeBound time.Duration
+	// CardQuestionBound bounds one try at handing a card's question over. Zero
+	// means DefaultCardQuestionBound, where the sizing is stated; it is a field
+	// so the overrun is exercised without waiting the real bound out.
+	CardQuestionBound time.Duration
 	// Network decides whether a naming call failed because the network is
 	// down, and answers the latch a held create resumes on (netstate).
 	// Required.
@@ -1712,11 +1728,16 @@ func New(deps Deps) (Verbs, error) {
 	if worktreeBound <= 0 {
 		worktreeBound = DefaultWorktreeBound
 	}
+	cardQuestionBound := deps.CardQuestionBound
+	if cardQuestionBound <= 0 {
+		cardQuestionBound = DefaultCardQuestionBound
+	}
 	if deps.Timers == nil {
 		deps.Timers = clock.System{}
 	}
 	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: wsm.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
-		naming: newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
+		cardQuestionBound: cardQuestionBound,
+		naming:            newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
 }
 
 // ThreadGraphs is where the learn chat threads' graphs live (the chat

@@ -195,13 +195,8 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		"recognition": recognitionName(got.kind), "command": got.literal,
 	})
 
-	switch got.kind {
-	case RecognizedPanel:
-		return h.answerPanel(ctx, ws, got, log)
-	case RecognizedRefused:
-		return h.refuse(ws, got, log), nil
-	case RecognizedAct:
-		return h.act(ctx, ws, got, idempotencyKey, origin, log)
+	if got.kind != RecognizedNone {
+		return h.command(ctx, ws, got, idempotencyKey, origin, log)
 	}
 
 	// A PROMPT THE USER GAVE THE WORKSPACE, held or sent, is stamped before the
@@ -294,6 +289,54 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		"thread_question": ask != nil,
 	})
 	return Outcome{Recognition: RecognizedNone, Turn: turn, Disposition: disposition}, nil
+}
+
+// HandOff implements Handler.
+func (h *handler) HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (bool, error)) error {
+	log, err := h.logger(ctx, ws)
+	if err != nil {
+		return err
+	}
+	log = log.With(dlog.Context{"idempotency_key": idempotencyKey})
+	c, err := h.mintTurn(ctx, ws, idempotencyKey, log)
+	if err != nil {
+		return err
+	}
+	defer c.done()
+	taken, err := send()
+	if err != nil {
+		return err
+	}
+	if !taken {
+		log.Debug(opSubmit, "the hand-off was refused; its idempotency key stays unaccepted", nil)
+		return nil
+	}
+	if err := h.accept(ctx, ws, c, log); err != nil {
+		return err
+	}
+	log.Info(opSubmit, "the submission was handed off; no turn was minted in this workspace", nil)
+	return nil
+}
+
+// EarlierTry reports how an earlier try of the submission stands. THE RUNNING
+// ONE IS READ FIRST: a try ends only after its acceptance is recorded, so one
+// that ends between the two reads is seen accepted by the second.
+func (h *handler) EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string) error {
+	if running := h.keys.running(ws, idempotencyKey); running != nil {
+		return &InFlightError{Done: running}
+	}
+	accepted, err := h.deps.DB.SubmissionAccepted(ctx, ws, idempotencyKey)
+	if err != nil {
+		if log, lerr := h.logger(ctx, ws); lerr == nil {
+			log.Error(opSubmit, "could not read whether an earlier try of a submission was accepted",
+				dlog.WithCause(dlog.Context{"idempotency_key": idempotencyKey}, err))
+		}
+		return fmt.Errorf("prompthandler: read the earlier try of %q: %w", idempotencyKey, err)
+	}
+	if accepted {
+		return ErrDuplicateSubmission
+	}
+	return nil
 }
 
 // carriesWorkspaceNote reports whether a prompt may carry a note the daemon
@@ -737,6 +780,39 @@ func productionPausedNote(promptsDir string, since time.Time) (string, error) {
 	return prompts.Wrap(note + "\n\n"), nil
 }
 
+// command answers a recognized command under its send's claim, as every other
+// submission is: a send tried again waits for the first try and is then a
+// duplicate, so no command is acted on twice for one send. A model change sent
+// again after a newer one would otherwise undo the newer one.
+func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognized, idempotencyKey string, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
+	c, err := h.mintTurn(ctx, ws, idempotencyKey, log)
+	if err != nil {
+		return Outcome{}, err
+	}
+	defer c.done()
+	var outcome Outcome
+	switch got.kind {
+	case RecognizedPanel:
+		outcome, err = h.answerPanel(ctx, ws, got, log)
+	case RecognizedRefused:
+		outcome = h.refuse(ws, got, log)
+	case RecognizedAct:
+		outcome, err = h.act(ctx, ws, got, c.turn, origin, log)
+	default:
+		panic(fmt.Sprintf("prompthandler: recognition %s is no command", recognitionName(got.kind)))
+	}
+	if err != nil {
+		return Outcome{}, err
+	}
+	if err := h.accept(ctx, ws, c, log); err != nil {
+		return Outcome{}, err
+	}
+	if got.kind == RecognizedAct {
+		h.movedOn(ctx, ws)
+	}
+	return outcome, nil
+}
+
 // answerPanel resolves a recognized panel and MIRRORS it into the root feed as
 // a non-durable row, so the answer is both returned and drawn.
 func (h *handler) answerPanel(ctx context.Context, ws ids.WorkspaceID, got recognized, log dlog.Logger) (Outcome, error) {
@@ -766,27 +842,16 @@ func (h *handler) refuse(ws ids.WorkspaceID, got recognized, log dlog.Logger) Ou
 }
 
 // act sends a session-acting command down the queue's ONE delivery path. The
-// two context cuts run as turns, so they mint one and the answer carries it; a
-// model change does not.
-func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, idempotencyKey string, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
+// two context cuts run as TURN, the claim's, and the answer carries it; a model
+// change runs as no turn.
+func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, turn ids.TurnID, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
 	act := promptqueue.Act{Kind: ActCommands[got.spec.Command], Value: got.arg, Origin: origin}
-	var c claim
 	if act.Kind != promptqueue.ActSetModel {
-		minted, err := h.mintTurn(ctx, ws, idempotencyKey, log)
-		if err != nil {
-			return Outcome{}, err
-		}
-		c = minted
-		defer c.done()
-		act.Turn = c.turn
+		act.Turn = turn
 	}
 	if err := h.deps.Queue.SubmitSessionAct(ctx, ws, act); err != nil {
 		return Outcome{}, err
 	}
-	if err := h.accept(ctx, ws, c, log); err != nil {
-		return Outcome{}, err
-	}
-	h.movedOn(ctx, ws)
 	log.Info(opSubmit, "a session-acting command went down the one delivery path",
 		dlog.Context{"command": got.literal, "act": act.Kind, "turn": string(act.Turn)})
 	return Outcome{Recognition: RecognizedAct, Turn: act.Turn, Act: act}, nil
@@ -804,6 +869,14 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
+	if isHeldRedrive(ctx) {
+		release, running := h.keys.tryAcquire(ws, idempotencyKey)
+		if running != nil {
+			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)
+			return claim{}, &InFlightError{Done: running}
+		}
+		return h.claimKey(ctx, ws, idempotencyKey, turn, release, log)
+	}
 	release, waited, err := h.keys.acquire(ctx, ws, idempotencyKey)
 	if err != nil {
 		log.Info(opSubmit, "the caller gave up waiting on the key's in-flight submission; nothing was claimed",
@@ -813,6 +886,12 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 	if waited {
 		log.Debug(opSubmit, "waited for the key's in-flight submission to finish before claiming", nil)
 	}
+	return h.claimKey(ctx, ws, idempotencyKey, turn, release, log)
+}
+
+// claimKey claims the key mintTurn took in this process, durably, for TURN,
+// and gives the key up through RELEASE when it answers no claim.
+func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, turn ids.TurnID, release func(), log dlog.Logger) (claim, error) {
 	got, err := h.deps.DB.ClaimIdempotencyKey(ctx, ws, idempotencyKey, turn)
 	if err != nil {
 		release()

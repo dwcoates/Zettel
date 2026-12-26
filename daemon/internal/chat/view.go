@@ -38,6 +38,7 @@ func (s *Service) publish(t *thread) {
 		}
 	}
 	t.path = t.walk(stop)
+	t.publishNextAsk()
 	s.handOutline(t)
 	s.wantName(t)
 	if len(t.path) == 0 && !inFlight {
@@ -57,6 +58,20 @@ func (s *Service) publish(t *thread) {
 		conversation.Reveal = &frontendv1.ChatReveal{Node: &learnv1.NodeId{Id: string(t.reveal)}, Sequence: t.revealSequence}
 	}
 	t.topic.Publish(&frontendv1.ChatView{State: &frontendv1.ChatView_Conversation{Conversation: conversation}})
+}
+
+// publishNextAsk publishes where the thread's next question is asked from, once
+// its path is composed. A thread with no answer yet is at its start, whether or
+// not its first question is still being answered. Called under s.mu.
+func (t *thread) publishNextAsk() {
+	switch {
+	case t.highlight != nil:
+		t.next.Publish(askedOf(t.nodes[t.highlight.Node], t.highlight.Quote))
+	case len(t.path) > 0:
+		t.next.Publish(askedOf(t.nodes[t.path[len(t.path)-1]], nil))
+	default:
+		t.next.Publish(threadStart())
+	}
 }
 
 // handOutline hands the thread's outline to the roster when it changed.
