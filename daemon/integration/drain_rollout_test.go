@@ -610,16 +610,26 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
 		// Each turn's end on the successor's watch sends the next held prompt,
 		// exactly once.
+		var last string
 		for i, want := range []string{"second", "third", "written mid-handover"} {
 			newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-			if got := text(newer.ExpectStartTurn().GetSaid()); got != want {
+			sent := newer.ExpectStartTurn()
+			if got := text(sent.GetSaid()); got != want {
 				t.Fatalf("held prompt %d drained as %q, want %q", i+1, got, want)
 			}
+			last = sent.GetTurn().GetValue()
 			expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, i+1)
 		}
 		// Nothing waits behind the last one: a prompt taken twice would be sent
-		// again once its turn ends.
+		// again once its turn ends. The successor's own record is waited for,
+		// because the barrier does not cover its reading of the frame, and the
+		// record is written only when nothing was left to send.
 		newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+		ctx, cancel := d.WaitCtx()
+		defer cancel()
+		harness.AwaitLogRecordFor(t, ctx, harness.WorkspaceLogPath(busy.ws.GetDir(), "daemon"), "the successor finding nothing held behind the last prompt", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == harness.OpTurnEnded && r.Message == harness.TurnEndedNothingHeld && r.Context["turn"] == last
+		})
 		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 3)
 		// Read off the shims' log, which holds what the replaced shim was
 		// asked too: the carried turn it started, and none of the prompts the

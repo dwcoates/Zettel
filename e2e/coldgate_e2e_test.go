@@ -206,8 +206,8 @@ func raiseColdGate(t *testing.T) *coldGate {
 	// it failed one run in three. The queue's own record
 	// of the turn end is written after the close, so it is the edge to wait on.
 	first.Daemon.AwaitWorkspaceLogRecord(ws.GetDir(), "the first daemon's durable close of the seed turn", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.promptqueue.turn_ended" &&
-			r.Message == "the turn ended; nothing is waiting to be delivered" &&
+		return r.Operation == harness.OpTurnEnded &&
+			r.Message == harness.TurnEndedNothingHeld &&
 			r.Context["turn"] == seed.GetValue()
 	})
 	configDir := first.DefaultConfigDir
