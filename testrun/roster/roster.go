@@ -730,7 +730,7 @@ var Suites = []Suite{
 			// The files that restate one fact, each held to the others.
 			"agreements": {
 				"agent-shim/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
-				"daemon/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
+				"src/services/resources/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
 				"src/services/resources/internal/storagesweep/growth.go",
 				"src/services/resources/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",

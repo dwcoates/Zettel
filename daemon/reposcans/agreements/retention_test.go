@@ -40,7 +40,7 @@ func TestEveryRestatementOfTheLogRetentionMatchesTheLibrary(t *testing.T) {
 
 // TestEveryRestatementOfTheStorageSweepWindowsMatchesThePackage pins the
 // storage sweep's windows (src/services/resources/internal/storagesweep) to the prose that
-// restates them: the daemon's AGENTS.md, the runtime skill and the
+// restates them: the resources service's AGENTS.md, the runtime skill and the
 // PruneStorage contract's comments. A change to a window must change them all.
 func TestEveryRestatementOfTheStorageSweepWindowsMatchesThePackage(t *testing.T) {
 	cases := []struct {
@@ -52,24 +52,24 @@ func TestEveryRestatementOfTheStorageSweepWindowsMatchesThePackage(t *testing.T)
 		{name: "the closed window", file: "src/services/resources/internal/storagesweep/sweep.go", want: "DefaultClosedAfter = 5 * 24 * time.Hour"},
 		{name: "the aged window", file: "src/services/resources/internal/storagesweep/sweep.go", want: "DefaultAgedAfter = 5 * 24 * time.Hour"},
 		{name: "the logs window", file: "src/services/resources/internal/storagesweep/sweep.go", want: "DefaultLogsAfter = 5 * 24 * time.Hour"},
-		{name: "AGENTS.md, the landed window", file: "daemon/AGENTS.md", want: "the whole directory, 3\n  days after the close (`landed`)"},
-		{name: "AGENTS.md, the closed window", file: "daemon/AGENTS.md", want: "only `backups/`, 5 days after the close"},
-		{name: "AGENTS.md, the aged window", file: "daemon/AGENTS.md", want: "own modification time is over 5 days old is deleted (`aged`)"},
-		{name: "AGENTS.md, the logs window", file: "daemon/AGENTS.md", want: "is over 5 days old loses every\ndaemon-written log file"},
+		{name: "AGENTS.md, the landed window", file: "src/services/resources/AGENTS.md", want: "the whole directory, 3\n  days after the close (`landed`)"},
+		{name: "AGENTS.md, the closed window", file: "src/services/resources/AGENTS.md", want: "only `backups/`, 5 days after the close"},
+		{name: "AGENTS.md, the aged window", file: "src/services/resources/AGENTS.md", want: "own modification time is over 5 days old is deleted (`aged`)"},
+		{name: "AGENTS.md, the logs window", file: "src/services/resources/AGENTS.md", want: "is over 5 days old loses every\ndaemon-written log file"},
 		{name: "the runtime skill, the closed window", file: "skills/zettel-runtime/SKILL.md", want: "the transcript backups of workspaces closed over five days"},
 		{name: "the runtime skill, the aged window", file: "skills/zettel-runtime/SKILL.md", want: "profiling sessions and test-reuse records over five days old"},
 		{name: "the runtime skill, the logs window", file: "skills/zettel-runtime/SKILL.md", want: "daemon-written logs of closed workspaces nobody touched for five days"},
 		{name: "the build cache window", file: "src/services/resources/internal/storagesweep/buildcache.go", want: "const BuildCacheBusinessDays = 2"},
 		{name: "the build cache cadence", file: "src/services/resources/internal/storagesweep/buildcache.go", want: "const DefaultBuildCacheEvery = time.Hour"},
-		{name: "AGENTS.md, the build cache window", file: "daemon/AGENTS.md", want: "whose modification time is over 2 business days\nold is deleted"},
-		{name: "AGENTS.md, the build cache cadence", file: "daemon/AGENTS.md", want: "trimmed alone as it grows, and\nat least every `1h`"},
+		{name: "AGENTS.md, the build cache window", file: "src/services/resources/AGENTS.md", want: "whose modification time is over 2 business days\nold is deleted"},
+		{name: "AGENTS.md, the build cache cadence", file: "src/services/resources/AGENTS.md", want: "trimmed alone as it grows, and\nat least every `1h`"},
 		{name: "the build cache check cadence", file: "src/services/resources/internal/storagesweep/growth.go", want: "const DefaultBuildCacheCheckEvery = time.Minute"},
 		{name: "the build cache's least room", file: "src/services/resources/internal/storagesweep/growth.go", want: "const minBuildCacheRoom int64 = 4 << 30"},
 		{name: "the build cache bound", file: "src/services/resources/internal/storagesweep/buildcache.go", want: "const DefaultGoBuildCacheBound int64 = 64 << 30"},
 		{name: "the build cache target", file: "src/services/resources/internal/storagesweep/buildcache.go", want: "const DefaultGoBuildCacheTarget int64 = 56 << 30"},
-		{name: "AGENTS.md, the build cache check cadence", file: "daemon/AGENTS.md", want: "every minute (`DefaultBuildCacheCheckEvery`)"},
-		{name: "AGENTS.md, the build cache's least room", file: "daemon/AGENTS.md", want: "at least 4 GiB"},
-		{name: "AGENTS.md, the build cache bound and target", file: "daemon/AGENTS.md", want: "past 64\nGiB, down to 56 GiB"},
+		{name: "AGENTS.md, the build cache check cadence", file: "src/services/resources/AGENTS.md", want: "every minute (`DefaultBuildCacheCheckEvery`)"},
+		{name: "AGENTS.md, the build cache's least room", file: "src/services/resources/AGENTS.md", want: "at least 4 GiB"},
+		{name: "AGENTS.md, the build cache bound and target", file: "src/services/resources/AGENTS.md", want: "past 64\nGiB, down to 56 GiB"},
 		{name: "the runtime skill, the build cache window", file: "skills/zettel-runtime/SKILL.md", want: "build cache's entries nothing used for two business days"},
 		{name: "the runtime skill, the build cache cadence", file: "skills/zettel-runtime/SKILL.md", want: "also trims alone as the cache grows, and at least every hour"},
 		{name: "the runtime skill, the build cache bound and target", file: "skills/zettel-runtime/SKILL.md", want: "back to 56 GiB\n  once it is past 64 GiB"},
@@ -107,7 +107,7 @@ func TestEveryRestatementOfTheClosedWorkspaceExpiryMatchesTheReaper(t *testing.T
 		want string
 	}{
 		{name: "the window", file: "src/services/resources/internal/worktreereap/reaper.go", want: "DefaultClosedExpireAfter = 3 * 24 * time.Hour"},
-		{name: "AGENTS.md", file: "daemon/AGENTS.md", want: "`ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days"},
+		{name: "AGENTS.md", file: "src/services/resources/AGENTS.md", want: "`ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days"},
 		{name: "the runtime skill", file: "skills/zettel-runtime/SKILL.md", want: "the worktree of every closed workspace nobody\n  touched for three days"},
 		{name: "the contract", file: "proto/src/zettel/v1/endpoint_reap_worktrees.proto", want: "closed and nobody has touched it for three days"},
 	}
