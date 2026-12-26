@@ -17,9 +17,8 @@ import { sourceReads, type SourceRead } from "./source-reads.js";
  * THE BEHAVIOR READS OF SOURCE, each a file under `test/` and the exact read
  * (`SourceRead.text`) it may make, with why it is no rule: the page's real
  * stylesheet and shell, loaded as the browser loads them so a drawing test
- * runs against what ships, and a runner listing the test files it runs. Every
- * other read of the webapp's source under `test/` is a rule test, which moves
- * to `rules/`.
+ * runs against what ships. Every other read of the webapp's source under
+ * `test/` is a rule test, which moves to `rules/`.
  */
 const BEHAVIOR_READS: readonly { file: string; read: string; reason: string }[] = [
   {
@@ -61,11 +60,6 @@ const BEHAVIOR_READS: readonly { file: string; read: string; reason: string }[] 
     file: "test/webkit/stylesheets.ts",
     read: 'readFile(new URL("../../src/host/sidebar-page.css", import.meta.url), "utf8")',
     reason: "loads the real sidebar page stylesheet into WebKit, so a layout test measures the shipped one",
-  },
-  {
-    file: "test/webapp-layer/layer-server.mjs",
-    read: "readdir(LAYER_DIR)",
-    reason: "the layer's server lists the layer test files it runs; it reads none of them",
   },
 ];
 

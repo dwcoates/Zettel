@@ -47,10 +47,11 @@ const wlColdCollectBound = 55 * time.Second
 const WebappLayerColdMountTimeout = wlColdCollectBound + kit.WlBootBudget
 
 // WebappLayerAsksTimeout bounds the page's two answered asks, from its mount
-// to its ready marker: a turn and a press (TURN_TEST_MS in drive.ts, 10s) for
-// each ask, and one more turn budget (5s) for the marker's own waits. The page
-// has no bound of its own for them either; it says each wait as it begins, so
-// the child's last output names what a hung ask never drew.
+// to its ready marker: a turn and a press (TURN_BUDGET_MS and
+// COMPOSER_READY_BUDGET_MS in drive.ts, 5s each) for each ask, and one more
+// turn budget (5s) for the marker's own waits. The page has no bound of its
+// own for them either; it says each wait as it begins, so the child's last
+// output names what a hung ask never drew.
 const WebappLayerAsksTimeout = 25 * time.Second
 
 // npmOnce/npmBin resolve `npm` once per run, the same shape requireNode uses.

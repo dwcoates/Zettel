@@ -8,11 +8,11 @@ import webappLayerConfig from "../vitest.webapp-layer.config";
  * The integration and webapp-layer projects each mount their app once per
  * file, in a `beforeAll`, and run un-isolated (`isolate: false`): the
  * integration run to stop paying a fresh jsdom and app import per file, the
- * webapp layer so the warm driver's first area test does not re-evaluate the
- * module graph inside the Go side's silence bound. Sharing is safe only
- * because each loads `test/setup-shared-integration.ts`, resetting the clock
- * and the page before a file's own `beforeAll`. A project that drops the
- * hygiene fails here rather than as an order dependency between files.
+ * webapp layer so a second file run in one child would reuse the app's
+ * evaluated module graph. Sharing is safe only because each loads
+ * `test/setup-shared-integration.ts`, resetting the clock and the page before
+ * a file's own `beforeAll`. A project that drops the hygiene fails here rather
+ * than as an order dependency between files.
  */
 const projects = [
   { name: "vitest.integration.config.ts", config: integrationConfig },

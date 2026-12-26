@@ -23,7 +23,7 @@ Counted from the tree on 2026-12-26. Every test counted has its row in
 | --- | --- | --- | --- |
 | daemon/integration | 274 | 33 | 30 of the 274, one that joins two of them (`TestATestsDaemonIsProfiledAndCountedUnderItsTest`), and two master gained since: the real Watcher's, written for `GAPS.md`, and a boot beside a living daemon. |
 | e2e steps | 59 | 6 | The steps of four scenarios. |
-| The page's half of the e2e steps | 18 | 3 | Run by the e2e deploy step. The files of the other 15 still stand and nothing runs them: whether they may go is a question in `../OWNER-TODO.md`. |
+| The page's half of the e2e steps | 18 | 3 | Run by the e2e deploy step. The files of the other 15 were deleted on 2026-12-26, as the owner approved. |
 | e2e measurements | 10 | 10 | 6 Go tests and the page's 4, in the perf phase, outside the merge gate. |
 | store | 188 | 10 | |
 | sidecar | 138 | 21 | 4 run the sidecar. 17 are unit tests of its harness, beside the helpers they test. Four of the 138 came after 2026-12-23. |
