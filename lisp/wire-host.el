@@ -27,6 +27,7 @@
 (declare-function zettel-workspace-wire-decode-inside-temporary-directory "wire-common")
 (declare-function zettel-workspace-wire--decode-bool "wire-common")
 (declare-function zettel-workspace-wire--decode-empty "wire-common")
+(declare-function zettel-workspace-wire--decode-int32 "wire-common")
 (declare-function zettel-workspace-wire--decode-int64 "wire-common")
 (declare-function zettel-workspace-wire--decode-message "wire-common")
 (declare-function zettel-workspace-wire--decode-oneof "wire-common")
@@ -570,18 +571,23 @@ breach."
 (defun zettel-workspace-wire-decode-host-workspace (value)
   "Decode VALUE as `HostWorkspace'.
 The plist is `(:session :naming :held-prompt-edit :gate :ask
-:composer-entries :initial-prompt)'.
+:composer-entries :initial-prompt :spare-page-allowed)'.
 `naming' is a REQUIRED message sitting beside the session oneof; its two
 fields are the optional halves, not the message.  `held_prompt_edit' is
 absent when no held-prompt edit stands, and its absence is that fact.
 `gate' is absent when no gate stands, likewise, and `ask' when no question
 or permission card stands on the root feed.  `composer_entries' is always
 set: the composer's labels that answer nothing.  `initial_prompt' is
-absent when the workspace was created without a prompt."
+absent when the workspace was created without a prompt.
+`spare_page_allowed' is t when the workspace's page may be a spare page
+\(spare-page.el), and absent when it must load at its own address."
   (let ((object (zettel-workspace-wire--object "HostWorkspace" value)))
     (zettel-workspace-wire--check-keys "HostWorkspace" object
                                  '(none existing naming heldPromptEdit gate ask composerEntries
-                                   initialPrompt))
+                                   initialPrompt sparePageAllowed))
+    (zettel-workspace-wire--decode-optional-message
+     "HostWorkspace" 'sparePageAllowed object
+     (lambda (v) (zettel-workspace-wire--decode-empty "HostSparePageAllowed" v)))
     (zettel-workspace-wire--decoded
      "HostWorkspace"
      (list :session (zettel-workspace-wire-decode-host-workspace-session object)
@@ -602,7 +608,8 @@ absent when the workspace was created without a prompt."
                               #'zettel-workspace-wire-decode-host-composer-entries)
            :initial-prompt (zettel-workspace-wire--decode-optional-message
                             "HostWorkspace" 'initialPrompt object
-                            #'zettel-workspace-wire-decode-user-said)))))
+                            #'zettel-workspace-wire-decode-user-said)
+           :spare-page-allowed (and (zettel-workspace-wire--present-p object 'sparePageAllowed) t)))))
 
 (defun zettel-workspace-wire-decode-host-composer-entries (value)
   "Decode VALUE as `HostComposerEntries', the plist (:unanswered LABELS).
@@ -3081,6 +3088,35 @@ THE ARM IS THE CAUSE, so an unset cause is a contract breach."
       message 'result object
       '((success :success zettel-workspace-wire-decode-list-slack-channels-success)
         (error :error zettel-workspace-wire-decode-list-slack-channels-error))))))
+
+;;;; ---- AdmitSparePage ----
+
+(defun zettel-workspace-wire-encode-admit-spare-page-request (&optional _request)
+  "Encode the empty AdmitSparePageRequest: a spare page is no workspace's."
+  (zettel-workspace-wire--encoded "AdmitSparePageRequest" nil))
+
+(defun zettel-workspace-wire-decode-admit-spare-page-memory-short (value)
+  "Decode VALUE as `AdmitSparePageMemoryShort', a plist (:pressure-level N)."
+  (let* ((message "AdmitSparePageMemoryShort")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys message object '(pressureLevel))
+    (zettel-workspace-wire--decoded
+     message
+     (list :pressure-level (zettel-workspace-wire--decode-int32 message 'pressureLevel object)))))
+
+(defun zettel-workspace-wire-decode-admit-spare-page-response (value)
+  "Decode VALUE as `AdmitSparePageResponse'.  THE ARM IS THE ANSWER:
+`:admitted', or `:memory-short' with the pressure level read for it."
+  (let* ((message "AdmitSparePageResponse")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys message object '(admitted memoryShort))
+    (zettel-workspace-wire--decoded
+     message
+     (zettel-workspace-wire--decode-oneof
+      message 'answer object
+      `((admitted :admitted
+                  ,(lambda (v) (zettel-workspace-wire--decode-empty "AdmitSparePageAdmitted" v)))
+        (memoryShort :memory-short zettel-workspace-wire-decode-admit-spare-page-memory-short))))))
 
 ;;;; ---- ReportComposerSelection ----
 

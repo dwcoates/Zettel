@@ -5,6 +5,7 @@
 ;; The one web view that holds every workspace's page: the call scripts and
 ;; their queueing, the answers and their notes, the desired state Emacs keeps
 ;; and replays, the coalesced reload, and the guard on the host's buffer.
+;; The harness is test-helpers.el's, which test-spare-page.el shares.
 ;;
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
@@ -15,215 +16,6 @@
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (require 'cl-lib)
-
-;;;; ---- Harness ----
-
-(defvar zettel-workspace-test-wh--calls nil
-  "Scripts the host was sent, as (SCRIPT . CALLBACK), newest first.")
-
-(defvar zettel-workspace-test-wh--host 'host-xwidget
-  "What the stubbed host lookup answers: the host, or nil.")
-
-(defvar zettel-workspace-test-wh--reported nil
-  "The workspaces a reload reported unloading, newest first.")
-
-(defvar zettel-workspace-test-wh--page-states nil
-  "Every page-state report sent, newest first, each (WS REPORT).")
-
-(defvar zettel-workspace-test-wh--primary nil
-  "What the stubbed `zettel-workspace-link-live' answers: the primary, or nil.")
-
-(defvar zettel-workspace-test-wh--successor nil
-  "What the stubbed `zettel-workspace-link-successor' answers: the successor, or
-nil.")
-
-(defvar zettel-workspace-test-wh--views nil
-  "Every page view buffer the harness made, newest first, as (URL . BUFFER).")
-
-(defvar zettel-workspace-test-wh--dead-deleted nil
-  "Every dead-view deletion the harness saw, newest first, as (XW .
-ATTACHES-BEFORE).")
-
-(defvar zettel-workspace-test-wh--in-dead-window nil
-  "The xwidgets whose only view the harness keeps in a deleted window.")
-
-(defvar zettel-workspace-test-wh--attached nil
-  "Every attach-hidden the harness saw, newest first, as (XW . WINDOW).")
-
-(defvar zettel-workspace-test-wh--navigated nil
-  "Every navigation of a page view, newest first, as (XW . URI).")
-
-(defvar zettel-workspace-test-wh--pids nil
-  "XW -> the pid the stubbed process read answers.")
-
-(defvar zettel-workspace-test-wh--timers nil
-  "Every timer a page view armed, newest first, as (SECONDS FUNCTION . ARGS).")
-
-(defvar zettel-workspace-test-wh--cancelled nil
-  "Every timer cancelled, newest first.")
-
-(defun zettel-workspace-test-wh--fire (function)
-  "Run the newest armed timer whose function is FUNCTION, as its expiry would."
-  (let ((timer (seq-find (lambda (timer) (eq (nth 1 timer) function)) zettel-workspace-test-wh--timers)))
-    (unless timer (error "no timer armed for %S" function))
-    (apply (nth 1 timer) (nthcdr 2 timer))))
-
-(defvar zettel-workspace-test-wh--xw-props nil
-  "XW -> its stubbed xwidget property plist.")
-
-(defvar zettel-workspace-test-wh--in-window nil
-  "The xwidgets the stubbed view-window lookup finds in a window.")
-
-(defun zettel-workspace-test-wh--xw (buf)
-  "The stand-in xwidget of page view buffer BUF."
-  (intern (format "xw-%s" (buffer-name buf))))
-
-(defun zettel-workspace-test-wh--view-xw (ws)
-  "The stand-in xwidget of WS's page view, or nil."
-  (let ((view (gethash (concat "id-" ws) zettel-workspace--webhost-views)))
-    (and view (zettel-workspace-test-wh--xw (zettel-workspace-webhost-view-buffer view)))))
-
-(defun zettel-workspace-test-wh--posts (ws)
-  "The messages posted to WS's page view, oldest first, as parsed plists."
-  (let ((xw (zettel-workspace-test-wh--view-xw ws)))
-    (zettel-workspace-test-wh--posts-to xw)))
-
-(defun zettel-workspace-test-wh--posts-to (xw)
-  "The messages posted to page view XW, oldest first, as parsed plists."
-  (let (out)
-    (dolist (call (reverse zettel-workspace-test-wh--calls))
-      (when (and (eq (nth 2 call) xw) (string-search "h.post(" (car call)))
-        (let ((json (progn (string-match "h\\.post(\\(.*\\))\\:" (car call)) (match-string 1 (car call)))))
-          (push (json-parse-string json :object-type 'plist :false-object nil :null-object nil) out))))
-    (nreverse out)))
-
-(defun zettel-workspace-test-wh--kinds (ws)
-  "The kinds of the messages posted to WS's page view, oldest first."
-  (mapcar (lambda (m) (plist-get m :kind)) (zettel-workspace-test-wh--posts ws)))
-
-(defun zettel-workspace-test-wh--message (ws kind &rest fields)
-  "Deliver to Emacs a message of KIND with FIELDS that WS's page view posted."
-  (let ((xw (zettel-workspace-test-wh--view-xw ws)))
-    (zettel-workspace-test-wh--message-from xw kind fields)))
-
-(defun zettel-workspace-test-wh--message-from (xw kind fields)
-  "Deliver to Emacs a message of KIND with FIELDS that view XW posted."
-  (let ((last-input-event
-         (list 'xwidget-event 'script-message xw
-               (json-encode (append (list :channel "zettel-workspace-host" :kind kind) fields)))))
-    (zettel-workspace--webhost-page-callback xw 'script-message)))
-
-(defmacro zettel-workspace-test-wh--with-host (&rest body)
-  "Run BODY with a host present, its scripts recorded, and refs for two workspaces.
-Page views are stand-ins: each a temporary buffer whose xwidget is a symbol."
-  (declare (indent 0))
-  `(zettel-workspace-test--with-clean-state
-     (let ((zettel-workspace-test-wh--views nil)
-           (zettel-workspace-test-wh--attached nil)
-           (zettel-workspace-test-wh--navigated nil)
-           (zettel-workspace-test-wh--pids nil)
-           (zettel-workspace-test-wh--xw-props nil)
-           (zettel-workspace-test-wh--in-window nil)
-           (zettel-workspace-test-wh--in-dead-window nil)
-           (zettel-workspace-test-wh--dead-deleted nil)
-           (zettel-workspace-test-wh--timers nil)
-           (zettel-workspace-test-wh--cancelled nil)
-           (zettel-workspace-test-wh--calls nil)
-           (zettel-workspace-test-wh--reported nil)
-           (zettel-workspace-test-wh--page-states nil)
-           (zettel-workspace-test-wh--host 'host-xwidget)
-           (zettel-workspace--webhost-url nil)
-           ;; Each load the scenario makes is the host's next generation, from 0.
-           (zettel-workspace--webhost-reload-generation 0)
-           (zettel-workspace--webhost-daemon-origin nil)
-           (zettel-workspace--webhost-reload-started-ms nil)
-           (zettel-workspace-test-wh--primary (zettel-workspace-test-wh--conn "127.0.0.1:1"))
-           (zettel-workspace-test-wh--successor nil))
-       (cl-letf (((symbol-function 'zettel-workspace-webhost-xwidget)
-                  (lambda () zettel-workspace-test-wh--host))
-                 ;; EACH CALL IS RECORDED AS (SCRIPT CALLBACK XW): `car' and
-                 ;; `cadr' are the script and its callback, as they always were.
-                 ((symbol-function 'zettel-workspace--frontend-webview-execute-script-value)
-                  (lambda (xw script callback) (push (list script callback xw) zettel-workspace-test-wh--calls)))
-                 ((symbol-function 'zettel-workspace--frontend-make-webview-buffer)
-                  (lambda (url)
-                    (let ((buf (generate-new-buffer "page-view")))
-                      (push (cons url buf) zettel-workspace-test-wh--views)
-                      buf)))
-                 ((symbol-function 'zettel-workspace--frontend-owned-widget)
-                  (lambda (buf) (and (buffer-live-p buf) (zettel-workspace-test-wh--xw buf))))
-                 ((symbol-function 'zettel-workspace-dividers-fix-fringes) #'ignore)
-                 ;; A PAGE VIEW'S BOUNDS ARE RECORDED, never armed: a test fires
-                 ;; one by hand (`zettel-workspace-test-wh--fire').
-                 ((symbol-function 'run-at-time)
-                  (lambda (seconds _repeat function &rest args)
-                    (let ((timer (cl-list* seconds function args)))
-                      (push timer zettel-workspace-test-wh--timers)
-                      timer)))
-                 ((symbol-function 'cancel-timer)
-                  (lambda (timer) (push timer zettel-workspace-test-wh--cancelled)))
-                 ((symbol-function 'zettel-workspace--frontend-resize-widget) #'ignore)
-                 ((symbol-function 'zettel-workspace--frontend-attach-hidden)
-                  (lambda (xw window) (push (cons xw window) zettel-workspace-test-wh--attached)))
-                 ((symbol-function 'zettel-workspace--frontend-widget-view-window)
-                  (lambda (xw) (and (memq xw zettel-workspace-test-wh--in-window) (selected-window))))
-                 ((symbol-function 'zettel-workspace--frontend-delete-dead-views)
-                  (lambda (xw)
-                    ;; Recorded with how many attaches came before it.
-                    (push (cons xw (length zettel-workspace-test-wh--attached)) zettel-workspace-test-wh--dead-deleted)
-                    (if (memq xw zettel-workspace-test-wh--in-dead-window)
-                        (progn (setq zettel-workspace-test-wh--in-dead-window
-                                     (delq xw zettel-workspace-test-wh--in-dead-window))
-                               1)
-                      0)))
-                 ((symbol-function 'zettel-workspace--frontend-webview-process-id)
-                  (lambda (xw) (alist-get xw zettel-workspace-test-wh--pids)))
-                 ((symbol-function 'zettel-workspace--frontend-webview-navigate-widget)
-                  (lambda (xw uri) (push (cons xw uri) zettel-workspace-test-wh--navigated) uri))
-                 ((symbol-function 'xwidget-get)
-                  (lambda (xw prop) (plist-get (alist-get xw zettel-workspace-test-wh--xw-props) prop)))
-                 ((symbol-function 'xwidget-put)
-                  (lambda (xw prop value)
-                    (setf (alist-get xw zettel-workspace-test-wh--xw-props)
-                          (plist-put (alist-get xw zettel-workspace-test-wh--xw-props) prop value))))
-                 ((symbol-function 'zettel-workspace-host-ref)
-                  (lambda (ws) (list :id (concat "id-" ws) :dir (concat "/tmp/" ws))))
-                 ((symbol-function 'zettel-workspace-host-conn) (lambda (_ws) 'conn))
-                 ((symbol-function 'zettel-workspace--ws-by-ref-id)
-                  (lambda (id) (and (string-prefix-p "id-" id) (substring id 3))))
-                 ((symbol-function 'zettel-workspace-host-report-page-unloading)
-                  (lambda (ws on-reported _on-not-reported)
-                    (push ws zettel-workspace-test-wh--reported)
-                    (funcall on-reported)))
-                 ;; EVERY PAGE-STATE REPORT IS RECORDED AND ANSWERED AT ONCE, so
-                 ;; a workspace's next report is never held behind the last.
-                 ((symbol-function 'zettel-workspace-host--send-subject-verb)
-                  (lambda (ws op _rpc on-success _on-not-sent &optional extra)
-                    (should (equal op "page-state"))
-                    (push (list ws (plist-get extra :report)) zettel-workspace-test-wh--page-states)
-                    (funcall on-success)))
-                 ((symbol-function 'zettel-workspace-webhost-ensure) (lambda () 'host-xwidget))
-                 ((symbol-function 'zettel-workspace-link-live) (lambda () zettel-workspace-test-wh--primary))
-                 ((symbol-function 'zettel-workspace-link-successor) (lambda () zettel-workspace-test-wh--successor))
-                 ;; The host shows its own page unless a test says otherwise.
-                 ((symbol-function 'xwidget-webkit-uri) (lambda (_xw) zettel-workspace--webhost-url))
-                 ((symbol-function 'zettel-workspace-frontend-webview-url)
-                  (lambda (ws) (concat "http://ws-" ws ".localhost:1/"))))
-         (unwind-protect
-             (progn ,@body)
-           (let ((zettel-workspace--webhost-killing t))
-             (dolist (view zettel-workspace-test-wh--views)
-               (when (buffer-live-p (cdr view)) (kill-buffer (cdr view))))))))))
-
-(defun zettel-workspace-test-wh--conn (address)
-  "A REAL connection at ADDRESS: struct accessors are inlined at load time,
-so stubbing the accessor would not reach the code under test."
-  (zettel-workspace-connect-connection-create :address address))
-
-(defun zettel-workspace-test-wh--sent (method)
-  "The scripts sent that call the host's METHOD, oldest first."
-  (seq-filter (lambda (script) (string-search (format "h.%s(" method) script))
-              (reverse (mapcar #'car zettel-workspace-test-wh--calls))))
 
 ;;;; ---- The call script ----
 
@@ -2302,34 +2094,6 @@ call."
 
 ;;;; ---- Page views: one web view per loaded page ----
 
-(defvar zettel-workspace-test-wh--logged nil
-  "The INFO, WARN and ERROR records a capturing case logged, newest first.")
-
-(defmacro zettel-workspace-test-wh--capturing (&rest body)
-  "Run BODY recording every INFO, WARN and ERROR record as (LEVEL . TEXT)."
-  (declare (indent 0))
-  `(let ((zettel-workspace-test-wh--logged nil))
-     (cl-letf (((symbol-function 'zettel-workspace--emit-info)
-                (zettel-workspace-test--record-leveled-into zettel-workspace-test-wh--logged 'info))
-               ((symbol-function 'zettel-workspace--emit-warn)
-                (zettel-workspace-test--record-leveled-into zettel-workspace-test-wh--logged 'warn))
-               ((symbol-function 'zettel-workspace--emit-error)
-                (zettel-workspace-test--record-leveled-into zettel-workspace-test-wh--logged 'error)))
-       ,@body)))
-
-(defun zettel-workspace-test-wh--logged-p (level text)
-  "Non-nil when a record at LEVEL containing TEXT was captured."
-  (seq-find (lambda (record) (and (eq (car record) level) (string-search text (cdr record))))
-            zettel-workspace-test-wh--logged))
-
-(defun zettel-workspace-test-wh--view (ws)
-  "WS's page view."
-  (gethash (concat "id-" ws) zettel-workspace--webhost-views))
-
-(defun zettel-workspace-test-wh--hello (ws)
-  "WS's page says hello, as it does when it boots."
-  (zettel-workspace-test-wh--message ws "hello"))
-
 (ert-deftest zettel-workspace-test-wh-ensuring-a-page-makes-a-view-at-its-url ()
   "An ensured page is a web view of its own, at the workspace's URL."
   (zettel-workspace-test-wh--with-host
@@ -3364,14 +3128,6 @@ nowhere."
 
 ;;;; ---- Page views: their loads and processes ----
 
-(defun zettel-workspace-test-wh--page-load (ws status &optional uri)
-  "Deliver WS's page view's `load-changed' at STATUS, its view showing URI."
-  (let* ((xw (zettel-workspace-test-wh--view-xw ws))
-         (last-input-event (list 'xwidget-event 'load-changed xw status)))
-    (cl-letf (((symbol-function 'zettel-workspace--frontend-webview-uri)
-               (lambda (_xw) (or uri (concat "http://ws-" ws ".localhost:1/")))))
-      (zettel-workspace--webhost-page-callback xw 'load-changed))))
-
 (ert-deftest zettel-workspace-test-wh-a-committed-load-reports-the-view-s-process ()
   "A page view's first process is restated held, naming its pid."
   (zettel-workspace-test-wh--with-host
@@ -3531,6 +3287,38 @@ nowhere."
         (should-not (zettel-workspace-test-wh--refetches))
         (should-not zettel-workspace-test-wh--navigated)))))
 
+(ert-deftest zettel-workspace-test-wh-one-page-is-one-daemon-and-one-workspace ()
+  "Two URLs load one page whatever host names they give this machine."
+  (pcase-dolist (`(,b ,same) '(("http://ws-a.localhost:1/?workspace=a" t)
+                               ("http://page-3.localhost:1/?workspace=a" t)
+                               ("http://ws-a.localhost:2/?workspace=a" nil)
+                               ("http://ws-a.localhost:1/?workspace=b" nil)))
+    (ert-info (b)
+      (should (eq (and (zettel-workspace--webhost-same-page-p "http://ws-a.localhost:1/?workspace=a" b) t) same)))))
+
+(ert-deftest zettel-workspace-test-wh-a-daemon-with-no-port-is-refused ()
+  "The port is read off the connection's address, and one with none signals."
+  (should (equal (zettel-workspace-webhost-port (zettel-workspace-test-wh--conn "127.0.0.1:4321")) "4321"))
+  (dolist (conn (list nil (zettel-workspace-test-wh--conn "nowhere")))
+    (should-error (zettel-workspace-webhost-port conn))))
+
+(ert-deftest zettel-workspace-test-wh-a-bound-calls-back-unless-it-is-ended ()
+  "A view stands under one bound, armed with what it calls, until it is ended."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+    (let ((view (zettel-workspace-test-wh--view "alpha")))
+      ;; Act
+      (zettel-workspace--webhost-bound-view view 7 #'ignore "id-alpha")
+      ;; Assert
+      (should (equal (zettel-workspace-webhost-view-timer view) (list 7 #'ignore "id-alpha")))
+      (zettel-workspace--webhost-end-bound view)
+      (should-not (zettel-workspace-webhost-view-timer view))
+      (should (equal (car zettel-workspace-test-wh--cancelled) (list 7 #'ignore "id-alpha")))
+      ;; Ending a bound that does not stand cancels nothing.
+      (setq zettel-workspace-test-wh--cancelled nil)
+      (zettel-workspace--webhost-end-bound view)
+      (should-not zettel-workspace-test-wh--cancelled))))
+
 (ert-deftest zettel-workspace-test-wh-page-buffers-name-each-view-by-workspace ()
   "Every page view standing is listed under its workspace's name."
   (zettel-workspace-test-wh--with-host
@@ -3539,11 +3327,6 @@ nowhere."
     (should (equal (mapcar #'car (zettel-workspace-webhost-page-buffers)) '("alpha")))))
 
 ;;;; ---- Page views: a webapp reload ----
-
-(defun zettel-workspace-test-wh--reload ()
-  "Run a webapp reload as its turn of the command loop would."
-  (cl-letf (((symbol-function 'zettel-workspace-sidebar-view-navigate) #'ignore))
-    (zettel-workspace--webhost-reload-now)))
 
 (ert-deftest zettel-workspace-test-wh-a-reload-loads-the-shown-page-again-in-its-view ()
   "A webapp reload navigates the shown page's own view, handing it the reload's

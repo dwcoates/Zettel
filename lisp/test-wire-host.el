@@ -1333,6 +1333,28 @@ records a followed link as the user\='s interaction itself."
                             "{\"none\":{},\"naming\":{},\"composerEntries\":{}}")
                            :initial-prompt))))
 
+;;;; ---- The spare page's allowance ----
+
+(ert-deftest zettel-workspace-test-wire-host-workspace-decodes-the-spare-page-allowance ()
+  "A workspace whose page may be a spare says so, by the field's presence."
+  (should (eq t (plist-get (zettel-workspace-test-wire-host--decode
+                            #'zettel-workspace-wire-decode-host-workspace
+                            "{\"none\":{},\"naming\":{},\"composerEntries\":{},\"sparePageAllowed\":{}}")
+                           :spare-page-allowed))))
+
+(ert-deftest zettel-workspace-test-wire-host-workspace-without-the-allowance-allows-no-spare-page ()
+  "An absent spare_page_allowed is a workspace whose page loads at its own address."
+  (should (null (plist-get (zettel-workspace-test-wire-host--decode
+                            #'zettel-workspace-wire-decode-host-workspace
+                            "{\"none\":{},\"naming\":{},\"composerEntries\":{}}")
+                           :spare-page-allowed))))
+
+(ert-deftest zettel-workspace-test-wire-host-workspace-spare-page-allowance-carries-nothing ()
+  "HostSparePageAllowed is an empty message, so a field in it is a breach."
+  (should (zettel-workspace-test-wire-host--breach
+           #'zettel-workspace-wire-decode-host-workspace
+           "{\"none\":{},\"naming\":{},\"composerEntries\":{},\"sparePageAllowed\":{\"why\":1}}")))
+
 ;;;; ---- The standing ask ----
 
 (defun zettel-workspace-test-wire-host--ask (ask-json)
@@ -3211,6 +3233,32 @@ for its keys and its decode, through the shared helper."
                   #'zettel-workspace-wire-decode-list-slash-commands-response
                   "{\"success\":{\"stated\":{\"catalog\":{\"commands\":[{\"name\":\"a\",\"aliases\":[7]}]}}}}")
                  '("SessionCommandCatalogEntry" aliases "expected a string"))))
+
+;;;; ---- AdmitSparePage ----
+
+(ert-deftest zettel-workspace-test-wire-host-admit-spare-page-request-is-empty ()
+  "AdmitSparePage names nothing: a spare page is no workspace's."
+  (should (equal (zettel-workspace-test-wire-host--quiet
+                   (json-serialize (or (zettel-workspace-wire-encode-admit-spare-page-request) '())))
+                 "{}")))
+
+(ert-deftest zettel-workspace-test-wire-host-admit-spare-page-admitted-decodes ()
+  "Leave to make a spare page is the arm alone."
+  (should (equal (zettel-workspace-test-wire-host--decode
+                  #'zettel-workspace-wire-decode-admit-spare-page-response "{\"admitted\":{}}")
+                 '(:arm :admitted :value nil))))
+
+(ert-deftest zettel-workspace-test-wire-host-admit-spare-page-memory-short-decodes ()
+  "A refusal for memory carries the pressure level it was read at."
+  (should (equal (zettel-workspace-test-wire-host--decode
+                  #'zettel-workspace-wire-decode-admit-spare-page-response
+                  "{\"memoryShort\":{\"pressureLevel\":4}}")
+                 '(:arm :memory-short :value (:pressure-level 4)))))
+
+(ert-deftest zettel-workspace-test-wire-host-admit-spare-page-unset-answer-is-a-breach ()
+  "THE ARM IS THE ANSWER, so an answer with none is a contract breach."
+  (should (zettel-workspace-test-wire-host--breach
+           #'zettel-workspace-wire-decode-admit-spare-page-response "{}")))
 
 ;;;; ---- ListSlackChannels ----
 
