@@ -42,6 +42,42 @@ type GoPackage struct {
 	// package's //go:embed patterns match, relative to Dir; a pattern may
 	// reach into a subdirectory no flat placement holds.
 	EmbedFiles, TestEmbedFiles, XTestEmbedFiles []string
+	// DepOnly is a package no pattern matched, listed for what imports it.
+	// Only the one listing asks for it, and for what follows
+	// (workspaceListFields).
+	DepOnly bool
+	// Incomplete is a package that, or an import of which, did not load;
+	// Error is its own failure and DepsErrors its imports'.
+	Incomplete bool
+	Error      *GoPackageError
+	DepsErrors []*GoPackageError
+}
+
+// GoPackageError is why a package did not load, as `go list -e` reports it.
+type GoPackageError struct {
+	// Pos is the source line at fault, "" when there is none.
+	Pos string
+	Err string
+}
+
+func (e *GoPackageError) String() string {
+	if e.Pos == "" {
+		return e.Err
+	}
+	return e.Pos + ": " + e.Err
+}
+
+// unloaded says why p, or what it imports, did not load; "" when all did.
+func (p GoPackage) unloaded() string {
+	switch {
+	case p.Error != nil:
+		return p.Error.String()
+	case len(p.DepsErrors) > 0:
+		return p.DepsErrors[0].String()
+	case p.Incomplete:
+		return "it, or a package it imports, did not load"
+	}
+	return ""
 }
 
 // GoModule is a package's module, as `go list -json` reports it.
@@ -49,6 +85,9 @@ type GoModule struct {
 	Path  string
 	Dir   string
 	GoMod string
+	// Version is "" for a module of the workspace. Sum and GoModSum are the
+	// checksums the go command holds the module's source and go.mod to.
+	Version, Sum, GoModSum string
 }
 
 // GoLister lists every package a build of patterns in dir needs, with the
@@ -56,15 +95,20 @@ type GoModule struct {
 // tags.
 type GoLister func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error)
 
+// goListFields are the fields of one `go list -json` record a GoPackage holds.
+const goListFields = "ImportPath,Dir,Standard,Module,CgoFiles,GoFiles,CFiles,CXXFiles,MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles"
+
 // ExecGoList is GoLister over the real `go list -deps -json`. A listing the
 // tree itself makes impossible fails as a TreeFaultError.
 //
 // THE MODULE IS LISTED ALONE (GOWORK=off). In the workspace a package its
 // go.mod does not require, or a checksum its go.sum lacks, is found through
 // another module, and a unit would be keyed on files that do not name what it
-// builds. Alone, such a module fails its listing, and with it the run.
+// builds. Alone, such a module fails its listing, and with it the run. The one
+// listing of a whole run's modules proves the same by a check of its own
+// (WorkspaceGoList).
 func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
-	args := []string{"list", "-deps", "-json=ImportPath,Dir,Standard,Module,CgoFiles,GoFiles,CFiles,CXXFiles,MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles"}
+	args := []string{"list", "-deps", "-json=" + goListFields}
 	if tests {
 		args = append(args, "-test")
 	}

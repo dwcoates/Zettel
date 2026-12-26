@@ -66,7 +66,12 @@ type Deps struct {
 	// included), resolved: the profile refuses reads under all of them.
 	DenyRoots []string
 	Store     Store
-	GoList    GoLister
+	// GoList lists what is asked and nothing beside, for a narrowed run.
+	GoList GoLister
+	// WholeGoList lists for a run of whole suites (WorkspaceGoList), and for
+	// the placement check, which both ask about every Go module. nil lists each
+	// through GoList.
+	WholeGoList GoLister
 	// Toolchain answers the versions a keyed suite of kind k is built and run
 	// with.
 	Toolchain func(k roster.Kind) (map[string]string, error)
@@ -109,6 +114,14 @@ type Deps struct {
 	// keyed through (HashCache); nil reads every input for each. The recording
 	// keys nothing through it, and reads in it only which paths were there.
 	Hashes *HashCache
+}
+
+// listingWhole is d listing for a run of whole suites.
+func (d Deps) listingWhole() Deps {
+	if d.WholeGoList != nil {
+		d.GoList = d.WholeGoList
+	}
+	return d
 }
 
 // maxWhyEntries bounds how many changed inputs a reason names.
@@ -159,10 +172,6 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		}
 	case roster.GoModule, roster.E2E:
 		dir := roster.Resolve(d.Repo, s.Path)
-		tagSets := []string{""}
-		if s.IntegrationTags != "" {
-			tagSets = append(tagSets, s.IntegrationTags)
-		}
 		rel, inside, err := relInside(d.Repo, dir)
 		if err != nil {
 			return nil, err
@@ -170,7 +179,6 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		if !inside {
 			return nil, fmt.Errorf("reuse: %s's module %s is outside the checkout", s.Name, dir)
 		}
-		tagSets = append(tagSets, s.VetTags...)
 		if err := AddPatternWalk(set, d.Repo, rel); err != nil {
 			return nil, err
 		}
@@ -178,8 +186,8 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		if err := AddWorkspace(set, d.Repo); err != nil {
 			return nil, err
 		}
-		for _, tags := range tagSets {
-			pkgs, err := d.GoList(dir, tags, true, "./...")
+		for _, tags := range listingTags(s) {
+			pkgs, err := d.GoList(dir, tags, true, everyPackage)
 			if err != nil {
 				return nil, err
 			}
@@ -417,11 +425,15 @@ func (r Runner) Decide(s roster.Suite, u suites.Units, mode Mode, sandboxErr err
 	if r.Deps.Hashes == nil {
 		panic(fmt.Sprintf("reuse: %s is decided before StartDeciding", s.Name))
 	}
-	su, err := Derive(r.Deps, s, u, mode != Targeted)
+	d := r.Deps
+	if mode != Targeted {
+		d = d.listingWhole()
+	}
+	su, err := Derive(d, s, u, mode != Targeted)
 	if err != nil {
 		return SuiteVerdict{}, err
 	}
-	return Decide(r.Deps, su, mode, sandboxErr)
+	return Decide(d, su, mode, sandboxErr)
 }
 
 // Unplaced is every file of the checkout that no region places. It places
@@ -438,7 +450,7 @@ func (r Runner) Unplaced(verdicts []SuiteVerdict) ([]string, error) {
 		if s.Reuse == nil || sets[s.Name] != nil {
 			continue
 		}
-		set, err := SuiteInputs(r.Deps, s)
+		set, err := SuiteInputs(r.Deps.listingWhole(), s)
 		if err != nil {
 			return nil, fmt.Errorf("reuse: derive %s's inputs for the placement check: %w", s.Name, err)
 		}

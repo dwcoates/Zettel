@@ -1138,8 +1138,14 @@ key and a deploy's source id read a module's own `go.mod` and `go.sum` and never
 
 - Every test run starts by comparing `go.work` and every module's `go.mod`, and
   is refused, naming every difference (`testrun/internal/gowork`).
-- Reuse lists each Go suite's module alone (`GOWORK=off`), so one whose `go.mod`
-  or `go.sum` lacks what it imports fails its run.
+- Reuse holds what each module builds from to that module's own `go.mod` and
+  `go.sum`, so one that lacks what it imports fails its run.
+  - A whole run lists the modules of every Go suite in the roster by one command
+    in the workspace (`reuse.WorkspaceGoList`), and `gowork.Stated.Check` holds
+    each answer to what the module states.
+  - A narrowed run lists only what it names, and a whole run a module under
+    build tags no other suite's module uses, each module alone (`GOWORK=off`),
+    where the go command itself refuses the module.
 - `TestEveryGoModuleIsInTheWorkspace` (`daemon/reposcans`) finds a module
   `go.work` does not list.
 

@@ -395,7 +395,7 @@ func deriveGo(k unitKeyer, u suites.Units) ([]Unit, []string, error) {
 	// a narrowed run lists the packages it names. A module's vet reads them all.
 	patterns := func(tags string) []string {
 		if k.whole || slices.Contains(slices.Collect(maps.Values(vets)), tags) {
-			return []string{"./..."}
+			return []string{everyPackage}
 		}
 		named := map[string]bool{}
 		for _, p := range pkgs {

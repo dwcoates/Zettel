@@ -202,6 +202,13 @@ read. A merge changing one lands without the suite that reads it. What the owner
 ruling already covers is fixed (thirteen harnesses of `bin/` scripts that no change
 to `bin/` ran); the rest is a question in `OWNER-TODO.md`.
 
+Planning a whole run lists its Go modules' packages by one `go list`, instead of
+one for each module and each shared program (`one-go-listing`). Measured
+warm at a load average of 28 on 2026-12-24: 14.6 to 2.7 CPU-s a plan. The listings
+under build tags cost 3.9 either way. No key moves: on 2026-12-25 the one listing
+and the separate ones agreed on all 28,075 package records compared. Not yet read
+from a gate.
+
 Keying each ERT file on the Lisp modules it uses would save 1.7 CPU-s of 82.7,
 because 80 of the 92 modules in `lisp/` depend on each other in one circle.
 

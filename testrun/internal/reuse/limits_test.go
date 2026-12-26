@@ -19,6 +19,11 @@ func TestEveryHangingPlanningCommandFailsAtItsBound(t *testing.T) {
 			pkgs, err := ExecGoList(t.TempDir(), "", true, "./...")
 			return pkgs != nil, err
 		}},
+		{name: "the one listing", limit: &workspaceListLimit, want: "list the packages of every Go module", run: func(t *testing.T) (bool, error) {
+			commandtest.OnPath(t, "go", commandtest.Hang)
+			pkgs, err := ExecWorkspaceList(newOneListing(t).repo, "", true, "./...")
+			return pkgs != nil, err
+		}},
 		{name: "the sandbox probe", limit: &sandboxProbeLimit, want: "probe the sandbox", run: func(t *testing.T) (bool, error) {
 			return false, execProbe(commandtest.OnPath(t, "sandbox-exec", commandtest.Hang))
 		}},

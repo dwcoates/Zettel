@@ -15,6 +15,15 @@ type TreeFaultError struct{ Err error }
 func (e *TreeFaultError) Error() string { return e.Err.Error() }
 func (e *TreeFaultError) Unwrap() error { return e.Err }
 
+// treeFaultSaid is err, which tells the go command's report why, as a
+// TreeFaultError when why names the tree's own fault.
+func treeFaultSaid(why string, err error) error {
+	if !goTreeFaults.MatchString(why) {
+		return err
+	}
+	return &TreeFaultError{Err: err}
+}
+
 // goTreeFaults are the go command's own words for a tree it cannot list. The
 // go command exits 1 for a host's failure too (a module it could not
 // download), so only a report named here is the tree's.
@@ -27,6 +36,10 @@ var goTreeFaults = regexp.MustCompile(`(?m)` +
 	// Zettel's own module paths have no dot, so the go command reports a
 	// missing package of one as missing from the standard library.
 	`|package zettel/\S+ is not in std` +
+	// In the workspace the go command finds the module such a package would be
+	// of, and says it is not there; a module go.work lacks matches no pattern.
+	`|but does not contain package ` +
+	`|does not contain modules listed in go\.work` +
 	`|import cycle not allowed` +
 	`|found packages \S+ \(\S+\) and \S+ \(\S+\) in `)
 
@@ -35,10 +48,10 @@ var goTreeFaults = regexp.MustCompile(`(?m)` +
 // listing cut off at its bound, or never started, is never one.
 func asTreeFault(err error) error {
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || !exit.Exited() || !goTreeFaults.MatchString(err.Error()) {
+	if !errors.As(err, &exit) || !exit.Exited() {
 		return err
 	}
-	return &TreeFaultError{Err: err}
+	return treeFaultSaid(err.Error(), err)
 }
 
 // OnlyTreeFaults answers whether every failure err joins is the tree's own

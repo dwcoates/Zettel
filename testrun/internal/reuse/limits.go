@@ -18,6 +18,11 @@ var (
 	// empty module cache, as the first listing after a dependency change
 	// downloads inside it.
 	goListLimit = command.Limit{Expected: 10500 * time.Millisecond, Bound: 30 * time.Second}
+	// workspaceListLimit bounds the one listing of every module, MEASURED
+	// 2026-12-24 under a load average of 34-58: 2.4s at worst with full caches,
+	// 3.5s with an empty build cache, and 16.3s with an empty module cache, as
+	// the first listing after a dependency change downloads inside it.
+	workspaceListLimit = command.Limit{Expected: 16500 * time.Millisecond, Bound: 45 * time.Second}
 	// sandboxProbeLimit bounds the sandbox-exec probe: 16ms at worst over 200
 	// runs.
 	sandboxProbeLimit = command.Limit{Expected: 150 * time.Millisecond, Bound: 450 * time.Millisecond}

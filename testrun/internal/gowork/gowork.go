@@ -7,8 +7,9 @@
 // in the workspace compiles the source, at the versions and under the language
 // version, that building the module alone would. Check is that condition for
 // what the modules STATE, asked at the start of every run. That a module states
-// everything it needs is the other half, and the module's own listing alone
-// proves it (reuse.ExecGoList, GOWORK=off).
+// everything it needs is the other half, asked of every listing a reuse key is
+// made from: a module listed alone fails when it does not (reuse.ExecGoList,
+// GOWORK=off), and one listed with the others is held to it by Stated.Check.
 package gowork
 
 import (
@@ -42,25 +43,25 @@ type Selector func(repo string) (map[string]string, error)
 // a wait-bound step about 7x.
 var selectLimit = command.Limit{Expected: 5600 * time.Millisecond, Bound: 16 * time.Second}
 
-// ExecSelect is Selector over the real `go list -m all`.
+// InCopy calls list with the path of a copy of the workspace at repo, for one
+// go command to list in (GOWORK), and removes it.
 //
-// IT LISTS A COPY OF go.work, naming the modules where they stand. The go
+// THE COPY NAMES THE MODULES WHERE THEY STAND, and holds go.work.sum. The go
 // command writes each checksum go.work.sum lacks into the file beside the
 // go.work it reads and says nothing, so listing the checkout's own would change
-// the checkout and hide what it lacks. Here the change lands in the copy, and
-// is the error.
-func ExecSelect(repo string) (selected map[string]string, err error) {
+// the checkout and hide what it lacks.
+func InCopy(repo string, list func(file string) error) (err error) {
 	w, err := readWorkspace(repo)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dir, err := os.MkdirTemp("", "gowork-")
 	if err != nil {
-		return nil, fmt.Errorf("gowork: make a place for %s's copy: %w", File, err)
+		return fmt.Errorf("gowork: make a place for %s's copy: %w", File, err)
 	}
 	defer func() {
 		if rmErr := os.RemoveAll(dir); rmErr != nil {
-			selected, err = nil, errors.Join(err, fmt.Errorf("gowork: remove %s's copy: %w", File, rmErr))
+			err = errors.Join(err, fmt.Errorf("gowork: remove %s's copy: %w", File, rmErr))
 		}
 	}()
 	lines := []string{"go " + w.goVersion}
@@ -71,31 +72,49 @@ func ExecSelect(repo string) (selected map[string]string, err error) {
 		lines = append(lines, "use "+strconv.Quote(filepath.Join(repo, d)))
 	}
 	if err := os.WriteFile(filepath.Join(dir, File), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
-		return nil, fmt.Errorf("gowork: copy %s: %w", File, err)
+		return fmt.Errorf("gowork: copy %s: %w", File, err)
 	}
 	sums, err := readSums(repo)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, sumFile), sums, 0o644); err != nil {
-		return nil, fmt.Errorf("gowork: copy %s: %w", sumFile, err)
+		return fmt.Errorf("gowork: copy %s: %w", sumFile, err)
 	}
-	out, err := command.Output(command.Call{
-		What: "list the workspace's module versions", Limit: selectLimit, Dir: repo,
-		Env:  append(os.Environ(), "GOWORK="+filepath.Join(dir, File), "GOFLAGS=", "GOENV=off"),
-		Name: "go", Args: []string{"list", "-m", "-f", "{{.Path}} {{.Version}}", "all"},
+	return list(filepath.Join(dir, File))
+}
+
+// ExecSelect is Selector over the real `go list -m all`, in a copy of the
+// workspace (InCopy): a checksum the go command adds to it is one go.work.sum
+// lacks, and is the error.
+func ExecSelect(repo string) (map[string]string, error) {
+	var out []byte
+	err := InCopy(repo, func(file string) error {
+		sums, err := readSums(filepath.Dir(file))
+		if err != nil {
+			return err
+		}
+		out, err = command.Output(command.Call{
+			What: "list the workspace's module versions", Limit: selectLimit, Dir: repo,
+			Env:  append(os.Environ(), "GOWORK="+file, "GOFLAGS=", "GOENV=off"),
+			Name: "go", Args: []string{"list", "-m", "-f", "{{.Path}} {{.Version}}", "all"},
+		})
+		if err != nil {
+			return fmt.Errorf("gowork: %w", err)
+		}
+		after, err := readSums(filepath.Dir(file))
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(sums, after) {
+			return fmt.Errorf("gowork: %s lacks checksums the workspace needs; run `go list -m all` at the repository's root and commit the file", sumFile)
+		}
+		return nil
 	})
-	if err != nil {
-		return nil, fmt.Errorf("gowork: %w", err)
-	}
-	after, err := readSums(dir)
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(sums, after) {
-		return nil, fmt.Errorf("gowork: %s lacks checksums the workspace needs; run `go list -m all` at the repository's root and commit the file", sumFile)
-	}
-	selected = map[string]string{}
+	selected := map[string]string{}
 	for line := range strings.Lines(string(out)) {
 		path, version, _ := strings.Cut(strings.TrimSpace(line), " ")
 		if path != "" {
