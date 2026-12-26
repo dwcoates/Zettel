@@ -1317,9 +1317,10 @@ func (r *resolver) upsert(s *wsState, at placement, row *frontendv1.FeedRow, dur
 			how:   how,
 			index: f.indexOf(id),
 			// The sequence its publication takes, which is the next one.
-			seq:   f.seq + 1,
-			turn:  row.GetTurn().GetValue(),
-			quiet: quiet,
+			seq:      f.seq + 1,
+			turn:     row.GetTurn().GetValue(),
+			quiet:    quiet,
+			recorded: at.pin == pinAsRecorded,
 		})
 		// A RESPONSE ROW'S PLACEMENT SUPERSEDES THE THINKING ROW BEFORE IT. The
 		// earlier row is re-pushed AFTER this row's own publication, so a reader

@@ -3532,6 +3532,8 @@ not been late (`docs/investigations/2026-09-27-feed-row-order-plan.md`).
   resolver's mutex ends (`internal/resolve/feed/placed.go`): `count`, what
   every row shares stated once, and `rows` with what differs. A row placed
   alone keeps the flat record. Find a row in either with `--match <row id>`.
+  Rows drawn again from their durable records are counted, not listed
+  (`first_row`, `last_row`): each one's first draw recorded its key.
 
 ## A retired entry removes what the feed drew for it
 
