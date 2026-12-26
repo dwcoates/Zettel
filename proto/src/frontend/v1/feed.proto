@@ -4099,6 +4099,10 @@ message FeedContextCutCompactionFailed {
 message FeedMergeTab {
   // The tab's badge label in whichever strip it is drawn in.
   FeedMergeTabLabel label = 1;
+  // THE STEP OF THE MERGE'S RECORD (frontend.v1.MergeStep.id) whose detail
+  // this row is: the bubble draws the row under that step's subtab. Empty on a
+  // row written before the record, which the bubble says it cannot place.
+  string step_id = 21;
   // WHICH TAB THIS IS. The arm is the tab's kind, and it fixes both where the
   // tab is drawn (top-level, or as a subtab of rebasing or tests) and what
   // its content is.

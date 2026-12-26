@@ -427,6 +427,7 @@ func (o *orchestrator) publishRoundTab(ws ids.WorkspaceID, lease ids.LeaseID, ki
 // redraws it when the hold moves (republishBubbles). It answers whether the
 // feed wrote it: false when the record holds the row exactly as drawn.
 func (o *orchestrator) publishTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
+	o.stampStep(ws, lease, key, tab)
 	kept, hold := o.bubbleTabs.keep(ws, lease, key, tab)
 	// A LATER PUBLICATION OF THE SAME TAB is its own publisher's to draw;
 	// only a hold that moved meanwhile is drawn again here.

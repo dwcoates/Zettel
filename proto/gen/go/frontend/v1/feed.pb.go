@@ -24071,6 +24071,10 @@ type FeedMergeTab struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tab's badge label in whichever strip it is drawn in.
 	Label *FeedMergeTabLabel `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// THE STEP OF THE MERGE'S RECORD (frontend.v1.MergeStep.id) whose detail
+	// this row is: the bubble draws the row under that step's subtab. Empty on a
+	// row written before the record, which the bubble says it cannot place.
+	StepId string `protobuf:"bytes,21,opt,name=step_id,json=stepId,proto3" json:"step_id,omitempty"`
 	// WHICH TAB THIS IS. The arm is the tab's kind, and it fixes both where the
 	// tab is drawn (top-level, or as a subtab of rebasing or tests) and what
 	// its content is.
@@ -24130,6 +24134,13 @@ func (x *FeedMergeTab) GetLabel() *FeedMergeTabLabel {
 		return x.Label
 	}
 	return nil
+}
+
+func (x *FeedMergeTab) GetStepId() string {
+	if x != nil {
+		return x.StepId
+	}
+	return ""
 }
 
 func (x *FeedMergeTab) GetKind() isFeedMergeTab_Kind {
@@ -33467,9 +33478,10 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\asummary\x18\x01 \x01(\tR\asummary\"n\n" +
 	"\x1eFeedContextCutCompactionFailed\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x126\n" +
-	"\x06marker\x18\x02 \x01(\v2\x1e.frontend.v1.FeedOutcomeMarkerR\x06marker\"\xf3\b\n" +
+	"\x06marker\x18\x02 \x01(\v2\x1e.frontend.v1.FeedOutcomeMarkerR\x06marker\"\x8c\t\n" +
 	"\fFeedMergeTab\x124\n" +
-	"\x05label\x18\x01 \x01(\v2\x1e.frontend.v1.FeedMergeTabLabelR\x05label\x126\n" +
+	"\x05label\x18\x01 \x01(\v2\x1e.frontend.v1.FeedMergeTabLabelR\x05label\x12\x17\n" +
+	"\astep_id\x18\x15 \x01(\tR\x06stepId\x126\n" +
 	"\x05queue\x18\x02 \x01(\v2\x1e.frontend.v1.FeedMergeTabQueueH\x00R\x05queue\x12?\n" +
 	"\brebasing\x18\t \x01(\v2!.frontend.v1.FeedMergeTabRebasingH\x00R\brebasing\x12L\n" +
 	"\rrebase_commit\x18\r \x01(\v2%.frontend.v1.FeedMergeTabRebaseCommitH\x00R\frebaseCommit\x126\n" +
