@@ -378,10 +378,6 @@ func (s *server) StartSession(ctx context.Context, req *connect.Request[shimv1.S
 
 func (s *server) startSession(ctx context.Context, req *connect.Request[shimv1.StartSessionRequest]) (*connect.Response[shimv1.StartSessionResponse], error) {
 	s.enter(RPCStartSession, req.Msg)
-	if s.profile.HangStartSession {
-		<-ctx.Done()
-		return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
-	}
 	if s.profile.ExitOn == "start_session" {
 		s.exit(s.profile.ExitCode, s.profile.Stderr)
 	}

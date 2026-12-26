@@ -66,10 +66,6 @@ type ShimProfile struct {
 	// not. See the fake's own Profile for why that matters.
 	HibernateFailure      string `json:"hibernate_failure,omitempty"`
 	HibernateTurnInFlight bool   `json:"hibernate_turn_in_flight,omitempty"`
-	// HangStartSession makes the fake never answer StartSession, waiting out
-	// the caller's context instead. It is what pins a boot's own bring-up
-	// open on a workspace whose shim never answers.
-	HangStartSession bool `json:"hang_start_session,omitempty"`
 	// NoTranscriptUntilTurn withholds the transcript until the first turn, the
 	// way the vendor does: a session bounced before its first turn names a
 	// conversation with no transcript at all.
@@ -754,17 +750,6 @@ func (s *ShimControl) AwaitAgentWatch() {
 func (s *ShimControl) Exit(code int, stderr string) {
 	s.t.Helper()
 	s.sendAllowingRefusal(controlCommand{Op: "exit", Code: code, Stderr: stderr})
-}
-
-// AwaitGone waits for the fake to release its workspace kernel lock, which is
-// how the harness knows the process is really reaped.
-func (s *ShimControl) AwaitGone() {
-	s.t.Helper()
-	// The stand-down can close the control connection before this call begins.
-	// connect captured the process identity while the socket was known-live, so
-	// waiting never silently succeeds merely because the dying fake cannot
-	// answer one last info request.
-	s.d.AwaitProcessExit(s.pid)
 }
 
 func encode(t testing.TB, m proto.Message) string {
