@@ -423,6 +423,31 @@ hand any more:
   and a following reader stays at the tail. Every fixture row carries a key
   (`test/feed-order.ts`: minted per id on first build, reset before each test;
   a test about order states its keys with `withOrder`).
+- **A PAGE THAT OPENS AT ITS TAIL IS PLACED IN PIECES, AND NOTHING ELSE MAY
+  MEET HALF OF IT** (2026-12-24). In front of a reader (`opensTailFirst`: the
+  feed scrolls, no row is selected, the page is seen) the newest rows that fill
+  the view stand in the first frame, and the rest of the same daemon page land
+  above them over later frames (`PageRest` in `src/feed/feed-view.ts`; which
+  rows and where a page may be cut, `src/feed/tail-first.ts`). Until then the
+  waiting rows are not in the feed: not in `rows()`, not drawn, not in the
+  order. So a new consumer either goes through `serializeWalk`, which waits for
+  them, or places them at once first (`placeWaiting`), as a push that touches
+  them (it is for one, sorts among them, names one as its container or its
+  turn's answer, or is a separation), a selection or jump naming one, and a page
+  that stops being seen do;
+  "load previous page" is offered only once the page stands whole. Each piece
+  lands as a page of the walk does (`landAbove`), in a turn of the page's draw
+  pace after its pushes (`nextPiece`, `src/draw-pace.ts`). A row holding a tree
+  ends its landing: a tree is drawn as its row enters the document, not when
+  the row is drawn, so only a budget read after the landing counts it. A row whose body
+  cannot be read stands as its failure in its place, as in any feed. A failure
+  that leaves a row's draw (a crash, or a bubble whose head cannot be read)
+  gives up the rows not standing: the walk's edge moves to the oldest row that
+  stands and ERROR `feed.page-rest-given-up` names the row. `feed.page-placed`
+  says how many rows the first pass places (`first_pass_rows`),
+  `feed.page-painted` how many stood in the first frame (`first_rows`), and
+  INFO `feed.page-whole` when the rest stood, in how many `pieces` and
+  `placed_by` what.
 - **THE ONE EXCEPTION TO IT: THE CLIENT'S LINK VERDICT** (owner ruling,
   2026-09-13, `docs/REALTEST-JUDGEMENT-CALLS.md`, "webapp-side failures reach
   the footer"). When a call to the daemon fails at THIS end, no daemon can push

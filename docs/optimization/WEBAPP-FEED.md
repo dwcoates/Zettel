@@ -135,6 +135,56 @@ at the median, 500 at p95. A page of 30 rows or more takes 248 ms, about 5.3 ms 
 daemon's answer takes 15. Of the 36 stalls near a page start, 32 (7.0 of 8.2 s) fell while the
 rows were placed or painted, by time and not by proof. Page start belongs to `perf-switching`.
 
+### The newest rows first
+
+Built. A page that opens at its tail in front of a reader draws the newest rows that fill the
+view, and the rest of the same page above them after the first frame (`webapp/AGENTS.md`, "A PAGE
+THAT OPENS AT ITS TAIL IS PLACED IN PIECES"). Measured on 2026-12-24 at 04:11 in headless WebKit,
+one run before and one after, at loads of 21 to 24. Milliseconds from the daemon's answer.
+
+| Page | First frame painted | Longest block | Page whole | Rows in the first frame |
+| --- | --- | --- | --- | --- |
+| 40 mixed rows: 25 thinking, 10 plain, 5 trees | 222 to 105 | 170 to 84 | 222 to 265 | 40 to 9 |
+| 40 plain rows | 38 to 38 | 30 to 28 | 38 to 71 | 40 to 34 |
+| 40 thinking rows | 251 to 246 | 180 to 175 | 251 to 246 | 40 to 40 |
+| 5 trees | 82 to 75 | 72 to 64 | 82 to 109 | 5 to 4 |
+
+- **The gain is on a mixed page alone**: half the wait for the first frame, for a page that stands
+  whole 43 ms later, above the view.
+- **40 short plain rows gain nothing**, because the view holds 34 of them.
+- **40 thinking rows gain nothing** for the same reason: at one line each they stand 1,461 px tall,
+  and the first frame asks for 1,350, one and a half views.
+- Differences of up to about 20 ms are noise: a page of one row, which the change does not touch,
+  read 46 before and 27 after.
+- **It saves no layout.** Layouts forced by a script reading them went from 187 to 194 on the mixed
+  page and from 1 to 5 on the plain one, one a landing. The frames' own layouts are not counted.
+
+### What a page of bubbles still spends its time on
+
+Traced on 2026-12-24 at 04:15 to 04:20, one run a case, at loads of 17 to 26: the branch
+alone, and a scratch merge of it with `perf-switching`, which measures boxes in one pass a frame.
+Milliseconds the main thread was busy, painting included.
+
+| 40 rows | The branch alone | With `perf-switching` |
+| --- | --- | --- |
+| Plain | 38 | 40 |
+| Thinking, 33 characters, nothing hidden | 40 | 43 |
+| Thinking, 260 characters | 201 | 58 |
+| Thinking, 1,720 characters | 238 | 76 |
+| Mixed | 238 | 177 |
+| Layouts forced, thinking | 284 | 6 |
+| Layouts forced, mixed | 194 | 29 |
+
+- **A thinking row costs 6 ms because its one visible line is measured, not because of the text it
+  hides.** Every box that hides text was measured three times (once for its text, twice for its
+  size), a character at a time: about 210 rectangles read a time. The one pass measures it
+  once, with every other box of the frame, near the cut alone.
+- **The hidden text itself costs about 0.45 ms a row** of 1,720 characters. It stays drawn, so that
+  copying, finding and opening never meet an older text.
+- **Of the 29 layouts left on the mixed page**, 10 are the five trees' own (`src/bubble/body.ts`,
+  two each), 10 are the one pass's, two in each frame that draws new boxes, 7 follow the tail, one a
+  landing, and 2 decide how much the first frame holds or were not traced to a function.
+
 ## Second reading, 2026-12-24
 
 The logs from 2026-12-23 13:36 to 2026-12-24 01:22, before any of this team's changes ran

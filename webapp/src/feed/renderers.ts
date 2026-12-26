@@ -254,6 +254,49 @@ export function drawFeedBreadcrumb(crumb: FeedBreadcrumb, rc: RowContext): HTMLE
   return el;
 }
 
+/** What the arranger draws from one row on: the row alone, or a run or a group of rows as one. */
+export type ArrangedTogether =
+  | { readonly as: "row"; readonly end: number }
+  | { readonly as: "run"; readonly end: number }
+  | { readonly as: "group"; readonly kind: string; readonly end: number };
+
+/**
+ * WHERE THE ROWS DRAWN AS ONE WITH ROWS[START] END (exclusive), the one answer
+ * the arranger lays rows out by and an opening page is cut by (tail-first.ts):
+ * a run of final responses, a group of tool cards, or the row alone. BY says
+ * which of the two the feed draws; every feed with a body draws both.
+ */
+export function arrangedFrom(
+  rows: readonly FeedRow[],
+  start: number,
+  by: { readonly runs: boolean; readonly groups: boolean } = { runs: true, groups: true },
+): ArrangedTogether {
+  const row = rows[start];
+  const runEnd = by.runs ? responseRunEnd(rows, start) : start + 1;
+  if (runEnd > start + 1) return { as: "run", end: runEnd };
+  // A group is only ever of TOP-LEVEL groupable cards: a parented row nests, and
+  // its appearance between two same-kind cards breaks the group.
+  const kind = by.groups && row.parent?.row === undefined ? groupKindOf(row) : null;
+  if (kind === null) return { as: "row", end: start + 1 };
+  // A GROUP NEVER SPANS TWO TURNS (owner-approved, 2026-09-24): its cards
+  // share one `turn`, both unset or equal, so a turn boundary with no row
+  // between the two turns' cards still breaks it. The one exception is a
+  // kind whose cards are each their own turn's (`groupSpansTurns`).
+  const turn = row.turn?.value;
+  const spansTurns = groupSpansTurns(kind);
+  let end = start + 1;
+  while (
+    end < rows.length &&
+    rows[end].parent?.row === undefined &&
+    groupKindOf(rows[end]) === kind &&
+    (spansTurns || rows[end].turn?.value === turn)
+  ) {
+    end += 1;
+  }
+  // A group of one is a lone card.
+  return end - start >= 2 ? { as: "group", kind, end } : { as: "row", end };
+}
+
 /**
  * Lay a feed's rows out in order, nesting each row that names a container and
  * batching each maximal run of consecutive same-kind tool cards into ONE tabbed
@@ -303,45 +346,24 @@ export function arrangeSubfeedRows(
   let i = 0;
   while (i < rows.length) {
     const row = rows[i];
-    const runEnd = runs === undefined ? i + 1 : responseRunEnd(rows, i);
-    if (runEnd > i + 1) {
-      const members = rows.slice(i, runEnd).map((member) => drawPlaced(member, view, placed));
-      // `runs` is defined here — `runEnd` passes `i + 1` only when it is.
+    const together = arrangedFrom(rows, i, { runs: runs !== undefined, groups: groups !== undefined });
+    if (together.as === "run") {
+      const members = rows.slice(i, together.end).map((member) => drawPlaced(member, view, placed));
+      // `runs` is defined here — `arrangedFrom` answers a run only when it is.
       top.push(runs!.arrange(responseRunKey(row.id?.value ?? ""), members));
-      i = runEnd;
+      i = together.end;
       continue;
     }
-    // A run is only ever of TOP-LEVEL groupable cards: a parented row nests, and
-    // its appearance between two same-kind cards breaks the run.
-    const kind = groups !== undefined && row.parent?.row === undefined ? groupKindOf(row) : null;
-    if (kind !== null) {
-      // A RUN NEVER SPANS TWO TURNS (owner-approved, 2026-09-24): its cards
-      // share one `turn`, both unset or equal, so a turn boundary with no row
-      // between the two turns' cards still breaks it. The one exception is a
-      // kind whose cards are each their own turn's (`groupSpansTurns`).
-      const turn = row.turn?.value;
-      const spansTurns = groupSpansTurns(kind);
-      let j = i + 1;
-      while (
-        j < rows.length &&
-        rows[j].parent?.row === undefined &&
-        groupKindOf(rows[j]) === kind &&
-        (spansTurns || rows[j].turn?.value === turn)
-      ) {
-        j += 1;
-      }
-      if (j - i >= 2) {
-        const members: GroupMember[] = rows.slice(i, j).map((member) => ({
-          id: member.id?.value ?? "",
-          element: drawPlaced(member, view, placed),
-          clock: memberClockOf(member),
-        }));
-        // `groups` is defined here — `kind` is non-null only when it is.
-        top.push(groups!.arrange(groupKey(kind, members[0].id), kind, members));
-        i = j;
-        continue;
-      }
-      // A run of one is a lone card: fall through to the ordinary placement.
+    if (together.as === "group") {
+      const members: GroupMember[] = rows.slice(i, together.end).map((member) => ({
+        id: member.id?.value ?? "",
+        element: drawPlaced(member, view, placed),
+        clock: memberClockOf(member),
+      }));
+      // `groups` is defined here — `arrangedFrom` answers a group only when it is.
+      top.push(groups!.arrange(groupKey(together.kind, members[0].id), together.kind, members));
+      i = together.end;
+      continue;
     }
     const el = drawPlaced(row, view, placed);
     const parent = row.parent?.row;

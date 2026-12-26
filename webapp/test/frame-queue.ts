@@ -14,6 +14,11 @@ export interface FrameQueue {
   frame: (callback: () => void) => void;
   /** Start one frame: run every callback waiting when it starts. */
   run: () => void;
+  /**
+   * Start one frame and let the microtasks each callback queued run out before
+   * the next callback, as a browser does and `run` does not.
+   */
+  runApart: () => Promise<void>;
   /** Start frames until no callback is waiting. */
   drain: () => void;
   /** How many callbacks wait for the next frame. */
@@ -26,10 +31,13 @@ export interface FrameQueue {
 export function frameQueue(): FrameQueue {
   let waiting: Array<() => void> = [];
   let asked = 0;
-  const run = (): void => {
+  const take = (): Array<() => void> => {
     const due = waiting;
     waiting = [];
-    for (const callback of due) callback();
+    return due;
+  };
+  const run = (): void => {
+    for (const callback of take()) callback();
   };
   return {
     frame: (callback) => {
@@ -37,6 +45,12 @@ export function frameQueue(): FrameQueue {
       waiting.push(callback);
     },
     run,
+    runApart: async () => {
+      for (const callback of take()) {
+        callback();
+        for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      }
+    },
     drain: () => {
       while (waiting.length > 0) run();
     },

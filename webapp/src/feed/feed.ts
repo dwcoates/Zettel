@@ -165,7 +165,7 @@ export interface FeedDeps {
    * Whether the host shows this page (`presence.ts`); the root feed frees its
    * older rows each time it stops (`unshown-trim.ts`). Defaults to the page's.
    */
-  presence?: Pick<Presence, "shown" | "onChange">;
+  presence?: Pick<Presence, "shown" | "seen" | "onChange">;
   /**
    * The root feed's held section: where it draws (`host`, the page's own
    * `#hold-tray`, after the rows in the same scroll zone), and the editor's own
@@ -369,6 +369,7 @@ export function mountFeed(
         ? undefined
         : { box: scrollBox, tail, hold: walkHold },
     selectionVisibility: selectionVisibility ?? undefined,
+    presence: deps.presence,
     onSelectionExpand: afterSelectionToggle,
   });
 
@@ -852,6 +853,9 @@ export function mountFeed(
   ): Promise<boolean> {
     await firstPage;
     if (disposed) return false;
+    // THE ROW MAY BE ONE THE OPENING PAGE HAS NOT PLACED YET: a jump finds the
+    // page whole, never asking the daemon where a row it sent already lives.
+    root.placeWaitingRows();
     let here = findAcrossOpenFeeds(root, id);
     if (here === null) {
       // THE ROW MAY HAVE ARRIVED AND WAIT TO BE DRAWN: the jump travels

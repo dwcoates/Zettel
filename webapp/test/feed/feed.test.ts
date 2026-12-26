@@ -2,6 +2,7 @@
 import { createEditorIngressView } from "../../src/held/editor-ingress.js";
 import { EDITOR_INGRESS_ID_PREFIX, HELD_ITEM_ATTRIBUTE } from "../../src/held/section.js";
 import { pagePresence } from "../../src/presence.js";
+import { FEED_BODY_CLASS } from "../../src/feed/row-id.js";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
 import { createControl } from "../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1342,6 +1343,29 @@ describe("mountFeed: selectDetachedWork", () => {
       cardIn(host, "r1")?.classList.contains(SELECTED_ENTRY_CLASS),
       scroll.scrollTop,
     ]).toEqual([true, 500]);
+  });
+
+  it("lands on a row the opening page has not placed yet, asking the daemon nothing", async () => {
+    // Arrange: rows of 100px under a 300px view, so the oldest waits for a later frame.
+    const rows = Array.from({ length: 20 }, (_, i) => responseRow(`r${i}`));
+    const h = rootPage(rows);
+    const { scroll, host } = scrollHost();
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, get: () => 300 });
+    const feed = mountFeed(host, h.ctx, {
+      renderers: stubRenderers(),
+      scrollBox: scroll,
+      presence: { shown: () => true, seen: () => true, onChange: () => () => undefined },
+    });
+    const body = host.querySelector<HTMLElement>(`.${FEED_BODY_CLASS}`);
+    if (body === null) throw new Error("the feed has no body");
+    body.getBoundingClientRect = () => boxRect({ top: 0, height: 100 * host.querySelectorAll("[data-feed-row]").length });
+    await settle();
+    const waited = host.querySelector('[data-feed-row="r0"]') === null;
+    // Act
+    const landed = await feed.selectDetachedWork(feedId("r0"));
+    // Assert
+    expect([waited, landed, h.calls.openFeed.length]).toEqual([true, true, 1]);
+    feed.dispose();
   });
 
   it("asks the daemon where an undrawn row lives", async () => {

@@ -6,6 +6,7 @@ import { FeedBreadcrumbSchema, FeedRowSchema } from "../../../proto/gen/ts/front
 import {
   NEST_ATTRIBUTE,
   arrangeSubfeedRows,
+  arrangedFrom,
   armName,
   defaultBubbleBody,
   drawBreadcrumbTrail,
@@ -91,6 +92,68 @@ describe("nestSlot", () => {
   it("reuses the slot, so nesting does not multiply it", () => {
     const container = document.createElement("article");
     expect(nestSlot(container)).toBe(nestSlot(container));
+  });
+});
+
+describe("arrangedFrom", () => {
+  it("answers a lone row", () => {
+    expect(arrangedFrom([userPromptRow("p", "hi"), responseRow("a")], 0)).toEqual({ as: "row", end: 1 });
+  });
+
+  it("answers the last row of a feed alone", () => {
+    expect(arrangedFrom([userPromptRow("p", "hi"), responseRow("a")], 1)).toEqual({ as: "row", end: 2 });
+  });
+
+  it("answers a run of final responses, the ending between them included", () => {
+    const rows = [finalResponseRow("a"), turnEndedRow("e", "t1"), finalResponseRow("b"), userPromptRow("p", "hi")];
+    expect(arrangedFrom(rows, 0)).toEqual({ as: "run", end: 3 });
+  });
+
+  it("answers a group of one turn's same tool", () => {
+    const rows = [toolCallRow("a", "returned", { turn: "t" }), toolCallRow("b", "returned", { turn: "t" }), responseRow("c")];
+    expect(arrangedFrom(rows, 0)).toMatchObject({ as: "group", end: 2 });
+  });
+
+  it("answers a lone card for a group of one", () => {
+    expect(arrangedFrom([toolCallRow("a", "returned"), responseRow("c")], 0)).toEqual({ as: "row", end: 1 });
+  });
+
+  it("ends a group where the turn changes", () => {
+    const rows = [toolCallRow("a", "returned", { turn: "t" }), toolCallRow("b", "returned", { turn: "u" })];
+    expect(arrangedFrom(rows, 0)).toEqual({ as: "row", end: 1 });
+  });
+
+  it("keeps vendor faults of several turns in one group", () => {
+    expect(arrangedFrom([faultEndingRow("a", "t"), faultEndingRow("b", "u")], 0)).toMatchObject({ as: "group", end: 2 });
+  });
+
+  it("answers rows one by one for a feed that draws no runs", () => {
+    const rows = [finalResponseRow("a"), finalResponseRow("b")];
+    expect(arrangedFrom(rows, 0, { runs: false, groups: true })).toEqual({ as: "row", end: 1 });
+  });
+
+  it("answers rows one by one for a feed that draws no groups", () => {
+    const rows = [toolCallRow("a", "returned"), toolCallRow("b", "returned")];
+    expect(arrangedFrom(rows, 0, { runs: true, groups: false })).toEqual({ as: "row", end: 1 });
+  });
+
+  it("is what the arranger lays its top level out by", () => {
+    // Arrange
+    const rows = [
+      userPromptRow("p", "hi"),
+      toolCallRow("a", "returned"),
+      toolCallRow("b", "returned"),
+      finalResponseRow("c"),
+      finalResponseRow("d"),
+      responseRow("e"),
+    ];
+    const host = document.createElement("div");
+    // Act
+    arrangeSubfeedRows(host, viewOf(rows), createToolGroupStore(createTicker()), createResponseRunStore());
+    // Assert: one top-level element for each of its answers.
+    let answers = 0;
+    for (let i = 0; i < rows.length; i = arrangedFrom(rows, i).end) answers += 1;
+    expect([host.children.length, answers]).toEqual([4, 4]);
   });
 });
 
