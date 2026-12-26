@@ -55,7 +55,8 @@ type Carry struct {
 	// Workspace is the workspace carried.
 	Workspace ids.WorkspaceID `json:"workspace"`
 	// Daemon is the incumbent that wrote it: a successor honors only the
-	// carry of the daemon it is adopting from.
+	// carry of the daemon it is adopting from, or one that daemon was itself
+	// taking up when it ended (carryIsFrom).
 	Daemon ids.InstanceID `json:"daemon"`
 	// MidWork records that the workspace had a turn or detached work in
 	// flight when its move was sealed: the successor must learn the adopted
@@ -252,6 +253,47 @@ func (c *controller) refusalPath(ws ids.WorkspaceID) string {
 	return filepath.Join(c.carryDir(), string(ws)+".refused")
 }
 
+// takerPath is the marker by which TAKER states that it is taking up the carry
+// of ws. EACH TAKER HAS A FILE OF ITS OWN, so none is ever rewritten: the
+// incumbent may retire the carry while a successor writes its marker, and a
+// marker written into the carry itself would put a retired carry back.
+func (c *controller) takerPath(ws ids.WorkspaceID, taker ids.InstanceID) string {
+	return filepath.Join(c.carryDir(), string(ws)+".taker."+string(taker))
+}
+
+// markTaking states, BEFORE this daemon claims the row, that it is taking up
+// the workspace's carry. A daemon that dies between its claim and the carry's
+// retirement leaves both files, and the next one knows the carry was never
+// taken up (carryIsFrom).
+func (c *controller) markTaking(ws ids.WorkspaceID, fields dlog.Context) error {
+	if err := writeAtomically(c.carryDir(), c.takerPath(ws, c.deps.Instance), "taker-*", nil); err != nil {
+		c.log.Error(opCarry, "could not state that this daemon takes up the handover carry; the workspace is not adopted", dlog.WithCause(fields, err))
+		return fmt.Errorf("rollout: mark the carry of %q as being taken up: %w", ws, err)
+	}
+	return nil
+}
+
+// carryIsFrom reports whether CARRY is the one an adoption of WS from OUTGOING
+// takes up: the one OUTGOING wrote, or one another daemon wrote that OUTGOING
+// had begun to take up and never retired, because it ended first.
+func (c *controller) carryIsFrom(ws ids.WorkspaceID, carry Carry, outgoing ids.InstanceID) (bool, error) {
+	if carry.Workspace != ws {
+		return false, nil
+	}
+	if carry.Daemon == outgoing {
+		return true, nil
+	}
+	_, err := os.Stat(c.takerPath(ws, outgoing))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	default:
+		return false, fmt.Errorf("rollout: read whether %s was taking up the carry of %q: %w", outgoing, ws, err)
+	}
+}
+
 // writeCarry records one workspace's carry ATOMICALLY: a half-written carry
 // read by the successor would install half of what the queue held.
 func (c *controller) writeCarry(carry Carry) error {
@@ -298,11 +340,19 @@ func (c *controller) readCarry(ws ids.WorkspaceID) (Carry, bool, error) {
 	return carry, true, nil
 }
 
-// removeCarry retires one workspace's carry and its refusal marker. Neither
-// being there already is success.
+// removeCarry retires one workspace's carry, its takers' markers and its
+// refusal marker. None being there already is success.
+//
+// THE TAKERS' MARKERS GO FIRST: a carry left without them is stale to every
+// later daemon, while a marker outliving a taken-up carry's failed removal
+// would have it installed twice.
 func (c *controller) removeCarry(ws ids.WorkspaceID) error {
 	var failures []error
-	for _, path := range []string{c.carryPath(ws), c.refusalPath(ws)} {
+	paths, err := filepath.Glob(c.takerPath(ws, "*"))
+	if err != nil {
+		failures = append(failures, err)
+	}
+	for _, path := range append(paths, c.carryPath(ws), c.refusalPath(ws)) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			failures = append(failures, err)
 		}
@@ -562,10 +612,11 @@ func decodeCold(raw json.RawMessage) (*conversationv1.SessionCold, error) {
 // THE SUCCESSOR'S HALF. Everything below runs on the daemon adopting the
 // workspace, inside adopt.
 
-// takeCarry reads the carry the outgoing daemon wrote for ws. A carry some
-// OTHER daemon wrote is a stale one -- its move never landed and nothing
-// consumed it -- and installing it would replay acts that daemon already put
-// back: it is retired at ERROR and the adoption goes on uncarried.
+// takeCarry reads the carry the outgoing daemon wrote for ws, or was itself
+// taking up when it ended (carryIsFrom). Any other daemon's is a stale one --
+// its move never landed and nothing consumed it -- and installing it would
+// replay acts that daemon already put back: it is retired at ERROR and the
+// adoption goes on uncarried.
 func (c *controller) takeCarry(ws ids.WorkspaceID, outgoing ids.InstanceID, fields dlog.Context) (Carry, bool, error) {
 	carry, found, err := c.readCarry(ws)
 	if err != nil {
@@ -576,7 +627,12 @@ func (c *controller) takeCarry(ws ids.WorkspaceID, outgoing ids.InstanceID, fiel
 		c.log.Debug(opCarry, "the outgoing daemon carried nothing for the workspace", fields)
 		return Carry{}, false, nil
 	}
-	if carry.Workspace != ws || carry.Daemon != outgoing {
+	from, err := c.carryIsFrom(ws, carry, outgoing)
+	if err != nil {
+		c.log.Error(opCarry, "could not read who was taking up the handover carry; the workspace is not adopted", dlog.WithCause(fields, err))
+		return Carry{}, false, err
+	}
+	if !from {
 		c.log.Error(opCarry, "the handover carry was written by another daemon or for another workspace; it is stale and retired unread",
 			dlog.Merge(fields, dlog.Context{"carry_daemon": string(carry.Daemon), "carry_workspace": string(carry.Workspace)}))
 		if err := c.removeCarry(ws); err != nil {
@@ -585,7 +641,8 @@ func (c *controller) takeCarry(ws ids.WorkspaceID, outgoing ids.InstanceID, fiel
 		return Carry{}, false, nil
 	}
 	c.log.Info(opCarry, "read the handover carry", dlog.Merge(fields, dlog.Context{
-		"mid_work": carry.MidWork, "shim_build": carry.ShimBuild, "acts": len(carry.Queue.Acts),
+		"carry_daemon": string(carry.Daemon),
+		"mid_work":     carry.MidWork, "shim_build": carry.ShimBuild, "acts": len(carry.Queue.Acts),
 		"running_cut": carry.Queue.Cut != nil, "cold_gate": len(carry.ColdGate) > 0, "replacements": len(carry.Replacements),
 	}))
 	return carry, true, nil

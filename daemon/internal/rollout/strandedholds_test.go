@@ -493,6 +493,9 @@ func TestAnUnfinishedAdoptionKeepsOnlyTheHoldItWillDrain(t *testing.T) {
 		{name: "the carry is another daemon's", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, hold ids.LeaseID) {
 			carryFor(t, h, ws, Carry{Daemon: "daemon-long-gone", Hold: &hold})
 		}},
+		{name: "the carry is one the outgoing daemon died taking up", kept: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, hold ids.LeaseID) {
+			leftHalfTaken(t, h, ws, Carry{Hold: &hold})
+		}},
 		{name: "it has no carry", arrange: func(*testing.T, *harness, ids.WorkspaceID, ids.LeaseID) {}},
 		{name: "its carry cannot be read", failed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ ids.LeaseID) {
 			carryFor(t, h, ws, Carry{})
@@ -523,6 +526,24 @@ func TestAnUnfinishedAdoptionKeepsOnlyTheHoldItWillDrain(t *testing.T) {
 				t.Fatalf("unreadable carry recorded = %v, want %v", got, tt.failed)
 			}
 		})
+	}
+}
+
+func TestAHoldWhoseCarrysTakerCannotBeReadIsJudgedWithoutTheCarry(t *testing.T) {
+	// Arrange
+	h := newFileHarness(t)
+	ws, _ := h.workspace(t)
+	hold := leaveHold(t, h, ws, wsm.HolderRestart)
+	h.c.rendezvous[ws] = &entry{outgoing: unreadableTaker, run: newAdoptionRun()}
+	carryFor(t, h, ws, Carry{Hold: &hold})
+
+	// Act
+	h.c.releaseStrandedHolds(context.Background(), holdsOf{}, nil)
+
+	// Assert
+	wantHold(t, h, ws, "")
+	if !loggedError(h.log, opReleaseGone, "could not read who was taking up the carry of an unfinished adoption; a hold left on its workspace is judged without it") {
+		t.Fatalf("the failed read was not recorded at ERROR")
 	}
 }
 

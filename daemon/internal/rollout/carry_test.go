@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -591,6 +592,146 @@ func TestACarryFromAnotherDaemonIsRetiredUnread(t *testing.T) {
 		t.Fatalf("records = %+v, want the stale carry at ERROR", records(h.log, opCarry))
 	}
 }
+
+// leftHalfTaken leaves ws as a daemon that died taking it up does: the carry an
+// older daemon wrote, and the marker of previousDaemon, which was taking it up.
+func leftHalfTaken(t *testing.T, h *harness, ws ids.WorkspaceID, carry Carry) {
+	t.Helper()
+	carry.Daemon = "daemon-elder"
+	carryFor(t, h, ws, carry)
+	if err := os.WriteFile(h.c.takerPath(ws, previousDaemon), nil, 0o600); err != nil {
+		t.Fatalf("mark the carry as being taken up: %v", err)
+	}
+}
+
+func TestACarryADeadDaemonWasTakingUpIsTakenUp(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	leftHalfTaken(t, h, ws, Carry{Queue: bounce.Handoff{Head: "turn-9"}})
+	arm(t, h, ws, Participants{Host: true})
+
+	// Act
+	err := h.c.AdoptHost(context.Background(), ws)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptHost: %v", err)
+	}
+	h.registry.mu.Lock()
+	got := h.registry.adoptedHandoffs[ws]
+	h.registry.mu.Unlock()
+	if got.Head != "turn-9" {
+		t.Fatalf("installed = %+v, want the queue memory the dead daemon never installed", got)
+	}
+	if exists(t, h.c.carryPath(ws)) || exists(t, h.c.takerPath(ws, previousDaemon)) || exists(t, h.c.takerPath(ws, h.c.deps.Instance)) {
+		t.Fatalf("the taken-up carry or a taker's marker was left on disk")
+	}
+	if _, failed := dlog.FindRecord(records(h.log, opCarry), dlog.RecordQuery{Level: "error"}); failed {
+		t.Fatalf("records = %+v, want no error", records(h.log, opCarry))
+	}
+}
+
+// Nobody takes back a move whose taker died, so it is never refused.
+func TestAMidWorkCarryADeadDaemonWasTakingUpIsNeverRefused(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.fleet.factsErr[ws] = context.DeadlineExceeded
+	leftHalfTaken(t, h, ws, Carry{MidWork: true, ShimBuild: ""})
+	arm(t, h, ws, Participants{Host: true})
+
+	// Act
+	err := h.c.AdoptHost(context.Background(), ws)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptHost = %v, want the workspace adopted", err)
+	}
+	if exists(t, h.c.refusalPath(ws)) {
+		t.Fatalf("a refusal was written for an incumbent that is gone")
+	}
+	if !hasRecord(h, opAdopt, "error", "the adopted shim did not re-announce its session facts within the bound; the free workspace is adopted without them, and its row is drawn from them when they come") {
+		t.Fatalf("records = %+v, want the missing facts at ERROR", records(h.log, opAdopt))
+	}
+}
+
+func TestTheCarrysTakerIsNamedWhileItAdopts(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	carryFor(t, h, ws, Carry{})
+	marked := false
+	h.fleet.onAdopt = func(ids.WorkspaceID) {
+		_, err := os.Stat(h.c.takerPath(ws, h.c.deps.Instance))
+		marked = err == nil
+	}
+	arm(t, h, ws, Participants{Host: true})
+
+	// Act
+	err := h.c.AdoptHost(context.Background(), ws)
+
+	// Assert
+	if err != nil || !marked {
+		t.Fatalf("AdoptHost = %v, marked while adopting = %v; want the taker named", err, marked)
+	}
+}
+
+func TestAnAdoptionThatCannotNameItsTakerClaimsNothing(t *testing.T) {
+	// Arrange: nobody serves the workspace, which the harness opened as this
+	// daemon's, and a directory stands where the marker goes.
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	if err := h.db.ReleaseServing(context.Background(), ws, h.c.deps.Instance); err != nil {
+		t.Fatalf("ReleaseServing: %v", err)
+	}
+	carryFor(t, h, ws, Carry{})
+	if err := os.MkdirAll(filepath.Join(h.c.takerPath(ws, h.c.deps.Instance), "in-the-way"), 0o755); err != nil {
+		t.Fatalf("block the marker: %v", err)
+	}
+	arm(t, h, ws, Participants{Host: true})
+
+	// Act
+	err := h.c.AdoptHost(context.Background(), ws)
+
+	// Assert
+	if err == nil {
+		t.Fatalf("AdoptHost succeeded, want the failed marker surfaced")
+	}
+	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+		t.Fatalf("serving = (%v, %v), want the row unclaimed", owner, err)
+	}
+	if !exists(t, h.c.carryPath(ws)) {
+		t.Fatalf("the carry was retired by an adoption that claimed nothing")
+	}
+	if !hasRecord(h, opCarry, "error", "could not state that this daemon takes up the handover carry; the workspace is not adopted") {
+		t.Fatalf("records = %+v, want the failed marker at ERROR", records(h.log, opCarry))
+	}
+}
+
+func TestACarryWhoseTakerCannotBeReadIsKept(t *testing.T) {
+	// Arrange: a daemon name too long for a file name fails the read.
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	carryFor(t, h, ws, Carry{})
+
+	// Act
+	_, taken, err := h.c.takeCarry(ws, unreadableTaker, dlog.Context{})
+
+	// Assert
+	if err == nil || taken {
+		t.Fatalf("takeCarry = (%v, %v), want the failed read surfaced", taken, err)
+	}
+	if !exists(t, h.c.carryPath(ws)) {
+		t.Fatalf("the carry was retired on a failed read")
+	}
+	if !hasRecord(h, opCarry, "error", "could not read who was taking up the handover carry; the workspace is not adopted") {
+		t.Fatalf("records = %+v, want the failed read at ERROR", records(h.log, opCarry))
+	}
+}
+
+// unreadableTaker is a daemon whose marker no file system can hold.
+var unreadableTaker = ids.InstanceID(strings.Repeat("d", 300))
 
 // ---- the incumbent's half -------------------------------------------------
 
