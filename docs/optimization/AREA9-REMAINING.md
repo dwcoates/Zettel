@@ -17,7 +17,7 @@ with its own.
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
-| `logs-age-and-close`, begun 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
+| `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
 ## Free to start
