@@ -225,8 +225,9 @@ func (r *run) takeBase(ctx context.Context, tip string) error {
 
 // keepBase records, before a rebase onto TIP moves the branch, what its own
 // commits stand on before and after it (takeBase): for a merge of a batch, and for
-// one whose branch a batch left standing on another merge.
-func (r *run) keepBase(ctx context.Context, tip string) error {
+// one whose branch a batch left standing on another merge. What the rebase replays
+// and leaves out is recorded with it (wsm.RebasePlan).
+func (r *run) keepBase(ctx context.Context, p *replay) error {
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
 		return fmt.Errorf("merge: reading what the commits of %s stand on: %w", r.subject.branch, err)
@@ -238,7 +239,7 @@ func (r *run) keepBase(ctx context.Context, tip string) error {
 		if m.Bases == nil {
 			m.Bases = map[ids.WorkspaceID]wsm.BatchBase{}
 		}
-		m.Bases[r.ws] = wsm.BatchBase{Base: r.chainBase, Next: tip}
+		m.Bases[r.ws] = wsm.BatchBase{Base: r.chainBase, Next: p.tip, LeftOut: m.Bases[r.ws].LeftOut, Plan: p.plan}
 		return nil
 	})
 	return err

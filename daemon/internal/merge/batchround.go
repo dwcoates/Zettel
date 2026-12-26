@@ -133,7 +133,7 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 	if !ok {
 		log.Warn(opBatching, "the repository checks its deploys no more, so no merge queue lead chooses its batches; batching is turned off and its merges land one at a time", fields)
 		_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
-			*m = wsm.QueueBatching{Mediators: m.Mediators, Making: m.Making}
+			*m = wsm.QueueBatching{Bases: m.Bases, Rebased: m.Rebased, Mediators: m.Mediators, Making: m.Making}
 			return nil
 		})
 		o.kick(repo)

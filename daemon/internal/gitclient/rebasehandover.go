@@ -33,10 +33,11 @@ const rebaseTodoFile = "git-rebase-todo"
 const ContinueCommand = "GIT_EDITOR=true git -c rerere.enabled=true -c rerere.autoUpdate=false rebase --continue"
 
 // RestartCommand is the command an agent begins the rebase of the branch
-// checked out again with, after it was aborted: its commits since base,
-// replayed onto onto.
-func RestartCommand(onto, base string) string {
-	return fmt.Sprintf("git -c rerere.enabled=true -c rerere.autoUpdate=false rebase --reapply-cherry-picks --empty=drop --onto %s %s", onto, base)
+// checked out again with, after it was aborted: exactly commits, oldest first,
+// replayed onto onto. Git runs the sequence editor as a shell command with the todo
+// list's path after it, so the list it replays is what printf writes there.
+func RestartCommand(onto string, commits []string) string {
+	return fmt.Sprintf(`GIT_SEQUENCE_EDITOR="printf 'pick %%s\n' %s >" git -c rerere.enabled=true -c rerere.autoUpdate=false rebase -i --empty=drop %s`, strings.Join(commits, " "), onto)
 }
 
 // HandOverRebase makes the rebase standing in dir run to its end, or to its

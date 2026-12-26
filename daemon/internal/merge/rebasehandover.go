@@ -373,7 +373,7 @@ func (r *run) lostCommits(ctx context.Context, p *replay) ([]int, error) {
 // restart says how a session begins P's rebase again from the branch's head
 // before it.
 func (r *run) restart(p *replay) string {
-	return fmt.Sprintf("make sure the branch stands at `%s` (`git reset --keep %s`), then run `%s`", short(p.head), short(p.head), gitclient.RestartCommand(p.tip, r.ownBase(p.tip)))
+	return fmt.Sprintf("make sure the branch stands at `%s` (`git reset --keep %s`), then run `%s`", short(p.head), short(p.head), gitclient.RestartCommand(p.tip, shasOf(p.commits)))
 }
 
 // standsAt is the index of the commit a rebase of P with PENDING commits yet

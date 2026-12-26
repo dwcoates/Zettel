@@ -127,7 +127,7 @@ func (o *orchestrator) SetBatching(ctx context.Context, scope RepositoryScope, o
 		if m.Enabled == on {
 			return nil
 		}
-		*m = wsm.QueueBatching{Enabled: on, Batch: standing.Batch, Repairing: standing.Repairing, Landed: m.Landed, Bases: m.Bases, Mediators: m.Mediators, Making: m.Making}
+		*m = wsm.QueueBatching{Enabled: on, Batch: standing.Batch, Repairing: standing.Repairing, Landed: m.Landed, Bases: m.Bases, Rebased: m.Rebased, Mediators: m.Mediators, Making: m.Making}
 		return nil
 	}); err != nil {
 		return err

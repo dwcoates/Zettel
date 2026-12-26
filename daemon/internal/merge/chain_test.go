@@ -120,6 +120,17 @@ func (g *chainGit) branch(name string, patches ...string) {
 	g.refs[name] = head
 }
 
+// stack cuts branch NAME from where branch ON stands, with one commit per patch.
+func (g *chainGit) stack(name, on string, patches ...string) {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	head := g.refs[on]
+	for _, p := range patches {
+		head = g.mintLocked([]string{head}, p)
+	}
+	g.refs[name] = head
+}
+
 // commitOn adds one commit to a branch, as a session's repair does.
 func (g *chainGit) commitOn(name, patch string) {
 	g.cmu.Lock()
@@ -290,6 +301,13 @@ func (g *chainGit) BranchExists(_ context.Context, _, branch string) (bool, erro
 	defer g.cmu.Unlock()
 	_, ok := g.refs[branch]
 	return ok, nil
+}
+
+func (g *chainGit) RefExists(_ context.Context, dir, ref string) (bool, error) {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	_, err := g.resolveLocked(dir, ref)
+	return err == nil, nil
 }
 
 func (g *chainGit) IsAncestor(_ context.Context, dir, ancestor, descendant string) (bool, error) {

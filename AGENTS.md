@@ -2167,6 +2167,11 @@ bubble a batch's merges share),
 - **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
   steps aside, the lead chooses the next while the mediator fixes it,
   and the fixed batch goes next, ahead of any new one, tested whole again.
+- **A COMMIT AN EARLIER MERGE BROUGHT IS NOT REPLAYED AGAIN** (2026-12-25). A branch
+  cut from another holds its commits as they were made; a rebase leaves out the ones
+  that what it lands on carries already, as the other merge's rebase left them. They
+  come back once the branch lands on anything that does not carry that merge.
+  Code: `carriedcommits.go`.
 - **A FIXED BATCH TAKES THE HEAD FROM ONE THAT HAS NOT BEGUN ITS TESTS** (owner
   ruling, 2026-12-25). The merge at work is finished first, the batch that gives
   way goes next with what was resolved in its branches kept, and a batch that

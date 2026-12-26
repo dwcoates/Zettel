@@ -3,7 +3,9 @@ package wsm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -31,9 +33,13 @@ func TestUpdateQueueBatchingIsReadBackForItsRepositoryAlone(t *testing.T) {
 		Told:       []BatchTold{{Workspace: "a", Name: "one"}},
 		PassedOver: map[WorkspaceID]int{"b": 2},
 		Ending:     []WorkspaceID{"c"},
-		Bases:      map[WorkspaceID]BatchBase{"a": {Base: "m", Next: "n"}},
-		Ended:      &BatchEnded{Names: []string{"d"}, Why: "its tests failed", At: at},
-		Request:    &BatchRequest{Turn: "t", AskedAt: at, Reminded: true},
+		Bases: map[WorkspaceID]BatchBase{"a": {
+			Base: "m", Next: "n", LeftOut: []LeftOut{{Of: "o", From: "p"}},
+			Plan: &RebasePlan{Head: "q", Commits: []string{"r"}, LeftOut: []LeftOut{{Of: "s", From: "t"}}},
+		}},
+		Rebased: []RebasedMerge{{Workspace: "g", Heads: []string{"o"}, Now: "u"}},
+		Ended:   &BatchEnded{Names: []string{"d"}, Why: "its tests failed", At: at},
+		Request: &BatchRequest{Turn: "t", AskedAt: at, Reminded: true},
 		Batch: &QueueBatch{
 			Members: []BatchMember{{Workspace: "a", Name: "one", Branch: "one", Base: "m", Head: "h", MergeCommit: "l"}},
 			Why:     "small", ChosenAt: at, Target: "/elsewhere", Mediator: "med", Name: "small-fixes",
@@ -182,5 +188,77 @@ func TestPruneKeepsTheNewestLandedBatchAndThoseStillConcluding(t *testing.T) {
 	// Assert
 	if want := []QueueBatch{of("in"), of("newest")}; !reflect.DeepEqual(mode.Landed, want) {
 		t.Fatalf("landed = %+v, want %+v", mode.Landed, want)
+	}
+}
+
+func TestNoteRebased(t *testing.T) {
+	for name, tc := range map[string]struct {
+		standing  []RebasedMerge
+		from, now string
+		want      []RebasedMerge
+	}{
+		"a first rebase":                     {nil, "h1", "n1", []RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n1"}}},
+		"a rebase of what the last one left": {[]RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n1"}}, "n1", "n2", []RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n2"}}},
+		"a rebase of commits made since":     {[]RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n1"}}, "h2", "n2", []RebasedMerge{{Workspace: "a", Heads: []string{"h1", "h2"}, Now: "n2"}}},
+		"a head noted already":               {[]RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n1"}}, "h1", "n2", []RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n2"}}},
+		"another merge's stays, the newest last": {
+			[]RebasedMerge{{Workspace: "a", Heads: []string{"h1"}, Now: "n1"}, {Workspace: "b", Heads: []string{"g"}, Now: "m"}}, "n1", "n2",
+			[]RebasedMerge{{Workspace: "b", Heads: []string{"g"}, Now: "m"}, {Workspace: "a", Heads: []string{"h1"}, Now: "n2"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			m := QueueBatching{Rebased: tc.standing}
+
+			// Act
+			m.NoteRebased("a", tc.from, tc.now)
+
+			// Assert
+			if !reflect.DeepEqual(m.Rebased, tc.want) {
+				t.Fatalf("rebased %+v, want %+v", m.Rebased, tc.want)
+			}
+		})
+	}
+}
+
+func TestNoteRebasedForgetsTheOldestNothingWasLeftOutFor(t *testing.T) {
+	// Arrange: the two oldest brought commits other branches left out, one of them in
+	// a rebase still under way.
+	m := QueueBatching{Bases: map[WorkspaceID]BatchBase{
+		"x": {LeftOut: []LeftOut{{Of: "head-0"}}},
+		"y": {Plan: &RebasePlan{LeftOut: []LeftOut{{Of: "head-1"}}}},
+	}}
+	for i := range rebasedKept {
+		m.NoteRebased(WorkspaceID(fmt.Sprint("ws-", i)), fmt.Sprint("head-", i), "now")
+	}
+
+	// Act
+	m.NoteRebased("ws-new", "head-new", "now")
+
+	// Assert
+	var kept []WorkspaceID
+	for _, b := range m.Rebased {
+		kept = append(kept, b.Workspace)
+	}
+	if len(kept) != rebasedKept || !slices.Equal(kept[:3], []WorkspaceID{"ws-0", "ws-1", "ws-3"}) || kept[len(kept)-1] != "ws-new" {
+		t.Fatalf("kept %v, want all but ws-2, the oldest nothing was left out for", kept)
+	}
+}
+
+func TestABaseIsSettledByItsPlan(t *testing.T) {
+	left := []LeftOut{{Of: "o", From: "p"}}
+	for name, tc := range map[string]struct{ base, want BatchBase }{
+		"its plan's left out become its own": {BatchBase{Next: "n", Plan: &RebasePlan{Head: "h", LeftOut: left}}, BatchBase{Next: "n", LeftOut: left}},
+		"a plain rebase leaves nothing out":  {BatchBase{Next: "n", LeftOut: left}, BatchBase{Next: "n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			got := tc.base.Settled()
+
+			// Assert
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Settled = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }

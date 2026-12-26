@@ -3,11 +3,13 @@ package gitclient
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/shellword"
 )
 
 // standingRebase is a worktree's top with a rebase standing in it whose todo
@@ -35,13 +37,27 @@ func TestContinueCommandIsTheDaemonsOwnContinue(t *testing.T) {
 	}
 }
 
-func TestRestartCommandReplaysTheCommitsSinceTheBaseOntoTheTip(t *testing.T) {
+func TestRestartCommandReplaysExactlyTheCommitsNamedOntoTheTip(t *testing.T) {
+	// Arrange: git runs the sequence editor as a shell command with the list's path
+	// after it, so running it that way writes the list git would replay.
+	list := filepath.Join(t.TempDir(), "git-rebase-todo")
+	if err := os.WriteFile(list, []byte("pick other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	// Act.
-	got := RestartCommand("tip-sha", "base-sha")
+	got := RestartCommand("tip-sha", []string{"one", "two"})
 
 	// Assert.
-	if !strings.HasSuffix(got, "--onto tip-sha base-sha") {
-		t.Fatalf("RestartCommand = %q, want the range after --onto", got)
+	editor, rebase, ok := strings.Cut(strings.TrimPrefix(got, `GIT_SEQUENCE_EDITOR="`), `" git `)
+	if !ok || !strings.HasSuffix(rebase, "rebase -i --empty=drop tip-sha") {
+		t.Fatalf("RestartCommand = %q, want an interactive rebase onto the tip", got)
+	}
+	if out, err := exec.Command("sh", "-c", `sh -c "`+editor+` \"\$@\"" editor `+shellword.Quote(list)).CombinedOutput(); err != nil {
+		t.Fatalf("the sequence editor failed: %v\n%s", err, out)
+	}
+	if todo, err := os.ReadFile(list); err != nil || string(todo) != "pick one\npick two\n" {
+		t.Fatalf("the list git replays is %q, %v; want exactly the commits named, in order", todo, err)
 	}
 }
 

@@ -344,6 +344,9 @@ type replay struct {
 	head string
 	// tip is the target's tip the rebase replays onto.
 	tip string
+	// plan is what is recorded of the commits it leaves out and brings back
+	// (commitsToReplay), nil when it does neither.
+	plan *wsm.RebasePlan
 	// conflicts is how many conflicts of it were handed to a session.
 	conflicts int
 	// resolving is the commit whose subtab draws the conflict resolution the
@@ -477,12 +480,13 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	// ONLY THE BRANCH'S OWN COMMITS ARE REPLAYED: those since its chain base,
 	// so a merge ahead of it that did not land leaves nothing of its own
 	// behind in this branch.
-	commits, err := r.git.CommitsBetween(ctx, dir, r.ownBase(tip), branch)
+	own, err := r.commitsToReplay(ctx, tip, head)
 	if err != nil {
-		return nil, fmt.Errorf("merge: listing what %s replays onto %s: %w", branch, short(tip), err)
+		return nil, err
 	}
+	commits := own.commits
 	r.conflictAttempts, r.handedOver, r.handedFrom = 0, false, 0
-	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: head, tip: tip}
+	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: head, tip: tip, plan: own.plan}
 	r.rebasing.beginReplay(commits, p.round.started.UnixMilli())
 	based, err := r.git.IsAncestor(ctx, dir, tip, branch)
 	if err != nil {
@@ -523,10 +527,13 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		f.Total = len(commits)
 		f.Line = rebaseCommandLine(replayCommand)
 	})
+	if line := r.leftOutLine(ctx, own, tip); line != "" {
+		r.rebasing.Lines = append(r.rebasing.Lines, textLine(line))
+	}
 	r.rebasing.Lines = append(r.rebasing.Lines, replaying)
 	r.rebasing.reachCommit(0, r.o.nowMS())
 	r.publishReplay()
-	if err := r.recordRebase(ctx, targetBranch, tip, head, commits); err != nil {
+	if err := r.recordRebase(ctx, targetBranch, p); err != nil {
 		return nil, err
 	}
 	r.o.log(ctx, r.ws).Info(op, "rebasing the branch onto the target's tip", dlog.Context{
@@ -622,37 +629,37 @@ func (r *run) startRebase(ctx context.Context, p *replay, tip, targetBranch stri
 // prompted again, and the rest is continued. A git-only rebase prompts
 // nothing: a conflict it meets leaves the rebase standing (conflict).
 func (r *run) continueResolved(ctx context.Context, targetBranch string, resolved wsm.ResolvedRebase) (*outcome, error) {
-	dir, branch, tip := r.subject.dir, r.subject.branch, resolved.Tip
+	tip := resolved.Tip
 	// THE COMMITS ARE READ FROM THE HEAD BEFORE THE REBASE: the session may
 	// have finished it, and moved the branch, before this run began.
-	commits, err := r.git.CommitsBetween(ctx, dir, r.ownBase(tip), resolved.BranchHead)
+	own, err := r.commitsReplayed(ctx, tip, resolved.BranchHead)
 	if err != nil {
-		return nil, fmt.Errorf("merge: listing what %s replays onto %s: %w", branch, short(tip), err)
+		return nil, err
 	}
-	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: resolved.BranchHead, tip: tip}
+	commits := own.commits
+	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: resolved.BranchHead, tip: tip, plan: own.plan}
 	// ITS SESSION ANSWERS FOR EVERY COMMIT: this run saw none of them replayed.
 	r.handedOver, r.handedFrom = true, 0
 	r.rebasing.beginReplay(commits, p.round.started.UnixMilli())
-	if err := r.recordRebase(ctx, targetBranch, tip, resolved.BranchHead, commits); err != nil {
+	if err := r.recordRebase(ctx, targetBranch, p); err != nil {
 		return nil, err
 	}
 	return r.resumeRebase(ctx, p, tip, targetBranch, resolved.BranchHead)
 }
 
-// recordRebase writes the record of a rebase of COMMITS onto TIP, the
-// target TARGETBRANCH's tip, from the branch's HEAD, before the rebase's
-// first command: every rebase's one record, whose every earlier step's facts
+// recordRebase writes the record of the rebase P onto its tip, the target
+// TARGETBRANCH's, before the rebase's first command: every rebase's one record, whose every earlier step's facts
 // it clears.
 //
 // THE REBASE'S RECORD NAMES THE TIP, THE COMMITS AND THE BRANCH'S HEAD
 // BEFORE IT: a resume reads where git stopped against exactly these.
-func (r *run) recordRebase(ctx context.Context, targetBranch, tip, head string, commits []gitclient.Commit) error {
-	if err := r.keepBase(ctx, tip); err != nil {
+func (r *run) recordRebase(ctx context.Context, targetBranch string, p *replay) error {
+	if err := r.keepBase(ctx, p); err != nil {
 		return err
 	}
 	return r.checkpoint(ctx, TabRebasing, func(d *progressDoc) {
-		d.TargetBranch, d.Tip, d.BranchHead = targetBranch, tip, head
-		d.Commits, d.Replayed = toCommitDocs(commits), 0
+		d.TargetBranch, d.Tip, d.BranchHead = targetBranch, p.tip, p.head
+		d.Commits, d.Replayed = toCommitDocs(p.commits), 0
 		d.Turn, d.ConflictFiles, d.FixAttempt, d.Head, d.MergeCommit = "", nil, 0, "", ""
 		d.setFailingRun(failingRun{})
 	})
@@ -739,6 +746,9 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 			// entry goes with the conclusion, so a restart before the
 			// conclusion is recorded reads the same declaration again.
 			if landed == nil {
+				if err := r.keepRebased(ctx, p); err != nil {
+					return nil, err
+				}
 				if _, err := r.o.deps.DB.ClearResolvedRebase(ctx, r.repo, r.ws); err != nil {
 					return nil, fmt.Errorf("merge: clearing the resolved rebase of %s once its rebase onto %s finished: %w", branch, short(tip), err)
 				}

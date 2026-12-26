@@ -3614,7 +3614,7 @@ func TestRecordRebaseRecordsTheRebaseAndClearsEveryEarlierStepsFacts(t *testing.
 	commits := []gitclient.Commit{{SHA: "a1", Subject: "one"}, {SHA: "a2", Subject: "two"}}
 
 	// Act.
-	err := r.recordRebase(context.Background(), "master", "tip-sha", "head-sha", commits)
+	err := r.recordRebase(context.Background(), "master", &replay{commits: commits, head: "head-sha", tip: "tip-sha"})
 
 	// Assert.
 	if err != nil {
