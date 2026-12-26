@@ -528,9 +528,10 @@ func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.
 // head from the one there, given the queue's stored ENTRIES, or -1 for none. It is
 // asked only while the batch at the head has not begun its tests.
 //
-// A REPAIRED BATCH NEVER GIVES WAY, so two of them never trade the head.
+// A REPAIRED BATCH NEVER GIVES WAY, so two of them never trade the head, and neither
+// does one whose tests passed: only its landing is left.
 func takesOver(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) int {
-	if mode.Batch == nil || mode.Batch.Repaired {
+	if mode.Batch == nil || mode.Batch.Repaired || mode.Batch.Passed != nil {
 		return -1
 	}
 	return slices.IndexFunc(mode.Repairing, func(b wsm.QueueBatch) bool {
@@ -592,9 +593,10 @@ func (r *run) giveWayBeforeTests(ctx context.Context) error {
 }
 
 // untilTestable ends the pass of R, the last merge of its batch and rebased onto TIP,
-// while its queue is held or its batch waits behind the head: the batch is ready,
-// and its tests begin once it is at the head of a queue nothing holds. What R stands on is recorded, so it is not begun again before then
-// (batchWalk.ready).
+// while its batch waits behind the head, or while its queue is held for more than the
+// check of its last deploy (preparesBatch): the batch is ready, and its tests begin
+// once neither is so. What R stands on is recorded, so it is not begun again before
+// then (batchWalk.ready).
 func (r *run) untilTestable(ctx context.Context, tip string) error {
 	if r.batch == nil {
 		return nil
@@ -604,6 +606,13 @@ func (r *run) untilTestable(ctx context.Context, tip string) error {
 		if err != nil {
 			return fmt.Errorf("merge: reading whether the tests of %s's batch may begin: %w", r.repo, err)
 		}
+		if held {
+			prepares, err := r.o.preparesBatch(ctx, r.repo)
+			if err != nil {
+				return fmt.Errorf("merge: reading whether the tests of %s's batch may begin under its hold: %w", r.repo, err)
+			}
+			held = !prepares
+		}
 		if !held {
 			return nil
 		}
@@ -612,19 +621,71 @@ func (r *run) untilTestable(ctx context.Context, tip string) error {
 	if err != nil {
 		return fmt.Errorf("merge: resolving %s: %w", r.subject.branch, err)
 	}
-	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
-		member := batchMemberOf(m, r.ws)
-		if member == nil {
-			return errNotItsTurn
-		}
-		member.Base, member.Head, member.MergeCommit = tip, head, ""
-		return nil
-	}); err != nil {
+	if err := r.standsReady(ctx, tip, head, nil); err != nil {
 		return err
 	}
 	r.o.log(ctx, r.ws).Info(opBatching, "the batch is rebased and ready; its tests wait for its turn at the head", dlog.Context{
 		"behind_the_head": r.background,
 		"repo":            string(r.repo), dlog.KeyWorkspaceID: string(r.ws), "onto": tip, "head": head, "merges": len(r.batch.members)})
+	return errNotItsTurn
+}
+
+// standsReady records that R, the last merge of its batch, stands at HEAD on TIP with
+// its batch's tests PASSED, nil for not yet.
+func (r *run) standsReady(ctx context.Context, tip, head string, passed *wsm.BatchPass) error {
+	_, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+		member := batchMemberOf(m, r.ws)
+		if member == nil {
+			return errNotItsTurn
+		}
+		member.Base, member.Head, member.MergeCommit = tip, head, ""
+		m.BatchOf(r.ws).Passed = passed
+		return nil
+	})
+	return err
+}
+
+// takePass has R take the pass its batch's tests ended with under a deploy's check
+// (untilLandable), so a branch that is still what passed is not tested again
+// (reuseTested).
+func (r *run) takePass(ctx context.Context) error {
+	if r.batch == nil || r.tested != nil {
+		return nil
+	}
+	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
+	if err != nil {
+		return fmt.Errorf("merge: reading whether the tests of %s's batch passed already: %w", r.repo, err)
+	}
+	if mode.Batch.Has(r.ws) && mode.Batch.Passed != nil {
+		pass := *mode.Batch.Passed
+		r.tested = &testedDoc{Base: pass.Base, Head: pass.Head, Tree: pass.Tree, Own: true}
+	}
+	return nil
+}
+
+// untilLandable ends the pass of R, the last merge of its batch, whose tests passed at
+// HEAD on TIP, while its queue is held: NOTHING LANDS UNTIL THE LAST DEPLOY IS
+// APPROVED. The pass is recorded, and the batch lands on it once the hold ends.
+func (r *run) untilLandable(ctx context.Context, tip, head string) error {
+	if r.batch == nil {
+		return nil
+	}
+	held, err := r.o.queueHeld(ctx, r.repo)
+	if err != nil {
+		return fmt.Errorf("merge: reading whether %s's batch may land: %w", r.repo, err)
+	}
+	if !held {
+		return nil
+	}
+	tree, err := r.git.TreeOf(ctx, r.subject.dir, head)
+	if err != nil {
+		return fmt.Errorf("merge: reading the tree of %s, which passed its tests: %w", short(head), err)
+	}
+	if err := r.standsReady(ctx, tip, head, &wsm.BatchPass{Base: r.testedFrom(tip), Head: head, Tree: tree}); err != nil {
+		return err
+	}
+	r.o.log(ctx, r.ws).Info(opBatching, "the batch's tests passed; it lands once the queue's hold ends", dlog.Context{
+		"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws), "onto": tip, "head": head, "merges": len(r.batch.members)})
 	return errNotItsTurn
 }
 
@@ -639,7 +700,7 @@ func (r *run) closeBatch(ctx context.Context, entries []wsm.MergeQueueEntry) err
 		if members := batchMembersIn(*m.Batch, entries); members[len(members)-1].Workspace != r.ws {
 			return errNotItsTurn
 		}
-		m.Batch.Tested = true
+		m.Batch.Tested, m.Batch.Passed = true, nil
 		return nil
 	})
 	return err

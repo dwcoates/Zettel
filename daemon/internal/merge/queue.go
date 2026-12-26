@@ -1976,7 +1976,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	// the deploy (owner ruling, 2026-12-25; concludesUnderHold).
 	//
 	// AND WITH NONE OF THOSE LEFT, THE NEXT BATCH IS GOT READY while the deploy is
-	// checked, up to its tests (preparesBatch).
+	// checked, up to its landing (preparesBatch).
 	var landed []wsm.MergeQueueEntry
 	preparing := false
 	resumeNext := o.resumeIn
@@ -1988,7 +1988,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 			if preparing, err = o.preparesBatch(ctx, repo); err != nil || !preparing {
 				return "", nil, false, err
 			}
-			stopped, resumeNext = false, o.resumeRebasing
+			stopped, resumeNext = false, o.resumeShortOfLanding
 		}
 	}
 	if stopped {

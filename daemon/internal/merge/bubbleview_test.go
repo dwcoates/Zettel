@@ -432,11 +432,11 @@ func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
 	}
 }
 
-func TestAHeldQueueSparesAMergeAtItsRebase(t *testing.T) {
+func TestAHeldQueueSparesAMergeGotReadyToLand(t *testing.T) {
 	tests := []struct {
 		step footer.MergeStep
 		want bool
-	}{{footer.StepRebasing, false}, {footer.StepConflictResolution, false}, {footer.StepTesting, true}}
+	}{{footer.StepRebasing, false}, {footer.StepConflictResolution, false}, {footer.StepTesting, false}, {footer.StepFixing, false}, {footer.StepCommitting, true}}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
 			// Arrange

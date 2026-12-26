@@ -27,10 +27,10 @@ func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, e
 }
 
 // preparesBatch reports whether REPO's queue, held for its last deploy alone, may
-// get its next batch ready: choose it, rebase its merges and resolve their
-// conflicts, everything but its tests and its landing, which wait for the hold's
-// end (untilTestable). It begins as the deploy's daemon takes the queue on, or at
-// the deploy's end when it started none (owner ruling, 2026-12-25). A pause, a
+// get its next batch ready: choose it, rebase its merges, resolve their conflicts and
+// run its tests, everything but its landing, which waits for the hold's end
+// (untilLandable). It begins as the deploy's daemon takes the queue on, or at
+// the deploy's end when it started none (owner rulings, 2026-12-25). A pause, a
 // handover, and a fix under way, whose landing would move the target, hold that too.
 func (o *orchestrator) preparesBatch(ctx context.Context, repo wsm.RepoKey) (bool, error) {
 	held, err := o.held(ctx, repo, func(h deployHold) bool { return !h.letsPrepare(o.startedAt) })

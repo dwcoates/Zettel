@@ -43,6 +43,7 @@ func TestUpdateQueueBatchingIsReadBackForItsRepositoryAlone(t *testing.T) {
 		Batch: &QueueBatch{
 			Members: []BatchMember{{Workspace: "a", Name: "one", Branch: "one", Base: "m", Head: "h", MergeCommit: "l"}},
 			Why:     "small", ChosenAt: at, Target: "/elsewhere", Mediator: "med", Name: "small-fixes",
+			Passed: &BatchPass{Base: "m", Head: "h", Tree: "t"},
 		},
 		Mediators: []WorkspaceID{"med", "older"},
 		Making:    &MediatorMaking{Name: "next", At: at},

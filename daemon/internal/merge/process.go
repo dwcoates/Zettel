@@ -185,6 +185,9 @@ func (r *run) afterRebase(ctx context.Context, tip, targetBranch string, fromAtt
 			return outcome{}, false, err
 		}
 	}
+	if err := r.takePass(ctx); err != nil {
+		return outcome{}, false, err
+	}
 	head, gaveUp, err := r.testAndFix(ctx, tip, targetBranch, fromAttempt, resumeTests)
 	if err != nil {
 		return outcome{}, false, err
@@ -192,6 +195,9 @@ func (r *run) afterRebase(ctx context.Context, tip, targetBranch string, fromAtt
 	if gaveUp != nil {
 		out, err := r.testsGaveUp(ctx, *gaveUp)
 		return out, false, err
+	}
+	if err := r.untilLandable(ctx, tip, head); err != nil {
+		return outcome{}, false, err
 	}
 	return r.commit(ctx, tip, head, targetBranch)
 }

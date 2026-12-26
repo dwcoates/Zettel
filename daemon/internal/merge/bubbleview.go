@@ -182,9 +182,13 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 	return out
 }
 
-// rebasingStep reports whether STEP brings a merge onto what it lands on.
-func rebasingStep(step footer.MergeStep) bool {
-	return step == footer.StepRebasing || step == footer.StepConflictResolution
+// shortOfLanding reports whether STEP gets a merge ready to land.
+func shortOfLanding(step footer.MergeStep) bool {
+	switch step {
+	case footer.StepRebasing, footer.StepConflictResolution, footer.StepTesting, footer.StepFixing:
+		return true
+	}
+	return false
 }
 
 // heldByQueue reports whether the hold of ENTRY's queue (QUEUEHELD) holds
@@ -198,9 +202,9 @@ func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bo
 	if !queueHeld || entry.State == wsm.MergeRemediating {
 		return false
 	}
-	// A REBASE RUNS UNDER A DEPLOY'S HOLD, as the next batch is got ready
+	// A REBASE AND ITS TESTS RUN UNDER A DEPLOY'S HOLD, as the next batch is got ready
 	// (preparesBatch); what else holds a queue leaves no run standing at one.
-	if r, running := o.runFor(entry.Workspace); running && rebasingStep(r.currentStep()) {
+	if r, running := o.runFor(entry.Workspace); running && shortOfLanding(r.currentStep()) {
 		return false
 	}
 	_, turning := o.deps.TurnInFlight(entry.Workspace)

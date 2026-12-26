@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -380,7 +381,25 @@ func (b *batched) bases(t *testing.T) map[string]string {
 	return out
 }
 
-func TestTheNextBatchIsGotReadyWhileTheLastDeployIsChecked(t *testing.T) {
+// approve releases the hold of B's queue: its last deploy is approved.
+func (b *batched) approve(t *testing.T) {
+	t.Helper()
+	if err := b.h.o.ReleaseUnchangedDeploy(context.Background(), deployStarted); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// atHead answers the batch at the head of B's queue as the status says it.
+func (b *batched) atHead(t *testing.T) BatchStatus {
+	t.Helper()
+	queues, err := b.h.o.Status(context.Background(), nil)
+	if err != nil || queues[0].Batching.Batch == nil {
+		t.Fatalf("Status = (%+v, %v), want a batch at the head", queues, err)
+	}
+	return *queues[0].Batching.Batch
+}
+
+func TestTheNextBatchIsTestedWhileTheLastDeployIsChecked(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
 	b.git.conflict("beta1", "alpha1", "x.go")
@@ -390,52 +409,111 @@ func TestTheNextBatchIsGotReadyWhileTheLastDeployIsChecked(t *testing.T) {
 	// Act
 	b.settle(t)
 
-	// Assert: chosen, rebased and its conflict resolved, with nothing tested.
+	// Assert: chosen, rebased, its conflict resolved and tested, with nothing landed.
 	if bases := b.bases(t); bases["alpha"] == "" || bases["beta"] == "" {
 		t.Fatalf("bases %v, want both merges rebased", bases)
 	}
 	if asked := b.h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); asked != 1 {
 		t.Fatalf("%d conflict briefs, want beta's one", asked)
 	}
-	if b.gates() != 0 || len(b.git.landings) != 0 {
-		t.Fatalf("%d test runs and %d landings under the hold, want none", b.gates(), len(b.git.landings))
+	if b.gates() != 1 || len(b.git.landings) != 0 {
+		t.Fatalf("%d test runs and %d landings under the hold, want its one test run alone", b.gates(), len(b.git.landings))
 	}
-	queues, err := b.h.o.Status(context.Background(), nil)
-	if err != nil || queues[0].Batching.Batch == nil || queues[0].Batching.Batch.Stage != BatchWaiting {
-		t.Fatalf("Status = (%+v, %v), want the batch waiting", queues, err)
+	if at := b.atHead(t); at.Stage != BatchWaiting || !at.Passed {
+		t.Fatalf("the batch stands at %+v, want it waiting with its tests passed", at)
 	}
 
 	// Act: the deploy is approved.
-	if err := b.h.o.ReleaseUnchangedDeploy(context.Background(), deployStarted); err != nil {
-		t.Fatal(err)
-	}
+	b.approve(t)
 	b.settle(t)
 
 	// Assert
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 1 {
-		t.Fatalf("landed %v after %d test runs, want both after one", got, b.gates())
+		t.Fatalf("landed %v after %d test runs, want both on the run it passed", got, b.gates())
 	}
 	if asked := b.h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); asked != 1 {
 		t.Fatalf("%d conflict briefs once released, want none anew", asked)
 	}
 }
 
-func TestAMergeAddedToABatchThatIsReadyIsRebasedUnderTheHold(t *testing.T) {
+func TestABatchThatPassedUnderTheHoldTakesNoMoreMerges(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
 	b.chooses(t, "alpha")
 	b.checking(t)
 	b.settle(t)
-	if err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"beta"}, "same files"); err != nil {
-		t.Fatal(err)
+
+	// Act
+	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"beta"}, "same files")
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "its tests have begun") {
+		t.Fatalf("AddToBatch = %v, want it refused: what passed is what lands", err)
 	}
+}
+
+func TestABatchThatPassedUnderTheHoldIsTestedAgainWhenTheTargetMoved(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+	b.checking(t)
+	b.settle(t)
+	b.git.commitOn("master", "remedy")
+
+	// Act
+	b.approve(t)
+	b.settle(t)
+
+	// Assert
+	if b.gates() != 2 || b.git.tree("master") != "alpha1+base+beta1+remedy" {
+		t.Fatalf("the main branch holds %s after %d test runs, want the batch tested again on what it lands on", b.git.tree("master"), b.gates())
+	}
+}
+
+func TestABatchThatFailsItsTestsUnderTheHoldIsRepairedUnderIt(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+	b.chooses(t, "alpha beta")
+	b.checking(t)
 
 	// Act
 	b.settle(t)
 
 	// Assert
-	if bases := b.bases(t); bases["alpha"] == "" || bases["beta"] == "" || bases["beta"] == bases["alpha"] || b.gates() != 0 {
-		t.Fatalf("bases %v with %d test runs, want beta rebased onto alpha's merge, untested", bases, b.gates())
+	if n := b.prompts("mediator-batch-1", fixOrigin); n != 1 || b.gates() != 2 || len(b.git.landings) != 0 {
+		t.Fatalf("%d repairs, %d test runs and %d landings, want it repaired and passed with nothing landed", n, b.gates(), len(b.git.landings))
+	}
+
+	// Act
+	b.approve(t)
+	b.settle(t)
+
+	// Assert
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 2 {
+		t.Fatalf("landed %v after %d test runs, want both on the run it passed", got, b.gates())
+	}
+}
+
+func TestABatchRebasedAsAFixBeginsIsNotTestedUntilTheFixLanded(t *testing.T) {
+	// Arrange: the lead begins its fix while beta's conflict is resolved.
+	b := batching(t, "alpha", "beta")
+	b.git.conflict("beta1", "alpha1", "x.go")
+	b.chooses(t, "alpha beta")
+	b.checking(t)
+	b.acts[BriefConflictResolve] = []func(){func() {
+		if _, err := b.h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: scopedKey(b.h), StartedAt: deployStarted}); err != nil {
+			t.Error(err)
+		}
+	}, func() {}}
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if at := b.atHead(t); b.gates() != 0 || at.Stage != BatchWaiting || at.Passed {
+		t.Fatalf("%d test runs, the batch at %+v; want it rebased and waiting untested", b.gates(), at)
 	}
 }
 
@@ -481,7 +559,7 @@ func TestPreparesBatch(t *testing.T) {
 	}
 }
 
-func TestResumeRebasingTakesOnlyAMergeShortOfItsTests(t *testing.T) {
+func TestResumeShortOfLanding(t *testing.T) {
 	tests := []struct {
 		name string
 		doc  progressDoc
@@ -489,10 +567,10 @@ func TestResumeRebasingTakesOnlyAMergeShortOfItsTests(t *testing.T) {
 	}{
 		{name: "rebasing", doc: progressDoc{Step: TabRebasing}, want: true},
 		{name: "resolving", doc: progressDoc{Step: TabConflicts}, want: true},
-		{name: "testing", doc: progressDoc{Step: TabTests}},
-		{name: "fixing", doc: progressDoc{Step: TabFixes}},
+		{name: "testing", doc: progressDoc{Step: TabTests}, want: true},
+		{name: "fixing", doc: progressDoc{Step: TabFixes}, want: true},
 		{name: "landing", doc: progressDoc{Step: TabCommitting}},
-		{name: "rebasing between two test runs", doc: progressDoc{Step: TabRebasing, FixAttempt: 1}},
+		{name: "rebasing between two test runs", doc: progressDoc{Step: TabRebasing, FixAttempt: 1}, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -503,11 +581,11 @@ func TestResumeRebasingTakesOnlyAMergeShortOfItsTests(t *testing.T) {
 			recordTakeBack(b.h, "ws-alpha", tt.doc)
 
 			// Act
-			_, resuming, err := b.h.o.resumeRebasing(context.Background(), scopedKey(b.h))
+			_, resuming, err := b.h.o.resumeShortOfLanding(context.Background(), scopedKey(b.h))
 
 			// Assert
 			if err != nil || resuming != tt.want {
-				t.Fatalf("resumeRebasing = (%v, %v), want %v", resuming, err, tt.want)
+				t.Fatalf("resumeShortOfLanding = (%v, %v), want %v", resuming, err, tt.want)
 			}
 		})
 	}

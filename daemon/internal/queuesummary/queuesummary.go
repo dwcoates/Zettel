@@ -136,7 +136,11 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 	said := "on, no batch at hand"
 	switch {
 	case b.Batch != nil:
-		said = batchWords(*b.Batch, "rebased and ready, its tests wait for the last deploy's check")
+		waiting := "rebased and ready, its tests wait for the fix of the last deploy"
+		if b.Batch.Passed {
+			waiting = "passed its tests, lands once the last deploy is approved"
+		}
+		said = batchWords(*b.Batch, waiting)
 	case b.Unanswered:
 		said = "the queue waits for the merge queue lead to choose the next batch, last asked " + ago(now, b.AskedAt)
 	case !b.AskedAt.IsZero():

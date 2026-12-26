@@ -259,6 +259,9 @@ type QueueBatch struct {
 	Repaired bool `json:"repaired,omitempty"`
 	// Tested is whether its tests have begun, from when on it takes no more merges.
 	Tested bool `json:"tested,omitempty"`
+	// Passed is what its tests passed on while a deploy's check held its landing,
+	// nil until then. A batch that is still that lands without testing again.
+	Passed *BatchPass `json:"passed,omitempty"`
 	// Target is the checkout the batch lands in, empty for the repository's main
 	// one.
 	Target string `json:"target,omitempty"`
@@ -267,6 +270,14 @@ type QueueBatch struct {
 	// LandedAt is when it landed: the landing instant of every member, which
 	// concludes on its own just after. Zero before the batch lands.
 	LandedAt time.Time `json:"landed_at,omitzero"`
+}
+
+// BatchPass is a passed test run of a batch: the target's tip it ran from, and its last
+// merge's branch and that branch's tree.
+type BatchPass struct {
+	Base string `json:"base"`
+	Head string `json:"head"`
+	Tree string `json:"tree"`
 }
 
 // BatchMember is one merge of a batch as it stood when it was chosen.

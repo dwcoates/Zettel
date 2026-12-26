@@ -209,9 +209,9 @@ func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode 
 	if err != nil || !found {
 		return nil, err
 	}
-	// THE MERGE A REPAIR RETURNED GOES ON FROM ITS RECORD, to its tests, so it is
-	// not begun while the batch is only got ready.
-	if preparing && (walk.ready || o.pendingResume(walk.next.Workspace)) {
+	// ONLY ITS LANDING IS LEFT of a batch whose tests passed, and that waits for the
+	// hold's end.
+	if preparing && walk.ready && passedAt(mode.Batch, walk.next.Head) {
 		return nil, nil
 	}
 	next := entries[slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
@@ -285,21 +285,25 @@ func (o *orchestrator) resumeAmong(entries []wsm.MergeQueueEntry) (ids.Workspace
 	return "", false
 }
 
-// resumeRebasing is resumeIn while a batch is only got ready (preparesBatch): a
-// merge cut in its rebase goes on, and one cut from its tests on waits.
-func (o *orchestrator) resumeRebasing(ctx context.Context, repo wsm.RepoKey) (ids.WorkspaceID, bool, error) {
+// passedAt reports whether BATCH's tests passed with its last merge's branch at HEAD.
+func passedAt(batch *wsm.QueueBatch, head string) bool {
+	return batch != nil && batch.Passed != nil && batch.Passed.Head == head
+}
+
+// resumeShortOfLanding is resumeIn while a batch is only got ready (preparesBatch): a
+// merge cut anywhere before its landing goes on, and one cut in it waits.
+func (o *orchestrator) resumeShortOfLanding(ctx context.Context, repo wsm.RepoKey) (ids.WorkspaceID, bool, error) {
 	ws, resuming, err := o.resumeIn(ctx, repo)
 	if err != nil || !resuming {
 		return "", false, err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	doc := o.resumes[ws]
-	switch doc.Step {
-	case TabTests, TabFixes, TabCommitting:
-		return "", false, nil
+	switch o.resumes[ws].Step {
+	case TabRebasing, TabConflicts, TabTests, TabFixes:
+		return ws, true, nil
 	}
-	return ws, doc.FixAttempt == 0, nil
+	return "", false, nil
 }
 
 // batchNames are BATCH's members' names, in landing order.
@@ -354,6 +358,9 @@ type BatchStatus struct {
 	// Resolving names the merge whose conflict is resolved, at
 	// BatchResolvingConflicts; Landed is the commit it landed as, at BatchLanded.
 	Resolving, Landed string
+	// Passed is, at BatchWaiting at the head, whether its tests passed: only its
+	// landing waits.
+	Passed bool
 }
 
 // batchingStatusOf answers REPO's batching mode for its status.
@@ -381,7 +388,7 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 			return BatchingStatus{}, err
 		}
 		if o.batchReady(mode.Batch, hold) {
-			at.Stage = BatchWaiting
+			at.Stage, at.Passed = BatchWaiting, mode.Batch.Passed != nil
 		}
 		out.Batch = &at
 	case len(mode.Landed) > 0 && mode.Request == nil:
@@ -430,9 +437,10 @@ func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, res
 }
 
 // batchReady reports whether BATCH, at the head of its queue, waits for HOLD, its
-// queue's last deploy's, to end with none of its merges at work.
+// queue's last deploy's, to end with none of its merges at work: its tests passed, or
+// a fix under way keeps them from beginning.
 func (o *orchestrator) batchReady(batch *wsm.QueueBatch, hold deployHold) bool {
-	return batch != nil && !batch.Tested && hold.holdsQueue() &&
+	return batch != nil && (!batch.Tested || batch.Passed != nil) && hold.holdsQueue() &&
 		!slices.ContainsFunc(batch.Members, func(m wsm.BatchMember) bool { _, running := o.runFor(m.Workspace); return running })
 }
 

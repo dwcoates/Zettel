@@ -225,7 +225,8 @@ func TestTakesOver(t *testing.T) {
 	batch := func(name string, repaired bool) wsm.QueueBatch {
 		return wsm.QueueBatch{Repaired: repaired, Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
-	fresh, repaired := batch("head", false), batch("head", true)
+	fresh, repaired, passed := batch("head", false), batch("head", true), batch("head", false)
+	passed.Passed = &wsm.BatchPass{}
 	line := func(state wsm.MergeQueueState) []wsm.MergeQueueEntry {
 		return []wsm.MergeQueueEntry{{Workspace: "ws-head"}, {Workspace: "ws-a", State: state}}
 	}
@@ -241,6 +242,7 @@ func TestTakesOver(t *testing.T) {
 		{name: "one that gave way does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", false)}}, entries: line(wsm.MergeQueued), want: -1},
 		{name: "one whose merges all left does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: nil, want: -1},
 		{name: "a repaired head never gives way", mode: wsm.QueueBatching{Batch: &repaired, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
+		{name: "a head whose tests passed never gives way", mode: wsm.QueueBatching{Batch: &passed, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
 		{name: "no batch at the head", mode: wsm.QueueBatching{Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
 	}
 	for _, tt := range tests {
