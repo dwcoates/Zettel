@@ -259,12 +259,18 @@ func claimOf(task, run, owner string) *storev1.ShellRunClaimed {
 // THE WAITS ONE PASS BEGINS ARE ONE RECORD A REASON, naming every run
 // (2026-12-26: each restart stated some 1,350 waiting claims a record each).
 func TestTheWaitsOnePassBeginsAreOneRecordAReason(t *testing.T) {
-	// Arrange: three claims wait on books nobody attributed, one on its launch.
-	store := &fakeStore{claims: []*storev1.ShellRunClaimed{
+	// Arrange: four spools are held. Three claims wait on books nobody
+	// attributed, and one on its launch.
+	store := &fakeStore{}
+	h, spool := claimsHarness(t, store)
+	for _, task := range []string{"b2", "b3", "b4"} {
+		h.spoolFile(t, task, "hello\n")
+	}
+	h.sc.rescan()
+	store.claims = []*storev1.ShellRunClaimed{
 		claimOf("b1", "call-1", "agent-x"), claimOf("b2", "call-2", "agent-y"),
 		claimOf("b3", "call-3", "agent-x"), claimOf("b4", "call-4", ""),
-	}}
-	h, spool := claimsHarness(t, store)
+	}
 
 	// Act: the second pass finds them waiting still.
 	h.sc.rescan()
@@ -278,9 +284,8 @@ func TestTheWaitsOnePassBeginsAreOneRecordAReason(t *testing.T) {
 	want := map[string]any{
 		"component": "sidecar-test", "reason": claimWaitUnattributed, "count": float64(3),
 		"books": []any{
-			map[string]any{"owner": "agent-x", "dir": filepath.Dir(spool), "runs": map[string]any{"b1": "call-1"}},
-			map[string]any{"owner": "agent-y", "runs": map[string]any{"b2": "call-2"}},
-			map[string]any{"owner": "agent-x", "runs": map[string]any{"b3": "call-3"}},
+			map[string]any{"owner": "agent-x", "dir": filepath.Dir(spool), "runs": map[string]any{"b1": "call-1", "b3": "call-3"}},
+			map[string]any{"owner": "agent-y", "dir": filepath.Dir(spool), "runs": map[string]any{"b2": "call-2"}},
 		},
 	}
 	if !reflect.DeepEqual(infos[0].Context, want) {

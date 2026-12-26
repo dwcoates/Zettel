@@ -871,11 +871,10 @@ func TestOpenLoggerStartsAtInfoWithNoLevelSet(t *testing.T) {
 	kept := requireOnceIn(t, records, "kept", "info")
 	requireNoneIn(t, records, "dropped", "")
 
-	// Assert: every record of the program says whose it is and which store's.
-	for key, want := range map[string]string{"component": "sidecar", "store_socket": filepath.Join(base, "store.sock")} {
-		if got := ctxString(t, kept, key); got != want {
-			t.Errorf("the record's %s = %q, want %q", key, got, want)
-		}
+	// Assert: every record of the program says whose it is, and nothing else it
+	// does not state itself.
+	if want := map[string]any{"component": "sidecar"}; !reflect.DeepEqual(kept.Context, want) {
+		t.Errorf("the record's context = %v, want %v", kept.Context, want)
 	}
 }
 
