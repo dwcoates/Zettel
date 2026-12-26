@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/hostapi"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/metricsapi"
+	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
@@ -61,7 +62,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/loginrpc"
 	"zettel/daemon/internal/metricsquery"
-	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/popuprelay"
@@ -1078,7 +1078,7 @@ func (f *fakeVerbs) runEnteredCreate(ctx context.Context, spec workspaceapi.Crea
 		if spec.Progress != nil {
 			spec.Progress.WaitingForNetwork(f.createHeld)
 		}
-		return workspacestate.Workspace{}, &workspaceapi.NetworkWaitError{ID: f.createHeld, Evidence: netstate.EvidenceFaultOpen}
+		return workspacestate.Workspace{}, &workspaceapi.NetworkWaitError{ID: f.createHeld, Evidence: networkapi.EvidenceFaultOpen}
 	}
 	return f.Create(ctx, spec)
 }

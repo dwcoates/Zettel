@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -229,7 +230,7 @@ func TestEveryVerdictIsTimedByTheProcessThatGaveIt(t *testing.T) {
 			h.judge.err = tt.err
 			h.judge.onJudge = func() { h.elapsed.Add(int64(1500 * time.Millisecond)) }
 			if tt.network {
-				h.network.verdict = netstate.Verdict{Network: true, Evidence: netstate.EvidenceFaultOpen}
+				h.network.verdict = netstate.Verdict{Network: true, Evidence: networkapi.EvidenceFaultOpen}
 			}
 
 			// Act
