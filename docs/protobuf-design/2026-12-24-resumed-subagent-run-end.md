@@ -62,6 +62,10 @@ since it names a call that launched no agent.
 - The announcement is written before the terminal, by one writer, in order. A second
   announcement never reopens an ended row.
 - A send to a subagent that is still running starts no run and has no row.
+- When a background subagent sent the message, the shim knows no owner for the run and
+  writes every frame of it `owner_unknown`. The store files such a frame by the send's
+  card, which is in the sender's book, when the run has no row of its own yet
+  (`placeUnownedLine()`). Without that, the terminal was dropped and the row stayed live.
 
 ## What an old and a new build do together
 
