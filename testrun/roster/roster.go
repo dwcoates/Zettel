@@ -790,7 +790,10 @@ var Suites = []Suite{
 			// system's tree is where it says (a file in each stands for its
 			// directory).
 			"stack": {"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
-				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod", "requirements.json"},
+				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod", "requirements.json",
+				// The World its helpers' tests share starts a daemon, which reads the
+				// prompts.
+				"prompts/"},
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
 			// layer's areas it summarizes.
