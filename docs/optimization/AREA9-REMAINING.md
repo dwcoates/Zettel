@@ -19,6 +19,7 @@ with its own.
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `held-prompt-references`, queued 2026-12-26 | nothing |
 | `shim-idle-leaks`, queued 2026-12-26 | nothing |
+| `feed-page-tail-first`, begun 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
 
 ## Free to start
@@ -29,7 +30,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| `feed-page-tail-first`, with `perf-webapp-memory` and `perf-switching` | `feed-draw-newest-only`, `land-removed-children` |
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
