@@ -13,7 +13,6 @@ with its own.
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
-| `perf-switching`: finishes and tests its branch, which `feed-page-tail-first` then lands | nothing |
 
 ## Free to start, in this order
 
@@ -38,6 +37,13 @@ An agent may prompt three workspaces an hour that are not its own children.
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings` in two landings, the shim's part first | `sidecar-lock-events` |
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
+
+`perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
+and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
+33 and 50. Building descriptors on first use was dropped, because it only moved the work.
+Whoever merges it into `feed-page-tail-first` keeps its check that a line stands in
+`webapp/src/feed/bubble-more.ts`: without it the saving is lost and no test fails, so that
+landing adds the test.
 
 To close, once nothing of the branch is missing from master:
 
@@ -70,7 +76,9 @@ test runs stands any more.
   `cheap-serving-daemon`, not counted. `daemon-serves-sooner` ends it for the start's two
   walks only, and `rebase-in-memory` counts every git process by operation. Once both have
   deployed, read `zettel_git_process_seconds` and fix what is left if it pays.
-- Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`).
+- Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
+  with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
+  of their window, so that they give memory back (`perf-webapp-memory`).
 - Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at energy while idle, or the page on the phone.
