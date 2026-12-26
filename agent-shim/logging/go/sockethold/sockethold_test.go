@@ -3,10 +3,12 @@ package sockethold
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -238,6 +240,66 @@ func TestNoHolderIsToldApartFromAFailingOne(t *testing.T) {
 			// Assert
 			if probeErr == nil || errors.Is(probeErr, ErrNoHolder) != tt.want || errors.Is(takeErr, ErrNoHolder) != tt.want {
 				t.Fatalf("Probe = %v, Take = %v; want ErrNoHolder %v from both", probeErr, takeErr, tt.want)
+			}
+		})
+	}
+}
+
+func TestARequestCutShortSaysWhetherItsClientLeftOrBrokeTheProtocol(t *testing.T) {
+	tests := []struct {
+		name     string
+		written  string
+		wantGone bool
+	}{
+		{name: "a client that closes before writing has left", written: "", wantGone: true},
+		{name: "a request that ends inside its line is a breach", written: "dat", wantGone: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := startHolder(t)
+			conn, err := net.Dial("unix", h.control)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.written != "" {
+				if _, err := conn.Write([]byte(tt.written)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			conn.Close()
+			g := <-h.grants
+
+			// Assert
+			if g.Err == nil || errors.Is(g.Err, ErrClientGone) != tt.wantGone {
+				t.Fatalf("grant = %+v, want an error with ErrClientGone %v", g, tt.wantGone)
+			}
+		})
+	}
+}
+
+func TestClientGoneMarksOnlyAClosedEnd(t *testing.T) {
+	other := errors.New("other")
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "an end of file", err: io.EOF, want: true},
+		{name: "a broken pipe", err: syscall.EPIPE, want: true},
+		{name: "a reset", err: syscall.ECONNRESET, want: true},
+		{name: "any other failure", err: other, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := clientGone(tt.err)
+
+			// Assert
+			if errors.Is(got, ErrClientGone) != tt.want || !errors.Is(got, tt.err) {
+				t.Fatalf("clientGone(%v) = %v, want ErrClientGone %v and the cause kept", tt.err, got, tt.want)
 			}
 		})
 	}

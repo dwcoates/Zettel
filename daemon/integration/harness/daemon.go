@@ -1557,6 +1557,7 @@ func (d *Daemon) killGroup() bool {
 	}
 	pgid := d.cmd.Process.Pid
 	d.fault.ask()
+	d.Holder.killingClients()
 	if !d.signalGroup(pgid, syscall.SIGSTOP) {
 		return false
 	}
@@ -2301,6 +2302,8 @@ const maxReapRounds = 8
 func (d *Daemon) ReapStrays() {
 	d.t.Helper()
 	d.finishStrayExitProfiles()
+	// A successor is among the strays, and it asks the same holder.
+	d.Holder.killingClients()
 	for round, again := 0, true; again && round < maxReapRounds; round++ {
 		killed, err := d.freezeStrays()
 		// A freeze that failed (a listing that could not be read, a stop the

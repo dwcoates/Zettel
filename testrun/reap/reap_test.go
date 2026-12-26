@@ -358,6 +358,85 @@ func TestReapFailures(t *testing.T) {
 	}
 }
 
+func TestReapTakesAChildInsideExecByItsStoppedParent(t *testing.T) {
+	tests := []struct {
+		name  string
+		child Proc
+		want  []int
+	}{
+		{name: "a stopped member's child with no readable arguments", child: Proc{Pid: 601, Ppid: 501, Sid: 900, Start: after, Line: "(bash)", NoArgs: true}, want: []int{501, 601}},
+		{name: "a stranger's child with no readable arguments", child: Proc{Pid: 601, Ppid: 1, Sid: 900, Start: after, Line: "(bash)", NoArgs: true}, want: []int{501}},
+		{name: "a stopped member's child whose arguments name nothing of the run", child: Proc{Pid: 601, Ppid: 501, Sid: 900, Start: after, Line: "emacs"}, want: []int{501}},
+		{name: "an excepted child", child: Proc{Pid: leader, Ppid: 501, Sid: 900, Start: after, Line: "(testrun)", NoArgs: true}, want: []int{501}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: 501 forks the child as it is being stopped.
+			table := newFakeTable(Proc{Pid: 501, Sid: 900, Start: after, Line: "bash TMPDIR=/tmp/artr-7/tr-1"})
+			table.onStop[501] = func(t *fakeTable) { t.add(tt.child) }
+
+			// Act.
+			res, err := Reap(table, runMembers(), &recLog{})
+
+			// Assert.
+			if err != nil || !slices.Equal(pidsOf(res.Killed), tt.want) {
+				t.Fatalf("Reap() = %v, %v, want %v killed", pidsOf(res.Killed), err, tt.want)
+			}
+		})
+	}
+}
+
+// escapes is a table whose every exit wait finds that the killed processes had
+// forked one more member each time, for forks rounds.
+type escapes struct {
+	*fakeTable
+	forks int
+	next  int
+}
+
+func (e *escapes) AwaitExit(pids []int, bound time.Duration) ([]int, error) {
+	if e.forks > 0 {
+		e.forks--
+		e.next++
+		e.add(member(e.next, "sleep"))
+	}
+	return e.fakeTable.AwaitExit(pids, bound)
+}
+
+func TestReapKillsAMemberThatEscapedTheFreezeInAnotherRound(t *testing.T) {
+	// Arrange.
+	table := &escapes{fakeTable: newFakeTable(member(501, "bash")), forks: 2, next: 600}
+	log := &recLog{}
+
+	// Act.
+	res, err := Reap(table, runMembers(), log)
+
+	// Assert.
+	if err != nil || !slices.Equal(pidsOf(res.Killed), []int{501, 601, 602}) {
+		t.Fatalf("Reap() = %v, %v, want 501, 601 and 602 killed", pidsOf(res.Killed), err)
+	}
+	if !log.infoHas("round 1's kill left sleep[601], never stopped") || !log.infoHas("round 2's kill left sleep[602], never stopped") {
+		t.Fatalf("no record of the rounds: %q", log.info)
+	}
+}
+
+func TestReapEndsOnAnEndlessSourceOfMembers(t *testing.T) {
+	// Arrange.
+	table := &escapes{fakeTable: newFakeTable(member(501, "bash")), forks: 100, next: 600}
+	log := &recLog{}
+
+	// Act.
+	res, err := Reap(table, runMembers(), log)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "1 member(s) remain after the kill: sleep[608]") || len(res.Killed) != maxRounds {
+		t.Fatalf("Reap() killed %d, error %v; want %d rounds, then the remaining member named", len(res.Killed), err, maxRounds)
+	}
+	if !log.errHas("remain after the kill") {
+		t.Fatalf("no ERROR record: %q", log.errs)
+	}
+}
+
 func TestReapReportsAMemberStillListedAfterItsKill(t *testing.T) {
 	// Arrange: the exit wait answers 501 gone, but the confirming listing
 	// still shows it running.
@@ -388,7 +467,7 @@ func TestFromEntries(t *testing.T) {
 	// Arrange
 	start := time.Date(2026, 10, 14, 1, 20, 27, 750_000_000, time.Local)
 	entries := []proctable.Entry{
-		{Pid: 101, State: 'S', Start: start, Argv: []string{"/bin/bash", "-c", "x"}, Env: []string{"TMPDIR=/tmp/artr-7"}},
+		{Pid: 101, Ppid: 9, State: 'S', Start: start, Argv: []string{"/bin/bash", "-c", "x"}, Env: []string{"TMPDIR=/tmp/artr-7"}},
 		{Pid: 102, State: 'T', Start: start, Argv: []string{"git", "status"}},
 		{Pid: 103, State: 'S', Start: start, Comm: "gone"},
 		{Pid: 104, State: 'S', Comm: "rootd"},
@@ -412,15 +491,15 @@ func TestFromEntries(t *testing.T) {
 	}
 	second := time.Date(2026, 10, 14, 1, 20, 27, 0, time.Local)
 	want := []Proc{
-		{Pid: 101, Sid: 77, State: 'S', Start: second, Line: "/bin/bash -c x TMPDIR=/tmp/artr-7"},
+		{Pid: 101, Ppid: 9, Sid: 77, State: 'S', Start: second, Line: "/bin/bash -c x TMPDIR=/tmp/artr-7"},
 		{Pid: 102, Sid: 77, State: 'T', Start: second, Line: "git status"},
-		{Pid: 104, Sid: -1, State: 'S', Line: "(rootd)"},
+		{Pid: 104, Sid: -1, State: 'S', Line: "(rootd)", NoArgs: true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("fromEntries() = %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i].Pid != want[i].Pid || got[i].Sid != want[i].Sid || got[i].State != want[i].State || !got[i].Start.Equal(want[i].Start) || got[i].Line != want[i].Line {
+		if got[i].Pid != want[i].Pid || got[i].Ppid != want[i].Ppid || got[i].NoArgs != want[i].NoArgs || got[i].Sid != want[i].Sid || got[i].State != want[i].State || !got[i].Start.Equal(want[i].Start) || got[i].Line != want[i].Line {
 			t.Errorf("fromEntries()[%d] = %+v, want %+v", i, got[i], want[i])
 		}
 	}

@@ -44,7 +44,7 @@ func fromEntries(entries []proctable.Entry, getsid func(int) (int, error)) ([]Pr
 		case err != nil:
 			return nil, fmt.Errorf("getsid(%d): %w", e.Pid, err)
 		}
-		procs = append(procs, Proc{Pid: e.Pid, Sid: sid, State: e.State, Start: e.Start.Truncate(time.Second), Line: e.Line()})
+		procs = append(procs, Proc{Pid: e.Pid, Ppid: e.Ppid, Sid: sid, State: e.State, Start: e.Start.Truncate(time.Second), Line: e.Line(), NoArgs: len(e.Argv) == 0})
 	}
 	return procs, nil
 }

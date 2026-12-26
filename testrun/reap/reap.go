@@ -14,6 +14,15 @@
 // stopped process cannot fork, so Reap stops every member it finds, pass after
 // pass, until a pass finds no member it has not already stopped. Only then is
 // every member killed, and only once every one has exited does Reap succeed.
+//
+// A PROCESS INSIDE EXECVE ESCAPES BOTH THE LISTING AND THE STOP. Its arguments
+// cannot be read, so no directory names it: a forking loop's two last children,
+// caught between their fork and their exec, were passed over by every freeze
+// pass and found running after the kill (merge gate 2026-12-26). It is
+// therefore a member by its parent, a stopped member, which cannot have exited.
+// And darwin discards a SIGSTOP that reaches a process inside execve, so a
+// member can run on past its stop and fork: the freeze and the kill repeat, in
+// rounds, for as long as the listing after a kill names a member never killed.
 package reap
 
 import (
@@ -22,7 +31,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -32,6 +40,8 @@ import (
 // Proc is one process as the table lists it.
 type Proc struct {
 	Pid int
+	// Ppid is its parent's pid.
+	Ppid int
 	// Sid is its session id.
 	Sid int
 	// State is its state letter, as ps prints it: 'T' stopped, 'Z' a zombie.
@@ -40,6 +50,10 @@ type Proc struct {
 	Start time.Time
 	// Line is its command line followed by its environment.
 	Line string
+	// NoArgs reports that the kernel would not hand its command line and
+	// environment over, so Line names neither: a process inside execve, one
+	// exiting, or one this user may not read.
+	NoArgs bool
 }
 
 // command names the process for a log line: its executable's base name.
@@ -127,9 +141,16 @@ func (m Members) member(p Proc, session bool) bool {
 // so the bound can be set again from the runs.
 const KillExitBound = 1000 * time.Millisecond
 
+// maxRounds bounds the rounds of a freeze and a kill. A round after the first
+// needs a member to have run on past the round's stop, inside execve, and
+// forked before its kill, so a reap still finding new members after eight is
+// fed by a process no listing names, and more rounds would not end it.
+const maxRounds = 8
+
 // Result is what a reap did.
 type Result struct {
-	// Passes is how many freeze passes ran, the last finding nothing new.
+	// Passes is how many freeze passes ran over every round, each round's last
+	// finding nothing new.
 	Passes int
 	// Killed are the members it killed.
 	Killed []Proc
@@ -139,102 +160,170 @@ type Result struct {
 //
 // Each freeze pass lists the table and stops every member not yet stopped; the
 // passes end once one finds none. Every stopped member is then SIGKILLed, and
-// Reap waits for each to exit. A last listing confirms no member remains.
+// Reap waits for each to exit. A last listing confirms no member remains; one
+// it names that was never killed escaped the freeze, and starts another round.
 //
 // Every pass, the kill and the confirmation are logged, each with how long its
 // listing took; a failure is logged at
 // ERROR and answered, and the caller then keeps whatever the members ran out
 // of (a RAM disk is never detached under a member).
 func Reap(t Table, m Members, log Logger) (Result, error) {
-	var res Result
-	fail := func(format string, args ...any) (Result, error) {
-		err := fmt.Errorf("reap %s: "+format, append([]any{m.What}, args...)...)
-		log.Errorf("%v", err)
-		return res, err
+	r := &reaping{t: t, m: m, log: log, stopped: map[int]Proc{}}
+	for round := 1; ; round++ {
+		fresh, err := r.freeze()
+		if err != nil {
+			return r.fail(err)
+		}
+		killed, exitTook := r.kill(fresh)
+		remain, confirmTook, err := r.remaining()
+		if err != nil {
+			r.errs = append(r.errs, err)
+		}
+		escaped := slices.ContainsFunc(remain, func(p Proc) bool { _, done := r.stopped[p.Pid]; return !done })
+		if escaped && round < maxRounds {
+			log.Infof("reap %s: round %d's kill left %s, never stopped: another round freezes and kills again", m.What, round, describe(remain))
+		} else if len(remain) > 0 {
+			r.errs = append(r.errs, fmt.Errorf("%d member(s) remain after the kill: %s", len(remain), describe(remain)))
+		}
+		if len(r.errs) == 0 && len(killed) > 0 {
+			log.Infof("reap %s: killed %d member(s), all exited in %s: %s; the confirming listing took %s", m.What, len(killed), exitTook.Round(time.Microsecond), describe(killed), confirmTook.Round(time.Microsecond))
+		}
+		if escaped && round < maxRounds {
+			continue
+		}
+		if len(r.errs) > 0 {
+			return r.fail(errors.Join(r.errs...))
+		}
+		return r.res, nil
 	}
-	stopped := map[int]Proc{}
-	var errs []error
+}
+
+// reaping is one Reap under way.
+type reaping struct {
+	t   Table
+	m   Members
+	log Logger
+	res Result
+	// stopped are the members stopped so far, over every round.
+	stopped map[int]Proc
+	// errs are the failures met so far, answered once every member found is
+	// dealt with.
+	errs []error
+}
+
+// fail logs and answers the reap's failure.
+func (r *reaping) fail(cause error) (Result, error) {
+	err := fmt.Errorf("reap %s: %w", r.m.What, cause)
+	r.log.Errorf("%v", err)
+	return r.res, err
+}
+
+// member answers whether p is a member: by the session or a directory it
+// names, or, when its arguments cannot be read, by a parent that is a stopped
+// member (see the package comment).
+func (r *reaping) member(p Proc, session bool) bool {
+	if p.State == 'Z' {
+		return false
+	}
+	if r.m.member(p, session) {
+		return true
+	}
+	_, childOfStopped := r.stopped[p.Ppid]
+	return p.NoArgs && childOfStopped && !slices.Contains(r.m.Except, p.Pid)
+}
+
+// freeze stops every member not yet stopped, pass after pass, until a pass
+// finds none, and answers the ones it stopped.
+func (r *reaping) freeze() ([]Proc, error) {
+	var frozen []Proc
 	for {
 		listedAt := time.Now()
-		procs, err := t.List()
+		procs, err := r.t.List()
 		listTook := time.Since(listedAt)
 		if err != nil {
-			return fail("list the processes on freeze pass %d: %w", res.Passes+1, err)
+			return nil, fmt.Errorf("list the processes on freeze pass %d: %w", r.res.Passes+1, err)
 		}
-		res.Passes++
-		session := m.sessionUsable(procs)
-		if m.Session != 0 && !session && res.Passes == 1 {
-			log.Infof("reap %s: session %d now names another session (its leader started at another time than %s), so only the directory net is used", m.What, m.Session, m.Since.Format(time.DateTime))
+		r.res.Passes++
+		session := r.m.sessionUsable(procs)
+		if r.m.Session != 0 && !session && r.res.Passes == 1 {
+			r.log.Infof("reap %s: session %d now names another session (its leader started at another time than %s), so only the directory net is used", r.m.What, r.m.Session, r.m.Since.Format(time.DateTime))
 		}
 		var fresh []Proc
 		for _, p := range procs {
-			if _, done := stopped[p.Pid]; done || p.State == 'Z' || !m.member(p, session) {
-				continue
+			if _, done := r.stopped[p.Pid]; !done && r.member(p, session) {
+				fresh = append(fresh, p)
 			}
-			fresh = append(fresh, p)
 		}
 		if len(fresh) == 0 {
-			log.Infof("reap %s: freeze pass %d found no member left running; %d member(s) stopped; the listing took %s", m.What, res.Passes, len(stopped), listTook.Round(time.Microsecond))
-			break
+			r.log.Infof("reap %s: freeze pass %d found no member left running; %d member(s) stopped; the listing took %s", r.m.What, r.res.Passes, len(frozen), listTook.Round(time.Microsecond))
+			return frozen, nil
 		}
 		for _, p := range fresh {
-			stopped[p.Pid] = p
-			if err := t.Signal(p.Pid, syscall.SIGSTOP); err != nil && !errors.Is(err, syscall.ESRCH) {
-				errs = append(errs, fmt.Errorf("stop pid %d (%s): %w", p.Pid, p.command(), err))
+			r.stopped[p.Pid] = p
+			if err := r.t.Signal(p.Pid, syscall.SIGSTOP); err != nil && !errors.Is(err, syscall.ESRCH) {
+				r.errs = append(r.errs, fmt.Errorf("stop pid %d (%s): %w", p.Pid, p.command(), err))
 			}
 		}
-		log.Infof("reap %s: freeze pass %d stopped %d process(es): %s; the listing took %s", m.What, res.Passes, len(fresh), describe(fresh), listTook.Round(time.Microsecond))
+		frozen = append(frozen, fresh...)
+		r.log.Infof("reap %s: freeze pass %d stopped %d process(es): %s; the listing took %s", r.m.What, r.res.Passes, len(fresh), describe(fresh), listTook.Round(time.Microsecond))
 	}
-	// A MEMBER THAT WOULD NOT STOP IS STILL KILLED WITH THE REST, and the
-	// failure is answered once all of them are dealt with: a reap that gave up
-	// here would leave every member it stopped frozen for good.
-	pids := make([]int, 0, len(stopped))
-	for pid, p := range stopped {
-		if err := t.Signal(pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-			errs = append(errs, fmt.Errorf("kill pid %d (%s): %w", pid, p.command(), err))
+}
+
+// kill SIGKILLs every process of FROZEN and waits for each to exit, answering
+// the ones it killed and how long their exits took.
+//
+// A MEMBER THAT WOULD NOT STOP IS STILL KILLED WITH THE REST, and the failure
+// is answered once all of them are dealt with: a reap that gave up here would
+// leave every member it stopped frozen for good.
+func (r *reaping) kill(frozen []Proc) ([]Proc, time.Duration) {
+	var killed []Proc
+	for _, p := range frozen {
+		if err := r.t.Signal(p.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+			r.errs = append(r.errs, fmt.Errorf("kill pid %d (%s): %w", p.Pid, p.command(), err))
 			continue
 		}
-		pids = append(pids, pid)
-		res.Killed = append(res.Killed, p)
+		killed = append(killed, p)
 	}
-	sort.Ints(pids)
-	sort.Slice(res.Killed, func(i, j int) bool { return res.Killed[i].Pid < res.Killed[j].Pid })
-	var exitTook time.Duration
-	if len(pids) > 0 {
-		killedAt := time.Now()
-		left, err := t.AwaitExit(pids, KillExitBound)
-		exitTook = time.Since(killedAt)
-		switch {
-		case err != nil:
-			errs = append(errs, fmt.Errorf("wait for the %d killed member(s) to exit: %w", len(pids), err))
-		case len(left) > 0:
-			errs = append(errs, fmt.Errorf("%d killed member(s) had not exited within %s: pids %v", len(left), KillExitBound, left))
-		}
+	byPid := func(a, b Proc) int { return a.Pid - b.Pid }
+	slices.SortFunc(killed, byPid)
+	r.res.Killed = append(r.res.Killed, killed...)
+	slices.SortFunc(r.res.Killed, byPid)
+	if len(killed) == 0 {
+		return nil, 0
 	}
-	confirmedAt := time.Now()
-	procs, err := t.List()
-	confirmTook := time.Since(confirmedAt)
+	pids := make([]int, len(killed))
+	for i, p := range killed {
+		pids[i] = p.Pid
+	}
+	killedAt := time.Now()
+	left, err := r.t.AwaitExit(pids, KillExitBound)
+	exitTook := time.Since(killedAt)
+	switch {
+	case err != nil:
+		r.errs = append(r.errs, fmt.Errorf("wait for the %d killed member(s) to exit: %w", len(pids), err))
+	case len(left) > 0:
+		r.errs = append(r.errs, fmt.Errorf("%d killed member(s) had not exited within %s: pids %v", len(left), KillExitBound, left))
+	}
+	return killed, exitTook
+}
+
+// remaining lists every member still running after a kill, and how long the
+// listing took.
+func (r *reaping) remaining() ([]Proc, time.Duration, error) {
+	listedAt := time.Now()
+	procs, err := r.t.List()
+	took := time.Since(listedAt)
 	if err != nil {
-		errs = append(errs, fmt.Errorf("list the processes to confirm no member remains: %w", err))
-	} else {
-		session := m.sessionUsable(procs)
-		var remain []Proc
-		for _, p := range procs {
-			if p.State != 'Z' && m.member(p, session) {
-				remain = append(remain, p)
-			}
-		}
-		if len(remain) > 0 {
-			errs = append(errs, fmt.Errorf("%d member(s) remain after the kill: %s", len(remain), describe(remain)))
+		return nil, took, fmt.Errorf("list the processes to confirm no member remains: %w", err)
+	}
+	session := r.m.sessionUsable(procs)
+	var remain []Proc
+	for _, p := range procs {
+		if r.member(p, session) {
+			remain = append(remain, p)
 		}
 	}
-	if len(errs) > 0 {
-		return fail("%w", errors.Join(errs...))
-	}
-	if len(res.Killed) > 0 {
-		log.Infof("reap %s: killed %d member(s), all exited in %s: %s; the confirming listing took %s", m.What, len(res.Killed), exitTook.Round(time.Microsecond), describe(res.Killed), confirmTook.Round(time.Microsecond))
-	}
-	return res, nil
+	return remain, took, nil
 }
 
 // tmpdir answers the TMPDIR the process's environment names, or "".
@@ -252,7 +341,7 @@ func (p Proc) tmpdir() string {
 // the TMPDIR says which unit left the process.
 func describe(procs []Proc) string {
 	sorted := slices.Clone(procs)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Pid < sorted[j].Pid })
+	slices.SortFunc(sorted, func(a, b Proc) int { return a.Pid - b.Pid })
 	names := make([]string, len(sorted))
 	for i, p := range sorted {
 		names[i] = fmt.Sprintf("%s[%d]", p.command(), p.Pid)
