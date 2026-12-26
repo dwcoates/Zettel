@@ -519,6 +519,8 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		events:             newQueueEvents(),
 		serviceGates:       serviceGates{on: map[*serviceGate]struct{}{}},
 	}
+	// A LEAD'S LANDING IS RECORDED BEFORE IT IS DRAWN (leadrecord.go).
+	o.deps.Landings = recordedLandings{o: o, Landings: deps.Landings}
 	// EVERY WRITE THAT ADDS OR REMOVES A QUEUE ROW REPUBLISHES THE ROSTER'S
 	// QUEUE (rosterqueue.go): the orchestrator only ever writes through the
 	// wrapped DB.

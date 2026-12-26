@@ -330,6 +330,23 @@ func (o *orchestrator) reconcileRecords(ctx context.Context, queues map[mergesta
 			held = held || deploying[ws]
 			stands = stands || queued[ws]
 		}
+		// A LEAD'S LANDING STANDS WHILE ITS FINISH DOES, and one that reached
+		// its deploy with no finish left has merged.
+		if lead, landing, err := o.standingLanding(ctx, id, history); err != nil {
+			r.mu.Unlock()
+			return err
+		} else if landing {
+			if !lead {
+				result := mergerecord.ResultFailed
+				if history.Current() == mergerecord.StepDeploying {
+					result = mergerecord.ResultMerged
+				}
+				o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) {
+					return h.End(result, o.deps.Now().UnixMilli())
+				})
+			}
+			continue
+		}
 		switch {
 		case held:
 			r.deploying[id] = true
