@@ -240,17 +240,18 @@ cut before the repoint are still open, and the store's own code uses its names.
 **Step d is done (2026-12-26).** `internal/server` and its tests link none of the
 packages they only answer for: the merge queue, the workspace verbs, the views, the
 prompt queue and handler, the session watcher, deploy, rollout, drain, the shim
-client, the recorded metrics, the desktop notifier and the bring-up. Both layouts,
-step c's and this one, replayed over the same 421 commits (`blast_radius.py --window
-1d --costliest 6 --until a3cd4c0ca7`):
+client, the recorded metrics, the desktop notifier, the network's standing and the
+bring-up. Both layouts, step c's and this one, replayed over the same 421 commits,
+one after the other, so on the same measured costs, which are not step c's
+(`blast_radius.py --window 1d --costliest 6 --until a3cd4c0ca7`):
 
 | | Before | After |
 | --- | --- | --- |
 | Test packages a commit, mean | 41.0 | 37.8 |
 | The same, median | 32 | 25 |
 | The same, 90th percentile | 77 | 79 |
-| Unit CPU-seconds a commit, mean | 131.8 | 119.5 |
-| The same, median | 109 | 94 |
+| Unit CPU-seconds a commit, mean | 128.4 | 116.9 |
+| The same, median | 107 | 92 |
 | Commits that rerun `internal/server` | 90% | 50% |
 
 It is edited itself on 30% of them. The 90th percentile rose because the contracts
