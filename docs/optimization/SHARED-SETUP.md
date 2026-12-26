@@ -60,17 +60,18 @@ samples). The rows overlap.
    tier moves landed, 53 to 88 after them, and 39 in the first reading after
    `cheap-test-harness`. Most of that fall is `test-tier-moves`'s. The goal is
    under 20, not yet read after this item.
-   - Share the canonical daemon: the scenario goldens' one case and the feed
-     paging case.
-   - Share one group daemon, one at a time: the desktop banner, the login
-     terminal, a fork, the persistent wifi mode and the news digest, each of
-     which moves something a host holds once.
-   - Keep their own: 20 tests, each with its reason in `freshDaemonTests`
+   - Share the canonical daemon: the scenario goldens' one case, and the feed
+     paging, login terminal and fork cases, which `test-tier-moves` moved there.
+   - Share one group daemon, one at a time: the desktop banner, the persistent
+     wifi mode and the news digest, each of which moves something a host holds
+     once.
+   - Keep their own: 16 tests, each with its reason in `freshDaemonTests`
      (`daemon/reposcans/daemonrules`), which refuses a new test that starts one
      unasked. They are the handovers, restarts, shutdowns and crashes; the
-     worktree reaper, whose sweep covers every worktree the daemon knows; and
-     the deploy and the landed merge, which count every build, service call and
-     webview of their daemon, one deploy at a time.
+     worktree reaper, whose sweep covers every worktree the daemon knows; the
+     real Watcher, which reads the daemon's state from a file; and the deploy
+     and the landed merge, which count every build, service call and webview of
+     their daemon, one deploy at a time.
 6. **e2e worlds.** Nothing left to share. Since 2026-12-26 the gate runs three
    worlds of their own, whose subject is a daemon's life, beside the shared one.
    See "Measured and not worth doing" for the performance tests' six.
