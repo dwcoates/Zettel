@@ -1003,6 +1003,13 @@ A commit wrote about 73 KB: 61 KB to the log and 12 KB copied.
     the writer, for 614 and 444 ms, the writer was held 4 and 1 ms. No write landed
     during those syncs. What does land is copied while the writer is held.
   - A sync that fails is an error record, and the writer is not taken that time.
+- **A copy is judged by its size.** On the live store on 2026-12-26 the 73 growth
+  copies between 06:00 and 13:12 took 306 ms at the median and 860 at the 90th
+  percentile, and 47 passed the 250 ms every statement had. No write waits for them,
+  and none held the writer. The budget is now 250 ms and 100 us a page, counting the
+  pages earlier copies left unsynced: a short copy of 7 to 350 pages took 308 to
+  1,389 ms where it synced the 16,000 before it. The copy at the bound is judged by
+  how long it holds the writer, against 250 ms.
 - **Every copy starts from its own reading under the writer, and is skipped when
   nothing waits.** That keeps out the WAL-reset bug of the bundled SQLite 3.51.2
   (https://www.sqlite.org/wal.html, section 11), in which a commit restarts the log

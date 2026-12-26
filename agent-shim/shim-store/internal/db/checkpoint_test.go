@@ -2360,3 +2360,260 @@ func TestACopyCanceledWhileItQueuesForTheWriterIsRecordedAsAbandoned(t *testing.
 	s.assertLogged(t, "info", "abandoned")
 	assertWriterFree(t, d)
 }
+
+// ---- a pass is judged by its size, and by the writer's wait ----
+
+// slowPassRecords is every slow-query record of a checkpoint family.
+func slowPassRecords(t *testing.T, s *sink) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, record := range s.records(t) {
+		context, _ := record["context"].(map[string]any)
+		statement, _ := context["statement"].(string)
+		if record["operation"] == SlowQueryOperation && strings.HasPrefix(statement, StatementWALCheckpoint) {
+			out = append(out, record)
+		}
+	}
+	return out
+}
+
+// newTimedLog is a scripted log whose passes each take the time TOOK gives, on a
+// store that reports statements past 250ms.
+func newTimedLog(t *testing.T, first logState, took []time.Duration, passes ...scriptedPass) (*DB, *sink) {
+	t.Helper()
+	clock := clocktest.NewFake(t, time.Time{})
+	d, s := newClockedFileStore(t, clock)
+	d.slowQuery = DefaultSlowQuery
+	log := newScriptedLog(t, d, first, passes...)
+	log.during = func(pass int) { clock.Advance(took[pass]) }
+	return d, s
+}
+
+func TestAPassIsBudgetedByThePagesItCopiesAndSyncs(t *testing.T) {
+	// growthUnsynced is a growth pass during which a commit landed, so its pages
+	// are left for the next pass to sync.
+	growthUnsynced := scriptedPass{16000, 16000, logState{16085, 16000, 1}}
+	const quick = 100 * time.Millisecond
+	tests := []struct {
+		name   string
+		first  logState
+		took   []time.Duration
+		passes []scriptedPass
+		// want is the threshold of the one record expected, zero for none, and
+		// unsynced the pages it says were waiting to be synced.
+		want, unsynced float64
+	}{
+		{
+			name: "a growth pass inside its budget", first: logState{16000, 0, 1},
+			took:   []time.Duration{1849 * time.Millisecond},
+			passes: []scriptedPass{{16000, 16000, logState{16000, 16000, 1}}},
+		},
+		{
+			name: "a growth pass slow for its size", first: logState{16000, 0, 1},
+			took:   []time.Duration{1850 * time.Millisecond},
+			passes: []scriptedPass{{16000, 16000, logState{16000, 16000, 1}}},
+			want:   1850,
+		},
+		{
+			name: "a short pass slow with nothing left to sync", first: logState{20, 0, 1},
+			took:   []time.Duration{400 * time.Millisecond},
+			passes: []scriptedPass{{20, 20, logState{20, 20, 1}}},
+			want:   252,
+		},
+		{
+			name: "a short pass that syncs the growth pass before it", first: logState{16000, 0, 1},
+			took:   []time.Duration{quick, 1389 * time.Millisecond},
+			passes: []scriptedPass{growthUnsynced, {16085, 16085, logState{16085, 16085, 1}}},
+		},
+		{
+			name: "a short pass slow for all it syncs", first: logState{16000, 0, 1},
+			took:   []time.Duration{quick, 2 * time.Second},
+			passes: []scriptedPass{growthUnsynced, {16085, 16085, logState{16085, 16085, 1}}},
+			want:   1858, unsynced: 16000,
+		},
+		{
+			name: "pages stay to be synced through a pass that did not sync them", first: logState{16000, 0, 1},
+			took: []time.Duration{quick, quick, 2 * time.Second},
+			passes: []scriptedPass{growthUnsynced,
+				{16085, 16085, logState{16100, 16085, 1}},
+				{16100, 16100, logState{16100, 16100, 1}}},
+			want: 1860, unsynced: 16085,
+		},
+		{
+			name: "pages stay to be synced through a pass a reader pinned", first: logState{16000, 0, 1},
+			took: []time.Duration{quick, quick, 2 * time.Second},
+			passes: []scriptedPass{growthUnsynced,
+				{16085, 16000, logState{16085, 16000, 1}},
+				{16085, 16085, logState{16085, 16085, 1}}},
+			want: 1858, unsynced: 16000,
+		},
+		{
+			name: "pages a pass synced are not counted again", first: logState{16000, 0, 1},
+			took: []time.Duration{quick, quick, 400 * time.Millisecond},
+			passes: []scriptedPass{growthUnsynced,
+				// A commit restarted the log, which it can do only once the pass has
+				// ended at the log's end, and so has synced.
+				{16085, 16085, logState{20, 0, 2}},
+				{20, 20, logState{20, 20, 2}}},
+			want: 252,
+		},
+		{
+			name: "a pass that collided leaves the pages to be synced", first: logState{16000, 0, 1},
+			took: []time.Duration{quick, quick, 2 * time.Second},
+			passes: []scriptedPass{growthUnsynced,
+				{-1, -1, logState{16085, 16000, 1}},
+				{16085, 16085, logState{16085, 16085, 1}}},
+			want: 1858, unsynced: 16000,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, s := newTimedLog(t, test.first, test.took, test.passes...)
+
+			// Act
+			for range test.passes {
+				if _, err := d.Checkpoint(ctx(), TriggerGrowth); err != nil {
+					t.Fatalf("Checkpoint: %v", err)
+				}
+			}
+
+			// Assert
+			records := slowPassRecords(t, s)
+			if test.want == 0 {
+				if len(records) != 0 {
+					t.Fatalf("records = %v, want none", records)
+				}
+				return
+			}
+			if len(records) != 1 {
+				t.Fatalf("records = %v, want one", records)
+			}
+			context, _ := records[0]["context"].(map[string]any)
+			unsynced, _ := context["unsynced_pages"].(float64)
+			if context["statement"] != StatementWALCheckpoint || context["threshold_ms"] != test.want || unsynced != test.unsynced {
+				t.Fatalf("context = %v, want threshold_ms=%v and unsynced_pages=%v", context, test.want, test.unsynced)
+			}
+		})
+	}
+}
+
+func TestPassesPersistentlySlowForTheirSizeAreWarnedAbout(t *testing.T) {
+	// Arrange
+	d, s := newTimedLog(t, logState{16000, 0, 1}, []time.Duration{3 * time.Second}, scriptedPass{16000, 16000, logState{16000, 16000, 1}})
+	sustainOverBudget(d, StatementWALCheckpoint+"/"+WriteBulk.String())
+
+	// Act
+	_, err := d.Checkpoint(ctx(), TriggerGrowth)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Checkpoint: %v", err)
+	}
+	s.assertLogged(t, "warn", "persistently over its budget statement=wal_checkpoint duration_ms=3000")
+}
+
+func TestNoPassIsReportedWhenReportingIsDisabled(t *testing.T) {
+	// Arrange
+	d, s := newTimedLog(t, logState{20, 0, 1}, []time.Duration{time.Hour}, scriptedPass{20, 20, logState{20, 20, 1}})
+	d.slowQuery = 0
+
+	// Act
+	_, err := d.Checkpoint(ctx(), TriggerGrowth)
+
+	// Assert
+	if records := slowPassRecords(t, s); err != nil || len(records) != 0 {
+		t.Fatalf("Checkpoint = %v with the records %v, want none", err, records)
+	}
+}
+
+func TestACopyThatHoldsTheWriterIsJudgedByItsHold(t *testing.T) {
+	tests := []struct {
+		name string
+		held time.Duration
+		slow bool
+	}{
+		{"a short hold", 249 * time.Millisecond, false},
+		{"a hold its size would excuse beside the writer", 400 * time.Millisecond, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, s := newTimedLog(t, logState{16000, 0, 1}, []time.Duration{test.held}, scriptedPass{16000, 16000, logState{16000, 16000, 1}})
+
+			// Act
+			_, err := d.checkpoint(ctx(), TriggerGrowth, true)
+
+			// Assert
+			records := slowPassRecords(t, s)
+			if err != nil || (len(records) == 1) != test.slow {
+				t.Fatalf("checkpoint = %v with the records %v, want one: %v", err, records, test.slow)
+			}
+			if !test.slow {
+				return
+			}
+			context, _ := records[0]["context"].(map[string]any)
+			if context["statement"] != StatementWALCheckpointHeld || context["threshold_ms"] != float64(250) || context["duration_ms"] != float64(400) {
+				t.Fatalf("context = %v, want a 400ms hold against 250ms", context)
+			}
+		})
+	}
+}
+
+func TestTheQueueForTheWriterIsNoPartOfAHold(t *testing.T) {
+	// Arrange: a pass that queued for a second and then held the writer for 40ms.
+	clock := clocktest.NewFake(t, time.Time{})
+	d, s := newClockedFileStore(t, clock)
+	d.slowQuery = DefaultSlowQuery
+	queued := clock.Now()
+	clock.Advance(time.Second)
+	pass := walPass{holding: true, taken: clock.Now(), lockWait: time.Second}
+	clock.Advance(40 * time.Millisecond)
+
+	// Act
+	d.observePass(logging.Fields{LockWait: pass.lockWait, Rows: 20}, queued, pass)
+
+	// Assert
+	if records := slowPassRecords(t, s); len(records) != 0 {
+		t.Fatalf("records = %v, want none for a 40ms hold", records)
+	}
+}
+
+func TestASyncOfTheFileLeavesNoPagesToSync(t *testing.T) {
+	tests := []struct {
+		name string
+		sync func(d *DB) error
+		want int64
+	}{
+		{"the sync before the copy at the bound", func(d *DB) error {
+			d.syncDatabase = func() error { return nil }
+			return d.syncBeforeHold()
+		}, 0},
+		{"a rewrite's", func(d *DB) error { return d.copyWaiting(ctx()) }, 0},
+		{"one that failed leaves them", func(d *DB) error {
+			d.syncDatabase = func() error { return errors.New("the disk refused") }
+			if err := d.syncBeforeHold(); err == nil {
+				return errors.New("syncBeforeHold succeeded, want its failure")
+			}
+			return nil
+		}, 16000},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, s := newFileStore(t)
+			d.unsyncedPages = 16000
+
+			// Act
+			err := test.sync(d)
+
+			// Assert
+			if err != nil || d.unsyncedPages != test.want {
+				t.Fatalf("sync = %v and left %d pages to sync, want %d", err, d.unsyncedPages, test.want)
+			}
+			if test.want != 0 {
+				s.assertLogged(t, "error", "syncing the database file before the checkpoint at the log's bound")
+			}
+		})
+	}
+}
