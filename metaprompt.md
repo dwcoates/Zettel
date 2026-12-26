@@ -270,7 +270,7 @@
   - Work that still has to land is landed: `zettel workspace finished here -placement back`, as `/zettel-merge-queue` says.
   - Work with nothing left to land finishes as delivered: `zettel workspace finished here -outcome delivered`.
     - Such work is all landed when nothing of it is unmerged, no merge of its own is queued or running, and no deploy of it is still pending.
-    - Work landed through a landing child of its own branch counts, as does an investigation whose answer it has delivered with no change to make.
+    - Work its one-shot children landed counts, as does an investigation whose answer it has delivered with no change to make.
   - Nothing is outstanding with me when no question, memory or other proposal, or offer awaits my answer.
   - Its response says it finished itself, with which outcome, and why.
   - It never asks whether to finish, such as "say so if you still want it finished".

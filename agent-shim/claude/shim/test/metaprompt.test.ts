@@ -192,6 +192,21 @@ describe("Zettel's committed metaprompt", () => {
     expect(text).not.toContain("The rare exception is a change with systemic knock-on effects");
   });
 
+  it("has a workspace land the work it wrote, and split several pieces into one-shot children first", () => {
+    // Arrange
+    const source = committed();
+    // Act
+    const text = readLandingSection("through_queue", source);
+    // Assert: a workspace is no longer created only to land a branch another
+    // one wrote, save in the two named cases.
+    expect(text).toContain("Land every complete change into master WITHOUT asking, from the workspace that wrote it.");
+    expect(text).toContain("A workspace with a single purpose, whose work lands as one branch, marks itself one-shot and lands its own branch.");
+    expect(text).toContain("creates a one-shot child for each piece BEFORE any code of that piece is written.");
+    expect(text).toContain("A workspace never implements a change and then creates another workspace to land it.");
+    expect(text).toContain("The cases are that the workspace that made the branch is gone and cannot be reopened, or that I ask for it.");
+    expect(text).not.toContain("WITHOUT asking, through a landing child");
+  });
+
   it("keeps a queue-bypass session off the merge queue, doing its own work, and alone managing the queue", () => {
     // Arrange
     const source = committed();
