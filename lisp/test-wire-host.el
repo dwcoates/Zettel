@@ -2214,7 +2214,8 @@ declare is refused."
                              "openInEditor" "openCommitLog" "runInTerminal" "ending" "selection"
                              "finalResponseClicked" "loadPageRequested" "composeEntry"
                              "chatTextHighlighted" "transferWithdrawn" "responseTextHighlighted"
-                             "responseQuestion" "mentions" "mentionTargets" "composerSelections")
+                             "responseQuestion" "mentions" "mentionTargets" "composerSelections"
+                             "nextPromptReference")
                        #'string<))))
 
 (ert-deftest zettel-workspace-test-wire-host-host-ending-decodes-to-its-arm ()
