@@ -15,6 +15,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 )
 
 // capturingLogger is testLogger with the file sink kept, so a test can pin the
@@ -597,5 +598,25 @@ func TestEverySeamTerminalMintsOneTerminalForItsRun(t *testing.T) {
 				t.Fatalf("error records = %v, want none", errs)
 			}
 		})
+	}
+}
+
+func TestReadFilePrefixsBytesAreCounted(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "b1.output")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	// Act.
+	got := readmetertest.Counted(t, "spool", func() {
+		if err := readFilePrefix(path, 7, func([]byte) {}); err != nil {
+			t.Fatalf("readFilePrefix: %v", err)
+		}
+	})
+
+	// Assert.
+	if got != 7 {
+		t.Fatalf("%d byte(s) counted, want the prefix's 7", got)
 	}
 }

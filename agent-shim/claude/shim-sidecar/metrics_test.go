@@ -3,10 +3,12 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"zettel/logging/metrics"
+	"zettel/shim-claude-sidecar/internal/discover"
 )
 
 func TestOpenMetricsSurface(t *testing.T) {
@@ -64,5 +66,55 @@ func TestOpenMetricsSurface(t *testing.T) {
 				t.Fatalf("records = %+v, want a metrics %s record containing %q", decodeSidecarPprofRecords(t, durable), tt.wantLevel, tt.wantText)
 			}
 		})
+	}
+}
+
+func TestDiscoverysMetricsAreServed(t *testing.T) {
+	// Arrange.
+	logf, durable := sidecarPprofLogger()
+	surface, err := openMetricsSurface(t.TempDir(), logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeMetricsSurface(surface, logf) })
+	disc := discover.New(nil, t.TempDir(), logf)
+
+	// Act: once as the boot does, and once more over the same registry.
+	first := registerDiscoveryMetrics(surface, disc, logf)
+	second := registerDiscoveryMetrics(surface, disc, logf)
+
+	// Assert.
+	if first != nil {
+		t.Fatalf("registering failed: %v", first)
+	}
+	families, err := surface.Registry().Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var served []string
+	for _, family := range families {
+		served = append(served, family.GetName())
+	}
+	if !slices.Contains(served, "zettel_sidecar_scan_seconds") {
+		t.Fatalf("the surface serves %v, want the scan's seconds among them", served)
+	}
+	if second == nil {
+		t.Fatal("a second registration of one series was not an error")
+	}
+	var stated int
+	for _, r := range decodeSidecarPprofRecords(t, durable) {
+		if r.Operation == "metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register discovery's scan metrics") {
+			stated++
+		}
+	}
+	if stated != 1 {
+		t.Fatalf("the refused registration was stated %d time(s), want once", stated)
+	}
+}
+
+func TestDiscoverysMetricsNeedNoSurface(t *testing.T) {
+	logf, _ := sidecarPprofLogger()
+	if err := registerDiscoveryMetrics(nil, discover.New(nil, t.TempDir(), logf), logf); err != nil {
+		t.Fatalf("a surface that is off refused discovery's metrics: %v", err)
 	}
 }

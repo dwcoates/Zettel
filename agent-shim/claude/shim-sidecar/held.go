@@ -84,7 +84,14 @@ func (s *sidecar) isBacklog(itemMs int64) bool {
 // different book — not a fault the owner must act on, so a strict harvest must
 // not trip on them. The newly-arising per-item conditions these summarize away
 // keep their own WARN level.
+//
+// Both discovery passes end here, and only the full rescan's end also states
+// the newly held spools (summaryDue).
 func (s *sidecar) flushCatchupSummaries(nowMs int64) {
+	if s.held.summaryDue {
+		s.held.summaryDue = false
+		s.held.stateNewlyHeld()
+	}
 	if s.catchupWorkspaces.count > 0 {
 		age := time.Duration(nowMs-s.catchupWorkspaces.oldestMs) * time.Millisecond
 		s.log.With(logging.Context{
@@ -141,12 +148,30 @@ const (
 // A DECISION IS A CONDITION, NOT AN EVENT. Every rescan re-resolves every
 // unwatched spool, so each map below is what keeps a decision to one record per
 // path rather than one per pass.
+//
+// A FIRST HOLD IS COUNTED, NOT ANNOUNCED. Nearly every one is the ordinary start
+// of a background task, claimed moments later, so the path is stated at debug
+// and the claim and the lapse name it at INFO. The count is stated by the FULL
+// RESCAN alone, one INFO `hold-spool-summary` at most per rescan interval,
+// because a task's spool nearly always appears by itself: of 15,548 first holds
+// from 2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were the only one in their
+// second, so a count per poll tick would write about two records for every
+// three spools.
 type heldSpools struct {
 	firstSeen map[string]time.Time // by resolved path
 	lapsed    map[string]bool      // paths whose hold window lapse was stated
 	skipped   map[string]bool      // paths whose never-read decision was stated
-	window    time.Duration
-	log       *logging.Bound
+	newlyHeld map[string]bool      // paths first held since stateNewlyHeld last ran
+	// unexamined and unidentified are the causes last stated for a spool that
+	// could not be examined (unrenderedSpool) and for a file, spool or not,
+	// whose identity could not be read (identityToWatch). They are two maps
+	// because a file can pass the first question and fail the second.
+	unexamined   map[string]string
+	unidentified map[string]string
+	// summaryDue says a full rescan is running, whose end states newlyHeld.
+	summaryDue bool
+	window     time.Duration
+	log        *logging.Bound
 }
 
 func newHeldSpools(window time.Duration, log *logging.Bound) *heldSpools {
@@ -156,11 +181,14 @@ func newHeldSpools(window time.Duration, log *logging.Bound) *heldSpools {
 		window = UnownedSpoolWindow
 	}
 	return &heldSpools{
-		firstSeen: map[string]time.Time{},
-		lapsed:    map[string]bool{},
-		skipped:   map[string]bool{},
-		window:    window,
-		log:       log,
+		firstSeen:    map[string]time.Time{},
+		lapsed:       map[string]bool{},
+		skipped:      map[string]bool{},
+		newlyHeld:    map[string]bool{},
+		unexamined:   map[string]string{},
+		unidentified: map[string]string{},
+		window:       window,
+		log:          log,
 	}
 }
 
@@ -170,8 +198,9 @@ func (h *heldSpools) hold(path string, now time.Time) (lapsedNow bool) {
 	first, seen := h.firstSeen[path]
 	if !seen {
 		h.firstSeen[path] = now
+		h.newlyHeld[path] = true
 		h.log.With(logging.Context{Operation: "hold-spool", Path: path}).
-			Log("spool held: no spawning call has claimed it yet, so it is re-checked every rescan and not read", nil)
+			LogVerbose("spool held: no spawning call has claimed it yet, so it is re-checked every rescan and not read", nil)
 		return false
 	}
 	if now.Sub(first) < h.window || h.lapsed[path] {
@@ -181,6 +210,33 @@ func (h *heldSpools) hold(path string, now time.Time) (lapsedNow bool) {
 	}
 	h.lapsed[path] = true
 	return true
+}
+
+// stateNewlyHeld states how many spools were first held since it last ran and
+// how many of those are still unclaimed, and nothing when none was.
+//
+// IT IS ITS OWN OPERATION because the startup catch-up levels `hold-spool`
+// (catchupOperations): the boot walk's count is stated at INFO here.
+func (h *heldSpools) stateNewlyHeld() {
+	if len(h.newlyHeld) == 0 {
+		return
+	}
+	unclaimed := 0
+	for path := range h.newlyHeld {
+		if _, held := h.firstSeen[path]; held {
+			unclaimed++
+		}
+	}
+	h.log.With(logging.Context{Operation: "hold-spool-summary", Repeat: logging.Repeat(len(h.newlyHeld))}).
+		Log("{newly_held} spool(s) newly held since the last summary, {unclaimed} of them still unclaimed; an unclaimed spool is re-checked every rescan and not read", logging.Values{"newly_held": len(h.newlyHeld), "unclaimed": unclaimed})
+	h.newlyHeld = map[string]bool{}
+}
+
+// runUntilStopped is Run, and states at an orderly end the newly held spools no
+// rescan has stated yet, so the last interval's count is not lost.
+func (s *sidecar) runUntilStopped(stop <-chan os.Signal) error {
+	defer s.held.stateNewlyHeld()
+	return s.Run(stop)
 }
 
 // release stops holding a spool whose owner arrived.
@@ -204,9 +260,22 @@ func (h *heldSpools) skip(target discover.Target, reason, why string) {
 	bound.Log("spool not read: {why}", logging.Values{"why": why})
 }
 
+// forgetGoneFailures ends the stated failure of every file a full scan no
+// longer found, so a file that appears under the name later states its own.
+func (h *heldSpools) forgetGoneFailures(present map[string]bool) {
+	for _, stated := range []map[string]string{h.unexamined, h.unidentified} {
+		for path := range stated {
+			if !present[path] {
+				delete(stated, path)
+			}
+		}
+	}
+}
+
 // unrenderedSpool answers whether a spool is never read whoever claims it, and
 // why. ok is false when the answer could not be established this pass; the
-// failure is already stated and the spool is examined again next rescan.
+// failure is stated once per path and cause, and the spool is examined again
+// next rescan.
 func (s *sidecar) unrenderedSpool(target discover.Target) (reason, why string, skip, ok bool) {
 	switch target.Kind {
 	case tail.KindResidueSpool:
@@ -215,18 +284,55 @@ func (s *sidecar) unrenderedSpool(target discover.Target) (reason, why string, s
 		info, err := os.Lstat(target.Path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
+				delete(s.held.unexamined, target.Path)
 				return reasonSpoolVanished, "it was gone before it could be examined; nothing was skipped because nothing was read", true, true
 			}
-			s.log.With(logging.Context{
-				Operation: "spool-skip", Path: target.Path, TaskID: target.TaskID, Level: "warn",
-			}).Log("not reading this agent spool yet: whether it is a link to the agent's own transcript could not be established, and reading a link would copy that transcript twice: {cause}", logging.Values{"cause": err.Error()})
+			detail := err.Error()
+			bound := s.log.With(logging.Context{Operation: "spool-skip", Path: target.Path, TaskID: target.TaskID, Level: "warn"})
+			if !newFailure(s.held.unexamined, target.Path, detail) {
+				bound.With(logging.Context{Level: "debug"}).LogVerbose("still not reading this agent spool: whether it is a link still cannot be established: {cause}", logging.Values{"cause": detail})
+				return "", "", false, false
+			}
+			bound.Log("not reading this agent spool yet: whether it is a link to the agent's own transcript could not be established, and reading a link would copy that transcript twice: {cause}", logging.Values{"cause": detail})
 			return "", "", false, false
 		}
+		delete(s.held.unexamined, target.Path)
 		if info.Mode()&os.ModeSymlink != 0 {
 			return reasonTranscriptSymlink, "it is a link to the subagent's own transcript, which is ingested through its config-root path; reading the link would copy it twice", true, true
 		}
 	}
 	return "", "", false, true
+}
+
+// identityToWatch reads the identity a target's cursor is keyed by, for the
+// tailer about to be built from it. ok is false when there is none to build
+// from: the file is gone and is forgotten, or it could not be read about.
+//
+// A FILE WHOSE IDENTITY CANNOT BE READ IS NOT WATCHED. Building a tailer without
+// one would start it at offset 0: a silent cold start on a file the store may
+// well hold a position for, which is the one thing the cursor-first cycle exists
+// to prevent. The file stays discovered and is asked about again on every
+// rescan, so the failure is stated ONCE PER PATH AND CAUSE: every file under a
+// directory that cannot be read is offered by every scan (discover/tree.go).
+func (s *sidecar) identityToWatch(target, resolved discover.Target) (identity string, ok bool) {
+	identity, err := tail.Identity(resolved.Path)
+	if err == nil {
+		delete(s.held.unidentified, target.Path)
+		return identity, true
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		delete(s.held.unidentified, target.Path)
+		s.forgetVanished(target, resolved, err)
+		return "", false
+	}
+	detail := err.Error()
+	bound := s.log.With(logging.Context{Operation: "watch", Path: resolved.Path, TaskID: resolved.TaskID, Level: "warn"})
+	if !newFailure(s.held.unidentified, target.Path, detail) {
+		bound.With(logging.Context{Level: "debug"}).LogVerbose("still not watching this file: its identity still cannot be read: {cause}", logging.Values{"cause": detail})
+		return "", false
+	}
+	bound.Log("not watching this file yet: its identity could not be read, and a tailer may only be built from the cursor that identity keys: {cause}", logging.Values{"cause": detail})
+	return "", false
 }
 
 // resolveTarget decides whether a discovered target may be tailed, and as what.

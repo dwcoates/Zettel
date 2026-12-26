@@ -32,6 +32,7 @@ import (
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
 // maxRememberedOutput bounds what one handler holds of its run's output.
@@ -245,13 +246,14 @@ func readFilePrefix(path string, upTo int64, sink func([]byte)) error {
 		return err
 	}
 	defer f.Close() //nolint:errcheck // read-only; a failed read already answered
+	spool := readmeter.Reader(path, f)
 	buf := make([]byte, prefixChunk)
 	for done := int64(0); done < upTo; {
 		n := int64(len(buf))
 		if rest := upTo - done; rest < n {
 			n = rest
 		}
-		if _, err := io.ReadFull(f, buf[:n]); err != nil {
+		if _, err := io.ReadFull(spool, buf[:n]); err != nil {
 			return fmt.Errorf("the file ended or failed %d bytes in: %w", done, err)
 		}
 		sink(buf[:n])

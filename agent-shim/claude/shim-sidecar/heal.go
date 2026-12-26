@@ -156,6 +156,57 @@ func (s *sidecar) owesHeal(target discover.Target) bool {
 	return healOwed(target.Kind, s.cursors[identity]) != nil
 }
 
+// healDebt answers owesHeal for one pass over the discovered targets, without
+// reading a file's identity when no recovered cursor owes anything.
+//
+// OPTIMIZATION (2026-12-24). That is the ordinary state (none of 4,285 stored
+// cursors owed one), and asking it of each dormant transcript cost a stat and
+// a statfs per file: 7,337 files, 0.11s of CPU and 1.1s of wall on every
+// rescan. The cursors are examined once per pass instead, from memory.
+//
+// IT ANSWERS WHAT owesHeal WOULD for every target whose identity can be read:
+// owesHeal says yes only when a recovered cursor owes a heal, so with none
+// owing it can only say no. A cursor that arrives DURING the pass is not
+// missed either. The one thing that writes the cursors inside a pass is
+// cursorFor, which adds one the recovery did not carry and never replaces or
+// removes one, so the map has grown exactly when an answer can have changed,
+// and the cursors are examined again. (A store that cannot answer drops the
+// whole map, and with it the pass.)
+//
+// A FILE WHOSE IDENTITY CANNOT BE READ is still offered when some cursor owes
+// a heal, since that file may be the one. When none does it owes nothing,
+// whoever it is, and is not offered.
+type healDebt struct {
+	s *sidecar
+	// examined is how many cursors the last look saw, and owed whether one of
+	// them owes a heal. Zero cursors examined owe none, so the zero value is
+	// already the answer for an empty map.
+	examined int
+	owed     bool
+}
+
+// owes reports whether a dormant target is owed a re-derivation.
+func (h *healDebt) owes(target discover.Target) bool {
+	if !h.owed && h.examined != len(h.s.cursors) {
+		h.examined = len(h.s.cursors)
+		h.owed = anyHealOwed(h.s.cursors)
+	}
+	return h.owed && h.s.owesHeal(target)
+}
+
+// anyHealOwed reports whether any cursor would owe a re-derivation if its file
+// were a transcript. The cursor's own path is not consulted: owesHeal goes by
+// the target's kind and the file's identity alone, and so the answer here must
+// cover every target a cursor's identity could turn out to be.
+func anyHealOwed(cursors map[string]*storev1.CursorState) bool {
+	for _, cursor := range cursors {
+		if healOwed(tail.KindSessionTranscript, cursor) != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // beginHeal restores a transcript's tailer for the re-derivation its cursor
 // owes, and says so. A fresh heal restarts the file at offset 0 and takes no
 // boot rewind (it re-reads the turn anyway); a resumed one restores the stored

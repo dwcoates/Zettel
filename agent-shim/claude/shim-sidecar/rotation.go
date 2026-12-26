@@ -61,6 +61,7 @@ import (
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/identity"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
@@ -106,7 +107,7 @@ func readTranscriptOpening(path string) (transcriptOpening, error) {
 		return openingUndetermined, err
 	}
 	defer file.Close()
-	reader := bufio.NewReader(file)
+	reader := bufio.NewReader(readmeter.Reader(path, file))
 	for records := 0; records < openingRecordBudget; {
 		line, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {

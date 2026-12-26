@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io"
+	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
 // spawningTools are the vendor tools whose call spawns a subagent: a Task or
@@ -30,18 +33,50 @@ var (
 // (the subagent's first record's promptId) carry the spawning tool_use, and a
 // call a sibling's meta already names spawned that sibling. EXACTLY ONE
 // unclaimed call answers; none or several is an error, never a guess.
-func spawningCall(path string) (string, error) {
-	prompt, err := firstPromptID(path)
-	if err != nil {
-		return "", err
+//
+// THE ANSWER IS KEPT while nothing it was read from changes: the parent, the
+// subagent's transcript, the directory of the metas and each meta. The parent
+// is read WHOLE, and a rescan asks this about the same subagent every time
+// (2026-12-24), so an unchanged one costs a stat per file instead. An answer
+// that a failed read produced is never kept.
+func (d *Discoverer) spawningCall(path string) (string, error) {
+	if last := d.spawnCalls[path]; last != nil && last.stands(d.files) {
+		last.pass = d.pass
+		return last.value, last.err
 	}
+	look := d.now()
 	subagents := filepath.Dir(path)
-	claimed, err := claimedCalls(subagents)
+	parent := filepath.Dir(subagents) + ".jsonl"
+	// EVERY STAMP IS TAKEN BEFORE WHAT IT STANDS FOR IS READ, so a write in
+	// between moves the file past the stamp kept.
+	under, settled := d.stampAll(look, path, parent, subagents)
+	metas, err := d.metasIn(subagents)
+	if err != nil {
+		delete(d.spawnCalls, path)
+		return "", err
+	}
+	metasUnder, metasSettled := d.stampAll(look, metas...)
+	call, err := d.readSpawningCall(path, parent, metas)
+	var failed *fs.PathError
+	d.spawnCalls[path] = &kept[string]{
+		value: call, err: err, pass: d.pass,
+		under:   append(under, metasUnder...),
+		trusted: settled && metasSettled && !errors.As(err, &failed),
+	}
+	return call, err
+}
+
+// readSpawningCall is spawningCall read from the disk.
+func (d *Discoverer) readSpawningCall(path, parent string, metas []string) (string, error) {
+	prompt, err := d.firstPromptID(path)
 	if err != nil {
 		return "", err
 	}
-	parent := filepath.Dir(subagents) + ".jsonl"
-	calls, err := promptSpawningCalls(parent, prompt)
+	claimed, err := d.claimedCalls(metas)
+	if err != nil {
+		return "", err
+	}
+	calls, err := d.promptSpawningCalls(parent, prompt)
 	if err != nil {
 		return "", err
 	}
@@ -77,13 +112,13 @@ type contentBlock struct {
 }
 
 // firstPromptID is the promptId of the transcript's first record.
-func firstPromptID(path string) (string, error) {
-	f, err := os.Open(path)
+func (d *Discoverer) firstPromptID(path string) (string, error) {
+	f, err := d.files.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("reading the subagent transcript %s: %w", path, err)
 	}
 	defer f.Close()
-	scanner := transcriptScanner(f)
+	scanner := transcriptScanner(path, f)
 	if !scanner.Scan() {
 		if err := scanner.Err(); err != nil {
 			return "", fmt.Errorf("reading the subagent transcript %s: %w", path, err)
@@ -100,16 +135,27 @@ func firstPromptID(path string) (string, error) {
 	return first.PromptID, nil
 }
 
-// claimedCalls is every spawning call a meta in the SUBAGENTS directory names.
-func claimedCalls(subagents string) (map[string]bool, error) {
-	metas, err := filepath.Glob(filepath.Join(subagents, "*.meta.json"))
+// metasIn is every meta file in the SUBAGENTS directory, in name order.
+func (d *Discoverer) metasIn(subagents string) ([]string, error) {
+	entries, err := d.files.ReadDir(subagents)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listing the metas in %s: %w", subagents, err)
 	}
+	var metas []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".meta.json") {
+			metas = append(metas, filepath.Join(subagents, entry.Name()))
+		}
+	}
+	return metas, nil
+}
+
+// claimedCalls is every spawning call the METAS name.
+func (d *Discoverer) claimedCalls(metas []string) (map[string]bool, error) {
 	claimed := map[string]bool{}
 	for _, p := range metas {
-		meta, err := ReadMeta(p)
-		if err != nil {
+		meta, absent, err := d.readMeta(p)
+		if err := errors.Join(absent, err); err != nil {
 			return nil, err
 		}
 		if meta.ToolUseID != "" {
@@ -123,13 +169,13 @@ func claimedCalls(subagents string) (map[string]bool, error) {
 // assistant records of PROMPT carry, in order. The vendor stamps promptId on
 // a prompt's user records only (the prompt and its tool results), so an
 // assistant record belongs to the prompt the latest stamped record named.
-func promptSpawningCalls(parent, prompt string) ([]string, error) {
-	f, err := os.Open(parent)
+func (d *Discoverer) promptSpawningCalls(parent, prompt string) ([]string, error) {
+	f, err := d.files.Open(parent)
 	if err != nil {
 		return nil, fmt.Errorf("reading the parent transcript %s: %w", parent, err)
 	}
 	defer f.Close()
-	scanner := transcriptScanner(f)
+	scanner := transcriptScanner(parent, f)
 	var calls []string
 	current := ""
 	for scanner.Scan() {
@@ -159,10 +205,10 @@ func promptSpawningCalls(parent, prompt string) ([]string, error) {
 	return calls, nil
 }
 
-// transcriptScanner reads a transcript record by record: one line each, of
-// up to 64 MiB, since a record carries a whole tool result.
-func transcriptScanner(f *os.File) *bufio.Scanner {
-	scanner := bufio.NewScanner(f)
+// transcriptScanner reads the transcript at path record by record: one line
+// each, of up to 64 MiB, since a record carries a whole tool result.
+func transcriptScanner(path string, f io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(readmeter.Reader(path, f))
 	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 	return scanner
 }

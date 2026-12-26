@@ -13,6 +13,7 @@ import (
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
@@ -465,5 +466,84 @@ func TestAHealStopsWhenItsBudgetIsSpent(t *testing.T) {
 	// Assert: one batch, and no more, on this tick.
 	if len(h.store.writes) != 1 {
 		t.Fatalf("the heal wrote %d batch(es) on a spent budget, want exactly the one it always reads", len(h.store.writes))
+	}
+}
+
+// TestHealDebtAnswersAsOwesHeal: whatever the cursors hold, a file whose
+// identity can be read is admitted for a heal by both or by neither.
+func TestHealDebtAnswersAsOwesHeal(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		owing []string
+		// arriving is owed by a cursor that enters the map during the pass.
+		arriving string
+	}{
+		{name: "no cursor owes"},
+		{name: "one file's cursor owes", owing: []string{"sess-b"}},
+		{name: "every file's cursor owes", owing: []string{"sess-a", "sess-b", "sess-c"}},
+		{name: "a cursor arrives during the pass", arriving: "sess-c"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: three transcripts and a spool, each with a cursor.
+			h := newHarness(t, &fakeStore{})
+			h.sc.cursors = map[string]*storev1.CursorState{}
+			var targets []discover.Target
+			for _, session := range []string{"sess-a", "sess-b", "sess-c"} {
+				path := h.inactiveTranscript(t, session, promptLine)
+				targets = append(targets, discover.Target{Kind: tail.KindSessionTranscript, Path: path, SessionID: session})
+				cursor := &storev1.CursorState{Offset: 9, Conversion: currentConversion()}
+				if slices.Contains(tt.owing, session) {
+					cursor = preVersioning(t, path, 9)
+				}
+				if session != tt.arriving {
+					h.sc.cursors[identityOf(t, path)] = cursor
+				}
+			}
+			targets = append(targets, discover.Target{Kind: tail.KindShellSpool, Path: h.spoolFile(t, "bsh1", "x")})
+			debt := healDebt{s: h.sc}
+
+			for n, target := range targets {
+				if n == 1 && tt.arriving != "" {
+					last := targets[2].Path
+					h.sc.cursors[identityOf(t, last)] = preVersioning(t, last, 9)
+				}
+
+				// Act.
+				got := debt.owes(target)
+
+				// Assert.
+				if want := h.sc.owesHeal(target); got != want {
+					t.Fatalf("%s: the pass answered %t, owesHeal %t", target.Path, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestHealDebtOfAFileWhoseIdentityCannotBeRead: such a file may be the one a
+// heal is owed to, so it is offered exactly when some cursor owes one.
+func TestHealDebtOfAFileWhoseIdentityCannotBeRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		cursor *storev1.CursorState
+		want   bool
+	}{
+		{name: "some cursor owes a heal", cursor: &storev1.CursorState{Offset: 9}, want: true},
+		{name: "no cursor owes a heal", cursor: &storev1.CursorState{Offset: 9, Conversion: currentConversion()}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			h.sc.cursors = map[string]*storev1.CursorState{"another-file": tt.cursor}
+			debt := healDebt{s: h.sc}
+
+			// Act.
+			got := debt.owes(discover.Target{Kind: tail.KindSessionTranscript, Path: h.base + "/unreadable.jsonl"})
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("owes = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }

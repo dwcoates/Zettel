@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
 // ErrNoCWDYet is the attribution read's answer for a transcript that is on
@@ -97,7 +98,7 @@ func transcriptCWD(path, projectSlug string) (cwd string, matched bool, err erro
 		}
 	}()
 	first := ""
-	reader := bufio.NewReader(file)
+	reader := bufio.NewReader(readmeter.Reader(path, file))
 	for {
 		line, readErr := reader.ReadBytes('\n')
 		line = bytes.TrimSpace(line)

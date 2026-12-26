@@ -3,7 +3,9 @@ package tail
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 	"zettel/shim-claude-sidecar/internal/testclose"
 )
 
@@ -820,4 +823,58 @@ func inodeOfPath(t *testing.T, path string) string {
 		t.Fatalf("identity %q names no inode", id)
 	}
 	return inode
+}
+
+func TestWhatATailerReadsIsCounted(t *testing.T) {
+	// Arrange: a resumed tailer, which reads its prefix to prime its handler
+	// and then the frame after it.
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	prefix, rest := `{"a":1}`+"\n", `{"c":3}`+"\n"
+	writeFile(t, p, prefix+rest)
+	tr, _ := newPrimedTailer(t, p, int64(len(prefix)), "")
+
+	// Act
+	got := readmetertest.Counted(t, "transcript", func() {
+		if _, err := tr.Poll(); err != nil {
+			t.Fatalf("poll: %v", err)
+		}
+	})
+
+	// Assert
+	if want := len(prefix) + len(rest); got != want {
+		t.Fatalf("%d byte(s) counted, want the prefix's and the frame's %d", got, want)
+	}
+}
+
+func TestExamineAnswersTheIdentityAndTheStatOfOneFile(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("12345"), 0o644); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+	want, err := Identity(path)
+	if err != nil {
+		t.Fatalf("Identity: %v", err)
+	}
+
+	// Act.
+	fileID, info, err := Examine(path)
+
+	// Assert.
+	if err != nil || fileID != want || info.Size() != 5 {
+		t.Fatalf("Examine = (%q, %v, %v), want %q and 5 bytes", fileID, info, err, want)
+	}
+}
+
+func TestExamineOfAMissingFileSaysItDoesNotExist(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "missing")
+
+	// Act.
+	_, _, err := Examine(path)
+
+	// Assert.
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Examine of a missing file = %v, want fs.ErrNotExist", err)
+	}
 }

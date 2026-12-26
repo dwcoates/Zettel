@@ -8,7 +8,8 @@
 // read:
 //
 //   - Scan is the full enumeration, run on RescanInterval. It is the backstop
-//     and the authority: everything is found here eventually.
+//     and the authority: everything is found here eventually. It keeps each
+//     directory's listing and lists again only what moved (tree.go).
 //   - ScanChanged (change.go) is the accelerator, run on PollInterval. It stats
 //     the directories Scan enumerated and re-enumerates only those whose mtime
 //     moved, so a NEW file is discovered within one poll instead of one rescan.
@@ -62,7 +63,6 @@ package discover
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -70,6 +70,7 @@ import (
 	"time"
 
 	"zettel/logging/logsite"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -213,13 +214,34 @@ type Discoverer struct {
 	// statedUnclassifiable remembers which spools have already had their
 	// classification defect stated.
 	//
-	// EVERY SCAN RE-CLASSIFIES EVERY FILE, and a spool whose task id carries no
-	// kind prefix will never grow one — so without this the same defect is
-	// restated at ERROR on every rescan, for as long as the file exists. That is
+	// A SPOOL IS CLASSIFIED AGAIN by every probe that lists its directory and by a
+	// scan that meets its path anew, and one whose task id carries no kind prefix
+	// will never grow one — so without this the same defect is restated at ERROR
+	// for as long as the file exists. That is
 	// the identical loop the parking and suspension rulings forbid elsewhere:
 	// one unfixable defect drowning every other reader's records. The fact is
 	// stated ONCE per path, and the re-classifications after it are verbose.
 	statedUnclassifiable map[string]bool
+
+	// files is the disk, a seam for the suites.
+	files disk.FS
+	// projects and spools are the kept listings of each config root's projects
+	// directory and of the spool root (tree.go), and scanFailures the last
+	// failure stated for a directory a scan could not read.
+	projects     []*dirNode
+	spools       *dirNode
+	scanFailures map[string]scanFailure
+	// pass counts the full scans. metas is every meta file as last parsed, and
+	// spawnCalls every spawning call read out of a parent transcript, each kept
+	// while the files it was read from stand unchanged.
+	pass       uint64
+	metas      map[string]*kept[Meta]
+	spawnCalls map[string]*kept[string]
+
+	// lastTargets is how many targets the last scan answered, the size the
+	// next one starts from.
+	lastTargets int
+	metrics     scanMetrics
 }
 
 // New builds a Discoverer over the given config roots and spool root. Every
@@ -232,6 +254,10 @@ func New(configRoots []string, spoolRoot string, log *logging.Bound) *Discoverer
 	}
 	log.With(logging.Context{Operation: "discover-new"}).
 		LogVerbose("constructing discoverer config_roots={resolved} spool_root=\"{normalize}\"", logging.Values{"resolved": resolved, "normalize": Normalize(spoolRoot)})
+	projects := make([]*dirNode, 0, len(resolved))
+	for range resolved {
+		projects = append(projects, &dirNode{level: projectsLevel})
+	}
 	return &Discoverer{
 		configRoots: resolved,
 		spoolRoot:   Normalize(spoolRoot),
@@ -245,6 +271,15 @@ func New(configRoots []string, spoolRoot string, log *logging.Bound) *Discoverer
 		probeFailures: map[string]string{},
 
 		statedUnclassifiable: map[string]bool{},
+
+		files:        disk.OS{},
+		projects:     projects,
+		spools:       &dirNode{},
+		scanFailures: map[string]scanFailure{},
+		metas:        map[string]*kept[Meta]{},
+		spawnCalls:   map[string]*kept[string]{},
+
+		metrics: newScanMetrics(),
 	}
 }
 
@@ -260,96 +295,97 @@ func (d *Discoverer) ConfigRoots() []string { return d.configRoots }
 // operator reads the boot record to make.
 func (d *Discoverer) SpoolRoot() string { return d.spoolRoot }
 
-// Scan performs a full glob-based discovery across every root. It is the
-// sidecar's only discovery path, run on RescanInterval.
+// Scan answers every target across every root, in a stable order. It is the
+// full enumeration, run on RescanInterval, and costs one stat per directory
+// plus what changed since the last scan (tree.go).
 func (d *Discoverer) Scan() []Target {
+	began := time.Now()
+	defer func() { d.metrics.seconds.Observe(time.Since(began).Seconds()) }()
 	d.log.With(logging.Context{Operation: "discover-scan"}).
 		LogVerbose("scan start config_roots={config_roots_length} spool_root=\"{spool_root}\"", logging.Values{"config_roots_length": len(d.configRoots), "spool_root": d.spoolRoot})
-	var out []Target
-	seen := map[string]bool{}
-	add := func(t Target, ok bool) {
-		if !ok || seen[t.Path] {
-			return
-		}
-		seen[t.Path] = true
-		out = append(out, t)
-	}
-	for _, root := range d.configRoots {
-		// The scan is also what seeds the CHANGE PROBE's candidate directory set
-		// (change.go): every directory these globs enumerate becomes one stat per
-		// poll, so a file that appears under a directory already scanned once is
-		// found on the next poll rather than at the next rescan.
-		d.registerProjectsRoot(root)
-		for _, match := range globAll(
-			filepath.Join(root, "projects", "*", "*.jsonl"),
-			filepath.Join(root, "projects", "*", "*", "subagents", "agent-*.jsonl"),
-			filepath.Join(root, "projects", "*", "*", "subagents", "workflows", "wf_*", "journal.jsonl"),
-			filepath.Join(root, "projects", "*", "*", "subagents", "workflows", "wf_*", "agent-*.jsonl"),
-		) {
-			d.registerAncestors(filepath.Dir(Normalize(match)), filepath.Join(root, "projects"))
-			add(d.Classify(match))
+	d.pass++
+	look := d.now()
+	out := make([]Target, 0, d.lastTargets)
+	seen := make(map[string]bool, d.lastTargets)
+	add := func(w *walk) {
+		for _, files := range w.found {
+			for _, f := range files {
+				target, ok := d.answer(f, seen)
+				if !ok {
+					continue
+				}
+				seen[target.Path] = true
+				out = append(out, target)
+			}
 		}
 	}
-	// BOTH SPOOL-ROOT SPELLINGS ARE ACCEPTED, and each is globbed only below
-	// the uid dir. The vendor writes spools under
+	for i, root := range d.configRoots {
+		projects := filepath.Join(root, "projects")
+		// THE ROOT ITSELF IS A PROBE CANDIDATE (change.go) because a workspace
+		// that has never run gets a project directory that does not exist yet:
+		// the root's mtime moves when the vendor creates it, the probe lists it
+		// on the spot, and its first transcript is found on the next poll.
+		d.registerDir(projects)
+		w := &walk{d: d, look: look, register: func(path string) {
+			d.registerAncestors(filepath.Dir(path), projects)
+		}}
+		w.enter(d.projects[i], projects)
+		add(w)
+	}
+	// BOTH SPOOL-ROOT SPELLINGS ARE ACCEPTED: the vendor writes spools under
 	// <uid dir>/<cwd-slug>/<vendor session>/tasks/, and a caller may point
 	// --spool-root either at the parent of the uid dir (production: /tmp, which
 	// resolves claude-<uid> itself) or directly at the uid dir (a mock harness,
-	// whose own root default IS that directory).
-	//
-	// THE PARENT'S OTHER ENTRIES ARE NEVER READ. Globbing <root>/*/*/tasks under
-	// /tmp listed the children of every directory in /tmp on every rescan:
-	// thousands of test trees, and a RAM disk's mount point whose disk manager
-	// had wedged, where the listing blocked in an uninterruptible wait. The
-	// sidecar then answered no signal, and every launchd stop of it waited out
-	// the 20s ExitTimeOut (2026-10-12, 29s of a boot's startup).
-	for _, match := range globAll(spoolPatterns(d.spoolRoot)...) {
-		d.registerSpool(Normalize(match))
-		add(d.Classify(match))
-	}
+	// whose own root default IS that directory). See spoolRootLevel.
+	w := &walk{d: d, look: look, register: d.registerSpool}
+	w.enter(d.spools, d.spoolRoot)
+	add(w)
+	d.endGoneScanFailures()
+	forgetUnasked(d.metas, d.pass)
+	forgetUnasked(d.spawnCalls, d.pass)
+	d.lastTargets = len(out)
 	d.reportHolds()
 	d.log.With(logging.Context{Operation: "discover-scan"}).LogVerbose("scan complete targets={out_length}", logging.Values{"out_length": len(out)})
 	return out
 }
 
-// spoolPatterns answers the globs that find spools under root, choosing ONE
-// spelling so a parent's other entries are never read.
-//
-// ROOT IS THE UID DIR'S PARENT when it holds a claude-* entry, and always when
-// it is the system temp dir (production's /tmp is never itself a uid dir, even
-// before the vendor has made one); then only its claude-* entries are globbed.
-// Otherwise root IS the uid dir (a mock harness points the flag straight at
-// the directory its vendor writes into, whatever it is named), and it is
-// globbed below itself. Telling the two apart lists root's names only: no
-// entry of it is stat'ed or opened.
-func spoolPatterns(root string) []string {
-	uidDirs, _ := filepath.Glob(filepath.Join(root, "claude-*"))
-	return spoolPatternsFor(root, len(uidDirs) > 0)
-}
-
-// spoolPatternsFor is spoolPatterns with root's claude-* children counted.
-func spoolPatternsFor(root string, hasUIDDirs bool) []string {
-	if hasUIDDirs || isSystemTemp(root) {
-		return []string{filepath.Join(root, "claude-*", "*", "*", "tasks", "*.output")}
+// answer is one found file's target, and false for one that has none or whose
+// path is already answered: two entries can resolve to one file.
+func (d *Discoverer) answer(f found, seen map[string]bool) (Target, bool) {
+	file := f.file
+	if !file.ok || seen[file.target.Path] {
+		return Target{}, false
 	}
-	return []string{filepath.Join(root, "*", "*", "tasks", "*.output")}
-}
-
-// isSystemTemp reports whether root is the system temp dir, which holds every
-// process's scratch and is never a vendor uid dir.
-func isSystemTemp(root string) bool {
-	clean := filepath.Clean(root)
-	return clean == "/tmp" || clean == "/private/tmp"
+	if file.target.MetaPath == "" {
+		return file.target, true
+	}
+	if !f.remembered || file.answered == nil {
+		// THE META IS ASKED ABOUT ON EVERY PASS: it can be written, or
+		// rewritten in place, without anything a directory's stamp shows.
+		target := d.withMeta(file.target)
+		file.answered = &target
+	}
+	return *file.answered, true
 }
 
 // Classify maps one path to a Target. ok is false only for a path that matches
 // none of the four shapes (a meta.json companion, say, which is never tailed on
 // its own).
 func (d *Discoverer) Classify(path string) (Target, bool) {
-	path = Normalize(path)
+	target, ok := d.classifyPath(Normalize(path))
+	if ok && target.MetaPath != "" {
+		target = d.withMeta(target)
+	}
+	return target, ok
+}
+
+// classifyPath is Classify for a path already resolved, and leaves out the one
+// thing that is not a function of the path: what a meta file says (withMeta).
+// A target that requires one carries its MetaPath.
+func (d *Discoverer) classifyPath(path string) (Target, bool) {
 	if target, ok := d.classifyConfig(path); ok {
-		d.log.With(logging.Context{Operation: "discover-classify", Path: path, TaskID: target.TaskID, AgentID: target.AgentID}).
-			LogVerbose("classified config target kind={target_kind} meta_missing={meta_missing}", logging.Values{"target_kind": target.Kind.String(), "meta_missing": target.MetaMissing})
+		d.log.With(logging.Context{Operation: "discover-classify", Path: path, TaskID: target.TaskID}).
+			LogVerbose("classified config target kind={target_kind} needs_meta={needs_meta}", logging.Values{"target_kind": target.Kind.String(), "needs_meta": target.MetaPath != ""})
 		return target, true
 	}
 	target, ok := d.classifySpool(path)
@@ -389,7 +425,7 @@ func (d *Discoverer) classifyConfig(path string) (Target, bool) {
 			}, true
 		case len(segs) == 4 && segs[2] == "subagents" && isAgentTranscript(segs[3]):
 			// projects/<project>/<session>/subagents/agent-<id>.jsonl
-			return d.withMeta(Target{
+			return Target{
 				Path:          path,
 				Kind:          tail.KindAgentTranscript,
 				SessionID:     segs[1],
@@ -397,7 +433,8 @@ func (d *Discoverer) classifyConfig(path string) (Target, bool) {
 				TaskID:        agentIDOf(segs[3]),
 				ConfigRoot:    root,
 				ProjectKey:    segs[0],
-			}), true
+				MetaPath:      metaPathOf(path),
+			}, true
 		case len(segs) == 6 && segs[2] == "subagents" && segs[3] == "workflows" &&
 			strings.HasPrefix(segs[4], "wf_") && segs[5] == "journal.jsonl":
 			// projects/<project>/<session>/subagents/workflows/wf_<id>/journal.jsonl
@@ -417,7 +454,7 @@ func (d *Discoverer) classifyConfig(path string) (Target, bool) {
 			// A workflow's PER-AGENT transcript. It is tailed like any other
 			// file, but workflow conversion is kicked this wave, so its records
 			// land as residue rather than as feed rows.
-			return d.withMeta(Target{
+			return Target{
 				Path:          path,
 				Kind:          tail.KindWorkflowJournal,
 				SessionID:     segs[1],
@@ -426,26 +463,32 @@ func (d *Discoverer) classifyConfig(path string) (Target, bool) {
 				TaskID:        agentIDOf(segs[5]),
 				ConfigRoot:    root,
 				ProjectKey:    segs[0],
-			}), true
+				MetaPath:      metaPathOf(path),
+			}, true
 		}
 		return Target{}, false
 	}
 	return Target{}, false
 }
 
-// withMeta attaches the companion meta path and states whether it exists yet.
+// metaPathOf is the companion meta file of an agent's transcript.
+func metaPathOf(transcript string) string {
+	return strings.TrimSuffix(transcript, ".jsonl") + ".meta.json"
+}
+
+// withMeta attaches what the companion meta file says, or states that it does
+// not exist yet.
 //
 // A TRANSCRIPT WITHOUT ITS META IS HELD, NEVER DROPPED: agent-<id>.meta.json is
 // the ONLY source of the agent's type, spawn depth, model and worktree, so its
 // records cannot be attributed without it. The file keeps being discovered and
 // re-checked until the meta appears.
 func (d *Discoverer) withMeta(target Target) Target {
-	target.MetaPath = strings.TrimSuffix(target.Path, ".jsonl") + ".meta.json"
-	if _, err := os.Stat(target.MetaPath); err != nil {
+	meta, absent, err := d.readMeta(target.MetaPath)
+	if absent != nil {
 		return d.holdTranscript(target, holdMetaAbsent, "warn",
 			logsite.Msg("transcript held: its required meta file {meta_path} is not on disk yet, so the agent has no identity (its spawning call is stated only there); it is re-checked every rescan and never dropped"), logging.Values{"meta_path": target.MetaPath})
 	}
-	meta, err := ReadMeta(target.MetaPath)
 	if err != nil {
 		// A READ THE KERNEL DEFERRED IS NOT AN UNREADABLE FILE, and stating it
 		// as one was wrong twice over. The `error` level claims a fault this
@@ -488,7 +531,7 @@ func (d *Discoverer) withMeta(target Target) Target {
 			// meta the vendor wrote without its spawning call; the parent
 			// transcript names the call (spawningCall). One it cannot name is
 			// loud, like an unreadable meta: it will not fix itself.
-			call, err := spawningCall(target.Path)
+			call, err := d.spawningCall(target.Path)
 			if err != nil {
 				return d.holdTranscript(target, holdMetaNamesNoCall, "error",
 					logsite.Msg("transcript held: {meta_path} states no toolUseId, this transcript is not under a workflow run, and the parent transcript names no single spawning call for it: {cause}"), logging.Values{"meta_path": target.MetaPath, "cause": err.Error()})
@@ -719,14 +762,4 @@ func isAgentTranscript(name string) bool {
 
 func agentIDOf(name string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".jsonl")
-}
-
-func globAll(patterns ...string) []string {
-	var out []string
-	for _, pattern := range patterns {
-		if matches, err := filepath.Glob(pattern); err == nil {
-			out = append(out, matches...)
-		}
-	}
-	return out
 }

@@ -2974,16 +2974,16 @@ func TestARescanInsideTheClearIntervalKeepsTheRememberedMisses(t *testing.T) {
 	// Act.
 	h.sc.rescan()
 
-	// Assert: a constant — the refresh's three record reads plus the rekey's
-	// one fingerprint — and no per-watcher glob.
-	if got := h.sc.identity.Globs() - before; got > 4 {
-		t.Errorf("a rescan inside the clear interval ran %d glob(s), want at most the constant 4", got)
+	// Assert: the refresh stats the record directories and globs nothing, and
+	// no watcher globs either.
+	if got := h.sc.identity.Globs() - before; got != 0 {
+		t.Errorf("a rescan inside the clear interval ran %d glob(s), want none", got)
 	}
 }
 
 // TestARescanPastTheClearIntervalDropsTheRememberedMisses keeps the net: at
 // most every missClearInterval the rescan clears the misses outright, so a
-// link write the directory fingerprint missed is found.
+// link write no directory's stamp showed is found.
 func TestARescanPastTheClearIntervalDropsTheRememberedMisses(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
@@ -3005,8 +3005,9 @@ func TestARescanPastTheClearIntervalDropsTheRememberedMisses(t *testing.T) {
 	h.sc.rescan()
 
 	// Assert: each of the three watchers' ids was asked of the disk again.
-	if got := h.sc.identity.Globs() - before; got < 3+3 {
-		t.Errorf("a rescan past the clear interval ran %d glob(s), want the refresh's 3 plus one per watcher", got)
+	// The refresh itself globs nothing, so every glob counted is a watcher's.
+	if got := h.sc.identity.Globs() - before; got < 3 {
+		t.Errorf("a rescan past the clear interval ran %d glob(s), want one per watcher", got)
 	}
 }
 

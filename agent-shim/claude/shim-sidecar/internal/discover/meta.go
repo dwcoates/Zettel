@@ -37,7 +37,8 @@ package discover
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+
+	"zettel/shim-claude-sidecar/internal/filestamp"
 )
 
 // Shape names which of the two documents a meta file is.
@@ -94,7 +95,7 @@ type metaFile struct {
 	SpawnedWithWorktree *bool   `json:"spawnedWithWorktree"`
 }
 
-// ReadMeta parses a companion meta file, in either of its two shapes.
+// parseMeta parses a companion meta file, in either of its two shapes.
 //
 // A MISSING `toolUseId` IS NOT AUTOMATICALLY A DEFECT, AND IT IS NEVER A
 // FALLBACK TO THE FILENAME. A file that states one is the SUBAGENT shape and
@@ -107,11 +108,7 @@ type metaFile struct {
 // gets. Naming an agent by its filename is never an option in either shape —
 // that would produce a second book for one agent that no consumer could
 // reconcile.
-func ReadMeta(path string) (Meta, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return Meta{}, fmt.Errorf("reading agent meta %s: %w", path, err)
-	}
+func parseMeta(path string, raw []byte) (Meta, error) {
 	var file metaFile
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return Meta{}, fmt.Errorf("parsing agent meta %s: %w", path, err)
@@ -146,4 +143,38 @@ func ReadMeta(path string) (Meta, error) {
 		meta.SpawnedWithWorktree = *file.SpawnedWithWorktree
 	}
 	return meta, nil
+}
+
+// readMeta answers what a companion meta file says, parsing it only when it
+// changed since it was last parsed. absent is why it could not be stat'ed, and
+// err why it is there and unusable.
+//
+// EVERY PASS ASKS WITH ONE STAT, because the vendor rewrites a meta in place
+// (it adds stoppedByUser and the worktree's end later), which its directory's
+// stamp does not show. A file whose read failed is never kept, so the next
+// pass reads it again; one whose content is unusable is kept as unusable until
+// its bytes change.
+func (d *Discoverer) readMeta(path string) (meta Meta, absent, err error) {
+	look := d.now()
+	info, err := d.files.Stat(path)
+	if err != nil {
+		delete(d.metas, path)
+		return Meta{}, err, nil
+	}
+	stamp := filestamp.Of(info)
+	if last := d.metas[path]; last != nil && last.trusted && last.under[0].stamp == stamp {
+		last.pass = d.pass
+		return last.value, nil, last.err
+	}
+	raw, err := d.files.ReadFile(path)
+	if err != nil {
+		delete(d.metas, path)
+		return Meta{}, nil, fmt.Errorf("reading agent meta %s: %w", path, err)
+	}
+	meta, err = parseMeta(path, raw)
+	d.metas[path] = &kept[Meta]{
+		value: meta, err: err, pass: d.pass, trusted: stamp.SettledBy(look),
+		under: []stamped{{path: path, stamp: stamp}},
+	}
+	return meta, nil, err
 }

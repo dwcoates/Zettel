@@ -12,6 +12,7 @@ import (
 	sharedlogging "zettel/logging"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
+	"zettel/shim-claude-sidecar/internal/discover"
 )
 
 // active_test.go — ONLY FILES THAT BELONG TO AN ACTIVE WORKSPACE ARE WATCHED.
@@ -407,6 +408,51 @@ func TestAnEndedWorkspaceIsRetiredOnceDrained(t *testing.T) {
 	// Assert.
 	if _, draining := h.sc.draining["sess-ending"]; draining {
 		t.Fatalf("a drained workspace is still draining; draining=%v", h.sc.draining)
+	}
+}
+
+// TestAnUnreadableIdentityRecordEndsNoConversation: an unreadable record says
+// nothing about whether its shim is alive, and the lock is still held.
+func TestAnUnreadableIdentityRecordEndsNoConversation(t *testing.T) {
+	tests := []struct {
+		name string
+		// refused is what cannot be read, below the workspace's directory of
+		// records, and stated the operation that says so.
+		refused, stated string
+	}{
+		{name: "its directory", refused: ".", stated: "identity-refresh"},
+		{name: "its file", refused: "agent-id.json", stated: "identity-record"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			key := h.activate(t, "sess-live")
+			path := h.transcript(t, "sess-live", promptLine)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			h.tick()
+			refused := filepath.Join(h.state, "shim", key, tt.refused)
+			if err := os.Chmod(refused, 0); err != nil {
+				t.Fatalf("revoking access to %s: %v", refused, err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(refused, 0o755) })
+
+			// Act: a tick looks at what moved, and the rescan reads every record.
+			h.tick()
+			h.advance(missClearInterval)
+			h.sc.rescan()
+
+			// Assert.
+			h.requireOnce(t, tt.stated, "warn")
+			if _, active := h.sc.active["sess-live"]; !active || len(h.sc.draining) != 0 {
+				t.Fatalf("active=%v draining=%v, want the live conversation active and none draining", h.sc.active, h.sc.draining)
+			}
+			if _, watched := h.sc.watchers[path]; !watched {
+				t.Fatal("the live conversation's transcript is no longer watched")
+			}
+		})
 	}
 }
 
@@ -838,5 +884,492 @@ func TestAPassWhoseSetChangedIsRecordedAgain(t *testing.T) {
 	if len(passes) != 2 || !strings.Contains(passes[1].Message, "walked 6 file(s)") ||
 		!strings.Contains(passes[1].Message, "sess-late") {
 		t.Fatalf("pass records = %v, want a second naming the 6 files with sess-late", passes)
+	}
+}
+
+// drainedSpoolBesideAnOpenRun arranges the state a drained file used to be
+// admitted and dropped in for as long as it lasted: session-1 has ended, its
+// shell b2 has finished and its spool was read and dropped, and its shell b1 is
+// still tracked, which keeps the conversation draining. It answers b2's spool.
+func drainedSpoolBesideAnOpenRun(t *testing.T, h *harness) string {
+	t.Helper()
+	h.spoolFile(t, "b1", "still running\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	spool := h.spoolFile(t, "b2", "done\nEXIT=0\n")
+	h.sc.TaskSpawned("b2", "call-2", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.tick()
+	h.release(t, workspaceKeyOf("session-1"))
+	h.tick()
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatal("the finished shell's spool was not dropped, so this arrangement proves nothing")
+	}
+	if _, draining := h.sc.draining["session-1"]; !draining {
+		t.Fatal("the conversation is not draining, so this arrangement proves nothing")
+	}
+	return spool
+}
+
+// claimsOf counts the claims stated for one spool.
+func (h *harness) claimsOf(t *testing.T, path string) int {
+	t.Helper()
+	claims := 0
+	for _, record := range h.ops(t, "spool-claim") {
+		if ctxString(t, record, "path") == path {
+			claims++
+		}
+	}
+	return claims
+}
+
+// readTo fails unless path is watched and read to offset want.
+func (h *harness) readTo(t *testing.T, path string, want int64) {
+	t.Helper()
+	w, watched := h.sc.watchers[path]
+	if !watched {
+		t.Fatalf("%s is not watched", path)
+	}
+	if got := w.tailer.Offset(); got != want {
+		t.Fatalf("read to offset %d, want %d", got, want)
+	}
+}
+
+func TestADrainedFileOfADrainingConversationIsNotAdmittedAgain(t *testing.T) {
+	const rounds = 5
+	tests := []struct {
+		name  string
+		event func(t *testing.T, h *harness, round int)
+	}{
+		{name: "by an identity record moving", event: func(t *testing.T, h *harness, round int) {
+			h.closedWorkspace(t, fmt.Sprintf("sess-closed-%d", round))
+			h.tick()
+		}},
+		{name: "by another session starting", event: func(t *testing.T, h *harness, round int) {
+			h.activate(t, fmt.Sprintf("sess-other-%d", round))
+			h.tick()
+		}},
+		{name: "by a rescan", event: func(t *testing.T, h *harness, _ int) {
+			h.sc.rescan()
+			h.tick()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			spool := drainedSpoolBesideAnOpenRun(t, h)
+
+			// Act.
+			for round := range rounds {
+				tt.event(t, h, round)
+			}
+
+			// Assert: the one claim is the first read's.
+			if claims := h.claimsOf(t, spool); claims != 1 {
+				t.Fatalf("the drained spool was claimed %d time(s) over %d event(s), want once", claims, rounds)
+			}
+		})
+	}
+}
+
+func TestADrainedFileThatGrewIsReadAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	h.write(t, spool, "done\nEXIT=0\nand one more line\n")
+
+	// Act.
+	h.sc.rescan()
+	h.tick()
+
+	// Assert.
+	if got, want := h.sc.cursors[identityOf(t, spool)].GetOffset(), fileSizeOf(t, spool); got != want {
+		t.Fatalf("bytes written after the drop were read to offset %d, want %d", got, want)
+	}
+}
+
+func TestADrainedFileThatWasTruncatedIsReadAgainFromItsStart(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	h.write(t, spool, "new\n")
+
+	// Act.
+	h.sc.rescan()
+	h.tick()
+
+	// Assert.
+	if got, want := h.sc.cursors[identityOf(t, spool)].GetOffset(), fileSizeOf(t, spool); got != want {
+		t.Fatalf("the truncated spool's cursor is at %d, want its new end %d", got, want)
+	}
+}
+
+func TestADrainedFileThatWasReplacedAtTheSameSizeIsReadAgain(t *testing.T) {
+	// Arrange: another file of the same size takes the name, while the old one
+	// still exists, so the two cannot share an inode.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	if err := os.Rename(spool, filepath.Join(h.base, "moved-aside")); err != nil {
+		t.Fatalf("moving the drained spool aside: %v", err)
+	}
+	h.write(t, spool, "DONE\nEXIT=0\n")
+
+	// Act.
+	h.sc.rescan()
+	h.tick()
+
+	// Assert.
+	if got, want := h.sc.cursors[identityOf(t, spool)].GetOffset(), fileSizeOf(t, spool); got != want {
+		t.Fatalf("the replacement was read to offset %d, want %d", got, want)
+	}
+}
+
+func TestAWatchedFileOfAnEndedWorkspaceThatShrankIsNotDroppedUnread(t *testing.T) {
+	// Arrange: the transcript is cut short after its last read and has been
+	// silent past its window, so only its unread new content keeps it.
+	h := newHarness(t, &fakeStore{})
+	path := endedWorkspace(t, h)
+	h.write(t, path, promptLine+"\n")
+	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
+
+	// Act: only the active-set half of the tick, so nothing reads the file.
+	h.sc.refreshActive(h.clock)
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; !watched {
+		t.Fatal("a truncated file was dropped before its new content was read")
+	}
+}
+
+func TestAWatchedFileOfAnEndedWorkspaceThatWasReplacedIsNotDroppedUnread(t *testing.T) {
+	// Arrange: another file of the same size takes the name after the last read.
+	h := newHarness(t, &fakeStore{})
+	path := endedWorkspace(t, h)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	if err := os.Rename(path, filepath.Join(h.base, "moved-aside")); err != nil {
+		t.Fatalf("moving the transcript aside: %v", err)
+	}
+	h.write(t, path, string(content))
+	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
+
+	// Act: only the active-set half of the tick, so nothing reads the file.
+	h.sc.refreshActive(h.clock)
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; !watched {
+		t.Fatal("a replaced file was dropped before it was read")
+	}
+}
+
+// unreadableDrainedSpool is a drained spool nothing can be learned about: its
+// directory may no longer be searched. It answers the spool's target.
+func unreadableDrainedSpool(t *testing.T, h *harness) discover.Target {
+	t.Helper()
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	target := h.sc.dormant[spool]
+	dir := filepath.Dir(spool)
+	if err := os.Chmod(dir, 0o600); err != nil {
+		t.Fatalf("revoking search on %s: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	return target
+}
+
+func TestADrainedFileWhoseSizeCannotBeReadIsOffered(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	target := unreadableDrainedSpool(t, h)
+
+	// Act.
+	offered := h.sc.admits(target)
+
+	// Assert.
+	if !offered {
+		t.Fatal("a drained file nothing could be learned about was read as owed nothing")
+	}
+}
+
+func TestADrainedFileWhoseSizeCannotBeReadIsWarnedOnce(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	target := unreadableDrainedSpool(t, h)
+
+	// Act.
+	h.sc.admits(target)
+	h.sc.admits(target)
+
+	// Assert.
+	record := h.requireOnce(t, "watch-admit", "warn")
+	if got := ctxString(t, record, "path"); got != target.Path {
+		t.Fatalf("the warning names %s, want %s", got, target.Path)
+	}
+	if !strings.Contains(record.Message, "permission denied") {
+		t.Fatalf("the warning = %q, want it to name the permission failure", record.Message)
+	}
+}
+
+func TestADrainedFileReadableAgainAndUnchangedStaysDropped(t *testing.T) {
+	// Arrange: the drop is still on record after a check that failed.
+	h := newHarness(t, &fakeStore{})
+	target := unreadableDrainedSpool(t, h)
+	h.sc.admits(target)
+	if err := os.Chmod(filepath.Dir(target.Path), 0o755); err != nil {
+		t.Fatalf("restoring search: %v", err)
+	}
+
+	// Act.
+	offered := h.sc.admits(target)
+
+	// Assert.
+	if offered {
+		t.Fatal("an unchanged drained file was offered again once it could be read about")
+	}
+}
+
+func TestADrainedFileIsWatchedOnceItsConversationIsActiveAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+
+	// Act.
+	h.hold(t, workspaceKeyOf("session-1"))
+	h.tick()
+
+	// Assert.
+	h.readTo(t, spool, fileSizeOf(t, spool))
+}
+
+func TestADrainedFileThatVanishedAndCameBackIsReadLikeANewOne(t *testing.T) {
+	// Arrange: a full scan sees the drained spool gone.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	aside := filepath.Join(h.base, "moved-aside")
+	if err := os.Rename(spool, aside); err != nil {
+		t.Fatalf("moving the drained spool aside: %v", err)
+	}
+	h.sc.rescan()
+	if err := os.Rename(aside, spool); err != nil {
+		t.Fatalf("moving the drained spool back: %v", err)
+	}
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	if claims := h.claimsOf(t, spool); claims != 2 {
+		t.Fatalf("the spool was claimed %d time(s), want again once it came back", claims)
+	}
+}
+
+func TestADrainedFileIsReadAgainWhenTheStoreLostItsRows(t *testing.T) {
+	// Arrange: a full scan has run since the session ended, as it always has
+	// in steady state, and the store comes back holding no cursor.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	h.sc.rescan()
+	h.sc.suspend("test", errors.New("the store went away"))
+
+	// Act.
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.tick()
+
+	// Assert.
+	if got, want := h.sc.cursors[identityOf(t, spool)].GetOffset(), fileSizeOf(t, spool); got != want {
+		t.Fatalf("the drained spool was read to offset %d into the empty store, want %d", got, want)
+	}
+}
+
+func TestAFileFirstFoundWhileOthersHaveDrainedIsRead(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	drainedSpoolBesideAnOpenRun(t, h)
+	late := h.spoolFile(t, "b3", "late output\n")
+	h.sc.TaskSpawned("b3", "call-3", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+
+	// Act.
+	h.sc.rescan()
+	h.tick()
+
+	// Assert.
+	h.readTo(t, late, fileSizeOf(t, late))
+}
+
+func TestADrainingConversationOutlivesAStoreOutage(t *testing.T) {
+	// Arrange: a full scan has run since the session ended, and one of its
+	// shells is still tracked when the store goes away.
+	h := newHarness(t, &fakeStore{})
+	drainedSpoolBesideAnOpenRun(t, h)
+	h.sc.rescan()
+	open := normalized(filepath.Join(h.spool, "claude-501", "proj", "runtime-sess", "tasks", "b1.output"))
+	h.sc.suspend("test", errors.New("the store went away"))
+
+	// Act.
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.tick()
+
+	// Assert.
+	if _, watched := h.sc.watchers[open]; !watched {
+		t.Fatal("the open run's spool was not watched again, so nothing can conclude the run")
+	}
+}
+
+func TestADrainedFileThatGrewBeforeItsConversationRetiredIsReadAgain(t *testing.T) {
+	// Arrange: a full scan has run since the end, the drained spool grows, and
+	// then the last open run finishes, before any other scan.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	h.sc.rescan()
+	h.write(t, spool, "done\nEXIT=0\nand one more line\n")
+	h.spoolFile(t, "b1", "still running\nEXIT=0\n")
+	h.tick()
+	h.tick()
+
+	// Act.
+	h.sc.rescan()
+	h.tick()
+
+	// Assert.
+	if got, want := h.sc.cursors[identityOf(t, spool)].GetOffset(), fileSizeOf(t, spool); got != want {
+		t.Fatalf("the grown spool was read to offset %d, want %d", got, want)
+	}
+}
+
+func TestARefusedLostTerminalIsNotMintedAgain(t *testing.T) {
+	// Arrange: the one open run goes silent, the store refuses its LOST
+	// terminal, and its spool is dropped at its end.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	spool := h.spoolFile(t, "b1", "still running\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.tick()
+	h.release(t, workspaceKeyOf("session-1"))
+	h.tick()
+	h.advance(48 * time.Hour)
+	store.writeFail, store.writeInvalidField = "refused", "entries.upsert_key"
+	h.sc.sweep()
+	h.requireOnce(t, "producer-defect", "error")
+	h.tick()
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatal("the refused run's spool was not dropped, so this arrangement proves nothing")
+	}
+
+	// Act: a rescan offers every file again, a tick polls whatever it watched,
+	// and the silence window passes again.
+	h.sc.rescan()
+	h.tick()
+	h.advance(48 * time.Hour)
+	h.sc.sweep()
+
+	// Assert: the store refused that terminal once and is not asked again.
+	h.requireOnce(t, "producer-defect", "error")
+}
+
+func TestAnUnreadableDrainedFileKeepsItsConversationForOneScanOnly(t *testing.T) {
+	// Arrange: a full scan has run since the end, and the last open run ends
+	// while nothing can be learned about the drained spool beside it.
+	h := newHarness(t, &fakeStore{})
+	spool := drainedSpoolBesideAnOpenRun(t, h)
+	h.sc.rescan()
+	h.spoolFile(t, "b1", "still running\nEXIT=0\n")
+	h.sc.pollAll()
+	dir := filepath.Dir(spool)
+	for path := range h.sc.watchers {
+		if filepath.Dir(path) == dir {
+			// Dropped by hand: once the directory cannot be searched, no drain
+			// test could drop it.
+			h.sc.drop(path, h.sc.watchers[path])
+		}
+	}
+	if err := os.Chmod(dir, 0o600); err != nil {
+		t.Fatalf("revoking search on %s: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	h.sc.retireDrained()
+	if _, draining := h.sc.draining["session-1"]; !draining {
+		t.Fatal("the conversation was retired without one more scan for the file")
+	}
+
+	// Act: that scan completes.
+	h.sc.fullScans++
+	h.sc.retireDrained()
+
+	// Assert.
+	if _, draining := h.sc.draining["session-1"]; draining {
+		t.Fatal("an unreadable file keeps its ended conversation draining for good")
+	}
+}
+
+func TestAParkedFileThatShrankIsDropped(t *testing.T) {
+	// Arrange: the store refused the transcript's bytes, so it is never polled
+	// again, and it is then cut short and goes silent.
+	h := newHarness(t, &fakeStore{})
+	path := endedWorkspace(t, h)
+	h.sc.parked[path] = true
+	h.write(t, path, promptLine+"\n")
+	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
+
+	// Act.
+	h.tick()
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; watched {
+		t.Fatal("a parked file no poll will ever read is still watched")
+	}
+}
+
+func TestAParkedFileDroppedShortOfItsCursorIsNotAdmittedAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := endedWorkspace(t, h)
+	h.sc.parked[path] = true
+	h.write(t, path, promptLine+"\n")
+	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
+	h.tick()
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; watched {
+		t.Fatal("an untouched parked file was admitted again")
+	}
+}
+
+func TestNewFailure(t *testing.T) {
+	tests := []struct {
+		name   string
+		stated map[string]string
+		want   bool
+	}{
+		{name: "a path's first failure is new", stated: map[string]string{}, want: true},
+		{name: "the same failure again is not", stated: map[string]string{"/a": "refused"}, want: false},
+		{name: "another failure of the path is new", stated: map[string]string{"/a": "timed out"}, want: true},
+		{name: "another path's failure does not count", stated: map[string]string{"/b": "refused"}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := newFailure(tt.stated, "/a", "refused")
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("newFailure = %t, want %t", got, tt.want)
+			}
+			if tt.stated["/a"] != "refused" {
+				t.Fatalf("the failure was not remembered: %v", tt.stated)
+			}
+		})
 	}
 }

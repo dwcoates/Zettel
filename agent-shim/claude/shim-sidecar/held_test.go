@@ -1,10 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -285,6 +288,211 @@ func TestAnAgentSpoolThatCannotBeExaminedIsNotRead(t *testing.T) {
 		t.Fatalf("ok=%t skip=%t, want the examination refused", ok, skip)
 	}
 	h.requireOnce(t, "spool-skip", "warn")
+}
+
+// readGuards are the two questions about a file whose failed read is stated once
+// per path and cause.
+var readGuards = []struct {
+	name, operation string
+	ask             func(*sidecar, discover.Target)
+}{
+	{name: "whether a spool is a link", operation: "spool-skip", ask: func(s *sidecar, target discover.Target) {
+		s.unrenderedSpool(target)
+	}},
+	{name: "which file it is", operation: "watch", ask: func(s *sidecar, target discover.Target) {
+		s.identityToWatch(target, target)
+	}},
+}
+
+// setMode changes one path's permissions.
+func setMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatalf("chmod %s: %v", path, err)
+	}
+}
+
+func TestEveryFileUnderAnUnreadableDirectoryIsWarnedAboutOnce(t *testing.T) {
+	const files, rounds = 5, 4
+	for _, tt := range readGuards {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			var targets []discover.Target
+			for n := range files {
+				task := fmt.Sprintf("a%d", n)
+				targets = append(targets, discover.Target{Path: h.spoolFile(t, task, "x\n"), Kind: tail.KindAgentTranscript, TaskID: task})
+			}
+			dir := filepath.Dir(targets[0].Path)
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+			// Act.
+			for range rounds {
+				for _, target := range targets {
+					tt.ask(h.sc, target)
+				}
+			}
+
+			// Assert.
+			warned := map[string]int{}
+			for _, record := range h.opsAt(t, tt.operation, "warn") {
+				warned[ctxString(t, record, "path")]++
+			}
+			for _, target := range targets {
+				if warned[target.Path] != 1 {
+					t.Fatalf("%s was warned about %d time(s) in %d rounds, want once; all: %v", target.Path, warned[target.Path], rounds, warned)
+				}
+			}
+			if got, want := len(h.opsAt(t, tt.operation, "debug")), files*(rounds-1); got != want {
+				t.Fatalf("%d repeat(s) stated at debug, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestAFailedReadIsWarnedAboutAgainOnlyWhenItIsNew(t *testing.T) {
+	// deny is what every case starts and ends with: the file's directory cannot
+	// be searched.
+	deny := func(t *testing.T, _ *harness, path string) { setMode(t, filepath.Dir(path), 0) }
+	allow := func(t *testing.T, path string) { setMode(t, filepath.Dir(path), 0o755) }
+	tests := []struct {
+		name string
+		// between happens after the first failure, and is followed by a question.
+		between func(t *testing.T, h *harness, path string)
+		// again puts the failure asked about last in place.
+		again func(t *testing.T, h *harness, path string)
+		want  int
+	}{
+		{name: "the same failure", between: func(*testing.T, *harness, string) {}, again: deny, want: 1},
+		{name: "another cause", between: func(*testing.T, *harness, string) {}, again: func(t *testing.T, _ *harness, path string) {
+			allow(t, path)
+			dir := filepath.Dir(path)
+			if err := os.Rename(dir, dir+".aside"); err != nil {
+				t.Fatalf("moving %s aside: %v", dir, err)
+			}
+			if err := os.WriteFile(dir, nil, 0o755); err != nil {
+				t.Fatalf("putting a file at %s: %v", dir, err)
+			}
+		}, want: 2},
+		{name: "after it could be read", between: func(t *testing.T, _ *harness, path string) { allow(t, path) }, again: deny, want: 2},
+		{name: "after it was gone", between: func(t *testing.T, _ *harness, path string) {
+			allow(t, path)
+			if err := os.Remove(path); err != nil {
+				t.Fatalf("removing %s: %v", path, err)
+			}
+		}, again: func(t *testing.T, h *harness, path string) {
+			h.write(t, path, "x\n")
+			deny(t, h, path)
+		}, want: 2},
+	}
+	for _, guard := range readGuards {
+		for _, tt := range tests {
+			t.Run(guard.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange.
+				h := newHarness(t, &fakeStore{})
+				path := h.spoolFile(t, "a1", "x\n")
+				target := discover.Target{Path: path, Kind: tail.KindAgentTranscript, TaskID: "a1"}
+				t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o755) })
+				deny(t, h, path)
+				guard.ask(h.sc, target)
+				tt.between(t, h, path)
+				guard.ask(h.sc, target)
+				tt.again(t, h, path)
+
+				// Act.
+				guard.ask(h.sc, target)
+
+				// Assert.
+				if got := len(h.opsAt(t, guard.operation, "warn")); got != tt.want {
+					t.Fatalf("warned %d time(s), want %d", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+func TestAFailedReadOfAFileNoScanFindsAnyMoreIsForgotten(t *testing.T) {
+	for _, tt := range readGuards {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: two files fail, and a scan then finds only one of them.
+			h := newHarness(t, &fakeStore{})
+			kept := discover.Target{Path: h.spoolFile(t, "a1", "x\n"), Kind: tail.KindAgentTranscript, TaskID: "a1"}
+			gone := discover.Target{Path: h.spoolFile(t, "a2", "x\n"), Kind: tail.KindAgentTranscript, TaskID: "a2"}
+			dir := filepath.Dir(kept.Path)
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			tt.ask(h.sc, kept)
+			tt.ask(h.sc, gone)
+
+			// Act.
+			h.sc.pruneDormant([]discover.Target{kept})
+			tt.ask(h.sc, kept)
+			tt.ask(h.sc, gone)
+
+			// Assert: only the forgotten one's failure is new.
+			warned := h.opsAt(t, tt.operation, "warn")
+			if len(warned) != 3 || ctxString(t, warned[2], "path") != gone.Path {
+				t.Fatalf("%d warning(s), want the third to be a second one about %s", len(warned), gone.Path)
+			}
+		})
+	}
+}
+
+func TestRescansWarnOnceAboutEachFileUnderAnUnreadableDirectory(t *testing.T) {
+	names := []string{"a1", "a2", "a3"}
+	tests := []struct {
+		name, operation string
+		// arrange writes one file per name into one directory, and answers their
+		// paths and the workspaces whose shims start once it is unreadable.
+		arrange func(t *testing.T, h *harness) (paths, starting []string)
+	}{
+		{name: "agent spools", operation: "spool-skip", arrange: func(t *testing.T, h *harness) (paths, starting []string) {
+			for _, name := range names {
+				paths = append(paths, h.spoolFile(t, name, "x\n"))
+			}
+			return paths, nil
+		}},
+		{name: "transcripts not watched yet", operation: "watch", arrange: func(t *testing.T, h *harness) (paths, starting []string) {
+			for _, name := range names {
+				starting = append(starting, h.closedWorkspace(t, "sess-"+name))
+				paths = append(paths, h.inactiveTranscript(t, "sess-"+name, promptLine))
+			}
+			return paths, starting
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a scan finds the files, and then their directory cannot be
+			// searched, so every rescan offers what the last listing held.
+			h := newHarness(t, &fakeStore{})
+			paths, starting := tt.arrange(t, h)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			dir := filepath.Dir(paths[0])
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			for _, key := range starting {
+				h.hold(t, key)
+			}
+
+			// Act.
+			h.sc.rescan()
+			h.sc.rescan()
+			h.sc.rescan()
+
+			// Assert.
+			var warned []string
+			for _, record := range h.opsAt(t, tt.operation, "warn") {
+				warned = append(warned, ctxString(t, record, "path"))
+			}
+			slices.Sort(warned)
+			if !slices.Equal(warned, paths) {
+				t.Fatalf("three rescans warned about %v, want each of %v once", warned, paths)
+			}
+		})
+	}
 }
 
 func TestAnAgentSpoolGoneBeforeItsExaminationIsNotRead(t *testing.T) {
@@ -724,4 +932,113 @@ func TestATranscriptMatchedToItsProjectFolderStatesNoFallback(t *testing.T) {
 		t.Fatalf("attribution = (%q, %v), want the cwd that encodes to the project folder", got.WorkspaceDir, ok)
 	}
 	h.requireNone(t, "resolve-transcript-workspace", "info")
+}
+
+// heldSummaries is every newly-held count stated at INFO so far.
+func (h *harness) heldSummaries(t *testing.T) []logRecord {
+	t.Helper()
+	return h.opsAt(t, "hold-spool-summary", "info")
+}
+
+// spoolsHeldByTheProbe begins a cycle over a tasks directory holding one claimed
+// spool, which is what makes the change probe ask that directory, then lets one
+// poll tick each find a new unclaimed spool in it.
+func spoolsHeldByTheProbe(t *testing.T, h *harness, tasks ...string) {
+	t.Helper()
+	h.spoolFile(t, "b0", "claimed\n")
+	h.sc.TaskSpawned("b0", "call-0", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	for _, task := range tasks {
+		h.spoolFile(t, task, "hello\n")
+		h.tick()
+	}
+	if held := len(h.sc.held.firstSeen); held != len(tasks) {
+		t.Fatalf("the ticks held %d spool(s), want %d, so this arrangement proves nothing", held, len(tasks))
+	}
+}
+
+func TestPollTicksThatHoldSpoolsStateNoCount(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+
+	// Act.
+	spoolsHeldByTheProbe(t, h, "b1", "b2", "b3")
+
+	// Assert.
+	if got := h.heldSummaries(t); len(got) != 0 {
+		t.Fatalf("poll ticks stated %d count(s) of held spools, want none before the rescan: %v", len(got), got)
+	}
+}
+
+func TestARescanStatesTheSpoolsHeldSinceTheLastOne(t *testing.T) {
+	// Arrange: three ticks each held a spool, and one has been claimed since.
+	h := newHarness(t, &fakeStore{})
+	spoolsHeldByTheProbe(t, h, "b1", "b2", "b3")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 3 {
+		t.Fatalf("the rescan counted %d newly held spool(s), want 3", got)
+	}
+	if !strings.Contains(record.Message, "2 of them still unclaimed") {
+		t.Fatalf("the count = %q, want it to say 2 are still unclaimed", record.Message)
+	}
+}
+
+func TestAnOrderlyShutdownStatesTheUnstatedCount(t *testing.T) {
+	// Arrange: two spools were held since the last rescan.
+	h := newHarness(t, &fakeStore{})
+	spoolsHeldByTheProbe(t, h, "b1", "b2")
+	stop := make(chan os.Signal, 1)
+	stop <- syscall.SIGTERM
+
+	// Act.
+	if err := h.sc.runUntilStopped(stop); err != nil {
+		t.Fatalf("runUntilStopped: %v", err)
+	}
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 2 {
+		t.Fatalf("the shutdown counted %d newly held spool(s), want 2", got)
+	}
+}
+
+func TestEachNewlyHeldSpoolIsStatedAtDebug(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "hello\n")
+
+	// Act.
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool", "debug")
+	if got := ctxString(t, record, "path"); got != spool {
+		t.Fatalf("the hold names %s, want %s", got, spool)
+	}
+	h.requireNone(t, "hold-spool", "info")
+}
+
+func TestARescanWithNoNewlyHeldSpoolStatesNoCount(t *testing.T) {
+	// Arrange: the one spool was held and counted by the first rescan.
+	h := newHarness(t, &fakeStore{})
+	h.spoolFile(t, "b1", "hello\n")
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert: the first rescan's record alone.
+	h.requireOnce(t, "hold-spool-summary", "")
 }
