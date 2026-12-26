@@ -19,6 +19,7 @@ with its own.
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `shim-idle-leaks`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
+| `settled-subagent-start`, begun 2026-12-26: finished subagents the page refuses to draw | nothing |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
 
 ## Free to start
