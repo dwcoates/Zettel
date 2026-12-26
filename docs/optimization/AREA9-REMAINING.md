@@ -10,6 +10,7 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
+| `perf-store`, enabled and prompted 2026-12-26: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
@@ -21,8 +22,7 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | the deploy of `store-file-rewrite` and `store-live-fragments`, landed 2026-12-26 08:59. Goes to `perf-store` |
-| Fewer index pages, and keep-alive offsets | the same two |
+| Keep-alive offsets, by the sidecar's owner. Designed in `SIDECAR.md` | `perf-store`'s landing: both change the store's tables |
 | Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
 
 `feed-restored-when-read` is closed. Its cap on a test run's stored output was dropped: since
