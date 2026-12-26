@@ -42,22 +42,39 @@ samples). The rows overlap.
 ## The list
 
 1. **Create a fresh state database from its final statements.** Landed
-   2026-12-23 (`SCOREBOARD.md`). Cheaper for every
+   2026-12-25 (`SCOREBOARD.md`). Cheaper for every
    boot, every unit test that opens a database, e2e and a user's first start.
 2. **Make the harness cheap.** Followed paths keep their registrations, the fault
    latch reads only what changed, one process-tree reading serves every open
    bound, and a repository's prompts are not linked one by one. The same landing
    makes `-profile` keep the profile of a daemon the harness kills, without which
    item 3 cannot be measured.
-3. **What a test daemon does while it serves.** The largest part left. Measured
-   once item 2 lands; production causes go to `production-performance`.
+3. **What a test daemon does while it serves.** The largest part left.
+   `cheap-serving-daemon` has it, with items 5 and 8. What it saves in production
+   lands first; the harness part follows item 2 and `deploy-tests-to-units`.
 4. **`internal/wsm` after item 1, then the unit packages that open a state
-   database.** Done by `cheap-state-tests`; "The state database's tests" below.
-5. **Fewer fresh daemons.** Waits for the list of integration tests that stay,
-   from `test-tier-moves`.
-6. **e2e worlds:** ten `NewWorld` and eight lifecycle worlds, each with a store,
-   a sidecar and node shims.
-7. **The store's, sidecar's and shim's harnesses, and compiled fixtures.**
+   database.** Landed 2026-12-25 by `cheap-state-tests`; "The state database's
+   tests" below.
+5. **Fewer fresh daemons, among the tests that stay.** `tier-moves/STAY.tsv` keeps
+   32 of 275 daemon integration tests. Those 32 cost about 45 CPU-seconds a run
+   before items 1 and 2, against 398 for all five units, so the moves are the
+   largest saving here and sharing among the rest is small.
+   - Can share a daemon and no mover is editing them: the two scenario goldens
+     (3.8 CPU-s; their warnings can be scoped to their workspace), the
+     persistent wifi toggle (1.3) and the news digest refresh (1.0).
+   - Keep their own daemon: the handovers, restarts, shutdowns and crashes, whose
+     subject is the daemon's life, and the worktree reaper, whose sweep covers
+     every worktree the daemon knows.
+   - Once the moves land, the goal for these units is under 20 CPU-seconds a run.
+6. **e2e worlds.** `e2e-tests-to-units` leaves six worlds outside the shared one,
+   all in the performance tests. Whether those can share one is decided once
+   that branch lands, since it is editing all of `e2e/`.
+7. **The shim's integration harness.** 1,316 CPU-seconds over 29 gate runs, about
+   45 a run. `shim-suite`, of `script-suites`, has it: its plan runs the shim
+   inside the test process instead of starting a node process for each.
+8. **Harness code only its own tests use.** After the daemon's tier moves, 31 of
+   490 exported helpers in `daemon/integration`'s harness, fakes and
+   `grantedclock`, about 240 lines (counted by name, 2026-12-24).
 
 Items 1 and 2 are independent, so they are built side by side.
 
@@ -95,3 +112,16 @@ Measured, or read, and not done:
 - **The ten or so cases that still carry a file alone** (a daemon-wide hold, a
   deploying merge, a recorded violation): 0.2 to 0.4 s each, about 2 s in all.
   Each needs a file no other case can share.
+
+## Measured and not worth doing
+
+- **The store's and sidecar's Go integration harnesses.** 69 and 71 CPU-seconds
+  over about 29 gate runs in the 8 hours to 01:18 on 2026-12-24, so about 2.4 a
+  run each, and the moves keep only 10 and 4 of their tests.
+- **A ready-made database file instead of the final statements.** It would save
+  about 7 ms more a database, cannot be merged, and would freeze the instant it
+  was made.
+- **The harness's own unit tests.** `daemon/integration/harness` costs 2.6 to 3.0
+  CPU-seconds a gate run (2026-12-25).
+- **Starting the test service only when a gate first dials it.** It is 0.5% of
+  the daemon integration units' CPU, over three days of gates to 2026-12-24.
