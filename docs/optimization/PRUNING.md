@@ -158,11 +158,13 @@ a fault changes run together in one process:
    left out by point 3. A process stood still if it used no more CPU than its tests
    cost with nothing broken, or no more than a quarter of the time it had.
 6. Otherwise each group of tests that ever failed, ended early or stood still under
-   the fault alone runs again, up to four times: that all of them pass together says
-   nothing of fewer. If a group does so again, all its tests stay. So does one test
-   that caught the fault once, and each that shared a process some test failed when
-   the fault was asked about again, but for one that failed only by point 4's
-   chance. In both cases the fault is listed as never caught again.
+   the fault alone runs again, up to four times, and each that ran into a timeout at
+   work runs once, with ten minutes: that all of them pass together says nothing of
+   fewer. If a group does not end well, all its tests stay. That holds for a fault no
+   test was blamed for too, where a process failed though its tests all passed.
+   One test that caught the fault once stays as well, and each that shared a process
+   some test failed when the fault was asked about again, but for one that failed only
+   by point 4's chance. In both cases the fault is listed as never caught again.
 
 The archived journal says that `sidebar`'s two are of the fifth kind, or nearly: their
 processes were ended at another test each time, never standing still. Only a

@@ -276,7 +276,34 @@ func (c *choice) proveAll(ctx context.Context) error {
 	if err := c.proveEach(ctx, found, "proving what that found"); err != nil {
 		return err
 	}
+	if err := c.askUnblamed(ctx); err != nil {
+		return err
+	}
 	return c.steady(ctx)
+}
+
+// askUnblamed asks again the groups that did not end well under a fault no test
+// was blamed for: each passed, the process fell all the same, and a later run
+// beside others cleared them.
+func (c *choice) askUnblamed(ctx context.Context) error {
+	var open []*FaultResult
+	for i := range c.x.Faults {
+		f := &c.x.Faults[i]
+		if groups, _ := c.p.Journal.noted(f.ID); len(groups) > 0 && len(f.catchers()) == 0 {
+			open = append(open, f)
+		}
+	}
+	if err := c.m.Each(ctx, len(open), c.p.Name+": the groups that fell with no test to blame", func(ctx context.Context, n int) error {
+		return c.askGroups(ctx, open[n], false)
+	}); err != nil {
+		return err
+	}
+	for _, f := range open {
+		if c.hidden(f.ID) {
+			c.keepSuspects(f)
+		}
+	}
+	return nil
 }
 
 // proveEach proves each of the faults, by index: by one test where one catches
@@ -381,13 +408,18 @@ func (c *choice) asOne(ctx context.Context, f *FaultResult) (wider, slow bool, e
 //
 // Where slow says all of them passed again and again, f never did more than slow
 // a process, and each group it did ends well, given time, nobody is suspected
-// any longer.
+// any longer. A group in no test of which f changes anything fell for another
+// reason.
 func (c *choice) askGroups(ctx context.Context, f *FaultResult, slow bool) error {
 	groups, slows := c.p.Journal.noted(f.ID)
 	passed := slow // all of them did, as often as any group is asked
 	slow = slow && slows
 	kept, gone, _ := c.changed(f)
 	all := slices.Sorted(slices.Values(slices.Concat(kept, gone)))
+	changed := changedBy(c.p, f.ID)
+	groups = slices.DeleteFunc(groups, func(g group) bool {
+		return !slices.ContainsFunc(g.tests, func(t int) bool { return changed[t] })
+	})
 	for _, g := range groups {
 		if passed && slices.Equal(g.tests, all) || !slow && c.allSuspected(f.ID, g.tests) {
 			continue
@@ -457,11 +489,11 @@ func (c *choice) widen(ctx context.Context, f *FaultResult) error {
 }
 
 // keepSuspects keeps what may catch f, which nothing was seen to catch again:
-// a test that did once, trusted or not, and each that may fail it only together
+// a test that did once, trusted or not, if any was blamed, and each that may fail it only together
 // with others.
 func (c *choice) keepSuspects(f *FaultResult) {
 	f.Unrepeated = true
-	if kept, gone := c.split(f.catchers()); len(kept) == 0 {
+	if kept, gone := c.split(f.catchers()); len(kept) == 0 && len(gone) > 0 {
 		c.putBack(gone[0], f)
 	}
 	for t := range c.beside[f.ID] {

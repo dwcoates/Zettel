@@ -48,8 +48,8 @@ type FaultResult struct {
 	// Proof is the kept test seen to catch it twice, the second time alone, or
 	// the kept tests seen to catch it twice together.
 	Proof *Proof `json:",omitempty"`
-	// Unrepeated says a test failed under it once, and nothing was shown to
-	// catch it again.
+	// Unrepeated says a test failed under it once, or a process whose tests all
+	// passed, and nothing was shown to catch it again.
 	Unrepeated bool `json:",omitempty"`
 }
 

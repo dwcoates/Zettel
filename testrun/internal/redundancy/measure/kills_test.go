@@ -50,6 +50,9 @@ const (
 	throngs
 	// pairs fails beside just one other test, and passes else.
 	pairs
+	// upsets passes, and beside just one other test fails the process once every
+	// test has ended.
+	upsets
 	// drags is jams, working on, unless it has togetherBound.
 	drags
 )
@@ -152,6 +155,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == pairs {
 			if d = 0; len(names) == 2 {
 				d = fails
+			}
+		}
+		if d == upsets {
+			if d = 0; len(names) == 2 {
+				d = outlives
 			}
 		}
 		if d == drags {

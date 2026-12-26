@@ -688,6 +688,53 @@ func TestTheCompanyOfACatchIsAskedAgain(t *testing.T) {
 	}
 }
 
+// A GROUP THAT FELL WITH NO TEST TO BLAME is asked again, though the fault was
+// then cleared beside others. If it falls again all of it stays.
+func TestAGroupNobodyIsBlamedForIsAskedAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lasts   map[string]int
+		changes bool // C and D
+		cut     bool
+		kept    string
+	}{
+		"it falls again":               {nil, true, false, "TestA TestC TestD"},
+		"it does not":                  {map[string]int{"1 TestD": 1}, true, false, "TestA"},
+		"the fault changes none of it": {nil, false, false, "TestA"},
+		"it cannot run":                {nil, true, true, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: beside just C, D ends the process though both pass; beside
+			// B too it does not. The search saw that, then cleared all three.
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestD": upsets}, "2": {"TestA": fails}}, lasts: tc.lasts}
+			m, p, x := bench(t, b, 3, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+			blind(p, 3)
+			v, err := m.try(context.Background(), p, []int{1}, []int{2, 3}, 1)
+			if err != nil || len(v.killers) > 0 || len(v.unrun) != 2 {
+				t.Fatalf("the search says %+v (%v)", v, err)
+			}
+			if !tc.changes {
+				p.Tests[2].Changed, p.Tests[3].Changed = redundancy.NewIndexSet(3), redundancy.NewIndexSet(3)
+			}
+			x.Faults[0].Status, x.Faults[1].Killers = Survived, []int{0}
+			if tc.cut {
+				b.cut = len(b.runs)
+				if err := newChoice(m, p, x, []bool{true, false, false, false}).askUnblamed(context.Background()); err == nil || err.Error() != "cut" {
+					t.Fatalf("ended with %v", err)
+				}
+				return
+			}
+
+			// Act
+			chosen(t, b, x, m, p)
+
+			// Assert
+			if f := x.Faults[0]; x.kept() != tc.kept || f.Unrepeated != (tc.kept != "TestA") {
+				t.Fatalf("keeps %q, fault %+v after %q", x.kept(), f, b.runs)
+			}
+		})
+	}
+}
+
 // A STALL THAT STOOD STILL ONCE is a fall though the next run passes, and one at
 // work is not.
 func TestAStallThatStoodStillIsAFall(t *testing.T) {
