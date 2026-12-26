@@ -86,9 +86,9 @@ func TestReleaseWorkspaceDropsWhatTheFooterHolds(t *testing.T) {
 // TestAReleasedStripIsStillDrawnForThePageOnIt covers the page that outlives
 // the transfer: a fact of the daemon's own is drawn on it as before.
 func TestAReleasedStripIsStillDrawnForThePageOnIt(t *testing.T) {
-	// Arrange
+	// Arrange: no turn runs, since a broken hop is not drawn over one.
 	h := newHarness(t)
-	workingWithKeepalive(h)
+	connected(h)
 	views := h.r.Topic(testWS).Subscribe(t.Context())
 	before := <-views
 	h.r.ReleaseWorkspace(testWS)
@@ -96,9 +96,14 @@ func TestAReleasedStripIsStillDrawnForThePageOnIt(t *testing.T) {
 	// Act
 	h.r.SetParticipants(testWS, false, true)
 
-	// Assert
-	if after := <-views; proto.Equal(before, after) {
-		t.Fatal("the page on the released strip was sent an unchanged view, want the fact drawn")
+	// Assert: the view is read off the topic first, so a fact that was not
+	// drawn fails here rather than leaving the page waiting for it.
+	drawn := h.view(t)
+	if proto.Equal(before, drawn) {
+		t.Fatal("the released strip's view is unchanged, want the fact drawn")
+	}
+	if after := <-views; !proto.Equal(drawn, after) {
+		t.Fatalf("the page on the released strip was sent %v, want %v", after, drawn)
 	}
 }
 
