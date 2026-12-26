@@ -11,18 +11,12 @@
 package desktopnotify
 
 import (
-	"errors"
-
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/streamslot"
 )
 
 // opFocus is the operation Emacs's focus records carry.
 const opFocus = "daemon.desktopnotify.focus"
-
-// ErrNoEmacsStream is a focus report that arrived with no Emacs WatchDaemon
-// stream standing: there is no connection for it to belong to.
-var ErrNoEmacsStream = errors.New("no Emacs WatchDaemon stream stands on this daemon")
 
 // Focus is Emacs's desktop focus, SCOPED TO ITS WatchDaemon STREAM. The stream
 // attaches it with the focus its request carried, reports move it, and the

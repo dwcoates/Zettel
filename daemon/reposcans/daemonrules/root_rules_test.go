@@ -1059,14 +1059,14 @@ func namesDlog(fn *ast.FuncDecl) bool {
 }
 
 // submitterHome is the one package that may declare the submission
-// interface: prompthandler.Submitter.
-const submitterHome = "internal/prompthandler"
+// interface: promptapi.Submitter.
+const submitterHome = "internal/promptapi"
 
-// TestNoPackageHandRollsTheSubmitterInterface guards prompthandler.Submitter
+// TestNoPackageHandRollsTheSubmitterInterface guards promptapi.Submitter
 // as the ONE declaration of the submission path a daemon producer holds. An
 // interface elsewhere that declares a Submit taking a
 // *conversationv1.UserSaid is a hand-rolled copy of it, free to drift from
-// the handler it is handed; such a package aliases prompthandler.Submitter
+// the handler it is handed; such a package aliases promptapi.Submitter
 // instead.
 func TestNoPackageHandRollsTheSubmitterInterface(t *testing.T) {
 	sourcescan.InPackage(t, daemonRootDir)
@@ -1075,7 +1075,7 @@ func TestNoPackageHandRollsTheSubmitterInterface(t *testing.T) {
 
 	// Assert.
 	if len(copies) != 0 {
-		t.Fatalf("interfaces hand-roll the submission path; alias prompthandler.Submitter instead:\n%s", strings.Join(copies, "\n"))
+		t.Fatalf("interfaces hand-roll the submission path; alias promptapi.Submitter instead:\n%s", strings.Join(copies, "\n"))
 	}
 }
 
@@ -1222,20 +1222,20 @@ func TestTheSubmitterGuardRecognizesAHandRolledCopy(t *testing.T) {
 			name: "an interface declaring Submit over a UserSaid is a copy",
 			src: `package p
 type Prompts interface {
-	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string) (prompthandler.Outcome, error)
+	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string) (promptapi.Outcome, error)
 }`,
 			want: []string{"Prompts"},
 		},
 		{
-			name: "an alias of prompthandler.Submitter is not",
+			name: "an alias of promptapi.Submitter is not",
 			src: `package p
-type Prompts = prompthandler.Submitter`,
+type Prompts = promptapi.Submitter`,
 		},
 		{
 			name: "a Submit over another payload is not",
 			src: `package p
 type Queue interface {
-	Submit(ctx context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error)
+	Submit(ctx context.Context, sub promptapi.Submission) (promptapi.Disposition, error)
 }`,
 		},
 	}

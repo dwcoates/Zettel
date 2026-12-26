@@ -121,7 +121,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
 | `earlystart.CheckBound` (internal/earlystart) | 4s | none | the recorded build check of an early start (`bin/build-frontend.sh --looks-fresh`), which reads file times: three times its slowest of eight runs on 2026-12-24 (1.36s under a load of 129). Past it no daemon is started early, and Emacs starts one |
 | `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace, or one followed link told to it (`server.sendLinkFollowed`): `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace (its adoption, or a move of it, `rollout.Controller.AwaitMoveSettled`), plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error, or the ERROR record of a view that was not recorded. |
-| `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
+| `workspace.DefaultForkAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
 | `workspace.DefaultForkHoldBound` | 4s | `server.Deps.ForkHoldBound` (tests only) | how long this daemon keeps a parent held for ANOTHER daemon's fork: that daemon's `ForkSession` and two local calls. MEASURED over the 19 forks of the 14 days to 2026-12-24: median 0.38s, worst 1.31s; about 3 times the worst. Past it the hold is let go at ERROR, and the release that comes after is refused, so the fork is too |
 | `workspace.DefaultForkConnectBound` | `shimclient.DefaultAdoptBound` + `shimclient.GracefulKillBound` (11.5s) | `FleetDeps.ForkConnectBound` (tests only) | a fork's wait for this daemon to connect to its parent's running shim, or to see it gone: a survivor being adopted, and a shim being stopped, each at its own bound. Its expiry is ERROR and refuses the fork |
@@ -420,9 +420,13 @@ already stand:
   them stay in `internal/wsm`. A new row type goes in the package of its group,
   and what the database's file is, whatever its tables hold, in
   `internal/state/filestate`.
-  What a merge tells the views is `internal/mergeapi`, a prompt and what became
-  of it `internal/promptapi`, how far a session was served `internal/sessionapi`,
-  and a fold of the tab bar `internal/sidebarapi`.
+  A component has one contract for the values its callers name, and its `doc.go`
+  says what it holds: merges `internal/mergeapi`, prompts `internal/promptapi`,
+  sessions `internal/sessionapi`, the workspace verbs `internal/workspaceapi`, the
+  views `internal/viewapi` and the tab bar `internal/sidebarapi`, deploys
+  `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
+  `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
+  service `internal/wifiapi`, and the Watcher's messages `internal/watcherapi`.
 - **Outside `internal/wsm`, a row is named by its own package**
   (`workspacestate.Workspace`, `ids.WorkspaceID`), never by the name
   `internal/wsm/moved.go` keeps for branches cut before the split. A package that
@@ -431,7 +435,8 @@ already stand:
 - **A package kept apart from others reaches none of them, however far down**
   (`apart`). A test reruns when anything it links changes, so `internal/merge`,
   `internal/deploy` and `internal/rollout` link no view, prompt queue, session
-  watcher or drain, and their tests' own imports count. Take a value from its
+  watcher or drain, and `internal/server` none of the packages it answers for.
+  Their tests' own imports count. Take a value from its
   contract, declare what you call as an interface of your own, and put a test
   that needs the real other package beside that package or in the integration
   suite. An exception is a tie that costs too little to cut, and it leaves the
@@ -926,14 +931,15 @@ so it steers no later return to Emacs.
 - THE SERVICE KEEPS THE ISOLATION CONTRACT: `persistentwifi.v1` holds both
   directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
   respelled one to one) and imports no core proto package, so the Go closure of
-  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to and
-  from them in `internal/wifitranslate` (a unit test per translation, and a
+  `cmd/zettel-wifi` reaches none. The daemon translates `zettel.v1` to them in
+  `internal/networkapi` (`RequestToService`) and from them in
+  `internal/wifitranslate` (a unit test per translation, and a
   descriptor test that both packages keep one shape); `wifirpc` and
   `persistentwifi` speak only `persistentwifi.v1`.
   `TestNoServiceImportsACoreProtoPackage` (`reposcans/daemonrules`) refuses a core
   proto package in the closure of every command under `cmd` but `zettel`.
 - THE DAEMON KEEPS THE API SURFACE AND ITS OWN REACTION. `UpdatePersistentWifiMode`
-  is validated by `persistentwifi.ValidateUpdate` (the one validator, whose
+  is validated by `wifiapi.ValidateUpdate` (the one validator, whose
   `ValidUpdate` is the only request `persistentwifi.Controller.Update` takes) and
   passed through `wifitranslate.Client.Update`; the standing the topbar and the Emacs
   streams show is the one `wifirpc.Client` follows (`persistentwifi.v1.WatchStanding`)
@@ -973,7 +979,7 @@ so it steers no later return to Emacs.
   validated and resolved here (a workspace's id and life, a `#<number>`, a
   repository's origin), refused here when only the daemon can judge it, and
   passed to the Watcher through `watcherpass.Client`; the answer is the
-  Watcher's, translated one to one (`watcherpass.Translate`, held field for
+  Watcher's, translated one to one (`watcherapi.Translate`, held field for
   field by its descriptor-parity test) with every ref given its dir. A
   Watcher that does not answer is recorded once at ERROR there and answered
   `Unavailable`, never covered.

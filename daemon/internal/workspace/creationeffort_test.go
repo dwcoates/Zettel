@@ -216,7 +216,7 @@ func TestAForkOfAWorkspaceWithNoConversationIsRefusedAsSuchThoughItNamesAnEffort
 	_, err := f.verbs.Create(context.Background(), spec)
 
 	// Assert.
-	asRefusal(t, err, spec.forkRefusalArm())
+	asRefusal(t, err, createRun{CreateSpec: spec}.forkRefusalArm())
 	nothingSpent(t, f, registered)
 }
 
@@ -244,7 +244,7 @@ func TestCreateSurfacesAFailedReadForItsEffort(t *testing.T) {
 			tt.arrange(f, &spec)
 
 			// Act: the check alone, since a create reads the fork's source first.
-			_, err := f.verbs.(*verbs).checkCreateEffort(context.Background(), f.log.logger, spec, spec.RepoDir)
+			_, err := f.verbs.(*verbs).checkCreateEffort(context.Background(), f.log.logger, createRun{CreateSpec: spec}, spec.RepoDir)
 
 			// Assert.
 			if _, refused := AsRefusal(err); err == nil || refused {

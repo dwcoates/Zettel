@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/workspace"
 )
 
 // askAboutUnresolvedLink submits an unresolved feed link's question to the
@@ -25,7 +25,7 @@ import (
 // A SOURCE ROW THAT IS NOT A LANDED ROOT BUBBLE is asked about unquoted:
 // the question names the link itself, so it still stands on its own, and the
 // record says why no quote was carried.
-func (s *server) askAboutUnresolvedLink(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, source *frontendv1.FeedId, link *workspace.UnresolvedLink) error {
+func (s *server) askAboutUnresolvedLink(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, source *frontendv1.FeedId, link *workspaceapi.UnresolvedLink) error {
 	said := &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
 		Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: link.Question}},
 	}}}}
@@ -57,5 +57,5 @@ func (s *server) askAboutUnresolvedLink(ctx context.Context, log dlog.Logger, ws
 // linkQuestionKey mints the idempotency key an unresolved link's question is
 // submitted under: every click is its own question.
 func linkQuestionKey() (string, error) {
-	return prompthandler.MintKey("link-unresolved")
+	return promptapi.MintKey("link-unresolved")
 }

@@ -407,19 +407,6 @@ func New(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (Resolver
 	return newResolver(colors, log, opts...)
 }
 
-// StatusFacts are the session facts the /status panel splices beside the
-// daemon's own version. Each is stated exactly as the session stated it; an
-// EMPTY value is a fact the session has not stated, and the panel OMITS its
-// row rather than drawing a blank one.
-type StatusFacts struct {
-	// Account is the logged-in email, empty when the config root is logged out.
-	Account string
-	// Model is the effective model, the vendor's own spelling.
-	Model string
-	// PermissionMode is the mode in force, in its wire spelling.
-	PermissionMode string
-}
-
 // Link is one link the summary's menu shows.
 type Link struct {
 	// Label is the agent's label for it, drawn as the menu row's text.

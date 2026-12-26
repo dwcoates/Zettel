@@ -14,17 +14,18 @@ import (
 // daemon reads them by, since neither language can import the other's.
 func TestTheDaemonReadsTheTestScriptsOwnStatuses(t *testing.T) {
 	cases := []struct {
-		name   string
-		script string
-		daemon string
+		name       string
+		script     string
+		daemonFile string
+		daemon     string
 	}{
-		{name: "the runner unavailable", script: "\nRUNNER_UNAVAILABLE=75\n", daemon: "\nconst gateRunnerUnavailable = 75\n"},
-		{name: "the runner does not compile", script: "\nRUNNER_DOES_NOT_COMPILE=65\n", daemon: "\nconst TestRunnerDoesNotCompile = 65\n"},
+		{name: "the runner unavailable", script: "\nRUNNER_UNAVAILABLE=75\n", daemonFile: "daemon/internal/merge/gate.go", daemon: "\nconst gateRunnerUnavailable = 75\n"},
+		{name: "the runner does not compile", script: "\nRUNNER_DOES_NOT_COMPILE=65\n", daemonFile: "daemon/internal/mergeapi/gate.go", daemon: "\nconst TestRunnerDoesNotCompile = 65\n"},
 	}
 	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			for file, want := range map[string]string{"bin/test-all.sh": tc.script, "daemon/internal/merge/gate.go": tc.daemon} {
+			for file, want := range map[string]string{"bin/test-all.sh": tc.script, tc.daemonFile: tc.daemon} {
 				// Arrange.
 				source, err := repofiles.ReadFile(filepath.Join(root, file))
 				if err != nil {

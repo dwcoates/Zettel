@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -152,7 +153,7 @@ func TestSubmitCarriesTheOriginIntoTheQueue(t *testing.T) {
 func TestSubmitAnswersWithTheQueuesDisposition(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.queue.disposition = promptqueue.Disposition{Delivered: true}
+	h.queue.disposition = promptapi.Disposition{Delivered: true}
 	// Act
 	got, err := h.submit("hello")
 	// Assert
@@ -192,7 +193,7 @@ func TestADuplicateIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive(t *testi
 		wantLevel string
 	}{
 		{name: "an ordinary submission", ctx: func(ctx context.Context) context.Context { return ctx }, wantLevel: "warn"},
-		{name: "a re-drive of an earlier attempt", ctx: WithRedrive, wantLevel: "info"},
+		{name: "a re-drive of an earlier attempt", ctx: promptqueue.WithRedrive, wantLevel: "info"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -231,7 +232,7 @@ func TestAClaimNeverAcceptedIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive
 		wantLevel string
 	}{
 		{name: "an ordinary retry", ctx: func(ctx context.Context) context.Context { return ctx }, wantLevel: "info"},
-		{name: "a re-drive meets it on every retry", ctx: WithRedrive, wantLevel: "debug"},
+		{name: "a re-drive meets it on every retry", ctx: promptqueue.WithRedrive, wantLevel: "debug"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,10 +269,10 @@ func TestARedriveClaimsItsIngressEntryForItsTurn(t *testing.T) {
 		key        string
 		wantClaims []ingressClaim
 	}{
-		{name: "a re-drive claims its key for the minted turn", ctx: WithRedrive, key: "key-1",
+		{name: "a re-drive claims its key for the minted turn", ctx: promptqueue.WithRedrive, key: "key-1",
 			wantClaims: []ingressClaim{{Key: "key-1", Turn: "minted-turn"}}},
 		{name: "an ordinary submission claims nothing", ctx: func(ctx context.Context) context.Context { return ctx }, key: "key-1"},
-		{name: "a re-drive with no key claims nothing", ctx: WithRedrive, key: ""},
+		{name: "a re-drive with no key claims nothing", ctx: promptqueue.WithRedrive, key: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,7 +303,7 @@ func TestARedriveClaimsItsIngressEntryBeforeTheQueueSeesIt(t *testing.T) {
 
 	// Act
 	go func() {
-		_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+		_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 		done <- err
 	}()
@@ -332,7 +333,7 @@ func TestARedriveOfAnUnacceptedClaimClaimsTheEarlierTurn(t *testing.T) {
 	h.minted = "second-turn"
 
 	// Act
-	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+	_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
@@ -342,26 +343,6 @@ func TestARedriveOfAnUnacceptedClaimClaimsTheEarlierTurn(t *testing.T) {
 	want := []ingressClaim{{Key: "key-1", Turn: "minted-turn"}}
 	if got := h.feed.ingressClaims(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ingress claims = %+v, want %+v", got, want)
-	}
-}
-
-func TestWithRedriveSetsTheQueuesOwnMark(t *testing.T) {
-	// Act
-	ctx := WithRedrive(context.Background())
-
-	// Assert
-	if !promptqueue.IsRedrive(ctx) {
-		t.Fatal("promptqueue.IsRedrive(WithRedrive(ctx)) = false, want the handler and the queue to read one mark")
-	}
-}
-
-func TestWithoutRedriveClearsTheQueuesOwnMark(t *testing.T) {
-	// Act
-	ctx := WithoutRedrive(WithHeldRedrive(context.Background()))
-
-	// Assert
-	if promptqueue.IsRedrive(ctx) || isHeldRedrive(ctx) {
-		t.Fatal("a mark stands after WithoutRedrive, want both cleared, the queue's too")
 	}
 }
 
@@ -2075,7 +2056,7 @@ func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
 	}
 
 	// Act: the held copy of the same send, re-driven.
-	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+	_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
@@ -2095,8 +2076,8 @@ func TestOnlyAHeldPromptsRedriveIsToldAtOnceThatItsFirstTryRuns(t *testing.T) {
 		// caller, already gone, then ends.
 		waits bool
 	}{
-		{name: "a held prompt's", mark: WithHeldRedrive},
-		{name: "another caller's re-drive", mark: WithRedrive, waits: true},
+		{name: "a held prompt's", mark: promptqueue.WithHeldRedrive},
+		{name: "another caller's re-drive", mark: promptqueue.WithRedrive, waits: true},
 		{name: "an ordinary retry", mark: func(ctx context.Context) context.Context { return ctx }, waits: true},
 	}
 	for _, tc := range tests {

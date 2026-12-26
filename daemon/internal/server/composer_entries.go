@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 const opComposerEntries = "daemon.server.composer_entries"
@@ -168,16 +168,16 @@ func (s *server) FindEntryNeighbor(
 
 // neighborWayOf is the feed's NeighborWay for DIRECTION, which validation
 // has seen name a way.
-func neighborWayOf(direction *zettelv1.EntryNeighborDirection) feed.NeighborWay {
+func neighborWayOf(direction *zettelv1.EntryNeighborDirection) viewapi.NeighborWay {
 	switch direction.GetWay().(type) {
 	case *zettelv1.EntryNeighborDirection_Next:
-		return feed.NeighborNext
+		return viewapi.NeighborNext
 	case *zettelv1.EntryNeighborDirection_Previous:
-		return feed.NeighborPrevious
+		return viewapi.NeighborPrevious
 	case *zettelv1.EntryNeighborDirection_Following:
-		return feed.NeighborFollowing
+		return viewapi.NeighborFollowing
 	case *zettelv1.EntryNeighborDirection_Enclosing:
-		return feed.NeighborEnclosing
+		return viewapi.NeighborEnclosing
 	}
 	panic(fmt.Sprintf("FindEntryNeighbor: validated direction carries way %T", direction.GetWay()))
 }

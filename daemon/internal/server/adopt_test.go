@@ -10,12 +10,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // TestAdoptWebAnswersNoTransferAnnouncedOnAnOrdinaryBoot pins the project-lead
@@ -25,7 +25,7 @@ func TestAdoptWebAnswersNoTransferAnnouncedOnAnOrdinaryBoot(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: dlog.NewTestLogger(), workspace: log} })
-	h.Rollout.adoptWebErr = rollout.ErrNoTransferAnnounced
+	h.Rollout.adoptWebErr = deployapi.ErrNoTransferAnnounced
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -100,7 +100,7 @@ func TestAdoptWebIsRefusedBeforeTheRendezvousWhenTheWebappCannotBeRead(t *testin
 func TestAdoptWebAnswersNotYetAdoptedWhileAdoptionRuns(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptWebErr = rollout.ErrNotYetAdopted
+	h.Rollout.adoptWebErr = deployapi.ErrNotYetAdopted
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -120,7 +120,7 @@ func TestAdoptWebAnswersNotYetAdoptedWhileAdoptionRuns(t *testing.T) {
 func TestAdoptWebAnswersParticipantNotExpected(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptWebErr = rollout.ErrParticipantNotExpected
+	h.Rollout.adoptWebErr = deployapi.ErrParticipantNotExpected
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -142,7 +142,7 @@ func TestAdoptHostAnswersNoTransferAnnouncedAtInfo(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
 	h := newHarness(t, logsInto(log))
-	h.Rollout.adoptHostErr = rollout.ErrNoTransferAnnounced
+	h.Rollout.adoptHostErr = deployapi.ErrNoTransferAnnounced
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
@@ -170,7 +170,7 @@ func TestAdoptHostAnswersNoTransferAnnouncedAtInfo(t *testing.T) {
 func TestAdoptionIsReachableOnAJoiningDaemon(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Ownership.standing = workspace.StandingNotYetAdopted
+	h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
@@ -249,7 +249,7 @@ func TestAnAdoptionWhoseRegistryReadBreaksFailsRatherThanAnsweringUnknown(t *tes
 			// A JOINING daemon: the boundary does not read an unadopted
 			// workspace, so the adoption resolver's read is the only one, as
 			// it was live.
-			h.Ownership.standing = workspace.StandingNotYetAdopted
+			h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 			h.DB.workspaceErr = errors.New("sql: database is closed")
 
 			// Act.
@@ -299,7 +299,7 @@ func TestAnAdoptionOfAnUnknownWorkspaceIsRecordedAtInfo(t *testing.T) {
 			}
 			var seen bool
 			for _, rec := range log.at("INFO") {
-				if rec.Operation == tc.rpc && rec.Context["arm"] == workspace.ArmUnknownWorkspace {
+				if rec.Operation == tc.rpc && rec.Context["arm"] == workspaceapi.ArmUnknownWorkspace {
 					seen = true
 				}
 			}
@@ -316,7 +316,7 @@ func TestAnAdoptionOfAnUnknownWorkspaceIsRecordedAtInfo(t *testing.T) {
 func TestAdoptHostAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptHostErr = fmt.Errorf("rollout: adopt %q: %w", "w1", rollout.ErrMidWorkRefused)
+	h.Rollout.adoptHostErr = fmt.Errorf("rollout: adopt %q: %w", "w1", deployapi.ErrMidWorkRefused)
 
 	// Act.
 	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
@@ -336,7 +336,7 @@ func TestAdoptHostAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T
 func TestAdoptWebTransferDeferredNamesThePage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptWebErr = fmt.Errorf("rollout: adopt %q: %w", "w1", rollout.ErrMidWorkRefused)
+	h.Rollout.adoptWebErr = fmt.Errorf("rollout: adopt %q: %w", "w1", deployapi.ErrMidWorkRefused)
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -356,7 +356,7 @@ func TestAdoptWebTransferDeferredNamesThePage(t *testing.T) {
 func TestAdoptWebAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptWebErr = fmt.Errorf("rollout: adopt %q: %w", "w1", rollout.ErrMidWorkRefused)
+	h.Rollout.adoptWebErr = fmt.Errorf("rollout: adopt %q: %w", "w1", deployapi.ErrMidWorkRefused)
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -378,7 +378,7 @@ func TestAdoptWebAnswersTransferDeferredForARefusedMidWorkAdoption(t *testing.T)
 func TestAdoptWebOnTheDaemonThatHandedTheWorkspaceAwayPointsAtTheSuccessor(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptWebErr = rollout.ErrTransferredAway
+	h.Rollout.adoptWebErr = deployapi.ErrTransferredAway
 
 	// Act.
 	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
@@ -415,8 +415,8 @@ func TestARolloutRefusalOfAnAdoptionIsRecordedAtInfo(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
 			h := newHarness(t, logsInto(log))
-			h.Rollout.adoptHostErr = rollout.ErrNotYetAdopted
-			h.Rollout.adoptWebErr = rollout.ErrNotYetAdopted
+			h.Rollout.adoptHostErr = deployapi.ErrNotYetAdopted
+			h.Rollout.adoptWebErr = deployapi.ErrNotYetAdopted
 
 			// Act.
 			if _, err := adoptBoth(h, tc.web, ref()); err != nil {
@@ -503,7 +503,7 @@ func TestAcceptHandedWorkspaceArmsTheMoveOrRefusesIt(t *testing.T) {
 		wantArm   func(*zettelv1.AcceptHandedWorkspaceResponse) bool
 	}{
 		{name: "the newest daemon arms the move", wantArm: func(r *zettelv1.AcceptHandedWorkspaceResponse) bool { return r.GetSuccess() != nil }},
-		{name: "a daemon handing over itself is no longer the newest", acceptErr: rollout.ErrNotNewest,
+		{name: "a daemon handing over itself is no longer the newest", acceptErr: deployapi.ErrNotNewest,
 			wantArm: func(r *zettelv1.AcceptHandedWorkspaceResponse) bool { return r.GetError().GetNotNewest() != nil }},
 	}
 	for _, tt := range tests {

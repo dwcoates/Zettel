@@ -8,9 +8,8 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 // askedStandard is a standard create the test workspace's agent asks for,
@@ -44,7 +43,7 @@ func TestAWorkspacesCreateNamingNeitherAOneShotNorAReasonIsRefused(t *testing.T)
 				Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: ref()}}}
 		}},
 		{name: "a prompt", edit: func(r *zettelv1.CreateWorkspaceRequest) {
-			r.GetStandard().InitialPrompt = workspace.SaidText("fix the feed")
+			r.GetStandard().InitialPrompt = workspaceapi.SaidText("fix the feed")
 		}},
 		{name: "a forked context", edit: func(r *zettelv1.CreateWorkspaceRequest) { r.ContextOrigin = forkContext(ref()) }},
 	}
@@ -99,7 +98,7 @@ func TestTheUnstatedStaysOpenRefusalIsRecordedOnce(t *testing.T) {
 	// Assert
 	var refusals []logRecord
 	for _, rec := range log.at("INFO") {
-		if rec.Context["arm"] == workspace.ArmStaysOpenUnstated {
+		if rec.Context["arm"] == workspaceapi.ArmStaysOpenUnstated {
 			refusals = append(refusals, rec)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/revision"
 )
 
 // WORDS HIGHLIGHTED IN A FINAL RESPONSE. The daemon is the only holder of each
@@ -28,9 +28,9 @@ import (
 // (internal/revision).
 type Revisions interface {
 	// Revise marks the response pending and queues the revision.
-	// revision.ErrNotRevisable refuses a row that is no settled final
+	// promptapi.ErrNotRevisable refuses a row that is no settled final
 	// response.
-	Revise(ws ids.WorkspaceID, ask revision.Ask) error
+	Revise(ws ids.WorkspaceID, ask promptapi.Ask) error
 	// Stop stops the workspace's running and queued revisions, answering how
 	// many it stopped (a turn stop, zettel.v1.InterruptTurn).
 	Stop(ws ids.WorkspaceID) int
@@ -239,7 +239,7 @@ func (s *server) submitRevision(
 	const rpc = "SubmitPrompt"
 	err := s.handRevision(ctx, subject, held, req.GetIdempotencyKey(), req.GetSaid())
 	switch {
-	case errors.Is(err, revision.ErrNotRevisable):
+	case errors.Is(err, promptapi.ErrNotRevisable):
 		if cerr, late := s.submitOvertaken(subject, resp); late {
 			return answer(resp, cerr)
 		}
@@ -261,7 +261,7 @@ func (s *server) submitRevision(
 }
 
 // handRevision asks for the revision of the response HELD highlights words of,
-// as SAID answers them, under the send's KEY. revision.ErrNotRevisable is a
+// as SAID answers them, under the send's KEY. promptapi.ErrNotRevisable is a
 // response that is gone.
 //
 // THE KEY IS CLAIMED FOR THE REVISION as for any submission, so another try of
@@ -269,7 +269,7 @@ func (s *server) submitRevision(
 // revision it already asked for.
 func (s *server) handRevision(ctx context.Context, subject resolved, held responseHighlight, key string, said *conversationv1.UserSaid) error {
 	err := s.deps.Prompts.HandOff(ctx, subject.Record.ID, key, func() (bool, error) {
-		err := s.deps.Revisions.Revise(subject.Record.ID, revision.Ask{Row: held.row, Words: held.words, Said: said})
+		err := s.deps.Revisions.Revise(subject.Record.ID, promptapi.Ask{Row: held.row, Words: held.words, Said: said})
 		return err == nil, err
 	})
 	if err != nil {

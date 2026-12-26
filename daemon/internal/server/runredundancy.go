@@ -9,11 +9,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/testsclient"
 )
@@ -90,7 +90,7 @@ func (s *server) RunRedundancy(
 		return sendRedundancyRunnerFailed(stream, fmt.Sprintf("encode the request: %v", err))
 	}
 	// THE SERVICE APPENDS THE REQUEST FILE'S PATH, which it writes and removes.
-	argv := append(merge.TestCommandFor(dir, w.script, w.name), "--redundancy")
+	argv := append(mergeapi.TestCommandFor(dir, w.script, w.name), "--redundancy")
 	on, leave, err := s.onTestService(ctx, w.name+" redundancy")
 	if err != nil {
 		if ctx.Err() != nil {
@@ -223,7 +223,7 @@ func (s *server) onTestService(ctx context.Context, run string) (context.Context
 // cutByRestart reports whether ERR is a call a restart of the test service cut, ON
 // being the context onTestService answered it.
 func cutByRestart(on context.Context, err error) bool {
-	return err != nil && errors.Is(context.Cause(on), merge.ErrTestServiceRestart)
+	return err != nil && errors.Is(context.Cause(on), mergeapi.ErrTestServiceRestart)
 }
 
 // relayRedundancy tells SINK run RUN's lines from line FROM on, then its end

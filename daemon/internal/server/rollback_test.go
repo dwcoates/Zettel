@@ -11,20 +11,19 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // keepFilesPlan builds a PlanRollback request that keeps files.
@@ -48,7 +47,7 @@ func restoreFilesPlan() *zettelv1.PlanRollbackRequest {
 func seedPlannable(h *harness) {
 	h.Feed.prompts = feedIDs("p1")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Prompts: 1, Said: said("rolled back prompt")}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Prompts: 1, Said: said("rolled back prompt")}
 }
 
 // rollBackRequest builds a RollBack request naming TOKEN.
@@ -145,7 +144,7 @@ func TestPlanRollbackChoosesTheLatestPromptWhenNoneSelected(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.prompts = feedIDs("p1", "p2")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
 
 	// Act.
 	resp, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(keepFilesPlan()))
@@ -170,7 +169,7 @@ func TestPlanRollbackChoosesTheSelectedPrompt(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.prompts = feedIDs("p1", "p2")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
 	// Seed the newest (p2), then step OLDER onto p1: the selection held is p1.
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("seed the newest prompt: %v", err)
@@ -427,7 +426,7 @@ func TestRollBackHoldsChangedDuringPerformIsStale(t *testing.T) {
 	h := newHarness(t)
 	seedPlannable(h)
 	token := planToken(t, h, keepFilesPlan())
-	h.Verbs.rollBackErr = promptqueue.ErrHoldsChanged
+	h.Verbs.rollBackErr = promptapi.ErrHoldsChanged
 
 	// Act.
 	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(rollBackRequest(token)))
@@ -442,7 +441,7 @@ func TestRollBackHoldsChangedDuringPerformIsStale(t *testing.T) {
 }
 
 // TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms pins that a
-// *workspace.ShimRefusal from the verb maps onto the RollBackError arm of the
+// *workspaceapi.ShimRefusal from the verb maps onto the RollBackError arm of the
 // same name, and that the arm carrying vendor words (files_not_restorable)
 // carries them.
 func TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms(t *testing.T) {
@@ -451,9 +450,9 @@ func TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms(t *testing.T) {
 		arm           string
 		carriesVendor bool
 	}{
-		{name: "files not restorable", arm: workspace.ArmShimFilesNotRestorable, carriesVendor: true},
-		{name: "no session", arm: workspace.ArmShimNoSession, carriesVendor: false},
-		{name: "unseen prompt", arm: workspace.ArmShimUnseenPrompt, carriesVendor: false},
+		{name: "files not restorable", arm: workspaceapi.ArmShimFilesNotRestorable, carriesVendor: true},
+		{name: "no session", arm: workspaceapi.ArmShimNoSession, carriesVendor: false},
+		{name: "unseen prompt", arm: workspaceapi.ArmShimUnseenPrompt, carriesVendor: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -461,7 +460,7 @@ func TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms(t *testing.T) {
 			h := newHarness(t)
 			seedPlannable(h)
 			token := planToken(t, h, keepFilesPlan())
-			h.Verbs.rollBackErr = &workspace.ShimRefusal{Arm: tc.arm, Detail: "the vendor said no"}
+			h.Verbs.rollBackErr = &workspaceapi.ShimRefusal{Arm: tc.arm, Detail: "the vendor said no"}
 
 			// Act.
 			resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(rollBackRequest(token)))
@@ -472,15 +471,15 @@ func TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms(t *testing.T) {
 			}
 			cause := resp.Msg.GetError()
 			switch tc.arm {
-			case workspace.ArmShimFilesNotRestorable:
+			case workspaceapi.ArmShimFilesNotRestorable:
 				if cause.GetFilesNotRestorable() == nil {
 					t.Fatalf("result = %v, want files_not_restorable", resp.Msg.GetResult())
 				}
-			case workspace.ArmShimNoSession:
+			case workspaceapi.ArmShimNoSession:
 				if cause.GetNoSession() == nil {
 					t.Fatalf("result = %v, want no_session", resp.Msg.GetResult())
 				}
-			case workspace.ArmShimUnseenPrompt:
+			case workspaceapi.ArmShimUnseenPrompt:
 				if cause.GetUnseenPrompt() == nil {
 					t.Fatalf("result = %v, want unseen_prompt", resp.Msg.GetResult())
 				}
@@ -488,7 +487,7 @@ func TestRollBackShimRefusalArmsMapToMatchingRollBackErrorArms(t *testing.T) {
 			if tc.carriesVendor {
 				var got string
 				switch tc.arm {
-				case workspace.ArmShimFilesNotRestorable:
+				case workspaceapi.ArmShimFilesNotRestorable:
 					got = cause.GetFilesNotRestorable().GetVendorMessage()
 				}
 				if got != "the vendor said no" {
@@ -517,8 +516,8 @@ func TestRollBackSuccessReturnsThePromptAndFilesRestoredOnlyWhenRestoring(t *tes
 			h := newHarness(t)
 			h.Feed.prompts = feedIDs("p1")
 			h.Feed.rollbackTargetOK = true
-			h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("roll me back")}
-			h.Verbs.rollBackResult = workspace.RollbackResult{FilesRestored: tc.filesRestored}
+			h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("roll me back")}
+			h.Verbs.rollBackResult = workspaceapi.RollbackResult{FilesRestored: tc.filesRestored}
 			req := keepFilesPlan()
 			if tc.restore {
 				req = restoreFilesPlan()
@@ -561,7 +560,7 @@ func TestRollBackSuccessHandsBackAQuotedPromptsWordsAlone(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.prompts = feedIDs("p1")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: replyquote.Quote(said("roll me back"), "Paris.", false, "")}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: replyquote.Quote(said("roll me back"), "Paris.", false, "")}
 	token := planToken(t, h, keepFilesPlan())
 
 	// Act.
@@ -592,8 +591,8 @@ func TestRollBackSuccessWithASelectedPromptEndsTheSelection(t *testing.T) {
 	}
 	receiveSelection(t, stream)
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
-	h.Verbs.rollBackResult = workspace.RollbackResult{}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said("x")}
+	h.Verbs.rollBackResult = workspaceapi.RollbackResult{}
 	token := planToken(t, h, keepFilesPlan())
 
 	// Act.
@@ -685,7 +684,7 @@ func namedPlan(row string) *zettelv1.PlanRollbackRequest {
 // nothing_running, and answers the offer it carried.
 func turnStopNothingRunning(t *testing.T, h *harness) *zettelv1.InterruptNothingRunningRollback {
 	t.Helper()
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{NothingRunning: true}
 	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
 		Workspace: ref(),
 		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
@@ -797,7 +796,7 @@ func TestInterruptNothingRunningOnTheFanWideTargetOffersNoRollback(t *testing.T)
 	// Arrange.
 	h := newHarness(t)
 	seedPlannable(h)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{NothingRunning: true}
 
 	// Act.
 	resp, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
@@ -821,7 +820,7 @@ func TestInterruptNothingRunningSurfacesAPlanningFailure(t *testing.T) {
 	h.Surfaces.workspace = log
 	seedPlannable(h)
 	h.DB.turnStartedErr = errors.New("database is locked")
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{NothingRunning: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{NothingRunning: true}
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
@@ -908,8 +907,8 @@ func TestRollBackRefusalOfMapsEachRefusalAndRejectsAFailure(t *testing.T) {
 		wantArm string
 		wantOK  bool
 	}{
-		{name: "changed holds are a stale plan", err: fmt.Errorf("wrapped: %w", promptqueue.ErrHoldsChanged), wantArm: "plan_stale", wantOK: true},
-		{name: "a shim refusal names its arm", err: &workspace.ShimRefusal{Arm: workspace.ArmShimUnseenPrompt}, wantArm: workspace.ArmShimUnseenPrompt, wantOK: true},
+		{name: "changed holds are a stale plan", err: fmt.Errorf("wrapped: %w", promptapi.ErrHoldsChanged), wantArm: "plan_stale", wantOK: true},
+		{name: "a shim refusal names its arm", err: &workspaceapi.ShimRefusal{Arm: workspaceapi.ArmShimUnseenPrompt}, wantArm: workspaceapi.ArmShimUnseenPrompt, wantOK: true},
 		{name: "a failure is no refusal", err: errors.New("transport gone"), wantOK: false},
 	}
 	for _, tc := range tests {
@@ -1000,7 +999,7 @@ func TestInterruptRollingBackAsksTheVerbsToRollBackAnUnansweredPrompt(t *testing
 	// Arrange.
 	h := newHarness(t)
 	seedUnanswered(h)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{RolledBack: true}
 
 	// Act.
 	_, err := stopRollingBack(t, h)
@@ -1019,7 +1018,7 @@ func TestInterruptRollingBackAnswersThePromptsWords(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	seedUnanswered(h)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{RolledBack: true}
 
 	// Act.
 	resp, err := stopRollingBack(t, h)
@@ -1048,7 +1047,7 @@ func TestInterruptRollingBackLeavesTheTurnStopOnlyWhenTheRollbackDoesNotApply(t 
 			// Arrange.
 			h := newHarness(t)
 			tc.arrange(h)
-			h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+			h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 			// Act.
 			resp, err := stopRollingBack(t, h)
@@ -1071,7 +1070,7 @@ func TestInterruptWithoutTheOptInNeverRollsBack(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	seedUnanswered(h)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
@@ -1094,9 +1093,9 @@ func TestInterruptRollingBackRefusedRelaysWhyThePromptStayed(t *testing.T) {
 		err   error
 		check func(*zettelv1.RollBackError) bool
 	}{
-		{name: "unseen prompt", err: &workspace.ShimRefusal{Arm: workspace.ArmShimUnseenPrompt},
+		{name: "unseen prompt", err: &workspaceapi.ShimRefusal{Arm: workspaceapi.ArmShimUnseenPrompt},
 			check: func(c *zettelv1.RollBackError) bool { return c.GetUnseenPrompt() != nil }},
-		{name: "holds changed", err: promptqueue.ErrHoldsChanged,
+		{name: "holds changed", err: promptapi.ErrHoldsChanged,
 			check: func(c *zettelv1.RollBackError) bool { return c.GetPlanStale() != nil }},
 	}
 	for _, tc := range tests {
@@ -1104,7 +1103,7 @@ func TestInterruptRollingBackRefusedRelaysWhyThePromptStayed(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			seedUnanswered(h)
-			h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true, RollbackRefused: tc.err}
+			h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true, RollbackRefused: tc.err}
 
 			// Act.
 			resp, err := stopRollingBack(t, h)
@@ -1127,7 +1126,7 @@ func TestInterruptRollingBackARefusalThatIsAFailureIsAnInternalError(t *testing.
 	h := newHarness(t)
 	h.Surfaces.workspace = log
 	seedUnanswered(h)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true, RollbackRefused: errors.New("not a refusal")}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true, RollbackRefused: errors.New("not a refusal")}
 
 	// Act.
 	_, err := stopRollingBack(t, h)
@@ -1144,7 +1143,7 @@ func TestInterruptRollingBackARefusalThatIsAFailureIsAnInternalError(t *testing.
 func TestInterruptRolledBackWithoutAPlanIsAnInternalError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{RolledBack: true}
 
 	// Act.
 	_, err := stopRollingBack(t, h)
@@ -1185,9 +1184,9 @@ func TestInterruptRollingBackEndsTheRolledBackPromptsSelection(t *testing.T) {
 	}
 	receiveSelection(t, stream)
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t2"}, Said: said("x")}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t2"}, Said: said("x")}
 	h.DB.openTurns = []promptstate.Turn{{ID: "t2"}}
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{RolledBack: true}
 
 	// Act.
 	if _, err := stopRollingBack(t, h); err != nil {
@@ -1207,8 +1206,8 @@ func resendRollback(t *testing.T, h *harness, said *conversationv1.UserSaid, edi
 	t.Helper()
 	h.Feed.prompts = feedIDs("p1")
 	h.Feed.rollbackTargetOK = true
-	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "t2", Disposition: promptqueue.Disposition{Delivered: true}}
+	h.Feed.rollbackTarget = viewapi.RollbackTarget{Turns: []ids.TurnID{"t1"}, Said: said}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "t2", Disposition: promptapi.Disposition{Delivered: true}}
 	req := rollBackRequest(planToken(t, h, keepFilesPlan()))
 	req.Resend = edit
 	return req
@@ -1363,7 +1362,7 @@ func TestInterruptRollingBackStopsTheTurnWhenNoHeldPromptIsTakenBack(t *testing.
 	h := newHarness(t)
 	seedUnanswered(h)
 	h.Feed.promptFollowed = true
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 	// Act.
 	resp, err := stopRollingBack(t, h)
@@ -1387,7 +1386,7 @@ func TestInterruptWithoutRollingBackNeverTakesBackAHeldPrompt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Queue.heldRollBackOK = true
-	h.Verbs.interruptOutcome = workspace.InterruptOutcome{Turn: true}
+	h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{Turn: true}
 
 	// Act.
 	_, err := h.Client.Interrupt(context.Background(), connect.NewRequest(&zettelv1.InterruptRequest{
@@ -1523,7 +1522,7 @@ func TestEveryComposerHandbackLeavesInjectedSpansOut(t *testing.T) {
 		{name: "stop rolling back the running turn's prompt", act: func(t *testing.T, h *harness) *conversationv1.UserSaid {
 			seedUnanswered(h)
 			h.Feed.rollbackTarget.Said = injected("my words")
-			h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
+			h.Verbs.interruptOutcome = workspaceapi.InterruptOutcome{RolledBack: true}
 			resp, err := stopRollingBack(t, h)
 			if err != nil {
 				t.Fatalf("Interrupt: %v", err)

@@ -2,10 +2,11 @@ package server
 
 import (
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/networkapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/wifitranslate"
+	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/logsite"
 
 	"fmt"
@@ -20,7 +21,6 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/slacklink"
 )
@@ -125,7 +125,7 @@ func validateUserSaid(field string, said *conversationv1.UserSaid) *connect.Erro
 
 // validateCreationPrompt is a creation prompt's validation: a UserSaid whose
 // blocks are words and images only, because those are all a creation spec
-// carries (workspace.CreateSpec.InitialPrompt and InitialImages), and whose
+// carries (workspaceapi.CreateSpec.InitialPrompt and InitialImages), and whose
 // images ride words, because the daemon names the workspace from them and
 // wraps them in its notes.
 func validateCreationPrompt(field string, said *conversationv1.UserSaid) *connect.Error {
@@ -238,7 +238,7 @@ func validateSubmitPromptRequest(req *zettelv1.SubmitPromptRequest) *connect.Err
 		if req.SentBy != nil || req.Feed != nil {
 			return invalid("delivery", "an update of a response is the user's prompt to the root feed")
 		}
-	} else if _, err := prompthandler.DeliveryOf(req.Delivery); err != nil {
+	} else if _, err := promptapi.DeliveryOf(req.Delivery); err != nil {
 		return invalid("delivery", err.Error())
 	}
 	if req.SlackForward != nil {
@@ -2171,14 +2171,14 @@ func validateRollOutLandingRequest(req *zettelv1.RollOutLandingRequest) *connect
 // validateUpdateShutdownScheduleRequest is UpdateShutdownScheduleRequest's base
 // function.
 // validateUpdatePersistentWifiModeRequest refuses a request the persistent-wifi
-// service's own validator refuses (persistentwifi.ValidateUpdate, the one
+// service's own validator refuses (wifiapi.ValidateUpdate, the one
 // validator), so the topbar's call is refused here before it is passed through.
 func validateUpdatePersistentWifiModeRequest(req *zettelv1.UpdatePersistentWifiModeRequest) *connect.Error {
-	forService, err := wifitranslate.RequestToService(req)
+	forService, err := networkapi.RequestToService(req)
 	if err != nil {
 		return invalid("action", err.Error())
 	}
-	if _, err := persistentwifi.ValidateUpdate(forService); err != nil {
+	if _, err := wifiapi.ValidateUpdate(forService); err != nil {
 		return invalid("action", err.Error())
 	}
 	if asked := req.GetAskedFrom(); asked != nil {
@@ -2397,7 +2397,7 @@ func validateForcedFinish(field string, requester *zettelv1.WorkspaceRequester, 
 	if !force {
 		return nil
 	}
-	if by, _ := askerOf(requester); by != merge.RequestedByUser {
+	if by, _ := askerOf(requester); by != mergeapi.RequestedByUser {
 		return invalid(field, "only the user may force a finish")
 	}
 	if stand {

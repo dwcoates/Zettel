@@ -81,34 +81,6 @@ const (
 // merge never rebases over work it would lose.
 const MaxCommitPrompts = 2
 
-// QueueOfferAnswer is the user's answer to the merge-queue question
-// (zettel.v1.AnswerMergeQueueOfferRequest's decision arms).
-type QueueOfferAnswer int
-
-// The answers. The zero value is no answer, so an answer left unset is never
-// read as one of them.
-const (
-	// QueueOfferEvict takes the merge out of the queue.
-	QueueOfferEvict QueueOfferAnswer = iota + 1
-	// QueueOfferPrioritize moves the merge to the front of the merges waiting.
-	QueueOfferPrioritize
-	// QueueOfferCancel leaves the queue as it is.
-	QueueOfferCancel
-)
-
-// String names the answer in log records.
-func (a QueueOfferAnswer) String() string {
-	switch a {
-	case QueueOfferEvict:
-		return "evict"
-	case QueueOfferPrioritize:
-		return "prioritize"
-	case QueueOfferCancel:
-		return "cancel"
-	}
-	return fmt.Sprintf("QueueOfferAnswer(%d)", int(a))
-}
-
 // Orchestrator is the merge queue's whole surface.
 type Orchestrator interface {
 	// ObserveTestRun reads a workspace's own test run in a worktree for
@@ -556,35 +528,6 @@ type Orchestrator interface {
 	ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error
 }
 
-// Request is one merge request: the REQUESTING workspace, which the merge
-// runs in, and the SOURCE, which is what it lands.
-type Request struct {
-	// Workspace is the requester.
-	Workspace ids.WorkspaceID
-	// Source is what the requester merges.
-	Source mergestate.MergeSource
-	// By says who asked, which decides whether the admission may displace the
-	// requester's turn in flight (see Requester).
-	By Requester
-	// Asker is the workspace whose agent asked, set exactly when By is
-	// RequestedByAgent (zettel.v1.WorkspaceRequesterWorkspace). An
-	// in-place merge lands only on the ask of the workspace itself, of its
-	// owner, of the workspace it lands into, or of the user (checkAsker).
-	Asker ids.WorkspaceID
-	// OneShot ANNOUNCES the requester a one-shot: its own branch merges in
-	// place once the requesting turn ends and the requester closes once it
-	// lands, and the request marks the requester a one-shot on its creation
-	// job (workspacestate.CreationJob.OneShot), the fact every surface draws a one-shot
-	// from. It is legal on an in-place own-branch source that does not keep
-	// the requester open, alone.
-	OneShot bool
-	// PlaceBehind names the merge, as the queue lists it (QueueMember.Name),
-	// this one is put in line directly behind (mergestate.MergeSource.Behind); ""
-	// places it at the back or, with Source.Front, at the front. The named
-	// merge must stand in the requester's queue when it is asked.
-	PlaceBehind string
-}
-
 // HandBacks hands a merge's outcome back to the conversation of the workspace
 // whose merge it was. The merge package never submits to a session itself:
 // this seam is the one way it tells a workspace how its merge ended.
@@ -639,7 +582,7 @@ type Ending struct {
 // knows, and its bubble already shows the abandoned terminal, so it hands no
 // report back to its requester and raises no resolved banner.
 func (o Ending) Released() bool {
-	return o.Kind == EndingAbandoned && o.Cause.releases()
+	return o.Kind == EndingAbandoned && o.Cause.Releases()
 }
 
 // LandingDeploy names what a deploy did about the runtime's rollout.
@@ -708,67 +651,6 @@ func (k EndingKind) String() string {
 		return "abandoned"
 	}
 	return fmt.Sprintf("EndingKind(%d)", int(k))
-}
-
-// Requester names who asked for a merge.
-//
-// IT DECIDES WHEN THE MERGE IS PUT IN LINE AND WHETHER ITS ADMISSION MAY
-// DISPLACE THE WORKSPACE'S TURN. A merge an AGENT asks for (the command-file
-// ingress, which is what a turn writes to) is put in line only once the
-// requesting workspace's turn in flight has ended -- nothing about it reaches
-// any client before that (owner, 2026-09-29) -- and it never displaces
-// anything: ending the turn in flight would kill the very turn that asked
-// (2026-09-28, prompt-bubble-height: "the turn was interrupted"). A merge the
-// USER asks for (MergeWorkspace, from Emacs or the webapp) has no requesting
-// turn: it is put in line at once, and its admission takes the session away
-// from the turn in flight, which is captured, ended unforced and resubmitted
-// at the lease's release.
-type Requester int
-
-const (
-	// RequestedByAgent is a merge an agent's turn asked for over the agent
-	// API (zettel.v1.WorkspaceRequesterWorkspace). It is the zero value on purpose: a merge whose
-	// requester is not known (one the boot recovery put back) never
-	// displaces anything either.
-	RequestedByAgent Requester = iota
-	// RequestedByUser is a merge the user asked for
-	// (zettel.v1.WorkspaceRequesterUser).
-	RequestedByUser
-)
-
-// Pauser is who asked for a pause: the user, or the agent of the workspace
-// Asker names.
-type Pauser struct {
-	By Requester
-	// Asker is the asking workspace; empty for the user.
-	Asker ids.WorkspaceID
-	// ToLand marks a pause made to land a change
-	// (zettel.v1.UpdateMergeQueuePause.to_land), the only pause the queue
-	// bypass holder's end-of-turn let-through lifts (ResumeOwnPause).
-	ToLand bool
-}
-
-// String names a requester for the log record.
-func (r Requester) String() string {
-	if r == RequestedByUser {
-		return "user"
-	}
-	return "agent"
-}
-
-// RepositoryScope names WHICH repository's merge queue a pause or a resume
-// addresses. It is the daemon-side spelling of the optional
-// workspace.v1.RepositoryRef the request carries, so merge never imports the
-// wire types: nil means every repository (the unset ref), and a value is
-// resolved against the registry, which is what makes an unknown ref a refusal
-// rather than a pause of a queue nobody has.
-type RepositoryScope struct {
-	// ID is the daemon-minted repository id the ref carried, empty when the
-	// ref named only a dir.
-	ID ids.RepoID
-	// Dir is the repository's common dir the ref carried, empty when the ref
-	// named only an id.
-	Dir string
 }
 
 // Deps are the orchestrator's collaborators.
@@ -1196,12 +1078,6 @@ const (
 	OutcomeFailed    = "failed"
 	OutcomeOK        = "ok"
 )
-
-// BriefLoader loads one brief by name and splices its values, at use time. It
-// composes rather than returning the parsed brief because a brief is never
-// worth having half-composed: the two steps fail for the same reason and the
-// caller reacts the same way to either.
-type BriefLoader func(name string, values map[string]string) (string, error)
 
 // BriefsFrom is the production BriefLoader: it reads dir at EVERY use, so
 // editing a brief takes effect without a daemon bounce, and a missing file or a

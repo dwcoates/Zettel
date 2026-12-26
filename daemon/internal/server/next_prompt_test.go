@@ -7,10 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	learnv1 "zettel/proto/learn/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
 )
 
 // referenceText names what R refers to, as "kind:what", for a comparison.
@@ -71,7 +70,7 @@ func TestTheHostIsToldWhatSubmitPromptActsOn(t *testing.T) {
 			withRevisable(h)
 			withQuestionIntake(h)
 			h.Feed.finals = feedIDs("row-1")
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 			if tc.selection {
 				clickRow(t, h, "row-1")
 			}

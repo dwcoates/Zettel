@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"zettel/daemon/internal/lifecycleconfig"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -336,10 +335,10 @@ func TestTheMigrationCarriesSuspendedMergesIntoTheDeployQueue(t *testing.T) {
 
 // promptHook is a prompt hook of TEXT.
 func promptHook(text string) *repoconfigv1.Hook {
-	return lifecycleconfig.PromptHook(text)
+	return &repoconfigv1.Hook{Hook: &repoconfigv1.Hook_Prompt{Prompt: &repoconfigv1.HookPrompt{Text: text}}}
 }
 
 // scriptHook is a script hook of PATH bounded at SECONDS.
 func scriptHook(path string, seconds uint32) *repoconfigv1.Hook {
-	return lifecycleconfig.ScriptHook(path, seconds)
+	return &repoconfigv1.Hook{Hook: &repoconfigv1.Hook_Script{Script: &repoconfigv1.HookScript{Path: path, TimeoutSeconds: seconds}}}
 }

@@ -7,9 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/hostapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -94,7 +94,7 @@ func TestAFocusGainClaimsTheNewestHeldBannersWorkspace(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	emacsDaemonStream(t, h, ctx, unfocusedEditor())
-	h.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+	h.Banners.claim = hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
 
 	// Act
 	resp, err := reportFocus(t, h, focusedEditor())
@@ -145,7 +145,7 @@ func TestAReportThatIsNoGainClaimsNothing(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			emacsDaemonStream(t, h, ctx, tc.connect)
-			h.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+			h.Banners.claim = hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
 
 			// Act
 			resp, err := reportFocus(t, h, tc.reported)
@@ -164,7 +164,7 @@ func TestAReportThatIsNoGainClaimsNothing(t *testing.T) {
 func TestARefusedReportClaimsNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+	h.Banners.claim = hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
 
 	// Act
 	resp, err := reportFocus(t, h, focusedEditor())

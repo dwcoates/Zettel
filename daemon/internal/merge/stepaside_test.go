@@ -287,7 +287,7 @@ func TestStepAsideTurnEnded(t *testing.T) {
 func TestStepAsideCauseIsDeclaredEverywhereACauseMustBe(t *testing.T) {
 	// Arrange / Act
 	arm := OffQueueCause(string(CausePromptStepAside))
-	summary, declared := CausePromptStepAside.summary()
+	summary, declared := CausePromptStepAside.Summary()
 
 	// Assert
 	if arm == nil || !declared || summary == "" {

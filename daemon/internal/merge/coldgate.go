@@ -370,7 +370,7 @@ func (o *orchestrator) staysInLine(ctx context.Context, repo mergestate.RepoKey,
 	o.mu.Lock()
 	leaving := o.abandonsAtTakeBack[ws]
 	o.mu.Unlock()
-	if still && (leaving == "" || leaving.requeues()) {
+	if still && (leaving == "" || leaving.Requeues()) {
 		return true
 	}
 	o.log(ctx, ws).Debug(opColdGate, "the merge is not kept in line at its workspace's cold gate: it left its queue, or leaves it at its take-back; the queue does not answer the gate", withField(withField(fields, "queued", still), "cause", string(leaving)))
@@ -721,7 +721,7 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 		return
 	}
 	o.mu.Lock()
-	atTakeBack := o.abandonsAtTakeBack[ws].requeues()
+	atTakeBack := o.abandonsAtTakeBack[ws].Requeues()
 	o.mu.Unlock()
 	if !entry.ColdGated && !(atTakeBack && o.standsAtColdGate(ws)) {
 		return

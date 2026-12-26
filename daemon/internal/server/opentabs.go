@@ -8,14 +8,12 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/workspace"
 )
 
 // Opens is what OpenTabs and ReportPageDrawn drive (internal/opentabs): the
@@ -130,7 +128,7 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Requ
 		if err != nil {
 			return nil, failResolution(s.log, rpc, err)
 		}
-		if r != nil && r.Arm == workspace.ArmNotYetAdopted {
+		if r != nil && r.Arm == workspaceapi.ArmNotYetAdopted {
 			// AN OPEN CARRIED HERE IS NEVER CARRIED ON, as no forwarded call is.
 			target, elsewhere := "", false
 			if req.Header().Get(ForwardedHeader) == "" {
@@ -171,7 +169,7 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Requ
 	// ONE READ OF THE FOLDS, through the one filter every bring-up shares, by
 	// the roster's live visibility: the editor opens a workspace the moment a
 	// push shows it, before the store's copy is written.
-	_, withheld, err := bringup.OnlyVisible(ctx, s.deps.DB, sidebar.ArrangementFolds, s.log, bringup.WithLiveVisibility(records, s.deps.Sidebar.Visibility))
+	withheld, err := s.deps.Withheld(ctx, records)
 	if err != nil {
 		return nil, fail(s.log, rpc, err)
 	}

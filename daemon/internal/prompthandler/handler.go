@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
@@ -193,10 +194,10 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	text := saidText(said)
 	got := recognize(text)
 	log.Debug(opRecognize, "recognized the submission", dlog.Context{
-		"recognition": recognitionName(got.kind), "command": got.literal,
+		"recognition": recognitionName(got.Kind), "command": got.Literal,
 	})
 
-	if got.kind != RecognizedNone {
+	if got.Kind != RecognizedNone {
 		return h.command(ctx, ws, got, idempotencyKey, origin, log)
 	}
 
@@ -240,7 +241,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	// IT, so the held section drops the entry in the very publication that
 	// draws the turn as a held prompt or a prompt row: never in both places,
 	// never in neither.
-	if isRedrive(ctx) && c.key != "" {
+	if promptqueue.IsRedrive(ctx) && c.key != "" {
 		h.deps.Feed.ClaimIngress(ws, c.key, turn)
 	}
 	said, err = h.askForOwedSummary(ctx, ws, said, origin, sentBy, target, ask)
@@ -273,7 +274,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		said, restores = opened, append(restores, restore)
 	}
 	stages.Lap(promptstage.Prepare)
-	disposition, err := h.deps.Queue.Submit(ctx, promptqueue.Submission{
+	disposition, err := h.deps.Queue.Submit(ctx, promptapi.Submission{
 		WS: ws, Turn: turn, Said: said, Origin: origin, SentBy: sentBy, Target: target, Delivery: delivery, Ask: ask,
 		Stages: stages,
 	})
@@ -792,7 +793,7 @@ func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognize
 	}
 	defer c.done()
 	var outcome Outcome
-	switch got.kind {
+	switch got.Kind {
 	case RecognizedPanel:
 		outcome, err = h.answerPanel(ctx, ws, got, log)
 	case RecognizedRefused:
@@ -800,7 +801,7 @@ func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognize
 	case RecognizedAct:
 		outcome, err = h.act(ctx, ws, got, c.turn, origin, log)
 	default:
-		panic(fmt.Sprintf("prompthandler: recognition %s is no command", recognitionName(got.kind)))
+		panic(fmt.Sprintf("prompthandler: recognition %s is no command", recognitionName(got.Kind)))
 	}
 	if err != nil {
 		return Outcome{}, err
@@ -808,7 +809,7 @@ func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognize
 	if err := h.accept(ctx, ws, c, log); err != nil {
 		return Outcome{}, err
 	}
-	if got.kind == RecognizedAct {
+	if got.Kind == RecognizedAct {
 		h.movedOn(ctx, ws)
 	}
 	return outcome, nil
@@ -817,36 +818,36 @@ func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognize
 // answerPanel resolves a recognized panel and MIRRORS it into the root feed as
 // a non-durable row, so the answer is both returned and drawn.
 func (h *handler) answerPanel(ctx context.Context, ws ids.WorkspaceID, got recognized, log dlog.Logger) (Outcome, error) {
-	panel, err := h.deps.Panels(ctx, ws, got.spec.Command)
+	panel, err := h.deps.Panels(ctx, ws, got.Spec.Command)
 	if err != nil {
 		log.Error(opPanel, "the panel could not be resolved", dlog.Context{
-			"command": got.literal, "cause": err.Error(),
+			"command": got.Literal, "cause": err.Error(),
 		})
-		return Outcome{}, fmt.Errorf("answer %s on %q: %w", got.literal, ws, err)
+		return Outcome{}, fmt.Errorf("answer %s on %q: %w", got.Literal, ws, err)
 	}
 	if panel == nil {
-		log.Error(opPanel, "the panel source answered nothing", dlog.Context{"command": got.literal})
-		return Outcome{}, fmt.Errorf("answer %s on %q: the panel source answered nothing", got.literal, ws)
+		log.Error(opPanel, "the panel source answered nothing", dlog.Context{"command": got.Literal})
+		return Outcome{}, fmt.Errorf("answer %s on %q: the panel source answered nothing", got.Literal, ws)
 	}
 	h.deps.Feed.UpsertCommandPanel(ws, feedPanel(panel))
-	log.Info(opPanel, "answered a recognized command with its panel", dlog.Context{"command": got.literal})
+	log.Info(opPanel, "answered a recognized command with its panel", dlog.Context{"command": got.Literal})
 	return Outcome{Recognition: RecognizedPanel, Panel: panel}, nil
 }
 
 // refuse answers a recognized-but-unsupported command and mirrors its refusal
 // card, with the add-support offer, into the root feed.
 func (h *handler) refuse(ws ids.WorkspaceID, got recognized, log dlog.Logger) Outcome {
-	h.deps.Feed.UpsertCommandRefused(ws, got.literal, RefusalReason(got.literal), true)
+	h.deps.Feed.UpsertCommandRefused(ws, got.Literal, RefusalReason(got.Literal), true)
 	log.Info(opRefuse, "recognized a command the daemon neither answers nor forwards",
-		dlog.Context{"command": got.literal})
-	return Outcome{Recognition: RecognizedRefused, RefusedCommand: got.literal}
+		dlog.Context{"command": got.Literal})
+	return Outcome{Recognition: RecognizedRefused, RefusedCommand: got.Literal}
 }
 
 // act sends a session-acting command down the queue's ONE delivery path. The
 // two context cuts run as TURN, the claim's, and the answer carries it; a model
 // change runs as no turn.
 func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, turn ids.TurnID, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
-	act := promptqueue.Act{Kind: ActCommands[got.spec.Command], Value: got.arg, Origin: origin}
+	act := promptqueue.Act{Kind: ActCommands[got.Spec.Command], Value: got.Arg, Origin: origin}
 	if act.Kind != promptqueue.ActSetModel {
 		act.Turn = turn
 	}
@@ -854,7 +855,7 @@ func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, t
 		return Outcome{}, err
 	}
 	log.Info(opSubmit, "a session-acting command went down the one delivery path",
-		dlog.Context{"command": got.literal, "act": act.Kind, "turn": string(act.Turn)})
+		dlog.Context{"command": got.Literal, "act": act.Kind, "turn": string(act.Turn)})
 	return Outcome{Recognition: RecognizedAct, Turn: act.Turn, Act: act}, nil
 }
 
@@ -870,7 +871,7 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
-	if isHeldRedrive(ctx) {
+	if promptqueue.IsHeldRedrive(ctx) {
 		release, running := h.keys.tryAcquire(ws, idempotencyKey)
 		if running != nil {
 			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)
@@ -903,7 +904,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 	case promptstate.ClaimAccepted:
 		release()
 		fields := dlog.Context{"existing_turn": string(got.Turn), "evidence": got.Evidence}
-		if isRedrive(ctx) {
+		if promptqueue.IsRedrive(ctx) {
 			log.Info(opSubmit, "the re-driven submission's idempotency key was already accepted; the earlier submission stands", fields)
 			return claim{}, &DuplicateSubmission{Turn: got.Turn}
 		}
@@ -919,7 +920,7 @@ func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		// keeps refusing, so there it is DEBUG: the re-driver records the
 		// entry's outcome itself.
 		level := log.Info
-		if isRedrive(ctx) {
+		if promptqueue.IsRedrive(ctx) {
 			level = log.Debug
 		}
 		level(opSubmit, "the key's earlier submission never reached the queue's acceptance; the retry is driven under the same turn",
@@ -1007,7 +1008,7 @@ func feedPanel(panel *zettelv1.SubmitPromptCommandPanel) *frontendv1.FeedCommand
 // session waits on; a re-drive's ask may be long gone; an image cannot be
 // part of an answer.
 func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, delivery promptstate.Delivery) bool {
-	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || isRedrive(ctx) {
+	if !TypedAnswerOrigins[origin] || delivery == promptstate.DeliveryDeferred || promptqueue.IsRedrive(ctx) {
 		return false
 	}
 	words := false
@@ -1028,22 +1029,4 @@ func answerable(ctx context.Context, said *conversationv1.UserSaid, origin conve
 // typed as a reply is still recognized.
 func saidText(said *conversationv1.UserSaid) string {
 	return holdfold.SaidText(said)
-}
-
-// recognitionName renders a recognition for a log record.
-func recognitionName(r Recognition) string {
-	switch r {
-	case RecognizedNone:
-		return "prompt"
-	case RecognizedPanel:
-		return "panel"
-	case RecognizedRefused:
-		return "refused"
-	case RecognizedAct:
-		return "session_act"
-	case RecognizedAskAnswer:
-		return "ask_answer"
-	default:
-		return fmt.Sprintf("recognition(%d)", r)
-	}
 }

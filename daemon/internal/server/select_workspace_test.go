@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 )
 
 // standingDownSelect arranges a harness whose select verb answers the
@@ -18,7 +18,7 @@ import (
 func standingDownSelect(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	h.Verbs.selectErr = &workspace.Refusal{Rpc: "SelectWorkspace", Arm: workspace.ArmStandingDown, Reason: "this daemon is standing down"}
+	h.Verbs.selectErr = &workspaceapi.Refusal{Rpc: "SelectWorkspace", Arm: workspaceapi.ArmStandingDown, Reason: "this daemon is standing down"}
 	return h
 }
 
@@ -113,10 +113,10 @@ func TestSelectWorkspaceCarriesTheSelectionHistoryToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
 		keep bool
-		want workspace.SelectionHistory
+		want workspaceapi.SelectionHistory
 	}{
-		{"a choice records the selection", false, workspace.RecordSelection},
-		{"a recency walk step keeps the history", true, workspace.KeepSelectionHistory},
+		{"a choice records the selection", false, workspaceapi.RecordSelection},
+		{"a recency walk step keeps the history", true, workspaceapi.KeepSelectionHistory},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestSelectWorkspaceCarriesTheSelectionHistoryToTheVerb(t *testing.T) {
 			}
 
 			// Assert.
-			if got := workspace.SelectionHistory(h.Verbs.lastSelectHistory.Load()); got != tt.want {
+			if got := workspaceapi.SelectionHistory(h.Verbs.lastSelectHistory.Load()); got != tt.want {
 				t.Fatalf("history = %v, want %v", got, tt.want)
 			}
 		})

@@ -40,6 +40,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
@@ -53,9 +55,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/logging/clock"
 )
 
@@ -101,7 +101,7 @@ type Deps struct {
 	// (workspace.Verbs.Status).
 	Status func(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.WorkspaceStatus, error)
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
@@ -155,12 +155,12 @@ var ErrStopped = errors.New("gather: the gather service has stopped")
 
 // event is one input to the loop.
 type event interface {
-	handle(ctx context.Context, s *Service, prompts prompthandler.Submitter)
+	handle(ctx context.Context, s *Service, prompts promptapi.Submitter)
 }
 
 // Run handles every reported event, in order, until ctx ends, re-arming every
 // unsettled gather first, then handles every event still pending.
-func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
 	s.loop.Report(bootEvent{})
 	s.loop.Run(ctx, func(handleCtx context.Context, e event) {
 		// THE TIMERS LIVE AS LONG AS THE RUN, not as one event's handling.
@@ -267,7 +267,7 @@ func (s *Service) Create(ctx context.Context, req Request) (*zettelv1.GatherWork
 	}
 }
 
-func (e createEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
+func (e createEvent) handle(ctx context.Context, s *Service, prompts promptapi.Submitter) {
 	resp, err := s.create(ctx, e.req)
 	e.reply <- createReply{resp: resp, err: err}
 }
@@ -443,7 +443,7 @@ func (s *Service) arm(ctx context.Context, g noticestate.Gather) {
 
 type deadlineEvent struct{ gather noticestate.GatherID }
 
-func (e deadlineEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
+func (e deadlineEvent) handle(ctx context.Context, s *Service, prompts promptapi.Submitter) {
 	delete(s.armed, e.gather)
 	g, err := s.deps.DB.Gather(ctx, e.gather)
 	if err != nil {
@@ -463,7 +463,7 @@ type foldEvent struct {
 	turn, into ids.TurnID
 }
 
-func (e foldEvent) handle(ctx context.Context, s *Service, _ prompthandler.Submitter) {
+func (e foldEvent) handle(ctx context.Context, s *Service, _ promptapi.Submitter) {
 	ws := e.ws
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(e.turn), "folded_into": string(e.into)}
 	// ONLY A WORKSPACE A GATHER WAITS ON RECORDS ITS FOLDS: a fold of a
@@ -487,7 +487,7 @@ type answerEvent struct {
 	text string
 }
 
-func (e answerEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
+func (e answerEvent) handle(ctx context.Context, s *Service, prompts promptapi.Submitter) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(e.ws), "turn": string(e.turn)}
 	s.resolveOn(ctx, prompts, e.ws, fields, func(t noticestate.GatherTarget) (*noticestate.GatherResolution, error) {
 		carrying, err := s.deps.DB.SucceedingTurn(ctx, t.Turn)
@@ -500,7 +500,7 @@ func (e answerEvent) handle(ctx context.Context, s *Service, prompts prompthandl
 
 type closeEvent struct{ ws ids.WorkspaceID }
 
-func (e closeEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
+func (e closeEvent) handle(ctx context.Context, s *Service, prompts promptapi.Submitter) {
 	s.resolveOn(ctx, prompts, e.ws, dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}, func(noticestate.GatherTarget) (*noticestate.GatherResolution, error) {
 		return &noticestate.GatherResolution{Kind: noticestate.GatherClosed, At: s.deps.Clock.Now()}, nil
 	})
@@ -508,7 +508,7 @@ func (e closeEvent) handle(ctx context.Context, s *Service, prompts prompthandle
 
 // resolveOn resolves, with what RESOLVE answers, every outstanding target on
 // WS of every gather waiting on it, then tells what each gather now owes.
-func (s *Service) resolveOn(ctx context.Context, prompts prompthandler.Submitter, ws ids.WorkspaceID, fields dlog.Context, resolve func(noticestate.GatherTarget) (*noticestate.GatherResolution, error)) {
+func (s *Service) resolveOn(ctx context.Context, prompts promptapi.Submitter, ws ids.WorkspaceID, fields dlog.Context, resolve func(noticestate.GatherTarget) (*noticestate.GatherResolution, error)) {
 	log := s.deps.Log.Global()
 	gathers, err := s.deps.DB.GathersOutstandingOn(ctx, ws)
 	if err != nil {
@@ -544,7 +544,7 @@ func (s *Service) resolveOn(ctx context.Context, prompts prompthandler.Submitter
 // settle tells what gather ID now owes its caller, as its row now stands: the
 // first update once every target resolved, its deadline armed while one is
 // outstanding, and after the first update each resolution not yet told.
-func (s *Service) settle(ctx context.Context, prompts prompthandler.Submitter, id noticestate.GatherID) {
+func (s *Service) settle(ctx context.Context, prompts promptapi.Submitter, id noticestate.GatherID) {
 	g, err := s.deps.DB.Gather(ctx, id)
 	if err != nil {
 		s.deps.Log.Global().Error(op, "could not read the gather to tell what it owes; the next event or boot tells it", dlog.WithCause(dlog.Context{"gather": string(id)}, err))
@@ -566,7 +566,7 @@ func (s *Service) settle(ctx context.Context, prompts prompthandler.Submitter, i
 }
 
 // tellFirst tells G's first update, sent by TRIGGER, and records it told.
-func (s *Service) tellFirst(ctx context.Context, prompts prompthandler.Submitter, g noticestate.Gather, trigger noticestate.GatherTrigger) {
+func (s *Service) tellFirst(ctx context.Context, prompts promptapi.Submitter, g noticestate.Gather, trigger noticestate.GatherTrigger) {
 	fields := dlog.Context{"gather": string(g.ID), "caller": string(g.Caller), "trigger": string(trigger)}
 	resolved, outstanding, err := s.standing(ctx, g)
 	if err != nil {
@@ -589,7 +589,7 @@ func (s *Service) tellFirst(ctx context.Context, prompts prompthandler.Submitter
 }
 
 // tellLater tells one resolution after the first update, and records it told.
-func (s *Service) tellLater(ctx context.Context, prompts prompthandler.Submitter, g noticestate.Gather, t noticestate.GatherTarget) {
+func (s *Service) tellLater(ctx context.Context, prompts promptapi.Submitter, g noticestate.Gather, t noticestate.GatherTarget) {
 	fields := dlog.Context{"gather": string(g.ID), "caller": string(g.Caller), "target": string(t.Workspace)}
 	remaining := 0
 	for _, other := range g.Targets {
@@ -613,7 +613,7 @@ func (s *Service) tellLater(ctx context.Context, prompts prompthandler.Submitter
 // stands told: submitted, or refused as a duplicate of one already submitted.
 // A caller that closed is told nothing and stands told, since a closed
 // workspace runs no agent and the status read still answers it.
-func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, g noticestate.Gather, notice *zettelv1.GatherNotice, headline, key string, fields dlog.Context) bool {
+func (s *Service) tell(ctx context.Context, prompts promptapi.Submitter, g noticestate.Gather, notice *zettelv1.GatherNotice, headline, key string, fields dlog.Context) bool {
 	log := s.deps.Log.Global()
 	caller, err := s.deps.DB.Workspace(ctx, g.Caller)
 	if err != nil {
@@ -631,7 +631,7 @@ func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, g n
 	turn, err := briefprompt.Composer{Briefs: s.deps.Briefs, MintKey: func(string) (string, error) { return key, nil }, Meter: s.deps.Notices}.
 		Submit(ctx, prompts, g.Caller, BriefNotice, map[string]string{"label": headline, "gather": string(g.ID), "notice": string(words)}, key, Origin)
 	switch {
-	case errors.Is(err, prompthandler.ErrDuplicateSubmission):
+	case errors.Is(err, promptapi.ErrDuplicateSubmission):
 		log.Info(op, "the notice was already submitted before a restart; it stands told", fields)
 		return true
 	case briefprompt.StepOf(err) == briefprompt.StepCompose:
@@ -653,7 +653,7 @@ type bootEvent struct{}
 // while no daemon served resolves closed, a deadline that passed tells the
 // first update, a latch that closed tells it, and what was resolved after it
 // but never told is told.
-func (bootEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
+func (bootEvent) handle(ctx context.Context, s *Service, prompts promptapi.Submitter) {
 	log := s.deps.Log.Global()
 	gathers, err := s.deps.DB.UnsettledGathers(ctx)
 	if err != nil {

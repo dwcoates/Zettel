@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // TestFollowMakesTheCallWhereItsWorkspaceIsServed: a call goes to one daemon
@@ -36,34 +36,34 @@ func TestFollowMakesTheCallWhereItsWorkspaceIsServed(t *testing.T) {
 		wantErr     []error
 	}{
 		{name: "served here", rows: []string{""}, wantAsked: []string{""}},
-		{name: "served by an older daemon", serving: fakeServing{standing: rollout.StandingNotYetAdopted}, rows: []string{"older"}, wantAsked: []string{"older"}},
-		{name: "adopted here once the older daemon let it go", serving: fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}, rows: []string{""}, wantAsked: []string{""}},
-		{name: "handed on", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "newer"}, rows: []string{""}, wantAsked: []string{"newer"}},
-		{name: "moved while the call was on the way", serving: fakeServing{standing: rollout.StandingTransferringAway}, rows: []string{"newer", "newest"},
+		{name: "served by an older daemon", serving: fakeServing{standing: deployapi.StandingNotYetAdopted}, rows: []string{"older"}, wantAsked: []string{"older"}},
+		{name: "adopted here once the older daemon let it go", serving: fakeServing{standing: deployapi.StandingNotYetAdopted, adopted: deployapi.StandingOwned}, rows: []string{""}, wantAsked: []string{""}},
+		{name: "handed on", serving: fakeServing{standing: deployapi.StandingTransferringAway, successor: "newer"}, rows: []string{""}, wantAsked: []string{"newer"}},
+		{name: "moved while the call was on the way", serving: fakeServing{standing: deployapi.StandingTransferringAway}, rows: []string{"newer", "newest"},
 			answers: map[string][]error{"newer": {refused}}, wantAsked: []string{"newer", "newest"}, wantMoves: 1},
-		{name: "the daemon asked is gone and this one adopts it", serving: fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}, rows: []string{"older", ""},
+		{name: "the daemon asked is gone and this one adopts it", serving: fakeServing{standing: deployapi.StandingNotYetAdopted, adopted: deployapi.StandingOwned}, rows: []string{"older", ""},
 			answers: map[string][]error{"older": {gone}}, wantAsked: []string{"older", ""}, wantMoves: 1},
-		{name: "no daemon asked serves it", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "newer"}, rows: []string{""},
+		{name: "no daemon asked serves it", serving: fakeServing{standing: deployapi.StandingTransferringAway, successor: "newer"}, rows: []string{""},
 			answers: map[string][]error{"newer": {gone}}, wantAsked: []string{"newer"}, wantMoves: 1, wantErr: []error{ErrServedElsewhere, syscall.ECONNREFUSED}},
 		{name: "the call's own failure", rows: []string{""}, answers: map[string][]error{"": {boom}}, wantAsked: []string{""}, wantErr: []error{boom}},
 		{name: "refused here mid-move, and the move lands", serving: fakeServing{moveEnds: []func(*fakeServing){
-			func(s *fakeServing) { s.standing, s.successor = rollout.StandingTransferringAway, "newer" },
+			func(s *fakeServing) { s.standing, s.successor = deployapi.StandingTransferringAway, "newer" },
 		}}, rows: []string{""}, answers: map[string][]error{"": {refused}}, wantAsked: []string{"", "newer"}, wantMoves: 1, wantSettles: 1},
 		{name: "refused here mid-move, and the move is undone", serving: fakeServing{moveEnds: []func(*fakeServing){func(*fakeServing) {}}},
 			rows: []string{""}, answers: map[string][]error{"": {refused}}, wantAsked: []string{"", ""}, wantSettles: 1},
 		{name: "refused here again once the move was undone", rows: []string{""}, answers: map[string][]error{"": {refused, refused}},
 			wantAsked: []string{"", ""}, wantMoves: 1, wantSettles: 1, wantErr: []error{ErrServedElsewhere}},
 		{name: "refused here by this daemon's own queue, and the move lands", serving: fakeServing{moveEnds: []func(*fakeServing){
-			func(s *fakeServing) { s.standing, s.successor = rollout.StandingTransferringAway, "newer" },
+			func(s *fakeServing) { s.standing, s.successor = deployapi.StandingTransferringAway, "newer" },
 		}}, rows: []string{""}, answers: map[string][]error{"": {bounce.ErrMovedAway}}, wantAsked: []string{"", "newer"}, wantMoves: 1, wantSettles: 1},
-		{name: "a daemon already asked is not asked twice", serving: fakeServing{standing: rollout.StandingTransferringAway}, rows: []string{"newer", "newest", "newer"},
+		{name: "a daemon already asked is not asked twice", serving: fakeServing{standing: deployapi.StandingTransferringAway}, rows: []string{"newer", "newest", "newer"},
 			answers: map[string][]error{"newer": {refused}, "newest": {refused}}, wantAsked: []string{"newer", "newest"}, wantMoves: 2, wantErr: []error{ErrServedElsewhere}},
 		{name: "refused here mid-move, and its end is never seen", serving: fakeServing{settleErr: boom},
 			rows: []string{""}, answers: map[string][]error{"": {refused}}, wantAsked: []string{""}, wantMoves: 1, wantSettles: 1, wantErr: []error{ErrServedElsewhere, boom}},
-		{name: "the other daemon refused it and nothing moved", serving: fakeServing{standing: rollout.StandingTransferringAway}, rows: []string{"newer"},
+		{name: "the other daemon refused it and nothing moved", serving: fakeServing{standing: deployapi.StandingTransferringAway}, rows: []string{"newer"},
 			answers: map[string][]error{"newer": {refused}}, wantAsked: []string{"newer"}, wantMoves: 1, wantErr: []error{ErrServedElsewhere}},
-		{name: "adopted by no daemon", serving: fakeServing{standing: rollout.StandingNotYetAdopted, awaitErr: boom}, rows: []string{""}, wantErr: []error{ErrUnresolved, boom}},
-		{name: "the serving row could not be read", serving: fakeServing{standing: rollout.StandingNotYetAdopted}, rows: []string{""}, rowErr: boom, wantErr: []error{ErrUnresolved, boom}},
+		{name: "adopted by no daemon", serving: fakeServing{standing: deployapi.StandingNotYetAdopted, awaitErr: boom}, rows: []string{""}, wantErr: []error{ErrUnresolved, boom}},
+		{name: "the serving row could not be read", serving: fakeServing{standing: deployapi.StandingNotYetAdopted}, rows: []string{""}, rowErr: boom, wantErr: []error{ErrUnresolved, boom}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

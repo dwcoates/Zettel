@@ -1,7 +1,6 @@
 package feed
 
 import (
-	"errors"
 	"maps"
 	"runtime"
 
@@ -40,10 +39,6 @@ import (
 // opRelease is the operation a release, and every call refused after it, is
 // recorded under.
 const opRelease = "daemon.feed.workspace_released"
-
-// ErrReleased is what a feed read answers for a workspace this daemon
-// released: another daemon serves it for good (ReleaseWorkspace).
-var ErrReleased = errors.New("feed: the workspace was released to the daemon that now serves it")
 
 // releasedWorkspace is what is left of a released workspace.
 type releasedWorkspace struct {

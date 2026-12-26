@@ -1584,17 +1584,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 	rolloutRef.Bind(rolloutController)
 	// A FORK OF A WORKSPACE ANOTHER DAEMON SERVES is pointed and held there.
-	forks, err := forkpeer.New(forkpeer.Deps{
-		Serving: rolloutController,
-		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
+	forks, err := forkpeer.New(forkPeerDeps(rolloutController,
+		func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
 			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
 		},
-		AwaitLeft: func(ctx context.Context, ws ids.WorkspaceID, address string) error {
+		func(ctx context.Context, ws ids.WorkspaceID, address string) error {
 			return awaitServingLeft(ctx, p.DB, p.Layout.DaemonAddr(), ws, address, recordDeath)
-		},
-		Client: h2cclient.Client(),
-		Log:    log,
-	})
+		}, log))
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fork peers: %w", err)
 	}
@@ -2330,7 +2326,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			}),
 			LoudFaults:           loudFaults.Topic(),
 			Emacs:                p.Metrics,
-			Banners:              notifier,
+			Banners:              serverBanners{notifier},
 			PersistentWifi:       wifi,
 			Configuration:        configMonitor,
 			Features:             p.Opts.features,
@@ -2343,6 +2339,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			ClassifierPrompt:     classifierPrompt,
 			EditorInstances:      editors,
 			Opens:                opens,
+			Withheld:             serverWithheld(p.DB, sidebarResolver, log),
 			StallBeat:            stallBeat,
 			Pages:                supersededPages,
 			Latencies:            p.Metrics,

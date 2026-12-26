@@ -473,79 +473,6 @@ func (o *orchestrator) queueNamed(ctx context.Context, id ids.RepoID, dir string
 	return registeredQueue{repository: repo, key: key}, true, nil
 }
 
-// AbandonCause names WHY a queued merge left its queue before it ever ran.
-// `FeedMergeError` carries ONE `abandoned` arm for every one of them, so the
-// cause reaches a reader ONLY as `FeedMergeAbandoned.summary` — which is why
-// every cause is declared here, beside the one sentence it resolves to, rather
-// than spelled at each call site. The value is also the durable drop reason
-// `RemoveMergeQueueEntry` records, so the queue row and the bubble agree.
-type AbandonCause string
-
-const (
-	// CauseUserDrop is the user taking a queued merge off the queue through
-	// UpdateMergeQueue's evict.
-	CauseUserDrop AbandonCause = "evicted"
-	// CauseUserDequeue is the user releasing the slot in answer to the
-	// interrupt's dequeue offer.
-	CauseUserDequeue AbandonCause = "dequeued"
-	// CauseWorkspaceClosed is the workspace itself being torn down — killed or
-	// nuked — while its merge was still waiting.
-	CauseWorkspaceClosed AbandonCause = mergestate.MergeLeftWorkspaceClosed
-	// CauseForcedFinish is the user closing the workspace over its own merge
-	// (a forced finish, DropForForcedFinish): the user released it, and the
-	// session ends with the finish, so nobody is told and nothing is brought
-	// back up.
-	CauseForcedFinish AbandonCause = "closed_over_unfinished_work"
-	// CauseDaemonShutdown is the daemon going away under a waiting merge: the
-	// queue is durable, so this is only reached at the RESTORE, for a merge the
-	// restart could not put back on its queue.
-	CauseDaemonShutdown AbandonCause = "daemon_shutdown"
-	// CauseAheadDidNotLand is the merge this one was placed behind leaving the
-	// queue without landing (mergestate.MergeQueueEntry.AheadFailed): a merge placed
-	// behind another depends on it, so it never runs without it.
-	CauseAheadDidNotLand AbandonCause = mergestate.MergeLeftAheadDidNotLand
-	// CauseAgentGaveUp is the merge's own agent giving it up from a repair
-	// turn the queue gave it (GiveUp).
-	CauseAgentGaveUp AbandonCause = "gave_up"
-	// CauseColdGate is a merge being worked on whose workspace's session
-	// parked at its cold gate. It is NO END of the merge: it ends the run and
-	// its bubble, and puts the merge back at its place in line, skipped until
-	// the gate is passed (coldgate.go, requeues).
-	CauseColdGate AbandonCause = "cold_gate"
-	// CauseDisabled is a merge being worked on whose workspace was disabled.
-	// As CauseColdGate it is no end of the merge: it goes back to its place in
-	// line, skipped until the workspace is enabled (disabled.go, requeues).
-	CauseDisabled AbandonCause = "disabled"
-	// CauseBackloggedAtColdGate is the user hiding a workspace whose merge stood
-	// at its cold gate: hiding passes the gate without an answer, and takes
-	// the merge off its queue.
-	CauseBackloggedAtColdGate AbandonCause = "hidden_at_cold_gate"
-	// CauseColdGateAnswerFailed is the queue's one answer to a waiting
-	// merge's cold gate, a compaction, failing (answerQueuedColdGate): the
-	// failure is final, so the merge leaves its queue as a failed merge
-	// (causeFailed, whose off-queue arm and queue change it shares) for the
-	// user to answer the gate and requeue it.
-	CauseColdGateAnswerFailed AbandonCause = causeFailed
-	// CauseBatchDropped is a merge its batch's mediator, or the lead, took out of its batch
-	// (batchrun.go).
-	CauseBatchDropped AbandonCause = "dropped_from_batch"
-	// CauseInBatch is a merge brought into its batch, which lands with the batch's
-	// last merge (bringIn). As CauseColdGate it is no end of the merge: it goes
-	// back to its place in line, and concludes once the batch landed.
-	CauseInBatch AbandonCause = "in_batch"
-	// CauseBatchMoved is a merge admitted for a batch that changed before it was
-	// brought in (errNotItsTurn): it goes back to its place in line.
-	CauseBatchMoved AbandonCause = "batch_moved"
-	// CauseBatchEnded is a merge whose batch's failing tests could not be repaired
-	// (testsGaveUp): it goes back to its place in line, to be chosen again.
-	CauseBatchEnded AbandonCause = "batch_ended"
-	// CausePromptStepAside is a waiting merge stepping off its queue for an
-	// imperative prompt its workspace was sent (stepaside.go). The request
-	// stands off the queue, and the workspace's next turn end puts it back in
-	// line as itself (StepAsideTurnEnded).
-	CausePromptStepAside AbandonCause = "prompt_step_aside"
-)
-
 // The causes a queue entry leaves its queue for that are NOT abandonments:
 // the durable drop reason RemoveMergeQueueEntry records for a merge that ran
 // to its end, a merge the boot recovery failed or put back in line, and a
@@ -554,117 +481,17 @@ const (
 const (
 	// causeMerged is a merge that landed.
 	causeMerged = mergestate.MergeLeftLanded
-	// causeFailed is a merge that ran and gave up.
-	causeFailed = "failed"
-	// causeRestartFailed is a merge a restart left unfinished that could not
-	// run again.
-	causeRestartFailed = "restart_failed"
 	// causeRestartResume is a merge a restart left unfinished, taken out of
 	// line only to be put straight back in it, at the back, to run again.
 	causeRestartResume = mergestate.MergeLeftToReturn
-	// causeFinishFailed is a deploy that failed before it was put in line:
-	// its finish stage (finish.go), or its enqueue compaction
-	// (enqueuecompaction.go), which ends the finishing.
-	causeFinishFailed = "finish_failed"
-	// causeEnqueueFailed is a request that failed after it was recorded and
-	// before it was put in line: its requesting turn's wait, its finish
-	// stage's run, or its enqueue compaction (the compaction ended killed,
-	// failed or timed out) could not complete. Its workspace was never
-	// compacted for the queue, so a requeue of it compacts again
-	// (requeueCompaction).
-	causeEnqueueFailed = "enqueue_failed"
 )
-
-// abandonSummaries is the resolved sentence each cause draws as the bubble's
-// collapsed line, exactly as `FeedMergeFailed.summary` is drawn.
-var abandonSummaries = map[AbandonCause]string{
-	CauseUserDrop:             "the operator evicted this merge from the queue",
-	CauseUserDequeue:          "the user released this merge's queue slot",
-	CauseWorkspaceClosed:      "the workspace was closed while this merge was waiting in the queue",
-	CauseForcedFinish:         "the user closed the workspace while this merge was waiting in the queue",
-	CauseDaemonShutdown:       "the daemon shut down while this merge was waiting in the queue, and the restart could not put it back",
-	CauseAheadDidNotLand:      "the merge this one was placed behind left the queue without landing",
-	CauseAgentGaveUp:          "the merge's own agent gave it up",
-	CauseDisabled:             "the workspace is disabled; the merge waits at its place in line until it is enabled",
-	CauseColdGate:             "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed",
-	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was waiting in the queue",
-	CauseBatchDropped:         "this merge was taken out of its batch",
-	CauseInBatch:              "this merge is in its batch; it waits at its place in line for the batch to land",
-	CauseBatchMoved:           "this merge's batch changed; it waits at its place in line",
-	CauseBatchEnded:           "this merge's batch could not be landed; it waits at its place in line for the next one",
-	CausePromptStepAside:      "the workspace was sent an imperative prompt, so this merge stepped off the queue until the workspace has done the work",
-	CauseColdGateAnswerFailed: "the queue could not answer the workspace's cold gate by a compaction; the merge left the queue, and the gate stands for the user to answer before the merge is requeued",
-}
-
-// runningSummaries are the resolved sentences of a merge abandoned AFTER it
-// was admitted. They are separate from abandonSummaries because those say
-// "while this merge was waiting in the queue", which is false of a merge that
-// ran (2026-09-28: "a merge left the queue without running" was logged for one
-// that had run three repair rounds).
-var runningSummaries = map[AbandonCause]string{
-	CauseUserDrop:             "the operator evicted this merge while it was running",
-	CauseUserDequeue:          "the user took this merge out of the queue while it was running",
-	CauseWorkspaceClosed:      "the workspace was closed while this merge was running",
-	CauseForcedFinish:         "the user closed the workspace while this merge was running",
-	CauseAgentGaveUp:          "the merge's own agent gave it up from its repair turn",
-	CauseDisabled:             "the workspace was disabled while this merge was running; it waits at its place in line until the workspace is enabled, and runs again from its start",
-	CauseColdGate:             "the workspace's session parked at its cold gate while this merge was running; it waits at its place in line until the gate is passed, and runs again from its start",
-	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was running",
-	CauseBatchDropped:         "this merge was taken out of its batch while it was running",
-	CauseInBatch:              "this merge was brought into its batch; it waits at its place in line for the batch's tests, and lands with them",
-	CauseBatchMoved:           "this merge's batch changed while it was running; it waits at its place in line",
-	CauseBatchEnded:           "the tests of this merge's batch could not be repaired; it waits at its place in line for the merge queue lead to choose again",
-}
-
-// releases reports whether C is a RELEASE the user or the operator asked for
-// (an evict, a dequeue), as against a merge given up under something else
-// ending (its workspace closing, the daemon shutting down). A released merge's
-// bubble is closed (closeReleasedBubble).
-func (c AbandonCause) releases() bool {
-	return c == CauseUserDrop || c == CauseUserDequeue || c == CauseBackloggedAtColdGate || c == CausePromptStepAside || c == CauseForcedFinish
-}
-
-// returnsSession reports whether a waiting merge leaving its line for C
-// leaves its workspace standing with nothing else to answer for its session:
-// an evict, a dequeue, or the merge ahead not landing. The session its wait
-// parked (parkQueued) is brought back up for it (returnSession). A close, a
-// shutdown, a backlog at a cold gate or a failed gate answer leave it parked.
-func (c AbandonCause) returnsSession() bool {
-	return c == CauseUserDrop || c == CauseUserDequeue || c == CauseAheadDidNotLand || c == CauseBatchDropped
-}
-
-// requeues reports whether C puts the merge back at its place in line rather
-// than ending it: its run and its bubble end, its entry stays.
-func (c AbandonCause) requeues() bool {
-	return c == CauseColdGate || c == CauseDisabled || c.batches()
-}
-
-// batches reports whether C puts the merge back in line for its batch's sake.
-func (c AbandonCause) batches() bool {
-	return c == CauseInBatch || c == CauseBatchMoved || c == CauseBatchEnded
-}
 
 // gives reports whether FIRST, the abandonment standing on a merge (empty
 // when none does), gives way to NEXT. THE FIRST ABANDONMENT STANDS, except
 // that one which only puts the merge back in line gives way to one that ends
 // it: an eviction, or a gate's failed answer, after the gate's raise.
 func gives(first, next AbandonCause) bool {
-	return first == "" || (first.requeues() && !next.requeues())
-}
-
-// summaryRunning resolves the sentence of a merge abandoned while it ran.
-func (c AbandonCause) summaryRunning() (string, bool) {
-	sentence, declared := runningSummaries[c]
-	return sentence, declared
-}
-
-// summary resolves one cause's sentence. The bool is false for a cause with no
-// declared sentence, which is a programming error rather than an outcome: the
-// caller reports it and still ends the bubble, because a reader losing the
-// terminal entirely is worse than reading an unpolished one.
-func (c AbandonCause) summary() (string, bool) {
-	sentence, declared := abandonSummaries[c]
-	return sentence, declared
+	return first == "" || (first.Requeues() && !next.Requeues())
 }
 
 // Evict removes a queued workspace from the queue. It is one of the FOUR
@@ -764,31 +591,6 @@ func (o *orchestrator) MoveTo(ctx context.Context, ws, anchor ids.WorkspaceID, s
 	})
 }
 
-// MovePlace is where Place puts a waiting merge
-// (zettel.v1.UpdateMergeQueueMove.place): the store's place, with the merge
-// to go behind named as the queue lists it rather than by its workspace.
-type MovePlace struct {
-	// Kind is which place.
-	Kind mergestate.MergePlaceKind
-	// Behind is the name of the merge in line to go directly behind
-	// (mergestate.MergePlaceBehind), supplied or resolved (namesMerge).
-	Behind string
-	// Index is the 0-based waiting place (mergestate.MergePlaceIndex).
-	Index int
-}
-
-// fields is the place's own log context.
-func (p MovePlace) fields() dlog.Context {
-	fields := dlog.Context{"place": p.Kind.String()}
-	switch p.Kind {
-	case mergestate.MergePlaceBehind:
-		fields["behind"] = p.Behind
-	case mergestate.MergePlaceIndex:
-		fields["index"] = p.Index
-	}
-	return fields
-}
-
 // Place moves WS's waiting merge to PLACE among the merges waiting on its
 // queue in one store transaction (zettel.v1.UpdateMergeQueueMove), and
 // redraws every bubble on that queue when the order changed. A name to go
@@ -798,7 +600,7 @@ func (p MovePlace) fields() dlog.Context {
 func (o *orchestrator) Place(ctx context.Context, ws ids.WorkspaceID, place MovePlace) (bool, error) {
 	return o.reorder(ctx, ws, reordering{
 		op:      "daemon.merge.place",
-		fields:  place.fields(),
+		fields:  place.Fields(),
 		failed:  logsite.Msg("could not move a merge to a place in its queue"),
 		unmoved: logsite.Msg("a merge asked to move already stands on that place, and stays where it is"),
 		moved:   logsite.Msg("moved a merge to a place in its queue"),
@@ -943,7 +745,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 	// requeue, so it stood out of line holding its repair slot with no turn
 	// running. A merge whose own run is live is not on its repair any more,
 	// though its return may still be settling (returnRemediated).
-	if cause.requeues() && o.isRemediatingLocked(ws) && (!running || r.background) {
+	if cause.Requeues() && o.isRemediatingLocked(ws) && (!running || r.background) {
 		o.mu.Unlock()
 		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn returns it to the line; it is left there", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
@@ -960,7 +762,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 		}
 		// A RUN ITS COLD GATE ENDED FIRST put the merge back in line, where
 		// the abandonment that took the gate's place on the run ends it now.
-		if standing := r.abandonedFor(); !standing.requeues() && r.endedRequeued() {
+		if standing := r.abandonedFor(); !standing.Requeues() && r.endedRequeued() {
 			return r.dropRequeued(ctx, standing)
 		}
 		return nil
@@ -1036,14 +838,14 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	// requeues leaves it where it stands, marked while its gate stands
 	// (coldGateRaised).
 	if entry.State == mergestate.MergeQueued {
-		if cause.requeues() {
+		if cause.Requeues() {
 			putBack()
 			o.coldGateRaised(ctx, coldGateEdge{ws: ws, kind: edgeRaised})
 			return nil
 		}
 		return o.dropQueued(ctx, ws, cause)
 	}
-	if cause.requeues() {
+	if cause.Requeues() {
 		return o.requeuePendingResume(ctx, ws, repo, lease, doc, entry, cause, fields, putBack)
 	}
 	if err := o.deps.DB.DropAdmittedMerge(ctx, repo, ws, lease, string(cause)); err != nil {
@@ -1114,7 +916,7 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 	// A MERGE WAITING IN LINE IS NOT ENDED BY A CAUSE THAT REQUEUES it: the
 	// take-back that found it waiting leaves it where it stands, marked while
 	// its gate stands (coldGateRaised).
-	if cause.requeues() {
+	if cause.Requeues() {
 		o.coldGateRaised(ctx, coldGateEdge{ws: ws, kind: edgeRaised})
 		return nil
 	}
@@ -1137,7 +939,7 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 	o.mu.Unlock()
 	// A RELEASE THE USER OR OPERATOR ASKED FOR IS NO WARNING: it is the queue
 	// doing what it was told. A drop under something else ending stays WARN.
-	if cause.releases() {
+	if cause.Releases() {
 		log.Info(op, "released a queued merge", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause)})
 	} else {
 		log.Warn(op, "dropped a queued merge", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause)})
@@ -1160,7 +962,7 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 // next prompt revives it as any parked session's does.
 func (o *orchestrator) returnSession(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, source mergestate.MergeSource, cause AbandonCause) {
 	const op = "daemon.merge.return_session"
-	if !source.ParksWhileQueued() || !cause.returnsSession() {
+	if !source.ParksWhileQueued() || !cause.ReturnsSession() {
 		return
 	}
 	log := o.log(ctx, ws)

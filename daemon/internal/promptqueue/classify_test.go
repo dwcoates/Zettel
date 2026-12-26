@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -64,7 +65,7 @@ func TestJudgeFailureIsRecordedAtTheLevelItsCauseEarns(t *testing.T) {
 	}{
 		{
 			name:     "a classifier the network failed is an expected condition",
-			verdict:  netstate.Verdict{Network: true, Evidence: netstate.EvidenceFaultOpen, Detail: "a network_unreachable fault stands"},
+			verdict:  netstate.Verdict{Network: true, Evidence: networkapi.EvidenceFaultOpen, Detail: "a network_unreachable fault stands"},
 			level:    "info",
 			message:  "the classifier failed because this machine cannot reach the network; the prompt waits for the running turn to end",
 			evidence: "network_fault_open",

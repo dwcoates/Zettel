@@ -11,8 +11,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -20,12 +22,9 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/workspace"
 )
 
 // submitRequest is one well-formed submission.
@@ -42,10 +41,10 @@ func submitRequest() *zettelv1.SubmitPromptRequest {
 func TestSubmitPromptAnswersTheMintedTurn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-7",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 
 	// Act.
@@ -106,10 +105,10 @@ func TestSubmitPromptPrependsTheReferencedResponse(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.finals = feedIDs("resp-1")
 	h.Feed.markdown = map[string]string{"resp-1": "The capital is Paris."}
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-9",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("select the response: %v", err)
@@ -138,10 +137,10 @@ func seedPrecompactionReply(t *testing.T, h *harness, session *sessionstate.Sess
 	h.Feed.finals = feedIDs("resp-1")
 	h.Feed.markdown = map[string]string{"resp-1": "The capital is Paris."}
 	h.Feed.beforeCompaction = map[string]bool{"resp-1": true}
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-9",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	if session != nil {
 		h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: *session}
@@ -234,10 +233,10 @@ func TestSubmitPromptQuotesASelectedResponseProvedInterimSinceItsSelection(t *te
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.markdown = map[string]string{"resp-1": "Looking into it."}
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-9",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	clickRow(t, h, "resp-1")
 	// A later row of its turn lands: the response is interim, unselectable.
@@ -310,10 +309,10 @@ func TestSubmitPromptEndsTheSelectionAfterConsumingTheReference(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.finals = feedIDs("resp-1-old", "resp-2-new")
 	h.Feed.markdown = map[string]string{"resp-2-new": "prior answer"}
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-10",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	// Seed the selection at the most recent (NEWER from none).
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
@@ -345,10 +344,10 @@ func TestSubmitPromptWithASelectedPromptQuotesItAsAPromptAndEndsIt(t *testing.T)
 	// Arrange.
 	h := newHarness(t)
 	h.Feed.prompts = feedIDs("p1", "p2")
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-11",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("seed a prompt selection: %v", err)
@@ -382,10 +381,10 @@ func TestSubmitPromptWithASelectedPromptQuotesItAsAPromptAndEndsIt(t *testing.T)
 func TestSubmitPromptAnswersAHeldPromptWithItsTurn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-8",
-		Disposition: promptqueue.Disposition{},
+		Disposition: promptapi.Disposition{},
 	}
 
 	// Act.
@@ -404,8 +403,8 @@ func TestSubmitPromptAnswersAHeldPromptWithItsTurn(t *testing.T) {
 func TestSubmitPromptAnswersARecognizedPanel(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedPanel,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedPanel,
 		Panel: &zettelv1.SubmitPromptCommandPanel{
 			Panel: &zettelv1.SubmitPromptCommandPanel_Status{
 				Status: &frontendv1.StatusPanelView{},
@@ -439,8 +438,8 @@ func TestSubmitPromptAnswersARecognizedRefusal(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Prompts.outcome = prompthandler.Outcome{
-				Recognition:    prompthandler.RecognizedRefused,
+			h.Prompts.outcome = promptapi.Outcome{
+				Recognition:    promptapi.RecognizedRefused,
 				RefusedCommand: tt.command,
 			}
 
@@ -463,10 +462,10 @@ func TestSubmitPromptAnswersARecognizedRefusal(t *testing.T) {
 func TestSubmitPromptAnswersATurnMintingSessionAct(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedAct,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedAct,
 		Turn:        "turn-9",
-		Act:         promptqueue.Act{Kind: "ActClear"},
+		Act:         promptapi.Act{Kind: "ActClear"},
 	}
 
 	// Act.
@@ -486,9 +485,9 @@ func TestSubmitPromptAnswersATurnMintingSessionAct(t *testing.T) {
 func TestSubmitPromptAnswersCommandActedForATurnlessAct(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedAct,
-		Act:         promptqueue.Act{Kind: "ActSetModel", Value: "opus"},
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedAct,
+		Act:         promptapi.Act{Kind: "ActSetModel", Value: "opus"},
 	}
 
 	// Act.
@@ -548,7 +547,7 @@ func TestSubmitPromptRefusesAnUndecodableFeed(t *testing.T) {
 func TestSubmitPromptMapsTheDuplicateSubmissionRefusal(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.err = prompthandler.ErrDuplicateSubmission
+	h.Prompts.err = promptapi.ErrDuplicateSubmission
 
 	// Act.
 	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
@@ -626,7 +625,7 @@ func TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			const words = "the shim's own account of the refusal"
-			h.Prompts.err = &workspace.Refusal{Arm: tt.arm, Reason: words}
+			h.Prompts.err = &workspaceapi.Refusal{Arm: tt.arm, Reason: words}
 
 			// Act.
 			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
@@ -742,7 +741,7 @@ func TestSubmitRefusalCarriesTheColdGateArm(t *testing.T) {
 func TestAColdGateRefusalMapsOntoItsOwnArm(t *testing.T) {
 	// Arrange.
 	s := &server{}
-	err := &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 101600 context tokens"}
+	err := &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 101600 context tokens"}
 
 	// Act.
 	got, ok := s.asRefusal(err)
@@ -759,7 +758,7 @@ func TestAColdGateRefusalCarriesTheGatesSentenceAlone(t *testing.T) {
 	detail := "the conversation is cold at 101600 context tokens"
 
 	// Act.
-	got, _ := s.asRefusal(&promptqueue.ColdGateRefusal{Detail: detail})
+	got, _ := s.asRefusal(&promptapi.ColdGateRefusal{Detail: detail})
 
 	// Assert.
 	if got.Reason != detail {
@@ -773,7 +772,7 @@ func TestARefusedModelActMapsOntoItsOwnArm(t *testing.T) {
 		shimArm string
 		want    string
 	}{
-		{"a model the catalog lacks", workspace.ArmShimModelNotInCatalog, "model_not_in_catalog"},
+		{"a model the catalog lacks", workspaceapi.ArmShimModelNotInCatalog, "model_not_in_catalog"},
 		{"a model the vendor refused", "vendor_refused", "model_refused"},
 	}
 	for _, tc := range cases {
@@ -781,7 +780,7 @@ func TestARefusedModelActMapsOntoItsOwnArm(t *testing.T) {
 			// Arrange: the queue wraps the shim's refusal as it returns it.
 			s := &server{}
 			err := fmt.Errorf("set model on %q: %w", "ws-1",
-				&workspace.ShimRefusal{Verb: "SetSessionModel", Arm: tc.shimArm, Detail: `"opus" is not in this session's model catalog`})
+				&workspaceapi.ShimRefusal{Verb: "SetSessionModel", Arm: tc.shimArm, Detail: `"opus" is not in this session's model catalog`})
 			refused, _ := s.asRefusal(err)
 
 			// Act.
@@ -798,7 +797,7 @@ func TestARefusedModelActMapsOntoItsOwnArm(t *testing.T) {
 func TestAnotherVerbsVendorRefusalIsNotAModelRefusal(t *testing.T) {
 	// Arrange: StartTurn's own vendor refusal is not about a model.
 	s := &server{}
-	err := &workspace.ShimRefusal{Verb: "StartTurn", Arm: "vendor_refused", Detail: "refused"}
+	err := &workspaceapi.ShimRefusal{Verb: "StartTurn", Arm: "vendor_refused", Detail: "refused"}
 	refused, _ := s.asRefusal(err)
 
 	// Act.
@@ -862,7 +861,7 @@ func TestSubmitPromptHandsTheHandlerItsDelivery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedNone, Turn: "turn-7"}
+			h.Prompts.outcome = promptapi.Outcome{Recognition: promptapi.RecognizedNone, Turn: "turn-7"}
 			h.Prompts.lastDelivery = promptstate.Delivery(-1)
 			req := submitRequest()
 			req.Delivery = tc.delivery
@@ -884,7 +883,7 @@ func TestSubmitPromptHandsTheHandlerItsDelivery(t *testing.T) {
 func TestSubmitPromptAnswersThatASendWasATypedAnswer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedAskAnswer}
+	h.Prompts.outcome = promptapi.Outcome{Recognition: promptapi.RecognizedAskAnswer}
 
 	// Act.
 	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
@@ -901,11 +900,11 @@ func TestSubmitPromptAnswersThatASendWasATypedAnswer(t *testing.T) {
 // TestSubmitPromptNamesASettledAskByItsArm pins both spellings of "the ask
 // settled before the typed answer reached it".
 func TestSubmitPromptNamesASettledAskByItsArm(t *testing.T) {
-	for _, arm := range []string{workspace.ArmAskNotStanding, workspace.ArmShimNoOpenAsk} {
+	for _, arm := range []string{workspaceapi.ArmAskNotStanding, workspaceapi.ArmShimNoOpenAsk} {
 		t.Run(arm, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Prompts.err = &workspace.Refusal{Arm: arm, Reason: "the ask settled"}
+			h.Prompts.err = &workspaceapi.Refusal{Arm: arm, Reason: "the ask settled"}
 
 			// Act.
 			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
@@ -928,7 +927,7 @@ func TestSubmitPromptLeavesTheSelectionStandingForATypedAnswer(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.finals = feedIDs("resp-1-old", "resp-2-new")
 	h.Feed.markdown = map[string]string{"resp-2-new": "prior answer"}
-	h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedAskAnswer}
+	h.Prompts.outcome = promptapi.Outcome{Recognition: promptapi.RecognizedAskAnswer}
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("seed selection: %v", err)
 	}
@@ -958,9 +957,9 @@ func TestSubmitPromptTakesAOneShotBack(t *testing.T) {
 		want   []fakeTakeBack
 	}{
 		{name: "a prompt the user typed in the editor", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt, send: "k1"}}},
+			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspaceapi.TakenBackByUserPrompt, send: "k1"}}},
 		{name: "a prompt the user typed in the webapp", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt, send: "k1"}}},
+			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspaceapi.TakenBackByUserPrompt, send: "k1"}}},
 		{name: "a prompt another workspace's agent sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: sender},
 		{name: "a prompt the daemon submitted", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK},
 	}
@@ -970,7 +969,7 @@ func TestSubmitPromptTakesAOneShotBack(t *testing.T) {
 			h := newHarness(t)
 			registerSender(h)
 			h.Verbs.api.prompts = h.Prompts
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1", Disposition: promptapi.Disposition{Delivered: true}}
 			req := submitRequest()
 			req.Origin, req.SentBy = tt.origin, tt.sentBy
 
@@ -997,9 +996,9 @@ func TestSubmitPromptWithdrawsTheStandingCloseOfTheUsersPromptAlone(t *testing.T
 		want   []fakeWithdrawal
 	}{
 		{name: "a prompt the user typed in the editor", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-			want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByUserPrompt}}},
+			want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspaceapi.WithdrawnByUserPrompt}}},
 		{name: "a prompt the user typed in the webapp", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-			want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByUserPrompt}}},
+			want: []fakeWithdrawal{{ws: testWorkspaceID, by: workspaceapi.WithdrawnByUserPrompt}}},
 		{name: "a prompt another workspace's agent sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: sender},
 		{name: "a prompt the daemon submitted", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK},
 	}
@@ -1009,7 +1008,7 @@ func TestSubmitPromptWithdrawsTheStandingCloseOfTheUsersPromptAlone(t *testing.T
 			h := newHarness(t)
 			registerSender(h)
 			h.Verbs.api.prompts = h.Prompts
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1", Disposition: promptapi.Disposition{Delivered: true}}
 			req := submitRequest()
 			req.Origin, req.SentBy = tt.origin, tt.sentBy
 
@@ -1118,9 +1117,9 @@ func TestSubmitPromptRecordsItsStagesOnceItIsAnswered(t *testing.T) {
 			h := newHarness(t)
 			registerSender(h)
 			h.Prompts.laps, h.Prompts.err = tt.laps, tt.err
-			h.Prompts.outcome = prompthandler.Outcome{
-				Recognition: prompthandler.RecognizedNone, Turn: "turn-7",
-				Disposition: promptqueue.Disposition{Delivered: true},
+			h.Prompts.outcome = promptapi.Outcome{
+				Recognition: promptapi.RecognizedNone, Turn: "turn-7",
+				Disposition: promptapi.Disposition{Delivered: true},
 			}
 			req := submitRequest()
 			if tt.thread {
@@ -1154,7 +1153,7 @@ func TestSubmitPromptTellsTheIngressOfThePersonsAcceptedPromptsAlone(t *testing.
 		want   []ids.WorkspaceID
 	}{
 		{name: "a prompt the person sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, want: []ids.WorkspaceID{testWorkspaceID}},
-		{name: "one that was refused", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, err: promptqueue.ErrMerging},
+		{name: "one that was refused", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, err: promptapi.ErrMerging},
 		{name: "one that failed", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, err: errors.New("boom")},
 		{name: "a prompt another workspace's agent sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: sender},
 		{name: "a prompt the daemon submitted", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK},
@@ -1164,7 +1163,7 @@ func TestSubmitPromptTellsTheIngressOfThePersonsAcceptedPromptsAlone(t *testing.
 			// Arrange
 			h := newHarness(t)
 			registerSender(h)
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1", Disposition: promptapi.Disposition{Delivered: true}}
 			h.Prompts.err = tt.err
 			req := submitRequest()
 			req.Origin, req.SentBy = tt.origin, tt.sentBy

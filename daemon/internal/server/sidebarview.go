@@ -8,17 +8,17 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // foldRequester names who asked for a fold: RPC, and the request id the
 // client sent in HEADER, the one the request's boundary records too.
-func foldRequester(rpc string, header http.Header) workspace.FoldRequester {
-	return workspace.FoldRequester{RPC: rpc, RequestID: header.Get(requestIDHeader)}
+func foldRequester(rpc string, header http.Header) workspaceapi.FoldRequester {
+	return workspaceapi.FoldRequester{RPC: rpc, RequestID: header.Get(requestIDHeader)}
 }
 
 // UpdateSidebarView changes one piece of the sidebar's view state — a
@@ -58,7 +58,7 @@ func (s *server) UpdateSidebarView(
 func (s *server) foldSection(
 	ctx context.Context,
 	fold *zettelv1.SidebarViewFoldSection,
-	requester workspace.FoldRequester,
+	requester workspaceapi.FoldRequester,
 ) error {
 	folded := fold.GetCollapse() != nil
 	switch section := fold.GetSection().(type) {

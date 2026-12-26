@@ -14,11 +14,11 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // relayBound bounds one relayed frame's arrival in these tests: two in-process
@@ -42,7 +42,7 @@ func pagesHeld(surface *server, id string) int {
 func servingElsewhereAt(t *testing.T, target string) *harness {
 	t.Helper()
 	return newHarness(t, func(d *Deps) {
-		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
 			return target, true, nil
 		}
@@ -143,7 +143,7 @@ func TestARelayedSubscriptionItsTargetRefusesIsRefused(t *testing.T) {
 	// either.
 	there := newHarness(t, func(d *Deps) {
 		d.Instance = "daemon-there"
-		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 	})
 	here := servingElsewhereAt(t, hostOf(t, there))
 	ctx, cancel := context.WithTimeout(context.Background(), relayBound)
@@ -253,7 +253,7 @@ func TestRelayTargetNamesTheDaemonAViewIsServedFrom(t *testing.T) {
 	cases := []struct {
 		name     string
 		watch    pageWatch
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		// successor is the daemon a handover in flight hands workspaces to.
 		successor string
 		// released is a serving row that names no other daemon; any other names
@@ -261,14 +261,14 @@ func TestRelayTargetNamesTheDaemonAViewIsServedFrom(t *testing.T) {
 		released bool
 		want     string
 	}{
-		{name: "a view of the daemon itself is never relayed", watch: pageWatch{Name: "WatchDaemon"}, standing: workspace.StandingNotYetAdopted},
-		{name: "a workspace this daemon serves is served here", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspace.StandingOwned},
-		{name: "a workspace handed to a successor still adopting it is relayed from the successor", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspace.StandingTransferringAway, successor: "127.0.0.1:3", released: true, want: "127.0.0.1:3"},
-		{name: "a workspace that went past the successor is relayed from the daemon serving it", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspace.StandingTransferringAway, successor: "127.0.0.1:3", want: "127.0.0.1:1"},
-		{name: "a workspace another daemon serves is relayed from it", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspace.StandingNotYetAdopted, want: "127.0.0.1:1"},
-		{name: "a feed tail another running daemon pinned is relayed from it", watch: pageWatch{Name: "WatchFeed", Minter: "daemon-there", Relay: relay}, standing: workspace.StandingOwned, want: "127.0.0.1:2"},
-		{name: "a feed tail this daemon pinned is served here", watch: pageWatch{Name: "WatchFeed", Minter: string(testInstance), Relay: relay}, standing: workspace.StandingOwned},
-		{name: "a feed tail pinned by a daemon that no longer runs is served here", watch: pageWatch{Name: "WatchFeed", Minter: "daemon-that-exited", Relay: relay}, standing: workspace.StandingOwned},
+		{name: "a view of the daemon itself is never relayed", watch: pageWatch{Name: "WatchDaemon"}, standing: workspaceapi.StandingNotYetAdopted},
+		{name: "a workspace this daemon serves is served here", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspaceapi.StandingOwned},
+		{name: "a workspace handed to a successor still adopting it is relayed from the successor", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspaceapi.StandingTransferringAway, successor: "127.0.0.1:3", released: true, want: "127.0.0.1:3"},
+		{name: "a workspace that went past the successor is relayed from the daemon serving it", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspaceapi.StandingTransferringAway, successor: "127.0.0.1:3", want: "127.0.0.1:1"},
+		{name: "a workspace another daemon serves is relayed from it", watch: pageWatch{Name: "WatchFooter", Workspace: "ws-1", Relay: relay}, standing: workspaceapi.StandingNotYetAdopted, want: "127.0.0.1:1"},
+		{name: "a feed tail another running daemon pinned is relayed from it", watch: pageWatch{Name: "WatchFeed", Minter: "daemon-there", Relay: relay}, standing: workspaceapi.StandingOwned, want: "127.0.0.1:2"},
+		{name: "a feed tail this daemon pinned is served here", watch: pageWatch{Name: "WatchFeed", Minter: string(testInstance), Relay: relay}, standing: workspaceapi.StandingOwned},
+		{name: "a feed tail pinned by a daemon that no longer runs is served here", watch: pageWatch{Name: "WatchFeed", Minter: "daemon-that-exited", Relay: relay}, standing: workspaceapi.StandingOwned},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

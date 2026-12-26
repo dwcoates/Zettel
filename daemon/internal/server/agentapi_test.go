@@ -11,9 +11,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -21,10 +24,6 @@ import (
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // ---- CreateWorkspace: topology, context and requester -------------------------
@@ -57,7 +56,7 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 		}, wantParent: &owner, wantLanding: &workspacestate.LandingChoice{}, wantOrigin: true},
 		{name: "a one-shot peer landing into another workspace", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
-				Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(),
+				Prompt: workspaceapi.SaidText("fix the feed"), Relationship: peerRelationship(),
 				LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{
 					Workspace: &workspacev1.WorkspaceRef{Id: string(other)}}}}}}
 		}, wantLanding: &workspacestate.LandingChoice{Into: &other}},
@@ -102,11 +101,11 @@ func TestCreateWorkspaceMapsTheSuppliedNameOntoTheSpecInEitherForm(t *testing.T)
 		}},
 		{name: "a one-shot's name", want: name, form: func() any {
 			return &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
-				Prompt: workspace.SaidText("fix the parser"), Relationship: peerRelationship(), Name: &name}}
+				Prompt: workspaceapi.SaidText("fix the parser"), Relationship: peerRelationship(), Name: &name}}
 		}},
 		{name: "a one-shot with no name", want: "", form: func() any {
 			return &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
-				Prompt: workspace.SaidText("fix the parser"), Relationship: peerRelationship()}}
+				Prompt: workspaceapi.SaidText("fix the parser"), Relationship: peerRelationship()}}
 		}},
 	}
 	for _, tt := range tests {
@@ -204,8 +203,8 @@ func TestFinishWorkspaceEndsAsItsRequesterAsks(t *testing.T) {
 }
 
 // childWaits is a standing finish waiting on one open child.
-func childWaits() *workspace.FinishWaits {
-	return &workspace.FinishWaits{Family: &workspacestate.HasOpenChildrenError{
+func childWaits() *workspaceapi.FinishWaits {
+	return &workspaceapi.FinishWaits{Family: &workspacestate.HasOpenChildrenError{
 		Parent:   workspacestate.FamilyRef{ID: testWorkspaceID, Dir: "/tmp/test"},
 		Children: []workspacestate.FamilyRef{{ID: "ws-child", Dir: "/tmp/child", Name: "child"}},
 	}}
@@ -215,8 +214,8 @@ func TestAFinishThatStandsAnswersWhatItWaitsOn(t *testing.T) {
 	tests := []struct {
 		name         string
 		req          *zettelv1.FinishWorkspaceRequest
-		standing     *workspace.FinishWaits
-		selfWaits    *workspace.FinishWaits
+		standing     *workspaceapi.FinishWaits
+		selfWaits    *workspaceapi.FinishWaits
 		wantStanding []fakeFinish
 		wantStands   bool
 	}{
@@ -299,7 +298,7 @@ func TestWithdrawWorkspaceFinishAnswersWhetherARequestStood(t *testing.T) {
 			if err != nil || !tt.want(resp.Msg.GetSuccess()) {
 				t.Fatalf("WithdrawWorkspaceFinish = %v, %v", resp, err)
 			}
-			want := []fakeWithdrawal{{ws: testWorkspaceID, by: workspace.WithdrawnByRequest, submitsBefore: -1}}
+			want := []fakeWithdrawal{{ws: testWorkspaceID, by: workspaceapi.WithdrawnByRequest, submitsBefore: -1}}
 			if !reflect.DeepEqual(h.Verbs.api.withdrawals, want) {
 				t.Fatalf("withdrawals = %+v, want %+v", h.Verbs.api.withdrawals, want)
 			}
@@ -636,7 +635,7 @@ func TestCompactWorkspaceIsRefused(t *testing.T) {
 			h.DB.workspaces[testWorkspaceID] = ws
 		}, got: func(e *zettelv1.CompactWorkspaceError) bool { return e.GetFinished() != nil }},
 		{name: "a session at its cold gate", arrange: func(h *harness) {
-			h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"}
+			h.Prompts.err = &workspaceapi.Refusal{Arm: "cold_gate", Reason: "cold"}
 		}, got: func(e *zettelv1.CompactWorkspaceError) bool { return e.GetColdGate() != nil }},
 	}
 	for _, tt := range tests {
@@ -679,7 +678,7 @@ func TestAnAgentSentSlashCommandIsRefused(t *testing.T) {
 
 			// Act
 			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-				Workspace: ref(), Said: workspace.SaidText(tt.text), IdempotencyKey: "k-1", Origin: tt.origin, SentBy: sentBy}))
+				Workspace: ref(), Said: workspaceapi.SaidText(tt.text), IdempotencyKey: "k-1", Origin: tt.origin, SentBy: sentBy}))
 
 			// Assert
 			if err != nil {
@@ -708,7 +707,7 @@ func registerSender(h *harness) *workspacev1.WorkspaceRef {
 // workspace.
 func submitAgentPrompt(h *harness, origin conversationv1.PromptOrigin, sentBy *workspacev1.WorkspaceRef) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	return h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: ref(), Said: workspace.SaidText("hello"), IdempotencyKey: "k-1", Origin: origin, SentBy: sentBy}))
+		Workspace: ref(), Said: workspaceapi.SaidText("hello"), IdempotencyKey: "k-1", Origin: origin, SentBy: sentBy}))
 }
 
 func TestSubmitPromptNamesItsSenderExactlyWhenAnAgentSentIt(t *testing.T) {
@@ -760,7 +759,7 @@ func TestSubmitPromptHandsTheSenderToTheHandler(t *testing.T) {
 }
 
 func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
-	refusedWhy := func(fate feed.SentFate) string {
+	refusedWhy := func(fate viewapi.SentFate) string {
 		if fate.Refused == nil {
 			return ""
 		}
@@ -769,14 +768,14 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 	tests := []struct {
 		name        string
 		text        string
-		outcome     prompthandler.Outcome
+		outcome     promptapi.Outcome
 		err         error
 		wantQueued  bool
 		wantRefused string
 	}{
-		{name: "delivered at once", text: "hello", outcome: prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Delivered: true}}},
-		{name: "held behind the recipient's work", text: "hello", outcome: prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Held: func() *promptstate.HoldKind { k := promptstate.HoldMerge; return &k }()}}, wantQueued: true},
-		{name: "refused by the queue", text: "hello", err: &promptqueue.ColdGateRefusal{Detail: "the conversation is cold"}, wantRefused: "cold"},
+		{name: "delivered at once", text: "hello", outcome: promptapi.Outcome{Turn: "t1", Disposition: promptapi.Disposition{Delivered: true}}},
+		{name: "held behind the recipient's work", text: "hello", outcome: promptapi.Outcome{Turn: "t1", Disposition: promptapi.Disposition{Held: func() *promptstate.HoldKind { k := promptstate.HoldMerge; return &k }()}}, wantQueued: true},
+		{name: "refused by the queue", text: "hello", err: &promptapi.ColdGateRefusal{Detail: "the conversation is cold"}, wantRefused: "cold"},
 		{name: "refused as an agent's slash command", text: "/clear", wantRefused: "/clear"},
 	}
 	for _, tt := range tests {
@@ -788,7 +787,7 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 
 			// Act
 			_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-				Workspace: ref(), Said: workspace.SaidText(tt.text), IdempotencyKey: "k-1",
+				Workspace: ref(), Said: workspaceapi.SaidText(tt.text), IdempotencyKey: "k-1",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy}))
 
 			// Assert
@@ -809,7 +808,7 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 func TestSubmitPromptDrawsNoSentRowForAUsersPrompt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Delivered: true}}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "t1", Disposition: promptapi.Disposition{Delivered: true}}
 
 	// Act
 	if _, err := submitAgentPrompt(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil); err != nil {
@@ -1190,7 +1189,7 @@ func TestSetWorkspaceOneShotAnswersTheRosterRevisionThatCarriesTheChange(t *test
 func TestSetWorkspaceOneShotAnswersTheVerbsRefusal(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.api.oneShotErr = &workspace.Refusal{Arm: workspace.ArmClosed, Reason: "closed"}
+	h.Verbs.api.oneShotErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmClosed, Reason: "closed"}
 
 	// Act
 	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
@@ -1205,7 +1204,7 @@ func TestSetWorkspaceOneShotAnswersTheVerbsRefusal(t *testing.T) {
 func TestSetWorkspaceOneShotAnswersTheMainWorkspaceRefusal(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Verbs.api.oneShotErr = &workspace.Refusal{Arm: workspace.ArmMainWorkspace, Reason: "main workspace"}
+	h.Verbs.api.oneShotErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmMainWorkspace, Reason: "main workspace"}
 
 	// Act
 	resp, err := h.Client.SetWorkspaceOneShot(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceOneShotRequest{
@@ -1270,7 +1269,7 @@ func TestAnAgentSentPromptNeitherQuotesNorEndsTheUsersSelection(t *testing.T) {
 	sentBy := registerSender(h)
 	h.Feed.finals = feedIDs("resp-1-old", "resp-2-new")
 	h.Feed.markdown = map[string]string{"resp-2-new": "prior answer"}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Delivered: true}}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "t1", Disposition: promptapi.Disposition{Delivered: true}}
 	if _, err := h.Client.SelectFeedRow(context.Background(), connect.NewRequest(boundaryStep(older))); err != nil {
 		t.Fatalf("seed selection: %v", err)
 	}

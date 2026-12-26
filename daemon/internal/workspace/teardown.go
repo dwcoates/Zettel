@@ -16,11 +16,6 @@ import (
 	"zettel/logging/logsite"
 )
 
-// Teardown is the SLOW HALF of a kill: the session's death. It runs after the
-// fast half (BeginKill) has refused nothing, so a caller can answer its client
-// between the two and run this detached.
-type Teardown func(ctx context.Context) error
-
 // Kill is the big red button for a SESSION: FORCED session death. It never
 // blocks on what is running, and it ENDS ONLY THE SESSION (owner ruling,
 // 2026-12-14: finishing is the only way a workspace ends): the workspace stays

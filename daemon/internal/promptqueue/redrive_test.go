@@ -8,24 +8,27 @@ import (
 	"zettel/logging/logsite"
 )
 
-func TestIsRedriveReadsTheMark(t *testing.T) {
+func TestTheRedriveMarksAreReadAsTheyWereSet(t *testing.T) {
 	tests := []struct {
-		name string
-		ctx  context.Context
-		want bool
+		name     string
+		ctx      context.Context
+		want     bool
+		wantHeld bool
 	}{
-		{name: "an unmarked submission", ctx: context.Background(), want: false},
+		{name: "an unmarked submission", ctx: context.Background()},
 		{name: "a re-driven submission", ctx: WithRedrive(context.Background()), want: true},
-		{name: "a submission a re-driven one makes", ctx: WithoutRedrive(WithRedrive(context.Background())), want: false},
+		{name: "a held prompt's re-drive", ctx: WithHeldRedrive(context.Background()), want: true, wantHeld: true},
+		{name: "a submission a re-driven one makes", ctx: WithoutRedrive(WithRedrive(context.Background()))},
+		{name: "a submission a held prompt's re-drive makes", ctx: WithoutRedrive(WithHeldRedrive(context.Background()))},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := IsRedrive(tc.ctx)
+			got, held := IsRedrive(tc.ctx), IsHeldRedrive(tc.ctx)
 
 			// Assert
-			if got != tc.want {
-				t.Fatalf("IsRedrive = %v, want %v", got, tc.want)
+			if got != tc.want || held != tc.wantHeld {
+				t.Fatalf("IsRedrive, IsHeldRedrive = %v, %v, want %v, %v", got, held, tc.want, tc.wantHeld)
 			}
 		})
 	}

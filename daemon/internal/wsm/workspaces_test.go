@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/sqlrows"
 )
 
@@ -2697,19 +2696,6 @@ func TestARegisteredWorkspaceIsEmojiAckExactlyWhenTheEmojiAckSystemCreatedIt(t *
 				t.Fatalf("EmojiAck registered %v, read back %v; want %v", registered.EmojiAck, read.EmojiAck, tt.want)
 			}
 		})
-	}
-}
-
-func TestTheStoredEmojiAckSpellingIsTheLifecycleConfigs(t *testing.T) {
-	// Arrange
-	want := lifecycleconfig.OriginatorEmojiAck.String()
-
-	// Act
-	got := OriginatorEmojiAck
-
-	// Assert
-	if got != want {
-		t.Fatalf("OriginatorEmojiAck = %q, want lifecycleconfig's %q", got, want)
 	}
 }
 

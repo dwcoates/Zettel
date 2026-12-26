@@ -37,7 +37,7 @@ func TestBothNotifiersShareOneSupersession(t *testing.T) {
 
 // TestEveryCompactionGoesThroughSubmitCompaction holds the daemon's own
 // compactions to their one path: the notifier and the CompactWorkspace rpc
-// both call prompthandler.SubmitCompaction, and neither spells the command or
+// both call promptapi.SubmitCompaction, and neither spells the command or
 // submits it by hand.
 func TestEveryCompactionGoesThroughSubmitCompaction(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspacesubsDir)
@@ -51,8 +51,8 @@ func TestEveryCompactionGoesThroughSubmitCompaction(t *testing.T) {
 			source := string(src)
 
 			// Assert
-			if !strings.Contains(source, "prompthandler.SubmitCompaction(") {
-				t.Errorf("%s does not compact through prompthandler.SubmitCompaction", path)
+			if !strings.Contains(source, "promptapi.SubmitCompaction(") {
+				t.Errorf("%s does not compact through promptapi.SubmitCompaction", path)
 			}
 			if strings.Contains(source, "SESSION_COMMAND_COMPACT") || strings.Contains(source, `"/compact"`) {
 				t.Errorf("%s spells the compaction by hand", path)

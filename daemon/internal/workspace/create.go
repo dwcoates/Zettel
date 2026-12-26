@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/namingdigest"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
@@ -89,13 +89,13 @@ const (
 //
 // reportCreateStage relays one stage to the spec's progress reporter, if it
 // set one. A create with no reporter (the synchronous form) emits nothing.
-func reportCreateStage(spec CreateSpec, stage CreateStage) {
+func reportCreateStage(spec createRun, stage CreateStage) {
 	if spec.Progress != nil {
 		spec.Progress.Stage(stage)
 	}
 }
 
-func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.Workspace, err error) {
+func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Workspace, err error) {
 	// A PANIC IN THE CREATE IS TRAPPED AT EVERY UNDO (trapCreatePanic): each
 	// undo below is deferred with a trap after it, so the panic becomes the
 	// create's error before the undo reads it, and the undo runs as it does
@@ -108,7 +108,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	// leaves none waiting for it (takeNaming).
 	defer v.dropNaming(spec.CreatePrompt, "its create ended without taking it")
 
-	if err := v.validateCreate(global, spec); err != nil {
+	if err := v.validateCreate(global, spec.CreateSpec); err != nil {
 		return workspacestate.Workspace{}, err
 	}
 	global = global.With(dlog.Context{"owner": ids.Optional(spec.Parent), "fork_from": ids.Optional(spec.ForkFrom),
@@ -527,7 +527,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 		// registration and this create's return ever draws the row visible,
 		// unmarked or unsectioned.
 		Backlogged: spec.Backlogged || spec.Intake, Intake: spec.Intake, IntakeCard: spec.IntakeCard, Request: spec.Request, Placement: spec.registerPlacement(),
-		Originator: spec.originator.String(),
+		Originator: spec.Originator().String(),
 	})
 	if err != nil {
 		if refusal, ok := placementRefusal(global, err); ok {
@@ -540,7 +540,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	if record.ID != workspaceID {
 		panic(fmt.Sprintf("workspace: create %q registered as %s, not the creation job's id %s", branch, record.ID, workspaceID))
 	}
-	log := entered.log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.originator.String()})
+	log := entered.log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.Originator().String()})
 
 	// The spawn facts the fleet reads at bring-up. The model and permission
 	// mode are recorded HERE, before any session exists, because
@@ -627,7 +627,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	}
 	// WHO CREATED IT, AND FOR WHICH SLACK MESSAGE, are recorded before any
 	// hook runs: every later stage's hooks read them (lifecycle.go).
-	if err := v.recordOrigin(ctx, log, record, spec); err != nil {
+	if err := v.recordOrigin(ctx, log, record, spec.CreateSpec); err != nil {
 		return workspacestate.Workspace{}, err
 	}
 	// THE ROSTER IS PUBLISHED ONCE, here: everything it draws of a new
@@ -771,13 +771,13 @@ func mintedPermissionMode(requested string) string {
 // validateCreate refuses the forms that cannot be built, before anything is
 // minted or written.
 func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
-	// EVERY CREATOR STATES WHO IT IS (lifecycleconfig.Originator): the zero
+	// EVERY CREATOR STATES WHO IT IS (mergeapi.Originator): the zero
 	// value is no kind, so a spec that left it unset is its builder's defect.
-	if spec.originator == 0 {
+	if spec.Originator() == 0 {
 		log.Error(opCreate, "a create spec names no originator", nil)
 		return errors.New("create: the spec names no originator; every creator states whether it is the emoji-ack system or the user or a workspace")
 	}
-	if spec.originator == lifecycleconfig.OriginatorEmojiAck && spec.SlackThread == "" {
+	if spec.Originator() == mergeapi.OriginatorEmojiAck && spec.SlackThread == "" {
 		log.Error(opCreate, "an emoji-ack create names no Slack message", nil)
 		return errors.New("create: an emoji-ack create names the Slack message it was dispatched for")
 	}
@@ -892,7 +892,7 @@ func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
 // daemon derived is also DISAMBIGUATED against existing branches and
 // workspaces, which a supplied name is not — the user typed that one and is
 // owed git's own refusal if it is taken.
-func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string, minted ids.WorkspaceID) (string, func(), error) {
+func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec createRun, repoDir string, minted ids.WorkspaceID) (string, func(), error) {
 	// A STANDING WORKSPACE IS THE DAEMON'S OWN, named its role's name
 	// (IsStandingName), which the naming rule refuses every other create: so
 	// it skips that rule, and is still refused, typed, when a workspace or a
@@ -1173,7 +1173,7 @@ func nameBranchCutByHand(refusal *Refusal) bool {
 //
 // A parent with no conversation is REFUSED HERE, before the naming call is
 // paid for, on the same arm the create refuses it with.
-func (v *verbs) forkNamingConversation(ctx context.Context, log dlog.Logger, spec CreateSpec) (string, error) {
+func (v *verbs) forkNamingConversation(ctx context.Context, log dlog.Logger, spec createRun) (string, error) {
 	if spec.transcript != nil {
 		return transcriptNamingConversation(log, *spec.transcript), nil
 	}
@@ -1254,7 +1254,7 @@ func (v *verbs) forkableParentSession(ctx context.Context, log dlog.Logger, pare
 // crosses repositories. A named workspace the registry does not hold in the
 // create's repository is refused (ArmUnknownLandingTarget); a registry that
 // cannot say is recorded at ERROR and returned.
-func (v *verbs) landingWorkspace(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) (*workspacestate.Workspace, error) {
+func (v *verbs) landingWorkspace(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) (*workspacestate.Workspace, error) {
 	if spec.Landing != nil {
 		if spec.Landing.Into == nil {
 			return nil, nil
@@ -1330,26 +1330,26 @@ func (v *verbs) sharesRepository(ctx context.Context, log dlog.Logger, owner wor
 
 // forkRefusalArm is the arm a fork whose source has no conversation is refused
 // on, whichever workspace the fork names.
-func (s CreateSpec) forkRefusalArm() string {
+func (s createRun) forkRefusalArm() string {
 	return ArmForkSourceHasNoConversation
 }
 
 // forkedElsewhere reports whether the conversation is forked from a workspace
 // other than the branch source, which the first message's note names.
-func (s CreateSpec) forkedElsewhere() bool {
+func (s createRun) forkedElsewhere() bool {
 	return s.ForkFrom != nil && (s.Parent == nil || *s.ForkFrom != *s.Parent)
 }
 
 // forks reports whether the workspace starts with a forked conversation, of
 // a workspace or of a transcript file.
-func (s CreateSpec) forks() bool {
+func (s createRun) forks() bool {
 	return s.ForkFrom != nil || s.ForkTranscript != ""
 }
 
 // pendingFork is the fork a workspace ID created from SPEC owes, and whether
 // it owes one: a fork of the workspace ForkFrom names, or an own fork of the
 // transcript the create read, which no workspace holds.
-func (s CreateSpec) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, bool) {
+func (s createRun) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, bool) {
 	switch {
 	case s.ForkFrom != nil:
 		return sessionstate.PendingFork{Workspace: id, Parent: *s.ForkFrom}, true
@@ -1370,7 +1370,7 @@ func (s CreateSpec) pendingFork(id ids.WorkspaceID) (sessionstate.PendingFork, b
 // create already files
 // (registerPlacement), by its creator or into the one-shots subsection, is
 // not asked either.
-func (s CreateSpec) filesItself() bool {
+func (s createRun) filesItself() bool {
 	return s.registerPlacement() == nil && filesItself(s.Parent)
 }
 
@@ -1389,7 +1389,7 @@ func filesItself(parent *ids.WorkspaceID) bool {
 //
 // IT NEEDS NO SESSION, so the create composes while its shim spawns, and only
 // the submission waits for the session (submitInitialPrompt).
-func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, policy prompts.Source, creation creationStage) (string, error) {
+func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, policy prompts.Source, creation creationStage) (string, error) {
 	if strings.TrimSpace(spec.InitialPrompt) == "" {
 		if creation.hasCreationPrompts() {
 			log.Info(opCreate, "created without an initial prompt; the creation stage's prompt hooks have no prompt to join, and are not run", nil)
@@ -1470,7 +1470,7 @@ func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, recor
 // submitInitialPrompt sends TEXT, the workspace's first message
 // (composeInitialPrompt), down the ONE delivery path, with origin
 // WORKSPACE_CREATED.
-func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, text string) error {
+func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, text string) error {
 	said := feed.SaidTextWithImages(text, spec.InitialImages)
 	if spec.Request != nil {
 		return v.submitRequestedPrompt(ctx, log, record, *spec.Request, said)
@@ -1497,15 +1497,6 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 	})
 	return nil
 }
-
-// SaidText composes the one canonical prompt form from plain text, for the
-// verbs that prompt a workspace with a text of their own, so two spellings of
-// "the user said this" cannot drift.
-//
-// THE COMPOSITION ITSELF LIVES IN THE FEED PACKAGE, which draws a fork's
-// ported prompt rows from the same shape and cannot import this one. This is
-// the name the daemon's ingress paths already code against.
-func SaidText(text string) *conversationv1.UserSaid { return feed.SaidText(text) }
 
 // BriefForkIntoPrimary is the note a fork into the primary branch opens with:
 // the conversation came from another workspace, the worktree did not.
@@ -1701,45 +1692,6 @@ func (v *verbs) decorateOneShotContext(ctx context.Context, log dlog.Logger, raw
 // likely cites.
 const BriefOneShotContextSelection = "workspace-oneshot-context-selection"
 
-// ContextSelectionKind is which kind of bubble the context workspace's feed
-// had selected (zettel.v1.HostWorkspaceSelection's arms). Its value is
-// what a held create's row stores.
-type ContextSelectionKind string
-
-const (
-	// ContextSelectionResponse is a final response of the agent's.
-	ContextSelectionResponse ContextSelectionKind = "response"
-	// ContextSelectionPrompt is a prompt a rollback can reach.
-	ContextSelectionPrompt ContextSelectionKind = "prompt"
-	// ContextSelectionBubble is any other bubble: an interim or thinking
-	// response, an agent prompt, or a user prompt a rollback cannot reach.
-	ContextSelectionBubble ContextSelectionKind = "bubble"
-)
-
-// phrase is how the selection note names the kind to the agent.
-func (k ContextSelectionKind) phrase() string {
-	switch k {
-	case ContextSelectionResponse:
-		return "a final response of its agent's"
-	case ContextSelectionPrompt:
-		return "a prompt sent to its agent"
-	case ContextSelectionBubble:
-		return "an interim or thinking response, an agent prompt, or an older prompt"
-	}
-	panic(fmt.Sprintf("workspace: unknown context selection kind %q", string(k)))
-}
-
-// ContextSelection is the bubble a context workspace's feed had selected when
-// a one-shot about it was asked for, as the daemon held it then.
-type ContextSelection struct {
-	// Kind is which kind of bubble it is.
-	Kind ContextSelectionKind
-	// Row is its feed row id (frontend.v1.FeedId.value).
-	Row string
-	// Markdown is its text as the feed draws it.
-	Markdown string
-}
-
 // contextSelectionNote is the BriefOneShotContextSelection note naming the
 // bubble the context workspace ABOUT had selected, followed by the bubble's
 // text inside its own code fence (replyquote.Fenced). The text is appended
@@ -1749,7 +1701,7 @@ func (v *verbs) contextSelectionNote(log dlog.Logger, about ids.WorkspaceID, sel
 	fields := dlog.Context{"brief": BriefOneShotContextSelection, dlog.KeyWorkspaceID: string(about),
 		"kind": string(selected.Kind), "row": selected.Row, "text_len": len(selected.Markdown)}
 	note, err := v.corpusNote(log, opCreate, fields, BriefOneShotContextSelection, map[string]string{
-		"selection_kind": selected.Kind.phrase(), "selection_row": selected.Row,
+		"selection_kind": selected.Kind.Phrase(), "selection_row": selected.Row,
 	})
 	if err != nil {
 		return "", err
@@ -1809,7 +1761,7 @@ func (v *verbs) corpusNote(log dlog.Logger, op string, fields dlog.Context, brie
 // in this repository, before anything is minted,
 // and REOPENS a closed owner that is to arbitrate the child, so the work it
 // must land has a session to land it.
-func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec CreateSpec, repoDir string) error {
+func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec createRun, repoDir string) error {
 	if spec.Requester != nil {
 		if _, err := v.deps.DB.Workspace(ctx, *spec.Requester); err != nil {
 			if errors.Is(err, state.ErrNotFound) {
@@ -1932,7 +1884,7 @@ func (v *verbs) resolveSourceBranch(ctx context.Context, log dlog.Logger, repoDi
 // is never a cleanup's to remove -- the repository's main worktree, the
 // requester's, or any registered workspace's. A read that fails fails the
 // create.
-func (v *verbs) sourceWorktreeToCleanUp(ctx context.Context, log dlog.Logger, repoDir string, spec CreateSpec) (string, error) {
+func (v *verbs) sourceWorktreeToCleanUp(ctx context.Context, log dlog.Logger, repoDir string, spec createRun) (string, error) {
 	fields := dlog.Context{"source_branch": spec.SourceBranch, "repo_dir": repoDir}
 	dir, main, held, err := gitclient.WorktreeHolding(ctx, v.deps.Git, repoDir, spec.SourceBranch)
 	if err != nil {

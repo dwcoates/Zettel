@@ -6,13 +6,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // PromptWorkspaces sends every named recipient one prompt from the sender's
@@ -84,7 +84,7 @@ type batchedSend struct {
 	key    string
 	asUser bool
 	// sent is every recipient the prompt was put to, in order.
-	sent []feed.SentTo
+	sent []viewapi.SentTo
 }
 
 func (s *server) newBatchedSend(sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *batchedSend {
@@ -117,15 +117,15 @@ func (b *batchedSend) submit(ctx context.Context, to *workspacev1.WorkspaceRef, 
 		// answer, never a revision.
 		return nil, nil, fmt.Errorf("an agent-sent prompt to %q was accepted as %T, not a turn", to.GetId(), resp.Msg.GetSuccess().GetOutcome())
 	}
-	b.draw(name, feed.SentFate{Queued: turn.GetHeld()})
+	b.draw(name, viewapi.SentFate{Queued: turn.GetHeld()})
 	return turn, nil, nil
 }
 
 // draw draws the send's one row again, naming NAME too, with how it fared there.
-func (b *batchedSend) draw(name string, fate feed.SentFate) {
+func (b *batchedSend) draw(name string, fate viewapi.SentFate) {
 	if name == "" {
 		return
 	}
-	b.sent = append(b.sent, feed.SentTo{Name: name, Fate: fate})
+	b.sent = append(b.sent, viewapi.SentTo{Name: name, Fate: fate})
 	b.s.deps.Feed.SentPrompt(ids.WorkspaceID(b.sender.GetId()), b.key, b.said, b.sent)
 }

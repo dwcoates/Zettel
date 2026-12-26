@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 const opForkPoint = "daemon.server.forkpoint"
@@ -27,9 +27,9 @@ const opForkPoint = "daemon.server.forkpoint"
 // ForkPoints is what the fleet answers about a fork's parent it serves
 // (workspace.Fleet).
 type ForkPoints interface {
-	HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use workspace.ForkUse) error
+	HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use workspaceapi.ForkUse) error
 	LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error
-	LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends workspace.TurnEnds) error
+	LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends workspaceapi.TurnEnds) error
 	ForkPointStands(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut) error
 }
 
@@ -159,7 +159,7 @@ func (s *server) standHeld(ctx context.Context, log dlog.Logger, parent ids.Work
 	}
 	bound := s.deps.ForkHoldBound
 	if bound <= 0 {
-		bound = workspace.DefaultForkHoldBound
+		bound = workspaceapi.DefaultForkHoldBound
 	}
 	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
@@ -194,7 +194,7 @@ func (s *server) ReleaseForkPoint(
 		if ctxend.Is(err) {
 			return nil, fail(s.log, "ReleaseForkPoint", err)
 		}
-		if err != nil && !errors.Is(err, workspace.ErrForkPointPassed) {
+		if err != nil && !errors.Is(err, workspaceapi.ErrForkPointPassed) {
 			// Recorded at ERROR where it was found (Fleet.ForkPointStands).
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
@@ -225,11 +225,11 @@ func forkable() *zettelv1.HoldForkPointResponse {
 // the rpc's own.
 func forkPointError(err error) *zettelv1.HoldForkPointError {
 	switch {
-	case errors.Is(err, workspace.ErrForkParentMoved), errors.Is(err, bounce.ErrMovedAway):
+	case errors.Is(err, workspaceapi.ErrForkParentMoved), errors.Is(err, bounce.ErrMovedAway):
 		return &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NotServedHere{NotServedHere: &zettelv1.HoldForkPointNotServedHere{}}}
-	case errors.Is(err, workspace.ErrForkNothingFinished):
+	case errors.Is(err, workspaceapi.ErrForkNothingFinished):
 		return &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NothingFinished{NothingFinished: &zettelv1.HoldForkPointNothingFinished{}}}
-	case errors.Is(err, workspace.ErrForkRefused):
+	case errors.Is(err, workspaceapi.ErrForkRefused):
 		return &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NoPoint{NoPoint: &zettelv1.HoldForkPointNoPoint{Detail: err.Error()}}}
 	}
 	return nil

@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/metricsquery"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
@@ -21,13 +20,13 @@ import (
 var now = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
 // facts is a repository's queue with nothing in it.
-func facts() merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: workspacestate.Repository{ID: "repo-1", Name: "doom"},
+func facts() mergeapi.SummaryFacts {
+	return mergeapi.SummaryFacts{Status: mergeapi.QueueStatus{Repository: workspacestate.Repository{ID: "repo-1", Name: "doom"},
 		ContextOptimization: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 // input is one repository's summary of a 24h window.
-func input(f merge.SummaryFacts) Input {
+func input(f mergeapi.SummaryFacts) Input {
 	return Input{Now: now, Window: 24 * time.Hour, Scoped: true, Queues: []Queue{{Facts: f}}}
 }
 
@@ -108,7 +107,7 @@ func TestRenderAStandingDeployHold(t *testing.T) {
 func TestRenderAQueueHeldForADeployCheck(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Status.DeployCheck = &merge.OwedDeployCheck{Stage: merge.CheckAssessing}
+	f.Status.DeployCheck = &mergeapi.OwedDeployCheck{Stage: mergeapi.CheckAssessing}
 
 	// Act
 	got := lines(t, Render(input(f)))
@@ -121,19 +120,19 @@ func TestRenderAQueueHeldForADeployCheck(t *testing.T) {
 
 func TestRenderTheMergeQueueLead(t *testing.T) {
 	tests := []struct {
-		stage merge.CheckStage
+		stage mergeapi.CheckStage
 		want  string
 	}{
-		{merge.CheckRollingOut, "checking"},
-		{merge.CheckAssessing, "checking"},
-		{merge.CheckFixing, "fixing"},
-		{merge.CheckEscalated, "escalated"},
+		{mergeapi.CheckRollingOut, "checking"},
+		{mergeapi.CheckAssessing, "checking"},
+		{mergeapi.CheckFixing, "fixing"},
+		{mergeapi.CheckEscalated, "escalated"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.want, func(t *testing.T) {
 			// Arrange
 			f := facts()
-			f.Status.DeployCheck = &merge.OwedDeployCheck{Stage: tc.stage}
+			f.Status.DeployCheck = &mergeapi.OwedDeployCheck{Stage: tc.stage}
 
 			// Act
 			got := lines(t, Render(input(f)))
@@ -147,7 +146,7 @@ func TestRenderTheMergeQueueLead(t *testing.T) {
 func TestRenderAnUnnamedLeadStagePanics(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Status.DeployCheck = &merge.OwedDeployCheck{Stage: 99}
+	f.Status.DeployCheck = &mergeapi.OwedDeployCheck{Stage: 99}
 
 	// Act and assert
 	defer func() {
@@ -158,8 +157,8 @@ func TestRenderAnUnnamedLeadStagePanics(t *testing.T) {
 	Render(input(f))
 }
 
-func entry(name string, mutate func(*merge.SummaryEntry)) merge.SummaryEntry {
-	e := merge.SummaryEntry{Member: merge.QueueMember{Name: name, Branch: name + "-branch"}}
+func entry(name string, mutate func(*mergeapi.SummaryEntry)) mergeapi.SummaryEntry {
+	e := mergeapi.SummaryEntry{Member: mergeapi.QueueMember{Name: name, Branch: name + "-branch"}}
 	if mutate != nil {
 		mutate(&e)
 	}
@@ -169,12 +168,12 @@ func entry(name string, mutate func(*merge.SummaryEntry)) merge.SummaryEntry {
 func TestRenderWaitingMergesInOrderWithTheirMarks(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Entries = []merge.SummaryEntry{
-		entry("hotfix", func(e *merge.SummaryEntry) { e.Member.Front = true }),
-		entry("follow-up", func(e *merge.SummaryEntry) { e.WaitsOnName = "hotfix" }),
-		entry("sleepy", func(e *merge.SummaryEntry) { e.ColdGated = true; e.Member.Front = true; e.WaitsOnName = "hotfix" }),
+	f.Entries = []mergeapi.SummaryEntry{
+		entry("hotfix", func(e *mergeapi.SummaryEntry) { e.Member.Front = true }),
+		entry("follow-up", func(e *mergeapi.SummaryEntry) { e.WaitsOnName = "hotfix" }),
+		entry("sleepy", func(e *mergeapi.SummaryEntry) { e.ColdGated = true; e.Member.Front = true; e.WaitsOnName = "hotfix" }),
 		entry("plain", nil),
-		entry("switched-off", func(e *merge.SummaryEntry) { e.Disabled = true }),
+		entry("switched-off", func(e *mergeapi.SummaryEntry) { e.Disabled = true }),
 	}
 
 	// Act
@@ -196,21 +195,21 @@ func TestRenderWaitingMergesInOrderWithTheirMarks(t *testing.T) {
 func TestRenderAMergeWaitingForAWorkspaceAnotherDaemonServes(t *testing.T) {
 	tests := []struct {
 		name string
-		wait merge.WaitElsewhere
+		wait mergeapi.WaitElsewhere
 		want string
 	}{
-		{"its own", merge.WaitElsewhere{Workspace: "ws-one", Name: "mover", Daemon: "elder"},
+		{"its own", mergeapi.WaitElsewhere{Workspace: "ws-one", Name: "mover", Daemon: "elder"},
 			"1. mover (waiting until this daemon serves its workspace, which another daemon still does)"},
-		{"the one it closes", merge.WaitElsewhere{Workspace: "ws-two", Name: "old-fix", Daemon: "elder"},
+		{"the one it closes", mergeapi.WaitElsewhere{Workspace: "ws-two", Name: "old-fix", Daemon: "elder"},
 			"1. mover (waiting until this daemon serves workspace old-fix, which it closes and another daemon still serves)"},
-		{"the one it closes, with no record left", merge.WaitElsewhere{Workspace: "ws-two", Daemon: "elder"},
+		{"the one it closes, with no record left", mergeapi.WaitElsewhere{Workspace: "ws-two", Daemon: "elder"},
 			"1. mover (waiting until this daemon serves workspace ws-two, which it closes and another daemon still serves)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			f := facts()
-			f.Entries = []merge.SummaryEntry{entry("mover", func(e *merge.SummaryEntry) {
+			f.Entries = []mergeapi.SummaryEntry{entry("mover", func(e *mergeapi.SummaryEntry) {
 				e.Member.Workspace, e.Member.Elsewhere = "ws-one", &tc.wait
 			})}
 
@@ -226,7 +225,7 @@ func TestRenderAMergeWaitingForAWorkspaceAnotherDaemonServes(t *testing.T) {
 func TestRenderASingleWaitingMergeIsSingular(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Entries = []merge.SummaryEntry{entry("only", nil)}
+	f.Entries = []mergeapi.SummaryEntry{entry("only", nil)}
 
 	// Act
 	got := lines(t, Render(input(f)))
@@ -238,7 +237,7 @@ func TestRenderASingleWaitingMergeIsSingular(t *testing.T) {
 func TestRenderMergesOutOfLineForARepair(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Entries = []merge.SummaryEntry{entry("fixer", func(e *merge.SummaryEntry) { e.Out = true })}
+	f.Entries = []mergeapi.SummaryEntry{entry("fixer", func(e *mergeapi.SummaryEntry) { e.Out = true })}
 
 	// Act
 	got := lines(t, Render(input(f)))
@@ -252,10 +251,10 @@ func TestRenderMergesOutOfLineForARepair(t *testing.T) {
 	}
 }
 
-func activeFacts(mutate func(*merge.SummaryActive)) merge.SummaryFacts {
+func activeFacts(mutate func(*mergeapi.SummaryActive)) mergeapi.SummaryFacts {
 	f := facts()
-	a := &merge.SummaryActive{SummaryEntry: entry("builder", func(e *merge.SummaryEntry) {
-		e.Member.Started, e.Member.Step = true, footer.StepTesting
+	a := &mergeapi.SummaryActive{SummaryEntry: entry("builder", func(e *mergeapi.SummaryEntry) {
+		e.Member.Started, e.Member.Step = true, mergeapi.StepTesting
 		e.ActiveSince = now.Add(-7 * time.Minute)
 	})}
 	if mutate != nil {
@@ -280,20 +279,20 @@ func TestRenderTheActiveMerge(t *testing.T) {
 }
 
 func TestRenderTheActiveMergesStepInTheSummarysWords(t *testing.T) {
-	tests := map[footer.MergeStep]string{
-		footer.StepFinishing:          "finishing",
-		footer.StepRebasing:           "rebase",
-		footer.StepTesting:            "test gate",
-		footer.StepCommitting:         "landing",
-		footer.StepDeploying:          "deploy",
-		footer.StepPostDeploy:         "deploy",
-		footer.StepConflictResolution: "conflict resolution",
-		footer.StepFixing:             "fixing tests",
+	tests := map[mergeapi.MergeStep]string{
+		mergeapi.StepFinishing:          "finishing",
+		mergeapi.StepRebasing:           "rebase",
+		mergeapi.StepTesting:            "test gate",
+		mergeapi.StepCommitting:         "landing",
+		mergeapi.StepDeploying:          "deploy",
+		mergeapi.StepPostDeploy:         "deploy",
+		mergeapi.StepConflictResolution: "conflict resolution",
+		mergeapi.StepFixing:             "fixing tests",
 	}
 	for step, want := range tests {
 		t.Run(string(step), func(t *testing.T) {
 			// Arrange
-			f := activeFacts(func(a *merge.SummaryActive) { a.Member.Step = step })
+			f := activeFacts(func(a *mergeapi.SummaryActive) { a.Member.Step = step })
 
 			// Act
 			got := lines(t, Render(input(f)))
@@ -306,7 +305,7 @@ func TestRenderTheActiveMergesStepInTheSummarysWords(t *testing.T) {
 
 func TestRenderTheActiveMergesRepairsAndWhatFailed(t *testing.T) {
 	// Arrange
-	f := activeFacts(func(a *merge.SummaryActive) {
+	f := activeFacts(func(a *mergeapi.SummaryActive) {
 		a.FixAttempts, a.FailingSuites = 2, []string{"daemon/merge", "webapp", "lisp", "e2e", "proto"}
 		a.ConflictAttempts, a.ConflictFiles = 1, []string{"service.proto"}
 	})
@@ -321,7 +320,7 @@ func TestRenderTheActiveMergesRepairsAndWhatFailed(t *testing.T) {
 
 func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 	// Arrange
-	f := activeFacts(func(a *merge.SummaryActive) {
+	f := activeFacts(func(a *mergeapi.SummaryActive) {
 		a.Version = &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
 		a.NextVersion = "2.9.0"
 	})
@@ -335,7 +334,7 @@ func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 
 func TestRenderAVersionThatCouldNotBeTold(t *testing.T) {
 	// Arrange
-	f := activeFacts(func(a *merge.SummaryActive) {
+	f := activeFacts(func(a *mergeapi.SummaryActive) {
 		a.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
 		a.VersionErr = errors.New("git is gone")
 	})
@@ -350,7 +349,7 @@ func TestRenderAVersionThatCouldNotBeTold(t *testing.T) {
 func TestRenderTheLandedMergeStillDeploying(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Status.Deploying = &merge.QueueMember{Name: "shipper"}
+	f.Status.Deploying = &mergeapi.QueueMember{Name: "shipper"}
 
 	// Act
 	got := lines(t, Render(input(f)))
@@ -391,7 +390,7 @@ func TestRenderTheWindowsLandingsNewestFirstAndOnlyTheLastFew(t *testing.T) {
 func TestRenderMergesThatLeftTheQueueWithoutLanding(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Status.OffQueue = []merge.OffQueueMember{
+	f.Status.OffQueue = []mergeapi.OffQueueMember{
 		{Name: "lost", Cause: "failed", LeftAt: now.Add(-2 * time.Hour)},
 		{Name: "evictee", Cause: "evicted", LeftAt: now.Add(-10 * time.Minute)},
 	}
@@ -422,7 +421,7 @@ func TestRenderTheEstimateOfWhenTheLastWaitingMergeLands(t *testing.T) {
 			if tc.active {
 				f = activeFacts(nil)
 			}
-			f.Entries = []merge.SummaryEntry{entry("a", nil), entry("b", nil)}
+			f.Entries = []mergeapi.SummaryEntry{entry("a", nil), entry("b", nil)}
 			in := input(f)
 			in.Timings.AvgRunning = tc.average
 
@@ -440,7 +439,7 @@ func TestRenderNoEstimateWithoutWaitingMergesOrAnAverage(t *testing.T) {
 	none := input(facts())
 	none.Timings.AvgRunning = time.Minute
 	unmeasured := facts()
-	unmeasured.Entries = []merge.SummaryEntry{entry("a", nil)}
+	unmeasured.Entries = []mergeapi.SummaryEntry{entry("a", nil)}
 
 	// Act and assert
 	for name, in := range map[string]Input{"no waiting merge": none, "no average": input(unmeasured)} {
@@ -526,10 +525,10 @@ func TestRenderSeveralRepositoriesEachUnderItsName(t *testing.T) {
 
 func TestRenderIsPlainTextEveryLineAFact(t *testing.T) {
 	// Arrange
-	f := activeFacts(func(a *merge.SummaryActive) { a.FixAttempts = 1 })
+	f := activeFacts(func(a *mergeapi.SummaryActive) { a.FixAttempts = 1 })
 	f.Pause = &mergestate.MergeQueuePause{At: now, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}
-	f.Entries = []merge.SummaryEntry{entry("a", nil), entry("b", func(e *merge.SummaryEntry) { e.WaitsOnName = "a" })}
-	f.Status.OffQueue = []merge.OffQueueMember{{Name: "x", Cause: "failed", LeftAt: now}}
+	f.Entries = []mergeapi.SummaryEntry{entry("a", nil), entry("b", func(e *mergeapi.SummaryEntry) { e.WaitsOnName = "a" })}
+	f.Status.OffQueue = []mergeapi.OffQueueMember{{Name: "x", Cause: "failed", LeftAt: now}}
 	in := input(f)
 	in.Timings = Timings{AvgRunning: time.Minute, AvgTotal: time.Minute}
 
@@ -714,34 +713,34 @@ func TestRenderWhatAQueueLeavesOffOfItsContextOptimization(t *testing.T) {
 }
 
 func TestRenderBatching(t *testing.T) {
-	batch := func(stage merge.BatchStage) *merge.BatchStatus {
-		return &merge.BatchStatus{Merges: []string{"a", "b"}, Stage: stage, Resolving: "b"}
+	batch := func(stage mergeapi.BatchStage) *mergeapi.BatchStatus {
+		return &mergeapi.BatchStatus{Merges: []string{"a", "b"}, Stage: stage, Resolving: "b"}
 	}
 	tests := []struct {
 		name     string
-		batching merge.BatchingStatus
+		batching mergeapi.BatchingStatus
 		want     string
 	}{
-		{"idle", merge.BatchingStatus{On: true}, "Batching: on, no batch at hand"},
-		{"choosing", merge.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute)}, "Batching: the merge queue lead chooses the next batch, asked 2m ago"},
-		{"unanswered", merge.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute), Unanswered: true}, "Batching: the queue waits for the merge queue lead to choose the next batch, last asked 2m ago"},
-		{"another repaired out of line", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Stage: merge.BatchFixingTests}}},
+		{"idle", mergeapi.BatchingStatus{On: true}, "Batching: on, no batch at hand"},
+		{"choosing", mergeapi.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute)}, "Batching: the merge queue lead chooses the next batch, asked 2m ago"},
+		{"unanswered", mergeapi.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute), Unanswered: true}, "Batching: the queue waits for the merge queue lead to choose the next batch, last asked 2m ago"},
+		{"another repaired out of line", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Stage: mergeapi.BatchStageFixingTests}}},
 			"Batching: 2 merges together (a, b), testing; out of line, 1 merge together (c), the merge queue lead fixes its tests"},
-		{"a fixed one waiting for the head", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Stage: merge.BatchWaiting}}},
+		{"a fixed one waiting for the head", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Stage: mergeapi.BatchStageWaiting}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), waiting for the head of the queue"},
-		{"the next one rebased meanwhile", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Resolving: "c", Stage: merge.BatchResolvingConflicts}}},
+		{"the next one rebased meanwhile", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), Repairing: []mergeapi.BatchStatus{{Merges: []string{"c"}, Resolving: "c", Stage: mergeapi.BatchStageResolvingConflicts}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), c resolves its conflicts"},
-		{"another chosen meanwhile", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), AskedAt: now.Add(-2 * time.Minute)},
+		{"another chosen meanwhile", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), AskedAt: now.Add(-2 * time.Minute)},
 			"Batching: 2 merges together (a, b), testing; the merge queue lead chooses another, asked 2m ago"},
-		{"another not chosen", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), AskedAt: now.Add(-2 * time.Minute), Unanswered: true},
+		{"another not chosen", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting), AskedAt: now.Add(-2 * time.Minute), Unanswered: true},
 			"Batching: 2 merges together (a, b), testing; the merge queue lead has not chosen another, last asked 2m ago"},
-		{"ready", merge.BatchingStatus{On: true, Batch: batch(merge.BatchWaiting)}, "Batching: 2 merges together (a, b), rebased and ready, its tests wait for the fix of the last deploy"},
-		{"passed", merge.BatchingStatus{On: true, Batch: &merge.BatchStatus{Merges: []string{"a", "b"}, Stage: merge.BatchWaiting, Passed: true}}, "Batching: 2 merges together (a, b), passed its tests, lands once the last deploy is approved"},
-		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
-		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), b resolves its conflicts"},
-		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},
-		{"with a mediator", merge.BatchingStatus{On: true, Batch: &merge.BatchStatus{Merges: []string{"a", "b"}, Mediator: "lisp-fixes", Stage: merge.BatchFixingTests}}, "Batching: batch lisp-fixes, 2 merges together (a, b), lisp-fixes fixes its tests"},
-		{"landed", merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},
+		{"ready", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageWaiting)}, "Batching: 2 merges together (a, b), rebased and ready, its tests wait for the fix of the last deploy"},
+		{"passed", mergeapi.BatchingStatus{On: true, Batch: &mergeapi.BatchStatus{Merges: []string{"a", "b"}, Stage: mergeapi.BatchStageWaiting, Passed: true}}, "Batching: 2 merges together (a, b), passed its tests, lands once the last deploy is approved"},
+		{"testing", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageTesting)}, "Batching: 2 merges together (a, b), testing"},
+		{"resolving", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageResolvingConflicts)}, "Batching: 2 merges together (a, b), b resolves its conflicts"},
+		{"fixing", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},
+		{"with a mediator", mergeapi.BatchingStatus{On: true, Batch: &mergeapi.BatchStatus{Merges: []string{"a", "b"}, Mediator: "lisp-fixes", Stage: mergeapi.BatchStageFixingTests}}, "Batching: batch lisp-fixes, 2 merges together (a, b), lisp-fixes fixes its tests"},
+		{"landed", mergeapi.BatchingStatus{On: true, Batch: batch(mergeapi.BatchStageLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -761,7 +760,7 @@ func TestRenderBatching(t *testing.T) {
 func TestRenderAMergeDroppedFromItsBatch(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.Status.OffQueue = []merge.OffQueueMember{{Name: "lost", Cause: "dropped_from_batch", LeftAt: now.Add(-2 * time.Hour)}}
+	f.Status.OffQueue = []mergeapi.OffQueueMember{{Name: "lost", Cause: "dropped_from_batch", LeftAt: now.Add(-2 * time.Hour)}}
 
 	// Act
 	got := lines(t, Render(input(f)))

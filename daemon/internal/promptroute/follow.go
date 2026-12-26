@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // ErrServedElsewhere is a call no daemon took: each one asked answered that
@@ -37,7 +37,7 @@ func movedAway(err error) bool {
 // (rollout.Controller).
 type Settling interface {
 	Serving
-	AwaitMoveSettled(ctx context.Context, ws ids.WorkspaceID) (rollout.Standing, error)
+	AwaitMoveSettled(ctx context.Context, ws ids.WorkspaceID) (deployapi.Standing, error)
 }
 
 // Follow has the daemon that serves WS take a call: ASK makes it at that
@@ -89,7 +89,7 @@ func AskHere(ctx context.Context, serving Settling, ws ids.WorkspaceID, ask func
 	if unsettled != nil {
 		return errors.Join(err, unsettled)
 	}
-	if standing != rollout.StandingOwned {
+	if standing != deployapi.StandingOwned {
 		return err
 	}
 	return ask()

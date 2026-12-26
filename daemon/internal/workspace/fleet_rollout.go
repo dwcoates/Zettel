@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -167,7 +168,7 @@ func (f *Fleet) AwaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 			continue
 		}
 		err := watcher.AwaitFree(ctx)
-		if !errors.Is(err, sessionwatcher.ErrWatcherClosed) {
+		if !errors.Is(err, sessionapi.ErrWatcherClosed) {
 			return err
 		}
 		log.Info("daemon.workspace.await_free", "the watcher a freeness wait stood on closed; the wait moves to the workspace's next watcher", nil)
@@ -251,12 +252,6 @@ func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn i
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
 }
 
-// ErrTurnMovedAway is what a turn wait answers when a handover took the
-// workspace from this daemon under it: the turn goes on, and its end is the
-// next daemon's to tell. It wraps sessionwatcher.ErrWatcherClosed, so a caller
-// that only asks whether the watcher closed still reads that.
-var ErrTurnMovedAway = fmt.Errorf("workspace: the workspace was handed to another daemon, where the turn goes on: %w", sessionwatcher.ErrWatcherClosed)
-
 // awaitTurn is the wait AwaitTurnEnd states, made on each watcher by WAIT.
 func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	waiting := false
@@ -278,7 +273,7 @@ func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 		}
 		if watcher != nil {
 			how, err := wait(watcher, ctx, turn)
-			if errors.Is(err, sessionwatcher.ErrWatcherClosed) && f.isHandedOver(ws) {
+			if errors.Is(err, sessionapi.ErrWatcherClosed) && f.isHandedOver(ws) {
 				return 0, ErrTurnMovedAway
 			}
 			if !held || !errors.Is(err, sessionwatcher.ErrClosedBeforeTurn) {

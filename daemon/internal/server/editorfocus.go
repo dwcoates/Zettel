@@ -6,9 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/hostapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -22,15 +22,15 @@ const opEditorFocus = "daemon.server.report_editor_focus"
 type Banners interface {
 	// Focus is Emacs's desktop focus, the one every banner is decided on. The
 	// server is handed no other, so the focus it moves is the banners' own.
-	Focus() *desktopnotify.Focus
+	Focus() EditorFocus
 	// Claim answers the newest held banner and lets go of every banner held.
-	Claim() desktopnotify.Claim
+	Claim() hostapi.Claim
 	// Forget lets go of every held banner, for reason.
 	Forget(reason string)
 	// Notify posts an agent's banner for ws, answering what was decided.
-	Notify(ws ids.WorkspaceID, message string) desktopnotify.Decision
+	Notify(ws ids.WorkspaceID, message string) hostapi.Decision
 	// NoProgramCause is why no banner program could be resolved, asked only
-	// after Notify answered desktopnotify.NoProgram.
+	// after Notify answered hostapi.NoProgram.
 	NoProgramCause() string
 	// Clicked relays a click the launcher reported for ws.
 	Clicked(ws ids.WorkspaceID)
@@ -79,7 +79,7 @@ func (s *server) reportFocus(focused bool) (gained, stands bool) {
 	if err == nil {
 		return gained, true
 	}
-	if !errors.Is(err, desktopnotify.ErrNoEmacsStream) {
+	if !errors.Is(err, hostapi.ErrNoEmacsStream) {
 		// The focus holder refuses for exactly one reason; any other is a
 		// broken invariant, never an arm.
 		panic("server: an unrecognized focus refusal: " + err.Error())
@@ -93,7 +93,7 @@ func (s *server) reportFocus(focused bool) (gained, stands bool) {
 // focusClaim answers what an accepted report claimed: nothing unless it is a
 // gain, and for a gain the newest held banner's workspace among this daemon's
 // and ELSEWHERE, what the other live daemons held, or that none was held.
-func (s *server) focusClaim(gained bool, elsewhere []desktopnotify.Claim) *zettelv1.ReportEditorFocusSuccess {
+func (s *server) focusClaim(gained bool, elsewhere []hostapi.Claim) *zettelv1.ReportEditorFocusSuccess {
 	if !gained {
 		return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_NoGain{
 			NoGain: &zettelv1.ReportEditorFocusNoGain{},

@@ -400,10 +400,6 @@ type Announcer interface {
 // go. It returns only if the exit could not be started.
 type ExitFunc func(ctx context.Context) error
 
-// ErrNothingScheduled is Cancel's refusal when no schedule is in force. It is
-// UpdateShutdownScheduleError.nothing_scheduled.
-var ErrNothingScheduled = errors.New("drain: nothing is scheduled to cancel")
-
 // ErrNoLiveSession is the stand's answer when the workspace has no shim this
 // daemon can address. It is a STATE, not a fault: nothing is up to stand down,
 // so the sweep defers the workspace at debug rather than reporting a failure

@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -311,7 +311,7 @@ func (s *server) WatchPage(
 		defer s.holdWebhostPage(page.id, host)()
 		// A HOST ATTACHING ON ANOTHER WEBAPP than the installed one is
 		// reloaded onto it (deploy/webhost.go): a handover never reloads it.
-		s.deps.Deploy.ReconcileWebhost(deploy.WebhostEdgeHostAttached)
+		s.deps.Deploy.ReconcileWebhost(deployapi.WebhostEdgeHostAttached)
 	}
 	// A WORKSPACE PAGE'S VIEW IS COUNTED HELD for exactly as long as its
 	// document's stream stands (pageheld): the stream ends with the document.

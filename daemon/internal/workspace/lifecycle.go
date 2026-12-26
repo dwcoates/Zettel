@@ -17,37 +17,6 @@ import (
 	"zettel/daemon/internal/workspacesteps"
 )
 
-// This file is a create's part in its repository's LIFECYCLE
-// (repoconfig.v1.LifecycleConfig): the facts the hooks of every later stage
-// read (who created the workspace, and the Slack message it was created for),
-// and the CREATION STAGE, run once the workspace is registered and before its
-// session's first prompt.
-//
-// THE DAEMON NEVER POSTS TO SLACK. A workspace created for a Slack message
-// records the message and stores it among its links as a reference; what the
-// thread is told is the repository's hooks' to say, the emoji-ack defaults
-// included (lifecycleconfig/stages.go).
-//
-// A CREATION SCRIPT THAT FAILS FAILS THE CREATE, which is undone (create's
-// unmaterialize) and reported to the repository's main workspace like every
-// failed create (reportCreateFailure): a workspace whose repository could not
-// set it up is never handed over half-made.
-
-// SlackOriginLabel is the label the originating thread is stored under among
-// the workspace's links.
-const SlackOriginLabel = "Originating Slack thread"
-
-// ArmLifecycleConfigInvalid is a create into a repository whose lifecycle
-// config is unusable, so its creation stage cannot be read
-// (zettel.v1.CreateWorkspaceError.lifecycle_config_invalid). Its `path` and
-// `detail` fields name the file and why.
-const ArmLifecycleConfigInvalid = "lifecycle_config_invalid"
-
-// ArmCreationHookFailed is a create whose creation-stage hook failed
-// (zettel.v1.CreateWorkspaceError.creation_hook_failed). Its `path`,
-// `detail` and `log_path` fields name the hook, how it failed, and its log.
-const ArmCreationHookFailed = "creation_hook_failed"
-
 // creationStage is the creation stage one create runs: the repository's
 // config as the create read it, and the hooks it chose for the workspace's
 // kind and target.
@@ -85,12 +54,12 @@ func (v *verbs) readLifecycle(log dlog.Logger, repoDir string) (*repoconfigv1.Li
 // landing into TARGETDIR of the repository at REPODIR. An intake workspace
 // runs none: it does none of the repository's work,
 // only works out what a request is and hands it on (intake.go).
-func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec CreateSpec, repoDir, targetDir string) creationStage {
+func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec createRun, repoDir, targetDir string) creationStage {
 	if spec.Intake {
 		return creationStage{}
 	}
 	builtins := lifecycleconfig.Builtins{CheckoutRoot: v.deps.CheckoutRoot}
-	hooks := builtins.Hooks(cfg, lifecycleconfig.StageCreation, spec.originator, dirpath.Same(targetDir, repoDir))
+	hooks := builtins.Hooks(cfg, lifecycleconfig.StageCreation, spec.Originator(), dirpath.Same(targetDir, repoDir))
 	return creationStage{repoRoot: repoDir, hooks: hooks}
 }
 
@@ -128,7 +97,7 @@ func (v *verbs) recordOrigin(ctx context.Context, log dlog.Logger, record worksp
 // runCreationScripts runs the stage's script hooks, in order, from the
 // repository's main checkout root, and answers the first failure as the
 // create's refusal. Prompt hooks are the initial prompt's (creationPrompts).
-func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, stage creationStage) error {
+func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, stage creationStage) error {
 	env := lifecycleconfig.HookEnv(record.Dir, lifecycleconfig.StageCreation, spec.SlackThread)
 	for i, hook := range stage.hooks {
 		script := hook.GetScript()
@@ -138,7 +107,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 		spec.steps.Enter(workspacesteps.CreationScripts)
 		logPath := merge.LifecycleLogPath(v.deps.StateDir, lifecycleconfig.StageCreation, v.now(), i)
 		fields := dlog.Context{"hook": i, "script": script.GetPath(), "log": logPath, "repo_root": stage.repoRoot,
-			"originator": spec.originator.String(), "timeout_seconds": script.GetTimeoutSeconds()}
+			"originator": spec.Originator().String(), "timeout_seconds": script.GetTimeoutSeconds()}
 		log.Info(opCreate, "a creation script hook started", fields)
 		ran := merge.RunKeptScript(ctx, v.deps.HookRunner, stage.repoRoot, script, env, logPath)
 		failure := ran.Failure(script)
@@ -163,7 +132,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 // as the text the initial prompt carries after its commission. A prompt
 // naming the originating thread of a workspace created for none fails the
 // create: the hook cannot be what its author wrote.
-func creationPrompts(log dlog.Logger, spec CreateSpec, stage creationStage) (string, error) {
+func creationPrompts(log dlog.Logger, spec createRun, stage creationStage) (string, error) {
 	var texts []string
 	for i, hook := range stage.hooks {
 		prompt := hook.GetPrompt()
@@ -173,7 +142,7 @@ func creationPrompts(log dlog.Logger, spec CreateSpec, stage creationStage) (str
 		text, err := lifecycleconfig.ExpandPrompt(prompt.GetText(), spec.SlackThread)
 		if err != nil {
 			log.Error(opCreate, "a creation prompt hook names the originating Slack thread of a workspace created for none; the create is undone", dlog.Context{
-				"hook": i, "originator": spec.originator.String(), "cause": err.Error()})
+				"hook": i, "originator": spec.Originator().String(), "cause": err.Error()})
 			return "", refuseWith(log, "CreateWorkspace", ArmCreationHookFailed,
 				fmt.Sprintf("creation prompt hook %d: %v", i, err), false,
 				map[string]any{"path": "", "detail": err.Error(), "log_path": ""})

@@ -6,10 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/queuesummary"
 )
 
@@ -42,7 +42,7 @@ func (s *server) GetMergeQueueSummary(
 	}
 	in := queuesummary.Input{Now: until, Window: window, Scoped: scope != nil}
 	for _, f := range facts {
-		landings, err := s.deps.Merge.Landings(ctx, merge.RepositoryScope{ID: f.Status.Repository.ID}, since, until)
+		landings, err := s.deps.Merge.Landings(ctx, mergeapi.RepositoryScope{ID: f.Status.Repository.ID}, since, until)
 		if err != nil {
 			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 		}

@@ -226,18 +226,6 @@ func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.Workspac
 	return nil
 }
 
-// WaitElsewhere is why a merge in line waits though its place would admit it:
-// another daemon serves a workspace it touches.
-type WaitElsewhere struct {
-	// Workspace is that workspace, the merge's own or one its landing closes.
-	Workspace ids.WorkspaceID
-	// Name is its name, "" when the queue's read found none: no record of it is
-	// left.
-	Name string
-	// Daemon names the daemon serving it, as Standing.WhoServes does.
-	Daemon string
-}
-
 // waitElsewhereOf answers the WaitElsewhere of ENTRY, whose own workspace is
 // named NAME, nil for a merge that waits for no other daemon.
 func (o *orchestrator) waitElsewhereOf(entry mergestate.MergeQueueEntry, name string) *WaitElsewhere {

@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/workspace"
 )
 
 // openFeedLink clicks one feed link in the source row.
@@ -55,8 +55,8 @@ func openFeedLinkOn(t *testing.T, h *harness, href, source string, report bool) 
 
 // unresolvedLink seeds the verb's answer for a link that named no file.
 func unresolvedLink(h *harness, href string) {
-	h.Verbs.feedLinkUnresolved = &workspace.UnresolvedLink{Href: href, Question: "which file is " + href + "?"}
-	h.Verbs.feedLinkErr = &workspace.Refusal{Rpc: "OpenInEditor", Arm: workspace.ArmLinkUnresolved,
+	h.Verbs.feedLinkUnresolved = &workspaceapi.UnresolvedLink{Href: href, Question: "which file is " + href + "?"}
+	h.Verbs.feedLinkErr = &workspaceapi.Refusal{Rpc: "OpenInEditor", Arm: workspaceapi.ArmLinkUnresolved,
 		Reason: "no file", Fields: map[string]any{"href": href}}
 }
 
@@ -256,7 +256,7 @@ func TestAWebFallbackFeedLinkAsksTheVerbNotToReport(t *testing.T) {
 func TestAnUnresolvedWebFallbackFeedLinkAnswersLinkUnresolvedAndAsksNothing(t *testing.T) {
 	// Arrange: the verb answers the silent refusal, with no question.
 	h := newHarness(t)
-	h.Verbs.feedLinkErr = &workspace.Refusal{Rpc: "OpenInEditor", Arm: workspace.ArmLinkUnresolved,
+	h.Verbs.feedLinkErr = &workspaceapi.Refusal{Rpc: "OpenInEditor", Arm: workspaceapi.ArmLinkUnresolved,
 		Reason: "no file", Fields: map[string]any{"href": "notes.org"}}
 
 	// Act.
@@ -295,6 +295,6 @@ func TestLinkQuestionKeyIsTheSharedDaemonKeyShape(t *testing.T) {
 		t.Fatalf("linkQuestionKey: %v", err)
 	}
 	if !regexp.MustCompile(`^link-unresolved-[0-9a-f]{32}$`).MatchString(key) {
-		t.Fatalf("key = %q, want prompthandler.MintKey's shape under the link-unresolved prefix", key)
+		t.Fatalf("key = %q, want promptapi.MintKey's shape under the link-unresolved prefix", key)
 	}
 }

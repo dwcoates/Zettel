@@ -7,12 +7,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // stampedSubmit is a well-formed submission the editor stamped at AT.
@@ -24,20 +22,20 @@ func stampedSubmit(at int64) *zettelv1.SubmitPromptRequest {
 
 func TestEchoPushOfNamesTheDrawThatEndsAStampedPromptsEcho(t *testing.T) {
 	const at = int64(1_700_000_000_123)
-	delivered := prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	delivered := promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-7",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	held := delivered
 	kind := promptstate.HoldKind(1)
-	held.Disposition = promptqueue.Disposition{Held: &kind}
+	held.Disposition = promptapi.Disposition{Held: &kind}
 	refused := delivered
-	refused.Disposition = promptqueue.Disposition{RefusedArm: promptqueue.ArmMerging}
+	refused.Disposition = promptapi.Disposition{RefusedArm: promptapi.ArmMerging}
 	turnless := delivered
 	turnless.Turn = ""
-	panel := prompthandler.Outcome{Recognition: prompthandler.RecognizedPanel}
-	turnlessAct := prompthandler.Outcome{Recognition: prompthandler.RecognizedAct}
+	panel := promptapi.Outcome{Recognition: promptapi.RecognizedPanel}
+	turnlessAct := promptapi.Outcome{Recognition: promptapi.RecognizedAct}
 	turn := &conversationv1.TurnId{Value: "turn-7"}
 	row := &zettelv1.WatchWebWorkspaceResponse{Push: &zettelv1.WatchWebWorkspaceResponse_PromptEcho{
 		PromptEcho: &zettelv1.WebWorkspacePromptEcho{Turn: turn, SubmittedAtUnixMs: at},
@@ -48,7 +46,7 @@ func TestEchoPushOfNamesTheDrawThatEndsAStampedPromptsEcho(t *testing.T) {
 	tests := []struct {
 		name    string
 		req     *zettelv1.SubmitPromptRequest
-		outcome prompthandler.Outcome
+		outcome promptapi.Outcome
 		want    *zettelv1.WatchWebWorkspaceResponse
 	}{
 		{"a stamped delivered prompt ends at its row", stampedSubmit(at), delivered, row},
@@ -90,10 +88,10 @@ func openWebAttached(t *testing.T, h *harness) *connect.ServerStreamForClient[ze
 func TestASubmittedPromptsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-7",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	stream := openWebAttached(t, h)
 
@@ -113,10 +111,10 @@ func TestAThreadQuestionsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.Chat.parent = nodeParent("n1", "")
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-7",
-		Disposition: promptqueue.Disposition{Delivered: true},
+		Disposition: promptapi.Disposition{Delivered: true},
 	}
 	req := stampedSubmit(1_700_000_000_123)
 	req.Workspace = withThread(h)
@@ -142,10 +140,10 @@ func TestAHeldPromptsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	kind := promptstate.HoldReconnect
-	h.Prompts.outcome = prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone,
+	h.Prompts.outcome = promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone,
 		Turn:        "turn-7",
-		Disposition: promptqueue.Disposition{Held: &kind},
+		Disposition: promptapi.Disposition{Held: &kind},
 	}
 	stream := openWebAttached(t, h)
 
@@ -165,11 +163,11 @@ func TestAPromptEchoIsRecorded(t *testing.T) {
 	kind := promptstate.HoldReconnect
 	tests := []struct {
 		name        string
-		disposition promptqueue.Disposition
+		disposition promptapi.Disposition
 		held        bool
 	}{
-		{"a delivered prompt", promptqueue.Disposition{Delivered: true}, false},
-		{"a held prompt", promptqueue.Disposition{Held: &kind}, true},
+		{"a delivered prompt", promptapi.Disposition{Delivered: true}, false},
+		{"a held prompt", promptapi.Disposition{Held: &kind}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -178,8 +176,8 @@ func TestAPromptEchoIsRecorded(t *testing.T) {
 			log := &recordingLogger{}
 
 			// Act.
-			h.Server.(*server).pushPromptEcho(log, testWorkspaceID, stampedSubmit(1_700_000_000_123), prompthandler.Outcome{
-				Recognition: prompthandler.RecognizedNone,
+			h.Server.(*server).pushPromptEcho(log, testWorkspaceID, stampedSubmit(1_700_000_000_123), promptapi.Outcome{
+				Recognition: promptapi.RecognizedNone,
 				Turn:        "turn-7",
 				Disposition: tt.disposition,
 			})
@@ -201,8 +199,8 @@ func TestAnUnstampedPromptsEchoIsNotPushed(t *testing.T) {
 	log := &recordingLogger{}
 
 	// Act.
-	h.Server.(*server).pushPromptEcho(log, testWorkspaceID, submitRequest(), prompthandler.Outcome{
-		Recognition: prompthandler.RecognizedNone, Turn: "turn-7", Disposition: promptqueue.Disposition{Delivered: true},
+	h.Server.(*server).pushPromptEcho(log, testWorkspaceID, submitRequest(), promptapi.Outcome{
+		Recognition: promptapi.RecognizedNone, Turn: "turn-7", Disposition: promptapi.Disposition{Delivered: true},
 	})
 
 	// Assert.

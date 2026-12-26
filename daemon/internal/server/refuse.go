@@ -11,8 +11,13 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -23,19 +28,12 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // THE ONE REFUSAL PATH. Every component states its refusal as an ARM NAME —
-// workspace.Refusal.Arm, merge.RefusalError.Arm, or a documented sentinel — and
+// workspaceapi.Refusal.Arm, mergeapi.RefusalError.Arm, or a documented sentinel — and
 // the contract spells the same condition with the same arm name under every rpc
 // that can raise it. So the mapping from a component's refusal onto an rpc's
 // `<Rpc>Error` arm is ONE function driven by that name, rather than forty
@@ -73,9 +71,9 @@ type refusal struct {
 func (s *server) asRefusal(err error) (refusal, bool) {
 	// A FAILED ADOPTION ATTEMPT IS not_yet_adopted WHATEVER IT FAILED OF, so it
 	// is read before any arm its cause could spell: the daemon retries it.
-	var attempt *rollout.AttemptFailedError
+	var attempt *deployapi.AttemptFailedError
 	if errors.As(err, &attempt) {
-		return s.fill(refusal{Arm: workspace.ArmNotYetAdopted, Reason: err.Error()}), true
+		return s.fill(refusal{Arm: workspaceapi.ArmNotYetAdopted, Reason: err.Error()}), true
 	}
 	// A FAMILY RULE REFUSING (wsm/family.go) is spelled with the same arm
 	// under every rpc that can raise it, so it is mapped here once, whichever
@@ -83,7 +81,7 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	if family, ok := familyRefusal(err); ok {
 		return s.fill(family), true
 	}
-	if wsRefusal, ok := workspace.AsRefusal(err); ok {
+	if wsRefusal, ok := workspaceapi.AsRefusal(err); ok {
 		return s.fill(refusal{
 			Arm:      wsRefusal.Arm,
 			Reason:   wsRefusal.Reason,
@@ -94,10 +92,10 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 			Fields: wsRefusal.Fields,
 		}), true
 	}
-	if mergeRefusal, ok := merge.Refused(err); ok {
+	if mergeRefusal, ok := mergeapi.Refused(err); ok {
 		return s.fill(refusal{Arm: mergeRefusal.Arm, Reason: mergeRefusal.Reason, Fields: mergeRefusal.Fields}), true
 	}
-	var confirm *workspace.ConfirmRequired
+	var confirm *workspaceapi.ConfirmRequired
 	if errors.As(err, &confirm) {
 		return s.fill(refusal{
 			Arm:    "confirm_required",
@@ -108,13 +106,13 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	if updateRefusal, ok := classifierupdate.AsRefusal(err); ok {
 		return s.fill(refusal{Arm: updateRefusal.Arm, Reason: updateRefusal.Reason, Fields: updateRefusal.Fields}), true
 	}
-	var shimRefusal *workspace.ShimRefusal
+	var shimRefusal *workspaceapi.ShimRefusal
 	if errors.As(err, &shimRefusal) {
 		return s.fill(refusal{Arm: shimRefusal.Arm, Reason: shimRefusal.Detail}), true
 	}
 	// THE STANDING EDIT'S OWN TURN rides the being_edited arm, so the refusal
 	// names the prompt that is being edited rather than only saying one is.
-	var beingEdited *promptqueue.BeingEditedError
+	var beingEdited *promptapi.BeingEditedError
 	if errors.As(err, &beingEdited) {
 		return s.fill(refusal{
 			Arm:    "being_edited",
@@ -124,7 +122,7 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	}
 	// A REFUSED RELEASE RIDES ITS CAUSE, the nested arm of release_refused,
 	// so the card says why rather than one sentence for every cause.
-	var releaseRefused *promptqueue.ReleaseRefusedError
+	var releaseRefused *promptapi.ReleaseRefusedError
 	if errors.As(err, &releaseRefused) {
 		return s.fill(refusal{
 			Arm:    "release_refused",
@@ -134,7 +132,7 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	}
 	// THE ENTRY THAT IS AHEAD NOW rides the above_moved arm, so the refusal
 	// names it; nothing ahead leaves the optional field unset.
-	var aboveMoved *promptqueue.AboveMovedError
+	var aboveMoved *promptapi.AboveMovedError
 	if errors.As(err, &aboveMoved) {
 		fields := map[string]any{}
 		if aboveMoved.Current != "" {
@@ -145,58 +143,58 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	// THE COLD GATE'S OWN SENTENCE, not this package's error string: the arm's
 	// `detail` is what a client shows the user, and it must read the way the
 	// gate card and the footer's cold-gate line read.
-	var coldGate *promptqueue.ColdGateRefusal
+	var coldGate *promptapi.ColdGateRefusal
 	if errors.As(err, &coldGate) {
 		return s.fill(refusal{Arm: "cold_gate", Reason: coldGate.Detail}), true
 	}
 
 	switch {
 	// The prompt handler's own refusals.
-	case errors.Is(err, prompthandler.ErrFeedNotInWorkspace):
+	case errors.Is(err, promptapi.ErrFeedNotInWorkspace):
 		return s.fill(refusal{Arm: "feed_not_in_workspace", Reason: err.Error()}), true
-	case errors.Is(err, prompthandler.ErrDuplicateSubmission):
+	case errors.Is(err, promptapi.ErrDuplicateSubmission):
 		return s.fill(refusal{Arm: "duplicate_submission", Reason: err.Error()}), true
 
 	// The prompt queue's refusals, as promptqueue/api.go maps them.
-	case errors.Is(err, promptqueue.ErrMerging):
+	case errors.Is(err, promptapi.ErrMerging):
 		return s.fill(refusal{Arm: "merging", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
+	case errors.Is(err, promptapi.ErrWorkspaceDisabled):
 		return s.fill(refusal{Arm: "workspace_disabled", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrNoSession):
+	case errors.Is(err, promptapi.ErrNoSession):
 		// THE DAEMON'S ACCOUNT RIDES THE ARM'S detail, so the composer says
 		// why nothing was sent. Every queue refusal is a *NoSessionError
 		// (promptqueue TestEveryNoSessionRefusalStatesItsCause).
-		var cause *promptqueue.NoSessionError
+		var cause *promptapi.NoSessionError
 		if !errors.As(err, &cause) {
 			panic(fmt.Sprintf("server: a no_session refusal carries no account (%v)", err))
 		}
 		return s.fill(refusal{Arm: "no_session", Reason: err.Error(), Fields: map[string]any{"detail": cause.Cause}}), true
-	case errors.Is(err, promptqueue.ErrNoSuchHold):
+	case errors.Is(err, promptapi.ErrNoSuchHold):
 		return s.fill(refusal{Arm: "no_such_hold", Reason: err.Error(), NotFound: true}), true
-	case errors.Is(err, promptqueue.ErrBeingDelivered):
+	case errors.Is(err, promptapi.ErrBeingDelivered):
 		return s.fill(refusal{Arm: "being_delivered", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrAlreadyDelivered):
+	case errors.Is(err, promptapi.ErrAlreadyDelivered):
 		return s.fill(refusal{Arm: "already_delivered", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrNotHeld):
+	case errors.Is(err, promptapi.ErrNotHeld):
 		return s.fill(refusal{Arm: "not_held", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrNotEditing):
+	case errors.Is(err, promptapi.ErrNotEditing):
 		return s.fill(refusal{Arm: "not_editing", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrNoEditor):
+	case errors.Is(err, promptapi.ErrNoEditor):
 		return s.fill(refusal{Arm: "no_editor", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrNotAPrompt):
+	case errors.Is(err, promptapi.ErrNotAPrompt):
 		return s.fill(refusal{Arm: "not_a_prompt", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrAboveNotAPrompt):
+	case errors.Is(err, promptapi.ErrAboveNotAPrompt):
 		return s.fill(refusal{Arm: "above_not_a_prompt", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrAboveOtherAuthor):
+	case errors.Is(err, promptapi.ErrAboveOtherAuthor):
 		return s.fill(refusal{Arm: "above_other_author", Reason: err.Error()}), true
-	case errors.Is(err, promptqueue.ErrThreadQuestion):
+	case errors.Is(err, promptapi.ErrThreadQuestion):
 		return s.fill(refusal{Arm: "thread_question", Reason: err.Error()}), true
 
 	// A VIEW LET GO OF its workspace: the transfer became final after the
 	// call resolved it, and the call is refused as one made now is
 	// (resolveRef).
-	case errors.Is(err, chat.ErrReleased), errors.Is(err, feed.ErrReleased):
-		return s.fill(refusal{Arm: workspace.ArmTransferringAway, Reason: err.Error(), Info: true}), true
+	case errors.Is(err, chat.ErrReleased), errors.Is(err, viewapi.ErrReleased):
+		return s.fill(refusal{Arm: workspaceapi.ArmTransferringAway, Reason: err.Error(), Info: true}), true
 
 	// The chat service's refusals.
 	case errors.Is(err, chat.ErrUnknownNode):
@@ -205,39 +203,39 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 		return s.fill(refusal{Arm: "thread_awaiting_first_answer", Reason: err.Error()}), true
 
 	// The feed resolver's page-walk refusals.
-	case errors.Is(err, feed.ErrUnknownFeed):
+	case errors.Is(err, viewapi.ErrUnknownFeed):
 		return s.fill(refusal{Arm: "feed_not_in_workspace", Reason: err.Error()}), true
 
 	// The drain controller's one refusal.
-	case errors.Is(err, drain.ErrNothingScheduled):
+	case errors.Is(err, deployapi.ErrNothingScheduled):
 		return s.fill(refusal{Arm: "nothing_scheduled", Reason: err.Error()}), true
 
 	// The rollout controller's three, per ERROR-ARMS "Drain and rollout
 	// refusal arms".
-	case errors.Is(err, rollout.ErrNoTransferAnnounced):
+	case errors.Is(err, deployapi.ErrNoTransferAnnounced):
 		return s.fill(refusal{Arm: "no_transfer_announced", Reason: err.Error()}), true
-	case errors.Is(err, rollout.ErrNotNewest):
+	case errors.Is(err, deployapi.ErrNotNewest):
 		return s.fill(refusal{Arm: "not_newest", Reason: err.Error()}), true
 	// BEFORE not_yet_adopted, which it wraps: a refused mid-work adoption is
 	// not a rendezvous still under way, and a caller that retries it as one
 	// only flips its webview between the two daemons until the incumbent's
 	// next transfer. A workspace the incumbent took back is the same answer: the
 	// incumbent serves it, and its next transfer says when to adopt.
-	case errors.Is(err, rollout.ErrMidWorkRefused), errors.Is(err, rollout.ErrReclaimed):
+	case errors.Is(err, deployapi.ErrMidWorkRefused), errors.Is(err, deployapi.ErrReclaimed):
 		return s.fill(refusal{Arm: "transfer_deferred", Reason: err.Error()}), true
-	case errors.Is(err, rollout.ErrNotYetAdopted):
+	case errors.Is(err, deployapi.ErrNotYetAdopted):
 		return s.fill(refusal{Arm: "not_yet_adopted", Reason: err.Error()}), true
-	case errors.Is(err, rollout.ErrJoining):
+	case errors.Is(err, deployapi.ErrJoining):
 		return s.fill(refusal{Arm: "joining", Reason: err.Error()}), true
-	case errors.Is(err, rollout.ErrTransferredAway):
-		return s.fill(refusal{Arm: workspace.ArmTransferringAway, Reason: err.Error()}), true
-	case errors.Is(err, rollout.ErrParticipantNotExpected):
+	case errors.Is(err, deployapi.ErrTransferredAway):
+		return s.fill(refusal{Arm: workspaceapi.ArmTransferringAway, Reason: err.Error()}), true
+	case errors.Is(err, deployapi.ErrParticipantNotExpected):
 		return s.fill(refusal{Arm: "participant_not_expected", Reason: err.Error()}), true
 
 	// A HANDOVER'S MOVE HAS SEALED what it carries to the successor: the
 	// request is the successor's to take, and the arm names its address.
 	case errors.Is(err, bounce.ErrMovedAway):
-		return s.fill(refusal{Arm: workspace.ArmTransferringAway, Reason: err.Error()}), true
+		return s.fill(refusal{Arm: workspaceapi.ArmTransferringAway, Reason: err.Error()}), true
 	}
 	return refusal{}, false
 }
@@ -260,7 +258,7 @@ func (s *server) fill(r refusal) refusal {
 		fields[name] = value
 	}
 	r.Fields = fields
-	if _, ok := r.Fields["address"]; !ok && r.Arm == workspace.ArmTransferringAway {
+	if _, ok := r.Fields["address"]; !ok && r.Arm == workspaceapi.ArmTransferringAway {
 		r.Fields["address"] = s.successorForClients()
 	}
 	// not_yet_adopted NAMES THE OTHER DAEMON THAT SERVES THE WORKSPACE, so a
@@ -269,7 +267,7 @@ func (s *server) fill(r refusal) refusal {
 	// they share one the arm names none, whatever the component set: told its
 	// own address, an editor asked this daemon again at once, over 100 times a
 	// second (2026-12-23). The client then waits for the adoption.
-	if r.Arm == workspace.ArmNotYetAdopted {
+	if r.Arm == workspaceapi.ArmNotYetAdopted {
 		delete(r.Fields, "address")
 		if incumbent := s.deps.IncumbentAddress(); incumbent != "" && s.deps.SharedAddress() == "" {
 			r.Fields["address"] = incumbent
@@ -305,7 +303,7 @@ func (s *server) refuse(log dlog.Logger, rpc string, resp proto.Message, r refus
 	// contract carries no typed transferring_away arm answers it as an error,
 	// and the error's metadata carries the address its arm would have, so a
 	// client follows the handover the same way for every verb.
-	if address, ok := r.Fields["address"].(string); ok && address != "" && r.Arm == workspace.ArmTransferringAway {
+	if address, ok := r.Fields["address"].(string); ok && address != "" && r.Arm == workspaceapi.ArmTransferringAway {
 		nameInMetadata(err, SuccessorHeader, address)
 	}
 	return err
@@ -595,13 +593,13 @@ func (s *server) resolveRef(ctx context.Context, rpc string, ref *workspacev1.Wo
 		return resolved{}, nil, fmt.Errorf("%s: serving standing %q: %w", rpc, id, err)
 	}
 	switch standing {
-	case workspace.StandingOwned:
-	case workspace.StandingTransferringAway:
+	case workspaceapi.StandingOwned:
+	case workspaceapi.StandingTransferringAway:
 		r := s.transferringAway(id)
 		return resolved{}, &r, nil
-	case workspace.StandingNotYetAdopted:
+	case workspaceapi.StandingNotYetAdopted:
 		r := s.fill(refusal{
-			Arm:    workspace.ArmNotYetAdopted,
+			Arm:    workspaceapi.ArmNotYetAdopted,
 			Reason: fmt.Sprintf("workspace %q has not been adopted by this daemon yet", id),
 			Info:   true,
 		})
@@ -645,7 +643,7 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {
 			r := s.fill(refusal{
-				Arm:      workspace.ArmUnknownWorkspace,
+				Arm:      workspaceapi.ArmUnknownWorkspace,
 				Reason:   fmt.Sprintf("no workspace %q is registered", id),
 				NotFound: true,
 			})
@@ -662,7 +660,7 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 	}
 	if dir := ref.GetDir(); dir != "" && dir != record.Dir {
 		r := s.fill(refusal{
-			Arm: workspace.ArmWorkspaceRefMismatch,
+			Arm: workspaceapi.ArmWorkspaceRefMismatch,
 			Reason: fmt.Sprintf("the echoed ref names dir %q; the registry holds %q",
 				dir, record.Dir),
 			Fields: map[string]any{"registry_dir": record.Dir},

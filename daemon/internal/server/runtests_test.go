@@ -17,8 +17,11 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -27,10 +30,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/workspace"
 )
 
 // fakeTests is the test script: it writes its scripted events to the events
@@ -563,7 +563,7 @@ func TestRunTestsAnswersARunnerThatDoesNotCompileWithoutAnError(t *testing.T) {
 	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	const diagnostic = "internal/reuse/toolchain.go:119:17: undefined: findTool"
-	h.Tests.exit, h.Tests.lines = merge.TestRunnerDoesNotCompile, []string{"# zettel/testrun/internal/reuse", diagnostic}
+	h.Tests.exit, h.Tests.lines = mergeapi.TestRunnerDoesNotCompile, []string{"# zettel/testrun/internal/reuse", diagnostic}
 
 	// Act
 	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: 2, Requester: agent()})
@@ -573,7 +573,7 @@ func TestRunTestsAnswersARunnerThatDoesNotCompileWithoutAnError(t *testing.T) {
 		t.Fatalf("ran %d times, frames %v; want one run and its one answer", h.Tests.calls, frames)
 	}
 	failed := frames[0].GetError().GetRunnerFailed()
-	if failed.GetExitCode() != merge.TestRunnerDoesNotCompile || !strings.Contains(failed.GetDetail(), "does not compile in "+ref.GetDir()) || !strings.Contains(failed.GetDetail(), diagnostic) {
+	if failed.GetExitCode() != mergeapi.TestRunnerDoesNotCompile || !strings.Contains(failed.GetDetail(), "does not compile in "+ref.GetDir()) || !strings.Contains(failed.GetDetail(), diagnostic) {
 		t.Fatalf("frames = %v, want runner_failed naming the worktree and the compiler's report", frames)
 	}
 	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRunTests, Message: "a test run's runner does not compile in its worktree, so no test ran"})
@@ -771,7 +771,7 @@ func TestRunTestsRunsTheMarkedTestCommand(t *testing.T) {
 	runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
-	if want := merge.TestCommandFor(ref.GetDir(), "bin/test-all.sh", "tests"); !slices.Equal(h.Tests.argv[:len(want)], want) {
+	if want := mergeapi.TestCommandFor(ref.GetDir(), "bin/test-all.sh", "tests"); !slices.Equal(h.Tests.argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want it to begin with the daemon's test command %q", h.Tests.argv, want)
 	}
 }
@@ -824,14 +824,14 @@ func TestATestRunForAWorkspaceStillBeingAdoptedWaitsForTheAdoption(t *testing.T)
 		assert  func(t *testing.T, w testWorktree, err error, ref *workspacev1.WorkspaceRef, log *dlog.TestLogger)
 	}{
 		{name: "the run resolves its worktree once the workspace is adopted",
-			adopted: func(h *harness) error { h.Ownership.standing = workspace.StandingOwned; return nil },
+			adopted: func(h *harness) error { h.Ownership.standing = workspaceapi.StandingOwned; return nil },
 			assert: func(t *testing.T, w testWorktree, err error, ref *workspacev1.WorkspaceRef, _ *dlog.TestLogger) {
 				if err != nil || w.dir != ref.GetDir() {
 					t.Fatalf("testWorktreeOf = %+v, %v, want the adopted workspace's worktree", w, err)
 				}
 			}},
 		{name: "an adopted workspace's run is no unlanded-arm warning",
-			adopted: func(h *harness) error { h.Ownership.standing = workspace.StandingOwned; return nil },
+			adopted: func(h *harness) error { h.Ownership.standing = workspaceapi.StandingOwned; return nil },
 			assert: func(t *testing.T, _ testWorktree, _ error, _ *workspacev1.WorkspaceRef, log *dlog.TestLogger) {
 				if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelWarn}); ok {
 					t.Fatalf("records = %+v, want no warning", log.Records())
@@ -863,12 +863,12 @@ func TestATestRunForAWorkspaceStillBeingAdoptedWaitsForTheAdoption(t *testing.T)
 				deps.Rollout = rollouts
 			})
 			ref := testsWorkspace(t, h, testsDeploy)
-			h.Ownership.standing = workspace.StandingNotYetAdopted
-			rollouts.awaitAdopted = func(ids.WorkspaceID) (rollout.Standing, error) {
+			h.Ownership.standing = workspaceapi.StandingNotYetAdopted
+			rollouts.awaitAdopted = func(ids.WorkspaceID) (deployapi.Standing, error) {
 				if err := tc.adopted(h); err != nil {
-					return rollout.StandingNotYetAdopted, err
+					return deployapi.StandingNotYetAdopted, err
 				}
-				return rollout.StandingOwned, nil
+				return deployapi.StandingOwned, nil
 			}
 
 			// Act
@@ -909,7 +909,7 @@ func TestATestRunForAWorkspaceHandedToTheSuccessorIsAnsweredAsHandedOver(t *test
 			log := dlog.NewTestLogger()
 			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
-			h.Ownership.standing = workspace.StandingTransferringAway
+			h.Ownership.standing = workspaceapi.StandingTransferringAway
 
 			// Act
 			w, err := h.Server.(*server).testWorktreeOf(context.Background(), "RunTests", opRunTests, ref)
@@ -977,7 +977,7 @@ func TestRunTestsRunsAMainWorkspacesHandCutWorktree(t *testing.T) {
 	if h.Tests.dir != cut {
 		t.Fatalf("ran in %q, want the hand-cut worktree %q", h.Tests.dir, cut)
 	}
-	if want := merge.TestCommandFor(cut, "bin/test-all.sh", filepath.Base(cut)); !slices.Equal(h.Tests.argv[:len(want)], want) {
+	if want := mergeapi.TestCommandFor(cut, "bin/test-all.sh", filepath.Base(cut)); !slices.Equal(h.Tests.argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want the test command of the hand-cut worktree %q", h.Tests.argv, want)
 	}
 }

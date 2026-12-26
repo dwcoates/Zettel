@@ -1,0 +1,3 @@
+# The one interface a signature of both the server and what it calls names, for
+# daemon/reposcans/movedecls -spec.
+internal/workspace	TurnEnds	internal/workspaceapi

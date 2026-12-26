@@ -341,7 +341,7 @@ func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (
 		// A RUN ITS COLD GATE CLAIMED DOES NOT STEP ASIDE (coldGateRaised,
 		// under this same lock): it goes back in line at its own place, which
 		// only an entry still admitted can.
-		if r.abandonedFor().requeues() {
+		if r.abandonedFor().Requeues() {
 			return errMergeStopping
 		}
 		if err := o.batchAside(settle, r.repo, r.ws); err != nil {

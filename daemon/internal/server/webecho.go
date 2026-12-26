@@ -1,12 +1,12 @@
 package server
 
 import (
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 )
 
 // A PROMPT'S ECHO IS TIMED BY THE PAGE THAT DRAWS IT (prompt_echo and
@@ -24,9 +24,9 @@ import (
 // HeldPromptEcho; a delivered prompt and one folded into the running turn are
 // drawn by the acceptance mirror before Submit answers (PromptEcho). A command
 // mints no prompt row.
-func echoPushOf(req *zettelv1.SubmitPromptRequest, outcome prompthandler.Outcome) (*zettelv1.WatchWebWorkspaceResponse, bool) {
+func echoPushOf(req *zettelv1.SubmitPromptRequest, outcome promptapi.Outcome) (*zettelv1.WatchWebWorkspaceResponse, bool) {
 	if req.SubmittedAtUnixMs == nil ||
-		outcome.Recognition != prompthandler.RecognizedNone ||
+		outcome.Recognition != promptapi.RecognizedNone ||
 		outcome.Turn == "" ||
 		outcome.Disposition.RefusedArm != "" {
 		return nil, false
@@ -45,7 +45,7 @@ func echoPushOf(req *zettelv1.SubmitPromptRequest, outcome prompthandler.Outcome
 // pushPromptEcho hands ws's page the echo of a submission that has one
 // (echoPushOf). With no page listening it is gone: no page saw the echo
 // happen.
-func (s *server) pushPromptEcho(log dlog.Logger, ws ids.WorkspaceID, req *zettelv1.SubmitPromptRequest, outcome prompthandler.Outcome) {
+func (s *server) pushPromptEcho(log dlog.Logger, ws ids.WorkspaceID, req *zettelv1.SubmitPromptRequest, outcome promptapi.Outcome) {
 	push, ok := echoPushOf(req, outcome)
 	if !ok {
 		return

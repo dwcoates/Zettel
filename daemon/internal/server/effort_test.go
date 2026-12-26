@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/workspace"
 )
 
 // setEffortRequest picks LEVEL for the fixture workspace.
@@ -71,34 +71,34 @@ func TestSetEffortAnswersEachRefusalByItsArm(t *testing.T) {
 	}{
 		{
 			name: "a level the selector never served",
-			err:  &workspace.Refusal{Arm: workspace.ArmEffortNotSupported, Reason: "not served"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmEffortNotSupported, Reason: "not served"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
 		},
 		{
 			name: "a level nothing can check names the model",
-			err:  &workspace.Refusal{Arm: workspace.ArmEffortCapabilitiesUnknown, Reason: "not known", Fields: map[string]any{"model": "opus"}},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmEffortCapabilitiesUnknown, Reason: "not known", Fields: map[string]any{"model": "opus"}},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetCapabilitiesUnknown().GetModel() == "opus" },
 		},
 		{
 			name: "a level nothing can check, on a model not known",
-			err:  &workspace.Refusal{Arm: workspace.ArmEffortCapabilitiesUnknown, Reason: "not known"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmEffortCapabilitiesUnknown, Reason: "not known"},
 			want: func(e *zettelv1.SetEffortError) bool {
 				return e.GetCapabilitiesUnknown() != nil && e.GetCapabilitiesUnknown().Model == nil
 			},
 		},
 		{
 			name: "a standing cold gate",
-			err:  &workspace.Refusal{Arm: workspace.ArmEffortColdGate, Reason: "parked"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmEffortColdGate, Reason: "parked"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetColdGate() != nil },
 		},
 		{
 			name: "the shim's own not_supported",
-			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmEffortNotSupported, Detail: "no"},
+			err:  &workspaceapi.ShimRefusal{Verb: "SetSessionEffort", Arm: workspaceapi.ArmEffortNotSupported, Detail: "no"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
 		},
 		{
 			name: "no session",
-			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmShimNoSession, Detail: "no"},
+			err:  &workspaceapi.ShimRefusal{Verb: "SetSessionEffort", Arm: workspaceapi.ArmShimNoSession, Detail: "no"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNoSession() != nil },
 		},
 		{
@@ -108,7 +108,7 @@ func TestSetEffortAnswersEachRefusalByItsArm(t *testing.T) {
 		},
 		{
 			name: "the vendor's refusal carries its detail",
-			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: "vendor_refused", Detail: "the vendor said no"},
+			err:  &workspaceapi.ShimRefusal{Verb: "SetSessionEffort", Arm: "vendor_refused", Detail: "the vendor said no"},
 			want: func(e *zettelv1.SetEffortError) bool {
 				return e.GetVendorRefused().GetDetail() == "the vendor said no"
 			},

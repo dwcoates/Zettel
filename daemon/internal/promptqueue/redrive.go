@@ -6,34 +6,6 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// redriveKey marks a context whose submission RE-DRIVES an earlier attempt.
-//
-// THE MARK LIVES HERE, in the lowest package that reads it, and nowhere else:
-// prompthandler.WithRedrive sets exactly this key, so the handler and the
-// queue read one mark rather than two that could disagree.
-type redriveKey struct{}
-
-// WithRedrive marks ctx's submission as a re-drive of an attempt its caller
-// already made under the same idempotency key -- the held-prompt ingress's
-// resubmission of a prompt a client could not hand to a live daemon.
-func WithRedrive(ctx context.Context) context.Context {
-	return context.WithValue(ctx, redriveKey{}, true)
-}
-
-// WithoutRedrive clears WithRedrive's mark, for a submission of its own that a
-// re-driven one makes on the way, such as a card's question sent on to the
-// workspace answering the card: nobody re-drives that one, so its refusal is
-// recorded at its own level.
-func WithoutRedrive(ctx context.Context) context.Context {
-	return context.WithValue(ctx, redriveKey{}, false)
-}
-
-// IsRedrive reports whether ctx carries WithRedrive's mark.
-func IsRedrive(ctx context.Context) bool {
-	marked, _ := ctx.Value(redriveKey{}).(bool)
-	return marked
-}
-
 // refusalLevel answers the level a refusal about a STANDING CONDITION (a merge
 // in flight, a cold gate, no session, a move sealed away) is recorded at here.
 //

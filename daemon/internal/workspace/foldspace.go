@@ -19,19 +19,6 @@ const (
 	opFoldChildren   = "daemon.workspace.fold_children"
 )
 
-// FoldRequester is who asked for a fold: the rpc it came by, and the request
-// id its client sent with it (empty when the client sent none). Every fold's
-// records carry it, so a fold that stood sessions down is never anonymous.
-type FoldRequester struct {
-	RPC       string
-	RequestID string
-}
-
-// context is the requester as a fold's records carry it.
-func (r FoldRequester) context() dlog.Context {
-	return dlog.Context{"requested_by_rpc": r.RPC, "request_id": r.RequestID}
-}
-
 // FoldSpace records whether the space workspace LEAD leads is folded (its
 // children fold), then republishes the roster: the sidebar hides the rows the
 // fold covers and the Emacs tab bar folds their tabs, both off the one pushed
@@ -44,7 +31,7 @@ func (r FoldRequester) context() dlog.Context {
 // as it folds (recordFold). An unknown workspace is refused
 // unknown_workspace.
 func (v *verbs) FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool, requester FoldRequester) error {
-	log := v.deps.Log.Global().With(dlog.Merge(dlog.Context{dlog.KeyWorkspaceID: string(lead), "folded": folded}, requester.context()))
+	log := v.deps.Log.Global().With(dlog.Merge(dlog.Context{dlog.KeyWorkspaceID: string(lead), "folded": folded}, requester.Context()))
 	record, err := v.deps.DB.Workspace(ctx, lead)
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {

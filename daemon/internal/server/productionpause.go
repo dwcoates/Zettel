@@ -5,10 +5,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/merge"
 )
 
 // UpdateProductionPause pauses or resumes one repository's production checks,
@@ -30,14 +29,14 @@ func (s *server) UpdateProductionPause(
 		err     error
 	)
 	if req.Msg.GetPause() != nil {
-		var paused merge.ProductionPaused
+		var paused mergeapi.ProductionPaused
 		paused, err = s.deps.Merge.PauseProduction(ctx, scope)
 		success = &zettelv1.UpdateProductionPauseSuccess{Applied: &zettelv1.UpdateProductionPauseSuccess_Paused{Paused: pausedOf(paused)}}
 	} else {
 		err = s.deps.Merge.ResumeProduction(ctx, scope)
 		success = &zettelv1.UpdateProductionPauseSuccess{Applied: &zettelv1.UpdateProductionPauseSuccess_Resumed{Resumed: &zettelv1.UpdateProductionPauseSuccessResumed{}}}
 	}
-	if _, refused := merge.Refused(err); !refused {
+	if _, refused := mergeapi.Refused(err); !refused {
 		// The verbs record a restate that fails; the change itself stands.
 		_ = s.deps.Verbs.RestateProductionChecks(ctx, scope)
 	}
@@ -49,7 +48,7 @@ func (s *server) UpdateProductionPause(
 }
 
 // pausedOf renders what a pause stopped.
-func pausedOf(p merge.ProductionPaused) *zettelv1.UpdateProductionPauseSuccessPaused {
+func pausedOf(p mergeapi.ProductionPaused) *zettelv1.UpdateProductionPauseSuccessPaused {
 	out := &zettelv1.UpdateProductionPauseSuccessPaused{DroppedSpans: uint32(p.Dropped)}
 	if p.Interrupted != "" {
 		out.Interrupted = &workspacev1.WorkspaceRef{Id: string(p.Interrupted)}

@@ -6,10 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // foldMerge sends the reader's fold of ROW.
@@ -68,7 +67,7 @@ func TestFoldMergeBubbleRefusesARowThatIsNotAMergeBubble(t *testing.T) {
 func TestFoldMergeBubbleFailsWhenTheStoreFailed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Feed.foldOutcome = feed.MergeFoldStoreFailed
+	h.Feed.foldOutcome = mergeapi.MergeFoldStoreFailed
 
 	// Act
 	resp, err := foldMerge(t, h, "merge-head", true)
@@ -82,7 +81,7 @@ func TestFoldMergeBubbleFailsWhenTheStoreFailed(t *testing.T) {
 func TestFoldMergeBubblePanicsOnAnUnknownOutcome(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Feed.foldOutcome = feed.MergeFoldOutcome(99)
+	h.Feed.foldOutcome = mergeapi.MergeFoldOutcome(99)
 	defer func() {
 		// Assert
 		if recover() == nil {

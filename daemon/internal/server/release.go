@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 // A WORKSPACE HANDED OVER FOR GOOD IS RELEASED. This daemon goes on running
@@ -157,7 +157,7 @@ func (s *server) releasedRefusal(rpc string, ws ids.WorkspaceID) error {
 // successor, whose address it carries.
 func (s *server) transferringAway(ws ids.WorkspaceID) refusal {
 	return s.fill(refusal{
-		Arm:    workspace.ArmTransferringAway,
+		Arm:    workspaceapi.ArmTransferringAway,
 		Reason: fmt.Sprintf("workspace %q has been handed to a successor daemon", ws),
 		Info:   true,
 	})

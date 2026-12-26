@@ -98,7 +98,7 @@ RUNNER_UNAVAILABLE=75
 # RUNNER_UNAVAILABLE and the whole queue was held for a branch's own error).
 # It is a status of its own, which no runner exits, so the daemon tells it
 # from a runner that compiled and died before reporting its end
-# (daemon/internal/merge/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
+# (daemon/internal/mergeapi/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
 # EX_DATAERR.
 RUNNER_DOES_NOT_COMPILE=65
 

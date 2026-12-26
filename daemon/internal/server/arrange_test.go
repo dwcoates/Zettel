@@ -8,14 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/workspace"
 )
 
 func subRef(id string) *zettelv1.SubsectionRef { return &zettelv1.SubsectionRef{Id: id} }
@@ -301,27 +301,27 @@ func TestArrangeSidebarMapsAVerbRefusalOntoItsArm(t *testing.T) {
 		fields map[string]any
 		check  func(*zettelv1.ArrangeSidebarError) bool
 	}{
-		{arm: workspace.ArmUnknownSubsection, fields: map[string]any{"subsection": subRef("sub-gone")},
+		{arm: workspaceapi.ArmUnknownSubsection, fields: map[string]any{"subsection": subRef("sub-gone")},
 			check: func(e *zettelv1.ArrangeSidebarError) bool {
 				return e.GetUnknownSubsection().GetSubsection().GetId() == "sub-gone"
 			}},
-		{arm: workspace.ArmBlankName, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetBlankName() != nil }},
-		{arm: workspace.ArmOtherRepository, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetOtherRepository() != nil }},
-		{arm: workspace.ArmAnchorElsewhere, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetAnchorElsewhere() != nil }},
-		{arm: workspace.ArmRowsBeforeSubsections, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetRowsBeforeSubsections() != nil }},
-		{arm: workspace.ArmNoOpenWorkspace, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoOpenWorkspace() != nil }},
-		{arm: workspace.ArmMainWorkspaceNotSortable, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetMainWorkspaceNotSortable() != nil }},
-		{arm: workspace.ArmNotAChild, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotAChild() != nil }},
-		{arm: workspace.ArmNotSiblings, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotSiblings() != nil }},
-		{arm: workspace.ArmNoRepositoryBlock, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoRepositoryBlock() != nil }},
-		{arm: workspace.ArmTransferringAway, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetTransferringAway() != nil }},
-		{arm: workspace.ArmNotYetAdopted, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotYetAdopted() != nil }},
+		{arm: workspaceapi.ArmBlankName, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetBlankName() != nil }},
+		{arm: workspaceapi.ArmOtherRepository, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetOtherRepository() != nil }},
+		{arm: workspaceapi.ArmAnchorElsewhere, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetAnchorElsewhere() != nil }},
+		{arm: workspaceapi.ArmRowsBeforeSubsections, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetRowsBeforeSubsections() != nil }},
+		{arm: workspaceapi.ArmNoOpenWorkspace, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoOpenWorkspace() != nil }},
+		{arm: workspaceapi.ArmMainWorkspaceNotSortable, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetMainWorkspaceNotSortable() != nil }},
+		{arm: workspaceapi.ArmNotAChild, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotAChild() != nil }},
+		{arm: workspaceapi.ArmNotSiblings, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotSiblings() != nil }},
+		{arm: workspaceapi.ArmNoRepositoryBlock, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNoRepositoryBlock() != nil }},
+		{arm: workspaceapi.ArmTransferringAway, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetTransferringAway() != nil }},
+		{arm: workspaceapi.ArmNotYetAdopted, check: func(e *zettelv1.ArrangeSidebarError) bool { return e.GetNotYetAdopted() != nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.arm, func(t *testing.T) {
 			// Arrange
 			h, _ := arrangeHarness(t)
-			h.Verbs.arrangeErr = &workspace.Refusal{Arm: tt.arm, Reason: "refused", Fields: tt.fields}
+			h.Verbs.arrangeErr = &workspaceapi.Refusal{Arm: tt.arm, Reason: "refused", Fields: tt.fields}
 
 			// Act
 			resp, err := h.Client.ArrangeSidebar(context.Background(), connect.NewRequest(createSubsection("repo-1", "later")))
@@ -554,14 +554,14 @@ func TestGetSidebarArrangementAnswersTheArrangement(t *testing.T) {
 	// Arrange
 	h, _ := arrangeHarness(t)
 	parent := ids.WorkspaceID("ws-p")
-	h.Verbs.arrangement = []sidebar.ArrangedRepository{{
+	h.Verbs.arrangement = []sidebarapi.ArrangedRepository{{
 		Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repos/one", Name: "one"},
-		Entries: []sidebar.ArrangedEntry{
-			{Subsection: &sidebar.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}},
-			{Subsection: &sidebar.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-2", Repo: "repo-1", Name: "auth", Place: 2, CreatedBy: &parent}}},
-			{Workspace: sidebar.ArrangedWorkspace{
+		Entries: []sidebarapi.ArrangedEntry{
+			{Subsection: &sidebarapi.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}},
+			{Subsection: &sidebarapi.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-2", Repo: "repo-1", Name: "auth", Place: 2, CreatedBy: &parent}}},
+			{Workspace: sidebarapi.ArrangedWorkspace{
 				Workspace: workspacestate.Workspace{ID: "ws-p", Dir: "/w/p", Name: "p", Branch: "bp"},
-				Children:  []sidebar.ArrangedWorkspace{{Workspace: workspacestate.Workspace{ID: "ws-k", Dir: "/w/k", Name: "k", Parent: &parent, Backlogged: true}}},
+				Children:  []sidebarapi.ArrangedWorkspace{{Workspace: workspacestate.Workspace{ID: "ws-k", Dir: "/w/k", Name: "k", Parent: &parent, Backlogged: true}}},
 			}},
 		},
 	}}

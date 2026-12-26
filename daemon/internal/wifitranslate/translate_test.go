@@ -6,6 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/networkapi"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -45,7 +46,7 @@ func TestRequestToServiceTranslatesEveryAction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := RequestToService(tt.in)
+			got, err := networkapi.RequestToService(tt.in)
 
 			// Assert
 			if err != nil {

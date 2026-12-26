@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -50,7 +51,7 @@ func holdInFleet(f *Fleet, ws ids.WorkspaceID, watcher sessionwatcher.Watcher) {
 	f.watched[ws] = watcher
 	f.watching[ws] = &watchedShim{}
 	f.selected[ws] = true
-	f.carried[ws] = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}}
+	f.carried[ws] = sessionapi.Pointers{Main: sessionapi.Held{Pointer: openingPointer}}
 	f.lastCold[ws] = &conversationv1.SessionCold{}
 	f.coldGates[ws] = coldGate{}
 }

@@ -3698,7 +3698,7 @@ type fakeFeed struct {
 type fakeAddressedTurn struct {
 	ws   ids.WorkspaceID
 	turn ids.TurnID
-	addr *sessionwatcher.OutputAddress
+	addr *promptstate.OutputAddress
 }
 
 // fakeSentTurn is one SenderTurn call.
@@ -3709,7 +3709,7 @@ type fakeSentTurn struct {
 }
 
 // AddressTurn records the address the feed was handed for a turn.
-func (f *fakeFeed) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress) {
+func (f *fakeFeed) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
 	f.addressed = append(f.addressed, fakeAddressedTurn{ws: ws, turn: turn, addr: addr})
 }
 

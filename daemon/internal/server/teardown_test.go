@@ -9,11 +9,11 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // ---- a kill acknowledges at once when the request carries an op_id ----
@@ -104,7 +104,7 @@ func TestAnAcceptedTeardownOutlivesTheRequestThatAcceptedIt(t *testing.T) {
 func TestARefusedFastHalfIsAnsweredOnTheRPC(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.beginErr = &workspace.Refusal{Rpc: "KillWorkspace", Arm: "unknown_workspace", Reason: "no such workspace", NotFound: true}
+	h.Verbs.beginErr = &workspaceapi.Refusal{Rpc: "KillWorkspace", Arm: "unknown_workspace", Reason: "no such workspace", NotFound: true}
 	h.Verbs.teardownRan = make(chan error, 1)
 
 	// Act.

@@ -10,15 +10,15 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/workspace"
 )
 
 // forwardedThread is the Slack message a forward hands its recipient.
@@ -28,7 +28,7 @@ const forwardedThread = "https://acme.slack.com/archives/C0123/p1763300000000100
 // forwardedThread to the harness workspace.
 func slackForwardRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.SubmitPromptRequest {
 	return &zettelv1.SubmitPromptRequest{
-		Workspace: ref(), Said: workspace.SaidText("another reaction came in"), IdempotencyKey: "k-1",
+		Workspace: ref(), Said: workspaceapi.SaidText("another reaction came in"), IdempotencyKey: "k-1",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sentBy,
 		SlackForward: &zettelv1.SubmitPromptSlackForward{ThreadUrl: forwardedThread},
 	}
@@ -39,7 +39,7 @@ func slackForwardRequest(sentBy *workspacev1.WorkspaceRef) *zettelv1.SubmitPromp
 func forwardHarness(t *testing.T, log *dlog.TestLogger) (*harness, *workspacev1.WorkspaceRef) {
 	t.Helper()
 	h := newHarness(t, logsInto(log))
-	h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedNone, Turn: "turn-7"}
+	h.Prompts.outcome = promptapi.Outcome{Recognition: promptapi.RecognizedNone, Turn: "turn-7"}
 	return h, registerSender(h)
 }
 
@@ -87,7 +87,7 @@ func TestAForwardStoresTheThreadAsAReferenceLink(t *testing.T) {
 func TestAForwardOfAThreadAlreadyLinkedKeepsItsLabel(t *testing.T) {
 	// Arrange: the recipient was created for this very thread.
 	h, sentBy := forwardHarness(t, dlog.NewTestLogger())
-	h.DB.workspaceLinks = map[ids.WorkspaceID][]linkstate.WorkspaceLink{testWorkspaceID: {{URL: forwardedThread, Label: workspace.SlackOriginLabel}}}
+	h.DB.workspaceLinks = map[ids.WorkspaceID][]linkstate.WorkspaceLink{testWorkspaceID: {{URL: forwardedThread, Label: workspaceapi.SlackOriginLabel}}}
 
 	// Act
 	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(slackForwardRequest(sentBy))); err != nil {
@@ -103,7 +103,7 @@ func TestAForwardOfAThreadAlreadyLinkedKeepsItsLabel(t *testing.T) {
 func TestARefusedForwardStoresNoLink(t *testing.T) {
 	// Arrange
 	h, sentBy := forwardHarness(t, dlog.NewTestLogger())
-	h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"}
+	h.Prompts.err = &workspaceapi.Refusal{Arm: "cold_gate", Reason: "cold"}
 
 	// Act
 	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(slackForwardRequest(sentBy)))

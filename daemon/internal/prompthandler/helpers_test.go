@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -284,9 +285,9 @@ type fakeQueue struct {
 
 	mu sync.Mutex
 
-	submissions []promptqueue.Submission
+	submissions []promptapi.Submission
 	acts        []promptqueue.Act
-	disposition promptqueue.Disposition
+	disposition promptapi.Disposition
 	submitErr   error
 	actErr      error
 	// attempts counts every Submit and SubmitSessionAct, refused or not.
@@ -301,7 +302,7 @@ type fakeQueue struct {
 	gate chan struct{}
 }
 
-func (q *fakeQueue) Submit(_ context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error) {
+func (q *fakeQueue) Submit(_ context.Context, sub promptapi.Submission) (promptapi.Disposition, error) {
 	if q.entered != nil {
 		q.entered <- struct{}{}
 	}
@@ -312,7 +313,7 @@ func (q *fakeQueue) Submit(_ context.Context, sub promptqueue.Submission) (promp
 	defer q.mu.Unlock()
 	q.attempts++
 	if q.submitErr != nil {
-		return promptqueue.Disposition{}, q.submitErr
+		return promptapi.Disposition{}, q.submitErr
 	}
 	q.submissions = append(q.submissions, sub)
 	return q.disposition, nil
@@ -336,10 +337,10 @@ func (q *fakeQueue) attempted() int {
 	return q.attempts
 }
 
-func (q *fakeQueue) forwarded() []promptqueue.Submission {
+func (q *fakeQueue) forwarded() []promptapi.Submission {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := make([]promptqueue.Submission, len(q.submissions))
+	out := make([]promptapi.Submission, len(q.submissions))
 	copy(out, q.submissions)
 	return out
 }

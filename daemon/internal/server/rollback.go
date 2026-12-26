@@ -13,17 +13,17 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/workspace"
 )
 
 const opRollback = "daemon.server.rollback"
@@ -51,7 +51,7 @@ type rollbackPlan struct {
 	requireBare bool
 	turns       []ids.TurnID
 	// prompts is how many of turns the reader sees a prompt of: what the
-	// confirmation counts (feed.RollbackTarget.Prompts).
+	// confirmation counts (viewapi.RollbackTarget.Prompts).
 	prompts  int
 	since    time.Time
 	dropHeld []ids.TurnID
@@ -180,7 +180,7 @@ func (s *server) RollBack(
 			return nil, err
 		}
 	}
-	result, err := s.deps.Verbs.RollBack(ctx, ws, workspace.RollbackRequest{
+	result, err := s.deps.Verbs.RollBack(ctx, ws, workspaceapi.RollbackRequest{
 		Turns: planned.turns, Since: planned.since, DropHeld: planned.dropHeld, RestoreFiles: planned.restore,
 	})
 	if err != nil {
@@ -289,7 +289,7 @@ func (s *server) unansweredRollback(ctx context.Context, ws ids.WorkspaceID, log
 }
 
 // rollBackErrorOf answers the RollBackError a refused rollback ERR is
-// relayed as. ERR is always a refusal (workspace.InterruptOutcome
+// relayed as. ERR is always a refusal (workspaceapi.InterruptOutcome
 // .RollbackRefused), so a failure here is a defect, answered as one.
 func (s *server) rollBackErrorOf(log dlog.Logger, rpc string, err error) (*zettelv1.RollBackError, error) {
 	r, ok := s.rollBackRefusalOf(err)
@@ -329,13 +329,13 @@ func (s *server) interruptRollbackOffer(ctx context.Context, ws ids.WorkspaceID,
 // the shim's refusal names its own arm. false when ERR is a failure rather
 // than a refusal.
 func (s *server) rollBackRefusalOf(err error) (refusal, bool) {
-	if !workspace.IsRollbackRefusal(err) {
+	if !workspaceapi.IsRollbackRefusal(err) {
 		return refusal{}, false
 	}
-	if errors.Is(err, promptqueue.ErrHoldsChanged) {
+	if errors.Is(err, promptapi.ErrHoldsChanged) {
 		return s.fill(refusal{Arm: "plan_stale", Reason: "the held prompts changed since the rollback was planned", Info: true}), true
 	}
-	shim, ok := workspace.AsShimRefusal(err)
+	shim, ok := workspaceapi.AsShimRefusal(err)
 	if !ok {
 		panic(fmt.Sprintf("server: a rollback refusal is neither changed holds nor the shim's: %v", err))
 	}
@@ -343,10 +343,10 @@ func (s *server) rollBackRefusalOf(err error) (refusal, bool) {
 }
 
 // rollbackRefusal maps the shim's refusal onto RollBackError's arm.
-func rollbackRefusal(s *server, shim *workspace.ShimRefusal) refusal {
+func rollbackRefusal(s *server, shim *workspaceapi.ShimRefusal) refusal {
 	r := refusal{Arm: shim.Arm, Reason: shim.Detail}
 	switch shim.Arm {
-	case workspace.ArmShimFilesNotRestorable:
+	case workspaceapi.ArmShimFilesNotRestorable:
 		r.Fields = map[string]any{"vendor_message": shim.Detail}
 	}
 	return s.fill(r)

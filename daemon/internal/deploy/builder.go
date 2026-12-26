@@ -23,23 +23,6 @@ type Builder interface {
 	Build(ctx context.Context, staging string) error
 }
 
-// BuildFailed is a build step that failed. NOTHING WAS DEPLOYED.
-type BuildFailed struct {
-	// Step names the step: `proto`, or a build-frontend target.
-	Step string
-	// Detail is the step's own words: the tail of its output.
-	Detail string
-	// Log is where the whole build output is archived.
-	Log string
-}
-
-func (e *BuildFailed) Error() string {
-	if e.Log == "" {
-		return fmt.Sprintf("deploy: the %s build failed: %s", e.Step, e.Detail)
-	}
-	return fmt.Sprintf("deploy: the %s build failed (output in %s): %s", e.Step, e.Log, e.Detail)
-}
-
 // Targets are build-frontend.sh's targets a deploy stages, in build order. lock
 // and vendor-holder ride with the shim — it spawns shim-lock for every kernel
 // claim and vendor-holder for every vendor child — so each is built and

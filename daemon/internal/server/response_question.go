@@ -8,7 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -16,11 +20,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 const opResponseQuestion = "daemon.server.response_question"
@@ -298,9 +299,9 @@ func (s *server) submitQuestion(
 // of two daemons trying one send only one makes a workspace. The caller is not
 // kept once it has left, so a request nobody waits for never holds up the
 // daemon's exit.
-func (s *server) handQuestionDetached(ctx context.Context, subject resolved, row *frontendv1.FeedId, card feed.CardText, key string, said *conversationv1.UserSaid) (workspace.CardQuestionAnswer, error) {
+func (s *server) handQuestionDetached(ctx context.Context, subject resolved, row *frontendv1.FeedId, card viewapi.CardText, key string, said *conversationv1.UserSaid) (workspaceapi.CardQuestionAnswer, error) {
 	var (
-		handed workspace.CardQuestionAnswer
+		handed workspaceapi.CardQuestionAnswer
 		err    error
 	)
 	life, cancel := s.backgroundContext(ctx)
@@ -314,7 +315,7 @@ func (s *server) handQuestionDetached(ctx context.Context, subject resolved, row
 	case <-ended:
 		return handed, err
 	case <-ctx.Done():
-		return workspace.CardQuestionAnswer{}, fmt.Errorf("the caller left while the question of %s was handed over: %w", subject.Record.ID, ctx.Err())
+		return workspaceapi.CardQuestionAnswer{}, fmt.Errorf("the caller left while the question of %s was handed over: %w", subject.Record.ID, ctx.Err())
 	}
 }
 
@@ -322,15 +323,15 @@ func (s *server) handQuestionDetached(ctx context.Context, subject resolved, row
 // as CARD, in the words SAID, to the workspace answering that card's questions,
 // under the send's KEY. CTX is the daemon's own (backgroundContext), never a
 // request's.
-func (s *server) handQuestion(ctx context.Context, subject resolved, row *frontendv1.FeedId, card feed.CardText, key string, said *conversationv1.UserSaid) (workspace.CardQuestionAnswer, error) {
+func (s *server) handQuestion(ctx context.Context, subject resolved, row *frontendv1.FeedId, card viewapi.CardText, key string, said *conversationv1.UserSaid) (workspaceapi.CardQuestionAnswer, error) {
 	ws := subject.Record.ID
 	question := questionPrompt(card, s.saidText(subject.Log, "said", said))
 	// THE PROMPT IS RECORDED A QUESTION BEFORE ITS KEY IS CLAIMED, so no later
 	// try of it is taken for a prompt that was submitted to the asker.
 	if err := s.deps.Verbs.BeginCardQuestion(ctx, ws, key); err != nil {
-		return workspace.CardQuestionAnswer{}, err
+		return workspaceapi.CardQuestionAnswer{}, err
 	}
-	var handed workspace.CardQuestionAnswer
+	var handed workspaceapi.CardQuestionAnswer
 	// THE KEY IS THE ASKER'S CLAIM for the whole hand-off, as an ordinary
 	// prompt's is for its delivery, so another try of this send waits for this
 	// one and is then a duplicate, never a prompt to the asker.
@@ -392,11 +393,11 @@ func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPrompt
 
 // ownQuestionSaid is the question SAID about ROW, which reads as CARD, as it is
 // delivered to SUBJECT itself.
-func (s *server) ownQuestionSaid(subject resolved, row *frontendv1.FeedId, card feed.CardText, said *conversationv1.UserSaid) *conversationv1.UserSaid {
+func (s *server) ownQuestionSaid(subject resolved, row *frontendv1.FeedId, card viewapi.CardText, said *conversationv1.UserSaid) *conversationv1.UserSaid {
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card of a workspace that answers its own questions; it is delivered to that workspace", dlog.Context{
 		"row": row.GetValue(), "card": card.Arm,
 	})
-	return feed.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", said)))
+	return promptstate.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", said)))
 }
 
 // questionTaken tells WS's page and its composer that a sent prompt took the
@@ -411,7 +412,7 @@ func (s *server) questionTaken(log dlog.Logger, ws ids.WorkspaceID) {
 // submission, or the hand-off failed.
 func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResponse, err error) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
-	if errors.Is(err, prompthandler.ErrDuplicateSubmission) {
+	if errors.Is(err, promptapi.ErrDuplicateSubmission) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, submitRefusal(s.fill(refusal{
 			Arm: "duplicate_submission", Reason: err.Error(),
 		}))))
@@ -426,9 +427,9 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 // `?`, so the send is the user's (as_user), and its key is derived from the
 // asker's, so a resent submission is not delivered twice. It is a submission of
 // its own, never the re-drive a held question's hand-off is.
-func (s *server) cardQuestionSend(subject resolved, key, question string) workspace.CardQuestionSend {
+func (s *server) cardQuestionSend(subject resolved, key, question string) workspaceapi.CardQuestionSend {
 	return func(ctx context.Context, to workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(prompthandler.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
+		resp, err := s.submitAgentSent(promptapi.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), promptstate.SaidText(question), workspaceapi.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err
 		}
@@ -439,13 +440,13 @@ func (s *server) cardQuestionSend(subject resolved, key, question string) worksp
 // questionPrompt is the question handed to the intake workspace for a question about
 // CARD, asked in WORDS: a response's and a prompt's markdown under their own
 // preambles, and every other card's row as JSON under its kind's.
-func questionPrompt(card feed.CardText, words string) string {
+func questionPrompt(card viewapi.CardText, words string) string {
 	switch card.Kind {
-	case feed.CardResponse:
+	case viewapi.CardResponse:
 		return replyquote.QuestionText(card.Text, words)
-	case feed.CardPrompt:
+	case viewapi.CardPrompt:
 		return replyquote.PromptQuestionText(card.Text, words)
-	case feed.CardRow:
+	case viewapi.CardRow:
 		return replyquote.CardQuestionText(card.Arm, card.Text, words)
 	}
 	panic(fmt.Sprintf("questionPrompt: feed.CardKind %d is no card kind", card.Kind))

@@ -61,6 +61,7 @@
         "internal/unconfigured/unconfiguredtest",
         "internal/untoldnotice",
         "internal/workspace",
+        "internal/workspaceapi",
         "internal/workspacefind",
         "internal/workspacenotice",
         "internal/workspacesubs",
@@ -111,6 +112,7 @@
         "internal/sidebarapi",
         "internal/slackrefs",
         "internal/tokenusage",
+        "internal/viewapi",
         "internal/viewquiet",
         "internal/vocab"
       ]
@@ -188,6 +190,7 @@
         "internal/checkout",
         "internal/daemonaddr",
         "internal/deploy",
+        "internal/deployapi",
         "internal/deployedversion",
         "internal/drain",
         "internal/editorinstance",
@@ -229,6 +232,7 @@
         "internal/hoststall",
         "internal/lockwatch",
         "internal/logsites",
+        "internal/metricsapi",
         "internal/metricsquery",
         "internal/powerlabels",
         "internal/powerlabels/powerlabelstest",
@@ -251,6 +255,7 @@
         "internal/features",
         "internal/ghrefs",
         "internal/gnsauth",
+        "internal/hostapi",
         "internal/hotspotdata",
         "internal/learnclient",
         "internal/slackchannels",
@@ -268,6 +273,7 @@
         "internal/newsdigestrpc",
         "internal/resourcesclient",
         "internal/resourcesrpc",
+        "internal/watcherapi",
         "internal/watcherpass",
         "internal/watcherrpc",
         "internal/wifirpc",
@@ -279,7 +285,8 @@
       "packages": [
         "internal/hotspotpace",
         "internal/netstate",
-        "internal/netwatch"
+        "internal/netwatch",
+        "internal/networkapi"
       ]
     },
     "foundation": {
@@ -358,6 +365,7 @@
         "cmd/zettel-wifi",
         "internal/appfreeze",
         "internal/persistentwifi",
+        "internal/wifiapi",
         "internal/wifimetrics"
       ]
     },
@@ -484,13 +492,52 @@
       "except": [
         "internal/resolve/ladder"
       ]
+    },
+    {
+      "packages": [
+        "internal/server"
+      ],
+      "from": [
+        "internal/merge",
+        "internal/workspace",
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/prompthandler",
+        "internal/sessionwatcher",
+        "internal/rollout",
+        "internal/deploy",
+        "internal/drain",
+        "internal/shimclient",
+        "internal/runtimemetrics",
+        "internal/desktopnotify",
+        "internal/watcherpass",
+        "internal/revision",
+        "internal/bringup",
+        "internal/persistentwifi",
+        "internal/netstate",
+        "internal/wsm"
+      ],
+      "except": [
+        "internal/resolve/viewbind"
+      ]
     }
   ],
   "contracts": [
+    "internal/bounce",
+    "internal/deployapi",
+    "internal/hostapi",
+    "internal/landingbound",
     "internal/mergeapi",
+    "internal/metricsapi",
+    "internal/networkapi",
     "internal/promptapi",
+    "internal/refusalarm",
+    "internal/restarttiming",
+    "internal/restarttiming/restarttimingtest",
     "internal/sessionapi",
+    "internal/sessioncommand",
     "internal/sidebarapi",
+    "internal/slugrule",
     "internal/state",
     "internal/state/accountstate",
     "internal/state/deploystate",
@@ -502,6 +549,10 @@
     "internal/state/sessionstate",
     "internal/state/viewstate",
     "internal/state/visibilitystate",
-    "internal/state/workspacestate"
+    "internal/state/workspacestate",
+    "internal/viewapi",
+    "internal/watcherapi",
+    "internal/wifiapi",
+    "internal/workspaceapi"
   ]
 }

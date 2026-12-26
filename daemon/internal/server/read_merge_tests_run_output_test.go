@@ -8,13 +8,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // readRunOutput asks for the output of the run at ROW of the harness
@@ -98,7 +98,7 @@ func TestReadMergeTestsRunOutputRefusesAnUnknownWorkspace(t *testing.T) {
 func TestReadMergeTestsRunOutputOfAWorkspaceNotAdoptedYetSaysSo(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Ownership.standing = workspace.StandingNotYetAdopted
+	h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 
 	// Act
 	resp, err := readRunOutput(h, "run-1")

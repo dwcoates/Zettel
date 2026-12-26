@@ -54,17 +54,6 @@ const (
 	TabPostDeploy = "post_deploy"
 )
 
-// The deploy config refusals' arms (zettel.v1.FinishWorkspaceError). An
-// async request's are its CreateWorkspaceError arms, renamed by its handler.
-const (
-	// ArmNoDeployConfig refuses a deploy into a repository with no
-	// `.zettel/lifecycle.yaml`. Its `path` field names the file.
-	ArmNoDeployConfig = "no_deploy_config"
-	// ArmDeployConfigInvalid refuses a deploy into a repository whose config
-	// is unusable. Its `path` and `detail` fields name the file and why.
-	ArmDeployConfigInvalid = "deploy_config_invalid"
-)
-
 // The environment a script hook runs in, beside the daemon's own.
 const (
 	// EnvCallingWorkspace is the full path of the deploy owner's worktree.
@@ -106,7 +95,7 @@ type deployTarget struct {
 // its kind, which picks its hook lists, and its originating Slack thread.
 type hookOwner struct {
 	// kind is who created the workspace.
-	kind lifecycleconfig.Originator
+	kind mergeapi.Originator
 	// slackThread is the link of the Slack message the workspace was created
 	// for, empty when none.
 	slackThread string
@@ -117,7 +106,7 @@ type hookOwner struct {
 // before originators were recorded) is a user_or_workspace workspace: only a
 // create states emoji_ack.
 func (o *orchestrator) hookOwnerOf(ctx context.Context, ws ids.WorkspaceID) (hookOwner, error) {
-	owner := hookOwner{kind: lifecycleconfig.OriginatorUserOrWorkspace}
+	owner := hookOwner{kind: mergeapi.OriginatorUserOrWorkspace}
 	spelled, found, err := o.deps.DB.WorkspaceOriginator(ctx, ws)
 	if err != nil {
 		return hookOwner{}, fmt.Errorf("merge: reading who created %s: %w", ws, err)
@@ -616,7 +605,3 @@ func (o *orchestrator) RollOutLanding(ctx context.Context, ledger ids.LeaseID) (
 		dlog.KeyWorkspaceID: string(found.ws), "ledger": string(ledger)})
 	return true, nil
 }
-
-// ArmUnknownDeploy refuses a rollout naming no running deploy
-// (RollOutLandingError.unknown_deploy).
-const ArmUnknownDeploy = "unknown_deploy"

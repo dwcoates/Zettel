@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/workspaceapi"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -16,9 +17,8 @@ import (
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/watcherpass"
+	"zettel/daemon/internal/watcherapi"
 	"zettel/daemon/internal/watchkeys"
-	"zettel/daemon/internal/workspace"
 )
 
 // The agent API's Slack follows: a workspace's subscription to a Slack
@@ -111,7 +111,7 @@ func (s *server) SubscribeSlackThread(
 	}
 	out, err := s.deps.Watcher.SubscribeSlackThread(ctx, &watcherv1.SubscribeSlackThreadRequest{Subscriber: watcherWorkspace(subscriber.Record),
 		SubscriberLife: watcherLife(subscriber.Record), ThreadUrl: req.Msg.GetThreadUrl(),
-		Mode:   watcherpass.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{}),
+		Mode:   watcherapi.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{}),
 		Origin: &watcherv1.SlackThreadSubscriptionOrigin{Origin: &watcherv1.SlackThreadSubscriptionOrigin_Requested{Requested: &watcherv1.SlackThreadSubscriptionOriginRequested{}}}})
 	if err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ func (s *server) SetSlackThreadMode(
 		return answer(resp, refused)
 	}
 	out, err := s.deps.Watcher.SetSlackThreadMode(ctx, &watcherv1.SetSlackThreadModeRequest{Subscriber: watcherWorkspace(subscriber.Record),
-		ThreadUrl: req.Msg.GetThreadUrl(), Mode: watcherpass.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{})})
+		ThreadUrl: req.Msg.GetThreadUrl(), Mode: watcherapi.Translate(req.Msg.GetMode(), &watcherv1.SlackThreadMode{})})
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func (s *server) ReadSlackThread(
 		limit = req.Msg.GetLimit()
 	}
 	resp := &zettelv1.ReadSlackThreadResponse{}
-	reader, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetReader(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_reader"})
+	reader, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetReader(), map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_reader"})
 	if done {
 		return answer(resp, refused)
 	}
@@ -258,7 +258,7 @@ func (s *server) PostToSlackThread(
 		return nil, invalid("text", "a post says something")
 	}
 	resp := &zettelv1.PostToSlackThreadResponse{}
-	poster, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetPoster(), map[string]string{workspace.ArmUnknownWorkspace: "unknown_poster"})
+	poster, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetPoster(), map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_poster"})
 	if done {
 		return answer(resp, refused)
 	}
@@ -344,7 +344,7 @@ func (s *server) UpdateSlackReactionSettings(
 	pass := &watcherv1.UpdateSlackReactionSettingsRequest{}
 	switch change := req.Msg.GetChange().(type) {
 	case *zettelv1.UpdateSlackReactionSettingsRequest_WatchUser:
-		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: watcherpass.Translate(change.WatchUser, &watcherv1.SlackReactionWatchUser{})}
+		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: watcherapi.Translate(change.WatchUser, &watcherv1.SlackReactionWatchUser{})}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Repository:
 		repository, cerr, done := s.resolveRepository(ctx, rpc, resp, change.Repository)
 		if done {
@@ -352,7 +352,7 @@ func (s *server) UpdateSlackReactionSettings(
 		}
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Repository{Repository: &watcherv1.Repository{Id: string(repository.ID)}}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Bind:
-		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Bind{Bind: watcherpass.Translate(change.Bind, &watcherv1.SlackReactionBinding{})}
+		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Bind{Bind: watcherapi.Translate(change.Bind, &watcherv1.SlackReactionBinding{})}
 	case *zettelv1.UpdateSlackReactionSettingsRequest_Unbind:
 		pass.Change = &watcherv1.UpdateSlackReactionSettingsRequest_Unbind{Unbind: change.Unbind}
 	}

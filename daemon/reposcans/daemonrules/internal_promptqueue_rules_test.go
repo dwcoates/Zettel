@@ -779,7 +779,8 @@ func TestEveryNoSessionRefusalStatesItsCause(t *testing.T) {
 
 	// Assert
 	for _, site := range sites {
-		if site != "api.go" {
+		// moved.go keeps the package's own name for the refusal.
+		if site != "api.go" && site != "moved.go" {
 			t.Fatalf("ErrNoSession named outside api.go in %v; refuse with noSession(cause)", sites)
 		}
 	}
@@ -805,6 +806,7 @@ func TestEveryColdGateRefusalGoesThroughRefuseAtColdGate(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Act
 	sites := sourcescan.Sites(t, internalPromptqueueDir, "&ColdGateRefusal{")
+	sites = append(sites, sourcescan.Sites(t, internalPromptqueueDir, "&promptapi.ColdGateRefusal{")...)
 
 	// Assert
 	if want := []string{"submit.go"}; !reflect.DeepEqual(sites, want) {

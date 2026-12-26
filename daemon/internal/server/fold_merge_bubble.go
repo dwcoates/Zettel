@@ -6,9 +6,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // FoldMergeBubble records the reader's fold on a merge bubble. See
@@ -39,16 +38,16 @@ func (s *server) FoldMergeBubble(
 		return answer(resp, cerr)
 	}
 	switch outcome {
-	case feed.MergeFoldKept:
+	case mergeapi.MergeFoldKept:
 		resp.Result = &zettelv1.FoldMergeBubbleResponse_Success{Success: &zettelv1.FoldMergeBubbleSuccess{}}
 		return connect.NewResponse(resp), nil
-	case feed.MergeFoldNoHead:
+	case mergeapi.MergeFoldNoHead:
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_merge_bubble",
 			Reason: fmt.Sprintf("row %q is not a merge bubble's head in this workspace's root feed", row.GetValue()),
 			Fields: map[string]any{"row": row},
 		}))
-	case feed.MergeFoldStoreFailed:
+	case mergeapi.MergeFoldStoreFailed:
 		// The feed recorded the failure with its cause, so it is answered and
 		// not recorded again.
 		return nil, connect.NewError(connect.CodeInternal,

@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -29,7 +30,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pageheld"
-	"zettel/daemon/internal/workspace"
 )
 
 // footerView is one complete footer view, distinguished by the clock's instant
@@ -246,7 +246,7 @@ func TestStandingStreamEndsOnClientCancel(t *testing.T) {
 func TestStandingStreamRefusesUnownedWorkspace(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Ownership.standing = workspace.StandingTransferringAway
+	h.Ownership.standing = workspaceapi.StandingTransferringAway
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -1228,8 +1228,8 @@ func TestAPerWorkspaceWatchOnARefTheRegistryRefusesIsTransportClosed(t *testing.
 		ref       *workspacev1.WorkspaceRef
 		wantCause string
 	}{
-		{name: "an unknown id", ref: &workspacev1.WorkspaceRef{Id: "ws-nope"}, wantCause: workspace.ArmUnknownWorkspace},
-		{name: "a mismatched dir", ref: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: testWorkspaceDir + "-mismatched"}, wantCause: workspace.ArmWorkspaceRefMismatch},
+		{name: "an unknown id", ref: &workspacev1.WorkspaceRef{Id: "ws-nope"}, wantCause: workspaceapi.ArmUnknownWorkspace},
+		{name: "a mismatched dir", ref: &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: testWorkspaceDir + "-mismatched"}, wantCause: workspaceapi.ArmWorkspaceRefMismatch},
 	}
 	for _, watch := range perWorkspaceWatches() {
 		for _, tc := range refs {
@@ -1272,13 +1272,13 @@ func TestAPerWorkspaceWatchOnARefTheRegistryRefusesIsTransportClosed(t *testing.
 func TestARefusedHandoverStreamNamesItsDaemon(t *testing.T) {
 	standings := []struct {
 		name        string
-		standing    workspace.Standing
+		standing    workspaceapi.Standing
 		incumbent   string
 		wantAddress string
 	}{
-		{name: "transferring_away names the successor", standing: workspace.StandingTransferringAway, incumbent: "127.0.0.1:8888", wantAddress: "127.0.0.1:9999"},
-		{name: "not_yet_adopted names the incumbent", standing: workspace.StandingNotYetAdopted, incumbent: "127.0.0.1:8888", wantAddress: "127.0.0.1:8888"},
-		{name: "not_yet_adopted with no incumbent names none", standing: workspace.StandingNotYetAdopted, incumbent: "", wantAddress: ""},
+		{name: "transferring_away names the successor", standing: workspaceapi.StandingTransferringAway, incumbent: "127.0.0.1:8888", wantAddress: "127.0.0.1:9999"},
+		{name: "not_yet_adopted names the incumbent", standing: workspaceapi.StandingNotYetAdopted, incumbent: "127.0.0.1:8888", wantAddress: "127.0.0.1:8888"},
+		{name: "not_yet_adopted with no incumbent names none", standing: workspaceapi.StandingNotYetAdopted, incumbent: "", wantAddress: ""},
 	}
 	for _, watch := range perWorkspaceWatches() {
 		for _, tc := range standings {
@@ -1325,7 +1325,7 @@ func TestARefusedHandoverStreamNamesItsDaemon(t *testing.T) {
 func TestARefusedHandoverStreamNamesItsDaemonInTheEndFrame(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Ownership.standing = workspace.StandingNotYetAdopted
+	h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 	payload := []byte(`{"workspace":{"id":"` + string(testWorkspaceID) + `","dir":"` + testWorkspaceDir + `"}}`)
 	body := make([]byte, 5, 5+len(payload))
 	binary.BigEndian.PutUint32(body[1:], uint32(len(payload)))

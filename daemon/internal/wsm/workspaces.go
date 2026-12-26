@@ -65,7 +65,7 @@ const workspaceColumns = `id, repo_id, dir, name, branch, parent_branch, ` + rea
 
 // emojiAckColumn derives EmojiAck: whether the workspace's recorded originator
 // (workspace_originators, keyed by its primary key) is the Slack emoji-ack
-// reaction system, spelled as lifecycleconfig.OriginatorEmojiAck.String().
+// reaction system, spelled as mergeapi.OriginatorEmojiAck.String().
 const emojiAckColumn = `EXISTS (SELECT 1 FROM workspace_originators WHERE workspace_originators.workspace_id = workspaces.id AND workspace_originators.originator = '` + OriginatorEmojiAck + `')`
 
 // mergeTurnStartedColumn derives MergeTurnStartedAt: the newest start of the

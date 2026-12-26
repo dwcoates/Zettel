@@ -18,8 +18,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
@@ -31,9 +34,7 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/chessboardrpc"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ghrefs"
@@ -44,22 +45,13 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/loginrpc"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/pageheld"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/retarget"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock"
 )
 
@@ -99,17 +91,17 @@ type Deps struct {
 	DB State
 
 	// Prompts is SubmitPrompt's body.
-	Prompts prompthandler.Handler
+	Prompts PromptHandler
 	// HeldPrompts is told each prompt of the person's the daemon accepted
 	// (heldingress.Ingress).
 	HeldPrompts HeldPrompts
 	// Queue backs UpdateHeldPrompt's three arms.
-	Queue promptqueue.Queue
+	Queue PromptQueue
 	// HeldRollback backs a turn stop's take-back of a held prompt nothing
 	// has answered since it was queued (Interrupt).
-	HeldRollback promptqueue.HeldRollback
+	HeldRollback HeldRollback
 	// Verbs backs every workspace, task, answer and link verb.
-	Verbs workspace.Verbs
+	Verbs WorkspaceVerbs
 	// Watcher backs every pull-request, merge-queue, workflow-run and Slack
 	// rpc, passed through to the Watcher service (watcherpass.Client).
 	Watcher Watcher
@@ -123,7 +115,7 @@ type Deps struct {
 	// workspace's session, as one operation.
 	Retarget retarget.Retargeter
 	// Merge backs MergeWorkspace, UpdateMergeQueue and AnswerMergeQueueOffer.
-	Merge merge.Orchestrator
+	Merge MergeQueue
 	// Metrics reads the metrics store, which GetMergeQueueSummary's timings
 	// come from. REQUIRED.
 	Metrics metricsquery.Reader
@@ -135,14 +127,14 @@ type Deps struct {
 	// making a fork of a workspace served here.
 	ForkPoints ForkPoints
 	// TurnEnds answers the turn-end latches HoldForkPoint's wait stands on.
-	TurnEnds workspace.TurnEnds
+	TurnEnds workspaceapi.TurnEnds
 	// ForkHoldBound bounds one held parent; zero means
-	// workspace.DefaultForkHoldBound.
+	// workspaceapi.DefaultForkHoldBound.
 	ForkHoldBound time.Duration
 	// Drain backs UpdateShutdownSchedule.
-	Drain drain.Controller
+	Drain ShutdownSchedule
 	// Rollout backs AdoptHostWorkspace and AdoptWebWorkspace.
-	Rollout rollout.Controller
+	Rollout Rollout
 	// Deploy backs the Deploy rpc: the daemon's own build-and-roll-out.
 	Deploy Deployer
 	// Health backs DaemonHealth and SessionHealth.
@@ -182,7 +174,7 @@ type Deps struct {
 	// the feed pages, the merge and drain verbs, health, login and every
 	// per-workspace stream — need the same truth, and the alternative was for
 	// each of them to invent an ownership rule of its own.
-	Ownership workspace.Ownership
+	Ownership Ownership
 	// SuccessorAddress answers the address a transferred workspace moved to,
 	// which is `transferring_away{address}`'s only field. It answers the empty
 	// string when no handover is in flight.
@@ -238,16 +230,16 @@ type Deps struct {
 	Creates *creategate.Gate
 
 	// Feed backs OpenFeed, WatchFeed and GetFeedPage.
-	Feed feed.Resolver
+	Feed FeedViews
 	// Images resolves the image an OpenFeedImage names into what the feed's
 	// overlay draws (feed_image.go).
-	Images feed.ImageSources
+	Images FeedImages
 	// Footer backs WatchFooter.
-	Footer footer.Resolver
+	Footer FooterViews
 	// Topbar backs WatchTopbar.
-	Topbar topbar.Resolver
+	Topbar TopbarViews
 	// Sidebar backs WatchWorkspaceRoster, the one editor-global stream.
-	Sidebar sidebar.Resolver
+	Sidebar SidebarViews
 	// Memory backs the rail's two memory popups (GetMemoryOverview,
 	// GetWorkspaceMemory).
 	Memory MemoryPopups
@@ -311,6 +303,11 @@ type Deps struct {
 	// attached page stream serves which workspace, and which has drawn
 	// (internal/opentabs).
 	Opens Opens
+	// Withheld answers which of RECORDS the daemon runs nothing for, by the one
+	// filter every bring-up shares (bringup.OnlyVisible) and the roster's live
+	// visibility (bringup.WithLiveVisibility): OpenTabs answers each hidden.
+	// REQUIRED.
+	Withheld func(ctx context.Context, records []workspacestate.Workspace) ([]workspacestate.Workspace, error)
 	// StallBeat watches the webhost's main-thread stalls for WebKit's
 	// memory-pressure beat, raising sustained memory pressure as an error
 	// (internal/stallbeat).
@@ -385,25 +382,25 @@ type Server interface {
 	http.Handler
 	// WorkspacePusher is the rollout's per-workspace relay: `transferred` on
 	// the host stream and `transferred{address}` on the web stream.
-	rollout.WorkspacePusher
+	WorkspacePusher
 	// ParticipantSource answers which of a workspace's two per-workspace
 	// streams are held, which is what terminates the adoption rendezvous.
-	rollout.ParticipantSource
+	ParticipantSource
 	// ReleaseWorkspace drops what the server holds for a workspace another
 	// daemon serves for good (rollout.Deps.ReleaseWorkspace).
 	ReleaseWorkspace(ws ids.WorkspaceID)
-	// Announcer publishes the daemon-scoped pushes onto every WatchDaemon
+	// ShutdownAnnouncer publishes the daemon-scoped pushes onto every WatchDaemon
 	// stream. It also satisfies rollout.Announcer, whose one method it shares.
-	drain.Announcer
-	// Clients are the connected clients' reported builds and the reload pushes
+	ShutdownAnnouncer
+	// DeployClients are the connected clients' reported builds and the reload pushes
 	// a deploy addresses to the stale ones (deploy.go).
-	deploy.Clients
+	DeployClients
 
 	// Relay is the host-push relay the workspace verbs use. It is a SEPARATE
 	// value rather than an embedded interface because workspace.HostRelay's
 	// OpenInEditor(ws, path, line) and the OpenInEditor RPC handler cannot both
 	// be methods of one type; the relay wraps the same push topics.
-	Relay() workspace.HostRelay
+	Relay() HostRelay
 
 	// NotificationClicked pushes notification_clicked onto every Emacs daemon
 	// stream. It is the desktop notifier's ClickSink.
@@ -440,7 +437,7 @@ type Server interface {
 	// CreateProgress answers the reporter of a create's op (workspace
 	// Deps.CreateProgressFor): a held create a previous daemon recorded is
 	// answered on its op through it.
-	CreateProgress(opID string) workspace.CreateProgress
+	CreateProgress(opID string) workspaceapi.CreateProgress
 
 	// Submitter submits the prompts the held-prompt ingress finds
 	// (held_prompt.go).
@@ -905,6 +902,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the editor instance tracker")
 	case deps.Opens == nil:
 		return nil, missing("the editor's opens")
+	case deps.Withheld == nil:
+		return nil, missing("the filter of the workspaces nothing runs for")
 	case deps.StallBeat == nil:
 		return nil, missing("the stall beat detector")
 	case deps.Pages == nil:
@@ -1095,7 +1094,7 @@ func (s *server) webStateTopic(
 type hostRelay struct{ s *server }
 
 // Relay answers the host-push relay the workspace verbs push through.
-func (s *server) Relay() workspace.HostRelay { return hostRelay{s: s} }
+func (s *server) Relay() HostRelay { return hostRelay{s: s} }
 
 // OpenInEditor pushes the open_in_editor arm onto the workspace's host stream.
 func (r hostRelay) OpenInEditor(ws ids.WorkspaceID, path string, line *uint32) {
@@ -1327,10 +1326,10 @@ func (s *server) RetractTransferred(ws ids.WorkspaceID) {
 
 // Participants reports which of a workspace's two per-workspace streams are
 // held right now.
-func (s *server) Participants(ws ids.WorkspaceID) rollout.Participants {
+func (s *server) Participants(ws ids.WorkspaceID) deployapi.Participants {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return rollout.Participants{Host: s.hostHeld[ws] > 0, Web: s.webHeld[ws] > 0}
+	return deployapi.Participants{Host: s.hostHeld[ws] > 0, Web: s.webHeld[ws] > 0}
 }
 
 // Daemon pushes a daemon-scoped fact onto every WatchDaemon stream. The push is
@@ -1585,7 +1584,7 @@ func transportClosed(log dlog.Logger, rpc, cause, reason string, notFound bool, 
 	// (SuccessorHeader), so a client follows the handover the same way for
 	// every rpc; read as a transport failure, every page filed the daemon
 	// unreachable at ERROR on every deploy (2026-11-18).
-	if address != "" && cause == workspace.ArmTransferringAway {
+	if address != "" && cause == workspaceapi.ArmTransferringAway {
 		nameInMetadata(err, SuccessorHeader, address)
 	}
 	// A STREAM WITHHELD FROM A WORKSPACE THAT IS NOT VISIBLE SAYS SO BY TYPE

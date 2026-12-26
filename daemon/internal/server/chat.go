@@ -9,8 +9,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -22,11 +25,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // THE CHAT VERBS: a learn chat thread's creation, its view and the gestures
@@ -100,7 +100,7 @@ func (s *server) CreateThread(
 	// THE FIRST QUESTION GOES THE ONE SUBMISSION PATH, asked from the start of
 	// the thread, under a key minted for this thread's creation so the
 	// submission is claimed once.
-	if _, err := s.deps.Prompts.SubmitThreadQuestion(ctx, record.ID, workspace.SaidText(text),
+	if _, err := s.deps.Prompts.SubmitThreadQuestion(ctx, record.ID, workspaceapi.SaidText(text),
 		"create-thread:"+string(record.ID), conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 		&promptstate.ThreadAsk{Parent: threadStart()}); err != nil {
 		return nil, fail(log, rpc, fmt.Errorf("submit the thread's first question: %w", err))
@@ -108,7 +108,7 @@ func (s *server) CreateThread(
 	// THE NEW THREAD OPENS (owner ruling, 2026-10-24: "on Enter the new thread
 	// opens in the webapp"): it is selected, and the roster's `current' moves
 	// the editor onto it once its workspace is open there.
-	if err := s.deps.Verbs.Select(ctx, record.ID, workspace.Switch{History: workspace.RecordSelection}); err != nil {
+	if err := s.deps.Verbs.Select(ctx, record.ID, workspaceapi.Switch{History: workspaceapi.RecordSelection}); err != nil {
 		return nil, fail(log, rpc, fmt.Errorf("the new thread %q was created but could not be selected: %w", record.ID, err))
 	}
 	log.Info(rpc, "created a thread, submitted its first question and selected it", dlog.Context{"thread": string(record.ID), "name": record.Name})
@@ -332,7 +332,7 @@ func (s *server) submitThreadQuestion(
 		}
 		return nil, fail(subject.Log, rpc, err)
 	}
-	outcome, err := s.askThread(prompthandler.WithStages(ctx, stages), subject, req.GetSaid(), req.GetIdempotencyKey(), req.GetOrigin(), parent)
+	outcome, err := s.askThread(promptapi.WithStages(ctx, stages), subject, req.GetSaid(), req.GetIdempotencyKey(), req.GetOrigin(), parent)
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, submitRefusal(modelActRefused(err, bubbleRefused(askRefused(refused))))))
@@ -376,7 +376,7 @@ func (s *server) ShowSidebarApp(
 		})))
 	}
 	log := s.deps.Log.WorkspaceOrCentral(target.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(target.ID)})
-	if err := s.deps.Verbs.Select(ctx, target.ID, workspace.Switch{History: workspace.RecordSelection}); err != nil {
+	if err := s.deps.Verbs.Select(ctx, target.ID, workspaceapi.Switch{History: workspaceapi.RecordSelection}); err != nil {
 		return answer(resp, s.answerRefusal(log, rpc, resp, err, nil))
 	}
 	s.deps.Banners.Forget("a sidebar app was shown")
@@ -455,7 +455,7 @@ func (s *server) replayThreadAnswers(ctx context.Context, subject resolved) {
 	switch {
 	case err == nil:
 		subject.Log.Debug(op, "the thread's newest page was read for its answers", nil)
-	case errors.Is(err, feed.ErrNoHistorySource), errors.Is(err, feed.ErrReleased), ctxend.Is(err):
+	case errors.Is(err, viewapi.ErrNoHistorySource), errors.Is(err, viewapi.ErrReleased), ctxend.Is(err):
 		subject.Log.Debug(op, "the thread's newest page was not read for its answers", dlog.Context{"cause": err.Error()})
 	default:
 		subject.Log.Error(op, "the thread's newest page could not be read for its answers", dlog.Context{"cause": err.Error()})

@@ -15,14 +15,14 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // hostOf answers the host:port of a harness's server.
@@ -38,17 +38,17 @@ func hostOf(t *testing.T, h *harness) string {
 func TestACallIsServedByTheDaemonThatServesItsWorkspace(t *testing.T) {
 	cases := []struct {
 		name      string
-		standing  workspace.Standing
+		standing  workspaceapi.Standing
 		successor bool
 		incumbent bool
 		forwarded bool
 		want      string
 	}{
-		{name: "a workspace this daemon serves is served here", standing: workspace.StandingOwned, successor: true, want: "here"},
-		{name: "a transferred workspace is served by the successor", standing: workspace.StandingTransferringAway, successor: true, want: "there"},
-		{name: "a workspace not yet adopted is served by the daemon its serving row names", standing: workspace.StandingNotYetAdopted, incumbent: true, want: "there"},
-		{name: "a workspace whose row stands released for its adoption here is served here", standing: workspace.StandingNotYetAdopted, want: "here"},
-		{name: "a call already forwarded is never forwarded again", standing: workspace.StandingTransferringAway, successor: true, forwarded: true, want: "here"},
+		{name: "a workspace this daemon serves is served here", standing: workspaceapi.StandingOwned, successor: true, want: "here"},
+		{name: "a transferred workspace is served by the successor", standing: workspaceapi.StandingTransferringAway, successor: true, want: "there"},
+		{name: "a workspace not yet adopted is served by the daemon its serving row names", standing: workspaceapi.StandingNotYetAdopted, incumbent: true, want: "there"},
+		{name: "a workspace whose row stands released for its adoption here is served here", standing: workspaceapi.StandingNotYetAdopted, want: "here"},
+		{name: "a call already forwarded is never forwarded again", standing: workspaceapi.StandingTransferringAway, successor: true, forwarded: true, want: "here"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestAWorkspaceHandedOnIsServedByTheDaemonItsRowNames(t *testing.T) {
 			// Arrange
 			read := false
 			h := newHarness(t, func(d *Deps) {
-				d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+				d.Ownership = &fakeOwnership{standing: workspaceapi.StandingTransferringAway}
 				d.SuccessorAddress = func() string { return tc.successor }
 				d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
 					read = true
@@ -190,7 +190,7 @@ func TestAWorkspaceNotYetAdoptedIsServedHereOnceTheSurfaceHasClosed(t *testing.T
 	// Arrange
 	read := false
 	h := newHarness(t, func(d *Deps) {
-		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingNotYetAdopted}
 		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
 			read = true
 			return "elder", true, nil
@@ -214,7 +214,7 @@ func TestAServingReadTheCallersEndCutIsNoError(t *testing.T) {
 	broken := errors.New("the registry is gone")
 	cases := []struct {
 		name     string
-		serving  workspace.Standing
+		serving  workspaceapi.Standing
 		standing error
 		row      error
 		level    string
@@ -222,10 +222,10 @@ func TestAServingReadTheCallersEndCutIsNoError(t *testing.T) {
 	}{
 		{name: "the standing, cut by the caller", standing: context.Canceled, level: "info", message: "the call's serving standing was not resolved; the call's context ended"},
 		{name: "the standing, broken", standing: broken, level: "error", message: "could not resolve the call's serving standing to forward it"},
-		{name: "the row of a workspace not yet adopted, cut by the caller", serving: workspace.StandingNotYetAdopted, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
-		{name: "the row of a workspace not yet adopted, broken", serving: workspace.StandingNotYetAdopted, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
-		{name: "the row of a workspace handed on, cut by the caller", serving: workspace.StandingTransferringAway, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
-		{name: "the row of a workspace handed on, broken", serving: workspace.StandingTransferringAway, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
+		{name: "the row of a workspace not yet adopted, cut by the caller", serving: workspaceapi.StandingNotYetAdopted, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
+		{name: "the row of a workspace not yet adopted, broken", serving: workspaceapi.StandingNotYetAdopted, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
+		{name: "the row of a workspace handed on, cut by the caller", serving: workspaceapi.StandingTransferringAway, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
+		{name: "the row of a workspace handed on, broken", serving: workspaceapi.StandingTransferringAway, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -288,10 +288,10 @@ func TestAHandoverRefusalNamesOnlyADaemonOtherThanTheOneAnswering(t *testing.T) 
 		fields map[string]any
 		want   any
 	}{
-		{name: "transferring_away names the shared address the successor takes over", arm: workspace.ArmTransferringAway, shared: shared, want: shared},
-		{name: "not_yet_adopted names none while the daemons share an address", arm: workspace.ArmNotYetAdopted, shared: shared},
-		{name: "not_yet_adopted drops the shared address its component set", arm: workspace.ArmNotYetAdopted, shared: shared, fields: map[string]any{"address": shared}},
-		{name: "not_yet_adopted names the incumbent at an address of its own", arm: workspace.ArmNotYetAdopted, want: incumbent},
+		{name: "transferring_away names the shared address the successor takes over", arm: workspaceapi.ArmTransferringAway, shared: shared, want: shared},
+		{name: "not_yet_adopted names none while the daemons share an address", arm: workspaceapi.ArmNotYetAdopted, shared: shared},
+		{name: "not_yet_adopted drops the shared address its component set", arm: workspaceapi.ArmNotYetAdopted, shared: shared, fields: map[string]any{"address": shared}},
+		{name: "not_yet_adopted names the incumbent at an address of its own", arm: workspaceapi.ArmNotYetAdopted, want: incumbent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -441,7 +441,7 @@ func TestAPageCallIsServedByTheDaemonItsAttachmentNames(t *testing.T) {
 			log := &recordingLogger{}
 			h := newHarness(t, func(d *Deps) {
 				d.Log = &fakeSurfaces{global: log}
-				d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+				d.Ownership = &fakeOwnership{standing: workspaceapi.StandingTransferringAway}
 				d.SuccessorAddress = func() string { return "127.0.0.1:9" }
 				if tc.lookupErr != nil {
 					d.InstanceAddress = func(ids.InstanceID) (string, bool, error) { return "", false, tc.lookupErr }
@@ -485,7 +485,7 @@ func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
 	}
 	cases := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		// row is the daemon the workspace's serving row names, none while it
 		// stands released.
 		row      string
@@ -493,12 +493,12 @@ func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
 		want     string
 		wantErr  bool
 	}{
-		{name: "a workspace this daemon serves is served here", standing: workspace.StandingOwned, row: "127.0.0.1:8"},
-		{name: "a workspace an older daemon still serves goes there", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", want: "127.0.0.1:8"},
-		{name: "a workspace handed on goes to the successor", standing: workspace.StandingTransferringAway, want: "127.0.0.1:9"},
-		{name: "a workspace handed on past the successor goes to the daemon its row names", standing: workspace.StandingTransferringAway, row: "127.0.0.1:7", want: "127.0.0.1:7"},
-		{name: "a name that names none is answered here", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}},
-		{name: "a name that cannot be resolved is a failure", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: errors.New("the store is gone"), wantErr: true},
+		{name: "a workspace this daemon serves is served here", standing: workspaceapi.StandingOwned, row: "127.0.0.1:8"},
+		{name: "a workspace an older daemon still serves goes there", standing: workspaceapi.StandingNotYetAdopted, row: "127.0.0.1:8", want: "127.0.0.1:8"},
+		{name: "a workspace handed on goes to the successor", standing: workspaceapi.StandingTransferringAway, want: "127.0.0.1:9"},
+		{name: "a workspace handed on past the successor goes to the daemon its row names", standing: workspaceapi.StandingTransferringAway, row: "127.0.0.1:7", want: "127.0.0.1:7"},
+		{name: "a name that names none is answered here", standing: workspaceapi.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownMerge, Reason: "none"}},
+		{name: "a name that cannot be resolved is a failure", standing: workspaceapi.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: errors.New("the store is gone"), wantErr: true},
 	}
 	for rpc, msg := range requests {
 		for _, tc := range cases {
@@ -531,13 +531,13 @@ func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
 func TestAPagesStreamIsServedByTheDaemonThatAcceptedIt(t *testing.T) {
 	cases := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		request  *zettelv1.WatchPageRequest
 	}{
-		{name: "a page of a workspace an older daemon still serves", standing: workspace.StandingNotYetAdopted, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
-		{name: "a page of a workspace handed to the successor", standing: workspace.StandingTransferringAway, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
-		{name: "a page of a workspace this daemon serves", standing: workspace.StandingOwned, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
-		{name: "a page that names no workspace", standing: workspace.StandingNotYetAdopted, request: &zettelv1.WatchPageRequest{Page: "page-1"}},
+		{name: "a page of a workspace an older daemon still serves", standing: workspaceapi.StandingNotYetAdopted, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
+		{name: "a page of a workspace handed to the successor", standing: workspaceapi.StandingTransferringAway, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
+		{name: "a page of a workspace this daemon serves", standing: workspaceapi.StandingOwned, request: workspacePageRequest("page-1", &zettelv1.WorkspacePageDocument{Workspace: ref()})},
+		{name: "a page that names no workspace", standing: workspaceapi.StandingNotYetAdopted, request: &zettelv1.WatchPageRequest{Page: "page-1"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -604,7 +604,7 @@ func TestAPageOfAWorkspaceStillServedByTheOutgoingDaemonStaysOnTheSuccessor(t *t
 // serves the workspace, so a route by its serving row sends the announcement
 // back to the daemon that made it.
 func TestAnAnnouncedMoveIsAnsweredByTheDaemonItIsMadeTo(t *testing.T) {
-	for _, standing := range []workspace.Standing{workspace.StandingOwned, workspace.StandingNotYetAdopted, workspace.StandingTransferringAway} {
+	for _, standing := range []workspaceapi.Standing{workspaceapi.StandingOwned, workspaceapi.StandingNotYetAdopted, workspaceapi.StandingTransferringAway} {
 		t.Run(fmt.Sprint(standing), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
@@ -629,20 +629,20 @@ func TestAnAdoptCallGoesWhereItsWorkspacesRendezvousIs(t *testing.T) {
 	cases := []struct {
 		name      string
 		rpc       string
-		standing  workspace.Standing
+		standing  workspaceapi.Standing
 		elsewhere string
 		// armed is whether this daemon armed the workspace's rendezvous as
 		// the joining daemon.
 		armed bool
 		want  string
 	}{
-		{name: "a workspace this daemon serves adopts on its successor", standing: workspace.StandingOwned, want: "successor"},
-		{name: "a workspace this daemon handed on adopts on its successor while its row stands released", standing: workspace.StandingTransferringAway, want: "successor"},
-		{name: "a workspace that went past this daemon's successor adopts on the daemon its row names", standing: workspace.StandingTransferringAway, elsewhere: "third", want: "third"},
-		{name: "a workspace an older daemon still serves adopts there, never on this daemon's successor", standing: workspace.StandingNotYetAdopted, elsewhere: "elder", want: "elder"},
-		{name: "a workspace this daemon is adopting adopts here", standing: workspace.StandingNotYetAdopted},
-		{name: "a workspace whose rendezvous this daemon armed adopts here, though an older daemon still holds its serving row", standing: workspace.StandingNotYetAdopted, elsewhere: "elder", armed: true},
-		{name: "a call other than an adoption for a workspace whose rendezvous this daemon armed still goes to the older daemon holding its serving row", rpc: "SubmitPrompt", standing: workspace.StandingNotYetAdopted, elsewhere: "elder", armed: true, want: "elder"},
+		{name: "a workspace this daemon serves adopts on its successor", standing: workspaceapi.StandingOwned, want: "successor"},
+		{name: "a workspace this daemon handed on adopts on its successor while its row stands released", standing: workspaceapi.StandingTransferringAway, want: "successor"},
+		{name: "a workspace that went past this daemon's successor adopts on the daemon its row names", standing: workspaceapi.StandingTransferringAway, elsewhere: "third", want: "third"},
+		{name: "a workspace an older daemon still serves adopts there, never on this daemon's successor", standing: workspaceapi.StandingNotYetAdopted, elsewhere: "elder", want: "elder"},
+		{name: "a workspace this daemon is adopting adopts here", standing: workspaceapi.StandingNotYetAdopted},
+		{name: "a workspace whose rendezvous this daemon armed adopts here, though an older daemon still holds its serving row", standing: workspaceapi.StandingNotYetAdopted, elsewhere: "elder", armed: true},
+		{name: "a call other than an adoption for a workspace whose rendezvous this daemon armed still goes to the older daemon holding its serving row", rpc: "SubmitPrompt", standing: workspaceapi.StandingNotYetAdopted, elsewhere: "elder", armed: true, want: "elder"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -799,7 +799,7 @@ func TestACallForwardedToADaemonThatNoLongerAcceptsIsAnsweredHere(t *testing.T) 
 		// Arrange
 		gone := refusingAddress(t)
 		here := newHarness(t, func(d *Deps) {
-			d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+			d.Ownership = &fakeOwnership{standing: workspaceapi.StandingTransferringAway}
 			d.SuccessorAddress = func() string { return gone }
 		})
 		here.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: ref(), Name: "here"}
@@ -953,7 +953,7 @@ func TestAForwardedModelChangeIsHandedBackAtThePromotion(t *testing.T) {
 	log := dlog.NewTestLogger()
 	here := newHarness(t, func(d *Deps) {
 		d.Log = surfacesInto(log)
-		d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+		d.Ownership = &fakeOwnership{standing: workspaceapi.StandingTransferringAway}
 		d.SuccessorAddress = func() string { return target }
 	})
 	type answer struct {

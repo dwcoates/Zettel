@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
@@ -201,7 +202,7 @@ func TestASessionStoppedDuringItsMoveEndsTheNextShim(t *testing.T) {
 func TestATakeUpWhoseWatcherClosedStillServesTheNextShim(t *testing.T) {
 	// Arrange: the stop that closed the watcher ends the session itself.
 	f, ws, next := moving(t)
-	f.watcher.takeUpErr = sessionwatcher.ErrWatcherClosed
+	f.watcher.takeUpErr = sessionapi.ErrWatcherClosed
 
 	// Act
 	err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)

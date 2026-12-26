@@ -14,9 +14,9 @@ import (
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/logsite"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -196,7 +196,7 @@ func requestMergeName(msg proto.Message) (string, bool) {
 // answered here, by its handler's own refusal.
 func (s *server) namedMergeTarget(ctx context.Context, rpc, name string) (string, bool, error) {
 	ws, err := s.deps.Merge.OffQueueMergeNamed(ctx, name)
-	if _, refused := merge.Refused(err); refused {
+	if _, refused := mergeapi.Refused(err); refused {
 		return "", false, nil
 	}
 	if err != nil {
@@ -275,18 +275,18 @@ func (s *server) servingTarget(ctx context.Context, rpc string, ws ids.Workspace
 		return "", false, err
 	}
 	switch standing {
-	case workspace.StandingOwned:
+	case workspaceapi.StandingOwned:
 		if target, ok := adoptTarget(rpc, s.deps.SuccessorAddress()); ok {
 			return target, true, nil
 		}
-	case workspace.StandingTransferringAway:
+	case workspaceapi.StandingTransferringAway:
 		if target, ok, err := s.rowTarget(ctx, rpc, ws); err != nil || ok {
 			return target, ok, err
 		}
 		if target := s.deps.SuccessorAddress(); target != "" {
 			return target, true, nil
 		}
-	case workspace.StandingNotYetAdopted:
+	case workspaceapi.StandingNotYetAdopted:
 		// AN ARMED RENDEZVOUS IS JOINED HERE, before the serving row is read:
 		// the incumbent releases that row only at freeness, after it has
 		// told the participants of the transfer.
@@ -395,7 +395,7 @@ func forwardRepeatable[Req, Resp any](ctx context.Context, s *server, rpc, targe
 		panic(fmt.Sprintf("server: the response %T of %s is not a protobuf message", handedBack, rpc))
 	}
 	if cerr := s.refuse(s.log, rpc, message, s.fill(refusal{
-		Arm:    workspace.ArmTransferringAway,
+		Arm:    workspaceapi.ArmTransferringAway,
 		Reason: "the successor now accepts on the shared address; the call is repeated there",
 		Info:   true,
 	})); cerr != nil {

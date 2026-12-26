@@ -448,7 +448,7 @@ type RegisterFacts struct {
 	// for none. Set only with Intake.
 	Request *linkstate.ServiceRequest
 	// Originator records who created a MINTED workspace (its config spelling,
-	// lifecycleconfig.Originator.String) in the insert's own transaction
+	// mergeapi.Originator.String) in the insert's own transaction
 	// (workspace_originators), so no read of the roster ever finds a created
 	// row without it: the name's emoji-ack glyph is drawn from the first
 	// publication on. Empty for a workspace nothing created (one Emacs

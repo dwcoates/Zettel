@@ -4,88 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"zettel/daemon/internal/state/workspacestate"
-	workspacev1 "zettel/proto/workspace/v1"
-	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 const opStandingFinish = "daemon.workspace.standing_finish"
-
-// FinishWaits is everything that blocks a delivered or abandoned finish: the
-// quietness blockers (blockedClose) and, for a user's or an agent's finish,
-// the family rule (workspacestate.HasOpenChildrenError). Each clears on its own, which is
-// what lets a finish stand (zettel.v1.FinishWorkspaceDelivered.stand).
-type FinishWaits struct {
-	// Blocked is the quietness evidence, nil while the workspace is quiet.
-	Blocked *footer.FinishBlocked
-	// Family is the open children and workspaces landing into it, nil while
-	// it has none.
-	Family *workspacestate.HasOpenChildrenError
-}
-
-// None reports whether nothing blocks the finish.
-func (w FinishWaits) None() bool { return w.Blocked == nil && w.Family == nil }
-
-// standing is the footer's standing finish state over W: the quietness
-// evidence, marked standing, with one composed sentence over every blocker.
-// Nil when nothing blocks.
-func (w FinishWaits) standing() *footer.FinishBlocked {
-	if w.None() {
-		return nil
-	}
-	out := footer.FinishBlocked{Reason: "open_children", Standing: true}
-	var parts []string
-	if w.Blocked != nil {
-		out = *w.Blocked
-		out.Standing = true
-		parts = append(parts, w.Blocked.Detail)
-	}
-	if w.Family != nil {
-		if len(w.Family.Children) > 0 {
-			parts = append(parts, "its open children have not finished: "+familyNames(w.Family.Children))
-		}
-		if len(w.Family.LandingInto) > 0 {
-			parts = append(parts, "the workspaces landing into it have not finished: "+familyNames(w.Family.LandingInto))
-		}
-	}
-	out.Detail = "waiting to finish: " + strings.Join(parts, "; ")
-	return &out
-}
-
-// Proto is W on the wire (zettel.v1.WorkspaceFinishWaits): the quietness
-// evidence with its composed sentence, and the family refusal's members.
-func (w FinishWaits) Proto() *zettelv1.WorkspaceFinishWaits {
-	out := &zettelv1.WorkspaceFinishWaits{}
-	if w.Blocked != nil {
-		out.Blocked = finishBlockedProto(w.Blocked)
-	}
-	if f := w.Family; f != nil {
-		out.OpenChildren = &zettelv1.WorkspaceHasOpenChildren{
-			Parent: f.Parent.Ref(), Children: familyRefs(f.Children), LandingInto: familyRefs(f.LandingInto),
-		}
-	}
-	return out
-}
-
-// finishBlockedProto is BLOCKED on the wire
-// (zettel.v1.WorkspaceFinishBlocked): THE ONE MAPPING of the quietness
-// evidence, which the `blocked` refusal (refuseBlockedFinish) and a standing
-// finish's waits (FinishWaits.Proto) both carry, so the two can never say it
-// differently.
-func finishBlockedProto(b *footer.FinishBlocked) *zettelv1.WorkspaceFinishBlocked {
-	return &zettelv1.WorkspaceFinishBlocked{
-		TurnInFlight: b.TurnInFlight, LiveWork: b.LiveWork,
-		MergeQueued: b.MergeQueued, Summary: b.Detail,
-	}
-}
 
 // messageFields is every scalar field of M keyed by its proto name, its
 // default included: a wire message as a Refusal's Fields carry it, so an arm
@@ -103,24 +31,6 @@ func messageFields(m proto.Message) map[string]any {
 		out[string(fd.Name())] = r.Get(fd).Interface()
 	}
 	return out
-}
-
-// familyRefs is MEMBERS as workspace refs, in their order.
-func familyRefs(members []workspacestate.FamilyRef) []*workspacev1.WorkspaceRef {
-	refs := make([]*workspacev1.WorkspaceRef, len(members))
-	for i, member := range members {
-		refs[i] = member.Ref()
-	}
-	return refs
-}
-
-// familyNames is MEMBERS' names, comma-separated, in their order.
-func familyNames(members []workspacestate.FamilyRef) string {
-	names := make([]string, len(members))
-	for i, member := range members {
-		names[i] = member.Name
-	}
-	return strings.Join(names, ", ")
 }
 
 // finishWaits judges every rule a finish of RECORD by BY under CHILDREN
@@ -207,7 +117,7 @@ func (v *verbs) standFinish(ctx context.Context, log dlog.Logger, ws ids.Workspa
 		log.Error(opStandingFinish, "could not register the standing finish request", dlog.Context{"by": string(by), "outcome": outcome.String(), "children": children.String(), "cause": err.Error()})
 		return fmt.Errorf("finish %q: register the standing finish request: %w", ws, err)
 	}
-	v.deps.Footer.SetFinishing(ws, waits.standing())
+	v.deps.Footer.SetFinishing(ws, waits.Standing())
 	log.Info(opStandingFinish, "the finish stands; the daemon finishes the workspace once nothing blocks it", dlog.Context{
 		"by": string(by), "outcome": outcome.String(), "children": children.String(), "waits_on": waitsOn(waits)})
 	v.deps.StandingFinishes.Reconsider(ws)
@@ -216,7 +126,7 @@ func (v *verbs) standFinish(ctx context.Context, log dlog.Logger, ws ids.Workspa
 
 // waitsOn is W's composed sentence for a record, "nothing" when it is empty.
 func waitsOn(w FinishWaits) string {
-	if s := w.standing(); s != nil {
+	if s := w.Standing(); s != nil {
 		return s.Detail
 	}
 	return "nothing"
@@ -283,7 +193,7 @@ func (v *verbs) ReconsiderFinishRequest(ctx context.Context, ws ids.WorkspaceID)
 		return err
 	}
 	if !waits.None() {
-		v.deps.Footer.SetFinishing(ws, waits.standing())
+		v.deps.Footer.SetFinishing(ws, waits.Standing())
 		log.Info(opStandingFinish, "the standing finish still waits", dlog.Context{"waits_on": waitsOn(waits)})
 		return nil
 	}
@@ -308,7 +218,7 @@ func (v *verbs) ReconsiderFinishRequest(ctx context.Context, ws ids.WorkspaceID)
 	if err != nil {
 		return err
 	}
-	v.deps.Footer.SetFinishing(ws, waits.standing())
+	v.deps.Footer.SetFinishing(ws, waits.Standing())
 	return nil
 }
 
@@ -330,21 +240,9 @@ func (v *verbs) ReconsiderFinishRequests(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// FinishWithdrawal names what withdrew a standing finish request.
-type FinishWithdrawal string
-
 // What withdraws a standing finish request. A finish clears it too, in the
 // registry's own MarkFinished.
 const (
-	// WithdrawnByRequest is WithdrawWorkspaceFinish: the workspace's agent, the
-	// user, or another workspace's agent asked.
-	WithdrawnByRequest FinishWithdrawal = "request"
-	// WithdrawnByUserPrompt is a prompt the user sent the workspace: the user
-	// works with it again, so it is never finished under them.
-	WithdrawnByUserPrompt FinishWithdrawal = "user_prompt"
-	// WithdrawnByHeldPromptRelease is the user releasing a held prompt to the
-	// workspace's session, which delivers the user's own intent.
-	WithdrawnByHeldPromptRelease FinishWithdrawal = "held_prompt_released"
 	// WithdrawnByUncommittedChanges is a delivered request whose worktree
 	// gained uncommitted changes, which never clear on their own.
 	WithdrawnByUncommittedChanges FinishWithdrawal = "uncommitted_changes"

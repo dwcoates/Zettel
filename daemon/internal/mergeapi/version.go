@@ -1,0 +1,25 @@
+package mergeapi
+
+// This file is a deploy's VERSION INCREMENT
+// (zettel.v1.MergeWorkspaceVersionIncrement): the check that a request
+// carries one exactly where it must, and the annotated version tag the
+// landing creates (docs/protobuf-design/merge-version-increment.md).
+//
+// THE VERSION IS COMPUTED WHEN THE MERGE LANDS, from the highest version tag
+// reachable from the tip it lands on, so merges reordered in the queue still
+// produce consecutive versions. The tag is created in the committing step
+// itself, right after the target moves: a restart that finds the target
+// carrying the recorded merge commit re-enters that step's landed path
+// (resumeCommit), which creates the tag if it is still missing. When another
+// landing stands on the merge commit by then, the version counts from the
+// target's tip: it is higher than the tag above it, and never one already taken.
+
+// The version refusals' arms (zettel.v1.FinishWorkspaceError).
+const (
+	// ArmVersionIncrementRequired is an agent's deploy onto a versioned
+	// repository's main branch that carries no increment.
+	ArmVersionIncrementRequired = "version_increment_required"
+	// ArmVersionIncrementUnexpected is an increment on a deploy that may not
+	// carry one. Its `reason` field names why.
+	ArmVersionIncrementUnexpected = "version_increment_unexpected"
+)

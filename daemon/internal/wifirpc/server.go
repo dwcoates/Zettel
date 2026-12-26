@@ -16,13 +16,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/wifiapi"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cserver"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/servicemain"
 )
@@ -50,7 +50,7 @@ const (
 // serves.
 type Controller interface {
 	// Update runs one validated action and answers its response whole.
-	Update(ctx context.Context, update persistentwifi.ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse
+	Update(ctx context.Context, update wifiapi.ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse
 	// Topic is the standing's publication.
 	Topic() *publish.Topic[*persistentwifiv1.PersistentWifiState]
 }
@@ -112,14 +112,14 @@ func (s *Server) admit(conn net.Conn) (net.Conn, func(), bool) {
 // and drains the remaining requests within ctx.
 func (s *Server) Shutdown(ctx context.Context) error { return s.h2c.Shutdown(ctx) }
 
-// UpdateMode validates the mode change through persistentwifi.ValidateUpdate,
+// UpdateMode validates the mode change through wifiapi.ValidateUpdate,
 // the one validator, and runs it on the controller. A request naming no action
 // is refused as an invalid argument and recorded, whoever sent it.
 func (s *Server) UpdateMode(
 	ctx context.Context,
 	req *connect.Request[persistentwifiv1.UpdateModeRequest],
 ) (*connect.Response[persistentwifiv1.UpdateModeResponse], error) {
-	valid, err := persistentwifi.ValidateUpdate(req.Msg.GetRequest())
+	valid, err := wifiapi.ValidateUpdate(req.Msg.GetRequest())
 	if err != nil {
 		s.log.Error(opUpdate, "refused a mode change that is not valid", dlog.Context{"cause": err.Error()})
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)

@@ -12,7 +12,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -22,11 +26,7 @@ import (
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // THE CHAT VERBS, over the real transport.
@@ -147,7 +147,7 @@ func TestCreateThreadCreatesAndSubmitsTheFirstQuestion(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.Verbs.createThread = workspacestate.Workspace{ID: testThreadID, Kind: workspacestate.WorkspaceKindThread, Dir: "/zettel/threads/why", Name: "why"}
-	h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1"}
+	h.Prompts.outcome = promptapi.Outcome{Turn: "turn-1"}
 
 	// Act
 	resp, err := h.Client.CreateThread(context.Background(), connect.NewRequest(&zettelv1.CreateThreadRequest{
@@ -197,7 +197,7 @@ func TestCreateThreadRefusals(t *testing.T) {
 		arm      bool
 	}{
 		{name: "a blank question is invalid", question: " ", code: connect.CodeInvalidArgument},
-		{name: "a refused creation answers its arm", question: "why?", verbErr: &workspace.Refusal{Arm: workspace.ArmCreationFailed, Reason: "no name"}, arm: true},
+		{name: "a refused creation answers its arm", question: "why?", verbErr: &workspaceapi.Refusal{Arm: workspaceapi.ArmCreationFailed, Reason: "no name"}, arm: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -459,11 +459,11 @@ func TestSubmitPromptToAThreadAsksAQuestion(t *testing.T) {
 			h := newHarness(t)
 			thread := withThread(h)
 			h.Chat.parent = tc.parent
-			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-2"}
+			h.Prompts.outcome = promptapi.Outcome{Turn: "turn-2"}
 
 			// Act
 			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-				Workspace: thread, Said: workspace.SaidText("why?"), IdempotencyKey: "k1",
+				Workspace: thread, Said: workspaceapi.SaidText("why?"), IdempotencyKey: "k1",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 			}))
 
@@ -494,7 +494,7 @@ func TestSubmitPromptToAThreadAwaitingItsFirstAnswerIsRefused(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: thread, Said: workspace.SaidText("and?"), IdempotencyKey: "k1",
+		Workspace: thread, Said: workspaceapi.SaidText("and?"), IdempotencyKey: "k1",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 	}))
 
@@ -655,8 +655,8 @@ func TestWatchChatReplaysTheThreadsNewestPageForItsAnswers(t *testing.T) {
 		level string
 	}{
 		{name: "read", level: "debug"},
-		{name: "no history source yet", err: feed.ErrNoHistorySource, level: "debug"},
-		{name: "a thread released as it was read", err: feed.ErrReleased, level: "debug"},
+		{name: "no history source yet", err: viewapi.ErrNoHistorySource, level: "debug"},
+		{name: "a thread released as it was read", err: viewapi.ErrReleased, level: "debug"},
 		{name: "a failed read", err: errors.New("shim gone"), level: "error"},
 	}
 	for _, tc := range cases {
@@ -707,7 +707,7 @@ func TestThePlainBootsAnswerNamesThePageToo(t *testing.T) {
 			// Arrange: no handover is in flight.
 			h := newHarness(t)
 			ref := tc.ref(h)
-			h.Rollout.adoptWebErr = rollout.ErrNoTransferAnnounced
+			h.Rollout.adoptWebErr = deployapi.ErrNoTransferAnnounced
 
 			// Act
 			resp, err := h.Client.AdoptWebWorkspace(context.Background(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref}))

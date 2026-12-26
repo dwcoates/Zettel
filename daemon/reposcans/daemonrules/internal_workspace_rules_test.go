@@ -598,7 +598,7 @@ func TestTheContextArmsAreBuiltOnlyByProto(t *testing.T) {
 	// Act
 	err := repofiles.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
-			path == filepath.Join("..", "..", "internal", "workspace", "queuebypass.go") {
+			path == filepath.Join("..", "..", "internal", "workspaceapi", "queuebypass.go") {
 			return err
 		}
 		body, err := repofiles.ReadFile(path)
@@ -775,7 +775,7 @@ func TestEveryOrderedRemovalGoesThroughRemoveStoodDownLocked(t *testing.T) {
 func TestNoCallerHandRollsTheNoSessionCheck(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange.
-	pattern := regexp.MustCompile(`\.Arm\s*[!=]=\s*ArmShimNoSession`)
+	pattern := regexp.MustCompile(`\.Arm\s*[!=]=\s*(workspaceapi\.)?ArmShimNoSession`)
 
 	// Act.
 	var offenders []string
@@ -959,10 +959,10 @@ func TestEveryReadAnsweringASummaryTakesSummaryFields(t *testing.T) {
 	callers := sourcescan.Sites(t, internalWorkspaceDir, "SummaryFields(")
 	handRolled := sourcescan.Sites(t, internalWorkspaceDir, "LongSummary = &")
 
-	// Assert: the status read and its own definition, and no hand-rolled
-	// mapping. The find read is the server's (TestFindTakesSummaryFields).
-	if !reflect.DeepEqual(callers, []string{"status.go", "summary.go"}) || len(handRolled) != 0 {
-		t.Fatalf("SummaryFields sites = %v, hand-rolled = %v; want the status read and its own definition, and none hand-rolled", callers, handRolled)
+	// Assert: the status read alone, and no hand-rolled mapping. The mapping is
+	// workspaceapi's, and the find read the server's (TestFindTakesSummaryFields).
+	if !reflect.DeepEqual(callers, []string{"status.go"}) || len(handRolled) != 0 {
+		t.Fatalf("SummaryFields sites = %v, hand-rolled = %v; want the status read, and none hand-rolled", callers, handRolled)
 	}
 }
 
@@ -1022,6 +1022,9 @@ func TestEveryTypedShimRefusalIsReadThroughShimRefused(t *testing.T) {
 	var strays []string
 	for _, file := range files {
 		for i, line := range strings.Split(string(file.Source), "\n") {
+			// Named by its contract or by this package's own name for it, a refusal
+			// is the same one.
+			line = strings.ReplaceAll(line, "workspaceapi.", "")
 			if !strings.Contains(line, "&ShimRefusal{") {
 				continue
 			}

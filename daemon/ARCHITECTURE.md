@@ -1199,7 +1199,7 @@ workspace, so order is kept; it is retried at the next change, recorded once PER
 KIND at its level (INFO for the queue's
 answers, WARN for an unregistered directory, ERROR for a fault) and at DEBUG on
 each retry of a kind already stated. The submission carries
-`prompthandler.WithHeldRedrive`, so the queue records its own side of a standing
+`promptqueue.WithHeldRedrive`, so the queue records its own side of a standing
 refusal at DEBUG: the ingress's record is the one that says it.
 
 TWO RETRIES ARE TIMED INSTEAD, because no change need follow what they wait for.

@@ -8,7 +8,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -17,9 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/workspace"
 )
 
 // The four "act on what is on screen" verbs. Each one decodes the clicked row's
@@ -63,7 +63,7 @@ func (s *server) interruptRow(rpc string, ws ids.WorkspaceID, id *frontendv1.Fee
 // (InterruptRequest.merge_tab): a row that does not decode, belongs to another
 // workspace, or is no live agentic tab is the `not_merge_tab` refusal.
 func (s *server) interruptMergeTab(ctx context.Context, rpc string, subject resolved, tab *frontendv1.FeedId, resp *zettelv1.InterruptResponse) (*connect.Response[zettelv1.InterruptResponse], error) {
-	ref, refused := s.interruptRow(rpc, subject.Record.ID, tab, merge.ArmNotMergeTab)
+	ref, refused := s.interruptRow(rpc, subject.Record.ID, tab, mergeapi.ArmNotMergeTab)
 	if refused != nil {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, *refused))
 	}
@@ -146,7 +146,7 @@ func (s *server) Interrupt(
 	if tab := req.Msg.GetMergeTab(); tab != nil {
 		return s.interruptMergeTab(ctx, rpc, subject, tab, resp)
 	}
-	var target workspace.InterruptTarget
+	var target workspaceapi.InterruptTarget
 	// unanswered is the plan of a stop that rolls its unanswered prompt back.
 	var unanswered *rollbackPlan
 	switch {
@@ -179,7 +179,7 @@ func (s *server) Interrupt(
 			}
 			if ok {
 				unanswered = &plan
-				target.RollBack = &workspace.RollbackRequest{Turns: plan.turns, Since: plan.since, DropHeld: plan.dropHeld}
+				target.RollBack = &workspaceapi.RollbackRequest{Turns: plan.turns, Since: plan.since, DropHeld: plan.dropHeld}
 			}
 		}
 	case req.Msg.GetAllAgents() != nil:
@@ -187,7 +187,7 @@ func (s *server) Interrupt(
 	default:
 		// Interrupt has no feed arms; `not_detached_work` is the arm the
 		// contract carries for a target that is not detached work.
-		ref, refused := s.interruptRow(rpc, subject.Record.ID, req.Msg.GetDetached(), workspace.ArmNotDetachedWork)
+		ref, refused := s.interruptRow(rpc, subject.Record.ID, req.Msg.GetDetached(), workspaceapi.ArmNotDetachedWork)
 		if refused != nil {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, *refused))
 		}
@@ -319,7 +319,7 @@ func (s *server) AnswerPermission(
 			},
 		}
 	default:
-		decision.Decision = workspace.DeniedByUser(req.Msg.GetDeny().GetReason().GetText())
+		decision.Decision = workspaceapi.DeniedByUser(req.Msg.GetDeny().GetReason().GetText())
 	}
 
 	err = s.deps.Verbs.AnswerPermission(ctx, subject.Record.ID, &conversationv1.AgentAnswer{
@@ -327,7 +327,7 @@ func (s *server) AnswerPermission(
 	})
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, map[string]string{
-			workspace.ArmUnservedAnswer: "ask_not_standing",
+			workspaceapi.ArmUnservedAnswer: "ask_not_standing",
 		}))
 	}
 	resp.Result = &zettelv1.AnswerPermissionResponse_Success{
@@ -362,7 +362,7 @@ func (s *server) AnswerQuestion(
 			text := given.GetOtherText().GetText()
 			other = &text
 		}
-		selections = append(selections, feed.QuestionSelection(given.GetQuestionText(), given.GetChosen(), other))
+		selections = append(selections, viewapi.QuestionSelection(given.GetQuestionText(), given.GetChosen(), other))
 	}
 
 	err = s.deps.Verbs.AnswerQuestion(ctx, subject.Record.ID, &conversationv1.AgentAnswer{
@@ -376,11 +376,11 @@ func (s *server) AnswerQuestion(
 	if err != nil {
 		// AnswerQuestion spells the two conditions apart with TWO ARMS, and so
 		// does the verb: a card that is not standing raises
-		// workspace.ArmAskNotStanding, which AnswerQuestionError carries under
+		// workspaceapi.ArmAskNotStanding, which AnswerQuestionError carries under
 		// that very name, and a value the standing batch never offered raises
 		// ArmUnservedAnswer, renamed here onto `unserved_value{text}`.
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err,
-			map[string]string{workspace.ArmUnservedAnswer: "unserved_value"}))
+			map[string]string{workspaceapi.ArmUnservedAnswer: "unserved_value"}))
 	}
 	resp.Result = &zettelv1.AnswerQuestionResponse_Success{
 		Success: &zettelv1.AnswerQuestionSuccess{},
@@ -409,14 +409,14 @@ func (s *server) UpdateQuestionDraft(
 		return answer(resp, refusedWith)
 	}
 
-	var edit feed.QuestionEdit
+	var edit viewapi.QuestionEdit
 	switch arm := req.Msg.GetEdit().(type) {
 	case *zettelv1.UpdateQuestionDraftRequest_Show:
-		edit = feed.QuestionEdit{Kind: feed.EditShow, Question: arm.Show.GetQuestionText()}
+		edit = viewapi.QuestionEdit{Kind: viewapi.EditShow, Question: arm.Show.GetQuestionText()}
 	case *zettelv1.UpdateQuestionDraftRequest_Pick:
-		edit = feed.QuestionEdit{Kind: feed.EditPick, Question: arm.Pick.GetQuestionText(), Label: arm.Pick.GetLabel()}
+		edit = viewapi.QuestionEdit{Kind: viewapi.EditPick, Question: arm.Pick.GetQuestionText(), Label: arm.Pick.GetLabel()}
 	case *zettelv1.UpdateQuestionDraftRequest_Confirm:
-		edit = feed.QuestionEdit{Kind: feed.EditConfirm, Question: arm.Confirm.GetQuestionText()}
+		edit = viewapi.QuestionEdit{Kind: viewapi.EditConfirm, Question: arm.Confirm.GetQuestionText()}
 	default:
 		// VALIDATED ABOVE: an unset arm never reaches here.
 		panic(fmt.Sprintf("UpdateQuestionDraft: validated request carries edit %T", arm))
@@ -427,8 +427,8 @@ func (s *server) UpdateQuestionDraft(
 		// `no_open_ask` (the agent stopped asking before the delivery reached
 		// it) is the card no longer standing.
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, map[string]string{
-			workspace.ArmUnservedAnswer: "unserved_value",
-			workspace.ArmShimNoOpenAsk:  "ask_not_standing",
+			workspaceapi.ArmUnservedAnswer: "unserved_value",
+			workspaceapi.ArmShimNoOpenAsk:  "ask_not_standing",
 		}))
 	}
 	resp.Result = &zettelv1.UpdateQuestionDraftResponse_Success{

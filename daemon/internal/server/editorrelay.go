@@ -11,13 +11,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/hostapi"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -566,16 +566,16 @@ func (s *server) restateFocus(ctx context.Context, address string, focused bool)
 // relayFocus tells the daemon at ADDRESS that Emacs's focus is FOCUSED, and
 // answers what it held for a gain. A daemon with no editor is told by the
 // relay that stands one there; a failure (tellPeer) answers nothing.
-func (s *server) relayFocus(caller context.Context, address string, focused bool) desktopnotify.Claim {
+func (s *server) relayFocus(caller context.Context, address string, focused bool) hostapi.Claim {
 	resp, told := tellPeer[zettelv1.RelayEditorFocusRequest, zettelv1.RelayEditorFocusResponse](
 		caller, s, opEditorFocus, address, zettelv1connect.ZettelRelayEditorFocusProcedure,
 		&zettelv1.RelayEditorFocusRequest{Focus: editorFocus(focused)}, dlog.Context{"focused": focused})
 	if !told {
-		return desktopnotify.Claim{}
+		return hostapi.Claim{}
 	}
 	if resp.GetSuccess() == nil {
 		s.peerLacksEditor(opEditorFocus, address)
-		return desktopnotify.Claim{}
+		return hostapi.Claim{}
 	}
 	return relayedClaim(resp.GetSuccess())
 }
@@ -623,30 +623,30 @@ func tellPeers[T any](s *server, tell func(address string) T) []T {
 }
 
 // relayedClaim reads what another daemon held.
-func relayedClaim(success *zettelv1.RelayEditorFocusSuccess) desktopnotify.Claim {
-	claim := desktopnotify.Claim{}
+func relayedClaim(success *zettelv1.RelayEditorFocusSuccess) hostapi.Claim {
+	claim := hostapi.Claim{}
 	if success.LastChoiceAtMs != nil {
 		claim.LastChoice = time.UnixMilli(success.GetLastChoiceAtMs())
 	}
 	if banner := success.GetBanner(); banner != nil {
 		claim.Held, claim.MadeAt = true, time.UnixMilli(banner.GetMadeAtMs())
-		claim.Target = desktopnotify.Target{ID: ids.WorkspaceID(banner.GetWorkspace().GetId()), Dir: banner.GetWorkspace().GetDir()}
+		claim.Target = hostapi.Target{ID: ids.WorkspaceID(banner.GetWorkspace().GetId()), Dir: banner.GetWorkspace().GetDir()}
 	}
 	return claim
 }
 
 // claimAcross tells every other live daemon that Emacs's focus is FOCUSED, all
 // at once, and answers what each held for the gain it was there.
-func (s *server) claimAcross(ctx context.Context, focused bool) []desktopnotify.Claim {
-	return tellPeers(s, func(address string) desktopnotify.Claim { return s.relayFocus(ctx, address, focused) })
+func (s *server) claimAcross(ctx context.Context, focused bool) []hostapi.Claim {
+	return tellPeers(s, func(address string) hostapi.Claim { return s.relayFocus(ctx, address, focused) })
 }
 
 // newestClaim is the one claim of every daemon's: the newest banner any of
 // them held, unless the user chose a workspace on some daemon after it was
 // made, when it steers nothing. Two daemons' clocks are one machine's, read
 // here to the millisecond the contract carries.
-func newestClaim(claims []desktopnotify.Claim) desktopnotify.Claim {
-	var newest desktopnotify.Claim
+func newestClaim(claims []hostapi.Claim) hostapi.Claim {
+	var newest hostapi.Claim
 	var lastChoice time.Time
 	for _, c := range claims {
 		if c.LastChoice.After(lastChoice) {
@@ -657,7 +657,7 @@ func newestClaim(claims []desktopnotify.Claim) desktopnotify.Claim {
 		}
 	}
 	if newest.Held && newest.MadeAt.UnixMilli() < lastChoice.UnixMilli() {
-		newest = desktopnotify.Claim{}
+		newest = hostapi.Claim{}
 	}
 	newest.LastChoice = lastChoice
 	return newest
@@ -693,7 +693,7 @@ func (s *server) RelayEditorFocus(
 }
 
 // claimRef is the claimed banner's workspace as the contract names it.
-func claimRef(claim desktopnotify.Claim) *workspacev1.WorkspaceRef {
+func claimRef(claim hostapi.Claim) *workspacev1.WorkspaceRef {
 	return workspacestate.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()
 }
 

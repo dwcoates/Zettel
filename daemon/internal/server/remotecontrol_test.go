@@ -8,10 +8,9 @@ import (
 
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 // remoteControlRequest is the request on the fixture workspace for ACTION's
@@ -154,22 +153,22 @@ func TestUpdateRemoteControlModeAnswersEachRefusalByItsArm(t *testing.T) {
 	}{
 		{
 			name: "an unknown workspace",
-			err:  &workspace.Refusal{Arm: workspace.ArmUnknownWorkspace, Reason: "gone", NotFound: true},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmUnknownWorkspace, Reason: "gone", NotFound: true},
 			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetUnknownWorkspace() != nil },
 		},
 		{
 			name: "a workspace handed to a successor",
-			err:  &workspace.Refusal{Arm: workspace.ArmTransferringAway, Reason: "handed over"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmTransferringAway, Reason: "handed over"},
 			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetTransferringAway() != nil },
 		},
 		{
 			name: "a workspace not yet adopted",
-			err:  &workspace.Refusal{Arm: workspace.ArmNotYetAdopted, Reason: "joining"},
+			err:  &workspaceapi.Refusal{Arm: workspaceapi.ArmNotYetAdopted, Reason: "joining"},
 			want: func(e *zettelv1.UpdateRemoteControlModeError) bool { return e.GetNotYetAdopted() != nil },
 		},
 		{
 			name: "the vendor's refusal carries its detail",
-			err:  &workspace.ShimRefusal{Verb: "SetSessionRemoteControl", Arm: workspace.ArmShimVendorRefused, Detail: "disabled by policy"},
+			err:  &workspaceapi.ShimRefusal{Verb: "SetSessionRemoteControl", Arm: workspaceapi.ArmShimVendorRefused, Detail: "disabled by policy"},
 			want: func(e *zettelv1.UpdateRemoteControlModeError) bool {
 				return e.GetVendorRefused().GetDetail() == "disabled by policy"
 			},
@@ -198,7 +197,7 @@ func TestUpdateRemoteControlModeAnswersEachRefusalByItsArm(t *testing.T) {
 func TestUpdateRemoteControlModeAnswersAnUnspecifiedShimRefusalAsUnlanded(t *testing.T) {
 	// Arrange: ERROR-ARMS.md's row.
 	h := newHarness(t)
-	h.Verbs.remoteErr = &workspace.ShimRefusal{Verb: "SetSessionRemoteControl", Arm: workspace.ArmShimUnspecified, Detail: "no cause"}
+	h.Verbs.remoteErr = &workspaceapi.ShimRefusal{Verb: "SetSessionRemoteControl", Arm: workspaceapi.ArmShimUnspecified, Detail: "no cause"}
 
 	// Act.
 	_, err := h.Client.UpdateRemoteControlMode(context.Background(), connect.NewRequest(remoteControlRequest("on")))
@@ -215,7 +214,7 @@ func TestUpdateRemoteControlModeAnswersAnUnspecifiedShimRefusalAsUnlanded(t *tes
 func TestUpdateRemoteControlModeNotYetAdoptedNamesTheIncumbent(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Ownership.standing = workspace.StandingNotYetAdopted
+	h.Ownership.standing = workspaceapi.StandingNotYetAdopted
 	h.IncumbentAddress = "127.0.0.1:8888"
 
 	// Act.

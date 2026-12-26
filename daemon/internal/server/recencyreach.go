@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/sidebarapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // opRecencyReach is the operation ReportRecencyReach's records carry.
@@ -43,7 +43,7 @@ func (s *server) ReportRecencyReach(
 	}
 	resp := &zettelv1.ReportRecencyReachResponse{}
 	if err := s.deps.Sidebar.ReportRecencyReach(reach); err != nil {
-		if !errors.Is(err, sidebar.ErrNoEmacsStream) {
+		if !errors.Is(err, sidebarapi.ErrNoEmacsStream) {
 			// The roster refuses a report for exactly one reason; any other is
 			// a broken invariant, never an arm.
 			panic("server: ReportRecencyReach: an unrecognized refusal: " + err.Error())
@@ -102,8 +102,8 @@ func (s *server) relayReach(caller context.Context, address string, reaches []*z
 // recencyReachOf reads REACHES into the roster's gutters by workspace,
 // refusing a malformed report as Connect InvalidArgument: a reach naming no
 // workspace, one named twice, no direction, or zero presses.
-func recencyReachOf(reaches []*zettelv1.RecencyReach) (sidebar.RecencyReach, error) {
-	out := sidebar.RecencyReach{}
+func recencyReachOf(reaches []*zettelv1.RecencyReach) (sidebarapi.RecencyReach, error) {
+	out := sidebarapi.RecencyReach{}
 	for i, reach := range reaches {
 		field := fmt.Sprintf("reaches[%d]", i)
 		id := ids.WorkspaceID(reach.GetWorkspace().GetId())

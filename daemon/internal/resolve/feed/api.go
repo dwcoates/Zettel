@@ -10,7 +10,6 @@ package feed
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"zettel/daemon/internal/state/promptstate"
@@ -33,55 +32,6 @@ import (
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/viewquiet"
 )
-
-// The typed refusals the read side answers with. Each is a fact about the
-// REQUEST, never about the feed's contents: an empty feed is a page, not an
-// error.
-//
-// THE SERVER MAPS THESE ONTO THE LANDED ERROR ARMS, one for one, and this is
-// the one place the mapping is written down:
-//
-//	ErrUnknownFeed  → OpenFeedError.feed_not_in_workspace /
-//	                  GetFeedPageError.feed_not_in_workspace
-//	ErrUnknownToken → WatchFeed's transport refusal (the token names no feed
-//	                  this daemon minted, so no page-level arm applies)
-//	ErrTokenExpired → the same, with the reader expected to re-open the feed
-//	ErrTargetNotFound     → LoadFeedThroughError.not_found
-//	ErrHistoryUnavailable → LoadFeedThroughError.history_unavailable; OpenFeed
-//	                        and GetFeedPage have no arm for it and answer a
-//	                        transport error (book.go)
-//	ErrReleased → a transport error, on every read (release.go): the workspace
-//	              is another daemon's
-//
-// `feed_undecodable` is deliberately NOT produced here: the server decodes a
-// FeedId before it reaches this package, so a value that does not decode never
-// becomes a resolver call.
-var (
-	// ErrUnknownToken is a watch token this resolver never minted, or one
-	// minted for another workspace or feed.
-	ErrUnknownToken = errors.New("feed: unknown watch token")
-	// ErrTokenExpired is a token whose pinned start has fallen out of the
-	// feed's retained publication log, so the never-miss guarantee cannot be
-	// honored. The reader re-opens the feed.
-	ErrTokenExpired = errors.New("feed: watch token's pinned start is no longer retained")
-	// ErrUnknownFeed is a feed this workspace does not own.
-	ErrUnknownFeed = errors.New("feed: unknown feed for this workspace")
-)
-
-// Tail is one feed's live publication stream, pinned to the token OpenFeed
-// minted. It is publish's guarantee in the feed's spelling: the reader misses
-// no publication between the page (and, on the root feed, the held section)
-// it was served and the first publication it streams.
-type Tail interface {
-	// Publications yields every publication for this feed from the pinned
-	// start, in order — row upserts and removals, and on the root feed the held
-	// section's changes — closing only when ctx is cancelled. The reader acks
-	// each publication once it has written it: until then it counts as work
-	// in flight (internal/inflight).
-	Publications(ctx context.Context) (<-chan Publication, func())
-	// Token is the watch token this tail answers to.
-	Token() *zettelv1.FeedWatchToken
-}
 
 // Resolver is the feed's whole surface: the watcher's sink, the daemon-fact
 // setters, and the read side.

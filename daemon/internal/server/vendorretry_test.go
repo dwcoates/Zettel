@@ -6,10 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/workspaceapi"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 // retryVendorErrorRequest names the fixture workspace.
@@ -100,7 +99,7 @@ func TestRetryVendorErrorRefusesAMissingWorkspace(t *testing.T) {
 func TestRetryVendorErrorAnswersNoSessionByItsArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.retryErr = &workspace.ShimRefusal{Verb: "RetryVendorErrorNow", Arm: workspace.ArmShimNoSession, Detail: "no"}
+	h.Verbs.retryErr = &workspaceapi.ShimRefusal{Verb: "RetryVendorErrorNow", Arm: workspaceapi.ArmShimNoSession, Detail: "no"}
 
 	// Act.
 	resp, err := h.Client.RetryVendorError(context.Background(), connect.NewRequest(retryVendorErrorRequest()))

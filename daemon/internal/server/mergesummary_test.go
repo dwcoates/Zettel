@@ -10,13 +10,13 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/metricsquery"
 )
 
@@ -29,15 +29,15 @@ func oneRepository(id string) *zettelv1.GetMergeQueueSummaryRequest_Repository {
 	return &zettelv1.GetMergeQueueSummaryRequest_Repository{Repository: &workspacev1.RepositoryRef{Id: id}}
 }
 
-func queueOf(id, name string) merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: workspacestate.Repository{ID: ids.RepoID(id), Name: name},
+func queueOf(id, name string) mergeapi.SummaryFacts {
+	return mergeapi.SummaryFacts{Status: mergeapi.QueueStatus{Repository: workspacestate.Repository{ID: ids.RepoID(id), Name: name},
 		ContextOptimization: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 func TestGetMergeQueueSummaryAsksForTheScopedRepositoryOnly(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom")}
 
 	// Act
 	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 3_600_000})
@@ -60,7 +60,7 @@ func TestGetMergeQueueSummaryAsksForTheScopedRepositoryOnly(t *testing.T) {
 func TestGetMergeQueueSummaryOfAllRepositoriesNamesNoScope(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom"), queueOf("repo-2", "explanation-engine")}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom"), queueOf("repo-2", "explanation-engine")}
 
 	// Act
 	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{
@@ -85,7 +85,7 @@ func TestGetMergeQueueSummaryOfAllRepositoriesNamesNoScope(t *testing.T) {
 func TestGetMergeQueueSummaryReadsTheLandingsAndTheStoreOverTheWindow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom")}
 
 	// Act
 	_, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 7_200_000})
@@ -140,7 +140,7 @@ func TestGetMergeQueueSummaryRefusesRequestsThatAreMalformed(t *testing.T) {
 func TestGetMergeQueueSummaryAnswersAnUnknownRepositoryAsItsArm(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaryErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "no such repository"}
+	h.Merge.summaryErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "no such repository"}
 
 	// Act
 	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-9"), WindowMs: 1000})
@@ -157,8 +157,8 @@ func TestGetMergeQueueSummaryAnswersAnUnknownRepositoryAsItsArm(t *testing.T) {
 func TestGetMergeQueueSummaryAnswersAnUnknownRepositoryOfTheLandingsRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
-	h.Merge.landingsErr = &merge.RefusalError{Arm: merge.ArmUnknownRepository, Reason: "gone"}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom")}
+	h.Merge.landingsErr = &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownRepository, Reason: "gone"}
 
 	// Act
 	resp, err := summaryOf(h, &zettelv1.GetMergeQueueSummaryRequest{Scope: oneRepository("repo-1"), WindowMs: 1000})
@@ -187,7 +187,7 @@ func TestGetMergeQueueSummaryTellsAMetricsStoreFailureInTheTextAndTheLog(t *test
 	// Arrange
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log} })
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom")}
 	h.Metrics.err = errors.New("connection refused")
 
 	// Act
@@ -216,7 +216,7 @@ func TestGetMergeQueueSummaryTellsAMetricsStoreFailureInTheTextAndTheLog(t *test
 func TestGetMergeQueueSummaryTellsTheStoresFiguresInTheText(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.summaries = []merge.SummaryFacts{queueOf("repo-1", "doom")}
+	h.Merge.summaries = []mergeapi.SummaryFacts{queueOf("repo-1", "doom")}
 	h.Metrics.answer = func(q string) []metricsquery.Sample {
 		if strings.Contains(q, `round="tests"`) {
 			return []metricsquery.Sample{{Value: 360}}

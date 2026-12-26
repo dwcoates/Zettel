@@ -15,12 +15,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/hostapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 	"zettel/protohelpers/carry"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -1116,25 +1116,25 @@ func TestAFocusReportMovesTheFocusOnEveryLiveDaemon(t *testing.T) {
 
 func TestAFocusGainClaimsTheNewestBannerOfEveryDaemon(t *testing.T) {
 	base := time.UnixMilli(1_000_000)
-	banner := func(ws string, at time.Duration) desktopnotify.Claim {
-		return desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: ids.WorkspaceID(ws), Dir: "/work/" + ws}, MadeAt: base.Add(at)}
+	banner := func(ws string, at time.Duration) hostapi.Claim {
+		return hostapi.Claim{Held: true, Target: hostapi.Target{ID: ids.WorkspaceID(ws), Dir: "/work/" + ws}, MadeAt: base.Add(at)}
 	}
-	chose := func(c desktopnotify.Claim, at time.Duration) desktopnotify.Claim {
+	chose := func(c hostapi.Claim, at time.Duration) hostapi.Claim {
 		c.LastChoice = base.Add(at)
 		return c
 	}
 	cases := []struct {
 		name       string
-		here, peer desktopnotify.Claim
+		here, peer hostapi.Claim
 		// want is the claimed workspace, empty for nothing held.
 		want string
 	}{
 		{name: "the other daemon's is newer", here: banner("ws-here", 0), peer: banner("ws-peer", time.Second), want: "ws-peer"},
 		{name: "this daemon's is newer", here: banner("ws-here", time.Second), peer: banner("ws-peer", 0), want: "ws-here"},
 		{name: "only the other daemon holds one", peer: banner("ws-peer", 0), want: "ws-peer"},
-		{name: "the user chose on the other daemon since", here: banner("ws-here", 0), peer: chose(desktopnotify.Claim{}, time.Second)},
-		{name: "the user chose here since", here: chose(desktopnotify.Claim{}, time.Second), peer: banner("ws-peer", 0)},
-		{name: "the banner is newer than the choice", here: chose(desktopnotify.Claim{}, 0), peer: banner("ws-peer", time.Second), want: "ws-peer"},
+		{name: "the user chose on the other daemon since", here: banner("ws-here", 0), peer: chose(hostapi.Claim{}, time.Second)},
+		{name: "the user chose here since", here: chose(hostapi.Claim{}, time.Second), peer: banner("ws-peer", 0)},
+		{name: "the banner is newer than the choice", here: chose(hostapi.Claim{}, 0), peer: banner("ws-peer", time.Second), want: "ws-peer"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1186,7 +1186,7 @@ func TestADaemonThatCannotTakeTheFocusLeavesTheReportStanding(t *testing.T) {
 			dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
 			address := tc.peer(t)
 			holder.Peers.set(address)
-			holder.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+			holder.Banners.claim = hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
 
 			// Act
 			resp, err := reportFocus(t, holder, focusedEditor())
@@ -1228,7 +1228,7 @@ func TestAFocusGainedWhileTheStreamMovedIsStillClaimed(t *testing.T) {
 	h, _ := liveDaemon(t, "daemon-here", "daemon-elder")
 	relayedStream(t, h, relayRequest("daemon-elder"))
 	dialEmacsDaemon(t, h, testStreamContext(t), &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: emacsOf(focusedEditor(), 77)}})
-	h.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+	h.Banners.claim = hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
 
 	// Act: Emacs reports its focus as it links.
 	resp, err := reportFocus(t, h, focusedEditor())
@@ -1307,10 +1307,10 @@ func relayFocusReport(t *testing.T, h *harness, focus *zettelv1.EditorFocus) (*z
 
 func TestRelayEditorFocusAnswersWhatThisDaemonHeld(t *testing.T) {
 	made, chose := time.UnixMilli(2000), time.UnixMilli(1000)
-	held := desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}, MadeAt: made, LastChoice: chose}
+	held := hostapi.Claim{Held: true, Target: hostapi.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}, MadeAt: made, LastChoice: chose}
 	cases := []struct {
 		name   string
-		claim  desktopnotify.Claim
+		claim  hostapi.Claim
 		focus  *zettelv1.EditorFocus
 		want   *zettelv1.RelayEditorFocusSuccess
 		claims int

@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // quoteBubble is SAID replying to QUOTED, the root-feed bubble ROW names, in
@@ -25,7 +25,7 @@ import (
 // session naming no config root or vendor session, cannot have a bubble from
 // before a compaction, so the quote is refused rather than sent without the
 // path.
-func (s *server) quoteBubble(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, quoted feed.RowText, row *frontendv1.FeedId) (*conversationv1.UserSaid, error) {
+func (s *server) quoteBubble(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, quoted viewapi.RowText, row *frontendv1.FeedId) (*conversationv1.UserSaid, error) {
 	if !quoted.BeforeCompaction {
 		return replyquote.Quote(said, quoted.Markdown, quoted.Prompt, row.GetValue()), nil
 	}

@@ -12,11 +12,11 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacefind"
 )
 
@@ -330,7 +330,7 @@ func foundWorkspaceOf(f workspacefind.Found, byID map[ids.WorkspaceID]workspaces
 		}
 		return record.Ref()
 	}
-	shortSummary, longSummary := workspace.SummaryFields(f.Summary)
+	shortSummary, longSummary := workspaceapi.SummaryFields(f.Summary)
 	var lastTurnAtMs *int64
 	if f.LastTurnAt != nil {
 		ms := f.LastTurnAt.UnixMilli()

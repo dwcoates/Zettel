@@ -23,32 +23,19 @@ const (
 	opSetCorrespondence = "daemon.workspace.set_correspondence"
 )
 
-// OneShotTakeBack names what took a one-shot back from its agent for the user
-// (TakeBackOneShot).
-type OneShotTakeBack string
-
 const (
-	// TakenBackByUserPrompt is a prompt the user submitted, from the editor
-	// or the webapp (promptorigin.UserSent).
-	TakenBackByUserPrompt OneShotTakeBack = "user_prompt"
 	// TakenBackByReopen is a closed one-shot reopened (OpenWorkspace).
 	TakenBackByReopen OneShotTakeBack = "reopen"
 )
 
 // The standings' refusal arms.
 const (
-	// ArmClosed is a standing set on a finished workspace (the `finished`
-	// arm of each standing's error).
-	ArmClosed = "finished"
 	// ArmNoCreationJob is a one-shot mark on a registered workspace, which
 	// records no creation to mark.
 	ArmNoCreationJob = "no_creation_job"
 	// ArmRequesterMayNotSet is a standing asked by a workspace the rule does
 	// not let set it.
 	ArmRequesterMayNotSet = "requester_may_not_set"
-	// ArmMainWorkspace is a one-shot mark on a repository's main workspace,
-	// which is never a one-shot.
-	ArmMainWorkspace = "main_workspace"
 	// ArmUnknownAwaited is a correspondence mark naming no registered
 	// workspace, or the marked workspace itself.
 	ArmUnknownAwaited = "unknown_awaited"

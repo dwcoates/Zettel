@@ -31,14 +31,6 @@ const opCarry = "daemon.rollout.carry"
 // failure ceiling a healthy adoption never pays.
 const DefaultFactsBound = 10 * time.Second
 
-// ErrMidWorkRefused is a successor's refusal of a mid-work adoption it cannot
-// make safely: the adopted shim is from before the contract a mid-work
-// adoption relies on (it reported no build, or it never re-announced its
-// session facts). The incumbent takes the workspace back and transfers it
-// again at FREENESS, which is never unsafe. It is a not_yet_adopted answer to
-// a participant, whose retry lands on that later transfer.
-var ErrMidWorkRefused = fmt.Errorf("rollout: the adopted shim cannot be adopted mid-work; the incumbent transfers the workspace at freeness instead: %w", ErrNotYetAdopted)
-
 // THE HANDOVER CARRY (owner ruling, 2026-09-27: a daemon handover moves a
 // workspace to its successor WITHOUT waiting for its work to end). Everything
 // a workspace's work IS survives the move by construction -- the shim keeps

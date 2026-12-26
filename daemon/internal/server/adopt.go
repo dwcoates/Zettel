@@ -7,12 +7,12 @@ import (
 	"time"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 
 	"connectrpc.com/connect"
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -71,7 +71,7 @@ func (s *server) AcceptHandedWorkspace(
 	if done {
 		return answer(resp, cerr)
 	}
-	expected := rollout.Participants{Host: req.Msg.GetExpectedHost(), Web: req.Msg.GetExpectedWeb()}
+	expected := deployapi.Participants{Host: req.Msg.GetExpectedHost(), Web: req.Msg.GetExpectedWeb()}
 	if err := s.deps.Rollout.AcceptHanded(ctx, subject.Record.ID, ids.InstanceID(req.Msg.GetOutgoingDaemon()), expected); err != nil {
 		refused, ok := s.asRefusal(err)
 		if !ok {

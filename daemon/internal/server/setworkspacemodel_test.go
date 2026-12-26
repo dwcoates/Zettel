@@ -7,14 +7,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/workspace"
 )
 
 const setModelOp = "daemon.server.set_workspace_model"
@@ -30,7 +30,7 @@ func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	record := h.DB.workspaces[testWorkspaceID]
 	record.Repo = ids.RepoID(repo.GetId())
 	h.DB.workspaces[testWorkspaceID] = record
-	h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude", Known: true,
+	h.Verbs.creationCatalog = workspaceapi.CreationCatalog{ConfigDir: "/home/.claude", Known: true,
 		Options: []*conversationv1.ModelOption{modelOption("opus"), modelOption("sonnet")}}
 	h.Prompts.outcome.Turn = "t-compact"
 	return h, log
@@ -100,7 +100,7 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 				return n.GetModel() == "gpt" && n.GetConfigDir() == "/home/.claude" && len(n.GetOptions()) == 2
 			}},
 		{name: "a login that served no catalog", model: "opus", untouched: true, wantLevel: "info", wantArm: "model_catalog_unknown",
-			arrange: func(h *harness) { h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude"} },
+			arrange: func(h *harness) { h.Verbs.creationCatalog = workspaceapi.CreationCatalog{ConfigDir: "/home/.claude"} },
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetModelCatalogUnknown() != nil }},
 		{name: "a finished workspace", model: "opus", untouched: true, wantLevel: "info", wantArm: "finished",
 			arrange: func(h *harness) {
@@ -110,7 +110,7 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 			},
 			got: func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetFinished() != nil }},
 		{name: "a session at its cold gate", model: "opus", wantLevel: "debug", wantArm: "cold_gate",
-			arrange: func(h *harness) { h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"} },
+			arrange: func(h *harness) { h.Prompts.err = &workspaceapi.Refusal{Arm: "cold_gate", Reason: "cold"} },
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetColdGate() != nil }},
 		{name: "a compaction that failed", model: "opus", wantLevel: "error", wantArm: "compaction_failed",
 			arrange: func(h *harness) { h.Turns.closes = promptstate.CloseFailed },
@@ -120,7 +120,7 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "killed" }},
 		{name: "a vendor refusing the change", model: "opus", wantLevel: "error", wantArm: "vendor_refused",
 			arrange: func(h *harness) {
-				h.Verbs.setModelErr = &workspace.ShimRefusal{Arm: workspace.ArmShimVendorRefused, Detail: "no"}
+				h.Verbs.setModelErr = &workspaceapi.ShimRefusal{Arm: workspaceapi.ArmShimVendorRefused, Detail: "no"}
 			},
 			got: func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetVendorRefused().GetDetail() == "no" }},
 	}
@@ -193,7 +193,7 @@ func TestSetWorkspaceModelFailsLoudly(t *testing.T) {
 func TestSetWorkspaceModelAnswersAHandoverUnderItsWait(t *testing.T) {
 	// Arrange
 	h, log := setModelHarness(t)
-	h.Turns.err = workspace.ErrTurnMovedAway
+	h.Turns.err = workspaceapi.ErrTurnMovedAway
 
 	// Act
 	resp, err := setWorkspaceModel(h, "opus")
@@ -228,7 +228,7 @@ func TestARepeatedSetWorkspaceModelTakesUpTheCompactionAlreadySubmitted(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h, _ := setModelHarness(t)
-			h.Prompts.err = &prompthandler.DuplicateSubmission{Turn: "t-first"}
+			h.Prompts.err = &promptapi.DuplicateSubmission{Turn: "t-first"}
 			h.DB.turnCloses = tt.closes
 
 			// Act

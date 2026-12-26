@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // ArrangeSidebar changes the repository grouping's arrangement, which the tab
@@ -313,7 +313,7 @@ func (s *server) GetSidebarArrangement(
 		for _, entry := range repo.Entries {
 			if entry.Subsection == nil {
 				out.Entries = append(out.Entries, &zettelv1.ArrangedEntry{Entry: &zettelv1.ArrangedEntry_Workspace{
-					Workspace: arrangedWorkspaces([]sidebar.ArrangedWorkspace{entry.Workspace})[0]}})
+					Workspace: arrangedWorkspaces([]sidebarapi.ArrangedWorkspace{entry.Workspace})[0]}})
 				continue
 			}
 			arranged := &zettelv1.ArrangedSubsection{
@@ -332,7 +332,7 @@ func (s *server) GetSidebarArrangement(
 }
 
 // arrangedWorkspaces projects families onto the wire, children nested.
-func arrangedWorkspaces(in []sidebar.ArrangedWorkspace) []*zettelv1.ArrangedWorkspace {
+func arrangedWorkspaces(in []sidebarapi.ArrangedWorkspace) []*zettelv1.ArrangedWorkspace {
 	out := make([]*zettelv1.ArrangedWorkspace, 0, len(in))
 	for _, family := range in {
 		ws := family.Workspace

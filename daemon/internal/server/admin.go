@@ -8,16 +8,16 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // The daemon-admin verbs: the drain schedule, the merge queue, the two health
@@ -41,7 +41,7 @@ func (s *server) UpdateShutdownSchedule(
 	switch {
 	case req.Msg.GetSchedule() != nil:
 		schedule := req.Msg.GetSchedule()
-		encoded, encodeErr := drain.EncodeReason(schedule.GetReason())
+		encoded, encodeErr := deployapi.EncodeReason(schedule.GetReason())
 		if encodeErr != nil {
 			return nil, fail(s.log, rpc, encodeErr)
 		}
@@ -152,7 +152,7 @@ func (s *server) UpdateMergeQueue(
 	}
 
 	if context := req.Msg.GetContextOptimization(); context != nil {
-		change := merge.ContextOptimizationChange{Compaction: context.Compaction, ModelSwitch: context.ModelSwitch}
+		change := mergeapi.ContextOptimizationChange{Compaction: context.Compaction, ModelSwitch: context.ModelSwitch}
 		if err := s.deps.Merge.SetContextOptimization(ctx, *scopeOf(context.GetRepository()), change); err != nil {
 			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 		}
@@ -179,7 +179,7 @@ func (s *server) UpdateMergeQueue(
 		default:
 			panic(fmt.Sprintf("server: UpdateMergeQueue batch word %T past validation", batch.GetWord()))
 		}
-		if refused, ok := merge.Refused(err); ok && refused.Arm == merge.ArmBatchRefused {
+		if refused, ok := mergeapi.Refused(err); ok && refused.Arm == mergeapi.ArmBatchRefused {
 			return s.batchRefused(resp, refused)
 		}
 		if err != nil {
@@ -202,12 +202,12 @@ func (s *server) UpdateMergeQueue(
 		})
 	}
 
-	var scope *merge.RepositoryScope
+	var scope *mergeapi.RepositoryScope
 	var err error
 	if pause := req.Msg.GetPause(); pause != nil {
 		scope = scopeOf(pause.GetRepository())
 		by, asker := askerOf(req.Msg.GetRequester())
-		pauser := merge.Pauser{By: by, Asker: asker, ToLand: pause.GetToLand()}
+		pauser := mergeapi.Pauser{By: by, Asker: asker, ToLand: pause.GetToLand()}
 		if pause.GetHard() {
 			err = s.deps.Merge.HardStop(ctx, scope, pauser)
 		} else {
@@ -248,8 +248,8 @@ func (s *server) actOnQueuedMerge(
 
 // batchRefused answers REFUSED, the lead's word on a batch refused, with every
 // merge it got wrong. The orchestrator recorded it.
-func (s *server) batchRefused(resp *zettelv1.UpdateMergeQueueResponse, refused *merge.RefusalError) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
-	why, ok := refused.Fields[merge.BatchRefusalField].(merge.BatchRefusal)
+func (s *server) batchRefused(resp *zettelv1.UpdateMergeQueueResponse, refused *mergeapi.RefusalError) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
+	why, ok := refused.Fields[mergeapi.BatchRefusalField].(mergeapi.BatchRefusal)
 	if !ok {
 		return nil, fail(s.log, "UpdateMergeQueue", fmt.Errorf("a refused batch says no cause: %w", refused))
 	}
@@ -369,16 +369,16 @@ func mergeQueueTarget(req *zettelv1.UpdateMergeQueueRequest) *workspacev1.Worksp
 
 // movePlaceOf reads a move arm's place as the orchestrator's. Validation
 // refused an unset place before this.
-func movePlaceOf(move *zettelv1.UpdateMergeQueueMove) merge.MovePlace {
+func movePlaceOf(move *zettelv1.UpdateMergeQueueMove) mergeapi.MovePlace {
 	switch place := move.GetPlace().(type) {
 	case *zettelv1.UpdateMergeQueueMove_Front:
-		return merge.MovePlace{Kind: mergestate.MergePlaceFront}
+		return mergeapi.MovePlace{Kind: mergestate.MergePlaceFront}
 	case *zettelv1.UpdateMergeQueueMove_Back:
-		return merge.MovePlace{Kind: mergestate.MergePlaceBack}
+		return mergeapi.MovePlace{Kind: mergestate.MergePlaceBack}
 	case *zettelv1.UpdateMergeQueueMove_Behind:
-		return merge.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: place.Behind.GetMerge()}
+		return mergeapi.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: place.Behind.GetMerge()}
 	case *zettelv1.UpdateMergeQueueMove_Index:
-		return merge.MovePlace{Kind: mergestate.MergePlaceIndex, Index: int(place.Index.GetIndex())}
+		return mergeapi.MovePlace{Kind: mergestate.MergePlaceIndex, Index: int(place.Index.GetIndex())}
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueueMove place %T past validation has no place", move.GetPlace()))
 }
@@ -409,11 +409,11 @@ func mergeMoveOf(req *zettelv1.UpdateMergeQueueRequest) (*workspacev1.WorkspaceR
 
 // scopeOf renders an optional RepositoryRef as the orchestrator's scope. An
 // UNSET ref is every repository, which is the daemon-wide switch.
-func scopeOf(ref *workspacev1.RepositoryRef) *merge.RepositoryScope {
+func scopeOf(ref *workspacev1.RepositoryRef) *mergeapi.RepositoryScope {
 	if ref == nil {
 		return nil
 	}
-	return &merge.RepositoryScope{ID: ids.RepoID(ref.GetId()), Dir: ref.GetDir()}
+	return &mergeapi.RepositoryScope{ID: ids.RepoID(ref.GetId()), Dir: ref.GetDir()}
 }
 
 // DaemonHealth answers whether the daemon itself is healthy. UNHEALTHY IS AN
@@ -563,7 +563,7 @@ func (s *server) subjectForClientLog(
 		return resolved{}, failResolution(s.log, rpc, err), true
 	}
 	if r != nil {
-		if r.Arm == workspace.ArmUnknownWorkspace {
+		if r.Arm == workspaceapi.ArmUnknownWorkspace {
 			r.Info = true
 		}
 		return resolved{}, s.refuse(s.log, rpc, resp, *r), true
@@ -606,25 +606,25 @@ func clientLevel(record *zettelv1.ClientLogRecord) string {
 
 // decisionOf reads an intake's decision into the queue's (its validation
 // refused a malformed one before this).
-func decisionOf(m *zettelv1.UpdateMergeQueueDeployCheck) merge.Decision {
-	d := merge.Decision{Kind: merge.DeployCheckApprove, Summary: m.GetSummary()}
+func decisionOf(m *zettelv1.UpdateMergeQueueDeployCheck) mergeapi.Decision {
+	d := mergeapi.Decision{Kind: mergeapi.DeployCheckApprove, Summary: m.GetSummary()}
 	switch m.GetDecision().(type) {
 	case *zettelv1.UpdateMergeQueueDeployCheck_Approve:
 		d.Problems = problemsOf(m.GetApprove().GetIgnored())
 	case *zettelv1.UpdateMergeQueueDeployCheck_Escalate:
-		d.Kind, d.Problems = merge.DeployCheckEscalate, problemsOf(m.GetEscalate().GetProblems())
+		d.Kind, d.Problems = mergeapi.DeployCheckEscalate, problemsOf(m.GetEscalate().GetProblems())
 	case *zettelv1.UpdateMergeQueueDeployCheck_Dispatch:
 		dispatch := m.GetDispatch()
-		d.Kind, d.Problems = merge.DeployCheckDispatch, problemsOf(dispatch.GetProblems())
+		d.Kind, d.Problems = mergeapi.DeployCheckDispatch, problemsOf(dispatch.GetProblems())
 	}
 	return d
 }
 
 // problemsOf reads a decision's problems into the queue's.
-func problemsOf(problems []*zettelv1.DeployProblem) []merge.DeployProblem {
-	var out []merge.DeployProblem
+func problemsOf(problems []*zettelv1.DeployProblem) []mergeapi.DeployProblem {
+	var out []mergeapi.DeployProblem
 	for _, p := range problems {
-		problem := merge.DeployProblem{Statement: p.GetStatement(), Evidence: p.GetEvidence()}
+		problem := mergeapi.DeployProblem{Statement: p.GetStatement(), Evidence: p.GetEvidence()}
 		for _, r := range p.GetRaceFindings() {
 			problem.RaceFindings = append(problem.RaceFindings, deploystate.RaceFindingRef{Suite: r.GetSuite(), Test: r.GetTest()})
 		}

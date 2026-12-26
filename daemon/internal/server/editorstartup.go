@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/runtimemetrics"
 
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -65,7 +65,7 @@ func validateStartupTimeline(t *zettelv1.EditorStartupTimeline) ([]restarttiming
 	}
 	out := make([]restarttiming.Observation, len(t.GetMilestones()))
 	for i, m := range t.GetMilestones() {
-		o, err := runtimemetrics.ValidateEditorStartup(m)
+		o, err := metricsapi.ValidateEditorStartup(m)
 		if err != nil {
 			return nil, invalid(fmt.Sprintf("%s.milestones[%d]", field, i), err.Error())
 		}

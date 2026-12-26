@@ -1,7 +1,6 @@
 package sidebar
 
 import (
-	"errors"
 	"maps"
 
 	"google.golang.org/protobuf/proto"
@@ -12,22 +11,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
-
-// ErrNoEmacsStream is a recency reach reported with no Emacs WatchDaemon
-// stream standing: there is no connection for it to belong to.
-var ErrNoEmacsStream = errors.New("no Emacs WatchDaemon stream stands, so no recency reach is held")
-
-// RecencyReach is the connected Emacs's recency reach: the gutter each
-// workspace's open row carries (frontend.v1.RosterOpenRow.recency_gutter).
-// A workspace absent has none.
-type RecencyReach map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter
-
-// equal reports whether R and OTHER hold the same gutters.
-func (r RecencyReach) equal(other RecencyReach) bool {
-	return maps.EqualFunc(r, other, func(a, b *frontendv1.RosterOpenRowRecencyGutter) bool {
-		return proto.Equal(a, b)
-	})
-}
 
 // AttachRecencyReach stands a stream's reach; see Resolver.
 func (r *resolver) AttachRecencyReach(moved bool) (release func()) {
@@ -74,7 +57,7 @@ func (r *resolver) ReportRecencyReach(reach RecencyReach) error {
 				return false
 			}
 			attached = true
-			if held.equal(reach) {
+			if held.Equal(reach) {
 				return false
 			}
 			r.state.recency.Update(maps.Clone(reach))

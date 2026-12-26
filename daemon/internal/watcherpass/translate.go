@@ -8,36 +8,19 @@
 // Watcher's answer translated one to one.
 //
 // THE TRANSLATION IS WIRE-LEVEL. Every watcher.v1 answer mirrors its
-// zettel.v1 message field for field, number for number, so Translate
-// marshals one and unmarshals the other: one to one by construction, with no
-// second author of the mapping. The descriptor-parity test (translate_test.go)
+// zettel.v1 message field for field, number for number, so
+// watcherapi.Translate marshals one and unmarshals the other: one to one by
+// construction, with no second author of the mapping. The descriptor-parity test (translate_test.go)
 // walks every translated pair and fails the moment either side gains,
 // loses or respells a field, so a core change never silently drops one.
 package watcherpass
 
 import (
-	"fmt"
-
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	workspacev1 "zettel/proto/workspace/v1"
 )
-
-// Translate answers FROM, a watcher.v1 message, as its core mirror TO, by
-// their shared wire form. A message that does not unmarshal as its mirror is
-// a mirror that diverged, which the parity test exists to catch first: it
-// panics.
-func Translate[T proto.Message](from proto.Message, to T) T {
-	wire, err := proto.Marshal(from)
-	if err != nil {
-		panic(fmt.Sprintf("watcherpass: marshal %s: %v", from.ProtoReflect().Descriptor().FullName(), err))
-	}
-	if err := proto.Unmarshal(wire, to); err != nil {
-		panic(fmt.Sprintf("watcherpass: %s does not read as its mirror %s: %v", from.ProtoReflect().Descriptor().FullName(), to.ProtoReflect().Descriptor().FullName(), err))
-	}
-	return to
-}
 
 // Dirs resolves the directory of a workspace or a repository by its id, from
 // the daemon's registry: the one field of workspace.v1's refs the Watcher

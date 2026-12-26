@@ -20,7 +20,7 @@ import (
 
 	"zettel/daemon/internal/loginrpc"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/viewapi"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -273,7 +273,7 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 	h := newHarness(t)
 	h.Feed.page = page()
 	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
-	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
+	h.Feed.tail = &fakeTail{pubs: make(chan viewapi.Publication, 1), token: h.Feed.token}
 	h.Login.watchFrames = make(chan loginrpc.Output, 1)
 	dialer := &countingDialer{}
 	h.Client = echoingAttachments{zettelv1connect.NewZettelClient(dialer.client(), h.HTTP.URL), h}
@@ -322,7 +322,7 @@ func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
 			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Feed{
 				Feed: &zettelv1.WatchFeedRequest{Watch: h.Feed.token}}},
 			publish: func() {
-				h.Feed.tail.pubs <- feed.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
+				h.Feed.tail.pubs <- viewapi.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
 			},
 			arm: func(p *zettelv1.PageFrame) bool { return p.GetFeed() != nil },
 		},

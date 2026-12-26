@@ -83,17 +83,6 @@ func (l Live) DaemonBin() string { return filepath.Join(l.ModuleRoot, "daemon", 
 // CacheBinPath is an installed cache-bin artifact.
 func (l Live) CacheBinPath(name string) string { return filepath.Join(l.CacheBin, name) }
 
-// InstallFailed is a staged artifact that could not be installed. Nothing was
-// restarted.
-type InstallFailed struct {
-	Component Component
-	Detail    string
-}
-
-func (e *InstallFailed) Error() string {
-	return fmt.Sprintf("deploy: install the %s build: %s", e.Component, e.Detail)
-}
-
 // installer copies staged artifacts over the live ones, each ATOMICALLY: the
 // bytes land beside the destination under a temporary name and are renamed
 // into place, so a process spawned at any instant runs either the old

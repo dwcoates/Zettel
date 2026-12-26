@@ -16,6 +16,7 @@ import (
 	"golang.org/x/text/message"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -539,7 +540,7 @@ type Fleet struct {
 	// served (rollout.CarriedPointers): the next watcher here catches up from
 	// them, since it replaces a watcher that served the same conversation in
 	// another daemon. Spent by the watcher that starts. See opening.go.
-	carried map[ids.WorkspaceID]sessionwatcher.Pointers
+	carried map[ids.WorkspaceID]sessionapi.Pointers
 	// reapedAt is, per workspace, when the last shim THIS DAEMON HELD for it
 	// was concluded gone (shimclient.ExitInfo.At). Nothing that shim wrote can
 	// be later, so a transcript last written at or before it has no writer
@@ -793,7 +794,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		moving:         map[ids.WorkspaceID]chan struct{}{},
 		watching:       map[ids.WorkspaceID]*watchedShim{},
 		watched:        map[ids.WorkspaceID]sessionwatcher.Watcher{},
-		carried:        map[ids.WorkspaceID]sessionwatcher.Pointers{},
+		carried:        map[ids.WorkspaceID]sessionapi.Pointers{},
 		selected:       map[ids.WorkspaceID]bool{},
 	}, nil
 }

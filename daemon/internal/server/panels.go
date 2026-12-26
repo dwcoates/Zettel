@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // The panel source the prompt handler takes.
@@ -35,7 +34,7 @@ type VersionFunc func() (string, error)
 // Panels builds the prompt handler's panel source from the topbar resolver and
 // the daemon's build stamp. A command whose panel has no producer is answered
 // LOUDLY: the handler surfaces the failure rather than drawing an empty card.
-func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prompthandler.PanelFunc {
+func Panels(resolver TopbarViews, version VersionFunc, log dlog.Logger) promptapi.PanelFunc {
 	return func(_ context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 		switch command {
 		case conversationv1.SessionCommand_SESSION_COMMAND_CONTEXT:
@@ -53,7 +52,7 @@ func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prom
 }
 
 // contextPanel draws the context-fill tree the topbar resolver assembles.
-func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
+func contextPanel(resolver TopbarViews, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	panel, ok := resolver.ContextPanel(ws)
 	if !ok {
 		log.Warn("daemon.server.panels", "no context panel stands for this workspace",
@@ -72,7 +71,7 @@ func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger)
 // Unlike /context this NEVER fails for want of a fact: a workspace whose
 // session has named no server has an empty catalog, and an empty catalog is
 // the honest panel rather than a missing one.
-func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
+func mcpPanel(resolver TopbarViews, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	panel := resolver.McpPanel(ws)
 	log.Debug("daemon.server.panels", "answered the mcp panel",
 		dlog.Context{dlog.KeyWorkspaceID: string(ws), "rows": len(panel.GetRows())})
@@ -92,7 +91,7 @@ func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*z
 // row obeys the same omission rule as the rest: a checkout the deploy chain
 // never stamped has NO version to state, and an empty-valued row would state
 // one anyway.
-func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
+func statusPanel(resolver TopbarViews, version VersionFunc, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	stamp, err := version()
 	if err != nil {
 		log.Error("daemon.server.panels", "the daemon's build stamp could not be read for the status panel",

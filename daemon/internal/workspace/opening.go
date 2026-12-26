@@ -6,6 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -70,7 +71,7 @@ func (f *Fleet) noteTranscriptSelected(ws ids.WorkspaceID) {
 
 // ResumeWatchesFrom records the pointers a handover's incumbent carried for
 // ws: the next watcher started here catches up from them (openingFor).
-func (f *Fleet) ResumeWatchesFrom(ws ids.WorkspaceID, from sessionwatcher.Pointers) {
+func (f *Fleet) ResumeWatchesFrom(ws ids.WorkspaceID, from sessionapi.Pointers) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.carried[ws] = from
@@ -78,12 +79,12 @@ func (f *Fleet) ResumeWatchesFrom(ws ids.WorkspaceID, from sessionwatcher.Pointe
 
 // WatchPointers answers the pointers of the last watcher this process started
 // for ws, false when it never started one: what a handover carries.
-func (f *Fleet) WatchPointers(ws ids.WorkspaceID) (sessionwatcher.Pointers, bool) {
+func (f *Fleet) WatchPointers(ws ids.WorkspaceID) (sessionapi.Pointers, bool) {
 	f.mu.Lock()
 	prior, watched := f.watched[ws]
 	f.mu.Unlock()
 	if !watched {
-		return sessionwatcher.Pointers{}, false
+		return sessionapi.Pointers{}, false
 	}
 	return prior.Pointers(), true
 }

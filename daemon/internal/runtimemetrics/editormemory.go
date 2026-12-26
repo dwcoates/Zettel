@@ -1,11 +1,5 @@
 package runtimemetrics
 
-import (
-	"fmt"
-
-	zettelv1 "zettel/proto/zettel/v1"
-)
-
 // The editor's memory counters, each fed by the windows Emacs reports
 // (zettel.v1.ReportedEditorMemory): how many garbage collections ran, how
 // long they took together, and how many bytes the editor allocated. A
@@ -16,26 +10,6 @@ const (
 	EditorGCSecondsName      = "zettel_editor_gc_seconds_total"
 	EditorAllocatedBytesName = "zettel_editor_allocated_bytes_total"
 )
-
-// EditorMemory is one validated window of the editor's memory work.
-type EditorMemory struct {
-	Collections, AllocatedBytes uint64
-	CollectionSeconds           float64
-}
-
-// ValidateEditorMemory checks one window Emacs reported. Every error wraps
-// ErrInvalidLatency, the one refusal ReportLatencies answers for a malformed
-// figure.
-func ValidateEditorMemory(m *zettelv1.ReportedEditorMemory) (EditorMemory, error) {
-	if sec := m.GetCollectionSeconds(); !validSeconds(sec) {
-		return EditorMemory{}, fmt.Errorf("%w: the editor's collections took %v seconds", ErrInvalidLatency, sec)
-	}
-	return EditorMemory{
-		Collections:       m.GetCollections(),
-		CollectionSeconds: m.GetCollectionSeconds(),
-		AllocatedBytes:    m.GetAllocatedBytes(),
-	}, nil
-}
 
 // ObserveEditorMemory adds one validated window to the editor's memory
 // counters. The off surface records nothing.

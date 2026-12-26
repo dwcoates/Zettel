@@ -426,14 +426,6 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 // (TestRunnerDoesNotCompile).
 const gateRunnerUnavailable = 75
 
-// TestRunnerDoesNotCompile is the exit status of a test run whose runner the
-// compiler rejected at the tree's own source (bin/test-all.sh
-// RUNNER_DOES_NOT_COMPILE). It is the tree's failure: a gate takes it as any
-// failed run, with a fixing attempt, and a workspace's own run is answered
-// without an ERROR of the daemon's (server.RunTests). No runner exits it, so
-// it never stands for one that compiled and died.
-const TestRunnerDoesNotCompile = 65
-
 // runnerUnavailableCause names what the runner's build or start hit, from the
 // run's TAIL: its last error lines, which name the cause ("too many open
 // files in system"), and the script's own ERROR line. A tail with none of

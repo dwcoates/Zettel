@@ -8,10 +8,10 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // ListRollbackPrompts answers the prompts a rollback can reach, newest first,
@@ -43,7 +43,7 @@ func (s *server) ListRollbackPrompts(
 			ContextTokens: choice.ContextTokens,
 		}
 		if tokens := choice.ContextTokens; tokens != nil {
-			fill := topbar.WindowFill(int64(*tokens), window)
+			fill := viewapi.WindowFill(int64(*tokens), window)
 			entry.WindowFill = &fill
 		}
 		turn, err := s.deps.DB.Turn(ctx, ws, choice.Turn)

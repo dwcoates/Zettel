@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"zettel/daemon/internal/mergeapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -23,38 +24,6 @@ const (
 	opHoldDeploys    = "daemon.merge.hold_deploys"
 	opReleaseDeploys = "daemon.merge.release_deploys"
 )
-
-// DeployReleaseKind is what a release ran for the deploys its hold skipped.
-type DeployReleaseKind int
-
-const (
-	// ReleaseNothingSkipped is a hold no deploy skipped its hook under.
-	ReleaseNothingSkipped DeployReleaseKind = iota
-	// ReleaseScriptRan is the script deploy hook run once, exiting 0.
-	ReleaseScriptRan
-	// ReleaseScriptFailed is the script deploy hook run once and failing.
-	ReleaseScriptFailed
-	// ReleasePromptNotRun is a prompt deploy hook, which has no owner to run
-	// in at a release.
-	ReleasePromptNotRun
-	// ReleaseNoDeployHook is a repository whose config has no deploy hook any
-	// more, or cannot be read.
-	ReleaseNoDeployHook
-)
-
-// DeployRelease is a release's answer.
-type DeployRelease struct {
-	// Kind is what ran for the skipped deploys.
-	Kind DeployReleaseKind
-	// Skipped is how many deploys skipped their deploy hook during the hold.
-	Skipped int
-	// Path is the script, for the two script kinds.
-	Path string
-	// LogPath is the script's log, for the two script kinds.
-	LogPath string
-	// Detail is how the script failed, or why there was no hook to run.
-	Detail string
-}
 
 // HoldDeploys implements Orchestrator.
 func (o *orchestrator) HoldDeploys(ctx context.Context, scope RepositoryScope) error {
@@ -117,8 +86,8 @@ func (o *orchestrator) ReleaseDeploys(ctx context.Context, scope RepositoryScope
 		log.Warn(opReleaseDeploys, "released the repository's deploy stage, but its deploy config cannot be read; the skipped deploy hook is not run", withField(fields, "cause", err.Error()))
 		return release, nil
 	}
-	if lifecycleconfig.DeployHook(cfg, lifecycleconfig.OriginatorUserOrWorkspace, true) == nil &&
-		lifecycleconfig.DeployHook(cfg, lifecycleconfig.OriginatorEmojiAck, true) == nil {
+	if lifecycleconfig.DeployHook(cfg, mergeapi.OriginatorUserOrWorkspace, true) == nil &&
+		lifecycleconfig.DeployHook(cfg, mergeapi.OriginatorEmojiAck, true) == nil {
 		release.Kind, release.Detail = ReleaseNoDeployHook, "the repository's lifecycle config has no deploy hook for its main branch"
 		log.Info(opReleaseDeploys, "released the repository's deploy stage; its config has no deploy hook to run for the skipped deploys", fields)
 		return release, nil

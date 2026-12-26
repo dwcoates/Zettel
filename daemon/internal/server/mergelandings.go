@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/workspaceapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // The landings on a repository's main branch: the read of a window of them,
@@ -21,7 +21,7 @@ import (
 // report of a landing it made (merge landings.go records every one).
 
 // callerRenames spells an unknown caller as RecordDirectLanding's own arm.
-var callerRenames = map[string]string{workspace.ArmUnknownWorkspace: "unknown_caller"}
+var callerRenames = map[string]string{workspaceapi.ArmUnknownWorkspace: "unknown_caller"}
 
 // ListMergeLandings answers a repository's landings in a window.
 func (s *server) ListMergeLandings(
@@ -66,7 +66,7 @@ func (s *server) RecordDirectLanding(
 	}
 	resp := &zettelv1.RecordDirectLandingResponse{}
 	log := s.log
-	report := merge.DirectLanding{Repository: *scopeOf(req.Msg.GetRepository()), Branch: req.Msg.GetBranch(), Head: req.Msg.GetLandedHead()}
+	report := mergeapi.DirectLanding{Repository: *scopeOf(req.Msg.GetRepository()), Branch: req.Msg.GetBranch(), Head: req.Msg.GetLandedHead()}
 	if req.Msg.Caller != nil {
 		caller, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetCaller(), callerRenames)
 		if done {
@@ -94,7 +94,7 @@ func directLandingOf(path mergestate.LandingPath) *zettelv1.RecordDirectLandingS
 // mergeLandingsOf is THE ONE MAPPING from the store's landings to the
 // wire's: the queue's into their list, every other into the other, and the
 // window's coverage from when recording began.
-func mergeLandingsOf(window merge.LandingsWindow, since, until time.Time) *zettelv1.ListMergeLandingsSuccess {
+func mergeLandingsOf(window mergeapi.LandingsWindow, since, until time.Time) *zettelv1.ListMergeLandingsSuccess {
 	coverage := &zettelv1.ListMergeLandingsCoverage{Coverage: &zettelv1.ListMergeLandingsCoverage_Complete{Complete: &zettelv1.ListMergeLandingsCoverageComplete{}}}
 	if window.RecordingBegan.After(since) {
 		coverage.Coverage = &zettelv1.ListMergeLandingsCoverage_Partial{Partial: &zettelv1.ListMergeLandingsCoveragePartial{

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -23,8 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
 )
 
 const (
@@ -47,14 +47,14 @@ type fakePrompts struct {
 	failFor map[ids.WorkspaceID]error
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
-		return prompthandler.Outcome{}, err
+		return promptapi.Outcome{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == promptstate.DeliveryDeferred})
-	return prompthandler.Outcome{Turn: ids.TurnID(fmt.Sprintf("turn-%s-%d", ws, len(p.got)))}, nil
+	return promptapi.Outcome{Turn: ids.TurnID(fmt.Sprintf("turn-%s-%d", ws, len(p.got)))}, nil
 }
 
 type fakeSubscribers struct {
@@ -245,11 +245,11 @@ func TestEachEdgeIsToldToTheSubscribersThatAskedForIt(t *testing.T) {
 		{name: "an abandoned finish", edge: func(s *Service) { s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeAbandoned) }, event: noticestate.WorkspaceEventFinished,
 			words: "finished: its work was abandoned."},
 		{name: "a deploy that rolled out", edge: func(s *Service) {
-			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
+			s.DeployJudged(mergeapi.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
 		}, event: noticestate.WorkspaceEventDeployed,
 			words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
 		{name: "a deploy that stopped short", edge: func(s *Service) {
-			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
+			s.DeployJudged(mergeapi.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
 		}, event: noticestate.WorkspaceEventDeployed,
 			words: "landed, but its deploy failed (it ended as stopped short): its change is not known to be running."},
 		{name: "an eviction", edge: func(s *Service) { s.Evicted(followed, "pick failed") }, event: noticestate.WorkspaceEventEvicted,
@@ -832,7 +832,7 @@ func TestALandingCompactsTheRequesterOnlyWhenItsCreatorAsked(t *testing.T) {
 				return
 			}
 			compaction := f.prompts.got[1]
-			if compaction.ws != watcherA || compaction.text != prompthandler.CompactionText("") || compaction.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_COMPACT_AFTER || !compaction.defer_ {
+			if compaction.ws != watcherA || compaction.text != promptapi.CompactionText("") || compaction.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_COMPACT_AFTER || !compaction.defer_ {
 				t.Fatalf("compaction = %+v, want the deferred /compact to the requester", compaction)
 			}
 			if _, ok := dlog.FindRecord(f.logs.Records(), dlog.RecordQuery{Level: "info", Operation: op,
@@ -1000,7 +1000,7 @@ func TestTheVerdictOnAJudgedLandingIsToldToWhoeverFollowsItsDeployedChange(t *te
 			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: tt.deployed, Outcome: tt.outcome})
+			f.s.DeployJudged(mergeapi.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: tt.deployed, Outcome: tt.outcome})
 			f.deliverAll()
 
 			// Assert
@@ -1031,11 +1031,11 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 		{name: "an unjudged landing compacts at the landing", report: func(f *fixture) { f.s.Landed(followed) }, wantNote: "child-deployed|followed"},
 		{name: "a judged landing is told and compacts once, as its build runs", awaits: true, report: func(f *fixture) {
 			f.s.Landed(followed)
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
+			f.s.DeployJudged(mergeapi.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
 		}, wantNote: "child-deployed|followed"},
 		{name: "a judged landing is told and compacts once, as its rollout stops short", awaits: true, report: func(f *fixture) {
 			f.s.Landed(followed)
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
+			f.s.DeployJudged(mergeapi.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
 		}, wantNote: briefText + "workspace `followed`: deploy failed|"},
 	}
 	for _, tt := range tests {
@@ -1054,7 +1054,7 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 
 			// Assert
 			if len(f.prompts.got) != 2 || !strings.HasPrefix(f.prompts.got[0].text, tt.wantNote) ||
-				f.prompts.got[1].text != prompthandler.CompactionText("") {
+				f.prompts.got[1].text != promptapi.CompactionText("") {
 				t.Fatalf("submitted = %+v, want the notice %q then one deferred /compact", f.prompts.got, tt.wantNote)
 			}
 		})

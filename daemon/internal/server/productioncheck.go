@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -15,7 +16,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 )
 
 func (s *requestLoggingServer) UpdateProductionCheck(
@@ -95,22 +95,22 @@ func dispatchedOf(made []workspacestate.Workspace) *zettelv1.ProductionCheckDisp
 }
 
 // productionDecisionOf reads a decision into the orchestrator's request.
-func productionDecisionOf(d *zettelv1.ProductionCheckDecision) merge.ProductionDecisionRequest {
+func productionDecisionOf(d *zettelv1.ProductionCheckDecision) mergeapi.ProductionDecisionRequest {
 	return productionDispatchOf(d.GetSummary(), d.GetDispatch().GetChildren())
 }
 
 // productionDispatchOf reads SUMMARY and CHILDREN (none for a nil dispatch) into the orchestrator's request: a span's decision and an
 // approved dispatch read their children alike.
-func productionDispatchOf(summary string, children []*zettelv1.ProductionChild) merge.ProductionDecisionRequest {
-	out := merge.ProductionDecisionRequest{Summary: summary}
+func productionDispatchOf(summary string, children []*zettelv1.ProductionChild) mergeapi.ProductionDecisionRequest {
+	out := mergeapi.ProductionDecisionRequest{Summary: summary}
 	for _, child := range children {
 		kind := deploystate.ProductionRemediation
 		if child.GetInvestigation() != nil {
 			kind = deploystate.ProductionInvestigation
 		}
-		req := merge.ProductionChildRequest{Name: child.GetName(), Kind: kind}
+		req := mergeapi.ProductionChildRequest{Name: child.GetName(), Kind: kind}
 		for _, f := range child.GetFindings() {
-			finding := merge.ProductionFinding{Statement: f.GetStatement(), Evidence: f.GetEvidence()}
+			finding := mergeapi.ProductionFinding{Statement: f.GetStatement(), Evidence: f.GetEvidence()}
 			for _, site := range f.GetSites() {
 				finding.Sites = append(finding.Sites, site.GetHex())
 			}
@@ -124,17 +124,17 @@ func productionDispatchOf(summary string, children []*zettelv1.ProductionChild) 
 // productionRefusal answers ERR: a refusal the orchestrator named, onto its
 // arm; any other failure as Internal, recorded at ERROR.
 func (s *server) productionRefusal(log dlog.Logger, rpc string, resp *zettelv1.UpdateProductionCheckResponse, err error) (*connect.Response[zettelv1.UpdateProductionCheckResponse], error) {
-	refused, ok := merge.Refused(err)
+	refused, ok := mergeapi.Refused(err)
 	if !ok {
 		return nil, fail(log, rpc, err)
 	}
 	e := &zettelv1.UpdateProductionCheckError{}
 	switch refused.Arm {
-	case merge.ArmNotRepositoryLead:
+	case mergeapi.ArmNotRepositoryLead:
 		e.Cause = &zettelv1.UpdateProductionCheckError_NotRepositoryLead{NotRepositoryLead: &zettelv1.UpdateProductionCheckNotRepositoryLead{}}
-	case merge.ArmNoProductionCheckOwed:
+	case mergeapi.ArmNoProductionCheckOwed:
 		e.Cause = &zettelv1.UpdateProductionCheckError_NoCheckOwed{NoCheckOwed: &zettelv1.UpdateProductionCheckNoCheckOwed{}}
-	case merge.ArmSiteOwned:
+	case mergeapi.ArmSiteOwned:
 		owned := &zettelv1.UpdateProductionCheckSiteOwned{Site: &zettelv1.LogSiteKey{Hex: fmt.Sprint(refused.Fields["site"])}}
 		if holder, held := refused.Fields["holder"]; held {
 			owned.Holder = &zettelv1.UpdateProductionCheckSiteOwned_OpenChild{OpenChild: s.workspaceRef(fmt.Sprint(holder))}
@@ -143,13 +143,13 @@ func (s *server) productionRefusal(log dlog.Logger, rpc string, resp *zettelv1.U
 			owned.Holder = &zettelv1.UpdateProductionCheckSiteOwned_RepeatedInChild{RepeatedInChild: uint32(index)}
 		}
 		e.Cause = &zettelv1.UpdateProductionCheckError_SiteOwned{SiteOwned: owned}
-	case merge.ArmNotFoldable:
+	case mergeapi.ArmNotFoldable:
 		e.Cause = &zettelv1.UpdateProductionCheckError_NotFoldable{NotFoldable: &zettelv1.UpdateProductionCheckNotFoldable{
 			Workspace: s.workspaceRef(fmt.Sprint(refused.Fields["workspace"])), Detail: refused.Reason}}
-	case merge.ArmChildRefused:
+	case mergeapi.ArmChildRefused:
 		index, _ := refused.Fields["child"].(int)
 		e.Cause = &zettelv1.UpdateProductionCheckError_ChildRefused{ChildRefused: &zettelv1.UpdateProductionCheckChildRefused{Child: uint32(index), Detail: refused.Reason}}
-	case merge.ArmProductionPaused:
+	case mergeapi.ArmProductionPaused:
 		e.Cause = &zettelv1.UpdateProductionCheckError_Paused{Paused: &zettelv1.UpdateProductionCheckPaused{}}
 	default:
 		return nil, fail(log, rpc, fmt.Errorf("an orchestrator refusal %q this rpc declares no arm for: %w", refused.Arm, err))

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
@@ -50,16 +51,16 @@ func TestHooksRunsEachKindsDefaultForAnUnsetList(t *testing.T) {
 	tests := []struct {
 		name  string
 		stage Stage
-		kind  Originator
+		kind  mergeapi.Originator
 		want  []string
 	}{
-		{name: "emoji-ack creation posts that work started", stage: StageCreation, kind: OriginatorEmojiAck, want: []string{"prompt:" + DefaultCreationPrompt}},
-		{name: "emoji-ack finish announces the pull request", stage: StageFinish, kind: OriginatorEmojiAck, want: []string{"prompt:" + DefaultFinishPrompt}},
-		{name: "emoji-ack post_deploy reacts merged", stage: StagePostDeploy, kind: OriginatorEmojiAck, want: []string{postDeploy}},
-		{name: "emoji-ack pre_deploy has no default", stage: StagePreDeploy, kind: OriginatorEmojiAck, want: []string{}},
-		{name: "user_or_workspace creation has no default", stage: StageCreation, kind: OriginatorUserOrWorkspace, want: []string{}},
-		{name: "user_or_workspace finish has no default", stage: StageFinish, kind: OriginatorUserOrWorkspace, want: []string{}},
-		{name: "user_or_workspace post_deploy has no default", stage: StagePostDeploy, kind: OriginatorUserOrWorkspace, want: []string{}},
+		{name: "emoji-ack creation posts that work started", stage: StageCreation, kind: mergeapi.OriginatorEmojiAck, want: []string{"prompt:" + DefaultCreationPrompt}},
+		{name: "emoji-ack finish announces the pull request", stage: StageFinish, kind: mergeapi.OriginatorEmojiAck, want: []string{"prompt:" + DefaultFinishPrompt}},
+		{name: "emoji-ack post_deploy reacts merged", stage: StagePostDeploy, kind: mergeapi.OriginatorEmojiAck, want: []string{postDeploy}},
+		{name: "emoji-ack pre_deploy has no default", stage: StagePreDeploy, kind: mergeapi.OriginatorEmojiAck, want: []string{}},
+		{name: "user_or_workspace creation has no default", stage: StageCreation, kind: mergeapi.OriginatorUserOrWorkspace, want: []string{}},
+		{name: "user_or_workspace finish has no default", stage: StageFinish, kind: mergeapi.OriginatorUserOrWorkspace, want: []string{}},
+		{name: "user_or_workspace post_deploy has no default", stage: StagePostDeploy, kind: mergeapi.OriginatorUserOrWorkspace, want: []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -79,8 +80,8 @@ func TestHooksRunsEachKindsDefaultForAnUnsetList(t *testing.T) {
 
 func TestHooksWithNoConfigRunsTheDefaults(t *testing.T) {
 	// Act
-	emoji := shapes(builtins.Hooks(nil, StageCreation, OriginatorEmojiAck, false))
-	other := shapes(builtins.Hooks(nil, StageCreation, OriginatorUserOrWorkspace, false))
+	emoji := shapes(builtins.Hooks(nil, StageCreation, mergeapi.OriginatorEmojiAck, false))
+	other := shapes(builtins.Hooks(nil, StageCreation, mergeapi.OriginatorUserOrWorkspace, false))
 
 	// Assert
 	if len(emoji) != 1 || emoji[0] != "prompt:"+DefaultCreationPrompt || len(other) != 0 {
@@ -104,8 +105,8 @@ finish:
 `)
 
 	// Act
-	emoji := shapes(builtins.Hooks(cfg, StageFinish, OriginatorEmojiAck, true))
-	other := shapes(builtins.Hooks(cfg, StageFinish, OriginatorUserOrWorkspace, true))
+	emoji := shapes(builtins.Hooks(cfg, StageFinish, mergeapi.OriginatorEmojiAck, true))
+	other := shapes(builtins.Hooks(cfg, StageFinish, mergeapi.OriginatorUserOrWorkspace, true))
 
 	// Assert
 	if len(emoji) != 1 || emoji[0] != "prompt:open the pull request and say so" {
@@ -121,7 +122,7 @@ func TestHooksAnEmptyListOverridesTheDefault(t *testing.T) {
 	cfg := mustParse(t, "pre_deploy: {}\npost_deploy:\n  emoji_ack:\n    hooks: []\n")
 
 	// Act
-	got := builtins.Hooks(cfg, StagePostDeploy, OriginatorEmojiAck, true)
+	got := builtins.Hooks(cfg, StagePostDeploy, mergeapi.OriginatorEmojiAck, true)
 
 	// Assert
 	if len(got) != 0 {
@@ -143,7 +144,7 @@ finish:
 `)
 
 	// Act
-	got := shapes(builtins.Hooks(cfg, StageFinish, OriginatorEmojiAck, true))
+	got := shapes(builtins.Hooks(cfg, StageFinish, mergeapi.OriginatorEmojiAck, true))
 
 	// Assert
 	if len(got) != 2 || got[0] != "prompt:open the pull request" || got[1] != "prompt:"+DefaultFinishPrompt {
@@ -174,7 +175,7 @@ creation:
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := builtins.Hooks(cfg, StageCreation, OriginatorUserOrWorkspace, tt.toMain)
+			got := builtins.Hooks(cfg, StageCreation, mergeapi.OriginatorUserOrWorkspace, tt.toMain)
 
 			// Assert
 			if len(got) != tt.want {
@@ -190,7 +191,7 @@ func TestHooksPanicsForTheDeployStage(t *testing.T) {
 			t.Fatal("Hooks of the deploy stage did not panic")
 		}
 	}()
-	builtins.Hooks(nil, StageDeploy, OriginatorEmojiAck, true)
+	builtins.Hooks(nil, StageDeploy, mergeapi.OriginatorEmojiAck, true)
 }
 
 func TestThePostDeployDefaultNeedsACheckout(t *testing.T) {
@@ -199,7 +200,7 @@ func TestThePostDeployDefaultNeedsACheckout(t *testing.T) {
 			t.Fatal("the post-deploy default with no checkout did not panic")
 		}
 	}()
-	Builtins{}.Hooks(nil, StagePostDeploy, OriginatorEmojiAck, true)
+	Builtins{}.Hooks(nil, StagePostDeploy, mergeapi.OriginatorEmojiAck, true)
 }
 
 func TestDeployHookIsTheKindsOwn(t *testing.T) {
@@ -213,13 +214,13 @@ deploy:
 `)
 	tests := []struct {
 		name   string
-		kind   Originator
+		kind   mergeapi.Originator
 		toMain bool
 		want   string
 	}{
-		{name: "emoji-ack on main", kind: OriginatorEmojiAck, toMain: true, want: "prompt:rebase, enqueue, wait"},
-		{name: "emoji-ack into a parent", kind: OriginatorEmojiAck, toMain: false, want: "none"},
-		{name: "user_or_workspace, unset", kind: OriginatorUserOrWorkspace, toMain: true, want: "none"},
+		{name: "emoji-ack on main", kind: mergeapi.OriginatorEmojiAck, toMain: true, want: "prompt:rebase, enqueue, wait"},
+		{name: "emoji-ack into a parent", kind: mergeapi.OriginatorEmojiAck, toMain: false, want: "none"},
+		{name: "user_or_workspace, unset", kind: mergeapi.OriginatorUserOrWorkspace, toMain: true, want: "none"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -287,7 +288,7 @@ func TestTheZeroOriginatorIsNoKind(t *testing.T) {
 			t.Fatal("the zero originator spelled itself")
 		}
 	}()
-	_ = Originator(0).String()
+	_ = mergeapi.Originator(0).String()
 }
 
 func TestStageKeys(t *testing.T) {

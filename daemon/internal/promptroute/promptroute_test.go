@@ -13,6 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -23,9 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/rollout"
 )
 
 const (
@@ -40,18 +39,18 @@ type fakeLocal struct {
 	submits int
 }
 
-func (f *fakeLocal) Submit(context.Context, ids.WorkspaceID, *conversationv1.UserSaid, string, conversationv1.PromptOrigin, *ids.WorkspaceID, promptstate.Delivery, *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakeLocal) Submit(context.Context, ids.WorkspaceID, *conversationv1.UserSaid, string, conversationv1.PromptOrigin, *ids.WorkspaceID, promptstate.Delivery, *feedid.Ref) (promptapi.Outcome, error) {
 	f.submits++
 	if f.onCall != nil {
 		f.onCall()
 	}
-	return prompthandler.Outcome{Turn: "turn-here"}, f.err
+	return promptapi.Outcome{Turn: "turn-here"}, f.err
 }
 
 // fakeServing is this daemon's standing toward the workspace.
 type fakeServing struct {
-	standing  rollout.Standing
-	adopted   rollout.Standing
+	standing  deployapi.Standing
+	adopted   deployapi.Standing
 	awaitErr  error
 	awaits    int
 	successor string
@@ -62,14 +61,14 @@ type fakeServing struct {
 	settles   int
 }
 
-func (f *fakeServing) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
+func (f *fakeServing) Standing(ids.WorkspaceID) deployapi.Standing { return f.standing }
 
-func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (deployapi.Standing, error) {
 	f.awaits++
 	return f.adopted, f.awaitErr
 }
 
-func (f *fakeServing) AwaitMoveSettled(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeServing) AwaitMoveSettled(context.Context, ids.WorkspaceID) (deployapi.Standing, error) {
 	f.settles++
 	if len(f.moveEnds) > 0 {
 		end := f.moveEnds[0]
@@ -152,7 +151,7 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) submit() (prompthandler.Outcome, error) {
+func (f *fixture) submit() (promptapi.Outcome, error) {
 	said := &conversationv1.UserSaid{}
 	return f.router.Submit(context.Background(), ws, said, "key-1", notice, nil, promptstate.DeliveryDeferred, nil)
 }
@@ -160,18 +159,18 @@ func (f *fixture) submit() (prompthandler.Outcome, error) {
 func TestAPromptGoesToTheDaemonThatServesItsWorkspace(t *testing.T) {
 	tests := []struct {
 		name       string
-		standing   rollout.Standing
-		adopted    rollout.Standing
+		standing   deployapi.Standing
+		adopted    deployapi.Standing
 		row        bool
 		successor  bool
 		wantTurn   ids.TurnID
 		wantAwaits int
 	}{
-		{name: "a workspace this daemon serves is submitted here", standing: rollout.StandingOwned, wantTurn: "turn-here"},
-		{name: "a workspace an older daemon still serves is submitted there", standing: rollout.StandingNotYetAdopted, row: true, wantTurn: "turn-there"},
-		{name: "a workspace whose adoption is under way here is submitted here once it lands", standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned, wantTurn: "turn-here", wantAwaits: 1},
-		{name: "a workspace handed on is submitted to the daemon its row names", standing: rollout.StandingTransferringAway, row: true, wantTurn: "turn-there"},
-		{name: "a workspace handed on and not yet claimed is submitted to the successor", standing: rollout.StandingTransferringAway, successor: true, wantTurn: "turn-there"},
+		{name: "a workspace this daemon serves is submitted here", standing: deployapi.StandingOwned, wantTurn: "turn-here"},
+		{name: "a workspace an older daemon still serves is submitted there", standing: deployapi.StandingNotYetAdopted, row: true, wantTurn: "turn-there"},
+		{name: "a workspace whose adoption is under way here is submitted here once it lands", standing: deployapi.StandingNotYetAdopted, adopted: deployapi.StandingOwned, wantTurn: "turn-here", wantAwaits: 1},
+		{name: "a workspace handed on is submitted to the daemon its row names", standing: deployapi.StandingTransferringAway, row: true, wantTurn: "turn-there"},
+		{name: "a workspace handed on and not yet claimed is submitted to the successor", standing: deployapi.StandingTransferringAway, successor: true, wantTurn: "turn-there"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -207,7 +206,7 @@ func TestAForwardedPromptCarriesWhatWasSubmitted(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	there := newOther(t, turnAnswer("turn-there"))
-	f.serving.standing, f.row = rollout.StandingNotYetAdopted, there.address
+	f.serving.standing, f.row = deployapi.StandingNotYetAdopted, there.address
 
 	// Act
 	if _, err := f.submit(); err != nil {
@@ -236,7 +235,7 @@ func TestAPromptWhoseWorkspaceMovedOnTheWayFollowsIt(t *testing.T) {
 		f := newFixture(t)
 		there := newOther(t, turnAnswer("turn-there"))
 		f.local.err = bounce.ErrMovedAway
-		f.local.onCall = func() { f.serving.standing, f.serving.successor = rollout.StandingTransferringAway, there.address }
+		f.local.onCall = func() { f.serving.standing, f.serving.successor = deployapi.StandingTransferringAway, there.address }
 
 		// Act
 		got, err := f.submit()
@@ -258,7 +257,7 @@ func TestAPromptWhoseWorkspaceMovedOnTheWayFollowsIt(t *testing.T) {
 			there := newOther(t, turnAnswer("turn-there"))
 			rows := []string{tt.first(t), there.address}
 			f := newFixture(t)
-			f.serving.standing = rollout.StandingTransferringAway
+			f.serving.standing = deployapi.StandingTransferringAway
 			f.router.deps.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
 				row := rows[0]
 				rows = rows[1:]
@@ -286,30 +285,30 @@ func TestAPromptNoDaemonTakesIsAnError(t *testing.T) {
 		logged  bool
 	}{
 		{name: "the one daemon named does not serve it", is: ErrServedElsewhere, want: "transferring_away", arrange: func(t *testing.T, f *fixture) {
-			f.serving.standing = rollout.StandingNotYetAdopted
+			f.serving.standing = deployapi.StandingNotYetAdopted
 			f.row = newOther(t, refusedAnswer(&zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_TransferringAway{TransferringAway: &zettelv1.SubmitPromptTransferringAway{}}})).address
 		}},
 		{name: "the serving daemon refused it", want: "refused: unknown_workspace", arrange: func(t *testing.T, f *fixture) {
-			f.serving.standing = rollout.StandingNotYetAdopted
+			f.serving.standing = deployapi.StandingNotYetAdopted
 			f.row = newOther(t, refusedAnswer(&zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_UnknownWorkspace{UnknownWorkspace: &zettelv1.SubmitPromptUnknownWorkspace{}}})).address
 		}},
-		{name: "the workspace is disabled where it is served", is: promptqueue.ErrWorkspaceDisabled, want: "refused:", arrange: func(t *testing.T, f *fixture) {
-			f.serving.standing = rollout.StandingNotYetAdopted
+		{name: "the workspace is disabled where it is served", is: promptapi.ErrWorkspaceDisabled, want: "refused:", arrange: func(t *testing.T, f *fixture) {
+			f.serving.standing = deployapi.StandingNotYetAdopted
 			f.row = newOther(t, refusedAnswer(&zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_WorkspaceDisabled{WorkspaceDisabled: &zettelv1.SubmitPromptWorkspaceDisabled{}}})).address
 		}},
 		{name: "the serving daemon's answer names no turn", want: "names no turn", arrange: func(t *testing.T, f *fixture) {
-			f.serving.standing = rollout.StandingNotYetAdopted
+			f.serving.standing = deployapi.StandingNotYetAdopted
 			f.row = newOther(t, &zettelv1.SubmitPromptResponse{}).address
 		}},
 		{name: "this daemon's own handler failed", is: boom, want: "boom", arrange: func(_ *testing.T, f *fixture) { f.local.err = boom }},
 		{name: "the serving row could not be read", is: boom, want: "route", logged: true, arrange: func(_ *testing.T, f *fixture) {
-			f.serving.standing, f.rowErr = rollout.StandingNotYetAdopted, boom
+			f.serving.standing, f.rowErr = deployapi.StandingNotYetAdopted, boom
 		}},
 		{name: "the adoption never landed", is: boom, want: "route", logged: true, arrange: func(_ *testing.T, f *fixture) {
-			f.serving.standing, f.serving.awaitErr = rollout.StandingNotYetAdopted, boom
+			f.serving.standing, f.serving.awaitErr = deployapi.StandingNotYetAdopted, boom
 		}},
 		{name: "handed on with no successor named", want: "no successor is named", logged: true, arrange: func(_ *testing.T, f *fixture) {
-			f.serving.standing = rollout.StandingTransferringAway
+			f.serving.standing = deployapi.StandingTransferringAway
 		}},
 	}
 	for _, tt := range tests {
@@ -402,12 +401,12 @@ func (q *fakeQueue) Supersede(context.Context, ids.WorkspaceID, ids.TurnID) (boo
 func TestOnlyAServedWorkspacesNoticeIsRetired(t *testing.T) {
 	tests := []struct {
 		name     string
-		standing rollout.Standing
+		standing deployapi.Standing
 		want     bool
 	}{
-		{name: "served here", standing: rollout.StandingOwned, want: true},
-		{name: "still an older daemon's", standing: rollout.StandingNotYetAdopted},
-		{name: "handed on", standing: rollout.StandingTransferringAway},
+		{name: "served here", standing: deployapi.StandingOwned, want: true},
+		{name: "still an older daemon's", standing: deployapi.StandingNotYetAdopted},
+		{name: "handed on", standing: deployapi.StandingTransferringAway},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -460,14 +459,14 @@ func TestRouteNamesTheDaemonThatServesAWorkspace(t *testing.T) {
 		wantErr  bool
 		wantRead int
 	}{
-		{name: "owned is served here without a row read", serving: fakeServing{standing: rollout.StandingOwned}},
-		{name: "not adopted and a row naming an elder", serving: fakeServing{standing: rollout.StandingNotYetAdopted}, elder: "elder:1", want: "elder:1", wantRead: 1},
-		{name: "not adopted and released is waited for", serving: fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}, wantRead: 1},
-		{name: "a failed adoption wait", serving: fakeServing{standing: rollout.StandingNotYetAdopted, awaitErr: boom}, wantErr: true, wantRead: 1},
-		{name: "handed on and a row naming a newer daemon", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}, elder: "newer:1", want: "newer:1", wantRead: 1},
-		{name: "handed on and released is the successor's", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}, want: "successor:1", wantRead: 1},
-		{name: "handed on with no successor", serving: fakeServing{standing: rollout.StandingTransferringAway}, wantErr: true, wantRead: 1},
-		{name: "an unreadable row", serving: fakeServing{standing: rollout.StandingTransferringAway}, readErr: boom, wantErr: true, wantRead: 1},
+		{name: "owned is served here without a row read", serving: fakeServing{standing: deployapi.StandingOwned}},
+		{name: "not adopted and a row naming an elder", serving: fakeServing{standing: deployapi.StandingNotYetAdopted}, elder: "elder:1", want: "elder:1", wantRead: 1},
+		{name: "not adopted and released is waited for", serving: fakeServing{standing: deployapi.StandingNotYetAdopted, adopted: deployapi.StandingOwned}, wantRead: 1},
+		{name: "a failed adoption wait", serving: fakeServing{standing: deployapi.StandingNotYetAdopted, awaitErr: boom}, wantErr: true, wantRead: 1},
+		{name: "handed on and a row naming a newer daemon", serving: fakeServing{standing: deployapi.StandingTransferringAway, successor: "successor:1"}, elder: "newer:1", want: "newer:1", wantRead: 1},
+		{name: "handed on and released is the successor's", serving: fakeServing{standing: deployapi.StandingTransferringAway, successor: "successor:1"}, want: "successor:1", wantRead: 1},
+		{name: "handed on with no successor", serving: fakeServing{standing: deployapi.StandingTransferringAway}, wantErr: true, wantRead: 1},
+		{name: "an unreadable row", serving: fakeServing{standing: deployapi.StandingTransferringAway}, readErr: boom, wantErr: true, wantRead: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

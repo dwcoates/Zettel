@@ -45,7 +45,12 @@ const BriefCreateFailed = "workspace-create-failed"
 // closed, and ends with the daemon, before anything was named or built, if the
 // stand-down goes ahead.
 func (v *verbs) Create(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
-	return v.RunCreate(ctx, v.EnterCreate(spec))
+	return v.startCreate(ctx, createRun{CreateSpec: spec})
+}
+
+// startCreate enters SPEC in the pending-create set and runs it to its answer.
+func (v *verbs) startCreate(ctx context.Context, spec createRun) (workspacestate.Workspace, error) {
+	return v.enterCreate(spec).Run(ctx)
 }
 
 // reportCreateFailure hands a failed create to its repository's main-worktree

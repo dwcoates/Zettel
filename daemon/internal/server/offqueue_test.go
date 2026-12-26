@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/workspace"
 )
 
 // requeueRequest is the user's requeue of the harness workspace's merge at
@@ -25,11 +25,11 @@ func requeueRequest() *zettelv1.RequeueMergeRequest {
 func TestRequeueMergeAnswersThePlaceInLine(t *testing.T) {
 	cases := []struct {
 		name     string
-		requeued merge.Requeued
+		requeued mergeapi.Requeued
 		want     *uint32
 	}{
-		{name: "in line, its place is answered", requeued: merge.Requeued{Position: 3, InLine: true}, want: ptr(uint32(3))},
-		{name: "the daemon draining, no place is answered", requeued: merge.Requeued{}},
+		{name: "in line, its place is answered", requeued: mergeapi.Requeued{Position: 3, InLine: true}, want: ptr(uint32(3))},
+		{name: "the daemon draining, no place is answered", requeued: mergeapi.Requeued{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,7 +48,7 @@ func TestRequeueMergeAnswersThePlaceInLine(t *testing.T) {
 			if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
 				t.Fatalf("position = %v, want %v", got, tc.want)
 			}
-			if len(h.Merge.requeues) != 1 || h.Merge.requeues[0].By != merge.RequestedByUser || h.Merge.requeues[0].Front {
+			if len(h.Merge.requeues) != 1 || h.Merge.requeues[0].By != mergeapi.RequestedByUser || h.Merge.requeues[0].Front {
 				t.Fatalf("requeues = %+v, want the user's one requeue at the back", h.Merge.requeues)
 			}
 		})
@@ -71,7 +71,7 @@ func TestRequeueMergeChecksTheModelAgainstTheCatalogFirst(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			if tc.refused {
-				h.Verbs.catalogErr = &workspace.Refusal{Arm: workspace.ArmNotInCatalog, Reason: "not offered"}
+				h.Verbs.catalogErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmNotInCatalog, Reason: "not offered"}
 			}
 			req := requeueRequest()
 			req.Model = &conversationv1.AgentModel{Name: "claude-opus-5-5"}
@@ -101,19 +101,19 @@ func TestRequeueMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 		arm  string
 		want func(*zettelv1.RequeueMergeError) bool
 	}{
-		{arm: merge.ArmUnknownMerge, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetUnknownMerge() != nil }},
-		{arm: merge.ArmStillQueued, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetStillQueued() != nil }},
-		{arm: merge.ArmBranchGone, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetBranchGone().GetBranch() == "feature" }},
-		{arm: merge.ArmAlreadyLanded, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetAlreadyLanded() != nil }},
-		{arm: merge.ArmWorkspaceClosed, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetWorkspaceFinished() != nil }},
-		{arm: merge.ArmColdGated, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetColdGated() != nil }},
-		{arm: merge.ArmPlacementBehindNotInLine, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetPlacementBehindNotInLine() != nil }},
+		{arm: mergeapi.ArmUnknownMerge, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetUnknownMerge() != nil }},
+		{arm: mergeapi.ArmStillQueued, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetStillQueued() != nil }},
+		{arm: mergeapi.ArmBranchGone, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetBranchGone().GetBranch() == "feature" }},
+		{arm: mergeapi.ArmAlreadyLanded, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetAlreadyLanded() != nil }},
+		{arm: mergeapi.ArmWorkspaceClosed, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetWorkspaceFinished() != nil }},
+		{arm: mergeapi.ArmColdGated, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetColdGated() != nil }},
+		{arm: mergeapi.ArmPlacementBehindNotInLine, want: func(e *zettelv1.RequeueMergeError) bool { return e.GetPlacementBehindNotInLine() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.arm, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Merge.requeueErr = &merge.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused", Fields: map[string]any{"branch": "feature"}}
+			h.Merge.requeueErr = &mergeapi.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused", Fields: map[string]any{"branch": "feature"}}
 
 			// Act.
 			resp, err := h.Client.RequeueMerge(context.Background(), connect.NewRequest(requeueRequest()))
@@ -146,14 +146,14 @@ func TestDiscardMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 		arm  string
 		want func(*zettelv1.DiscardMergeError) bool
 	}{
-		{arm: merge.ArmUnknownMerge, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetUnknownMerge() != nil }},
-		{arm: merge.ArmStillQueued, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetStillQueued() != nil }},
+		{arm: mergeapi.ArmUnknownMerge, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetUnknownMerge() != nil }},
+		{arm: mergeapi.ArmStillQueued, want: func(e *zettelv1.DiscardMergeError) bool { return e.GetStillQueued() != nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.arm, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Merge.discardErr = &merge.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused"}
+			h.Merge.discardErr = &mergeapi.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused"}
 
 			// Act.
 			resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&zettelv1.DiscardMergeRequest{Merge: &zettelv1.DiscardMergeRequest_Workspace{Workspace: ref()}, Requester: userRequester()}))
@@ -227,7 +227,7 @@ func TestAMergeOffItsQueueIsActedOnByItsName(t *testing.T) {
 				t.Fatalf("acted on %v, want %s", acted, testWorkspaceID)
 			}
 			if asks := offQueueAsks(log, "asked to act on a merge off its queue"); len(asks) != 1 || asks[0].Context["name"] != "fix" ||
-				asks[0].Context["target"] != string(testWorkspaceID) || asks[0].Context["requested_by"] != merge.RequestedByUser.String() {
+				asks[0].Context["target"] != string(testWorkspaceID) || asks[0].Context["requested_by"] != mergeapi.RequestedByUser.String() {
 				t.Fatalf("asks recorded = %+v, want the user's one ask for fix", asks)
 			}
 		})
@@ -248,12 +248,12 @@ func offQueueAsks(log *recordingLogger, message string) []logRecord {
 
 func TestANameThatResolvesToNoMergeIsRefusedAndActsOnNone(t *testing.T) {
 	refusals := []struct {
-		err  *merge.RefusalError
+		err  *mergeapi.RefusalError
 		want offQueueAnswer
 	}{
-		{err: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}, want: offQueueAnswer{unknown: true}},
-		{err: &merge.RefusalError{Arm: merge.ArmStillQueued, Reason: "in line"}, want: offQueueAnswer{stillInIt: true}},
-		{err: &merge.RefusalError{Arm: merge.ArmAmbiguousName, Reason: "two", Fields: map[string]any{"merges": uint32(2)}}, want: offQueueAnswer{shared: 2}},
+		{err: &mergeapi.RefusalError{Arm: mergeapi.ArmUnknownMerge, Reason: "none"}, want: offQueueAnswer{unknown: true}},
+		{err: &mergeapi.RefusalError{Arm: mergeapi.ArmStillQueued, Reason: "in line"}, want: offQueueAnswer{stillInIt: true}},
+		{err: &mergeapi.RefusalError{Arm: mergeapi.ArmAmbiguousName, Reason: "two", Fields: map[string]any{"merges": uint32(2)}}, want: offQueueAnswer{shared: 2}},
 	}
 	for _, rpc := range offQueueRPCs {
 		for _, tc := range refusals {
@@ -353,7 +353,7 @@ func TestAnActionThatNamesNoMergeIsRefusedAsMalformed(t *testing.T) {
 
 func TestStatusListsTheMergesOffTheQueueUnderTheirCause(t *testing.T) {
 	// Arrange.
-	status := merge.QueueStatus{OffQueue: []merge.OffQueueMember{{Workspace: "ws-m", Name: "fix", Branch: "fix", Cause: string(merge.CauseUserDrop)}}}
+	status := mergeapi.QueueStatus{OffQueue: []mergeapi.OffQueueMember{{Workspace: "ws-m", Name: "fix", Branch: "fix", Cause: string(mergeapi.CauseUserDrop)}}}
 
 	// Act.
 	got := mergeQueueStatusOf(status).GetOffQueue()

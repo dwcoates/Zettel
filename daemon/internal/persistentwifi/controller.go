@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/clock"
 )
 
@@ -422,9 +423,9 @@ func (c *Controller) recordCause(fact, was string, err error) string {
 }
 
 // Update runs one UpdatePersistentWifiMode action and answers the response.
-// It takes only a ValidUpdate, whose action is set by construction.
-func (c *Controller) Update(ctx context.Context, valid ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse {
-	req := valid.req
+// It takes only a wifiapi.ValidUpdate, whose action is set by construction.
+func (c *Controller) Update(ctx context.Context, valid wifiapi.ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse {
+	req := valid.Request()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

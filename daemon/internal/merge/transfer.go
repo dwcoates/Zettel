@@ -393,7 +393,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	// AN ACCEPTED ABANDONMENT IS NEVER HANDED ON, decided in the step that
 	// marks the workspace: from the mark on, an eviction is refused as the
 	// next daemon's (dequeue).
-	if left := o.abandonsAtTakeBack[ws]; !why.takenBack() && left != "" && !left.requeues() {
+	if left := o.abandonsAtTakeBack[ws]; !why.takenBack() && left != "" && !left.Requeues() {
 		o.mu.Unlock()
 		o.deps.Log.Global().Info(op, "an abandonment accepted here still waits for the merge's take-back; it is carried out before the merges are handed on",
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": string(left)})
@@ -834,7 +834,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 	// ends only with its lease and its record.
 	o.mu.Lock()
 	cause := o.abandonsAtTakeBack[ws]
-	ends := cause != "" && !cause.requeues()
+	ends := cause != "" && !cause.Requeues()
 	owes := readErr != nil || slices.ContainsFunc(left, func(entry mergestate.MergeQueueEntry) bool {
 		return !ends || (entry.State != mergestate.MergeQueued && entry.State != mergestate.MergeRequested)
 	})
@@ -860,7 +860,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 	// A GATE PASSED BEFORE THE TAKE-BACK TAKES NOTHING FROM THE MERGE: it
 	// resumes where the suspension stopped it. A gate raised after this has an
 	// edge of its own.
-	if abandoned && cause.requeues() && !o.standsAtColdGate(ws) {
+	if abandoned && cause.Requeues() && !o.standsAtColdGate(ws) {
 		o.deps.Log.Global().Info(op, "the cold gate raised while a suspension held the merge was passed before its take-back; the merge goes on where it stood", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
 		abandoned = false

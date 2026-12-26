@@ -7,10 +7,10 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/workspace"
 )
 
 // TestCreateTaskAnswersTheMintedRef pins the ordinary path.
@@ -37,7 +37,7 @@ func TestCreateTaskAnswersTheMintedRef(t *testing.T) {
 func TestCreateTaskMapsTheBlankTitleArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.createTaskErr = &workspace.Refusal{Arm: workspace.ArmBlankTitle, Reason: "empty"}
+	h.Verbs.createTaskErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmBlankTitle, Reason: "empty"}
 
 	// Act.
 	resp, err := h.Client.CreateTask(context.Background(),
@@ -146,7 +146,7 @@ func TestAssignWorkspaceTaskAcceptsAnUnsetTaskAsUnassign(t *testing.T) {
 func TestAssignWorkspaceTaskAnswersAnUnknownTaskInBand(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.assignTaskErr = &workspace.Refusal{Rpc: "AssignWorkspaceTask", Arm: workspace.ArmUnknownTask, Reason: "no task task-bogus", NotFound: true}
+	h.Verbs.assignTaskErr = &workspaceapi.Refusal{Rpc: "AssignWorkspaceTask", Arm: workspaceapi.ArmUnknownTask, Reason: "no task task-bogus", NotFound: true}
 
 	// Act.
 	resp, err := h.Client.AssignWorkspaceTask(context.Background(),
@@ -167,7 +167,7 @@ func TestUpdateTaskAnswersTheVerbsRefusalInBand(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log} })
-	h.Verbs.updateTaskErr = &workspace.Refusal{Arm: workspace.ArmUnknownTask, Reason: "no task task-1", NotFound: true}
+	h.Verbs.updateTaskErr = &workspaceapi.Refusal{Arm: workspaceapi.ArmUnknownTask, Reason: "no task task-1", NotFound: true}
 
 	// Act.
 	resp, err := h.Client.UpdateTask(context.Background(),
@@ -184,7 +184,7 @@ func TestUpdateTaskAnswersTheVerbsRefusalInBand(t *testing.T) {
 		t.Fatalf("result = %v, want unknown_task", resp.Msg.GetResult())
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "UpdateTask", Message: "answered a typed refusal",
-		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspace.ArmUnknownTask }}); !ok {
+		Match: func(r dlog.Record) bool { return r.Context["arm"] == workspaceapi.ArmUnknownTask }}); !ok {
 		t.Fatalf("records = %+v, want the unknown_task refusal recorded", log.Records())
 	}
 }

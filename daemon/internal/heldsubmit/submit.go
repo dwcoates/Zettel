@@ -8,12 +8,11 @@ import (
 	"context"
 	"errors"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/prompthandler"
 )
 
 // Prompt is one held prompt as its submission is tried again.
@@ -37,7 +36,7 @@ type Prompt struct {
 type Answer struct {
 	// Outcome is the prompt handler's answer for a prompt the workspace itself
 	// was given.
-	Outcome prompthandler.Outcome
+	Outcome promptapi.Outcome
 	// Revised reports that the prompt revises a response, so no turn was
 	// minted.
 	Revised bool

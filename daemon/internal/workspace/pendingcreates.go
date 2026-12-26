@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -60,10 +61,6 @@ const opPendingCreate = "daemon.workspace.pending_create"
 // outcome by (prompts/workspace-create-dequeued.md).
 const BriefCreateDequeued = "workspace-create-dequeued"
 
-// PendingCreateID is a pending create's identity
-// (zettel.v1.PendingCreateRef.id).
-type PendingCreateID string
-
 // newPendingCreateID mints a pending create's identity.
 func newPendingCreateID() PendingCreateID {
 	var raw [8]byte
@@ -71,48 +68,6 @@ func newPendingCreateID() PendingCreateID {
 		panic(fmt.Sprintf("workspace: the system's random source failed: %v", err))
 	}
 	return PendingCreateID("create-" + hex.EncodeToString(raw[:]))
-}
-
-// NetworkWaitError is a create held until the network is restored. It is the
-// create's ANSWER, never its failure: no create-failure report is made, and a
-// caller says the create waits.
-type NetworkWaitError struct {
-	// ID is the held create.
-	ID PendingCreateID
-	// Evidence is what decided the network was down.
-	Evidence netstate.Evidence
-}
-
-func (e *NetworkWaitError) Error() string {
-	return fmt.Sprintf("the create %s waits for the network (%s)", e.ID, e.Evidence)
-}
-
-// IsNetworkWait reports whether ERR is a create held for the network.
-func IsNetworkWait(err error) bool {
-	var wait *NetworkWaitError
-	return errors.As(err, &wait)
-}
-
-// RequesterTurnWaitError is a create held until its requesting workspace's
-// turn ends: the requester forked its own conversation from inside that
-// conversation's first turn, which has nothing finished to carry yet. Like
-// NetworkWaitError it is the create's ANSWER, never its failure.
-type RequesterTurnWaitError struct {
-	// ID is the held create.
-	ID PendingCreateID
-	// Requester is the workspace whose turn the create waits for.
-	Requester ids.WorkspaceID
-}
-
-func (e *RequesterTurnWaitError) Error() string {
-	return fmt.Sprintf("the create %s waits for the turn of its requester %s to end", e.ID, e.Requester)
-}
-
-// IsRequesterTurnWait reports whether ERR is a create held for its
-// requester's turn.
-func IsRequesterTurnWait(err error) bool {
-	var wait *RequesterTurnWaitError
-	return errors.As(err, &wait)
 }
 
 // requesterTurnInFlight is a create whose requester forks itself from inside
@@ -147,45 +102,13 @@ func (e *namingNetworkError) Error() string {
 	return fmt.Sprintf("the naming call could not reach the network (%s: %s; the call failed with %s)", e.verdict.Evidence, e.verdict.Detail, e.cause)
 }
 
-// CreateTicket is one caller's place in a pending create: the create it made,
-// or the one it joined.
-type CreateTicket struct {
+// createPlace is a ticket as the set reads it: the pending create ENTRY it
+// names, the request it was entered with, and that request's reporter.
+type createPlace struct {
 	entry    *pendingCreate
 	spec     CreateSpec
 	joined   bool
 	progress CreateProgress
-}
-
-// NewCreateTicket is a ticket for SPEC naming pending create ID, JOINED or
-// not: what a stand-in for the verbs answers EnterCreate with. The verbs mint
-// their own tickets; nothing else runs one.
-func NewCreateTicket(spec CreateSpec, id PendingCreateID, joined bool) *CreateTicket {
-	progress := spec.Progress
-	spec.Progress = nil
-	return &CreateTicket{entry: &pendingCreate{id: id}, spec: spec, joined: joined, progress: progress}
-}
-
-// Spec is the request the ticket was entered with, its reporter included.
-func (t *CreateTicket) Spec() CreateSpec {
-	spec := t.spec
-	spec.Progress = t.progress
-	return spec
-}
-
-// Joined reports whether the request joined a create already pending.
-func (t *CreateTicket) Joined() bool { return t.joined }
-
-// ID is the pending create the ticket names.
-func (t *CreateTicket) ID() PendingCreateID { return t.entryOrPanic().id }
-
-// entryOrPanic is the pending create the ticket names. EVERY TICKET NAMES ONE
-// (EnterCreate, NewCreateTicket), so a ticket with none is a defect in
-// whoever minted it.
-func (t *CreateTicket) entryOrPanic() *pendingCreate {
-	if t.entry == nil {
-		panic("workspace: a create ticket names no pending create")
-	}
-	return t.entry
 }
 
 // pendingCreate is one create in the set.
@@ -193,7 +116,7 @@ type pendingCreate struct {
 	id  PendingCreateID
 	key string
 	// spec is the request the create runs, with no reporter of its own.
-	spec CreateSpec
+	spec createRun
 	// steps times the create from its entry here to its end, held waits
 	// included. Only the goroutine running or settling the create touches it.
 	steps *workspacesteps.Timer
@@ -236,10 +159,15 @@ type pendingCreates struct {
 // EnterCreate puts SPEC's request in the pending-create set: it makes the
 // create, or joins the identical one already pending.
 func (v *verbs) EnterCreate(spec CreateSpec) *CreateTicket {
-	progress := spec.Progress
+	return v.enterCreate(createRun{CreateSpec: spec})
+}
+
+// enterCreate is EnterCreate for a create that states what only this package
+// may (createRun).
+func (v *verbs) enterCreate(spec createRun) *CreateTicket {
+	asked, progress := spec.CreateSpec, spec.Progress
 	spec.Progress = nil
-	ticket := &CreateTicket{spec: spec, progress: progress}
-	key := createKey(spec)
+	key := createKey(spec.CreateSpec)
 	v.pending.mu.Lock()
 	defer v.pending.mu.Unlock()
 	if v.pending.byKey == nil {
@@ -250,7 +178,7 @@ func (v *verbs) EnterCreate(spec CreateSpec) *CreateTicket {
 		entry = &pendingCreate{id: newPendingCreateID(), key: key, spec: spec, steps: workspacesteps.Begin(workspacesteps.Create, v.now), attempt: make(chan struct{})}
 		v.pending.byKey[key] = entry
 	}
-	ticket.entry, ticket.joined = entry, standing
+	place := &createPlace{entry: entry, spec: spec.CreateSpec, joined: standing, progress: progress}
 	if progress != nil {
 		if entry.held {
 			entry.subscribers = appendReporter(entry.subscribers, progress)
@@ -258,29 +186,32 @@ func (v *verbs) EnterCreate(spec CreateSpec) *CreateTicket {
 			entry.waiters = appendReporter(entry.waiters, progress)
 		}
 	}
-	return ticket
+	return NewCreateTicket(asked, entry.id, standing, func(ctx context.Context) (workspacestate.Workspace, error) {
+		return v.RunCreate(ctx, place)
+	})
 }
 
-// RunCreate runs the create TICKET names to its answer: the workspace, its
-// failure, or a *NetworkWaitError once it is held.
-func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (workspacestate.Workspace, error) {
-	entry := ticket.entryOrPanic()
+// RunCreate runs the create PLACE names to its answer: the workspace, its
+// failure, or the wait it is held for. Only its ticket calls it
+// (CreateTicket.Run).
+func (v *verbs) RunCreate(ctx context.Context, place *createPlace) (workspacestate.Workspace, error) {
+	entry := place.entry
 	log := v.deps.Log.Global().With(dlog.Context{"create_id": string(entry.id), "repo_dir": entry.spec.RepoDir})
-	if ticket.joined {
+	if place.joined {
 		v.pending.mu.Lock()
 		held, attempt, standingResult, tellHeld := entry.held, entry.attempt, entry.result, entry.tellHeld
 		v.pending.mu.Unlock()
 		log.Info(opPendingCreate, "the request is identical to a pending create; it joined that create", dlog.Context{
-			"held": held, "requester": ids.Optional(ticket.spec.Requester),
+			"held": held, "requester": ids.Optional(place.spec.Requester),
 		})
 		// The joined create is named once, by its own prompt's process, so one
 		// started for another prompt is never asked.
-		if ticket.spec.CreatePrompt != entry.spec.CreatePrompt {
-			v.dropNaming(ticket.spec.CreatePrompt, "its create joined an identical one")
+		if place.spec.CreatePrompt != entry.spec.CreatePrompt {
+			v.dropNaming(place.spec.CreatePrompt, "its create joined an identical one")
 		}
 		if held {
-			if ticket.progress != nil {
-				tellHeld(ticket.progress, entry.id)
+			if place.progress != nil {
+				tellHeld(place.progress, entry.id)
 			}
 			return workspacestate.Workspace{}, standingResult.err
 		}
@@ -297,7 +228,7 @@ func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (workspaces
 	spec := entry.spec
 	spec.Progress, spec.steps = entryProgress{set: &v.pending, entry: entry}, entry.steps
 	created, err := v.attemptCreate(ctx, spec)
-	panicked := recordCreatePanic(log, spec, err)
+	panicked := recordCreatePanic(log, spec.CreateSpec, err)
 	result := v.settle(ctx, log, entry, created, err)
 	// THE PANIC IS RAISED AGAIN once the create is undone (create's traps)
 	// and its outcome answered, so every caller joined to it has its answer
@@ -307,22 +238,6 @@ func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (workspaces
 		panic(panicked.Value)
 	}
 	return result.created, result.err
-}
-
-// CreatePanicError is a create that PANICKED: the panic, trapped at the
-// create's undo points (trapCreatePanic), as the create's error, so its undo
-// runs and its pending create is answered failed. RunCreate then records it
-// and panics again with Value; every caller joined to the create is answered
-// with this error.
-type CreatePanicError struct {
-	// Value is what the create panicked with.
-	Value any
-	// Stack is the panicking goroutine's stack, taken where it was trapped.
-	Stack []byte
-}
-
-func (e *CreatePanicError) Error() string {
-	return fmt.Sprintf("the create panicked: %v", e.Value)
 }
 
 // trapCreatePanic, deferred directly, turns a panic in the create into ERR,
@@ -358,14 +273,14 @@ func recordCreatePanic(log dlog.Logger, spec CreateSpec, err error) *CreatePanic
 }
 
 // attemptCreate is one run of the create.
-func (v *verbs) attemptCreate(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
+func (v *verbs) attemptCreate(ctx context.Context, spec createRun) (workspacestate.Workspace, error) {
 	return v.attemptHeldCreate(ctx, spec)
 }
 
 // attemptHeldCreate is one run of the create, under a create-gate ticket. A
 // failure is reported to the repository's main worktree; a create held for
 // the network is not a failure and is not reported.
-func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
+func (v *verbs) attemptHeldCreate(ctx context.Context, spec createRun) (workspacestate.Workspace, error) {
 	spec.steps.Enter(workspacesteps.Waiting)
 	ctx, release, err := v.holdCreateGate(ctx, spec.RepoDir)
 	spec.steps.Enter(workspacesteps.Checking)
@@ -376,7 +291,7 @@ func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (workspa
 	created, err := v.create(ctx, spec)
 	spec.steps.Enter(workspacesteps.Other)
 	if err != nil && !isHeldWait(err) {
-		v.reportCreateFailure(ctx, spec, err)
+		v.reportCreateFailure(ctx, spec.CreateSpec, err)
 	}
 	return created, err
 }
@@ -474,7 +389,7 @@ func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreat
 		// A CREATE THAT CANNOT BE HELD HAS FAILED: it would otherwise wait in
 		// memory alone, which nothing outlives.
 		err = holdErr
-		v.reportCreateFailure(ctx, entry.spec, err)
+		v.reportCreateFailure(ctx, entry.spec.CreateSpec, err)
 	}
 	stepsLog := log
 	if err == nil {
@@ -506,7 +421,7 @@ func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreat
 			fields[dlog.KeyWorkspaceID] = string(created.ID)
 			log.Info(opPendingCreate, "the held create was created", fields)
 		}
-		v.tellRequesterDequeued(context.WithoutCancel(ctx), log, entry.spec, heldFor, created, err)
+		v.tellRequesterDequeued(context.WithoutCancel(ctx), log, entry.spec.CreateSpec, heldFor, created, err)
 	}
 	for _, s := range subscribers {
 		if err != nil {
@@ -524,7 +439,7 @@ func (v *verbs) hold(ctx context.Context, log dlog.Logger, entry *pendingCreate,
 	v.pending.mu.Lock()
 	reporters := append(append([]CreateProgress(nil), entry.subscribers...), entry.waiters...)
 	v.pending.mu.Unlock()
-	encoded, err := encodeHeldSpec(entry.spec)
+	encoded, err := encodeHeldSpec(entry.spec.CreateSpec)
 	if err != nil {
 		log.Error(opPendingCreate, "the held create could not be encoded; it fails instead", dlog.Context{"cause": err.Error(), "held_for": why.cause})
 		return attemptResult{}, fmt.Errorf("hold the create for %s: %w", why.cause, err)
@@ -634,7 +549,7 @@ func (v *verbs) RecoverQueuedCreates(ctx context.Context) error {
 			continue
 		}
 		entry := &pendingCreate{
-			id: PendingCreateID(row.ID), key: row.Key, spec: spec,
+			id: PendingCreateID(row.ID), key: row.Key, spec: createRun{CreateSpec: spec},
 			held: true, persisted: true, wasHeld: true, subscribers: reporters,
 			tellHeld: func(r CreateProgress, id PendingCreateID) { r.WaitingForNetwork(id) }, heldFor: "network",
 			// TIMED FROM HERE: how long the earlier daemon held it is not
@@ -817,7 +732,7 @@ func createKey(spec CreateSpec) string {
 		Backlogged: spec.Backlogged, Placement: heldPlacementOf(spec.Placement),
 		// THE KEY SPELLS THE KIND BY NUMBER, so a spec that names none still
 		// keys, and is refused by the create's validation rather than here.
-		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: fmt.Sprint(int(spec.originator)),
+		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: fmt.Sprint(int(spec.Originator())),
 		RepoDir: filepath.Clean(spec.RepoDir), Parent: ids.Optional(spec.Parent),
 		Landing:          landingKey(spec.Landing),
 		ContextWorkspace: ids.Optional(spec.ContextWorkspace), ForkFrom: ids.Optional(spec.ForkFrom),
@@ -923,7 +838,7 @@ type heldSpec struct {
 	// SlackSubscribe is the subscription at creation's mode; a row written
 	// before it existed has none, which is what its create meant.
 	SlackSubscribe string `json:"slack_subscribe,omitempty"`
-	// Originator is the spec's kind (lifecycleconfig.Originator.String). A
+	// Originator is the spec's kind (mergeapi.Originator.String). A
 	// create held by a build before originators were recorded carries none,
 	// and resumes as user_or_workspace: that build had no emoji-ack kind.
 	Originator string `json:"originator,omitempty"`
@@ -1046,7 +961,7 @@ func encodeHeldSpec(spec CreateSpec) (string, error) {
 		ConsentedUngatedMode: spec.ConsentedUngatedMode, PreDeploy: hookBytes(spec.DeployHooks.PreDeploy),
 		PostDeploy: hookBytes(spec.DeployHooks.PostDeploy), Name: spec.Name, Model: spec.Model, PermissionMode: spec.PermissionMode,
 		Effort:      effortlevel.Word(spec.Effort),
-		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: spec.originator.String(),
+		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: spec.Originator().String(),
 		Backlogged: spec.Backlogged, Placement: heldPlacementOf(spec.Placement),
 	}
 	if spec.Priority != nil {
@@ -1082,7 +997,7 @@ func decodeHeldSpec(encoded string) (CreateSpec, error) {
 	if err != nil {
 		return CreateSpec{}, err
 	}
-	originator := lifecycleconfig.OriginatorUserOrWorkspace
+	originator := mergeapi.OriginatorUserOrWorkspace
 	if held.Originator != "" {
 		if originator, err = lifecycleconfig.ParseOriginator(held.Originator); err != nil {
 			return CreateSpec{}, fmt.Errorf("decode a held create's request: %w", err)

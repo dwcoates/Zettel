@@ -145,31 +145,6 @@ func (r *resolver) FinalResponses(ws ids.WorkspaceID) []*frontendv1.FeedId {
 	return out
 }
 
-// TurnBoundaryKind is which end of a turn a TurnBoundary row is.
-type TurnBoundaryKind int
-
-const (
-	// TurnBoundaryPrompt is a prompt a rollback can reach: it opens a turn.
-	TurnBoundaryPrompt TurnBoundaryKind = iota
-	// TurnBoundaryResponse is a final response: it concludes a turn.
-	TurnBoundaryResponse
-)
-
-func (k TurnBoundaryKind) String() string {
-	if k == TurnBoundaryPrompt {
-		return "prompt"
-	}
-	return "response"
-}
-
-// TurnBoundary is one row the composer's turn-boundary step walks.
-type TurnBoundary struct {
-	// Row is the root-feed row.
-	Row *frontendv1.FeedId
-	// Kind is whether the row opens its turn or concludes it.
-	Kind TurnBoundaryKind
-}
-
 // TurnBoundaries answers the prompts a rollback can reach (RollbackPrompts)
 // and the final responses (FinalResponses) as ONE sequence, oldest first, in
 // the root feed's own drawn order, so the two kinds interleave exactly as the
@@ -202,20 +177,6 @@ func (r *resolver) TurnBoundaries(ws ids.WorkspaceID) []TurnBoundary {
 		}
 	}
 	return out
-}
-
-// RowText is one root-feed bubble's text and which side of the conversation
-// said it.
-type RowText struct {
-	// Markdown is the row's text as markdown source, verbatim.
-	Markdown string
-	// Prompt is true for a prompt (a user's, or one agent's to another) and
-	// false for an agent's response bubble, so a quote can say which it quotes.
-	Prompt bool
-	// BeforeCompaction is true when the row sits above the feed's newest
-	// compaction divider: it was said before the workspace's most recent
-	// compaction. False when the feed holds no compaction divider.
-	BeforeCompaction bool
 }
 
 // SelectableText answers the text of one selectable root-feed row as

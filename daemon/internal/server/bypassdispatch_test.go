@@ -10,10 +10,10 @@ import (
 
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
 )
 
 // holdingBypass makes the test workspace hold its repository's queue bypass
@@ -26,7 +26,7 @@ func holdingBypass(h *harness) {
 func bypassOneShotCreate(h *harness) *zettelv1.CreateWorkspaceRequest {
 	req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 		r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
-			Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship()}}
+			Prompt: workspaceapi.SaidText("fix the feed"), Relationship: peerRelationship()}}
 		r.Requester = workspaceRequester(ref())
 	})
 	req.Repository = registeredRepoRef(h)
@@ -38,7 +38,7 @@ func bypassOneShotCreate(h *harness) *zettelv1.CreateWorkspaceRequest {
 func bypassStandardCreate(h *harness, relationship *zettelv1.WorkspaceRelationship) *zettelv1.CreateWorkspaceRequest {
 	req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 		r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
-			InitialPrompt: workspace.SaidText("fix the feed"), Relationship: relationship, StaysOpen: staysOpen("work with the user")}}
+			InitialPrompt: workspaceapi.SaidText("fix the feed"), Relationship: relationship, StaysOpen: staysOpen("work with the user")}}
 		r.Requester = workspaceRequester(ref())
 	})
 	req.Repository = registeredRepoRef(h)

@@ -7,9 +7,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/workspace"
 )
 
 func TestRestartWorkspaceChoosesItsMode(t *testing.T) {
@@ -45,7 +44,7 @@ func TestRestartWorkspaceChoosesItsMode(t *testing.T) {
 func TestRestartWorkspaceWhenIdleAnswersScheduled(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.idleRestart = workspace.IdleRestart{Scheduled: true, TurnInFlight: true, DetachedWork: 3, AlreadyPending: true}
+	h.Verbs.idleRestart = workspaceapi.IdleRestart{Scheduled: true, TurnInFlight: true, DetachedWork: 3, AlreadyPending: true}
 
 	// Act.
 	resp, err := h.Client.RestartWorkspace(context.Background(),
@@ -61,7 +60,7 @@ func TestRestartWorkspaceWhenIdleAnswersScheduled(t *testing.T) {
 func TestRestartWorkspaceWhenIdleAnswersARelaunchFailure(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Verbs.idleRestartErr = &workspace.Refusal{
+	h.Verbs.idleRestartErr = &workspaceapi.Refusal{
 		Rpc: "RestartWorkspace", Arm: "relaunch_failed", Reason: "the restart failed",
 		Fields: map[string]any{"detail": "prelaunch failed"},
 	}

@@ -6,7 +6,6 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
@@ -22,7 +21,6 @@ import (
 // state. The state client is one (internal/wsm, whose DB says what each method
 // promises).
 type State interface {
-	bringup.RepositoryLister
 	workspacefind.HeadReader
 
 	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)

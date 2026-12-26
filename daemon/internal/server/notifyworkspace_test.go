@@ -6,10 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/hostapi"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 )
 
@@ -23,19 +23,19 @@ func notifyWorkspace(h *harness, workspace *workspacev1.WorkspaceRef, message st
 func TestNotifyWorkspaceAnswersTheNotifiersDecision(t *testing.T) {
 	tests := []struct {
 		name     string
-		decision desktopnotify.Decision
+		decision hostapi.Decision
 		check    func(*zettelv1.NotifyWorkspaceResponse) bool
 	}{
-		{name: "the banner is being posted", decision: desktopnotify.Dispatched, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
+		{name: "the banner is being posted", decision: hostapi.Dispatched, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetSuccess().GetPosting() != nil
 		}},
-		{name: "Emacs is focused", decision: desktopnotify.EditorFocused, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
+		{name: "Emacs is focused", decision: hostapi.EditorFocused, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetSuccess().GetEditorFocused() != nil
 		}},
-		{name: "no banner program", decision: desktopnotify.NoProgram, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
+		{name: "no banner program", decision: hostapi.NoProgram, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetError().GetNoBannerProgram().GetCause() == "notify-send is not installed"
 		}},
-		{name: "the daemon is standing down", decision: desktopnotify.StandingDown, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
+		{name: "the daemon is standing down", decision: hostapi.StandingDown, check: func(r *zettelv1.NotifyWorkspaceResponse) bool {
 			return r.GetError().GetStandingDown() != nil
 		}},
 	}
@@ -78,7 +78,7 @@ func TestNotifyWorkspaceRecordsTheDecision(t *testing.T) {
 	h := newHarness(t)
 	log := dlog.NewTestLogger()
 	h.Surfaces.workspace = log
-	h.Banners.decision = desktopnotify.EditorFocused
+	h.Banners.decision = hostapi.EditorFocused
 
 	// Act
 	if _, err := notifyWorkspace(h, ref(), "The build is green"); err != nil {

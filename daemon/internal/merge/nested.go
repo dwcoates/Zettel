@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -702,7 +703,7 @@ func (r *run) publishRunOutput(round tabRound, st tabState, output *frontendv1.F
 // OUTPUT THAT COULD NOT BE STORED IS AN ERROR, and the run keeps it inline too:
 // no row promises output the daemon cannot give, and none loses what it has.
 func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRunOutput) {
-	painted := mergeapi.PaintedMergeTestsRunOutput(output)
+	painted := mergestate.PaintedMergeTestsRunOutput(output)
 	if painted == nil || r.exiting() {
 		return
 	}
@@ -717,7 +718,7 @@ func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRu
 			dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "row": row, "suites": len(painted.GetSuites())}, err))
 	}
 	if stored {
-		mergeapi.StripMergeTestsRunOutput(output)
+		mergestate.StripMergeTestsRunOutput(output)
 	}
 }
 

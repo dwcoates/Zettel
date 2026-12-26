@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *testing.T) {
@@ -26,7 +26,7 @@ func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *test
 	callerCtx, callerCancel := context.WithCancel(admitted)
 	bgCtx, cancel := s.backgroundContext(callerCtx)
 
-	spec := workspace.NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+	spec := workspaceapi.NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
 	spec.RepoDir = "/tmp/repo"
 
 	// Act.
@@ -76,7 +76,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 				Message: "a background create panicked: its op is answered failed, and the daemon panics again"})
 			stack, _ := record.Context["stack"].(string)
 			if !ok || record.Context["op_id"] != "op-panics" || record.Context["create_id"] != "create-own" ||
-				record.Context["panic"] != value || !strings.Contains(stack, "RunCreate") {
+				record.Context["panic"] != value || !strings.Contains(stack, "runEnteredCreate") {
 				t.Fatalf("records = %+v, want the panic recorded with its op, create and stack", log.Records())
 			}
 		}},
@@ -89,7 +89,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 			s := h.Server.(*server)
 			h.Verbs.createPanic = value
 			stream := proveDaemonSubscription(t, h)
-			spec := workspace.NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+			spec := workspaceapi.NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
 			spec.RepoDir = "/tmp/repo"
 			reporter := s.CreateProgress("op-panics")
 			spec.Progress = reporter
@@ -117,6 +117,6 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 
 // answerBackgroundCreateForTest runs runBackgroundCreate in the caller's
 // goroutine, so a test recovers what it panics with.
-func (s *server) answerBackgroundCreateForTest(ticket *workspace.CreateTicket, reporter workspace.CreateProgress) {
+func (s *server) answerBackgroundCreateForTest(ticket *workspaceapi.CreateTicket, reporter workspaceapi.CreateProgress) {
 	s.runBackgroundCreate(context.Background(), ticket, reporter)
 }

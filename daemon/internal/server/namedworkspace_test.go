@@ -11,35 +11,33 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/workspace"
 )
 
 // standingOf is an ownership whose standing differs by workspace: one absent
 // from it is this daemon's.
-type standingOf map[ids.WorkspaceID]workspace.Standing
+type standingOf map[ids.WorkspaceID]workspaceapi.Standing
 
-func (o standingOf) Standing(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+func (o standingOf) Standing(_ context.Context, ws ids.WorkspaceID) (workspaceapi.Standing, error) {
 	if standing, named := o[ws]; named {
 		return standing, nil
 	}
-	return workspace.StandingOwned, nil
+	return workspaceapi.StandingOwned, nil
 }
 
-func (o standingOf) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+func (o standingOf) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (workspaceapi.Standing, error) {
 	return o.Standing(ctx, ws)
 }
 
 func (o standingOf) Created(ids.WorkspaceID) {}
-
-func (o standingOf) ServingClaimed(context.Context, ids.WorkspaceID) {}
 
 // probedID is the workspace a probe request names at the path under test.
 const probedID = "ws-probed"
@@ -318,8 +316,8 @@ func elsewhere(t *testing.T) (*harness, *workspacev1.WorkspaceRef) {
 	h, other := arrangeHarness(t)
 	there := brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
 	deps := &h.Server.(*server).deps
-	deps.Ownership = standingOf{"ws-2": workspace.StandingNotYetAdopted}
-	h.Rollout.standings = map[ids.WorkspaceID]rollout.Standing{"ws-2": rollout.StandingNotYetAdopted}
+	deps.Ownership = standingOf{"ws-2": workspaceapi.StandingNotYetAdopted}
+	h.Rollout.standings = map[ids.WorkspaceID]deployapi.Standing{"ws-2": deployapi.StandingNotYetAdopted}
 	deps.ServingElsewhere = func(_ context.Context, ws ids.WorkspaceID) (string, bool, error) {
 		return there, ws == "ws-2", nil
 	}
@@ -463,12 +461,12 @@ func TestAFoldOfARemediationAnotherDaemonServesWritesNothing(t *testing.T) {
 	}
 	standings := []struct {
 		name     string
-		standing workspace.Standing
+		standing workspaceapi.Standing
 		arm      func(*zettelv1.UpdateProductionCheckError) bool
 	}{
-		{name: "not taken over yet", standing: workspace.StandingNotYetAdopted,
+		{name: "not taken over yet", standing: workspaceapi.StandingNotYetAdopted,
 			arm: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNotYetAdopted() != nil }},
-		{name: "handed on", standing: workspace.StandingTransferringAway,
+		{name: "handed on", standing: workspaceapi.StandingTransferringAway,
 			arm: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetTransferringAway() != nil }},
 	}
 	for _, side := range sides {
@@ -565,7 +563,7 @@ func TestAFeedIsServedByItsOwnersDaemonWhicheverServesThePage(t *testing.T) {
 			t.Run(call.name+"/"+tc.name, func(t *testing.T) {
 				// Arrange
 				h := newHarness(t, func(d *Deps) {
-					d.Ownership = standingOf{testWorkspaceID: workspace.StandingNotYetAdopted}
+					d.Ownership = standingOf{testWorkspaceID: workspaceapi.StandingNotYetAdopted}
 				})
 				registerChild(h, "ws-child", testWorkspaceID)
 				h.Feed.page = page()

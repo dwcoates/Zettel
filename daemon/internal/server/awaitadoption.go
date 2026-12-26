@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 const opAwaitAdoption = "daemon.server.await_adoption"
@@ -21,7 +21,7 @@ const opAwaitAdoption = "daemon.server.await_adoption"
 // that cannot be read is likewise the resolution's to report.
 func (s *server) awaitAdoptionUnderWay(ctx context.Context, rpc string, ws ids.WorkspaceID) {
 	standing, err := s.deps.Ownership.Standing(ctx, ws)
-	if err != nil || standing != workspace.StandingNotYetAdopted {
+	if err != nil || standing != workspaceapi.StandingNotYetAdopted {
 		return
 	}
 	if _, err := s.deps.Ownership.AwaitAdopted(ctx, ws); err != nil {

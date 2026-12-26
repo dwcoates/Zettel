@@ -14,9 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/metricsquery"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/mergestate"
 )
 
@@ -30,9 +29,9 @@ const maxNames = 3
 // Queue is one repository's queue and the landings of its window.
 type Queue struct {
 	// Facts are the queue's facts now.
-	Facts merge.SummaryFacts
+	Facts mergeapi.SummaryFacts
 	// Landings are the repository's landings in the window.
-	Landings merge.LandingsWindow
+	Landings mergeapi.LandingsWindow
 }
 
 // Input is everything the text is composed from.
@@ -81,7 +80,7 @@ func queueLines(in Input, q Queue) []string {
 }
 
 // queueState says whether the queue runs, who paused it, and the deploy hold.
-func queueState(now time.Time, f merge.SummaryFacts) []string {
+func queueState(now time.Time, f mergeapi.SummaryFacts) []string {
 	state := "Queue: running"
 	if f.Status.DeployCheck != nil {
 		state += ", held for a deploy check"
@@ -129,7 +128,7 @@ func contextWords(does mergestate.QueueContextOptimization) string {
 // batchingWords says where the next batch of a queue that lands its merges in
 // batches stands, empty for one that lands them one at a time, every queue's
 // default.
-func batchingWords(now time.Time, b merge.BatchingStatus) string {
+func batchingWords(now time.Time, b mergeapi.BatchingStatus) string {
 	if !b.On {
 		return ""
 	}
@@ -148,7 +147,7 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 	}
 	for _, behind := range b.Repairing {
 		place := "next"
-		if behind.Stage == merge.BatchFixingTests {
+		if behind.Stage == mergeapi.BatchStageFixingTests {
 			place = "out of line"
 		}
 		said += "; " + place + ", " + batchWords(behind, "waiting for the head of the queue")
@@ -165,17 +164,17 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 
 // batchWords says which merges batch B lands together and what it is at, WAITING
 // saying what one that waits waits for.
-func batchWords(b merge.BatchStatus, waiting string) string {
+func batchWords(b mergeapi.BatchStatus, waiting string) string {
 	mediator, batch := cmp.Or(b.Mediator, "the merge queue lead"), ""
 	if b.Mediator != "" {
 		batch = "batch " + b.Mediator + ", "
 	}
-	step := map[merge.BatchStage]string{
-		merge.BatchTesting:            "testing",
-		merge.BatchResolvingConflicts: b.Resolving + " resolves its conflicts",
-		merge.BatchFixingTests:        mediator + " fixes its tests",
-		merge.BatchLanded:             "landed, its deploy is checked",
-		merge.BatchWaiting:            waiting,
+	step := map[mergeapi.BatchStage]string{
+		mergeapi.BatchStageTesting:            "testing",
+		mergeapi.BatchStageResolvingConflicts: b.Resolving + " resolves its conflicts",
+		mergeapi.BatchStageFixingTests:        mediator + " fixes its tests",
+		mergeapi.BatchStageLanded:             "landed, its deploy is checked",
+		mergeapi.BatchStageWaiting:            waiting,
 	}[b.Stage]
 	return fmt.Sprintf("%s%d %s together (%s), %s", batch, len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }
@@ -195,8 +194,8 @@ func pauser(by mergestate.MergeQueuePauser) string {
 
 // waitingLines are the merges waiting in line, in order, each with its marks,
 // and the merges out of line for a repair.
-func waitingLines(f merge.SummaryFacts) []string {
-	var waiting, repairing []merge.SummaryEntry
+func waitingLines(f mergeapi.SummaryFacts) []string {
+	var waiting, repairing []mergeapi.SummaryEntry
 	for _, e := range f.Entries {
 		switch {
 		case e.Out:
@@ -240,7 +239,7 @@ func waitingLines(f merge.SummaryFacts) []string {
 
 // elsewhereWords says which workspace served by another daemon MEMBER's merge
 // waits for: its own, or one its landing closes.
-func elsewhereWords(member merge.QueueMember, w merge.WaitElsewhere) string {
+func elsewhereWords(member mergeapi.QueueMember, w mergeapi.WaitElsewhere) string {
 	if w.Workspace == member.Workspace {
 		return "waiting until this daemon serves its workspace, which another daemon still does"
 	}
@@ -254,17 +253,17 @@ func elsewhereWords(member merge.QueueMember, w merge.WaitElsewhere) string {
 }
 
 // stepWords says a merge's step as the summary names it.
-func stepWords(step footer.MergeStep) string {
+func stepWords(step mergeapi.MergeStep) string {
 	switch step {
-	case footer.StepTesting, footer.StepTestingFix:
+	case mergeapi.StepTesting, mergeapi.StepTestingFix:
 		return "test gate"
-	case footer.StepRebasing:
+	case mergeapi.StepRebasing:
 		return "rebase"
-	case footer.StepCommitting:
+	case mergeapi.StepCommitting:
 		return "landing"
-	case footer.StepPreDeploy, footer.StepDeploying, footer.StepPostDeploy, footer.StepDeployingFix:
+	case mergeapi.StepPreDeploy, mergeapi.StepDeploying, mergeapi.StepPostDeploy, mergeapi.StepDeployingFix:
 		return "deploy"
-	case footer.StepFixing:
+	case mergeapi.StepFixing:
 		return "fixing tests"
 	}
 	return step.Words()
@@ -272,7 +271,7 @@ func stepWords(step footer.MergeStep) string {
 
 // activeLines are the merge running now: its branch, its time, its step, its
 // repairs and the version it will tag, and the landed merge still deploying.
-func activeLines(now time.Time, f merge.SummaryFacts) []string {
+func activeLines(now time.Time, f mergeapi.SummaryFacts) []string {
 	var lines []string
 	if d := f.Status.Deploying; d != nil {
 		lines = append(lines, fmt.Sprintf("Deploying: %s landed, its deploy check is owed", d.Name))
@@ -318,16 +317,16 @@ func failedNames(what string, names []string) string {
 }
 
 // leadState says what the merge queue lead is doing.
-func leadState(m *merge.OwedDeployCheck) string {
+func leadState(m *mergeapi.OwedDeployCheck) string {
 	if m == nil {
 		return "idle"
 	}
 	switch m.Stage {
-	case merge.CheckRollingOut, merge.CheckAssessing:
+	case mergeapi.CheckRollingOut, mergeapi.CheckAssessing:
 		return "checking"
-	case merge.CheckFixing:
+	case mergeapi.CheckFixing:
 		return "fixing"
-	case merge.CheckEscalated:
+	case mergeapi.CheckEscalated:
 		return "escalated"
 	}
 	panic(fmt.Sprintf("queuesummary: the deploy check stands at stage %d, which the summary does not name", m.Stage))
@@ -354,7 +353,7 @@ func landingLines(in Input, q Queue) []string {
 }
 
 // offQueueLines are the merges that left the queue without landing.
-func offQueueLines(now time.Time, f merge.SummaryFacts) []string {
+func offQueueLines(now time.Time, f mergeapi.SummaryFacts) []string {
 	var lines []string
 	for _, m := range f.Status.OffQueue {
 		lines = append(lines, fmt.Sprintf("Left the queue without landing: %s, %s, %s. Requeue or discard it.", m.Name, causeWords(m.Cause), ago(now, m.LeftAt)))
@@ -365,7 +364,7 @@ func offQueueLines(now time.Time, f merge.SummaryFacts) []string {
 // estimateLines estimates when the last waiting merge lands: the window's
 // average run time for every merge ahead of it and itself, less what the
 // active merge has already run.
-func estimateLines(in Input, f merge.SummaryFacts) []string {
+func estimateLines(in Input, f mergeapi.SummaryFacts) []string {
 	waiting := 0
 	for _, e := range f.Entries {
 		if !e.Out && !e.Member.Started {

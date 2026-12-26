@@ -17,8 +17,12 @@ import (
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
-// internalMergeDir is the package these rules hold, under the daemon module's root.
-const internalMergeDir = "internal/merge"
+// internalMergeDir and internalMergeapiDir are the packages these rules hold, under
+// the daemon module's root: the merge queue, and the values its callers name.
+const (
+	internalMergeDir    = "internal/merge"
+	internalMergeapiDir = "internal/mergeapi"
+)
 
 // TestEveryResolutionIsAnnouncedThroughEnded pins the one funnel: a merge's
 // resolved banner is raised only through raiseResolved, by tellThenRaise,
@@ -924,7 +928,7 @@ func TestEveryAbandonedSentenceIsReadThroughAbandonedSentence(t *testing.T) {
 		}
 
 		// Act.
-		uses := strings.Count(string(body), "cause.summary()") + strings.Count(string(body), "cause.summaryRunning()")
+		uses := strings.Count(string(body), "cause.Summary()") + strings.Count(string(body), "cause.SummaryRunning()")
 
 		// Assert: only abandonedSentence (terminal.go) reads the sentences.
 		if want := map[string]int{"terminal.go": 2, "queue.go": 0}[file]; uses != want {
@@ -1390,12 +1394,15 @@ func TestALedgerIsMintedOnlyWhereAMergeTakesItsPlace(t *testing.T) {
 	}
 }
 
-// declaredCauseNames reads, from the merge package's production sources, the name
-// of every constant that is a cause: typed AbandonCause, or named cause*.
+// declaredCauseNames reads, from the production sources of the merge package
+// and of its contract, the name of every constant that is a cause: typed
+// AbandonCause, or named cause* or Cause*. The merge package's own name for a
+// cause of the contract is no second one.
 func declaredCauseNames(t *testing.T) []string {
 	t.Helper()
 	var names []string
-	for _, file := range sourcescan.Production(t, internalMergeDir) {
+	files := append(sourcescan.Production(t, internalMergeDir), sourcescan.Production(t, internalMergeapiDir)...)
+	for _, file := range files {
 		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.Name, err)
@@ -1408,11 +1415,18 @@ func declaredCauseNames(t *testing.T) []string {
 			for _, spec := range gen.Specs {
 				value := spec.(*ast.ValueSpec)
 				typed := false
-				if ident, ok := value.Type.(*ast.Ident); ok && ident.Name == "AbandonCause" {
-					typed = true
+				switch named := value.Type.(type) {
+				case *ast.Ident:
+					typed = named.Name == "AbandonCause"
+				case *ast.SelectorExpr:
+					typed = named.Sel.Name == "AbandonCause"
 				}
-				for _, name := range value.Names {
-					if typed || (strings.HasPrefix(name.Name, "cause") && len(name.Name) > len("cause")) {
+				for i, name := range value.Names {
+					if i < len(value.Values) && namesTheContract(value.Values[i]) {
+						continue
+					}
+					named := strings.HasPrefix(strings.ToLower(name.Name), "cause") && len(name.Name) > len("cause")
+					if typed || named {
 						names = append(names, name.Name)
 					}
 				}
@@ -1421,6 +1435,17 @@ func declaredCauseNames(t *testing.T) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// namesTheContract reports whether VALUE is a name of the merge contract's
+// (mergeapi.CauseFailed), so the constant holding it is an alias.
+func namesTheContract(value ast.Expr) bool {
+	selector, ok := value.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	from, ok := selector.X.(*ast.Ident)
+	return ok && from.Name == "mergeapi"
 }
 
 // tabledCauseNames reads the keys of the merge package's exitCauses table, in
@@ -1461,7 +1486,7 @@ func tabledCauseNames(t *testing.T) []string {
 }
 
 // TestTheExitCauseTableNamesEveryDeclaredCause holds the merge package's
-// exitCauses table to every cause constant it declares, so each one is given
+// exitCauses table to every cause constant it or its contract declares, so each one is given
 // its one fate (merge.TestEveryExitCauseKeepsOrEndsItsRequest): a cause with
 // no fate would reach OffQueueCause undeclared and panic the daemon.
 func TestTheExitCauseTableNamesEveryDeclaredCause(t *testing.T) {

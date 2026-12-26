@@ -386,18 +386,6 @@ func TestEveryReloadElispFrameIsBuiltByReloadElispPush(t *testing.T) {
 	}
 }
 
-func TestEveryAsyncRunIsBuiltByNewDetachedRun(t *testing.T) {
-	sourcescan.InPackage(t, internalServerDir)
-	// Act: the package's own production sources.
-	n := sourcescan.Count(t, internalServerDir, "merge.DetachedRun{")
-
-	// Assert: the async run is read off a request in merge.NewDetachedRun
-	// alone, so this ingress cannot read it apart from the other.
-	if n != 0 {
-		t.Fatalf("%d hand-built merge.DetachedRun literals, want every run built by merge.NewDetachedRun", n)
-	}
-}
-
 // TestEveryClientOnlyStandingTopicGoesThroughOneShape pins that the
 // WatchDaemon loop takes each standing topic only one kind of client is told
 // (the Emacs-only faults and persistent wifi, the webview-only news digest)
@@ -1066,11 +1054,11 @@ func TestEveryParticipantEdgeStatesItsHopsThroughOneShape(t *testing.T) {
 }
 
 // TestFindTakesSummaryFields fails when the find read maps a stored summary
-// to its wire fields by hand instead of through workspace.SummaryFields.
+// to its wire fields by hand instead of through workspaceapi.SummaryFields.
 func TestFindTakesSummaryFields(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Act
-	callers := sourcescan.Sites(t, internalServerDir, "workspace.SummaryFields(")
+	callers := sourcescan.Sites(t, internalServerDir, "workspaceapi.SummaryFields(")
 	handRolled := sourcescan.Sites(t, internalServerDir, "LongSummary = &")
 
 	// Assert: the find read maps a summary through the one mapping.

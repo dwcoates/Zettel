@@ -298,7 +298,7 @@ func TestACreateThatJoinsAnotherLeavesNoNamingProcess(t *testing.T) {
 
 	// Act.
 	ticket := f.verbs.EnterCreate(again)
-	_, err := f.verbs.RunCreate(context.Background(), ticket)
+	_, err := ticket.Run(context.Background())
 	discarded := f.headless.prepared[1].discarded
 	f.network.restore()
 	<-rec.ended
