@@ -11,7 +11,7 @@ import (
 // internalTransportcutDir is the package these rules hold, under the daemon module's root.
 const internalTransportcutDir = "internal/transportcut"
 
-// TestNoOtherPackageReadsACutStreamByHand pins Is as the one judgement: a
+// TestNoOtherPackageReadsACutStreamByHand pins Is and EndedEarly as the one judgement: a
 // daemon source outside this package that reads io.ErrUnexpectedEOF is
 // judging a cut link by hand, and drifts from every other client.
 func TestNoOtherPackageReadsACutStreamByHand(t *testing.T) {
@@ -34,6 +34,6 @@ func TestNoOtherPackageReadsACutStreamByHand(t *testing.T) {
 
 	// Assert
 	if len(sites) != 0 {
-		t.Fatalf("io.ErrUnexpectedEOF is read outside transportcut at %v; judge a cut link with transportcut.Is", sites)
+		t.Fatalf("io.ErrUnexpectedEOF is read outside transportcut at %v; judge a cut link with transportcut.Is or transportcut.EndedEarly", sites)
 	}
 }

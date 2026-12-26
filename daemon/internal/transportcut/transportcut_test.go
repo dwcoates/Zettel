@@ -39,3 +39,30 @@ func TestIs(t *testing.T) {
 		})
 	}
 }
+
+// TestEndedEarly pins that only a stream this side read to an early end
+// counts, never another cause of `unavailable`.
+func TestEndedEarly(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "an unavailable wrapping an unexpected end", err: connect.NewError(connect.CodeUnavailable, fmt.Errorf("post: %w", io.ErrUnexpectedEOF)), want: true},
+		{name: "a bare unexpected end", err: io.ErrUnexpectedEOF, want: true},
+		{name: "an unavailable that only names an unexpected end", err: connect.NewError(connect.CodeUnavailable, errors.New("unexpected EOF")), want: false},
+		{name: "a whole stream's end", err: io.EOF, want: false},
+		{name: "no error", err: nil, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := EndedEarly(tt.err)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("EndedEarly(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}

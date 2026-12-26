@@ -13,7 +13,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -30,6 +29,7 @@ import (
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/h2cserver"
 	"zettel/daemon/internal/servicemain"
+	"zettel/daemon/internal/transportcut"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -93,7 +93,7 @@ func DaemonAbsent(err error) bool {
 // the read that was told of the reset.
 func DaemonLeft(err error) bool {
 	var goAway http2.GoAwayError
-	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &goAway)
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || transportcut.EndedEarly(err) || errors.As(err, &goAway)
 }
 
 // standingDown marks a host call's Connect error as the daemon's own answer that
