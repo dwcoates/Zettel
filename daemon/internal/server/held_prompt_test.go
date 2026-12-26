@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -40,9 +41,9 @@ func heldWords(row, words string) *zettelv1.HostWorkspaceNextPromptReference {
 }
 
 // heldPrompt is the prompt submitRequest sends, held with REFERENCE.
-func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference) promptapi.HeldPrompt {
+func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference) heldretry.Prompt {
 	req := submitRequest()
-	return promptapi.HeldPrompt{
+	return heldretry.Prompt{
 		Workspace: h.DB.workspaces[testWorkspaceID], Key: req.GetIdempotencyKey(), Said: req.GetSaid(),
 		Origin: req.GetOrigin(), Reference: reference,
 	}
@@ -50,7 +51,7 @@ func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference
 
 // submitHeld submits P once, waiting for a hand-off that runs on its own and
 // answering what the next look at it answers.
-func submitHeld(h *harness, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func submitHeld(h *harness, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	answer, err := h.Server.SubmitHeld(context.Background(), p)
 	var running *promptapi.InFlightError
 	if !errors.As(err, &running) {

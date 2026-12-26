@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 )
 
 // This file is the gate's HANDOVER CHECK (internal/handovercheck): for a
@@ -302,12 +302,12 @@ func (r *run) handoverOutcome(ctx context.Context, check *handoverCheck) (*outco
 	case err != nil:
 		summary := err.Error()
 		r.settleTesting(summary)
-		out := failedIn(mergeapi.FailedOther, summary)
+		out := failedIn(mergefacts.FailedOther, summary)
 		return &out, nil
 	case result.Failed != "":
 		summary := fmt.Sprintf("the handover check failed: %s; its log is %s", result.Failed, result.Log)
 		r.settleTesting(summary)
-		out := failedIn(mergeapi.FailedTests, summary)
+		out := failedIn(mergefacts.FailedTests, summary)
 		return &out, nil
 	}
 	return nil, nil

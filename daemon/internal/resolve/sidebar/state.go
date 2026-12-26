@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -117,7 +117,7 @@ type wsState struct {
 	// persisted is the result the durable record holds, as far as this
 	// resolver knows: what it seeded from, or last reported through the result
 	// sink. A render whose result differs reports it (resolver.row).
-	persisted *promptstate.TurnResult
+	persisted *rowvalues.TurnResult
 
 	// viewedArm is the VIEWED FACT: the status arm the user's interaction
 	// viewed the workspace on (SetInteracted), empty when the workspace is not
@@ -296,7 +296,7 @@ func newWSState() *wsState {
 	return &wsState{
 		permissions: map[string]struct{}{},
 		detached:    map[string]struct{}{},
-		merge:       mergeDrawnOf(mergeapi.MergeFacts{}),
+		merge:       mergeDrawnOf(mergefacts.MergeFacts{}),
 	}
 }
 
@@ -437,15 +437,15 @@ func (s *wsState) interactionDecides(ours bool) {
 
 // resultSnapshot is the durable spelling of the result standing now, nil when
 // none does.
-func (s *wsState) resultSnapshot() *promptstate.TurnResult {
+func (s *wsState) resultSnapshot() *rowvalues.TurnResult {
 	if s.result == resultNone {
 		return nil
 	}
-	return &promptstate.TurnResult{End: promptstate.TurnResultEnd(s.turnEndArm())}
+	return &rowvalues.TurnResult{End: rowvalues.TurnResultEnd(s.turnEndArm())}
 }
 
 // sameResult reports whether two durable results are the same.
-func sameResult(a, b *promptstate.TurnResult) bool {
+func sameResult(a, b *rowvalues.TurnResult) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -640,8 +640,8 @@ type rosterState struct {
 	// visibility is every workspace's visibility as the last render derived
 	// it (resolveVisibility); visibilityKept is the value last handed to the
 	// visibility sink, or read from the registry, per workspace.
-	visibility     map[ids.WorkspaceID]visibilitystate.Visibility
-	visibilityKept map[ids.WorkspaceID]visibilitystate.Visibility
+	visibility     map[ids.WorkspaceID]onscreenstate.Visibility
+	visibilityKept map[ids.WorkspaceID]onscreenstate.Visibility
 	// drawnIfCovered is whether a fold covering each workspace would draw it
 	// anyway, as the last render derived it (resolveVisibility): the same
 	// derivation as visibility, asked as if a fold covered every open row
@@ -656,7 +656,7 @@ type rosterState struct {
 	page map[ids.WorkspaceID]bool
 	// shimHold is every workspace's shim hold as the last render derived it
 	// (resolveShimHolds).
-	shimHold map[ids.WorkspaceID]visibilitystate.ShimHold
+	shimHold map[ids.WorkspaceID]onscreenstate.ShimHold
 	// regSeen reports whether any registry has been installed. Nothing
 	// publishes before one: the roster is a view OF the registry, and a roster
 	// built from live frames alone would name no workspaces.

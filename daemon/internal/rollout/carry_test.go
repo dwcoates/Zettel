@@ -16,8 +16,8 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -1326,7 +1326,7 @@ func TestARefusedMidWorkAdoptionIsTakenBackAtOnce(t *testing.T) {
 	if exists(t, h.c.carryPath(ws)) || exists(t, h.c.refusalPath(ws)) {
 		t.Fatalf("the carry or the refusal marker outlived the take-back")
 	}
-	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws})
+	faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}

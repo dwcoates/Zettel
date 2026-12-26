@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/state/mergestate"
 )
@@ -254,17 +255,17 @@ func elsewhereWords(member mergeapi.QueueMember, w mergeapi.WaitElsewhere) strin
 }
 
 // stepWords says a merge's step as the summary names it.
-func stepWords(step mergeapi.MergeStep) string {
+func stepWords(step mergefacts.MergeStep) string {
 	switch step {
-	case mergeapi.StepTesting, mergeapi.StepTestingFix:
+	case mergefacts.StepTesting, mergefacts.StepTestingFix:
 		return "test gate"
-	case mergeapi.StepRebasing:
+	case mergefacts.StepRebasing:
 		return "rebase"
-	case mergeapi.StepCommitting:
+	case mergefacts.StepCommitting:
 		return "landing"
-	case mergeapi.StepPreDeploy, mergeapi.StepDeploying, mergeapi.StepPostDeploy, mergeapi.StepDeployingFix:
+	case mergefacts.StepPreDeploy, mergefacts.StepDeploying, mergefacts.StepPostDeploy, mergefacts.StepDeployingFix:
 		return "deploy"
-	case mergeapi.StepFixing:
+	case mergefacts.StepFixing:
 		return "fixing tests"
 	}
 	return step.Words()

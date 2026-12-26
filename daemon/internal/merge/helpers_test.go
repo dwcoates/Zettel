@@ -18,15 +18,16 @@ import (
 	"zettel/testrun/gatesuites"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -250,7 +251,7 @@ type fakeDB struct {
 	// durable is every row the harness's feed published, as the resolver
 	// records it (fakeFeed.record), keyed by workspace and row id; matchErr
 	// fails every MatchDurableFeedRows.
-	durable  map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow
+	durable  map[ids.WorkspaceID]map[string]displaystate.DurableFeedRow
 	matchErr error
 	// runOutputs is every run's painted output the merge stored, by the run's
 	// row; runOutputErr fails every write of one. runOutputsLate names each
@@ -2782,13 +2783,13 @@ func (f *fakeDB) putDurable(ws ids.WorkspaceID, row *frontendv1.FeedRow, pinned 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.durable == nil {
-		f.durable = map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow{}
+		f.durable = map[ids.WorkspaceID]map[string]displaystate.DurableFeedRow{}
 	}
 	if f.durable[ws] == nil {
-		f.durable[ws] = map[string]viewstate.DurableFeedRow{}
+		f.durable[ws] = map[string]displaystate.DurableFeedRow{}
 	}
 	id := row.GetId().GetValue()
-	f.durable[ws][id] = viewstate.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
+	f.durable[ws][id] = displaystate.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
 }
 
 func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (bool, error) {
@@ -2820,13 +2821,13 @@ func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, r
 	return true, nil
 }
 
-func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]viewstate.DurableFeedRow, error) {
+func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]displaystate.DurableFeedRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.matchErr != nil {
 		return nil, f.matchErr
 	}
-	var out []viewstate.DurableFeedRow
+	var out []displaystate.DurableFeedRow
 	for ws, rows := range f.durable {
 		if len(scope) > 0 && !slices.Contains(scope, ws) {
 			continue
@@ -4176,7 +4177,7 @@ type fakeFeed struct {
 	// folds is every merge fold the merge set on a bubble, in order.
 	folds []foldCall
 	// foldOutcome, when set, is what every SetMergeFold answers.
-	foldOutcome mergeapi.MergeFoldOutcome
+	foldOutcome mergefacts.MergeFoldOutcome
 	// db, when set, records every publication as the resolver's durable
 	// record does, so the store holds what the feed drew.
 	db *fakeDB
@@ -4226,7 +4227,7 @@ type foldCall struct {
 
 // SetMergeFold records the fold and answers it kept when the row was ever
 // published as a merge head, as the resolver does.
-func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome {
+func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.folds = append(f.folds, foldCall{ws: ws, row: id.GetValue(), folded: folded})
@@ -4235,10 +4236,10 @@ func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folde
 	}
 	for _, r := range f.rows {
 		if r.WS == ws && r.Row.GetId().GetValue() == id.GetValue() && r.Row.GetActivity().GetMerge().GetHead() != nil {
-			return mergeapi.MergeFoldKept
+			return mergefacts.MergeFoldKept
 		}
 	}
-	return mergeapi.MergeFoldNoHead
+	return mergefacts.MergeFoldNoHead
 }
 
 // foldsOf answers the folds set on WS's bubbles.
@@ -4457,12 +4458,12 @@ func stageTabKind(words string) string {
 // fakeFooter and fakeSidebar record the facts each surface was told.
 type fakeFooter struct {
 	mu    sync.Mutex
-	facts []mergeapi.MergeFacts
+	facts []mergefacts.MergeFacts
 	// told is the workspace each fact was set on, in step with facts.
 	told []ids.WorkspaceID
 }
 
-func (f *fakeFooter) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
+func (f *fakeFooter) SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	f.mu.Lock()
 	f.facts = append(f.facts, facts)
 	f.told = append(f.told, ws)
@@ -4482,18 +4483,18 @@ func (f *fakeFooter) toldTo(ws ids.WorkspaceID) bool {
 }
 
 // last reports the footer's most recent facts.
-func (f *fakeFooter) last() mergeapi.MergeFacts {
+func (f *fakeFooter) last() mergefacts.MergeFacts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.facts) == 0 {
-		return mergeapi.MergeFacts{}
+		return mergefacts.MergeFacts{}
 	}
 	return f.facts[len(f.facts)-1]
 }
 
 type fakeSidebar struct {
 	mu    sync.Mutex
-	facts []mergeapi.MergeFacts
+	facts []mergefacts.MergeFacts
 	// queues is each repository's last queue (SetMergeQueue), and told every
 	// queue told, in order.
 	queues map[mergestate.RepoKey]mergeapi.MergeQueue
@@ -4567,7 +4568,7 @@ func (s *fakeSidebar) toldCount() int {
 	return len(s.told)
 }
 
-func (s *fakeSidebar) SetMerge(_ ids.WorkspaceID, facts mergeapi.MergeFacts) {
+func (s *fakeSidebar) SetMerge(_ ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	s.mu.Lock()
 	s.facts = append(s.facts, facts)
 	s.mu.Unlock()
@@ -6132,10 +6133,10 @@ func (f *fakeFooter) steps() []string {
 }
 
 // all answers every facts value the footer was told.
-func (f *fakeFooter) all() []mergeapi.MergeFacts {
+func (f *fakeFooter) all() []mergefacts.MergeFacts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]mergeapi.MergeFacts(nil), f.facts...)
+	return append([]mergefacts.MergeFacts(nil), f.facts...)
 }
 
 // recordFor answers the first record with one level and operation.

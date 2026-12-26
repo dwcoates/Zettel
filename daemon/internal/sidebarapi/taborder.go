@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -70,7 +70,7 @@ func (f Fold) Fields() dlog.Context {
 // fold keeps it from being drawn.
 type Tab struct {
 	Workspace workspacestate.Workspace
-	Withheld  visibilitystate.Withholding
+	Withheld  onscreenstate.Withholding
 	// Fold names the collapse that withholds the tab, nil for a drawn one.
 	Fold *Fold
 }

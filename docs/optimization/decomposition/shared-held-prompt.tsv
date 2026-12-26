@@ -1,0 +1,3 @@
+# A held prompt as it is submitted again, for daemon/reposcans/movedecls -spec: it
+# carries the workspace's row, which the prompt's contract took for it alone.
+internal/promptapi	HeldPrompt	internal/heldretry	Prompt

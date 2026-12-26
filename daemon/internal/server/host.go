@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -252,7 +253,7 @@ func (s *server) composeHostWorkspace(
 		logHostStreamRead(log, op, logsite.Msg("the host view was not composed, its footer panel unread; the stream's context was cancelled"), logsite.Msg("could not read the workspace's footer panel"), err, nil)
 		return nil, false
 	}
-	if panel != viewstate.FooterPanelNeverTold {
+	if panel != displaystate.FooterPanelNeverTold {
 		view.SparePageAllowed = &zettelv1.HostSparePageAllowed{}
 	}
 
@@ -507,7 +508,7 @@ func (s *server) setHostComposer(
 func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) []*zettelv1.HostFault {
 	const op = "daemon.server.compose_host_workspace"
 	scope := ws
-	open, err := s.deps.Health.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scope})
+	open, err := s.deps.Health.OpenFaults(ctx, faultstate.FaultScope{Workspace: &scope})
 	if err != nil {
 		logHostStreamRead(log, op, logsite.Msg("the open faults were not read; the stream's context was cancelled"),
 			logsite.Msg("could not read the workspace's open faults"), err, nil)
@@ -548,7 +549,7 @@ func (s *server) hostFaults(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // The kinds are SessionHealth's kinds and the arm messages are the same
 // messages: a session's fault classes do not change because the host stream is
 // what reports them.
-func hostFault(f viewstate.Fault) (*zettelv1.HostFault, bool) {
+func hostFault(f faultstate.Fault) (*zettelv1.HostFault, bool) {
 	out := &zettelv1.HostFault{Detail: f.Detail, OpenedAtMs: f.OpenedAt.UnixMilli()}
 	if out.Detail == "" {
 		out.Detail = f.Kind
@@ -644,13 +645,13 @@ func hostFault(f viewstate.Fault) (*zettelv1.HostFault, bool) {
 // faultExitCode reads a recorded exit code, answering zero when the record
 // carries none — the arm's field is not optional, and an absent exit code is
 // reported through the detail line rather than invented as a number.
-func faultExitCode(f viewstate.Fault) int32 {
+func faultExitCode(f faultstate.Fault) int32 {
 	return health.EvidenceExitCode(f)
 }
 
 // faultEvidence reads one evidence value, falling back to the fault's prose
 // detail so an arm is never empty when the record said something.
-func faultEvidence(f viewstate.Fault, key string) string {
+func faultEvidence(f faultstate.Fault, key string) string {
 	if v := f.Evidence[key]; v != "" {
 		return v
 	}

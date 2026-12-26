@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -111,16 +111,16 @@ func TestSwitchConversationCarriesOutTheNamedContext(t *testing.T) {
 		context           QueueBypassContext
 		wantBound         string
 		wantForkOf        string
-		wantOwed          *promptstate.OwedStartWork
+		wantOwed          *rowvalues.OwedStartWork
 		wantResumedParked bool
 		wantDropLogged    bool
 	}{
 		{name: "full main context forks the queue conversation", context: QueueBypassContextFullMain, wantForkOf: "vendor-queue", wantResumedParked: true},
 		{name: "full main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextFullMain, wantForkOf: "vendor-queue", wantDropLogged: true},
-		{name: "compacted main context forks the queue conversation owing a compaction", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &promptstate.OwedStartWork{Compact: true}, wantResumedParked: true},
-		{name: "compacted main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &promptstate.OwedStartWork{Compact: true}, wantDropLogged: true},
+		{name: "compacted main context forks the queue conversation owing a compaction", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &rowvalues.OwedStartWork{Compact: true}, wantResumedParked: true},
+		{name: "compacted main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &rowvalues.OwedStartWork{Compact: true}, wantDropLogged: true},
 		{name: "existing context resumes the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextExisting, wantBound: "vendor-bypass", wantResumedParked: true},
-		{name: "existing plus compacted main context resumes it owing a summary of the queue conversation", parked: "vendor-bypass", context: QueueBypassContextExistingPlusCompactedMain, wantBound: "vendor-bypass", wantOwed: &promptstate.OwedStartWork{SummaryOf: "vendor-queue"}, wantResumedParked: true},
+		{name: "existing plus compacted main context resumes it owing a summary of the queue conversation", parked: "vendor-bypass", context: QueueBypassContextExistingPlusCompactedMain, wantBound: "vendor-bypass", wantOwed: &rowvalues.OwedStartWork{SummaryOf: "vendor-queue"}, wantResumedParked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -211,7 +211,7 @@ func TestSwitchConversationAnswersAFailedCompaction(t *testing.T) {
 	if !ok || r.Arm != ArmCompactionFailed || r.Fields["detail"] != "the summarizer failed" {
 		t.Fatalf("err = %v, want compaction_failed carrying the shim's account", err)
 	}
-	if owed := f.db.owedWork["w1"]; owed != (promptstate.OwedStartWork{Compact: true}) {
+	if owed := f.db.owedWork["w1"]; owed != (rowvalues.OwedStartWork{Compact: true}) {
 		t.Fatalf("owed work = %+v, want the compaction still owed for the next start", owed)
 	}
 	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: opRefusal, Message: r.Error()}); !found {

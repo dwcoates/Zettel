@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -134,7 +134,7 @@ func TestSummarizeBeforeStartAsksNothingOfAStartThatOwesNoSummary(t *testing.T) 
 	req.GetResume().ColdRemediation = payRemediation()
 
 	// Act.
-	summary, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, req, &promptstate.OwedStartWork{})
+	summary, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, req, &rowvalues.OwedStartWork{})
 
 	// Assert.
 	if err != nil || summary != "" || len(f.client.summaries) != 0 {
@@ -171,7 +171,7 @@ func TestSummarizeBeforeStartRefusesAnEmptyCarriedSummary(t *testing.T) {
 	req.GetResume().ColdRemediation = nil
 
 	// Act.
-	_, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, req, &promptstate.OwedStartWork{SummaryOf: "queue-1"})
+	_, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, req, &rowvalues.OwedStartWork{SummaryOf: "queue-1"})
 
 	// Assert.
 	if err == nil {
@@ -332,7 +332,7 @@ func TestAStartSummarizesBeforeItsStartSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
-			ws := owing(f, promptstate.OwedStartWork{Compact: true})
+			ws := owing(f, rowvalues.OwedStartWork{Compact: true})
 			f.client.summarizeResponse = tt.summarize
 			f.client.response = startedResponse("vendor-1")
 			summariesAtStart := -1
@@ -386,14 +386,14 @@ func TestAsksForSummaryIsWhenASummaryIsAsked(t *testing.T) {
 	tests := []struct {
 		name    string
 		req     *shimv1.StartSessionRequest
-		carried *promptstate.OwedStartWork
+		carried *rowvalues.OwedStartWork
 		want    bool
 	}{
 		{name: "a resume that compacts", req: compactStart(), want: true},
 		{name: "a resume that pays", req: paid, want: false},
 		{name: "a start with no resume", req: fresh, want: false},
-		{name: "a carried summary", req: fresh, carried: &promptstate.OwedStartWork{SummaryOf: "queue-1"}, want: true},
-		{name: "owed work with no summary", req: fresh, carried: &promptstate.OwedStartWork{}, want: false},
+		{name: "a carried summary", req: fresh, carried: &rowvalues.OwedStartWork{SummaryOf: "queue-1"}, want: true},
+		{name: "owed work with no summary", req: fresh, carried: &rowvalues.OwedStartWork{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -422,7 +422,7 @@ func compactingOnOneSlot(t *testing.T) (*fleetFixture, ids.WorkspaceID) {
 	t.Helper()
 	f := newFleetFixture(t)
 	f.fleet.startSlots = startslots.New(1)
-	ws := owing(f, promptstate.OwedStartWork{Compact: true})
+	ws := owing(f, rowvalues.OwedStartWork{Compact: true})
 	f.client.summaryFrames = func(summaryID string) []*shimv1.WatchSessionResponse {
 		return []*shimv1.WatchSessionResponse{summarizerRunningFrame(summaryID)}
 	}

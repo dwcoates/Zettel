@@ -1,0 +1,10 @@
+# What a turn's failure means for the status, for daemon/reposcans/movedecls -spec:
+# the views' contract took the session's whole contract for it.
+internal/sessionapi	FailureClass	internal/failureclass
+internal/sessionapi	NoFailure	internal/failureclass
+internal/sessionapi	VendorBlocked	internal/failureclass
+internal/sessionapi	VendorFailed	internal/failureclass
+internal/sessionapi	ZettelFailed	internal/failureclass
+internal/sessionapi	NetworkFailed	internal/failureclass
+internal/sessionapi	ExpectedStop	internal/failureclass
+internal/sessionapi	TestFailureClassNamesEveryClass	internal/failureclass

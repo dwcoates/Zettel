@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -424,7 +425,7 @@ func TestMergeStateNoneLeavesTheSessionLifecycleStanding(t *testing.T) {
 	r := live(t, arrange(t))
 
 	// Act.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "none"})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "none"})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "ready" {
@@ -439,7 +440,7 @@ func TestInactiveDominatesTheMergePipeline(t *testing.T) {
 	r := arrange(t, closed)
 
 	// Act.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging"})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging"})
 
 	// Assert: a perspective-less workspace is inactive whatever else holds.
 	if got := statusName(onlyRow(t, r)); got != "inactive" {
@@ -453,7 +454,7 @@ func TestTheMergePipelineDominatesTheLink(t *testing.T) {
 	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging"})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging"})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "merging" {
@@ -465,7 +466,7 @@ func TestTheLinkDominatesATerminalMerge(t *testing.T) {
 	// Arrange: a failed merge is over, so a broken route outranks it (the one
 	// ladder, resolve/ladder).
 	r := live(t, arrange(t))
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed"})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "failed"})
 
 	// Act.
 	r.OnLink(theWS, shimapi.LinkRedialing)
@@ -492,7 +493,7 @@ func TestAParkedSessionStillShowsItsMerge(t *testing.T) {
 	})
 
 	// Act.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed"})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "failed"})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "merge_failed" {
@@ -1232,7 +1233,7 @@ func TestAnIdleAsyncRowOverAnUnreadTurnEndNamesIt(t *testing.T) {
 
 func TestAnIdleAsyncRowOverARestoredUnreadFailedTurnNamesTurnFailed(t *testing.T) {
 	// Arrange: a daemon that did not see the failed turn, with detached work live.
-	r, _ := resultResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultFailed})
+	r, _ := resultResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultFailed})
 
 	// Act.
 	r.OnLiveWorkChanged(theWS, liveShell())
@@ -1496,14 +1497,14 @@ func TestARunningTurnFoundAtAttachLeavesThisDaemonsOwnTurn(t *testing.T) {
 func TestRosterResolvesEveryMergeArmWithNothingParked(t *testing.T) {
 	tests := []struct {
 		name  string
-		facts mergeapi.MergeFacts
+		facts mergefacts.MergeFacts
 		want  string
 	}{
-		{name: "queued", facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 2}, want: "merge_queued"},
-		{name: "waiting for the workspace to fall free is queued", facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepAwaitingFree}, want: "merge_queued"},
-		{name: "merging", facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing, Total: 1}, want: "merging"},
-		{name: "failed", facts: mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedConflicts}, want: "merge_failed"},
-		{name: "merged", facts: mergeapi.MergeFacts{State: "merged"}, want: "merged"},
+		{name: "queued", facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 2}, want: "merge_queued"},
+		{name: "waiting for the workspace to fall free is queued", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepAwaitingFree}, want: "merge_queued"},
+		{name: "merging", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepRebasing, Total: 1}, want: "merging"},
+		{name: "failed", facts: mergefacts.MergeFacts{State: "failed", FailedArea: mergefacts.FailedConflicts}, want: "merge_failed"},
+		{name: "merged", facts: mergefacts.MergeFacts{State: "merged"}, want: "merged"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1524,7 +1525,7 @@ func TestRosterResolvesEveryMergeArmWithNothingParked(t *testing.T) {
 func TestAMergeWaitingOnTheUserStaysMergingOnTheRoster(t *testing.T) {
 	// Arrange: the merge's agent resolving a conflict.
 	r := live(t, arrange(t))
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepConflictResolution})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepConflictResolution})
 
 	// Act: it asks the user.
 	r.OnPermission(theWS, &conversationv1.AgentId{Value: "main"}, &conversationv1.AgentPermission{
@@ -1546,7 +1547,7 @@ func TestAMergeInFlightDominatesTheLink(t *testing.T) {
 	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "merging" {
@@ -1845,13 +1846,13 @@ const theRepo = mergestate.RepoKey("/repo/.git")
 const otherQueue = mergestate.RepoKey("/other/.git")
 
 // mergingFacts puts a row on the `merging` arm.
-func mergingFacts() mergeapi.MergeFacts {
-	return mergeapi.MergeFacts{State: "merging", QueuedAt: epoch, Step: mergeapi.StepTesting}
+func mergingFacts() mergefacts.MergeFacts {
+	return mergefacts.MergeFacts{State: "merging", QueuedAt: epoch, Step: mergefacts.StepTesting}
 }
 
 // queuedFacts puts a row on the `merge_queued` arm.
-func queuedFacts() mergeapi.MergeFacts {
-	return mergeapi.MergeFacts{State: "queued", QueuedAt: epoch, Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}
+func queuedFacts() mergefacts.MergeFacts {
+	return mergefacts.MergeFacts{State: "queued", QueuedAt: epoch, Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}
 }
 
 // TestMergePausedMarker walks which rows carry the `merge_paused` marker
@@ -1911,7 +1912,7 @@ func TestMergePausedMarker(t *testing.T) {
 		},
 		{
 			name:    "a merge_failed row still on a paused queue",
-			arrange: func(r sidebarResolver) { r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed"}) },
+			arrange: func(r sidebarResolver) { r.SetMerge(theWS, mergefacts.MergeFacts{State: "failed"}) },
 			queue:   sidebar.MergeQueue{Pause: pausedBy(), Workspaces: []ids.WorkspaceID{theWS}},
 			want:    false,
 		},
@@ -1940,7 +1941,7 @@ func TestMergeTurnMarker(t *testing.T) {
 	turn := func(r sidebarResolver) { r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt}) }
 	tests := []struct {
 		name     string
-		facts    mergeapi.MergeFacts
+		facts    mergefacts.MergeFacts
 		turn     bool
 		wantArm  string
 		wantMark bool
@@ -1948,8 +1949,8 @@ func TestMergeTurnMarker(t *testing.T) {
 		{name: "a merging workspace running a turn", facts: mergingFacts(), turn: true, wantArm: "submitting", wantMark: true},
 		{name: "a queued merge's workspace running a turn", facts: queuedFacts(), turn: true, wantArm: "submitting", wantMark: true},
 		{name: "a merging workspace between turns", facts: mergingFacts(), wantArm: "merging", wantMark: false},
-		{name: "a turn with no merge", facts: mergeapi.MergeFacts{State: "none"}, turn: true, wantArm: "submitting", wantMark: false},
-		{name: "a turn under a failed merge", facts: mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedTests}, turn: true, wantArm: "merge_failed", wantMark: false},
+		{name: "a turn with no merge", facts: mergefacts.MergeFacts{State: "none"}, turn: true, wantArm: "submitting", wantMark: false},
+		{name: "a turn under a failed merge", facts: mergefacts.MergeFacts{State: "failed", FailedArea: mergefacts.FailedTests}, turn: true, wantArm: "merge_failed", wantMark: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

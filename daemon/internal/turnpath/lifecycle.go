@@ -9,8 +9,8 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -242,7 +242,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 	}
 	ctx := context.Background()
 	scoped := ids.WorkspaceID(ws)
-	open, err := reporter.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scoped, Kind: kind})
+	open, err := reporter.OpenFaults(ctx, faultstate.FaultScope{Workspace: &scoped, Kind: kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing link faults could not be read", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "kind": kind, "cause": err.Error(),
@@ -255,7 +255,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 		})
 		return
 	}
-	record := viewstate.Fault{
+	record := faultstate.Fault{
 		Workspace: &scoped,
 		Kind:      kind,
 		Detail:    fault.Detail,
@@ -294,7 +294,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 // change nothing. At most one stands per workspace, as every session fault
 // does.
 func (s *lifecycleSink) OnWatchOpenRefused(ws ids.WorkspaceID, refusal sessionwatcher.WatchOpenRefusal) {
-	record := viewstate.Fault{
+	record := faultstate.Fault{
 		Kind:   health.KindWatchOpenRefused,
 		Detail: refusal.Detail,
 		Evidence: map[string]string{
@@ -332,7 +332,7 @@ func (s *lifecycleSink) closeOnEdge(ws ids.WorkspaceID, edge health.Edge, unboun
 // recordSessionFault opens one workspace-scoped fault unless one of its kind
 // already stands. Every read and write failure is surfaced rather than
 // swallowed.
-func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record viewstate.Fault) {
+func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record faultstate.Fault) {
 	reporter, ok := s.health()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a session fault arrived before the health reporter existed", dlog.Context{
@@ -343,7 +343,7 @@ func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record viewstate.
 	ctx := context.Background()
 	scoped := ids.WorkspaceID(ws)
 	record.Workspace = &scoped
-	open, err := reporter.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scoped, Kind: record.Kind})
+	open, err := reporter.OpenFaults(ctx, faultstate.FaultScope{Workspace: &scoped, Kind: record.Kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing session faults could not be read", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind, "cause": err.Error(),
@@ -626,7 +626,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 	unhealthy, isUnhealthy := diagnostics.GetHealth().(*conversationv1.SessionDiagnostics_Unhealthy)
 	if isUnhealthy {
 		for _, fault := range unhealthy.Unhealthy.GetFaults() {
-			if _, err := reporter.OpenFault(ctx, viewstate.Fault{
+			if _, err := reporter.OpenFault(ctx, faultstate.Fault{
 				Workspace: &scoped,
 				Kind:      shimFaultRecordKind(fault),
 				Detail:    fault.GetDetail(),

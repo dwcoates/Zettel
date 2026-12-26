@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/heldingress"
+	"zettel/daemon/internal/heldretry"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/promptapi"
@@ -918,7 +919,7 @@ type heldPromptsForwarder struct {
 }
 
 // SubmitHeld implements heldingress.Submitter through the bound server.
-func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	target, ok := f.Load()
 	if !ok {
 		return promptapi.HeldAnswer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")

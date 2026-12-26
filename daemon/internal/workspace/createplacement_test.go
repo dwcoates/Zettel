@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -112,7 +112,7 @@ func TestACreateWithoutAPlacementStillFilesItself(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+			spec := NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 			spec.Placement, spec.OneShot = tt.placement, tt.oneShot
 			if tt.placement != nil {
 				requester := ids.WorkspaceID("w-requester")
@@ -346,18 +346,18 @@ func TestOnlyATopLevelOneShotTheUserDispatchedJoinsTheOneShotsSubsection(t *test
 	requester, parent := ids.WorkspaceID("w-requester"), ids.WorkspaceID("w-parent")
 	tests := []struct {
 		name       string
-		originator mergeapi.Originator
+		originator mergefacts.Originator
 		change     func(s *CreateSpec)
 		want       bool
 	}{
-		{name: "the user's top-level one-shot", originator: mergeapi.OriginatorUserOrWorkspace, want: true},
-		{name: "not a one-shot", originator: mergeapi.OriginatorUserOrWorkspace,
+		{name: "the user's top-level one-shot", originator: mergefacts.OriginatorUserOrWorkspace, want: true},
+		{name: "not a one-shot", originator: mergefacts.OriginatorUserOrWorkspace,
 			change: func(s *CreateSpec) { s.OneShot = false }},
-		{name: "an agent's one-shot", originator: mergeapi.OriginatorUserOrWorkspace,
+		{name: "an agent's one-shot", originator: mergefacts.OriginatorUserOrWorkspace,
 			change: func(s *CreateSpec) { s.Requester = &requester }},
-		{name: "a child one-shot", originator: mergeapi.OriginatorUserOrWorkspace,
+		{name: "a child one-shot", originator: mergefacts.OriginatorUserOrWorkspace,
 			change: func(s *CreateSpec) { s.Parent = &parent }},
-		{name: "the Slack emoji acknowledger's one-shot", originator: mergeapi.OriginatorEmojiAck},
+		{name: "the Slack emoji acknowledger's one-shot", originator: mergefacts.OriginatorEmojiAck},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestOnlyATopLevelOneShotTheUserDispatchedJoinsTheOneShotsSubsection(t *test
 
 func TestAUserOneShotCarryingAPlacementOfItsOwnPanics(t *testing.T) {
 	// Arrange
-	spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+	spec := NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 	spec.OneShot = true
 	spec.Placement = &CreatePlacement{Subsection: "x"}
 	defer func() {

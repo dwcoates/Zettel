@@ -5,7 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -32,7 +32,7 @@ func (s *server) SetFooterPanel(
 	if done {
 		return answer(resp, cerr)
 	}
-	panel := viewstate.FooterPanelClosed
+	panel := displaystate.FooterPanelClosed
 	if open := req.Msg.GetOpen(); open != nil {
 		panel = footerPanelNamed(open)
 	}
@@ -48,49 +48,49 @@ func (s *server) SetFooterPanel(
 // footerPanelNamed is the stored name of a panel the wire names, and
 // FooterPanelNeverTold for one with no arm set or an arm this build does not
 // know, which validation refuses.
-func footerPanelNamed(panel *frontendv1.FooterPanel) viewstate.FooterPanel {
+func footerPanelNamed(panel *frontendv1.FooterPanel) displaystate.FooterPanel {
 	switch panel.GetPanel().(type) {
 	case *frontendv1.FooterPanel_Tokens:
-		return viewstate.FooterPanelTokens
+		return displaystate.FooterPanelTokens
 	case *frontendv1.FooterPanel_Agents:
-		return viewstate.FooterPanelAgents
+		return displaystate.FooterPanelAgents
 	case *frontendv1.FooterPanel_Tasks:
-		return viewstate.FooterPanelTasks
+		return displaystate.FooterPanelTasks
 	case *frontendv1.FooterPanel_Shells:
-		return viewstate.FooterPanelShells
+		return displaystate.FooterPanelShells
 	case *frontendv1.FooterPanel_Monitors:
-		return viewstate.FooterPanelMonitors
+		return displaystate.FooterPanelMonitors
 	case *frontendv1.FooterPanel_Crons:
-		return viewstate.FooterPanelCrons
+		return displaystate.FooterPanelCrons
 	case *frontendv1.FooterPanel_Children:
-		return viewstate.FooterPanelChildren
+		return displaystate.FooterPanelChildren
 	case *frontendv1.FooterPanel_Subscriptions:
-		return viewstate.FooterPanelSubscriptions
+		return displaystate.FooterPanelSubscriptions
 	default:
-		return viewstate.FooterPanelNeverTold
+		return displaystate.FooterPanelNeverTold
 	}
 }
 
 // wireFooterPanel names an open PANEL on the wire. A name this build does not
 // know was stored by a newer one, and is sent with no arm set, as the contract
 // says.
-func wireFooterPanel(panel viewstate.FooterPanel) *frontendv1.FooterPanel {
+func wireFooterPanel(panel displaystate.FooterPanel) *frontendv1.FooterPanel {
 	switch panel {
-	case viewstate.FooterPanelTokens:
+	case displaystate.FooterPanelTokens:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Tokens{Tokens: &frontendv1.FooterPanelTokens{}}}
-	case viewstate.FooterPanelAgents:
+	case displaystate.FooterPanelAgents:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Agents{Agents: &frontendv1.FooterPanelAgents{}}}
-	case viewstate.FooterPanelTasks:
+	case displaystate.FooterPanelTasks:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Tasks{Tasks: &frontendv1.FooterPanelTasks{}}}
-	case viewstate.FooterPanelShells:
+	case displaystate.FooterPanelShells:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Shells{Shells: &frontendv1.FooterPanelShells{}}}
-	case viewstate.FooterPanelMonitors:
+	case displaystate.FooterPanelMonitors:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Monitors{Monitors: &frontendv1.FooterPanelMonitors{}}}
-	case viewstate.FooterPanelCrons:
+	case displaystate.FooterPanelCrons:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Crons{Crons: &frontendv1.FooterPanelCrons{}}}
-	case viewstate.FooterPanelChildren:
+	case displaystate.FooterPanelChildren:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Children{Children: &frontendv1.FooterPanelChildren{}}}
-	case viewstate.FooterPanelSubscriptions:
+	case displaystate.FooterPanelSubscriptions:
 		return &frontendv1.FooterPanel{Panel: &frontendv1.FooterPanel_Subscriptions{Subscriptions: &frontendv1.FooterPanelSubscriptions{}}}
 	default:
 		return &frontendv1.FooterPanel{}
@@ -98,13 +98,13 @@ func wireFooterPanel(panel viewstate.FooterPanel) *frontendv1.FooterPanel {
 }
 
 // pageFooterPanel is what an adopting page is told of its workspace's footer.
-func pageFooterPanel(panel viewstate.FooterPanel) *zettelv1.WebWorkspacePageFooterPanel {
+func pageFooterPanel(panel displaystate.FooterPanel) *zettelv1.WebWorkspacePageFooterPanel {
 	switch panel {
-	case viewstate.FooterPanelNeverTold:
+	case displaystate.FooterPanelNeverTold:
 		return &zettelv1.WebWorkspacePageFooterPanel{Standing: &zettelv1.WebWorkspacePageFooterPanel_NeverTold{
 			NeverTold: &zettelv1.WebWorkspacePageFooterPanelNeverTold{},
 		}}
-	case viewstate.FooterPanelClosed:
+	case displaystate.FooterPanelClosed:
 		return &zettelv1.WebWorkspacePageFooterPanel{Standing: &zettelv1.WebWorkspacePageFooterPanel_Closed{
 			Closed: &zettelv1.WebWorkspacePageFooterPanelClosed{},
 		}}

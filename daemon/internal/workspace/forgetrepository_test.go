@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -327,7 +327,7 @@ func TestForgetRepositoryRefusalsChangeNothing(t *testing.T) {
 		arm     string
 	}{
 		{name: "a merge the driver is running", arm: ArmMergePending, arrange: func(f *fixture, ws workspacestate.Workspace) {
-			f.merge.facts[ws.ID] = mergeapi.MergeFacts{State: "merging"}
+			f.merge.facts[ws.ID] = mergefacts.MergeFacts{State: "merging"}
 		}},
 		{name: "a merge standing on its queue", arm: ArmMergePending, arrange: func(f *fixture, ws workspacestate.Workspace) {
 			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": {{Workspace: ws.ID, State: mergestate.MergeAdmitted}}}
@@ -365,7 +365,7 @@ func TestForgetRepositoryNamesThePendingMergesWorkspace(t *testing.T) {
 	f := newFixture(t)
 	repo, workspaces := forgettableRepository(t, f, "repo-a", "", 0)
 	pointGitAt(f, repo.Dir)
-	f.merge.facts[workspaces[0].ID] = mergeapi.MergeFacts{State: "queued"}
+	f.merge.facts[workspaces[0].ID] = mergefacts.MergeFacts{State: "queued"}
 
 	// Act
 	_, err := f.verbs.ForgetRepository(context.Background(), repo.Dir)
@@ -529,7 +529,7 @@ func TestForgetRepositoriesUnderARefusalAnywhereForgetsNothing(t *testing.T) {
 	_, first := forgettableRepository(t, f, "inside-a", root, 0)
 	_, second := forgettableRepository(t, f, "inside-b", root, 0)
 	f.fleet.live[first[0].ID] = true
-	f.merge.facts[second[0].ID] = mergeapi.MergeFacts{State: "merging"}
+	f.merge.facts[second[0].ID] = mergefacts.MergeFacts{State: "merging"}
 
 	// Act
 	_, err := f.verbs.ForgetRepositoriesUnder(context.Background(), root)

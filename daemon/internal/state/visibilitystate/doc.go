@@ -1,5 +1,5 @@
-// Package visibilitystate decides which workspaces are drawn, and what holds a
-// workspace's shim.
+// Package visibilitystate decides which workspaces are on screen, and says why. The
+// answers are internal/state/onscreenstate's.
 //
 // It holds no statement: internal/wsm reads and writes the rows.
 package visibilitystate

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -183,9 +183,9 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 }
 
 // shortOfLanding reports whether STEP gets a merge ready to land.
-func shortOfLanding(step mergeapi.MergeStep) bool {
+func shortOfLanding(step mergefacts.MergeStep) bool {
 	switch step {
-	case mergeapi.StepRebasing, mergeapi.StepConflictResolution, mergeapi.StepTesting, mergeapi.StepFixing:
+	case mergefacts.StepRebasing, mergefacts.StepConflictResolution, mergefacts.StepTesting, mergefacts.StepFixing:
 		return true
 	}
 	return false

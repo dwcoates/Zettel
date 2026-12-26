@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -284,8 +284,8 @@ type conversationBinding struct {
 	// ownForkOf is the conversation an own fork copies; empty otherwise.
 	ownForkOf string
 	// owed is the work the bound conversation's next start owes, recorded
-	// with the binding (promptstate.OwedStartWork); nil owes none.
-	owed *promptstate.OwedStartWork
+	// with the binding (rowvalues.OwedStartWork); nil owes none.
+	owed *rowvalues.OwedStartWork
 }
 
 // swapConversation is the one session swap a bind and a queue-bypass switch

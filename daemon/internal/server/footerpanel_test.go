@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,9 +18,9 @@ import (
 )
 
 // openPanels is every panel that can stand open.
-var openPanels = []viewstate.FooterPanel{
-	viewstate.FooterPanelTokens, viewstate.FooterPanelAgents, viewstate.FooterPanelTasks, viewstate.FooterPanelShells,
-	viewstate.FooterPanelMonitors, viewstate.FooterPanelCrons, viewstate.FooterPanelChildren, viewstate.FooterPanelSubscriptions,
+var openPanels = []displaystate.FooterPanel{
+	displaystate.FooterPanelTokens, displaystate.FooterPanelAgents, displaystate.FooterPanelTasks, displaystate.FooterPanelShells,
+	displaystate.FooterPanelMonitors, displaystate.FooterPanelCrons, displaystate.FooterPanelChildren, displaystate.FooterPanelSubscriptions,
 }
 
 func openPanelRequest(panel *frontendv1.FooterPanel) *zettelv1.SetFooterPanelRequest {
@@ -34,9 +34,9 @@ func closedPanelRequest() *zettelv1.SetFooterPanelRequest {
 func TestSetFooterPanelRecordsEachChoice(t *testing.T) {
 	type choice struct {
 		req  *zettelv1.SetFooterPanelRequest
-		want viewstate.FooterPanel
+		want displaystate.FooterPanel
 	}
-	choices := []choice{{req: closedPanelRequest(), want: viewstate.FooterPanelClosed}}
+	choices := []choice{{req: closedPanelRequest(), want: displaystate.FooterPanelClosed}}
 	for _, panel := range openPanels {
 		choices = append(choices, choice{req: openPanelRequest(wireFooterPanel(panel)), want: panel})
 	}
@@ -105,13 +105,13 @@ func TestSetFooterPanelErrors(t *testing.T) {
 }
 
 func TestAnAdoptingPageIsToldItsFootersPanel(t *testing.T) {
-	stored := append([]viewstate.FooterPanel{viewstate.FooterPanelNeverTold, viewstate.FooterPanelClosed}, openPanels...)
+	stored := append([]displaystate.FooterPanel{displaystate.FooterPanelNeverTold, displaystate.FooterPanelClosed}, openPanels...)
 	for _, panel := range stored {
 		t.Run("stored "+string(panel), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			if panel != viewstate.FooterPanelNeverTold {
-				h.DB.footerPanels = map[ids.WorkspaceID]viewstate.FooterPanel{testWorkspaceID: panel}
+			if panel != displaystate.FooterPanelNeverTold {
+				h.DB.footerPanels = map[ids.WorkspaceID]displaystate.FooterPanel{testWorkspaceID: panel}
 			}
 			h.Rollout.adoptWebErr = deployapi.ErrNoTransferAnnounced
 
@@ -123,10 +123,10 @@ func TestAnAdoptingPageIsToldItsFootersPanel(t *testing.T) {
 				t.Fatal(err)
 			}
 			told := resp.Msg.GetError().GetNoTransferAnnounced().GetPage().GetAgent().GetFooterPanel()
-			got := viewstate.FooterPanelNeverTold
+			got := displaystate.FooterPanelNeverTold
 			switch {
 			case told.GetClosed() != nil:
-				got = viewstate.FooterPanelClosed
+				got = displaystate.FooterPanelClosed
 			case told.GetOpen() != nil:
 				got = footerPanelNamed(told.GetOpen())
 			case told.GetNeverTold() == nil:

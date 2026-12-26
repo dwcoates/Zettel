@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -283,7 +283,7 @@ func TestAWorkspaceScopedFaultIsNotClosedByABriefReading(t *testing.T) {
 	// Arrange.
 	f, _ := supportFixture(t)
 	ws := ids.WorkspaceID("w1")
-	if _, err := f.health.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := f.health.OpenFault(context.Background(), faultstate.Fault{
 		Kind:      health.KindPromptsDirMissing,
 		Workspace: &ws,
 	}); err != nil {

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/publish"
@@ -21,10 +22,10 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/watchkeys"
@@ -878,7 +879,7 @@ type FeedViews interface {
 	// SetMergeFold records the reader's fold on a merge bubble's head row and
 	// restates the row with it (mergefold.go), and answers what became of the
 	// fold.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // FeedImages resolves the images a feed draws and a composer carries
@@ -933,7 +934,7 @@ type TopbarViews interface {
 type SidebarViews interface {
 	// Visibility answers a workspace's visibility as the last render derived it
 	// (visibility.go): the value the roster just published.
-	Visibility(ws ids.WorkspaceID) visibilitystate.Visibility
+	Visibility(ws ids.WorkspaceID) onscreenstate.Visibility
 	// AttachRecencyReach stands an Emacs WatchDaemon stream's recency reach,
 	// empty until its first report, and answers the release the stream calls
 	// when it ends.

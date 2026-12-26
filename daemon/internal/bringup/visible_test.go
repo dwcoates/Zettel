@@ -13,8 +13,8 @@ import (
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
@@ -94,13 +94,13 @@ func TestOnlyVisibleSplitsPending(t *testing.T) {
 		wantRun      bool
 		wantWithheld bool
 	}{
-		{name: "a visible workspace runs", ws: workspacestate.Workspace{ID: "a", Visibility: visibilitystate.UnselectedVisible}, wantRun: true},
-		{name: "the selection runs", ws: workspacestate.Workspace{ID: "a", Backlogged: true, Visibility: visibilitystate.Selected}, wantRun: true},
-		{name: "a workspace persisted not visible is withheld", ws: workspacestate.Workspace{ID: "a", Visibility: visibilitystate.NotVisible}, wantWithheld: true},
+		{name: "a visible workspace runs", ws: workspacestate.Workspace{ID: "a", Visibility: onscreenstate.UnselectedVisible}, wantRun: true},
+		{name: "the selection runs", ws: workspacestate.Workspace{ID: "a", Backlogged: true, Visibility: onscreenstate.Selected}, wantRun: true},
+		{name: "a workspace persisted not visible is withheld", ws: workspacestate.Workspace{ID: "a", Visibility: onscreenstate.NotVisible}, wantWithheld: true},
 		{name: "a backlogged workspace is withheld", ws: workspacestate.Workspace{ID: "a", Backlogged: true}, wantWithheld: true},
 		{name: "a folded workspace is withheld", ws: workspacestate.Workspace{ID: "a"}, folded: []ids.WorkspaceID{"a"}, wantWithheld: true},
 		{name: "a folded one-shot runs", ws: workspacestate.Workspace{ID: "a", OneShot: true}, folded: []ids.WorkspaceID{"a"}, wantRun: true},
-		{name: "a workspace beside a folded one runs", ws: workspacestate.Workspace{ID: "a", Visibility: visibilitystate.UnselectedVisible}, folded: []ids.WorkspaceID{"b"}, wantRun: true},
+		{name: "a workspace beside a folded one runs", ws: workspacestate.Workspace{ID: "a", Visibility: onscreenstate.UnselectedVisible}, folded: []ids.WorkspaceID{"b"}, wantRun: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,18 +176,18 @@ func TestOnlyVisibleReadsNothingForNothingPending(t *testing.T) {
 
 func TestWithLiveVisibilityStampsEachRecordAndLeavesTheRestAlone(t *testing.T) {
 	// Arrange
-	records := []workspacestate.Workspace{{ID: "a", Name: "one", Visibility: visibilitystate.NotVisible}, {ID: "b", Name: "two", Visibility: visibilitystate.Selected}}
-	live := map[ids.WorkspaceID]visibilitystate.Visibility{"a": visibilitystate.UnselectedVisible, "b": visibilitystate.NotVisible}
+	records := []workspacestate.Workspace{{ID: "a", Name: "one", Visibility: onscreenstate.NotVisible}, {ID: "b", Name: "two", Visibility: onscreenstate.Selected}}
+	live := map[ids.WorkspaceID]onscreenstate.Visibility{"a": onscreenstate.UnselectedVisible, "b": onscreenstate.NotVisible}
 
 	// Act
-	got := WithLiveVisibility(records, func(ws ids.WorkspaceID) visibilitystate.Visibility { return live[ws] })
+	got := WithLiveVisibility(records, func(ws ids.WorkspaceID) onscreenstate.Visibility { return live[ws] })
 
 	// Assert
-	want := []workspacestate.Workspace{{ID: "a", Name: "one", Visibility: visibilitystate.UnselectedVisible}, {ID: "b", Name: "two", Visibility: visibilitystate.NotVisible}}
+	want := []workspacestate.Workspace{{ID: "a", Name: "one", Visibility: onscreenstate.UnselectedVisible}, {ID: "b", Name: "two", Visibility: onscreenstate.NotVisible}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("WithLiveVisibility = %+v, want %+v", got, want)
 	}
-	if records[0].Visibility != visibilitystate.NotVisible {
+	if records[0].Visibility != onscreenstate.NotVisible {
 		t.Fatalf("the records handed in were changed: %+v", records)
 	}
 }
@@ -272,24 +272,24 @@ func TestJudgeDecidesByTheRostersStanding(t *testing.T) {
 	cases := []struct {
 		name     string
 		ws       workspacestate.Workspace
-		live     visibilitystate.Visibility
+		live     onscreenstate.Visibility
 		fold     *sidebarapi.Fold
 		queued   bool
 		wantRuns bool
 	}{
-		{name: "a workspace the roster shows runs under no fold", ws: workspacestate.Workspace{ID: "a"}, live: visibilitystate.UnselectedVisible, wantRuns: true},
-		{name: "the roster's live visibility beats a stale stored one", ws: workspacestate.Workspace{ID: "a", Visibility: visibilitystate.UnselectedVisible}, live: visibilitystate.NotVisible},
-		{name: "a workspace shown before its visibility was stored runs", ws: workspacestate.Workspace{ID: "a", Visibility: visibilitystate.NotVisible}, live: visibilitystate.Selected, wantRuns: true},
-		{name: "a workspace the roster folds names the fold and does not run", ws: workspacestate.Workspace{ID: "a"}, live: visibilitystate.NotVisible, fold: subsectionFold},
-		{name: "a one-shot the roster folds runs and still names the fold", ws: workspacestate.Workspace{ID: "a", OneShot: true}, live: visibilitystate.NotVisible, fold: subsectionFold, wantRuns: true},
-		{name: "a backlogged workspace with a merge queued runs", ws: workspacestate.Workspace{ID: "a", Backlogged: true}, live: visibilitystate.NotVisible, queued: true, wantRuns: true},
-		{name: "a backlogged workspace with no merge queued does not run", ws: workspacestate.Workspace{ID: "a", Backlogged: true}, live: visibilitystate.NotVisible},
+		{name: "a workspace the roster shows runs under no fold", ws: workspacestate.Workspace{ID: "a"}, live: onscreenstate.UnselectedVisible, wantRuns: true},
+		{name: "the roster's live visibility beats a stale stored one", ws: workspacestate.Workspace{ID: "a", Visibility: onscreenstate.UnselectedVisible}, live: onscreenstate.NotVisible},
+		{name: "a workspace shown before its visibility was stored runs", ws: workspacestate.Workspace{ID: "a", Visibility: onscreenstate.NotVisible}, live: onscreenstate.Selected, wantRuns: true},
+		{name: "a workspace the roster folds names the fold and does not run", ws: workspacestate.Workspace{ID: "a"}, live: onscreenstate.NotVisible, fold: subsectionFold},
+		{name: "a one-shot the roster folds runs and still names the fold", ws: workspacestate.Workspace{ID: "a", OneShot: true}, live: onscreenstate.NotVisible, fold: subsectionFold, wantRuns: true},
+		{name: "a backlogged workspace with a merge queued runs", ws: workspacestate.Workspace{ID: "a", Backlogged: true}, live: onscreenstate.NotVisible, queued: true, wantRuns: true},
+		{name: "a backlogged workspace with no merge queued does not run", ws: workspacestate.Workspace{ID: "a", Backlogged: true}, live: onscreenstate.NotVisible},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var asked []ids.WorkspaceID
-			live := func(ws ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+			live := func(ws ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
 				asked = append(asked, ws)
 				return tc.live, tc.fold
 			}

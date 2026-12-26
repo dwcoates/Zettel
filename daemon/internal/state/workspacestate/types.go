@@ -7,10 +7,8 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
-	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/watchkeys"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
@@ -152,7 +150,7 @@ type Workspace struct {
 	// Visibility is the workspace's persisted visibility (visibilitystate.go),
 	// as the roster last derived it: what every per-workspace allocation is
 	// gated on.
-	Visibility visibilitystate.Visibility
+	Visibility onscreenstate.Visibility
 	// FinishPlacement is where its finish joins the merge queue, fixed at its
 	// create (CreationJob.FinishPlacement); the zero value when its finish
 	// names its own.
@@ -210,7 +208,7 @@ type Workspace struct {
 	// CacheLapse is a BACKLOGGED workspace's projected cache lapse, as its shim
 	// last stated it (SetCacheLapse); nil when none is known. Never set on a
 	// workspace that is not backlogged.
-	CacheLapse *sessionstate.CacheLapse
+	CacheLapse *rowvalues.CacheLapse
 	// LastActivityAt is when the workspace LAST DID REAL WORK: the most recent
 	// turn start or turn close, stamped at the genuine activity edge inside the
 	// turn writes (PutTurn/CloseTurn), never at compose or select time. Nil
@@ -275,10 +273,10 @@ type Workspace struct {
 	// since the last prompt). It is what a daemon that did not see the turn
 	// end -- a successor after a handover, a restart -- draws the row from
 	// until a turn of its own supersedes it.
-	Result *promptstate.TurnResult
+	Result *rowvalues.TurnResult
 	// Effects are what a one-shot does once its own branch lands, beyond
 	// landing it (LandingEffects). Nil for every workspace created with none.
-	Effects *mergestate.LandingEffects
+	Effects *rowvalues.LandingEffects
 	// OneShot reports that the workspace was CREATED as a one-shot. It is
 	// READ-ONLY here: the fact is the creation job's (CreationJob.OneShot),
 	// read through the shared select list, so the record and the job can never
@@ -398,7 +396,7 @@ type RegisterFacts struct {
 	DefaultBranch string
 	// Effects are a one-shot's landing effects, nil for none. Only the
 	// creation path supplies them.
-	Effects *mergestate.LandingEffects
+	Effects *rowvalues.LandingEffects
 	// ContextFrom and RequestedBy are Workspace's derivation facts, supplied
 	// only by the creation path.
 	ContextFrom *ids.WorkspaceID
@@ -448,7 +446,7 @@ type RegisterFacts struct {
 	// for none. Set only with Intake.
 	Request *linkstate.ServiceRequest
 	// Originator records who created a MINTED workspace (its config spelling,
-	// mergeapi.Originator.String) in the insert's own transaction
+	// mergefacts.Originator.String) in the insert's own transaction
 	// (workspace_originators), so no read of the roster ever finds a created
 	// row without it: the name's emoji-ack glyph is drawn from the first
 	// publication on. Empty for a workspace nothing created (one Emacs

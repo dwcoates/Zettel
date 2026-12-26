@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
@@ -195,8 +195,8 @@ func TestADeployWaitingForItsTurnSaysHowManyAreAhead(t *testing.T) {
 	facts := w.h.factsOf(behind)
 
 	// Assert
-	if facts.Step != mergeapi.StepAwaitingTurn || facts.Ahead != 1 {
-		t.Fatalf("facts = step %q ahead %d, want %q with 1 ahead", facts.Step, facts.Ahead, mergeapi.StepAwaitingTurn)
+	if facts.Step != mergefacts.StepAwaitingTurn || facts.Ahead != 1 {
+		t.Fatalf("facts = step %q ahead %d, want %q with 1 ahead", facts.Step, facts.Ahead, mergefacts.StepAwaitingTurn)
 	}
 	if facts.Line.GetEnqueued() == nil {
 		t.Fatalf("line = %v, want the deploy ahead and its step", facts.Line)

@@ -72,8 +72,7 @@ func FamilyRoots(in []Workspace) map[ids.WorkspaceID]ids.WorkspaceID {
 // section draws it: its FAMILY ROOT's (FamilyRoots). A FAMILY NEVER SPLITS
 // ACROSS SECTIONS, as it never splits across subsections: a child of another
 // repository than its parent's nests under that parent, in the parent's
-// section, where its row begins a repository divider
-// (frontend.v1.RosterOpenRow.repository_divider).
+// section, where its row begins a repository divider.
 func SectionRepos(in []Workspace) map[ids.WorkspaceID]ids.RepoID {
 	root := FamilyRoots(in)
 	repoOf := make(map[ids.WorkspaceID]ids.RepoID, len(in))

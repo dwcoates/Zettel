@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
@@ -352,7 +352,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo mergestate.Repo
 					Reason:    &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{Summary: summary}},
 				}, headRecover)
 		}
-		o.publish(repo, ws, MergeFacts{State: StateFailed, FailedArea: mergeapi.FailedOther, Detail: summary})
+		o.publish(repo, ws, MergeFacts{State: StateFailed, FailedArea: mergefacts.FailedOther, Detail: summary})
 		o.ended(ctx, ws, Ending{Kind: EndingFailed, Summary: summary})
 		return nil
 	}
@@ -481,7 +481,7 @@ func (o *orchestrator) takeBackResume(ctx context.Context, repo mergestate.RepoK
 		// repair its record last stood on (drawBackInLine); the queue's redraw
 		// gives it its place.
 		o.publishHead(ws, lease, label, doc.QueuedMS, headWaiting, headRecover)
-		o.publish(repo, ws, MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(doc.QueuedMS), Step: mergeapi.StepEnqueued})
+		o.publish(repo, ws, MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(doc.QueuedMS), Step: mergefacts.StepEnqueued})
 		return
 	}
 	o.publishHead(ws, lease, label, doc.StartedMS, headMerging, headRecover)

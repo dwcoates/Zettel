@@ -1,0 +1,35 @@
+# What others draw or ask of a merge, for daemon/reposcans/movedecls -spec: its step
+# and facts, a fold's outcome, whose hooks a workspace runs and the loader of a brief.
+# They seldom change, and the merge verbs beside them do in every landing of the queue.
+internal/mergeapi	Originator	internal/mergefacts
+internal/mergeapi	OriginatorUserOrWorkspace	internal/mergefacts
+internal/mergeapi	OriginatorEmojiAck	internal/mergefacts
+internal/mergeapi	BriefLoader	internal/mergefacts
+internal/mergeapi	MergeFoldOutcome	internal/mergefacts
+internal/mergeapi	MergeFoldKept	internal/mergefacts
+internal/mergeapi	MergeFoldNoHead	internal/mergefacts
+internal/mergeapi	MergeFoldStoreFailed	internal/mergefacts
+internal/mergeapi	MergeFacts	internal/mergefacts
+internal/mergeapi	MergeFailedArea	internal/mergefacts
+internal/mergeapi	FailedConflicts	internal/mergefacts
+internal/mergeapi	FailedTests	internal/mergefacts
+internal/mergeapi	FailedOther	internal/mergefacts
+internal/mergeapi	FailedHook	internal/mergefacts
+internal/mergeapi	MergeStep	internal/mergefacts
+internal/mergeapi	StepEnqueued	internal/mergefacts
+internal/mergeapi	StepAwaitingFree	internal/mergefacts
+internal/mergeapi	StepPreDeploy	internal/mergefacts
+internal/mergeapi	StepRebasing	internal/mergefacts
+internal/mergeapi	StepConflictResolution	internal/mergefacts
+internal/mergeapi	StepTesting	internal/mergefacts
+internal/mergeapi	StepFixing	internal/mergefacts
+internal/mergeapi	StepCommitting	internal/mergefacts
+internal/mergeapi	StepDeploying	internal/mergefacts
+internal/mergeapi	StepPostDeploy	internal/mergefacts
+internal/mergeapi	StepFinishing	internal/mergefacts
+internal/mergeapi	StepAwaitingTurn	internal/mergefacts
+internal/mergeapi	StepGithubMergeQueue	internal/mergefacts
+internal/mergeapi	StepTestingFix	internal/mergefacts
+internal/mergeapi	StepDeployingFix	internal/mergefacts
+internal/mergeapi	TestTheStoredEmojiAckSpellingIsTheOriginators	internal/mergefacts
+internal/mergeapi	TestMergeStepWordsAreThePlainWordsOfEachStep	internal/mergefacts

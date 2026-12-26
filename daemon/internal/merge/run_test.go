@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
@@ -766,8 +767,8 @@ func TestDrawLiveStandsAnAgenticRoundLive(t *testing.T) {
 	round := r.openTab(context.Background(), TabFixes)
 
 	// Act.
-	r.drawLive(context.Background(), round, mergeapi.StepFixing, fixingLine([]string{"daemon"}),
-		func(f *mergeapi.MergeFacts) { f.Attempt = 2 }, fixingKey(1), func(waiting bool) {
+	r.drawLive(context.Background(), round, mergefacts.StepFixing, fixingLine([]string{"daemon"}),
+		func(f *mergefacts.MergeFacts) { f.Attempt = 2 }, fixingKey(1), func(waiting bool) {
 			st := round.live()
 			st.waiting = waiting
 			r.publish(fixingKey(1), fixingTab(1, st, 2))
@@ -779,7 +780,7 @@ func TestDrawLiveStandsAnAgenticRoundLive(t *testing.T) {
 		t.Fatalf("addresses = %v, want the round addressed once", h.feed.installed())
 	}
 	facts := h.footer.last()
-	if facts.Step != mergeapi.StepFixing || facts.Attempt != 2 || facts.Line.GetFixing() == nil {
+	if facts.Step != mergefacts.StepFixing || facts.Attempt != 2 || facts.Line.GetFixing() == nil {
 		t.Fatalf("facts = %+v, want the fixing step with its attempt and line", facts)
 	}
 	if h.feed.lastTabOfKind(rowTestsRunFixing) == nil {

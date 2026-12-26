@@ -4,6 +4,9 @@ import (
 	"context"
 	"time"
 
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
+	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/health"
@@ -46,7 +49,7 @@ type State interface {
 	RefuseFamilyFinish(ctx context.Context, id ids.WorkspaceID, policy workspacestate.ChildrenPolicy) error
 	OpenChildren(ctx context.Context, parent ids.WorkspaceID) ([]workspacestate.FamilyRef, error)
 	Reopen(ctx context.Context, id ids.WorkspaceID, serving ids.InstanceID) error
-	Select(ctx context.Context, id ids.WorkspaceID, write viewstate.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (viewstate.Selection, error)
+	Select(ctx context.Context, id ids.WorkspaceID, write displaystate.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (viewstate.Selection, error)
 	Current(ctx context.Context) (*ids.WorkspaceID, error)
 	SetPriority(ctx context.Context, id ids.WorkspaceID, p *watchkeys.Priority) error
 	SetDisabled(ctx context.Context, id ids.WorkspaceID, disabled bool, at time.Time) error
@@ -98,9 +101,9 @@ type State interface {
 	HasTurns(ctx context.Context, id ids.WorkspaceID) (bool, error)
 	HasTurnOfOrigin(ctx context.Context, id ids.WorkspaceID, origin string) (bool, error)
 	RecentConversationPrompts(ctx context.Context, id ids.WorkspaceID, limit int) ([]promptstate.ConversationPrompt, error)
-	BindSession(ctx context.Context, sess sessionstate.Session, owed *promptstate.OwedStartWork) error
-	BindSessionToOwnFork(ctx context.Context, sess sessionstate.Session, parentVendorSessionID string, owed *promptstate.OwedStartWork) error
-	OwedStartWork(ctx context.Context, id ids.WorkspaceID) (promptstate.OwedStartWork, bool, error)
+	BindSession(ctx context.Context, sess sessionstate.Session, owed *rowvalues.OwedStartWork) error
+	BindSessionToOwnFork(ctx context.Context, sess sessionstate.Session, parentVendorSessionID string, owed *rowvalues.OwedStartWork) error
+	OwedStartWork(ctx context.Context, id ids.WorkspaceID) (rowvalues.OwedStartWork, bool, error)
 	SettleOwedStartWork(ctx context.Context, id ids.WorkspaceID, summary string) error
 	PutPendingFork(ctx context.Context, fork sessionstate.PendingFork) error
 	PendingFork(ctx context.Context, id ids.WorkspaceID) (sessionstate.PendingFork, bool, error)
@@ -179,7 +182,7 @@ type State interface {
 	SetOneShot(ctx context.Context, id ids.WorkspaceID, oneShot bool) error
 	WorkspaceSubscribers(ctx context.Context, followed ids.WorkspaceID) ([]noticestate.WorkspaceSubscription, error)
 	StampUserAttention(ctx context.Context, kind viewstate.AttentionKind, target string, at time.Time) error
-	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
+	OpenFault(ctx context.Context, f faultstate.Fault) (ids.FaultID, error)
 	PutAccountDefaultModel(ctx context.Context, configDir string, model string) error
 	AccountDefaultModel(ctx context.Context, configDir string) (string, bool, error)
 	RolledBackTurns(ctx context.Context, id ids.WorkspaceID) ([]ids.TurnID, error)

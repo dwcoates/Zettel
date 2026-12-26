@@ -1,7 +1,7 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 )
 
 // Withheld answers whether the tab bar withholds the workspace's tab by the
@@ -11,14 +11,14 @@ import (
 // sections' half of the picture: what a fold leaves drawn is the persisted
 // visibility (Visibility), which a working or unviewed workspace under a fold
 // is visible by, and which is the one fact every allocation reads.
-func (ws Workspace) Withheld(folded bool) visibilitystate.Withholding {
+func (ws Workspace) Withheld(folded bool) onscreenstate.Withholding {
 	switch {
 	case ws.InBacklog():
-		return visibilitystate.WithheldBacklogged
+		return onscreenstate.WithheldBacklogged
 	case folded:
-		return visibilitystate.WithheldCollapsed
+		return onscreenstate.WithheldCollapsed
 	default:
-		return visibilitystate.Drawn
+		return onscreenstate.Drawn
 	}
 }
 
@@ -139,7 +139,7 @@ func (ws Workspace) Runs(folded, mergeQueued bool) bool {
 	if ws.Visibility.Visible() || mergeQueued || ws.AlwaysShown() {
 		return true
 	}
-	if ws.Withheld(folded) != visibilitystate.WithheldCollapsed {
+	if ws.Withheld(folded) != onscreenstate.WithheldCollapsed {
 		return false
 	}
 	_, spared := ws.FoldSpare()

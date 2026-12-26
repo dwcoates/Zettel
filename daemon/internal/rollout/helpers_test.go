@@ -14,8 +14,8 @@ import (
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
@@ -1832,9 +1832,9 @@ func (h *harness) publishedWorkspaces() []ids.WorkspaceID {
 
 // workspace registers one workspace served by this daemon, with a live shim.
 // persistVisibility persists V as WS's visibility, as the roster does.
-func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v visibilitystate.Visibility) {
+func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v onscreenstate.Visibility) {
 	t.Helper()
-	if err := h.db.SetVisibilities(context.Background(), selfInstance, map[ids.WorkspaceID]visibilitystate.Visibility{ws: v}); err != nil {
+	if err := h.db.SetVisibilities(context.Background(), selfInstance, map[ids.WorkspaceID]onscreenstate.Visibility{ws: v}); err != nil {
 		t.Fatalf("SetVisibilities: %v", err)
 	}
 }
@@ -1924,7 +1924,7 @@ func (h *harness) serveLive(t *testing.T, ws workspacestate.Workspace) {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	// An ordinary open workspace is one the roster shows.
-	persistVisibility(t, h, ws.ID, visibilitystate.UnselectedVisible)
+	persistVisibility(t, h, ws.ID, onscreenstate.UnselectedVisible)
 	h.freeness.SetFree(ws.ID, true)
 	h.fleet.live[ws.ID] = newFakeShim(pid, h.order)
 	// The registry NORMALIZES the dir (macOS resolves /var to /private/var), and

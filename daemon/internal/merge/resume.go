@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -154,7 +154,7 @@ func (r *run) resumeRun(ctx context.Context) error {
 }
 
 // factsNow is the run's standing footer facts.
-func (r *run) factsNow() mergeapi.MergeFacts {
+func (r *run) factsNow() mergefacts.MergeFacts {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.facts
@@ -379,6 +379,6 @@ func (r *run) contradiction(ctx context.Context, what string) *outcome {
 	summary := "the merge could not resume after the restart: " + what
 	r.o.log(ctx, r.ws).Error("daemon.merge.resume", "the tree contradicts the merge's progress record; the merge fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(), "contradiction": what})
-	out := failedIn(mergeapi.FailedOther, summary)
+	out := failedIn(mergefacts.FailedOther, summary)
 	return &out
 }

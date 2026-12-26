@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 )
 
 // This file is a deploy's CONCURRENT STAGES (repoconfig.v1.LifecycleConfig
@@ -93,7 +93,7 @@ func (r *run) awaitTurn(ctx context.Context) error {
 			}
 			aheadName = name
 		}
-		r.setStep(ctx, mergeapi.StepAwaitingTurn, func(f *mergeapi.MergeFacts) {
+		r.setStep(ctx, mergefacts.StepAwaitingTurn, func(f *mergefacts.MergeFacts) {
 			f.Ahead = place.rank
 			if found {
 				f.Line, f.LineAt = ahead.enqueuedLine(aheadName)

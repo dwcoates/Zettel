@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -60,7 +60,7 @@ const (
 func LandingTarget(reg Registry, tabs []Tab, from workspacestate.Workspace, within viewstate.FoldMembers) (workspacestate.Workspace, Landing, bool) {
 	at := slices.IndexFunc(tabs, func(t Tab) bool { return t.Workspace.ID == from.ID })
 	lands := func(t Tab) bool {
-		return t.Workspace.ID != from.ID && t.Withheld == visibilitystate.Drawn && (within == nil || !within(t.Workspace))
+		return t.Workspace.ID != from.ID && t.Withheld == onscreenstate.Drawn && (within == nil || !within(t.Workspace))
 	}
 	ancestors := ancestorsOf(reg.Workspaces, from)
 	_, hasRepo := workspacestate.RepositoryWithID(reg.Repositories, from.Repo)

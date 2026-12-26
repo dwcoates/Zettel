@@ -29,7 +29,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
@@ -67,7 +67,7 @@ type Store interface {
 type Deps struct {
 	Store Store
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// Notices measures every notice submitted (briefprompt.Composer.Meter).
 	Notices briefprompt.Meter
 	// MintKey mints an idempotency key for one submission.

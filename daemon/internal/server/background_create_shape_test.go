@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 )
@@ -26,7 +26,7 @@ func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *test
 	callerCtx, callerCancel := context.WithCancel(admitted)
 	bgCtx, cancel := s.backgroundContext(callerCtx)
 
-	spec := workspaceapi.NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+	spec := workspaceapi.NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 	spec.RepoDir = "/tmp/repo"
 
 	// Act.
@@ -89,7 +89,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 			s := h.Server.(*server)
 			h.Verbs.createPanic = value
 			stream := proveDaemonSubscription(t, h)
-			spec := workspaceapi.NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+			spec := workspaceapi.NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 			spec.RepoDir = "/tmp/repo"
 			reporter := s.CreateProgress("op-panics")
 			spec.Progress = reporter

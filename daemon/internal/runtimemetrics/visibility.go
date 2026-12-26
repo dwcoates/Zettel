@@ -4,6 +4,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/visibilitystate"
 )
 
@@ -70,7 +71,7 @@ func (s *Surface) SetVisibilityCounts(counts map[visibilitystate.VisibilityReaso
 
 // CountVisibilityChange implements sidebar.VisibilityTelemetry. The off
 // surface records nothing.
-func (s *Surface) CountVisibilityChange(from, to visibilitystate.Visibility, reason visibilitystate.VisibilityReason) {
+func (s *Surface) CountVisibilityChange(from, to onscreenstate.Visibility, reason visibilitystate.VisibilityReason) {
 	if s == nil {
 		return
 	}

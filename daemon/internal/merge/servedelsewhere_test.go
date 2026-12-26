@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/ids"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -40,7 +41,7 @@ func closesOnLanding(h *harness, ws ids.WorkspaceID) {
 	h.t.Helper()
 	h.registerOther(closedByLanding, "closed-one", "b-closed")
 	setRecord(h, ws, func(record *workspacestate.Workspace) {
-		record.OneShot, record.Effects = true, &mergestate.LandingEffects{CloseAfter: closedByLanding}
+		record.OneShot, record.Effects = true, &rowvalues.LandingEffects{CloseAfter: closedByLanding}
 	})
 }
 
@@ -436,7 +437,7 @@ func TestALandingLeavesOpenTheWorkspaceItClosesWhenThatOneMovedMeanwhile(t *test
 			h.runner.before = func() { moveErr = tt.move(h) }
 
 			// Act
-			landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
+			landOneShot(t, h, &rowvalues.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 			// Assert
 			if moveErr != nil {

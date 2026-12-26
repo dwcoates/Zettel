@@ -12,10 +12,11 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -139,7 +140,7 @@ type core struct {
 	visibilities VisibilitySink
 	// pendingVisibilities are the visibility changes a render found, reported
 	// after the lock is released.
-	pendingVisibilities map[ids.WorkspaceID]visibilitystate.Visibility
+	pendingVisibilities map[ids.WorkspaceID]onscreenstate.Visibility
 	// pendingShimHolds are the workspaces whose shim hold a render changed,
 	// reported after the lock is released; shimHolds is told them
 	// (WithShimHoldSink), nil telling nobody.
@@ -218,7 +219,7 @@ type core struct {
 // resultChange is one workspace's changed last turn result.
 type resultChange struct {
 	ws     ids.WorkspaceID
-	result *promptstate.TurnResult
+	result *rowvalues.TurnResult
 }
 
 // viewedChange is one workspace's changed viewed fact.
@@ -1146,7 +1147,7 @@ func (r *resolver) forgetNuked() {
 //
 // A STATEMENT THAT MOVES NOTHING DRAWN RENDERS NOTHING: every change of a merge
 // queue restates every waiting merge's facts, for the place the footer draws.
-func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
+func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
 		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
 			drawn := mergeDrawnOf(facts)

@@ -11,8 +11,8 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -26,13 +26,13 @@ import (
 // resolved-at once closed.
 type fakeFaults struct {
 	mu     sync.Mutex
-	faults []viewstate.Fault
+	faults []faultstate.Fault
 	closed map[ids.FaultID]time.Time
 	// openErr fails OpenFault.
 	openErr error
 }
 
-func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.FaultID, error) {
+func (f *fakeFaults) OpenFault(_ context.Context, fault faultstate.Fault) (ids.FaultID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openErr != nil {
@@ -43,10 +43,10 @@ func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.Fa
 	return fault.ID, nil
 }
 
-func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (f *fakeFaults) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []viewstate.Fault
+	var out []faultstate.Fault
 	for _, fault := range f.faults {
 		if _, done := f.closed[fault.ID]; done {
 			continue
@@ -70,10 +70,10 @@ func (f *fakeFaults) CloseFault(_ context.Context, id ids.FaultID, at time.Time)
 }
 
 // standing answers the faults of KIND that stand.
-func (f *fakeFaults) standing(t *testing.T, kind string) []viewstate.Fault {
+func (f *fakeFaults) standing(t *testing.T, kind string) []faultstate.Fault {
 	t.Helper()
-	open, _ := f.OpenFaults(context.Background(), viewstate.FaultScope{})
-	var out []viewstate.Fault
+	open, _ := f.OpenFaults(context.Background(), faultstate.FaultScope{})
+	var out []faultstate.Fault
 	for _, fault := range open {
 		if fault.Kind == kind {
 			out = append(out, fault)
@@ -84,7 +84,7 @@ func (f *fakeFaults) standing(t *testing.T, kind string) []viewstate.Fault {
 
 // oneUndelivered answers the one standing undelivered fault, failing the
 // test unless exactly one stands, for the workspace.
-func oneUndelivered(t *testing.T, h *harness) viewstate.Fault {
+func oneUndelivered(t *testing.T, h *harness) faultstate.Fault {
 	t.Helper()
 	standing := h.faults.standing(t, health.KindKeepaliveUndelivered)
 	if len(standing) != 1 || standing[0].Workspace == nil || *standing[0].Workspace != theWorkspace {

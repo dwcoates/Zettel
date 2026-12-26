@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
@@ -85,7 +86,7 @@ type Untold interface {
 }
 
 // Records reads a followed workspace's registry record: a landed one-shot's
-// landing effects (mergestate.LandingEffects).
+// landing effects (rowvalues.LandingEffects).
 type Records interface {
 	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
 }
@@ -114,7 +115,7 @@ type Deps struct {
 	// end for.
 	Judging Judging
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
@@ -576,7 +577,7 @@ var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]noticestate.Workspace
 }()
 
 // compactRequester sends the requester of landed workspace WS its /compact
-// when WS's creator asked for it (mergestate.LandingEffects.CompactRequester),
+// when WS's creator asked for it (rowvalues.LandingEffects.CompactRequester),
 // through the one compaction path (promptapi.SubmitCompaction): deferred
 // behind the landing notice's turn. Every failure
 // is recorded here and ends the compaction; the landing stands.

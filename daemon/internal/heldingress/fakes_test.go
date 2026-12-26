@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
@@ -48,7 +49,7 @@ func newFakeHandler() *fakeHandler {
 	return &fakeHandler{accepted: map[string]bool{}, deliveries: map[string]int{}, refuse: map[string]error{}, hang: map[string]bool{}}
 }
 
-func (h *fakeHandler) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func (h *fakeHandler) SubmitHeld(ctx context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	key := p.Key
 	call := submission{WS: p.Workspace.ID, Key: key, Text: p.Said.GetContent().GetBlocks()[0].GetText().GetText(), Origin: p.Origin, Delivery: p.Delivery}
 	if p.Reference != nil {

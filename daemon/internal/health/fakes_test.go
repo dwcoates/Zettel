@@ -8,8 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/state/faultstate"
 )
 
 // errStub is what every unstubbed fake call answers with, so a test that
@@ -24,14 +23,14 @@ var errStub = errors.New("health test: unstubbed call")
 type stubDB struct {
 	State
 
-	workspaces   map[ids.WorkspaceID]workspacestate.Workspace
+	dirs         map[ids.WorkspaceID]string
 	workspaceErr error
 
-	faults    []viewstate.Fault
+	faults    []faultstate.Fault
 	faultsErr error
-	scopes    []viewstate.FaultScope
+	scopes    []faultstate.FaultScope
 
-	openedFault viewstate.Fault
+	openedFault faultstate.Fault
 	openedID    ids.FaultID
 	openErr     error
 
@@ -40,18 +39,18 @@ type stubDB struct {
 	closeErr error
 }
 
-func (d *stubDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
+func (d *stubDB) StoredDir(_ context.Context, id ids.WorkspaceID) (string, error) {
 	if d.workspaceErr != nil {
-		return workspacestate.Workspace{}, d.workspaceErr
+		return "", d.workspaceErr
 	}
-	w, ok := d.workspaces[id]
+	dir, ok := d.dirs[id]
 	if !ok {
-		return workspacestate.Workspace{}, errors.New("no such workspace")
+		return "", errors.New("no such workspace")
 	}
-	return w, nil
+	return dir, nil
 }
 
-func (d *stubDB) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (d *stubDB) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	d.scopes = append(d.scopes, scope)
 	if d.faultsErr != nil {
 		return nil, d.faultsErr
@@ -59,7 +58,7 @@ func (d *stubDB) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]vi
 	return d.faults, nil
 }
 
-func (d *stubDB) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
+func (d *stubDB) OpenFault(_ context.Context, f faultstate.Fault) (ids.FaultID, error) {
 	if d.openErr != nil {
 		return "", d.openErr
 	}
@@ -160,7 +159,7 @@ type memFaults struct {
 	State
 
 	seq    int
-	faults []viewstate.Fault
+	faults []faultstate.Fault
 	closed map[ids.FaultID]time.Time
 
 	readErr  error
@@ -170,12 +169,12 @@ type memFaults struct {
 func newMemFaults() *memFaults { return &memFaults{closed: map[ids.FaultID]time.Time{}} }
 
 // seed records a standing fault directly and answers its id.
-func (m *memFaults) seed(f viewstate.Fault) ids.FaultID {
+func (m *memFaults) seed(f faultstate.Fault) ids.FaultID {
 	id, _ := m.OpenFault(context.Background(), f)
 	return id
 }
 
-func (m *memFaults) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
+func (m *memFaults) OpenFault(_ context.Context, f faultstate.Fault) (ids.FaultID, error) {
 	m.seq++
 	f.ID = ids.FaultID("fault-" + string(rune('0'+m.seq)))
 	m.faults = append(m.faults, f)
@@ -190,11 +189,11 @@ func (m *memFaults) CloseFault(_ context.Context, id ids.FaultID, at time.Time) 
 	return nil
 }
 
-func (m *memFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (m *memFaults) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	if m.readErr != nil {
 		return nil, m.readErr
 	}
-	var out []viewstate.Fault
+	var out []faultstate.Fault
 	for _, f := range m.faults {
 		if _, gone := m.closed[f.ID]; gone {
 			continue

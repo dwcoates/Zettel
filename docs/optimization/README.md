@@ -79,9 +79,9 @@ judged on 2026-12-26, 7 were met, 39 were not, and 14 were too early to say.
    work outside its tests from 100 to 41 s a branch, partly by batching. `PRODUCTION-PERFORMANCE.md`,
    and every verdict in `scoreboard/production-performance.md`
 10. **Daemon decomposition.** Goal: a commit reruns 9 test packages at the median and 45
-    at the 90th percentile. Components stopped linking each other's code. Replayed, not
-    read from gates: median 34 to 15. Missed: both, and the 90th percentile rose, 77 to 83.
-    `decomposition/PLAN.md`
+    at the 90th percentile. Components stopped linking each other's code, and shared
+    packages carry less. Replayed, not read from gates: median 34 to 15, 90th percentile 77
+    to 64. Missed: both. `decomposition/PLAN.md`
 
 ## Tried or measured, and dropped
 

@@ -10,21 +10,21 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 )
 
 // fakeVisibilityWriter records SetVisibilities calls and answers err. It
 // refuses a call naming a workspace in forgotten, as the store does.
 type fakeVisibilityWriter struct {
 	daemon ids.InstanceID
-	calls  []map[ids.WorkspaceID]visibilitystate.Visibility
+	calls  []map[ids.WorkspaceID]onscreenstate.Visibility
 	err    error
 	// forgotten are the workspaces the record no longer holds.
 	forgotten []ids.WorkspaceID
 }
 
-func (f *fakeVisibilityWriter) SetVisibilities(_ context.Context, daemon ids.InstanceID, changes map[ids.WorkspaceID]visibilitystate.Visibility) error {
+func (f *fakeVisibilityWriter) SetVisibilities(_ context.Context, daemon ids.InstanceID, changes map[ids.WorkspaceID]onscreenstate.Visibility) error {
 	f.daemon = daemon
 	f.calls = append(f.calls, changes)
 	for _, ws := range f.forgotten {
@@ -41,7 +41,7 @@ func TestRosterVisibilityWritesEachReportedChange(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	err := rosterVisibility(db, "daemon-this", log)("ws-1", visibilitystate.NotVisible)
+	err := rosterVisibility(db, "daemon-this", log)("ws-1", onscreenstate.NotVisible)
 
 	// Assert.
 	if err != nil {
@@ -50,7 +50,7 @@ func TestRosterVisibilityWritesEachReportedChange(t *testing.T) {
 	if db.daemon != "daemon-this" {
 		t.Fatalf("written as daemon %q, want this one", db.daemon)
 	}
-	want := []map[ids.WorkspaceID]visibilitystate.Visibility{{"ws-1": visibilitystate.NotVisible}}
+	want := []map[ids.WorkspaceID]onscreenstate.Visibility{{"ws-1": onscreenstate.NotVisible}}
 	if !reflect.DeepEqual(db.calls, want) {
 		t.Fatalf("SetVisibilities calls = %v, want exactly the reported visibility", db.calls)
 	}
@@ -67,7 +67,7 @@ func TestRosterVisibilityRecordsAFailedWriteAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	err := rosterVisibility(db, "daemon-this", log)("ws-1", visibilitystate.Selected)
+	err := rosterVisibility(db, "daemon-this", log)("ws-1", onscreenstate.Selected)
 
 	// Assert.
 	if !errors.Is(err, db.err) {
@@ -77,7 +77,7 @@ func TestRosterVisibilityRecordsAFailedWriteAtError(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the failed write at ERROR", log.Records())
 	}
-	if record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["visibility"] != visibilitystate.Selected.String() {
+	if record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["visibility"] != onscreenstate.Selected.String() {
 		t.Fatalf("record context = %v, want the workspace, the visibility and the cause", record.Context)
 	}
 }
@@ -96,7 +96,7 @@ func TestRosterVisibilitiesWritesEveryChangeInOneCall(t *testing.T) {
 			// Arrange.
 			db := &fakeVisibilityWriter{err: tt.err}
 			log := dlog.NewTestLogger()
-			changes := map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.NotVisible, "ws-2": visibilitystate.Selected}
+			changes := map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.NotVisible, "ws-2": onscreenstate.Selected}
 
 			// Act.
 			failed := rosterVisibilities(db, "daemon-this", log)(changes)
@@ -105,7 +105,7 @@ func TestRosterVisibilitiesWritesEveryChangeInOneCall(t *testing.T) {
 			if len(failed) != 0 || db.daemon != "daemon-this" {
 				t.Fatalf("failed = %v written as %q, want none as this daemon", failed, db.daemon)
 			}
-			if !reflect.DeepEqual(db.calls, []map[ids.WorkspaceID]visibilitystate.Visibility{changes}) {
+			if !reflect.DeepEqual(db.calls, []map[ids.WorkspaceID]onscreenstate.Visibility{changes}) {
 				t.Fatalf("SetVisibilities calls = %v, want one of every change", db.calls)
 			}
 			if len(log.Records()) != 0 {
@@ -121,14 +121,14 @@ func TestRosterVisibilitiesWritesTheOthersOfAForgottenWorkspace(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	failed := rosterVisibilities(db, "daemon-this", log)(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.Selected, "ws-gone": visibilitystate.NotVisible})
+	failed := rosterVisibilities(db, "daemon-this", log)(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.Selected, "ws-gone": onscreenstate.NotVisible})
 
 	// Assert.
 	if len(failed) != 0 {
 		t.Fatalf("failed = %v, want none: nothing is lost with a forgotten workspace", failed)
 	}
-	if !slices.ContainsFunc(db.calls, func(call map[ids.WorkspaceID]visibilitystate.Visibility) bool {
-		return reflect.DeepEqual(call, map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.Selected})
+	if !slices.ContainsFunc(db.calls, func(call map[ids.WorkspaceID]onscreenstate.Visibility) bool {
+		return reflect.DeepEqual(call, map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.Selected})
 	}) {
 		t.Fatalf("SetVisibilities calls = %v, want ws-1 written by itself", db.calls)
 	}
@@ -143,7 +143,7 @@ func TestRosterVisibilitiesRecordsAFailedWriteOnce(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	failed := rosterVisibilities(db, "daemon-this", log)(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.Selected, "ws-2": visibilitystate.NotVisible})
+	failed := rosterVisibilities(db, "daemon-this", log)(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.Selected, "ws-2": onscreenstate.NotVisible})
 
 	// Assert: every workspace's write failed, and is still to be made.
 	if len(failed) != 2 || !errors.Is(failed["ws-1"], db.err) || !errors.Is(failed["ws-2"], db.err) {

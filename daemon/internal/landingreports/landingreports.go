@@ -15,6 +15,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -41,7 +42,7 @@ type Deps struct {
 	DB      ReportStore
 	Prompts Prompts
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// MintKey mints an idempotency key for one submission
 	// (promptapi.MintKey): every handback is its own submission.
 	MintKey func(prefix string) (string, error)

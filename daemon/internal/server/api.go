@@ -19,9 +19,10 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -442,7 +443,7 @@ type Server interface {
 	// SubmitHeld submits a held prompt exactly as SubmitPrompt submits a sent
 	// one, with the prompt's own reference in place of what is asked about,
 	// highlighted or selected now (held_prompt.go).
-	SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error)
+	SubmitHeld(ctx context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error)
 
 	// AwaitLinksTold waits, within BOUND, until every followed link a click
 	// began to tell of is recorded or its failure is (tellLinkFollowed), and
@@ -993,8 +994,8 @@ func New(deps Deps) (Server, error) {
 		composerEntryTopics:     make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedComposerEntry]),
 		// Each zoom starts at the persistence default; Prime seeds the stored
 		// value onto its topic before anything is served.
-		feedText:    newTextScale(feedTextScaleSurface(deps.DB), viewstate.DefaultFeedTextScale),
-		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), viewstate.DefaultSidebarTextScale),
+		feedText:    newTextScale(feedTextScaleSurface(deps.DB), displaystate.DefaultFeedTextScale),
+		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), displaystate.DefaultSidebarTextScale),
 	}
 
 	// THE STANDING ASK moves on the feed's edges, not on any of the host

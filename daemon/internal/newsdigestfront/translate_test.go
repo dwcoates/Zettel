@@ -266,8 +266,8 @@ var skippedFrontendMessages = map[protoreflect.Name]bool{
 // frontend has no digest message the service lacks, but the Agent SDK version
 // the daemon states.
 func TestDigestMirrorsFrontend(t *testing.T) {
-	service := (&newsdigestv1.DigestOverlay{}).ProtoReflect().Descriptor().ParentFile().Messages()
-	frontendFile := (&frontendv1.NewsDigestOverlay{}).ProtoReflect().Descriptor().ParentFile().Messages()
+	service := newsdigestv1.File_newsdigest_v1_digest_proto.Messages()
+	frontendFile := frontendv1.File_frontend_v1_news_digest_proto.Messages()
 	for i := 0; i < service.Len(); i++ {
 		sm := service.Get(i)
 		fm := frontendFile.ByName(mirrorName(sm.Name()))

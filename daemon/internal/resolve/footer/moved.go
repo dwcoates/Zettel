@@ -2,36 +2,37 @@ package footer
 
 import (
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/viewapi"
 )
 
 type (
-	MergeFacts      = mergeapi.MergeFacts
-	MergeFailedArea = mergeapi.MergeFailedArea
-	MergeStep       = mergeapi.MergeStep
+	MergeFacts      = mergefacts.MergeFacts
+	MergeFailedArea = mergefacts.MergeFailedArea
+	MergeStep       = mergefacts.MergeStep
 	TurnSpent       = mergeapi.TurnSpent
 )
 
 const (
-	FailedConflicts        = mergeapi.FailedConflicts
-	FailedHook             = mergeapi.FailedHook
-	FailedOther            = mergeapi.FailedOther
-	FailedTests            = mergeapi.FailedTests
-	StepAwaitingFree       = mergeapi.StepAwaitingFree
-	StepAwaitingTurn       = mergeapi.StepAwaitingTurn
-	StepCommitting         = mergeapi.StepCommitting
-	StepConflictResolution = mergeapi.StepConflictResolution
-	StepDeploying          = mergeapi.StepDeploying
-	StepDeployingFix       = mergeapi.StepDeployingFix
-	StepEnqueued           = mergeapi.StepEnqueued
-	StepFinishing          = mergeapi.StepFinishing
-	StepFixing             = mergeapi.StepFixing
-	StepGithubMergeQueue   = mergeapi.StepGithubMergeQueue
-	StepPostDeploy         = mergeapi.StepPostDeploy
-	StepPreDeploy          = mergeapi.StepPreDeploy
-	StepRebasing           = mergeapi.StepRebasing
-	StepTesting            = mergeapi.StepTesting
-	StepTestingFix         = mergeapi.StepTestingFix
+	FailedConflicts        = mergefacts.FailedConflicts
+	FailedHook             = mergefacts.FailedHook
+	FailedOther            = mergefacts.FailedOther
+	FailedTests            = mergefacts.FailedTests
+	StepAwaitingFree       = mergefacts.StepAwaitingFree
+	StepAwaitingTurn       = mergefacts.StepAwaitingTurn
+	StepCommitting         = mergefacts.StepCommitting
+	StepConflictResolution = mergefacts.StepConflictResolution
+	StepDeploying          = mergefacts.StepDeploying
+	StepDeployingFix       = mergefacts.StepDeployingFix
+	StepEnqueued           = mergefacts.StepEnqueued
+	StepFinishing          = mergefacts.StepFinishing
+	StepFixing             = mergefacts.StepFixing
+	StepGithubMergeQueue   = mergefacts.StepGithubMergeQueue
+	StepPostDeploy         = mergefacts.StepPostDeploy
+	StepPreDeploy          = mergefacts.StepPreDeploy
+	StepRebasing           = mergefacts.StepRebasing
+	StepTesting            = mergefacts.StepTesting
+	StepTestingFix         = mergefacts.StepTestingFix
 )
 
 type (

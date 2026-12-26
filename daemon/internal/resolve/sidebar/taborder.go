@@ -5,8 +5,8 @@ import (
 	"maps"
 	"slices"
 
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -259,7 +259,7 @@ func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsit
 		if placed[ws.ID] {
 			// THE SELECTION IS REG.CURRENT's, whatever the row's own flag says
 			// (the resolver takes a switch between registry installs), and it
-			// is what a fold draws inside itself (visibilitystate.Visibility).
+			// is what a fold draws inside itself (onscreenstate.Visibility).
 			ws.Current = reg.Current != nil && *reg.Current == ws.ID
 			members = append(members, ws)
 		}
@@ -536,7 +536,7 @@ func tabsOf(spaces []openNode) []Tab {
 func CollapsedFolds(tabs []Tab) map[ids.WorkspaceID]Fold {
 	out := map[ids.WorkspaceID]Fold{}
 	for _, tab := range tabs {
-		if tab.Withheld != visibilitystate.WithheldCollapsed {
+		if tab.Withheld != onscreenstate.WithheldCollapsed {
 			continue
 		}
 		if tab.Fold == nil {

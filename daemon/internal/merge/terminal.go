@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -185,7 +185,7 @@ func (r *run) success(endedMS int64, out outcome) *frontendv1.FeedMergeSuccess {
 // the requester's "merge failed" with its area. The workspace is handed back:
 // the merge leaves the queue at once, and the user's next prompt is an
 // ordinary turn.
-func (r *run) failedTerminal(ctx context.Context, summary string, area mergeapi.MergeFailedArea) {
+func (r *run) failedTerminal(ctx context.Context, summary string, area mergefacts.MergeFailedArea) {
 	if r.lease.ID != "" {
 		r.head(&frontendv1.FeedMergeError{
 			EndedAtMs: r.o.nowMS(),
@@ -503,7 +503,7 @@ func (r *run) abort(ctx context.Context, summary string) {
 	if r.exiting() {
 		r.o.deps.Log.Global().Info("daemon.merge.stop", "a merge ended when the daemon exited", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": summary})
-		r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, nil)
+		r.teardown(ctx, outcome{failed: summary, area: mergefacts.FailedOther}, nil)
 		return
 	}
 	// THE FAULT IS RECORDED HERE, at ERROR: an abort is reached by an error the
@@ -511,8 +511,8 @@ func (r *run) abort(ctx context.Context, summary string) {
 	// outcome, at INFO, as for every failed merge.
 	r.o.log(ctx, r.ws).Error("daemon.merge.fault", "a merge could not continue past an error; it fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "summary": summary})
-	r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, func() []ids.WorkspaceID {
-		r.failedTerminal(ctx, summary, mergeapi.FailedOther)
+	r.teardown(ctx, outcome{failed: summary, area: mergefacts.FailedOther}, func() []ids.WorkspaceID {
+		r.failedTerminal(ctx, summary, mergefacts.FailedOther)
 		return nil
 	})
 }
@@ -688,7 +688,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// A WORKTREE THE MERGE MADE FOR A BRANCH goes with the merge -- except
 	// when its conflict resolution gave up, which leaves the rebase in
 	// progress in it for the user to carry on.
-	if r.subject.made && out.area != mergeapi.FailedConflicts {
+	if r.subject.made && out.area != mergefacts.FailedConflicts {
 		if err := r.git.RemoveWorktree(ctx, r.subject.targetDir, r.subject.dir); err != nil {
 			log.Error(op, "could not remove the worktree the merge made for the branch", dlog.Context{
 				dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
@@ -792,7 +792,7 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 }
 
 // cleanupLanded removes the source worktree a landed one-shot was created to
-// clean up (mergestate.LandingEffects.CleanupDir) through git's clean door, never forced: a
+// clean up (rowvalues.LandingEffects.CleanupDir) through git's clean door, never forced: a
 // worktree that holds uncommitted changes is kept, and says so. One already
 // gone (its maker removed it while the merge stood in line) leaves nothing to
 // clean up, so git is asked nothing of it. The branch is never deleted.
@@ -1768,13 +1768,13 @@ func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.Workspace
 		return
 	}
 	switch outcome := o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true); outcome {
-	case mergeapi.MergeFoldKept:
+	case mergefacts.MergeFoldKept:
 		o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case mergeapi.MergeFoldNoHead:
+	case mergefacts.MergeFoldNoHead:
 		o.log(ctx, ws).Error(op, "a released merge's bubble could not be closed: its head is not in the feed", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case mergeapi.MergeFoldStoreFailed:
+	case mergefacts.MergeFoldStoreFailed:
 		// The feed recorded the failure with its cause.
 	default:
 		panic(fmt.Sprintf("merge: the feed answered an unknown merge fold outcome %d", outcome))

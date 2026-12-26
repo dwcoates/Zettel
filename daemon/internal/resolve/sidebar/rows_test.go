@@ -8,7 +8,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -327,11 +327,11 @@ func TestTheWhenColumnCountsASyncMergeFromItsQueueInstant(t *testing.T) {
 	queued := epoch.Add(time.Hour)
 	tests := []struct {
 		name  string
-		facts mergeapi.MergeFacts
+		facts mergefacts.MergeFacts
 	}{
-		{name: "a merge waiting in line", facts: mergeapi.MergeFacts{State: "queued", QueuedAt: queued, Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}},
-		{name: "a merge waiting for the workspace to fall free", facts: mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepAwaitingFree}},
-		{name: "a merge being worked on", facts: mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepTesting}},
+		{name: "a merge waiting in line", facts: mergefacts.MergeFacts{State: "queued", QueuedAt: queued, Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}},
+		{name: "a merge waiting for the workspace to fall free", facts: mergefacts.MergeFacts{State: "merging", QueuedAt: queued, Step: mergefacts.StepAwaitingFree}},
+		{name: "a merge being worked on", facts: mergefacts.MergeFacts{State: "merging", QueuedAt: queued, Step: mergefacts.StepTesting}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -355,7 +355,7 @@ func TestTheWhenColumnCountsTheMergeRatherThanTheTurnItRuns(t *testing.T) {
 	// Arrange: a merge's own turn (its fixing prompt) runs while it stands.
 	r := live(t, arrange(t))
 	queued := epoch.Add(time.Hour)
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepFixing, Attempt: 1, MaxAttempts: 3})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", QueuedAt: queued, Step: mergefacts.StepFixing, Attempt: 1, MaxAttempts: 3})
 
 	// Act.
 	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch.Add(2 * time.Hour), Act: viewapi.ActPrompt})
@@ -369,16 +369,16 @@ func TestTheWhenColumnCountsTheMergeRatherThanTheTurnItRuns(t *testing.T) {
 func TestTheWhenColumnStopsCountingTheMergeOnceItLeaves(t *testing.T) {
 	tests := []struct {
 		name  string
-		facts mergeapi.MergeFacts
+		facts mergefacts.MergeFacts
 	}{
-		{name: "a failed merge", facts: mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedTests}},
-		{name: "a merge taken off the queue", facts: mergeapi.MergeFacts{State: "none"}},
+		{name: "a failed merge", facts: mergefacts.MergeFacts{State: "failed", FailedArea: mergefacts.FailedTests}},
+		{name: "a merge taken off the queue", facts: mergefacts.MergeFacts{State: "none"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			r := live(t, arrange(t))
-			r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: epoch, Step: mergeapi.StepTesting})
+			r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", QueuedAt: epoch, Step: mergefacts.StepTesting})
 
 			// Act.
 			r.SetMerge(theWS, tc.facts)
@@ -1181,15 +1181,15 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		}, want: "dead"},
 		{name: "merging", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
+			r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
 		}, want: "merging"},
 		{name: "merge_queued", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
+			r.SetMerge(theWS, mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
 		}, want: "merge_queued"},
 		{name: "merge_failed", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedTests})
+			r.SetMerge(theWS, mergefacts.MergeFacts{State: "failed", FailedArea: mergefacts.FailedTests})
 		}, want: "merge_failed"},
 	}
 	for _, tc := range cases {
@@ -1621,7 +1621,7 @@ func TestTheRowCarriesTheNewestTurnBoundary(t *testing.T) {
 			ws.MergeTurnStartedAt = tc.mergeTurn
 			r := live(t, arrange(t, ws))
 			if tc.syncMerges {
-				r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepTesting})
+				r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", QueuedAt: queued, Step: mergefacts.StepTesting})
 			}
 
 			// Act.

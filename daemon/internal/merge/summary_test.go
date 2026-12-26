@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 )
@@ -94,7 +94,7 @@ func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 	if !waiting.ColdGated || waiting.WaitsOnName != "ws-one" || !waiting.EnqueuedAt.Equal(at) || !waiting.Member.Front || !waiting.ActiveSince.IsZero() {
 		t.Fatalf("waiting = %+v; want front, cold gated, placed behind ws-one, enqueued at %s", waiting, at)
 	}
-	if got.Active == nil || got.Active.Member.Workspace != theWorkspace || got.Active.Member.Step != mergeapi.StepTesting {
+	if got.Active == nil || got.Active.Member.Workspace != theWorkspace || got.Active.Member.Step != mergefacts.StepTesting {
 		t.Fatalf("active = %+v; want the running head at its step", got.Active)
 	}
 	if got.Active.NextVersion != "1.11.0" || got.Active.VersionErr != nil {

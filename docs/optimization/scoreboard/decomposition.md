@@ -9,31 +9,30 @@ Workspace `daemon-decomposition`.
 instead of whole on 96% of commits: half or less of it on average. No import cycle
 between the 12 components. Design: `decomposition/PLAN.md`.
 
-**Landed.** The component map, the first boundary rules, and
-`decomposition/blast_radius.py`, which replays four weeks of commits in 5 s. Then steps
-a to e of the plan, by 2026-12-26: the state rows, their packages, the store, the server
-and the components each stopped being linked where they were not needed.
+**Landed.** The component map, the boundary rules, and
+`decomposition/blast_radius.py`, which replays four weeks of commits, the contract's
+messages included, in half a minute. Then steps a to f of the plan, by 2026-12-26: the
+state rows, their packages, the store, the server and the components each stopped being
+linked where they were not needed, and the packages many tests share kept only what
+their users need. What each step saved is in the plan, section 4.
 
-**Measured.** Baseline: 340 commits, 2026-12-23. The state rows are split from
-`internal/wsm` (2026-12-26), which saves nothing by itself: 39 packages and 172 CPU-s at
-the median, the CPU up because integration tests became unit tests. Merge, deploy and
-rollout stopped linking the views, the prompt queue and drain (2026-12-26): 34 packages
-and 133 CPU-s at the median, the mean 184.1 to 163.2, and `internal/merge` reruns on 58%
-of commits instead of 78%. Every package names the rows by their own packages
-(2026-12-26): 32 packages import `internal/wsm` instead of 77, 75 test packages at the
-90th percentile instead of 88 and 42.8 on average instead of 48.2, with the median (34)
-and the CPU (134.1 CPU-s on average) unmoved. No package but the composition imports the
-store in production, each declaring the methods it calls (2026-12-26): 32 packages at
-the median instead of 34, 41.0 on average instead of 43.0, 77 at the 90th percentile
-instead of 75 since two packages gained tests, and 131.8 CPU-s on average instead of
-134.6. The tests that still open the store cost 6.5 CPU-s a commit, 4.3 of them
-`internal/merge`'s. The server links none of the packages it answers for (2026-12-26):
-it reruns on 50% of commits instead of 90%, 25 packages at the median instead of 32,
-37.8 on average instead of 41.0, 79 at the 90th percentile instead of 77 since the new
-contracts have tests, and 116.9 CPU-s on average instead of 128.4 (median 92 instead of
-107), both on the same later costs. No component links another's implementation
-(2026-12-26): 15 packages at the median instead of 26, 31.3 on average instead of 38.7,
-83 at the 90th percentile instead of 80 since the new contracts have tests, and 113.4
-CPU-s on average instead of 121.0 (median 82 instead of 101), both on the same later
-costs. Next, the workspace's rows split by subject, which are what the widest commits
-edit.
+**Measured.** Replayed, not read from gates:
+
+| | 2026-12-23 | 2026-12-26, steps a to f | Goal |
+| --- | --- | --- | --- |
+| Test packages a commit reruns, median | 34 | 15 | 9 |
+| The same, 90th percentile | 77 | 64 | 45 |
+| Unit CPU-seconds a commit reruns, median | 67 | 79 | 32 |
+| Commits that rerun the integration suite whole | 96% | 96% | half its CPU or less |
+
+- The CPU is higher than at the start because integration tests became unit tests. Three
+  fifths of it is `internal/merge` and `internal/wsm`. The last three
+  steps each lowered the mean, replayed over the same commits at the same costs: d from
+  128 to 117, e from 121 to 113, f from 113 to 111.
+- The last step, over the same 451 commits: the 90th percentile 83 to 64, the mean 31.8
+  to 27.3, the median still 15. With the contract's messages counted, 88 to 69, 36.4 to
+  31.0 and 23 to 21. CPU 112.9 to 110.5 CPU-s on average, or 121.4 to 119.5 with the
+  messages.
+- Splitting the workspace's rows further by subject was simulated and saves nothing.
+  Splitting the logger would save about 3.6 test packages a commit, and waits for the
+  owner (`OWNER-TODO.md`).

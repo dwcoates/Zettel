@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -217,7 +217,7 @@ func TestAFactThatMovesNothingRendersOnceTheClockMovedSomething(t *testing.T) {
 			arrange: func(r sidebarResolver) { liveRegistry(r, pair); r.SetInteracted("a", epoch) },
 			due:     epoch.Add(sessionstate.ShimIdleHold),
 			drawn: func(_ *testing.T, r sidebarResolver) string {
-				return strconv.FormatBool(r.ShimHold("a") == visibilitystate.ShimHold{})
+				return strconv.FormatBool(r.ShimHold("a") == onscreenstate.ShimHold{})
 			}, before: "false", after: "true"},
 	}
 	for _, tt := range tests {

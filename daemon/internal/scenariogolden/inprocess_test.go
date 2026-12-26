@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -409,16 +409,16 @@ func (d *inProcess) warnings() []string {
 // a fault is drawn on the footer, which no feed golden holds.
 type nopFaults struct{}
 
-func (nopFaults) OpenFault(context.Context, viewstate.Fault) (ids.FaultID, error) {
+func (nopFaults) OpenFault(context.Context, faultstate.Fault) (ids.FaultID, error) {
 	return "fault", nil
 }
 
 func (nopFaults) CloseFault(context.Context, ids.FaultID, time.Time) error { return nil }
 
-func (nopFaults) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (nopFaults) OpenFaults(context.Context, faultstate.FaultScope) ([]faultstate.Fault, error) {
 	return nil, nil
 }
 
-func (nopFaults) FaultRecorded(context.Context, viewstate.FaultMatch) (bool, error) {
+func (nopFaults) FaultRecorded(context.Context, faultstate.FaultMatch) (bool, error) {
 	return false, nil
 }

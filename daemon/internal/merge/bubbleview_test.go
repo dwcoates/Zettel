@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -177,7 +177,7 @@ func TestAQueueThatHoldsItsMergesPublishesTheirStepsHeld(t *testing.T) {
 	h.o.mu.Lock()
 	h.o.ledgerOf[theWorkspace] = "lease-footer"
 	h.o.mu.Unlock()
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergeapi.StepTesting, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTesting, QueuedAt: h.clock()})
 	h.db.mu.Lock()
 	h.db.paused[h.repoKey()] = true
 	h.db.mu.Unlock()
@@ -434,9 +434,9 @@ func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
 
 func TestAHeldQueueSparesAMergeGotReadyToLand(t *testing.T) {
 	tests := []struct {
-		step mergeapi.MergeStep
+		step mergefacts.MergeStep
 		want bool
-	}{{mergeapi.StepRebasing, false}, {mergeapi.StepConflictResolution, false}, {mergeapi.StepTesting, false}, {mergeapi.StepFixing, false}, {mergeapi.StepCommitting, true}}
+	}{{mergefacts.StepRebasing, false}, {mergefacts.StepConflictResolution, false}, {mergefacts.StepTesting, false}, {mergefacts.StepFixing, false}, {mergefacts.StepCommitting, true}}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
 			// Arrange

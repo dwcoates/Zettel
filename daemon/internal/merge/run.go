@@ -8,7 +8,7 @@ import (
 	"time"
 	"zettel/daemon/internal/lifecycleconfig"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -253,7 +253,7 @@ type run struct {
 	// by roundKey, so an abandon closes exactly those and nothing twice.
 	openRounds map[string]tabRound
 	// facts are this merge's standing facts, the footer's and the roster's.
-	facts mergeapi.MergeFacts
+	facts mergefacts.MergeFacts
 	// stepAt is when the current step began, which the merges waiting behind
 	// this one date their "enqueued" line by.
 	stepAt time.Time
@@ -834,7 +834,7 @@ func (r *run) admit(ctx context.Context) error {
 	// THE MERGE HOLDS THE WORKSPACE BUT HAS NOT STARTED: purple, still
 	// `merge_queued` on the roster, until the workspace falls free (owner
 	// rulings, 2026-10-08 and 2026-10-13). The lease above already holds every prompt.
-	r.setStep(ctx, mergeapi.StepAwaitingFree, nil)
+	r.setStep(ctx, mergefacts.StepAwaitingFree, nil)
 	// THE FIRST RECORD IS WRITTEN BEFORE ANY STEP ACTS: from here on a
 	// restart resumes this merge rather than starting it again. It follows
 	// the step's facts, so a resume draws the footer on the step it names.
@@ -957,7 +957,7 @@ func (r *run) awaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 		}
 		awaitedName = name
 	}
-	r.setStep(ctx, mergeapi.StepAwaitingFree, func(f *mergeapi.MergeFacts) {
+	r.setStep(ctx, mergefacts.StepAwaitingFree, func(f *mergefacts.MergeFacts) {
 		if ws != r.ws {
 			f.AwaitOther = ws
 			f.AwaitOtherName = awaitedName
@@ -1058,8 +1058,8 @@ func (r *run) coldGated(ctx context.Context, gated *promptapi.ColdGateRefusal) {
 	summary := "the workspace is parked at its cold gate (" + gated.Detail + "); answer the gate, then requeue the merge"
 	r.o.log(ctx, r.ws).Info("daemon.merge.cold_gated", "a merge needed the workspace's session, which is parked at its cold gate; it fails for the user to answer the gate", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "detail": gated.Detail})
-	r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, func() []ids.WorkspaceID {
-		r.failedTerminal(ctx, summary, mergeapi.FailedOther)
+	r.teardown(ctx, outcome{failed: summary, area: mergefacts.FailedOther}, func() []ids.WorkspaceID {
+		r.failedTerminal(ctx, summary, mergefacts.FailedOther)
 		return nil
 	})
 }
@@ -1077,7 +1077,7 @@ type outcome struct {
 	// failed is the failure's one-line account, empty on success; area is
 	// where it failed.
 	failed string
-	area   mergeapi.MergeFailedArea
+	area   mergefacts.MergeFailedArea
 	// abandoned is the cause a RUNNING merge was taken out for, empty unless
 	// it was.
 	abandoned AbandonCause
@@ -1093,7 +1093,7 @@ type outcome struct {
 }
 
 // failedIn is the outcome of a merge that gave up in one area.
-func failedIn(area mergeapi.MergeFailedArea, summary string) outcome {
+func failedIn(area mergefacts.MergeFailedArea, summary string) outcome {
 	return outcome{failed: summary, area: area}
 }
 
@@ -1206,7 +1206,7 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 // A RESUME AT THIS PROMPT REATTACHES TO ITS TURN. The turn lives in the shim,
 // which outlived the daemon: the round it drew in is drawn live again and the
 // run waits for that same turn's end.
-func (r *run) configuredPrompt(ctx context.Context, kind string, step mergeapi.MergeStep, i int, text, submitted string,
+func (r *run) configuredPrompt(ctx context.Context, kind string, step mergefacts.MergeStep, i int, text, submitted string,
 	origin conversationv1.PromptOrigin, landed *outcomeDoc) (tabRound, promptstate.TurnClose, error) {
 	defer r.setLandingAside()()
 	if res, ok := r.resumingAt(kind); ok {
@@ -1342,7 +1342,7 @@ func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids
 }
 
 // drawPrompt stands a configured prompt's round live, in its own tab.
-func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step mergeapi.MergeStep, text string) {
+func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step mergefacts.MergeStep, text string) {
 	r.drawLive(ctx, round, step, promptLine(kind, text), nil, roundTabKey(kind, round.n), func(bool) {
 		r.upsert(round, hookPromptTab(round.live()))
 	})
@@ -1357,19 +1357,19 @@ func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step 
 // A CONFLICT RESOLUTION OR FIXING ROUND IS KEPT so a change of the session's
 // asks redraws it, and is drawn waiting on the user while one is open: the
 // same steps, and the same asks, the footer's "waiting on user" reads.
-func (r *run) drawLive(ctx context.Context, round tabRound, step mergeapi.MergeStep,
-	line *frontendv1.FooterStatusActivityMergeStep, apply func(*mergeapi.MergeFacts), at tabKey, publish func(waiting bool)) {
+func (r *run) drawLive(ctx context.Context, round tabRound, step mergefacts.MergeStep,
+	line *frontendv1.FooterStatusActivityMergeStep, apply func(*mergefacts.MergeFacts), at tabKey, publish func(waiting bool)) {
 	r.address(at)
 	r.mu.Lock()
 	r.agenticAt = &agenticRow{key: at, round: round}
 	r.mu.Unlock()
-	r.setStep(ctx, step, func(f *mergeapi.MergeFacts) {
+	r.setStep(ctx, step, func(f *mergefacts.MergeFacts) {
 		if apply != nil {
 			apply(f)
 		}
 		f.Line = line
 	})
-	if step != mergeapi.StepConflictResolution && step != mergeapi.StepFixing {
+	if step != mergefacts.StepConflictResolution && step != mergefacts.StepFixing {
 		publish(false)
 		return
 	}

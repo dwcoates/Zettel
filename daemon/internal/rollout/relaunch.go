@@ -8,8 +8,8 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -919,7 +919,7 @@ func (c *controller) endedWithContext(ctx context.Context, ws ids.WorkspaceID, s
 func (c *controller) recordRelaunchFault(ctx context.Context, ws ids.WorkspaceID, cause error, fields dlog.Context) {
 	c.log.Error(opRelaunch, "the resume failed; the workspace carries its own error", dlog.WithCause(fields, cause))
 	workspace := ws
-	if _, err := c.deps.DB.OpenFault(ctx, viewstate.Fault{
+	if _, err := c.deps.DB.OpenFault(ctx, faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      FaultRelaunchFailed,
 		Detail:    "the relaunched shim could not resume the session",

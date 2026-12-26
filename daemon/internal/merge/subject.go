@@ -44,10 +44,10 @@ type subject struct {
 	// too.
 	closes ids.WorkspaceID
 	// closesAlso is ANOTHER workspace a one-shot closes once it lands
-	// (mergestate.LandingEffects.CloseAfter), empty when it closes none.
+	// (rowvalues.LandingEffects.CloseAfter), empty when it closes none.
 	closesAlso ids.WorkspaceID
 	// cleanupDir is the source worktree a one-shot removes once it lands
-	// (mergestate.LandingEffects.CleanupDir), empty when it removes none.
+	// (rowvalues.LandingEffects.CleanupDir), empty when it removes none.
 	cleanupDir string
 	// other is another workspace whose worktree the merge works in, empty when
 	// it works in none but the requester's.
@@ -83,7 +83,7 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 		}
 		s := subject{branch: branch, dir: job.Layout.SourceDir, targetDir: job.Layout.TargetDir}
 		// A ONE-SHOT CARRIES THE LANDING EFFECTS ITS CREATOR ASKED FOR
-		// (mergestate.LandingEffects): another workspace to close, and the source
+		// (rowvalues.LandingEffects): another workspace to close, and the source
 		// branch's worktree to remove.
 		record, err := o.deps.DB.Workspace(ctx, r.ws)
 		if err != nil {

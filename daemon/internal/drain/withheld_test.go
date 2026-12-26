@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -560,7 +561,7 @@ func TestAFoldedWorkspaceWhoseTurnEndedUnreadKeepsRunning(t *testing.T) {
 	if killed := h.stand.Killed(); len(killed) != 0 {
 		t.Fatalf("kills = %+v, want none under the turn", killed)
 	}
-	h.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{ws: visibilitystate.Visibilities([]visibilitystate.VisibilityInput{{
+	h.visibility = map[ids.WorkspaceID]onscreenstate.Visibility{ws: visibilitystate.Visibilities([]visibilitystate.VisibilityInput{{
 		ID: ws, Open: true, Covered: true, Unviewed: true,
 	}})[ws]}
 	h.freeness.SetFree(ws, true)
@@ -769,7 +770,7 @@ func TestAWithheldStandDownReadsNoArrangementAndTheQueuesOnce(t *testing.T) {
 		{name: "a workspace the roster shows again keeps running", withhold: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := h.sectionable(t, instant)
 			h.inCollapsedSubsection(t, ws)
-			h.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{ws: visibilitystate.UnselectedVisible}
+			h.visibility = map[ids.WorkspaceID]onscreenstate.Visibility{ws: onscreenstate.UnselectedVisible}
 			return ws
 		}, trigger: WithheldCollapse, wantFold: "subsection"},
 	}

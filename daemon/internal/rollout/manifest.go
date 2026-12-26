@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/stateroot"
 )
 
@@ -547,7 +547,7 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 		"disposition":       string(d.Kind),
 		"shim_pid":          session.ShimPID,
 	}
-	record := viewstate.Fault{
+	record := faultstate.Fault{
 		Workspace: &ws,
 		Kind:      faultKind(d.Kind),
 		Detail: fmt.Sprintf("the bounce meant to %s this session; its workspace lock reads %s",
@@ -608,7 +608,7 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 // fails is recorded at ERROR and answers false, so the disposition is recorded
 // rather than lost.
 func (c *controller) bounceUnknownStands(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
-	open, err := c.deps.DB.OpenFaults(ctx, viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	open, err := c.deps.DB.OpenFaults(ctx, faultstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 	if err != nil {
 		c.log.Error(opReconcile, "could not read whether an undetermined bounce already stands; this one is recorded anyway", dlog.WithCause(fields, err))
 		return false

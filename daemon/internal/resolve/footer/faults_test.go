@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/health"
@@ -21,7 +21,7 @@ func faultOf(t *testing.T, id, kind string, daemonScope bool) Fault {
 	if !ok {
 		t.Fatalf("health.FaultFooterCell(%q) has no cell", kind)
 	}
-	record := viewstate.Fault{Kind: kind, Detail: "the record's own prose"}
+	record := faultstate.Fault{Kind: kind, Detail: "the record's own prose"}
 	return Fault{
 		ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, Cause: cell.Cause,
 		Detail: health.FaultLineDetail(record), At: instant,
@@ -334,7 +334,7 @@ func TestADaemonScopedNonEscalatingFaultIsRecordedOnceAndNeverStands(t *testing.
 func vendorFaultOf(t *testing.T, id, kind string) Fault {
 	t.Helper()
 	cell, _ := health.FaultFooterCell(kind, false)
-	record := viewstate.Fault{Kind: kind, Evidence: map[string]string{
+	record := faultstate.Fault{Kind: kind, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "3",
 		health.EvidenceCause:          "supportedModels did not answer in 3s",
 	}}

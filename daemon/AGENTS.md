@@ -438,6 +438,17 @@ already stand:
   `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
   `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
   service `internal/wifiapi`, and the Watcher's messages `internal/watcherapi`.
+- **A few names that many packages use leave a contract that few use whole**, for a
+  small one that the contract's own component and every other user import: a
+  merge's step and facts `internal/mergefacts`, what a failed turn means
+  `internal/failureclass`, a prompt submitted again `internal/heldretry`, the
+  column values that rows of several subjects hold `internal/state/rowvalues`,
+  whether a workspace is on screen `internal/state/onscreenstate`, open faults
+  `internal/state/faultstate`, and what a view shows that no workspace's row tells
+  `internal/state/displaystate`. None of them imports what it left. Before a shared
+  package takes a new import, or names a message none of its users needed, ask the
+  replay what the tie costs (`docs/optimization/decomposition/blast_radius.py`,
+  `--split`, `--cut-edge`, `--unname` and `--widest`).
 - **Outside `internal/wsm`, a row is named by its own package**
   (`workspacestate.Workspace`, `ids.WorkspaceID`), never by the name
   `internal/wsm/moved.go` keeps for branches cut before the split. A package that
@@ -4669,7 +4680,7 @@ one-shot child: never hidden, no request record, no name reservation beyond a
 create's own (`name_reserved`), and its merge is the workspace's own finish in
 the queue, which has one entry kind.
 
-ONE-SHOT LANDING EFFECTS RIDE THE CREATE (`mergestate.LandingEffects`, the creation
+ONE-SHOT LANDING EFFECTS RIDE THE CREATE (`rowvalues.LandingEffects`, the creation
 job's `landing_close_after`, `landing_cleanup_dir`, `landing_compact_requester`
 and `landing_profile_gate`), and each is honored where it belongs:
 

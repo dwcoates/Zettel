@@ -12,7 +12,9 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/accountstate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -196,7 +198,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		FeedSources: func(status turnpath.Status) (turnpath.FeedSources, error) {
 			var err error
 			reporter, err = health.New(health.Deps{
-				DB: status.State, Log: o.surfaces, Instance: instance, PID: os.Getpid(), Now: o.Clock.Now,
+				DB: turnpath.HealthState{DB: status.State}, Log: o.surfaces, Instance: instance, PID: os.Getpid(), Now: o.Clock.Now,
 				Live:     func(ids.WorkspaceID) (exists, connected bool) { return true, true },
 				BuildSHA: func() (string, error) { return shimfacts.DefaultBuildSHA, nil },
 			})
@@ -333,7 +335,7 @@ func (t quietTelemetry) CountViewRenderSkipped(view string) {
 type rosterWrites struct{ *Told }
 
 func (t rosterWrites) ResultSink() sidebar.ResultSink {
-	return func(ws ids.WorkspaceID, result *promptstate.TurnResult) { t.note("RosterWrites.Result", ws, result) }
+	return func(ws ids.WorkspaceID, result *rowvalues.TurnResult) { t.note("RosterWrites.Result", ws, result) }
 }
 
 func (t rosterWrites) ViewedSink() sidebar.ViewedSink {
@@ -351,7 +353,7 @@ func (t rosterWrites) QueueLabelSink() sidebar.QueueLabelSink {
 }
 
 func (t rosterWrites) VisibilitySink() sidebar.VisibilitySink {
-	return func(changes map[ids.WorkspaceID]visibilitystate.Visibility) {
+	return func(changes map[ids.WorkspaceID]onscreenstate.Visibility) {
 		for ws, to := range changes {
 			t.note("RosterWrites.Visibility", ws, to)
 		}
@@ -364,7 +366,7 @@ func (t visibilityTelemetry) SetVisibilityCounts(counts map[visibilitystate.Visi
 	t.note("VisibilityTelemetry.SetVisibilityCounts", "", counts)
 }
 
-func (t visibilityTelemetry) CountVisibilityChange(_, to visibilitystate.Visibility, _ visibilitystate.VisibilityReason) {
+func (t visibilityTelemetry) CountVisibilityChange(_, to onscreenstate.Visibility, _ visibilitystate.VisibilityReason) {
 	t.note("VisibilityTelemetry.CountVisibilityChange", "", to)
 }
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 )
 
 func TestNewCreateSpecStatesItsOriginator(t *testing.T) {
@@ -34,7 +34,7 @@ func TestABareCreateSpecStatesNoOriginator(t *testing.T) {
 func TestACreateSpecFromNewCreateSpecPassesValidation(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+	spec := NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 	spec.RepoDir, spec.InitialPrompt = mainWorktree(t, f), "fix the login bug"
 
 	// Act

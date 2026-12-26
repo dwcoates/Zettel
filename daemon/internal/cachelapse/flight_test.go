@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -51,8 +51,8 @@ func TestAParkIsRefusedWhileAKeepaliveIsInFlight(t *testing.T) {
 func TestAParkIsRefusedUnderAKeepaliveSentWithinTheGrace(t *testing.T) {
 	// Arrange
 	h := dueHarness(t, sent())
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold {
-		return visibilitystate.ShimHold{Until: now.Add(time.Hour)}
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold {
+		return onscreenstate.ShimHold{Until: now.Add(time.Hour)}
 	}
 	h.keeper.beats[theWorkspace] = now
 	h.keeper.beatsDue(context.Background())

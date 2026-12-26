@@ -123,6 +123,7 @@
         "internal/classifier",
         "internal/contextcut",
         "internal/heldingress",
+        "internal/heldretry",
         "internal/holdfold",
         "internal/promptapi",
         "internal/promptorigin",
@@ -143,6 +144,7 @@
         "internal/claudesettings",
         "internal/detachedkindtest",
         "internal/effortlevel",
+        "internal/failureclass",
         "internal/headless",
         "internal/lifecycle",
         "internal/lifecycle/ordinary",
@@ -174,6 +176,7 @@
         "internal/mainsync",
         "internal/merge",
         "internal/mergeapi",
+        "internal/mergefacts",
         "internal/mergelogs",
         "internal/mergenotice",
         "internal/queuesummary",
@@ -212,11 +215,15 @@
         "internal/state",
         "internal/state/accountstate",
         "internal/state/deploystate",
+        "internal/state/displaystate",
+        "internal/state/faultstate",
         "internal/state/filestate",
         "internal/state/linkstate",
         "internal/state/mergestate",
         "internal/state/noticestate",
+        "internal/state/onscreenstate",
         "internal/state/promptstate",
+        "internal/state/rowvalues",
         "internal/state/sessionstate",
         "internal/state/viewstate",
         "internal/state/visibilitystate",
@@ -603,14 +610,68 @@
       "except": [
         "internal/resolve/viewbind"
       ]
+    },
+    {
+      "packages": [
+        "internal/state/workspacestate"
+      ],
+      "from": [
+        "internal/state/mergestate",
+        "internal/state/promptstate",
+        "internal/state/sessionstate",
+        "internal/state/visibilitystate"
+      ]
+    },
+    {
+      "packages": [
+        "internal/promptapi",
+        "internal/health",
+        "internal/state/displaystate",
+        "internal/state/faultstate"
+      ],
+      "from": [
+        "internal/state/workspacestate"
+      ]
+    },
+    {
+      "packages": [
+        "internal/viewapi"
+      ],
+      "from": [
+        "internal/sessionapi"
+      ]
+    },
+    {
+      "packages": [
+        "internal/lifecycleconfig",
+        "internal/workspaceapi",
+        "internal/mergestepword",
+        "internal/briefprompt",
+        "internal/resolve/feed"
+      ],
+      "from": [
+        "internal/mergeapi"
+      ]
+    },
+    {
+      "packages": [
+        "internal/state/sessionstate",
+        "internal/state/mergestate"
+      ],
+      "from": [
+        "internal/state/promptstate"
+      ]
     }
   ],
   "contracts": [
     "internal/bounce",
     "internal/deployapi",
+    "internal/failureclass",
+    "internal/heldretry",
     "internal/hostapi",
     "internal/landingbound",
     "internal/mergeapi",
+    "internal/mergefacts",
     "internal/metricsapi",
     "internal/networkapi",
     "internal/promptapi",
@@ -625,11 +686,15 @@
     "internal/state",
     "internal/state/accountstate",
     "internal/state/deploystate",
+    "internal/state/displaystate",
+    "internal/state/faultstate",
     "internal/state/filestate",
     "internal/state/linkstate",
     "internal/state/mergestate",
     "internal/state/noticestate",
+    "internal/state/onscreenstate",
     "internal/state/promptstate",
+    "internal/state/rowvalues",
     "internal/state/sessionstate",
     "internal/state/viewstate",
     "internal/state/visibilitystate",

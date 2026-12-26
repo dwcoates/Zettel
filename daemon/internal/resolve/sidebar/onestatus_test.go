@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -330,11 +330,11 @@ func (s *surfaces) apiError() {
 
 // mergeStates is every state the merge orchestrator states, "none" included,
 // each with the step or area the orchestrator states beside it.
-var mergeStates = map[string]mergeapi.MergeFacts{
+var mergeStates = map[string]mergefacts.MergeFacts{
 	"none":    {State: "none"},
-	"queued":  {State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1},
-	"merging": {State: "merging", Step: mergeapi.StepTesting},
-	"failed":  {State: "failed", FailedArea: mergeapi.FailedConflicts},
+	"queued":  {State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1},
+	"merging": {State: "merging", Step: mergefacts.StepTesting},
+	"failed":  {State: "failed", FailedArea: mergefacts.FailedConflicts},
 	"merged":  {State: "merged"},
 }
 

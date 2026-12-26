@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -542,7 +543,7 @@ type runHandler struct {
 	w *runWorld
 }
 
-func (h runHandler) SubmitHeld(_ context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func (h runHandler) SubmitHeld(_ context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	key := p.Key
 	running := h.w.running.Load()
 	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))

@@ -2,6 +2,7 @@ package merge
 
 import (
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/mergelogs"
 )
 
@@ -11,7 +12,7 @@ type (
 	BatchStage                = mergeapi.BatchStage
 	BatchStatus               = mergeapi.BatchStatus
 	BatchingStatus            = mergeapi.BatchingStatus
-	BriefLoader               = mergeapi.BriefLoader
+	BriefLoader               = mergefacts.BriefLoader
 	CheckStage                = mergeapi.CheckStage
 	ContextOptimizationChange = mergeapi.ContextOptimizationChange
 	Decision                  = mergeapi.Decision

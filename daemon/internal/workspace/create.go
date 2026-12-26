@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -360,7 +360,7 @@ func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Wo
 			if err != nil {
 				return workspacestate.Workspace{}, err
 			}
-			withDir := mergestate.LandingEffects{CleanupDir: dir}
+			withDir := rowvalues.LandingEffects{CleanupDir: dir}
 			if effects != nil {
 				withDir = *effects
 				withDir.CleanupDir = dir
@@ -770,13 +770,13 @@ func mintedPermissionMode(requested string) string {
 // validateCreate refuses the forms that cannot be built, before anything is
 // minted or written.
 func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
-	// EVERY CREATOR STATES WHO IT IS (mergeapi.Originator): the zero
+	// EVERY CREATOR STATES WHO IT IS (mergefacts.Originator): the zero
 	// value is no kind, so a spec that left it unset is its builder's defect.
 	if spec.Originator() == 0 {
 		log.Error(opCreate, "a create spec names no originator", nil)
 		return errors.New("create: the spec names no originator; every creator states whether it is the emoji-ack system or the user or a workspace")
 	}
-	if spec.Originator() == mergeapi.OriginatorEmojiAck && spec.SlackThread == "" {
+	if spec.Originator() == mergefacts.OriginatorEmojiAck && spec.SlackThread == "" {
 		log.Error(opCreate, "an emoji-ack create names no Slack message", nil)
 		return errors.New("create: an emoji-ack create names the Slack message it was dispatched for")
 	}
@@ -1879,7 +1879,7 @@ func (v *verbs) resolveSourceBranch(ctx context.Context, log dlog.Logger, repoDi
 
 // sourceWorktreeToCleanUp answers the worktree that has SPEC's source branch
 // checked out as the create runs, for its one-shot's landing to remove
-// (mergestate.LandingEffects.CleanupDir): empty when none does, or the one that does
+// (rowvalues.LandingEffects.CleanupDir): empty when none does, or the one that does
 // is never a cleanup's to remove -- the repository's main worktree, the
 // requester's, or any registered workspace's. A read that fails fails the
 // create.

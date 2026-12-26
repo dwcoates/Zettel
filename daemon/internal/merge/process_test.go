@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -184,8 +184,8 @@ func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
 
 	// Assert.
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook {
-		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergeapi.FailedHook)
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergefacts.FailedHook)
 	}
 	if !strings.Contains(facts.Detail, "it landed as commit abc123def4") {
 		t.Fatalf("the failure reads %q, want the landed commit named", facts.Detail)
@@ -502,8 +502,8 @@ func TestAPostDeployHookFailureFailsADeployWithNoLocalMerge(t *testing.T) {
 
 	// Assert.
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook {
-		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergeapi.FailedHook)
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergefacts.FailedHook)
 	}
 	if strings.Contains(facts.Detail, "landed") {
 		t.Fatalf("the failure reads %q, want no landing claimed", facts.Detail)

@@ -13,8 +13,8 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -136,9 +136,9 @@ func TestTheRetryingFaultIsReplacedOnEachFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "first"),
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -166,9 +166,9 @@ func TestTheRunsAnchorIsItsFirstFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "first"),
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -197,9 +197,9 @@ func TestASuccessResetsTheRunsAnchor(t *testing.T) {
 		t.Fatalf("first Resume: %v", err)
 	}
 	secondRunAt := f.clock.Now()
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -552,9 +552,9 @@ func TestAnOfflineAttemptFilesNoVendorFault(t *testing.T) {
 	f.client.responses = []*shimv1.StartSessionResponse{
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -574,9 +574,9 @@ func TestAnOfflineAttemptClosesTheStandingVendorRetry(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "silent"),
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
-	var standing [][]viewstate.Fault
+	var standing [][]faultstate.Fault
 	f.atEachWait(func() {
-		standing = append(standing, append([]viewstate.Fault(nil), f.db.dbFaults...))
+		standing = append(standing, append([]faultstate.Fault(nil), f.db.dbFaults...))
 	})
 
 	// Act.
@@ -599,9 +599,9 @@ func TestOfflineAttemptsAreNotTheVendorsAttempts(t *testing.T) {
 		vendorRefusal(offlineVendorStart(), "offline"),
 		vendorRefusal(retryableVendorStart(), "silent"),
 	}
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.
@@ -662,9 +662,9 @@ func TestARetryableVendorStartNamingNoCauseIsTheVendorsAndRecordedAtError(t *tes
 		vendorRefusal(&shimv1.StartSessionVendorStartFailed{
 			Retry: &shimv1.StartSessionVendorStartFailed_Retryable{Retryable: &shimv1.StartSessionVendorStartRetryable{}}}, "no cause"),
 	}
-	var standing []viewstate.Fault
+	var standing []faultstate.Fault
 	f.atEachWait(func() {
-		standing = append([]viewstate.Fault(nil), f.db.dbFaults...)
+		standing = append([]faultstate.Fault(nil), f.db.dbFaults...)
 	})
 
 	// Act.

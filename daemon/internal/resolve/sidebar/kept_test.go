@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -380,7 +381,7 @@ func TestAnArmThatReadsTheClockIsDerivedOnEveryRender(t *testing.T) {
 	backlogged.Backlogged = true
 	backlogged.BackloggedAt = at(0)
 	gated := uint64(1)
-	backlogged.CacheLapse = &sessionstate.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
+	backlogged.CacheLapse = &rowvalues.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
 	r.SetRegistry(registry(backlogged, workspace("other", "other")))
 	mark := len(surfaces.Records())
 
@@ -495,8 +496,8 @@ func publishFleetQueue(r sidebar.Resolver, q sidebar.MergeQueue) {
 	r.SetMergeQueue("one", q)
 	r.SetOffQueue(nil)
 	for i, entry := range q.Line[1:] {
-		r.SetMerge(entry.Workspace, mergeapi.MergeFacts{
-			State: "queued", QueuedAt: epoch, Step: mergeapi.StepEnqueued, QueuePlace: i + 1, QueueWaiting: len(q.Line) - 1,
+		r.SetMerge(entry.Workspace, mergefacts.MergeFacts{
+			State: "queued", QueuedAt: epoch, Step: mergefacts.StepEnqueued, QueuePlace: i + 1, QueueWaiting: len(q.Line) - 1,
 		})
 	}
 }

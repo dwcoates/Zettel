@@ -3,7 +3,7 @@ package sidebar
 import (
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/mergestepword"
 )
 
@@ -11,19 +11,19 @@ func TestMergeDrawnOf(t *testing.T) {
 	word := mergestepword.QueueWordOf
 	tests := []struct {
 		name  string
-		facts mergeapi.MergeFacts
+		facts mergefacts.MergeFacts
 		want  mergeDrawn
 	}{
-		{name: "no merge stands on the first step", facts: mergeapi.MergeFacts{},
-			want: mergeDrawn{word: word(mergeapi.StepRebasing), untold: true}},
-		{name: "a merge in flight stands on its step", facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting},
-			want: mergeDrawn{standing: "merging", word: word(mergeapi.StepTesting)}},
-		{name: "a failed merge is in flight no longer", facts: mergeapi.MergeFacts{State: "failed", Step: mergeapi.StepTesting},
-			want: mergeDrawn{word: word(mergeapi.StepTesting)}},
-		{name: "a waiting merge's place is not drawn", facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 3, QueueWaiting: 9},
-			want: mergeDrawn{standing: "queued", word: word(mergeapi.StepEnqueued)}},
-		{name: "a step no merge in Zettel's queue stands on is named", facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepGithubMergeQueue},
-			want: mergeDrawn{standing: "merging", unworded: mergeapi.StepGithubMergeQueue}},
+		{name: "no merge stands on the first step", facts: mergefacts.MergeFacts{},
+			want: mergeDrawn{word: word(mergefacts.StepRebasing), untold: true}},
+		{name: "a merge in flight stands on its step", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting},
+			want: mergeDrawn{standing: "merging", word: word(mergefacts.StepTesting)}},
+		{name: "a failed merge is in flight no longer", facts: mergefacts.MergeFacts{State: "failed", Step: mergefacts.StepTesting},
+			want: mergeDrawn{word: word(mergefacts.StepTesting)}},
+		{name: "a waiting merge's place is not drawn", facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 3, QueueWaiting: 9},
+			want: mergeDrawn{standing: "queued", word: word(mergefacts.StepEnqueued)}},
+		{name: "a step no merge in Zettel's queue stands on is named", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepGithubMergeQueue},
+			want: mergeDrawn{standing: "merging", unworded: mergefacts.StepGithubMergeQueue}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,16 +44,16 @@ func TestMergeDrawnOf(t *testing.T) {
 func TestQueueWordOfAMergeDrawn(t *testing.T) {
 	tests := []struct {
 		name   string
-		step   mergeapi.MergeStep
+		step   mergefacts.MergeStep
 		panics bool
 	}{
-		{name: "a step of Zettel's queue answers its word", step: mergeapi.StepTesting},
-		{name: "a step no merge in Zettel's queue stands on fails hard", step: mergeapi.StepGithubMergeQueue, panics: true},
+		{name: "a step of Zettel's queue answers its word", step: mergefacts.StepTesting},
+		{name: "a step no merge in Zettel's queue stands on fails hard", step: mergefacts.StepGithubMergeQueue, panics: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			drawn := mergeDrawnOf(mergeapi.MergeFacts{State: "merging", Step: tt.step})
+			drawn := mergeDrawnOf(mergefacts.MergeFacts{State: "merging", Step: tt.step})
 			defer func() {
 				// Assert
 				if got := recover() != nil; got != tt.panics {

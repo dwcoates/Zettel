@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -283,7 +283,7 @@ func (r *run) bringIn(ctx context.Context, tip, targetBranch string) (outcome, b
 	}
 	if refused != "" {
 		settle(refused)
-		return failedIn(mergeapi.FailedOther, refused), false, nil
+		return failedIn(mergefacts.FailedOther, refused), false, nil
 	}
 	if err := stillWanted(ctx); err != nil {
 		settle("the merge was abandoned before it was brought into its batch")

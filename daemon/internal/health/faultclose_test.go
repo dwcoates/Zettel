@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 )
 
 // closedAt is the instant every edge in these tests fires at.
@@ -90,7 +90,7 @@ func TestEveryStandingKindClosesOnItsEdgesAndNoOther(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			store := newMemFaults()
-			id := store.seed(viewstate.Fault{Kind: tt.kind, OpenedAt: fixedNow})
+			id := store.seed(faultstate.Fault{Kind: tt.kind, OpenedAt: fixedNow})
 
 			// Act
 			closed, err := CloseOnEdge(context.Background(), store, dlog.NewTestLogger(), tt.edge, EdgeScope{}, closedAt)
@@ -142,7 +142,7 @@ func TestAMomentaryKindNeverStands(t *testing.T) {
 
 			// Act
 			id, err := RecordMomentary(context.Background(), store, dlog.NewTestLogger(),
-				viewstate.Fault{Workspace: &ws, Kind: kind}, closedAt)
+				faultstate.Fault{Workspace: &ws, Kind: kind}, closedAt)
 
 			// Assert
 			if err != nil {
@@ -161,7 +161,7 @@ func TestRecordMomentaryRefusesAStandingKind(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	_, err := RecordMomentary(context.Background(), store, log, viewstate.Fault{Kind: KindBounceUnknown}, closedAt)
+	_, err := RecordMomentary(context.Background(), store, log, faultstate.Fault{Kind: KindBounceUnknown}, closedAt)
 
 	// Assert
 	if err == nil {
@@ -179,7 +179,7 @@ func TestAMomentaryRecordWhoseCloseFailsSaysSo(t *testing.T) {
 
 	// Act
 	_, err := RecordMomentary(context.Background(), store, dlog.NewTestLogger(),
-		viewstate.Fault{Kind: KindBounceDisposition}, closedAt)
+		faultstate.Fault{Kind: KindBounceDisposition}, closedAt)
 
 	// Assert
 	if err == nil {
@@ -191,7 +191,7 @@ func TestACloseIsRecordedAtInfoWithKindFaultEdgeAndHowLongItStood(t *testing.T) 
 	// Arrange
 	store := newMemFaults()
 	ws := ids.WorkspaceID("ws-1")
-	id := store.seed(viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
+	id := store.seed(faultstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
 	log := dlog.NewTestLogger()
 
 	// Act
@@ -220,7 +220,7 @@ func TestAnEdgeClosesOnlyTheWorkspaceItFiredFor(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	mine, other := ids.WorkspaceID("ws-1"), ids.WorkspaceID("ws-2")
-	theirs := store.seed(viewstate.Fault{Workspace: &other, Kind: KindShimDied, OpenedAt: fixedNow})
+	theirs := store.seed(faultstate.Fault{Workspace: &other, Kind: KindShimDied, OpenedAt: fixedNow})
 
 	// Act
 	CloseOnEdge(context.Background(), store, dlog.NewTestLogger(), EdgeHealthyAttach, EdgeScope{Workspace: &mine}, closedAt)
@@ -235,7 +235,7 @@ func TestADaemonOnlyEdgeLeavesAWorkspaceScopedFaultStanding(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
 	ws := ids.WorkspaceID("ws-1")
-	id := store.seed(viewstate.Fault{Workspace: &ws, Kind: KindAdoptionWindowExpired, OpenedAt: fixedNow})
+	id := store.seed(faultstate.Fault{Workspace: &ws, Kind: KindAdoptionWindowExpired, OpenedAt: fixedNow})
 
 	// Act
 	CloseOnEdge(context.Background(), store, dlog.NewTestLogger(), EdgeSuccessorServing, EdgeScope{DaemonOnly: true}, closedAt)
@@ -249,8 +249,8 @@ func TestADaemonOnlyEdgeLeavesAWorkspaceScopedFaultStanding(t *testing.T) {
 func TestAnEdgeScopeMatchLeavesTheFaultsItIsNotAbout(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
-	build := store.seed(viewstate.Fault{Kind: KindDeployFailed, Evidence: map[string]string{"step": DeployStepBuild}, OpenedAt: fixedNow})
-	match := func(f viewstate.Fault) bool { return f.Evidence["step"] == DeployStepInstall }
+	build := store.seed(faultstate.Fault{Kind: KindDeployFailed, Evidence: map[string]string{"step": DeployStepBuild}, OpenedAt: fixedNow})
+	match := func(f faultstate.Fault) bool { return f.Evidence["step"] == DeployStepInstall }
 
 	// Act
 	CloseOnEdge(context.Background(), store, dlog.NewTestLogger(), EdgeDeployStepSucceeded, EdgeScope{Match: match}, closedAt)
@@ -282,7 +282,7 @@ func TestAnUnreadableFaultSetIsAnErrorAndClosesNothing(t *testing.T) {
 func TestAFaultThatCannotBeClosedStandsAndSaysSoAtError(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
-	id := store.seed(viewstate.Fault{Kind: KindSuccessorSpawnFailed, OpenedAt: fixedNow})
+	id := store.seed(faultstate.Fault{Kind: KindSuccessorSpawnFailed, OpenedAt: fixedNow})
 	store.closeErr = errors.New("state client closed")
 	log := dlog.NewTestLogger()
 
@@ -301,12 +301,12 @@ func TestAFaultThatCannotBeClosedStandsAndSaysSoAtError(t *testing.T) {
 func TestCloseFaultOnRefusesAnEdgeTheKindDoesNotDeclare(t *testing.T) {
 	// Arrange
 	store := newMemFaults()
-	id := store.seed(viewstate.Fault{Kind: KindShimDied, OpenedAt: fixedNow})
+	id := store.seed(faultstate.Fault{Kind: KindShimDied, OpenedAt: fixedNow})
 	log := dlog.NewTestLogger()
 
 	// Act
 	ok := CloseFaultOn(context.Background(), store, log, EdgeTurnStarted,
-		viewstate.Fault{ID: id, Kind: KindShimDied, OpenedAt: fixedNow}, closedAt)
+		faultstate.Fault{ID: id, Kind: KindShimDied, OpenedAt: fixedNow}, closedAt)
 
 	// Assert
 	if ok || !store.standing(id) {
@@ -337,7 +337,7 @@ func TestTheFooterLineClearsWhenItsFaultClosesOnItsEdge(t *testing.T) {
 	sink := &recordingSink{}
 	faults := observed(t, store, sink)
 	ws := ids.WorkspaceID("ws-1")
-	id, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
+	id, err := faults.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow})
 	if err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestTheFooterLineStandsOnAnEdgeThatIsNotItsOwn(t *testing.T) {
 	sink := &recordingSink{}
 	faults := observed(t, store, sink)
 	ws := ids.WorkspaceID("ws-1")
-	if _, err := faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow}); err != nil {
+	if _, err := faults.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: KindBounceUnknown, OpenedAt: fixedNow}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
@@ -372,7 +372,7 @@ func TestTheFooterLineStandsOnAnEdgeThatIsNotItsOwn(t *testing.T) {
 
 func TestReporterFaultsClosesThroughTheReporter(t *testing.T) {
 	// Arrange
-	db := &stubDB{faults: []viewstate.Fault{{ID: "fault-9", Kind: KindPromptsDirMissing, OpenedAt: fixedNow}}}
+	db := &stubDB{faults: []faultstate.Fault{{ID: "fault-9", Kind: KindPromptsDirMissing, OpenedAt: fixedNow}}}
 	reporter := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act

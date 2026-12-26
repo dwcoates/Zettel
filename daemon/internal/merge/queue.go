@@ -13,7 +13,7 @@ import (
 
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
@@ -1257,7 +1257,7 @@ func (o *orchestrator) republishQueue(ctx context.Context, repo mergestate.RepoK
 		// not counted, so 1 means next and there is never a 0.
 		place++
 		o.standInLine(sight, repo, entry.Workspace, MergeFacts{
-			State: StateQueued, QueuedAt: entry.EnqueuedAt, Step: mergeapi.StepEnqueued, QueuePlace: place, QueueWaiting: waiting,
+			State: StateQueued, QueuedAt: entry.EnqueuedAt, Step: mergefacts.StepEnqueued, QueuePlace: place, QueueWaiting: waiting,
 			Line: ahead, LineAt: aheadAt,
 		}, &did)
 	}

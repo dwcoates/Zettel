@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -162,7 +162,7 @@ func pageVerdict(in pageInputs, now time.Time) (bool, time.Time) {
 }
 
 // shimHoldOf answers until when IN's resource allocation holds its idle shim
-// up AT NOW (visibilitystate.ShimHold), the first rule that holds deciding:
+// up AT NOW (onscreenstate.ShimHold), the first rule that holds deciding:
 //   - a workspace that is not visible holds none;
 //   - the selection, a working workspace, a standing lead, a queue-bypass
 //     holder, a one-shot, and a synchronous merge not waiting in line (one
@@ -176,18 +176,18 @@ func pageVerdict(in pageInputs, now time.Time) (bool, time.Time) {
 // The selection holds a RUNNING shim up; nothing here starts a parked one. A
 // session brought up for a turn not yet closed is held by the cache keeper
 // itself, from its own row (sessionstate.Session.Initializing).
-func shimHoldOf(in pageInputs, now time.Time) visibilitystate.ShimHold {
+func shimHoldOf(in pageInputs, now time.Time) onscreenstate.ShimHold {
 	switch {
 	case !in.visible:
-		return visibilitystate.ShimHold{}
+		return onscreenstate.ShimHold{}
 	case in.selected, in.working, in.alwaysShown, in.oneShot, in.mergeActive:
-		return visibilitystate.ShimHold{Indefinite: true}
+		return onscreenstate.ShimHold{Indefinite: true}
 	case in.awayUnloaded:
-		return visibilitystate.ShimHold{}
+		return onscreenstate.ShimHold{}
 	}
 	idle := laterOf(in.turnEndedAt, in.interactedAt)
 	if idle == nil {
-		return visibilitystate.ShimHold{}
+		return onscreenstate.ShimHold{}
 	}
 	return sessionstate.IdleHoldFrom(*idle, now)
 }
@@ -395,7 +395,7 @@ func verdictRecorded(was, seen, loaded bool) bool {
 // changed since the last render, reported to the shim-hold sink off the lock.
 // The caller holds r.mu.
 func (r *resolver) resolveShimHolds(rc rowContext, arms map[ids.WorkspaceID]string, now time.Time) {
-	holds := make(map[ids.WorkspaceID]visibilitystate.ShimHold, len(r.state.reg.Workspaces))
+	holds := make(map[ids.WorkspaceID]onscreenstate.ShimHold, len(r.state.reg.Workspaces))
 	for _, rec := range r.state.reg.Workspaces {
 		hold := shimHoldOf(r.pageInputsOf(rec, rc, arms[rec.ID]), now)
 		holds[rec.ID] = hold
@@ -422,7 +422,7 @@ func WithShimHoldSink(sink ShimHoldSink) Option {
 
 // ShimHold answers workspace WS's shim hold as the last render derived it. A
 // workspace no render has derived holds nothing: its idle shim parks.
-func (r *resolver) ShimHold(ws ids.WorkspaceID) visibilitystate.ShimHold {
+func (r *resolver) ShimHold(ws ids.WorkspaceID) onscreenstate.ShimHold {
 	r.awaitApplied()
 	r.mu.Lock()
 	defer r.mu.Unlock()

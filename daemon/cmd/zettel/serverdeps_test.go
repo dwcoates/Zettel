@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
@@ -62,10 +62,10 @@ func (a arrangementOf) AllMergeQueues(context.Context) (map[mergestate.RepoKey][
 // rosterShowing is a roster that shows every workspace as VISIBILITY.
 type rosterShowing struct {
 	sidebar.Resolver
-	visibility visibilitystate.Visibility
+	visibility onscreenstate.Visibility
 }
 
-func (r rosterShowing) Visibility(ids.WorkspaceID) visibilitystate.Visibility { return r.visibility }
+func (r rosterShowing) Visibility(ids.WorkspaceID) onscreenstate.Visibility { return r.visibility }
 
 func TestTheForkPeersAreGivenTheVerbsBoundOfOneAnswer(t *testing.T) {
 	// Act
@@ -85,23 +85,23 @@ func TestServerWithheldNamesWhatNothingRunsFor(t *testing.T) {
 		record       workspacestate.Workspace
 		repositories []workspacestate.Repository
 		subsections  []workspacestate.Subsection
-		live         visibilitystate.Visibility
+		live         onscreenstate.Visibility
 		withheld     bool
 	}{
-		{name: "a backlogged workspace", withheld: true, live: visibilitystate.NotVisible,
+		{name: "a backlogged workspace", withheld: true, live: onscreenstate.NotVisible,
 			record:       workspacestate.Workspace{Backlogged: true, BackloggedAt: &backloggedAt, Repo: "r"},
 			repositories: []workspacestate.Repository{{ID: "r", Place: 1}}},
-		{name: "a workspace in a collapsed section", withheld: true, live: visibilitystate.NotVisible,
+		{name: "a workspace in a collapsed section", withheld: true, live: onscreenstate.NotVisible,
 			record:       workspacestate.Workspace{Repo: "r"},
 			repositories: []workspacestate.Repository{{ID: "r", Folded: true, Place: 1}}},
-		{name: "a workspace in a collapsed subsection", withheld: true, live: visibilitystate.NotVisible,
+		{name: "a workspace in a collapsed subsection", withheld: true, live: onscreenstate.NotVisible,
 			record:       workspacestate.Workspace{Repo: "r", Subsection: &sub},
 			repositories: []workspacestate.Repository{{ID: "r", Place: 1}},
 			subsections:  []workspacestate.Subsection{{ID: sub, Repo: "r", Name: "s", Place: 1, Folded: true}}},
 		// The editor opens a workspace the moment a push shows it, before the
 		// store's copy is written.
-		{name: "a workspace the roster shows before its visibility is stored", live: visibilitystate.UnselectedVisible,
-			record:       workspacestate.Workspace{Repo: "r", Visibility: visibilitystate.NotVisible},
+		{name: "a workspace the roster shows before its visibility is stored", live: onscreenstate.UnselectedVisible,
+			record:       workspacestate.Workspace{Repo: "r", Visibility: onscreenstate.NotVisible},
 			repositories: []workspacestate.Repository{{ID: "r", Place: 1}}},
 	}
 	for _, tc := range cases {
@@ -126,7 +126,7 @@ func TestServerWithheldNamesWhatNothingRunsFor(t *testing.T) {
 func TestServerWithheldFailsWhenTheFoldsCannotBeRead(t *testing.T) {
 	// Arrange
 	cause := errors.New("arranged: the store is gone")
-	of := serverWithheld(arrangementOf{err: cause}, rosterShowing{visibility: visibilitystate.NotVisible}, dlog.NewTestLogger())
+	of := serverWithheld(arrangementOf{err: cause}, rosterShowing{visibility: onscreenstate.NotVisible}, dlog.NewTestLogger())
 
 	// Act
 	withheld, err := of(context.Background(), []workspacestate.Workspace{{ID: "ws1"}})

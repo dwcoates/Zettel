@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -38,7 +38,7 @@ func landingRegistry(workspaces ...workspacestate.Workspace) Registry {
 func landingTabs(reg Registry) []Tab {
 	tabs := make([]Tab, 0, len(reg.Workspaces))
 	for _, ws := range reg.Workspaces {
-		tabs = append(tabs, Tab{Workspace: ws, Withheld: visibilitystate.Drawn})
+		tabs = append(tabs, Tab{Workspace: ws, Withheld: onscreenstate.Drawn})
 	}
 	return tabs
 }
@@ -174,7 +174,7 @@ func TestLandingTargetTiers(t *testing.T) {
 				for _, ws := range reg.Workspaces {
 					for _, id := range tt.drawn {
 						if ws.ID == id {
-							tabs = append(tabs, Tab{Workspace: ws, Withheld: visibilitystate.Drawn})
+							tabs = append(tabs, Tab{Workspace: ws, Withheld: onscreenstate.Drawn})
 						}
 					}
 				}
@@ -200,10 +200,10 @@ func TestLandingTargetTiers(t *testing.T) {
 func TestLandingTargetPassesOverWithheldTabs(t *testing.T) {
 	tests := []struct {
 		name     string
-		withheld visibilitystate.Withholding
+		withheld onscreenstate.Withholding
 	}{
-		{name: "a backlogged ancestor is no landing", withheld: visibilitystate.WithheldBacklogged},
-		{name: "a collapsed ancestor is no landing", withheld: visibilitystate.WithheldCollapsed},
+		{name: "a backlogged ancestor is no landing", withheld: onscreenstate.WithheldBacklogged},
+		{name: "a collapsed ancestor is no landing", withheld: onscreenstate.WithheldCollapsed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,8 +238,8 @@ func TestLandingTargetFindsNoneWithNoOtherDrawnTab(t *testing.T) {
 		{name: "only the leaving workspace is drawn", tabs: func(reg Registry) []Tab { return landingTabs(reg)[1:2] }},
 		{name: "every other tab is withheld", tabs: func(reg Registry) []Tab {
 			tabs := landingTabs(reg)
-			tabs[0].Withheld = visibilitystate.WithheldBacklogged
-			tabs[2].Withheld = visibilitystate.WithheldCollapsed
+			tabs[0].Withheld = onscreenstate.WithheldBacklogged
+			tabs[2].Withheld = onscreenstate.WithheldCollapsed
 			return tabs
 		}},
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -348,7 +348,7 @@ func TestEverySelectionPathBeginsAVisitForTheWorkspaceSelected(t *testing.T) {
 // visit is still the one that first viewed it.
 func TestAViewArrivingWithTheNextSelectKeepsThePageForTheFirstViewGrace(t *testing.T) {
 	unread := func(ws *workspacestate.Workspace) {
-		ws.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+		ws.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	}
 	recorded := func(viewed string) workspacestate.Workspace {
 		a := workspace("a", "a")

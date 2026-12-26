@@ -505,7 +505,7 @@ func TestABrokenPlanDrawsTheNeutralMarkerWithItsReason(t *testing.T) {
 // bubble is its whole account, so no merge message can carry one.
 func TestNoMergeMessageCanCarryAnOutcomeMarker(t *testing.T) {
 	// Arrange
-	file := (&frontendv1.FeedOutcomeMarker{}).ProtoReflect().Descriptor().ParentFile()
+	file := frontendv1.File_frontend_v1_feed_proto
 	marker := (&frontendv1.FeedOutcomeMarker{}).ProtoReflect().Descriptor().FullName()
 	var reaches func(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) bool
 	reaches = func(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) bool {

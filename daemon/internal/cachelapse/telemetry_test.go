@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -151,18 +152,18 @@ func TestACameDueLapseIsReportedByWhatBecameOfIt(t *testing.T) {
 	}{
 		{name: "stood down", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, outcome: LapseStoodDown},
 		{name: "shown first", rec: visible, outcome: LapseShownFirst},
 		{name: "kept for a queued merge", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, queued: true, outcome: LapseMergeQueued},
 		{name: "moved later", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt.Add(time.Hour)}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt.Add(time.Hour)}
 			return rec
 		}, outcome: LapseMovedLater},
 	}

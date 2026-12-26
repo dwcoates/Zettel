@@ -3,8 +3,8 @@
 The plan of area 10, kept by the workspace `daemon-decomposition`. It replaces
 sections 1.3, 1.4 and 7 of `docs/investigations/2026-11-26-daemon-refactor-plan.md`,
 whose other sections still hold. Every figure was measured on 2026-12-23 unless
-it says otherwise. `./blast_radius.py` beside this file measures them again in a
-few seconds, replaying the daemon commits of the last four weeks against the
+it says otherwise. `./blast_radius.py` beside this file measures them again in half
+a minute, replaying the daemon commits of the last four weeks against the
 checkout's own import graph.
 
 ## 1. Where the cost is
@@ -125,6 +125,7 @@ now by CPU, not by who imports the store:
 | a, b and c together | 142 | 69 |
 | d. The server links none of the packages it answers for. Done, see below | 122, from 134 over the later commits of c | not simulated |
 | e. No component links another's implementation. Done, see below | 113, from 121 over the later commits of d | not simulated |
+| f. Shared packages carry only what their users need. Done, see below | 111, from 113 over the later commits of e | 64, from 83 |
 
 The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
 packages that lead). a came first. b was made at once by a program, on 2026-12-26,
@@ -302,8 +303,8 @@ after the other (`blast_radius.py --window 1d --costliest 6 --until cd927115e1`)
   names them.
 - The 90th percentile rose because six more packages have tests, most of them
   contracts, which the widest commits rerun. Those commits edit the contracts and
-  the rows themselves, `state/workspacestate` first, and the logger. Splitting the
-  rows of the workspace by subject is what is left to move it.
+  the rows themselves, `state/workspacestate` first, and the logger. Step f took it
+  from there.
 - Values, sentinel errors and pure functions are in the contracts
   (`component-*.tsv`), new for the shim (`internal/shimapi`).
 - What a component calls of another it declares in its own `collaborators.go`, and
@@ -333,6 +334,92 @@ the median or the 90th percentile:
 The component groups of section 6 still form one import cycle, through small
 packages filed under one component that others use as leaves, such as
 `internal/promptorigin`, `internal/health` and `internal/netstate`.
+
+**The measure of a cut (owner ruling, 2026-12-26).** Parts are separated so that a
+change to one does not rebuild and retest the others. A change to a part's API
+should reach only the parts that call it, whatever process each runs in. A part
+becomes a process once its changes mostly stay inside it, not before.
+
+Measured that day over four weeks of landings, on the layout of step e:
+
+- 74% of the landings that edit the merge queue edit another component's code
+  too, and 37% of its single commits. For most other components it is about 90% of
+  landings. The queue's database code is in the state component, its request
+  handlers in the server and its section of the sidebar in the views.
+- A test is keyed on the messages its code names and on what holds them, not on
+  whole packages, so splitting a protobuf package saves no test. The replay counts
+  them (`protobuf_replay.py`). `--check-records` holds it to the runner's own
+  records: 289 of 303 test packages had exactly the messages the runner recorded,
+  and it gave none too many.
+
+**Step f: shared packages carry only what their users need.** Done on 2026-12-26.
+Both layouts replayed over the same 451 commits, under the runner's present rule for
+names (`blast_radius.py --window 1d --costliest 6 --until c3539a5f88`):
+
+| | Before | After |
+| --- | --- | --- |
+| Test packages a commit by Go alone, median | 15 | 15 |
+| The same, mean | 31.8 | 27.3 |
+| The same, 90th percentile | 83 | 64 |
+| Test packages with protobuf counted, median | 23 | 21 |
+| The same, mean | 36.4 | 31.0 |
+| The same, 90th percentile | 88 | 69 |
+| Unit CPU-seconds a commit by Go alone, median | 79 | 79 |
+| The same, mean | 112.9 | 110.5 |
+| Unit CPU-seconds with protobuf counted, mean | 121.4 | 119.5 |
+| Commits that rerun `internal/deploy` | 34% | 23% |
+
+- The CPU hardly moved, because `internal/merge` and `internal/wsm` cost 74 of the
+  120 CPU-seconds, and both still read nearly every row.
+- What paid was not a split by subject. In each shared package a few names were used
+  by many and the rest by `internal/merge` and `internal/wsm` alone, and most ties
+  between packages rested on one or two names. Those few names went to small packages
+  that import none of what they left (`shared-*.tsv`).
+- Each part's worth is what the replay loses with that part alone undone, computed
+  while a name in a Go comment still counted:
+
+| Part | Mean test packages | 90th percentile |
+| --- | --- | --- |
+| Values several rows hold, `state/rowvalues` | 2.0 | 8 |
+| A merge's step and facts, `internal/mergefacts` | 1.9 | 5 |
+| What a view shows that no workspace's row tells, `state/displaystate` and `state/faultstate` | 0.7 | 5 |
+| Whether a workspace is on screen, `state/onscreenstate` | 0.4 | 0 |
+| What a failed turn means, `internal/failureclass` | 0.3 | 1 |
+| A held prompt submitted again, `internal/heldretry` | 0.2 | 1 |
+| `internal/health` asks for a workspace's directory, not its row | under 0.1 | 2 |
+| Two tests name the generated file they read, instead of a message's parent file, which counts as naming every message the test links | 0.6 | 1 |
+
+Not cut, each with what cutting it alone would save:
+
+| Tie | Mean test packages |
+| --- | --- |
+| `state/workspacestate` split further into family, repository, space and the rest: half of the landings that edit it edit the `Workspace` row, which is what everyone reads | 0.0 |
+| `internal/feedid` names `frontend.v1.FeedRow` for `RootCardRow` | 0.1 |
+| `internal/metricsapi` reads the whole service's methods, to know a stalled one's name | 0.3 |
+| The same with the three others that name the whole service (`internal/promptroute`, `internal/configmonitor`'s test, `internal/rostermirror`) | 0.9 |
+| `internal/sessionapi` names the messages of the history page | under 0.1 |
+| The tests of `internal/resolve/footer` and `internal/watcherpass` look messages up by name, which counts as naming all they link | 0.2 at most |
+| `state/mergestate`'s stored test output, `state/sessionstate`'s turn start, `internal/mergeapi`'s queue status | 0.0 |
+| `internal/workspaceapi`'s creation job | 0.1 |
+
+**The logger stays whole.** `internal/dlog` is linked by more than half of the test
+packages: 14 landings in four weeks edited its production code, and each reran 166
+of the 306. About 10 of the 18 that edited it at all, tests included, changed only how
+its files are written, kept and rotated. A package of their own for those would save
+about 3.6 test packages a commit. It is not done, for two reasons:
+
+- Those functions write about 20 records of their own. A record's `site` key is made
+  from its function's package (`logging-contract.md`, "Log sites"), so a move gives
+  each a new key and cuts it from its history. The contract of
+  `daemon/AGENTS.md` allows no such change to a record. `OWNER-TODO.md` asks for it.
+- `dlog.Logger` is sealed by methods without a public name, which is what keeps
+  logging to one function. Whatever builds a logger stays in its package.
+
+**Step g, next**, gives the merge queue its own storage, request handlers and
+sidebar section, and is judged by the share of its landings that stay inside it.
+The replay now prints that share for every component. Over these commits it is 23%
+for merge, 27% for the views, 11% for the verbs, 10% for the session and for state,
+9% for the server and for deploy, and 6% for the prompt queue.
 
 Three steps were weighed again the same day and do not go ahead as planned:
 
@@ -452,19 +539,21 @@ with every change to the store.
 | Figure | Today | Goal |
 | --- | --- | --- |
 | Test packages a commit reruns, median | 15 | 9 or fewer |
-| The same, 90th percentile | 83 | 45 or fewer |
-| Unit-test CPU-seconds a commit reruns, median | 82 | 32 or fewer |
+| The same, 90th percentile | 64 | 45 or fewer |
+| Unit-test CPU-seconds a commit reruns, median | 79 | 32 or fewer |
 | Integration CPU a commit reruns, of what tier moves leaves | 96% | half or less on average |
-| How often a views suite would rerun | 56% | 30% or less |
+| How often a views suite would rerun | 55% | 30% or less |
 | Tests that need the whole daemon | all | only boot, handover, sockets and process death |
 | Components in the import cycle | 12 of 12 | none |
 
 - The two medians were simulated: contracts for every component and rows by group
   give 9 packages and 32 CPU-seconds.
-- The same simulation leaves the 90th percentile at 76, because 39 of the 93
-  widest commits changed the registry's rows. Reaching 45 needs those split by
-  subject (the workspace row, visibility, links, arrangement). It is the goal
-  that could fail.
+- The 90th percentile is what the widest commits rerun: those that edit the
+  `Workspace` row (63 test packages) and the logger (166). Step f found that splitting
+  the rows further by subject does not move it, so 45 needs fewer packages that read
+  the whole row, or the logger split. It is the goal that could fail.
+- These figures leave protobuf out, as the goals did when they were set. With it
+  counted the median is 21 and the 90th percentile 69.
 - The simulation judges a historic change by the names it touched, and files a
   name it cannot place under the registry. It is an estimate, and the replay
   after each landing is the result.

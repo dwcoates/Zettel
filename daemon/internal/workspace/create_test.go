@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -69,7 +69,7 @@ func registerLead(f *fixture) {
 
 // madeBy is SPEC as ORIGINATOR's: NewCreateSpec is the one way to state an
 // originator, so every other field of SPEC is set on what it answers.
-func madeBy(originator mergeapi.Originator, spec CreateSpec) CreateSpec {
+func madeBy(originator mergefacts.Originator, spec CreateSpec) CreateSpec {
 	made := NewCreateSpec(originator)
 	from, to := reflect.ValueOf(spec), reflect.ValueOf(&made).Elem()
 	for i := range from.NumField() {
@@ -84,7 +84,7 @@ func madeBy(originator mergeapi.Originator, spec CreateSpec) CreateSpec {
 // worktree.
 func standardSpec(t *testing.T, f *fixture) CreateSpec {
 	t.Helper()
-	return madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), InitialPrompt: "fix the login bug"})
+	return madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), InitialPrompt: "fix the login bug"})
 }
 
 // oneShotBriefs arranges the two briefs the one-shot decoration reads.
@@ -564,7 +564,7 @@ func TestCreateSubmitsTheInitialPromptOnlyAfterTheSessionIsUp(t *testing.T) {
 func TestCreateWithoutAPromptSubmitsNothing(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+	spec := madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 
 	// Act.
 	if _, err := f.verbs.Create(context.Background(), spec); err != nil {
@@ -1202,7 +1202,7 @@ func TestCreateReportsItsStageSequencePerForm(t *testing.T) {
 			name: "named without an initial prompt",
 			arrange: func(t *testing.T) (*fixture, CreateSpec) {
 				f := newFixture(t)
-				return f, madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+				return f, madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 			},
 			want: []CreateStage{CreateStageCreatingWorktree, CreateStageStartingSession},
 		},
@@ -1210,7 +1210,7 @@ func TestCreateReportsItsStageSequencePerForm(t *testing.T) {
 			name: "unnamed without an initial prompt",
 			arrange: func(t *testing.T) (*fixture, CreateSpec) {
 				f := newFixture(t)
-				return f, madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f)})
+				return f, madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f)})
 			},
 			want: []CreateStage{CreateStageCreatingWorktree, CreateStageStartingSession},
 		},
@@ -3307,7 +3307,7 @@ func TestCreateStartsAShimOnlyForAPrompt(t *testing.T) {
 		wantStarted bool
 	}{
 		{name: "no initial prompt starts nothing", spec: func(t *testing.T, f *fixture) CreateSpec {
-			return madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+			return madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 		}},
 		{name: "an initial prompt starts the session", spec: standardSpec, wantStarted: true},
 	}
@@ -3992,13 +3992,13 @@ func TestCreateRefusesLandingEffectsOutsideAOneShot(t *testing.T) {
 	}{
 		{name: "effects on a standard create", change: func(s *CreateSpec) {
 			s.OneShot = false
-			s.Effects = &mergestate.LandingEffects{CompactRequester: true}
+			s.Effects = &rowvalues.LandingEffects{CompactRequester: true}
 		}},
 		{name: "a cleanup with no source branch", change: func(s *CreateSpec) {
 			s.SourceBranch = ""
 			s.CleanupSourceWorktree = true
 		}},
-		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &mergestate.LandingEffects{CleanupDir: "/wt/x"} }},
+		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &rowvalues.LandingEffects{CleanupDir: "/wt/x"} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

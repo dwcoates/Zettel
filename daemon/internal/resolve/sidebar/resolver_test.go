@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -347,7 +347,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 	var r sidebar.Resolver
 	inSink := false
 	r, _ = newResolver(t, sidebar.WithResultSink(
-		func(ids.WorkspaceID, *promptstate.TurnResult) {
+		func(ids.WorkspaceID, *rowvalues.TurnResult) {
 			if inSink {
 				return
 			}
@@ -356,7 +356,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 			r.OnActivity(theWS, &conversationv1.AgentId{Value: "main"}, &conversationv1.AgentActivity{})
 		}))
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	r.SetRegistry(registry(rec))
 	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
@@ -1435,8 +1435,8 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 	queue := func() sidebar.MergeQueue {
 		return sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w1", "w2"}, Line: []sidebar.QueueEntry{{Workspace: "w1", Admitted: true}, {Workspace: "w2"}}}
 	}
-	waiting := func(place int) mergeapi.MergeFacts {
-		return mergeapi.MergeFacts{State: "queued", QueuedAt: epoch, Step: mergeapi.StepEnqueued, QueuePlace: place, QueueWaiting: 5}
+	waiting := func(place int) mergefacts.MergeFacts {
+		return mergefacts.MergeFacts{State: "queued", QueuedAt: epoch, Step: mergefacts.StepEnqueued, QueuePlace: place, QueueWaiting: 5}
 	}
 	tests := []struct {
 		name    string
@@ -1463,7 +1463,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 2, Total: 2}})
 		}, renders: 1},
 		{name: "a merge at work on another step", act: func(r sidebarResolver, _ *scriptedFooter) {
-			r.SetMerge("w1", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepDeploying})
+			r.SetMerge("w1", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepDeploying})
 		}, renders: 1},
 		{name: "a merge whose footer moved with it", act: func(r sidebarResolver, foot *scriptedFooter) {
 			foot.state("w2", footerReading{status: awaitingFreeStatus()})
@@ -1475,7 +1475,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 			// Arrange
 			r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(
 				workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three"), workspace("w4", "four")))
-			r.SetMerge("w1", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
+			r.SetMerge("w1", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
 			r.SetMerge("w2", waiting(2))
 			r.SetMergeQueue(theRepo, queue())
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w3"}})
@@ -1516,7 +1516,7 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimapi.LinkConnected) }, want: first},
 		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimapi.LinkConnected) }, want: moved},
 		{name: "the workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged(theWS) }, want: moved},
-		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, mergeapi.MergeFacts{}) }, want: moved},
+		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, mergefacts.MergeFacts{}) }, want: moved},
 		{name: "another workspace's change, then its own footer publishing what stood", act: func(r sidebarResolver) {
 			r.OnLink("w2", shimapi.LinkConnected)
 			r.FooterStatusChanged(theWS)

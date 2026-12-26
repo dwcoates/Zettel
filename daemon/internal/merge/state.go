@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -185,6 +185,6 @@ type State interface {
 	PutFinishProgress(ctx context.Context, id ids.WorkspaceID, progress workspacestate.FinishProgress) error
 	WorkspaceFinishProgress(ctx context.Context, id ids.WorkspaceID) (workspacestate.FinishProgress, bool, error)
 	ClearFinishProgress(ctx context.Context, id ids.WorkspaceID) error
-	MatchDurableFeedRows(ctx context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]viewstate.DurableFeedRow, error)
+	MatchDurableFeedRows(ctx context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]displaystate.DurableFeedRow, error)
 	PutMergeTestsRunOutput(ctx context.Context, id ids.WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (stored bool, err error)
 }

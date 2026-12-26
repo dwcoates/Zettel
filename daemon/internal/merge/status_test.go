@@ -7,8 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -28,7 +29,7 @@ func statusHarness(t *testing.T) *harness {
 	h.db.mu.Unlock()
 	holdMerges(h, theWorkspace, otherWorkspace)
 	h.o.events.mu.Lock()
-	h.o.events.steps[theWorkspace] = mergeapi.StepTesting
+	h.o.events.steps[theWorkspace] = mergefacts.StepTesting
 	h.o.events.mu.Unlock()
 	return h
 }
@@ -58,7 +59,7 @@ func TestStatusAnswersEachQueueWithItsMembersAndSteps(t *testing.T) {
 			}
 			members := got[0].Queue.Members
 			want := []QueueMember{
-				{Workspace: theWorkspace, Name: members[0].Name, Branch: "agent/one", Mode: MergeModeOneShot, Started: true, Step: mergeapi.StepTesting},
+				{Workspace: theWorkspace, Name: members[0].Name, Branch: "agent/one", Mode: MergeModeOneShot, Started: true, Step: mergefacts.StepTesting},
 				{Workspace: otherWorkspace, Name: members[1].Name, Branch: "agent/two", Mode: members[1].Mode, Front: true},
 			}
 			if !reflect.DeepEqual(members, want) {
@@ -112,7 +113,7 @@ func TestStatusAnswersThoughTheWorkspaceAMergeWaitsForHasNoRecord(t *testing.T) 
 	// Arrange: the workspace the landing closes was purged.
 	h := statusHarness(t)
 	setRecord(h, otherWorkspace, func(record *workspacestate.Workspace) {
-		record.Effects = &mergestate.LandingEffects{CloseAfter: "ws-gone"}
+		record.Effects = &rowvalues.LandingEffects{CloseAfter: "ws-gone"}
 	})
 	h.standing.serve("ws-gone", false)
 

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 
+	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspacefind"
@@ -43,8 +43,8 @@ type State interface {
 	TestCasesOf(ctx context.Context, id ids.WorkspaceID) ([]*testrunv1.TestSelection, error)
 	ForgetTestCases(ctx context.Context, id ids.WorkspaceID, cases []*testrunv1.TestSelection) (int, error)
 	FoldedChildren(ctx context.Context) (map[ids.WorkspaceID]ids.WorkspaceID, error)
-	FooterPanel(ctx context.Context, id ids.WorkspaceID) (viewstate.FooterPanel, error)
-	SetFooterPanel(ctx context.Context, id ids.WorkspaceID, panel viewstate.FooterPanel) error
+	FooterPanel(ctx context.Context, id ids.WorkspaceID) (displaystate.FooterPanel, error)
+	SetFooterPanel(ctx context.Context, id ids.WorkspaceID, panel displaystate.FooterPanel) error
 	QueueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error)
 	WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error)
 	PullRequestOwnerOf(ctx context.Context, pr watchkeys.PullRequestKey) (linkstate.PullRequestOwner, bool, error)

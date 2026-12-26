@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -13,7 +13,7 @@ import (
 // loses, and that the tree handed in, which every render shares, is never
 // written.
 func TestDropIdleSubsections(t *testing.T) {
-	visible := map[ids.WorkspaceID]visibilitystate.Visibility{"w-shown": visibilitystate.UnselectedVisible}
+	visible := map[ids.WorkspaceID]onscreenstate.Visibility{"w-shown": onscreenstate.UnselectedVisible}
 	leaf := func(id ids.WorkspaceID) openNode { return openNode{ws: workspacestate.Workspace{ID: id}} }
 	subsection := func(id ids.WorkspaceID, members ...openNode) openNode {
 		return openNode{ws: workspacestate.Workspace{ID: id}, space: &openSpace{kind: workspacestate.SpaceSubsection}, children: members}

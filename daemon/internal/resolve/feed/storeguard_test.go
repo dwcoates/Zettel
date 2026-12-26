@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -110,12 +111,12 @@ type guardedDurableRows struct {
 	inner DurableRows
 }
 
-func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row viewstate.DurableFeedRow) (bool, error) {
+func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row displaystate.DurableFeedRow) (bool, error) {
 	d.g.check("PutDurableFeedRow")
 	return d.inner.PutDurableFeedRow(ctx, row)
 }
 
-func (d guardedDurableRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error) {
+func (d guardedDurableRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]displaystate.DurableFeedRow, error) {
 	d.g.check("DurableFeedRows")
 	return d.inner.DurableFeedRows(ctx, id)
 }
@@ -189,7 +190,7 @@ type guardedFaults struct {
 	inner FaultRecorder
 }
 
-func (f guardedFaults) OpenFault(ctx context.Context, fault viewstate.Fault) (ids.FaultID, error) {
+func (f guardedFaults) OpenFault(ctx context.Context, fault faultstate.Fault) (ids.FaultID, error) {
 	f.g.check("OpenFault")
 	return f.inner.OpenFault(ctx, fault)
 }
@@ -199,12 +200,12 @@ func (f guardedFaults) CloseFault(ctx context.Context, id ids.FaultID, at time.T
 	return f.inner.CloseFault(ctx, id, at)
 }
 
-func (f guardedFaults) OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (f guardedFaults) OpenFaults(ctx context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	f.g.check("OpenFaults")
 	return f.inner.OpenFaults(ctx, scope)
 }
 
-func (f guardedFaults) FaultRecorded(ctx context.Context, m viewstate.FaultMatch) (bool, error) {
+func (f guardedFaults) FaultRecorded(ctx context.Context, m faultstate.FaultMatch) (bool, error) {
 	f.g.check("FaultRecorded")
 	return f.inner.FaultRecorded(ctx, m)
 }

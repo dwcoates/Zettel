@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -21,20 +21,20 @@ import (
 // fakeStore is the durable record in memory, with its two failures.
 type fakeStore struct {
 	mu      sync.Mutex
-	stored  []viewstate.ComposerSelection
-	puts    []viewstate.ComposerSelection
+	stored  []displaystate.ComposerSelection
+	puts    []displaystate.ComposerSelection
 	loadErr error
 	putErr  error
 }
 
-func (f *fakeStore) PutComposerSelection(_ context.Context, sel viewstate.ComposerSelection) error {
+func (f *fakeStore) PutComposerSelection(_ context.Context, sel displaystate.ComposerSelection) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.puts = append(f.puts, sel)
 	return f.putErr
 }
 
-func (f *fakeStore) ComposerSelections(context.Context) ([]viewstate.ComposerSelection, error) {
+func (f *fakeStore) ComposerSelections(context.Context) ([]displaystate.ComposerSelection, error) {
 	return f.stored, f.loadErr
 }
 
@@ -73,41 +73,41 @@ func selections(commands, workspaces, channels []string) *zettelv1.HostComposerS
 }
 
 type taking struct {
-	kind viewstate.ComposerSelectionKind
+	kind displaystate.ComposerSelectionKind
 	name string
 }
 
 func TestSelectedOrdersTheRecord(t *testing.T) {
 	tests := []struct {
 		name    string
-		stored  []viewstate.ComposerSelection
+		stored  []displaystate.ComposerSelection
 		takings []taking
 		want    *zettelv1.HostComposerSelections
 	}{
 		{name: "nothing taken holds no record"},
 		{
 			name:    "the most recently taken command comes first",
-			takings: []taking{{viewstate.ComposerSelectionCommand, "autocompact"}, {viewstate.ComposerSelectionCommand, "compact"}},
+			takings: []taking{{displaystate.ComposerSelectionCommand, "autocompact"}, {displaystate.ComposerSelectionCommand, "compact"}},
 			want:    selections([]string{"compact", "autocompact"}, []string{}, []string{}),
 		},
 		{
 			name:    "taking a name again moves it to the front",
-			takings: []taking{{viewstate.ComposerSelectionCommand, "a"}, {viewstate.ComposerSelectionCommand, "b"}, {viewstate.ComposerSelectionCommand, "a"}},
+			takings: []taking{{displaystate.ComposerSelectionCommand, "a"}, {displaystate.ComposerSelectionCommand, "b"}, {displaystate.ComposerSelectionCommand, "a"}},
 			want:    selections([]string{"a", "b"}, []string{}, []string{}),
 		},
 		{
 			name: "each kind is ordered apart",
 			takings: []taking{
-				{viewstate.ComposerSelectionWorkspace, "alpha"},
-				{viewstate.ComposerSelectionChannel, "eng"},
-				{viewstate.ComposerSelectionCommand, "alpha"},
+				{displaystate.ComposerSelectionWorkspace, "alpha"},
+				{displaystate.ComposerSelectionChannel, "eng"},
+				{displaystate.ComposerSelectionCommand, "alpha"},
 			},
 			want: selections([]string{"alpha"}, []string{"alpha"}, []string{"eng"}),
 		},
 		{
 			name:    "a taking after a hydrated record from the future is still the newest",
-			stored:  []viewstate.ComposerSelection{{Kind: viewstate.ComposerSelectionCommand, Name: "old", SelectedAtMs: 1_000_000}},
-			takings: []taking{{viewstate.ComposerSelectionCommand, "new"}},
+			stored:  []displaystate.ComposerSelection{{Kind: displaystate.ComposerSelectionCommand, Name: "old", SelectedAtMs: 1_000_000}},
+			takings: []taking{{displaystate.ComposerSelectionCommand, "new"}},
 			want:    selections([]string{"new", "old"}, []string{}, []string{}),
 		},
 	}
@@ -150,7 +150,7 @@ func TestSelectedStampsStrictlyLaterThanEveryEarlierTaking(t *testing.T) {
 
 			// Act
 			for range tt.now {
-				if err := k.Selected(context.Background(), viewstate.ComposerSelectionCommand, "compact"); err != nil {
+				if err := k.Selected(context.Background(), displaystate.ComposerSelectionCommand, "compact"); err != nil {
 					t.Fatalf("Selected: %v", err)
 				}
 			}
@@ -169,10 +169,10 @@ func TestSelectedStampsStrictlyLaterThanEveryEarlierTaking(t *testing.T) {
 
 func TestNewHydratesTheRecord(t *testing.T) {
 	// Arrange
-	store := &fakeStore{stored: []viewstate.ComposerSelection{
-		{Kind: viewstate.ComposerSelectionCommand, Name: "old", SelectedAtMs: 1},
-		{Kind: viewstate.ComposerSelectionCommand, Name: "new", SelectedAtMs: 2},
-		{Kind: viewstate.ComposerSelectionChannel, Name: "eng", SelectedAtMs: 3},
+	store := &fakeStore{stored: []displaystate.ComposerSelection{
+		{Kind: displaystate.ComposerSelectionCommand, Name: "old", SelectedAtMs: 1},
+		{Kind: displaystate.ComposerSelectionCommand, Name: "new", SelectedAtMs: 2},
+		{Kind: displaystate.ComposerSelectionChannel, Name: "eng", SelectedAtMs: 3},
 	}}
 
 	// Act
@@ -190,8 +190,8 @@ func TestSelectedPublishesEachChange(t *testing.T) {
 	sub := k.Topic().Subscribe(t.Context())
 
 	// Act
-	_ = k.Selected(context.Background(), viewstate.ComposerSelectionCommand, "a")
-	_ = k.Selected(context.Background(), viewstate.ComposerSelectionCommand, "b")
+	_ = k.Selected(context.Background(), displaystate.ComposerSelectionCommand, "a")
+	_ = k.Selected(context.Background(), displaystate.ComposerSelectionCommand, "b")
 
 	// Assert
 	if got := <-sub; !proto.Equal(got, selections([]string{"a"}, []string{}, []string{})) {
@@ -205,14 +205,14 @@ func TestSelectedPublishesEachChange(t *testing.T) {
 func TestAFailedWriteChangesNothingAndIsLogged(t *testing.T) {
 	// Arrange
 	store := &fakeStore{
-		stored: []viewstate.ComposerSelection{{Kind: viewstate.ComposerSelectionCommand, Name: "a", SelectedAtMs: 1}},
+		stored: []displaystate.ComposerSelection{{Kind: displaystate.ComposerSelectionCommand, Name: "a", SelectedAtMs: 1}},
 		putErr: errors.New("disk full"),
 	}
 	k, log := newKeeper(t, store, clock(10))
 	before := latest(k)
 
 	// Act
-	err := k.Selected(context.Background(), viewstate.ComposerSelectionCommand, "b")
+	err := k.Selected(context.Background(), displaystate.ComposerSelectionCommand, "b")
 
 	// Assert
 	if err == nil {
@@ -227,7 +227,7 @@ func TestAFailedWriteChangesNothingAndIsLogged(t *testing.T) {
 	}
 	// The failed stamp is not held: the next taking may reuse it.
 	store.putErr = nil
-	if err := k.Selected(context.Background(), viewstate.ComposerSelectionCommand, "b"); err != nil {
+	if err := k.Selected(context.Background(), displaystate.ComposerSelectionCommand, "b"); err != nil {
 		t.Fatalf("Selected after recovery: %v", err)
 	}
 	if got := store.puts[len(store.puts)-1].SelectedAtMs; got != 10 {

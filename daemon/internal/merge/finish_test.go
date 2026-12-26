@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -316,7 +316,7 @@ func TestAFinishPromptIsDrawnAsTheFinishingStepOnItsText(t *testing.T) {
 	h.runWait(t)
 
 	// Assert
-	if whileRunning.State != StateMerging || whileRunning.Step != mergeapi.StepFinishing || whileRunning.QueuedAt.IsZero() {
+	if whileRunning.State != StateMerging || whileRunning.Step != mergefacts.StepFinishing || whileRunning.QueuedAt.IsZero() {
 		t.Fatalf("facts while the finish prompt ran = %+v, want merging on the finishing step with its queue instant", whileRunning)
 	}
 	if got := whileRunning.Line.GetFinishing().GetPrompt().GetText(); got != "open the pull request" {
@@ -342,7 +342,7 @@ func TestAFinishScriptIsDrawnAsTheFinishingStepOnItsPath(t *testing.T) {
 	<-done
 
 	// Assert
-	if whileRunning.Step != mergeapi.StepFinishing || whileRunning.Line.GetFinishing().GetScript().GetPath() != finishScript {
+	if whileRunning.Step != mergefacts.StepFinishing || whileRunning.Line.GetFinishing().GetScript().GetPath() != finishScript {
 		t.Fatalf("facts while the finish script ran = %+v, want the finishing step on the script's path", whileRunning)
 	}
 }
@@ -359,7 +359,7 @@ func TestAFinishStageThatSucceedsLeavesTheDeployDrawnInLine(t *testing.T) {
 	h.runWait(t)
 
 	// Assert
-	if facts, _ := h.o.Facts(theWorkspace); facts.Step == mergeapi.StepFinishing {
+	if facts, _ := h.o.Facts(theWorkspace); facts.Step == mergefacts.StepFinishing {
 		t.Fatalf("facts = %+v, want the finishing step replaced once the deploy is in line", facts)
 	}
 }
@@ -395,7 +395,7 @@ func TestAFinishingStepIsToldToNoQueueSubscriber(t *testing.T) {
 
 	// Assert
 	for _, change := range h.events.reported() {
-		if change.Kind == QueueChangeStepped && change.Subject.Step == mergeapi.StepFinishing {
+		if change.Kind == QueueChangeStepped && change.Subject.Step == mergefacts.StepFinishing {
 			t.Fatalf("changes = %v, want no finishing step reported", h.events.kinds())
 		}
 	}

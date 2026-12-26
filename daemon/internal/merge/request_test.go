@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -874,17 +875,17 @@ func TestParkQueuedAsksOnlyForAnOwnBranchMerge(t *testing.T) {
 }
 
 // A ONE-SHOT ITS CREATOR ASKED TO PROFILE PROFILES ITS OWN GATE
-// (mergestate.LandingEffects.ProfileGate), whether or not its finish asked again.
+// (rowvalues.LandingEffects.ProfileGate), whether or not its finish asked again.
 func TestAOneShotsProfileGateEffectProfilesItsOwnMerge(t *testing.T) {
 	tests := []struct {
 		name    string
-		effects *mergestate.LandingEffects
+		effects *rowvalues.LandingEffects
 		asked   bool
 		want    bool
 	}{
-		{name: "an effect its finish does not repeat", effects: &mergestate.LandingEffects{ProfileGate: true}, want: true},
-		{name: "an effect its finish repeats", effects: &mergestate.LandingEffects{ProfileGate: true}, asked: true, want: true},
-		{name: "effects that do not profile", effects: &mergestate.LandingEffects{CompactRequester: true}},
+		{name: "an effect its finish does not repeat", effects: &rowvalues.LandingEffects{ProfileGate: true}, want: true},
+		{name: "an effect its finish repeats", effects: &rowvalues.LandingEffects{ProfileGate: true}, asked: true, want: true},
+		{name: "effects that do not profile", effects: &rowvalues.LandingEffects{CompactRequester: true}},
 		{name: "no effects, and a finish that asks", asked: true, want: true},
 		{name: "no effects, and a finish that does not ask"},
 	}

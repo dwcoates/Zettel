@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -25,7 +25,7 @@ func foldOf(t *testing.T, reg sidebar.Registry, id ids.WorkspaceID) *sidebar.Fol
 	t.Helper()
 	for _, tab := range sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger()) {
 		if tab.Workspace.ID == id {
-			if (tab.Fold != nil) != (tab.Withheld == visibilitystate.WithheldCollapsed) {
+			if (tab.Fold != nil) != (tab.Withheld == onscreenstate.WithheldCollapsed) {
 				t.Fatalf("%s's tab: withheld %v with fold %+v, want a fold exactly when collapsed", id, tab.Withheld, tab.Fold)
 			}
 			return tab.Fold
@@ -150,9 +150,9 @@ func TestCollapsedFoldsNamesEveryCollapsedTabAndNoOther(t *testing.T) {
 	// Arrange
 	repositoryFold := sidebar.Fold{By: sidebar.FoldedByRepository, Repository: "gamma"}
 	tabs := []sidebar.Tab{
-		{Workspace: workspacestate.Workspace{ID: "drawn"}, Withheld: visibilitystate.Drawn},
-		{Workspace: workspacestate.Workspace{ID: "drawn-under-a-fold"}, Withheld: visibilitystate.Drawn, Fold: &repositoryFold},
-		{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: visibilitystate.WithheldCollapsed, Fold: &repositoryFold},
+		{Workspace: workspacestate.Workspace{ID: "drawn"}, Withheld: onscreenstate.Drawn},
+		{Workspace: workspacestate.Workspace{ID: "drawn-under-a-fold"}, Withheld: onscreenstate.Drawn, Fold: &repositoryFold},
+		{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: onscreenstate.WithheldCollapsed, Fold: &repositoryFold},
 	}
 
 	// Act
@@ -217,7 +217,7 @@ func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
 
 func TestCollapsedFoldsRefusesACollapsedTabNamingNoFold(t *testing.T) {
 	// Arrange
-	tabs := []sidebar.Tab{{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: visibilitystate.WithheldCollapsed}}
+	tabs := []sidebar.Tab{{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: onscreenstate.WithheldCollapsed}}
 	defer func() {
 		// Assert
 		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "collapsed") {
@@ -291,10 +291,10 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		// queue's space, so its standing going moves its row alone.
 		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: false},
 		{name: "a merge at work starts over behind another", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing})
+			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepRebasing})
 		}, built: true},
 		{name: "a merge at work moves on where it stands", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepCommitting})
+			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepCommitting})
 		}, built: false},
 		{name: "a workspace joins a GitHub merge queue", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-plain", Place: 1, Total: 2}})
@@ -309,7 +309,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), f.reg)
 			line(func(*sidebar.MergeQueue) {})(r, f)
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
-			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
+			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
 			if tt.arrange != nil {
 				tt.arrange(r, f)
 			}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 )
@@ -90,8 +90,8 @@ func TestWhereABatchStands(t *testing.T) {
 	unrebased := with(behind, func(b *mergestate.QueueBatch) { b.Members[1].Base, b.Members[1].Head = "", "" })
 	moved := with(behind, func(b *mergestate.QueueBatch) { b.Members[1].Base = "another" })
 	deploy, stopped := batchHold{deploy: true}, batchHold{deploy: true, stopped: true}
-	at := func(ws string, step mergeapi.MergeStep) map[ids.WorkspaceID]mergeapi.MergeStep {
-		return map[ids.WorkspaceID]mergeapi.MergeStep{ids.WorkspaceID("ws-" + ws): step}
+	at := func(ws string, step mergefacts.MergeStep) map[ids.WorkspaceID]mergefacts.MergeStep {
+		return map[ids.WorkspaceID]mergefacts.MergeStep{ids.WorkspaceID("ws-" + ws): step}
 	}
 	// closed is what a batch answers to a merge added to it, empty for one that takes it.
 	const (
@@ -105,25 +105,25 @@ func TestWhereABatchStands(t *testing.T) {
 		behind    bool
 		hold      batchHold
 		aside     string
-		steps     map[ids.WorkspaceID]mergeapi.MergeStep
+		steps     map[ids.WorkspaceID]mergefacts.MergeStep
 		resuming  string
 		want      BatchStage
 		resolving string
 		closed    string
 	}{
 		{name: "at the head", batch: head, want: BatchTesting, closed: atHead},
-		{name: "at the head, resolving a conflict", batch: head, steps: at("b", mergeapi.StepConflictResolution), want: BatchResolvingConflicts, resolving: "b", closed: "b resolves its conflicts; it takes more merges once it waits again"},
-		{name: "at the head, fixing its tests there", batch: head, steps: at("b", mergeapi.StepFixing), want: BatchFixingTests, closed: beingFixd},
+		{name: "at the head, resolving a conflict", batch: head, steps: at("b", mergefacts.StepConflictResolution), want: BatchResolvingConflicts, resolving: "b", closed: "b resolves its conflicts; it takes more merges once it waits again"},
+		{name: "at the head, fixing its tests there", batch: head, steps: at("b", mergefacts.StepFixing), want: BatchFixingTests, closed: beingFixd},
 		{name: "at the head, held for the last deploy with its tests still to run", batch: head, hold: deploy, want: BatchTesting, closed: atHead},
 		{name: "at the head, held with its tests passed", batch: passed, hold: deploy, want: BatchWaiting, closed: "its tests passed, and it lands as it was tested"},
 		{name: "at the head, stopped before its tests began", batch: head, hold: stopped, want: BatchWaiting},
 		{name: "at the head, stopped once its tests began", batch: tested, hold: stopped, want: BatchTesting, closed: atHead},
-		{name: "at the head, stopped with a merge that still runs", batch: head, hold: stopped, steps: at("a", mergeapi.StepRebasing), want: BatchTesting, closed: atHead},
+		{name: "at the head, stopped with a merge that still runs", batch: head, hold: stopped, steps: at("a", mergefacts.StepRebasing), want: BatchTesting, closed: atHead},
 		{name: "behind the head, rebased", batch: behind, behind: true, want: BatchWaiting},
 		{name: "behind the head, a merge still to rebase", batch: unrebased, behind: true, want: BatchRebasing, closed: rebasing},
 		{name: "behind the head, a merge on another than the one before it", batch: moved, behind: true, want: BatchRebasing, closed: rebasing},
-		{name: "behind the head, a merge that runs", batch: behind, behind: true, steps: at("c", mergeapi.StepRebasing), want: BatchRebasing, closed: rebasing},
-		{name: "behind the head, resolving a conflict", batch: unrebased, behind: true, steps: at("d", mergeapi.StepConflictResolution), want: BatchResolvingConflicts, resolving: "d", closed: "d resolves its conflicts; it takes more merges once it waits again"},
+		{name: "behind the head, a merge that runs", batch: behind, behind: true, steps: at("c", mergefacts.StepRebasing), want: BatchRebasing, closed: rebasing},
+		{name: "behind the head, resolving a conflict", batch: unrebased, behind: true, steps: at("d", mergefacts.StepConflictResolution), want: BatchResolvingConflicts, resolving: "d", closed: "d resolves its conflicts; it takes more merges once it waits again"},
 		{name: "behind the head, nothing may rebase it", batch: unrebased, behind: true, hold: stopped, want: BatchWaiting},
 		{name: "out of line for its tests", batch: behind, behind: true, aside: "d", want: BatchFixingTests, closed: beingFixd},
 		{name: "back in line with its tests fixed", batch: with(behind, func(b *mergestate.QueueBatch) { b.Repaired, b.Tested = true, true; b.Members[1].Head = "" }), behind: true, resuming: "d", want: BatchWaiting},

@@ -3,7 +3,7 @@ package feed
 import (
 	"context"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -38,7 +38,7 @@ import (
 // recordedRows is what the store holds for a workspace, read for one late
 // write.
 type recordedRows struct {
-	rows []viewstate.DurableFeedRow
+	rows []displaystate.DurableFeedRow
 	err  error
 }
 
@@ -183,7 +183,7 @@ func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recorded
 	readable = true
 	for _, stored := range recorded.rows {
 		if stored.RowID == id {
-			_, unread := r.drawRecorded(s, r.readBack([]viewstate.DurableFeedRow{stored}))
+			_, unread := r.drawRecorded(s, r.readBack([]displaystate.DurableFeedRow{stored}))
 			readable = unread == 0
 			continue
 		}

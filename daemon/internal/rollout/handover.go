@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -1620,7 +1620,7 @@ func (c *controller) reoffer(ctx context.Context, ws workspacestate.Workspace, p
 // path, and says so at ERROR under operation when it cannot be written.
 func (c *controller) openAdoptionFault(ctx context.Context, ws ids.WorkspaceID, operation, detail string, evidence map[string]string, fields dlog.Context) {
 	workspace := ws
-	if _, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), viewstate.Fault{
+	if _, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      FaultAdoptionExpired,
 		Detail:    detail,

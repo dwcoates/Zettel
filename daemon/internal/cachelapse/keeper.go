@@ -77,8 +77,9 @@ import (
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -111,7 +112,7 @@ type DB interface {
 	bringup.RepositoryLister
 	ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error)
 	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
-	SetCacheLapse(ctx context.Context, id ids.WorkspaceID, lapse sessionstate.CacheLapse) (bool, error)
+	SetCacheLapse(ctx context.Context, id ids.WorkspaceID, lapse rowvalues.CacheLapse) (bool, error)
 	// SetProjectedColdGate, ClearProjectedColdGate, ProjectedColdGate and
 	// ProjectedColdGates keep the cold gate a shim projected, which is raised
 	// the moment its cache lapses (projectedgate.go).
@@ -210,7 +211,7 @@ type Deps struct {
 	// Hold answers until when WS's resource allocation holds its idle shim
 	// up (sidebar.Resolver.ShimHold): every idle park waits on it, and the
 	// roster tells the keeper of each change (ShimHoldChanged).
-	Hold       func(ws ids.WorkspaceID) visibilitystate.ShimHold
+	Hold       func(ws ids.WorkspaceID) onscreenstate.ShimHold
 	StandDowns StandDowns
 	// PublishRegistry republishes the roster's durable half, which is where
 	// a recorded projection and a lapse reach the backlog.
@@ -865,7 +866,7 @@ func (k *Keeper) record(ctx context.Context, ws ids.WorkspaceID, stated *convers
 // and the close. It is THE ONE write of a lapse in this package
 // (TestLapseWritesHaveOneHome), whether the shim projected it or a standing
 // cold gate stated it.
-func (k *Keeper) store(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, lapse sessionstate.CacheLapse, what string) bool {
+func (k *Keeper) store(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, lapse rowvalues.CacheLapse, what string) bool {
 	fields := dlog.Merge(lapseFields(lapse), dlog.Context{"source": what})
 	recorded, err := k.deps.DB.SetCacheLapse(ctx, ws, lapse)
 	if err != nil {
@@ -1084,8 +1085,8 @@ func leaving(ctx context.Context, log dlog.Logger, op, doing string, err error) 
 }
 
 // lapseOf is the stored shape of a stated projection.
-func lapseOf(stated *conversationv1.SessionCacheLapse) sessionstate.CacheLapse {
-	lapse := sessionstate.CacheLapse{LapsesAt: time.UnixMilli(stated.GetLapsesAtMs()).UTC()}
+func lapseOf(stated *conversationv1.SessionCacheLapse) rowvalues.CacheLapse {
+	lapse := rowvalues.CacheLapse{LapsesAt: time.UnixMilli(stated.GetLapsesAtMs()).UTC()}
 	if gated := stated.GetGated(); gated != nil {
 		tokens := gated.GetContextTokens()
 		lapse.GatedTokens = &tokens
@@ -1096,12 +1097,12 @@ func lapseOf(stated *conversationv1.SessionCacheLapse) sessionstate.CacheLapse {
 // gateLapse is the lapse a standing cold gate states, at gateLapsedAt. A gate
 // always asks, so the verdict is gated at the context the resume re-reads; a
 // gate raised over no context is a broken shim.
-func gateLapse(cold *conversationv1.SessionCold) sessionstate.CacheLapse {
+func gateLapse(cold *conversationv1.SessionCold) rowvalues.CacheLapse {
 	tokens := cold.GetContextTokens()
 	if tokens == 0 {
 		panic("cachelapse: a cold gate stands over no context; the shim's cold gate asks only above its floor")
 	}
-	return sessionstate.CacheLapse{LapsesAt: gateLapsedAt(cold), GatedTokens: &tokens}
+	return rowvalues.CacheLapse{LapsesAt: gateLapsedAt(cold), GatedTokens: &tokens}
 }
 
 // gateLapsedAt is when the conversation behind a standing cold gate went
@@ -1118,14 +1119,14 @@ func gateLapsedAt(cold *conversationv1.SessionCold) time.Time {
 }
 
 // sameLapse reports whether A and B record the same lapse.
-func sameLapse(a, b sessionstate.CacheLapse) bool {
+func sameLapse(a, b rowvalues.CacheLapse) bool {
 	if !a.LapsesAt.Equal(b.LapsesAt) || (a.GatedTokens == nil) != (b.GatedTokens == nil) {
 		return false
 	}
 	return a.GatedTokens == nil || *a.GatedTokens == *b.GatedTokens
 }
 
-func lapseFields(lapse sessionstate.CacheLapse) dlog.Context {
+func lapseFields(lapse rowvalues.CacheLapse) dlog.Context {
 	fields := dlog.Context{"lapses_at": lapse.LapsesAt, "gated": lapse.GatedTokens != nil}
 	if lapse.GatedTokens != nil {
 		fields["gated_tokens"] = *lapse.GatedTokens

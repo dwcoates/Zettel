@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 )
@@ -314,7 +314,7 @@ func TestAnArrivingBubbleCarriesItsTextAndItsPaceWhenAsked(t *testing.T) {
 			s := r.state(testWorkspace)
 
 			// Act.
-			update := r.arrivingBubble(s, &proseState{markdown: "hello"}, revealSource{kind: viewstate.RevealKindProse, live: true}, paced).Update
+			update := r.arrivingBubble(s, &proseState{markdown: "hello"}, revealSource{kind: displaystate.RevealKindProse, live: true}, paced).Update
 
 			// Assert.
 			if got := update.GetProse().GetProse().GetSource().GetMarkdown(); got != "hello" {
