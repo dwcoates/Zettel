@@ -287,12 +287,16 @@ func TestARepairInPlaceIsFollowedAgainOnceTheLeadIsBack(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a batch with no mediator, whose lead repairs it.
-			b := batching(t, "a")
+			// Arrange: a batch of several with no mediator, whose lead repairs it.
+			b := batching(t, "a", "b")
 			b.repairs, b.leadRepairs = "a", true
 			h := b.h
 			b.setMode(t, func(m *mergestate.QueueBatching) {
-				m.Batch = &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-a", Name: "a", Branch: "a"}}}
+				m.Batch = &mergestate.QueueBatch{}
+				for _, name := range []string{"a", "b"} {
+					entry, _ := b.entryOf(t, ids.WorkspaceID("ws-"+name))
+					m.Batch.Members = append(m.Batch.Members, mergestate.BatchMember{Workspace: entry.Workspace, Name: name, Branch: name, EnqueuedAt: entry.EnqueuedAt})
+				}
 			})
 			// A WAITING MEMBER'S RUN, which writes no progress record.
 			r := h.o.newBackgroundRun(context.Background(), func(error) {}, h.repoKey(), "ws-a", 0)
