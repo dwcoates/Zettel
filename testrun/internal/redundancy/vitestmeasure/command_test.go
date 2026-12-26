@@ -2,74 +2,129 @@ package vitestmeasure
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
 func TestParseArgs(t *testing.T) {
-	// Act: the webapp, found from this test's own place in the repository.
-	root := filepath.Join("..", "..", "..", "..")
-	a, err := ParseArgs([]string{"-package", filepath.Join(root, "webapp"), "-config", "vitest.integration.config.ts", "-mutate", "src/a.ts, src/b/**/*.ts", "-out", "/o"}, &bytes.Buffer{})
+	// Arrange: the webapp, found from this test's own place in the repository.
+	root, err := redundancy.FindRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	a, err := ParseArgs([]string{"-package", filepath.Join(root, "webapp"), "-config", "vitest.config.ts,vitest.integration.config.ts", "-tests", "test/a.test.ts, test/b/*.test.ts", "-mutate", "src/a.ts, src/b/**/*.ts", "-pin", "test/a.test.ts > one", "-out", "/o"}, &bytes.Buffer{})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.System != "webapp" || !filepath.IsAbs(a.Package) || a.Runs != 3 || !reflect.DeepEqual(a.Mutate, []string{"src/a.ts", "src/b/**/*.ts"}) {
-		t.Fatalf("args = %+v", a)
+	if a.Root != root || a.Package != filepath.Join(root, "webapp") || a.Runs != 2 || a.Jobs != DefaultJobs() || a.Tests == nil || len(a.Suites) == 0 ||
+		!reflect.DeepEqual(a.Configs, []string{"vitest.config.ts", "vitest.integration.config.ts"}) || !reflect.DeepEqual(a.Only, []string{"test/a.test.ts", "test/b/*.test.ts"}) ||
+		!reflect.DeepEqual(a.Mutate, []string{"src/a.ts", "src/b/**/*.ts"}) || !reflect.DeepEqual(a.Pins, []string{"test/a.test.ts > one"}) {
+		t.Errorf("args = %+v", a)
 	}
-	if !strings.HasSuffix(a.Trace, filepath.Join("testrun", "vitest", "redundancy-trace.mjs")) {
-		t.Fatalf("trace = %s", a.Trace)
+	if _, err := os.Stat(a.Worker); err != nil {
+		t.Errorf("the worker: %v", err)
+	}
+}
+
+func TestParseArgsOfAPackagesOwnConfig(t *testing.T) {
+	// Act: "." is a directory of this repository.
+	a, err := ParseArgs([]string{"-package", ".", "-mutate", "a", "-out", "/o"}, &bytes.Buffer{})
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(a.Configs, []string{DefaultConfigFile}) || len(a.Only) != 0 {
+		t.Errorf("args = %+v (%v)", a, err)
 	}
 }
 
 func TestParseArgsRefuses(t *testing.T) {
-	tests := []struct {
+	for _, tc := range []struct {
 		name string
 		argv []string
 		want string
 	}{
-		{name: "no -package", argv: []string{"-mutate", "src/a.ts", "-out", "/o"}, want: "-package is required"},
-		{name: "no -mutate", argv: []string{"-package", ".", "-out", "/o"}, want: "-mutate is required"},
-		{name: "a stray argument", argv: []string{"-package", ".", "-mutate", "a", "-out", "/o", "x"}, want: "unexpected arguments: x"},
-		{name: "a package outside the repository", argv: []string{"-package", "/", "-mutate", "a", "-out", "/o"}, want: "holds testrun/roster"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		{"no -out", []string{"-package", ".", "-mutate", "a"}, "-out is required"},
+		{"no -package", []string{"-mutate", "src/a.ts", "-out", "/o"}, "-package is required"},
+		{"no -mutate", []string{"-package", ".", "-out", "/o"}, "-mutate is required"},
+		{"no config", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-config", ","}, "-config names none"},
+		{"no test file", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-tests", ","}, "-tests names none"},
+		{"a stray argument", []string{"-package", ".", "-mutate", "a", "-out", "/o", "x"}, "unexpected arguments: x"},
+		{"no worker", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-jobs", "0"}, "-jobs must be at least 1"},
+		{"no core", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-procs", "0"}, "-procs must be at least 1"},
+		{"more cores than one process may hold", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-procs", "5"}, "-procs must be at most 4"},
+		{"a package outside the repository", []string{"-package", "/", "-mutate", "a", "-out", "/o"}, "holds testrun/roster"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			_, err := ParseArgs(tt.argv, &bytes.Buffer{})
+			_, err := ParseArgs(tc.argv, &bytes.Buffer{})
 
 			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
 		})
 	}
 }
 
-func TestParseArgsResolvesThePackagesRealPath(t *testing.T) {
-	// Arrange: the webapp reached through a symlink, as /tmp is /private/tmp.
-	abs, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "webapp"))
-	if err != nil {
-		t.Fatal(err)
+func TestCommandLogsAFailureOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, background string
+		argv             []string
+		code             int
+		says             string
+	}{
+		{"at normal priority", "", nil, 78, "refused at normal priority"},
+		{"a bad argument", "1", []string{"-out", "/o"}, 2, "-package is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(redundancy.EnvBackground, tc.background)
+			var said bytes.Buffer
+
+			// Act
+			code := Command(context.Background(), &run.Log{Out: &said, Err: &said}, tc.argv, proc.OSExec, nil)
+
+			// Assert
+			if code != tc.code || strings.Count(said.String(), tc.says) != 1 {
+				t.Fatalf("exit %d, saying:\n%s", code, said.String())
+			}
+		})
 	}
-	real, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "webapp")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
+}
+
+// A NAME IN USE IS PASSED OVER, never shared, and the directory's path leaves
+// a socket beneath it room.
+func TestShortDir(t *testing.T) {
+	// Arrange
+	parent := t.TempDir()
+	names := []string{"AAAAAxx", "AAAAAyy", "BBBBBzz"}
+	text := func() string {
+		next := names[0]
+		names = names[1:]
+		return next
 	}
 
 	// Act
-	a, err := ParseArgs([]string{"-package", link, "-mutate", "src/a.ts", "-out", "/o"}, &bytes.Buffer{})
+	first, err1 := shortDir(parent, text)
+	second, err2 := shortDir(parent, text)
+	_, none := shortDir(filepath.Join(parent, "none"), func() string { return "CCCCC" })
 
 	// Assert
-	if err != nil || a.Package != real {
-		t.Fatalf("package = %q, %v, want %q", a.Package, err, real)
+	if err1 != nil || err2 != nil || first != filepath.Join(parent, "zaaaaa") || second != filepath.Join(parent, "zbbbbb") {
+		t.Errorf("made %s (%v), then %s (%v)", first, err1, second, err2)
+	}
+	if none == nil {
+		t.Error("a parent that is not there has a directory made in it")
 	}
 }

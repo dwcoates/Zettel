@@ -47,7 +47,7 @@ func TestEveryHangingListingFailsAtItsBound(t *testing.T) {
 		{name: "vitest list --filesOnly", limit: &vitestFilesLimit, want: "list the vitest files of", run: func(t *testing.T) error {
 			module, dir := vitestTree(t, passing)
 			commandtest.OnPath(t, "node", commandtest.Hang)
-			_, err := vitestFilesUnder(module, dir, "")
+			_, err := VitestFilesUnder(module, dir, "")
 			return err
 		}},
 		{name: "the ERT listing", limit: &ertNamesLimit, want: "list the ERT tests of test-a.el", run: func(t *testing.T) error {

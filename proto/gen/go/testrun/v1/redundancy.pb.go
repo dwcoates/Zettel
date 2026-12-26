@@ -34,7 +34,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Which mutants and blocks a kept set must still cover.
+// Which mutants and blocks a redrawn report's kept set must still cover.
 type RedundancyUniverse int32
 
 const (
@@ -191,40 +191,25 @@ func (*RedundancyRequest_Vitest) isRedundancyRequest_Command() {}
 
 func (*RedundancyRequest_Report) isRedundancyRequest_Command() {}
 
-// What a measurement is told (the tool's common flags). A Go measurement takes
-// only out_dir, pins, keep_scratch, max_load, quiet_wait_ms and procs: it
-// writes its own report per package and chooses the kept tests itself, so the
-// tool refuses the rest there.
+// What every measurement is told, whatever its language. Each one writes its own
+// report per package and chooses the kept tests itself.
 type RedundancyMeasurement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// REQUIRED. The absolute directory the measurement's files are written to
-	// (-out). A Go measurement finding its own package there, measured from the
-	// same sources, does not measure it again.
+	// (-out). A measurement finding its own package there, measured from the same
+	// sources, does not measure it again.
 	OutDir string `protobuf:"bytes,1,opt,name=out_dir,json=outDir,proto3" json:"out_dir,omitempty"`
-	// Which universe the kept set covers (-universe).
-	Universe RedundancyUniverse `protobuf:"varint,2,opt,name=universe,proto3,enum=testrun.v1.RedundancyUniverse" json:"universe,omitempty"`
-	// The most statement-coverage points any system may lose
-	// (-max-coverage-drop).
-	MaxCoverageDrop *float64 `protobuf:"fixed64,3,opt,name=max_coverage_drop,json=maxCoverageDrop,proto3,oneof" json:"max_coverage_drop,omitempty"`
-	// The pinned coverage baseline, e.g.
-	// "testrun/coverage-baseline.json" (-baseline); ""
-	// holds each system to the measured population's own coverage.
-	Baseline string `protobuf:"bytes,4,opt,name=baseline,proto3" json:"baseline,omitempty"`
-	// A deletion set to VERIFY instead of minimizing, one case each (-delete).
-	DeleteCases []string `protobuf:"bytes,5,rep,name=delete_cases,json=deleteCases,proto3" json:"delete_cases,omitempty"`
-	// Cases kept whatever they cover (-pin).
+	// Cases kept whatever they catch (-pin).
 	Pins []string `protobuf:"bytes,6,rep,name=pins,proto3" json:"pins,omitempty"`
-	// The fixed weight per kept case, in microseconds (-overhead).
-	OverheadUs *int64 `protobuf:"varint,7,opt,name=overhead_us,json=overheadUs,proto3,oneof" json:"overhead_us,omitempty"`
 	// Keep the scratch directory (-keep-scratch).
 	KeepScratch bool `protobuf:"varint,8,opt,name=keep_scratch,json=keepScratch,proto3" json:"keep_scratch,omitempty"`
-	// The most one-minute load average a phase or a mutant starts under
+	// The most one-minute load average a faulted process starts under
 	// (-max-load).
 	MaxLoad *float64 `protobuf:"fixed64,9,opt,name=max_load,json=maxLoad,proto3,oneof" json:"max_load,omitempty"`
 	// How long to wait for the load to drop before failing, in milliseconds
 	// (-quiet-wait).
 	QuietWaitMs *int64 `protobuf:"varint,10,opt,name=quiet_wait_ms,json=quietWaitMs,proto3,oneof" json:"quiet_wait_ms,omitempty"`
-	// GOMAXPROCS for every process the measurement runs (-procs).
+	// How many cores one process of the measurement may use (-procs).
 	Procs         *int32 `protobuf:"varint,11,opt,name=procs,proto3,oneof" json:"procs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -267,46 +252,11 @@ func (x *RedundancyMeasurement) GetOutDir() string {
 	return ""
 }
 
-func (x *RedundancyMeasurement) GetUniverse() RedundancyUniverse {
-	if x != nil {
-		return x.Universe
-	}
-	return RedundancyUniverse_REDUNDANCY_UNIVERSE_UNSPECIFIED
-}
-
-func (x *RedundancyMeasurement) GetMaxCoverageDrop() float64 {
-	if x != nil && x.MaxCoverageDrop != nil {
-		return *x.MaxCoverageDrop
-	}
-	return 0
-}
-
-func (x *RedundancyMeasurement) GetBaseline() string {
-	if x != nil {
-		return x.Baseline
-	}
-	return ""
-}
-
-func (x *RedundancyMeasurement) GetDeleteCases() []string {
-	if x != nil {
-		return x.DeleteCases
-	}
-	return nil
-}
-
 func (x *RedundancyMeasurement) GetPins() []string {
 	if x != nil {
 		return x.Pins
 	}
 	return nil
-}
-
-func (x *RedundancyMeasurement) GetOverheadUs() int64 {
-	if x != nil && x.OverheadUs != nil {
-		return *x.OverheadUs
-	}
-	return 0
 }
 
 func (x *RedundancyMeasurement) GetKeepScratch() bool {
@@ -734,7 +684,7 @@ func (x *RedundancyGoSuite) GetPrograms() []string {
 	return nil
 }
 
-// A vitest measurement.
+// A vitest measurement of one npm package.
 type RedundancyVitest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// REQUIRED. The common measurement settings.
@@ -742,17 +692,22 @@ type RedundancyVitest struct {
 	// REQUIRED. The npm package directory, e.g. "webapp"
 	// (-package).
 	PackageDir string `protobuf:"bytes,2,opt,name=package_dir,json=packageDir,proto3" json:"package_dir,omitempty"`
-	// Its coverage system's name in the baseline (-system); "" is the package
-	// directory's name.
-	System string `protobuf:"bytes,3,opt,name=system,proto3" json:"system,omitempty"`
-	// Its vitest config, relative to the package (-config); "" is the tool's
-	// default.
-	Config string `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
-	// REQUIRED, at least one. Source globs Stryker mutates, relative to the
-	// package (-mutate).
+	// Its vitest configs whose tests are measured together, relative to the
+	// package (-config): a test of one may go where another's catches its faults.
+	// Empty is the tool's default, the package's own.
+	Configs []string `protobuf:"bytes,4,rep,name=configs,proto3" json:"configs,omitempty"`
+	// REQUIRED, at least one. Globs of the sources that hold faults, relative to
+	// the package (-mutate); one starting with "!" takes sources out.
 	Mutate []string `protobuf:"bytes,5,rep,name=mutate,proto3" json:"mutate,omitempty"`
 	// Traced runs per test, unioned (-runs).
-	Runs          *int32 `protobuf:"varint,6,opt,name=runs,proto3,oneof" json:"runs,omitempty"`
+	Runs *int32 `protobuf:"varint,6,opt,name=runs,proto3,oneof" json:"runs,omitempty"`
+	// How many long-lived vitest workers run at once (-jobs), each on the
+	// measurement's procs cores.
+	Jobs *int32 `protobuf:"varint,7,opt,name=jobs,proto3,oneof" json:"jobs,omitempty"`
+	// Globs of the test files measured, relative to the package (-tests); empty is
+	// every one of the configs. No other is run, so a fault only another catches
+	// counts as caught by none.
+	TestFiles     []string `protobuf:"bytes,8,rep,name=test_files,json=testFiles,proto3" json:"test_files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -801,18 +756,11 @@ func (x *RedundancyVitest) GetPackageDir() string {
 	return ""
 }
 
-func (x *RedundancyVitest) GetSystem() string {
+func (x *RedundancyVitest) GetConfigs() []string {
 	if x != nil {
-		return x.System
+		return x.Configs
 	}
-	return ""
-}
-
-func (x *RedundancyVitest) GetConfig() string {
-	if x != nil {
-		return x.Config
-	}
-	return ""
+	return nil
 }
 
 func (x *RedundancyVitest) GetMutate() []string {
@@ -827,6 +775,20 @@ func (x *RedundancyVitest) GetRuns() int32 {
 		return *x.Runs
 	}
 	return 0
+}
+
+func (x *RedundancyVitest) GetJobs() int32 {
+	if x != nil && x.Jobs != nil {
+		return *x.Jobs
+	}
+	return 0
+}
+
+func (x *RedundancyVitest) GetTestFiles() []string {
+	if x != nil {
+		return x.TestFiles
+	}
+	return nil
 }
 
 // A report redrawn from an earlier measurement.
@@ -922,26 +884,18 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\x02go\x18\x01 \x01(\v2\x18.testrun.v1.RedundancyGoH\x00R\x02go\x126\n" +
 	"\x06vitest\x18\x02 \x01(\v2\x1c.testrun.v1.RedundancyVitestH\x00R\x06vitest\x126\n" +
 	"\x06report\x18\x03 \x01(\v2\x1c.testrun.v1.RedundancyReportH\x00R\x06reportB\t\n" +
-	"\acommand\"\xec\x03\n" +
+	"\acommand\"\xc2\x02\n" +
 	"\x15RedundancyMeasurement\x12\x17\n" +
-	"\aout_dir\x18\x01 \x01(\tR\x06outDir\x12:\n" +
-	"\buniverse\x18\x02 \x01(\x0e2\x1e.testrun.v1.RedundancyUniverseR\buniverse\x12/\n" +
-	"\x11max_coverage_drop\x18\x03 \x01(\x01H\x00R\x0fmaxCoverageDrop\x88\x01\x01\x12\x1a\n" +
-	"\bbaseline\x18\x04 \x01(\tR\bbaseline\x12!\n" +
-	"\fdelete_cases\x18\x05 \x03(\tR\vdeleteCases\x12\x12\n" +
-	"\x04pins\x18\x06 \x03(\tR\x04pins\x12$\n" +
-	"\voverhead_us\x18\a \x01(\x03H\x01R\n" +
-	"overheadUs\x88\x01\x01\x12!\n" +
+	"\aout_dir\x18\x01 \x01(\tR\x06outDir\x12\x12\n" +
+	"\x04pins\x18\x06 \x03(\tR\x04pins\x12!\n" +
 	"\fkeep_scratch\x18\b \x01(\bR\vkeepScratch\x12\x1e\n" +
-	"\bmax_load\x18\t \x01(\x01H\x02R\amaxLoad\x88\x01\x01\x12'\n" +
+	"\bmax_load\x18\t \x01(\x01H\x00R\amaxLoad\x88\x01\x01\x12'\n" +
 	"\rquiet_wait_ms\x18\n" +
-	" \x01(\x03H\x03R\vquietWaitMs\x88\x01\x01\x12\x19\n" +
-	"\x05procs\x18\v \x01(\x05H\x04R\x05procs\x88\x01\x01B\x14\n" +
-	"\x12_max_coverage_dropB\x0e\n" +
-	"\f_overhead_usB\v\n" +
+	" \x01(\x03H\x01R\vquietWaitMs\x88\x01\x01\x12\x19\n" +
+	"\x05procs\x18\v \x01(\x05H\x02R\x05procs\x88\x01\x01B\v\n" +
 	"\t_max_loadB\x10\n" +
 	"\x0e_quiet_wait_msB\b\n" +
-	"\x06_procs\"\xca\x03\n" +
+	"\x06_procsJ\x04\b\x02\x10\x06J\x04\b\a\x10\bR\buniverseR\x11max_coverage_dropR\bbaselineR\fdelete_casesR\voverhead_us\"\xca\x03\n" +
 	"\fRedundancyGo\x12C\n" +
 	"\vmeasurement\x18\x01 \x01(\v2!.testrun.v1.RedundancyMeasurementR\vmeasurement\x12\x1d\n" +
 	"\n" +
@@ -970,16 +924,19 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\x04tags\x18\x02 \x01(\tR\x04tags\x12\x1d\n" +
 	"\n" +
 	"test_files\x18\x03 \x03(\tR\ttestFiles\x12\x1a\n" +
-	"\bprograms\x18\x04 \x03(\tR\bprogramsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x04keptR\x06module\"\xe2\x01\n" +
+	"\bprograms\x18\x04 \x03(\tR\bprogramsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x04keptR\x06module\"\x9b\x02\n" +
 	"\x10RedundancyVitest\x12C\n" +
 	"\vmeasurement\x18\x01 \x01(\v2!.testrun.v1.RedundancyMeasurementR\vmeasurement\x12\x1f\n" +
 	"\vpackage_dir\x18\x02 \x01(\tR\n" +
-	"packageDir\x12\x16\n" +
-	"\x06system\x18\x03 \x01(\tR\x06system\x12\x16\n" +
-	"\x06config\x18\x04 \x01(\tR\x06config\x12\x16\n" +
+	"packageDir\x12\x18\n" +
+	"\aconfigs\x18\x04 \x03(\tR\aconfigs\x12\x16\n" +
 	"\x06mutate\x18\x05 \x03(\tR\x06mutate\x12\x17\n" +
-	"\x04runs\x18\x06 \x01(\x05H\x00R\x04runs\x88\x01\x01B\a\n" +
-	"\x05_runs\"\x92\x02\n" +
+	"\x04runs\x18\x06 \x01(\x05H\x00R\x04runs\x88\x01\x01\x12\x17\n" +
+	"\x04jobs\x18\a \x01(\x05H\x01R\x04jobs\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"test_files\x18\b \x03(\tR\ttestFilesB\a\n" +
+	"\x05_runsB\a\n" +
+	"\x05_jobsJ\x04\b\x03\x10\x04R\x06system\"\x92\x02\n" +
 	"\x10RedundancyReport\x12)\n" +
 	"\x10measurement_file\x18\x01 \x01(\tR\x0fmeasurementFile\x12:\n" +
 	"\buniverse\x18\x02 \x01(\x0e2\x1e.testrun.v1.RedundancyUniverseR\buniverse\x12$\n" +
@@ -1024,19 +981,18 @@ var file_testrun_v1_redundancy_proto_depIdxs = []int32{
 	3,  // 0: testrun.v1.RedundancyRequest.go:type_name -> testrun.v1.RedundancyGo
 	8,  // 1: testrun.v1.RedundancyRequest.vitest:type_name -> testrun.v1.RedundancyVitest
 	9,  // 2: testrun.v1.RedundancyRequest.report:type_name -> testrun.v1.RedundancyReport
-	0,  // 3: testrun.v1.RedundancyMeasurement.universe:type_name -> testrun.v1.RedundancyUniverse
-	2,  // 4: testrun.v1.RedundancyGo.measurement:type_name -> testrun.v1.RedundancyMeasurement
-	4,  // 5: testrun.v1.RedundancyGo.package:type_name -> testrun.v1.RedundancyGoPackage
-	5,  // 6: testrun.v1.RedundancyGo.roster_suites:type_name -> testrun.v1.RedundancyGoRosterSuites
-	6,  // 7: testrun.v1.RedundancyGo.suites:type_name -> testrun.v1.RedundancyGoSuiteList
-	7,  // 8: testrun.v1.RedundancyGoSuiteList.suites:type_name -> testrun.v1.RedundancyGoSuite
-	2,  // 9: testrun.v1.RedundancyVitest.measurement:type_name -> testrun.v1.RedundancyMeasurement
-	0,  // 10: testrun.v1.RedundancyReport.universe:type_name -> testrun.v1.RedundancyUniverse
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	2,  // 3: testrun.v1.RedundancyGo.measurement:type_name -> testrun.v1.RedundancyMeasurement
+	4,  // 4: testrun.v1.RedundancyGo.package:type_name -> testrun.v1.RedundancyGoPackage
+	5,  // 5: testrun.v1.RedundancyGo.roster_suites:type_name -> testrun.v1.RedundancyGoRosterSuites
+	6,  // 6: testrun.v1.RedundancyGo.suites:type_name -> testrun.v1.RedundancyGoSuiteList
+	7,  // 7: testrun.v1.RedundancyGoSuiteList.suites:type_name -> testrun.v1.RedundancyGoSuite
+	2,  // 8: testrun.v1.RedundancyVitest.measurement:type_name -> testrun.v1.RedundancyMeasurement
+	0,  // 9: testrun.v1.RedundancyReport.universe:type_name -> testrun.v1.RedundancyUniverse
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_testrun_v1_redundancy_proto_init() }

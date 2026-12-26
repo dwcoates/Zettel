@@ -953,7 +953,12 @@ var shimUnitInputs = func() map[string][]string {
 		"test/build-options.test.ts":                   {shim + "build.mjs", shim + "test/fakes/build-store-server.mjs"},
 		"test/convert/place.test.ts":                   {src + "convert/"},
 		"test/integration-support/detach-gate.test.ts": {shim + "test/integration/"},
-		"test/store/stub-client.test.ts":               {shim + "test/store/"},
+		// It starts a worker of the redundancy measurement over a package of its
+		// own, whose vitest reads the measurement's scripts and that package.
+		"test/integration/redundancy-worker.test.ts": {"testrun/internal/redundancy/vitestmeasure/js/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
+		// The measurement's plugin hashes every script it stands beside.
+		"test/redundancy/plugin.test.mjs": {"testrun/internal/redundancy/vitestmeasure/js/"},
+		"test/store/stub-client.test.ts":  {shim + "test/store/"},
 		// It bundles the fake store's process entry, with the shim's bundle
 		// options, in a child node: the bundle reads the entry's whole graph.
 		"test/fakes/store-server-main.test.ts": {shim + "test/fakes/", src, shim + "build-options.mjs", "proto/gen/ts/", "proto/ts/",

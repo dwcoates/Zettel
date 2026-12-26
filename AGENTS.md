@@ -811,11 +811,15 @@ alone, and never on the measurement alone: a reader decides each removal (see
   environment.
   A fault that blanks a path once made a test write into the source tree
   (2026-12-23). A new adapter runs its faulted processes through `fence.Exec`.
-- EVERY PROCESS A MEASUREMENT RUNS HOLDS CORE SEATS (`redundancy/proc.Seats`)
-  from before it starts until it ends, at the measurement's own rank and with a
-  unit's marks, as "THE HOST'S CORES ARE SEATED" says of a unit; its time
-  limit starts once it holds them. So a merge gate waits for one such process
-  at most, though a Stryker run is one process for its whole length. A process
+- EVERY PROCESS A MEASUREMENT RUNS HOLDS ITS CORES (`redundancy/proc.Seats`),
+  as seats, or as cores of the budget while the governor is off, from before it
+  starts until it ends, at the measurement's own rank and with a unit's marks,
+  as "THE HOST'S CORES ARE SEATED" says of a unit; its time limit starts once it
+  holds them. A vitest worker, which serves one run after another, holds them
+  only while it serves (`proc.Holder`), under one mark for its whole life. So a
+  merge gate waits at most as long as the longest such process still has to run,
+  which for a vitest worker is one whole trial: every file of it under the
+  fault, again with none active, and what failed once more. A process
   may use at most `proc.WideProcs` (4) cores, a build's own. A measurement
   offers to govern the host's tests as a test run does, and says at its end how
   long its processes waited, and the cores they used against what they were
@@ -838,20 +842,62 @@ alone, and never on the measurement alone: a reader decides each removal (see
   - an input nobody's fault models, such as a parser's odd line. The report's
     "What the measure misses" table estimates how much, by choosing tests
     without one kind of fault and counting what that choice loses.
-- `vitest -package agent-shim/claude/shim -mutate 'src/**/*.ts,!src/fake/**' -out DIR`
-  traces each test's istanbul statements
-  (`testrun/vitest/redundancy-trace.mjs`) and joins them with Stryker's
-  per-test kills.
-  - Stryker MUTATES THE PACKAGE'S SOURCES IN PLACE, because its sandbox copy
-    breaks every import out of the package. Run it only in a worktree
-    nothing else edits or builds from. It refuses a package whose tracked
-    files differ from `HEAD`, both before Stryker and after it.
-  - A test that reads a source Stryker mutates stays, since it would read the
-    mutant switches (Stryker's runs skip it).
-  - `-delete FILE` verifies a deletion set instead of choosing one, and
-    `report -in measurement.json` redraws a report under either universe
-    (`-universe kills-only`, the default, or `strict`, which also keeps every
-    reached block) without measuring again.
+- `vitest -package webapp -tests test/sidebar/row.test.ts -mutate 'src/**/*.ts,src/**/*.tsx' -out DIR`
+  measures one npm package's vitest cases the same way, with the same report, against the faults
+  of the sources its globs name. NOT YET VALIDATED: remove no test on it until
+  its verdicts are held to vitest's own.
+  - Its faults are a schema too (`internal/redundancy/vitestmeasure/js/schema.mjs`).
+    A vite plugin rewrites each module as it is served, so no source is written.
+  - A few long-lived vitest processes (`-jobs`, for each config and environment its own) serve
+    one VISIT after another: one test file, every module evaluated anew with the
+    faults already active, those of its packages too (`js/packages.mjs`). What a
+    visit leaves outside its modules (globals, the language's own objects, node's
+    modules, timers, listeners, the page) is cleared after it (`js/room.mjs`),
+    and a process still holding something open serves no other.
+  - NOT CLEARED: files a visit wrote, what a native addon holds, and what a
+    source leaves in a package vitest or the page is itself made of.
+  - What an earlier visit left may still fail a test or hide a fault, so neither
+    verdict rests on one process. A failure counts only if the same tests pass
+    right after with no fault active, and one test's only if it then fails again.
+    A fault nothing caught is asked again in processes that have run no test, a
+    new one for each test file, against the tests that would go, and what that
+    finds is proved in such processes too. Every other proof may be made in one
+    that served before. A test that proves a fault must also pass under a fault
+    it does not reach, in both kinds of process.
+  - A fault that only several tests together catch is each one's to answer for.
+    Where their time splits them over two runs, neither sees it.
+  - A test that starts a node of its own is kept unmeasured, since that node's
+    modules hold no fault. So is one that does not pass alone.
+  - REFUSED: a config no suite of the roster runs, a rule suite's, whose tests
+    read the sources' text, one whose tests run a built bundle
+    (`IntegrationEntries` in the roster, the shim's), where no fault is, a glob
+    that names nothing, and a test file that gives its environment options. A worker that meets an ES module a package took by
+    `require` stops, since node can evaluate such a one only once.
+  - Each fault is asked of the tests of the configs named (`-config`, by
+    default the package's own), and of no other package. Named together, as
+    `-config vitest.config.ts,vitest.integration.config.ts`, the tests of all are
+    judged against each other, each run with its own: an integration case goes
+    where a unit case catches all it does.
+  - TO MEASURE A FEW TEST FILES, NAME THEM (`-tests`, globs of test files) AND
+    LEAVE `-mutate` WIDE: every source of the package those tests reach, `.tsx`
+    too. A case goes only where a measured one that stays catches its faults, so
+    the tests left out cost removals, never coverage. A narrow `-mutate` judges a
+    case by those modules alone, and lets one go that alone catches a fault
+    elsewhere.
+  - The measurement runs the measured worktree's own tool. One cut before
+    several configs and `-tests` (2026-12-24) drops them without a word, so take
+    master in first. A run that got them says "for the N test files of" them.
+  - REMOVE WHAT ONE MEASUREMENT NAMES, THEN MEASURE ANEW. Of two that catch the
+    same, one measurement may keep the one another lets go, so two reports of
+    one tree never both hold: there a case goes only where every one that
+    measured it says so.
+  - No fault is laid out in another package's modules (the shared logger in
+    `agent-shim/logging/ts`), in CSS, HTML or JSON. Pin a case that alone checks
+    one of those, which the report cannot show.
+  - A test is named `<file> > <describe> > <test>`, and the rows of a table that
+    share a name are one test.
+- `report -in measurement.json` redraws the report of a measurement the earlier
+  vitest tool wrote, holding its removal set to the coverage budget below.
 - `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
   `testrun/`, takes the tests FILE lists out of one Go package, and the
   rows it lists as `TestX/row`, with the locals, helpers, types, imports and
@@ -860,13 +906,16 @@ alone, and never on the measurement alone: a reader decides each removal (see
   by that name, and a row that does not stand in its test's body by name in
   exactly one place. Read its diff: a comment standing between two tests stays, and
   a package's `testdata` is not looked at.
-- A test named with `-pin` stays regardless, in either language.
-- COVERAGE BUDGET (owner ruling, 2026-10-14), which the vitest adapter's
-  removal sets are held to: the owner's 5 points of statement coverage per
-  system is ONE budget across every workspace. The report holds a removal set
-  to `-max-coverage-drop` (default 1) against
-  `-baseline testrun/coverage-baseline.json` and puts back the cases that
-  bring back the most lost statements per unit of runtime.
+- A test named with `-pin` stays regardless, in either language. In every
+  comma-separated flag of the tool, `\,` is a comma of an entry's own.
+- COVERAGE BUDGET (owner ruling, 2026-10-14): the owner's 5 points of statement
+  coverage per system is ONE budget across every workspace. Only `report` applies
+  it by itself: it holds a removal set to `-max-coverage-drop` (default 1)
+  against `-baseline testrun/coverage-baseline.json` and puts back the cases
+  that bring back the most lost statements per unit of runtime. `go` and
+  `vitest` keep every fault site reached, and a statement that holds no fault can
+  still be lost, so whoever removes tests on them holds the removal to the budget
+  with coverage runs before and after.
   - The baseline is each system's all-tier statement coverage at one master
     commit. `bin/test-all.sh --coverage` cover-builds every system program,
     measures what the integration and e2e tiers' spawned systems reach, and

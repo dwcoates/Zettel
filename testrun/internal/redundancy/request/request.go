@@ -7,9 +7,8 @@
 // A field left unset passes no flag, and the tool's own default holds.
 //
 // Paths in the request are relative to the repository root (out_dir and
-// measurement_file are absolute); each becomes absolute here. A deletion set
-// and a hand-named suite list, which the flags take as files, are written
-// under dir.
+// measurement_file are absolute); each becomes absolute here. A hand-named suite
+// list, which the flags take as a file, is written under dir.
 package request
 
 import (
@@ -24,6 +23,7 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/testrun/caselist"
 	"zettel/testrun/internal/redundancy/gomeasure"
 )
 
@@ -35,7 +35,7 @@ func Argv(req *testrunv1.RedundancyRequest, repo, dir string) ([]string, error) 
 	case *testrunv1.RedundancyRequest_Go:
 		return goArgv(c.Go, repo, dir)
 	case *testrunv1.RedundancyRequest_Vitest:
-		return vitestArgv(c.Vitest, repo, dir)
+		return vitestArgv(c.Vitest, repo)
 	case *testrunv1.RedundancyRequest_Report:
 		return reportArgv(c.Report, repo)
 	}
@@ -43,7 +43,7 @@ func Argv(req *testrunv1.RedundancyRequest, repo, dir string) ([]string, error) 
 }
 
 func goArgv(g *testrunv1.RedundancyGo, repo, dir string) ([]string, error) {
-	argv, err := measurementFlags([]string{"go"}, g.GetMeasurement(), repo, dir)
+	argv, err := measurementFlags([]string{"go"}, g.GetMeasurement())
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func goArgv(g *testrunv1.RedundancyGo, repo, dir string) ([]string, error) {
 		if len(s.RosterSuites.GetNames()) == 0 {
 			return nil, errors.New("go: roster_suites names no suite")
 		}
-		argv = append(argv, "-roster-suite", strings.Join(s.RosterSuites.GetNames(), ","))
+		argv = append(argv, "-roster-suite", caselist.JoinList(s.RosterSuites.GetNames()))
 	case *testrunv1.RedundancyGo_Suites:
 		path, err := writeSuites(s.Suites.GetSuites(), dir)
 		if err != nil {
@@ -90,8 +90,8 @@ func goArgv(g *testrunv1.RedundancyGo, repo, dir string) ([]string, error) {
 	return argv, nil
 }
 
-func vitestArgv(v *testrunv1.RedundancyVitest, repo, dir string) ([]string, error) {
-	argv, err := measurementFlags([]string{"vitest"}, v.GetMeasurement(), repo, dir)
+func vitestArgv(v *testrunv1.RedundancyVitest, repo string) ([]string, error) {
+	argv, err := measurementFlags([]string{"vitest"}, v.GetMeasurement())
 	if err != nil {
 		return nil, err
 	}
@@ -102,15 +102,14 @@ func vitestArgv(v *testrunv1.RedundancyVitest, repo, dir string) ([]string, erro
 	if len(v.GetMutate()) == 0 {
 		return nil, errors.New("vitest: mutate names no source glob")
 	}
-	argv = append(argv, "-package", pkg, "-mutate", strings.Join(v.GetMutate(), ","))
-	if v.GetSystem() != "" {
-		argv = append(argv, "-system", v.GetSystem())
-	}
-	if v.GetConfig() != "" {
-		argv = append(argv, "-config", v.GetConfig())
-	}
+	argv = append(argv, "-package", pkg, "-mutate", caselist.JoinList(v.GetMutate()))
+	argv = list(argv, "-config", v.GetConfigs())
+	argv = list(argv, "-tests", v.GetTestFiles())
 	if v.Runs != nil {
 		argv = append(argv, "-runs", strconv.Itoa(int(v.GetRuns())))
+	}
+	if v.Jobs != nil {
+		argv = append(argv, "-jobs", strconv.Itoa(int(v.GetJobs())))
 	}
 	return argv, nil
 }
@@ -138,7 +137,7 @@ func reportArgv(r *testrunv1.RedundancyReport, repo string) ([]string, error) {
 }
 
 // measurementFlags appends the common flags every measurement takes.
-func measurementFlags(argv []string, m *testrunv1.RedundancyMeasurement, repo, dir string) ([]string, error) {
+func measurementFlags(argv []string, m *testrunv1.RedundancyMeasurement) ([]string, error) {
 	if m == nil {
 		return nil, fmt.Errorf("%s: names no measurement settings", argv[0])
 	}
@@ -146,28 +145,7 @@ func measurementFlags(argv []string, m *testrunv1.RedundancyMeasurement, repo, d
 		return nil, fmt.Errorf("%s: out_dir %q is not an absolute path", argv[0], m.GetOutDir())
 	}
 	argv = append(argv, "-out", m.GetOutDir())
-	argv = universe(argv, m.GetUniverse())
-	if m.MaxCoverageDrop != nil {
-		argv = append(argv, "-max-coverage-drop", float(m.GetMaxCoverageDrop()))
-	}
-	if m.GetBaseline() != "" {
-		baseline, err := under(repo, "baseline", m.GetBaseline())
-		if err != nil {
-			return nil, err
-		}
-		argv = append(argv, "-baseline", baseline)
-	}
-	if len(m.GetDeleteCases()) > 0 {
-		path := filepath.Join(dir, "delete-cases.txt")
-		if err := os.WriteFile(path, []byte(strings.Join(m.GetDeleteCases(), "\n")+"\n"), 0o644); err != nil {
-			return nil, fmt.Errorf("write the deletion set: %w", err)
-		}
-		argv = append(argv, "-delete", path)
-	}
 	argv = list(argv, "-pin", m.GetPins())
-	if m.OverheadUs != nil {
-		argv = append(argv, "-overhead", us(m.GetOverheadUs()))
-	}
 	if m.GetKeepScratch() {
 		argv = append(argv, "-keep-scratch")
 	}
@@ -228,7 +206,7 @@ func list(argv []string, flag string, items []string) []string {
 	if len(items) == 0 {
 		return argv
 	}
-	return append(argv, flag, strings.Join(items, ","))
+	return append(argv, flag, caselist.JoinList(items))
 }
 
 func ms(n int64) string { return (time.Duration(n) * time.Millisecond).String() }

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestMutateMatcher(t *testing.T) {
+func TestMatcher(t *testing.T) {
 	tests := []struct {
 		name  string
 		globs []string
@@ -24,7 +24,7 @@ func TestMutateMatcher(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			m, err := newMutateMatcher(tt.globs)
+			m, err := newMatcher("-mutate", tt.globs)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,12 +40,28 @@ func TestMutateMatcher(t *testing.T) {
 	}
 }
 
-func TestMutateMatcherRefusesGlobsThatIncludeNothing(t *testing.T) {
+func TestAMatcherRefusesGlobsThatIncludeNothing(t *testing.T) {
 	// Act
-	_, err := newMutateMatcher([]string{"!src/fake/**"})
+	_, err := newMatcher("-mutate", []string{"!src/fake/**"})
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "include nothing") {
+	if err == nil || !strings.Contains(err.Error(), "the -mutate globs [!src/fake/**] include nothing") {
 		t.Fatalf("err = %v, want the globs refused", err)
+	}
+}
+
+func TestAMatcherNamesTheGlobNoPathIsMatchedBy(t *testing.T) {
+	// Arrange
+	m, err := newMatcher("-tests", []string{"test/a/*.ts", "!test/a/x.ts", "test/b/*.ts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	none, both := m.idle([]string{"test/a/one.ts"}), m.idle([]string{"test/b/one.ts", "test/a/one.ts"})
+
+	// Assert
+	if none != "test/b/*.ts" || both != "" {
+		t.Errorf("idle with one matched: %q, with both: %q", none, both)
 	}
 }

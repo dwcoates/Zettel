@@ -321,17 +321,17 @@ func TestSelectCmdExitsOnItsAnswer(t *testing.T) {
 // as the daemon's exit does, while a process the measurement started in a
 // group of its own is under way.
 func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
-	// Arrange: a package of a tree of its own, and a load probe, the first
+	// Arrange: a package of the roster in a tree of its own, and a load probe, the first
 	// process a measurement runs, that says its pid and its runner's on a
 	// pipe, then hangs. It is not one of the processes the fence runs, so no
 	// sandbox starts inside this test's own.
 	root := t.TempDir()
-	for _, dir := range []string{"testrun/roster", "pkg/node_modules/vitest/dist", "bin"} {
+	for _, dir := range []string{"testrun/roster", "webapp/src", "bin"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, file := range []string{"testrun/roster/roster.go", "pkg/node_modules/vitest/dist/config.js"} {
+	for _, file := range []string{"testrun/roster/roster.go", "webapp/src/a.ts"} {
 		if err := os.WriteFile(filepath.Join(root, file), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -345,7 +345,7 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	runLog := filepath.Join(root, "run.log")
-	cmd := exec.Command(os.Args[0], "redundancy", "vitest", "-package", filepath.Join(root, "pkg"), "-mutate", "src/a.ts",
+	cmd := exec.Command(os.Args[0], "redundancy", "vitest", "-package", filepath.Join(root, "webapp"), "-mutate", "src/a.ts",
 		"-out", filepath.Join(root, "out"), "-max-load", "100000")
 	// This test's unit holds one of the host's seats, so a measurement would
 	// refuse to wait for another: this one shares a pool of its own.

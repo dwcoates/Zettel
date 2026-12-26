@@ -1,4 +1,6 @@
 node_modules
+# The package a fault worker's test evaluates anew for each visit.
+!test/redundancy/fixture/node_modules
 dist/
 coverage/
 .vite-cache/

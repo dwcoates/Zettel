@@ -54,10 +54,9 @@ func TestArgv(t *testing.T) {
 		{name: "roster suites with the suite's own module", req: goReq(&testrunv1.RedundancyGo{Subject: &testrunv1.RedundancyGo_RosterSuites{RosterSuites: &testrunv1.RedundancyGoRosterSuites{Names: []string{"daemon"}}}}),
 			want: []string{"go", "-out", "/out", "-roster-suite", "daemon"}},
 		{name: "a vitest measurement", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: &testrunv1.RedundancyVitest{
-			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_STRICT,
-				MaxCoverageDrop: proto.Float64(0.5), Baseline: "m/testrun/coverage-baseline.json", OverheadUs: proto.Int64(250)},
-			PackageDir: "m/webapp", Mutate: []string{"src/**/*.ts", "!src/fake/**"}, System: "webapp", Config: "vitest.config.ts", Runs: proto.Int32(2)}}},
-			want: []string{"vitest", "-out", "/out", "-universe", "strict", "-max-coverage-drop", "0.5", "-baseline", "/r/m/testrun/coverage-baseline.json", "-overhead", "250µs", "-package", "/r/m/webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-system", "webapp", "-config", "vitest.config.ts", "-runs", "2"}},
+			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Pins: []string{"test/a.test.ts > a, then b"}, Procs: proto.Int32(2)},
+			PackageDir:  "m/webapp", Mutate: []string{"src/**/*.ts", "!src/fake/**"}, Configs: []string{"vitest.config.ts", "vitest.it.config.ts"}, TestFiles: []string{"test/a.test.ts", "test/b/**"}, Runs: proto.Int32(2), Jobs: proto.Int32(3)}}},
+			want: []string{"vitest", "-out", "/out", "-pin", `test/a.test.ts > a\, then b`, "-procs", "2", "-package", "/r/m/webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-config", "vitest.config.ts,vitest.it.config.ts", "-tests", "test/a.test.ts,test/b/**", "-runs", "2", "-jobs", "3"}},
 		{name: "a report", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Report{Report: &testrunv1.RedundancyReport{
 			MeasurementFile: "/out/measurement.json", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_KILLS_ONLY, OverheadUs: proto.Int64(100),
 			MaxCoverageDrop: proto.Float64(1), Baseline: "m/b.json"}}},
@@ -80,8 +79,7 @@ func TestArgvWritesTheFilesItsFlagsName(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	req := goReq(&testrunv1.RedundancyGo{
-		Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", DeleteCases: []string{"TestA", "TestB/x"}},
-		ModuleDir:   "m/daemon",
+		ModuleDir: "m/daemon",
 		Subject: &testrunv1.RedundancyGo_Suites{Suites: &testrunv1.RedundancyGoSuiteList{Suites: []*testrunv1.RedundancyGoSuite{
 			{Package: "./internal/x", Tags: "integration", TestFiles: []string{"a_test.go"}, Programs: []string{"git"}}}}},
 	})
@@ -90,12 +88,8 @@ func TestArgvWritesTheFilesItsFlagsName(t *testing.T) {
 	argv, err := Argv(req, repo, dir)
 
 	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	deleted, err := os.ReadFile(filepath.Join(dir, "delete-cases.txt"))
-	if err != nil || string(deleted) != "TestA\nTestB/x\n" || !strings.Contains(strings.Join(argv, " "), "-delete "+filepath.Join(dir, "delete-cases.txt")) {
-		t.Fatalf("deletion set %q (%v), argv %q", deleted, err, argv)
+	if err != nil || !strings.Contains(strings.Join(argv, " "), "-suites "+filepath.Join(dir, "suites.json")) {
+		t.Fatalf("argv %q (%v)", argv, err)
 	}
 	suites, err := os.ReadFile(filepath.Join(dir, "suites.json"))
 	if err != nil || !strings.Contains(string(suites), `"Package":"./internal/x"`) || !strings.Contains(string(suites), `"Programs":["git"]`) {
@@ -115,7 +109,7 @@ func TestTheAdaptersParseWhatArgvWrites(t *testing.T) {
 			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", QuietWaitMs: proto.Int64(10), Procs: proto.Int32(1)}}),
 			parse: func(argv []string) error { _, err := gomeasure.ParseArgs(argv, io.Discard); return err }},
 		{name: "vitest", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: &testrunv1.RedundancyVitest{
-			Measurement: measurement(), PackageDir: "m/webapp", Mutate: []string{"src/a.ts"}, Runs: proto.Int32(1)}}},
+			Measurement: measurement(), PackageDir: "m/webapp", Mutate: []string{"src/a.ts"}, Configs: []string{"vitest.config.ts"}, TestFiles: []string{"test/**"}, Runs: proto.Int32(1), Jobs: proto.Int32(2)}}},
 			parse: func(argv []string) error { _, err := vitestmeasure.ParseArgs(argv, io.Discard); return err }},
 	}
 	for _, tc := range cases {
@@ -157,7 +151,7 @@ func TestArgvRefuses(t *testing.T) {
 		{name: "no measurement settings", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Go{Go: &testrunv1.RedundancyGo{Subject: pkg(".")}}}, want: "names no measurement settings"},
 		{name: "a relative out_dir", req: goReq(&testrunv1.RedundancyGo{Measurement: &testrunv1.RedundancyMeasurement{OutDir: "out"}, Subject: pkg(".")}), want: "out_dir \"out\" is not an absolute path"},
 		{name: "a module outside the repository", req: goReq(&testrunv1.RedundancyGo{ModuleDir: "../x", Subject: pkg(".")}), want: "module_dir \"../x\" is not a path inside the repository"},
-		{name: "an absolute baseline", req: goReq(&testrunv1.RedundancyGo{Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Baseline: "/b.json"}, Subject: pkg(".")}), want: "baseline \"/b.json\" is not a path inside the repository"},
+		{name: "an absolute baseline", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Report{Report: &testrunv1.RedundancyReport{MeasurementFile: "/m.json", Baseline: "/b.json"}}}, want: "baseline \"/b.json\" is not a path inside the repository"},
 		{name: "a package naming no package", req: goReq(&testrunv1.RedundancyGo{Subject: pkg("")}), want: "package names no package"},
 		{name: "no subject", req: goReq(&testrunv1.RedundancyGo{}), want: "names no subject"},
 		{name: "roster suites naming none", req: goReq(&testrunv1.RedundancyGo{Subject: &testrunv1.RedundancyGo_RosterSuites{RosterSuites: &testrunv1.RedundancyGoRosterSuites{}}}), want: "roster_suites names no suite"},
