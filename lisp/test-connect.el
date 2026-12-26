@@ -2839,6 +2839,39 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
                        (list (list "a" process
                                    "make client process failed: no connection within 2.5s"))))))))
 
+(ert-deftest zettel-workspace-test-connect-dial-opened-behind-busy-timers-is-written ()
+  "A dial that connected while timers kept Emacs from its sockets is not failed.
+Every wait of its bound ends on time; only the look says it is open."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a"))
+          (looks 0))
+      (cl-letf (((symbol-function 'accept-process-output)
+                 (lambda (&rest _)
+                   (when (= (cl-incf looks) (zettel-workspace-test-connect--dial-waits))
+                     (zettel-workspace-test-connect--open process)))))
+        ;; Act
+        (zettel-workspace-test-connect--run-all))
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("a")))
+      (should-not zettel-workspace-test-connect--ends)
+      (should-not (zettel-workspace-test-connect--logs-matching 'error "dial-failed")))))
+
+(ert-deftest zettel-workspace-test-connect-dial-opened-in-the-look-waits-its-turn-unbounded ()
+  "A dial the look finds open behind another waits its turn with no bound."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a")
+    (let ((second (zettel-workspace-test-connect--dial "b")))
+      (cl-letf (((symbol-function 'accept-process-output)
+                 (lambda (&rest _) (zettel-workspace-test-connect--open second))))
+        (setq zettel-workspace-test-connect--armed (last zettel-workspace-test-connect--armed))
+        ;; Act
+        (zettel-workspace-test-connect--run-armed))
+      ;; Assert
+      (should-not zettel-workspace-test-connect--armed)
+      (should (process-live-p second)))))
+
 (ert-deftest zettel-workspace-test-connect-dial-that-never-opens-is-recorded-once ()
   "A dial out of time is one ERROR record, and nothing of it stands."
   (zettel-workspace-test-connect--with-dials

@@ -6533,6 +6533,76 @@ names."
       (should (functionp deferred))
       (should-not deleted))))
 
+(defmacro zettel-workspace-test--with-socket-look (look &rest body)
+  "Run BODY with the look at the sockets standing in as the form LOOK."
+  (declare (indent 1))
+  `(let ((zettel-workspace--after-socket-look nil)
+         (zettel-workspace--socket-look-running nil))
+     (cl-letf (((symbol-function 'accept-process-output) (lambda (&rest args) (ignore args) ,look)))
+       ,@body)))
+
+(ert-deftest zettel-workspace-test-after-socket-look-looks-at-every-socket-first ()
+  "The look takes every process, without waiting, and the function runs after it."
+  ;; Arrange
+  (let ((order nil))
+    (zettel-workspace-test--with-socket-look (push args order)
+      ;; Act
+      (zettel-workspace--after-socket-look (lambda () (push 'fn order))))
+    ;; Assert
+    (should (equal order '(fn (nil 0))))))
+
+(ert-deftest zettel-workspace-test-after-socket-look-asked-inside-a-look-waits-for-it ()
+  "A timer the look runs that asks for a look shares it, and runs in its order."
+  ;; Arrange
+  (let ((order nil))
+    (zettel-workspace-test--with-socket-look
+        (progn (push 'look order)
+               (zettel-workspace--after-socket-look (lambda () (push 'inner order)))
+               (push 'looked order))
+      ;; Act
+      (zettel-workspace--after-socket-look (lambda () (push 'outer order))))
+    ;; Assert
+    (should (equal (reverse order) '(look looked outer inner)))))
+
+(ert-deftest zettel-workspace-test-after-socket-look-records-a-signal-and-goes-on ()
+  "A function that signals is one ERROR record, and the ones behind it run."
+  ;; Arrange
+  (let ((ran nil) (recorded nil))
+    (cl-letf (((symbol-function 'zettel-workspace--emit-error) (zettel-workspace-test--record-into recorded)))
+      (zettel-workspace-test--with-socket-look
+          (zettel-workspace--after-socket-look (lambda () (setq ran t)))
+        ;; Act
+        (zettel-workspace--after-socket-look (lambda () (error "Broken")))))
+    ;; Assert
+    (should ran)
+    (should (equal recorded '("elisp.socket-look.failed error=Broken")))))
+
+(ert-deftest zettel-workspace-test-after-socket-look-cut-short-strands-nothing ()
+  "A throw out of the look still runs what waited, and leaves the next look whole."
+  ;; Arrange
+  (let ((ran 0))
+    (zettel-workspace-test--with-socket-look (throw 'out nil)
+      ;; Act
+      (catch 'out (zettel-workspace--after-socket-look (lambda () (cl-incf ran))))
+      ;; Assert
+      (should (equal (list ran zettel-workspace--after-socket-look zettel-workspace--socket-look-running)
+                     '(1 nil nil))))))
+
+(ert-deftest zettel-workspace-test-after-socket-look-thrown-past-leaves-the-rest-to-the-loop ()
+  "A function that throws strands none behind it: they run on the next turn."
+  ;; Arrange
+  (let ((ran nil) (armed nil))
+    (cl-letf (((symbol-function 'run-at-time)
+               (lambda (delay _repeat fn &rest _) (push (cons delay fn) armed))))
+      (zettel-workspace-test--with-socket-look
+          (zettel-workspace--after-socket-look (lambda () (setq ran t)))
+        ;; Act
+        (catch 'out (zettel-workspace--after-socket-look (lambda () (throw 'out nil))))
+        (let ((before ran))
+          (funcall (cdar armed))
+          ;; Assert
+          (should (equal (list before ran (length armed) (caar armed)) '(nil t 1 0))))))))
+
 (ert-deftest zettel-workspace-test-defer-to-main-thread-schedules-on-the-timer-queue ()
   "The deferral hands the thunk to `run-at-time' rather than calling it.
 The harness overrides `zettel-workspace--defer-to-main-thread' to run its thunk

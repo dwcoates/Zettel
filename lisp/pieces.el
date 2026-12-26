@@ -11,7 +11,8 @@
 ;;
 ;; ONLY WHAT THE FRAME MUST SHOW IS DONE IN THE FILTER.  The rest is queued
 ;; here as PIECES, each one short job for one workspace, and run from
-;; zero-delay timers: keys and redisplay come between two turns.  Their order
+;; zero-delay timers: keys, redisplay and a look at the sockets
+;; (`zettel-workspace--after-socket-look') come between two turns.  Their order
 ;; is the order they were queued in, but for the workspace the user is on or
 ;; has asked for, whose pieces go first.
 ;;
@@ -38,6 +39,7 @@
 (require 'cl-lib)
 
 (declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace--after-socket-look "core" (fn))
 (declare-function zettel-workspace--deferred-quit-arrived "core" (context))
 (declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
 (declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
@@ -150,6 +152,11 @@ piece\='s end would lose it: off the queue, nothing runs it again."
       t)))
 
 (defun zettel-workspace-pieces--run-turn ()
+  "Look at the sockets, then take one turn (`zettel-workspace-pieces--take-turn').
+A chain of turns would otherwise keep Emacs from its sockets to its end."
+  (zettel-workspace--after-socket-look #'zettel-workspace-pieces--take-turn))
+
+(defun zettel-workspace-pieces--take-turn ()
   "Run waiting pieces for one turn, then arm the next when any still wait.
 The next turn is armed on every way out, so no exit strands the queue."
   (let ((until (+ (zettel-workspace--now) zettel-workspace-pieces-turn-seconds)))
