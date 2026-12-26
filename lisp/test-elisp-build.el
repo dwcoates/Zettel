@@ -821,10 +821,10 @@ the signal propagates."
     (zettel-workspace-test-eb--with-root root
       ;; Arrange
       (zettel-workspace-test-eb--write-root root '("core"))
-      (let ((clock 10.0))
-        (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () clock))
-                  ((symbol-function 'zettel-workspace--elisp-reload-load-file)
-                   (lambda (_file) (setq clock (- clock 5.0)))))
+      (zettel-workspace-test--with-clock 10.0
+        (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file)
+                   (lambda (_file)
+                     (setq zettel-workspace-test--clock (- zettel-workspace-test--clock 5.0)))))
           ;; Act
           (zettel-workspace--elisp-reload-run root "any")))
       ;; Assert

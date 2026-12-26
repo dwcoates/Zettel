@@ -6,11 +6,8 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
-(defvar zettel-workspace-test-open-latency--now 100.0 "What the stubbed clock answers.")
 (defvar zettel-workspace-test-open-latency--reported nil "Every latency reported, as (KIND SECONDS), newest first.")
 (defvar zettel-workspace-test-open-latency--records nil "Every record, as (LEVEL TEXT), newest first.")
 
@@ -18,28 +15,25 @@
   "Run BODY with a stepped clock and recorded reports."
   (declare (indent 0))
   `(zettel-workspace-test--with-clean-state
-     (let ((zettel-workspace-test-open-latency--now 100.0)
-           (zettel-workspace-test-open-latency--reported nil)
+     (let ((zettel-workspace-test-open-latency--reported nil)
            (zettel-workspace-test-open-latency--records nil))
-       (cl-letf (((symbol-function 'zettel-workspace--now)
-                  (lambda () zettel-workspace-test-open-latency--now))
-                 ((symbol-function 'zettel-workspace-latency-report-editor)
-                  (lambda (kind seconds)
-                    (push (list kind seconds) zettel-workspace-test-open-latency--reported)))
-                 ((symbol-function 'zettel-workspace--emit-log)
-                  (lambda (_ws fmt &rest args)
-                    (push (list 'debug (zettel-workspace-log-site-render fmt args))
-                          zettel-workspace-test-open-latency--records)))
-                 ((symbol-function 'zettel-workspace--emit-info)
-                  (lambda (_ws fmt &rest args)
-                    (push (list 'info (zettel-workspace-log-site-render fmt args))
-                          zettel-workspace-test-open-latency--records))))
-         ,@body))))
+       (zettel-workspace-test--with-clock 100.0
+         (cl-letf (((symbol-function 'zettel-workspace-latency-report-editor)
+                    (lambda (kind seconds)
+                      (push (list kind seconds) zettel-workspace-test-open-latency--reported)))
+                   ((symbol-function 'zettel-workspace--emit-log)
+                    (lambda (_ws fmt &rest args)
+                      (push (list 'debug (zettel-workspace-log-site-render fmt args))
+                            zettel-workspace-test-open-latency--records)))
+                   ((symbol-function 'zettel-workspace--emit-info)
+                    (lambda (_ws fmt &rest args)
+                      (push (list 'info (zettel-workspace-log-site-render fmt args))
+                            zettel-workspace-test-open-latency--records))))
+           ,@body)))))
 
 (defun zettel-workspace-test-open-latency--pass (seconds)
   "Let SECONDS go by on the stubbed clock."
-  (setq zettel-workspace-test-open-latency--now
-        (+ zettel-workspace-test-open-latency--now seconds)))
+  (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock seconds)))
 
 (ert-deftest zettel-workspace-test-open-latency-reports-from-the-open-to-its-panels ()
   "The time between the open and its panels is reported to the daemon."
