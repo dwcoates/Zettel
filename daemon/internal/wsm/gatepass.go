@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // A PROMPT'S PASS OF A COLD GATE IS SPENT ONCE, ACROSS DAEMONS. A prompt an
@@ -23,11 +24,7 @@ ALTER TABLE held_prompts ADD COLUMN gate_pass_spent INTEGER NOT NULL DEFAULT 0;
 // SpendGatePasses implements DB. A turn delivered or dropped meanwhile has no
 // row, and needs no mark.
 func (s *store) SpendGatePasses(ctx context.Context, turns []TurnID) error {
-	names := make([]string, 0, len(turns))
-	for _, turn := range turns {
-		names = append(names, string(turn))
-	}
-	return s.write(ctx, "daemon.wsm.spend_gate_passes", dlog.Context{"turns": names}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.spend_gate_passes", dlog.Context{"turns": ids.Strings(turns)}, func(ctx context.Context, tx *sql.Tx) error {
 		for _, turn := range turns {
 			for _, update := range []string{
 				`UPDATE arrival_waits SET gate_pass_spent = 1 WHERE turn_id = ?`,
