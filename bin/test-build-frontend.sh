@@ -100,8 +100,68 @@ write_npm_record() {
 # the command `write-npm-record`.
 install_npm_record() {
     mkdir -p "$1"
-    { echo '#!/usr/bin/env bash'; declare -f write_npm_record; echo 'write_npm_record "$@"'; } > "$1/write-npm-record"
+    { echo '#!/bin/bash'; declare -f write_npm_record; echo 'write_npm_record "$@"'; } > "$1/write-npm-record"
     chmod +x "$1/write-npm-record"
+}
+
+# --- the fixtures, each built once and copied per case ---------------------
+#
+# A fixture is some sixty commands, a commit and seven source ids, and nearly
+# every case starts from the same one. So each kind is built once per run, under
+# PRISTINE, before the first group, and a case takes a copy:
+#
+#   make_stubbed_tree ROOT  the committed tree and the stubs
+#   make_fresh_tree ROOT    those, and built artifacts with fresh stamps
+#
+# A copy is as good as a fixture built in place because nothing in one names
+# where it stands: the fake git's files, the stubs and the stamps are all relative
+# to their tree. The daemon's binary is the one exception (its bytes hold the
+# checkout it was built from), so make_fresh_tree links it anew.
+PRISTINE="$HARNESS_TMP/pristine"
+
+# build_pristine_fixtures — called at the top level, where `set -e` holds, and
+# never from the first case to ask: bash drops it inside $(...), so a step that
+# failed there would leave half a fixture for every later case.
+build_pristine_fixtures() {
+    mkdir -p "$PRISTINE"
+    build_stubbed_tree "$PRISTINE/stubbed"
+    build_fresh_tree "$PRISTINE/fresh"
+}
+
+# copy_pristine KIND ROOT — copy the KIND fixture into ROOT. macOS clones the
+# files (cp -c) instead of writing them again.
+copy_pristine() {
+    local kind="$1" root="$2" copy=(cp -R)
+    [ "$(uname)" != Darwin ] || copy=(cp -cR)
+    mkdir -p "$root"
+    "${copy[@]}" "$PRISTINE/$kind/." "$root"
+}
+
+build_stubbed_tree() {
+    make_tree "$1"
+    make_stubs "$1/stubs"
+}
+
+build_fresh_tree() {
+    copy_pristine stubbed "$1"
+    make_fresh_artifacts "$1"
+    # stamp_fresh_source_trees lets a system go unstamped, for the fixture that is
+    # no checkout. Here that would leave every fresh case a stale fixture.
+    local name
+    for name in "${FRESH_SYSTEMS[@]}"; do
+        [ -s "$(tree_stamp_path "$1" "$name")" ] || {
+            echo "test-build-frontend.sh: the fresh fixture's $name has no source-tree stamp" >&2
+            return 1
+        }
+    done
+    fake_go_inputs "$1" > "$PRISTINE/fresh.inputs"
+}
+
+make_stubbed_tree() { copy_pristine stubbed "$1"; }
+
+make_fresh_tree() {
+    copy_pristine fresh "$1"
+    fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/daemon/bin/zettel"
 }
 
 # --- build a fake project tree in a temp dir -------------------------------
@@ -129,7 +189,7 @@ make_tree() {
              "$root/daemon/cmd/zettel" "$root/daemon/cmd/zettel-wifi" "$root/daemon/cmd/zettel-watcher" "$root/daemon/cmd/zettel-login" "$root/daemon/cmd/zettel-chessboard" "$root/daemon/cmd/zettel-newsdigest" "$root/daemon/cmd/zettel-resources" "$root/daemon/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
     cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$root/bin/"
+    cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-bounded.sh" "$root/bin/"
     cp "$THIS_DIR/source-files.mjs" "$root/bin/source-files.mjs"
     cp "$THIS_DIR/lib-worktrees.sh" "$root/bin/lib-worktrees.sh"
 
@@ -233,11 +293,13 @@ tree_stamp_path() {
     esac
 }
 
+FRESH_SYSTEMS=(shim webapp daemon shim-store shim-claude-sidecar shim-lock vendor-holder)
+
 # stamp_fresh_source_trees ROOT — record, for every system, that its artifact
 # was built from exactly the revision standing in the fixture.
 stamp_fresh_source_trees() {
     local root="$1" name
-    for name in shim webapp daemon shim-store shim-claude-sidecar shim-lock vendor-holder; do
+    for name in "${FRESH_SYSTEMS[@]}"; do
         write_source_tree "$(tree_stamp_path "$root" "$name")" \
                           "$(PATH="$root/stubs:$PATH" deploy_stamp_source_id "$name" "$root" "" || true)"
     done
@@ -275,7 +337,7 @@ make_fresh_artifacts_files() {
     write_webapp_index "$root/webapp/dist/index.html"
     # The Go binaries are shaped as the go stub builds them (make_stubs): what
     # a build here links, so the stub's build leaves them untouched.
-    fake_go_binary "$root" go1.0 "-w -X 'zettel/daemon/internal/checkout.builtFrom=$root'" > "$root/daemon/bin/zettel"
+    fake_go_binary "$root" go1.0 "$(daemon_ldflags "$root")" > "$root/daemon/bin/zettel"
     mkdir -p "$root/home/Zettel Home/bin"
     local name
     for name in shim-store shim-claude-sidecar shim-lock vendor-holder; do
@@ -283,16 +345,30 @@ make_fresh_artifacts_files() {
     done
 }
 
+# daemon_ldflags ROOT — the link flags build-frontend.sh links the daemon with in
+# the checkout ROOT.
+daemon_ldflags() { printf '%s' "-w -X 'zettel/daemon/internal/checkout.builtFrom=$1'"; }
+
 # fake_go_binary ROOT TOOLCHAIN LDFLAGS — the bytes the go stub links in the
 # fixture ROOT: the toolchain, the link flags, and a build ID over both and
 # over every source file of ROOT (fake_go_inputs), as a real build ID names the
 # link action that made a binary, every compiled package among its inputs. The
 # stub runs this same definition.
-fake_go_binary() {
+fake_go_binary() { fake_go_link "$(fake_go_inputs "$1")" "$2" "$3"; }
+
+# fake_go_link INPUTS TOOLCHAIN LDFLAGS — those bytes for sources already hashed.
+fake_go_link() {
     local id
-    id="$(printf 'toolchain=%s ldflags=%s inputs=%s\n' "$2" "$3" "$(fake_go_inputs "$1")" |
-          { shasum -a 256 2>/dev/null || sha256sum; } | cut -c1-16)"
+    id="$(printf 'toolchain=%s ldflags=%s inputs=%s\n' "$2" "$3" "$1" | fake_go_sum | cut -c1-16)"
     printf 'built\ntoolchain=%s\nldflags=%s\nbuildid=%s\n' "$2" "$3" "$id"
+}
+
+# fake_go_sum — the sha256 line of standard input, by macOS's own compiled
+# program where there is one: shasum is a perl script.
+fake_go_sum() {
+    if [ -x /sbin/sha256sum ]; then /sbin/sha256sum
+    elif command -v shasum >/dev/null 2>&1; then shasum -a 256
+    else sha256sum; fi
 }
 
 # fake_go_inputs ROOT — one hash over the path and bytes of every source file
@@ -300,7 +376,8 @@ fake_go_binary() {
 # stamps, and the harness's own scratch (stubs, home, staging, store, logs).
 fake_go_inputs() {
     local sum=(sha256sum)
-    command -v shasum >/dev/null 2>&1 && sum=(shasum -a 256)
+    if [ -x /sbin/sha256sum ]; then sum=(/sbin/sha256sum)
+    elif command -v shasum >/dev/null 2>&1; then sum=(shasum -a 256); fi
     ( cd "$1" && find . -type f \
           -not -path './.git/*' -not -path './stubs/*' -not -path './home/*' \
           -not -path './staging/*' -not -path './store/*' -not -path '*/node_modules/*' \
@@ -316,7 +393,7 @@ make_stubs() {
     local bindir="$1"
     mkdir -p "$bindir"
     cat > "$bindir/npm" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $*" >> "$STUB_LOG"
 # `npm ci` / `npm install` populate node_modules in the cwd (the store entry).
 case "${1:-}" in
@@ -353,7 +430,7 @@ esac
 exit 0
 EOF
     cat > "$bindir/go" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 # `go list` is the source-set question, answered over the fixture and not
 # logged: it says which files a build reads, and is no build step.
 [ "${1:-}" = list ] && exec "$(dirname "$0")/go-list-stub" "$@"
@@ -391,7 +468,7 @@ case "$out" in
         [ "${FAKE_GO_FAIL:-}" = testrun ] && exit 1
         mkdir -p "$(dirname "$out")"
         cat > "$out" <<'EOT'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "testrun $* (in $PWD)" >> "$STUB_LOG"
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
 shift
@@ -426,8 +503,8 @@ echo "go $args" >> "$STUB_LOG"
 exit 0
 EOF
     {
-        echo '#!/usr/bin/env bash'
-        declare -f fake_go_binary fake_go_inputs
+        echo '#!/bin/bash'
+        declare -f fake_go_binary fake_go_inputs fake_go_link fake_go_sum
         echo 'fake_go_binary "$@"'
     } > "$bindir/fake-go-binary"
     chmod +x "$bindir/fake-go-binary"
@@ -436,7 +513,7 @@ EOF
     # the file its GENERATOR_ID_OUT names, as the real one writes the
     # generators' identity there.
     cat > "$bindir/make" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "make $*" >> "$STUB_LOG"
 for arg in "$@"; do
     [ -n "${FAKE_MAKE_FAIL:-}" ] && [ "$arg" = "$FAKE_MAKE_FAIL" ] && exit 1
@@ -499,7 +576,7 @@ age_entries() {
 # --- Test 1: all fresh -> nothing rebuilt ----------------------------------
 t_all_fresh() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     run_script "$root" >/dev/null
     if [ ! -s "$root/stub.log" ]; then
@@ -513,7 +590,7 @@ t_all_fresh() {
 # --- Test 2: one stale source -> only that artifact rebuilt -----------------
 t_one_stale() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" agent-shim/claude/shim/src/main.ts "export const b = 2" "edit shim"
     # Shim is now stale; the other artifacts remain fresh.
@@ -530,7 +607,7 @@ t_one_stale() {
 # --- Test 3: missing artifact -> rebuilt ------------------------------------
 t_missing_artifact() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     rm -f "$root/daemon/bin/zettel"   # daemon artifact gone
     run_script "$root" daemon >/dev/null
@@ -545,7 +622,7 @@ t_missing_artifact() {
 # --- Test 4: --force -> rebuild despite fresh -------------------------------
 t_force() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     run_script "$root" --force daemon >/dev/null
     # --force runs the go command whatever the stamps say; the go command then
@@ -562,7 +639,7 @@ t_force() {
 # --- Test 5: absent node_modules -> store populated once, symlinked in --------
 t_deps_linked_from_store() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     rm -rf "$root/webapp/node_modules"
     run_script "$root" deps >/dev/null
@@ -577,7 +654,7 @@ t_deps_linked_from_store() {
 
 t_deps_links_every_npm_package() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     rm -rf "$root/agent-shim/claude/shim/node_modules" "$root/webapp/node_modules" "$root/tree-sitter-tldr/node_modules"
     run_script "$root" deps >/dev/null 2>&1
     local bad="" dir
@@ -600,8 +677,8 @@ t_deps_store_shared_across_worktrees() {
     local store; store="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")/store"
     local first; first="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local second; second="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$first"; make_stubs "$first/stubs"; make_fresh_artifacts "$first"
-    make_tree "$second"; make_stubs "$second/stubs"; make_fresh_artifacts "$second"
+    make_fresh_tree "$first"
+    make_fresh_tree "$second"
     rm -rf "$first/webapp/node_modules" "$second/webapp/node_modules"
     : > "$first/stub.log"; : > "$second/stub.log"
     STORE="$store" run_script "$first" deps >/dev/null
@@ -621,7 +698,7 @@ t_deps_store_shared_across_worktrees() {
 t_deps_lockfile_change_rekeys_store() {
     local store; store="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")/store"
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     rm -rf "$root/webapp/node_modules"
     echo '{"lockfileVersion":3,"packages":{}}' > "$root/webapp/package-lock.json"
     STORE="$store" run_script "$root" deps >/dev/null
@@ -642,7 +719,7 @@ t_deps_lockfile_change_rekeys_store() {
 t_gc_collects_stranded_keeps_referenced() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     echo '{"lockfileVersion":3,"packages":{"live":{}}}' > "$root/webapp/package-lock.json"
     local live
     live="webapp-$(store_key_of "$root/webapp/package-lock.json")"
@@ -667,7 +744,7 @@ t_gc_collects_stranded_keeps_referenced() {
 t_gc_protects_symlink_target() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     # The entry the worktree is actually USING.
     seed_entry "$store" "webapp-0000000000000000" 64
     rm -rf "$root/webapp/node_modules"
@@ -691,8 +768,8 @@ t_gc_protects_other_worktrees() {
     local store; store="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")/store"
     local first; first="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local second; second="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$first"; make_stubs "$first/stubs"; make_fresh_artifacts "$first"
-    make_tree "$second"; make_stubs "$second/stubs"; make_fresh_artifacts "$second"
+    make_fresh_tree "$first"
+    make_fresh_tree "$second"
     echo '{"lockfileVersion":3,"packages":{"a":{}}}' > "$first/webapp/package-lock.json"
     echo '{"lockfileVersion":3,"packages":{"b":{}}}' > "$second/webapp/package-lock.json"
     local key_a key_b
@@ -718,7 +795,7 @@ t_gc_protects_other_worktrees() {
 t_gc_skips_when_lock_held() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64
     age_entries "$store"
     # Stand in for a sweep already running in another worktree. Fresh, so the
@@ -739,7 +816,7 @@ t_gc_skips_when_lock_held() {
 t_gc_releases_lock() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64
     seed_entry "$store" "webapp-cafecafecafecafe" 64
     age_entries "$store"
@@ -760,7 +837,7 @@ t_gc_releases_lock() {
 t_gc_dry_run_deletes_nothing() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 512
     age_entries "$store"
 
@@ -780,7 +857,7 @@ t_gc_dry_run_deletes_nothing() {
 t_gc_respects_grace_window() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64   # freshly created
 
     WORKTREE_ROOTS="$root" run_script "$root" gc -v >"$root/gc.log" 2>&1
@@ -797,7 +874,7 @@ t_gc_respects_grace_window() {
 t_gc_goes_on_past_a_tree_it_cannot_remove() {
     local root rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key stuck
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     key="webapp-$(store_key_of "$root/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
     seed_entry "$store" "webapp-zzzzzzzzzzzzzzzz"; age_entries "$store"
@@ -829,7 +906,7 @@ seed_repaired_entry() {
 t_gc_removes_only_old_retired_trees() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key trees
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     key="webapp-$(store_key_of "$root/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
 
@@ -848,7 +925,7 @@ t_gc_removes_only_old_retired_trees() {
 t_gc_dry_run_keeps_retired_trees() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     key="webapp-$(store_key_of "$root/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
 
@@ -866,7 +943,7 @@ t_gc_dry_run_keeps_retired_trees() {
 t_gc_runs_after_minting_an_entry() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     rm -rf "$root/webapp/node_modules"
     echo '{"lockfileVersion":3,"packages":{"fresh":{}}}' > "$root/webapp/package-lock.json"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64
@@ -887,7 +964,7 @@ t_gc_runs_after_minting_an_entry() {
 t_gc_not_run_when_nothing_minted() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64
     age_entries "$store"
 
@@ -907,7 +984,7 @@ t_gc_not_run_when_nothing_minted() {
 
 t_stamp_written_on_build() {
     local root sha; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     sha="$(git -C "$root" rev-parse HEAD)"
     run_script "$root" daemon >/dev/null
     if [ "$(cat "$root/daemon/bin/.built-sha" 2>/dev/null)" = "$sha" ]; then
@@ -921,7 +998,7 @@ t_stamp_written_on_build() {
 
 t_stamp_marks_a_dirty_tree() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     echo "package main // edited" > "$root/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q -- '-dirty$' "$root/daemon/bin/.built-sha"; then
@@ -935,7 +1012,7 @@ t_stamp_marks_a_dirty_tree() {
 
 t_stamp_untouched_by_a_skipped_build() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     printf 'a-previous-revision\n' > "$root/daemon/bin/.built-sha"
     run_script "$root" daemon >/dev/null
     if [ "$(cat "$root/daemon/bin/.built-sha")" = "a-previous-revision" ]; then
@@ -968,7 +1045,7 @@ t_no_git_leaves_no_stamp() {
 
 t_stale_source_with_space_in_name() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     # A source whose name contains a space.
     printf 'export const z = 1' > "$root/webapp/src/my component.ts"
@@ -983,7 +1060,7 @@ t_stale_source_with_space_in_name() {
 
 t_stale_source_with_glob_chars() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     # Glob metacharacters in a source name must be taken literally, never
     # expanded against the cwd on their way to the staleness check.
@@ -1020,7 +1097,7 @@ t_undeterminable_source_set_rebuilds() {
 
 t_services_fresh_then_shared_dependency_stales_both() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     run_script "$root" store sidecar >/dev/null
     if [ -s "$root/stub.log" ]; then
@@ -1042,7 +1119,7 @@ t_services_fresh_then_shared_dependency_stales_both() {
 
 t_services_shared_logging_edit_rebuilds_both() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     run_script "$root" store sidecar >/dev/null
     if [ -s "$root/stub.log" ]; then
@@ -1064,7 +1141,7 @@ t_services_shared_logging_edit_rebuilds_both() {
 
 t_services_missing_shared_source_fails_loudly() {
     local root rc; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     rm -rf "$root/proto/gen/go"
     set +e
     run_script "$root" store >"$root/out" 2>"$root/err"
@@ -1085,7 +1162,7 @@ t_services_missing_shared_source_fails_loudly() {
 # daemon/.
 t_daemon_shared_proto_edit_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon >/dev/null
     if [ -s "$root/stub.log" ]; then
@@ -1110,10 +1187,10 @@ t_daemon_shared_proto_edit_rebuilds() {
 # value and stamped another would bounce healthy shims forever.
 t_shim_bundle_and_stamp_share_one_revision() {
     local root sha baked stamped; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     # An npm stub that records the revision the build handed the bundler.
     cat > "$root/stubs/npm" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $*" >> "$STUB_LOG"
 case "${1:-}" in
     ci|install) mkdir -p node_modules; echo installed > node_modules/.stamp; "$(dirname "$0")/write-npm-record" node_modules ;;
@@ -1147,7 +1224,7 @@ EOF
 # so a change to it must rebuild the bundle even though it lives outside src/.
 t_build_mjs_stales_the_shim() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" agent-shim/claude/shim/build.mjs "// bundler tweak" "edit build.mjs"
     run_script "$root" shim >/dev/null
@@ -1164,7 +1241,7 @@ t_build_mjs_stales_the_shim() {
 # the artifact standing beside it unaddressable.
 t_webapp_build_id_is_the_entry_hash() {
     local root got; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     WEBAPP_ENTRY_HASH=CafeBabe01 run_script "$root" webapp >/dev/null
     got="$(cat "$root/webapp/dist/.build-id" 2>/dev/null || echo MISSING)"
     if [ "$got" = "CafeBabe01" ]; then
@@ -1181,7 +1258,7 @@ t_webapp_build_id_is_the_entry_hash() {
 # unbuildable.
 t_webapp_build_id_written_by_a_skipped_build() {
     local root got; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     write_webapp_index "$root/webapp/dist/index.html" FreshHash7
     : > "$root/stub.log"
     run_script "$root" webapp >/dev/null
@@ -1199,7 +1276,7 @@ t_webapp_build_id_written_by_a_skipped_build() {
 # one. Continuing past it would deploy a webapp whose url addresses nothing.
 t_webapp_build_id_missing_entry_fails_loudly() {
     local root out rc; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     echo "no entry bundle here" > "$root/webapp/dist/index.html"
     set +e
     out="$(run_script "$root" webapp 2>&1)"
@@ -1222,7 +1299,7 @@ t_webapp_build_id_missing_entry_fails_loudly() {
 # shim-store.
 t_shim_helper_is_in_the_default_target_set() {
     local target="$1" name="$2" root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" "agent-shim/$name/main.go" "// tweak" "edit $name"
     run_script "$root" >/dev/null
@@ -1237,7 +1314,7 @@ t_shim_helper_is_in_the_default_target_set() {
 
 t_shim_helper_installs_beside_shim_store() {
     local target="$1" name="$2" root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     run_script "$root" "$target" >/dev/null
     if [ -f "$root/home/Zettel Home/bin/$name" ]; then
         pass "$target: installs into Zettel's home, beside shim-store"
@@ -1263,7 +1340,7 @@ t_shim_helper_installs_beside_shim_store() {
 # reads is never outside it, and what it does not read is never inside.
 t_committed_change_in_the_shim_sources_stales_the_shim() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" agent-shim/claude/shim/src/main.ts \
                   "export const x = 2" "feat(shim): another case"
@@ -1281,7 +1358,7 @@ t_committed_change_in_the_shim_sources_stales_the_shim() {
 # case must not rebuild it.
 t_committed_change_under_shim_test_keeps_the_shim_fresh() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" agent-shim/claude/shim/test/main.test.ts \
                   "test('y', () => {})" "test(shim): another case"
@@ -1300,7 +1377,7 @@ t_committed_change_under_shim_test_keeps_the_shim_fresh() {
 # webapp fresh.
 t_committed_change_in_shared_logging_stales_the_daemon_not_the_webapp() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" agent-shim/logging/go/timestamp.go \
                   "// size-capped with N generations" "feat(logging): rotate"
@@ -1319,7 +1396,7 @@ t_committed_change_in_shared_logging_stales_the_daemon_not_the_webapp() {
 # and the prerequisite-newer-than-target rule then calls it fresh forever.
 t_older_mtime_source_change_still_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" daemon/cmd/zettel/main.go \
                   "// changed" "fix(daemon): a real change"
@@ -1341,7 +1418,7 @@ t_older_mtime_source_change_still_rebuilds() {
 # not moved is not rebuilt, however the artifact's timestamps look.
 t_unchanged_tree_skips_even_with_an_older_artifact() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     # An artifact older than every source: stale under the mtime rule, fresh
     # under a revision comparison, and fresh is the honest answer — nothing
@@ -1362,7 +1439,7 @@ t_unchanged_tree_skips_even_with_an_older_artifact() {
 # answer while one is outstanding is to build.
 t_dirty_tree_always_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     printf '// uncommitted\n' >> "$root/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
@@ -1380,7 +1457,7 @@ t_dirty_tree_always_rebuilds() {
 # and the skip would be worthless.
 t_change_outside_the_pathspec_leaves_the_system_fresh() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     commit_change "$root" webapp/src/main.ts "export const w = 2" "feat(webapp): edit"
     run_script "$root" daemon >/dev/null
@@ -1397,7 +1474,7 @@ t_change_outside_the_pathspec_leaves_the_system_fresh() {
 # the binary), so a config change stales the daemon and the build copies it.
 t_committed_lifecycle_config_change_stales_the_daemon() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    make_fresh_tree "$root"
     : > "$root/stub.log"
     mkdir -p "$root/.zettel"
     commit_change "$root" .zettel/lifecycle.yaml "deploy_checks: {}" "lifecycle: deploy checks"
@@ -1413,7 +1490,7 @@ t_committed_lifecycle_config_change_stales_the_daemon() {
 
 t_daemon_build_snapshots_the_lifecycle_config() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     mkdir -p "$root/.zettel"
     printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
     run_script "$root" daemon >/dev/null
@@ -1428,7 +1505,7 @@ t_daemon_build_snapshots_the_lifecycle_config() {
 
 t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     printf 'stale\n' > "$root/daemon/bin/lifecycle.yaml"
     run_script "$root" daemon >/dev/null
     if [ ! -e "$root/daemon/bin/lifecycle.yaml" ]; then
@@ -1443,7 +1520,7 @@ t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config() {
 # The stamp is what makes the skip possible, so a build must leave one behind.
 t_build_records_the_source_tree_stamp() {
     local root recorded expected; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     run_script "$root" daemon >/dev/null
     recorded="$(cat "$root/daemon/bin/.source-tree" 2>/dev/null || echo MISSING)"
     expected="$(PATH="$root/stubs:$PATH" deploy_stamp_source_id daemon "$root" "")"
@@ -1472,7 +1549,7 @@ go_builds_all_pass() {
 
 t_in_place_go_builds_pass_buildvcs_false() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon store sidecar lock >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 4 ] &&
@@ -1493,7 +1570,7 @@ t_in_place_go_builds_pass_buildvcs_false() {
 
 t_in_place_go_builds_pass_trimpath() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon store sidecar lock >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 4 ] &&
@@ -1541,7 +1618,7 @@ t_every_go_build_goes_through_go_build() {
 # so the daemon's checkout stamp would silently vanish beside another.
 t_every_go_build_passes_one_ldflags() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon store sidecar lock >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 4 ] &&
@@ -1558,7 +1635,7 @@ t_every_go_build_passes_one_ldflags() {
 t_the_checkout_stamp_survives_a_space_in_the_path() {
     local base root; base="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; root="$base/a b"
     mkdir -p "$root"; root="$(cd "$root" && pwd -P)"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon >/dev/null
     if grep -qF -- "-X 'zettel/daemon/internal/checkout.builtFrom=$root'" "$root/stub.log"; then
@@ -1574,7 +1651,7 @@ t_the_checkout_stamp_survives_a_space_in_the_path() {
 t_a_symlinked_checkout_builds_under_its_real_path() {
     local base; base="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     mkdir "$base/real"; ln -s "$base/real" "$base/link"
-    make_tree "$base/real"; make_stubs "$base/real/stubs"
+    make_stubbed_tree "$base/real"
     : > "$base/real/stub.log"
     run_script "$base/link" daemon >/dev/null
     if grep -qF -- "builtFrom=$base/real'" "$base/real/stub.log"; then
@@ -1594,7 +1671,7 @@ checkout_stamp_symbol() {
 
 t_daemon_build_stamps_its_checkout() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"
+    make_stubbed_tree "$root"
     : > "$root/stub.log"
     run_script "$root" daemon >/dev/null
     local symbol; symbol="$(checkout_stamp_symbol)"
@@ -1616,11 +1693,11 @@ t_daemon_build_stamps_its_checkout() {
 # Staging mode never consults staleness, so the fixture's (fake) history feeds
 # only the stamps, and their expected content is read back off the same fake.
 
-# new_staging_root — a committed fixture with no live artifacts. Echoes the root.
+# new_staging_root [fresh] — a committed fixture with no live artifacts, or with
+# fresh ones. Echoes the root.
 new_staging_root() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"
-    make_stubs "$root/stubs"
+    "make_${1:-stubbed}_tree" "$root"
     : > "$root/stub.log"
     printf '%s' "$root"
 }
@@ -1713,7 +1790,7 @@ t_out_stages_a_cache_bin_service() {
 launcher_case() {
     local root="$1"
     cat > "$root/bin/build-launcher.sh" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 printf 'build-launcher %s\n' "$*" >> "$STUB_LOG"
 mkdir -p "$2/Contents/MacOS" && printf 'learn\n' > "$2/Contents/MacOS/Zettel"
 STUB
@@ -1770,8 +1847,7 @@ t_out_writes_nothing_live() {
 # nothing builds, services included. This is the control for the staging case
 # below it: the same fixture under --out must build every target.
 t_in_place_fresh_fixture_builds_nothing() {
-    local root; root="$(new_staging_root)"
-    make_fresh_artifacts "$root"
+    local root; root="$(new_staging_root fresh)"
     run_script "$root" shim webapp daemon store sidecar lock >/dev/null
     if [ ! -s "$root/stub.log" ]; then
         pass "staleness: in place, fresh stamps still skip every build"
@@ -1784,7 +1860,7 @@ t_in_place_fresh_fixture_builds_nothing() {
 
 # REUSE. A staging run copies an installed artifact whose stamp is the source
 # tree standing now, and builds anything else. The fixture's live artifacts are
-# fresh by every stamp (make_fresh_artifacts), so every target is reused.
+# fresh by every stamp (make_fresh_tree), so every target is reused.
 
 # outcome_of ROOT-OUTPUT TARGET — the `outcome=` the script reported for TARGET.
 outcome_of() {
@@ -1792,8 +1868,7 @@ outcome_of() {
 }
 
 t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
-    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
@@ -1813,8 +1888,7 @@ t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
 # The copy's stamps say what a fresh build's would: the source tree standing now,
 # and the revision standing now (not the one the installed artifact recorded).
 t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build() {
-    local root out; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     printf 'oldrevision\n' > "$root/daemon/bin/.built-sha"
     out="$root/staging"
     run_script "$root" --out "$out" daemon store >/dev/null
@@ -1831,8 +1905,7 @@ t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build() {
 }
 
 t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist() {
-    local root out; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     write_webapp_index "$root/webapp/dist/index.html" InstalledHash9
     out="$root/staging"
     run_script "$root" --out "$out" webapp >/dev/null
@@ -1866,8 +1939,7 @@ t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon() {
 # builds the stub log shows.
 reuse_declines_case() {
     # reuse_declines_case DESCRIPTION SETUP-FUNCTION
-    local what="$1" setup="$2" root log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local what="$1" setup="$2" root log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     "$setup" "$root"
     log="$(run_script "$root" --out "$root/staging" daemon store 2>&1)"
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 2 ] &&
@@ -1900,8 +1972,8 @@ t_out_reuse_declines_a_binary_of_another_toolchain() {
 }
 t_out_reuse_declines_a_daemon_built_for_another_checkout() {
     # The store is reused here, so only the daemon must build.
-    local root log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"; setup_daemon_built_for_another_checkout "$root"
+    local root log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
+    setup_daemon_built_for_another_checkout "$root"
     stamp_fresh_source_trees "$root"
     log="$(run_script "$root" --out "$root/staging" daemon store 2>&1)"
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 1 ] &&
@@ -1918,8 +1990,7 @@ t_out_reuse_declines_a_daemon_built_for_another_checkout() {
 # --- reuse of a Go binary is the go command's answer, by build ID ----------
 
 t_out_reuse_asks_the_go_command_of_every_go_binary() {
-    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" daemon store)"
     if grep -q "^go (unchanged) build .* -o $out/daemon/bin/zettel ./cmd/zettel$" "$root/stub.log" &&
@@ -1934,8 +2005,7 @@ t_out_reuse_asks_the_go_command_of_every_go_binary() {
 }
 
 t_out_reuse_declines_a_service_linked_with_debug_information() {
-    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     fake_go_binary "$root" go1.0 "" > "$root/home/Zettel Home/bin/shim-store"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" store)"
@@ -1950,8 +2020,7 @@ t_out_reuse_declines_a_service_linked_with_debug_information() {
 }
 
 t_out_reuse_declines_a_binary_with_no_build_id() {
-    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     printf 'not linked by go\n' > "$root/home/Zettel Home/bin/shim-store"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" store)"
@@ -1968,8 +2037,8 @@ t_out_reuse_declines_a_binary_with_no_build_id() {
 # The check builds into the staged copy, so the installed binary it declines
 # is never written, and the build after it links once, not twice.
 t_out_reuse_check_writes_nothing_live_and_links_once() {
-    local root out log before; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"; setup_daemon_built_for_another_checkout "$root"
+    local root out log before; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
+    setup_daemon_built_for_another_checkout "$root"
     stamp_fresh_source_trees "$root"
     before="$(cat "$root/daemon/bin/zettel")"
     out="$root/staging"
@@ -1987,8 +2056,7 @@ t_out_reuse_check_writes_nothing_live_and_links_once() {
 }
 
 t_out_reuse_check_failing_build_fails_the_target() {
-    local root out rc log; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    make_fresh_artifacts "$root"
+    local root out rc log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     out="$root/staging"
     set +e
     log="$(FAKE_GO_FAIL=build run_script "$root" --out "$out" store 2>&1)"
@@ -2161,7 +2229,7 @@ ed_fixture() {
     ed_complete_tree "$root/store/node_modules" "$root/pkg/package-lock.json"
     install_npm_record "$root/bin"
     cat > "$root/bin/npm" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $*" >> "$ED_LOG"
 case "${1:-}" in
     ls) [ -f node_modules/.ok ] ;;
@@ -2259,7 +2327,7 @@ t_ensure_deps_links_a_second_checkout_without_installing() {
 
 t_ensure_deps_fails_loudly_when_the_store_install_fails() {
     local root rc=0; root="$(ed_fixture)"
-    printf '#!/usr/bin/env bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
+    printf '#!/bin/bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
     ed_run "$root" || rc=$?
     if [ "$rc" -ne 0 ] && [ ! -e "$root/pkg/node_modules" ] && [ ! -L "$root/pkg/node_modules" ] &&
            grep -q 'could not be installed' "$root/stderr" && grep -q 'could not be linked into the shared store' "$root/stderr"; then
@@ -2274,7 +2342,7 @@ t_ensure_deps_fails_loudly_when_the_store_install_fails() {
 # nobody writes.
 ed_hung_npm() {
     mkfifo "$1/never"
-    printf '#!/usr/bin/env bash\necho "npm $*" >> "$ED_LOG"\ncase "${1:-}" in ci) read -r _ < "%s/never" ;; ls) exit 1 ;; esac\n' "$1" > "$1/bin/npm"
+    printf '#!/bin/bash\necho "npm $*" >> "$ED_LOG"\ncase "${1:-}" in ci) read -r _ < "%s/never" ;; ls) exit 1 ;; esac\n' "$1" > "$1/bin/npm"
 }
 
 t_ensure_deps_kills_an_install_past_its_bound() {
@@ -2373,7 +2441,7 @@ t_ensure_deps_releases_the_install_lock() {
 
 t_ensure_deps_releases_the_install_lock_when_the_install_fails() {
     local root; root="$(ed_fixture)"
-    printf '#!/usr/bin/env bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
+    printf '#!/bin/bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
     ed_run "$root" || true
     if [ ! -e "$root/pkg/.node_modules.lock" ]; then
         pass "ensure-deps: a failed install releases the install lock"
@@ -2387,7 +2455,7 @@ t_ensure_deps_fails_when_the_install_fails() {
     local root; root="$(ed_fixture)"
     # A private tree an install was cut short in, so the install is private.
     mkdir -p "$root/pkg/node_modules"
-    printf '#!/usr/bin/env bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
+    printf '#!/bin/bash\necho "npm $*" >> "$ED_LOG"\n[ "${1:-}" = ci ] && exit 7\nexit 1\n' > "$root/bin/npm"
     local rc=0
     ed_run "$root" || rc=$?
     if [ "$rc" -eq 7 ]; then
@@ -2414,14 +2482,14 @@ eed_fixture() {
     mkdir -p "$root/bin" "$root/agent-shim/claude/shim" "$root/webapp" "$root/e2e"
     cp "$THIS_DIR/ensure-e2e-deps.sh" "$THIS_DIR/test-e2e.sh" "$root/bin/"
     cat > "$root/bin/ensure-deps.sh" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "ensure-deps ${1#"$EED_ROOT"/}" >> "$EED_LOG"
 [ "${1#"$EED_ROOT"/}" = "${EED_FAIL_PACKAGE:-}" ] && exit "$EED_FAIL_STATUS"
 exit 0
 EOF
     mkdir -p "$root/stubs"
     cat > "$root/stubs/go" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "go $* in ${PWD##*/}" >> "$EED_LOG"
 EOF
     chmod +x "$root/bin/ensure-deps.sh" "$root/stubs/go"
@@ -2515,7 +2583,7 @@ t_e2e_runners_share_ensure_e2e_deps() {
 # install inside a store entry's fresh tree fail, so the repair itself fails.
 make_heal_npm() {
     cat > "$1/npm" <<'NPM'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $* @ $PWD" >> "$STUB_LOG"
 case "${1:-}" in
     ls) [ -f node_modules/.ok ]; exit $? ;;
@@ -2540,7 +2608,7 @@ NPM
 heal_fixture() {
     local root key entry
     root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; make_heal_npm "$root/stubs"
+    make_stubbed_tree "$root"; make_heal_npm "$root/stubs"
     key="$(store_key_of "$root/webapp/package.json")"
     entry="$root/store/webapp-$key"
     mkdir -p "$entry/node_modules"
@@ -2696,7 +2764,7 @@ t_heal_a_fresh_install_is_complete_on_the_next_check() {
 t_heal_an_incomplete_fresh_install_is_not_swapped_in() {
     local root entry rc=0; root="$(heal_fixture)"; entry="$(heal_lockfile_entry "$root")"
     sed -i.bak 's/1\.0\.0/2.0.0/' "$entry/node_modules/.package-lock.json"
-    printf '#!/usr/bin/env bash\necho "{}" > "$1/.package-lock.json"\n' > "$root/stubs/write-npm-record"
+    printf '#!/bin/bash\necho "{}" > "$1/.package-lock.json"\n' > "$root/stubs/write-npm-record"
     run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
     if [ "$rc" -ne 0 ] && [ -f "$entry/node_modules/sentinel" ] && [ -z "$(ls -A "$entry/.trees")" ] &&
            grep -q 'the fresh install for .* does not satisfy its lockfile: .*node_modules/a is in package-lock.json but not installed' "$root/err"; then
@@ -2714,7 +2782,7 @@ t_ensure_deps_keeps_the_link_whenever_another_repair_lands() {
     for at in 1 2 3; do
         root="$(heal_fixture)"; entry="$(heal_entry "$root")"
         cat > "$root/stubs/npm" <<'NPM'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $* @ $PWD" >> "$STUB_LOG"
 case "${1:-}" in
     ls)
@@ -3041,7 +3109,7 @@ t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it() {
     # marker in the package is how the stub says so.
     touch "$root/webapp/disagrees"
     cat > "$root/stubs/npm" <<'NPM'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "npm $* @ $PWD" >> "$STUB_LOG"
 case "${1:-}" in
     ls)
@@ -3612,7 +3680,7 @@ stamp_fresh_proto() {
 
 # proto_case ROOT — a fixture whose stub log is empty.
 proto_case() {
-    make_tree "$1"; make_stubs "$1/stubs"; : > "$1/stub.log"
+    make_stubbed_tree "$1"; : > "$1/stub.log"
 }
 
 # proto_generated ROOT / proto_gated_only ROOT — what the proto target ran.
@@ -3827,7 +3895,7 @@ build_group_proto() {
 
 t_webapp_build_runs_under_the_seeded_typecheck() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; : > "$root/stub.log"
+    make_stubbed_tree "$root"; : > "$root/stub.log"
     if run_script "$root" --out "$root/staging" webapp >/dev/null &&
            grep -q "^testrun typecheck -name webapp -- npm run build -- --outDir $root/staging/webapp/dist --emptyOutDir (in .*/webapp)$" "$root/stub.log" &&
            grep -q "^npm run build -- --outDir" "$root/stub.log"; then
@@ -3840,7 +3908,7 @@ t_webapp_build_runs_under_the_seeded_typecheck() {
 
 t_webapp_build_leaves_no_testrun_binary_behind() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; : > "$root/stub.log"
+    make_stubbed_tree "$root"; : > "$root/stub.log"
     mkdir -p "$root/tmp"
     if TMPDIR="$root/tmp" run_script "$root" webapp >/dev/null &&
            [ -z "$(ls -A "$root/tmp")" ]; then
@@ -3853,7 +3921,7 @@ t_webapp_build_leaves_no_testrun_binary_behind() {
 
 t_webapp_failed_typecheck_fails_the_build() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; : > "$root/stub.log"
+    make_stubbed_tree "$root"; : > "$root/stub.log"
     if ! FAKE_TYPECHECK_FAIL=1 run_script "$root" webapp >/dev/null 2>&1 &&
            [ ! -e "$root/webapp/dist/.source-tree" ]; then
         pass "webapp: a failed seeded typecheck fails the build and stamps nothing"
@@ -3865,7 +3933,7 @@ t_webapp_failed_typecheck_fails_the_build() {
 
 t_webapp_failed_testrun_build_fails_the_build() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_tree "$root"; make_stubs "$root/stubs"; : > "$root/stub.log"
+    make_stubbed_tree "$root"; : > "$root/stub.log"
     if ! FAKE_GO_FAIL=testrun run_script "$root" webapp >/dev/null 2>&1 &&
            ! grep -q "^npm run build" "$root/stub.log"; then
         pass "webapp: a testrun binary that fails to build fails the build before it runs"
@@ -3882,6 +3950,7 @@ build_group_webapp_typecheck() {
     t_webapp_failed_testrun_build_fails_the_build
 }
 
+build_pristine_fixtures
 test_split_run core build_group_core
 test_split_run store-gc build_group_store_gc
 test_split_run stamps build_group_stamps

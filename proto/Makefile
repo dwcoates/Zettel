@@ -105,46 +105,29 @@ go: codegen-gate
 # protoc-gen-swift is BUILT FROM THE LAUNCHER'S OWN PINNED swift-protobuf
 # (../launcher/Package.resolved), never taken from PATH, so the generator and
 # the runtime library the launcher links are one version by construction.
-# PROTOC_GEN_SWIFT is overridable so the check-generated self-test can stub it.
 #
-# IT IS BUILT IN THIS DIRECTORY'S OWN SCRATCH PATH (SWIFT_BUILD), NEVER IN
-# ../launcher/.build. SwiftPM holds one lock on a build directory's build.db,
-# and the launcher suite builds in ../launcher/.build while this suite's
-# check-generated builds the plugin: sharing it failed a merge gate with
-# "unable to attach DB ... database is locked" (2026-11-24). Each suite
-# declares the build directory it writes in testrun's roster (Suite.Builds),
-# whose check refuses two suites writing one.
-SWIFT_BUILD := .build
-# THE PLUGIN'S PATH NAMES THE PINS IT WAS BUILT FROM, so a changed pin is a
-# plugin not there yet. The build directory outlives a run, and comparing times
-# would keep a plugin that finished building after an edit to the pins it never
-# saw. A missing pin fails as the prerequisite it is, so this read of it is
-# quiet.
-SWIFT_PINS := ../launcher/Package.swift ../launcher/Package.resolved
-SWIFT_PINS_ID := $(shell cat $(SWIFT_PINS) 2>/dev/null | cksum | tr ' ' '-')
-SWIFT_PLUGIN := $(SWIFT_BUILD)/plugins/$(SWIFT_PINS_ID)/protoc-gen-swift
-PROTOC_GEN_SWIFT ?= $(SWIFT_PLUGIN)
+# IT IS THE HOST'S ONE COPY (../bin/swift-store.sh), built once for each set of
+# pins and toolchain and shared by every checkout. Compiling it cost each new
+# worktree about 37 CPU-seconds, and each compile's bytes are its own, where one
+# copy gives the generators' identity below the same hash everywhere. A recipe
+# asks for it as it runs: most targets need none, and the answer reads the
+# toolchain. PROTOC_GEN_SWIFT names another plugin in its place, which is how a
+# self-test stubs it.
+PROTOC_GEN_SWIFT ?=
+swift_plugin = plugin="$(PROTOC_GEN_SWIFT)"; [ -n "$$plugin" ] || plugin="$$(../bin/swift-store.sh plugin)"
+export SWIFT_BUILD_FLAGS
 SWIFT_PROTOS ?= launcher/v1/launcher.proto \
 	zettel/v1/desktop_banner.proto \
 	zettel/v1/endpoint_report_desktop_banner_clicked.proto \
 	workspace/v1/workspace.proto
 
-# Pins that change while the plugin builds fail the build, since the plugin may
-# be of neither.
-$(SWIFT_PLUGIN): | $(SWIFT_PINS)
-	swift build $(SWIFT_BUILD_FLAGS) --package-path ../launcher --scratch-path $(SWIFT_BUILD) -c release --product protoc-gen-swift
-	@test "$$(cat $(SWIFT_PINS) | cksum | tr ' ' '-')" = "$(SWIFT_PINS_ID)" || { echo "$@: $(SWIFT_PINS) changed while it was built; run make again" >&2; exit 1; }
-	mkdir -p $(@D)
-	cp $(SWIFT_BUILD)/release/protoc-gen-swift $@.new
-	mv $@.new $@
+# Prints the plugin's path, having built it where the host has none.
+swift-plugin:
+	@$(swift_plugin) && echo "$$plugin"
 
-# Brings the plugin up to date and prints its path.
-swift-plugin: $(PROTOC_GEN_SWIFT)
-	@echo $(PROTOC_GEN_SWIFT)
-
-swift: codegen-gate $(PROTOC_GEN_SWIFT)
+swift: codegen-gate
 	mkdir -p $(GEN)/swift
-	protoc -I src --plugin=protoc-gen-swift=$(PROTOC_GEN_SWIFT) \
+	$(swift_plugin) && protoc -I src --plugin=protoc-gen-swift="$$plugin" \
 	  --swift_out=$(GEN)/swift --swift_opt=Visibility=Public $(SWIFT_PROTOS)
 
 node_modules/.package-lock.json: package.json package-lock.json
@@ -154,12 +137,12 @@ node_modules/.package-lock.json: package.json package-lock.json
 # generator `all` runs (scripts/generator-id.sh says what each line holds).
 # bin/build-frontend.sh stamps it beside the source tree the bindings were
 # generated from, so a changed generator regenerates as a changed schema does.
-# It names the plugins by the variables the generation targets use and brings
-# them up to date by the same rules first, so it describes exactly the
-# generators the next `all` would run.
-generator-id: $(PROTOC_GEN_SWIFT) node_modules/.package-lock.json
+# It names the plugins as the generation targets do and brings them up to date
+# by the same rules first, so it describes exactly the generators the next `all`
+# would run.
+generator-id: node_modules/.package-lock.json
 	@test -n "$(GENERATOR_ID_OUT)" || { echo "generator-id: GENERATOR_ID_OUT names no file" >&2; exit 2; }
-	./scripts/generator-id.sh node_modules/.package-lock.json $(PROTOC_GEN_SWIFT) > "$(GENERATOR_ID_OUT)"
+	$(swift_plugin) && ./scripts/generator-id.sh node_modules/.package-lock.json "$$plugin" > "$(GENERATOR_ID_OUT)"
 
 ts: codegen-gate node_modules/.package-lock.json
 	mkdir -p $(GEN)/ts

@@ -52,10 +52,26 @@ LOCAL_SKILL_NAMES=( zettel-profile zettel-tests zettel-runtime zettel-merge-queu
 # is reached through MULTI_REPO_ROOT). When $1 is omitted an existing source
 # dir is created under the repo so install succeeds; pass a nonexistent path
 # to exercise the fail-hard branch.
+#
+# The tree is built once and cloned per case: the fake git keeps only paths
+# relative to its tree, so a clone is a repository of its own, and what names
+# the case's own directory (.foo-skill-root, the manifest) is written here.
+PRISTINE_REPO="$HARNESS_TMP/pristine-repo"
 mkfake_repo() {
   local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-  local impl_path="${1:-$root/impl/foo}"
-  local module="$root"
+  "${CLONE[@]}" "$PRISTINE_REPO/." "$root"
+  # The default impl stands only when the caller did not supply one.
+  [ -z "${1:-}" ] || rm -rf "$root/impl"
+  write_manifest "$root" "${1:-$root/impl/foo}"
+  echo "$root"
+}
+
+# macOS clones the files (cp -c) instead of writing them again.
+CLONE=(cp -R)
+[ "$(uname)" != Darwin ] || CLONE=(cp -cR)
+
+build_pristine_repo() {
+  local root="$1" module="$1" s
   mkdir -p "$root/.claude" "$root/.githooks" "$module/bin" "$module/skills"
   cp "$REPO_ROOT/bin/zettel-install" "$root/bin/zettel-install"
   cp "$REPO_ROOT/bin/requirements.sh" "$module/bin/requirements.sh"
@@ -66,12 +82,8 @@ mkfake_repo() {
   cp "$REPO_ROOT/bin/lib-signing.sh" "$module/bin/lib-signing.sh"
   cp "$REPO_ROOT/.githooks/pre-commit" "$root/.githooks/pre-commit"
   chmod +x "$root/bin/zettel-install" "$module/bin/requirements.sh" "$root/.githooks/pre-commit"
-  # Create the default impl only when the caller did not supply one.
-  if [ -z "${1:-}" ]; then
-    mkdir -p "$root/impl/foo"
-    echo "impl-content" > "$root/impl/foo/SKILL.md"
-  fi
-  write_manifest "$root" "$impl_path"
+  mkdir -p "$root/impl/foo"
+  echo "impl-content" > "$root/impl/foo/SKILL.md"
   # Local-skill source dirs (the manifest links straight to these).
   for s in "${LOCAL_SKILL_NAMES[@]}"; do
     mkdir -p "$module/skills/$s"
@@ -79,7 +91,6 @@ mkfake_repo() {
   done
   # Init git so the runner can resolve --show-toplevel + --git-path.
   git -C "$root" init
-  echo "$root"
 }
 
 # write_manifest ROOT FOO_SOURCE: the synthetic repo's requirements manifest.
@@ -88,15 +99,17 @@ write_manifest() {
   local root="$1" impl_path="$2" s
   {
     printf '{"system": "zettel", "requirements": ['
-    printf '{"id": "skill-foo", "kind": "skill_link", "why": "a test skill", "profile": "run", "name": "foo", "source": {"env": "FOO_SKILL_ROOT", "path": "%s"}}' "$(basename "$impl_path")"
+    printf '{"id": "skill-foo", "kind": "skill_link", "why": "a test skill", "profile": "run", "name": "foo", "source": {"env": "FOO_SKILL_ROOT", "path": "%s"}}' "${impl_path##*/}"
     for s in "${LOCAL_SKILL_NAMES[@]}"; do
       printf ', {"id": "skill-%s", "kind": "skill_link", "why": "a local skill", "profile": "run", "name": "%s", "source": {"repo": "skills/%s"}}' "$s" "$s" "$s"
     done
     printf ', {"id": "pre-commit-hook", "kind": "git_hook", "why": "the lint gate", "profile": "dev", "hook": "pre-commit", "source": ".githooks/pre-commit", "markers": ["ZETTEL_MANAGED_HOOK: zettel-precommit", "CLAUDE_REPL_MANAGED_HOOK: claude-repl-precommit"]}'
     printf ']}\n'
   } > "$root/requirements.json"
-  dirname "$impl_path" > "$root/.foo-skill-root"
+  printf '%s\n' "${impl_path%/*}" > "$root/.foo-skill-root"
 }
+
+build_pristine_repo "$PRISTINE_REPO"
 
 mkfake_home() {
   local home; home="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"

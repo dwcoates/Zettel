@@ -39,10 +39,12 @@
 # (daemon/internal/deploy) reads too; the shape read here is that package's.
 # All three live here so the scripts cannot drift apart on any.
 
-# ---- family 1: built-sha stamps -------------------------------------------
-
+# Every digest a stamp or a report is compared by comes from load_sha256, which
+# lib-home.sh holds.
 # shellcheck source=lib-home.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
+
+# ---- family 1: built-sha stamps -------------------------------------------
 
 # source_revision DIR — echo the revision DIR's checkout is on, as
 # "<sha>" or "<sha>-dirty" when DIR's subtree has uncommitted changes.
@@ -105,27 +107,38 @@ write_built_sha_value() {
     printf '%s\n' "$value" > "$stamp"
 }
 
+# load_stamp STAMP_FILE — leave the value a stamp of either family records in
+# DEPLOY_STAMP_VALUE, or return 1, leaving it empty, when the stamp is missing or
+# empty. A reader of many stamps calls this one, which starts no process.
+DEPLOY_STAMP_VALUE=""
+load_stamp() {
+    DEPLOY_STAMP_VALUE=""
+    [ -f "$1" ] || return 1
+    IFS= read -r DEPLOY_STAMP_VALUE < "$1" || true
+    [ -n "$DEPLOY_STAMP_VALUE" ]
+}
+
+# read_stamp STAMP_FILE — echo what load_stamp reads, or return 1.
+read_stamp() {
+    load_stamp "$1" || return 1
+    printf '%s\n' "$DEPLOY_STAMP_VALUE"
+}
+
 # read_built_sha STAMP_FILE — echo the recorded revision, or return 1 when the
 # stamp is missing or empty.
-read_built_sha() {
-    local value
-    [ -f "$1" ] || return 1
-    IFS= read -r value < "$1" || true
-    [ -n "$value" ] || return 1
-    printf '%s\n' "$value"
-}
+read_built_sha() { read_stamp "$1"; }
 
 # built_sha_is_dirty VALUE — return 0 when a stamp value carries the dirty marker.
 built_sha_is_dirty() {
     case "$1" in *-dirty) return 0 ;; *) return 1 ;; esac
 }
 
-# built_sha_commit VALUE — echo the bare 40-hex commit, dirty marker stripped.
-built_sha_commit() { printf '%s\n' "${1%-dirty}"; }
-
 # ---- family 2: service build reports --------------------------------------
 
-binary_fingerprint() { shasum -a 256 "$1" | cut -d' ' -f1; }
+binary_fingerprint() {
+    load_sha256 < "$1" || return
+    printf '%s\n' "$ZETTEL_SHA256"
+}
 
 # service_report_dir — the run directory the services write their reports in:
 # $ZETTEL_LOCK_DIR when set, else `run` in Zettel's home. The same rule as
@@ -268,14 +281,22 @@ DEPLOY_STAMP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # the shim's graph 0.11s, the webapp's 0.3s warm, `swift package describe`
 # 1.2s against a launcher build of 8-10s).
 
-# deploy_stamp_go_list_format — the `go list -f` template that prints every
-# file a package's build reads, one absolute path a line.
+# deploy_stamp_go_list_format [attributed] — the `go list -f` template that
+# prints every file a package's build reads, one absolute path a line. With
+# `attributed` it also says whose they are: `package IMPORT-PATH` before a
+# package's files, and for each package the listing was asked for `command PATH`
+# (its path as it was asked for: `.` or `./cmd/x`) and a `dep IMPORT-PATH` for
+# everything it imports.
 deploy_stamp_go_list_format() {
     local field format='{{if not .Standard}}{{$d := .Dir}}'
+    [ "${1:-}" != attributed ] || format="$format{{\"package \"}}{{.ImportPath}}{{\"\\n\"}}"
     for field in GoFiles CgoFiles CFiles CXXFiles MFiles HFiles FFiles SFiles SwigFiles SwigCXXFiles SysoFiles EmbedFiles IgnoredGoFiles IgnoredOtherFiles; do
         format="$format{{range .$field}}{{\$d}}/{{.}}{{\"\\n\"}}{{end}}"
     done
-    format="$format{{with .Module}}{{.GoMod}}{{\"\\n\"}}{{if .Main}}{{.Dir}}/go.sum{{\"\\n\"}}{{end}}{{end}}{{end}}"
+    format="$format{{with .Module}}{{.GoMod}}{{\"\\n\"}}{{if .Main}}{{.Dir}}/go.sum{{\"\\n\"}}{{end}}{{end}}"
+    [ "${1:-}" != attributed ] ||
+        format="$format{{if not .DepOnly}}{{\"command .\"}}{{slice .ImportPath (len .Module.Path)}}{{\"\\n\"}}{{range .Deps}}{{\"dep \"}}{{.}}{{\"\\n\"}}{{end}}{{end}}"
+    format="$format{{end}}"
     printf '%s' "$format"
 }
 
@@ -287,9 +308,8 @@ deploy_stamp_go_list_format() {
 deploy_stamp_relativize() {
     local repo="$1" physical
     physical="$(cd "$repo" && pwd -P)"
-    awk -v a="$repo/" -v b="$physical/" '
-        index($0, a) == 1 { print substr($0, length(a) + 1); next }
-        index($0, b) == 1 { print substr($0, length(b) + 1) }
+    awk -v a="$repo/" -v b="$physical/" "$DEPLOY_STAMP_AWK_INSIDE"'
+        (path = inside($0)) != "" { print path }
     ' | sort -u
 }
 
@@ -301,6 +321,17 @@ deploy_go() {
     GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go "$@"
 }
 
+# DEPLOY_STAMP_AWK_INSIDE — the awk function `inside`: an absolute path made
+# relative to the checkout spelled `a` or `b`, or "" for one outside it.
+# shellcheck disable=SC2016 # awk's own $
+DEPLOY_STAMP_AWK_INSIDE='
+    function inside(path) {
+        if (index(path, a) == 1) return substr(path, length(a) + 1)
+        if (index(path, b) == 1) return substr(path, length(b) + 1)
+        return ""
+    }
+'
+
 # deploy_stamp_go_files REPO MODULE_DIR PACKAGE — the repo-relative files a
 # `go build PACKAGE` in MODULE_DIR reads. The module is listed ALONE
 # (GOWORK=off): the workspace a deploy builds in decides nothing a module
@@ -309,10 +340,97 @@ deploy_go() {
 # 1 (printing nothing) when `go list` fails, which callers treat as "source set
 # unknown".
 deploy_stamp_go_files() {
-    local repo="$1" dir="$2" package="$3" listing
+    local repo="$1" dir="$2" package="$3" listing set
+    for set in ${DEPLOY_STAMP_GO_SETS[@]+"${DEPLOY_STAMP_GO_SETS[@]}"}; do
+        case "$set" in
+            "$dir $package"$'\n'*) printf '%s\n' "${set#*$'\n'}"; return ;;
+        esac
+    done
     command -v go >/dev/null 2>&1 || return 1
     listing="$(cd "$dir" && GOWORK=off deploy_go list -deps -f "$(deploy_stamp_go_list_format)" "$package" 2>/dev/null)" || return 1
     printf '%s\n' "$listing" | deploy_stamp_relativize "$repo"
+}
+
+# DEPLOY_STAMP_GO_SETS — the source sets deploy_stamp_list_go_together listed,
+# one element each: `MODULE_DIR PACKAGE`, then its repo-relative files, one a
+# line. deploy_stamp_go_files answers from them before it asks go.
+DEPLOY_STAMP_GO_SETS=()
+
+# deploy_stamp_list_go_together REPO REL_ROOT NAME... — ask go ONCE for the
+# source sets of all the named systems that are commands of one module, and keep
+# them in DEPLOY_STAMP_GO_SETS. The daemon's module holds seven of the deployed
+# systems, whose closures mostly overlap: seven listings load the same packages
+# seven times.
+#
+# ONLY FOR A CALLER THAT BUILDS NOTHING. A kept set is not listed again, so a
+# script that generates or edits sources between two questions must ask each on
+# its own (build-frontend.sh does).
+#
+# A module whose joint listing fails keeps no set: one broken command fails the
+# listing of all of them, and which one it is only each command's own listing
+# can say, so deploy_stamp_go_files then asks for each.
+deploy_stamp_list_go_together() {
+    local repo="$1" rel="$2" mod name other dir listed=$'\n' packages
+    shift 2
+    mod="$repo"
+    [ -z "$rel" ] || mod="$repo/$rel"
+    for name in "$@"; do
+        deploy_stamp_go_target "$name" || continue
+        dir="$DEPLOY_STAMP_GO_DIR"
+        case "$listed" in *$'\n'"$dir"$'\n'*) continue ;; esac
+        listed="$listed$dir"$'\n'
+        packages=()
+        for other in "$@"; do
+            deploy_stamp_go_target "$other" || continue
+            [ "$DEPLOY_STAMP_GO_DIR" != "$dir" ] || packages+=("$DEPLOY_STAMP_GO_PACKAGE")
+        done
+        [ "${#packages[@]}" -gt 1 ] || continue
+        deploy_stamp_list_go_module "$repo" "$mod/$dir" "${packages[@]}" || continue
+    done
+}
+
+# deploy_stamp_list_go_module REPO MODULE_DIR PACKAGE... — add each package's
+# source set to DEPLOY_STAMP_GO_SETS from one listing. Returns 1, adding none,
+# when `go list` fails or answers for none of them.
+deploy_stamp_list_go_module() {
+    local repo="$1" dir="$2" listing physical
+    shift 2
+    command -v go >/dev/null 2>&1 || return 1
+    listing="$(cd "$dir" && GOWORK=off deploy_go list -deps -f "$(deploy_stamp_go_list_format attributed)" "$@" 2>/dev/null)" || return 1
+    physical="$(cd "$repo" && pwd -P)"
+    # A record separator between the sets, which no path holds.
+    listing="$(printf '%s\n' "$listing" | awk -v a="$repo/" -v b="$physical/" -v dir="$dir" "$DEPLOY_STAMP_AWK_INSIDE"'
+        /^\//          { if ((path = inside($0)) != "") file[package, ++files[package]] = path; next }
+        /^package /    { package = substr($0, 9); next }
+        /^command /    { commands[++n] = substr($0, 9); imported[n, ++imports[n]] = package; next }
+        /^dep /        { imported[n, ++imports[n]] = substr($0, 5) }
+        END {
+            for (c = 1; c <= n; c++) {
+                printf "%s%s %s", (c == 1 ? "" : "\036"), dir, commands[c]
+                for (i = 1; i <= imports[c]; i++) {
+                    package = imported[c, i]
+                    for (f = 1; f <= files[package]; f++) {
+                        if (!((c, file[package, f]) in printed)) printf "\n%s", file[package, f]
+                        printed[c, file[package, f]] = 1
+                    }
+                }
+            }
+        }')"
+    [ -n "$listing" ] || return 1
+    deploy_stamp_split $'\036' "$listing"
+    DEPLOY_STAMP_GO_SETS+=("${DEPLOY_STAMP_SPLIT[@]}")
+}
+
+# deploy_stamp_split SEPARATOR TEXT — leave TEXT's nonempty pieces in
+# DEPLOY_STAMP_SPLIT, each exactly as written (no piece is read as a glob).
+DEPLOY_STAMP_SPLIT=()
+deploy_stamp_split() {
+    local IFS="$1" globbing=1
+    case "$-" in *f*) globbing=0 ;; esac
+    set -f
+    # shellcheck disable=SC2206 # splitting on IFS is the point
+    DEPLOY_STAMP_SPLIT=($2)
+    if [ "$globbing" -eq 1 ]; then set +f; fi
 }
 
 # deploy_stamp_js_files REPO PACKAGE_DIR ARGS... — the repo-relative files an
@@ -345,57 +463,62 @@ deploy_stamp_proto_paths() {
         ":(exclude)$(deploy_stamp_prefix proto/SKETCH-figma-idl.md "$1")"
 }
 
-# deploy_stamp_system_files NAME REPO REL_ROOT — the repo-relative files NAME's
-# build reads, one a line, or return 1 when they cannot be determined.
+# deploy_stamp_go_target NAME — for a system Go builds, leave its module's
+# directory (module-relative) in DEPLOY_STAMP_GO_DIR and the package its build
+# compiles in DEPLOY_STAMP_GO_PACKAGE; return 1 for any other name.
 #
-# THIS TABLE IS THE SINGLE DEFINITION. build-frontend.sh decides staleness from
-# it and readiness-report.sh decides readiness from it; a second copy anywhere
-# reopens the drift this file exists to close. NAME `proto` is the one pathspec
+# A command of the daemon's module is its OWN package closure, never the
+# daemon's: a daemon, frontend or core proto change the service does not compile
+# from leaves the service running through a deploy.
+DEPLOY_STAMP_GO_DIR=""
+DEPLOY_STAMP_GO_PACKAGE=""
+deploy_stamp_go_target() {
+    DEPLOY_STAMP_GO_PACKAGE=.
+    case "$1" in
+        daemon)              DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
+        shim-store)          DEPLOY_STAMP_GO_DIR=agent-shim/shim-store ;;
+        shim-claude-sidecar) DEPLOY_STAMP_GO_DIR=agent-shim/claude/shim-sidecar ;;
+        shim-lock)           DEPLOY_STAMP_GO_DIR=agent-shim/shim-lock ;;
+        vendor-holder)       DEPLOY_STAMP_GO_DIR=agent-shim/vendor-holder ;;
+        sockethold)          DEPLOY_STAMP_GO_DIR=agent-shim/sockethold ;;
+        learn)               DEPLOY_STAMP_GO_DIR=learn ;;
+        zettel-tests)        DEPLOY_STAMP_GO_DIR=testservice ;;
+        zettel-wifi|zettel-watcher|zettel-login|zettel-chessboard|zettel-newsdigest|zettel-resources)
+                             DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE="./cmd/$1" ;;
+        *) return 1 ;;
+    esac
+}
+
+# deploy_stamp_system_files NAME REPO REL_ROOT — the repo-relative files NAME's
+# build reads, one a line and each once, or return 1 when they cannot be
+# determined.
+#
+# THIS TABLE (with deploy_stamp_go_target, its Go rows) IS THE SINGLE
+# DEFINITION. build-frontend.sh decides staleness from it and
+# readiness-report.sh decides readiness from it; a second copy anywhere reopens
+# the drift this file exists to close. NAME `proto` is the one pathspec
 # (deploy_stamp_load_pathspec), not a file list.
 deploy_stamp_system_files() {
     local name="$1" repo="$2" rel="$3" mod files
     mod="$repo"
     [ -z "$rel" ] || mod="$repo/$rel"
+    if deploy_stamp_go_target "$name"; then
+        deploy_stamp_go_files "$repo" "$mod/$DEPLOY_STAMP_GO_DIR" "$DEPLOY_STAMP_GO_PACKAGE" || return 1
+        # The daemon's build also snapshots the repository's own deploy config
+        # beside the binary (build-frontend.sh build_daemon), so the config is
+        # an input: a daemon acts on the config its own build carries. The test
+        # runner's roster, which the daemon compiles in (the merge gate's suite
+        # selection), is in its closure already.
+        [ "$name" != daemon ] || printf '%s\n' "$DEPLOY_STAMP_LIFECYCLE_CONFIG"
+        return
+    fi
     case "$name" in
-        # The daemon compiles the test runner's roster in (the merge gate's
-        # suite selection): the closure takes it in. Its build also snapshots
-        # the repository's own deploy config beside the binary
-        # (build-frontend.sh build_daemon), so the config is an input: a
-        # daemon acts on the config its own build carries.
-        daemon)              files="$(deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel)" || return 1
-                             printf '%s\n%s\n' "$files" "$DEPLOY_STAMP_LIFECYCLE_CONFIG" ;;
         shim)                deploy_stamp_js_files "$repo" "$mod/agent-shim/claude/shim" \
                                  --entry src/main.ts --entry build.mjs \
                                  --extra package.json --extra package-lock.json --extra tsconfig.json ;;
         webapp)              deploy_stamp_js_files "$repo" "$mod/webapp" \
                                  --html index.html --entry vite.config.ts --entry-dir src --entry-dir test \
                                  --extra index.html --extra package.json --extra package-lock.json --extra tsconfig.json ;;
-        shim-store)          deploy_stamp_go_files "$repo" "$mod/agent-shim/shim-store" . ;;
-        shim-claude-sidecar) deploy_stamp_go_files "$repo" "$mod/agent-shim/claude/shim-sidecar" . ;;
-        shim-lock)           deploy_stamp_go_files "$repo" "$mod/agent-shim/shim-lock" . ;;
-        vendor-holder)       deploy_stamp_go_files "$repo" "$mod/agent-shim/vendor-holder" . ;;
-        sockethold)          deploy_stamp_go_files "$repo" "$mod/agent-shim/sockethold" . ;;
-        learn)              deploy_stamp_go_files "$repo" "$mod/learn" . ;;
-        zettel-tests)    deploy_stamp_go_files "$repo" "$mod/testservice" . ;;
-        # The persistent-wifi service is a command of the daemon's module, so
-        # its set is its OWN package closure, never the daemon's: a daemon
-        # change the service does not compile from leaves the service running.
-        zettel-wifi)     deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-wifi ;;
-        # So is the Watcher service, on the same terms.
-        zettel-watcher)  deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-watcher ;;
-        # The Login service is a command of the daemon's module too, and its
-        # set is its OWN package closure: login.v1, the pty manager and the
-        # leaf packages it links, never a core proto or the daemon's own code.
-        zettel-login)    deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-login ;;
-        # The chess board service is a command of the daemon's module too, and
-        # its set is its own package closure: a daemon, frontend or core proto
-        # change leaves it running.
-        zettel-chessboard) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-chessboard ;;
-        # The news digest service is the same: its closure holds newsdigest.v1
-        # and no core proto, so a core proto change never rebuilds it.
-        zettel-newsdigest) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-newsdigest ;;
-        # So is the Resource Manager, on the same terms.
-        zettel-resources) deploy_stamp_go_files "$repo" "$mod/daemon" ./cmd/zettel-resources ;;
         # Its build script and bundle plist belong to it; the bindings it
         # links come out of the package's own source list.
         launcher)            files="$(deploy_stamp_swift_files "$repo" "$mod/launcher" \
@@ -418,7 +541,7 @@ DEPLOY_STAMP_PATHSPEC=()
 # never fresh: a set that silently matches nothing is how a build talks itself
 # out of work it owes.
 deploy_stamp_load_pathspec() {
-    local name="$1" repo="$2" rel="$3" files file
+    local name="$1" repo="$2" rel="$3" files
     DEPLOY_STAMP_PATHSPEC=()
     if [ "$name" = proto ]; then
         # shellcheck disable=SC2207
@@ -426,10 +549,9 @@ deploy_stamp_load_pathspec() {
         return 0
     fi
     files="$(deploy_stamp_system_files "$name" "$repo" "$rel")" || return 1
-    while IFS= read -r file; do
-        [ -z "$file" ] || DEPLOY_STAMP_PATHSPEC+=(":(literal)$file")
-    done <<< "$files"
-    [ "${#DEPLOY_STAMP_PATHSPEC[@]}" -gt 0 ]
+    deploy_stamp_split $'\n' "$files"
+    [ "${#DEPLOY_STAMP_SPLIT[@]}" -gt 0 ] || return 1
+    DEPLOY_STAMP_PATHSPEC=("${DEPLOY_STAMP_SPLIT[@]/#/:(literal)}")
 }
 
 # deploy_stamp_source_id NAME REPO REL_ROOT — the source-tree id of the files
@@ -443,7 +565,15 @@ deploy_stamp_source_id() {
 # input: the one digest every id a stamp here records is made of (a source tree's,
 # the proto generators'), so two stamps can never be hashed two ways.
 deploy_stamp_hash() {
-    { shasum -a 256 2>/dev/null || sha256sum; } | cut -c1-40
+    load_stamp_hash || return
+    printf '%s\n' "$DEPLOY_STAMP_HASH"
+}
+
+# load_stamp_hash — the same digits left in DEPLOY_STAMP_HASH.
+DEPLOY_STAMP_HASH=""
+load_stamp_hash() {
+    load_sha256 || return
+    DEPLOY_STAMP_HASH="${ZETTEL_SHA256:0:40}"
 }
 
 # source_tree_id REPO_ROOT PATHSPEC... — echo a stable id for the CONTENT of
@@ -457,17 +587,27 @@ deploy_stamp_hash() {
 # rather than as fresh: a pathspec that silently matches nothing is precisely
 # how a build talks itself out of work it owes.
 source_tree_id() {
+    load_source_tree_id "$@" || return 1
+    printf '%s\n' "$DEPLOY_STAMP_TREE_ID"
+}
+
+# load_source_tree_id REPO_ROOT PATHSPEC... — the same id left in
+# DEPLOY_STAMP_TREE_ID, or return 1 leaving it empty.
+DEPLOY_STAMP_TREE_ID=""
+load_source_tree_id() {
     local repo="$1"; shift
-    local listing hash
+    local listing
+    DEPLOY_STAMP_TREE_ID=""
     command -v git >/dev/null 2>&1 || return 1
     listing="$(git -C "$repo" ls-files -s -- "$@" 2>/dev/null)" || return 1
     [ -n "$listing" ] || return 1
-    hash="$(printf '%s\n' "$listing" | deploy_stamp_hash)"
-    [ -n "$hash" ] || return 1
+    # Never a here-string: bash writes one before its reader starts, which can
+    # block for ever. This writer runs beside the reader.
+    load_stamp_hash < <(printf '%s\n' "$listing") || return 1
+    [ -n "$DEPLOY_STAMP_HASH" ] || return 1
+    DEPLOY_STAMP_TREE_ID="$DEPLOY_STAMP_HASH"
     if [ -n "$(git -C "$repo" status --porcelain -- "$@" 2>/dev/null)" ]; then
-        printf '%s-dirty\n' "$hash"
-    else
-        printf '%s\n' "$hash"
+        DEPLOY_STAMP_TREE_ID="$DEPLOY_STAMP_TREE_ID-dirty"
     fi
 }
 
@@ -477,8 +617,8 @@ source_tree_is_dirty() {
     case "$1" in *-dirty) return 0 ;; *) return 1 ;; esac
 }
 
-# source_tree_base VALUE — echo a source-tree id with the dirty marker stripped,
-# i.e. the COMMITTED content the id is anchored to.
+# source_trees_share_base A B — return 0 when two source-tree ids are the same
+# but for the dirty marker, i.e. anchored to the same COMMITTED content.
 #
 # Comparing bases is what keeps a dirty tree deployable. A build off a dirty
 # tree is stale by definition (the id cannot describe uncommitted content, so
@@ -487,7 +627,7 @@ source_tree_is_dirty() {
 # working checkout, and no rebuild could ever clear it. So staleness compares
 # full ids and readiness compares bases, and the uncertainty is REPORTED (as the
 # dirty flag) rather than turned into a block.
-source_tree_base() { printf '%s\n' "${1%-dirty}"; }
+source_trees_share_base() { [ "${1%-dirty}" = "${2%-dirty}" ]; }
 
 # write_source_tree STAMP_FILE VALUE — record the source-tree id an artifact was
 # just built from. An empty VALUE removes any existing stamp, for the same
@@ -506,10 +646,4 @@ write_source_tree() {
 
 # read_source_tree STAMP_FILE — echo the recorded id, or return 1 when the stamp
 # is missing or empty.
-read_source_tree() {
-    local value
-    [ -f "$1" ] || return 1
-    IFS= read -r value < "$1" || true
-    [ -n "$value" ] || return 1
-    printf '%s\n' "$value"
-}
+read_source_tree() { read_stamp "$1"; }

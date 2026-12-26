@@ -13,6 +13,8 @@
 //
 //   - this package: the scans of every file of the repository, which nearly
 //     every landing reruns, so it stays cheap and links little;
+//   - checkoutscans: the scans of every file that were each a shell harness's,
+//     the package keyed on who the machine's user is as well, for one of them;
 //   - goscans: the scans of every Go file (roster.GoTrees);
 //   - selection: the merge gate's suite selection and the mock rule;
 //   - agreements: the files that restate one fact, held to each other;

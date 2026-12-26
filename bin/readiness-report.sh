@@ -88,7 +88,9 @@
 #
 # Cost: git plumbing and pgrep only, never a build. It is meant to be polled
 # (Emacs runs it every ~15s), so nothing here may block on the network, take a
-# lock, or touch launchd.
+# lock, or touch launchd. Every value of every system is printed or left in a
+# variable, never captured from a function of ours: each `$(...)` is a process,
+# and one more per value is sixteen more per report.
 #
 # `--require-ready SYSTEM` turns the report into a structural deployment gate
 # for one named system.  It still writes the complete JSON document; its
@@ -186,60 +188,34 @@ GATE_DEPLOYED_SHA=""
 GATE_SOURCE_SHA=""
 GATE_ERROR=""
 
-# system_stamp NAME — path of the `.built-sha` stamp for NAME's artifact.
-system_stamp() {
-    case "$1" in
-        daemon)              printf '%s' "$ROOT/daemon/bin/.built-sha" ;;
-        shim)                printf '%s' "$ROOT/agent-shim/claude/shim/dist/.built-sha" ;;
-        webapp)              printf '%s' "$ROOT/webapp/dist/.built-sha" ;;
-        shim-store)          printf '%s' "$CACHE_BIN/.shim-store.built-sha" ;;
-        shim-claude-sidecar) printf '%s' "$CACHE_BIN/.shim-claude-sidecar.built-sha" ;;
-        shim-lock)           printf '%s' "$CACHE_BIN/.shim-lock.built-sha" ;;
-        vendor-holder)       printf '%s' "$CACHE_BIN/.vendor-holder.built-sha" ;;
-        learn)              printf '%s' "$CACHE_BIN/.learn.built-sha" ;;
-        zettel-tests)    printf '%s' "$CACHE_BIN/.zettel-tests.built-sha" ;;
-        zettel-wifi)     printf '%s' "$CACHE_BIN/.zettel-wifi.built-sha" ;;
-        zettel-watcher)  printf '%s' "$CACHE_BIN/.zettel-watcher.built-sha" ;;
-        zettel-login)    printf '%s' "$CACHE_BIN/.zettel-login.built-sha" ;;
-        zettel-chessboard) printf '%s' "$CACHE_BIN/.zettel-chessboard.built-sha" ;;
-        zettel-newsdigest) printf '%s' "$CACHE_BIN/.zettel-newsdigest.built-sha" ;;
-        zettel-resources) printf '%s' "$CACHE_BIN/.zettel-resources.built-sha" ;;
-        launcher)            printf '%s' "$CACHE_BIN/.Zettel.app.built-sha" ;;
-        *) return 1 ;;
-    esac
-}
-
-# system_tree_stamp NAME — path of the `.source-tree` stamp for NAME's
-# artifact: what build-frontend.sh recorded the artifact was BUILT FROM.
+# load_system_stamps NAME — the two stamps beside NAME's artifact:
 #
-# It is the same file build-frontend.sh consults to decide whether to rebuild,
-# and this report's `ready` verdict is that same comparison. That is deliberate
-# and load-bearing. When the two questions were computed separately — the build
-# scanning a hand-listed set of mtimes, the report counting commits over a
-# pathspec — they could disagree, and on 2026-09-09 they did: the gate reported
-# the shim three commits behind while every un-forced build declared it fresh
-# and refused to rebuild it. A gate that no rebuild can clear is worse than no
-# gate. One stamp, one comparison, one answer.
-system_tree_stamp() {
+#   BUILT_SHA_STAMP    `.built-sha`: the revision the artifact is compiled from.
+#   SOURCE_TREE_STAMP  `.source-tree`: what build-frontend.sh recorded the
+#                      artifact was BUILT FROM.
+#
+# The second is the same file build-frontend.sh consults to decide whether to
+# rebuild, and this report's `ready` verdict is that same comparison. That is
+# deliberate and load-bearing. When the two questions were computed separately —
+# the build scanning a hand-listed set of mtimes, the report counting commits
+# over a pathspec — they could disagree, and on 2026-09-09 they did: the gate
+# reported the shim three commits behind while every un-forced build declared it
+# fresh and refused to rebuild it. A gate that no rebuild can clear is worse than
+# no gate. One stamp, one comparison, one answer.
+BUILT_SHA_STAMP=""
+SOURCE_TREE_STAMP=""
+load_system_stamps() {
+    local prefix
     case "$1" in
-        daemon)              printf '%s' "$ROOT/daemon/bin/.source-tree" ;;
-        shim)                printf '%s' "$ROOT/agent-shim/claude/shim/dist/.source-tree" ;;
-        webapp)              printf '%s' "$ROOT/webapp/dist/.source-tree" ;;
-        shim-store)          printf '%s' "$CACHE_BIN/.shim-store.source-tree" ;;
-        shim-claude-sidecar) printf '%s' "$CACHE_BIN/.shim-claude-sidecar.source-tree" ;;
-        shim-lock)           printf '%s' "$CACHE_BIN/.shim-lock.source-tree" ;;
-        vendor-holder)       printf '%s' "$CACHE_BIN/.vendor-holder.source-tree" ;;
-        learn)              printf '%s' "$CACHE_BIN/.learn.source-tree" ;;
-        zettel-tests)    printf '%s' "$CACHE_BIN/.zettel-tests.source-tree" ;;
-        zettel-wifi)     printf '%s' "$CACHE_BIN/.zettel-wifi.source-tree" ;;
-        zettel-watcher)  printf '%s' "$CACHE_BIN/.zettel-watcher.source-tree" ;;
-        zettel-login)    printf '%s' "$CACHE_BIN/.zettel-login.source-tree" ;;
-        zettel-chessboard) printf '%s' "$CACHE_BIN/.zettel-chessboard.source-tree" ;;
-        zettel-newsdigest) printf '%s' "$CACHE_BIN/.zettel-newsdigest.source-tree" ;;
-        zettel-resources) printf '%s' "$CACHE_BIN/.zettel-resources.source-tree" ;;
-        launcher)            printf '%s' "$CACHE_BIN/.Zettel.app.source-tree" ;;
-        *) return 1 ;;
+        daemon)   prefix="$ROOT/daemon/bin/." ;;
+        shim)     prefix="$ROOT/agent-shim/claude/shim/dist/." ;;
+        webapp)   prefix="$ROOT/webapp/dist/." ;;
+        # The launcher's stamps are named for its bundle, Zettel.app.
+        launcher) prefix="$CACHE_BIN/.Zettel.app." ;;
+        *)        prefix="$CACHE_BIN/.$1." ;;
     esac
+    BUILT_SHA_STAMP="${prefix}built-sha"
+    SOURCE_TREE_STAMP="${prefix}source-tree"
 }
 
 # load_system_pathspec NAME — fill DEPLOY_STAMP_PATHSPEC with the files NAME's
@@ -249,52 +225,51 @@ system_tree_stamp() {
 # shared table exists to prevent.
 load_system_pathspec() { deploy_stamp_load_pathspec "$1" "$REPO_ROOT" "$REL_ROOT"; }
 
-# system_process_match NAME — the absolute binary path a live process for NAME
-# runs, or nothing when NAME has no single long-lived process.
-system_process_match() {
+# load_system_process_match NAME — leave in PROCESS_MATCH the absolute binary
+# path a live process for NAME runs, or nothing when NAME has no single
+# long-lived process.
+PROCESS_MATCH=""
+load_system_process_match() {
     case "$1" in
-        daemon)              printf '%s' "$ROOT/daemon/bin/zettel" ;;
-        shim-store)          printf '%s' "$CACHE_BIN/shim-store" ;;
-        shim-claude-sidecar) printf '%s' "$CACHE_BIN/shim-claude-sidecar" ;;
-        learn)              printf '%s' "$CACHE_BIN/learn" ;;
-        zettel-tests)    printf '%s' "$CACHE_BIN/zettel-tests" ;;
-        zettel-wifi)     printf '%s' "$CACHE_BIN/zettel-wifi" ;;
-        zettel-watcher)  printf '%s' "$CACHE_BIN/zettel-watcher" ;;
-        zettel-login)    printf '%s' "$CACHE_BIN/zettel-login" ;;
-        zettel-chessboard) printf '%s' "$CACHE_BIN/zettel-chessboard" ;;
-        zettel-newsdigest) printf '%s' "$CACHE_BIN/zettel-newsdigest" ;;
-        zettel-resources) printf '%s' "$CACHE_BIN/zettel-resources" ;;
-        launcher)            printf '%s' "$APPLICATIONS_DIR/Zettel.app/Contents/MacOS/Zettel" ;;
-        *) printf '' ;;
+        daemon)   PROCESS_MATCH="$ROOT/daemon/bin/zettel" ;;
+        launcher) PROCESS_MATCH="$APPLICATIONS_DIR/Zettel.app/Contents/MacOS/Zettel" ;;
+        shim-store|shim-claude-sidecar|learn|zettel-*)
+                  PROCESS_MATCH="$CACHE_BIN/$1" ;;
+        *)        PROCESS_MATCH="" ;;
     esac
 }
 
 # ---- JSON emission ---------------------------------------------------------
 
-json_escape() {
+# Each put_* prints one JSON value and starts no process.
+
+put_str() {
     local s="$1"
     s="${s//\\/\\\\}"
     s="${s//\"/\\\"}"
     s="${s//$'\n'/\\n}"
     s="${s//$'\r'/\\r}"
     s="${s//$'\t'/\\t}"
-    printf '%s' "$s"
+    printf '"%s"' "$s"
 }
 
-jstr() { printf '"%s"' "$(json_escape "$1")"; }
-
-# jstr_or_null VALUE — a JSON string, or the JSON null literal when empty. The
+# put_str_or_null VALUE — a JSON string, or the JSON null literal when empty. The
 # distinction is the whole point of the report: null means "not known", and it
 # must never render as the empty string, which reads as a known-empty answer.
-jstr_or_null() {
-    if [ -n "$1" ]; then jstr "$1"; else printf 'null'; fi
+put_str_or_null() {
+    if [ -n "$1" ]; then put_str "$1"; else printf 'null'; fi
 }
 
-jnum_or_null() {
-    if [ -n "$1" ]; then printf '%s' "$1"; else printf 'null'; fi
-}
+put_num_or_null() { printf '%s' "${1:-null}"; }
 
-jbool() { if [ "$1" -eq 1 ]; then printf 'true'; else printf 'false'; fi; }
+put_bool() { if [ "$1" = 1 ]; then printf 'true'; else printf 'false'; fi; }
+
+# put_member NAME KIND VALUE — one more member of the object being printed, its
+# value printed by put_KIND.
+put_member() {
+    printf ', "%s": ' "$1"
+    "put_$2" "$3"
+}
 
 iso8601() { # EPOCH -> UTC ISO8601
     date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
@@ -310,14 +285,37 @@ file_mtime() {
     fi
 }
 
-# proc_start_epoch PID — when the process started, derived from `ps -o etime`
-# ([[dd-]hh:]mm:ss) rather than parsing `ps -o lstart`, whose human date format
+# need_number WHAT VALUE — end the report with status 1 unless VALUE is a whole
+# number. Asked before a value another program printed is read as one: bash
+# answers a number it cannot read in $(( )) by leaving the loop over the systems
+# and carrying on, whatever `set -e` says, so the report would end early with
+# status 0, and could pass the deployment gate.
+need_number() {
+    case "$2" in
+        ''|*[!0-9]*)
+            printf 'readiness-report: %s is "%s", which is not a number\n' "$1" "$2" >&2
+            exit 1
+            ;;
+    esac
+}
+
+# load_proc_start PID — leave in PROC_STARTED when the process started, derived
+# from `ps -o etime` ([[dd-]hh:]mm:ss) rather than parsing `ps -o lstart`, whose human date format
 # needs a different `date` invocation on BSD and GNU and would silently produce
-# a wrong answer on the wrong one. Prints nothing when PID is gone.
-proc_start_epoch() {
-    local et days=0 hours=0 mins secs rest
-    et="$(ps -o etime= -p "$1" 2>/dev/null | tr -d '[:space:]')" || return 0
+# a wrong answer on the wrong one. Leaves it empty when PID is gone.
+#
+# Any other answer ends the report with status 1, for need_number's reason.
+PROC_STARTED=""
+load_proc_start() {
+    local et days=0 hours=0 mins secs rest shape='^(([0-9]+-)?[0-9]+:)?[0-9]+:[0-9]+$'
+    PROC_STARTED=""
+    et="$(ps -o etime= -p "$1" 2>/dev/null)" || return 0
+    et="${et//[[:space:]]/}"
     [ -n "$et" ] || return 0
+    if ! [[ "$et" =~ $shape ]]; then
+        printf 'readiness-report: ps gives pid %s an elapsed time of "%s", which is not [[dd-]hh:]mm:ss\n' "$1" "$et" >&2
+        exit 1
+    fi
     rest="$et"
     case "$rest" in *-*) days="${rest%%-*}"; rest="${rest#*-}" ;; esac
     secs="${rest##*:}"
@@ -326,36 +324,32 @@ proc_start_epoch() {
     case "$rest" in *:*) hours="${rest%%:*}" ;; esac
     # 10#: etime zero-pads, and bash reads a leading-zero literal as octal, so
     # "08" would be a syntax error rather than eight.
-    printf '%s' "$(( $(date +%s) - (10#$days * 86400 + 10#$hours * 3600 + 10#$mins * 60 + 10#$secs) ))"
+    PROC_STARTED="$(( $(date +%s) - (10#$days * 86400 + 10#$hours * 3600 + 10#$mins * 60 + 10#$secs) ))"
 }
 
 # ---- per-system assessment -------------------------------------------------
 
 emit_system() { # NAME
     local name="$1"
-    local stamp stamp_value deployed_sha deployed_commit deployed_dirty=0
+    local deployed_sha="" deployed_commit="" deployed_dirty=0
     local source_sha="" source_ct="" deployed_ct="" commits_behind="" minutes_behind=""
     local error="" ready=0
-    local match pid="" started_epoch="" started_at="" stale=0 running_json="null"
-    local tree_stamp built_tree="" current_tree="" source_tree_stale=1 source_dirty=0 paths_known
+    local pid="" started_at="" stale=0 binary_mtime
+    local built_tree="" current_tree="" source_tree_stale=1 source_dirty=0 paths_known=1
 
-    stamp="$(system_stamp "$name")"
-    tree_stamp="$(system_tree_stamp "$name")"
-    paths_known=1
+    load_system_stamps "$name"
     load_system_pathspec "$name" || paths_known=0
 
     # 1. deployed revision, strictly from the stamp.
-    deployed_sha=""
-    deployed_commit=""
-    if stamp_value="$(read_built_sha "$stamp")"; then
-        deployed_sha="$stamp_value"
-        deployed_commit="$(built_sha_commit "$stamp_value")"
-        if built_sha_is_dirty "$stamp_value"; then deployed_dirty=1; fi
+    if load_stamp "$BUILT_SHA_STAMP"; then
+        deployed_sha="$DEPLOY_STAMP_VALUE"
+        deployed_commit="${deployed_sha%-dirty}"
+        if built_sha_is_dirty "$deployed_sha"; then deployed_dirty=1; fi
     else
         # Reported here rather than at the end so that an artifact no stamping
         # build ever touched is named by the stamp family a reader looks for
         # first, instead of by whichever later check happened to fire.
-        error="no .built-sha stamp at $stamp; this artifact has not been built by a stamping build"
+        error="no .built-sha stamp at $BUILT_SHA_STAMP; this artifact has not been built by a stamping build"
     fi
 
     # 2. newest commit touching the system, with its commit timestamp.
@@ -381,11 +375,13 @@ emit_system() { # NAME
             if ! commits_behind="$(git -C "$REPO_ROOT" rev-list --count "$deployed_commit..$source_sha" -- "${DEPLOY_STAMP_PATHSPEC[@]}" 2>/dev/null)"; then
                 commits_behind=""
                 error="could not count commits between $deployed_commit and $source_sha"
-            elif [ "$commits_behind" -eq 0 ]; then
+            elif need_number "the count of commits behind $source_sha" "$commits_behind"; [ "$commits_behind" -eq 0 ]; then
                 # The deployed build already carries every committed change to
                 # this system, even when it was built at an older repo HEAD.
                 minutes_behind=0
             else
+                need_number "the commit time of $source_sha" "$source_ct"
+                need_number "the commit time of $deployed_commit" "$deployed_ct"
                 minutes_behind=$(( (source_ct - deployed_ct) / 60 ))
                 [ "$minutes_behind" -lt 0 ] && minutes_behind=0
             fi
@@ -399,39 +395,40 @@ emit_system() { # NAME
     # identical — a state no rebuild can clear, and therefore one this gate must
     # not fail on. The stamp comparison answers the question that actually
     # gates: is the artifact standing here built from the source standing here.
-    if [ "$paths_known" -eq 0 ] || ! current_tree="$(source_tree_id "$REPO_ROOT" "${DEPLOY_STAMP_PATHSPEC[@]}")"; then
-        current_tree=""
+    if [ "$paths_known" -eq 0 ] || ! load_source_tree_id "$REPO_ROOT" "${DEPLOY_STAMP_PATHSPEC[@]}"; then
         [ -n "$error" ] || error="the source set for this system could not be determined"
-    elif built_tree="$(read_source_tree "$tree_stamp")"; then
+    elif current_tree="$DEPLOY_STAMP_TREE_ID"; load_stamp "$SOURCE_TREE_STAMP"; then
+        built_tree="$DEPLOY_STAMP_VALUE"
         if source_tree_is_dirty "$current_tree"; then source_dirty=1; fi
         # Bases, not full ids: an uncommitted edit makes the build stale (and
         # build-frontend.sh does rebuild every time) but must not make the gate
-        # unpassable — see source_tree_base.
-        if [ "$(source_tree_base "$built_tree")" = "$(source_tree_base "$current_tree")" ]; then
+        # unpassable — see source_trees_share_base.
+        if source_trees_share_base "$built_tree" "$current_tree"; then
             source_tree_stale=0
         else
             [ -n "$error" ] || error="the artifact is built from source revision $built_tree, but the checkout is at $current_tree"
         fi
     else
-        built_tree=""
-        [ -n "$error" ] || error="no .source-tree stamp at $tree_stamp; this artifact has not been built by a stamping build"
+        [ -n "$error" ] || error="no .source-tree stamp at $SOURCE_TREE_STAMP; this artifact has not been built by a stamping build"
     fi
 
     # 4. running process, where one exists.
-    match="$(system_process_match "$name")"
-    if [ -n "$match" ]; then
-        pid="$(pgrep -f "$match" 2>/dev/null | sed -n 1p || true)"
+    load_system_process_match "$name"
+    if [ -n "$PROCESS_MATCH" ]; then
+        pid="$(pgrep -f "$PROCESS_MATCH" 2>/dev/null)" || pid=""
+        pid="${pid%%$'\n'*}"
         if [ -n "$pid" ]; then
-            started_epoch="$(proc_start_epoch "$pid")"
-            if [ -n "$started_epoch" ]; then started_at="$(iso8601 "$started_epoch")"; fi
+            load_proc_start "$pid"
+            if [ -n "$PROC_STARTED" ]; then started_at="$(iso8601 "$PROC_STARTED")"; fi
             case "$name" in
                 daemon)
                     # No build report exists for the daemon (Emacs owns its
                     # lifecycle), so staleness is the direct question: was the
                     # binary written after this process began executing it?
-                    if [ -n "$started_epoch" ] \
-                       && [ "$(file_mtime "$match")" -gt "$started_epoch" ]; then
-                        stale=1
+                    if [ -n "$PROC_STARTED" ]; then
+                        binary_mtime="$(file_mtime "$PROCESS_MATCH")" || binary_mtime=""
+                        need_number "the modification time of $PROCESS_MATCH" "$binary_mtime"
+                        [ "$binary_mtime" -le "$PROC_STARTED" ] || stale=1
                     fi
                     ;;
                 *)
@@ -443,7 +440,6 @@ emit_system() { # NAME
                     if service_needs_bounce "$CACHE_BIN" "$name"; then stale=1; fi
                     ;;
             esac
-            running_json="{\"pid\": $pid, \"started_at\": $(jstr_or_null "$started_at"), \"stale_binary\": $(jbool "$stale")}"
         fi
     fi
 
@@ -459,31 +455,42 @@ emit_system() { # NAME
         GATE_ERROR="$error"
     fi
 
-    printf '    {"name": %s, "deployed_sha": %s, "deployed_dirty": %s, "source_sha": %s, "commits_behind": %s, "minutes_behind": %s, "built_tree": %s, "source_tree": %s, "source_tree_stale": %s, "source_dirty": %s, "running": %s, "ready": %s' \
-        "$(jstr "$name")" \
-        "$(jstr_or_null "$deployed_sha")" \
-        "$(jbool "$deployed_dirty")" \
-        "$(jstr_or_null "$source_sha")" \
-        "$(jnum_or_null "$commits_behind")" \
-        "$(jnum_or_null "$minutes_behind")" \
-        "$(jstr_or_null "$built_tree")" \
-        "$(jstr_or_null "$current_tree")" \
-        "$(jbool "$source_tree_stale")" \
-        "$(jbool "$source_dirty")" \
-        "$running_json" \
-        "$(jbool "$ready")"
-    if [ -n "$error" ]; then
-        printf ', "error": %s' "$(jstr "$error")"
+    printf '    {"name": '
+    put_str "$name"
+    put_member deployed_sha str_or_null "$deployed_sha"
+    put_member deployed_dirty bool "$deployed_dirty"
+    put_member source_sha str_or_null "$source_sha"
+    put_member commits_behind num_or_null "$commits_behind"
+    put_member minutes_behind num_or_null "$minutes_behind"
+    put_member built_tree str_or_null "$built_tree"
+    put_member source_tree str_or_null "$current_tree"
+    put_member source_tree_stale bool "$source_tree_stale"
+    put_member source_dirty bool "$source_dirty"
+    if [ -n "$pid" ]; then
+        printf ', "running": {"pid": %s' "$pid"
+        put_member started_at str_or_null "$started_at"
+        put_member stale_binary bool "$stale"
+        printf '}'
+    else
+        printf ', "running": null'
     fi
+    put_member ready bool "$ready"
+    [ -z "$error" ] || put_member error str "$error"
     printf '}'
 }
 
 # ---- document --------------------------------------------------------------
 
-printf '{\n'
-printf '  "generated_at": %s,\n' "$(jstr "$(iso8601 "$(date +%s)")")"
-printf '  "repo_head": {"sha": %s},\n' "$(jstr "$REPO_HEAD")"
-printf '  "systems": [\n'
+# Several systems are commands of one Go module: go is asked for them together.
+# This report builds and edits nothing, so a set listed here stays true.
+deploy_stamp_list_go_together "$REPO_ROOT" "$REL_ROOT" "${SYSTEMS[@]}"
+
+GENERATED_AT="$(iso8601 "$(date +%s)")"
+printf '{\n  "generated_at": '
+put_str "$GENERATED_AT"
+printf ',\n  "repo_head": {"sha": '
+put_str "$REPO_HEAD"
+printf '},\n  "systems": [\n'
 FIRST=1
 for sys in "${SYSTEMS[@]}"; do
     if [ "$FIRST" -eq 0 ]; then printf ',\n'; fi
@@ -492,23 +499,23 @@ for sys in "${SYSTEMS[@]}"; do
 done
 printf '\n  ]'
 if [ -n "$REQUIRED_SYSTEM" ]; then
-    if [ "$GATE_READY" -eq 1 ]; then
+    if [ "$GATE_READY" = 1 ]; then
         GATE_ERROR=""
     elif [ -z "$GATE_ERROR" ]; then
         GATE_ERROR="required system is not ready"
     fi
-    printf ',\n  "gate": {"system": %s, "ready": %s, "deployed_sha": %s, "source_sha": %s' \
-        "$(jstr "$REQUIRED_SYSTEM")" \
-        "$(jbool "$GATE_READY")" \
-        "$(jstr_or_null "$GATE_DEPLOYED_SHA")" \
-        "$(jstr_or_null "$GATE_SOURCE_SHA")"
-    if [ -n "$GATE_ERROR" ]; then
-        printf ', "error": %s' "$(jstr "$GATE_ERROR")"
-    fi
+    printf ',\n  "gate": {"system": '
+    put_str "$REQUIRED_SYSTEM"
+    put_member ready bool "$GATE_READY"
+    put_member deployed_sha str_or_null "$GATE_DEPLOYED_SHA"
+    put_member source_sha str_or_null "$GATE_SOURCE_SHA"
+    [ -z "$GATE_ERROR" ] || put_member error str "$GATE_ERROR"
     printf '}'
 fi
 printf '\n}\n'
 
-if [ -n "$REQUIRED_SYSTEM" ] && [ "$GATE_READY" -ne 1 ]; then
+# As text: a system the loop never reached leaves GATE_READY empty, and that is a
+# failed gate, never a comparison that errors and passes.
+if [ -n "$REQUIRED_SYSTEM" ] && [ "$GATE_READY" != 1 ]; then
     exit 3
 fi

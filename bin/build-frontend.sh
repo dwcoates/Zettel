@@ -1137,7 +1137,8 @@ proto_generator_id() {
 # Measured 2026-11-23: an unchanged step took 2.7s alone and about 3.5s in a
 # deploy, 1.7s of it the gate's awk pass over every daemon and webapp source;
 # the gate now prefilters with a fixed-string grep (0.5s), and the generator
-# identity costs 0.2s.
+# identity costs 0.2s, and the toolchain's answers that name the host's Swift
+# plugin (bin/swift-store.sh) 0.13s more (2026-12-24, on a host at load 69).
 build_proto() {
     require_bin make "install the Xcode command line tools"
     local generators recorded

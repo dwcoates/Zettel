@@ -18,12 +18,19 @@
 #
 #   go list     the files of the module in the working directory, plus those of
 #               every module its go.mod `replace`s with a local path; test
-#               files are not part of a build and are left out.
+#               files are not part of a build and are left out. Asked whose
+#               each file is (deploy_stamp_go_list_format attributed), it says
+#               every package asked for reads all of them.
 #   node        source-files.mjs esbuild answers with the entries, every file
 #               under each entry directory, and the extras that exist; any
 #               other script runs under the real node.
 #   swift       `package describe` answers with one library target per
 #               directory under Sources/, listing its .swift files.
+
+# A STUB STARTS UNDER /bin/bash, never `/usr/bin/env bash`: a harness starts its
+# stubs by the hundred, and env plus a newer bash's own start cost about three
+# times as much CPU a start (7 ms against 2.3 on macOS, 2026-12-24). A stub is
+# therefore written for bash 3.2.
 
 # install_source_set_stubs BINDIR — write the `go list` helper, `node` and
 # `swift` stubs into BINDIR. A harness's own `go` stub hands `list` to
@@ -33,21 +40,33 @@ install_source_set_stubs() {
     mkdir -p "$bindir"
     real_node="$(command -v node)"
     cat > "$bindir/go-list-stub" <<'GOLIST'
-#!/usr/bin/env bash
+#!/bin/bash
 # go-list-stub — `go list -deps ...` over a fixture: the module in $PWD plus
 # every locally replaced module.
 module_files() {
     find "$1" -type f \( -name '*.go' -o -name go.mod -o -name go.sum \) ! -name '*_test.go' \
         ! -path '*/bin/*' ! -path '*/dist/*' ! -path '*/node_modules/*' ! -path '*/.fakegit/*'
 }
+format="" packages=()
+shift
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -f) format="$2"; shift ;;
+        -*) ;;
+        *) packages+=("$1") ;;
+    esac
+    shift
+done
+case "$format" in *'{{"command .'*) attributed=1; echo "package fixture" ;; *) attributed=0 ;; esac
 module_files "$PWD"
 sed -n 's/^replace .* => \(\.\.*\/.*\)$/\1/p' "$PWD/go.mod" 2>/dev/null | while IFS= read -r rel; do
     target="$(cd "$PWD" && cd "$rel" 2>/dev/null && pwd)" || continue
     module_files "$target"
 done
+[ "$attributed" -eq 0 ] || printf 'command %s\n' "${packages[@]}"
 GOLIST
     cat > "$bindir/node" <<NODE
-#!/usr/bin/env bash
+#!/bin/bash
 case "\${1:-}" in
     */source-files.mjs)
         # The swift mode only reshapes the stubbed `swift` answer: real node.
@@ -73,7 +92,7 @@ case "\${1:-}" in
 esac
 NODE
     cat > "$bindir/swift" <<'SWIFT'
-#!/usr/bin/env bash
+#!/bin/bash
 # `swift package describe --type json`: one library target per Sources/ dir.
 [ "${1:-}" = package ] && [ "${2:-}" = describe ] || exit 1
 first=1
@@ -98,13 +117,17 @@ SWIFT
 }
 
 # stub_go_list_main BINDIR — install the stubs plus a `go` that answers only
-# `list`, for a fixture whose other go calls are never made.
+# `list`, for a fixture whose other go calls are never made. Each question's
+# arguments but its template go to $FAKE_GO_LOG, one line each, when that is set.
 stub_go_list_main() {
     local bindir="$1"
     install_source_set_stubs "$bindir"
     cat > "$bindir/go" <<'GOMAIN'
-#!/usr/bin/env bash
-if [ "${1:-}" = list ]; then exec "$(dirname "$0")/go-list-stub" "$@"; fi
+#!/bin/bash
+if [ "${1:-}" = list ]; then
+    [ -z "${FAKE_GO_LOG:-}" ] || printf '%s\n' "$1 $2 ${*:5}" >> "$FAKE_GO_LOG"
+    exec "$(dirname "$0")/go-list-stub" "$@"
+fi
 echo "stub go: unexpected call: $*" >&2
 exit 1
 GOMAIN

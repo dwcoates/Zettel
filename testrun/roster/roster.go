@@ -214,9 +214,9 @@ type Suite struct {
 	// Path is, each ending in "/": a SwiftPM scratch path, whose build.db one
 	// build at a time may hold. EACH IS THE SUITE'S ALONE: Check refuses two
 	// suites declaring one directory, or one inside the other, since the
-	// scheduler runs any two suites at once. The proto suite's plugin build
-	// and the launcher suite once shared launcher/.build, and SwiftPM failed
-	// the second with "database is locked" (2026-11-24).
+	// scheduler runs any two suites at once. A build of protoc-gen-swift and
+	// the launcher suite once shared launcher/.build, and SwiftPM failed the
+	// second with "database is locked" (2026-11-24).
 	Builds []string
 }
 
@@ -396,6 +396,12 @@ func LookupProgram(name string) (Program, bool) {
 	return Program{}, false
 }
 
+// swiftLinkerLookup is what the linker of a swift build of the launcher's
+// package looks for: it takes the "@loader_path" of a library's own search path
+// for a file of that name in the directory swift build works in, and fails where
+// it is refused.
+const swiftLinkerLookup = "launcher/loader_path"
+
 // Suites is the roster. Order is report order only; the scheduler decides run
 // order.
 var Suites = []Suite{
@@ -430,6 +436,8 @@ var Suites = []Suite{
 	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/")},
+	{Name: "bounded-lib-harness", Kind: Script, Path: "bin/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
+	{Name: "swift-store-harness", Kind: Script, Path: "bin/test-swift-store.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/")},
 	{Name: "service-lib-harness", Kind: Script, Path: "bin/test-lib-service.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "linux-vm-harness", Kind: Script, Path: "bin/test-linux-vm.sh", Harness: true, Reuse: scripts(moduleScripts)},
@@ -448,11 +456,14 @@ var Suites = []Suite{
 	{Name: "metrics-skill-harness", Kind: Script, Path: "skills/zettel-metrics/test-run.sh", Reuse: scripts(moduleScripts, "skills/zettel-metrics/", "proto/vocab/latencies.json")},
 	{Name: "gns-auth-renew-skill-harness", Kind: Script, Path: "skills/gns-auth-renew/test-run.sh", Reuse: scripts(moduleScripts, "skills/gns-auth-renew/")},
 	// The launcher, Zettel.app (launcher/, Swift): its XCTest cases through
-	// SwiftPM. It reads its generated bindings and the shared timestamp
-	// contract from outside its package.
+	// SwiftPM. From outside its package it reads its generated bindings and
+	// the two contracts its cases hold it to. The prose and the installer's
+	// files in launcher/ are none of its inputs.
 	{Name: "launcher", Kind: Script, Path: "launcher/test.sh",
-		Reuse: &Reuse{Inputs: []string{"launcher/", "proto/gen/swift/", "proto/vocab/"},
-			Generated: []string{"launcher/.build/"}},
+		Reuse: &Reuse{Inputs: []string{"launcher/Package.swift", "launcher/Package.resolved",
+			"launcher/Sources/", "launcher/Tests/", "launcher/Bundle/Info.plist", "proto/gen/swift/",
+			"proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
+			Generated: []string{"launcher/.build/"}, Lookups: []string{swiftLinkerLookup}},
 		Builds: []string{"launcher/.build/"}},
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
 		// The check run over the module's own files is repo-scans' checkoutscans.
@@ -686,7 +697,7 @@ var Suites = []Suite{
 			// vocabulary stays whole here: the lint takes an import it may not
 			// read for one of type any, and says nothing.
 			"proto/vocab/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
+			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh", "bin/require-background.mjs",
 			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
@@ -743,9 +754,11 @@ var Suites = []Suite{
 			// so it looks for that source at the checkout's root.
 			Lookups: []string{"main.js", "main.mjs", "main.cjs", "main.jsx", "main.ts", "main.tsx", "main.mts", "main.cts"},
 			Units:   shimUnitInputs}},
-	// Its check-generated builds protoc-gen-swift from the launcher's package
-	// into a scratch path of its own (proto/Makefile SWIFT_BUILD), never into
-	// the launcher suite's build directory.
+	// Its check-generated runs the host's one protoc-gen-swift
+	// (bin/swift-store.sh), which stands outside every checkout and is built
+	// from the launcher's package. The key holds all that names the copy: the
+	// two pins, the script, and the Swift version and SDK (the runner's keyed
+	// tools).
 	{Name: "proto", Kind: Script, Path: "proto/scripts/test-validate.sh",
 		// It holds the committed bindings to the bytes the generators write,
 		// so its key holds their bytes. The generators are the packages its two
@@ -754,17 +767,15 @@ var Suites = []Suite{
 		// check runs on the contract alone here (I8): that no source outside
 		// the shim imports the store's half (I7) is repo-scans' checkoutscans.
 		// Its Makefile names the scripts it runs, so all of proto/scripts/ is
-		// declared; of bin/ it reads the priority helper alone.
+		// declared; of bin/ it reads the priority helper and the store's three.
 		Reuse: &Reuse{Inputs: []string{
-			"bin/background.sh", "proto/scripts/", "proto/Makefile", "proto/package.json", "proto/package-lock.json", "proto/src/", "proto/gen/",
+			"bin/background.sh", "bin/swift-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "proto/scripts/", "proto/Makefile", "proto/package.json", "proto/package-lock.json", "proto/src/", "proto/gen/",
 			"launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/", "launcher/Tests/",
-		}, Generated: []string{"proto/node_modules/", "proto/.build/"}, BindingBytes: []string{""},
+		}, Generated: []string{"proto/node_modules/"}, BindingBytes: []string{""},
 			// npm ci takes one of the first two for the lockfile, and reads
-			// .npmrc for its settings. The linker takes the "@loader_path" of
-			// a library's own search path for a file of that name in the
-			// directory swift build works in, and fails where it is refused.
-			Lookups: []string{"proto/npm-shrinkwrap.json", "proto/yarn.lock", "proto/.npmrc", "launcher/loader_path"}},
-		Builds: []string{"proto/.build/"}},
+			// .npmrc for its settings. The last is the linker's, when the
+			// store has no copy and the run builds it.
+			Lookups: []string{"proto/npm-shrinkwrap.json", "proto/yarn.lock", "proto/.npmrc", swiftLinkerLookup}}},
 	// The istanbul honesty probes (bin/coverage-honesty.mjs): whether each
 	// package's per-file coverage numbers are still a measurement. They run
 	// only in a coverage run, the one place those numbers are produced.
@@ -1106,7 +1117,7 @@ var e2eInputs = append([]string{
 	"prompts/", "skills/", "requirements.json", "testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
 	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/",
-	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh",
+	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh",
 	"bin/fake-git.sh", "bin/fake-git.go",
 }, metapromptFiles...)
 

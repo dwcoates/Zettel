@@ -133,16 +133,163 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
    - Fix: `requirements-harness` in 16 groups, build-frontend's largest
      group in two, and a floor of four units each (`roster.Suite.MinUnits`). A
      harness refuses to run while a case is in no group, in two, or defined twice.
-2. **`bin/requirements.sh` starts a process for almost every question.** Fixed on a later branch:
+2. **`bin/requirements.sh` started a process for almost every question.** Fixed (figures below):
    a check of one program 111 to about 45 CPU-ms; one real skill link's check 3.4 to
    0.6 CPU-s, because every one of 165 linked worktrees was resolved in a subshell of
    its own for each link (two runs of each in turn, on a loaded machine).
-3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it.
+3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it
+   ("The Swift suites" below).
 4. **No tool shows redundancy for shell.** `shell-fault-injection` is building one.
    No case goes, and no harness is rewritten, before it can check the result.
-5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s), then
-   `bin/build-frontend.sh` itself, which waits for seven unlanded branches.
-6. **`realtest-harness` and `logs-harness`** (57 and 28 s of wall in one gate).
+5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s). Fixed (figures
+   below). These are pairs run in turn by hand, on a machine at load 30
+   to 90.
+   - One report on the harness's fixture: 1.5 to 0.65 CPU-s. It prints values in
+     place, asks go once for the daemon module's seven commands, and digests with
+     macOS's own `sha256sum`.
+   - One report over the real checkout: 5.5 to 3.2 CPU-s, the same bytes.
+   - One fixture: 0.20 to 0.04 CPU-s, cloned instead of rebuilt.
+   - What is left in a real report: git, 1.0 CPU-s. The daemon's 1,846 literal
+     paths cost 0.28 for a status and 0.09 for an index listing, where the whole
+     index lists in 0.006. One status and one listing for all systems would save
+     about 0.5. A deploy asks the same questions through `bin/build-frontend.sh`.
+6. **`build-frontend-harness`'s fixtures**: 0.58 to 0.04 CPU-s each, about sixty a
+   run. Fixed (figures below). `bin/build-frontend.sh` itself waits for
+   seven unlanded branches.
+7. **Stubs that start through `/usr/bin/env bash`** cost about 7 CPU-ms a start,
+   and through `/bin/bash` about 2.3. Changed in the four files that start the most.
+8. **`realtest-harness` and `install-harness`** (57 s of wall for `realtest` in one
+   gate). `bin/realtest.sh` started a process for each field of its table, about 45 in
+   a run of all nine at some 3 CPU-ms each; it now starts none. Both harnesses build
+   their stubs or their repository once and clone them per case. Fixed (figures
+   below).
+9. **`logs-harness`** (28 s of wall in one gate). Six unlanded branches change it or the
+   scripts it tests, so it waits for them.
+
+What items 2 and 5 to 8 changed, in CPU-s of a whole suite. "Before" is the median of
+each suite's last ten merge gates up to 2026-12-24 at 04:12, a day of heavy load.
+"After" is one confined run at 04:35 that day (the 1-minute load was about 20 four
+minutes before it), so later gates must confirm it.
+
+| Suite | Before (range) | After | Longest unit after |
+| --- | --- | --- | --- |
+| `build-frontend-harness` | 82.2 (65.9 to 102.4) | 38.7 | 19 s |
+| `requirements-harness` | 55.0 (47.7 to 62.5) | 34.4 | 15 s |
+| `readiness-harness` | 31.4 (27.1 to 37.9) | 15.5 | 17 s |
+| `realtest-harness` | 20.4 (17.8 to 22.9) | 11.4 | 20 s |
+| `install-harness` | 16.9 (14.1 to 19.3) | 10.3 | 20 s |
+| `deploy-stamp-lib-harness` | 11.4 (9.2 to 13.8) | 10.4 | 11 s |
+
+The first two also ran at 04:24 that day, split but without these changes: 97.5 and
+50.1 CPU-s. `deploy-stamp-lib-harness` gained cases and its difference is within the
+range, so nothing is claimed for it.
+
+**These CPU figures are lower bounds on macOS.** A process that runs `exec` loses the
+CPU of the children it has already reaped: a child that used 0.121 s counted as 0.002
+(2026-12-24). bash 5 does that `exec` by itself for the last command of a `$(...)`, so
+one lookup that took 39 ms of wall showed 3 CPU-ms there and 27 under `/bin/bash`.
+Compare wall time too before judging a change to a shell script by its CPU.
+
+What is left in the two longest, as of 2026-12-24. "Measured" is one call, timed by
+hand at load 28 to 60. "Saves" is an estimate for a whole suite: that cost times the
+calls counted in its source, about 150 of `bin/build-frontend.sh` and at least 284 of
+`bin/requirements.sh`.
+
+| # | What | Measured | Saves | State |
+| --- | --- | --- | --- | --- |
+| 1 | `bin/lib-home.sh` answers in variables and digests with macOS's `sha256sum` | the applications folder of a named home, 27 to 4 CPU-ms; one build call, median 196 to 157 ms of wall (40 pairs in turn) | about 3 CPU-s of build-frontend, most of which its CPU figure does not show; under 1 of requirements, whose check costs the same | with this change |
+| 2 | Requirements' packages cases: each of 9 rows installs from scratch | a first install 382 CPU-ms, one with nothing to do 109, a check 108, a plain check 27 | about 3 CPU-s | after the fault tool |
+| 3 | `bin/lib-node-store.sh` keys each package several times | `deps` into an empty store 662 CPU-ms, with 13 `shasum`, 34 `basename` and 29 `dirname` | 2 to 3 CPU-s | open: `node-store-locked` landed on 2026-12-25 |
+| 4 | `bin/build-frontend.sh` asks git for the revision once per target | 14 CPU-ms on the fixture, 90 to 260 on this checkout | about 1 CPU-s, and 1.5 to 4 of a real deploy | after the unlanded branches that change it |
+| 5 | `bin/requirements.sh` starts `jq` three times a run | 3.4 CPU-ms each | about 1 CPU-s for one start fewer | open |
+
+Measured and not worth doing:
+
+- One run for the twelve services that are staged one at a time: about 1 CPU-s, and
+  it loses the proof that each target stages alone.
+- Fewer units for build-frontend: fixtures cost 0.5 to 0.8 CPU-s a unit. Four units
+  instead of six save 1 to 1.6 and lengthen the longest one.
+- Cheaper fixtures per case: 54 CPU-ms for a fresh build tree, 41 for a stubbed one,
+  3.3 for a requirements case.
+- The floor of a run: starting bash and parsing `bin/requirements.sh` is 5.6 CPU-ms,
+  and the check that every case is in a group 11 a unit.
+- Running cases in one shell: 10 to 15% (2026-12-23), for cases that share state.
+
+#### The Swift suites: `swift-build-reuse`
+
+##### What changed
+
+- `protoc-gen-swift` is compiled once for the host, by `bin/swift-store.sh`, and
+  every worktree and deploy uses that copy. Its header says how it is keyed,
+  published and removed. One confined run each on 2026-12-24: the `proto` suite
+  took 49.1 CPU-s where the store had no copy and 9.7 where it had one. The build
+  alone took 42.1 CPU-s and 58.7 s of wall. A changed pin, toolchain, SDK or
+  `bin/swift-store.sh` costs the host one build.
+- That brings two harnesses, each run only when its inputs change:
+  `swift-store-harness` (11.4 and 12.9 CPU-s in two runs) and
+  `bounded-lib-harness` (1.2 s of wall in one).
+- Both suites' keys name what they read, the macOS SDK included. A change to the
+  launcher's prose or installer files no longer runs its cases.
+- Open: the launcher still compiles the library in a new worktree. Its choices are
+  a prebuilt library, `swiftc` without SwiftPM, or a cloned build directory, and
+  choosing needs measurements.
+
+##### Why they cost what they do
+
+Proven from the merge gates' own logs of 2026-12-22 to 2026-12-24. One gate's log
+(`74bb1c1375f34f48-tests-1.log`) shows both suites fetching and compiling
+`swift-protobuf` from nothing: the plugin's release build took 33.8 s, and the
+launcher's debug build compiled 95 of the library's files before its own.
+
+| Suite | Runs in 3 days | Mean CPU-s | In a new worktree | Where it was built before |
+| --- | --- | --- | --- | --- |
+| launcher | 13 | 45 | 53 to 58 | 15 to 24 |
+| proto | 28 | 20 | 45 to 50 | 9 to 11 |
+| wifi-helper | 13 | 6 | 6 | 6 |
+
+- The launcher's 206 cases take 0.2 s of wall together. The rest of its run is
+  compiling, linking and SwiftPM's own work.
+- Its inputs change seldom: `launcher/Sources` in 8 of the 310 merges since
+  2026-12-09, `launcher/Tests` in 9, `proto/vocab` in 7, `proto/gen/swift` in 2.
+  Most of its 13 runs were therefore for something else, likely the bindings it does
+  not use, which `reuse-key-names` stops.
+- `proto/src` changed in 52 of those 310 merges, so the plugin is the larger gain
+  that remains: about 37 CPU-s each time a new worktree regenerates.
+
+##### Not worth doing
+
+- **Sharing the launcher's release build with deploys.** The deploy's launcher step
+  took 47.7 s over 45 deploys, 1.1 s each, because it is skipped unless its sources
+  changed and its build directory is kept.
+- **Keeping the launcher's compiled tests across worktrees.** A run whose inputs did
+  not change is already not run at all. Kept tests would serve only a run whose
+  sources are unchanged and whose key moved for a file that is not compiled, such
+  as `launcher/AGENTS.md` or an unread file of `proto/vocab`. Naming the suite's
+  inputs exactly stops those runs altogether.
+- **A tool that injects faults into Swift.** It would save nothing: all 206 cases
+  together run in 0.2 s, and one fault costs a compile and a link of the launcher
+  and its tests. It would need a mutator over SwiftSyntax (conditions turned
+  around, statements dropped, literals changed), one rebuild for each fault or one
+  build holding every fault behind a switch, and each case's coverage from
+  `llvm-cov` to choose which cases to run.
+
+##### Launcher cases that seem to repeat others
+
+By reading alone. None is deleted, since no fault was injected to show that the
+other case catches all it does. Together they take a few milliseconds.
+
+| Case | Seems covered by | Why |
+| --- | --- | --- |
+| `ScanWindowsTests.testAWindowThereForEveryReadShowsItsNotifications` | `testANotificationOnScreenIsFoundWithItsActions` | The same window and the same answer. It differs only in proving the tearing fake itself |
+| `DismissActionTests.testCloseDismissesANotification`, `testClearAllDismissesAStackOfferingNoClose`, `testNeitherOfferedDismissesNothing` | The closer's cases for Close, Clear All and neither | Those run the same choice through its one caller and check the action taken |
+| `IsIdleOnScreenTests.testTheOnScreenWindowHoldingABareGroupIsIdle` | `ScanWindowsTests.testAWindowOnScreenHoldingNoNotificationIsIdleWithItsLayout` | The same window, one call higher |
+| `LayoutOutlineTests.testAnElementWhoseRoleReadFailedCarriesTheError` | `ScanWindowsTests.testAWindowWhoseRoleCannotBeReadIsUnreadableWithItsError` | The same element and the same text |
+| `NotificationCloserTests.testEachRecordNamesTheNotificationsApp` | `testAZettelNotificationIsClosedAfterItsTime` | Only in part: the two read the app from different records |
+| `ClicksTests.testARefusedClickIsAnError` | `testAClickTheDaemonHandedOnIsReportedToItsSuccessorOnce` | Only in part: the same record, reached by another refusal |
+| `ClicksTests.testAClickWithNoDaemonAdvertisedSelectsNothing` | `testAWithdrawnAdvertisementLeavesAClickNowhereToGo` | Only in part: never advertised and withdrawn end in one state |
+| `FramingTests.testAMessageRoundTripsThroughTheDelimitedForm` | `testALengthPastOneByteIsAVarint`, `BannerServerTests` | Both make the same round trip with a longer message, or over a socket |
+| `LogSiteTests.testATemplateWithoutPlaceholdersRendersAsItIs` | `testAnExtraValueStaysAFieldWithoutChangingTheText` | The same template rendered through the logger |
+| `LogSiteTests.testATemplateRendersItsNamedValues` | `testARecordCarriesItsSiteAndTemplate` | Only in part: that one has a single text value, this one a number too |
 
 ### 3. `webapp-suite`: webapp unit and integration (1,843 CPU-s)
 
@@ -606,26 +753,29 @@ Proven:
    whole tree the report took 16.4 CPU-s, and 1.2 with one `cat | wc` for each
    component, with the same output (2026-12-23 at 21:28, two runs of each in turn,
    load 34 to 58).
-3. **A run of `requirements.sh` is 40 or so subshells and 10 `jq` processes**,
+3. **A run of `requirements.sh` was 40 or so subshells and 10 `jq` processes**,
    about 0.08 CPU-s for one entry, and the harness makes about 300. Sourcing the
    script once and calling it in a subshell saves only about 10% to 15%
-   (1.66 to 1.51 CPU-s for 20 checks), so running the cases in one shell is NOT the
+   (1.66 to 1.51 CPU-s for 20 checks), so running the cases in one shell was NOT the
    fix. Fewer processes inside the script is, which speeds up installs too.
    These times are unreliable: they were taken between 20:35 and 21:20 on
-   2026-12-23, when the machine was overloaded. Whoever takes the piece measures
-   them again. The process counts do not depend on the load.
+   2026-12-23, when the machine was overloaded. The later ones are in my section
+   above, item 2.
 
-Likely, to be proven by whoever takes the piece:
+Likely, to be proven by whoever takes the piece (4 is proven: "The Swift suites"):
 
 4. The Swift suites compile `swift-protobuf` in each new worktree. `launcher` cost
    14 CPU-s at least and 96 at most, `proto` 8 and 76. No worktree but the main one
    and two others holds a `.build`.
 5. `launcher` is keyed on `conversation.v1` symbols, which it never uses, because a
    word in its Swift sources equals a Go or TypeScript binding's name.
-6. `build-frontend`, `readiness` and `deploy-stamp` rebuild a repository fixture and
-   recompute every system's source set for each case, with a process per step.
-   - `readiness-report.sh` starts a subshell for nearly every value it prints, for
-     16 systems. Its harness starts one `python3` for each value it reads.
+6. `build-frontend` and `readiness` rebuilt a repository fixture and recomputed every
+   system's source set for each case, with a process per step. `deploy-stamp` still
+   rebuilds its fixture for each case.
+   - `readiness-report.sh` started a subshell for nearly every value it printed, for
+     16 systems, and its harness one `python3` for each value it read.
+   - Proven and fixed for `readiness` and `build-frontend` (items 5 and 6 of my
+     section above).
 
 ## The goal
 
@@ -643,8 +793,8 @@ Likely, to be proven by whoever takes the piece:
 | 3 | The density report | One process counts the lines | this team | 1,300 a week |
 | 4 | `launcher`, the `proto` plugin, `wifi-helper` | Keep one compiled `swift-protobuf` for the host | `swift-build-reuse` | About 3,000 a week |
 | 5 | Faults injected into shell | A measuring tool (below). Every later piece needs it. | `shell-fault-injection` | Safety |
-| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. | next | 70% of each run |
-| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. | next | Half of each run |
+| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. Written for the first two and the library; `deploy-stamp`'s fixture is still rebuilt per case, and `bin/build-frontend.sh` itself waits for unlanded branches. | this team | 70% of each run |
+| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. Written. | this team | Half of each run |
 | 8 | `realtest`, `logs` | Move the log reader's cases to its Go tests, which exist. Decide for `realtest` after piece 5. | later | 70% of each run |
 | 9 | `shellcheck` | One verdict per script | `test-builds` | About 900 a week |
 | 10 | The harnesses that wait: bounce, runtime, store-reset, deploy-hook-probe, doctor, second-install | End each wait on its event, or give the script its bound | this team | 36 s of held seats a full gate |

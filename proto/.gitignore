@@ -2,6 +2,6 @@
 # (bin/build-frontend.sh build_proto): build state, never a source.
 /.source-tree
 /.generators
-# SwiftPM's scratch path for protoc-gen-swift (Makefile SWIFT_BUILD): build
-# state, never a source.
+# Where protoc-gen-swift was built until 2026-12-24 (bin/swift-store.sh builds
+# it now): a worktree from before may still hold it.
 /.build/

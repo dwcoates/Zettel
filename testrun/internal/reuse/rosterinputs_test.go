@@ -26,6 +26,7 @@ func declaredTree(t *testing.T, s roster.Suite, scripts ...string) fixture {
 		body += ". " + path.Base(p) + "\n"
 	}
 	// There from the start: a key holds the names beside each file it reads.
+	write(t, f.d.Repo, "launcher/AGENTS.md", "prose")
 	write(t, f.d.Repo, "bin/unnamed.sh", "echo unnamed")
 	write(t, f.d.Repo, s.Path, body)
 	for _, p := range s.Reuse.Imports {
@@ -38,9 +39,9 @@ func declaredTree(t *testing.T, s roster.Suite, scripts ...string) fixture {
 }
 
 // TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused holds the
-// roster entries of the suites that ran in every gate until 2026-12-23 to
-// what they read: each row's change moves the key. That nothing else is read
-// is the confinement's to prove, whenever the unit runs.
+// roster entries of the suites that ran in every gate until 2026-12-23, and of
+// the launcher's, to what they read: each row's change moves the key. That
+// nothing else is read is the confinement's to prove, whenever the unit runs.
 func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T) {
 	tests := []struct {
 		suite   string
@@ -63,7 +64,12 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 				"skills/stub", "emacs/packages.json", "doom/app/zettel/packages.el"}, stays: "bin/unnamed.sh"},
 		{suite: "proto",
 			moves: []string{"proto/Makefile", "proto/package-lock.json", "proto/src/stub", "proto/gen/stub", "proto/scripts/generator-id.sh",
-				"bin/background.sh", "launcher/Package.swift", "launcher/Package.resolved"}, stays: "bin/unnamed.sh"},
+				"bin/background.sh", "bin/swift-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh",
+				"launcher/Package.swift", "launcher/Package.resolved"}, stays: "bin/unnamed.sh"},
+		{suite: "launcher",
+			moves: []string{"launcher/test.sh", "launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/stub", "launcher/Tests/stub",
+				"launcher/Bundle/Info.plist", "proto/gen/swift/stub", "proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
+			stays: "launcher/AGENTS.md"},
 	}
 	for _, tt := range tests {
 		s, ok := roster.Lookup(tt.suite)

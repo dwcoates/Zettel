@@ -364,7 +364,7 @@
     {
       "id": "shasum",
       "kind": "program",
-      "why": "bin/requirements.sh checks every download-kind file against its pinned sha256 with it; macOS ships it",
+      "why": "the scripts that digest a file use it where macOS's own /sbin/sha256sum is missing, and wifi-helper/build.sh always does; macOS ships it",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -987,7 +987,7 @@
     {
       "id": "perl",
       "kind": "program",
-      "why": "bin/lib-node-store.sh bounds every npm install of a package with it, and bin/background.sh reads every test run's niceness with it on macOS; macOS ships it at /usr/bin/perl",
+      "why": "bin/lib-bounded.sh bounds every npm install of a package and every build of the Swift plugin with it, and bin/background.sh reads every test run's niceness with it on macOS; macOS ships it at /usr/bin/perl",
       "profile": "run",
       "platforms": [
         "darwin",

@@ -54,7 +54,7 @@ fake_cp_dir() {
     dir="$SCRATCH/fake-cp-$mode/bin"
     mkdir -p "$dir"
     cat > "$dir/cp" <<STUB
-#!/usr/bin/env bash
+#!/bin/bash
 if [ -n "\${STUB_CP_LOG:-}" ]; then
     printf '%s\n' "\$*" >> "\$STUB_CP_LOG"
 fi
@@ -354,8 +354,22 @@ test_prune_returns_success_when_nothing_to_prune() {
 # The stubs answer READY and NOTHING RUNNING by default; each case overwrites
 # the one it is about. low-priority.sh records that it was reached, which is how a
 # case distinguishes "declined" from "ran and failed".
+#
+# Built once and cloned per case: no case edits a stub, each states its answers
+# in the environment or in the files prepare_home resets.
+PRISTINE_BIN=""
 scratch_bin() {
-    local dir="$SCRATCH/$1/bin"
+    local root="$SCRATCH/$1"
+    mkdir -p "$root"
+    /bin/cp -cR "$PRISTINE_BIN" "$root/bin" 2>/dev/null || {
+        rm -rf "${root:?}/bin"
+        /bin/cp -R "$PRISTINE_BIN" "$root/bin"
+    } || return 1
+    printf '%s' "$root/bin"
+}
+
+build_pristine_bin() {
+    local dir="$SCRATCH/pristine-bin"
     mkdir -p "$dir"
     cp "$SCRIPT_UNDER_TEST" "$dir/realtest.sh"
     cp "$LIB_UNDER_TEST" "$dir/lib-realtest-backup.sh"
@@ -364,7 +378,7 @@ scratch_bin() {
     mkdir -p "$dir/Zettel Emacs.app"
 
     cat > "$dir/readiness-report.sh" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 cat "${STUB_READINESS_JSON:?the case must state a readiness document}"
 STUB
 
@@ -373,7 +387,7 @@ STUB
     # whatever volume the run was given (2026-11-11: a run's RAM disk stood at
     # 1.9GiB free and 46 cases declined). Ample unless the case says otherwise.
     cat > "$dir/df" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
 printf 'stub 0 0 %s 0%% /\n' "${STUB_FREE_KIB:-104857600}"
 STUB
@@ -385,7 +399,7 @@ STUB
     # It also creates the alive flag, because every realtest leaves an editor
     # running and the next cold-start realtest in a sweep has to face one.
     cat > "$dir/low-priority.sh" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 name=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -410,7 +424,7 @@ STUB
     # bring one back (the low-priority stub recreates the flag) — which is the whole of
     # what a sequencing case needs to see.
     cat > "$dir/emacsclient" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 [ -f "${STUB_ALIVE_FLAG:?the case must state an alive flag path}" ] || exit 1
 for arg in "$@"; do
     case "$arg" in
@@ -437,7 +451,7 @@ STUB
     # what environment — STUB_OPEN_GUARD records whether the guard survived
     # into the launch, which is the whole point of the `env -u`.
     cat > "$dir/open" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 printf '%s guard=%s\n' "$*" "${ZETTEL_FORBID_VENDOR_CALLS:-unset}" \
     >> "${STUB_OPEN_MARKER:?the case must state an open marker path}"
 [ "${STUB_OPEN_FAIL:-}" = "1" ] && exit 1
@@ -451,7 +465,7 @@ STUB
     # whatever environment the case wants the kernel to be holding — which is
     # the only way to assert a refusal about a process without running one.
     cat > "$dir/pgrep" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 pattern=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -464,7 +478,7 @@ done
 found=0
 while IFS= read -r line; do
     [ -n "$line" ] || continue
-    if grep -Eq -- "$pattern" <<<"${line#* }"; then
+    if [[ "${line#* }" =~ $pattern ]]; then
         printf '%s\n' "${line%% *}"
         found=1
     fi
@@ -473,7 +487,7 @@ done < "$STUB_PROCS"
 STUB
 
     cat > "$dir/ps" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 pid=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -501,7 +515,7 @@ STUB
     # is what lets a case assert not just THAT the check ran but which question
     # it asked; the two leftover calls differ only by their mode.
     cat > "$dir/go" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 name=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -563,7 +577,7 @@ STUB
     # touching the other stubs; unset or any other value passes through to
     # the real cp untouched.
     cat > "$dir/cp" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 case "${STUB_CP_MODE:-}" in
     total-fail) exit 1 ;;
 esac
@@ -576,7 +590,7 @@ STUB
     # the signalled pids and removes them from the process table, which is what
     # a daemon exiting looks like from pgrep's side.
     cat > "$dir/kill" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -*) ;;
@@ -594,8 +608,9 @@ exit 0
 STUB
 
     chmod +x "$dir"/*.sh "$dir/emacsclient" "$dir/pgrep" "$dir/ps" "$dir/cp" "$dir/kill" "$dir/go" "$dir/open" "$dir/df"
-    printf '%s' "$dir"
+    PRISTINE_BIN="$dir"
 }
+build_pristine_bin
 
 ready_json() {
     cat <<'JSON'

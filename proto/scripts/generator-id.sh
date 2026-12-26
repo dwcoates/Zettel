@@ -13,8 +13,9 @@
 #   protoc-gen-es          node's version and the bytes of ES_LOCK, the
 #                          lockfile npm writes describing every package it
 #                          installed (protoc-gen-es and what it runs);
-#   protoc-gen-swift       the bytes of SWIFT_PLUGIN, the plugin the Makefile
-#                          built from the launcher's pinned swift-protobuf.
+#   protoc-gen-swift       the bytes of SWIFT_PLUGIN, the host's one plugin
+#                          built from the launcher's pinned swift-protobuf
+#                          (bin/swift-store.sh).
 #
 # The Makefile's `generator-id` target is the one caller: it names ES_LOCK and
 # SWIFT_PLUGIN by the same variables its generation targets use, and brings

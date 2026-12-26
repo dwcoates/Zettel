@@ -255,6 +255,43 @@ test_the_run_profile_leaves_dev_entries_out() {
   if [ "$RC" -eq 0 ] && has "tool	" && ! has "devtool"; then pass "--profile run leaves dev entries out"; else fail "profile selection" "rc=$RC" "$OUT"; fi
 }
 
+# mixed_entries: an entry of each profile, and one of another platform, none met.
+mixed_entries() {
+  local of_run="${PROGRAM/\"id\": \"tool\"/\"id\": \"of-run\"}"
+  local of_dev="${of_run/of-run/of-dev}" of_linux="${of_run/of-run/of-linux}"
+  manifest "[$of_run, ${of_dev/\"profile\": \"run\"/\"profile\": \"dev\"}, ${of_linux/darwin/linux}]"
+}
+
+test_check_and_install_act_on_the_profiles_entries_of_this_platform() {
+  local bad="" profile want verb
+  while read -r profile want; do
+    for verb in check install; do
+      new_case; mixed_entries
+      run "$verb" --profile "$profile"
+      [ "$(grep -oE '^\[requirements\] (missing|ok) +of-[a-z]+' <<<"$OUT" | grep -oE 'of-[a-z]+$' | paste -sd, -)" = "$want" ] || bad="$bad [$verb $profile: rc=$RC $OUT]"
+    done
+  done <<'EOF'
+run of-run
+dev of-dev
+all of-run,of-dev
+EOF
+  if [ -z "$bad" ]; then pass "check and install act on the profile's entries of this platform alone"; else fail "entries acted on:$bad"; fi
+}
+
+test_uninstall_acts_on_every_profiles_entries_of_this_platform() {
+  local out
+  out="$(REQUIREMENTS_SH_LIB=1 ZETTEL_REQUIREMENTS_PLATFORM=darwin bash -c '
+    . "$1"
+    uninstall_entry() { field "$1" .id; }
+    purge_legacy_hook_entries() { :; }
+    entry() { printf "{\"id\":\"%s\",\"kind\":\"%s\",\"profile\":\"%s\",\"platforms\":[\"%s\"]}\n" "$@"; }
+    ENTRIES="$(entry holder socket_holder run darwin; entry a program run darwin; entry b program dev darwin; entry c program run linux)"
+    index_fields; cmd_uninstall' _ "$RUNNER" 2>&1 | grep -v "^\[requirements\]")"
+  if [ "$out" = $'a\nb\nholder' ]; then
+    pass "uninstall acts on every profile's entries of this platform, the socket holders last"
+  else fail "uninstall's entries" "$out"; fi
+}
+
 test_another_platforms_entry_is_left_out() {
   new_case
   manifest "[$PROGRAM]"
@@ -1038,6 +1075,41 @@ test_installing_an_emacs_source_builds_and_replaces_the_app() {
   else fail "source install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
+# Emacs finds the native libraries it ships only when it was built at a path that
+# holds no link.
+test_an_emacs_source_is_built_at_its_directorys_real_path() {
+  local real
+  new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
+  real="$(cd "$CASE/tmp" && pwd -P)"
+  ln -s "$real" "$CASE/linked-tmp"
+  EXTRA_ENV="TMPDIR=$CASE/linked-tmp" run install
+  case "$(build_dir)" in
+    "$real"/zettel-emacs.*) pass "a temporary directory reached through a link is built in at its real path" ;;
+    *) fail "real build path" "built in $(build_dir), not under $real" "rc=$RC" "$OUT" ;;
+  esac
+}
+
+test_a_build_directory_whose_path_holds_a_space_is_refused() {
+  local dir="$TMP/a space" rc=0 out
+  mkdir -p "$dir"
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  out="$(TMPDIR="$dir" new_build_dir thing Thing zettel-thing 2>&1)" || rc=$?
+  if [ "$rc" -eq 1 ] && [ -z "$(ls -A "$dir")" ] && [[ "$out" == *"ERROR: install: thing: Thing does not build in a path holding a space"* ]]; then
+    pass "a build directory whose path holds a space is refused, and none is left"
+  else fail "space in the build path" "rc=$rc" "$out" "$(ls -A "$dir")"; fi
+}
+
+test_a_build_directory_that_cannot_be_made_is_said() {
+  local rc=0 out
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  out="$(TMPDIR="$TMP/nowhere" new_build_dir thing Thing zettel-thing 2>&1)" || rc=$?
+  if [ "$rc" -eq 1 ] && [[ "$out" == *"ERROR: install: thing: no build directory could be made under $TMP/nowhere"* ]]; then
+    pass "a build directory that cannot be made is said"
+  else fail "no build directory" "rc=$rc" "$out"; fi
+}
+
 test_installing_an_emacs_source_names_and_signs_the_app_as_zettel_emacs() {
   new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
   run install
@@ -1255,6 +1327,18 @@ test_another_build_of_emacs_compiles_the_packages_again() {
   else fail "emacs build" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
+# The failure is what names the build's directory.
+test_a_native_module_is_built_at_its_directorys_real_path() {
+  local real
+  packages_case
+  real="$(cd "$CASE/tmp" && pwd -P)"
+  ln -s "$real" "$CASE/linked-tmp"
+  EXTRA_ENV="TMPDIR=$CASE/linked-tmp STUB_MAKE_NO_MODULE=1" run install
+  if [ "$RC" -eq 1 ] && has "the build made no base-module in $real/zettel-module."; then
+    pass "a native module is built at its directory's real path"
+  else fail "module's real build path" "want $real" "rc=$RC" "$OUT"; fi
+}
+
 test_a_failed_packages_install_says_which_step_and_leaves_no_stamp() {
   local env want bad=""
   while IFS='|' read -r env want; do
@@ -1449,6 +1533,15 @@ libgccjit-{gcc-major}-dev|libgccjit-15-dev
 CASES
   unset -f brew gcc
   if [ -z "$bad" ]; then pass "expand_placeholders replaces every placeholder"; else fail "expand_placeholders:$bad"; fi
+}
+
+# Bash 5.2 reads an `&` in a replacement as the text it replaces.
+test_expand_placeholders_keeps_an_ampersand_in_a_path() {
+  local got
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  got="$(HOME='/r&d' expand_placeholders "--prefix={home}/.local")"
+  if [ "$got" = '--prefix=/r&d/.local' ]; then pass "expand_placeholders keeps an ampersand in a path"; else fail "ampersand in a path" "$got"; fi
 }
 
 test_expand_placeholders_fails_when_gcc_cannot_say_its_version() {
@@ -2836,6 +2929,48 @@ test_check_json_reports_each_entry() {
   else fail "json" "rc=$RC" "$OUT"; fi
 }
 
+test_check_json_with_no_entry_is_an_empty_list() {
+  new_case; manifest "[]"
+  run check --json
+  if [ "$RC" -eq 0 ] && [ "$OUT" = "[]" ]; then
+    pass "check --json with no entry prints an empty list"
+  else fail "json with no entry" "rc=$RC" "$OUT"; fi
+}
+
+# Every jq on this machine's PATH prints it, since the runner takes whichever
+# comes first there.
+test_check_json_keeps_values_of_every_shape() {
+  local bad="" jq got tried=0
+  local want='[["one","root","missing","a\nb \"q\" \\ \t","fix\nit",true],["two","root","ok","","",false]]'
+  while IFS= read -r jq; do
+    tried=$((tried + 1))
+    # shellcheck disable=SC2030 # each jq is first on its own subshell's PATH.
+    got="$(REQUIREMENTS_SH_LIB=1 PATH="$(dirname "$jq"):$PATH" bash -c '
+      . "$1"
+      REPORTS=("{\"id\":\"one\",\"kind\":\"k\",\"_system\":\"root\",\"profile\":\"run\",\"optional\":true,\"why\":\"w\"}" missing "$2" "$3"
+        "{\"id\":\"two\",\"kind\":\"k\",\"_system\":\"root\",\"profile\":\"run\",\"why\":\"w\"}" ok "" "unused")
+      print_reports' _ "$RUNNER" $'a\nb "q" \\ \t' $'fix\nit' 2>&1 | jq -c '[.[] | [.id, .system, .status, .detail, .fix, .optional]]')"
+    [ "$got" = "$want" ] || bad="$bad [$jq: $got]"
+  done < <(type -ap jq | sort -u)
+  if [ -z "$bad" ] && [ "$tried" -gt 0 ]; then
+    pass "check --json keeps line breaks, quotes, tabs and empty values, and no fix for a met entry"
+  else fail "json values:$bad" "tried $tried"; fi
+}
+
+# jq reads raw input a few KB at a time, so the text is long enough to cross that
+# many times, and its characters are two and three bytes long.
+test_check_json_keeps_long_text_of_wide_characters() {
+  new_case
+  local entries="" text="" i
+  for ((i = 0; i < 40; i++)); do text="${text}設定→é"; done
+  for ((i = 0; i < 40; i++)); do entries="$entries${entries:+, }{\"id\": \"e$i\", \"kind\": \"program\", \"why\": \"$text\", \"profile\": \"run\", \"platforms\": [\"darwin\"], \"command\": \"none$i\", \"install\": {\"brew\": \"b\"}}"; done
+  manifest "[$entries]"
+  run check --json
+  if [ "$RC" -eq 1 ] && [ "$(jq -r '.[].why' <<<"$OUT" | sort -u)" = "$text" ] && [ "$(jq length <<<"$OUT")" -eq 40 ]; then
+    pass "check --json keeps every character of a long report"
+  else fail "long json" "rc=$RC" "$(head -c 400 <<<"$OUT")"; fi
+}
+
 test_usage_errors_exit_two() {
   new_case; manifest "[$PROGRAM]"
   local bad=""
@@ -2958,6 +3093,102 @@ test_field_answers_exactly_as_jq_does() {
   got="$(field '{"id": "unloaded"}' .id)"
   [ "$got" = unloaded ] || bad="$bad [unloaded: got <$got>]"
   if [ -z "$bad" ]; then pass "field answers exactly as jq does, for every shape of field"; else fail "field against jq:$bad"; fi
+}
+
+test_the_linked_worktrees_are_resolved_once_per_list() {
+  local out
+  mkdir -p "$TMP/linked/a/skills" "$TMP/linked/b" "$TMP/linked/c" "$TMP/linked/elsewhere"
+  out="$(REQUIREMENTS_SH_LIB=1 bash -c '
+    . "$1"; dir="$2"; calls="$2/calls"; : >"$calls"
+    module_linked_worktrees() { echo asked >>"$calls"; printf "%s\n" "$WORKTREE_ROOTS"; }
+    say_if() { if in_linked_worktree "$1"; then echo "in ${1#"$dir"/}"; else echo "out ${1#"$dir"/}"; fi; }
+    WORKTREES_READ=1; WORKTREE_ROOTS="$dir/a"$'"'\n'"'"$dir/b"
+    say_if "$dir/a/skills"; say_if "$dir/b"; say_if "$dir/c"; say_if "$dir/elsewhere"; say_if "$dir/bb"
+    echo "asked $(wc -l <"$calls" | tr -d " ")"
+    WORKTREE_ROOTS="$dir/c"
+    say_if "$dir/c/gone/deeper"; say_if "$dir/b"
+    echo "asked $(wc -l <"$calls" | tr -d " ")"' _ "$RUNNER" "$TMP/linked" 2>&1)"
+  if [ "$out" = "in a/skills
+in b
+out c
+out elsewhere
+out bb
+asked 1
+in c/gone/deeper
+out b
+asked 2" ]; then
+    pass "the linked worktrees are resolved once for a list, and again for another"
+  else fail "linked worktrees resolved once" "$out"; fi
+}
+
+test_field_list_into_answers_exactly_as_jq_does() {
+  local bad="" e p item got want items=()
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  e='{"id":"x","plain":["a","b c",3,true,"*"],"none":[],"null":null,"off":false,"empty":["","z"],"lines":["a\nb","c"],"tabs":["a\tb"],"tail":["a\tb",""],"tails":["a\nb","","c",""],"mixed":["a",null,false,"b"],"nested":[["a"],{"k":"v"}],"object":{"k":["deep","er"],"n":1},"text":"word"}'
+  # shellcheck disable=SC2034 # ENTRIES is the sourced runner's, read by index_fields.
+  ENTRIES="$e"
+  index_fields
+  for item in "$e" '{"id":"unloaded","plain":["q"]}'; do
+    for p in .plain .none .null .off .empty .lines .tabs .tail .tails .mixed .nested .object .object.k .missing .object.missing .missing.deeper; do
+      items=(stale)
+      field_list_into items "$item" "$p"
+      # The "x" keeps the line breaks that end an answer.
+      got="$([ "${#items[@]}" -eq 0 ] || printf '%s\n' "${items[@]}"; printf x)"
+      want="$(printf '%s\n' "$item" | jq -r "$p // [] | .[]"; printf x)"
+      [ "$got" = "$want" ] || bad="$bad [$p: got <$got> want <$want>]"
+    done
+  done
+  # A value that is no list is jq's own refusal, and leaves nothing behind.
+  if (field_list_into items "$e" .text) 2>/dev/null; then bad="$bad [.text was answered]"; fi
+  if [ -z "$bad" ]; then pass "field_list_into answers exactly as jq does, for every shape of list"; else fail "field_list_into against jq:$bad"; fi
+}
+
+test_a_check_never_reads_the_callers_input() {
+  new_case
+  manifest "[$VERSIONED]"
+  write_stub tool 'if read -r line; then echo "tool 1.0 read $line"; else echo "tool 3.1"; fi'
+  run check <<<"the caller's input"
+  if [ "$RC" -eq 0 ] && has "ok          tool"; then
+    pass "a program a check asks never reads the caller's input"
+  else fail "check input" "rc=$RC" "$OUT"; fi
+}
+
+test_an_entry_jq_cannot_read_as_one_fails_the_run() {
+  new_case
+  manifest '[{"id": "tool", "kind": "program", "why": "w", "profile": "run", "command": "tool", "install": "text"}]'
+  run list
+  if [ "$RC" -eq 2 ] && has "load: reading the manifests' entries failed"; then
+    pass "a manifest entry jq cannot read as one fails the run, saying so"
+  else fail "unreadable entry" "rc=$RC" "$OUT"; fi
+}
+
+test_a_git_hook_alone_asks_nothing_about_worktrees() {
+  new_case
+  manifest '[{"id": "h", "kind": "git_hook", "why": "w", "profile": "dev", "hook": "pre-commit", "source": ".githooks/pre-commit", "markers": ["M"]}]'
+  run check --profile run
+  if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ! ran "worktree"; then
+    pass "a hook, whose source is a path, is no question about worktrees"
+  else fail "hook and worktrees" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_a_source_in_the_repository_is_a_worktree_question_whatever_its_kind() {
+  local out
+  out="$(REQUIREMENTS_SH_LIB=1 bash -c '
+    . "$1"
+    worktree_list() { echo /main; }
+    ENTRIES="{\"id\":\"x\",\"kind\":\"other\",\"source\":{\"repo\":\"r\"}}"; index_fields; resolve_worktrees; echo "$WORKTREES_READ [$WORKTREE_ROOTS]"' _ "$RUNNER" 2>&1)"
+  if [ "$out" = "1 [/main]" ]; then
+    pass "an entry sourced in the repository has the worktree list read, whatever its kind"
+  else fail "source in the repository" "$out"; fi
+}
+
+test_a_link_asked_about_before_the_list_is_read_fails_hard() {
+  local out rc=0
+  out="$(REQUIREMENTS_SH_LIB=1 bash -c '. "$1"; in_linked_worktree /x; echo answered' _ "$RUNNER" 2>&1)" || rc=$?
+  if [ "$rc" -eq 2 ] && grep -qF "worktrees: asked before resolve_worktrees read the list" <<<"$out" && ! grep -q answered <<<"$out"; then
+    pass "asking whether a path is in a linked worktree before the list is read fails hard"
+  else fail "linked worktree question before the read" "rc=$rc" "$out"; fi
 }
 
 test_index_fields_fails_on_entries_it_cannot_decode() {
@@ -3160,8 +3391,13 @@ group_manifest() {
   test_a_shared_id_declared_differently_is_refused
   test_a_shared_id_declared_identically_loads_once
   test_the_run_profile_leaves_dev_entries_out
+  test_check_and_install_act_on_the_profiles_entries_of_this_platform
+  test_uninstall_acts_on_every_profiles_entries_of_this_platform
   test_another_platforms_entry_is_left_out
   test_check_json_reports_each_entry
+  test_check_json_with_no_entry_is_an_empty_list
+  test_check_json_keeps_values_of_every_shape
+  test_check_json_keeps_long_text_of_wide_characters
   test_usage_errors_exit_two
   test_version_ge
 }
@@ -3230,6 +3466,7 @@ group_settings() {
   test_only_refuses_an_id_no_entry_has
   test_only_is_refused_by_every_other_verb
   test_expand_placeholders
+  test_expand_placeholders_keeps_an_ampersand_in_a_path
   test_expand_placeholders_fails_when_gcc_cannot_say_its_version
   test_claude_config_roots_adds_the_work_accounts_root_only_when_named
   test_skills_dirs_are_the_config_roots_skills_dirs
@@ -3260,6 +3497,9 @@ group_emacs_build() {
   test_a_linux_emacs_source_without_this_managers_deps_builds_nothing
   test_a_failed_linux_emacs_dependency_install_builds_nothing
   test_installing_an_emacs_source_builds_and_replaces_the_app
+  test_an_emacs_source_is_built_at_its_directorys_real_path
+  test_a_build_directory_whose_path_holds_a_space_is_refused
+  test_a_build_directory_that_cannot_be_made_is_said
   test_installing_an_emacs_source_names_and_signs_the_app_as_zettel_emacs
   test_installing_an_emacs_source_prunes_only_the_dated_zettel_emacs_backups
   test_installing_an_emacs_source_leaves_and_logs_the_old_emacs_app
@@ -3276,6 +3516,7 @@ group_emacs_packages() {
   test_install_clones_and_compiles_each_package_after_what_it_needs
   test_a_new_commit_builds_the_package_and_what_needs_it_again
   test_another_build_of_emacs_compiles_the_packages_again
+  test_a_native_module_is_built_at_its_directorys_real_path
   test_a_failed_packages_install_says_which_step_and_leaves_no_stamp
   test_the_packages_wait_for_the_emacs_that_compiles_them
   test_the_users_packages_are_installed_beside_zettels_and_removed_with_their_name
@@ -3432,6 +3673,13 @@ group_loading() {
   test_a_worktree_question_before_the_list_is_read_fails_hard
   test_a_run_reads_the_hook_directory_once
   test_field_answers_exactly_as_jq_does
+  test_the_linked_worktrees_are_resolved_once_per_list
+  test_field_list_into_answers_exactly_as_jq_does
+  test_a_check_never_reads_the_callers_input
+  test_an_entry_jq_cannot_read_as_one_fails_the_run
+  test_a_git_hook_alone_asks_nothing_about_worktrees
+  test_a_source_in_the_repository_is_a_worktree_question_whatever_its_kind
+  test_a_link_asked_about_before_the_list_is_read_fails_hard
   test_index_fields_fails_on_entries_it_cannot_decode
   test_enabled_by_naming_an_unknown_feature_is_refused
   test_an_empty_enabled_by_is_refused

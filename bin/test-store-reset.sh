@@ -279,6 +279,19 @@ else
     pass "a store that dies on boot fails and the sidecar is never started"
 fi
 
+# A store that runs and never opens its socket ends the reset at the bound, with
+# the sidecar left down. The bound is 0: what follows it is the subject.
+root="$(arrange reset-store-silent)"
+if act "$root" ZETTEL_STORE_RESET=1 STUB_STORE_SOCK= ZETTEL_STORE_SOCK_MAX=0; then
+    fail "a store that never opens its socket should fail the reset"
+elif ! grep -q "did not appear within the 0s upper bound" "$root/err"; then
+    fail "the failure should name the bound the socket missed, got: $(cat "$root/err")"
+elif grep -q '^bootstrap .*shim-claude-sidecar' "$root/transcript"; then
+    fail "the sidecar must not start against a store with no socket"
+else
+    pass "a store that never opens its socket fails the reset and starts no sidecar"
+fi
+
 # A KEPT-ALIVE SERVICE IS NEVER KILLED. `launchctl kill` cannot stop a service
 # whose plist sets KeepAlive -- launchd relaunches it with a new pid -- so the
 # reset must not reach for one at all.
