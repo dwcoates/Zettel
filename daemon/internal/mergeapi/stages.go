@@ -1,4 +1,4 @@
-package workspaceapi
+package mergeapi
 
 import (
 	"fmt"

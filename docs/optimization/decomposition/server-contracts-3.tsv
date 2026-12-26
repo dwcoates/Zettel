@@ -1,0 +1,9 @@
+# Two homes server-contracts.tsv gave that reached too far, for
+# daemon/reposcans/movedecls -spec: who created a workspace is what the deploy
+# config's hook lists are for, so it is the merge's contract, and the split of a
+# stored test run from its output is the state's own.
+internal/workspaceapi	Originator	internal/mergeapi
+internal/workspaceapi	OriginatorUserOrWorkspace	internal/mergeapi
+internal/workspaceapi	OriginatorEmojiAck	internal/mergeapi
+internal/mergeapi	PaintedMergeTestsRunOutput	internal/state/mergestate
+internal/mergeapi	StripMergeTestsRunOutput	internal/state/mergestate

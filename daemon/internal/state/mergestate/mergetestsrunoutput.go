@@ -1,4 +1,4 @@
-package mergeapi
+package mergestate
 
 import (
 	frontendv1 "zettel/proto/frontend/v1"

@@ -1485,3 +1485,8 @@ internal/workspace	prefixShape	internal/workspaceapi
 internal/workspace	slugShaped	internal/workspaceapi
 internal/workspace	standingNames	internal/workspaceapi
 internal/workspace	TurnEnds	internal/workspaceapi
+internal/mergeapi	PaintedMergeTestsRunOutput	internal/state/mergestate
+internal/mergeapi	StripMergeTestsRunOutput	internal/state/mergestate
+internal/workspaceapi	Originator	internal/mergeapi
+internal/workspaceapi	OriginatorEmojiAck	internal/mergeapi
+internal/workspaceapi	OriginatorUserOrWorkspace	internal/mergeapi
