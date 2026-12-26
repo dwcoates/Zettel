@@ -122,20 +122,22 @@ func TestHostUsesHoldsAReadOfNoBudgetToTheOneInForce(t *testing.T) {
 	t0 := time.Date(2026, 12, 26, 2, 16, 0, 0, time.UTC)
 	cases := []struct {
 		name    string
+		stated  float64
 		inForce func() (InForce, error)
 		// want is the use said, or the failure.
 		want string
 	}{
-		{"the budget in force", func() (InForce, error) { return InForce{Budget: 12}, nil }, "1.0s at 3.0 of 12.0 cores, 100% of it under half"},
-		{"the governor turned on since", governed, "1.0s, the tests' cores not known"},
-		{"what is in force cannot be read", func() (InForce, error) { return InForce{}, broken }, "the budget of a journal entry that states none: the switch cannot be read"},
+		{"the budget in force", 0, func() (InForce, error) { return InForce{Budget: 12}, nil }, "1.0s at 3.0 of 12.0 cores, 100% of it under half"},
+		{"the governor turned on since", 0, governed, "1.0s, the tests' cores not known"},
+		{"what is in force cannot be read", 0, func() (InForce, error) { return InForce{}, broken }, "the budget of a journal entry that states none: the switch cannot be read"},
+		{"no entry needs what cannot be read", 8, func() (InForce, error) { return InForce{}, broken }, "1.0s at 3.0 of 8.0 cores, 100% of it under half"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: as a run of a testrun older than the budget journals.
+			// Arrange: a run of a testrun older than the budget states none.
 			h := seatHost(t, 2, 19, 4242, &recLog{})
 			h.InForce = tc.inForce
-			writeJournal(t, h.Pool.Dir, "1-1", line(t, JournalEntry{At: t0, Kind: EntryDecided, Cause: CauseTick, HostCores: 9, TestsCores: 3, Limits: "off"}))
+			writeJournal(t, h.Pool.Dir, "1-1", line(t, JournalEntry{At: t0, Kind: EntryDecided, Cause: CauseTick, HostCores: 9, TestsCores: 3, Limits: "off", BudgetCores: tc.stated}))
 
 			// Act
 			uses, err := h.Uses(Span{From: t0, To: t0.Add(time.Second)})

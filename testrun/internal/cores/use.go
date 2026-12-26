@@ -2,6 +2,7 @@ package cores
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -77,12 +78,18 @@ func UseOf(journal []JournalEntry, span Span, budget float64) Use {
 // target, or with the governor off the budget it states, else budget.
 func (e JournalEntry) inForce(budget float64) float64 {
 	switch {
-	case e.Limits != OffLimits.Name():
-		return e.TargetCores
-	case e.BudgetCores > 0:
+	case e.withoutBudget():
+		return budget
+	case e.Limits == OffLimits.Name():
 		return e.BudgetCores
 	}
-	return budget
+	return e.TargetCores
+}
+
+// withoutBudget is whether e was read with the governor off and states no
+// budget.
+func (e JournalEntry) withoutBudget() bool {
+	return e.Limits == OffLimits.Name() && e.BudgetCores <= 0
 }
 
 // Said is u for the log.
@@ -102,13 +109,15 @@ func (h Host) Uses(spans ...Span) ([]Use, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := h.InForce()
-	if err != nil {
-		return nil, fmt.Errorf("the budget of a journal entry that states none: %w", err)
+	var now InForce
+	if slices.ContainsFunc(journal, JournalEntry.withoutBudget) {
+		if now, err = h.InForce(); err != nil {
+			return nil, fmt.Errorf("the budget of a journal entry that states none: %w", err)
+		}
 	}
 	out := make([]Use, len(spans))
 	for i, s := range spans {
-		out[i] = UseOf(journal, s, f.Budget)
+		out[i] = UseOf(journal, s, now.Budget)
 	}
 	return out, nil
 }
