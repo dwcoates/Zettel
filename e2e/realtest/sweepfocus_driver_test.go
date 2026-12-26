@@ -119,8 +119,8 @@ func TestSweepFocusGiveBack(t *testing.T) {
 // sweepFocusEmacsPid answers which Emacs to bring forward, or zero when none is
 // answering.
 //
-// An editor that is not answering is NOT a failure here: realtests 1, 2, 3 and
-// 5 through 8 each start their own, and the sweep's first press against a new
+// An editor that is not answering is NOT a failure here: realtests 1 and 9
+// start their own, and the sweep's first press against a new
 // process takes focus for it.
 func sweepFocusEmacsPid(ctx context.Context, t *testing.T, runDir string) int {
 	t.Helper()

@@ -16,15 +16,14 @@
 // verified the module against a bare sandbox Doom profile with elisp-driven
 // acts, which is the opposite of what a realtest is for.
 //
-// THE BUILD TAG IS THE FIRST GUARD and the environment gate is the second: no
-// realtest can be reached by `go test ./...`, and even under the tag
-// TestRealtest* skips unless bin/realtest.sh has set ZETTEL_REALTEST=1.
-// bin/realtest.sh is the only supported entry point, because the preflight it
-// performs — the readiness gate, the human-in-Emacs refusal, the backups — is
-// not optional.
+// THE BUILD TAG IS THE FIRST GUARD and the environment gate is the second: the
+// three acts carry the `realtest` tag, so no `go test ./...` reaches one, and
+// even under the tag TestRealtest* skips unless bin/realtest.sh has set
+// ZETTEL_REALTEST=1. bin/realtest.sh is the only supported entry point, because
+// the preflight it performs — the readiness gate, the human-in-Emacs refusal,
+// the backups — is not optional.
 //
-// Every unit test in this package runs under the same tag and needs none of
-// that: they exercise the harvester, the phase reader and the source
-// enumeration against fixtures in t.TempDir(), touch no real path, and start no
-// process.
+// The pure helpers and their unit tests carry no tag and run in the e2e
+// module's ordinary unit pass: they work on fixtures in t.TempDir(), touch no
+// real path, and start no process.
 package realtest

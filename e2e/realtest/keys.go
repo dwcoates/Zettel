@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -77,66 +76,6 @@ type Chord struct {
 	// RepeatWhy says why this chord is, or is not, repeatable, so a reader of
 	// a finding can check the judgement rather than take it.
 	RepeatWhy string
-	// MarkFree says Emacs is NOT OBLIGED to leave an input mark for this
-	// chord, so the absence of both marks says nothing about whether it
-	// arrived.
-	//
-	// IT IS A PROPERTY OF THE CHORD AND THE MOMENT, NOT OF THE CHORD ALONE,
-	// and the quit character is the whole reason the field exists. Where a
-	// `C-g` lands while Emacs is BUSY — inside a command, with no key read
-	// standing — `kbd_buffer_store_buffered_event` hands the `quit_char` to
-	// `handle_interrupt` instead of storing it, so `read_char` never returns
-	// it and `record_char` never records it, and the `quit-flag` it arms is
-	// taken by whatever eventually notices. That press leaves no mark and can
-	// only be judged by its effect.
-	//
-	// WHERE A KEY READ IS STANDING IT IS AN ORDINARY KEY, and this field must
-	// be false for it. Inside a minibuffer read, `read_key_sequence` reads the
-	// `C-g` as a key sequence like any other and dispatches it to
-	// `abort-minibuffers` / `minibuffer-keyboard-quit`, so `record_char`
-	// records it and `(recent-keys)` grows. The 2026-09-13 11:10 sweep proves
-	// it from both sides in one run: realtest 5's ring ends
-	// `... SPC <tab> n C-g <escape>` for a `C-g` that closed the prompt, while
-	// realtests 6, 7 and 8 reported "the quit character leaves NO mark" for
-	// three presses whose rings gained nothing at all — which, on the corrected
-	// model, is a key that never arrived.
-	//
-	// A mark-free chord is judged by its EFFECT instead (DeliveryEffect), and
-	// where no effect is supplied its delivery is UNDETERMINED and blamed on
-	// nobody.
-	MarkFree bool
-	// MarkFreeWhy says why this chord leaves no mark, so a reader of a finding
-	// can check the judgement rather than take it.
-	MarkFreeWhy string
-	// Interrupting says this chord is the QUIT CHARACTER, whose meaning
-	// depends on what Emacs is doing at the instant it lands.
-	//
-	// THE HARNESS IS THE THING MOST LIKELY TO BE MAKING EMACS BUSY. Every
-	// other key is queued while Emacs executes lisp and read as a key when it
-	// next looks; a `quit_char` is not queued at all —
-	// `kbd_buffer_store_buffered_event` hands it to `handle_interrupt`, so it
-	// never reaches `read_key_sequence`, never reaches
-	// `minibuffer-keyboard-quit`, and never reaches `record_char`. The prompt
-	// stays up and the ring does not grow, which is indistinguishable from a
-	// key that was dropped by the window server.
-	//
-	// AND THE CONFIRMATION USED TO BE WHAT MADE EMACS BUSY. `confirm` opened
-	// its first emacsclient probe within a millisecond of the post and then
-	// re-probed every 50ms, twice per turn once an effect was supplied, so the
-	// editor was executing this harness's own lisp for most of the window in
-	// which it had to read the key. A press of the same chord, to the same
-	// pid, with nothing talking to Emacs, was recorded and dismissed the
-	// prompt; six presses inside the 2026-09-13 12:13 sweep were not. The
-	// difference was the probe traffic, and it is ours.
-	//
-	// So an interrupting chord gets a QUIET WINDOW: the editor is left alone
-	// after the post for long enough to turn its run loop and read the key,
-	// and re-read at a slower cadence afterwards. The hold is what keeps the
-	// target's key window open across it (keydriver.swift).
-	Interrupting bool
-	// InterruptingWhy says why, so a reader of a finding can check the
-	// judgement rather than take it.
-	InterruptingWhy string
 	// Recorded is how `(key-description (recent-keys))` SPELLS this chord
 	// after Emacs has read it, where that is not `Emacs`.
 	//
@@ -151,10 +90,10 @@ type Chord struct {
 	// `SPC TAB f` in realtest 7 while the ring plainly ended
 	// `<escape> <escape> SPC <tab> n`.
 	//
-	// The credit check therefore compares against EMACS'S OWN SPELLING
-	// (`SpellRecorded`) and the human-readable notes keep `Emacs`, which is
-	// the spelling a reader would type. A chord that says nothing here is
-	// recorded exactly as it is typed, which is the ordinary case.
+	// The press is therefore looked for under EMACS'S OWN SPELLING
+	// (`recorded`), and the human-readable notes keep `Emacs`, which is the
+	// spelling a reader would type. A chord that says nothing here is recorded
+	// exactly as it is typed, which is the ordinary case.
 	Recorded string
 }
 
@@ -167,30 +106,6 @@ func (c Chord) recorded() string {
 	return c.Emacs
 }
 
-// SpellRecorded renders a chord sequence the way `(recent-keys)` renders it
-// once Emacs has read it.
-//
-// It is the ONLY spelling a `(recent-keys)` assertion may be written against.
-// wsActSpell renders the same sequence the way a reader types it, and the two
-// differ wherever a physical key arrives as a function key symbol rather than
-// as the ASCII character `kbd` reads its name as.
-func SpellRecorded(sequence []Chord) string {
-	parts := make([]string, 0, len(sequence))
-	for _, chord := range sequence {
-		parts = append(parts, chord.recorded())
-	}
-	return strings.Join(parts, " ")
-}
-
-// markFreeWhy is MarkFreeWhy with the answer every mark-free chord that says
-// nothing gives.
-func (c Chord) markFreeWhy() string {
-	if c.MarkFreeWhy != "" {
-		return c.MarkFreeWhy
-	}
-	return "this chord is recorded as leaving no input mark, and no reason was given"
-}
-
 // repeatWhy is RepeatWhy with the answer every chord that says nothing gives.
 func (c Chord) repeatWhy() string {
 	if c.RepeatWhy != "" {
@@ -198,32 +113,6 @@ func (c Chord) repeatWhy() string {
 	}
 	return "it advances the editor's state, so a second delivery would not be a no-op"
 }
-
-// The chords the self-test presses. Both are harmless: they change which
-// workspace is selected and nothing else, and the editor is left standing
-// afterwards either way.
-//
-// On this Emacs build the Command key is `super` and the Option key is `meta`
-// (the NS defaults, which ~/.config/doom does not override), so `s-}` is
-// Command+Shift+] and `M-2` is Option+2.
-var (
-	// SwitchRight is `s-}`, bound to `zettel-workspace-switch-right`
-	// (lisp/keybindings.el).
-	SwitchRight = Chord{
-		Emacs:     "s-}",
-		Keycode:   30, // ]
-		Modifiers: []string{"command", "shift"},
-		Why:       "selects the next workspace tab; it changes the selection and nothing else",
-	}
-	// SwitchToSecond is `M-2`, bound to `zettel-workspace-switch-to-workspace-2`
-	// through the numerals minor-mode map.
-	SwitchToSecond = Chord{
-		Emacs:     "M-2",
-		Keycode:   19, // 2
-		Modifiers: []string{"option"},
-		Why:       "selects the second drawn workspace tab; it changes the selection and nothing else",
-	}
-)
 
 // KeyDriver posts real key events to one process.
 type KeyDriver struct {
@@ -316,23 +205,6 @@ func (d *KeyDriver) Press(ctx context.Context, chord Chord) error {
 	return err
 }
 
-// PressWithEffect posts one chord and confirms it by the EFFECT it is pressed
-// for, alongside Emacs's own input marks.
-//
-// It exists for the mark-free chords (Chord.MarkFree): a key Emacs is not
-// obliged to record cannot be confirmed by the marks, and the thing the caller
-// is about to look at anyway — the standing minibuffer closing — is the only
-// account of that key there is. Supplying it here rather than checking it
-// afterwards is what keeps the verdict SINGLE-VALUED: one observation settles
-// both "did the key arrive" and "did it do what it is pressed for", so the run
-// cannot report a delivery failure and a product finding about the same press.
-//
-// The effect is polled INSIDE the hold, so the target keeps its key window for
-// exactly as long as the answer takes and no longer.
-func (d *KeyDriver) PressWithEffect(ctx context.Context, chord Chord, effect *DeliveryEffect) (DeliveryReceipt, error) {
-	return d.press(ctx, chord, effect)
-}
-
 // DrainNotes takes what the presses have said about themselves and empties the
 // list, so a caller can put them in its manifest without reporting any of them
 // twice.
@@ -355,12 +227,6 @@ func (d *KeyDriver) DrainNotes() []string {
 // the editor, and the receipt says so rather than claiming a delivery nobody
 // checked.
 func (d *KeyDriver) PressWithReceipt(ctx context.Context, chord Chord) (DeliveryReceipt, error) {
-	return d.press(ctx, chord, nil)
-}
-
-// press is the one press path; PressWithReceipt and PressWithEffect differ
-// only in whether an effect is supplied to confirm a mark-free chord by.
-func (d *KeyDriver) press(ctx context.Context, chord Chord, effect *DeliveryEffect) (DeliveryReceipt, error) {
 	if d.helper == "" {
 		return DeliveryReceipt{Chord: chord}, fmt.Errorf("the key helper has not been built; call Build first")
 	}
@@ -397,25 +263,23 @@ func (d *KeyDriver) press(ctx context.Context, chord Chord, effect *DeliveryEffe
 		// application the moment the hold ends, so a reading taken afterwards
 		// would always say unfocused.
 		var focus FocusReading
-		observed := false
 		verdict, reason := DeliveryUndetermined, "the helper never reported the key as posted"
 		out, err := d.post(ctx, chord, func() {
-			verdict, reason, after, observed = d.confirm(ctx, chord, before, effect)
+			verdict, reason, after = d.confirm(ctx, chord, before)
 			focus = ReadEmacsFocus(ctx, d.Client)
 		})
 		d.noteRefocus(chord, out)
 
 		receipt = DeliveryReceipt{
-			Chord:          chord,
-			Verdict:        verdict,
-			Reason:         reason,
-			Attempts:       attempt,
-			Helper:         out,
-			Before:         before,
-			After:          after,
-			Elapsed:        time.Since(started),
-			Focus:          focus,
-			EffectObserved: observed,
+			Chord:    chord,
+			Verdict:  verdict,
+			Reason:   reason,
+			Attempts: attempt,
+			Helper:   out,
+			Before:   before,
+			After:    after,
+			Elapsed:  time.Since(started),
+			Focus:    focus,
 		}
 		if err != nil {
 			return receipt, err
@@ -444,74 +308,28 @@ func (d *KeyDriver) press(ctx context.Context, chord Chord, effect *DeliveryEffe
 // the reading is one that more time cannot resolve — so the ordinary press
 // gives the owner's focus back in milliseconds. A probe that would not answer
 // is retried until the ceiling, because that one IS transient.
-// AN EFFECT, WHERE ONE IS SUPPLIED, IS THE STRONGEST ACCOUNT THERE IS and is
-// asked first: a key whose effect has happened arrived, whatever the marks say
-// or fail to say.
-func (d *KeyDriver) confirm(ctx context.Context, chord Chord, before InputMark,
-	effect *DeliveryEffect) (DeliveryVerdict, string, InputMark, bool) {
+func (d *KeyDriver) confirm(ctx context.Context, chord Chord,
+	before InputMark) (DeliveryVerdict, string, InputMark) {
 	deadline := time.Now().Add(keyDeliveryConfirmCeiling)
-	var after InputMark
-	effectFailure := ""
-
-	// THE QUIET WINDOW COMES FIRST, AND ONLY FOR A CHORD THAT NEEDS IT. Probing
-	// an editor that is about to read an ordinary key costs nothing; probing
-	// one that is about to read a quit character turns that key into an
-	// interrupt (Chord.Interrupting). So the editor is left alone for exactly
-	// as long as reading the key takes it, and no chord that does not need it
-	// pays a millisecond.
-	if delay := confirmFirstProbeDelay(chord); delay > 0 {
-		select {
-		case <-ctx.Done():
-			return DeliveryUndetermined, "the press was cancelled before the editor was read", after, false
-		case <-time.After(delay):
-		}
-	}
-
-	// THE DIAGNOSTIC CAPTURE, IF THE CALLER ASKED FOR ONE, GOES HERE AND
-	// NOWHERE ELSE. This is the first instant the editor may be spoken to
-	// without turning the key in flight into an interrupt, and it is before any
-	// probe of this harness's own has run — so the capture describes the editor
-	// as the KEY found it, not as the confirmation left it. It cannot change
-	// the verdict: nothing below reads it.
-	if effect != nil && effect.AfterQuietWindow != nil {
-		effect.AfterQuietWindow(ctx)
-	}
-
 	for {
-		if effect != nil && effect.Observed != nil {
-			happened, err := effect.Observed(ctx)
-			switch {
-			case err != nil:
-				// NOT SWALLOWED. An effect probe that would not answer has said
-				// nothing about the key, and reading its silence as "the effect
-				// has not happened" is how a press that could not be judged
-				// came back as one that was judged absent.
-				effectFailure = err.Error()
-			case happened:
-				return DeliveryArrived, "the key's own effect happened: " + effect.What, after, true
-			}
-		}
-		after = ReadInputMark(ctx, d.Client)
-		verdict, reason := judgeWithEffectProbe(chord, before, after, effectFailure)
+		after := ReadInputMark(ctx, d.Client)
+		verdict, reason := judgeDelivery(chord, before, after)
 		if verdict == DeliveryArrived {
-			return verdict, reason, after, false
+			return verdict, reason, after
 		}
-		if verdict == DeliveryUndetermined && before.ProbeFailure == "" && after.ProbeFailure == "" && effect == nil {
+		if verdict == DeliveryUndetermined && before.ProbeFailure == "" && after.ProbeFailure == "" {
 			// The ring cannot distinguish this press, and it will not start
 			// being able to. Holding focus out to the ceiling for a reading
 			// that cannot change would cost the owner's desktop for nothing.
-			// WITH AN EFFECT TO WAIT ON IT IS A DIFFERENT QUESTION: that one
-			// CAN change, and the hold is what keeps the target's key window
-			// open long enough for it to.
-			return verdict, reason, after, false
+			return verdict, reason, after
 		}
 		if ctx.Err() != nil || !time.Now().Before(deadline) {
-			return verdict, reason, after, false
+			return verdict, reason, after
 		}
 		select {
 		case <-ctx.Done():
-			return verdict, reason, after, false
-		case <-time.After(confirmPollInterval(chord)):
+			return verdict, reason, after
+		case <-time.After(keyDeliveryPollInterval):
 		}
 	}
 }
@@ -694,17 +512,4 @@ func PressViaSystemEvents(ctx context.Context, chord Chord) error {
 // so it comes back as the same spelling `kbd` takes.
 func RecentKeys(ctx context.Context, client *Client) (string, error) {
 	return client.ReadString(ctx, `(key-description (recent-keys))`)
-}
-
-// LastCommand reads which command Emacs's command loop last dispatched.
-func LastCommand(ctx context.Context, client *Client) (string, error) {
-	raw, err := client.Read(ctx, `(format "%s" last-command)`)
-	if err != nil {
-		return "", err
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return "", fmt.Errorf("the last-command probe answered %s: %w", raw, err)
-	}
-	return s, nil
 }

@@ -28,8 +28,7 @@ import (
 // processes: `bin/realtest.sh` runs the take before its first `go test` and the
 // give-back from its EXIT trap, and each realtest is its own `go test`
 // invocation in between. They are `go test -run` invocations rather than shell
-// calling `swiftc` directly, for the same reason the leftover clean and the gap
-// scan are: keydriver.swift is compiled in exactly one place (KeyDriver.Build),
+// calling `swiftc` directly, for the same reason the gap scan is: keydriver.swift is compiled in exactly one place (KeyDriver.Build),
 // and a second spelling of that compile in shell is the drift this module
 // spends its harness code avoiding.
 //

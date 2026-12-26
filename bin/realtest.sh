@@ -24,22 +24,19 @@
 # docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 # exist, what each measures, and the remediation loop they feed. e2e/REALTEST-SPEC.md
 # documents these mechanics. This script is the only supported entry point,
-# because the four refusals below are not optional.
+# because the three refusals below are not optional.
 #
 #   bin/realtest.sh                              every realtest
 #   bin/realtest.sh -run TestRealtestStartTheEditor    one, by name
 #   bin/realtest.sh 1 4 9                        a sweep, by number, in that order
-#   bin/realtest.sh --clean-leftovers            remove the workspace registry
-#                                                rows an earlier sweep left
-#                                                behind, and run nothing
 #
-#   exit 0   every realtest that was asked for ran and passed, the run left no
-#            registry row behind, and nothing was written between the sweeps
+#   exit 0   every realtest that was asked for ran and passed, and nothing was
+#            written between the sweeps
 #   exit 77  DECLINED, and the message says why; NOTHING ran
 #   exit 78  INCOMPLETE: what ran passed, but at least one realtest was SKIPPED
 #            because the world its precondition demands could not be established
-#   other    a realtest failed, or the sweep left a registry row standing, or
-#            the gap since the previous sweep held warnings or errors
+#   other    a realtest failed, or the gap since the previous sweep held
+#            warnings or errors
 #
 # 77 is the autotools "skipped" convention, used rather than 0 so a run can
 # never report a green realtest that did not execute — the same convention every
@@ -61,7 +58,7 @@
 # tests would overwrite that with state the run itself produced (and cost
 # another clone of a multi-gigabyte database each time).
 #
-# FOUR REFUSALS, and each one is here because the alternative is worse than not
+# THREE REFUSALS, and each one is here because the alternative is worse than not
 # running:
 #
 #   1. NOT DEPLOYED. Every system must be at the checkout's revision, judged by
@@ -114,15 +111,6 @@
 #      where a day-old shim submitted a keepalive prompt to the real vendor
 #      every four minutes. Nothing is killed either way; this declines and names
 #      every process to stop.
-#
-#   4. A PREVIOUS SWEEP'S REGISTRY ROWS ARE STILL STANDING. A realtest that
-#      registers or creates a workspace puts a row in the owner's registry
-#      naming a directory under the run directory; the directory goes away and
-#      the row does not unless something forgets it, and the owner's editor
-#      then reports a stale registry row for as long as it stands (owner
-#      complaint, 2026-09-13). A sweep that added its own rows on top of one
-#      would bury the evidence of which run made it, so this declines and names
-#      the remedy: bin/realtest.sh --clean-leftovers.
 
 set -euo pipefail
 
@@ -238,13 +226,8 @@ known_selectors() {
 SELECTORS=()
 GO_ARGS=()
 RUN_REGEX=""
-CLEAN_LEFTOVERS=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --clean-leftovers)
-            CLEAN_LEFTOVERS=1
-            shift
-            ;;
         -run)
             [ "$#" -ge 2 ] || decline "-run was given with no test pattern after it"
             RUN_REGEX="$2"
@@ -268,33 +251,6 @@ done
 if [ -n "$RUN_REGEX" ] && [ "${#SELECTORS[@]}" -gt 0 ]; then
     decline "-run and a realtest selector were both given; use one or the other"
 fi
-
-# ---- the leftover registry rows a previous sweep left behind --------------
-#
-# A realtest that registers or creates a workspace puts a row in the OWNER'S
-# registry naming a directory under the run directory. The run directory goes
-# away; the row does not, unless something removes it. What the owner then sees
-# is their editor reporting a stale registry row for as long as it stands:
-#
-#   workspace "workspace-c22fed997b234b27" cannot host a durable log sink
-#   (registered-dir=... [MISSING]); its records are written centrally
-#
-# That is the module telling the truth about a mess a realtest made (owner
-# complaint, 2026-09-13). So the sweep now owns three moments:
-#
-#   START — decline if any row names a directory under the realtest root.
-#           A leftover must never go unnoticed, and a sweep that piled its own
-#           rows on top of one would bury the evidence of which run made it.
-#   END   — close and forget every row under THIS run's directory, through the
-#           daemon, however the sweep ended; then fail the sweep for any that
-#           survived.
-#   --clean-leftovers — the operator's own way to clear what an older sweep
-#           left, without running a realtest at all.
-#
-# Every one of them goes through the SAME implementation
-# (e2e/realtest/leftovers.go, driven by TestCleanRealtestLeftovers), because a
-# second spelling of "which rows are a run's" in bash is how the two would come
-# to disagree about the owner's registry.
 
 # THE OWNER'S STATE ROOT, spelled once. A realtest drives the owner's real
 # Emacs.app, launched through LaunchServices with launchd's environment rather
@@ -325,26 +281,6 @@ run_harness_check() {
     env "$@" go -C "$MODULE_ROOT/e2e" test -tags realtest ./realtest/ \
         -run "^${name}\$" -count=1 -v -timeout 10m
 }
-
-if [ "$CLEAN_LEFTOVERS" = "1" ]; then
-    if [ -n "$RUN_REGEX" ] || [ "${#SELECTORS[@]}" -gt 0 ]; then
-        decline "--clean-leftovers removes registry rows and runs no realtest; asking for one as well is two different requests"
-    fi
-    command -v go >/dev/null 2>&1 || decline "go is not on PATH, and the leftover clean is a Go check in e2e/realtest"
-    command -v sqlite3 >/dev/null 2>&1 || decline "sqlite3 is not on PATH; the clean cannot read which rows the state database holds"
-    note "clearing workspace registry rows that name a directory under $REALTEST_ROOT"
-    note "each is closed and then forgotten through the daemon's command-file ingress; a daemon must be serving"
-    CLEAN_STATUS=0
-    run_harness_check TestCleanRealtestLeftovers \
-        ZETTEL_REALTEST_LEFTOVERS=clean \
-        ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || CLEAN_STATUS=$?
-    if [ "$CLEAN_STATUS" -ne 0 ]; then
-        printf '[realtest] rows are still standing (output above). If no daemon is serving, start Emacs and run this again.\n' >&2
-        exit "$CLEAN_STATUS"
-    fi
-    note "the registry holds no row under $REALTEST_ROOT"
-    exit 0
-fi
 
 PLAN=""
 if [ -n "$RUN_REGEX" ]; then
@@ -434,24 +370,6 @@ if [ -n "$NOT_READY" ]; then
     exit "$EXIT_DECLINED"
 fi
 note "every deployed system is at this checkout's revision"
-
-# ---- refusal 4: a previous sweep's registry rows --------------------------
-#
-# Before the run directory is even created, so a decline here leaves nothing
-# behind of its own. The rows it finds belong to an EARLIER sweep by
-# construction: this one has registered nothing yet.
-note "looking for workspace rows a previous sweep left in the registry"
-LEFTOVER_STATUS=0
-run_harness_check TestCleanRealtestLeftovers \
-    ZETTEL_REALTEST_LEFTOVERS=report \
-    ZETTEL_REALTEST_LEFTOVER_PREFIX="$REALTEST_ROOT" || LEFTOVER_STATUS=$?
-if [ "$LEFTOVER_STATUS" -ne 0 ]; then
-    printf '[realtest] DECLINED: a previous sweep left workspace rows in the owner'"'"'s registry (listed above).\n' >&2
-    printf '[realtest] Each one makes the editor report a durable log sink it cannot host, naming a MISSING directory.\n' >&2
-    printf '[realtest] Remedy: bin/realtest.sh --clean-leftovers\n' >&2
-    exit "$EXIT_DECLINED"
-fi
-note "no workspace row from a previous sweep is standing under $REALTEST_ROOT"
 
 # Record the stamps this run exercised. They are what a report says the run was
 # MEASURING; without them a finding cannot be tied to a build.
@@ -1118,10 +1036,10 @@ fi
 
 # ---- the end of the sweep, however it ends --------------------------------
 #
-# A TRAP, because "the run left the owner's registry as it found it" must hold
+# A TRAP, because "the run left the owner's desktop as it found it" must hold
 # when a realtest FAILED, when one panicked, and when the operator interrupted
 # the sweep — not only on the happy path. The alternative, a block after the
-# loop, is exactly the code that does not run on the paths where the cleanup
+# loop, is exactly the code that does not run on the paths where the handback
 # matters most.
 # ---- the editor the owner gets back ---------------------------------------
 #
@@ -1254,8 +1172,8 @@ SWEEP_ENDED=0
 sweep_end() {
     local status=$?
     # Bash runs an EXIT trap in some subshells; a cleanup that ran there would
-    # clean the registry from inside a command substitution and report into a
-    # pipe nobody reads.
+    # hand the desktop back from inside a command substitution and report into
+    # a pipe nobody reads.
     [ "${BASHPID:-$$}" = "$REALTEST_MAIN_PID" ] || return 0
     # A run that ended before the sweep began still owes the owner the editor
     # it quit in the preflight; the trap this one replaced is what would
@@ -1269,18 +1187,6 @@ sweep_end() {
     trap - EXIT
 
     printf '\n[realtest] leaving the owner'"'"'s state as this run found it\n'
-    local leftover_status=0
-    run_harness_check TestCleanRealtestLeftovers \
-        ZETTEL_REALTEST_LEFTOVERS=clean \
-        ZETTEL_REALTEST_LEFTOVER_PREFIX="$RUN_DIR" || leftover_status=$?
-    if [ "$leftover_status" -ne 0 ]; then
-        printf '[realtest] REALTEST LEFTOVER WORKSPACES: rows this run created are still in the registry\n' >&2
-        printf '[realtest] (listed above). Each one makes the editor report a durable log sink it cannot host,\n' >&2
-        printf '[realtest] naming a MISSING directory, until it is removed.\n' >&2
-        printf '[realtest] Remedy: bin/realtest.sh --clean-leftovers\n' >&2
-        [ "$status" -eq 0 ] && status="$leftover_status"
-    fi
-
     # THE MARK IS ONLY MOVED BY A SWEEP THAT READ THE GAP. Advancing it after a
     # run that never scanned would discard the window nobody looked at, which
     # is the whole defect the scan exists for.
@@ -1306,7 +1212,7 @@ sweep_end() {
     # realtest that failed, a `go test` that panicked and an operator's
     # interrupt all reach it, so the owner's desktop comes back however the
     # sweep ends — which is also how they can tell it HAS ended. It runs after
-    # the leftover clean and the mark so nothing that still needs the editor is
+    # the mark so nothing that still needs the editor is
     # done behind a desktop this has already handed away.
     #
     # A handback that could not land does NOT change the sweep's verdict. It is
@@ -1377,8 +1283,8 @@ SKIPPED=0
 FAILED=0
 FIRST_FAILURE=0
 OUTCOMES=""
-# From here on the sweep owns the registry rows its realtests create, and
-# `sweep_end` runs however this ends.
+# From here on the sweep has begun, and `sweep_end` closes it however this
+# ends.
 SWEEP_STARTED=1
 
 while IFS= read -r row; do

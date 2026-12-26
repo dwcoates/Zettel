@@ -22,9 +22,8 @@ import (
 // THE SWEEP STOPS THE OWNER'S DAEMON THROUGH THE DAEMON'S OWN DOOR.
 //
 // Until 2026-09-13 it did not, and the daemon said so. `bin/realtest.sh` stops
-// the owner's daemon in three places — the preflight's vendor-guard swap,
-// realtest 3's daemon-down world, and the sweep-end handback — and every one of
-// them sent a bare SIGTERM. A SIGTERM cancels the daemon's serving context and
+// the owner's daemon to swap the vendor guard in the preflight and to give it
+// up at the sweep's end, and each stop sent a bare SIGTERM. A SIGTERM cancels the daemon's serving context and
 // nothing else: no session is stood down on the way out, so every shim the
 // daemon was holding SURVIVES it, and the next daemon adopts processes whose
 // bounce nobody stated an intent for. That successor then writes, four times in
@@ -49,10 +48,9 @@ import (
 // into `zettel/proto` and already on this module's path. Spelling the frame
 // by hand in bash would be a second implementation of the wire contract; this
 // is the same client every other Go caller of the endpoint uses. It runs
-// through `run_harness_check`, exactly as the leftover check and the gap scan
-// do, so there is one way the sweep reaches Go and one place its bound lives.
+// through `run_harness_check`, exactly as the gap scan does, so there is one way the sweep reaches Go and one place its bound lives.
 //
-// EMACS IS NOT USED, deliberately. Two of the three call sites have just quit
+// EMACS IS NOT USED, deliberately. Both call sites have just quit
 // the owner's editor — the preflight quits it BEFORE stopping the daemon so a
 // live editor cannot bring an unguarded one straight back up — so an
 // Emacs-mediated stop is unavailable at precisely the moments the stop is

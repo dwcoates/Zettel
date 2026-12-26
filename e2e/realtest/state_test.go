@@ -224,8 +224,8 @@ func TestQueryStateDBSeesUncheckpointedLogContent(t *testing.T) {
 	}
 }
 
-// TestQueryStateDBReadsWhileAWriterHoldsTheDatabase covers realtests 2 and 4,
-// where the daemon is up and writing: the snapshot is a file copy, so a held
+// TestQueryStateDBReadsWhileAWriterHoldsTheDatabase covers a realtest's read
+// while the daemon is up and writing: the snapshot is a file copy, so a held
 // write transaction neither blocks it nor is blocked by it.
 func TestQueryStateDBReadsWhileAWriterHoldsTheDatabase(t *testing.T) {
 	// Arrange: a writer with an open IMMEDIATE transaction, synchronized

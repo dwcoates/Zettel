@@ -274,24 +274,6 @@ func (c *Client) WarningsSize(ctx context.Context) (int, error) {
     (if buffer (with-current-buffer buffer (buffer-size)) 0))`)
 }
 
-// IdleSeconds is how long Emacs has been idle, which is the closest thing to
-// "is a human using this editor" that the editor itself can answer.
-//
-// `current-idle-time` answers nil when Emacs is NOT idle — it is mid-command —
-// which reads here as zero: not idle at all is the most human state there is.
-func (c *Client) IdleSeconds(ctx context.Context) (float64, error) {
-	raw, err := c.Read(ctx, `(let ((idle (current-idle-time)))
-    (if idle (float (float-time idle)) 0.0))`)
-	if err != nil {
-		return 0, err
-	}
-	var f float64
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return 0, fmt.Errorf("the idle-time probe answered %s, which is not a number: %w", raw, err)
-	}
-	return f, nil
-}
-
 // Kill quits the Emacs process through its own server.
 //
 // This is the ONE write this file performs, it exists only for the takeover

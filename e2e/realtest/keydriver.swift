@@ -75,16 +75,12 @@
 // server grants activation to nobody, so `activate()` is accepted and changes
 // nothing, the target never becomes frontmost, and the editor never sees a
 // focus edge — while a pid-addressed CGEvent still reaches the process, so keys
-// keep arriving and keep confirming. That pair is exactly the shape of the
-// 2026-09-12 evening sweeps: zero key-delivery failures and a pre-creation
-// queue that parked forever. It is REPORTED rather than worked around — there
-// is no way to focus an application behind a locked screen — and `--session`
-// exists so the caller can name it instead of waiting out a ceiling for a focus
-// edge that cannot happen.
+// keep arriving and keep confirming. It is REPORTED rather than worked around:
+// there is no way to focus an application behind a locked screen, so the lines
+// this helper prints say `screenLocked=`.
 //
 // Usage:
 //   keydriver --check                      exit 0 trusted, 1 not trusted
-//   keydriver --session                    print screenLocked=yes|no|unknown
 //   keydriver --take [<pid>]               print where focus is now as a token,
 //                                          and bring that pid forward if given
 //   keydriver --give-back <token>          hand focus back to that token
@@ -161,14 +157,6 @@ func screenLockWord() -> String {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-
-if arguments.first == "--session" {
-    // Exit 0 whatever the answer: a locked screen is a reading the caller acts
-    // on, not a failure of this helper, and an exit code would make the two
-    // indistinguishable from a helper that could not run.
-    print("screenLocked=\(screenLockWord())")
-    exit(0)
-}
 
 if arguments.first == "--check" {
     // AXIsProcessTrusted answers for THIS process, which is the one posting the
@@ -325,7 +313,7 @@ for argument in arguments {
 }
 
 guard positional.count >= 2, let pid = Int32(positional[0]), let keycode = UInt16(positional[1]) else {
-    fail("usage: keydriver --check | keydriver --session | keydriver --take [<pid>] | "
+    fail("usage: keydriver --check | keydriver --take [<pid>] | "
         + "keydriver --give-back <token> | "
         + "keydriver [--hold[=SECONDS]] [--keep-focus] <pid> <keycode> [command,shift,option,control]")
 }
@@ -372,8 +360,8 @@ let previous = workspace.frontmostApplication
 // focus before its first realtest and nothing has handed it back. A NO means
 // one of two things the receipt must distinguish for the reader — the owner
 // clicked away mid-sweep, or this is the first press against an Emacs the
-// realtest just relaunched (realtests 1, 2, 3 and 5 through 8 all cold-start
-// their own editor, and the new process is nobody's frontmost application).
+// realtest just relaunched (realtests 1 and 9 cold-start their
+// own editor, and the new process is nobody's frontmost application).
 // Either way the press re-takes focus and SAYS SO, and it still does not hand
 // it back.
 let alreadyFrontmost = previous?.processIdentifier == pid

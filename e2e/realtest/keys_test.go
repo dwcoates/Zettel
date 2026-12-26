@@ -13,7 +13,7 @@ import (
 func TestARefocusedPressIsNoted(t *testing.T) {
 	driver := &KeyDriver{Pid: 1}
 
-	driver.noteRefocus(SwitchRight, "keydriver-receipt: posted keycode=30 pid=1 hold=released "+
+	driver.noteRefocus(switchRight, "keydriver-receipt: posted keycode=30 pid=1 hold=released "+
 		"keepFocus=yes refocused=yes")
 
 	notes := driver.DrainNotes()
@@ -30,7 +30,7 @@ func TestARefocusedPressIsNoted(t *testing.T) {
 func TestAPressThatFoundEmacsFrontmostIsNotNoted(t *testing.T) {
 	driver := &KeyDriver{Pid: 1}
 
-	driver.noteRefocus(SwitchRight, "keydriver-receipt: posted keycode=30 pid=1 hold=released "+
+	driver.noteRefocus(switchRight, "keydriver-receipt: posted keycode=30 pid=1 hold=released "+
 		"keepFocus=yes refocused=no")
 
 	if notes := driver.DrainNotes(); len(notes) != 0 {

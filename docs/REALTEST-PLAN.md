@@ -93,8 +93,8 @@ e2e and Emacs-layer suites stay.
   readiness report is the judge) and no human is using Emacs.
 - Set BOTH consents. `ZETTEL_REALTEST_TAKEOVER=1` lets the run quit the
   standing editor; `ZETTEL_REALTEST_STOP_DAEMON=1` lets it stop the
-  standing daemon. The second one is needed on EVERY sweep, not only when
-  realtest 3 is asked for: the previous sweep's handback deliberately leaves
+  standing daemon. The second one is needed on EVERY sweep: the previous
+  sweep's handback deliberately leaves
   the owner a guard-free daemon, so a sweep always opens against a daemon that
   cannot be adopted. With the consent the run quits the editor first and then
   stops that daemon itself through the daemon's own door
@@ -108,9 +108,8 @@ e2e and Emacs-layer suites stay.
 - After the run the owner is left with a GUARD-FREE editor and the stack
   untouched. A run's own editor forbids the vendor; the handback quits it and
   cold-starts a normal one in its place (see "Running a sweep", "The editor the
-  owner gets back"). The REGISTRY is untouched with it: every workspace the run created is closed
-  and forgotten through the daemon before the run directory goes away, and a
-  row that survives fails the run (see "Running a sweep", "The leftovers").
+  owner gets back"). The acts create no workspace, so the registry is
+  untouched.
 - The DESKTOP is left as the run found it too. The sweep takes focus before its
   first realtest and gives it back from its EXIT trap; expect Emacs to be
   frontmost for the whole run and the previous application to come back when it
@@ -119,19 +118,16 @@ e2e and Emacs-layer suites stay.
 
 ## Running a sweep
 
-`bin/realtest.sh` takes realtests by number or by name — `bin/realtest.sh 2 3
-4`, `bin/realtest.sh -run TestRealtestForkAWorkspace` — and with no argument
-runs the whole set. A sweep is SEQUENCED: one `go test` invocation per
-realtest, with the world each one's precondition demands established between
-them, from the world table in the script. No test's own refusal is relaxed by
-this; the runner is what gets out of their way.
+`bin/realtest.sh` takes realtests by number or by name (`bin/realtest.sh 1 4
+9`, `bin/realtest.sh -run TestRealtestSendAPrompt`), and with no argument runs
+the whole set. A sweep is SEQUENCED: one `go test` invocation per realtest, with
+the world each one's precondition demands established between them, from the
+world table in the script. No test's own refusal is relaxed by this.
 
-- **The editor.** A cold-start realtest (1, 5, 6, 7, 8) gets a socket with
-  nothing answering: the runner quits what the previous realtest left.
-  Realtests 2 and 4 keep the standing editor, because a restart and an
-  adoption are what they measure. `ZETTEL_REALTEST_TAKEOVER=1` is one
-  answer for the whole run, and the refusal says how many quits the plan holds
-  before any of them happens.
+- **The editor.** A cold-start realtest (1, 9) gets a socket with nothing
+  answering: the runner quits what the previous realtest left. Realtest 4 keeps
+  the standing editor. `ZETTEL_REALTEST_TAKEOVER=1` is one answer for the whole
+  run, and the refusal says how many quits the plan holds before any happens.
 - **The focus.** The sweep steals it ONCE at the start (Emacs frontmost, so the
   owner can watch) and hands it back ONCE at the end, from the EXIT trap, so a
   failed, panicked or interrupted sweep still returns the desktop. No press
@@ -140,12 +136,6 @@ this; the runner is what gets out of their way.
   re-takes it and records that in its receipt. A desktop that will not
   cooperate (a declined activation, a locked screen) is REPORTED and the sweep
   runs anyway.
-- **The daemon.** Realtest 3 needs none running, and stopping the owner's
-  daemon is a consent of its own: `ZETTEL_REALTEST_STOP_DAEMON=1`. Without
-  it realtest 3 is SKIPPED with the reason rather than run into its refusal.
-  The stop is the daemon's own `UpdateShutdownSchedule{now}`, so it stands its
-  sessions down on the way out; SIGTERM is the stated fallback when nothing
-  answers that door, and a daemon that ignores both is a skip too.
 - **The editor the owner gets back.** Every editor a realtest launches carries
   `ZETTEL_FORBID_VENDOR_CALLS`, so the one left standing at the end is never
   the one the owner should keep: until 2026-09-13 it was, and the owner's real
@@ -166,17 +156,6 @@ this; the runner is what gets out of their way.
   guard across either: the daemon's own deploy hands over to a successor
   spawned with the INCUMBENT's environment, so a guarded daemon is replaced by
   a guarded one and the owner's daemon by an unguarded one.
-- **The leftovers.** A realtest that registers, creates or forks a workspace
-  puts a row in the OWNER'S registry naming a directory under the run
-  directory, and the row outlives the directory. A sweep therefore DECLINES at
-  its start when any row names a directory under `$ZETTEL_HOME/state/realtest/`
-  (listing them, with the one-line remedy `bin/realtest.sh --clean-leftovers`),
-  each act realtest ends by removing its own rows through the daemon and FAILS
-  for any that survive, and the sweep does the same over its whole run
-  directory from an EXIT trap — so a realtest that failed, a panic and an
-  interrupt all reach it. **The owner's state at the end of a run is the state
-  it was in at the start**; until 2026-09-13 it was not, and the owner watched
-  their editor report a stale registry row for hours afterwards.
 - **The gap between sweeps.** Each realtest harvests its own window, so
   anything written while no realtest was running — a deploy restart, a boot
   catch-up, the owner's own use of the editor — was read by nothing. A sweep
@@ -187,60 +166,28 @@ this; the runner is what gets out of their way.
   held to the SAME bar as an in-window finding — no allowlist — and make the
   sweep exit non-zero. They do not block it: the realtests still run, so one
   run gathers every finding.
-- **What the exit status means.** 0 — everything asked for ran and passed, the
-  run left no registry row behind, and nothing was written between the sweeps.
+- **What the exit status means.** 0 — everything asked for ran and passed, and
+  nothing was written between the sweeps.
   78 — what ran passed, but at least one realtest never ran (each skip's reason
   is printed). 77 — DECLINED, nothing ran at all. Anything else is a realtest
-  failing, a registry row the sweep could not remove, or a between-sweeps
-  finding; a failure does not stop the sweep: the rest still run, so one run
+  failing or a between-sweeps finding; a failure does not stop the sweep: the rest still run, so one run
   gathers every finding.
 
 ## The set
 
-Startup and shape — COMPLETE
-1. Start Emacs cold. Time to usable; which workspaces open and when; what the
-   modeline and tab bar show while waiting.
+Realtests 2, 3, 5, 6, 7 and 8 are retired (owner approval, 2026-12-26): their
+acts are covered by unit tests, listed per test in
+`docs/optimization/tier-moves/audit-realtest-and-processes.tsv`. The numbers are
+never reused.
 
-   TWO PHASES (owner ruling, 2026-09-11): `open -gj` leaves the frame
-   visible-but-unfocused on this machine, not truly hidden, and the settled
-   webview invariant PARKS a workspace's pre-creation in exactly that state
-   rather than steal focus — so a panel does not paint until the first focus
-   edge, no matter how long the hidden window runs. HIDDEN startup is
-   therefore judged by a drawn tab and the pre-creation queue armed for it,
-   not by a painted panel; a SHOW phase, run right after the realtest's own
-   key self-test brings Emacs forward, then asserts every panel paints
-   within a generous ceiling. This proves panels DO paint, just on first
-   show (see e2e/REALTEST-SPEC.md, "The phases: hidden, then shown", and
-   docs/REALTEST-JUDGEMENT-CALLS.md, row 40).
-2. Quit and restart Emacs with the daemon still up. Same measurements; the
-   daemon is adopted, not rebuilt.
-3. Start Emacs with the daemon down. It is built and spawned; time and
-   feedback for that path.
-
-Workspaces — COMPLETE
-4. Switch between workspaces with `s-{`, `s-}` and `M-<n>`. Selection, tab
-   highlight, panel and composer all follow.
-5. Create a workspace (`SPC TAB n` — it asks "Initial prompt: " and nothing
-   else; the repository is always doom and the daemon mints the name), work in it, delete it. The tab appears, is selected,
-   disappears; the user lands somewhere sensible.
-6. Register a directory (`SPC TAB p` — "Add project directory: "); re-open a
-   closed workspace (`SPC TAB C-r` — "Open workspace: ").
-   Register a REPOSITORY on its own (`SPC j .` — "Register repository from
-   file: ", which takes any file inside it): the rail draws the repository as a
-   section with no rows, and `SPC TAB C-n` can then pick it.
-7. Fork a workspace with its conversation (`SPC TAB f` — "Initial prompt: "
-   alone, like every dynamic mode). The fork carries the history.
-8. Reorder by priority; close, reopen (`SPC TAB C-r`), kill a workspace.
-
-   The creation keys are the owner's 2026-09-12 ruling, recorded in
-   docs/REALTEST-JUDGEMENT-CALLS.md: `n` dynamic create, `N` static create
-   (the one mode that asks "Repository: " then "Name: "), `c`/`C` the child
-   variants, `f` fork, `o` one-shot ("One-shot (<repository>): "), `O` re-open.
-   `lisp/keybindings.el` and `lisp/verbs.el` are the truth.
+1. Start Emacs cold: a usable editor within its budgets, no focus taken that was
+   not given, nothing at WARN or above.
+4. Switch between workspaces with `s-}` and `s-{`: the chords reach the editor
+   and land on the neighboring row the sidebar draws.
 
 Conversation
-9. Send a prompt, watch it think, read the answer. Tab arm, footer and feed
-   through the whole turn.
+9. Send a prompt typed with real keys: it is sent, answered and drawn, with no
+   real vendor call.
 10. Interrupt a running turn.
 11. A permission ask and a multiple-choice question, each answered from the
     card.
@@ -276,33 +223,12 @@ Scale
 ## Status
 
 Sweeps are named by their run directory stamp under `$ZETTEL_HOME/state/realtest/`.
-The three most recent are 2026-09-13 13:31 (rt-run21), 13:4x (rt-run22) and
-13:5x (rt-run23), all run under the once-per-sweep focus policy (owner ruling,
-landed 2026-09-13). Every sweep opens with the BETWEEN-SWEEPS GAP SCAN, which
-holds the window since the previous sweep ended — when no realtest was running
-and the editor was the owner's — to the same bar as a run window, with no
-allowlist. It reported 0 findings in rt-run22 and rt-run23, and exactly one in
-rt-run21: the sidecar's aged-unowned-spool `hold-expired` warning, which awaits
-the owner's ruling.
-
-Realtests 1–8 ALL PASSED with a clean harvest in rt-run21. In rt-run22 all
-passed except 6, whose chord was lost under a flood of `<triple-wheel-up>`
-mouse events in the key ring (the owner scrolling over Emacs mid-run; not a
-product finding); 6 then passed alone in rt-run23. ALL EIGHT are TWICE-GREEN as
-of 2026-09-13.
 
 | # | status | ruling |
 |---|---|---|
-| 0 | done (cc93abb9d) | retire the old playtest layer |
-| 1 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestStartTheEditor` |
-| 2 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestRestartWithTheDaemonUp` |
-| 3 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestStartWithTheDaemonDown` |
-| 4 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestSwitchBetweenWorkspaces`; the three-tab bar the reordering finding asked for |
-| 5 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestCreateWorkDeleteAWorkspace`; C-g resolved by the once-per-sweep focus policy (docs/REALTEST-JUDGEMENT-CALLS.md, "The vanishing C-g, resolved (2026-09-13 13:31, lead)") |
-| 6 | PASSED 2026-09-13 (rt-run21 and rt-run23) — TWICE-GREEN; rt-run22's chord was lost to a `<triple-wheel-up>` flood in the key ring, not a product finding | `TestRealtestRegisterAndReopen`; same C-g resolution |
-| 7 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestForkAWorkspace`; the phantom shim adoption is gone; same C-g resolution |
-| 8 | PASSED 2026-09-13 (rt-run21 and rt-run22), clean harvest both times — TWICE-GREEN | `TestRealtestPriorityCloseReopenKill`; same C-g resolution |
-| 9 | TWICE-GREEN (rt-run40 00:2x, rt-run41 00:3x, 2026-09-14; gap scan clean in both; section gate `bin/test-all.sh` passed 00:47 on every layer incl. the sandbox Emacs layer) | `TestRealtestSendAPrompt`; the send is real keys throughout — `SPC o v` (a toggle: the composer is auto-selected on arrival), the prompt typed character by character, `RET` in the composer. Measured phases: send key → submit 85ms, submit → delivered 160ms, submit → concluded 1.15s, answer drawn before the terminal row (−0.7 to −1.0s). Remediated on the way: the eval transport's temp buffer in the probe, the pre-registration source set, `elisp.input.send` and feed row draws at DEBUG, the response renderer recording nothing, sidecar discovery by rescan only, the sidecar's 2m24s boot walk and 100% steady-state CPU, the daemon's closed-sink poison, the successor spawning over a starting shim |
+| 1 | rewritten 2026-12-26, NOT YET RUN | `TestRealtestStartTheEditor` |
+| 4 | rewritten 2026-12-26, NOT YET RUN | `TestRealtestSwitchBetweenWorkspaces` |
+| 9 | rewritten 2026-12-26, NOT YET RUN | `TestRealtestSendAPrompt`; needs `ZETTEL_REALTEST_PROMPT_WORKSPACE` |
 | 10 | AWAITING A RULING | no Emacs key interrupts a turn without restarting the session (`C-u SPC o C-c` is a forced restart); the footer stop control is a webview button the key driver cannot press. The owner names the real-key path (docs/REALTEST-JUDGEMENT-CALLS.md, "Realtest 10, the interrupt key") |
 | 10–14 | not yet authored; the lead's to run and remediate alone (owner ruling, 2026-09-13 evening) | Conversation — the rest of the section |
 | 15–16 | not yet authored | Panels and windows |
@@ -310,83 +236,8 @@ of 2026-09-13.
 | 20–22 | not yet authored | Failure |
 | 23–24 | not yet authored | Scale |
 
-The startup section (1–3) and the workspaces section (4–8) are COMPLETE.
-
 The lead updates this table as each realtest runs, is ruled on, and is
 confirmed.
-
-### Running realtest 7
-
-It is the first realtest that needs a prompt to be ANSWERED. The daemon refuses
-a fork whose parent has no conversation, so realtest 7 gives its parent one
-before it forks, and a submitted prompt reaches the shim's `createRealQuery`,
-which is where `ZETTEL_FORBID_VENDOR_CALLS=1` makes the shim's own guard
-throw.
-
-NOTHING EXTRA IS STATED ON THE LAUNCH. A daemon that is itself under the guard
-spawns every shim with `--fake` and never a real-vendor one
-(`daemon/internal/shimclient/supervisor.go`, `fakeMode`), so the prompt is
-answered from the offline scripted SDK and `createRealQuery` is never reached.
-The guard used to REFUSE that spawn instead, which is what made realtests 4, 5
-and 7 impossible to run: creating or forking a workspace brings a session up,
-and the refusal cascaded to "the shim did not come up".
-
-Realtest 8 needs nothing extra either: nothing in it submits a prompt, and its
-reopen's bring-up spawns a fake shim for the same reason.
-
-### Running realtest 9
-
-It is the first realtest whose SUBJECT is a turn, and the first where text is
-TYPED rather than supplied. Three things about it are worth having in hand
-before a run.
-
-- **The whole act is real keys.** `SPC o v` selects the workspace's composer,
-  the prompt goes in one key event per character, and `RET` — the composer's
-  own send key (`lisp/input.el`, `zettel-workspace-input-mode-map`, `:ni "RET"`) — is
-  the act. Nothing about the send is supplied through the probe transport:
-  `zettel-workspace-send` reads the COMPOSER rather than taking an argument, so a
-  prompt inserted through a probe would be testing the send with the composer
-  removed from it. The composer is read back before the send, so a dropped
-  character is a stated harness finding and the turn is still judged against
-  the prompt the editor actually holds.
-- **The vendor guard alone answers the prompt, exactly as it does for realtest
-  7.** Nothing extra is stated on the launch. The prompt names no `!scenario`,
-  so the fake answers from the DEFAULT PROSE SCENARIO
-  (`agent-shim/claude/shim/src/fake/scenarios/prose.ts`), which thinks on both
-  arms, opens with a fixed sentence and concludes by echoing the prompt
-  verbatim — a turn that thinks briefly and answers with a known text, in
-  microseconds. No scenario was added for this realtest.
-- **Four of the facts item 9 names have no log edge behind them**, and the
-  realtest asserts what exists rather than faking them: the queue's submit door
-  writes only DEBUG, the footer's resolved status is neither logged at INFO nor
-  readable from elisp, nothing records the tab arm's transitions, and no log
-  anywhere carries a feed row's prose. Each is recorded as a LOGGING DEFECT in
-  docs/REALTEST-JUDGEMENT-CALLS.md for the lead to dispatch, and the run's own
-  manifest says which assertion each one cost. THE TURN'S PHASES SHIP
-  UNBUDGETED for the standing reason (`AGENTS.md`, "Test wait/timeout bounds
-  are measured, not guessed"): they are measured from real log edges and
-  reported, and become budgets — a small multiple of the observed healthy
-  maximum, with the runs behind it named — once accumulated runs have sized
-  them.
-
-### Running realtests 2 and 3
-
-Each has a precondition the tests themselves will not establish, and the runner
-establishes both (see "Running a sweep"):
-
-- **2 — restart with the daemon up** needs a daemon already serving. Realtest 1
-  leaves one behind, and so does starting Emacs by hand; the runner cannot
-  start one, so with no daemon running it SKIPS realtest 2 and says so. The
-  test quits the standing editor itself — the quit is the restart it measures,
-  so the runner leaves the editor alone for it — which needs
-  `ZETTEL_REALTEST_TAKEOVER=1` exactly as the script's second refusal does.
-- **3 — start with the daemon down** needs NO daemon running. The test still
-  refuses and names the pid rather than stopping the owner's daemon. What
-  changed is who may: with `ZETTEL_REALTEST_STOP_DAEMON=1` the runner quits
-  the editor, stops the daemon through its own door and waits for it to go
-  before realtest 3 starts, so it can be the third test of a sweep after all. Without that
-  consent it is skipped, and the manual route is unchanged — stop the daemon
-  deliberately (`SPC o C-d`, or kill the pid) and run realtest 3 alone.
 
 ### Realtest 1, run 1 — 2026-09-11 12:13, FAILED
 

@@ -1,0 +1,261 @@
+[
+ {
+  "id": "switch-right",
+  "kind": "key",
+  "name": "s-}",
+  "file": "lisp/keybindings.el",
+  "declaration": "(keymap-global-set \"s-}\" #'zettel-workspace-switch-right)",
+  "chords": [
+   {
+    "emacs": "s-}",
+    "keycode": 30,
+    "why": "switches to the next row the sidebar draws; it changes the selection and nothing else",
+    "modifiers": [
+     "command",
+     "shift"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "switch-left",
+  "kind": "key",
+  "name": "s-{",
+  "file": "lisp/keybindings.el",
+  "declaration": "(keymap-global-set \"s-{\" #'zettel-workspace-switch-left)",
+  "chords": [
+   {
+    "emacs": "s-{",
+    "keycode": 33,
+    "why": "switches to the previous row the sidebar draws; it changes the selection and nothing else",
+    "modifiers": [
+     "command",
+     "shift"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "leader",
+  "kind": "key",
+  "name": "SPC",
+  "file": "emacs/zettel-defaults.el",
+  "declaration": "(setq zettel-keys-leader-state-key \"SPC\"",
+  "chords": [
+   {
+    "emacs": "SPC",
+    "keycode": 49,
+    "why": "the leader key; on its own it only opens the leader map"
+   }
+  ]
+ },
+ {
+  "id": "focus-input",
+  "kind": "key",
+  "name": "o v",
+  "file": "lisp/keybindings.el",
+  "declaration": "(\"o v\" \"Claude input\" zettel-workspace-focus-input)",
+  "chords": [
+   {
+    "emacs": "o",
+    "keycode": 31,
+    "why": "the leader's session prefix; on its own it only opens that prefix"
+   },
+   {
+    "emacs": "v",
+    "keycode": 9,
+    "why": "completes the chord that selects the workspace's composer"
+   }
+  ]
+ },
+ {
+  "id": "send",
+  "kind": "key",
+  "name": "RET",
+  "file": "lisp/input.el",
+  "declaration": "\"RET\" #'zettel-workspace-send)",
+  "chords": [
+   {
+    "emacs": "RET",
+    "keycode": 36,
+    "why": "the composer's send key; it submits the composer as one prompt",
+    "recorded": "<return>"
+   }
+  ]
+ },
+ {
+  "id": "milestone-init",
+  "kind": "milestone",
+  "name": ":init",
+  "file": "lisp/startup.el",
+  "declaration": "(cons :init after-init-time)"
+ },
+ {
+  "id": "milestone-daemon-linked",
+  "kind": "milestone",
+  "name": ":daemon-linked",
+  "file": "lisp/startup.el",
+  "declaration": "(zettel-workspace-startup-reach :daemon-linked)"
+ },
+ {
+  "id": "milestone-first-tab",
+  "kind": "milestone",
+  "name": ":first-tab",
+  "file": "lisp/open-tabs.el",
+  "declaration": "(zettel-workspace-startup-reach :first-tab)"
+ },
+ {
+  "id": "milestone-all-tabs",
+  "kind": "milestone",
+  "name": ":all-tabs",
+  "file": "lisp/startup.el",
+  "declaration": "(zettel-workspace-startup-reach :all-tabs)"
+ },
+ {
+  "id": "milestone-first-page",
+  "kind": "milestone",
+  "name": ":first-page",
+  "file": "lisp/webhost.el",
+  "declaration": "(zettel-workspace-startup-reach :first-page"
+ },
+ {
+  "id": "startup-report",
+  "kind": "record",
+  "name": "elisp.startup.report queued milestones={milestones} daemon={daemon}",
+  "file": "lisp/startup.el",
+  "declaration": "\"elisp.startup.report queued milestones={milestones} daemon={daemon}\""
+ },
+ {
+  "id": "cycle",
+  "kind": "record",
+  "name": "elisp.commands.{op} n={n} from={from} target={target} pressed-ms={pressed_ms}",
+  "file": "lisp/commands.el",
+  "declaration": "\"elisp.commands.{op} n={n} from={from} target={target} pressed-ms={pressed_ms}\""
+ },
+ {
+  "id": "switch-complete",
+  "kind": "record",
+  "name": "elisp.panels.switch: complete ws={ws}",
+  "file": "lisp/panels.el",
+  "declaration": "\"elisp.panels.switch: complete ws={ws}\""
+ },
+ {
+  "id": "input-send",
+  "kind": "record",
+  "name": "elisp.input.send ws={ws} origin={origin} force-metaprompt={force_metaprompt} from-buffer={from_buffer} delivery={delivery} this-command={this_command} last-input-event={last_input_event} kbd-macro={kbd_macro} evil-recording-repeat={evil_recording_repeat} evil-repeat-info-len={evil_repeat_info_len}",
+  "file": "lisp/input.el",
+  "declaration": "\"elisp.input.send ws={ws} origin={origin} force-metaprompt={force_metaprompt} from-buffer={from_buffer} delivery={delivery} this-command={this_command} last-input-event={last_input_event} kbd-macro={kbd_macro} evil-recording-repeat={evil_recording_repeat} evil-repeat-info-len={evil_repeat_info_len}\""
+ },
+ {
+  "id": "prompt-delivered",
+  "kind": "record",
+  "name": "delivered the prompt to the shim",
+  "file": "daemon/internal/promptqueue/deliver.go",
+  "declaration": "\"delivered the prompt to the shim\""
+ },
+ {
+  "id": "turn-opened",
+  "kind": "record",
+  "name": "opened a turn, delivered its prompt, and painted the opening page",
+  "file": "agent-shim/claude/shim/src/engine/turn.ts",
+  "declaration": "\"opened a turn, delivered its prompt, and painted the opening page\""
+ },
+ {
+  "id": "response-settled",
+  "kind": "record",
+  "name": "drew a response bubble settled",
+  "file": "webapp/src/feed/cards/response.ts",
+  "declaration": "\"drew a response bubble settled\""
+ },
+ {
+  "id": "final-answer-marked",
+  "kind": "record",
+  "name": "recorded the final-answer marker on the answering row",
+  "file": "webapp/src/feed/rows/turn-ended.ts",
+  "declaration": "\"recorded the final-answer marker on the answering row\""
+ },
+ {
+  "id": "cycle-op",
+  "kind": "value",
+  "name": "cycle",
+  "file": "lisp/commands.el",
+  "declaration": "\"cycle\" 'cycle"
+ },
+ {
+  "id": "fake-answer",
+  "kind": "value",
+  "name": "Here is what I found.",
+  "file": "agent-shim/claude/shim/src/fake/scenarios/prose.ts",
+  "declaration": "text: \"Here is what I found.\""
+ },
+ {
+  "id": "daemon-addr",
+  "kind": "value",
+  "name": "daemon.addr",
+  "file": "lisp/connect.el",
+  "declaration": "zettel-workspace-connect--daemon-addr-basename \"daemon.addr\""
+ },
+ {
+  "id": "drawn-rows",
+  "kind": "function",
+  "name": "zettel-workspace-roster-drawn-rows",
+  "file": "lisp/roster.el",
+  "declaration": "(defun zettel-workspace-roster-drawn-rows "
+ },
+ {
+  "id": "selected-id",
+  "kind": "function",
+  "name": "zettel-workspace-roster-selected-id",
+  "file": "lisp/roster.el",
+  "declaration": "(defun zettel-workspace-roster-selected-id "
+ },
+ {
+  "id": "shown-section",
+  "kind": "function",
+  "name": "zettel-workspace-roster-shown-section",
+  "file": "lisp/roster.el",
+  "declaration": "(defun zettel-workspace-roster-shown-section "
+ },
+ {
+  "id": "pending-selection",
+  "kind": "function",
+  "name": "zettel-workspace-host-pending-selection",
+  "file": "lisp/host.el",
+  "declaration": "(defun zettel-workspace-host-pending-selection "
+ },
+ {
+  "id": "tab-state",
+  "kind": "function",
+  "name": "zettel-workspace-status-tab-state",
+  "file": "lisp/status.el",
+  "declaration": "(defun zettel-workspace-status-tab-state "
+ },
+ {
+  "id": "current-name",
+  "kind": "function",
+  "name": "zettel-workspace--ws-current-name",
+  "file": "lisp/workspace.el",
+  "declaration": "(defun zettel-workspace--ws-current-name "
+ },
+ {
+  "id": "input-buffer",
+  "kind": "function",
+  "name": "zettel-workspace--input-buffer",
+  "file": "lisp/input.el",
+  "declaration": "(defun zettel-workspace--input-buffer "
+ },
+ {
+  "id": "read-input",
+  "kind": "function",
+  "name": "zettel-workspace--read-input-buffer",
+  "file": "lisp/input.el",
+  "declaration": "(defun zettel-workspace--read-input-buffer "
+ },
+ {
+  "id": "daemon-process",
+  "kind": "function",
+  "name": "zettel-workspace--frontend-daemon-process",
+  "file": "lisp/daemon.el",
+  "declaration": "(defvar zettel-workspace--frontend-daemon-process "
+ }
+]

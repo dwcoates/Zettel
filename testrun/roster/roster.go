@@ -703,6 +703,13 @@ var Suites = []Suite{
 				"daemon/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
 				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
+				// The realtests' declared list and every file it names.
+				"e2e/realtest/relies.json", "emacs/zettel-defaults.el", "lisp/commands.el", "lisp/connect.el",
+				"lisp/daemon.el", "lisp/host.el", "lisp/input.el", "lisp/keybindings.el", "lisp/open-tabs.el",
+				"lisp/panels.el", "lisp/roster.el", "lisp/startup.el", "lisp/status.el", "lisp/webhost.el",
+				"lisp/workspace.el", "daemon/internal/promptqueue/deliver.go",
+				"agent-shim/claude/shim/src/engine/turn.ts", "agent-shim/claude/shim/src/fake/scenarios/prose.ts",
+				"webapp/src/feed/cards/response.ts", "webapp/src/feed/rows/turn-ended.ts",
 			},
 			// Emacs's decoders, held to the schema the package links, and the
 			// file its helpers find the repository's root by.

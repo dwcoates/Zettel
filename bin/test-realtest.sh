@@ -506,14 +506,13 @@ done < "$STUB_PROCS"
 exit 1
 STUB
 
-    # THE SWEEP'S THREE HARNESS CHECKS ARE `go test` INVOCATIONS — the leftover
-    # report at the start, the between-sweeps gap scan, the leftover clean and
-    # the mark at the end — and they do not go through low-priority.sh, so this
-    # is where a case sees them and decides what they answer.
+    # THE SWEEP'S HARNESS CHECKS ARE `go test` INVOCATIONS — the between-sweeps
+    # gap scan at the start and the mark at the end — and they do not go through
+    # low-priority.sh, so this is where a case sees them and decides what they
+    # answer.
     #
-    # It records "<test name> <leftover mode> <gap scan>" per invocation, which
-    # is what lets a case assert not just THAT the check ran but which question
-    # it asked; the two leftover calls differ only by their mode.
+    # It records "<test name> <gap scan>" per invocation, which is what lets a
+    # case assert not just THAT the check ran but which question it asked.
     cat > "$dir/go" <<'STUB'
 #!/bin/bash
 name=""
@@ -527,12 +526,10 @@ done
 # asserts on the test name rather than on the regexp spelling.
 name="${name#^}"
 name="${name%$}"
-printf '%s %s %s %s\n' "$name" "${ZETTEL_REALTEST_LEFTOVERS:-none}" \
-    "${ZETTEL_REALTEST_GAP_SCAN:-0}" "${ZETTEL_REALTEST_LEFTOVER_PREFIX:-none}" \
+printf '%s %s\n' "$name" "${ZETTEL_REALTEST_GAP_SCAN:-0}" \
     >> "${STUB_GO_MARKER:?the case must state a go marker path}"
-# THE SWEEP'S FOCUS GETS ITS OWN MARKER rather than a fifth field above: the
-# cases that assert the leftover clean anchor their grep on the end of that
-# line, and widening it would rewrite tests that are about something else.
+# THE SWEEP'S FOCUS GETS ITS OWN MARKER rather than a third field above: the
+# cases that assert the other checks match that line whole.
 if [ -n "${ZETTEL_REALTEST_FOCUS:-}" ]; then
     printf '%s %s\n' "$ZETTEL_REALTEST_FOCUS" "$name" >> "${STUB_FOCUS_MARKER:?the case must state a focus marker path}"
     if [ "${STUB_FOCUS_TAKE_FAIL:-}" = "1" ] && [ "$ZETTEL_REALTEST_FOCUS" = "take" ]; then
@@ -561,10 +558,6 @@ if [ "${ZETTEL_REALTEST_DAEMON_STOP:-}" = "1" ]; then
         mv "$STUB_PROCS.next" "$STUB_PROCS"
     fi
     exit 0
-fi
-if [ -n "${STUB_LEFTOVERS_FAIL:-}" ] && [ "${ZETTEL_REALTEST_LEFTOVERS:-}" = "$STUB_LEFTOVERS_FAIL" ]; then
-    printf 'REALTEST LEFTOVER WORKSPACES\n  ws-c22fed997b234b27 rt-8 (closed, MISSING) /leftover/dir\n'
-    exit 1
 fi
 if [ -n "${STUB_GAPSCAN_FAIL:-}" ] && [ "${ZETTEL_REALTEST_GAP_SCAN:-}" = "1" ]; then
     printf 'BETWEEN-SWEEPS FINDINGS: 3 finding(s)\n'
@@ -1645,44 +1638,27 @@ test_every_world_table_row_names_a_real_test() {
     pass "$name"
 }
 
-# ---- the sweep's edges: leftovers and the gap between sweeps --------------
+# ---- the sweep's edges: the gap between sweeps ----------------------------
 #
-# The three checks are `go test` invocations that do NOT go through
-# low-priority.sh (they start no editor and hold no machine), so they are seen
-# through the `go` stub's own marker rather than the low-priority stub's.
-
-test_declines_when_a_previous_sweep_left_registry_rows() {
-    local name="the sweep DECLINES when a previous sweep left workspace rows in the registry"
-    local dir out status=0
-    dir="$(scratch_bin leftovers-standing)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-
-    out="$(STUB_LEFTOVERS_FAIL=report run_script "$dir")" || status=$?
-    if [ "$status" -ne "$EXIT_DECLINED" ]; then
-        fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
-        return
-    fi
-    if ! grep_in "$out" -q -- '--clean-leftovers'; then
-        fail "$name" "the refusal does not name the remedy; output: $out"
-        return
-    fi
-    if [ -s "$SCRATCH/run-reached" ]; then
-        fail "$name" "a realtest ran anyway: $(cat "$SCRATCH/run-reached")"
-        return
-    fi
-    pass "$name"
-}
+# The checks are `go test` invocations that do NOT go through low-priority.sh
+# (they start no editor and hold no machine), so they are seen through the `go`
+# stub's own marker rather than the low-priority stub's.
 
 test_a_declined_sweep_does_not_move_the_mark() {
     local name="a sweep that declined does not move the between-sweeps mark"
     local dir status=0
-    dir="$(scratch_bin leftovers-decline-mark)"
+    dir="$(scratch_bin decline-mark)"
     prepare_home
     ready_json > "$SCRATCH/readiness.json"
 
-    STUB_LEFTOVERS_FAIL=report run_script "$dir" >/dev/null 2>&1 || status=$?
-    if grep -q 'TestBetweenSweepsMarkTheSweepEnd' "$SCRATCH/go-reached"; then
+    # A standing editor and no takeover consent: the run declines.
+    standing_emacs
+    run_script "$dir" >/dev/null 2>&1 || status=$?
+    if [ "$status" -ne "$EXIT_DECLINED" ]; then
+        fail "$name" "exit was $status, want $EXIT_DECLINED"
+        return
+    fi
+    if grep -q 'TestBetweenSweepsMarkTheSweepEnd' "$SCRATCH/go-reached" 2>/dev/null; then
         fail "$name" "the mark was written for a run that never read the gap, discarding that window"
         return
     fi
@@ -1702,7 +1678,7 @@ test_the_sweep_reads_the_gap_before_any_realtest() {
         fail "$name" "exit was $status, want 0; output: $out"
         return
     fi
-    if ! grep -q '^TestBetweenSweepsGapScan none 1 ' "$SCRATCH/go-reached"; then
+    if ! grep -q '^TestBetweenSweepsGapScan 1$' "$SCRATCH/go-reached"; then
         fail "$name" "the gap scan never ran: $(cat "$SCRATCH/go-reached")"
         return
     fi
@@ -1724,43 +1700,6 @@ test_between_sweep_findings_fail_an_otherwise_green_sweep() {
     fi
     if ! grep -q 'TestRealtestStartTheEditor' "$SCRATCH/run-reached"; then
         fail "$name" "the sweep did not run its realtests; a between-sweeps finding reports, it does not block"
-        return
-    fi
-    pass "$name"
-}
-
-test_the_sweep_cleans_its_own_rows_even_after_a_failure() {
-    local name="the sweep removes the rows it created even when a realtest failed"
-    local dir status=0
-    dir="$(scratch_bin leftovers-clean-after-failure)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(9)
-
-    STUB_RUN_FAIL=TestRealtestSendAPrompt ZETTEL_REALTEST_TAKEOVER=1 \
-        run_script "$dir" >/dev/null 2>&1 || status=$?
-    if ! grep -q "^TestCleanRealtestLeftovers clean 0 $SCRATCH/out\$" "$SCRATCH/go-reached"; then
-        fail "$name" "no clean was asked for over the run directory: $(cat "$SCRATCH/go-reached")"
-        return
-    fi
-    pass "$name"
-}
-
-test_a_row_the_sweep_could_not_remove_fails_the_run() {
-    local name="a registry row the sweep could not remove fails an otherwise green run"
-    local dir out status=0
-    dir="$(scratch_bin leftovers-survive)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(1)
-
-    out="$(STUB_LEFTOVERS_FAIL=clean ZETTEL_REALTEST_TAKEOVER=1 run_script "$dir")" || status=$?
-    if [ "$status" -eq 0 ] || [ "$status" -eq "$EXIT_DECLINED" ] || [ "$status" -eq "$EXIT_INCOMPLETE" ]; then
-        fail "$name" "exit was $status, want a failure; output: $out"
-        return
-    fi
-    if ! grep_in "$out" -q 'REALTEST LEFTOVER WORKSPACES'; then
-        fail "$name" "the finding is not named in the output: $out"
         return
     fi
     pass "$name"
@@ -1912,62 +1851,6 @@ test_a_take_that_failed_does_not_stop_the_sweep() {
     fi
     if [ "$status" -ne 0 ]; then
         fail "$name" "exit was $status, want 0: a failed focus take is not a failed sweep; output: $out"
-        return
-    fi
-    pass "$name"
-}
-
-test_clean_leftovers_runs_no_realtest() {
-    local name="--clean-leftovers clears the realtest root and runs no realtest"
-    local dir out status=0
-    dir="$(scratch_bin clean-leftovers)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(--clean-leftovers)
-
-    out="$(run_script "$dir")" || status=$?
-    if [ "$status" -ne 0 ]; then
-        fail "$name" "exit was $status, want 0; output: $out"
-        return
-    fi
-    if ! grep -q "^TestCleanRealtestLeftovers clean 0 $SCRATCH/home/Zettel Home/state/realtest\$" "$SCRATCH/go-reached"; then
-        fail "$name" "the clean did not cover the realtest root: $(cat "$SCRATCH/go-reached")"
-        return
-    fi
-    if [ -s "$SCRATCH/run-reached" ]; then
-        fail "$name" "a realtest ran: $(cat "$SCRATCH/run-reached")"
-        return
-    fi
-    pass "$name"
-}
-
-test_clean_leftovers_reports_rows_it_could_not_remove() {
-    local name="--clean-leftovers answers non-zero when a row survives it"
-    local dir out status=0
-    dir="$(scratch_bin clean-leftovers-survive)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(--clean-leftovers)
-
-    out="$(STUB_LEFTOVERS_FAIL=clean run_script "$dir")" || status=$?
-    if [ "$status" -eq 0 ]; then
-        fail "$name" "a survived row was reported as a successful clean; output: $out"
-        return
-    fi
-    pass "$name"
-}
-
-test_clean_leftovers_refuses_to_also_run_a_realtest() {
-    local name="--clean-leftovers with a realtest selector declines rather than guessing"
-    local dir out status=0
-    dir="$(scratch_bin clean-leftovers-and-selector)"
-    prepare_home
-    ready_json > "$SCRATCH/readiness.json"
-    SCRIPT_ARGS=(--clean-leftovers 1)
-
-    out="$(run_script "$dir")" || status=$?
-    if [ "$status" -ne "$EXIT_DECLINED" ]; then
-        fail "$name" "exit was $status, want $EXIT_DECLINED; output: $out"
         return
     fi
     pass "$name"
@@ -2285,12 +2168,9 @@ test_a_failing_realtest_does_not_stop_the_sweep
 test_a_realtest_asked_for_twice_runs_once
 test_the_world_table_covers_every_realtest
 test_every_world_table_row_names_a_real_test
-test_declines_when_a_previous_sweep_left_registry_rows
 test_a_declined_sweep_does_not_move_the_mark
 test_the_sweep_reads_the_gap_before_any_realtest
 test_between_sweep_findings_fail_an_otherwise_green_sweep
-test_the_sweep_cleans_its_own_rows_even_after_a_failure
-test_a_row_the_sweep_could_not_remove_fails_the_run
 test_the_sweep_marks_where_it_ended
 test_the_sweep_takes_focus_before_any_realtest
 test_the_sweep_hands_focus_back_at_its_end
@@ -2299,9 +2179,6 @@ test_focus_goes_back_after_a_sweep_of_one
 test_the_presses_are_told_the_sweep_holds_focus
 test_a_take_that_failed_owes_no_handback
 test_a_take_that_failed_does_not_stop_the_sweep
-test_clean_leftovers_runs_no_realtest
-test_clean_leftovers_reports_rows_it_could_not_remove
-test_clean_leftovers_refuses_to_also_run_a_realtest
 test_a_guarded_editor_is_quit_at_the_end
 test_a_guarded_editor_is_replaced_by_a_normal_one
 test_the_replacement_editor_carries_no_guard
