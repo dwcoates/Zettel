@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 )
@@ -17,7 +18,7 @@ type twoClocks struct {
 
 // sleepingMonitor makes a monitor over C, whose wall clock C.ahead sets.
 func sleepingMonitor(c *twoClocks) *Monitor {
-	m := New(period, c.Fake)
+	m := New(period, c.Fake, dlog.NewTestLogger())
 	m.wall = func(t time.Time) time.Time { return t.Add(c.ahead) }
 	return m
 }
@@ -150,7 +151,7 @@ func TestASleepIsNotCountedAsAStall(t *testing.T) {
 
 func TestANewMonitorReadsTheWallClockOfItsOwnClock(t *testing.T) {
 	// Arrange: time.Now carries both readings, and an awake host's agree.
-	m := New(period, clock.System{})
+	m := New(period, clock.System{}, dlog.NewTestLogger())
 	from := time.Now()
 
 	// Act
