@@ -108,6 +108,43 @@ func TestAFailedCreateIsReportedToTheMainWorktree(t *testing.T) {
 	}
 }
 
+func TestARequestsFailedCreateIsReportedOnceHoweverOftenItIsTried(t *testing.T) {
+	cases := []struct {
+		name     string
+		requests []*wsm.ServiceRequest
+		want     int
+	}{
+		{name: "one request tried twice", requests: []*wsm.ServiceRequest{&intakeRequest, &intakeRequest}, want: 1},
+		{name: "two requests", requests: []*wsm.ServiceRequest{&intakeRequest, {Service: intakeRequest.Service, ID: "another"}}, want: 2},
+		{name: "no request", requests: []*wsm.ServiceRequest{nil, nil}, want: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			spec := failingCreate(t, f, false)
+			f.fleet.live[mainWorkspaceID] = true
+			v := f.verbs.(*verbs)
+
+			// Act
+			for _, request := range tc.requests {
+				spec.Request = request
+				v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
+				v.createFailureReports.Wait()
+			}
+
+			// Assert
+			if got := len(f.queue.submissions); got != tc.want {
+				t.Fatalf("reports = %d, want %d", got, tc.want)
+			}
+			_, repeated := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opCreateFailedReport, Message: "an earlier failure of the same request's create was reported; this one is recorded here alone"})
+			if repeated != (tc.want < len(tc.requests)) {
+				t.Fatalf("a repeat recorded = %v, want %v", repeated, !repeated)
+			}
+		})
+	}
+}
+
 func TestASucceededCreateReportsNothing(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -390,6 +427,8 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 	cases := []struct {
 		name    string
 		arrange func(f *fixture)
+		// request is the service request the create is made for.
+		request *wsm.ServiceRequest
 		message string
 		// wantReopened is whether the report got as far as opening.
 		wantReopened bool
@@ -417,6 +456,12 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 			wantReopened: true,
 		},
 		{
+			name:    "a request's report cannot be recorded",
+			request: &intakeRequest,
+			arrange: func(f *fixture) { f.db.putRequestErr = errors.New("sql: database is locked") },
+			message: "could not record that a request's failed create is reported; it is not reported",
+		},
+		{
 			name:    "the brief is missing",
 			arrange: func(f *fixture) { delete(f.briefs, BriefCreateFailed) },
 			message: "could not read a daemon brief",
@@ -427,6 +472,7 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			spec := failingCreate(t, f, true)
+			spec.Request = tc.request
 			tc.arrange(f)
 			v := f.verbs.(*verbs)
 

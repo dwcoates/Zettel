@@ -99,6 +99,12 @@ const (
 	ServiceCardQuestionBegun = "card-question-begun"
 )
 
+// ServiceCreateFailureReported marks a service's request whose failed create was
+// reported to its repository's main worktree, recorded for that workspace
+// (workspace.Verbs.Create). A request is made again until it succeeds, and one
+// report of it is enough.
+const ServiceCreateFailureReported = "create-failure-reported"
+
 // WithWatcherFile names the Watcher service's state file, which every
 // connection attaches read-only as `watcher` once it exists (watcherViews).
 // Unset, the views the daemon draws from read no Watcher rows.

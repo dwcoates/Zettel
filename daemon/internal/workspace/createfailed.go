@@ -202,6 +202,19 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 		return
 	}
 	log = log.With(dlog.Context{"report_workspace": string(target.ID), "main_worktree": main})
+	// A CREATE MADE FOR A SERVICE'S REQUEST IS MADE AGAIN UNTIL IT SUCCEEDS, so
+	// it is reported once per request rather than once per try.
+	if req := spec.Request; req != nil {
+		fresh, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCreateFailureReported, req.Service+":"+req.ID, target.ID)
+		if err != nil {
+			log.Error(opCreateFailedReport, "could not record that a request's failed create is reported; it is not reported", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
+			return
+		}
+		if !fresh {
+			log.Info(opCreateFailedReport, "an earlier failure of the same request's create was reported; this one is recorded here alone", dlog.Context{"service": req.Service, "request": req.ID})
+			return
+		}
+	}
 
 	request, err := v.composeBrief(ctx, log, opCreateFailedReport, BriefCreateFailed, map[string]string{
 		"repository": main,
