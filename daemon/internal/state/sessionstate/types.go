@@ -308,8 +308,8 @@ type TabInterval struct {
 	StartedAt time.Time
 	// EndedAt is when it closed, nil while it runs.
 	EndedAt *time.Time
-	// Outcome is the round's result, empty while it runs.
-	Outcome string
+	// Outcome is the round's result, zero while it runs.
+	Outcome TabOutcome
 	// HeldSince is when the merge was suspended at this live round, nil while
 	// it runs or once it settled (Store.HoldMergeRound).
 	HeldSince *time.Time

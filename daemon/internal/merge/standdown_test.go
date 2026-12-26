@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"testing"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestATabCloseThatFailsUnderALiveRunIsRecordedAtError(t *testing.T) {
@@ -11,7 +12,7 @@ func TestATabCloseThatFailsUnderALiveRunIsRecordedAtError(t *testing.T) {
 	r := steppedRun(h)
 
 	// Act.
-	r.closeTab(context.Background(), tabRound{kind: TabTests, n: 1, started: h.clock()}, "passed")
+	r.closeTab(context.Background(), tabRound{kind: TabTests, n: 1, started: h.clock()}, sessionstate.TabOutcomeSucceeded)
 
 	// Assert.
 	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.tab_close", text: "could not record a tab interval's end"}) {

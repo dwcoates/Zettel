@@ -1217,7 +1217,7 @@ func testsRoundOutcome(h *harness, round int) string {
 		for _, entry := range entries {
 			for _, interval := range entry.Intervals {
 				if interval.Kind == TabTests && interval.Round == round && interval.EndedAt != nil {
-					return interval.Outcome
+					return interval.Outcome.String()
 				}
 			}
 		}

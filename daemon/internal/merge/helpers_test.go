@@ -1765,7 +1765,7 @@ func (f *fakeDB) RecordTabInterval(ctx context.Context, lease ids.LeaseID, inter
 						if at.Before(held.StartedAt) {
 							at = held.StartedAt
 						}
-						entries[i].Intervals[j].EndedAt, entries[i].Intervals[j].Outcome, entries[i].Intervals[j].HeldSince = &at, mergestate.TabOutcomeRestarted, nil
+						entries[i].Intervals[j].EndedAt, entries[i].Intervals[j].Outcome, entries[i].Intervals[j].HeldSince = &at, sessionstate.TabOutcomeRestarted, nil
 					}
 				}
 			}

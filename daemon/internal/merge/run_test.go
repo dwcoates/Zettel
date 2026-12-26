@@ -430,15 +430,15 @@ func TestARunOnALedgerEarlierRunsWroteNumbersItsRoundsPastTheirs(t *testing.T) {
 		{name: "a fresh ledger opens round one", kind: TabRebasing, wantRound: 1},
 		{
 			name: "a rebasing round after a waiting rebase's two rounds is the third",
-			held: []sessionstate.TabInterval{{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "failed"},
-				{Round: 1, Kind: TabConflicts, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"},
-				{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}},
+			held: []sessionstate.TabInterval{{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: sessionstate.TabOutcomeFailed},
+				{Round: 1, Kind: TabConflicts, StartedAt: started, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded},
+				{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}},
 			kind:      TabRebasing,
 			wantRound: 3,
 		},
 		{
 			name:      "a kind the ledger does not hold opens round one",
-			held:      []sessionstate.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}},
+			held:      []sessionstate.TabInterval{{Round: 2, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}},
 			kind:      TabQueue,
 			wantRound: 1,
 		},
@@ -528,14 +528,14 @@ func TestATabRoundsLedgerWritesOutliveTheRunsCancellation(t *testing.T) {
 
 	// Act.
 	round := r.openTab(ctx, TabRebasing)
-	r.closeTab(ctx, round, "failed")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 
 	// Assert.
 	// The store records the end over the begun interval (RecordTabInterval
 	// updates the same round and kind), so the round is ONE interval, begun
 	// at its start and ended as failed.
 	intervals := ledgerIntervals(h)
-	if len(intervals) != 1 || !intervals[0].StartedAt.Equal(round.started) || intervals[0].EndedAt == nil || intervals[0].Outcome != "failed" {
+	if len(intervals) != 1 || !intervals[0].StartedAt.Equal(round.started) || intervals[0].EndedAt == nil || intervals[0].Outcome != sessionstate.TabOutcomeFailed {
 		t.Fatalf("the ledger holds %+v, want the round begun and then ended as failed", intervals)
 	}
 	for _, rec := range h.logs.Records() {
@@ -603,7 +603,7 @@ func TestATabRecordFailureIsLeveledByItsCause(t *testing.T) {
 
 			// Act.
 			if tt.close {
-				r.closeTab(context.Background(), round, "failed")
+				r.closeTab(context.Background(), round, sessionstate.TabOutcomeFailed)
 			} else {
 				round = r.openTab(context.Background(), TabTests)
 			}
@@ -631,7 +631,7 @@ func TestACloseThatFailedToRecordLeavesTheRoundOpen(t *testing.T) {
 	h.db.tabErr = context.Canceled
 
 	// Act.
-	r.closeTab(context.Background(), round, "failed")
+	r.closeTab(context.Background(), round, sessionstate.TabOutcomeFailed)
 
 	// Assert.
 	if _, open := r.openRounds[round.key()]; !open {
@@ -647,16 +647,16 @@ func TestAnAbandonClosesARoundWhoseCloseWasCut(t *testing.T) {
 	r := ledgeredRun(t, h)
 	round := r.openTab(context.Background(), TabTests)
 	h.db.tabErr = context.Canceled
-	r.closeTab(context.Background(), round, "failed")
+	r.closeTab(context.Background(), round, sessionstate.TabOutcomeFailed)
 	h.db.tabErr = nil
 
 	// Act.
-	r.closeOpenRounds(context.Background(), "abandoned")
+	r.closeOpenRounds(context.Background(), sessionstate.TabOutcomeAbandoned)
 
 	// Assert.
 	intervals := ledgerIntervals(h)
 	closed := intervals[len(intervals)-1]
-	if closed.EndedAt == nil || closed.Outcome != "abandoned" || closed.Round != round.n {
+	if closed.EndedAt == nil || closed.Outcome != sessionstate.TabOutcomeAbandoned || closed.Round != round.n {
 		t.Fatalf("the last interval is %+v, want round %d ended as abandoned", closed, round.n)
 	}
 }
@@ -670,7 +670,7 @@ func TestARecordedCloseLeavesTheOpenRounds(t *testing.T) {
 	round := r.openTab(context.Background(), TabTests)
 
 	// Act.
-	r.closeTab(context.Background(), round, "succeeded")
+	r.closeTab(context.Background(), round, sessionstate.TabOutcomeSucceeded)
 
 	// Assert.
 	if _, open := r.openRounds[round.key()]; open {
@@ -688,7 +688,7 @@ func TestCloseTabRecordsTheRoundsOwnStart(t *testing.T) {
 	round := r.openTab(context.Background(), TabCommitting)
 
 	// Act.
-	r.closeTab(context.Background(), round, "succeeded")
+	r.closeTab(context.Background(), round, sessionstate.TabOutcomeSucceeded)
 
 	// Assert.
 	intervals := ledgerIntervals(h)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // corpusMergeRows writes one row of every shape of the merge queue and its
@@ -277,10 +279,15 @@ var corpusMergeRows = []corpusStep{
 		}
 		started := time.Now().Add(-time.Minute)
 		ended := started.Add(30 * time.Second)
-		if err := db.RecordTabInterval(ctx, ledger, TabInterval{Round: 1, Kind: "merge", StartedAt: started, EndedAt: &ended, Outcome: "passed"}); err != nil {
-			return err
+		// EVERY OUTCOME IS A SHAPE OF ROW: a build that reads one word fewer
+		// than the build it lands over writes fails the handover check.
+		outcomes := sessionstate.TabOutcomes()
+		for i, outcome := range outcomes {
+			if err := db.RecordTabInterval(ctx, ledger, TabInterval{Round: i + 1, Kind: "tests", StartedAt: started, EndedAt: &ended, Outcome: outcome}); err != nil {
+				return err
+			}
 		}
-		if err := db.RecordTabInterval(ctx, ledger, TabInterval{Round: 2, Kind: "tests", StartedAt: ended}); err != nil {
+		if err := db.RecordTabInterval(ctx, ledger, TabInterval{Round: len(outcomes) + 1, Kind: "tests", StartedAt: ended}); err != nil {
 			return err
 		}
 		held := time.Now()

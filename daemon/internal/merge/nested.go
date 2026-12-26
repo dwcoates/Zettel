@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/mergefacts"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -669,7 +670,7 @@ func (r *run) settleTesting(failure string) {
 // drawing SUITES and LOG, and the round's ledger interval closes as CLOSED.
 // Every way a run ends with the gate settles through it, so the subtab, the
 // tab and the ledger never disagree about how a run ended.
-func (r *run) endRun(ctx context.Context, round tabRound, line string, suites []*frontendv1.FeedMergeTestSuite, log *frontendv1.FeedMergeTestLog, closed string) {
+func (r *run) endRun(ctx context.Context, round tabRound, line string, suites []*frontendv1.FeedMergeTestSuite, log *frontendv1.FeedMergeTestLog, closed sessionstate.TabOutcome) {
 	r.publishRun(round, round.settled(r.o.nowMS(), line), endedSuites(suites), log)
 	r.settleTesting(line)
 	r.closeTab(ctx, round, closed)

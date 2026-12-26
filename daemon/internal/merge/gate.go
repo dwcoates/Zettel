@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -352,7 +353,7 @@ func (r *run) gate(ctx context.Context, g *gateRun) (verdict gateVerdict, err er
 			g.recordRulesPassed(ctx)
 			return gateVerdict{result: result, round: round.n}, nil
 		}
-		r.endRun(ctx, round, "", result.Suites, g.link(), "succeeded")
+		r.endRun(ctx, round, "", result.Suites, g.link(), sessionstate.TabOutcomeSucceeded)
 		r.o.log(ctx, r.ws).Info(op, "the merge's suites passed", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "archive": result.ArchivePath, "verdict": "passed",
 			"total_seconds": g.since()})
@@ -384,7 +385,7 @@ func (g *gateRun) failed(ctx context.Context, result GateResult) gateVerdict {
 	r.mu.Lock()
 	r.testsFailed = true
 	r.mu.Unlock()
-	r.closeTab(ctx, round, "failed")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 	r.o.log(ctx, r.ws).Info(op, "the merge's suites failed", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "exit_code": result.ExitCode, "archive": result.ArchivePath,
 		"verdict": "failed", "total_seconds": g.since()})
@@ -414,7 +415,7 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 		g.cut(ctx, "its run's cancellation ("+context.Cause(ctx).Error()+")", "the merge ends, so it does not run again")
 	}
 	const unrun = "the test gate could not run"
-	r.endRun(ctx, round, unrun, g.tracker.view(nil).GetSuites(), g.link(), "failed")
+	r.endRun(ctx, round, unrun, g.tracker.view(nil).GetSuites(), g.link(), sessionstate.TabOutcomeFailed)
 	return err
 }
 
@@ -531,7 +532,7 @@ func (r *run) gateNothing(ctx context.Context, round tabRound, paths []string, s
 	if err := writeLogAt(log.path, r.gateLog().Phase, body); err != nil {
 		return gateVerdict{}, err
 	}
-	r.endRun(ctx, round, "", nil, r.o.testLogLink(log), "succeeded")
+	r.endRun(ctx, round, "", nil, r.o.testLogLink(log), sessionstate.TabOutcomeSucceeded)
 	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "no suite is selected for the merge's change; the gate passes without starting the runner", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "paths": strings.Join(paths, ","), "reason": selection.Reason, "archive": log.path,
 		"verdict": "no suite selected", "total_seconds": r.o.deps.Now().Sub(begun).Seconds()})
@@ -775,7 +776,7 @@ func (g *gateRun) brokenGate(ctx context.Context, result GateResult, why string)
 	if len(suites) == 0 {
 		suites = g.tracker.view(nil).GetSuites()
 	}
-	g.r.endRun(ctx, g.round, line, suites, g.link(), "gate_broken")
+	g.r.endRun(ctx, g.round, line, suites, g.link(), sessionstate.TabOutcomeGateBroken)
 	g.r.o.log(ctx, g.r.ws).Warn("daemon.merge.tests", "the test gate itself failed to run; the merge fails with no fixing attempt", dlog.Context{
 		dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "why": why, "exit_code": result.ExitCode, "archive": result.ArchivePath,
 		"verdict": "broken", "total_seconds": g.since()})

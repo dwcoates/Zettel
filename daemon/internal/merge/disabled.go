@@ -7,6 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // This file is a merge whose workspace is DISABLED (zettel.v1
@@ -174,7 +175,7 @@ func (r *run) giveBackDisabled(ctx context.Context) {
 	o, log := r.o, r.o.log(ctx, r.ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)}
 	r.abortStandingRebase(ctx, opDisabled, fields, true)
-	r.closeOpenRounds(ctx, "abandoned")
+	r.closeOpenRounds(ctx, sessionstate.TabOutcomeAbandoned)
 	r.giveBack(ctx)
 	log.Info(opDisabled, "the workspace was disabled while it resolved its merge's conflicts; the merge returns to the line", fields)
 	if err := o.returnRemediated(ctx, r.ws, r.repo); err != nil {

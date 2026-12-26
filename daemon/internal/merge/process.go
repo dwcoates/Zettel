@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -250,7 +251,7 @@ func (r *run) resumeAttempt(ctx context.Context, res *progressDoc) (outcome, boo
 			round := r.activeRound()
 			const moved = "the daemon restarted under this run and the target moved; the branch rebases onto its new tip first"
 			r.retireTestRun(ctx, moved)
-			r.endRun(ctx, round, moved, nil, nil, "restarted")
+			r.endRun(ctx, round, moved, nil, nil, sessionstate.TabOutcomeRestarted)
 			return r.rebaseOntoMoved(ctx, tip, now, targetBranch, res.FixAttempt)
 		}
 		r.o.log(ctx, r.ws).Info("daemon.merge.resume", "the test gate the restart cut watches its run on the test service again, or starts one", dlog.Context{
@@ -329,7 +330,7 @@ func (r *run) alreadyOn(ctx context.Context, targetBranch string) (outcome, erro
 	r.rebasing.Lines = append(r.rebasing.Lines, textLine(fmt.Sprintf("already on %s; nothing to merge", targetBranch)))
 	r.rebasing.Span.settle(r.o.nowMS(), "")
 	r.publishRebasing(false)
-	r.closeTab(ctx, round, "succeeded")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 	tip, err := r.git.ResolveRef(ctx, r.subject.dir, r.subject.branch)
 	if err != nil {
 		return outcome{}, fmt.Errorf("merge: resolving %s: %w", r.subject.branch, err)
@@ -520,7 +521,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		r.rebasing.Span.settle(now, "")
 		r.setStep(ctx, mergefacts.StepRebasing, func(f *mergefacts.MergeFacts) { f.Replayed, f.Total = p.done, len(commits) })
 		r.publishReplay()
-		r.closeTab(ctx, p.round, "succeeded")
+		r.closeTab(ctx, p.round, sessionstate.TabOutcomeSucceeded)
 		return nil, nil
 	}
 	if len(commits) == 0 {
@@ -989,7 +990,7 @@ func (r *run) replayed(ctx context.Context, p *replay, done bool) {
 		r.rebasing.Span.settle(now, "")
 		r.updateFacts(func(f *mergefacts.MergeFacts) { f.Replayed, f.Line = p.done, nil })
 		r.publishReplay()
-		r.closeTab(ctx, p.round, "succeeded")
+		r.closeTab(ctx, p.round, sessionstate.TabOutcomeSucceeded)
 		return
 	}
 	r.rebasing.reachCommit(p.done, now)
@@ -1042,7 +1043,7 @@ func (r *run) rebaseFailed(ctx context.Context, p *replay, err error) {
 func (r *run) settleRebasing(ctx context.Context, p *replay, summary string) {
 	r.rebasing.Span.settle(r.o.nowMS(), summary)
 	r.publishReplay()
-	r.closeTab(ctx, p.round, "failed")
+	r.closeTab(ctx, p.round, sessionstate.TabOutcomeFailed)
 }
 
 // cutByRestart reports whether a merge turn ended because the session it ran
@@ -1413,7 +1414,7 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 	if cut := r.cutShort(close, resumed); cut != "" {
 		r.settleAgentic()
 		r.publishFixing(n, round.settled(r.o.nowMS(), cut+" cut this fixing attempt short; it is prompted again"), attempt)
-		r.closeTab(ctx, round, "restarted")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeRestarted)
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
 		// THE REPEATED PROMPT HANDS OVER WHAT THE FIRST DID, in the file too,
@@ -1433,7 +1434,7 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 	r.settleAgentic()
 	r.settleFixing(round, n, attempt, "")
 	r.publishTesting(false)
-	r.closeTab(ctx, round, "succeeded")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 	return nil, nil
 }
 
@@ -1558,7 +1559,7 @@ func (r *run) fixGaveUp(ctx context.Context, round tabRound, n, attempt int, why
 	r.settleAgentic()
 	r.settleFixing(round, n, attempt, why)
 	r.settleTesting(why)
-	r.closeTab(ctx, round, "failed")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt gave up; the merge fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "why": why})
 	out := failedIn(mergefacts.FailedTests, why)
@@ -1738,9 +1739,9 @@ func (r *run) drawCommitting(ctx context.Context, round tabRound, message string
 	r.upsert(round, committingTab(round.live(), message))
 	return func(failure string) {
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), failure), message))
-		outcome := "succeeded"
+		outcome := sessionstate.TabOutcomeSucceeded
 		if failure != "" {
-			outcome = "failed"
+			outcome = sessionstate.TabOutcomeFailed
 		}
 		r.closeTab(ctx, round, outcome)
 	}
@@ -1823,7 +1824,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
 		r.lands()
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
-		r.closeTab(ctx, round, "succeeded")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 		// THE VERSION COUNTS FROM WHAT THE TARGET HOLDS NOW, never from the tip
 		// the merge was made on: a landing on top of an untagged merge commit
 		// took the number that tip answers.
@@ -1848,7 +1849,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		r.o.log(ctx, r.ws).Info(op, "the target moved since the rebase began; the merge starts over on its new tip", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "rebased_on": res.Tip, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), "the target moved; the merge starts over on its new tip"), message))
-		r.closeTab(ctx, round, "restarted")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeRestarted)
 		return outcome{}, true, nil
 	}
 	r.o.log(ctx, r.ws).Info(op, "the merge commit is made again: the target had not moved to it before the restart", dlog.Context{

@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // This file is a rebase's CONFLICT RESOLUTION.
@@ -56,7 +57,7 @@ func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBra
 	// THE LEDGER'S REBASING ROUND ENDS AT THE CONFLICT, and the rebase ends in
 	// a new one once the session finished it. The bubble's rebasing tab stays
 	// live across the resolution.
-	r.closeTab(ctx, p.round, "failed")
+	r.closeTab(ctx, p.round, sessionstate.TabOutcomeFailed)
 	if err := r.handOver(ctx, p); err != nil {
 		return nil, err
 	}
@@ -107,7 +108,7 @@ func (r *run) checkContinued(ctx context.Context, p *replay, targetBranch string
 		r.conflictAttempts, r.handedOver, r.handedFrom = 0, false, 0
 		return nil, nil
 	}
-	r.closeTab(ctx, p.round, "failed")
+	r.closeTab(ctx, p.round, sessionstate.TabOutcomeFailed)
 	return r.resolve(ctx, p, *left, targetBranch)
 }
 
@@ -183,7 +184,7 @@ func (r *run) resolutionEnded(ctx context.Context, p *replay, round tabRound, cl
 		}
 		r.conflictAttempts--
 		r.settleConflictAttempt(p, cut+" cut this resolution short; it is prompted again")
-		r.closeTab(ctx, round, "restarted")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeRestarted)
 		r.o.log(ctx, r.ws).Info(opConflicts, "{cut} cut the conflict resolution short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "close": close.String(), "left": left.what,
 			"attempt": r.conflictAttempts, "of": MaxConflictAttempts, "replayed": p.done, "total": len(p.commits)})
@@ -198,7 +199,7 @@ func (r *run) resolutionEnded(ctx context.Context, p *replay, round tabRound, cl
 	fields["left"] = left.what
 	if r.conflictAttempts < MaxConflictAttempts {
 		r.settleConflictAttempt(p, fmt.Sprintf("attempt %d of %d did not finish the rebase; trying again. %s", r.conflictAttempts, MaxConflictAttempts, left.what))
-		r.closeTab(ctx, round, "failed")
+		r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 		r.o.log(ctx, r.ws).Info(opConflicts, "the turn ended with the rebase unfinished; its session is told what is left", fields)
 		return left, nil, nil
 	}
@@ -214,7 +215,7 @@ func (r *run) resolved(ctx context.Context, p *replay, round tabRound, fields dl
 	c := &r.rebasing.Commits[p.resolving]
 	c.Lines = append(c.Lines, "the rebase's conflicts are resolved")
 	r.publishReplay()
-	r.closeTab(ctx, round, "succeeded")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 	r.o.log(ctx, r.ws).Info(opConflicts, "the repairing session finished the rebase", fields)
 	r.conflictAttempts, r.handedOver, r.handedFrom = 0, false, 0
 	p.round = r.openTab(ctx, TabRebasing)
@@ -246,7 +247,7 @@ func (r *run) resolutionGaveUp(ctx context.Context, p *replay, round tabRound, l
 	}
 	r.rebasing.Span.settle(now, summary)
 	r.publishReplay()
-	r.closeTab(ctx, round, "failed")
+	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 	r.o.log(ctx, r.ws).Info(opConflicts, "the conflict resolution never finished the rebase; the merge fails", withField(fields, "after", after))
 	out := failedIn(mergefacts.FailedConflicts, summary)
 	return &out, nil

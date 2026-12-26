@@ -56,15 +56,15 @@ func TestStagesOf(t *testing.T) {
 		},
 		{
 			name:      "a succeeded round is a succeeded stage",
-			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"}},
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: sessionstate.TabOutcomeSucceeded}},
 			want:      []stageShape{{label: "waiting", round: 1, state: "succeeded", started: 10, ended: 20}},
 		},
 		{
 			name: "a failed, restarted or abandoned round is a failed stage",
 			intervals: []sessionstate.TabInterval{
-				{Round: 1, Kind: TabCommitting, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "restarted"},
-				{Round: 2, Kind: TabCommitting, StartedAt: at(30), EndedAt: endedAt(40), Outcome: "failed"},
-				{Round: 1, Kind: TabDeploy, StartedAt: at(50), EndedAt: endedAt(60), Outcome: "abandoned"},
+				{Round: 1, Kind: TabCommitting, StartedAt: at(10), EndedAt: endedAt(20), Outcome: sessionstate.TabOutcomeRestarted},
+				{Round: 2, Kind: TabCommitting, StartedAt: at(30), EndedAt: endedAt(40), Outcome: sessionstate.TabOutcomeFailed},
+				{Round: 1, Kind: TabDeploy, StartedAt: at(50), EndedAt: endedAt(60), Outcome: sessionstate.TabOutcomeAbandoned},
 			},
 			want: []stageShape{
 				{label: "committing", round: 1, state: "failed", started: 10, ended: 20},
@@ -83,9 +83,9 @@ func TestStagesOf(t *testing.T) {
 		{
 			name: "every tests and fixing round is one tests stage, settled as its latest round",
 			intervals: []sessionstate.TabInterval{
-				{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "failed"},
-				{Round: 1, Kind: TabFixes, StartedAt: at(20), EndedAt: endedAt(30), Outcome: "succeeded"},
-				{Round: 2, Kind: TabTests, StartedAt: at(30), EndedAt: endedAt(40), Outcome: "succeeded"},
+				{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(20), Outcome: sessionstate.TabOutcomeFailed},
+				{Round: 1, Kind: TabFixes, StartedAt: at(20), EndedAt: endedAt(30), Outcome: sessionstate.TabOutcomeSucceeded},
+				{Round: 2, Kind: TabTests, StartedAt: at(30), EndedAt: endedAt(40), Outcome: sessionstate.TabOutcomeSucceeded},
 			},
 			want: []stageShape{{label: "testing", round: 1, state: "succeeded", started: 10, ended: 40}},
 		},
@@ -93,8 +93,8 @@ func TestStagesOf(t *testing.T) {
 			name: "stages are drawn in the order each began, whatever the ledger's order",
 			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabCommitting, StartedAt: at(30)},
-				{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"},
-				{Round: 1, Kind: TabRebasing, StartedAt: at(20), EndedAt: endedAt(30), Outcome: "succeeded"},
+				{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: sessionstate.TabOutcomeSucceeded},
+				{Round: 1, Kind: TabRebasing, StartedAt: at(20), EndedAt: endedAt(30), Outcome: sessionstate.TabOutcomeSucceeded},
 			},
 			want: []stageShape{
 				{label: "waiting", round: 1, state: "succeeded", started: 10, ended: 20},
@@ -105,7 +105,7 @@ func TestStagesOf(t *testing.T) {
 		{
 			name: "every deploy stage is drawn in its own words",
 			intervals: []sessionstate.TabInterval{
-				{Round: 1, Kind: TabPreDeploy, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"},
+				{Round: 1, Kind: TabPreDeploy, StartedAt: at(10), EndedAt: endedAt(20), Outcome: sessionstate.TabOutcomeSucceeded},
 				{Round: 1, Kind: TabPostDeploy, StartedAt: at(30)},
 			},
 			want: []stageShape{
@@ -155,9 +155,9 @@ func TestStagesOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 			wantErr:   `kind "rollout"`,
 		},
 		{
-			name:      "an unknown outcome",
-			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "vanished"}},
-			wantErr:   `outcome "vanished"`,
+			name:      "a settled round with no outcome",
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20)}},
+			wantErr:   `no outcome`,
 		},
 	}
 	for _, tc := range tests {

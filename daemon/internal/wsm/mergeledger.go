@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // OpenMergeLedger opens a workspace's ledger for one merge lease. Reopening the
@@ -60,6 +61,11 @@ func (s *store) RecordTabInterval(ctx context.Context, lease LeaseID, interval T
 		s.log.Error(op, "refused a merge tab interval with no kind", withError(fields, err))
 		return err
 	}
+	if (interval.EndedAt != nil) == interval.Outcome.IsZero() {
+		err := fmt.Errorf("wsm: a merge tab round has an outcome once it ended and not before, got ended %t with outcome %q", interval.EndedAt != nil, interval.Outcome)
+		s.log.Error(op, "refused a merge tab interval whose end and outcome disagree", withError(fields, err))
+		return err
+	}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var openedAt int64
 		err := tx.QueryRowContext(ctx, `SELECT opened_at FROM merge_ledger WHERE lease_id = ?`, lease).Scan(&openedAt)
@@ -70,7 +76,7 @@ func (s *store) RecordTabInterval(ctx context.Context, lease LeaseID, interval T
 			return err
 		}
 		if interval.EndedAt == nil {
-			cut, err := settleLiveRounds(ctx, tx, TabOutcomeRestarted,
+			cut, err := settleLiveRounds(ctx, tx, sessionstate.TabOutcomeRestarted,
 				sqlExpr{`MAX(started_at, ?)`, []any{sqlrows.Nanos(interval.StartedAt)}},
 				sqlExpr{`lease_id = ? AND NOT (round = ? AND kind = ?)`, []any{lease, interval.Round, interval.Kind}})
 			if err != nil {
@@ -85,7 +91,7 @@ func (s *store) RecordTabInterval(ctx context.Context, lease LeaseID, interval T
 			 ON CONFLICT(lease_id, round, kind) DO UPDATE SET
 			   started_at = excluded.started_at, ended_at = excluded.ended_at, outcome = excluded.outcome,
 			   held_since = CASE WHEN excluded.ended_at IS NULL THEN merge_tab_intervals.held_since END`,
-			lease, interval.Round, interval.Kind, sqlrows.Nanos(interval.StartedAt), nullNanos(interval.EndedAt), interval.Outcome)
+			lease, interval.Round, interval.Kind, sqlrows.Nanos(interval.StartedAt), nullNanos(interval.EndedAt), interval.Outcome.String())
 		return err
 	})
 }
@@ -102,8 +108,8 @@ type sqlExpr struct {
 // clears the round's hold in the same statement, and no settling write can
 // leave a round settled and held (2026-11-17: the orphan sweep settled a held
 // round by its own UPDATE, kept the hold, and MergeLedger refused the row).
-func settleLiveRounds(ctx context.Context, tx *sql.Tx, outcome string, ended, where sqlExpr) (int64, error) {
-	args := append(append(append([]any{}, ended.args...), outcome), where.args...)
+func settleLiveRounds(ctx context.Context, tx *sql.Tx, outcome sessionstate.TabOutcome, ended, where sqlExpr) (int64, error) {
+	args := append(append(append([]any{}, ended.args...), outcome.String()), where.args...)
 	res, err := tx.ExecContext(ctx,
 		`UPDATE merge_tab_intervals SET ended_at = `+ended.text+`, outcome = ?, held_since = NULL
 		 WHERE ended_at IS NULL AND (`+where.text+`)`, args...)
@@ -289,8 +295,9 @@ func (s *store) tabIntervals(ctx context.Context, lease LeaseID) ([]TabInterval,
 			started  int64
 			ended    sql.NullInt64
 			held     sql.NullInt64
+			outcome  string
 		)
-		if err := rows.Scan(&interval.Round, &interval.Kind, &started, &ended, &interval.Outcome, &held); err != nil {
+		if err := rows.Scan(&interval.Round, &interval.Kind, &started, &ended, &outcome, &held); err != nil {
 			return nil, err
 		}
 		if interval.Round < 1 {
@@ -301,6 +308,14 @@ func (s *store) tabIntervals(ctx context.Context, lease LeaseID) ([]TabInterval,
 		interval.HeldSince = optTime(held)
 		if interval.HeldSince != nil && interval.EndedAt != nil {
 			return nil, &DecodeError{Table: "merge_tab_intervals", Row: string(lease), Field: "held_since", Err: fmt.Errorf("round %d of %s is settled and held", interval.Round, interval.Kind)}
+		}
+		if interval.EndedAt == nil && outcome != "" {
+			return nil, &DecodeError{Table: "merge_tab_intervals", Row: string(lease), Field: "outcome", Err: fmt.Errorf("round %d of %s still runs with outcome %q", interval.Round, interval.Kind, outcome)}
+		}
+		if interval.EndedAt != nil {
+			if interval.Outcome, err = sessionstate.ParseTabOutcome(outcome); err != nil {
+				return nil, &DecodeError{Table: "merge_tab_intervals", Row: string(lease), Field: "outcome", Err: fmt.Errorf("round %d of %s: %w", interval.Round, interval.Kind, err)}
+			}
 		}
 		loaded = append(loaded, interval)
 	}

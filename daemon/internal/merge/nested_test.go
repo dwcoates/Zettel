@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -708,11 +709,13 @@ func TestFixesExhaustedFailsTheMergeRecordsItAndSettlesTheTestsTab(t *testing.T)
 func TestEndRunSettlesTheRunTheTestsTabAndTheRoundAsOne(t *testing.T) {
 	// Arrange.
 	tests := []struct {
-		name, line, closed string
-		failed             bool
+		name, line string
+		closed     sessionstate.TabOutcome
+		failed     bool
 	}{
-		{name: "a pass", line: "", closed: "succeeded"},
-		{name: "a cut", line: "the merge ahead moved; the tests run again on its new tip", closed: "restarted", failed: true},
+		{name: "a pass", line: "", closed: sessionstate.TabOutcomeSucceeded},
+		{name: "a cut", line: "the merge ahead moved; the tests run again on its new tip", closed: sessionstate.TabOutcomeRestarted, failed: true},
+		{name: "a gate that could not be read", line: "the test gate itself failed to run", closed: sessionstate.TabOutcomeGateBroken, failed: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

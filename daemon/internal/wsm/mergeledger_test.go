@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestOpenMergeLedgerRecordsTheLease(t *testing.T) {
@@ -104,7 +105,7 @@ func TestRecordTabIntervalRoundTripsARound(t *testing.T) {
 		t.Fatalf("OpenMergeLedger: %v", err)
 	}
 	ended := instant.Add(time.Minute)
-	interval := TabInterval{Round: 1, Kind: "conflicts", StartedAt: instant, EndedAt: &ended, Outcome: "resolved"}
+	interval := TabInterval{Round: 1, Kind: "conflicts", StartedAt: instant, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}
 
 	// Act
 	if err := s.RecordTabInterval(context.Background(), lease, interval); err != nil {
@@ -120,7 +121,7 @@ func TestRecordTabIntervalRoundTripsARound(t *testing.T) {
 		t.Fatalf("recorded %d intervals, want 1", len(got[0].Intervals))
 	}
 	restored := got[0].Intervals[0]
-	if restored.Round != 1 || restored.Kind != "conflicts" || restored.Outcome != "resolved" {
+	if restored.Round != 1 || restored.Kind != "conflicts" || restored.Outcome != sessionstate.TabOutcomeSucceeded {
 		t.Fatalf("interval = %+v, want %+v", restored, interval)
 	}
 	if restored.EndedAt == nil || !restored.EndedAt.Equal(ended) {
@@ -170,7 +171,7 @@ func TestRecordTabIntervalClosesARunningRound(t *testing.T) {
 	ended := instant.Add(time.Minute)
 
 	// Act
-	if err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: "passed"}); err != nil {
+	if err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}); err != nil {
 		t.Fatalf("RecordTabInterval: %v", err)
 	}
 
@@ -182,8 +183,8 @@ func TestRecordTabIntervalClosesARunningRound(t *testing.T) {
 	if len(got[0].Intervals) != 1 {
 		t.Fatalf("recorded %d intervals, want the one round closed in place", len(got[0].Intervals))
 	}
-	if got[0].Intervals[0].Outcome != "passed" {
-		t.Fatalf("outcome = %q, want %q", got[0].Intervals[0].Outcome, "passed")
+	if got[0].Intervals[0].Outcome != sessionstate.TabOutcomeSucceeded {
+		t.Fatalf("outcome = %q, want %q", got[0].Intervals[0].Outcome, sessionstate.TabOutcomeSucceeded)
 	}
 }
 
@@ -268,6 +269,82 @@ func TestMergeLedgerFailsWholeOnACorruptRound(t *testing.T) {
 	}
 }
 
+func TestMergeLedgerRefusesARoundWhoseOutcomeItCannotRead(t *testing.T) {
+	tests := []struct{ name, stmt string }{
+		{name: "a settled round of an unknown outcome", stmt: `UPDATE merge_tab_intervals SET ended_at = 200, outcome = 'shrugged' WHERE lease_id = ?`},
+		{name: "a settled round of no outcome", stmt: `UPDATE merge_tab_intervals SET ended_at = 200, outcome = '' WHERE lease_id = ?`},
+		{name: "a live round that has an outcome", stmt: `UPDATE merge_tab_intervals SET outcome = 'failed' WHERE lease_id = ?`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			ws, lease := liveRound(t, s)
+			corrupt(t, s, tt.stmt, lease)
+
+			// Act
+			got, err := s.MergeLedger(context.Background(), ws)
+
+			// Assert
+			var refusal *DecodeError
+			if !errors.As(err, &refusal) || refusal.Table != "merge_tab_intervals" || refusal.Field != "outcome" || got != nil {
+				t.Fatalf("MergeLedger = (%v, %v), want only a *DecodeError naming merge_tab_intervals.outcome", got, err)
+			}
+			if !loggedOperation(log, "daemon.wsm.merge_ledger", "error") {
+				t.Fatalf("the decode failure was not logged at error: %v", log.Records())
+			}
+		})
+	}
+}
+
+func TestRecordTabIntervalRoundTripsEveryOutcome(t *testing.T) {
+	for _, outcome := range sessionstate.TabOutcomes() {
+		t.Run(outcome.String(), func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws, lease := liveRound(t, s)
+			ended := instant.Add(time.Minute)
+
+			// Act
+			err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: outcome})
+
+			// Assert
+			if got := onlyRound(t, s, ws); err != nil || got.Outcome != outcome {
+				t.Fatalf("RecordTabInterval = %v, round %+v; want it closed %v", err, got, outcome)
+			}
+		})
+	}
+}
+
+func TestRecordTabIntervalRefusesAnEndAndAnOutcomeThatDisagree(t *testing.T) {
+	ended := instant.Add(time.Minute)
+	tests := []struct {
+		name     string
+		interval TabInterval
+	}{
+		{name: "an end with no outcome", interval: TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended}},
+		{name: "an outcome with no end", interval: TabInterval{Round: 1, Kind: "tests", StartedAt: instant, Outcome: sessionstate.TabOutcomeFailed}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			ws, lease := liveRound(t, s)
+
+			// Act
+			err := s.RecordTabInterval(context.Background(), lease, tt.interval)
+
+			// Assert
+			if got := onlyRound(t, s, ws); err == nil || got.EndedAt != nil || !got.Outcome.IsZero() {
+				t.Fatalf("RecordTabInterval = %v, round %+v; want a refusal and the round still live", err, got)
+			}
+			if !loggedOperation(log, "daemon.wsm.record_tab_interval", "error") {
+				t.Fatalf("the refusal was not logged at error: %v", log.Records())
+			}
+		})
+	}
+}
+
 func TestForgetDeletesAWorkspacesLedger(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
@@ -342,7 +419,7 @@ func TestALedgerHoldsAtMostOneLiveRound(t *testing.T) {
 			wantLive: []string{"rebasing/2"}, wantCutKind: "rebasing/1"},
 		{name: "rewriting the live round itself keeps it live", then: TabInterval{Round: 1, Kind: "rebasing", StartedAt: instant},
 			wantLive: []string{"rebasing/1"}},
-		{name: "a settled round written beside it leaves the live one live", then: TabInterval{Round: 1, Kind: "queue", StartedAt: instant, EndedAt: &settledAt, Outcome: "succeeded"},
+		{name: "a settled round written beside it leaves the live one live", then: TabInterval{Round: 1, Kind: "queue", StartedAt: instant, EndedAt: &settledAt, Outcome: sessionstate.TabOutcomeSucceeded},
 			wantLive: []string{"rebasing/1"}},
 	}
 	for _, tt := range tests {
@@ -375,7 +452,7 @@ func TestALedgerHoldsAtMostOneLiveRound(t *testing.T) {
 				if iv.EndedAt == nil {
 					live = append(live, key)
 				}
-				if key == tt.wantCutKind && (iv.Outcome != TabOutcomeRestarted || iv.EndedAt == nil || !iv.EndedAt.Equal(tt.then.StartedAt)) {
+				if key == tt.wantCutKind && (iv.Outcome != sessionstate.TabOutcomeRestarted || iv.EndedAt == nil || !iv.EndedAt.Equal(tt.then.StartedAt)) {
 					t.Fatalf("cut round = %+v, want it settled restarted at the new round's start", iv)
 				}
 			}
@@ -508,7 +585,7 @@ func TestSettlingAHeldRoundClearsItsHold(t *testing.T) {
 	ended := instant.Add(2 * time.Minute)
 
 	// Act
-	err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: "passed"})
+	err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded})
 
 	// Assert
 	if got := onlyRound(t, s, ws); err != nil || got.HeldSince != nil || got.EndedAt == nil {
@@ -521,7 +598,7 @@ func TestHoldMergeRoundOfALedgerWithNoLiveRoundMarksNothing(t *testing.T) {
 	s, _ := testStore(t)
 	ws, lease := liveRound(t, s)
 	ended := instant.Add(time.Minute)
-	if err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: "passed"}); err != nil {
+	if err := s.RecordTabInterval(context.Background(), lease, TabInterval{Round: 1, Kind: "tests", StartedAt: instant, EndedAt: &ended, Outcome: sessionstate.TabOutcomeSucceeded}); err != nil {
 		t.Fatal(err)
 	}
 	held := instant.Add(2 * time.Minute)
@@ -766,7 +843,7 @@ func TestSettleLiveRounds(t *testing.T) {
 			}
 
 			// Act
-			got, err := settleLiveRounds(context.Background(), tx, "abandoned", sqlExpr{`?`, []any{900}}, tt.where)
+			got, err := settleLiveRounds(context.Background(), tx, sessionstate.TabOutcomeAbandoned, sqlExpr{`?`, []any{900}}, tt.where)
 			if cerr := tx.Commit(); err == nil {
 				err = cerr
 			}

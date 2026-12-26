@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // corpusUnwrittenTables are the tables the corpus cannot fill through this
@@ -218,6 +219,29 @@ func TestTheCorpusWritesOnlyKnownSessionTerminalKinds(t *testing.T) {
 	for _, kind := range append(stored, recorder.written...) {
 		if !known[kind] {
 			t.Errorf("the corpus writes the session terminal kind %q, want only killed or parked", kind)
+		}
+	}
+}
+
+// TestTheCorpusClosesARoundWithEveryOutcome pins that the handover gate has a
+// branch read every outcome the target tip's build closes a merge round with.
+func TestTheCorpusClosesARoundWithEveryOutcome(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+
+	// Act
+	if err := SeedCorpus(context.Background(), s, t.TempDir(), "corpus"); err != nil {
+		t.Fatalf("SeedCorpus: %v", err)
+	}
+
+	// Assert
+	for _, outcome := range sessionstate.TabOutcomes() {
+		var n int
+		if err := s.db().QueryRowContext(context.Background(), `SELECT COUNT(*) FROM merge_tab_intervals WHERE ended_at IS NOT NULL AND outcome = ?`, outcome.String()).Scan(&n); err != nil {
+			t.Fatalf("count the rounds closed %s: %v", outcome, err)
+		}
+		if n == 0 {
+			t.Errorf("the corpus closes no round %s", outcome)
 		}
 	}
 }

@@ -187,7 +187,7 @@ func TestARestoredRunTakesBackItsOwnQueueRound(t *testing.T) {
 			}
 			queue := r.openTab(context.Background(), TabQueue)
 			if tc.settle {
-				r.closeTab(context.Background(), queue, "succeeded")
+				r.closeTab(context.Background(), queue, sessionstate.TabOutcomeSucceeded)
 			}
 			if err := r.checkpoint(context.Background(), TabQueue, nil); err != nil {
 				t.Fatalf("checkpoint: %v", err)

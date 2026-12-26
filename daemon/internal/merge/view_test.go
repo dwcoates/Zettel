@@ -4,7 +4,6 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 )
 
@@ -20,7 +19,7 @@ func TestViewOfDrawsALiveRoundByWhatHoldsIt(t *testing.T) {
 		{name: "a live round of a running queue runs", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, want: stageLive},
 		{name: "a live round its merge is suspended at is held since then", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), HeldSince: &held}, want: stageHeld, wantHeld: 15},
 		{name: "a live round of a held queue is held", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, queueHeld: true, want: stageHeld},
-		{name: "a settled round of a held queue stays settled", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(12), Outcome: "succeeded"}, queueHeld: true, want: stageSucceeded},
+		{name: "a settled round of a held queue stays settled", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(12), Outcome: sessionstate.TabOutcomeSucceeded}, queueHeld: true, want: stageSucceeded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -35,13 +34,33 @@ func TestViewOfDrawsALiveRoundByWhatHoldsIt(t *testing.T) {
 	}
 }
 
+func TestViewOfDrawsEveryOutcomeARoundClosesWith(t *testing.T) {
+	for _, outcome := range sessionstate.TabOutcomes() {
+		t.Run(outcome.String(), func(t *testing.T) {
+			// Arrange
+			want := stageFailed
+			if outcome == sessionstate.TabOutcomeSucceeded {
+				want = stageSucceeded
+			}
+
+			// Act
+			view, err := viewOf([]sessionstate.TabInterval{{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(12), Outcome: outcome}}, false)
+
+			// Assert
+			if err != nil || len(view.stages) != 1 || view.stages[0].state != want {
+				t.Fatalf("viewOf = (%+v, %v), want one stage %v", view, err, want)
+			}
+		})
+	}
+}
+
 func TestViewOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 	tests := []struct {
 		name  string
 		round sessionstate.TabInterval
 	}{
 		{name: "an unknown kind", round: sessionstate.TabInterval{Round: 1, Kind: "napping", StartedAt: at(10)}},
-		{name: "an unknown outcome", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(11), Outcome: "shrugged"}},
+		{name: "a settled round with no outcome", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(11)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,7 +80,7 @@ func TestViewOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 // live round per ledger), the live one held or not.
 func generatedLedger(rng *rand.Rand) []sessionstate.TabInterval {
 	kinds := []string{TabQueue, TabRebasing, TabConflicts, TabTests, TabFixes, TabCommitting, TabDeploy}
-	outcomes := []string{"succeeded", "failed", mergestate.TabOutcomeRestarted, "abandoned"}
+	outcomes := sessionstate.TabOutcomes()
 	n := rng.IntN(8)
 	rounds := make([]sessionstate.TabInterval, 0, n)
 	start := int64(1_000)
