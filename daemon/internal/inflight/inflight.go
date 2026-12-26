@@ -7,9 +7,7 @@
 // begun on the tracker at the instant it is started, by whoever starts it, and
 // ended when it finishes:
 //   - a goroutine: Go, never a bare `go` statement;
-//   - an item handed to a long-running worker: Queue, whose item counts from
-//     Put until the worker's done;
-//   - anything else: Begin, whose end is called once the work is over.
+//   - anything else: Tracker.Begin, whose end is called once the work is over.
 //
 // TWO RULES MAKE ZERO MEAN "NOTHING IS COMING". Work is begun inside the
 // request that causes it, before that request answers, so a caller that
@@ -210,9 +208,6 @@ func Go(f func()) {
 		f()
 	}()
 }
-
-// Begin counts one piece of work on the daemon's tracker (Tracker.Begin).
-func Begin() (end func()) { return Default.begin(2) }
 
 // InFlightSites answers where the work in flight was begun, "file:line xN",
 // sorted, for a report.

@@ -114,62 +114,6 @@ func TestTrackerIsReusableAfterIdle(t *testing.T) {
 	}
 }
 
-func TestQueue(t *testing.T) {
-	// Arrange
-	tr := &Tracker{}
-	q := NewQueue[int](tr)
-	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
-	defer cancel()
-
-	// Act
-	q.Put(1)
-	q.Put(2)
-	inFlight := tr.InFlight()
-	first, doneFirst, ok1 := q.Take(ctx)
-	second, doneSecond, ok2 := q.Take(ctx)
-	doneFirst()
-	afterFirst := tr.InFlight()
-	doneSecond()
-
-	// Assert
-	if !ok1 || !ok2 || first != 1 || second != 2 {
-		t.Fatalf("took (%d, %v), (%d, %v), want 1 then 2", first, ok1, second, ok2)
-	}
-	if inFlight != 2 || afterFirst != 1 || tr.InFlight() != 0 {
-		t.Fatalf("in flight = %d, %d, %d; want each item counted from Put until its done", inFlight, afterFirst, tr.InFlight())
-	}
-}
-
-func TestQueueTakeWaitsForAPutAndEndsWithItsContext(t *testing.T) {
-	// Arrange
-	q := NewQueue[string](&Tracker{})
-	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
-	defer cancel()
-	got := make(chan string, 1)
-	go func() {
-		v, done, ok := q.Take(ctx)
-		if ok {
-			done()
-		}
-		got <- v
-	}()
-
-	// Act
-	q.Put("x")
-	v := <-got
-	ended, endNow := context.WithCancel(context.Background())
-	endNow()
-	_, _, ok := q.Take(ended)
-
-	// Assert
-	if v != "x" {
-		t.Fatalf("Take = %q, want the item put while it waited", v)
-	}
-	if ok {
-		t.Fatalf("Take on an ended context answered an item")
-	}
-}
-
 func TestEndingMoreThanBeganPanics(t *testing.T) {
 	// Arrange
 	tr := &Tracker{}
