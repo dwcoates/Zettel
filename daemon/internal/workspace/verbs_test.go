@@ -514,12 +514,14 @@ func TestRepublishRosterAnswersAndLogsAFailedRead(t *testing.T) {
 	}
 }
 
-// TestARepublishNeverPutsTheRosterBackBehindALaterOne pins the order of two
-// republishes that read side by side: the one that began first, and read before a
-// write, finishes last, and the roster keeps what the later one installed.
-func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
-	// Arrange: the first republish has its answer in hand while a workspace is
-	// added and republished.
+// TestARepublishNeverPutsTheRosterBackBehindALaterInstall pins the order of two
+// installs that read side by side: the republish that began first, and read
+// before a write, finishes last, and the roster keeps what the later one
+// installed. The later one follows another daemon's write, which takes no turn
+// among the republishes (rosterPublishes).
+func TestARepublishNeverPutsTheRosterBackBehindALaterInstall(t *testing.T) {
+	// Arrange: the republish has its answer in hand while a workspace is added
+	// and the stored registry is followed.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	reads := 0
@@ -530,8 +532,8 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 		}
 		f.workspace("w2", t.TempDir())
 		f.db.registryRevision++
-		if err := f.verbs.RepublishRoster(context.Background(), "w2 was added"); err != nil {
-			t.Errorf("the later republish: %v", err)
+		if _, err := f.verbs.FollowStoredRegistry(context.Background(), f.db.registryRevision); err != nil {
+			t.Errorf("the later install: %v", err)
 		}
 	}
 
@@ -550,6 +552,47 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "debug", Operation: opRepublishRoster, Message: "the roster already holds a newer registry than the one read, so it keeps it"}); !ok {
 		t.Fatalf("records = %v, want the dropped read recorded", f.log.logger.Records())
+	}
+}
+
+// TestARepublishAskedDuringAnothersReadIsInstalledAfterIt pins the order of two
+// republishes: the one asked while the first reads, for a write that read
+// predates, reads after it, and its registry is the one the roster ends with.
+func TestARepublishAskedDuringAnothersReadIsInstalledAfterIt(t *testing.T) {
+	// Arrange: the first republish has its answer in hand while a workspace is
+	// added and its republish is asked, which waits its turn.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	later := make(chan error, 1)
+	reads := 0
+	f.db.afterReadArrangement = func() {
+		reads++
+		if reads != 1 {
+			return
+		}
+		f.workspace("w2", t.TempDir())
+		f.db.registryRevision++
+		waiting := waitSignal{Context: context.Background(), waited: make(chan struct{}, 4)}
+		go func() { later <- f.verbs.RepublishRoster(waiting, "w2 was added") }()
+		<-waiting.waited
+	}
+
+	// Act
+	err := f.verbs.RepublishRoster(context.Background(), "w1 changed")
+	laterErr := <-later
+
+	// Assert
+	if err != nil || laterErr != nil {
+		t.Fatalf("RepublishRoster = %v, and the later one %v, want both published", err, laterErr)
+	}
+	installed := f.sidebar.snapshotRegistries()
+	if reads != 2 || len(installed) != 2 {
+		t.Fatalf("%d reads and %d registries installed, want each republish's own", reads, len(installed))
+	}
+	for i, want := range []bool{false, true} {
+		if got := slices.ContainsFunc(installed[i].Workspaces, func(ws workspacestate.Workspace) bool { return ws.ID == "w2" }); got != want {
+			t.Fatalf("registry %d holds w2 = %t, want %t: %+v", i, got, want, installed[i].Workspaces)
+		}
 	}
 }
 
