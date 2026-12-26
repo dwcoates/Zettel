@@ -7,13 +7,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
-	"zettel/daemon/internal/wsm"
 )
 
 // takingDB answers TakeDeployedLandings with taken, or err, and records the
 // coveredOnly it was asked with.
 type takingDB struct {
-	wsm.DB
+	ReportStore
 	taken       []deploystate.UndeployedLanding
 	err         error
 	coveredOnly []bool

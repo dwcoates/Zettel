@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/standdown"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operation every record of this package carries.
@@ -40,7 +39,7 @@ type Prompts = prompthandler.Submitter
 
 // Deps are the service's collaborators.
 type Deps struct {
-	DB      wsm.DB
+	DB      ReportStore
 	Prompts Prompts
 	// Briefs loads and splices a brief at use time.
 	Briefs merge.BriefLoader
