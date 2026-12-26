@@ -11,8 +11,8 @@
 // It serves a production bundle with the scripted daemon
 // (test/retention/serve.ts), compiles SwitchBench.swift, which shows and hides
 // the pages as Emacs does, and prints each phase of its switches (phases.ts).
-// Run it from webapp/. Its window stands in front while it runs and never
-// takes the keyboard. The screen must be unlocked and awake, or no page paints.
+// Run it from webapp/. While it runs, a corner of its window stands at the
+// screen's bottom right and never takes the keyboard. The screen must be unlocked and awake, or no page paints.
 //
 // COMPARE TWO BUILDS IN ONE RUN: name each with --bundle, and --repeats of them
 // alternate, so the host's load falls on both alike. With no --bundle it

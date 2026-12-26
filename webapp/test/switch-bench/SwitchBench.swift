@@ -25,8 +25,12 @@
 // A PAGE IS LOADED AND THROWN AWAY FIRST, in every case, so that no measured
 // switch pays for the program's first web view.
 //
-// Its window is ordered front without activating, so its pages paint and the
-// keyboard focus stays where it was. On a locked or sleeping screen no page is
+// ITS WINDOW IS NEVER COVERED, AND COVERS NOTHING. WebKit gives a covered
+// window no frame, so every switch made under one is lost: a window merely
+// ordered front lost whole runs to a user who went on working (2026-12-26). So
+// it floats over every space with one corner on the screen, which is enough to
+// be painted whole, and it is never activated, so the keyboard stays where it
+// was. On a locked or sleeping screen no page is
 // ever given a frame, so it refuses to start on one.
 //
 // Usage: SwitchBench <plan.json> (run.mjs writes it).
@@ -168,8 +172,14 @@ final class Driver {
 
   init(plan: Plan) {
     self.plan = plan
-    window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1100, height: 900),
-                      styleMask: [.titled], backing: .buffered, defer: false)
+    guard let screen = NSScreen.main?.frame else { fail("there is no screen to paint on") }
+    // Its top left corner stands in the screen's bottom right one.
+    let corner = CGFloat(40)
+    // Borderless, since macOS moves a titled window back onto the screen.
+    window = NSWindow(contentRect: NSRect(x: screen.maxX - corner, y: screen.minY + corner - 900, width: 1100, height: 900),
+                      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.title = "Zettel switch bench"
     window.contentView = root
     window.orderFrontRegardless()
