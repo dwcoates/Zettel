@@ -59,8 +59,9 @@ var (
 )
 
 // DuplicateSubmission is the ErrDuplicateSubmission Submit answers, naming the
-// turn the key's earlier submission runs as, so a caller repeating a request
-// can await that turn.
+// turn the key was claimed for, so a caller repeating a request can await that
+// turn. A key accepted by a command, a typed answer or a hand-off
+// (Handler.HandOff) has no such turn to await.
 type DuplicateSubmission struct {
 	Turn ids.TurnID
 }

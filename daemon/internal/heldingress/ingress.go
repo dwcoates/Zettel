@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
@@ -43,7 +44,8 @@ const (
 
 // retry is one refused entry's standing: how often it was refused and the
 // refusal kinds already recorded at their own level. A refused entry is
-// submitted again at the next sweep a change wakes (Run), never on a delay.
+// submitted again at the next sweep a change wakes (Run), except one whose
+// hand-off failed, which waits its time out first (paceHandOff).
 type retry struct {
 	attempts int
 	// recorded names every kind of refusal this entry was already recorded
@@ -55,7 +57,23 @@ type retry struct {
 	// firstTry is the running first try a sweep is already woken by the end
 	// of (awaitFirstTry); nil when the entry waits on none.
 	firstTry <-chan struct{}
+	// handOffs counts the hand-offs of the entry's question that failed, and
+	// again is when the next may start; zero while none failed.
+	handOffs int
+	again    time.Time
 }
+
+// handOffFloor and handOffCeiling bound the wait before a question whose
+// hand-off failed is handed over again, doubled per further failure. They are a
+// cadence, not a bound on work: a hand-off that has to make a workspace takes
+// 10.7s at the median and up to five and a half minutes on a busy host
+// (workspace.DefaultCardQuestionBound, 2026-12-24), so the floor spares a
+// passing fault a long wait and the ceiling keeps one that stands from making
+// and undoing a workspace more than twice an hour.
+const (
+	handOffFloor   = time.Minute
+	handOffCeiling = 30 * time.Minute
+)
 
 // The kinds of deferral an entry can meet. Each is recorded at its own level
 // ONCE per entry, so a condition that changes (a merge, then a cold gate) is
@@ -120,7 +138,8 @@ type ingress struct {
 	// restart looks for every reference again, and finds the same.
 	lost map[string]*lostEntry
 
-	// clock times the waits between sweeps a host shortage refused.
+	// clock times the waits between sweeps a host shortage refused and between
+	// a question's failed hand-offs.
 	clock clock.Clock
 	// hold and readFile are recordlock.HoldIn and os.ReadFile, a test's to
 	// refuse.
@@ -134,7 +153,7 @@ func removeFile(path string) error { return os.Remove(path) }
 // while no daemon was serving is ingested as soon as this one starts, then at
 // every change that can let an entry in.
 //
-// NO SWEEP WAITS ON A TIMER. Four changes wake one:
+// Four changes wake a sweep:
 //   - an entry written into (or removed from) the directory, or the directory
 //     made, seen on a kernel watch of the directory and its parent;
 //   - this daemon starting or stopping to take the intake (IntakeChanged);
@@ -146,9 +165,10 @@ func removeFile(path string) error { return os.Remove(path) }
 // EVERY REGISTRATION IS TAKEN BEFORE THE SWEEP IT FOLLOWS, so a change that
 // lands during a sweep is already pending and wakes the next one at once.
 //
-// A SWEEP A HOST SHORTAGE CUT IS TAKEN AGAIN on the shortage's backoff
-// (wsm.RefusedByShortage): no change need follow it, so waiting for one left
-// its entries on disk with nothing to let them in.
+// TWO THINGS ARE TIMED, since no change need follow either. A SWEEP A HOST
+// SHORTAGE CUT is taken again on the shortage's backoff (wsm.RefusedByShortage),
+// and A QUESTION WHOSE HAND-OFF FAILED is handed over again on its own
+// (paceHandOff).
 func (i *ingress) Run(ctx context.Context) error {
 	log := i.deps.Log.Global().With(dlog.Context{"dir": i.deps.Dir})
 	// The directory's parent is followed too: its change is the directory
@@ -253,6 +273,28 @@ func (i *ingress) awaitFirstTry(ctx context.Context, path string, done <-chan st
 	})
 }
 
+// paceHandOff has the question of PATH's entry, whose hand-off just failed,
+// handed over again only once its wait is out, and wakes a sweep then.
+//
+// A CHANGE OF THE FLEET CANNOT WAKE THE NEXT TRY, because a try can make one: a
+// create that fails draws a workspace in the sidebar and takes it away again. A
+// try woken by that would fail, change the fleet and wake the next, without end.
+func (i *ingress) paceHandOff(ctx context.Context, path string) {
+	standing := i.retries[path]
+	standing.handOffs++
+	wait := backoff.Doubling(handOffFloor, handOffCeiling, standing.handOffs)
+	standing.again = i.clock.Now().Add(wait)
+	i.retries[path] = standing
+	due := i.clock.After(wait)
+	inflight.Standing(func() {
+		select {
+		case <-due:
+			i.wake()
+		case <-ctx.Done():
+		}
+	})
+}
+
 // wake has Run sweep again.
 func (i *ingress) wake() {
 	select {
@@ -312,7 +354,7 @@ func (i *ingress) waiting() bool {
 	return len(i.retries) > 0
 }
 
-// Sweep ingests every entry once, in name order.
+// Sweep ingests every entry once, in the order they were sent.
 //
 // ONLY THE DAEMON THAT SERVES SWEEPS (intakegate): a joining successor and an
 // incumbent whose handover has begun take nothing.
@@ -448,7 +490,7 @@ type sweep struct {
 	// workspace's entries are resolved once per sweep.
 	lookups map[string]lookup
 	// pending are the entries this sweep left unaccepted, by workspace, in
-	// name order.
+	// the order they were sent.
 	pending map[ids.WorkspaceID][]holds.IngressEntry
 	// refused is a host shortage that left an entry of this sweep waiting,
 	// which Run takes the sweep again for.
@@ -585,6 +627,15 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		return nil
 	}
 
+	if standing := i.retries[path]; i.clock.Now().Before(standing.again) {
+		sw.waiting[dir] = true
+		wlog.Debug(opDefer, "the question's last hand-off failed and its wait is not out, so it is not handed over yet", dlog.Context{
+			"failed_hand_offs": standing.handOffs, "again_at": standing.again,
+		})
+		leavePending(sw, record.ID, entry, standing.wait)
+		return nil
+	}
+
 	// The submission RE-DRIVES the attempt the client gave up on, so an
 	// already-accepted key is the expected answer, not an anomaly.
 	submitCtx, cancel := clock.System{}.WithTimeout(ctx, i.deps.SubmitBound)
@@ -624,6 +675,10 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		level := dlog.LevelError
 		if kind != kindFault {
 			level = dlog.LevelInfo
+		}
+		var handOff *HandOffFailedError
+		if kind == kindFault && errors.As(err, &handOff) {
+			i.paceHandOff(ctx, path)
 		}
 		i.deferEntry(wlog, level, path, kind, logsite.Msg("the queue did not accept the held prompt; it stays for a later sweep"), err)
 		leavePending(sw, record.ID, entry, i.retries[path].wait)

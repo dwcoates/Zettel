@@ -229,7 +229,10 @@ func TestAHeldQuestionsFailureIsToldOnceThenTriedAgain(t *testing.T) {
 		is      func(error) bool
 	}{
 		{name: "an intake that cannot be created", arrange: func(h *harness) { h.Verbs.questionIntakeErr = errors.New("git broke") },
-			is: func(err error) bool { return strings.Contains(err.Error(), "git broke") }},
+			is: func(err error) bool {
+				var failed *heldingress.HandOffFailedError
+				return errors.As(err, &failed) && strings.Contains(err.Error(), "git broke")
+			}},
 		{name: "an addressee that refuses it", arrange: func(h *harness) { h.Verbs.cardAddressee = &refused },
 			is: func(err error) bool {
 				var notTaken *heldingress.NotTakenError

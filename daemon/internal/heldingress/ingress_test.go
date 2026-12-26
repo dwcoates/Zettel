@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -830,6 +831,73 @@ func TestRunTakesASweepAShortageCutAgain(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *testing.T) {
+	// Arrange: a question whose hand-off fails, and a prompt behind it.
+	w := newWorld(t)
+	w.handler.refuse["k-1"] = &HandOffFailedError{Cause: errors.New("git broke")}
+	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
+	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
+	in := w.ingress().(*ingress)
+	start := time.Unix(1000, 0)
+	clk := clocktest.New(start)
+	in.clock = clk
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	steps := []struct {
+		name string
+		at   time.Duration
+		// wantTries is how often it was handed over by then, and wantWait the
+		// wait a try of this step begins, zero for none.
+		wantTries int
+		wantWait  time.Duration
+	}{
+		{name: "the first try", wantTries: 1, wantWait: time.Minute},
+		{name: "a change inside the wait", at: time.Minute - 1, wantTries: 1},
+		{name: "the wait out", at: time.Minute, wantTries: 2, wantWait: 2 * time.Minute},
+		{name: "a change inside the longer wait", at: 3*time.Minute - 1, wantTries: 2},
+	}
+	for _, step := range steps {
+		// Act
+		clk.Set(start.Add(step.at))
+		if err := in.Sweep(ctx); err != nil {
+			t.Fatalf("%s: Sweep: %v", step.name, err)
+		}
+
+		// Assert
+		if got := w.keys(); len(got) != step.wantTries || slices.Contains(got, "k-2") {
+			t.Fatalf("%s: submitted %v, want k-1 %d times and k-2 behind it", step.name, got, step.wantTries)
+		}
+		var waited time.Duration
+		select {
+		case waited = <-clk.Asked:
+		default:
+		}
+		if waited != step.wantWait {
+			t.Fatalf("%s: waits %v, want %v", step.name, waited, step.wantWait)
+		}
+		if got, _ := w.pending.lastSet("ws-one"); len(got) != 2 || got[0].Wait != waitOf(kindFault) {
+			t.Fatalf("%s: stated %v, want the failure still on its card", step.name, keysAndWaits(got))
+		}
+	}
+}
+
+func TestAQuestionsWaitOutWakesASweep(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	w.handler.refuse["k-1"] = &HandOffFailedError{Cause: errors.New("git broke")}
+	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
+	in := w.ingress().(*ingress)
+	clk := clocktest.New(time.Unix(1000, 0))
+	in.clock = clk
+	w.sweep(in)
+
+	// Act
+	clk.Fire <- time.Time{}
+
+	// Assert: the wake arrives, or the test's own bound fails it.
+	<-in.wakes
 }
 
 func TestRunEndsWithItsContext(t *testing.T) {

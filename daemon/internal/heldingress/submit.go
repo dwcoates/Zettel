@@ -44,8 +44,8 @@ type Answer struct {
 // two share one body and cannot come to mean different things.
 //
 // Besides the prompt handler's and the queue's own errors it answers
-// *LostReferenceError, ErrReferenceUnread, ErrAwaitingFirstAnswer and
-// *NotTakenError.
+// *LostReferenceError, ErrReferenceUnread, ErrAwaitingFirstAnswer,
+// *NotTakenError and *HandOffFailedError.
 type Submitter interface {
 	SubmitHeld(ctx context.Context, p Prompt) (Answer, error)
 }
@@ -83,3 +83,17 @@ type NotTakenError struct {
 func (e *NotTakenError) Error() string {
 	return "heldingress: the workspace answering the card's questions did not take this one: " + e.Reason
 }
+
+// HandOffFailedError is a question about a card whose hand-off to the workspace
+// answering the card's questions failed. Handing it over again can make a
+// workspace again, so the ingress spaces the tries out (paceHandOff).
+type HandOffFailedError struct {
+	// Cause is why it failed.
+	Cause error
+}
+
+func (e *HandOffFailedError) Error() string {
+	return "heldingress: the question could not be handed over: " + e.Cause.Error()
+}
+
+func (e *HandOffFailedError) Unwrap() error { return e.Cause }

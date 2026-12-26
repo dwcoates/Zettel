@@ -1134,7 +1134,7 @@ entry in -- an entry written or removed, which the kernel reports on its watch
 of the directory; this daemon starting or stopping to take the intake
 (`rollout.Controller.IntakeChanged`); a change of the fleet while an entry
 waits (the sidebar roster's topic); the end of a first try an entry waits on --
-never on a timer, in the order written, and hands each entry to the server's
+in the order sent, and hands each entry to the server's
 `SubmitHeld` (`internal/server/held_prompt.go`), the body the rpc shares, under
 the entry's key and with its reference. So a held prompt does what a direct one
 does: a question goes to the workspace answering the card's, highlighted words
@@ -1161,14 +1161,23 @@ three ways:
 A crash before the removal leaves the file; the next sweep resubmits it under
 the same key and the durable claim answers it as a duplicate, so a crash
 mid-ingest neither loses nor duplicates. A refusal (a merge in flight, a cold
-gate, no session, a move sealed toward another daemon, an unregistered
-directory, a fault) leaves the entry and every later entry for the same
+gate, no session, a disabled workspace, a move sealed toward another daemon, a
+first try still running, a conversation not readable yet, a chat's first answer,
+a question its workspace did not take, an unregistered directory, a fault)
+leaves the entry and every later entry for the same
 workspace, so order is kept; it is retried at the next change, recorded once PER
 KIND at its level (INFO for the queue's
 answers, WARN for an unregistered directory, ERROR for a fault) and at DEBUG on
 each retry of a kind already stated. The submission carries
 `prompthandler.WithHeldRedrive`, so the queue records its own side of a standing
 refusal at DEBUG: the ingress's record is the one that says it.
+
+TWO RETRIES ARE TIMED INSTEAD, because no change need follow what they wait for.
+A sweep a host shortage cut is taken again on the shortage's backoff. A question
+whose hand-off FAILED is handed over again after a minute, doubled per further
+failure up to half an hour, and no change hurries it: a create that fails
+changes the fleet itself, so a try the fleet woke would wake the next. The
+failed create is reported to the repository's main worktree once per question.
 
 AN UNACCEPTED ENTRY IS DRAWN IN THE ROOT FEED'S HELD SECTION
 (`frontend.v1.FeedHeldItem.ingress`). After every sweep the ingress states each

@@ -120,10 +120,11 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p helding
 // no longer finishes unattended, and WITHDRAWS A STANDING FINISH, so the
 // workspace is never finished under them.
 //
-// ONE SEND STEPS IN ONCE. Every prompt submitted to SUBJECT claims its key right
-// after stepping in, a command the daemon answers included
-// (prompthandler.Handler.Submit), and a question handed to another workspace,
-// which claims its key without stepping in, never comes back here
+// ONE SEND STEPS IN ONCE. Every prompt SUBJECT takes claims its key right after
+// stepping in, a command the daemon answers included
+// (prompthandler.Handler.Submit); a disabled SUBJECT takes none, so a held prompt
+// to one never comes here (submitHeldSaid). A question handed to another workspace,
+// which claims its key without stepping in, never comes back here either
 // (workspace.Verbs.BeginCardQuestion). So a send whose key is claimed has
 // stepped in, and a later try changes nothing: a finish or a one-shot the person
 // asked for since is newer than the prompt. A revision claims its key without
@@ -235,7 +236,7 @@ func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p hel
 		case errors.Is(err, prompthandler.ErrDuplicateSubmission):
 			return nil
 		case err != nil:
-			return err
+			return &heldingress.HandOffFailedError{Cause: err}
 		case handed.Refused != nil:
 			return &heldingress.NotTakenError{Reason: handed.Refused.String()}
 		}
