@@ -184,7 +184,7 @@ func TestPublishAccountCarriesTheLoginsDefault(t *testing.T) {
 	record := f.db.workspaces["w1"]
 
 	// Act.
-	if err := f.verbs.(*verbs).publishAccount(context.Background(), f.log.Global(), record, "/config"); err != nil {
+	if err := f.verbs.(*verbs).publishAccount(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record, "/config"); err != nil {
 		t.Fatalf("publishAccount: %v", err)
 	}
 
@@ -203,7 +203,7 @@ func TestPublishAccountSurfacesAFailedDefaultRead(t *testing.T) {
 	before := len(f.topbarAccounts)
 
 	// Act.
-	err := f.verbs.(*verbs).publishAccount(context.Background(), f.log.Global(), record, "/config")
+	err := f.verbs.(*verbs).publishAccount(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record, "/config")
 
 	// Assert.
 	if !errors.Is(err, f.db.defaultModelErr) {

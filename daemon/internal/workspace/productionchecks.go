@@ -35,15 +35,15 @@ func (v *verbs) readProductionStandings(ctx context.Context) (productionStanding
 }
 
 // productionChecksOf resolves repository REPO's production-checks chip from
-// STANDINGS, the same for every workspace of it.
-func (v *verbs) productionChecksOf(ctx context.Context, standings productionStandings, repo ids.RepoID) (topbar.ProductionChecks, error) {
-	standing := standings[repo]
+// FACTS, the same for every workspace of it.
+func (v *verbs) productionChecksOf(ctx context.Context, facts viewFacts, repo ids.RepoID) (topbar.ProductionChecks, error) {
+	standing := facts.production()[repo]
 	if !standing.On {
 		return topbar.ProductionChecks{}, nil
 	}
 	chip := topbar.ProductionChecks{On: true, Paused: standing.Paused, Repository: repo, RepositoryDir: standing.Dir}
 	if standing.Lead != "" {
-		lead, err := v.deps.DB.Workspace(ctx, standing.Lead)
+		lead, err := facts.named(ctx, standing.Lead)
 		if err != nil {
 			return topbar.ProductionChecks{}, fmt.Errorf("read the repository lead %q's name: %w", standing.Lead, err)
 		}
@@ -76,7 +76,7 @@ func (v *verbs) RestateProductionChecks(ctx context.Context, scope merge.Reposit
 		log.Error(opProductionChecks, "could not read the repositories' production standings; the repository's workspaces' chips are stale", dlog.WithCause(fields, err))
 		return err
 	}
-	chip, err := v.productionChecksOf(ctx, standings, repo)
+	chip, err := v.productionChecksOf(ctx, v.factsNow(standings), repo)
 	if err != nil {
 		log.Error(opProductionChecks, "could not resolve the repository's production-checks chip; its workspaces' chips are stale", dlog.WithCause(fields, err))
 		return err

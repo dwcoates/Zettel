@@ -85,6 +85,10 @@ type verbs struct {
 	// selectEpoch counts every selection this daemon has written or followed;
 	// guarded by selection.
 	selectEpoch uint64
+	// startBound is what BindViews bound, until PublishOpeningViews takes it
+	// (takeStartBindings). The start runs the two one after the other, before
+	// anything else calls the verbs, so nothing guards it.
+	startBound *startBindings
 	// mintSelection mints each select's id (wsm.NewSelectionID).
 	mintSelection func() string
 	// names are the workspace names claimed in this process (mergenames.go).

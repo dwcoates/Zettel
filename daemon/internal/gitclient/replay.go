@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/outputtext"
 )
 
 // This file is the merge queue's CLEAN REBASE: every commit is replayed in
@@ -284,7 +285,7 @@ func parseCommitObjects(out string, asked []string) ([]*commitObject, error) {
 		objects, out = append(objects, &object), rest[size+1:]
 	}
 	if out != "" {
-		return nil, fmt.Errorf("gitclient: cat-file answered more than was asked: %q", tail(out))
+		return nil, fmt.Errorf("gitclient: cat-file answered more than was asked: %q", outputtext.End(out, quotedBytes))
 	}
 	return objects, nil
 }
@@ -430,7 +431,7 @@ func (c *client) writeCommits(ctx context.Context, dir string, commits []newComm
 		return err
 	}
 	if out != strings.Join(want, "\n")+"\n" {
-		return c.unreadable(operation, dir, fmt.Errorf("gitclient: git stored the replayed commits as %q, not as %q", tail(out), want))
+		return c.unreadable(operation, dir, fmt.Errorf("gitclient: git stored the replayed commits as %q, not as %q", outputtext.End(out, quotedBytes), want))
 	}
 	return nil
 }

@@ -87,6 +87,13 @@ func (s *store) RemoteControl(ctx context.Context, id WorkspaceID) (RemoteContro
 	return out, err
 }
 
+// RemoteControlsOf answers RemoteControl for several workspaces in one read, by
+// workspace. A workspace the registry does not hold is absent.
+func (s *store) RemoteControlsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]RemoteControl, error) {
+	return rowsOf(ctx, s, "daemon.wsm.remote_controls_of", dlog.Context{"workspaces": len(ids)}, ids,
+		func(list string) string { return remoteControlRows + ` WHERE w.id IN ` + list }, scanRemoteControl)
+}
+
 // SetRemoteControlMode records the mode CHANGE leaves on workspace ID and
 // answers it. A toggle reads the effective mode in the SAME transaction that
 // records the new one, so two toggles racing each turn the mode over once and
@@ -165,31 +172,43 @@ type remoteControlQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// readRemoteControl reads workspace ID's standing on Q, resolving the default
-// from the workspace's own directory and its repository's: the ONE spelling
-// of the main-worktree rule (IsMainWorktree) decides it. A queue bypass hold
-// that lifted the mode turns it on over both: this read is the ONE place the
-// bypass mode and remote control are coupled.
+// readRemoteControl reads workspace ID's standing on Q (scanRemoteControl). A
+// workspace the registry does not hold is ErrNotFound.
 func readRemoteControl(ctx context.Context, q remoteControlQuerier, id WorkspaceID) (RemoteControl, error) {
+	_, out, err := scanRemoteControl(q.QueryRowContext(ctx, remoteControlRows+` WHERE w.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return RemoteControl{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
+	}
+	return out, err
+}
+
+// remoteControlRows selects every column a standing is read from, in
+// scanRemoteControl's order: the ONE query the read of one workspace and the
+// read of several both narrow.
+const remoteControlRows = `SELECT w.id, w.leads, rc.enabled, rc.bridge_session_id, h.lifted_remote_control
+		FROM workspaces AS w
+		LEFT JOIN workspace_remote_control AS rc ON rc.workspace_id = w.id
+		LEFT JOIN queue_bypass_holders AS h ON h.workspace_id = w.id`
+
+// scanRemoteControl reads one standing of remoteControlRows, resolving the
+// default from what the workspace leads (Workspace.Leads): on for its
+// repository's lead. A queue bypass hold that lifted the mode turns it on over
+// both: this read is the ONE place the bypass mode and remote control are
+// coupled.
+func scanRemoteControl(row rowScanner) (WorkspaceID, RemoteControl, error) {
 	var (
+		id      WorkspaceID
+		stored  string
 		enabled sql.NullBool
 		bridge  sql.NullString
 		lifted  sql.NullBool
 	)
-	leads, err := workspaceLeads(ctx, q, id)
-	if err != nil {
-		return RemoteControl{}, err
+	if err := row.Scan(&id, &stored, &enabled, &bridge, &lifted); err != nil {
+		return "", RemoteControl{}, err
 	}
-	err = q.QueryRowContext(ctx, `SELECT rc.enabled, rc.bridge_session_id, h.lifted_remote_control
-		FROM workspaces AS w
-		LEFT JOIN workspace_remote_control AS rc ON rc.workspace_id = w.id
-		LEFT JOIN queue_bypass_holders AS h ON h.workspace_id = w.id
-		WHERE w.id = ?`, id).Scan(&enabled, &bridge, &lifted)
-	if errors.Is(err, sql.ErrNoRows) {
-		return RemoteControl{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
-	}
+	leads, err := decodeLeads(id, stored)
 	if err != nil {
-		return RemoteControl{}, err
+		return "", RemoteControl{}, err
 	}
 	out := RemoteControl{On: leads == SpaceRepository, BridgeSessionID: bridge.String}
 	if enabled.Valid {
@@ -198,5 +217,5 @@ func readRemoteControl(ctx context.Context, q remoteControlQuerier, id Workspace
 	if lifted.Valid && lifted.Bool {
 		out.On, out.LiftedByQueueBypass = true, true
 	}
-	return out, nil
+	return id, out, nil
 }

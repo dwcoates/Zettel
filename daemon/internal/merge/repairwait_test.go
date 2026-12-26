@@ -286,9 +286,9 @@ func TestARepairInPlaceIsFollowedAgainOnceTheLeadIsBack(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
+			// Arrange: a batch with no mediator, whose lead repairs it.
 			b := batching(t, "a")
-			b.repairs = "a"
+			b.repairs, b.leadRepairs = "a", true
 			h := b.h
 			b.setMode(t, func(m *wsm.QueueBatching) {
 				m.Batch = &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-a", Name: "a", Branch: "a"}}}

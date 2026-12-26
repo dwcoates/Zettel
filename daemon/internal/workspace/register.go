@@ -13,7 +13,9 @@ import (
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
 	"zettel/logging/logsite"
 )
 
@@ -322,7 +324,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 	// nothing themselves, so a frame for a workspace they were never told the
 	// directory of is an invariant violation they report and cannot serve.
 	// Registration is the one moment every workspace passes through.
-	if err := v.bindResolvers(ctx, log, record); err != nil {
+	if err := v.bindResolvers(ctx, log, v.factsNow(nil), record); err != nil {
 		return err
 	}
 	// THE FOOTER IS PRIMED HERE, as the topbar's naming is below. The footer
@@ -344,7 +346,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 		log.Error(opRegister, "could not read the repositories' production standings for the workspace's topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
 	}
-	if err := v.publishNaming(ctx, log, record, standings); err != nil {
+	if err := v.publishNaming(ctx, log, v.factsNow(standings), record); err != nil {
 		return err
 	}
 	// THIS DAEMON SERVES IT from here. The claim is what a handover hands
@@ -599,8 +601,9 @@ const terminalDeleted = "deleted"
 // anything is drawn for it. A failure is the caller's, never absorbed: a
 // resolver that does not know where a workspace is cannot serve its views at
 // all.
-func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
 	id, dir := record.ID, record.Dir
+	leave := facts.enter("workspace_dirs")
 	binds := []struct {
 		name string
 		bind func(wsm.WorkspaceID, string) error
@@ -616,7 +619,13 @@ func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, record wsm.W
 			return fmt.Errorf("bind the %s resolver to %q: %w", b.name, dir, err)
 		}
 	}
-	if err := v.bindPullTarget(ctx, log, record); err != nil {
+	leave()
+	// THE FEED'S FIRST WORD OF A WORKSPACE is its pull request target, so what
+	// the feed reads to open it is timed here too.
+	leave = facts.enter("pull_target")
+	err := v.bindPullTarget(ctx, log, facts, record)
+	leave()
+	if err != nil {
 		return err
 	}
 	log.Debug(opRegister, "bound the workspace's directory on every resolver that needs it", dlog.Context{
@@ -631,13 +640,12 @@ func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, record wsm.W
 // it writes to the sinks the binding resolves. Both record their own failures,
 // so the caller only propagates one.
 //
-// STANDINGS are every repository's production standings, read once by the
-// caller for its whole pass.
-func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, record wsm.Workspace, standings productionStandings) error {
-	if err := v.bindResolvers(ctx, log, record); err != nil {
+// FACTS are what the views state, and where the caller's pass reads each from.
+func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+	if err := v.bindResolvers(ctx, log, facts, record); err != nil {
 		return err
 	}
-	if err := v.publishNaming(ctx, log, record, standings); err != nil {
+	if err := v.publishNaming(ctx, log, facts, record); err != nil {
 		return fmt.Errorf("publish the naming of %q: %w", record.ID, err)
 	}
 	v.restoreDisabled(record)
@@ -657,17 +665,17 @@ func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record w
 		}
 		standings = read
 	}
-	return v.bringUpViews(ctx, log, record, standings)
+	return v.bringUpViews(ctx, log, v.factsNow(standings), record)
 }
 
 // topbarName is the name the topbar draws for RECORD: a repository's lead and
 // its merge queue's lead, and a subsection's or the one-shots space's lead are
 // shown under wsm.LeadDisplayName, every other workspace under its own name. The failure is recorded here, at ERROR.
-func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, record wsm.Workspace) (string, error) {
+func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) (string, error) {
 	if record.Leads == wsm.LeadsNothing {
 		return record.Name, nil
 	}
-	repos, err := v.deps.DB.ListRepositories(ctx)
+	repos, err := facts.repositories(ctx)
 	if err != nil {
 		log.Error(opRegister, "could not read the repositories for the lead's topbar name", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return "", fmt.Errorf("read the repositories for %q's topbar name: %w", record.ID, err)
@@ -690,25 +698,25 @@ func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, record wsm.Work
 //
 // EVERY FAILURE IS RECORDED HERE, at ERROR, before it is returned, so its
 // callers propagate it and never record it again.
-func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.Workspace, standings productionStandings) error {
-	configDir, err := v.accountRoot(ctx, record)
+func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+	configDir, err := v.accountRootIn(ctx, facts, record)
 	if err != nil {
 		log.Error(opRegister, "could not read the workspace's account root for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
 	}
-	if err := v.publishAccount(ctx, log, record, configDir); err != nil {
+	if err := v.publishAccount(ctx, log, facts, record, configDir); err != nil {
 		return err
 	}
-	v.publishEffortSettings(log, record, configDir)
+	v.publishEffortSettings(log, facts, record, configDir)
 	// THE REMOTE-CONTROL MODE RIDES THE NAMING, so the strip that the naming
 	// completes already draws its chip (topbar remotecontrol.go).
-	remote, err := v.deps.DB.RemoteControl(ctx, record.ID)
+	remote, err := facts.remoteControl(ctx, record.ID)
 	if err != nil {
 		log.Error(opRegister, "could not read the workspace's remote-control mode for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return fmt.Errorf("read the remote-control mode of %q: %w", record.ID, err)
 	}
 	// THE QUEUE-BYPASS CHIP RIDES THE NAMING TOO, for the same reason.
-	bypass, err := v.queueBypassChip(ctx, record)
+	bypass, err := v.queueBypassChipOf(ctx, facts, record, configDir)
 	if err != nil {
 		log.Error(opRegister, "could not read the workspace's queue bypass standing for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
@@ -718,16 +726,17 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 	// no production, so it draws no chip.
 	var production topbar.ProductionChecks
 	if !record.IsThread() {
-		production, err = v.productionChecksOf(ctx, standings, record.Repo)
+		production, err = v.productionChecksOf(ctx, facts, record.Repo)
 		if err != nil {
 			log.Error(opRegister, "could not read the workspace's repository's production-check standing for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 			return err
 		}
 	}
-	title, err := v.topbarName(ctx, log, record)
+	title, err := v.topbarName(ctx, log, facts, record)
 	if err != nil {
 		return err
 	}
+	leave := facts.enter("draw_naming")
 	v.deps.Topbar.SetNaming(record.ID, topbar.Naming{
 		Name:             title,
 		NamePrefix:       nameprefix.Of(record),
@@ -736,18 +745,21 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 		QueueBypass:      bypass,
 		ProductionChecks: production,
 	})
+	leave()
 	// THE LINKS ARE DURABLE, so a restarted daemon's title opens the same
 	// links the workspace had.
-	links, err := v.deps.DB.WorkspaceLinks(ctx, record.ID)
+	links, err := facts.links(ctx, record.ID)
 	if err != nil {
 		log.Error(opRegister, "could not read the workspace's links for its title", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return fmt.Errorf("read the links of %q: %w", record.ID, err)
 	}
+	leave = facts.enter("draw_links")
 	v.publishLinks(record.ID, links)
+	leave()
 	log.Debug(opRegister, "installed the topbar's naming and account lines", dlog.Context{
 		dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir,
 	})
-	if err := v.deps.Summaries.Restore(ctx, record.ID); err != nil {
+	if err := facts.drawSummary(ctx, record.ID); err != nil {
 		return fmt.Errorf("restore the summary of %q: %w", record.ID, err)
 	}
 	return nil
@@ -758,9 +770,14 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 // routing. It is what the topbar's account cell reports and what the session
 // line names.
 func (v *verbs) accountRoot(ctx context.Context, record wsm.Workspace) (string, error) {
-	session, _, err := v.deps.DB.Session(ctx, record.ID)
+	return v.accountRootIn(ctx, v.factsNow(nil), record)
+}
+
+// accountRootIn is accountRoot reading the session record from FACTS.
+func (v *verbs) accountRootIn(ctx context.Context, facts viewFacts, record wsm.Workspace) (string, error) {
+	session, err := facts.session(ctx, record.ID)
 	if err != nil {
-		return "", fmt.Errorf("read the session record of %q: %w", record.ID, err)
+		return "", err
 	}
 	return spawnRootFor(v.deps.Accounts, record.Dir, session), nil
 }
@@ -772,8 +789,8 @@ func (v *verbs) accountRoot(ctx context.Context, record wsm.Workspace) (string, 
 // options (owner ruling, 2026-09-13), so the options are what makes the click
 // mean anything — a cell published without them is the empty reveal the ruling
 // was about.
-func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, record wsm.Workspace, configDir string) error {
-	roster, err := v.deps.Accounts.Roster(ctx)
+func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace, configDir string) error {
+	roster, err := facts.roster(ctx)
 	if err != nil {
 		log.Error(opRegister, "the account roster could not be read", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("read the account roster: %w", err)
@@ -783,7 +800,7 @@ func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, record wsm.
 		// A root the roster does not hold is still the root this session
 		// spends from, so it is READ on its own rather than dropped: the cell
 		// must never draw an account the workspace is not actually running as.
-		current, err = v.deps.Accounts.Read(ctx, configDir)
+		current, err = facts.accountAt(ctx, configDir)
 		if err != nil {
 			log.Error(opRegister, "the account root could not be read", dlog.Context{
 				"config_dir": configDir, "cause": err.Error(),
@@ -799,13 +816,14 @@ func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, record wsm.
 	}
 	// An EMPTY email is the logged-out arm, which the topbar draws as a
 	// warning rather than a blank label: it is an answer, never a gap.
-	defaultModel, err := loginDefaultModel(ctx, v.deps.DB, v.deps.Accounts, configDir)
+	defaultModel, err := facts.defaultModel(ctx, configDir)
 	if err != nil {
 		log.Error(opRegister, "the login's default model could not be read", dlog.Context{
 			"config_dir": configDir, "cause": err.Error(),
 		})
 		return err
 	}
+	defer facts.enter("draw_account")()
 	v.deps.Topbar.SetAccount(record.ID, topbar.Account{
 		Email: current.Email, Options: options, ConfigDir: configDir, DefaultModel: defaultModel,
 	})
@@ -836,33 +854,57 @@ func findAccount(roster []account.Account, configDir string) (account.Account, b
 //
 // IT WRITES NOTHING, so a joining successor's read-only handle can run it: a
 // workspace whose directory is gone is passed over here, and closing its row is
-// left to the boot's own missing-directory step (or PublishRegistry, for a
+// left to the boot's own missing-directory step (or PublishOpeningViews, for a
 // successor). A stat that does not say "not exist" is never read as gone.
+//
+// WHAT IT BOUND IS REMEMBERED for the opening walk that ends the start, which
+// binds none of it again (startBindings).
 func (v *verbs) BindViews(ctx context.Context) error {
 	global := v.deps.Log.Global()
+	steps := startsteps.From(ctx)
+	defer steps.Enter("bind_views")()
+	facts := v.factsOfWalk(steps, nil)
+	leave := steps.Enter("workspaces")
 	workspaces, err := v.deps.DB.ListWorkspaces(ctx)
+	leave()
 	if err != nil {
 		global.Error(opRegister, "could not list the workspaces to bind their views", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("bind the views: list the workspaces: %w", err)
 	}
+	bindings := newStartBindings()
 	bound := 0
+	var gone []wsm.WorkspaceID
 	for _, ws := range workspaces {
-		if _, err := os.Stat(ws.Dir); errors.Is(err, fs.ErrNotExist) {
+		leave := steps.Enter("stat")
+		_, err := os.Stat(ws.Dir)
+		leave()
+		if errors.Is(err, fs.ErrNotExist) {
 			global.Debug(opRegister, "the workspace's directory is gone; its views are not bound", dlog.Context{
 				dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir,
 			})
-			// ITS ROW IS STILL DRAWN (a finished workspace, its worktree
-			// removed), and the row's detail states its summary.
-			if err := v.deps.Summaries.Restore(ctx, ws.ID); err != nil {
-				return fmt.Errorf("bind the views: restore the summary of %q: %w", ws.ID, err)
-			}
+			gone = append(gone, ws.ID)
 			continue
 		}
-		if err := v.bindResolvers(ctx, global, ws); err != nil {
+		if err := v.bindResolvers(ctx, global, facts, ws); err != nil {
 			return fmt.Errorf("bind the views: %w", err)
 		}
+		bindings.remember(ctx, facts, ws)
 		bound++
 	}
+	// THE ROW OF A GONE DIRECTORY IS STILL DRAWN (a finished workspace, its
+	// worktree removed), and the row's detail states its summary.
+	leave = steps.Enter("summaries")
+	stored, err := v.deps.Summaries.StoredOf(ctx, gone)
+	leave()
+	if err != nil {
+		return fmt.Errorf("bind the views: restore the summaries of the workspaces whose directory is gone: %w", err)
+	}
+	leave = steps.Enter("draw_summaries")
+	for _, id := range gone {
+		v.deps.Summaries.Draw(id, wssummary.Stored{}, stored[id])
+	}
+	leave()
+	v.startBound = bindings
 	global.Debug(opRegister, "bound every registered workspace's views before the boot reconciliation", dlog.Context{
 		"workspaces": len(workspaces), "bound": bound,
 	})
@@ -884,9 +926,46 @@ func (v *verbs) BindViews(ctx context.Context) error {
 // behind the selection lock. The roster it installs is read after the walk,
 // so it carries every row the walk settled, and installRegistry never
 // installs a read a select overtook.
+//
+// EACH WORKSPACE'S OWN ROWS ARE READ AS THE WALK REACHES IT, because a daemon
+// that serves is writing them: a merge that landed calls this. The start, which
+// serves nothing yet, publishes through PublishOpeningViews instead.
 func (v *verbs) PublishRegistry(ctx context.Context) error {
+	return v.publishWalkedRoster(ctx, nil, func(_ []wsm.Workspace, standings productionStandings) (rosterWalk, error) {
+		return servingWalk{v: v, facts: v.factsOfWalk(nil, standings)}, nil
+	})
+}
+
+// rosterWalk brings up the views of every workspace whose directory stands, for
+// publishWalkedRoster: what differs between a walk of the start and one of a
+// daemon that serves.
+type rosterWalk interface {
+	// bringUp brings one workspace's views up.
+	bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error
+	// finish ends the walk, before the roster is installed.
+	finish(ctx context.Context, log dlog.Logger) error
+}
+
+// servingWalk is PublishRegistry's rosterWalk.
+type servingWalk struct {
+	v     *verbs
+	facts walkFacts
+}
+
+func (w servingWalk) bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error {
+	return w.v.bringUpViews(ctx, log, w.facts, ws)
+}
+
+func (servingWalk) finish(context.Context, dlog.Logger) error { return nil }
+
+// publishWalkedRoster is PublishRegistry over the walk BEGIN answers for the
+// roster's members and the repositories' production standings, timed by STEPS
+// when the start runs it.
+func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recorder, begin func([]wsm.Workspace, productionStandings) (rosterWalk, error)) error {
 	log := v.deps.Log.Global()
+	leave := steps.Enter("arrangement")
 	arrangement, err := v.deps.DB.ReadArrangement(ctx)
+	leave()
 	if err != nil {
 		log.Error(opRegister, "could not read the workspaces, repositories and subsections for the opening roster", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("publish the opening roster: read the arrangement: %w", err)
@@ -894,7 +973,9 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 	workspaces := arrangement.Workspaces
 	// THE PRODUCTION STANDINGS ARE READ ONCE FOR THE WHOLE WALK: each
 	// repository's is the same for every workspace of it.
+	leave = steps.Enter("production_standings")
 	standings, err := v.readProductionStandings(ctx)
+	leave()
 	if err != nil {
 		log.Error(opRegister, "could not read the repositories' production standings for the opening roster", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("publish the opening roster: %w", err)
@@ -902,18 +983,23 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 	// Every workspace the registry already holds is bound too: a daemon that
 	// has just restarted did not run Register for the rows it inherited, and
 	// an unbound resolver cannot serve their views.
-	global := v.deps.Log.Global()
+	walk, err := begin(workspaces, standings)
+	if err != nil {
+		return fmt.Errorf("publish the opening roster: %w", err)
+	}
 	for i := range workspaces {
 		ws := &workspaces[i]
 		// A gone directory is settled, and binds nothing (settleGoneDirectory).
+		leave := steps.Enter("directories")
 		present, err := v.settleGoneDirectory(ctx, *ws)
+		leave()
 		if err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
 		if !present {
 			continue
 		}
-		if err := v.bringUpViews(ctx, global, *ws, standings); err != nil {
+		if err := walk.bringUp(ctx, log, *ws); err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
 	}
@@ -924,10 +1010,17 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 	// Only the settle is theirs here: their views are bound where a lead's
 	// are, never by this walk.
 	for _, lead := range arrangement.SpaceLeads {
-		if _, err := v.settleGoneDirectory(ctx, lead); err != nil {
+		leave := steps.Enter("lead_directories")
+		_, err := v.settleGoneDirectory(ctx, lead)
+		leave()
+		if err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
 	}
+	if err := walk.finish(ctx, log); err != nil {
+		return fmt.Errorf("publish the opening roster: %w", err)
+	}
+	defer steps.Enter("install_roster")()
 	err = v.installRegistry(ctx, log, opRegister, func(reg sidebar.Registry) {
 		v.deps.Sidebar.SetRegistry(reg)
 		log.Debug(opRegister, "published the opening roster", dlog.Context{

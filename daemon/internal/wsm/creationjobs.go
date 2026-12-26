@@ -89,7 +89,7 @@ const creationJobColumns = `workspace_id, source_branch, source_dir, target_dir,
 // scanCreationJob reads one CreationJob from a row of creationJobColumns: THE
 // ONE DECODING every read of a job shares. A row that will not decode is the
 // *DecodeError naming it.
-func scanCreationJob(row interface{ Scan(...any) error }) (CreationJob, error) {
+func scanCreationJob(row rowScanner) (CreationJob, error) {
 	var (
 		job           CreationJob
 		before, after string
@@ -135,22 +135,14 @@ func (s *store) CreationJobsOf(ctx context.Context, ids []WorkspaceID) (map[Work
 
 // creationJobs is CreationJob and CreationJobsOf's one read.
 func (s *store) creationJobs(ctx context.Context, op string, fields dlog.Context, ids []WorkspaceID) (map[WorkspaceID]CreationJob, error) {
-	out := make(map[WorkspaceID]CreationJob, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	err := s.read(ctx, op, fields, func(ctx context.Context) error {
-		list, args := inList(ids)
-		jobs, err := sqlrows.ListRows(ctx, s.q(ctx), `SELECT `+creationJobColumns+` FROM creation_jobs WHERE workspace_id IN `+list, scanCreationJob, args...)
-		for _, job := range jobs {
-			out[job.Workspace] = job
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return rowsOf(ctx, s, op, fields, ids,
+		func(list string) string {
+			return `SELECT ` + creationJobColumns + ` FROM creation_jobs WHERE workspace_id IN ` + list
+		},
+		func(row rowScanner) (WorkspaceID, CreationJob, error) {
+			job, err := scanCreationJob(row)
+			return job.Workspace, job, err
+		})
 }
 
 // finishPlacementsDDL is the layout-202 addition: where each one-shot's

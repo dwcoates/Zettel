@@ -337,18 +337,3 @@ func TestParseMergedTreesRefusesWhatItCannotRead(t *testing.T) {
 		})
 	}
 }
-
-func TestTailKeepsTheEndOfALongText(t *testing.T) {
-	tests := []struct{ name, in, want string }{
-		{name: "a short text whole", in: "short", want: "short"},
-		{name: "a long text's end", in: strings.Repeat("a", 50) + strings.Repeat("b", 200), want: strings.Repeat("b", 200)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act and assert.
-			if got := tail(tt.in); got != tt.want {
-				t.Fatalf("tail = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}

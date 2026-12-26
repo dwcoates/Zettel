@@ -114,6 +114,10 @@ type Store interface {
 	// WorkspaceActivityOf loads the activity; the bool is false when none
 	// stands.
 	WorkspaceActivityOf(ctx context.Context, ws ids.WorkspaceID) (string, bool, error)
+	// WorkspaceSummariesOf and WorkspaceActivitiesOf load them for several
+	// workspaces, each in one read; a workspace that has none is absent.
+	WorkspaceSummariesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceSummary, error)
+	WorkspaceActivitiesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]string, error)
 }
 
 // Footer draws the activity while nothing is in flight.

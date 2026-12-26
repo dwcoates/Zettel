@@ -477,8 +477,11 @@ func TestACheckWhoseGroupCannotBeKilledStillEnds(t *testing.T) {
 func TestACheckPastItsBoundWhoseGroupCannotBeKilledSaysBoth(t *testing.T) {
 	// Arrange
 	refused := errors.New("list the group: operation not permitted")
+	stuck := errors.New("await member 7: operation not permitted")
 	checker, req := hungPastItsBound(t)
-	checker.killGroup = func(int) error { return refused }
+	checker.killGroup = func(pid int, killLeader func() error) error {
+		return killAndAwait(pid, killLeader, func(int) error { return refused }, func(int) error { return stuck })
+	}
 
 	// Act
 	v, err := checker.Check(context.Background(), req)

@@ -142,7 +142,7 @@ const summaryColumns = `workspace_id, title, long_summary`
 // scanSummary reads one stored summary row of summaryColumns. An empty stored
 // short summary is a DecodeError naming its workspace; a NULL long summary is
 // one set before long summaries existed.
-func scanSummary(row interface{ Scan(...any) error }) (WorkspaceID, WorkspaceSummary, error) {
+func scanSummary(row rowScanner) (WorkspaceID, WorkspaceSummary, error) {
 	var (
 		id    WorkspaceID
 		short string
@@ -181,6 +181,15 @@ func (s *store) WorkspaceSummaryOf(ctx context.Context, id WorkspaceID) (Workspa
 		return WorkspaceSummary{}, false, err
 	}
 	return out, found, nil
+}
+
+// WorkspaceSummariesOf answers WorkspaceSummaryOf for several workspaces in one
+// read, by workspace; one that has none is absent.
+func (s *store) WorkspaceSummariesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]WorkspaceSummary, error) {
+	return rowsOf(ctx, s, "daemon.wsm.workspace_summaries_of", dlog.Context{"workspaces": len(ids)}, ids,
+		func(list string) string {
+			return `SELECT ` + summaryColumns + ` FROM workspace_summaries WHERE workspace_id IN ` + list
+		}, scanSummary)
 }
 
 // summaryRow is one workspace's stored summary, as listRows reads it.

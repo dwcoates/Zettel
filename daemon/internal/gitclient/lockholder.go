@@ -20,6 +20,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // refusedLock is git's refusal to take a lock file another process holds,
@@ -142,7 +143,7 @@ func (c *client) lockEvidence(ctx context.Context, stderr string) dlog.Context {
 // (.githooks/reference-transaction). The listing outlives a caller's
 // cancellation, since it describes a failure that already happened.
 func listHostGits(ctx context.Context) ([]string, error) {
-	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), pgrepBound)
+	bounded, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), pgrepBound)
 	defer cancel()
 	cmd := childproc.CommandContext(bounded, childproc.Stable, pgrepBinary, "-fl", pgrepGitPattern)
 	stdout, stderr, runErr, err := childproc.Run(cmd, nil)

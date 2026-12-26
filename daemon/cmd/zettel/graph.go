@@ -2465,7 +2465,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			// Before the registry, so the roster it publishes first already
 			// states the version.
 			deployedVersion.Prime(ctx)
-			if err := verbs.PublishRegistry(ctx); err != nil {
+			if err := verbs.PublishOpeningViews(ctx); err != nil {
 				return err
 			}
 			// THE CREATES A PREVIOUS DAEMON HELD FOR THE NETWORK are taken up

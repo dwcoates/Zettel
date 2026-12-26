@@ -425,10 +425,16 @@ func (v *verbs) queueBypassChip(ctx context.Context, record wsm.Workspace) (topb
 	if err != nil {
 		return topbar.QueueBypass{}, err
 	}
+	return v.queueBypassChipOf(ctx, v.factsNow(nil), record, configDir)
+}
+
+// queueBypassChipOf is queueBypassChip for a caller that knows the root
+// CONFIGDIR the workspace spends as, reading its standing from FACTS.
+func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record wsm.Workspace, configDir string) (topbar.QueueBypass, error) {
 	if v.deps.Accounts.IsMultiRepo(configDir) {
 		return topbar.QueueBypass{}, nil
 	}
-	standing, err := v.deps.DB.QueueBypass(ctx, record.ID)
+	standing, err := facts.queueBypass(ctx, record.ID)
 	if err != nil {
 		return topbar.QueueBypass{}, fmt.Errorf("read the queue bypass standing of %q: %w", record.ID, err)
 	}
@@ -442,7 +448,7 @@ func (v *verbs) queueBypassChip(ctx context.Context, record wsm.Workspace) (topb
 		}
 	}
 	if standing.HeldBy != "" {
-		holder, err := v.deps.DB.Workspace(ctx, standing.HeldBy)
+		holder, err := facts.named(ctx, standing.HeldBy)
 		if err != nil {
 			return topbar.QueueBypass{}, fmt.Errorf("read the queue bypass holder %q: %w", standing.HeldBy, err)
 		}

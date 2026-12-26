@@ -61,7 +61,7 @@ func TestBindPullTarget(t *testing.T) {
 			f.git.originErr = tc.originErr
 
 			// Act.
-			err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), tc.record)
+			err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), tc.record)
 
 			// Assert.
 			if err != nil {
@@ -101,7 +101,7 @@ func TestBindPullTargetFailsOnAnUnknownRepository(t *testing.T) {
 	record := wsm.Workspace{ID: "w1", Repo: "repo-missing", Dir: "/work/repos/x"}
 
 	// Act.
-	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), record)
+	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "is not in the registry") {
@@ -120,7 +120,7 @@ func TestBindPullTargetFailsWhenTheRepositoriesCannotBeListed(t *testing.T) {
 	record := wsm.Workspace{ID: "w1", Repo: "repo-1", Dir: "/work/repos/x"}
 
 	// Act.
-	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), record)
+	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "disk on fire") {

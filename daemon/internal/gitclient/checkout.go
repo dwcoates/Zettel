@@ -143,11 +143,11 @@ func progressed(before, after look) bool {
 	return false
 }
 
-// watch looks at process group pgid until stop is closed or the group has been
+// watchCheckout looks at process group pgid until stop is closed or the group has been
 // quiet for checkoutQuietBound, in which case it calls stall with the quiet
 // spell. It answers the longest quiet spell it saw. A look that cannot be taken
 // is recorded and shows nothing moved.
-func (c *client) watch(operation string, args []string, pgid int, output func() (int64, error), stop <-chan struct{}, stall func(time.Duration)) time.Duration {
+func (c *client) watchCheckout(operation string, args []string, pgid int, output func() (int64, error), stop <-chan struct{}, stall func(time.Duration)) time.Duration {
 	w := checkoutWatcher
 	ticks, stopTicks := w.ticks()
 	defer stopTicks()
@@ -198,7 +198,7 @@ func (c *client) checkOut(ctx context.Context, operation, dir string, args ...st
 		// inflight: joined: the function returned below waits for it.
 		go func() {
 			defer close(done)
-			longestQuiet = c.watch(operation, args, pgid, output, stop, func(quiet time.Duration) {
+			longestQuiet = c.watchCheckout(operation, args, pgid, output, stop, func(quiet time.Duration) {
 				cancel(&Stalled{Args: args, Dir: dir, Quiet: quiet})
 			})
 		}()
@@ -313,10 +313,10 @@ func (c *client) discardFailedAdd(ctx context.Context, operation string, before 
 	fields := dlog.Context{
 		"dir": before.repoDir, "worktree_dir": before.worktreeDir, "branch": before.branch, "cause": cause.Error(),
 	}
-	treeRemoved, treeErr := c.discardTree(ctx, operation, before)
+	treeRemoved, treeErr := c.discardTree(ctx, before)
 	// The branch goes after the tree, and even when the tree could not: each is
 	// removed or reported on its own.
-	branchRemoved, branchErr := c.discardBranch(ctx, operation, before)
+	branchRemoved, branchErr := c.discardBranch(ctx, before)
 	fields["tree_removed"], fields["branch_removed"] = treeRemoved, branchRemoved
 	if err := errors.Join(treeErr, branchErr); err != nil {
 		fields["cleanup_cause"] = err.Error()
@@ -330,7 +330,8 @@ func (c *client) discardFailedAdd(ctx context.Context, operation string, before 
 // discardTree removes the directory and registration the add made, and reports
 // whether there was either. A directory or registration that stood before is
 // left alone.
-func (c *client) discardTree(ctx context.Context, operation string, before added) (bool, error) {
+func (c *client) discardTree(ctx context.Context, before added) (bool, error) {
+	const operation = "daemon.gitclient.discard_failed_add"
 	if before.dir == dirOccupied {
 		return false, nil
 	}
@@ -353,7 +354,7 @@ func (c *client) discardTree(ctx context.Context, operation string, before added
 	}
 	if registered && !before.registered {
 		// FORCED TWICE: a killed add leaves its tree locked "initializing".
-		if _, err := c.checkOut(ctx, operation+".cleanup", before.repoDir, "worktree", "remove", "--force", "--force", before.worktreeDir); err != nil {
+		if _, err := c.checkOut(ctx, operation, before.repoDir, "worktree", "remove", "--force", "--force", before.worktreeDir); err != nil {
 			return removed, fmt.Errorf("remove the registration: %w", err)
 		}
 		removed = true
@@ -368,15 +369,16 @@ func (c *client) discardTree(ctx context.Context, operation string, before added
 
 // discardBranch deletes the branch the add made, only while it still points at
 // the commit the add cut it at, and reports whether it did.
-func (c *client) discardBranch(ctx context.Context, operation string, before added) (bool, error) {
+func (c *client) discardBranch(ctx context.Context, before added) (bool, error) {
+	const operation = "daemon.gitclient.discard_failed_add"
 	if before.branch == "" {
 		return false, nil
 	}
-	exists, err := c.branchExists(ctx, operation+".cleanup", before.repoDir, before.branch)
+	exists, err := c.branchExists(ctx, operation, before.repoDir, before.branch)
 	if err != nil || !exists {
 		return false, err
 	}
-	if _, err := c.checkOut(ctx, operation+".cleanup", before.repoDir, "update-ref", "-d", "refs/heads/"+before.branch, before.head); err != nil {
+	if _, err := c.checkOut(ctx, operation, before.repoDir, "update-ref", "-d", "refs/heads/"+before.branch, before.head); err != nil {
 		return false, fmt.Errorf("delete the branch: %w", err)
 	}
 	return true, nil

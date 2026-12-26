@@ -473,7 +473,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 	v.reportPreserved(ctx, log, record, repoDir)
 	// THE VIEWS BOOT PASSED OVER ARE BOUND NOW. Boot binds the resolvers and
 	// publishes the topbar's naming only for a workspace whose directory
-	// exists (BindViews, PublishRegistry), so a restored one has neither, and
+	// exists (BindViews, PublishOpeningViews), so a restored one has neither, and
 	// its session's first footer and topbar records would meet a resolver
 	// that does not know where the workspace is.
 	if err := v.bringUpViewsAlone(ctx, log, record); err != nil {

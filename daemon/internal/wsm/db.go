@@ -718,6 +718,9 @@ type DB interface {
 	// WorkspaceSummaryOf loads a workspace's summary; the bool is false when
 	// none stands.
 	WorkspaceSummaryOf(ctx context.Context, id WorkspaceID) (WorkspaceSummary, bool, error)
+	// WorkspaceSummariesOf answers WorkspaceSummaryOf for several workspaces in
+	// one read, by workspace; one that has none is absent.
+	WorkspaceSummariesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]WorkspaceSummary, error)
 	// PutWorkspaceActivity records a workspace's activity, the sentence its
 	// agent set to say what its last turn did, replacing any it had
 	// (activities.go).
@@ -728,6 +731,9 @@ type DB interface {
 	// WorkspaceActivityOf loads a workspace's activity; the bool is false
 	// when none stands.
 	WorkspaceActivityOf(ctx context.Context, id WorkspaceID) (string, bool, error)
+	// WorkspaceActivitiesOf answers WorkspaceActivityOf for several workspaces
+	// in one read, by workspace; one that has none is absent.
+	WorkspaceActivitiesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]string, error)
 	// ClaimConfigurationNotice records that a workspace is told of an
 	// unconfigured feature, answering false when it already was
 	// (configurationnotices.go).
@@ -1216,6 +1222,9 @@ type DB interface {
 	// effective mode (recorded, else the main-worktree default) and the
 	// claude.ai session its last bridge answered (remotecontrol.go).
 	RemoteControl(ctx context.Context, id WorkspaceID) (RemoteControl, error)
+	// RemoteControlsOf answers RemoteControl for several workspaces in one
+	// read, by workspace; one the registry does not hold is absent.
+	RemoteControlsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]RemoteControl, error)
 	// SetRemoteControlMode records the mode a change leaves on a workspace,
 	// a toggle resolved in the same transaction, and answers it.
 	SetRemoteControlMode(ctx context.Context, id WorkspaceID, change RemoteControlChange) (bool, error)
@@ -1231,6 +1240,9 @@ type DB interface {
 	// QueueBypass answers a workspace's standing toward its repository's
 	// queue bypass mode, and the conversation it is not running (queuebypass.go).
 	QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, error)
+	// QueueBypassesOf answers QueueBypass for several workspaces in one read,
+	// by workspace; one the registry does not hold is absent.
+	QueueBypassesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]QueueBypass, error)
 	// TakeQueueBypass records a workspace as its repository's queue bypass
 	// holder, refusing ErrQueueBypassHeld while another workspace holds it.
 	TakeQueueBypass(ctx context.Context, id WorkspaceID, at time.Time) error

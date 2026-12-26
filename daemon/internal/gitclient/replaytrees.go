@@ -4,7 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"zettel/daemon/internal/outputtext"
 )
+
+// quotedBytes is how much of the end of git's output an error quotes.
+const quotedBytes = 200
 
 // This file works out the tree of every commit of a replay (replay.go) with as
 // few git processes as the installed git allows.
@@ -176,7 +181,7 @@ func parseMergedTrees(out string) ([]mergedTree, error) {
 		return nil, nil
 	}
 	if !strings.HasSuffix(out, "\x00\x00") {
-		return nil, fmt.Errorf("gitclient: merge-tree's answer is cut short: %q", tail(out))
+		return nil, fmt.Errorf("gitclient: merge-tree's answer is cut short: %q", outputtext.End(out, quotedBytes))
 	}
 	fields := strings.Split(out, "\x00")
 	// The split leaves one empty field after the final NUL.
@@ -202,10 +207,4 @@ func parseMergedTrees(out string) ([]mergedTree, error) {
 		merged = append(merged, answer)
 	}
 	return merged, nil
-}
-
-// tail is the end of OUT, short enough for an error to carry.
-func tail(out string) string {
-	const kept = 200
-	return out[max(0, len(out)-kept):]
 }

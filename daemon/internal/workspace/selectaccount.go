@@ -72,17 +72,18 @@ func (v *verbs) SelectAccount(ctx context.Context, ws ids.WorkspaceID, configDir
 		"config_dir": configDir, "previous_config_dir": session.ConfigDir, "logged_in": chosen.LoggedIn,
 	})
 
+	facts := v.factsNow(nil)
 	// THE TOPBAR MOVES BEFORE THE BOUNCE DOES. The restart is asynchronous and
 	// the cell's `current` mark is a durable fact, not a session fact, so
 	// republishing here is what makes the click visibly land.
-	if err := v.publishAccount(ctx, log, record, configDir); err != nil {
+	if err := v.publishAccount(ctx, log, facts, record, configDir); err != nil {
 		log.Warn(opSelectAccount, "could not republish the topbar's account cell after the switch",
 			dlog.Context{"cause": err.Error()})
 	}
 	// THE ROOT DECIDES WHICH SETTINGS FILE THE VENDOR READS, so the
 	// selector's starting level is re-read from the root the session now
 	// spends as.
-	v.publishEffortSettings(log, record, configDir)
+	v.publishEffortSettings(log, facts, record, configDir)
 
 	// THE ACCOUNT SWITCH BOUNCES AT FREENESS, never over work: the user asked
 	// to spend as another account, not to end what runs now, exactly as a
