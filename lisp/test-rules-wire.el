@@ -68,23 +68,22 @@
       (should (and host roster (car asks) (cadr asks))))))
 
 (ert-deftest zettel-workspace-test-link-every-daemon-wide-call-asks-newest ()
-  "The latency, focus and recency reach reports ask the one newest question, never
+  "The latency and focus reports ask the one newest question, never
 the live daemon.
-The focus and recency reach reports ask it through their shared dispatch,
+The focus report asks it through the shared dispatch,
 `zettel-workspace-serial-send-to-newest', which must ask it itself."
   ;; Arrange
   (let ((latency (zettel-workspace-test-link--defun-form "latency-report.el" 'zettel-workspace-latency-report-flush))
         (focus (zettel-workspace-test-link--defun-form "notifications.el" 'zettel-workspace--focus-report))
-        (reach (zettel-workspace-test-link--defun-form "recency-reach.el" 'zettel-workspace--recency-reach-report))
         (dispatch (zettel-workspace-test-link--defun-form "core.el" 'zettel-workspace-serial-send-to-newest)))
     ;; Act
     (let ((asks-newest (lambda (tree)
                          (or (memq 'zettel-workspace-link-newest tree)
                              (memq 'zettel-workspace-serial-send-to-newest tree)))))
       ;; Assert
-      (should (and latency focus reach dispatch))
+      (should (and latency focus dispatch))
       (should (memq 'zettel-workspace-link-newest (flatten-tree dispatch)))
-      (dolist (tree (mapcar #'flatten-tree (list latency focus reach dispatch)))
+      (dolist (tree (mapcar #'flatten-tree (list latency focus dispatch)))
         (should (funcall asks-newest tree))
         (should-not (memq 'zettel-workspace-link-live tree))))))
 

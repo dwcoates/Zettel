@@ -540,9 +540,6 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; the host view's update (host.el, above).
 (zettel-workspace--load-module "held-edit")
 (zettel-workspace--load-module "commands")
-;; The recency walk's reach, which the sidebar draws as its rows' gutters:
-;; it counts presses with commands.el's ring walk.
-(zettel-workspace--load-module "recency-reach")
 (zettel-workspace--load-module "session")
 (zettel-workspace--load-module "daemon")
 ;; The deferred-prompt queue: a prompt the user asked to deliver as its own

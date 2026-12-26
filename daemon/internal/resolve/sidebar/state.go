@@ -18,7 +18,6 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/streamslot"
 	"zettel/shared/ids"
 )
 
@@ -700,9 +699,6 @@ type rosterState struct {
 	// a joining daemon has not adopted yet (SetIncumbentArms), replaced
 	// WHOLE; nil outside a handover's joining window.
 	incumbentArms map[ids.WorkspaceID]ladder.RowArms
-	// recency is the connected Emacs's recency reach (AttachRecencyReach,
-	// ReportRecencyReach), scoped to its WatchDaemon stream.
-	recency streamslot.Slot[RecencyReach]
 	// index is what the roster derived from reg at its install (kept.go).
 	index registryIndex
 	// kept are the facts each workspace's last render kept, and epoch the

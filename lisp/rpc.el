@@ -91,7 +91,6 @@
 (declare-function zettel-workspace-wire-encode-answer-editor-evaluation-request "wire-host" (request))
 (declare-function zettel-workspace-wire-decode-answer-editor-evaluation-response "wire-host" (alist))
 (declare-function zettel-workspace-wire-encode-report-editor-focus-request "wire-host" (request))
-(declare-function zettel-workspace-wire-encode-report-recency-reach-request "wire-host" (value))
 (declare-function zettel-workspace-wire-encode-report-composer-entries-request "wire-verbs" (request))
 (declare-function zettel-workspace-wire-decode-report-composer-entries-response "wire-verbs" (json))
 (declare-function zettel-workspace-wire-encode-find-entry-neighbor-request "wire-verbs" (request))
@@ -103,7 +102,6 @@
 (declare-function zettel-workspace-wire-encode-report-vendor-spend-request "wire-verbs" (request))
 (declare-function zettel-workspace-wire-decode-report-vendor-spend-response "wire-verbs" (alist))
 (declare-function zettel-workspace-wire-decode-report-editor-focus-response "wire-host" (alist))
-(declare-function zettel-workspace-wire-decode-report-recency-reach-response "wire-host" (value))
 (declare-function zettel-workspace-wire-editor-focus "wire-host" (focused))
 (declare-function zettel-workspace--emacs-focused-p "notifications" (&optional ws))
 (declare-function zettel-workspace-wire-decode-watch-daemon-response "wire-host" (alist))
@@ -422,16 +420,6 @@ daemon\='s to know.")
   "Start a learn chat thread from its first question.
 The daemon names the thread after the question, brings its session up and
 submits the question; the thread arrives through the roster push.")
-
-(zettel-workspace-rpc--defverb zettel-workspace-rpc-report-recency-reach
-  "ReportRecencyReach"
-  zettel-workspace-wire-encode-report-recency-reach-request
-  zettel-workspace-wire-decode-report-recency-reach-response
-  "Tell the daemon how few presses of the recency walk reach each nearby tab.
-The report replaces the daemon's whole reach, which the sidebar draws as
-its open rows' gutters.  It belongs to Emacs's WatchDaemon stream: with
-none standing it is refused, and the stream that comes back is reported
-to again.  Idempotent.")
 
 (zettel-workspace-rpc--defverb zettel-workspace-rpc-report-editor-focus
   "ReportEditorFocus"

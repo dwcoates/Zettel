@@ -12,7 +12,7 @@ describe("rowSlots", () => {
     const source = (file: string): string => readFileSync(join(__dirname, "..", "..", "src", "sidebar", file), "utf8");
 
     // Act / Assert
-    for (const file of ["tab-numbers.ts", "recency-gutters.ts"]) {
+    for (const file of ["tab-numbers.ts"]) {
       expect(source(file)).toContain("rowSlots(");
       expect(source(file)).not.toContain('closest("[data-roster-row]")');
     }

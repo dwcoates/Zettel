@@ -598,12 +598,6 @@ type server struct {
 	// another daemon makes here, so two daemons telling each other cannot wait
 	// on one another.
 	focusMu sync.Mutex
-	// reachMu orders Emacs's recency reaches with their relay in the same way,
-	// under the same rule (ReportRecencyReach, restateReach).
-	reachMu sync.Mutex
-	// reaches is the reach the standing Emacs last reported, nil for none
-	// (setReach). Guarded by mu.
-	reaches []*zettelv1.RecencyReach
 	// editorsHandedOff is set once the successor accepts on the shared address
 	// (MoveEditorsToSuccessor): an Emacs that connects after is told so as it
 	// attaches. Guarded by mu.

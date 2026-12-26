@@ -935,15 +935,6 @@ type SidebarViews interface {
 	// Visibility answers a workspace's visibility as the last render derived it
 	// (visibility.go): the value the roster just published.
 	Visibility(ws ids.WorkspaceID) onscreenstate.Visibility
-	// AttachRecencyReach stands an Emacs WatchDaemon stream's recency reach,
-	// empty until its first report, and answers the release the stream calls
-	// when it ends.
-	AttachRecencyReach(moved bool) (release func())
-	// ReportRecencyReach replaces, WHOLE, the standing stream's recency reach
-	// (zettel.v1.ReportRecencyReach): each open row whose workspace it names
-	// carries that gutter (frontend.v1.RosterOpenRow.recency_gutter), and every
-	// other row none.
-	ReportRecencyReach(reach sidebarapi.RecencyReach) error
 	// Revision answers the revision of the push last resolved (frontend.v1
 	// RosterPush.revision), zero before any: every push at that revision or
 	// later carries every change made before the call.

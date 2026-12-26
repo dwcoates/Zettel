@@ -343,9 +343,6 @@ const (
 	// ZettelReportEditorFocusProcedure is the fully-qualified name of the Zettel's ReportEditorFocus
 	// RPC.
 	ZettelReportEditorFocusProcedure = "/zettel.v1.Zettel/ReportEditorFocus"
-	// ZettelReportRecencyReachProcedure is the fully-qualified name of the Zettel's ReportRecencyReach
-	// RPC.
-	ZettelReportRecencyReachProcedure = "/zettel.v1.Zettel/ReportRecencyReach"
 	// ZettelWatchHostWorkspaceProcedure is the fully-qualified name of the Zettel's WatchHostWorkspace
 	// RPC.
 	ZettelWatchHostWorkspaceProcedure = "/zettel.v1.Zettel/WatchHostWorkspace"
@@ -678,7 +675,6 @@ var (
 	zettelReportPageStateMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("ReportPageState")
 	zettelAdmitSparePageMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("AdmitSparePage")
 	zettelReportEditorFocusMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ReportEditorFocus")
-	zettelReportRecencyReachMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("ReportRecencyReach")
 	zettelWatchHostWorkspaceMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("WatchHostWorkspace")
 	zettelWatchDaemonMethodDescriptor                        = zettelServiceDescriptor.Methods().ByName("WatchDaemon")
 	zettelOpenTabsMethodDescriptor                           = zettelServiceDescriptor.Methods().ByName("OpenTabs")
@@ -1171,10 +1167,6 @@ type ZettelClient interface {
 	// banner on it, and a gain answers the newest held banner's workspace,
 	// which Emacs selects. See endpoint_report_editor_focus.proto.
 	ReportEditorFocus(context.Context, *connect.Request[v1.ReportEditorFocusRequest]) (*connect.Response[v1.ReportEditorFocusResponse], error)
-	// How few presses of the recency walk (`s-[`, `s-]`) reach each nearby
-	// tab, which the sidebar draws as its rows' gutters; replaced whole. See
-	// endpoint_report_recency_reach.proto.
-	ReportRecencyReach(context.Context, *connect.Request[v1.ReportRecencyReachRequest]) (*connect.Response[v1.ReportRecencyReachResponse], error)
 	// The host-facing view of one workspace, per-workspace subscription. See
 	// endpoint_watch_host_workspace.proto.
 	WatchHostWorkspace(context.Context, *connect.Request[v1.WatchHostWorkspaceRequest]) (*connect.ServerStreamForClient[v1.WatchHostWorkspaceResponse], error)
@@ -2195,12 +2187,6 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelReportEditorFocusMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		reportRecencyReach: carry.NewClient[v1.ReportRecencyReachRequest, v1.ReportRecencyReachResponse](
-			httpClient,
-			baseURL+ZettelReportRecencyReachProcedure,
-			connect.WithSchema(zettelReportRecencyReachMethodDescriptor),
-			connect.WithClientOptions(opts...),
-		),
 		watchHostWorkspace: connect.NewClient[v1.WatchHostWorkspaceRequest, v1.WatchHostWorkspaceResponse](
 			httpClient,
 			baseURL+ZettelWatchHostWorkspaceProcedure,
@@ -2824,7 +2810,6 @@ type zettelClient struct {
 	reportPageState                    *carry.Client[v1.ReportPageStateRequest, v1.ReportPageStateResponse]
 	admitSparePage                     *carry.Client[v1.AdmitSparePageRequest, v1.AdmitSparePageResponse]
 	reportEditorFocus                  *carry.Client[v1.ReportEditorFocusRequest, v1.ReportEditorFocusResponse]
-	reportRecencyReach                 *carry.Client[v1.ReportRecencyReachRequest, v1.ReportRecencyReachResponse]
 	watchHostWorkspace                 *connect.Client[v1.WatchHostWorkspaceRequest, v1.WatchHostWorkspaceResponse]
 	watchDaemon                        *connect.Client[v1.WatchDaemonRequest, v1.WatchDaemonResponse]
 	openTabs                           *connect.Client[v1.OpenTabsRequest, v1.OpenTabsResponse]
@@ -3510,11 +3495,6 @@ func (c *zettelClient) AdmitSparePage(ctx context.Context, req *connect.Request[
 // ReportEditorFocus calls zettel.v1.Zettel.ReportEditorFocus.
 func (c *zettelClient) ReportEditorFocus(ctx context.Context, req *connect.Request[v1.ReportEditorFocusRequest]) (*connect.Response[v1.ReportEditorFocusResponse], error) {
 	return c.reportEditorFocus.CallUnary(ctx, req)
-}
-
-// ReportRecencyReach calls zettel.v1.Zettel.ReportRecencyReach.
-func (c *zettelClient) ReportRecencyReach(ctx context.Context, req *connect.Request[v1.ReportRecencyReachRequest]) (*connect.Response[v1.ReportRecencyReachResponse], error) {
-	return c.reportRecencyReach.CallUnary(ctx, req)
 }
 
 // WatchHostWorkspace calls zettel.v1.Zettel.WatchHostWorkspace.
@@ -4327,10 +4307,6 @@ type ZettelHandler interface {
 	// banner on it, and a gain answers the newest held banner's workspace,
 	// which Emacs selects. See endpoint_report_editor_focus.proto.
 	ReportEditorFocus(context.Context, *connect.Request[v1.ReportEditorFocusRequest]) (*connect.Response[v1.ReportEditorFocusResponse], error)
-	// How few presses of the recency walk (`s-[`, `s-]`) reach each nearby
-	// tab, which the sidebar draws as its rows' gutters; replaced whole. See
-	// endpoint_report_recency_reach.proto.
-	ReportRecencyReach(context.Context, *connect.Request[v1.ReportRecencyReachRequest]) (*connect.Response[v1.ReportRecencyReachResponse], error)
 	// The host-facing view of one workspace, per-workspace subscription. See
 	// endpoint_watch_host_workspace.proto.
 	WatchHostWorkspace(context.Context, *connect.Request[v1.WatchHostWorkspaceRequest], *connect.ServerStream[v1.WatchHostWorkspaceResponse]) error
@@ -5347,12 +5323,6 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelReportEditorFocusMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
-	zettelReportRecencyReachHandler := connect.NewUnaryHandler(
-		ZettelReportRecencyReachProcedure,
-		svc.ReportRecencyReach,
-		connect.WithSchema(zettelReportRecencyReachMethodDescriptor),
-		connect.WithHandlerOptions(opts...),
-	)
 	zettelWatchHostWorkspaceHandler := connect.NewServerStreamHandler(
 		ZettelWatchHostWorkspaceProcedure,
 		svc.WatchHostWorkspace,
@@ -6094,8 +6064,6 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelAdmitSparePageHandler.ServeHTTP(w, r)
 		case ZettelReportEditorFocusProcedure:
 			zettelReportEditorFocusHandler.ServeHTTP(w, r)
-		case ZettelReportRecencyReachProcedure:
-			zettelReportRecencyReachHandler.ServeHTTP(w, r)
 		case ZettelWatchHostWorkspaceProcedure:
 			zettelWatchHostWorkspaceHandler.ServeHTTP(w, r)
 		case ZettelWatchDaemonProcedure:
@@ -6747,10 +6715,6 @@ func (UnimplementedZettelHandler) AdmitSparePage(context.Context, *connect.Reque
 
 func (UnimplementedZettelHandler) ReportEditorFocus(context.Context, *connect.Request[v1.ReportEditorFocusRequest]) (*connect.Response[v1.ReportEditorFocusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReportEditorFocus is not implemented"))
-}
-
-func (UnimplementedZettelHandler) ReportRecencyReach(context.Context, *connect.Request[v1.ReportRecencyReachRequest]) (*connect.Response[v1.ReportRecencyReachResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReportRecencyReach is not implemented"))
 }
 
 func (UnimplementedZettelHandler) WatchHostWorkspace(context.Context, *connect.Request[v1.WatchHostWorkspaceRequest], *connect.ServerStream[v1.WatchHostWorkspaceResponse]) error {

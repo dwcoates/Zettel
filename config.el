@@ -80,7 +80,6 @@
 (zettel-workspace--load-module "kill-ring-picker")
 (zettel-workspace--load-module "held-edit")
 (zettel-workspace--load-module "commands")
-(zettel-workspace--load-module "recency-reach")
 (zettel-workspace--load-module "session")
 (zettel-workspace--load-module "daemon")
 (zettel-workspace--load-module "prompt-queue")

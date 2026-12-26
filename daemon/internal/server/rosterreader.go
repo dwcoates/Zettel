@@ -24,7 +24,7 @@ func rosterTrimFor(req *zettelv1.WatchWorkspaceRosterRequest) rosterTrim {
 
 // trimForEditor clears the fields only a sidebar draws, the list
 // zettel.v1.WatchWorkspaceRosterReaderEditor states. The daemon publishes a
-// roster whenever a fold covers a row or the recency reach moves, several times
+// roster whenever a fold covers a row, several times
 // a minute, and each such tree cost the editor a walk of every workspace for a
 // value it never read.
 func trimForEditor(tree *frontendv1.WorkspaceRoster) {
@@ -33,6 +33,6 @@ func trimForEditor(tree *frontendv1.WorkspaceRoster) {
 		backlog.Spaces = nil
 	}
 	for _, row := range rosterwalk.OpenRows(tree) {
-		row.FoldCover, row.RecencyGutter, row.FoldHides = nil, nil, nil
+		row.FoldCover, row.FoldHides = nil, nil
 	}
 }

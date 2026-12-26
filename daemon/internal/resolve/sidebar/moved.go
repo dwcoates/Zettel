@@ -50,7 +50,6 @@ type (
 	MergedOrder            = sidebarapi.MergedOrder
 	MergedPage             = sidebarapi.MergedPage
 	MergedPageQuery        = sidebarapi.MergedPageQuery
-	RecencyReach           = sidebarapi.RecencyReach
 	UnknownRepositoryError = sidebarapi.UnknownRepositoryError
 )
 
@@ -61,7 +60,6 @@ const (
 
 var (
 	ErrMergedNotReady = sidebarapi.ErrMergedNotReady
-	ErrNoEmacsStream  = sidebarapi.ErrNoEmacsStream
 )
 
 type (

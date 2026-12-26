@@ -1295,15 +1295,6 @@ The row is uncovered: no fold covers it, and it carries its identity alone."
                               :fold-cover)
                    '(:cover (:arm :hidden :value nil) :drawn-if-covered nil)))))
 
-(ert-deftest zettel-workspace-test-wire-roster-open-row-decodes-its-recency-gutter ()
-  "A row the recency walk reaches decodes its chord and presses."
-  (let ((open (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}")))
-    (should (equal (plist-get (zettel-workspace-test-wire-roster--decode
-                               #'zettel-workspace-wire-decode-roster-open-row
-                               (concat (substring open 0 -1) ",\"recencyGutter\":{\"newer\":{\"presses\":2}}}"))
-                              :recency-gutter)
-                   '(:reach (:arm :newer :value (:presses 2)))))))
-
 (ert-deftest zettel-workspace-test-wire-roster-open-row-decodes-its-fold-indicator ()
   "A row whose collapsed children fold hides workspaces carries how many."
   (let ((open (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}")))
@@ -1319,21 +1310,6 @@ The row is uncovered: no fold covers it, and it carries its identity alone."
                           #'zettel-workspace-wire-decode-roster-open-row
                           (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}"))
                          :fold-hides)))
-
-(ert-deftest zettel-workspace-test-wire-roster-open-row-without-a-gutter-decodes-none ()
-  "A row the walk does not reach soon carries no gutter."
-  (should-not (plist-get (zettel-workspace-test-wire-roster--decode
-                          #'zettel-workspace-wire-decode-roster-open-row
-                          (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}"))
-                         :recency-gutter)))
-
-(ert-deftest zettel-workspace-test-wire-roster-a-gutter-on-no-arm-is-a-breach ()
-  "A gutter naming no chord is a breach, never a silent absence."
-  (let ((open (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}")))
-    (should (equal (car (zettel-workspace-test-wire-roster--breach
-                         #'zettel-workspace-wire-decode-roster-open-row
-                         (concat (substring open 0 -1) ",\"recencyGutter\":{}}")))
-                   "RosterOpenRowRecencyGutter"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-an-open-row-without-a-fold-cover-decodes ()
   "An editor's open rows carry no fold cover: only a sidebar draws from it."
@@ -1900,7 +1876,6 @@ current.")
                                           :repository-blocks nil
                                           :children-fold nil
                                           :fold-cover (:cover (:arm :uncovered :value nil) :drawn-if-covered nil)
-                                          :recency-gutter nil
                                           :fold-hides nil
                                           :space (:name (:text "app")
                                                   :kind (:arm :repository

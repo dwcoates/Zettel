@@ -2242,62 +2242,6 @@ one is a contract breach, never a reload to attempt."
   "Decode VALUE as the empty `DaemonSuccessorAccepting' — presence is the fact."
   (zettel-workspace-wire--decode-empty "DaemonSuccessorAccepting" value))
 
-;;;; ---- ReportRecencyReach ----
-
-(defun zettel-workspace-wire--encode-recency-reach-presses (message-name value)
-  "Encode VALUE `(:presses N)' as MESSAGE-NAME, N a positive integer."
-  (let ((presses (plist-get value :presses)))
-    (unless (and (integerp presses) (> presses 0))
-      (zettel-workspace-wire--fail message-name 'presses "expected a positive integer"))
-    (zettel-workspace-wire--encoded message-name (list (cons 'presses presses)))))
-
-(defun zettel-workspace-wire-encode-recency-reach (value)
-  "Encode VALUE as `RecencyReach': `(:workspace REF :direction D)'.
-D is `(:arm :older|:newer :value (:presses N))', the chord that reaches
-the workspace's tab in fewer presses and how many."
-  (zettel-workspace-wire--require-fields "RecencyReach" value '(:workspace))
-  (zettel-workspace-wire--encoded
-   "RecencyReach"
-   (cons (cons 'workspace (zettel-workspace-wire-encode-workspace-ref (plist-get value :workspace)))
-         (zettel-workspace-wire--encode-oneof
-          "RecencyReach" 'direction (plist-get value :direction)
-          `((:older older ,(lambda (v) (zettel-workspace-wire--encode-recency-reach-presses "RecencyReachOlder" v)))
-            (:newer newer ,(lambda (v) (zettel-workspace-wire--encode-recency-reach-presses "RecencyReachNewer" v))))))))
-
-(defun zettel-workspace-wire-encode-report-recency-reach-request (value)
-  "Encode ReportRecencyReachRequest VALUE `(:reaches REACHES)'.
-REACHES is a list of `RecencyReach' plists, replacing the daemon's whole
-reach; nil reports that no tab has one."
-  (zettel-workspace-wire--encoded
-   "ReportRecencyReachRequest"
-   (list (cons 'reaches (zettel-workspace-wire--encode-repeated
-                         "ReportRecencyReachRequest" 'reaches (plist-get value :reaches)
-                         #'zettel-workspace-wire-encode-recency-reach)))))
-
-(defun zettel-workspace-wire-decode-report-recency-reach-error (value)
-  "Decode VALUE as `ReportRecencyReachError', a plist (:cause ONEOF)."
-  (let ((object (zettel-workspace-wire--object "ReportRecencyReachError" value)))
-    (zettel-workspace-wire--check-keys "ReportRecencyReachError" object '(noEmacsStream))
-    (zettel-workspace-wire--decoded
-     "ReportRecencyReachError"
-     (list :cause (zettel-workspace-wire--decode-oneof
-                   "ReportRecencyReachError" 'cause object
-                   `((noEmacsStream :no-emacs-stream
-                                    ,(lambda (v) (zettel-workspace-wire--decode-empty
-                                                  "ReportRecencyReachNoEmacsStream" v)))))))))
-
-(defun zettel-workspace-wire-decode-report-recency-reach-response (value)
-  "Decode VALUE as `ReportRecencyReachResponse'.  THE ARM IS THE OUTCOME.
-Success is empty; the error names its cause: no Emacs stream stands."
-  (let ((object (zettel-workspace-wire--object "ReportRecencyReachResponse" value)))
-    (zettel-workspace-wire--check-keys "ReportRecencyReachResponse" object '(success error))
-    (zettel-workspace-wire--decoded
-     "ReportRecencyReachResponse"
-     (zettel-workspace-wire--decode-oneof
-      "ReportRecencyReachResponse" 'result object
-      `((success :success ,(lambda (v) (zettel-workspace-wire--decode-empty "ReportRecencyReachSuccess" v)))
-        (error :error zettel-workspace-wire-decode-report-recency-reach-error))))))
-
 ;;;; ---- Workspace-mutation progress ------------------------------------
 
 (defun zettel-workspace-wire-decode-workspace-create-stage-deriving-name (value)

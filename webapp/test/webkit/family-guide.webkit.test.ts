@@ -7,7 +7,7 @@
  * subsection's top-level rows stand under its header exactly as children
  * stand under their parent, beside the same guide, drawn where a top-level
  * row's mark stands. jsdom lays nothing out, so this draws rail rows as the
- * roster draws them (src/sidebar/row.ts: the recency gutter's slot, the tab
+ * roster draws them (src/sidebar/row.ts: the tab
  * number, the status mark, the name) in real headless WebKit over the real
  * stylesheet, and measures them.
  */
@@ -21,7 +21,7 @@ function ws(id: string, kids = ""): string {
   const box = kids === "" ? "" : `<div class="kids">${kids}</div>`;
   return (
     `<div class="ws" data-roster-row="${id}"><div class="row">` +
-    `<span class="sb-gutter"></span><span class="sb-num">1</span>` +
+    `<span class="sb-num">1</span>` +
     `<span class="st tone-green" data-glyph="dot"></span><span class="name">${id}</span>` +
     `</div>${box}</div>`
   );

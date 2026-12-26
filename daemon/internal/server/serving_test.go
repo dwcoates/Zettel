@@ -22,6 +22,12 @@ import (
 	"zettel/proto/watcher/v1/watcherv1connect"
 )
 
+// streamReleaseBound bounds a cancelled WatchDaemon stream's handler
+// returning and running its releases: 41µs measured on 2026-11-19 on an idle
+// host, the bound left at a quarter second for a goroutine waiting its turn
+// on a host the merge gate loads.
+const streamReleaseBound = 250 * time.Millisecond
+
 // TestAwaitQuietWaitsForACallStillBeingAnswered pins the whole point of the
 // gate: an exit that fired while a unary call was in flight must not proceed
 // until that call has been answered.

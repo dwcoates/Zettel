@@ -46,3 +46,11 @@ presses the closer to the full color.
 
 - Amended 2026-11-20 (owner request): two per direction, not six, and two
   shades: full at one press, the former sixth-press strength (27%) at two.
+
+## Retired
+
+Removed 2026-12-26 (owner request): the sidebar draws no recency bar.
+`zettel.v1.ReportRecencyReach` and its messages are deleted,
+`frontend.v1.RosterOpenRow.recency_gutter` (field 8) is reserved, and the Emacs
+reporter, the daemon's reach and the webapp's painter went with them. The
+recency walk itself (`s-[`, `s-]`) is unchanged.

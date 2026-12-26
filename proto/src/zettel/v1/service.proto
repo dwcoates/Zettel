@@ -121,7 +121,6 @@ import "zettel/v1/endpoint_report_composer_entries.proto";
 import "zettel/v1/endpoint_relay_editor.proto";
 import "zettel/v1/endpoint_relay_editor_focus.proto";
 import "zettel/v1/endpoint_report_editor_focus.proto";
-import "zettel/v1/endpoint_report_recency_reach.proto";
 import "zettel/v1/endpoint_report_latencies.proto";
 import "zettel/v1/endpoint_report_vendor_spend.proto";
 import "zettel/v1/endpoint_report_page_drawn.proto";
@@ -765,11 +764,6 @@ service Zettel {
   // banner on it, and a gain answers the newest held banner's workspace,
   // which Emacs selects. See endpoint_report_editor_focus.proto.
   rpc ReportEditorFocus(ReportEditorFocusRequest) returns (ReportEditorFocusResponse);
-
-  // How few presses of the recency walk (`s-[`, `s-]`) reach each nearby
-  // tab, which the sidebar draws as its rows' gutters; replaced whole. See
-  // endpoint_report_recency_reach.proto.
-  rpc ReportRecencyReach(ReportRecencyReachRequest) returns (ReportRecencyReachResponse);
 
   // The host-facing view of one workspace, per-workspace subscription. See
   // endpoint_watch_host_workspace.proto.

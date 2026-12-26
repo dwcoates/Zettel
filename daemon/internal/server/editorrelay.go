@@ -28,7 +28,7 @@ import (
 // 2026-12-23-editor-across-a-handover.md). Emacs holds ONE WatchDaemon
 // stream, with the daemon that accepts on the shared address. That daemon, the
 // HOLDER, stands the editor on every other live daemon by RelayEditor, so each
-// of them knows Emacs's focus, reach and process, and has a stream to push an
+// of them knows Emacs's focus and process, and has a stream to push an
 // event about a workspace it serves onto. Every event is pushed by the one
 // daemon it happened on, onto the one stream the editor stands there by, so
 // Emacs is told it exactly once.
@@ -83,8 +83,8 @@ func newEditorWatcher(ctx context.Context, cancel context.CancelFunc, editor *ze
 	}
 }
 
-// attachEditor stands W as the editor's stream on this daemon: its focus, its
-// recency reach and its process live from here until the returned release,
+// attachEditor stands W as the editor's stream on this daemon: its focus and its
+// process live from here until the returned release,
 // and every push to the editors reaches it. It answers false, standing
 // nothing, when a newer daemon's stream already stands the same Emacs here.
 //
@@ -98,11 +98,10 @@ func newEditorWatcher(ctx context.Context, cancel context.CancelFunc, editor *ze
 // Two streams Emacs opened here itself are not judged: the later is a
 // reconnect, and the earlier ends with its connection.
 //
-// WHAT EMACS REPORTED STANDS THROUGH THE MOVE. The reach a superseded stream
-// held is kept, so no gutter goes out for the length of the move. So is the
-// focus, when W is Emacs's own stream: Emacs reports its focus as soon as it
-// links here, and that report, not the stream's own statement, is what finds a
-// gain made in between and claims its banner.
+// WHAT EMACS REPORTED STANDS THROUGH THE MOVE. The focus is kept when W is
+// Emacs's own stream: Emacs reports its focus as soon as it links here, and
+// that report, not the stream's own statement, is what finds a gain made in
+// between and claims its banner.
 func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), stands bool) {
 	// The attach is one step: the streams' standing and the editor's facts
 	// move together, so the facts are always the standing stream's.
@@ -128,14 +127,6 @@ func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), s
 		focused = s.deps.Banners.Focus().Focused()
 	}
 	releases := []func(){s.deps.Banners.Focus().Attach(focused)}
-	// EMACS'S RECENCY REACH LIVES AND DIES WITH THIS STREAM too: it stands
-	// empty until Emacs reports it, unless the stream only moved, and the
-	// stream's end clears every row's gutter
-	// (endpoint_report_recency_reach.proto).
-	if !moved {
-		s.setReach(nil)
-	}
-	releases = append(releases, s.deps.Sidebar.AttachRecencyReach(moved))
 	// THE MEASURED EMACS IS THIS STREAM'S, for the same reason. An Emacs whose
 	// elisp predates the field states no process and is not measured.
 	if w.process != nil {
@@ -500,7 +491,6 @@ func (r *editorRelaySink) Send(frame *zettelv1.RelayEditorResponse) error {
 	case *zettelv1.RelayEditorResponse_Attached:
 		r.s.log.Info(opEditorRelay, "the editor stands on another live daemon", r.fields)
 		r.s.restateFocus(r.w.ctx, r.relay.target, r.focused)
-		r.s.restateReach(r.w.ctx, r.relay.target)
 		r.relay.settle()
 		return nil
 	case *zettelv1.RelayEditorResponse_Ending:

@@ -1322,38 +1322,6 @@ repository's children of an open row, ROWS each an open row in drawn order."
                   "RosterOpenRowRepositoryBlock" 'rows object
                   #'zettel-workspace-wire-decode-roster-open-row)))))
 
-(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter-older (value)
-  "Decode VALUE as `RosterOpenRowRecencyGutterOlder', a plist `(:presses N)'.
-`s-[' lands on the row's tab in N presses, from 1."
-  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutterOlder" value)))
-    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutterOlder" object '(presses))
-    (zettel-workspace-wire--decoded
-     "RosterOpenRowRecencyGutterOlder"
-     (list :presses (zettel-workspace-wire--decode-uint32 "RosterOpenRowRecencyGutterOlder" 'presses object)))))
-
-(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter-newer (value)
-  "Decode VALUE as `RosterOpenRowRecencyGutterNewer', a plist `(:presses N)'.
-`s-]' lands on the row's tab in N presses, from 1."
-  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutterNewer" value)))
-    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutterNewer" object '(presses))
-    (zettel-workspace-wire--decoded
-     "RosterOpenRowRecencyGutterNewer"
-     (list :presses (zettel-workspace-wire--decode-uint32 "RosterOpenRowRecencyGutterNewer" 'presses object)))))
-
-(defun zettel-workspace-wire-decode-roster-open-row-recency-gutter (value)
-  "Decode VALUE as `RosterOpenRowRecencyGutter', a plist `(:reach ONEOF)'.
-The arm is the chord that reaches the row's tab in fewer presses: the
-gutter the sidebar draws, from the reach Emacs itself reported
-\(recency-reach.el)."
-  (let ((object (zettel-workspace-wire--object "RosterOpenRowRecencyGutter" value)))
-    (zettel-workspace-wire--check-keys "RosterOpenRowRecencyGutter" object '(older newer))
-    (zettel-workspace-wire--decoded
-     "RosterOpenRowRecencyGutter"
-     (list :reach (zettel-workspace-wire--decode-oneof
-                   "RosterOpenRowRecencyGutter" 'reach object
-                   '((older :older zettel-workspace-wire-decode-roster-open-row-recency-gutter-older)
-                     (newer :newer zettel-workspace-wire-decode-roster-open-row-recency-gutter-newer)))))))
-
 (defun zettel-workspace-wire-decode-roster-open-row-space-name (value)
   "Decode VALUE as `RosterOpenRowSpaceName', a plist `(:text TEXT)'.
 TEXT is the space's drawn name, never empty."
@@ -1468,7 +1436,7 @@ when a fold covering the row would draw it anyway, whichever arm it stands in."
 (`zettel-workspace-wire-decode-roster-row-identity'): the content is the
 push='s.
 The plist is `(:row ROW :tab TAB :children ROWS :repository-blocks BLOCKS
-:children-fold FOLD :fold-cover COVER :recency-gutter GUTTER
+:children-fold FOLD :fold-cover COVER
 :fold-hides HIDES :space SPACE)'.  CHILDREN are
 the row's open children of its own repository, each itself an open row, in
 drawn order; BLOCKS are
@@ -1476,10 +1444,8 @@ its children of other repositories, one `RosterOpenRowRepositoryBlock' per
 repository, drawn after CHILDREN.  FOLD is set exactly when the row has a
 child of either kind, and folds them all.  COVER is the row's standing under
 the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover'), nil in
-every tree the daemon sends an editor, as GUTTER and HIDES are
-\(`zettel.v1.WatchWorkspaceRosterReaderEditor').  GUTTER is the recency gutter
-(`zettel-workspace-wire-decode-roster-open-row-recency-gutter'),
-nil when the recency walk reaches no tab of the row soon.  HIDES is the
+every tree the daemon sends an editor, as HIDES is
+\(`zettel.v1.WatchWorkspaceRosterReaderEditor').  HIDES is the
 row's fold indicator (`zettel-workspace-wire-decode-roster-fold-hides'), nil
 unless its collapsed children fold hides a workspace.  SPACE is the space
 the row's workspace leads, drawn as that space's header
@@ -1487,7 +1453,7 @@ the row's workspace leads, drawn as that space's header
 EVERY SPACE IS ITS LEAD'S ROW, so the Open section is one tree of this
 message."
   (let ((object (zettel-workspace-wire--object "RosterOpenRow" value)))
-    (zettel-workspace-wire--check-keys "RosterOpenRow" object '(row tab children repositoryBlocks childrenFold foldCover recencyGutter foldHides space))
+    (zettel-workspace-wire--check-keys "RosterOpenRow" object '(row tab children repositoryBlocks childrenFold foldCover foldHides space))
     (zettel-workspace-wire--decoded
      "RosterOpenRow"
      (list :row (zettel-workspace-wire--decode-message
@@ -1505,9 +1471,6 @@ message."
            :fold-cover (zettel-workspace-wire--decode-optional-message
                         "RosterOpenRow" 'foldCover object
                         #'zettel-workspace-wire-decode-roster-open-row-fold-cover)
-           :recency-gutter (zettel-workspace-wire--decode-optional-message
-                            "RosterOpenRow" 'recencyGutter object
-                            #'zettel-workspace-wire-decode-roster-open-row-recency-gutter)
            :fold-hides (zettel-workspace-wire--decode-optional-message
                         "RosterOpenRow" 'foldHides object
                         #'zettel-workspace-wire-decode-roster-fold-hides)

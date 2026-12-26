@@ -83,7 +83,6 @@ import { markReviving } from "./reviving.js";
 import { viewedMode } from "./viewed.js";
 import { nameArmOf, rosterRowMark, type RosterStatusCase, type RowMarkers } from "./tones.js";
 import { drawStatusMark } from "../status-mark.js";
-import { drawRecencyGutterSlot } from "./recency-gutters.js";
 import { drawTabNumberSlot, fillNumberSlot, TAB_NUMBER_CLASS } from "./tab-numbers.js";
 import { applyNameTint, nameTint, tintToneClass, type NameFacts } from "./name-tint.js";
 import { markColdGatedName } from "./cold-gate-name.js";
@@ -328,10 +327,8 @@ export function drawRosterRow(
   });
 
   // A ROW LEADS WITH ITS EMACS TAB NUMBER (owner request, 2026-10-17), filled
-  // in by the roster drawer once the push is drawn (`tab-numbers.ts`), and
-  // left of it the recency walk's gutter (`recency-gutters.ts`). A row with no
-  // tab keeps both slots empty, so every list's names align.
-  line.appendChild(drawRecencyGutterSlot());
+  // in by the roster drawer once the push is drawn (`tab-numbers.ts`). A row with no
+  // tab keeps the slot empty, so every list's names align.
   line.appendChild(drawTabNumberSlot());
   const statusMark = drawStatusMark(status.case, `${path}.status`, markers);
   line.appendChild(statusMark);

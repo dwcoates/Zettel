@@ -7,8 +7,7 @@
 // that one. The daemon holding Emacs's own WatchDaemon stream (the HOLDER)
 // opens this stream on every other live daemon (the PEER): the peer then holds
 // the editor exactly as a WatchDaemon would stand it there (its focus, its
-// recency reach, its process), told each change as it is reported
-// (RelayEditorFocus, and ReportRecencyReach sent on), and every event the peer has for Emacs crosses
+// process), told each change as it is reported (RelayEditorFocus), and every event the peer has for Emacs crosses
 // here to the holder, which writes it to Emacs once.
 //
 // THE STREAM STANDS AS LONG AS EMACS'S OWN DOES on the holder, and Emacs is
