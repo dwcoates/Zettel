@@ -270,7 +270,7 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		return nil, nil, errors.New("zettel: the deploy needs the hot reload tracker; every deploy draws its hot reload")
 	}
 	log := p.Surfaces.Global()
-	selfBuild, err := buildid.FileCached(p.SelfExe)
+	selfBuild, err := buildreport.HashFileCached(p.SelfExe)
 	if err != nil {
 		return nil, nil, fmt.Errorf("zettel: hash this daemon's own binary %s: %w", p.SelfExe, err)
 	}

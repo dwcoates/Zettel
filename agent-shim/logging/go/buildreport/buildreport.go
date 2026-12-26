@@ -135,7 +135,13 @@ func Self() (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("buildreport: resolve this process's executable: %w", err)
 	}
-	build, err := HashFile(exe)
+	return selfOf(exe)
+}
+
+// selfOf is Self for the process running EXE. A start of an unchanged build
+// does not hash it again (HashFileCached).
+func selfOf(exe string) (Report, error) {
+	build, err := HashFileCached(exe)
 	if err != nil {
 		return Report{}, err
 	}

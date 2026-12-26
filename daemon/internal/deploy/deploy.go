@@ -1126,35 +1126,35 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 		{component: ComponentWebapp, name: "webapp", fresh: fresh.webapp, installed: func() (string, error) { return buildid.Webapp(live.WebappDist()) }, install: func() error {
 			return in.dir(s.WebappDist(), live.WebappDist())
 		}, writes: []string{live.WebappDist()}, tree: true},
-		{component: ComponentDaemon, name: "daemon", fresh: fresh.daemon, installed: func() (string, error) { return buildid.File(live.DaemonBin()) }, install: func() error {
+		{component: ComponentDaemon, name: "daemon", fresh: fresh.daemon, installed: func() (string, error) { return buildid.Binary(live.DaemonBin()) }, install: func() error {
 			return in.file(s.DaemonBin(), live.DaemonBin(), daemonStamps)
 		}, writes: livePaths(live.DaemonBin(), daemonStamps),
 			restamp: func() error { return in.stamps(daemonStamps) }},
 		{component: ComponentStore, name: buildreport.ServiceStore, fresh: fresh.store, installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(buildreport.ServiceStore))
+			return buildid.Binary(live.CacheBinPath(buildreport.ServiceStore))
 		}, install: storeInstall, writes: storeWrites, restamp: storeRestamp},
 		{component: ComponentSidecar, name: buildreport.ServiceSidecar, fresh: fresh.sidecar, installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(buildreport.ServiceSidecar))
+			return buildid.Binary(live.CacheBinPath(buildreport.ServiceSidecar))
 		}, install: sidecarInstall, writes: sidecarWrites, restamp: sidecarRestamp},
 		{component: ComponentShim, name: sessionlock.HolderBinary, fresh: fresh.lock, installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(sessionlock.HolderBinary))
+			return buildid.Binary(live.CacheBinPath(sessionlock.HolderBinary))
 		}, install: lockInstall, writes: lockWrites, restamp: lockRestamp, rider: true},
 		// A RUNNING HOLDER KEEPS THE BUILD IT STARTED FROM until its vendor
 		// child ends: the install renames a new file into place, and nothing
 		// is restarted for it.
 		{component: ComponentShim, name: VendorHolderBinary, fresh: fresh.vendorHolder, installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(VendorHolderBinary))
+			return buildid.Binary(live.CacheBinPath(VendorHolderBinary))
 		}, install: vendorHolderInstall, writes: vendorHolderWrites, restamp: vendorHolderRestamp, rider: true},
 		// THE SOCKET HOLDER RIDES WITH THE DAEMON, whose newer requests it
 		// answers: its restart (services) is no component of its own.
 		{component: ComponentDaemon, name: HolderBinary, fresh: fresh.holder, installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(HolderBinary))
+			return buildid.Binary(live.CacheBinPath(HolderBinary))
 		}, install: holderInstall, writes: holderWrites, restamp: holderRestamp, rider: true},
 	}
 	for _, sv := range d.standalones {
 		install, writes, restamp := cacheBin(sv.Service)
 		artifacts = append(artifacts, artifact{component: sv.Component, name: sv.Service, fresh: fresh.standalone[sv.Component], installed: func() (string, error) {
-			return buildid.File(live.CacheBinPath(sv.Service))
+			return buildid.Binary(live.CacheBinPath(sv.Service))
 		}, install: install, writes: writes, restamp: restamp})
 	}
 	if live.WifiApp != "" {

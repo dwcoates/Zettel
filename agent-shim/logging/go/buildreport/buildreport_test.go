@@ -181,6 +181,38 @@ func TestSelfReportsThisProcess(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
+func TestSelfOfTakesTheRecordedHashOfAnUnchangedBinary(t *testing.T) {
+	// Arrange: a sidecar for this exact file, carrying a hash its bytes do not
+	// have, proves the cache is what answered.
+	exe := writeBinary(t, t.TempDir(), "one build")
+	id, err := identityOf(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := strings.Repeat("cd", 32)
+	if err := os.WriteFile(exe+".buildid", []byte(id+" "+planted+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, err := selfOf(exe)
+
+	// Assert
+	if err != nil || got != (Report{PID: os.Getpid(), Build: planted}) {
+		t.Fatalf("selfOf = %+v, %v; want this process on the recorded build %q", got, err, planted)
+	}
+}
+
+func TestSelfOfFailsForAnExecutableItCannotRead(t *testing.T) {
+	// Act
+	_, err := selfOf(filepath.Join(t.TempDir(), "absent"))
+
+	// Assert
+	if err == nil {
+		t.Fatal("selfOf answered a report for an executable that does not exist")
+	}
+}
+
 func TestResolveDir(t *testing.T) {
 	tests := []struct {
 		name string

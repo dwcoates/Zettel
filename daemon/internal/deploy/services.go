@@ -391,24 +391,33 @@ func (r *Restarter) EnsureLoaded(ctx context.Context) error {
 	return err
 }
 
-// ensureBothLoaded is EnsureLoaded, answering which of the two it bootstrapped.
-func (r *Restarter) ensureBothLoaded(ctx context.Context) (storeBootstrapped, sidecarBootstrapped bool, err error) {
+// loaded is what ensureLoaded found of a service the manager now holds.
+type loaded struct {
+	// started says ensureLoaded started it, from the installed build.
+	started bool
+	// pid is the process the manager ran for it when it already held it; 0
+	// when it ran none, or when started.
+	pid int
+}
+
+// ensureBothLoaded is EnsureLoaded, answering how each of the two was found.
+func (r *Restarter) ensureBothLoaded(ctx context.Context) (store, sidecar loaded, err error) {
 	fields := dlog.Context{"store": StoreLabel, "sidecar": SidecarLabel}
-	storeBootstrapped, err = r.ensureLoaded(ctx, StoreLabel, fields)
+	store, err = r.ensureLoaded(ctx, StoreLabel, fields)
 	if err != nil {
-		return false, false, err
+		return loaded{}, loaded{}, err
 	}
-	if storeBootstrapped {
+	if store.started {
 		if err := r.awaitStoreSocket(ctx, fields); err != nil {
-			return true, false, err
+			return store, loaded{}, err
 		}
 	}
-	sidecarBootstrapped, err = r.ensureLoaded(ctx, SidecarLabel, fields)
+	sidecar, err = r.ensureLoaded(ctx, SidecarLabel, fields)
 	if err != nil {
-		return storeBootstrapped, false, err
+		return store, loaded{}, err
 	}
 	r.Log.Debug(opServices, "the service manager holds both services", fields)
-	return storeBootstrapped, sidecarBootstrapped, nil
+	return store, sidecar, nil
 }
 
 // RestartLauncher ensures the launcher's socket holder serves, registers the
@@ -439,11 +448,11 @@ func (r *Restarter) restartLauncher(ctx context.Context) error {
 	// A SERVICE THAT IS NOT LOADED IS STARTED from its installed definition,
 	// which starts the installed app; one whose definition the installer
 	// never wrote fails naming bin/zettel-install.
-	bootstrapped, err := r.ensureLoaded(ctx, LauncherLabel, fields)
+	held, err := r.ensureLoaded(ctx, LauncherLabel, fields)
 	if err != nil {
 		return err
 	}
-	if bootstrapped {
+	if held.started {
 		r.Log.Info(opServices, "registered the launcher and started its service", fields)
 		return nil
 	}
@@ -515,11 +524,11 @@ func (r *Restarter) restartStandalone(ctx context.Context, s Standalone) error {
 	// built, installed and loaded from its requirements entry when that is
 	// missing (ensureLoaded), and a service just started from the installed
 	// build needs no restart.
-	bootstrapped, err := r.ensureLoaded(ctx, s.Label, fields)
+	held, err := r.ensureLoaded(ctx, s.Label, fields)
 	if err != nil {
 		return err
 	}
-	if bootstrapped {
+	if held.started {
 		r.Log.With(fields).Info(opServices, "{display} was not loaded; it was started from the installed build, so it is not restarted", dlog.Context{"display": s.Display})
 		return nil
 	}
@@ -548,11 +557,11 @@ func (r *Restarter) EnsureStandaloneCurrent(ctx context.Context, s Standalone) e
 	if err := r.ensureStandaloneInstalled(ctx, s, fields); err != nil {
 		return err
 	}
-	bootstrapped, err := r.ensureLoaded(ctx, s.Label, fields)
+	held, err := r.ensureLoaded(ctx, s.Label, fields)
 	if err != nil {
 		return err
 	}
-	stale, err := r.runningStale(ctx, bootstrapped, s.Component, s.Label, s.Service)
+	stale, err := r.runningStale(ctx, held, s.Component, s.Label, s.Service)
 	if err != nil {
 		return err
 	}
@@ -690,11 +699,11 @@ func (r *Restarter) EnsureCurrent(ctx context.Context) error {
 // Holding every bring-up on it instead cost a boot the whole kickstart: 29s
 // on 2026-10-12, with every workspace's tab waiting on it.
 func (r *Restarter) EnsureStoreCurrent(ctx context.Context) (func(context.Context) error, error) {
-	storeBootstrapped, sidecarBootstrapped, err := r.ensureBothLoaded(ctx)
+	store, sidecar, err := r.ensureBothLoaded(ctx)
 	if err != nil {
 		return nil, err
 	}
-	storeStale, err := r.runningStale(ctx, storeBootstrapped, ComponentStore, StoreLabel, buildreport.ServiceStore)
+	storeStale, err := r.runningStale(ctx, store, ComponentStore, StoreLabel, buildreport.ServiceStore)
 	if err != nil {
 		return nil, err
 	}
@@ -718,7 +727,7 @@ func (r *Restarter) EnsureStoreCurrent(ctx context.Context) (func(context.Contex
 			return nil
 		}, nil
 	}
-	return func(ctx context.Context) error { return r.ensureSidecarCurrent(ctx, sidecarBootstrapped) }, nil
+	return func(ctx context.Context) error { return r.ensureSidecarCurrent(ctx, sidecar) }, nil
 }
 
 // storeOffItsHolder reports whether the store's declared holder is not
@@ -739,10 +748,10 @@ func (r *Restarter) storeOffItsHolder(ctx context.Context) (bool, error) {
 }
 
 // ensureSidecarCurrent is EnsureCurrent's second half: the sidecar's build
-// judged and, when stale, the sidecar restarted alone. BOOTSTRAPPED says the
-// first half just started it from the installed build.
-func (r *Restarter) ensureSidecarCurrent(ctx context.Context, bootstrapped bool) error {
-	sidecarStale, err := r.runningStale(ctx, bootstrapped, ComponentSidecar, SidecarLabel, buildreport.ServiceSidecar)
+// judged and, when stale, the sidecar restarted alone. HELD is how the first
+// half found it.
+func (r *Restarter) ensureSidecarCurrent(ctx context.Context, held loaded) error {
+	sidecarStale, err := r.runningStale(ctx, held, ComponentSidecar, SidecarLabel, buildreport.ServiceSidecar)
 	if err != nil {
 		return err
 	}
@@ -755,25 +764,26 @@ func (r *Restarter) ensureSidecarCurrent(ctx context.Context, bootstrapped bool)
 }
 
 // runningStale answers whether the service the manager runs under label is
-// running a build other than the one installed for it. BOOTSTRAPPED says this
-// boot just started it, from the installed build.
-func (r *Restarter) runningStale(ctx context.Context, bootstrapped bool, component Component, label, service string) (bool, error) {
+// running a build other than the one installed for it. HELD is what
+// ensureLoaded found of it, so a service found current costs the manager one
+// question: one it ran no process for then starts from the installed build
+// whenever it starts, and one that ran is judged by its report.
+//
+// ONE FOUND STALE IS LOOKED AT AGAIN, since HELD may be old by now: the sidecar
+// is judged after the boot's gate opened. A service whose process went away
+// since is starting from the installed build, and is not restarted over it.
+func (r *Restarter) runningStale(ctx context.Context, held loaded, component Component, label, service string) (bool, error) {
 	fields := dlog.Context{"label": label, "service": service}
-	if bootstrapped {
+	if held.started {
 		r.Log.Debug(opServices, "the service was just started from the installed build", fields)
 		return false, nil
 	}
-	_, pid, err := r.Services.Status(ctx, label)
-	if err != nil {
-		r.failed(logsite.Msg("could not read a service's service-manager state to judge its build"), fields, err)
-		return false, fmt.Errorf("deploy: read %s: %w", label, err)
-	}
-	if pid == 0 {
+	if held.pid == 0 {
 		r.Log.Debug(opServices, "the service manager runs no process for the service; it starts from the installed build", fields)
 		return false, nil
 	}
 	installed := filepath.Join(r.CacheBin, service)
-	fresh, err := buildid.File(installed)
+	fresh, err := buildid.Binary(installed)
 	if err != nil {
 		r.Log.Error(opServices, "the service's installed build could not be read; its running build cannot be judged", dlog.WithCause(dlog.Merge(fields, dlog.Context{"installed": installed}), err))
 		return false, fmt.Errorf("deploy: read the installed %s %s: %w", service, installed, err)
@@ -782,32 +792,44 @@ func (r *Restarter) runningStale(ctx context.Context, bootstrapped bool, compone
 	if alive == nil {
 		alive = processAlive
 	}
-	return serviceStaleness{reportDir: r.ReportDir, alive: alive, log: r.Log, op: opServices}.stale(component, service, fresh), nil
+	if !(serviceStaleness{reportDir: r.ReportDir, alive: alive, log: r.Log, op: opServices}).stale(component, service, fresh) {
+		return false, nil
+	}
+	_, pid, err := r.Services.Status(ctx, label)
+	if err != nil {
+		r.failed(logsite.Msg("could not read a service's service-manager state to judge its build"), fields, err)
+		return false, fmt.Errorf("deploy: read %s: %w", label, err)
+	}
+	if pid == 0 {
+		r.Log.Debug(opServices, "the service's process went away since it was found; it starts from the installed build", fields)
+		return false, nil
+	}
+	return true, nil
 }
 
 // ensureLoaded starts label from its installed definition when the service
-// manager does not hold it, and reports whether it did. A service with no
+// manager does not hold it, and answers how it was found. A service with no
 // definition is built, installed and started from its requirements entry
 // (EnsureService).
-func (r *Restarter) ensureLoaded(ctx context.Context, label string, fields dlog.Context) (bool, error) {
+func (r *Restarter) ensureLoaded(ctx context.Context, label string, fields dlog.Context) (loaded, error) {
 	definition := r.Services.Definition(label)
 	fields = dlog.Merge(fields, dlog.Context{"label": label, "definition": definition})
-	loaded, _, err := r.Services.Status(ctx, label)
+	held, pid, err := r.Services.Status(ctx, label)
 	if err != nil {
 		r.failed(logsite.Msg("could not read a service's service-manager state"), fields, err)
-		return false, fmt.Errorf("deploy: read %s: %w", label, err)
+		return loaded{}, fmt.Errorf("deploy: read %s: %w", label, err)
 	}
-	if loaded {
-		return false, nil
+	if held {
+		return loaded{pid: pid}, nil
 	}
 	_, statErr := os.Stat(definition)
 	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 		r.Log.Error(opServices, "a service is not loaded and its definition cannot be read", dlog.WithCause(fields, statErr))
-		return false, fmt.Errorf("deploy: %s is not loaded and %s cannot be read: %w", label, definition, statErr)
+		return loaded{}, fmt.Errorf("deploy: %s is not loaded and %s cannot be read: %w", label, definition, statErr)
 	}
 	if label == StoreLabel {
 		if err := r.ensureStoreHolder(ctx, fields); err != nil {
-			return false, err
+			return loaded{}, err
 		}
 	}
 	if errors.Is(statErr, os.ErrNotExist) {
@@ -821,20 +843,20 @@ func (r *Restarter) ensureLoaded(ctx context.Context, label string, fields dlog.
 		r.Log.Info(opServices, "a service is not loaded and has no definition; it is built, installed and loaded from its requirements entry", fields)
 		if err := r.EnsureService(ctx, label); err != nil {
 			r.failed(logsite.Msg("a service could not be built, installed and loaded from its requirements entry"), fields, err)
-			return false, fmt.Errorf("deploy: bring up %s from its requirements entry: %w", label, err)
+			return loaded{}, fmt.Errorf("deploy: bring up %s from its requirements entry: %w", label, err)
 		}
 		if _, err := os.Stat(definition); err != nil {
 			r.Log.Error(opServices, "a service's definition is still missing after it was written", dlog.WithCause(fields, err))
-			return false, fmt.Errorf("deploy: %s was written but %s is still unreadable: %w", label, definition, err)
+			return loaded{}, fmt.Errorf("deploy: %s was written but %s is still unreadable: %w", label, definition, err)
 		}
-		return true, nil
+		return loaded{started: true}, nil
 	}
 	r.Log.Info(opServices, "a service was not loaded; starting it", fields)
 	if err := r.Services.Start(ctx, label); err != nil {
 		r.failed(logsite.Msg("a service could not be started"), fields, err)
-		return false, fmt.Errorf("deploy: start %s: %w", label, err)
+		return loaded{}, fmt.Errorf("deploy: start %s: %w", label, err)
 	}
-	return true, nil
+	return loaded{started: true}, nil
 }
 
 // ensureStoreHolder proves the store's socket holder serves, installing it

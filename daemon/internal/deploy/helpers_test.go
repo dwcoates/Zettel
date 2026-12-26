@@ -218,6 +218,22 @@ func hashOf(t *testing.T, content string) string {
 	return h
 }
 
+// rememberHashAs makes the hash remembered of the installed binary at PATH the
+// one CONTENT has, so a reader of what is remembered is told from one that
+// hashes the file.
+func rememberHashAs(t *testing.T, path, content string) {
+	t.Helper()
+	own, err := buildid.Binary(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remembered := path + ".buildid"
+	forged := strings.Replace(readFile(t, remembered), own, hashOf(t, content), 1)
+	if err := os.WriteFile(remembered, []byte(forged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fakeBuilder stages a scripted build, or fails a step.
 type fakeBuilder struct {
 	mu    sync.Mutex

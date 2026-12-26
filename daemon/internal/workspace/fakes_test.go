@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -2337,6 +2338,8 @@ type fakeGit struct {
 	branchErr       error
 	defaultBranch   string
 	defaultErr      error
+	// defaultReads counts the DefaultBranch calls.
+	defaultReads atomic.Int64
 
 	resolveErr error
 	// offPrimary are the base refs IsAncestor answers NOT on the primary
@@ -2637,6 +2640,7 @@ func (g *fakeGit) CurrentBranch(context.Context, string) (string, error) {
 }
 
 func (g *fakeGit) DefaultBranch(context.Context, string) (string, error) {
+	g.defaultReads.Add(1)
 	return g.defaultBranch, g.defaultErr
 }
 

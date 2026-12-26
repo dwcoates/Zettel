@@ -38,6 +38,12 @@ import (
 // File answers a file's content hash.
 func File(path string) (string, error) { return buildreport.HashFile(path) }
 
+// Binary answers an INSTALLED binary's content hash, from the cache beside it
+// while the file is the one that was hashed (buildreport.HashFileCached). A
+// deploy and a boot read every installed binary, 3 to 50 MB each, and the
+// process running one remembered its hash as it started.
+func Binary(path string) (string, error) { return buildreport.HashFileCached(path) }
+
 // webappEntry is the entry tag's pattern: the same one bin/build-frontend.sh's
 // write_webapp_build_id and the webapp's own reader use.
 var webappEntry = regexp.MustCompile(`src="/assets/index-([A-Za-z0-9_-]+)\.js"`)

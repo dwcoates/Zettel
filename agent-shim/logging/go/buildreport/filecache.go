@@ -1,4 +1,4 @@
-package buildid
+package buildreport
 
 import (
 	"errors"
@@ -9,13 +9,14 @@ import (
 	"strings"
 )
 
-// FileCached answers a file's content hash, as File does, remembering it in a
-// sidecar `<path>.buildid` keyed by the file's identity so an unchanged file
-// is not hashed again.
+// HashFileCached answers a file's content hash, as HashFile does, remembering
+// it in a sidecar `<file>.buildid` beside the file PATH names, keyed by the
+// file's identity, so an unchanged file is not hashed again.
 //
-// WHY. The daemon hashes its own ~49MB binary at every boot (the build a
-// deploy compares against): profiled, that was 31% of a booting daemon's CPU,
-// paid by every test fixture's daemon and every real restart alike.
+// WHY. Every Go process of Zettel hashes its own binary at every start (the
+// build a deploy compares against). Profiled, the daemon's ~49MB one was 31% of
+// a booting daemon's CPU, and every service a test starts beside a daemon pays
+// the same for its own.
 //
 // WHY IT IS HONEST. The cached hash is used only while the file's identity --
 // device, inode, size, modification time and CHANGE time, to the nanosecond --
@@ -24,22 +25,34 @@ import (
 // replacing it by rename gives it a new inode; either way the identity no
 // longer matches and the file is hashed afresh. The answer is therefore
 // always the content hash of the bytes the path names now, which is what
-// File answers.
+// HashFile answers.
 //
 // The sidecar is a cache, never a source of truth: one that is missing,
 // unreadable or for another identity is ignored and rewritten, and one that
 // cannot be written (a read-only directory) leaves the freshly taken hash
 // standing. Only a failure to hash the file itself is an error.
-func FileCached(path string) (string, error) {
+//
+// A FILE INSIDE AN APP BUNDLE IS HASHED EVERY TIME: a file added beside it
+// breaks the seal the bundle was signed with.
+func HashFileCached(path string) (string, error) {
 	id, err := identityOf(path)
 	if err != nil {
-		return "", fmt.Errorf("buildid: identify %s: %w", path, err)
+		return "", fmt.Errorf("buildreport: identify %s: %w", path, err)
 	}
-	sidecar := path + ".buildid"
+	// THE FILE'S OWN PLACE, past any symbolic link, so every link to one file
+	// shares what was remembered of it.
+	file, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("buildreport: find the file %s names: %w", path, err)
+	}
+	if inAppBundle(file) {
+		return HashFile(path)
+	}
+	sidecar := file + ".buildid"
 	if hash, ok := readSidecar(sidecar, id); ok {
 		return hash, nil
 	}
-	hash, err := File(path)
+	hash, err := HashFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -50,6 +63,16 @@ func FileCached(path string) (string, error) {
 		writeSidecar(sidecar, id, hash)
 	}
 	return hash, nil
+}
+
+// inAppBundle reports whether FILE lies inside a macOS app bundle.
+func inAppBundle(file string) bool {
+	for dir := filepath.Dir(file); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if filepath.Ext(dir) == ".app" {
+			return true
+		}
+	}
+	return false
 }
 
 // readSidecar answers the cached hash when the sidecar names exactly id.
@@ -68,7 +91,7 @@ func readSidecar(sidecar, id string) (string, bool) {
 
 // writeSidecar records hash under id, atomically (a reader sees the old
 // sidecar or the new one, never half of one). A sidecar that cannot be
-// written is not an error: the cache is an optimization over File.
+// written is not an error: the cache is an optimization over HashFile.
 func writeSidecar(sidecar, id, hash string) {
 	tmp, err := os.CreateTemp(filepath.Dir(sidecar), filepath.Base(sidecar)+".tmp-*")
 	if err != nil {

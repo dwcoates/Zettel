@@ -11,18 +11,21 @@ import (
 
 	"zettel/logging/buildreport"
 
+	"zettel/daemon/internal/buildid"
 	"zettel/daemon/internal/ids"
 )
 
 // liveTree answers every file under the harness's live locations — the
 // checkout (shim bundle, webapp dist, daemon binary, their stamps) and the
-// cache bin — by path, with its bytes.
+// cache bin — by path, with its bytes. A hash remembered beside a binary is no
+// part of a build and is left out: it names the one file it was taken of, so
+// none is wrong of another (buildid.Binary).
 func liveTree(t *testing.T, h *harness) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, root := range []string{h.live.ModuleRoot, h.live.CacheBin} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
+			if err != nil || entry.IsDir() || filepath.Ext(path) == ".buildid" {
 				return err
 			}
 			out[path] = readFile(t, path)
@@ -114,6 +117,11 @@ func TestAFailureAfterTheInstallBeganLeavesThePreviousBuild(t *testing.T) {
 			}
 			if after := liveTree(t, h); !reflect.DeepEqual(after, before) {
 				t.Fatalf("live artifacts after the failed deploy =\n%v\nwant the previous build exactly =\n%v", after, before)
+			}
+			for path, content := range before {
+				if got, err := buildid.Binary(path); err != nil || got != hashOf(t, content) {
+					t.Fatalf("the hash answered of the restored %s = %q (%v), want its own content's", path, got, err)
+				}
 			}
 			if got := h.services.Calls(); !reflect.DeepEqual(got, tc.restarts) {
 				t.Fatalf("service restarts = %v, want %v", got, tc.restarts)

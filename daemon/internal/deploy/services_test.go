@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -1170,6 +1171,98 @@ func TestEnsureCurrentLeavesFreshServicesAlone(t *testing.T) {
 	// Assert
 	if err != nil || len(h.acts()) != 0 {
 		t.Fatalf("EnsureCurrent = %v, acts %v; want nothing touched", err, h.acts())
+	}
+}
+
+// TestEnsureCurrentAsksTheServiceManagerOncePerService pins the boot's cost: a
+// look is a `launchctl` or `systemctl` process, so a boot pays one a service.
+func TestEnsureCurrentAsksTheServiceManagerOncePerService(t *testing.T) {
+	// Arrange: every service runs the installed build.
+	h := newRestarter(t)
+	h.running(t, StoreLabel, buildreport.ServiceStore, 10, "new store", "new store")
+	h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "new sidecar", "new sidecar")
+	want := map[string]int{"status " + StoreLabel: 1, "status " + SidecarLabel: 1}
+	for i, s := range Standalones {
+		h.running(t, s.Label, s.Service, 30+i, "new "+s.Service, "new "+s.Service)
+		want["status "+s.Label] = 1
+	}
+
+	// Act
+	err := h.r.EnsureCurrent(context.Background())
+
+	// Assert
+	got := map[string]int{}
+	for _, call := range h.services.Calls() {
+		if strings.HasPrefix(call, "status") {
+			got[call]++
+		}
+	}
+	if err != nil || !maps.Equal(got, want) {
+		t.Fatalf("EnsureCurrent = %v, looks %v; want %v", err, got, want)
+	}
+}
+
+// TestAStaleSidecarIsLookedAtAgainBeforeItsRestart pins the boot's second half,
+// which runs after the store's: what the manager said of the sidecar in the
+// first half may be old by then.
+func TestAStaleSidecarIsLookedAtAgainBeforeItsRestart(t *testing.T) {
+	refused := errors.New("launchctl refused")
+	for _, tc := range []struct {
+		name string
+		// between is what happens after the first half found the sidecar running.
+		between func(h *restarterHarness)
+		want    error
+		record  string
+	}{
+		{name: "its process went away", between: func(h *restarterHarness) {
+			h.alive[20] = false
+			h.services.pid[SidecarLabel] = 0
+		}},
+		{name: "the manager cannot be asked", between: func(h *restarterHarness) {
+			h.services.statusErr = refused
+		}, want: refused, record: "could not read a service's service-manager state to judge its build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the sidecar runs an older build than the installed one.
+			h := newRestarter(t)
+			h.running(t, StoreLabel, buildreport.ServiceStore, 10, "new store", "new store")
+			h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "old sidecar", "new sidecar")
+			second, err := h.r.EnsureStoreCurrent(context.Background())
+			if err != nil {
+				t.Fatalf("EnsureStoreCurrent: %v", err)
+			}
+			tc.between(h)
+
+			// Act
+			err = second(context.Background())
+
+			// Assert
+			if !errors.Is(err, tc.want) || len(h.acts()) != 0 {
+				t.Fatalf("the sidecar's half = %v, acts %v; want %v and nothing touched", err, h.acts(), tc.want)
+			}
+			if tc.record != "" && !loggedTo(h.log, "error", tc.record) {
+				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tc.record)
+			}
+		})
+	}
+}
+
+// TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild pins the boot's
+// other cost: an installed binary the running service hashed is not hashed again.
+func TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild(t *testing.T) {
+	// Arrange: the store runs another build than its file holds, and the file is
+	// remembered as the running one.
+	h := newRestarter(t)
+	h.running(t, StoreLabel, buildreport.ServiceStore, 10, "running store", "installed store")
+	h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "new sidecar", "new sidecar")
+	rememberHashAs(t, filepath.Join(h.r.CacheBin, buildreport.ServiceStore), "running store")
+
+	// Act
+	err := h.r.EnsureCurrent(context.Background())
+
+	// Assert
+	if err != nil || len(h.acts()) != 0 {
+		t.Fatalf("EnsureCurrent = %v, acts %v; want the store judged by its remembered hash and left alone", err, h.acts())
 	}
 }
 
