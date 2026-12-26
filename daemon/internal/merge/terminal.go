@@ -792,7 +792,7 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 }
 
 // cleanupLanded removes the source worktree a landed one-shot was created to
-// clean up (mergestate.LandingEffects.CleanupDir) through git's clean door, never forced: a
+// clean up (rowvalues.LandingEffects.CleanupDir) through git's clean door, never forced: a
 // worktree that holds uncommitted changes is kept, and says so. One already
 // gone (its maker removed it while the merge stood in line) leaves nothing to
 // clean up, so git is asked nothing of it. The branch is never deleted.

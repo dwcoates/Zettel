@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -491,16 +491,16 @@ func (noProgress) SetDeployProgress(*deployprogress.Progress) {}
 
 // deployFaults is a fault table holding one standing deploy fault.
 type deployFaults struct {
-	standing viewstate.Fault
+	standing faultstate.Fault
 	closed   []ids.FaultID
 }
 
-func (f *deployFaults) OpenFault(context.Context, viewstate.Fault) (ids.FaultID, error) {
+func (f *deployFaults) OpenFault(context.Context, faultstate.Fault) (ids.FaultID, error) {
 	return "", nil
 }
 
-func (f *deployFaults) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
-	return []viewstate.Fault{f.standing}, nil
+func (f *deployFaults) OpenFaults(context.Context, faultstate.FaultScope) ([]faultstate.Fault, error) {
+	return []faultstate.Fault{f.standing}, nil
 }
 
 func (f *deployFaults) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) error {
@@ -524,7 +524,7 @@ func TestTheBootingDeployerClosesTheDeployFaultsAnEarlierDaemonLeft(t *testing.T
 			if err := os.WriteFile(exe, []byte("binary"), 0o755); err != nil {
 				t.Fatalf("write: %v", err)
 			}
-			faults := &deployFaults{standing: viewstate.Fault{ID: "earlier", Kind: health.KindDeployFailed,
+			faults := &deployFaults{standing: faultstate.Fault{ID: "earlier", Kind: health.KindDeployFailed,
 				Evidence: health.DeployFailure{Step: health.DeployStepBuild}.Evidence()}}
 			p := deployerParamsFor(t, exe)
 			p.Rollout, p.Progress, p.Faults, p.Joining = idleRollout{}, noProgress{}, faults, tc.joining

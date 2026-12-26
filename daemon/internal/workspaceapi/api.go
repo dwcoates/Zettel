@@ -7,9 +7,9 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/linkstate"
-	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 )
@@ -70,10 +70,10 @@ type CreateSpec struct {
 	// from its landing target's tip.
 	SourceBranch string
 	// Effects are what a one-shot does once it lands beyond landing
-	// (mergestate.LandingEffects), as its creator asked: nil for none, and set only
+	// (rowvalues.LandingEffects), as its creator asked: nil for none, and set only
 	// on a one-shot. Its CleanupDir is resolved here, from SourceBranch, when
 	// CleanupSourceWorktree asks for one, and never supplied.
-	Effects *mergestate.LandingEffects
+	Effects *rowvalues.LandingEffects
 	// CleanupSourceWorktree asks that the worktree that has SourceBranch
 	// checked out as the create runs be removed once the one-shot lands
 	// (zettel.v1.CreateWorkspaceOneShot.cleanup_source_worktree). Set only
@@ -370,12 +370,12 @@ const (
 )
 
 // Write is the store write the history asks for.
-func (h SelectionHistory) Write() viewstate.SelectionWrite {
+func (h SelectionHistory) Write() displaystate.SelectionWrite {
 	switch h {
 	case RecordSelection:
-		return viewstate.SelectRecording
+		return displaystate.SelectRecording
 	case KeepSelectionHistory:
-		return viewstate.SelectKeepingHistory
+		return displaystate.SelectKeepingHistory
 	}
 	panic(fmt.Sprintf("workspace: unknown selection history %d", int(h)))
 }

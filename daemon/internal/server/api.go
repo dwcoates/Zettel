@@ -20,8 +20,8 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -993,8 +993,8 @@ func New(deps Deps) (Server, error) {
 		composerEntryTopics:     make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedComposerEntry]),
 		// Each zoom starts at the persistence default; Prime seeds the stored
 		// value onto its topic before anything is served.
-		feedText:    newTextScale(feedTextScaleSurface(deps.DB), viewstate.DefaultFeedTextScale),
-		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), viewstate.DefaultSidebarTextScale),
+		feedText:    newTextScale(feedTextScaleSurface(deps.DB), displaystate.DefaultFeedTextScale),
+		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), displaystate.DefaultSidebarTextScale),
 	}
 
 	// THE STANDING ASK moves on the feed's edges, not on any of the host

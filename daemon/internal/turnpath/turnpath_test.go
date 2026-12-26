@@ -12,10 +12,10 @@ import (
 
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -447,7 +447,7 @@ func TestALoudFaultReachesEveryEmacs(t *testing.T) {
 
 	// Act
 	d.Do("fail a deploy", func(ctx context.Context) error {
-		_, err := d.Path.State.OpenFault(ctx, viewstate.Fault{Kind: health.KindDeployFailed, Detail: "the build failed", OpenedAt: turnpathtest.Epoch})
+		_, err := d.Path.State.OpenFault(ctx, faultstate.Fault{Kind: health.KindDeployFailed, Detail: "the build failed", OpenedAt: turnpathtest.Epoch})
 		return err
 	})
 

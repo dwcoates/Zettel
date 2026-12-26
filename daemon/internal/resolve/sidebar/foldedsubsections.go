@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -18,7 +18,7 @@ import (
 //
 // SPACES IS THE KEPT TREE'S (keptTree), so it is never written: the answer is
 // SPACES itself, or a copy that draws fewer headers, and whether it is one.
-func dropIdleSubsections(spaces []openNode, visible map[ids.WorkspaceID]visibilitystate.Visibility) ([]openNode, bool) {
+func dropIdleSubsections(spaces []openNode, visible map[ids.WorkspaceID]onscreenstate.Visibility) ([]openNode, bool) {
 	idle := func(child openNode) bool {
 		return child.space != nil && child.space.kind == workspacestate.SpaceSubsection && !anyVisible(child, visible)
 	}
@@ -37,7 +37,7 @@ func dropIdleSubsections(spaces []openNode, visible map[ids.WorkspaceID]visibili
 
 // anyVisible reports whether NODE's workspace or any workspace of its family
 // is visible.
-func anyVisible(node openNode, visible map[ids.WorkspaceID]visibilitystate.Visibility) bool {
+func anyVisible(node openNode, visible map[ids.WorkspaceID]onscreenstate.Visibility) bool {
 	if visible[node.ws.ID].Visible() {
 		return true
 	}

@@ -12,8 +12,8 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -360,7 +360,7 @@ func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Wo
 			if err != nil {
 				return workspacestate.Workspace{}, err
 			}
-			withDir := mergestate.LandingEffects{CleanupDir: dir}
+			withDir := rowvalues.LandingEffects{CleanupDir: dir}
 			if effects != nil {
 				withDir = *effects
 				withDir.CleanupDir = dir
@@ -1879,7 +1879,7 @@ func (v *verbs) resolveSourceBranch(ctx context.Context, log dlog.Logger, repoDi
 
 // sourceWorktreeToCleanUp answers the worktree that has SPEC's source branch
 // checked out as the create runs, for its one-shot's landing to remove
-// (mergestate.LandingEffects.CleanupDir): empty when none does, or the one that does
+// (rowvalues.LandingEffects.CleanupDir): empty when none does, or the one that does
 // is never a cleanup's to remove -- the repository's main worktree, the
 // requester's, or any registered workspace's. A read that fails fails the
 // create.

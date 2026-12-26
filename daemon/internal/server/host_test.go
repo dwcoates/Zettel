@@ -12,9 +12,9 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -519,7 +519,7 @@ func TestTheLiveArmCarriesTheWorkspacesOpenFaults(t *testing.T) {
 	h := newHarness(t)
 	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []viewstate.Fault{{
+	h.Health.faults = []faultstate.Fault{{
 		Kind:     health.KindLinkSevered,
 		Detail:   "the link stopped serving",
 		OpenedAt: time.UnixMilli(1700000000000),
@@ -541,7 +541,7 @@ func TestAFaultCarriesItsOpeningInstant(t *testing.T) {
 	h := newHarness(t)
 	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []viewstate.Fault{{
+	h.Health.faults = []faultstate.Fault{{
 		Kind: health.KindShimDied, Detail: "exited", OpenedAt: time.UnixMilli(1700000000000),
 	}}
 
@@ -573,7 +573,7 @@ func TestAFaultKindWithNoTypedArmIsWithheldFromTheView(t *testing.T) {
 	h := newHarness(t)
 	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []viewstate.Fault{{Kind: "bounce_disposition", Detail: "reconciled"}}
+	h.Health.faults = []faultstate.Fault{{Kind: "bounce_disposition", Detail: "reconciled"}}
 
 	// Act.
 	faults := composeHost(t, h).GetExisting().GetLive().GetFaults()
@@ -591,7 +591,7 @@ func TestAnArmlessFaultDoesNotWithholdTheArmedOnesBesideIt(t *testing.T) {
 	h := newHarness(t)
 	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []viewstate.Fault{
+	h.Health.faults = []faultstate.Fault{
 		{Kind: "bounce_disposition", Detail: "reconciled"},
 		{Kind: health.KindShimDied, Detail: "exited"},
 	}
@@ -613,7 +613,7 @@ func TestAnAbandonedConversationNoLongerCostsTheWholeView(t *testing.T) {
 	h := newHarness(t)
 	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []viewstate.Fault{
+	h.Health.faults = []faultstate.Fault{
 		{Kind: health.KindConversationAbandoned, Detail: "no transcript",
 			Evidence: map[string]string{"vendor_session_id": "sess-abc"}},
 	}
@@ -1035,7 +1035,7 @@ func TestHostFaultFillsEveryTypedArm(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			// Arrange in the table. Act.
-			got, ok := hostFault(viewstate.Fault{Kind: tt.kind})
+			got, ok := hostFault(faultstate.Fault{Kind: tt.kind})
 			// Assert.
 			if !ok {
 				t.Fatalf("hostFault(%q) withheld a kind that has an arm", tt.kind)
@@ -1054,7 +1054,7 @@ func TestHostFaultFillsEveryTypedArm(t *testing.T) {
 // arm as of 2026-09-12, and the id it abandoned is the evidence it carries.
 func TestAnAbandonedConversationReachesTheHostView(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(viewstate.Fault{
+	got, ok := hostFault(faultstate.Fault{
 		Kind:     health.KindConversationAbandoned,
 		Detail:   "the recorded conversation had no transcript; the session came up fresh",
 		Evidence: map[string]string{"vendor_session_id": "sess-abc"},
@@ -1072,7 +1072,7 @@ func TestAnAbandonedConversationReachesTheHostView(t *testing.T) {
 // and for what handle.
 func TestARefusedWatchOpenReachesTheHostViewWithItsHandle(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(viewstate.Fault{
+	got, ok := hostFault(faultstate.Fault{
 		Kind:     health.KindWatchOpenRefused,
 		Evidence: map[string]string{"operation": "watch_agent", "handle": "sub-1"},
 	})
@@ -1090,7 +1090,7 @@ func TestARefusedWatchOpenReachesTheHostViewWithItsHandle(t *testing.T) {
 // so the host stream is one of the two surfaces that can spell it at all.
 func TestAnExpiredAdoptionWindowReachesTheHostViewWithItsWindow(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(viewstate.Fault{
+	got, ok := hostFault(faultstate.Fault{
 		Kind:     health.KindAdoptionWindowExpired,
 		Evidence: map[string]string{"adoption_window": "30s"},
 	})
@@ -1106,7 +1106,7 @@ func TestAnExpiredAdoptionWindowReachesTheHostViewWithItsWindow(t *testing.T) {
 // declared is withheld too: the renderer never puts an unset oneof on the wire.
 func TestAnUnknownFaultKindIsWithheldFromTheHostView(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(viewstate.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
+	got, ok := hostFault(faultstate.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
 
 	// Assert.
 	if ok || got != nil {
@@ -1153,7 +1153,7 @@ func TestPublishHostWorkspaceSurvivesAWorkspaceThatOwnsNoLogSink(t *testing.T) {
 // a terminal that named nothing from one whose answer resolved to no row.
 func TestAnUnresolvedFinalAnswerReachesTheHostView(t *testing.T) {
 	// Arrange, Act.
-	got, ok := hostFault(viewstate.Fault{
+	got, ok := hostFault(faultstate.Fault{
 		Kind: health.KindFinalAnswerUnresolved,
 		Evidence: map[string]string{
 			"turn": "turn-7", "unit": "msg_01:0", "why": "stalled",
@@ -1291,7 +1291,7 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 
 func TestHostFaultCarriesTheVendorRetryEvidence(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: health.KindVendorStartRetrying, Evidence: map[string]string{
+	f := faultstate.Fault{Kind: health.KindVendorStartRetrying, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "2", health.EvidenceCause: "stream ended before ready",
 		health.EvidenceFailingSinceMs: "1700000000000",
 	}}
@@ -1308,7 +1308,7 @@ func TestHostFaultCarriesTheVendorRetryEvidence(t *testing.T) {
 
 func TestHostFaultCarriesTheVendorRejectionCause(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: health.KindVendorStartRejected, Evidence: map[string]string{health.EvidenceCause: "model missing"}}
+	f := faultstate.Fault{Kind: health.KindVendorStartRejected, Evidence: map[string]string{health.EvidenceCause: "model missing"}}
 
 	// Act
 	got, _ := hostFault(f)
@@ -1321,7 +1321,7 @@ func TestHostFaultCarriesTheVendorRejectionCause(t *testing.T) {
 
 func TestHostFaultCarriesTheVendorFailedLastCause(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: health.KindVendorStartFailed, Evidence: map[string]string{
+	f := faultstate.Fault{Kind: health.KindVendorStartFailed, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "40", health.EvidenceCause: "liveness timeout",
 		health.EvidenceFailingSinceMs: "1700000000000",
 	}}
@@ -1339,7 +1339,7 @@ func TestHostFaultCarriesTheVendorFailedLastCause(t *testing.T) {
 func TestHostFaultCarriesTheUndeliveredKeepalivesCauseAndDue(t *testing.T) {
 	// Arrange
 	due := time.UnixMilli(1_700_000_000_000)
-	f := viewstate.Fault{Kind: health.KindKeepaliveUndelivered, Evidence: health.KeepaliveUndeliveredEvidence("the shim could not be asked", due)}
+	f := faultstate.Fault{Kind: health.KindKeepaliveUndelivered, Evidence: health.KeepaliveUndeliveredEvidence("the shim could not be asked", due)}
 
 	// Act
 	got, _ := hostFault(f)

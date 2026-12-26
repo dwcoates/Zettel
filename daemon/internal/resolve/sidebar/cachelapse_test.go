@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 )
@@ -13,7 +13,7 @@ import (
 // epoch the resolver's clock stands at, gated when GATED is set.
 func backloggedLapsing(d time.Duration, gated bool) workspacestate.Workspace {
 	ws := backloggedWorkspace(string(theWS), "one")
-	ws.CacheLapse = &sessionstate.CacheLapse{LapsesAt: epoch.Add(d)}
+	ws.CacheLapse = &rowvalues.CacheLapse{LapsesAt: epoch.Add(d)}
 	if gated {
 		tokens := uint64(120_000)
 		ws.CacheLapse.GatedTokens = &tokens

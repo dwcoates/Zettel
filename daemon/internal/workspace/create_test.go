@@ -16,8 +16,8 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -3992,13 +3992,13 @@ func TestCreateRefusesLandingEffectsOutsideAOneShot(t *testing.T) {
 	}{
 		{name: "effects on a standard create", change: func(s *CreateSpec) {
 			s.OneShot = false
-			s.Effects = &mergestate.LandingEffects{CompactRequester: true}
+			s.Effects = &rowvalues.LandingEffects{CompactRequester: true}
 		}},
 		{name: "a cleanup with no source branch", change: func(s *CreateSpec) {
 			s.SourceBranch = ""
 			s.CleanupSourceWorktree = true
 		}},
-		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &mergestate.LandingEffects{CleanupDir: "/wt/x"} }},
+		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &rowvalues.LandingEffects{CleanupDir: "/wt/x"} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

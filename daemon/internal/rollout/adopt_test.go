@@ -15,8 +15,8 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -2455,13 +2455,13 @@ func TestADialedAdoptionClosesTheHealthyAttachsFaults(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
-			if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
+			if _, err := h.db.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
 			// Act
 			arm(t, h, ws, Participants{})
-			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: tt.kind})
+			open, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: tt.kind})
 
 			// Assert
 			if err != nil {

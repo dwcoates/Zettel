@@ -15,9 +15,10 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -46,7 +47,7 @@ type fakeDB struct {
 	listErr   error
 	readErr   error
 	setErr    error
-	setLapses []sessionstate.CacheLapse
+	setLapses []rowvalues.CacheLapse
 	// projected are the projected cold gates kept; projectedErr fails every
 	// operation on them.
 	projected    map[ids.WorkspaceID]sessionstate.ProjectedColdGate
@@ -314,7 +315,7 @@ func (f *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestat
 	return rec, nil
 }
 
-func (f *fakeDB) SetCacheLapse(_ context.Context, id ids.WorkspaceID, lapse sessionstate.CacheLapse) (bool, error) {
+func (f *fakeDB) SetCacheLapse(_ context.Context, id ids.WorkspaceID, lapse rowvalues.CacheLapse) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.setErr != nil {
@@ -456,7 +457,7 @@ type harness struct {
 	standing *netstate.Verdict
 	// hold, when set, answers every workspace's shim hold in place of the
 	// default (testHoldAfterWork after its last work).
-	hold   func(ids.WorkspaceID) visibilitystate.ShimHold
+	hold   func(ids.WorkspaceID) onscreenstate.ShimHold
 	keeper *Keeper
 	// why is the sessions' facts table the keeper mirrors its owners into.
 	why  *sessionwhy.Table
@@ -603,14 +604,14 @@ func newHarness(t *testing.T, rec workspacestate.Workspace) *harness {
 			return h.gate, h.gate != nil
 		},
 		ContextTokens: func(ids.WorkspaceID) int64 { return h.contextTokens },
-		Hold: func(ws ids.WorkspaceID) visibilitystate.ShimHold {
+		Hold: func(ws ids.WorkspaceID) onscreenstate.ShimHold {
 			if h.hold != nil {
 				return h.hold(ws)
 			}
 			h.db.mu.Lock()
 			rec := h.db.records[ws]
 			h.db.mu.Unlock()
-			return visibilitystate.ShimHold{Until: rec.IdleSince().Add(testHoldAfterWork)}
+			return onscreenstate.ShimHold{Until: rec.IdleSince().Add(testHoldAfterWork)}
 		},
 		StandDowns:      h.standDowns,
 		PublishRegistry: func(context.Context) error { h.publishes++; return nil },
@@ -708,7 +709,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			DB:              &fakeDB{},
 			Shim:            func(ids.WorkspaceID) (Keepalives, bool) { return nil, false },
 			ColdGate:        func(ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return nil, false },
-			Hold:            func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} },
+			Hold:            func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{} },
 			StandDowns:      &fakeStandDowns{},
 			PublishRegistry: func(context.Context) error { return nil },
 			Interval:        KeepaliveInterval,
@@ -1076,7 +1077,7 @@ func TestLapseDueStandsDownALapsedWorkspace(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			rec := tt.rec()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			h := newHarness(t, rec)
 			h.keeper.deadlines[theWorkspace] = lapseAt
 			h.clock.AdvanceTo(lapseAt)
@@ -1103,12 +1104,12 @@ func TestLapseDueLeavesAWorkspaceItShouldNotStandDown(t *testing.T) {
 		{name: "shown or reopened again", rec: visible},
 		{name: "selected again", rec: func() workspacestate.Workspace {
 			rec := selectedBacklogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}},
 		{name: "a lapse that moved later", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: later}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: later}
 			return rec
 		}, rearmed: true, deadline: later},
 	}
@@ -1165,7 +1166,7 @@ func TestLapseDueLogsARecordThatCannotBeRead(t *testing.T) {
 func TestRunTakesARecordedLapseWhenItComes(t *testing.T) {
 	// Arrange: idle past its grace, so no idle park is armed before the lapse.
 	rec := backlogged()
-	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 	worked := now.Add(-2 * time.Hour)
 	rec.LastWorkAt = &worked
 	h := newHarness(t, rec)
@@ -1208,7 +1209,7 @@ func TestRunOutlivesAShortageAtItsBootPass(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a recorded lapse to re-arm, and a read the host has no descriptor for.
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			worked := now.Add(-2 * time.Hour)
 			rec.LastWorkAt = &worked
 			h := newHarness(t, rec)
@@ -1450,14 +1451,14 @@ func TestSameLapse(t *testing.T) {
 	tokens, other := uint64(1), uint64(2)
 	tests := []struct {
 		name string
-		a, b sessionstate.CacheLapse
+		a, b rowvalues.CacheLapse
 		want bool
 	}{
-		{name: "the same gated lapse", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, want: true},
-		{name: "the same ungated lapse", a: sessionstate.CacheLapse{LapsesAt: lapseAt}, b: sessionstate.CacheLapse{LapsesAt: lapseAt}, want: true},
-		{name: "another instant", a: sessionstate.CacheLapse{LapsesAt: lapseAt}, b: sessionstate.CacheLapse{LapsesAt: now}, want: false},
-		{name: "gated against ungated", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt}, want: false},
-		{name: "another gated context", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &other}, want: false},
+		{name: "the same gated lapse", a: rowvalues.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: rowvalues.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, want: true},
+		{name: "the same ungated lapse", a: rowvalues.CacheLapse{LapsesAt: lapseAt}, b: rowvalues.CacheLapse{LapsesAt: lapseAt}, want: true},
+		{name: "another instant", a: rowvalues.CacheLapse{LapsesAt: lapseAt}, b: rowvalues.CacheLapse{LapsesAt: now}, want: false},
+		{name: "gated against ungated", a: rowvalues.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: rowvalues.CacheLapse{LapsesAt: lapseAt}, want: false},
+		{name: "another gated context", a: rowvalues.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: rowvalues.CacheLapse{LapsesAt: lapseAt, GatedTokens: &other}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1578,7 +1579,7 @@ func TestReconcileDoesNotRewriteTheGatesLapseItRecorded(t *testing.T) {
 func TestReconcileReplacesAProjectionWithTheStandingGatesLapse(t *testing.T) {
 	// Arrange
 	rec := backlogged()
-	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 	h := newHarness(t, rec)
 	h.gate = coldLapsed()
 
@@ -1639,7 +1640,7 @@ func TestLapseDueKeepsAWorkspaceWithAMergeQueued(t *testing.T) {
 	for _, mk := range []func() workspacestate.Workspace{backlogged, closed} {
 		// Arrange
 		rec := mk()
-		rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+		rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 		h := newHarness(t, rec)
 		h.db.queued = []ids.WorkspaceID{theWorkspace}
 		h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1661,7 +1662,7 @@ func TestLapseDueKeepsAWorkspaceWithAMergeQueued(t *testing.T) {
 func TestLapseDueLeavesASessionRunningWhenTheQueuesCannotBeRead(t *testing.T) {
 	// Arrange
 	rec := backlogged()
-	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 	h := newHarness(t, rec)
 	h.db.queuesErr = errors.New("database is locked")
 	h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1729,7 +1730,7 @@ func TestEveryWithheldStandDownTheKeeperAsksNamesItsTrigger(t *testing.T) {
 	}{
 		{name: "a backlogged workspace's cache lapse", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, ask: func(h *harness) {
 			h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1763,7 +1764,7 @@ func TestALapseWaitsForAnAwaitedKeepalivesAnswer(t *testing.T) {
 	// Arrange: the cache lapsed while the keep-alive sent a second ago is
 	// awaited.
 	rec := backlogged()
-	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: now.Add(-time.Second)}
+	rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: now.Add(-time.Second)}
 	h := newHarness(t, rec)
 	sent := now.Add(-time.Second)
 	h.keeper.answering[theWorkspace] = sent
@@ -1788,7 +1789,7 @@ func TestALapseWaitsForAnAwaitedKeepalivesAnswer(t *testing.T) {
 func TestALapseDeferredForAnAnswerStandsDownOnceTheWaitSettled(t *testing.T) {
 	// Arrange: the deferred lapse is taken again after the wait settled.
 	rec := backlogged()
-	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: now.Add(-time.Second)}
+	rec.CacheLapse = &rowvalues.CacheLapse{LapsesAt: now.Add(-time.Second)}
 	h := newHarness(t, rec)
 	sent := now.Add(-time.Second)
 	h.keeper.answering[theWorkspace] = sent

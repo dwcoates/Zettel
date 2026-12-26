@@ -81,7 +81,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 		return err
 	}
 	// A ONE-SHOT ITS CREATOR ASKED TO PROFILE PROFILES ITS OWN GATE
-	// (mergestate.LandingEffects.ProfileGate): the creator decided it, so the
+	// (rowvalues.LandingEffects.ProfileGate): the creator decided it, so the
 	// one-shot's finish carries it whether or not it asked again.
 	if e := record.Effects; e != nil && e.ProfileGate && source.Kind == mergestate.MergeSourceOwnBranch {
 		source.ProfileGate = true

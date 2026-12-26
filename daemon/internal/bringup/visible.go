@@ -9,8 +9,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -162,7 +162,7 @@ type Visibility struct {
 
 // LiveVisibility answers a workspace's visibility as the roster derived it
 // last (sidebar.Resolver.Visibility).
-type LiveVisibility func(ws ids.WorkspaceID) visibilitystate.Visibility
+type LiveVisibility func(ws ids.WorkspaceID) onscreenstate.Visibility
 
 // WithLiveVisibility answers RECORDS, each carrying LIVE's visibility in place
 // of the stored one. A running daemon decides by the roster's live value: the
@@ -181,7 +181,7 @@ func WithLiveVisibility(records []workspacestate.Workspace, live LiveVisibility)
 // LiveStanding answers a workspace's visibility and the collapse that folds
 // its tab (nil when none does), both as the roster's last render derived them
 // (sidebar.Resolver.Standing).
-type LiveStanding func(ws ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold)
+type LiveStanding func(ws ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold)
 
 // Judge answers whether the daemon runs RECORD, and the fold behind the
 // verdict, by the roster's LIVE standing and QUEUED, whether the caller read

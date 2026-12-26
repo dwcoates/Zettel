@@ -5,7 +5,7 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/logsite"
 
@@ -2231,7 +2231,7 @@ func validateSetFooterPanelRequest(req *zettelv1.SetFooterPanelRequest) *connect
 	case *zettelv1.SetFooterPanelRequest_Closed:
 		return nil
 	case *zettelv1.SetFooterPanelRequest_Open:
-		if footerPanelNamed(choice.Open) == viewstate.FooterPanelNeverTold {
+		if footerPanelNamed(choice.Open) == displaystate.FooterPanelNeverTold {
 			return invalid("open", "the panel is not one this contract defines")
 		}
 		return nil

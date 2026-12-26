@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
@@ -4501,7 +4502,7 @@ func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *te
 		edit        func(r *zettelv1.CreateWorkspaceRequest)
 		wantSource  string
 		wantCleanup bool
-		wantEffects *mergestate.LandingEffects
+		wantEffects *rowvalues.LandingEffects
 	}{
 		{name: "a standard create cut from a source branch", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.GetStandard().SourceBranch = &zettelv1.WorkspaceSourceBranch{Branch: " agent/fix "}
@@ -4517,12 +4518,12 @@ func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *te
 			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 				o.CompactRequesterAfter, o.ProfileGate = true, true
 			})
-		}, wantEffects: &mergestate.LandingEffects{CompactRequester: true, ProfileGate: true}},
+		}, wantEffects: &rowvalues.LandingEffects{CompactRequester: true, ProfileGate: true}},
 		{name: "a one-shot that closes another workspace once it lands", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 				o.CloseAfter = &zettelv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
 			})
-		}, wantEffects: &mergestate.LandingEffects{CloseAfter: closer}},
+		}, wantEffects: &rowvalues.LandingEffects{CloseAfter: closer}},
 		{name: "a one-shot with no effects", edit: func(r *zettelv1.CreateWorkspaceRequest) { r.Form = oneShotForm(nil) }},
 	}
 	for _, tt := range tests {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -191,7 +191,7 @@ func TestSubStatusCauseSaysWhatTheLinkAloneShows(t *testing.T) {
 
 func TestFaultLineDetailReadsTheStartFailureFromItsEvidence(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: KindShimStartFailed, Detail: "prose", Evidence: map[string]string{
+	f := faultstate.Fault{Kind: KindShimStartFailed, Detail: "prose", Evidence: map[string]string{
 		"exit_code": "127", "stderr_tail": "one\ntwo\n",
 	}}
 
@@ -206,7 +206,7 @@ func TestFaultLineDetailReadsTheStartFailureFromItsEvidence(t *testing.T) {
 
 func TestFaultLineDetailNamesTheDeployStepThatFailed(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: DeployFailure{
+	f := faultstate.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: DeployFailure{
 		Step: DeployStepBuild, BuildStep: "webapp", Detail: "first\nerror TS2322\n",
 	}.Evidence()}
 
@@ -221,7 +221,7 @@ func TestFaultLineDetailNamesTheDeployStepThatFailed(t *testing.T) {
 
 func TestFaultLineDetailPrefersTheRecordedCause(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: KindResumeFailed, Detail: "prose", Evidence: map[string]string{"cause": "the shim refused"}}
+	f := faultstate.Fault{Kind: KindResumeFailed, Detail: "prose", Evidence: map[string]string{"cause": "the shim refused"}}
 
 	// Act
 	got := FaultLineDetail(f)
@@ -234,7 +234,7 @@ func TestFaultLineDetailPrefersTheRecordedCause(t *testing.T) {
 
 func TestFaultLineDetailFallsBackToTheRecordsOwnProse(t *testing.T) {
 	// Arrange
-	f := viewstate.Fault{Kind: KindBounceUnknown, Detail: "the bounce's outcome is unknown"}
+	f := faultstate.Fault{Kind: KindBounceUnknown, Detail: "the bounce's outcome is unknown"}
 
 	// Act
 	got := FaultLineDetail(f)
@@ -313,7 +313,7 @@ func TestObserveFaultsTellsTheSinkWhereAnOpenedFaultLands(t *testing.T) {
 	sink := &recordingSink{}
 	observed := observeFaults(t, db, sink, newStubSurfaces())
 
-	fault := viewstate.Fault{
+	fault := faultstate.Fault{
 		Workspace: &ws, Kind: KindResumeFailed, OpenedAt: fixedNow,
 		Evidence: map[string]string{"cause": "the shim refused"},
 	}
@@ -345,7 +345,7 @@ func TestObserveFaultsDeliversADaemonScopedFaultWithNoWorkspace(t *testing.T) {
 	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
-	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := observed.OpenFault(context.Background(), faultstate.Fault{
 		Kind: KindPromptsDirMissing, OpenedAt: fixedNow,
 	}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
@@ -368,7 +368,7 @@ func TestObserveFaultsWithholdsTheKindThatDrawsNothing(t *testing.T) {
 	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
-	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := observed.OpenFault(context.Background(), faultstate.Fault{
 		Workspace: &ws, Kind: "bounce_disposition", OpenedAt: fixedNow,
 	}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
@@ -386,7 +386,7 @@ func TestObserveFaultsRetractsAFaultItOpened(t *testing.T) {
 	db := &stubDB{openedID: "fault-4"}
 	sink := &recordingSink{}
 	observed := observeFaults(t, db, sink, newStubSurfaces())
-	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := observed.OpenFault(context.Background(), faultstate.Fault{
 		Workspace: &ws, Kind: KindLinkSevered, OpenedAt: fixedNow,
 	}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
@@ -438,7 +438,7 @@ func TestObserveFaultsSaysNothingWhenTheWriteFailed(t *testing.T) {
 	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
-	_, err := observed.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: KindShimDied})
+	_, err := observed.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: KindShimDied})
 
 	// Assert
 	if err == nil {
@@ -454,19 +454,19 @@ func TestFaultLoudLineCarriesAFailedDeployAlone(t *testing.T) {
 	build := DeployFailure{Step: DeployStepBuild, BuildStep: "webapp", Detail: "tsc: nope"}.Evidence()
 	tests := []struct {
 		name  string
-		fault viewstate.Fault
+		fault faultstate.Fault
 		want  string
 	}{
 		{"a daemon-scoped failed deploy is its footer line under the kind's name",
-			viewstate.Fault{Kind: KindDeployFailed, Evidence: build}, "deploy failed: build webapp: tsc: nope"},
+			faultstate.Fault{Kind: KindDeployFailed, Evidence: build}, "deploy failed: build webapp: tsc: nope"},
 		{"a failed rollback likewise",
-			viewstate.Fault{Kind: KindDeployFailed, Evidence: DeployFailure{Step: DeployStepRollback,
+			faultstate.Fault{Kind: KindDeployFailed, Evidence: DeployFailure{Step: DeployStepRollback,
 				Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, Detail: "EROFS"}.Evidence()},
 			"deploy failed: rollback daemon: EROFS"},
 		{"a workspace-scoped failed deploy is not the daemon's",
-			viewstate.Fault{Kind: KindDeployFailed, Workspace: &ws, Evidence: build}, ""},
+			faultstate.Fault{Kind: KindDeployFailed, Workspace: &ws, Evidence: build}, ""},
 		{"another daemon-scoped kind is the footer's alone",
-			viewstate.Fault{Kind: KindPromptsDirMissing}, ""},
+			faultstate.Fault{Kind: KindPromptsDirMissing}, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -488,7 +488,7 @@ func TestObserveFaultsHandsTheSinkAFailedDeploysLoudLine(t *testing.T) {
 	observed := observeFaults(t, db, sink, newStubSurfaces())
 
 	// Act
-	if _, err := observed.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := observed.OpenFault(context.Background(), faultstate.Fault{
 		Kind: KindDeployFailed, OpenedAt: fixedNow,
 		Evidence: DeployFailure{Step: DeployStepBuild, BuildStep: "build", Detail: "refused"}.Evidence(),
 	}); err != nil {

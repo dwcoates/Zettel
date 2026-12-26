@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -347,7 +347,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 	var r sidebar.Resolver
 	inSink := false
 	r, _ = newResolver(t, sidebar.WithResultSink(
-		func(ids.WorkspaceID, *promptstate.TurnResult) {
+		func(ids.WorkspaceID, *rowvalues.TurnResult) {
 			if inSink {
 				return
 			}
@@ -356,7 +356,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 			r.OnActivity(theWS, &conversationv1.AgentId{Value: "main"}, &conversationv1.AgentActivity{})
 		}))
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	r.SetRegistry(registry(rec))
 	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})

@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/sessionwhy"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -41,7 +41,7 @@ import (
 //     once the workspace's shim hold ends (ownCold).
 //
 // WHICHEVER OWNS IT, AN IDLE SESSION IS PARKED ONCE ITS SHIM HOLD ENDS (owner
-// rulings, 2026-11-24; Deps.Hold, visibilitystate.ShimHold): the roster's workspace
+// rulings, 2026-11-24; Deps.Hold, onscreenstate.ShimHold): the roster's workspace
 // resource allocation says until when an idle shim stays up (the selection
 // and work for as long as they stand, an unread result for fifteen minutes
 // after its turn, a workspace the user left for as long as its page), and the
@@ -237,18 +237,18 @@ func (k *Keeper) parkIdle(ctx context.Context, log dlog.Logger, record workspace
 // held up (shimHold), telling the facts table of a hold with no end of its own
 // (sessionwhy.HeldByAllocation). False when the session is gone (disowned) or cannot be
 // read (recorded at ERROR).
-func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) (time.Time, visibilitystate.ShimHold, bool) {
+func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) (time.Time, onscreenstate.ShimHold, bool) {
 	ws := record.ID
 	session, found, err := k.deps.DB.Session(ctx, ws)
 	if err != nil {
 		if !leaving(ctx, log, opOwner, "reading the workspace's session", err) {
 			log.Error(opOwner, "could not read the workspace's session; its idle park is not armed", dlog.Context{"cause": err.Error()})
 		}
-		return time.Time{}, visibilitystate.ShimHold{}, false
+		return time.Time{}, onscreenstate.ShimHold{}, false
 	}
 	if !found {
 		k.disown(log, ws)
-		return time.Time{}, visibilitystate.ShimHold{}, false
+		return time.Time{}, onscreenstate.ShimHold{}, false
 	}
 	hold := k.shimHold(record, session)
 	if hold.Indefinite {
@@ -262,7 +262,7 @@ func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record workspac
 // turn not yet closed, or a user-asked start's ShimIdleHold), read from its
 // own durable row so no roster render can lag it, and the roster's resource
 // allocation (Deps.Hold).
-func (k *Keeper) shimHold(record workspacestate.Workspace, session sessionstate.Session) visibilitystate.ShimHold {
+func (k *Keeper) shimHold(record workspacestate.Workspace, session sessionstate.Session) onscreenstate.ShimHold {
 	return session.BringUpHold(record.LastTurnEndedAt, k.deps.Clock.Now()).Later(k.deps.Hold(record.ID))
 }
 
@@ -272,7 +272,7 @@ func (k *Keeper) shimHold(record workspacestate.Workspace, session sessionstate.
 // keeper as an edge (ShimHoldChanged, TurnClosed). SINCE is when the session
 // last did real work, for the record. The wait is recorded at INFO only when
 // the armed instant moved from ARMED (WASARMED).
-func (k *Keeper) parkWaits(log dlog.Logger, ws ids.WorkspaceID, hold visibilitystate.ShimHold, since, armed time.Time, wasArmed bool) bool {
+func (k *Keeper) parkWaits(log dlog.Logger, ws ids.WorkspaceID, hold onscreenstate.ShimHold, since, armed time.Time, wasArmed bool) bool {
 	now := k.deps.Clock.Now()
 	if hold.Indefinite {
 		log.Debug(opOwner, "the session's resource allocation holds it up while what decided it stands; its park waits", dlog.Context{"idle_since": since})

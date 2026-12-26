@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -266,14 +266,14 @@ func bypassBinding(current, parked string, bypassContext QueueBypassContext) (co
 		if current == "" {
 			return conversationBinding{}, nil
 		}
-		return conversationBinding{ownForkOf: current, owed: &promptstate.OwedStartWork{Compact: true}}, nil
+		return conversationBinding{ownForkOf: current, owed: &rowvalues.OwedStartWork{Compact: true}}, nil
 	case QueueBypassContextExisting, QueueBypassContextExistingPlusCompactedMain:
 		if parked == "" {
 			return conversationBinding{}, fmt.Errorf("the %s context names the parked bypass conversation, and none is parked", bypassContext)
 		}
 		to := conversationBinding{vendorSessionID: parked}
 		if bypassContext == QueueBypassContextExistingPlusCompactedMain && current != "" {
-			to.owed = &promptstate.OwedStartWork{SummaryOf: current}
+			to.owed = &rowvalues.OwedStartWork{SummaryOf: current}
 		}
 		return to, nil
 	}

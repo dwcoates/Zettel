@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -380,7 +381,7 @@ func TestAnArmThatReadsTheClockIsDerivedOnEveryRender(t *testing.T) {
 	backlogged.Backlogged = true
 	backlogged.BackloggedAt = at(0)
 	gated := uint64(1)
-	backlogged.CacheLapse = &sessionstate.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
+	backlogged.CacheLapse = &rowvalues.CacheLapse{LapsesAt: epoch, GatedTokens: &gated}
 	r.SetRegistry(registry(backlogged, workspace("other", "other")))
 	mark := len(surfaces.Records())
 

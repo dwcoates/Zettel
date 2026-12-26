@@ -589,7 +589,7 @@ type Verbs interface {
 	UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error)
 	// UpdateTreeWrapColumns records the width the workspace's response trees
 	// wrap to (nil clears it) and states it to the topbar. A width outside
-	// the accepted range is a *viewstate.TreeWrapRangeError and changes nothing.
+	// the accepted range is a *displaystate.TreeWrapRangeError and changes nothing.
 	UpdateTreeWrapColumns(ctx context.Context, ws ids.WorkspaceID, columns *uint32) error
 	// UpdateQueueBypassMode takes or releases the workspace's queue bypass
 	// mode and answers whether it holds the mode afterwards: the repository's

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -24,7 +24,7 @@ import (
 type fakeFaults struct {
 	mu     sync.Mutex
 	seq    int
-	opened []viewstate.Fault
+	opened []faultstate.Fault
 	ids    []ids.FaultID
 	closed []ids.FaultID
 	// openErr fails the next open, so the unrecordable path is provable.
@@ -34,7 +34,7 @@ type fakeFaults struct {
 	recordedErr error
 }
 
-func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.FaultID, error) {
+func (f *fakeFaults) OpenFault(_ context.Context, fault faultstate.Fault) (ids.FaultID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openErr != nil {
@@ -56,8 +56,8 @@ func (f *fakeFaults) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) 
 }
 
 // OpenFaults answers the standing faults in scope, as the state client does.
-func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
-	var out []viewstate.Fault
+func (f *fakeFaults) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
+	var out []faultstate.Fault
 	for _, fault := range f.standing() {
 		if scope.Workspace != nil && (fault.Workspace == nil || *fault.Workspace != *scope.Workspace) {
 			continue
@@ -69,7 +69,7 @@ func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) (
 
 // FaultRecorded answers from every fault ever opened, closed or not, as the
 // state client answers from its persisted record.
-func (f *fakeFaults) FaultRecorded(_ context.Context, m viewstate.FaultMatch) (bool, error) {
+func (f *fakeFaults) FaultRecorded(_ context.Context, m faultstate.FaultMatch) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.recordedErr != nil {
@@ -93,14 +93,14 @@ func (f *fakeFaults) FaultRecorded(_ context.Context, m viewstate.FaultMatch) (b
 }
 
 // standing answers the faults opened and not since closed, in open order.
-func (f *fakeFaults) standing() []viewstate.Fault {
+func (f *fakeFaults) standing() []faultstate.Fault {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	gone := map[ids.FaultID]bool{}
 	for _, id := range f.closed {
 		gone[id] = true
 	}
-	var out []viewstate.Fault
+	var out []faultstate.Fault
 	for i, fault := range f.opened {
 		if !gone[f.ids[i]] {
 			out = append(out, fault)
@@ -112,9 +112,9 @@ func (f *fakeFaults) standing() []viewstate.Fault {
 // ---- harness helpers ----
 
 // standingAnswerFault is the one standing final-answer fault, or nil.
-func (h *harness) standingAnswerFault() *viewstate.Fault {
+func (h *harness) standingAnswerFault() *faultstate.Fault {
 	h.t.Helper()
-	var out *viewstate.Fault
+	var out *faultstate.Fault
 	for _, fault := range h.faults.standing() {
 		if fault.Kind != health.KindFinalAnswerUnresolved {
 			continue
@@ -543,7 +543,7 @@ func TestAnOpenedTurnClosesTheFaultsWhoseLifetimeEndsAtTheNextTurn(t *testing.T)
 			// Arrange.
 			h := newHarness(t)
 			ws := testWorkspace
-			if _, err := h.faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
+			if _, err := h.faults.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
@@ -564,7 +564,7 @@ func TestAReplayedTurnLeavesAnAbandonedConversationStanding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := testWorkspace
-	if _, err := h.faults.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: health.KindConversationAbandoned}); err != nil {
+	if _, err := h.faults.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: health.KindConversationAbandoned}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
@@ -810,7 +810,7 @@ func (h *harness) concludeAdoptedLive() {
 func (h *harness) recordedByAnEarlierDaemon(turn, unit, why string) {
 	h.t.Helper()
 	ws := testWorkspace
-	id, err := h.faults.OpenFault(context.Background(), viewstate.Fault{
+	id, err := h.faults.OpenFault(context.Background(), faultstate.Fault{
 		Workspace: &ws, Kind: health.KindFinalAnswerUnresolved,
 		Evidence: map[string]string{"turn": turn, "unit": unit, "why": why},
 	})

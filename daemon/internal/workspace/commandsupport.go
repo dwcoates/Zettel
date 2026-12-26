@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -79,12 +79,12 @@ func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, c
 // At most ONE such fault stands at a time: a second identical row would tell
 // the operator nothing the first did not, and faults stay open until closed.
 func (v *verbs) raisePromptsFault(ctx context.Context, log dlog.Logger, detail string) {
-	v.raiseDaemonFault(ctx, log, opCommandSupport, viewstate.Fault{
+	v.raiseDaemonFault(ctx, log, opCommandSupport, faultstate.Fault{
 		Kind:     health.KindPromptsDirMissing,
 		Detail:   detail,
 		Evidence: map[string]string{"path": v.deps.PromptsDir},
 		OpenedAt: v.now(),
-	}, func(viewstate.Fault) bool { return true }, nil)
+	}, func(faultstate.Fault) bool { return true }, nil)
 }
 
 // clearPromptsFault closes every standing DAEMON-SCOPED prompts-directory

@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -3044,9 +3045,9 @@ func teardownRecorded(h *harness, level, message string) bool {
 }
 
 // landOneShot lands the harness workspace's own branch as a one-shot created
-// with EFFECTS (mergestate.LandingEffects), arranging the store as ARRANGE says
+// with EFFECTS (rowvalues.LandingEffects), arranging the store as ARRANGE says
 // before the run is admitted.
-func landOneShot(t *testing.T, h *harness, effects *mergestate.LandingEffects, arrange func()) {
+func landOneShot(t *testing.T, h *harness, effects *rowvalues.LandingEffects, arrange func()) {
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
@@ -3068,7 +3069,7 @@ func TestAOneShotLandingClosesTheWorkspaceItsEffectsName(t *testing.T) {
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
+	landOneShot(t, h, &rowvalues.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 	// Assert: the named workspace is stamped merged and closed and its
 	// worktree removed, as the one-shot's own is.
@@ -3089,7 +3090,7 @@ func TestAOneShotWhoseCloseAfterClosedMeanwhileClosesNothingMore(t *testing.T) {
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, func() {
+	landOneShot(t, h, &rowvalues.LandingEffects{CloseAfter: otherWorkspace}, func() {
 		setRecord(h, otherWorkspace, func(ws *workspacestate.Workspace) { ws.Finished = true })
 	})
 
@@ -3112,23 +3113,23 @@ func TestAOneShotsCleanupOfItsSourceWorktreeOnLanding(t *testing.T) {
 	unreadable := filepath.Join(plain, "worktree")
 	tests := []struct {
 		name        string
-		effects     *mergestate.LandingEffects
+		effects     *rowvalues.LandingEffects
 		dirty       bool
 		removeErr   error
 		wantCleaned bool
 		level       string
 		message     string
 	}{
-		{name: "a recorded worktree is removed", effects: &mergestate.LandingEffects{CleanupDir: source}, wantCleaned: true,
+		{name: "a recorded worktree is removed", effects: &rowvalues.LandingEffects{CleanupDir: source}, wantCleaned: true,
 			level: "info", message: "removed the source worktree a one-shot was created to clean up"},
-		{name: "no cleanup keeps every worktree", effects: &mergestate.LandingEffects{CompactRequester: true}},
-		{name: "a worktree with uncommitted changes is kept", effects: &mergestate.LandingEffects{CleanupDir: source}, dirty: true,
+		{name: "no cleanup keeps every worktree", effects: &rowvalues.LandingEffects{CompactRequester: true}},
+		{name: "a worktree with uncommitted changes is kept", effects: &rowvalues.LandingEffects{CleanupDir: source}, dirty: true,
 			level: "info", message: "kept the source worktree a one-shot was created to clean up: it holds uncommitted changes"},
-		{name: "a removal git refuses is recorded and the merge still lands", effects: &mergestate.LandingEffects{CleanupDir: source}, removeErr: errors.New("locked"),
+		{name: "a removal git refuses is recorded and the merge still lands", effects: &rowvalues.LandingEffects{CleanupDir: source}, removeErr: errors.New("locked"),
 			level: "error", message: "could not remove the source worktree a one-shot was created to clean up"},
-		{name: "a worktree already gone is asked nothing of git", effects: &mergestate.LandingEffects{CleanupDir: gone},
+		{name: "a worktree already gone is asked nothing of git", effects: &rowvalues.LandingEffects{CleanupDir: gone},
 			level: "info", message: "the source worktree a one-shot was created to clean up is already gone"},
-		{name: "a worktree that cannot be looked for is recorded and the merge still lands", effects: &mergestate.LandingEffects{CleanupDir: unreadable},
+		{name: "a worktree that cannot be looked for is recorded and the merge still lands", effects: &rowvalues.LandingEffects{CleanupDir: unreadable},
 			level: "error", message: "could not look for the worktree to clean up; it is left as it stands"},
 	}
 	for _, tt := range tests {
@@ -3340,7 +3341,7 @@ func TestAOneShotLandingEndsOnlyTheWorkspaceItFinished(t *testing.T) {
 	h.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{otherWorkspace: {ownedPR(1, nil)}}
 
 	// Act
-	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
+	landOneShot(t, h, &rowvalues.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 	// Assert
 	assertEnded(t, h, otherWorkspace, dir, false)

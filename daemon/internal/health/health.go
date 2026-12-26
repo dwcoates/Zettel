@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -55,7 +55,7 @@ func (r *reporter) Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, 
 	// The liveness self-check: the daemon's own state client must answer. A
 	// state client that will not read is the one fault the daemon can always
 	// detect about itself, and it is reported, never returned as an error.
-	open, err := r.db.OpenFaults(ctx, viewstate.FaultScope{})
+	open, err := r.db.OpenFaults(ctx, faultstate.FaultScope{})
 	if err != nil && callerCancelled(ctx, err) {
 		// THE CALLER WITHDREW THE ASK (as OpenFaults below): no answer can
 		// reach it, and the state client did not fail, so this is neither a
@@ -127,14 +127,14 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 	// carry an exit code nor tell a reaped process from a broken stream; the
 	// records opened at the reap and at the severance can, and they survive a
 	// redial that walked the link back into place.
-	open, err := r.db.OpenFaults(ctx, viewstate.FaultScope{Workspace: &ws})
+	open, err := r.db.OpenFaults(ctx, faultstate.FaultScope{Workspace: &ws})
 	if err != nil && callerCancelled(ctx, err) {
 		wsLog.Debug(opSession, "the caller cancelled the session's open-fault read before it finished", dlog.Context{"cause": err.Error()})
 		return nil, fmt.Errorf("health: session faults: %w", err)
 	}
 	if err != nil {
 		wsLog.Error(opSession, "state client refused the open-fault read", dlog.Context{"cause": err.Error()})
-		faults = appendSessionFault(wsLog, faults, viewstate.Fault{
+		faults = appendSessionFault(wsLog, faults, faultstate.Fault{
 			Kind: KindStateUnreadable, Detail: err.Error(),
 		})
 		return unhealthySession(faults), nil
@@ -151,7 +151,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 	switch {
 	case !exists:
 		wsLog.Warn(opSession, "no live session", dlog.Context{"kind": KindSessionAbsent})
-		faults = appendSessionFault(wsLog, faults, viewstate.Fault{
+		faults = appendSessionFault(wsLog, faults, faultstate.Fault{
 			Kind: KindSessionAbsent, Detail: "the workspace has no live session",
 		})
 		unrenderable = true
@@ -162,7 +162,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 		wsLog.Warn(opSession, "the daemon-to-shim link is not serving", dlog.Context{
 			"kind": KindLinkSevered,
 		})
-		faults = appendSessionFault(wsLog, faults, viewstate.Fault{
+		faults = appendSessionFault(wsLog, faults, faultstate.Fault{
 			Kind: KindLinkSevered, Detail: "the daemon-to-shim link is not serving",
 		})
 	default:
@@ -189,7 +189,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 // logger is for what concerns no workspace (dlog.Surfaces.Global), so the
 // opened record goes where the workspace's other records go, and a record
 // about the open that could not reach that sink names the workspace by id.
-func (r *reporter) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
+func (r *reporter) OpenFault(ctx context.Context, f faultstate.Fault) (ids.FaultID, error) {
 	log := r.log.Global()
 	if f.Workspace != nil {
 		log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(*f.Workspace)})
@@ -235,7 +235,7 @@ func (r *reporter) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultI
 // daemon-scoped fault. A workspace the registry cannot answer is recorded as
 // an error and the open is recorded on global, still naming the workspace:
 // the fault itself is already stored, and its record is never dropped.
-func (r *reporter) openedFaultLog(ctx context.Context, f viewstate.Fault, global dlog.Logger) dlog.Logger {
+func (r *reporter) openedFaultLog(ctx context.Context, f faultstate.Fault, global dlog.Logger) dlog.Logger {
 	if f.Workspace == nil {
 		return global
 	}
@@ -277,7 +277,7 @@ func (r *reporter) CloseFault(ctx context.Context, id ids.FaultID) error {
 }
 
 // OpenFaults lists the open faults in scope.
-func (r *reporter) OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (r *reporter) OpenFaults(ctx context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	log := r.log.Global()
 	out, err := r.db.OpenFaults(ctx, scope)
 	if err != nil {
@@ -307,7 +307,7 @@ func callerCancelled(ctx context.Context, err error) bool {
 // notes at DEBUG that the wire has no arm to carry it. It is DEBUG because the
 // fault is already recorded, once, by the layer that opened it; a second voice
 // beside every render would say nothing new and would say it on every poll.
-func appendSessionFault(log dlog.Logger, faults []*zettelv1.SessionFault, f viewstate.Fault) []*zettelv1.SessionFault {
+func appendSessionFault(log dlog.Logger, faults []*zettelv1.SessionFault, f faultstate.Fault) []*zettelv1.SessionFault {
 	rendered, ok := sessionFault(f)
 	if !ok {
 		log.Debug(opSession, "a standing fault has no SessionFault arm; it is withheld from the answer",
@@ -345,7 +345,7 @@ func unhealthySession(faults []*zettelv1.SessionFault) *zettelv1.SessionHealthRe
 // hasLostLinkFault reports whether a lost daemon-to-shim link is already on
 // the record, which is what makes the liveness probe's own observation
 // redundant rather than a second voice on the same condition.
-func hasLostLinkFault(open []viewstate.Fault) bool {
+func hasLostLinkFault(open []faultstate.Fault) bool {
 	for _, f := range open {
 		if f.Kind == KindShimDied || f.Kind == KindLinkSevered {
 			return true

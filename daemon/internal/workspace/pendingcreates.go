@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -933,7 +934,7 @@ type heldEffects struct {
 }
 
 // heldEffectsOf is E as a held create records it, nil for none.
-func heldEffectsOf(e *mergestate.LandingEffects) *heldEffects {
+func heldEffectsOf(e *rowvalues.LandingEffects) *heldEffects {
 	if e == nil {
 		return nil
 	}
@@ -941,11 +942,11 @@ func heldEffectsOf(e *mergestate.LandingEffects) *heldEffects {
 }
 
 // effects is the held effects as a spec carries them, nil for none.
-func (h *heldEffects) effects() *mergestate.LandingEffects {
+func (h *heldEffects) effects() *rowvalues.LandingEffects {
 	if h == nil {
 		return nil
 	}
-	return &mergestate.LandingEffects{CloseAfter: ids.WorkspaceID(h.CloseAfter), CompactRequester: h.CompactRequester, ProfileGate: h.ProfileGate}
+	return &rowvalues.LandingEffects{CloseAfter: ids.WorkspaceID(h.CloseAfter), CompactRequester: h.CompactRequester, ProfileGate: h.ProfileGate}
 }
 
 // encodeHeldSpec encodes SPEC for its durable row.

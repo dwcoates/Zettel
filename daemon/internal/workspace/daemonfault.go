@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 )
 
 // raiseDaemonFault opens FAULT as a DAEMON-SCOPED fault unless one of its kind
@@ -14,9 +14,9 @@ import (
 // kind. A read of what stands that fails does not excuse leaving the fault
 // unrecorded: it is recorded at ERROR, and the fault is opened anyway. An
 // open that fails is recorded at ERROR.
-func (v *verbs) raiseDaemonFault(ctx context.Context, log dlog.Logger, op string, fault viewstate.Fault, same func(viewstate.Fault) bool, fields dlog.Context) {
+func (v *verbs) raiseDaemonFault(ctx context.Context, log dlog.Logger, op string, fault faultstate.Fault, same func(faultstate.Fault) bool, fields dlog.Context) {
 	fields = dlog.Merge(fields, dlog.Context{"kind": fault.Kind})
-	standing, err := v.deps.Health.OpenFaults(ctx, viewstate.FaultScope{Kind: fault.Kind})
+	standing, err := v.deps.Health.OpenFaults(ctx, faultstate.FaultScope{Kind: fault.Kind})
 	if err != nil {
 		log.Error(op, "could not check whether the daemon fault already stands; it is recorded anyway",
 			dlog.Merge(fields, dlog.Context{"cause": err.Error()}))

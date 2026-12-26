@@ -3,8 +3,8 @@ package sidebar
 import (
 	"reflect"
 
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -50,7 +50,7 @@ type keptKey struct {
 type rowKey struct {
 	keptKey
 	arm        string
-	visibility visibilitystate.Visibility
+	visibility onscreenstate.Visibility
 	current    bool
 	// page is the page verdict, which a clock flips with no other input.
 	page bool

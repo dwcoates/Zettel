@@ -1183,7 +1183,7 @@ func (s *server) holdParticipant(ws ids.WorkspaceID, host bool, delta int) {
 		delete(s.webSeen, ws)
 	}
 	// A WORKSPACE THAT IS NOT VISIBLE HOLDS NO STREAMS BY DESIGN: the editor
-	// closes both when the roster stops showing it (visibilitystate.Visibility), so their
+	// closes both when the roster stops showing it (onscreenstate.Visibility), so their
 	// close is no severed hop, and its next open is awaited afresh. Read
 	// off the roster's live value, which the close follows.
 	if delta < 0 && !s.deps.Sidebar.Visibility(ws).Visible() {

@@ -3,7 +3,7 @@ package sidebar_test
 import (
 	"testing"
 
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
@@ -53,9 +53,9 @@ func TestAFoldedParentsChildTabIsWithheldCollapsed(t *testing.T) {
 
 	// Assert.
 	for _, tab := range tabs {
-		want := visibilitystate.Drawn
+		want := onscreenstate.Drawn
 		if tab.Workspace.ID == "k" || tab.Workspace.ID == "c1" {
-			want = visibilitystate.WithheldCollapsed
+			want = onscreenstate.WithheldCollapsed
 		}
 		if tab.Withheld != want {
 			t.Fatalf("%s's tab = %v, want %v", tab.Workspace.ID, tab.Withheld, want)

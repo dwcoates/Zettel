@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -447,7 +447,7 @@ func TestMergedPageFeedsNoDurableSink(t *testing.T) {
 	reports := 0
 	r, surfaces := newResolver(t,
 		sidebar.WithStatusChangeSink(func(ids.WorkspaceID, time.Time) { mu.Lock(); reports++; mu.Unlock() }),
-		sidebar.WithResultSink(func(ids.WorkspaceID, *promptstate.TurnResult) { mu.Lock(); reports++; mu.Unlock() }))
+		sidebar.WithResultSink(func(ids.WorkspaceID, *rowvalues.TurnResult) { mu.Lock(); reports++; mu.Unlock() }))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
 	r.OnLink(theWS, shimapi.LinkConnected)
 	r.SetRegistry(registry(mergedAt(string(theWS), 0)))

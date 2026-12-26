@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -112,7 +113,7 @@ func TestStatusAnswersThoughTheWorkspaceAMergeWaitsForHasNoRecord(t *testing.T) 
 	// Arrange: the workspace the landing closes was purged.
 	h := statusHarness(t)
 	setRecord(h, otherWorkspace, func(record *workspacestate.Workspace) {
-		record.Effects = &mergestate.LandingEffects{CloseAfter: "ws-gone"}
+		record.Effects = &rowvalues.LandingEffects{CloseAfter: "ws-gone"}
 	})
 	h.standing.serve("ws-gone", false)
 

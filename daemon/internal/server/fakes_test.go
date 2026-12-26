@@ -28,13 +28,15 @@ import (
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
@@ -308,20 +310,20 @@ type fakeDB struct {
 	headReads, rowReads atomic.Int64
 	// footerPanels is every footer panel recorded, footerPanelErr failing the
 	// read of one and setFooterPanelErr the write.
-	footerPanels                      map[ids.WorkspaceID]viewstate.FooterPanel
+	footerPanels                      map[ids.WorkspaceID]displaystate.FooterPanel
 	footerPanelErr, setFooterPanelErr error
 }
 
-func (f *fakeDB) FooterPanel(_ context.Context, id ids.WorkspaceID) (viewstate.FooterPanel, error) {
+func (f *fakeDB) FooterPanel(_ context.Context, id ids.WorkspaceID) (displaystate.FooterPanel, error) {
 	return f.footerPanels[id], f.footerPanelErr
 }
 
-func (f *fakeDB) SetFooterPanel(_ context.Context, id ids.WorkspaceID, panel viewstate.FooterPanel) error {
+func (f *fakeDB) SetFooterPanel(_ context.Context, id ids.WorkspaceID, panel displaystate.FooterPanel) error {
 	if f.setFooterPanelErr != nil {
 		return f.setFooterPanelErr
 	}
 	if f.footerPanels == nil {
-		f.footerPanels = map[ids.WorkspaceID]viewstate.FooterPanel{}
+		f.footerPanels = map[ids.WorkspaceID]displaystate.FooterPanel{}
 	}
 	f.footerPanels[id] = panel
 	return nil
@@ -558,7 +560,7 @@ func (f *fakeDB) PutSidebarTextScale(_ context.Context, scale float64) error {
 // store's absent-row case.
 func (f *fakeDB) FeedTextScale(context.Context) (float64, error) {
 	if f.feedScaleRead == 0 {
-		return viewstate.DefaultFeedTextScale, nil
+		return displaystate.DefaultFeedTextScale, nil
 	}
 	return f.feedScaleRead, nil
 }
@@ -2623,12 +2625,12 @@ type fakeHealth struct {
 	// daemonErr, when set, fails every daemon report.
 	daemonErr error
 	// faults are the open faults every scope answers with.
-	faults []viewstate.Fault
+	faults []faultstate.Fault
 	// faultsErr fails every open-fault read.
 	faultsErr error
 }
 
-func (f *fakeHealth) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (f *fakeHealth) OpenFaults(context.Context, faultstate.FaultScope) ([]faultstate.Fault, error) {
 	if f.faultsErr != nil {
 		return nil, f.faultsErr
 	}
@@ -3230,7 +3232,7 @@ type fakeSidebar struct {
 	// visibility is each workspace's seeded visibility (Visibility), which a
 	// test may change while the server reads it, under visibilityMu.
 	visibilityMu sync.Mutex
-	visibility   map[ids.WorkspaceID]visibilitystate.Visibility
+	visibility   map[ids.WorkspaceID]onscreenstate.Visibility
 	SidebarViews
 	topic publish.Topic[*frontendv1.RosterPush]
 	// revision is what Revision answers.
@@ -3298,21 +3300,21 @@ func (f *fakeSidebar) Revision() uint64 { return f.revision }
 
 // Visibility answers the seeded visibility of WS, UnselectedVisible for a
 // workspace no test seeded: the ordinary workspace a test drives is visible.
-func (f *fakeSidebar) Visibility(ws ids.WorkspaceID) visibilitystate.Visibility {
+func (f *fakeSidebar) Visibility(ws ids.WorkspaceID) onscreenstate.Visibility {
 	f.visibilityMu.Lock()
 	defer f.visibilityMu.Unlock()
 	if v, ok := f.visibility[ws]; ok {
 		return v
 	}
-	return visibilitystate.UnselectedVisible
+	return onscreenstate.UnselectedVisible
 }
 
 // setVisibility seeds the visibility of WS.
-func (f *fakeSidebar) setVisibility(ws ids.WorkspaceID, v visibilitystate.Visibility) {
+func (f *fakeSidebar) setVisibility(ws ids.WorkspaceID, v onscreenstate.Visibility) {
 	f.visibilityMu.Lock()
 	defer f.visibilityMu.Unlock()
 	if f.visibility == nil {
-		f.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{}
+		f.visibility = map[ids.WorkspaceID]onscreenstate.Visibility{}
 	}
 	f.visibility[ws] = v
 }
@@ -4955,7 +4957,7 @@ func (f *fakeMentions) Topic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.HostWo
 
 // fakeSelection is one selection the server handed the record.
 type fakeSelection struct {
-	Kind viewstate.ComposerSelectionKind
+	Kind displaystate.ComposerSelectionKind
 	Name string
 }
 
@@ -4969,7 +4971,7 @@ type fakeSelections struct {
 	selected []fakeSelection
 }
 
-func (f *fakeSelections) Selected(_ context.Context, kind viewstate.ComposerSelectionKind, name string) error {
+func (f *fakeSelections) Selected(_ context.Context, kind displaystate.ComposerSelectionKind, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.selected = append(f.selected, fakeSelection{Kind: kind, Name: name})

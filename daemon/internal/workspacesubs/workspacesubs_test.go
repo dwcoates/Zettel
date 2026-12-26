@@ -13,9 +13,9 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -792,7 +792,7 @@ func TestAOneShotChildsLandingIsToldItsParentInOneLine(t *testing.T) {
 
 // requested marks the fixture's landed workspace as a one-shot WATCHERA
 // requested, with EFFECTS.
-func (f *fixture) requested(effects *mergestate.LandingEffects) {
+func (f *fixture) requested(effects *rowvalues.LandingEffects) {
 	requester := watcherA
 	f.records.record = workspacestate.Workspace{OneShot: true, RequestedBy: &requester, Effects: effects}
 }
@@ -800,11 +800,11 @@ func (f *fixture) requested(effects *mergestate.LandingEffects) {
 func TestALandingCompactsTheRequesterOnlyWhenItsCreatorAsked(t *testing.T) {
 	tests := []struct {
 		name    string
-		effects *mergestate.LandingEffects
+		effects *rowvalues.LandingEffects
 		want    bool
 	}{
-		{name: "a one-shot asked to compact its requester", effects: &mergestate.LandingEffects{CompactRequester: true}, want: true},
-		{name: "a one-shot with other effects", effects: &mergestate.LandingEffects{ProfileGate: true}},
+		{name: "a one-shot asked to compact its requester", effects: &rowvalues.LandingEffects{CompactRequester: true}, want: true},
+		{name: "a one-shot with other effects", effects: &rowvalues.LandingEffects{ProfileGate: true}},
 		{name: "a one-shot with no effects"},
 	}
 	for _, tt := range tests {
@@ -847,7 +847,7 @@ func TestANoticeOtherThanALandingCompactsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)}
-	f.requested(&mergestate.LandingEffects{CompactRequester: true})
+	f.requested(&rowvalues.LandingEffects{CompactRequester: true})
 
 	// Act
 	f.s.TurnEnded(followed)
@@ -876,7 +876,7 @@ func TestALandingsCompactionThatFailsIsRecordedAndSendsNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: nobody subscribes, so the compaction is the only send.
 			f := newFixture()
-			f.requested(&mergestate.LandingEffects{CompactRequester: true})
+			f.requested(&rowvalues.LandingEffects{CompactRequester: true})
 			tt.arrange(f)
 
 			// Act
@@ -898,7 +898,7 @@ func TestALandingsCompactionThatFailsIsRecordedAndSendsNothing(t *testing.T) {
 func TestALandedOneShotAskingToCompactNoRequesterPanics(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.records.record = workspacestate.Workspace{OneShot: true, Effects: &mergestate.LandingEffects{CompactRequester: true}}
+	f.records.record = workspacestate.Workspace{OneShot: true, Effects: &rowvalues.LandingEffects{CompactRequester: true}}
 	defer func() {
 		// Assert
 		if recover() == nil {
@@ -1043,7 +1043,7 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 			// Arrange
 			f := newFixture()
 			f.judging.awaits = tt.awaits
-			f.requested(&mergestate.LandingEffects{CompactRequester: true})
+			f.requested(&rowvalues.LandingEffects{CompactRequester: true})
 			sub := subscribed(watcherA, noticestate.WorkspaceEventDeployed)
 			sub.ParentFollows = true
 			f.subs.subs = []noticestate.WorkspaceSubscription{sub}

@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -611,7 +612,7 @@ type harness struct {
 	spawns *fakeSpawns
 	merges *fakeMerges
 	// visibility overrides liveStanding's derived visibility, by workspace.
-	visibility map[ids.WorkspaceID]visibilitystate.Visibility
+	visibility map[ids.WorkspaceID]onscreenstate.Visibility
 	t          *testing.T
 	log        *dlog.TestSurfaces
 	exits      chan struct{}
@@ -762,7 +763,7 @@ func collapsedFolds(arrangement viewstate.Arrangement, _ dlog.Logger) map[ids.Wo
 // is visible, and every other is not (visibilitystate.Visibilities over the record and
 // its section's folds). A test that needs another visibility sets
 // h.visibility.
-func (h *harness) liveStanding(ws ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+func (h *harness) liveStanding(ws ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
 	h.t.Helper()
 	ctx := context.Background()
 	record, err := h.db.Workspace(ctx, ws)

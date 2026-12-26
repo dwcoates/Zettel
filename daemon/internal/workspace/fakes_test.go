@@ -22,10 +22,13 @@ import (
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -127,7 +130,7 @@ type fakeDB struct {
 	swapResumedParked map[ids.WorkspaceID]bool
 	// owedWork is the start work each binding owes; owedWorkErr fails its
 	// read and settleErr its settlement.
-	owedWork    map[ids.WorkspaceID]promptstate.OwedStartWork
+	owedWork    map[ids.WorkspaceID]rowvalues.OwedStartWork
 	owedWorkErr error
 	// onOwedWork, when set, runs as owed start work is read, and onBook as a
 	// workspace's book is recorded.
@@ -528,7 +531,7 @@ type fakeDB struct {
 
 	// dbFaults is the fault table the fleet opens and closes lost-link rows
 	// in; dbClosed records the ids CloseFault was called with.
-	dbFaults []viewstate.Fault
+	dbFaults []faultstate.Fault
 	dbClosed []ids.FaultID
 	// dbOpened counts every fault ever opened, so an id is never reused
 	// after a close.
@@ -694,7 +697,7 @@ func (d *fakeDB) RetireSpawnedShim(_ context.Context, id ids.WorkspaceID, spawn 
 	return true, nil
 }
 
-func (d *fakeDB) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
+func (d *fakeDB) OpenFault(_ context.Context, f faultstate.Fault) (ids.FaultID, error) {
 	d.dbOpened++
 	id := ids.FaultID(fmt.Sprintf("db-fault-%d", d.dbOpened))
 	f.ID = id
@@ -714,8 +717,8 @@ func (d *fakeDB) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) erro
 	return nil
 }
 
-func (d *fakeDB) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
-	var out []viewstate.Fault
+func (d *fakeDB) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
+	var out []faultstate.Fault
 	for _, f := range d.dbFaults {
 		if scope.Kind != "" && f.Kind != scope.Kind {
 			continue
@@ -1796,7 +1799,7 @@ type interaction struct {
 // writes: a workspace already current is a re-selection, which clears only
 // its attention; any other is made current as WRITE says. It answers the
 // rows it changed as the fake holds them, the current one first.
-func (d *fakeDB) Select(ctx context.Context, id ids.WorkspaceID, write viewstate.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (viewstate.Selection, error) {
+func (d *fakeDB) Select(ctx context.Context, id ids.WorkspaceID, write displaystate.SelectionWrite, narrowed *ids.WorkspaceID, at time.Time) (viewstate.Selection, error) {
 	if d.selectErr != nil {
 		return viewstate.Selection{}, d.selectErr
 	}
@@ -1811,11 +1814,11 @@ func (d *fakeDB) Select(ctx context.Context, id ids.WorkspaceID, write viewstate
 			out.Previous = &previous
 		}
 		switch write {
-		case viewstate.SelectRecording:
+		case displaystate.SelectRecording:
 			if err := d.SetCurrent(ctx, id, at); err != nil {
 				return viewstate.Selection{}, err
 			}
-		case viewstate.SelectKeepingHistory:
+		case displaystate.SelectKeepingHistory:
 			if err := d.SetCurrentKeepingLastSelected(ctx, id, at); err != nil {
 				return viewstate.Selection{}, err
 			}
@@ -2383,7 +2386,7 @@ func (d *fakeDB) Lineage(_ context.Context, id ids.WorkspaceID) ([]sessionstate.
 
 // BindSession records the session and forgets the workspace's fork records,
 // as the store does in one transaction.
-func (d *fakeDB) BindSession(ctx context.Context, s sessionstate.Session, owed *promptstate.OwedStartWork) error {
+func (d *fakeDB) BindSession(ctx context.Context, s sessionstate.Session, owed *rowvalues.OwedStartWork) error {
 	// A park is recorded only through ParkSession: a bind may carry the one the
 	// stored row already holds, never write a new one.
 	if s.Terminal != nil && s.Terminal.Kind == sessionstate.TerminalParked {
@@ -2398,7 +2401,7 @@ func (d *fakeDB) BindSession(ctx context.Context, s sessionstate.Session, owed *
 	delete(d.contextSummaries, s.Workspace)
 	if owed != nil {
 		if d.owedWork == nil {
-			d.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{}
+			d.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{}
 		}
 		d.owedWork[s.Workspace] = *owed
 	}
@@ -2418,19 +2421,19 @@ func (d *fakeDB) OweCompaction(_ context.Context, id ids.WorkspaceID) (bool, err
 		return false, nil
 	}
 	if d.owedWork == nil {
-		d.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{}
+		d.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{}
 	}
-	d.owedWork[id] = promptstate.OwedStartWork{Compact: true}
+	d.owedWork[id] = rowvalues.OwedStartWork{Compact: true}
 	return true, nil
 }
 
 // OwedStartWork answers the work the binding recorded as owed.
-func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (promptstate.OwedStartWork, bool, error) {
+func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (rowvalues.OwedStartWork, bool, error) {
 	if d.onOwedWork != nil {
 		d.onOwedWork()
 	}
 	if d.owedWorkErr != nil {
-		return promptstate.OwedStartWork{}, false, d.owedWorkErr
+		return rowvalues.OwedStartWork{}, false, d.owedWorkErr
 	}
 	owed, found := d.owedWork[id]
 	return owed, found, nil
@@ -2488,7 +2491,7 @@ func (d *fakeDB) SwapParkedConversation(_ context.Context, id ids.WorkspaceID, s
 
 // BindSessionToOwnFork binds the session with no conversation and records the
 // own fork it owes, as the store does in one transaction.
-func (d *fakeDB) BindSessionToOwnFork(ctx context.Context, s sessionstate.Session, parentVendorSessionID string, owed *promptstate.OwedStartWork) error {
+func (d *fakeDB) BindSessionToOwnFork(ctx context.Context, s sessionstate.Session, parentVendorSessionID string, owed *rowvalues.OwedStartWork) error {
 	if err := d.BindSession(ctx, s, owed); err != nil {
 		return err
 	}
@@ -5158,7 +5161,7 @@ func (s *fakeSurfaces) Close() error { return nil }
 type fakeHealth struct {
 	health.Reporter
 
-	opened []viewstate.Fault
+	opened []faultstate.Fault
 	// closed records the faults CloseFault was called with, and a closed
 	// fault leaves the standing list.
 	closed []ids.FaultID
@@ -5170,7 +5173,7 @@ type fakeHealth struct {
 	listErr error
 }
 
-func (h *fakeHealth) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
+func (h *fakeHealth) OpenFault(_ context.Context, f faultstate.Fault) (ids.FaultID, error) {
 	if h.openErr != nil {
 		return "", h.openErr
 	}
@@ -5195,11 +5198,11 @@ func (h *fakeHealth) CloseFault(_ context.Context, id ids.FaultID) error {
 	return nil
 }
 
-func (h *fakeHealth) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (h *fakeHealth) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	if h.listErr != nil {
 		return nil, h.listErr
 	}
-	var out []viewstate.Fault
+	var out []faultstate.Fault
 	for _, f := range h.opened {
 		if scope.Kind != "" && f.Kind != scope.Kind {
 			continue
@@ -6949,8 +6952,8 @@ func (d *fakeDB) TreeWrapColumns(_ context.Context, id ids.WorkspaceID) (uint32,
 func (d *fakeDB) SetTreeWrapColumns(_ context.Context, id ids.WorkspaceID, columns *uint32) error {
 	d.treeWrapMu.Lock()
 	defer d.treeWrapMu.Unlock()
-	if columns != nil && (*columns < viewstate.MinTreeWrapColumns || *columns > viewstate.MaxTreeWrapColumns) {
-		return &viewstate.TreeWrapRangeError{Requested: *columns}
+	if columns != nil && (*columns < displaystate.MinTreeWrapColumns || *columns > displaystate.MaxTreeWrapColumns) {
+		return &displaystate.TreeWrapRangeError{Requested: *columns}
 	}
 	if d.treeWrapSetErr != nil {
 		return d.treeWrapSetErr

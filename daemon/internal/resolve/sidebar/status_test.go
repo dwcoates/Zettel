@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -1232,7 +1233,7 @@ func TestAnIdleAsyncRowOverAnUnreadTurnEndNamesIt(t *testing.T) {
 
 func TestAnIdleAsyncRowOverARestoredUnreadFailedTurnNamesTurnFailed(t *testing.T) {
 	// Arrange: a daemon that did not see the failed turn, with detached work live.
-	r, _ := resultResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultFailed})
+	r, _ := resultResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultFailed})
 
 	// Act.
 	r.OnLiveWorkChanged(theWS, liveShell())

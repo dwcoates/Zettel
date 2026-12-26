@@ -9,8 +9,8 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -107,7 +107,7 @@ type beatPlan struct {
 	parked bool
 	// bringUp is what the session's own bring-up holds (sessionstate.Session
 	// .BringUpHold), as the plan was made.
-	bringUp visibilitystate.ShimHold
+	bringUp onscreenstate.ShimHold
 	// idleSince is when the workspace last did real work, as the record the
 	// plan was read from says (workspacestate.Workspace.IdleSince).
 	idleSince time.Time

@@ -12,8 +12,8 @@ import (
 	"context"
 	"time"
 
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -768,8 +768,8 @@ type Topic = publish.Topic[*frontendv1.FeedRow]
 type DurableRows interface {
 	// PutDurableFeedRow answers whether the row is IN THE RECORD: false is a
 	// row a read-only handle holds until its promotion writes it.
-	PutDurableFeedRow(ctx context.Context, row viewstate.DurableFeedRow) (bool, error)
-	DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error)
+	PutDurableFeedRow(ctx context.Context, row displaystate.DurableFeedRow) (bool, error)
+	DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]displaystate.DurableFeedRow, error)
 	ClearDurableFeedRows(ctx context.Context, id ids.WorkspaceID) error
 	// DurableFeedRowRank answers the plane and order key one durable row is
 	// recorded at, found false for a row never recorded.

@@ -19,8 +19,8 @@ import (
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -1482,7 +1482,7 @@ func (f *Fleet) freshAnnounced(ctx context.Context, log dlog.Logger, ws ids.Work
 // re-classification of the SAME id must not stack a second copy of it.
 func (f *Fleet) noteConversationAbandoned(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, vendorSessionID string, cause error) {
 	workspace := ws
-	standing, err := f.deps.DB.OpenFaults(ctx, viewstate.FaultScope{Workspace: &workspace, Kind: health.KindConversationAbandoned})
+	standing, err := f.deps.DB.OpenFaults(ctx, faultstate.FaultScope{Workspace: &workspace, Kind: health.KindConversationAbandoned})
 	if err != nil {
 		log.Error(opBringUp, "could not read the standing abandoned-conversation faults", dlog.Context{"cause": err.Error()})
 		return
@@ -1495,7 +1495,7 @@ func (f *Fleet) noteConversationAbandoned(ctx context.Context, log dlog.Logger, 
 			return
 		}
 	}
-	if _, err := f.deps.DB.OpenFault(ctx, viewstate.Fault{
+	if _, err := f.deps.DB.OpenFault(ctx, faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindConversationAbandoned,
 		Detail:    "the recorded conversation had no transcript; the session came up fresh",
@@ -2839,7 +2839,7 @@ func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir,
 // `start_failed`, which is the sentence the user needs.
 func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, cause error) {
 	workspace := ws
-	fault := viewstate.Fault{
+	fault := faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindShimStartFailed,
 		Detail:    "the workspace's shim would not come up",
@@ -2889,7 +2889,7 @@ func (f *Fleet) noteSessionRefused(ctx context.Context, log dlog.Logger, ws ids.
 		return
 	}
 	workspace := ws
-	fault := viewstate.Fault{
+	fault := faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindResumeFailed,
 		Detail:    "the shim refused to start this workspace's session",

@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -29,11 +29,11 @@ func (s *server) UpdateTreeWrapColumns(
 	}
 	columns := treeWrapColumnsOf(req.Msg)
 	if err := s.deps.Verbs.UpdateTreeWrapColumns(ctx, subject.Record.ID, columns); err != nil {
-		var outside *viewstate.TreeWrapRangeError
+		var outside *displaystate.TreeWrapRangeError
 		if errors.As(err, &outside) {
 			resp.Result = &zettelv1.UpdateTreeWrapColumnsResponse_Error{Error: &zettelv1.UpdateTreeWrapColumnsError{
 				Cause: &zettelv1.UpdateTreeWrapColumnsError_InvalidColumns{InvalidColumns: &zettelv1.UpdateTreeWrapColumnsInvalidColumns{
-					Requested: outside.Requested, Minimum: viewstate.MinTreeWrapColumns, Maximum: viewstate.MaxTreeWrapColumns,
+					Requested: outside.Requested, Minimum: displaystate.MinTreeWrapColumns, Maximum: displaystate.MaxTreeWrapColumns,
 				}},
 			}}
 			return connect.NewResponse(resp), nil

@@ -3,8 +3,8 @@ package merge
 import (
 	"context"
 
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -297,7 +297,7 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 }
 
 // decodeStored decodes one durable row (Deps.DecodeStoredRow).
-func (o *orchestrator) decodeStored(stored viewstate.DurableFeedRow) (*frontendv1.FeedRow, error) {
+func (o *orchestrator) decodeStored(stored displaystate.DurableFeedRow) (*frontendv1.FeedRow, error) {
 	row, _, err := o.deps.DecodeStoredRow(stored.Row)
 	return row, err
 }

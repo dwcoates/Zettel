@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/sessionwhy"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -787,7 +787,7 @@ func TestAWithheldStandDownIsTakenOnceTheWorkspaceIsHiddenAgain(t *testing.T) {
 // holdWhileItsCauseStands has H's roster hold every idle shim up with no end
 // of its own, as a one-shot's does.
 func holdWhileItsCauseStands(h *harness) {
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{Indefinite: true} }
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{Indefinite: true} }
 }
 
 func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
@@ -795,8 +795,8 @@ func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
 	h := newHarness(t, knownCold())
 	holdWhileItsCauseStands(h)
 	h.reconcile("a session came up")
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold {
-		return visibilitystate.ShimHold{Until: now.Add(time.Minute)}
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold {
+		return onscreenstate.ShimHold{Until: now.Add(time.Minute)}
 	}
 
 	// Act
@@ -870,19 +870,19 @@ func TestASessionNoLongerServedIsForgottenInTheFactsTable(t *testing.T) {
 func TestAnIdleParkFollowsTheWorkspacesShimHold(t *testing.T) {
 	tests := []struct {
 		name       string
-		hold       visibilitystate.ShimHold
+		hold       onscreenstate.ShimHold
 		wantParked bool
 		wantArmed  bool
 	}{
-		{name: "a hold while its cause stands arms nothing and parks nothing", hold: visibilitystate.ShimHold{Indefinite: true}},
-		{name: "a hold that ends later arms the park at its end", hold: visibilitystate.ShimHold{Until: now.Add(time.Minute)}, wantArmed: true},
-		{name: "no hold parks the idle session at once", hold: visibilitystate.ShimHold{}, wantParked: true},
+		{name: "a hold while its cause stands arms nothing and parks nothing", hold: onscreenstate.ShimHold{Indefinite: true}},
+		{name: "a hold that ends later arms the park at its end", hold: onscreenstate.ShimHold{Until: now.Add(time.Minute)}, wantArmed: true},
+		{name: "no hold parks the idle session at once", hold: onscreenstate.ShimHold{}, wantParked: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, knownCold())
-			h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return tt.hold }
+			h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return tt.hold }
 
 			// Act
 			h.reconcile("a session came up")
@@ -903,7 +903,7 @@ func TestAShimHoldChangeReconcilesTheWorkspace(t *testing.T) {
 	h := newHarness(t, knownCold())
 	holdWhileItsCauseStands(h)
 	h.reconcile("a session came up")
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{} }
 
 	// Act
 	h.keeper.ShimHoldChanged(theWorkspace)
@@ -928,7 +928,7 @@ func TestASessionBroughtUpForWorkIsNeverParkedBeforeItsTurnCloses(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: no roster hold at all, which alone would park it.
 			h := newHarness(t, knownCold())
-			h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
+			h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{} }
 			s := liveSession(theWorkspace)
 			up := now.Add(-tt.upAgo)
 			s.WorkBroughtUpAt = &up
@@ -952,7 +952,7 @@ func TestClosingAWorkspaceInRemoteControlStandsNothingDown(t *testing.T) {
 	rec.Finished = true
 	rec.Finish = &workspacestate.Finish{At: now}
 	h := newHarness(t, rec)
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{} }
 	h.db.remote = map[ids.WorkspaceID]bool{theWorkspace: true}
 
 	// Act
@@ -978,7 +978,7 @@ func TestAClosedWorkspacesSessionIsParkedAtOnceAndOwesOneLastBeat(t *testing.T) 
 	rec.Finished = true
 	rec.Finish = &workspacestate.Finish{At: now}
 	h := newHarness(t, rec)
-	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) onscreenstate.ShimHold { return onscreenstate.ShimHold{} }
 
 	// Act
 	h.reconcile("the workspace was closed or reopened")

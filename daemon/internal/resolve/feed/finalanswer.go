@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -70,17 +70,17 @@ const DefaultAnswerStall = 90 * time.Second
 // path every fault reaches it by, rather than by plumbing beside this raise.
 type FaultRecorder interface {
 	// OpenFault records a fault that now stands.
-	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
+	OpenFault(ctx context.Context, f faultstate.Fault) (ids.FaultID, error)
 	// CloseFault retracts one by id.
 	CloseFault(ctx context.Context, id ids.FaultID, at time.Time) error
 	// OpenFaults lists the standing faults in scope, which is what the
 	// turn-started recovery edge reads to close every fault that ends there.
-	OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error)
+	OpenFaults(ctx context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error)
 	// FaultRecorded answers whether a fault raised about the same occurrence
 	// was ever recorded, open or resolved, by this daemon or any before it.
 	// It is what a turn's terminal verdict reads before it is raised, so a
 	// terminal replayed on every boot raises its verdict once.
-	FaultRecorded(ctx context.Context, m viewstate.FaultMatch) (bool, error)
+	FaultRecorded(ctx context.Context, m faultstate.FaultMatch) (bool, error)
 }
 
 // answerFaultState is the ONE final-answer fault standing for a workspace.
@@ -289,7 +289,7 @@ func (r *resolver) raiseAnswerFaultJudged(s *wsState, verdict answerVerdict, rec
 	// open, and a later close of it is queued behind the open, so it reads
 	// the id the open set. An open that fails leaves no fault standing.
 	r.afterUnlock(func(hold storeHold) {
-		id, err := r.deps.Faults.OpenFault(context.Background(), viewstate.Fault{
+		id, err := r.deps.Faults.OpenFault(context.Background(), faultstate.Fault{
 			Workspace: &ws,
 			Kind:      health.KindFinalAnswerUnresolved,
 			Detail:    message.Template(),
@@ -318,7 +318,7 @@ func (r *resolver) raiseAnswerFaultJudged(s *wsState, verdict answerVerdict, rec
 // than dropped on a read that failed; the failure itself is ERROR. It runs off
 // the lock (raiseAnswerFault).
 func (r *resolver) answerVerdictRecorded(log dlog.Logger, ws ids.WorkspaceID, turn, unit, why string) bool {
-	recorded, err := r.deps.Faults.FaultRecorded(context.Background(), viewstate.FaultMatch{
+	recorded, err := r.deps.Faults.FaultRecorded(context.Background(), faultstate.FaultMatch{
 		Workspace: ws,
 		Kind:      health.KindFinalAnswerUnresolved,
 		Evidence:  map[string]string{"turn": turn, "unit": unit, "why": why},
@@ -352,7 +352,7 @@ func (r *resolver) closeAnswerFault(s *wsState, edge health.Edge, because string
 		if fault.id == "" {
 			return
 		}
-		health.CloseFaultOn(context.Background(), r.deps.Faults, log, edge, viewstate.Fault{
+		health.CloseFaultOn(context.Background(), r.deps.Faults, log, edge, faultstate.Fault{
 			ID:        fault.id,
 			Workspace: &ws,
 			Kind:      health.KindFinalAnswerUnresolved,

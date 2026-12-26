@@ -2,7 +2,7 @@ package feed
 
 import (
 	"zettel/daemon/internal/prose"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -46,7 +46,7 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 	// sink still files this unit's usage for the prose bubble; this handler
 	// simply never presents it.
 	bubble := &frontendv1.FeedResponse{Thinking: true}
-	pace := r.revealSourceOf(s, agent, viewstate.RevealKindThinking)
+	pace := r.revealSourceOf(s, agent, displaystate.RevealKindThinking)
 
 	switch state := thinking.GetResult().(type) {
 	case *conversationv1.AgentThinking_Start:
@@ -98,7 +98,7 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 				dlog.Context{"unit": unit})
 			return nil, errNotARow
 		}
-		if !r.takeFragment(s, agent, unit, viewstate.RevealKindThinking, fold, text.Text.BeginsAtByte, text.Text.GetNewText()) {
+		if !r.takeFragment(s, agent, unit, displaystate.RevealKindThinking, fold, text.Text.BeginsAtByte, text.Text.GetNewText()) {
 			return nil, errNotARow
 		}
 		if text.Text.GetNewText() != "" {

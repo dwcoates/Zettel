@@ -17,9 +17,9 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -87,7 +87,7 @@ func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 			ws := h.register(t, t.TempDir(), tt.lock)
 			workspace := ws.ID
 			h.rollout.onReconcile = func() {
-				if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{
+				if _, err := h.db.OpenFault(context.Background(), faultstate.Fault{
 					Workspace: &workspace, Kind: health.KindBounceUnknown,
 				}); err != nil {
 					t.Errorf("OpenFault: %v", err)
@@ -98,7 +98,7 @@ func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 			if _, err := h.seq.Run(context.Background()); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &workspace, Kind: health.KindBounceUnknown})
+			open, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &workspace, Kind: health.KindBounceUnknown})
 
 			// Assert.
 			if err != nil {

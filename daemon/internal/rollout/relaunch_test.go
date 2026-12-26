@@ -11,8 +11,8 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -323,7 +323,7 @@ func TestAResumeThatFailsHardRecordsTheWorkspacesOwnFault(t *testing.T) {
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
-	faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+	faults, faultErr := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 
 	// Assert
 	if err == nil {
@@ -348,7 +348,7 @@ func TestAResumeWhoseShimThisDaemonStoodDownEndsUnregistered(t *testing.T) {
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
-	faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+	faults, faultErr := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 	_, held, leaseErr := h.db.Lease(context.Background(), ws)
 
 	// Assert
@@ -388,7 +388,7 @@ func TestAnInstallOfAWorkspaceThatIsGoneEndsUnregistered(t *testing.T) {
 
 			// Act
 			err := runRelaunch(t, h, ws, ReasonRestartVerb)
-			faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+			faults, faultErr := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 			_, held, leaseErr := h.db.Lease(context.Background(), ws)
 			h.fleet.mu.Lock()
 			fresh := h.fleet.prelaunched[ws]
@@ -1451,7 +1451,7 @@ func TestARelaunchClosesTheFaultsWhoseLifetimeEndsThere(t *testing.T) {
 			if tt.cold {
 				h.fleet.resumeCold[ws] = &conversationv1.SessionCold{}
 			}
-			if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
+			if _, err := h.db.OpenFault(context.Background(), faultstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
@@ -1459,7 +1459,7 @@ func TestARelaunchClosesTheFaultsWhoseLifetimeEndsThere(t *testing.T) {
 			if err := runRelaunch(t, h, ws, ReasonRestartVerb); err != nil {
 				t.Fatalf("bounce: %v", err)
 			}
-			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: tt.kind})
+			open, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: tt.kind})
 
 			// Assert
 			if err != nil {
@@ -2318,7 +2318,7 @@ func TestARelaunchEndedByItsContextReadsTheContextsCause(t *testing.T) {
 
 			// Act
 			err := bounceAndWait(t, h, ws, ReasonRestartVerb, false)
-			faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+			faults, faultErr := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 
 			// Assert
 			if got := bounce.OutcomeOf(err); got != tc.wantOutcome {

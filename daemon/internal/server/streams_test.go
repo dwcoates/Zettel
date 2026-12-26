@@ -20,7 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/workspaceapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -1905,7 +1905,7 @@ func TestANotVisibleWorkspacesClosedStreamsAreNoSeveredHop(t *testing.T) {
 	webCtx, closePage := context.WithCancel(ctx)
 	openWebStream(t, h, webCtx)
 	h.Footer.AwaitEdge(t) // the web open
-	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
+	h.Sidebar.setVisibility(testWorkspaceID, onscreenstate.NotVisible)
 
 	// Act
 	closePage()
@@ -1924,7 +1924,7 @@ func TestWatchWebWorkspaceRefusesAWorkspaceThatIsNotVisible(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
 	h := newHarness(t, logsInto(log))
-	h.Sidebar.setVisibility(testWorkspaceID, visibilitystate.NotVisible)
+	h.Sidebar.setVisibility(testWorkspaceID, onscreenstate.NotVisible)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

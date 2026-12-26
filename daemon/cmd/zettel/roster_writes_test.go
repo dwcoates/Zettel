@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -18,11 +18,11 @@ import (
 // their gate for the first workspace named "ws-held" until it is closed.
 type heldSinks struct {
 	mu       sync.Mutex
-	results  []*promptstate.TurnResult
+	results  []*rowvalues.TurnResult
 	viewed   []string
 	statuses []time.Time
 	labels   []*workspacestate.QueueLabel
-	visible  []visibilitystate.Visibility
+	visible  []onscreenstate.Visibility
 	gate     chan struct{}
 	entered  chan struct{}
 	// err is what every write not held answers, recording nothing.
@@ -42,7 +42,7 @@ func (h *heldSinks) hold(ws ids.WorkspaceID) bool {
 	return true
 }
 
-func (h *heldSinks) result(ws ids.WorkspaceID, result *promptstate.TurnResult) error {
+func (h *heldSinks) result(ws ids.WorkspaceID, result *rowvalues.TurnResult) error {
 	if h.hold(ws) {
 		return nil
 	}
@@ -94,7 +94,7 @@ func (h *heldSinks) queueLabel(ws ids.WorkspaceID, label *workspacestate.QueueLa
 	return nil
 }
 
-func (h *heldSinks) visibilities(changes map[ids.WorkspaceID]visibilitystate.Visibility) map[ids.WorkspaceID]error {
+func (h *heldSinks) visibilities(changes map[ids.WorkspaceID]onscreenstate.Visibility) map[ids.WorkspaceID]error {
 	if _, held := changes["ws-held"]; held && h.hold("ws-held") {
 		return nil
 	}
@@ -121,12 +121,12 @@ func TestRosterWritesReturnWhileTheWriteIsHeld(t *testing.T) {
 		name   string
 		submit func(w *rosterWrites)
 	}{
-		{name: "a result", submit: func(w *rosterWrites) { w.ResultSink()("ws-held", &promptstate.TurnResult{End: "completed"}) }},
+		{name: "a result", submit: func(w *rosterWrites) { w.ResultSink()("ws-held", &rowvalues.TurnResult{End: "completed"}) }},
 		{name: "a viewed fact", submit: func(w *rosterWrites) { w.ViewedSink()("ws-held", "done") }},
 		{name: "a status change", submit: func(w *rosterWrites) { w.StatusChangeSink()("ws-held", statusChangeInstant) }},
 		{name: "a queue label", submit: func(w *rosterWrites) { w.QueueLabelSink()("ws-held", nil) }},
 		{name: "a visibility", submit: func(w *rosterWrites) {
-			w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-held": visibilitystate.NotVisible})
+			w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-held": onscreenstate.NotVisible})
 		}},
 	}
 	for _, tt := range tests {
@@ -153,7 +153,7 @@ func TestRosterWritesKeepTheNewerResult(t *testing.T) {
 	w := sinks.writes()
 	w.ResultSink()("ws-held", nil)
 	<-sinks.entered
-	first, second := &promptstate.TurnResult{End: "failed"}, &promptstate.TurnResult{End: "completed"}
+	first, second := &rowvalues.TurnResult{End: "failed"}, &rowvalues.TurnResult{End: "completed"}
 
 	// Act
 	w.ResultSink()("ws-1", first)
@@ -162,7 +162,7 @@ func TestRosterWritesKeepTheNewerResult(t *testing.T) {
 	w.Close()
 
 	// Assert
-	if !reflect.DeepEqual(sinks.results, []*promptstate.TurnResult{second}) {
+	if !reflect.DeepEqual(sinks.results, []*rowvalues.TurnResult{second}) {
 		t.Fatalf("results written = %v, want only the newer one", sinks.results)
 	}
 }
@@ -230,18 +230,18 @@ func TestRosterWritesKeepTheLatestVisibility(t *testing.T) {
 	// Arrange
 	sinks := newHeldSinks()
 	w := sinks.writes()
-	w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-held": visibilitystate.Selected})
+	w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-held": onscreenstate.Selected})
 	<-sinks.entered
 
 	// Act: the workspace is shown, then stops being shown, before either is
 	// written.
-	w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.UnselectedVisible})
-	w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.NotVisible})
+	w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.UnselectedVisible})
+	w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.NotVisible})
 	close(sinks.gate)
 	w.Close()
 
 	// Assert
-	if !reflect.DeepEqual(sinks.visible, []visibilitystate.Visibility{visibilitystate.NotVisible}) {
+	if !reflect.DeepEqual(sinks.visible, []onscreenstate.Visibility{onscreenstate.NotVisible}) {
 		t.Fatalf("visibilities written = %v, want only the latest", sinks.visible)
 	}
 }
@@ -250,19 +250,19 @@ func TestRosterWritesCloseWritesWhatIsHeld(t *testing.T) {
 	// Arrange
 	sinks := newHeldSinks()
 	w := sinks.writes()
-	result := &promptstate.TurnResult{End: "completed"}
+	result := &rowvalues.TurnResult{End: "completed"}
 	w.ResultSink()("ws-1", result)
 	w.StatusChangeSink()("ws-1", statusChangeInstant)
 	label := &workspacestate.QueueLabel{Word: "testing", Since: statusChangeInstant}
 	w.QueueLabelSink()("ws-1", label)
-	w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{"ws-1": visibilitystate.Selected})
+	w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.Selected})
 
 	// Act
 	w.Close()
 
 	// Assert
-	if !reflect.DeepEqual(sinks.results, []*promptstate.TurnResult{result}) || !reflect.DeepEqual(sinks.statuses, []time.Time{statusChangeInstant}) ||
-		!reflect.DeepEqual(sinks.labels, []*workspacestate.QueueLabel{label}) || !reflect.DeepEqual(sinks.visible, []visibilitystate.Visibility{visibilitystate.Selected}) {
+	if !reflect.DeepEqual(sinks.results, []*rowvalues.TurnResult{result}) || !reflect.DeepEqual(sinks.statuses, []time.Time{statusChangeInstant}) ||
+		!reflect.DeepEqual(sinks.labels, []*workspacestate.QueueLabel{label}) || !reflect.DeepEqual(sinks.visible, []onscreenstate.Visibility{onscreenstate.Selected}) {
 		t.Fatalf("written = %v, %v, %v, %v; want every change written by Close", sinks.results, sinks.statuses, sinks.labels, sinks.visible)
 	}
 }
@@ -281,7 +281,7 @@ func submitOneOfEach() []struct {
 		{name: "a status change", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.StatusChangeSink()(ws, statusChangeInstant) }},
 		{name: "a queue label", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.QueueLabelSink()(ws, nil) }},
 		{name: "a visibility", submit: func(w *rosterWrites, ws ids.WorkspaceID) {
-			w.VisibilitySink()(map[ids.WorkspaceID]visibilitystate.Visibility{ws: visibilitystate.Selected})
+			w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{ws: onscreenstate.Selected})
 		}},
 	}
 }

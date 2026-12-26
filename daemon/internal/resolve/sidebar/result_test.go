@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -21,16 +22,16 @@ import (
 // resultReport is one call of the result sink.
 type resultReport struct {
 	ws     ids.WorkspaceID
-	result *promptstate.TurnResult
+	result *rowvalues.TurnResult
 }
 
 // resultResolver builds a live resolver whose one workspace's durable record
 // holds STORED, recording every result it reports.
-func resultResolver(t *testing.T, stored *promptstate.TurnResult) (sidebar.Resolver, *[]resultReport) {
+func resultResolver(t *testing.T, stored *rowvalues.TurnResult) (sidebar.Resolver, *[]resultReport) {
 	t.Helper()
 	reports := &[]resultReport{}
 	r, _ := newResolver(t, sidebar.WithResultSink(
-		func(ws ids.WorkspaceID, result *promptstate.TurnResult) {
+		func(ws ids.WorkspaceID, result *rowvalues.TurnResult) {
 			*reports = append(*reports, resultReport{ws: ws, result: result})
 		}))
 	rec := workspace(string(theWS), "one")
@@ -44,11 +45,11 @@ func resultResolver(t *testing.T, stored *promptstate.TurnResult) (sidebar.Resol
 func TestARestoredResultDrawsTheRowAsItStood(t *testing.T) {
 	tests := []struct {
 		name       string
-		stored     *promptstate.TurnResult
+		stored     *rowvalues.TurnResult
 		wantStatus string
 	}{
-		{name: "an interrupted is interrupted", stored: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "interrupted"},
-		{name: "a failed turn is turn_failed", stored: &promptstate.TurnResult{End: promptstate.TurnResultFailed}, wantStatus: "turn_failed"},
+		{name: "an interrupted is interrupted", stored: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a failed turn is turn_failed", stored: &rowvalues.TurnResult{End: rowvalues.TurnResultFailed}, wantStatus: "turn_failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +81,7 @@ func TestATurnEndIsReportedOnceAndAnInteractionReportsNoResult(t *testing.T) {
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Assert: the result is how the turn ended; viewing it is another fact.
-	want := []promptstate.TurnResult{{End: promptstate.TurnResultDone}}
+	want := []rowvalues.TurnResult{{End: rowvalues.TurnResultDone}}
 	if len(*reports) != len(want) {
 		t.Fatalf("reports = %+v, want %v", *reports, want)
 	}
@@ -93,7 +94,7 @@ func TestATurnEndIsReportedOnceAndAnInteractionReportsNoResult(t *testing.T) {
 
 func TestANewTurnRetiresTheRestoredResultAndReportsItGone(t *testing.T) {
 	// Arrange.
-	r, reports := resultResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone})
+	r, reports := resultResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone})
 
 	// Act.
 	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
@@ -118,7 +119,7 @@ type viewedReport struct {
 // viewedResolver builds a live resolver whose one workspace's durable record
 // holds the turn end STORED and the viewed arm VIEWED, recording every viewed
 // fact it reports.
-func viewedResolver(t *testing.T, stored *promptstate.TurnResult, viewed string) (sidebar.Resolver, *[]viewedReport) {
+func viewedResolver(t *testing.T, stored *rowvalues.TurnResult, viewed string) (sidebar.Resolver, *[]viewedReport) {
 	t.Helper()
 	reports := &[]viewedReport{}
 	r, _ := newResolver(t, sidebar.WithViewedSink(
@@ -148,7 +149,7 @@ func TestARestoredViewedFactDrawsTheRowViewedWhateverItsArm(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange / Act: a daemon that did not see the interaction.
-			r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, tt.viewed)
+			r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, tt.viewed)
 
 			// Assert.
 			row := onlyRow(t, r)
@@ -167,7 +168,7 @@ func TestARestoredViewedFactDrawsTheRowViewedWhateverItsArm(t *testing.T) {
 
 func TestLeavingADraftLowersTheViewedFactAndReportsIt(t *testing.T) {
 	// Arrange.
-	r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Act.
@@ -185,7 +186,7 @@ func TestLeavingADraftLowersTheViewedFactAndReportsIt(t *testing.T) {
 
 func TestLeavingADraftOnAnUnviewedRowReportsNothing(t *testing.T) {
 	// Arrange.
-	r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 
 	// Act.
 	r.SetUnviewed(theWS, afterTurnEnd)
@@ -198,7 +199,7 @@ func TestLeavingADraftOnAnUnviewedRowReportsNothing(t *testing.T) {
 
 func TestInteractingAgainAfterLeavingADraftViewsTheRowAgain(t *testing.T) {
 	// Arrange.
-	r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 	r.SetInteracted(theWS, afterTurnEnd)
 	r.SetUnviewed(theWS, afterTurnEnd)
 
@@ -216,7 +217,7 @@ func TestInteractingAgainAfterLeavingADraftViewsTheRowAgain(t *testing.T) {
 // the switch it made, which reports the draft left behind.
 func TestALinkFollowedBeforeADraftWasLeftViewsNothing(t *testing.T) {
 	// Arrange.
-	r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 	r.SetInteracted(theWS, afterTurnEnd)
 	r.SetUnviewed(theWS, afterTurnEnd.Add(time.Second))
 
@@ -248,7 +249,7 @@ func TestALiveTurnBeforeTheRegistryIsNotOverwrittenByTheRecord(t *testing.T) {
 
 	// Act.
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	r.SetRegistry(registry(rec))
 
 	// Assert.
@@ -285,12 +286,12 @@ func TestAViewedFactAnotherDaemonRecordsIsTakenUntilOneIsDecidedHere(t *testing.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, tt.before)
+			r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, tt.before)
 			tt.here(r)
 
 			// Act.
 			rec := workspace(string(theWS), "one")
-			rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+			rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 			rec.ViewedStatus = tt.after
 			r.SetRegistry(registry(rec))
 
@@ -322,13 +323,13 @@ func TestAnInteractionOnARowStillMirroredIsDecidedHere(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, tt.recorded)
+			r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, tt.recorded)
 			mirrorRow(r, "done")
 			tt.interact(r)
 
 			// Act: the registry is read, and the mirror lets go of the row.
 			rec := workspace(string(theWS), "one")
-			rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+			rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 			rec.ViewedStatus = tt.recorded
 			r.SetRegistry(registry(rec))
 			r.SetIncumbentArms(nil)
@@ -362,7 +363,7 @@ func TestAnInteractionBeforeTheLastTurnStartedViewsNothing(t *testing.T) {
 		}},
 		{name: "a turn another daemon recorded", start: func(r sidebar.Resolver) {
 			rec := workspace(string(theWS), "one")
-			rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+			rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 			rec.LastTurnStartedAt = &started
 			r.SetRegistry(registry(rec))
 		}},
@@ -379,7 +380,7 @@ func TestAnInteractionBeforeTheLastTurnStartedViewsNothing(t *testing.T) {
 			} {
 				t.Run(at.name, func(t *testing.T) {
 					// Arrange
-					r, _ := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+					r, _ := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 					tt.start(r)
 
 					// Act
@@ -402,11 +403,11 @@ func TestAnInteractionBeforeTheLastTurnStartedViewsNothing(t *testing.T) {
 func TestAResultTheDaemonARowWasHandedToRecordsIsDrawnHere(t *testing.T) {
 	tests := []struct {
 		name          string
-		before, after *promptstate.TurnResult
+		before, after *rowvalues.TurnResult
 		want          string
 	}{
-		{name: "a result cleared there", before: &promptstate.TurnResult{End: promptstate.TurnResultDone}, want: "ready"},
-		{name: "a turn that ended there", after: &promptstate.TurnResult{End: promptstate.TurnResultFailed}, want: "turn_failed"},
+		{name: "a result cleared there", before: &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, want: "ready"},
+		{name: "a turn that ended there", after: &rowvalues.TurnResult{End: rowvalues.TurnResultFailed}, want: "turn_failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -433,13 +434,13 @@ func TestAResultTheDaemonARowWasHandedToRecordsIsDrawnHere(t *testing.T) {
 func TestAResultAnotherDaemonRecordsStandsWhenItsRowIsLetGo(t *testing.T) {
 	tests := []struct {
 		name       string
-		before     *promptstate.TurnResult
-		after      *promptstate.TurnResult
+		before     *rowvalues.TurnResult
+		after      *rowvalues.TurnResult
 		wantStatus string
 	}{
-		{name: "a turn that ended there", after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "interrupted"},
-		{name: "a turn that ended otherwise there", before: &promptstate.TurnResult{End: promptstate.TurnResultDone}, after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "interrupted"},
-		{name: "a result cleared there", before: &promptstate.TurnResult{End: promptstate.TurnResultDone}, wantStatus: "ready"},
+		{name: "a turn that ended there", after: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a turn that ended otherwise there", before: &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, after: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a result cleared there", before: &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, wantStatus: "ready"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -476,7 +477,7 @@ func TestATurnHeardDuringTheAdoptionOutranksAnOlderRecord(t *testing.T) {
 	// Act: the registry brings a result recorded before that turn, and the
 	// mirror lets go of the row.
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}
 	r.SetRegistry(registry(rec))
 	r.SettleFacts(theWS)
 	r.SetIncumbentArms(nil)
@@ -494,17 +495,17 @@ func TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere(t *testing.T) {
 	tests := []struct {
 		name       string
 		then       func(r sidebar.Resolver)
-		after      *promptstate.TurnResult
+		after      *rowvalues.TurnResult
 		wantStatus string
 	}{
-		{name: "a row still served here keeps its own", then: func(sidebar.Resolver) {}, after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "done"},
-		{name: "a turn that ended there", then: giveUp, after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a row still served here keeps its own", then: func(sidebar.Resolver) {}, after: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "done"},
+		{name: "a turn that ended there", then: giveUp, after: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "interrupted"},
 		{name: "a result cleared there", then: giveUp, wantStatus: "ready"},
 		{name: "a turn heard here since, as a taken-back row hears one", then: func(r sidebar.Resolver) {
 			giveUp(r)
 			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
-		}, after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "done"},
+		}, after: &rowvalues.TurnResult{End: rowvalues.TurnResultInterrupted}, wantStatus: "done"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -529,13 +530,13 @@ func TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere(t *testing.T) {
 
 func TestAGivenUpRowFollowsTheRecordOverAnInteractionHere(t *testing.T) {
 	// Arrange: the user viewed the row here, and the workspace was given up.
-	r, _ := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, _ := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 	r.SetInteracted(theWS, afterTurnEnd)
 	r.ReleaseFacts(theWS)
 
 	// Act: a turn started and ended there, clearing the fact.
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	r.SetRegistry(registry(rec))
 
 	// Assert
@@ -559,12 +560,12 @@ func TestAnInteractionOnAGivenUpRowIsNotDecidedHere(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: given up, then interacted with here.
-			r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, tt.before)
+			r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, tt.before)
 			r.ReleaseFacts(theWS)
 			tt.interact(r)
 			*reports = nil
 			rec := workspace(string(theWS), "one")
-			rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+			rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 			rec.ViewedStatus = tt.before
 			r.SetRegistry(registry(rec))
 
@@ -584,10 +585,10 @@ func TestAnInteractionOnAGivenUpRowIsNotDecidedHere(t *testing.T) {
 
 func TestAnInteractionOnAGivenUpRowIsDrawnUntilTheRegistryIsReadAgain(t *testing.T) {
 	// Arrange: given up, and followed since.
-	r, _ := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "")
+	r, _ := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "")
 	r.ReleaseFacts(theWS)
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	r.SetRegistry(registry(rec))
 
 	// Act: the user views the row, and the roster renders again.
@@ -625,18 +626,18 @@ func TestAGivenUpRowStandsUntilTheRegistryIsReadAgain(t *testing.T) {
 // TestASettledRowHandsTheRecordAgainWhatWasDecidedHere: the store refused it
 // while another daemon held the row. What only the record decided stays there.
 func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
-	done := &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	done := &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	tests := []struct {
 		name        string
 		here        func(r sidebar.Resolver)
-		wantResults []*promptstate.TurnResult
+		wantResults []*rowvalues.TurnResult
 		wantViewed  []string
 	}{
 		{name: "nothing decided here", here: func(sidebar.Resolver) {}},
 		{name: "a turn that ended here", here: func(r sidebar.Resolver) {
 			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
-		}, wantResults: []*promptstate.TurnResult{done}, wantViewed: []string{""}},
+		}, wantResults: []*rowvalues.TurnResult{done}, wantViewed: []string{""}},
 		{name: "an interaction here", here: func(r sidebar.Resolver) { r.SetInteracted(theWS, afterTurnEnd) }, wantViewed: []string{"done"}},
 		{name: "a row given up since", here: func(r sidebar.Resolver) {
 			r.SetInteracted(theWS, afterTurnEnd)
@@ -646,11 +647,11 @@ func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			var results []*promptstate.TurnResult
+			var results []*rowvalues.TurnResult
 			var viewed []string
 			statuses := 0
 			r, _ := newResolver(t,
-				sidebar.WithResultSink(func(_ ids.WorkspaceID, result *promptstate.TurnResult) { results = append(results, result) }),
+				sidebar.WithResultSink(func(_ ids.WorkspaceID, result *rowvalues.TurnResult) { results = append(results, result) }),
 				sidebar.WithViewedSink(func(_ ids.WorkspaceID, arm string) { viewed = append(viewed, arm) }),
 				sidebar.WithStatusChangeSink(func(ids.WorkspaceID, time.Time) { statuses++ }))
 			rec := workspace(string(theWS), "one")
@@ -683,7 +684,7 @@ func TestARestoredViewedFactWaitsOutTheBringUpsArms(t *testing.T) {
 		*reports = append(*reports, viewedReport{ws: ws, arm: arm})
 	}))
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
 	r.OnLink(theWS, shimapi.LinkDialing)
@@ -712,7 +713,7 @@ func TestATurnBeforeTheRestoredArmDropsTheRestoredViewedFact(t *testing.T) {
 		*reports = append(*reports, viewedReport{ws: ws, arm: arm})
 	}))
 	rec := workspace(string(theWS), "one")
-	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
+	rec.Result = &rowvalues.TurnResult{End: rowvalues.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
 	r.OnLink(theWS, shimapi.LinkConnected)
@@ -782,7 +783,7 @@ func TestAnInteractionDuringARunningTurnViewsTheRow(t *testing.T) {
 
 func TestARestoredViewedFactSurvivesATurnEndTheAdoptionReplays(t *testing.T) {
 	// Arrange: a daemon that booted after the user read the workspace.
-	r, reports := viewedResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone}, "done")
+	r, reports := viewedResolver(t, &rowvalues.TurnResult{End: rowvalues.TurnResultDone}, "done")
 
 	// Act: the adopted session's last turn end reaches this daemon.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)

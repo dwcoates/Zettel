@@ -6,11 +6,15 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/displaystate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -31,7 +35,7 @@ type (
 	BandSection                     = viewstate.BandSection
 	BeforeSubsection                = viewstate.BeforeSubsection
 	BeforeWorkspace                 = viewstate.BeforeWorkspace
-	CacheLapse                      = sessionstate.CacheLapse
+	CacheLapse                      = rowvalues.CacheLapse
 	CheckWindow                     = deploystate.CheckWindow
 	ChildrenPolicy                  = workspacestate.ChildrenPolicy
 	ClaimStanding                   = promptstate.ClaimStanding
@@ -40,10 +44,10 @@ type (
 	Coalescence                     = promptstate.Coalescence
 	ColdGateRecord                  = sessionstate.ColdGateRecord
 	ColdReadPayment                 = sessionstate.ColdReadPayment
-	ComposerMention                 = viewstate.ComposerMention
-	ComposerMentionKind             = viewstate.ComposerMentionKind
-	ComposerSelection               = viewstate.ComposerSelection
-	ComposerSelectionKind           = viewstate.ComposerSelectionKind
+	ComposerMention                 = displaystate.ComposerMention
+	ComposerMentionKind             = displaystate.ComposerMentionKind
+	ComposerSelection               = displaystate.ComposerSelection
+	ComposerSelectionKind           = displaystate.ComposerSelectionKind
 	ContextUsageRecord              = sessionstate.ContextUsageRecord
 	ConversationPrompt              = promptstate.ConversationPrompt
 	CoveredLandings                 = deploystate.CoveredLandings
@@ -63,14 +67,14 @@ type (
 	DrainSchedule                   = deploystate.DrainSchedule
 	DroppedCommits                  = mergestate.DroppedCommits
 	DuplicateLabelError             = linkstate.DuplicateLabelError
-	DurableFeedRow                  = viewstate.DurableFeedRow
+	DurableFeedRow                  = displaystate.DurableFeedRow
 	FamilyRef                       = workspacestate.FamilyRef
-	Fault                           = viewstate.Fault
-	FaultMatch                      = viewstate.FaultMatch
-	FaultScope                      = viewstate.FaultScope
+	Fault                           = faultstate.Fault
+	FaultMatch                      = faultstate.FaultMatch
+	FaultScope                      = faultstate.FaultScope
 	Filing                          = workspacestate.Filing
 	Finish                          = workspacestate.Finish
-	FooterPanel                     = viewstate.FooterPanel
+	FooterPanel                     = displaystate.FooterPanel
 	FinishCause                     = workspacestate.FinishCause
 	FinishOutcome                   = workspacestate.FinishOutcome
 	FinishPlacement                 = workspacestate.FinishPlacement
@@ -108,7 +112,7 @@ type (
 	KeepaliveRunEnding              = sessionstate.KeepaliveRunEnding
 	KeepaliveRunTokens              = sessionstate.KeepaliveRunTokens
 	LandingChoice                   = workspacestate.LandingChoice
-	LandingEffects                  = mergestate.LandingEffects
+	LandingEffects                  = rowvalues.LandingEffects
 	LandingPath                     = mergestate.LandingPath
 	Lead                            = workspacestate.Lead
 	Lease                           = sessionstate.Lease
@@ -166,7 +170,7 @@ type (
 	OutputAddress                   = promptstate.OutputAddress
 	OwedMove                        = workspacestate.OwedMove
 	OwedRevision                    = promptstate.OwedRevision
-	OwedStartWork                   = promptstate.OwedStartWork
+	OwedStartWork                   = rowvalues.OwedStartWork
 	OwnedLinkUnshownError           = linkstate.OwnedLinkUnshownError
 	ParentChange                    = workspacestate.ParentChange
 	ParentEdge                      = workspacestate.ParentEdge
@@ -216,12 +220,12 @@ type (
 	ResolvedRebase                  = mergestate.ResolvedRebase
 	Retarget                        = workspacestate.Retarget
 	RetireReport                    = workspacestate.RetireReport
-	RevealKind                      = viewstate.RevealKind
-	RevealSpeedWindow               = viewstate.RevealSpeedWindow
+	RevealKind                      = displaystate.RevealKind
+	RevealSpeedWindow               = displaystate.RevealSpeedWindow
 	SectionHeight                   = viewstate.SectionHeight
 	SectionHeightChange             = viewstate.SectionHeightChange
 	Selection                       = viewstate.Selection
-	SelectionWrite                  = viewstate.SelectionWrite
+	SelectionWrite                  = displaystate.SelectionWrite
 	Selections                      = sessionstate.Selections
 	SentNow                         = promptstate.SentNow
 	ServiceRequest                  = linkstate.ServiceRequest
@@ -230,7 +234,7 @@ type (
 	Session                         = sessionstate.Session
 	SessionBegan                    = accountstate.SessionBegan
 	SessionTerminal                 = sessionstate.SessionTerminal
-	ShimHold                        = visibilitystate.ShimHold
+	ShimHold                        = onscreenstate.ShimHold
 	ShownSection                    = viewstate.ShownSection
 	SidebarView                     = viewstate.SidebarView
 	SiteOwnedError                  = deploystate.SiteOwnedError
@@ -256,11 +260,11 @@ type (
 	Titled                          = linkstate.Titled
 	TerminalKind                    = sessionstate.TerminalKind
 	Tombstone                       = promptstate.Tombstone
-	TreeWrapRangeError              = viewstate.TreeWrapRangeError
+	TreeWrapRangeError              = displaystate.TreeWrapRangeError
 	Turn                            = promptstate.Turn
 	TurnClose                       = promptstate.TurnClose
-	TurnResult                      = promptstate.TurnResult
-	TurnResultEnd                   = promptstate.TurnResultEnd
+	TurnResult                      = rowvalues.TurnResult
+	TurnResultEnd                   = rowvalues.TurnResultEnd
 	TurnStart                       = promptstate.TurnStart
 	TurnSuccession                  = promptstate.TurnSuccession
 	TurnSuccessionKind              = promptstate.TurnSuccessionKind
@@ -275,12 +279,12 @@ type (
 	UntoldWorkspaceNotice           = noticestate.UntoldWorkspaceNotice
 	UserAttention                   = viewstate.UserAttention
 	VersionIncrement                = mergestate.VersionIncrement
-	Visibility                      = visibilitystate.Visibility
+	Visibility                      = onscreenstate.Visibility
 	VisibilityInput                 = visibilitystate.VisibilityInput
 	VisibilityReason                = visibilitystate.VisibilityReason
 	WindowClass                     = deploystate.WindowClass
 	WindowGroup                     = deploystate.WindowGroup
-	Withholding                     = visibilitystate.Withholding
+	Withholding                     = onscreenstate.Withholding
 	WorkCause                       = workspacestate.WorkCause
 	Workspace                       = workspacestate.Workspace
 	WorkspaceCount                  = workspacestate.WorkspaceCount
@@ -321,14 +325,14 @@ const (
 	CloseKilled                  = promptstate.CloseKilled
 	CloseOrphaned                = promptstate.CloseOrphaned
 	CloseWithdrawn               = promptstate.CloseWithdrawn
-	ComposerMentionCommand       = viewstate.ComposerMentionCommand
-	ComposerMentionWorkspace     = viewstate.ComposerMentionWorkspace
-	ComposerSelectionChannel     = viewstate.ComposerSelectionChannel
-	ComposerSelectionCommand     = viewstate.ComposerSelectionCommand
-	ComposerSelectionWorkspace   = viewstate.ComposerSelectionWorkspace
+	ComposerMentionCommand       = displaystate.ComposerMentionCommand
+	ComposerMentionWorkspace     = displaystate.ComposerMentionWorkspace
+	ComposerSelectionChannel     = displaystate.ComposerSelectionChannel
+	ComposerSelectionCommand     = displaystate.ComposerSelectionCommand
+	ComposerSelectionWorkspace   = displaystate.ComposerSelectionWorkspace
 	DaemonCrashed                = deploystate.DaemonCrashed
-	DefaultFeedTextScale         = viewstate.DefaultFeedTextScale
-	DefaultSidebarTextScale      = viewstate.DefaultSidebarTextScale
+	DefaultFeedTextScale         = displaystate.DefaultFeedTextScale
+	DefaultSidebarTextScale      = displaystate.DefaultSidebarTextScale
 	DeliveryDeferred             = promptstate.DeliveryDeferred
 	DeliveryNow                  = promptstate.DeliveryNow
 	DeliveryOrdinary             = promptstate.DeliveryOrdinary
@@ -338,7 +342,7 @@ const (
 	DeployingChecked             = deploystate.DeployingChecked
 	DeployingCovered             = deploystate.DeployingCovered
 	DeployingLanded              = deploystate.DeployingLanded
-	Drawn                        = visibilitystate.Drawn
+	Drawn                        = onscreenstate.Drawn
 	EveryRepository              = noticestate.EveryRepository
 	EvidenceHeld                 = promptstate.EvidenceHeld
 	EvidenceTerminal             = promptstate.EvidenceTerminal
@@ -351,16 +355,16 @@ const (
 	FinishPlacementFront         = workspacestate.FinishPlacementFront
 	FoldSpareMergePending        = workspacestate.FoldSpareMergePending
 	FoldSpareOneShot             = workspacestate.FoldSpareOneShot
-	FooterPanelAgents            = viewstate.FooterPanelAgents
-	FooterPanelChildren          = viewstate.FooterPanelChildren
-	FooterPanelClosed            = viewstate.FooterPanelClosed
-	FooterPanelCrons             = viewstate.FooterPanelCrons
-	FooterPanelMonitors          = viewstate.FooterPanelMonitors
-	FooterPanelNeverTold         = viewstate.FooterPanelNeverTold
-	FooterPanelShells            = viewstate.FooterPanelShells
-	FooterPanelSubscriptions     = viewstate.FooterPanelSubscriptions
-	FooterPanelTasks             = viewstate.FooterPanelTasks
-	FooterPanelTokens            = viewstate.FooterPanelTokens
+	FooterPanelAgents            = displaystate.FooterPanelAgents
+	FooterPanelChildren          = displaystate.FooterPanelChildren
+	FooterPanelClosed            = displaystate.FooterPanelClosed
+	FooterPanelCrons             = displaystate.FooterPanelCrons
+	FooterPanelMonitors          = displaystate.FooterPanelMonitors
+	FooterPanelNeverTold         = displaystate.FooterPanelNeverTold
+	FooterPanelShells            = displaystate.FooterPanelShells
+	FooterPanelSubscriptions     = displaystate.FooterPanelSubscriptions
+	FooterPanelTasks             = displaystate.FooterPanelTasks
+	FooterPanelTokens            = displaystate.FooterPanelTokens
 	GateFailureKeep              = deploystate.GateFailureKeep
 	GatherAllResolved            = noticestate.GatherAllResolved
 	GatherAnswered               = noticestate.GatherAnswered
@@ -389,7 +393,7 @@ const (
 	LogSiteEdgeDeploy            = deploystate.LogSiteEdgeDeploy
 	LogSiteEdgeMark              = deploystate.LogSiteEdgeMark
 	LogSiteEdgeNone              = deploystate.LogSiteEdgeNone
-	MaxTreeWrapColumns           = viewstate.MaxTreeWrapColumns
+	MaxTreeWrapColumns           = displaystate.MaxTreeWrapColumns
 	MergeAdmitted                = mergestate.MergeAdmitted
 	MergeAsideConflicts          = mergestate.MergeAsideConflicts
 	MergeAsideNone               = mergestate.MergeAsideNone
@@ -433,8 +437,8 @@ const (
 	MergeSourceOwnBranch         = mergestate.MergeSourceOwnBranch
 	MergeSourceWorkspace         = mergestate.MergeSourceWorkspace
 	MergeStepFixes               = mergestate.MergeStepFixes
-	MinTreeWrapColumns           = viewstate.MinTreeWrapColumns
-	NotVisible                   = visibilitystate.NotVisible
+	MinTreeWrapColumns           = displaystate.MinTreeWrapColumns
+	NotVisible                   = onscreenstate.NotVisible
 	OneShotsSubsectionName       = workspacestate.OneShotsSubsectionName
 	OriginatorEmojiAck           = workspacestate.OriginatorEmojiAck
 	OutcomeAbandoned             = workspacestate.OutcomeAbandoned
@@ -496,15 +500,15 @@ const (
 	RepositoryKindGit            = workspacestate.RepositoryKindGit
 	RepositoryKindZettel         = workspacestate.RepositoryKindZettel
 	ResumeCut                    = promptstate.ResumeCut
-	RevealKindProse              = viewstate.RevealKindProse
-	RevealKindThinking           = viewstate.RevealKindThinking
+	RevealKindProse              = displaystate.RevealKindProse
+	RevealKindThinking           = displaystate.RevealKindThinking
 	RunEndingBeat                = sessionstate.RunEndingBeat
 	RunEndingCap                 = sessionstate.RunEndingCap
 	RunEndingClosure             = sessionstate.RunEndingClosure
 	RunEndingTurnClosed          = sessionstate.RunEndingTurnClosed
-	SelectKeepingHistory         = viewstate.SelectKeepingHistory
-	SelectRecording              = viewstate.SelectRecording
-	Selected                     = visibilitystate.Selected
+	SelectKeepingHistory         = displaystate.SelectKeepingHistory
+	SelectRecording              = displaystate.SelectRecording
+	Selected                     = onscreenstate.Selected
 	ServiceWatcher               = linkstate.ServiceWatcher
 	SessionBeganEditorStart      = accountstate.SessionBeganEditorStart
 	SessionBeganLogin            = accountstate.SessionBeganLogin
@@ -530,10 +534,10 @@ const (
 	TabOutcomeRestarted          = mergestate.TabOutcomeRestarted
 	TerminalKilled               = sessionstate.TerminalKilled
 	TerminalParked               = sessionstate.TerminalParked
-	TurnResultDone               = promptstate.TurnResultDone
-	TurnResultFailed             = promptstate.TurnResultFailed
-	TurnResultInterrupted        = promptstate.TurnResultInterrupted
-	UnselectedVisible            = visibilitystate.UnselectedVisible
+	TurnResultDone               = rowvalues.TurnResultDone
+	TurnResultFailed             = rowvalues.TurnResultFailed
+	TurnResultInterrupted        = rowvalues.TurnResultInterrupted
+	UnselectedVisible            = onscreenstate.UnselectedVisible
 	VerdictAllowed               = accountstate.VerdictAllowed
 	VerdictAllowedWarning        = accountstate.VerdictAllowedWarning
 	VerdictNone                  = accountstate.VerdictNone
@@ -550,8 +554,8 @@ const (
 	WindowOwned                  = deploystate.WindowOwned
 	WindowRecurred               = deploystate.WindowRecurred
 	WindowSeenBefore             = deploystate.WindowSeenBefore
-	WithheldBacklogged           = visibilitystate.WithheldBacklogged
-	WithheldCollapsed            = visibilitystate.WithheldCollapsed
+	WithheldBacklogged           = onscreenstate.WithheldBacklogged
+	WithheldCollapsed            = onscreenstate.WithheldCollapsed
 	WorkEnded                    = workspacestate.WorkEnded
 	WorkPromptDelivered          = workspacestate.WorkPromptDelivered
 	WorkspaceEventColdGated      = noticestate.WorkspaceEventColdGated
@@ -685,7 +689,7 @@ var (
 	ToParent                      = workspacestate.ToParent
 	TopLevel                      = workspacestate.TopLevel
 	VacatedDir                    = workspacestate.VacatedDir
-	ValidRevealSpeed              = viewstate.ValidRevealSpeed
+	ValidRevealSpeed              = displaystate.ValidRevealSpeed
 	Visibilities                  = visibilitystate.Visibilities
 	VisibilityReasons             = visibilitystate.VisibilityReasons
 	VisibilityReasonsAll          = visibilitystate.VisibilityReasonsAll

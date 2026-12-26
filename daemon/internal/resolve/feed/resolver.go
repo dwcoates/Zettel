@@ -1863,7 +1863,7 @@ func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 
 // upsertDurable is the one durable write: the row is published, then recorded
 // at the key it was published with — and when this publication settled a
-// pinned row, recorded as moving from its pin key (viewstate.DurableFeedRow
+// pinned row, recorded as moving from its pin key (displaystate.DurableFeedRow
 // .SettledFrom). Called with r.mu held.
 //
 // A ROW THIS DAEMON NEVER DREW IS DRAWN WHERE THE STORE RECORDS IT, and the

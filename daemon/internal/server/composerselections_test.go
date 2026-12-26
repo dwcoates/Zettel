@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -25,11 +25,11 @@ func TestReportComposerSelectionRecordsEachKind(t *testing.T) {
 		selection *zettelv1.ComposerSelection
 		want      fakeSelection
 	}{
-		{"a command", commandSelection("compact"), fakeSelection{Kind: viewstate.ComposerSelectionCommand, Name: "compact"}},
+		{"a command", commandSelection("compact"), fakeSelection{Kind: displaystate.ComposerSelectionCommand, Name: "compact"}},
 		{"a workspace", &zettelv1.ComposerSelection{Kind: &zettelv1.ComposerSelection_Workspace{Workspace: &zettelv1.ComposerSelectionWorkspace{Name: "alpha"}}},
-			fakeSelection{Kind: viewstate.ComposerSelectionWorkspace, Name: "alpha"}},
+			fakeSelection{Kind: displaystate.ComposerSelectionWorkspace, Name: "alpha"}},
 		{"a channel", &zettelv1.ComposerSelection{Kind: &zettelv1.ComposerSelection_Channel{Channel: &zettelv1.ComposerSelectionChannel{Name: "eng"}}},
-			fakeSelection{Kind: viewstate.ComposerSelectionChannel, Name: "eng"}},
+			fakeSelection{Kind: displaystate.ComposerSelectionChannel, Name: "eng"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

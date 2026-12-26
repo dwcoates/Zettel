@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -201,7 +202,7 @@ func (s *server) CreateWorkspace(
 		spec.SourceBranch = strings.TrimSpace(oneShot.GetSourceBranch().GetBranch())
 		spec.CleanupSourceWorktree = oneShot.GetCleanupSourceWorktree()
 		spec.DeployHooks = deployHooksOf(oneShot.GetDeployHooks())
-		effects := mergestate.LandingEffects{CompactRequester: oneShot.GetCompactRequesterAfter(), ProfileGate: oneShot.GetProfileGate()}
+		effects := rowvalues.LandingEffects{CompactRequester: oneShot.GetCompactRequesterAfter(), ProfileGate: oneShot.GetProfileGate()}
 		if after := oneShot.GetCloseAfter(); after != nil {
 			closes, cerr, done := s.closeAfterOf(ctx, rpc, resp, repository, req.Msg.GetRequester(), after.GetWorkspace())
 			if done {

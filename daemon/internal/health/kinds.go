@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -153,14 +153,14 @@ func ArmlessSessionKind(kind string) bool {
 // DaemonFaultOf renders one recorded daemon-scoped fault as the typed
 // DaemonFault every wire that carries one states: DaemonHealth's answer, and
 // the standing loud faults WatchDaemon tells Emacs.
-func DaemonFaultOf(f viewstate.Fault) *zettelv1.DaemonFault {
+func DaemonFaultOf(f faultstate.Fault) *zettelv1.DaemonFault {
 	return daemonFault(f)
 }
 
 // daemonFault renders one recorded fault as the typed DaemonFault the wire
 // carries. A kind with no typed arm answers with the detail line alone rather
 // than being dropped: an unreportable fault is still a fault.
-func daemonFault(f viewstate.Fault) *zettelv1.DaemonFault {
+func daemonFault(f faultstate.Fault) *zettelv1.DaemonFault {
 	out := &zettelv1.DaemonFault{Detail: faultDetail(f)}
 	switch f.Kind {
 	case KindAdoptionWindowExpired:
@@ -211,7 +211,7 @@ func daemonFault(f viewstate.Fault) *zettelv1.DaemonFault {
 // a malformed message that costs the consumer the WHOLE response. A kind with
 // no arm is therefore withheld from the wire and answered false; it stays
 // recorded, and loud, at the site that opened it.
-func sessionFault(f viewstate.Fault) (*zettelv1.SessionFault, bool) {
+func sessionFault(f faultstate.Fault) (*zettelv1.SessionFault, bool) {
 	out := &zettelv1.SessionFault{Detail: faultDetail(f)}
 	switch f.Kind {
 	case KindShimStartFailed:
@@ -301,7 +301,7 @@ func sessionFault(f viewstate.Fault) (*zettelv1.SessionFault, bool) {
 // VendorStartRetryingArm renders a `vendor_start_retrying` fault's evidence as
 // its typed arm. The SessionFault and the host stream's HostFault carry the
 // same message, and both read it here so they cannot disagree.
-func VendorStartRetryingArm(f viewstate.Fault) *zettelv1.SessionFaultVendorStartRetrying {
+func VendorStartRetryingArm(f faultstate.Fault) *zettelv1.SessionFaultVendorStartRetrying {
 	return &zettelv1.SessionFaultVendorStartRetrying{
 		FailedAttempts: evidenceUint32(f, EvidenceFailedAttempts),
 		Cause:          f.Evidence[EvidenceCause],
@@ -310,13 +310,13 @@ func VendorStartRetryingArm(f viewstate.Fault) *zettelv1.SessionFaultVendorStart
 }
 
 // VendorStartRejectedArm renders a `vendor_start_rejected` fault's evidence.
-func VendorStartRejectedArm(f viewstate.Fault) *zettelv1.SessionFaultVendorStartRejected {
+func VendorStartRejectedArm(f faultstate.Fault) *zettelv1.SessionFaultVendorStartRejected {
 	return &zettelv1.SessionFaultVendorStartRejected{Cause: f.Evidence[EvidenceCause]}
 }
 
 // VendorStartFailedArm renders a `vendor_start_failed` fault's evidence. Its
 // `cause` evidence is the LAST attempt's, which the arm names last_cause.
-func VendorStartFailedArm(f viewstate.Fault) *zettelv1.SessionFaultVendorStartFailed {
+func VendorStartFailedArm(f faultstate.Fault) *zettelv1.SessionFaultVendorStartFailed {
 	return &zettelv1.SessionFaultVendorStartFailed{
 		FailedAttempts: evidenceUint32(f, EvidenceFailedAttempts),
 		LastCause:      f.Evidence[EvidenceCause],
@@ -342,14 +342,14 @@ const (
 // SignInCures reports whether F is a standing vendor-start rejection a
 // sign-in cures (EvidenceSignInCures): the footer's cause names the sign-in,
 // and a completed sign-in retries the start.
-func SignInCures(f viewstate.Fault) bool {
+func SignInCures(f faultstate.Fault) bool {
 	return f.Kind == KindVendorStartRejected && f.Evidence[EvidenceSignInCures] == "true"
 }
 
 // VendorStartLine composes the ONE line the daemon's records say a standing
 // vendor-start fault with, out of the fault's own evidence. It answers "" for
 // any other kind.
-func VendorStartLine(f viewstate.Fault) string {
+func VendorStartLine(f faultstate.Fault) string {
 	switch f.Kind {
 	case KindVendorStartRetrying:
 		return fmt.Sprintf("Claude SDK did not start (attempt %d): %s · retrying",
@@ -368,7 +368,7 @@ func VendorStartLine(f viewstate.Fault) string {
 
 // evidenceUint32 reads a recorded count; a missing or unparsable one answers
 // zero, as exitCode does.
-func evidenceUint32(f viewstate.Fault, key string) uint32 {
+func evidenceUint32(f faultstate.Fault, key string) uint32 {
 	n, err := strconv.ParseUint(f.Evidence[key], 10, 32)
 	if err != nil {
 		return 0
@@ -378,7 +378,7 @@ func evidenceUint32(f viewstate.Fault, key string) uint32 {
 
 // evidenceInt64 reads a recorded instant; a missing or unparsable one answers
 // zero.
-func evidenceInt64(f viewstate.Fault, key string) int64 {
+func evidenceInt64(f faultstate.Fault, key string) int64 {
 	n, err := strconv.ParseInt(f.Evidence[key], 10, 64)
 	if err != nil {
 		return 0
@@ -395,7 +395,7 @@ func evidenceInt64(f viewstate.Fault, key string) int64 {
 // The stderr tail is a RING of the shim's last output and the strip has one
 // line to draw, so its last non-empty line is what stands for it. Where there
 // is no evidence at all, the fault's own detail is the line.
-func StartFailedDetail(f viewstate.Fault) string {
+func StartFailedDetail(f faultstate.Fault) string {
 	tail := outputtext.LastLine(f.Evidence["stderr_tail"])
 	code, coded := f.Evidence["exit_code"]
 	switch {
@@ -414,12 +414,12 @@ func StartFailedDetail(f viewstate.Fault) string {
 // which fills the very same SessionFaultShimStartFailed / SessionFaultShimDied
 // arms. One reader means the two surfaces cannot disagree about what a
 // recorded exit code is.
-func EvidenceExitCode(f viewstate.Fault) int32 { return exitCode(f) }
+func EvidenceExitCode(f faultstate.Fault) int32 { return exitCode(f) }
 
 // exitCode reads a recorded exit code. A missing or unparsable one answers
 // zero, because the arm's field is not optional and an absent exit code is
 // reported through the detail line rather than invented as a number.
-func exitCode(f viewstate.Fault) int32 {
+func exitCode(f faultstate.Fault) int32 {
 	raw, ok := f.Evidence["exit_code"]
 	if !ok {
 		return 0
@@ -434,7 +434,7 @@ func exitCode(f viewstate.Fault) int32 {
 // evidenceDetail is the arm's own detail field: the recorded evidence when
 // there is one, else the fault's prose detail, so the arm is never empty when
 // the record said something.
-func evidenceDetail(f viewstate.Fault) string {
+func evidenceDetail(f faultstate.Fault) string {
 	if detail := f.Evidence["detail"]; detail != "" {
 		return detail
 	}
@@ -442,7 +442,7 @@ func evidenceDetail(f viewstate.Fault) string {
 }
 
 // evidenceCause is evidenceDetail for the arms that spell the field "cause".
-func evidenceCause(f viewstate.Fault) string {
+func evidenceCause(f faultstate.Fault) string {
 	if cause := f.Evidence["cause"]; cause != "" {
 		return cause
 	}
@@ -451,7 +451,7 @@ func evidenceCause(f viewstate.Fault) string {
 
 // faultDetail renders one fault record as the wire's single detail line. The
 // kind leads so a reader can tell two faults apart without a second field.
-func faultDetail(f viewstate.Fault) string {
+func faultDetail(f faultstate.Fault) string {
 	if f.Detail == "" {
 		return f.Kind
 	}
@@ -481,7 +481,7 @@ const EvidenceDueAtMs = "due_at_ms"
 // KeepaliveUndeliveredArm renders a `keepalive_undelivered` fault's evidence
 // as its arm, for SessionFault and HostFault alike: the ONE reading of the
 // evidence KeepaliveUndeliveredEvidence writes.
-func KeepaliveUndeliveredArm(f viewstate.Fault) *zettelv1.SessionFaultKeepaliveUndelivered {
+func KeepaliveUndeliveredArm(f faultstate.Fault) *zettelv1.SessionFaultKeepaliveUndelivered {
 	return &zettelv1.SessionFaultKeepaliveUndelivered{Cause: evidenceCause(f), DueAtMs: evidenceInt64(f, EvidenceDueAtMs)}
 }
 

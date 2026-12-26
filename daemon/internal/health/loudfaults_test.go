@@ -8,12 +8,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 )
 
 // loudLine is a failed deploy's fault line as the sink hands it on.
 func loudLine(id ids.FaultID, detail string) FaultLine {
-	record := viewstate.Fault{
+	record := faultstate.Fault{
 		Kind: KindDeployFailed, OpenedAt: fixedNow,
 		Evidence: DeployFailure{Step: DeployStepBuild, BuildStep: "webapp", Detail: detail}.Evidence(),
 	}

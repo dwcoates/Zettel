@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -496,7 +496,7 @@ func (f *Fleet) openVendorFault(ctx context.Context, log dlog.Logger, ws ids.Wor
 		return "", false
 	}
 	workspace := ws
-	id, err := f.deps.DB.OpenFault(ctx, viewstate.Fault{
+	id, err := f.deps.DB.OpenFault(ctx, faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      kind,
 		Detail:    detail,

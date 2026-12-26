@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
@@ -104,7 +104,7 @@ type batchOutcome struct {
 	statusChanges []statusChange
 	queueLabels   []queueLabelChange
 	marks         []markChange
-	visibilities  map[ids.WorkspaceID]visibilitystate.Visibility
+	visibilities  map[ids.WorkspaceID]onscreenstate.Visibility
 	shimHolds     []ids.WorkspaceID
 }
 

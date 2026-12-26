@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/faultstate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -666,7 +666,7 @@ func TestAnExpiredAdoptionWindowRecordsTheWorkspacesOwnFault(t *testing.T) {
 
 	// Act
 	expireAdoption(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 
 	// Assert
 	if err != nil {
@@ -1214,7 +1214,7 @@ func TestAnAdoptionThatLandedRecordsNoFault(t *testing.T) {
 	}
 	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 
 	// Assert
 	if err != nil {
@@ -2801,7 +2801,7 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
 				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {
 				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
 			}
@@ -3392,7 +3392,7 @@ func TestATakeBackCycleEndsInASurrenderAfterItsLastOffer(t *testing.T) {
 
 	// Assert
 	awaitExit(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -3492,7 +3492,7 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 			if _, stoodDown := h.fleet.InertAdoptionsAndStandDowns(); (len(stoodDown) == 1) != tt.stoodDown {
 				t.Fatalf("stood down %v, want stood down %v", stoodDown, tt.stoodDown)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || (len(faults) == 1) != tt.fault {
 				t.Fatalf("OpenFaults = (%+v, %v), want one %v", faults, err, tt.fault)
 			}
@@ -3529,7 +3529,7 @@ func TestOpenAdoptionFaultRecordsTheWorkspacesFault(t *testing.T) {
 	h.c.openAdoptionFault(context.Background(), ws, opHandover, "the detail", map[string]string{"k": "v"}, dlog.Context{})
 
 	// Assert
-	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -3587,18 +3587,18 @@ func TestATakenBackWorkspaceIsOfferedAgainAtDispatchQuiet(t *testing.T) {
 // notVisible persists WS as not visible, as the roster does for a row a fold
 // keeps out of sight.
 func notVisible(t *testing.T, h *harness, ws ids.WorkspaceID) {
-	persistVisibility(t, h, ws, visibilitystate.NotVisible)
+	persistVisibility(t, h, ws, onscreenstate.NotVisible)
 }
 
 func TestFoldedRows(t *testing.T) {
 	tests := []struct {
 		name       string
-		visibility visibilitystate.Visibility
+		visibility onscreenstate.Visibility
 		want       bool
 	}{
-		{name: "a workspace persisted not visible is folded", visibility: visibilitystate.NotVisible, want: true},
-		{name: "a workspace persisted visible is unfolded", visibility: visibilitystate.UnselectedVisible, want: false},
-		{name: "the persisted selection is unfolded", visibility: visibilitystate.Selected, want: false},
+		{name: "a workspace persisted not visible is folded", visibility: onscreenstate.NotVisible, want: true},
+		{name: "a workspace persisted visible is unfolded", visibility: onscreenstate.UnselectedVisible, want: false},
+		{name: "the persisted selection is unfolded", visibility: onscreenstate.Selected, want: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -4185,7 +4185,7 @@ func TestAWorkspaceThatFinishesAfterItWasHandedOver(t *testing.T) {
 				t.Fatalf("adoptions = %v, want no dial of a finished workspace's shim", got)
 			}
 			// NOTHING OF IT FAILED: nobody was to serve it.
-			if faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired}); err != nil || len(faults) != 0 {
+			if faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired}); err != nil || len(faults) != 0 {
 				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
 			}
 			if errs := levelRecords(records(h.log, opAdoption), "error"); len(errs) != 0 {
@@ -4754,7 +4754,7 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 			if got := h.releases(); !slices.Equal(got, released) {
 				t.Fatalf("released = %q, want %q", got, released)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), faultstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {
 				t.Fatalf("adoption faults = (%v, %v), want none", faults, err)
 			}

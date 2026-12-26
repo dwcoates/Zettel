@@ -10,8 +10,8 @@ import (
 
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -1373,8 +1373,8 @@ func TestNewRefusesWithoutARevivalAnswer(t *testing.T) {
 		Spawns:   newFakeSpawns(),
 		Merges:   &fakeMerges{},
 		Freeness: newFakeFreeness(),
-		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
-			return visibilitystate.UnselectedVisible, nil
+		Standing: func(ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
+			return onscreenstate.UnselectedVisible, nil
 		},
 		Announcer: &fakeAnnouncer{},
 		Exit:      func(context.Context) error { return nil },
@@ -1423,8 +1423,8 @@ func TestNewRefusesWithoutADeliveryAnswer(t *testing.T) {
 		Spawns:   newFakeSpawns(),
 		Merges:   &fakeMerges{},
 		Freeness: newFakeFreeness(),
-		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
-			return visibilitystate.UnselectedVisible, nil
+		Standing: func(ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
+			return onscreenstate.UnselectedVisible, nil
 		},
 		Reviving:  newFakeReviving().Reviving,
 		Announcer: &fakeAnnouncer{},
@@ -1446,8 +1446,8 @@ func TestNewRefusesAMissingBounceAnswer(t *testing.T) {
 		Spawns:   newFakeSpawns(),
 		Merges:   &fakeMerges{},
 		Freeness: newFakeFreeness(),
-		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
-			return visibilitystate.UnselectedVisible, nil
+		Standing: func(ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
+			return onscreenstate.UnselectedVisible, nil
 		},
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },
@@ -1470,8 +1470,8 @@ func TestNewRefusesAMissingKeepaliveHold(t *testing.T) {
 		Spawns:   newFakeSpawns(),
 		Merges:   &fakeMerges{},
 		Freeness: newFakeFreeness(),
-		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
-			return visibilitystate.UnselectedVisible, nil
+		Standing: func(ids.WorkspaceID) (onscreenstate.Visibility, *sidebarapi.Fold) {
+			return onscreenstate.UnselectedVisible, nil
 		},
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },

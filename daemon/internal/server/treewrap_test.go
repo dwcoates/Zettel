@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -107,12 +107,12 @@ func TestUpdateTreeWrapColumnsErrors(t *testing.T) {
 	})
 	t.Run("a width outside the range answers invalid_columns with the range", func(t *testing.T) {
 		h := newHarness(t)
-		h.Verbs.treeWrapErr = &viewstate.TreeWrapRangeError{Requested: 5}
+		h.Verbs.treeWrapErr = &displaystate.TreeWrapRangeError{Requested: 5}
 
 		resp, err := h.Client.UpdateTreeWrapColumns(context.Background(), connect.NewRequest(treeWrapSetRequest(5)))
 
 		invalid := resp.Msg.GetError().GetInvalidColumns()
-		if err != nil || invalid == nil || invalid.GetRequested() != 5 || invalid.GetMinimum() != viewstate.MinTreeWrapColumns || invalid.GetMaximum() != viewstate.MaxTreeWrapColumns {
+		if err != nil || invalid == nil || invalid.GetRequested() != 5 || invalid.GetMinimum() != displaystate.MinTreeWrapColumns || invalid.GetMaximum() != displaystate.MaxTreeWrapColumns {
 			t.Fatalf("= (%v, %v), want invalid_columns carrying 5 and the range", resp, err)
 		}
 	})

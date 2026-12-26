@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +19,7 @@ import (
 const opOwedStartWork = "daemon.workspace.owed_start_work"
 
 // carryOwedStartWork puts the start work workspace WS's binding owes
-// (promptstate.OwedStartWork) on REQ, and answers what it put there so the answer
+// (rowvalues.OwedStartWork) on REQ, and answers what it put there so the answer
 // settles it (settleOwedStartWork); nil when nothing is owed.
 //
 // THE OWED WORK RIDES EVERY START UNTIL ONE SUCCEEDS: it is read afresh for
@@ -31,7 +31,7 @@ const opOwedStartWork = "daemon.workspace.owed_start_work"
 // for or clear. An owed summary rides no request: summarizeBeforeStart asks
 // for it before the start. Both are made by the cold gate's one summarizer at
 // its default choice (defaultSummarizer).
-func (f *Fleet) carryOwedStartWork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, req *shimv1.StartSessionRequest) (*promptstate.OwedStartWork, error) {
+func (f *Fleet) carryOwedStartWork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, req *shimv1.StartSessionRequest) (*rowvalues.OwedStartWork, error) {
 	owed, found, err := f.deps.DB.OwedStartWork(ctx, ws)
 	if err != nil {
 		log.Error(opOwedStartWork, "could not read the start work the workspace's binding owes; the session was not started", dlog.Context{"cause": err.Error()})
@@ -68,7 +68,7 @@ func (f *Fleet) carryOwedStartWork(ctx context.Context, log dlog.Logger, ws ids.
 // summarizeBeforeStart answered, for the workspace's next prompt
 // (wsm.SettleOwedStartWork). A summary for a start that owed none, or none for
 // one that owed one, is this daemon breaking its own sequence, refused loudly.
-func (f *Fleet) settleOwedStartWork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, carried *promptstate.OwedStartWork, summary string) error {
+func (f *Fleet) settleOwedStartWork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, carried *rowvalues.OwedStartWork, summary string) error {
 	asked := carried != nil && carried.SummaryOf != ""
 	if asked != (summary != "") {
 		err := fmt.Errorf("start session for %q: a carried summary %v for a start that owed one %v", ws, summary != "", asked)

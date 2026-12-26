@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/visibilitystate"
 )
 
@@ -51,9 +52,9 @@ func TestAVisibilityChangeIsCountedByFromToAndReason(t *testing.T) {
 	s, _ := openSurface(t)
 
 	// Act
-	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
-	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
-	s.CountVisibilityChange(visibilitystate.UnselectedVisible, visibilitystate.NotVisible, visibilitystate.ReasonCovered)
+	s.CountVisibilityChange(onscreenstate.NotVisible, onscreenstate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
+	s.CountVisibilityChange(onscreenstate.NotVisible, onscreenstate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
+	s.CountVisibilityChange(onscreenstate.UnselectedVisible, onscreenstate.NotVisible, visibilitystate.ReasonCovered)
 	body := scrape(t, s)
 
 	// Assert
@@ -109,6 +110,6 @@ func TestTheOffSurfaceRecordsNoVisibility(t *testing.T) {
 
 	// Act and Assert: none of these panics on the off surface.
 	s.SetVisibilityCounts(map[visibilitystate.VisibilityReason]int{visibilitystate.ReasonSelected: 1})
-	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.Selected, visibilitystate.ReasonSelected)
+	s.CountVisibilityChange(onscreenstate.NotVisible, onscreenstate.Selected, visibilitystate.ReasonSelected)
 	s.CountResultRead(sidebarapi.ReadByInteraction)
 }

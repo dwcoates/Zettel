@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -24,9 +24,9 @@ var wantSummarizer = &conversationv1.SessionColdCompact{
 }
 
 // owing arranges a resumable workspace whose binding owes OWED.
-func owing(f *fleetFixture, owed promptstate.OwedStartWork) ids.WorkspaceID {
+func owing(f *fleetFixture, owed rowvalues.OwedStartWork) ids.WorkspaceID {
 	ws := resumable(f)
-	f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws: owed}
+	f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws: owed}
 	return ws
 }
 
@@ -59,10 +59,10 @@ func TestCarryOwedStartWork(t *testing.T) {
 	compact := &conversationv1.SessionColdRemediation{Remediation: &conversationv1.SessionColdRemediation_Compact{Compact: wantSummarizer}}
 	tests := []struct {
 		name        string
-		owed        *promptstate.OwedStartWork
+		owed        *rowvalues.OwedStartWork
 		remediation *conversationv1.SessionColdRemediation
 		want        *shimv1.StartSessionResume
-		wantCarried *promptstate.OwedStartWork
+		wantCarried *rowvalues.OwedStartWork
 	}{
 		{
 			name: "nothing owed leaves the resume as built",
@@ -70,29 +70,29 @@ func TestCarryOwedStartWork(t *testing.T) {
 		},
 		{
 			name:        "an owed compaction is the resume's compact remediation",
-			owed:        &promptstate.OwedStartWork{Compact: true},
+			owed:        &rowvalues.OwedStartWork{Compact: true},
 			want:        &shimv1.StartSessionResume{VendorSessionId: "vendor-1", ColdRemediation: compact},
-			wantCarried: &promptstate.OwedStartWork{Compact: true},
+			wantCarried: &rowvalues.OwedStartWork{Compact: true},
 		},
 		{
 			name:        "an owed compaction replaces the remediation the resume carried",
-			owed:        &promptstate.OwedStartWork{Compact: true},
+			owed:        &rowvalues.OwedStartWork{Compact: true},
 			remediation: pay,
 			want:        &shimv1.StartSessionResume{VendorSessionId: "vendor-1", ColdRemediation: compact},
-			wantCarried: &promptstate.OwedStartWork{Compact: true},
+			wantCarried: &rowvalues.OwedStartWork{Compact: true},
 		},
 		{
 			name:        "an owed summary rides no request, and is answered as owed",
-			owed:        &promptstate.OwedStartWork{SummaryOf: "queue-1"},
+			owed:        &rowvalues.OwedStartWork{SummaryOf: "queue-1"},
 			want:        &shimv1.StartSessionResume{VendorSessionId: "vendor-1"},
-			wantCarried: &promptstate.OwedStartWork{SummaryOf: "queue-1"},
+			wantCarried: &rowvalues.OwedStartWork{SummaryOf: "queue-1"},
 		},
 		{
 			name:        "an owed summary keeps the remediation the resume carried",
-			owed:        &promptstate.OwedStartWork{SummaryOf: "queue-1"},
+			owed:        &rowvalues.OwedStartWork{SummaryOf: "queue-1"},
 			remediation: pay,
 			want:        &shimv1.StartSessionResume{VendorSessionId: "vendor-1", ColdRemediation: pay},
-			wantCarried: &promptstate.OwedStartWork{SummaryOf: "queue-1"},
+			wantCarried: &rowvalues.OwedStartWork{SummaryOf: "queue-1"},
 		},
 	}
 	for _, tt := range tests {
@@ -101,7 +101,7 @@ func TestCarryOwedStartWork(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := resumable(f)
 			if tt.owed != nil {
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws: *tt.owed}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws: *tt.owed}
 			}
 			req := &shimv1.StartSessionRequest{Source: &shimv1.StartSessionRequest_Resume{Resume: &shimv1.StartSessionResume{
 				VendorSessionId: "vendor-1", ColdRemediation: tt.remediation}}}
@@ -139,7 +139,7 @@ func TestCarryOwedStartWorkRefuses(t *testing.T) {
 		{
 			name: "a fresh start of a binding that owes work",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws: {Compact: true}}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws: {Compact: true}}
 			},
 			req:     &shimv1.StartSessionRequest{Source: &shimv1.StartSessionRequest_Fresh{Fresh: &shimv1.StartSessionFresh{}}},
 			message: "a fresh start was asked of a binding that owes start work; the session was not started",
@@ -173,13 +173,13 @@ func TestCarryOwedStartWorkRefuses(t *testing.T) {
 func TestSettleOwedStartWork(t *testing.T) {
 	tests := []struct {
 		name        string
-		carried     *promptstate.OwedStartWork
+		carried     *rowvalues.OwedStartWork
 		summary     string
 		wantSummary string
 	}{
 		{name: "a start that carried nothing settles nothing"},
-		{name: "a compaction settles with no summary", carried: &promptstate.OwedStartWork{Compact: true}},
-		{name: "a summary settles and is kept for the next prompt", carried: &promptstate.OwedStartWork{SummaryOf: "queue-1"}, summary: "the queue did X", wantSummary: "the queue did X"},
+		{name: "a compaction settles with no summary", carried: &rowvalues.OwedStartWork{Compact: true}},
+		{name: "a summary settles and is kept for the next prompt", carried: &rowvalues.OwedStartWork{SummaryOf: "queue-1"}, summary: "the queue did X", wantSummary: "the queue did X"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -187,7 +187,7 @@ func TestSettleOwedStartWork(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := resumable(f)
 			if tt.carried != nil {
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws: *tt.carried}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws: *tt.carried}
 			}
 
 			// Act.
@@ -210,25 +210,25 @@ func TestSettleOwedStartWork(t *testing.T) {
 func TestSettleOwedStartWorkRefuses(t *testing.T) {
 	tests := []struct {
 		name    string
-		carried *promptstate.OwedStartWork
+		carried *rowvalues.OwedStartWork
 		summary string
 		dbErr   error
 		message string
 	}{
 		{
 			name:    "a summary owed and not summarized",
-			carried: &promptstate.OwedStartWork{SummaryOf: "queue-1"},
+			carried: &rowvalues.OwedStartWork{SummaryOf: "queue-1"},
 			message: "the start's carried summary disagrees with what it owed; the session's start is refused",
 		},
 		{
 			name:    "a summary for a start that owed a compaction",
-			carried: &promptstate.OwedStartWork{Compact: true},
+			carried: &rowvalues.OwedStartWork{Compact: true},
 			summary: "unasked",
 			message: "the start's carried summary disagrees with what it owed; the session's start is refused",
 		},
 		{
 			name:    "a settlement the store refuses",
-			carried: &promptstate.OwedStartWork{Compact: true},
+			carried: &rowvalues.OwedStartWork{Compact: true},
 			dbErr:   errFake,
 			message: "could not settle the start work the session carried out; the next start asks for it again",
 		},
@@ -238,7 +238,7 @@ func TestSettleOwedStartWorkRefuses(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := resumable(f)
-			f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws: *tt.carried}
+			f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws: *tt.carried}
 			f.db.settleErr = tt.dbErr
 
 			// Act.
@@ -270,7 +270,7 @@ func TestSettleOwedStartWorkRefuses(t *testing.T) {
 func TestAStartSummarizesAndSettlesTheOwedWork(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
-	ws := owing(f, promptstate.OwedStartWork{SummaryOf: "queue-1"})
+	ws := owing(f, rowvalues.OwedStartWork{SummaryOf: "queue-1"})
 	f.client.response = startedResponse("vendor-1")
 
 	// Act.
@@ -305,7 +305,7 @@ func TestCompactionFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
-			ws := owing(f, promptstate.OwedStartWork{Compact: true})
+			ws := owing(f, rowvalues.OwedStartWork{Compact: true})
 			if tt.compaction {
 				f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer failed")
 			} else {
@@ -323,7 +323,7 @@ func TestCompactionFailure(t *testing.T) {
 			if got != tt.want || (got && detail != "the summarizer failed") {
 				t.Fatalf("compactionFailure = (%q, %v), want (the shim's account, %v)", detail, got, tt.want)
 			}
-			if f.db.owedWork[ws] != (promptstate.OwedStartWork{Compact: true}) {
+			if f.db.owedWork[ws] != (rowvalues.OwedStartWork{Compact: true}) {
 				t.Fatalf("owed work = %+v, want it still owed for the next start", f.db.owedWork[ws])
 			}
 		})

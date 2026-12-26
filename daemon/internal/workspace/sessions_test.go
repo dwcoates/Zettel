@@ -17,9 +17,10 @@ import (
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
@@ -1476,7 +1477,7 @@ func TestClassifySourceOpensTheAbandonedConversationFaultOnce(t *testing.T) {
 	}
 
 	// Assert.
-	var opened []viewstate.Fault
+	var opened []faultstate.Fault
 	for _, fault := range f.db.dbFaults {
 		if fault.Kind == health.KindConversationAbandoned {
 			opened = append(opened, fault)
@@ -1513,8 +1514,8 @@ func TestClassifySourceComesUpFreshWhenAdoptionProbeFails(t *testing.T) {
 
 // abandonedFaults is the conversation-abandoned rows the fake state client
 // holds, which is the record a user gets that history was left behind.
-func abandonedFaults(db *fakeDB) []viewstate.Fault {
-	var opened []viewstate.Fault
+func abandonedFaults(db *fakeDB) []faultstate.Fault {
+	var opened []faultstate.Fault
 	for _, fault := range db.dbFaults {
 		if fault.Kind == health.KindConversationAbandoned {
 			opened = append(opened, fault)
@@ -2060,7 +2061,7 @@ func TestAStartedSessionRetractsTheRefusedStartFault(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	workspace := ws.ID
-	if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{
+	if _, err := f.db.OpenFault(context.Background(), faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindResumeFailed,
 		Detail:    "the shim refused to start this workspace's session",
@@ -2095,7 +2096,7 @@ func TestARefusedStartClosesOnlyTheHealthyAttachsFaults(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			workspace := ws.ID
-			if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &workspace, Kind: tt.kind}); err != nil {
+			if _, err := f.db.OpenFault(context.Background(), faultstate.Fault{Workspace: &workspace, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 			f.client.response = &shimv1.StartSessionResponse{
@@ -5166,7 +5167,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			name: "a start that compacts first",
 			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
 				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 			},
 			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "compaction/resume/ok", "vendor/resume/ok", "watch/resume/ok", "total/compacted/ok"},
 		},
@@ -5174,7 +5175,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			name: "a start whose compaction failed asks for no vendor start",
 			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
 				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 				f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer is missing")
 			},
 			wantErr: true,
@@ -5193,7 +5194,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			name: "every attempt of a compacting start is timed on its own",
 			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
 				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+				f.db.owedWork = map[ids.WorkspaceID]rowvalues.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 				f.client.responses = []*shimv1.StartSessionResponse{vendorRefusal(retryableVendorStart(), "no answer")}
 			},
 			want: []string{"shim/resume/ok",
@@ -5309,7 +5310,7 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
-			ws := owing(f, promptstate.OwedStartWork{SummaryOf: "queue-1"})
+			ws := owing(f, rowvalues.OwedStartWork{SummaryOf: "queue-1"})
 			f.client.onSummarize = func() { f.clock.Advance(20 * time.Second) }
 			f.client.onStart = func() { f.clock.Advance(2 * time.Second) }
 			f.db.onOwedWork = func() { f.clock.Advance(time.Second) }
@@ -6004,7 +6005,7 @@ func TestAStandDownClosesTheShimsOwnVerdict(t *testing.T) {
 			ws := heldAtGate(t, f)
 			workspace := ws
 			for _, kind := range []string{health.KindNetworkUnreachable, health.KindShimReported, health.KindResumeFailed} {
-				if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &workspace, Kind: kind}); err != nil {
+				if _, err := f.db.OpenFault(context.Background(), faultstate.Fault{Workspace: &workspace, Kind: kind}); err != nil {
 					t.Fatalf("OpenFault: %v", err)
 				}
 			}

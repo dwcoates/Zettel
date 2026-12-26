@@ -21,10 +21,10 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/watchkeys"
@@ -933,7 +933,7 @@ type TopbarViews interface {
 type SidebarViews interface {
 	// Visibility answers a workspace's visibility as the last render derived it
 	// (visibility.go): the value the roster just published.
-	Visibility(ws ids.WorkspaceID) visibilitystate.Visibility
+	Visibility(ws ids.WorkspaceID) onscreenstate.Visibility
 	// AttachRecencyReach stands an Emacs WatchDaemon stream's recency reach,
 	// empty until its first report, and answers the release the stream calls
 	// when it ends.

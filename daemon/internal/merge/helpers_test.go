@@ -21,12 +21,12 @@ import (
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -250,7 +250,7 @@ type fakeDB struct {
 	// durable is every row the harness's feed published, as the resolver
 	// records it (fakeFeed.record), keyed by workspace and row id; matchErr
 	// fails every MatchDurableFeedRows.
-	durable  map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow
+	durable  map[ids.WorkspaceID]map[string]displaystate.DurableFeedRow
 	matchErr error
 	// runOutputs is every run's painted output the merge stored, by the run's
 	// row; runOutputErr fails every write of one. runOutputsLate names each
@@ -2782,13 +2782,13 @@ func (f *fakeDB) putDurable(ws ids.WorkspaceID, row *frontendv1.FeedRow, pinned 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.durable == nil {
-		f.durable = map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow{}
+		f.durable = map[ids.WorkspaceID]map[string]displaystate.DurableFeedRow{}
 	}
 	if f.durable[ws] == nil {
-		f.durable[ws] = map[string]viewstate.DurableFeedRow{}
+		f.durable[ws] = map[string]displaystate.DurableFeedRow{}
 	}
 	id := row.GetId().GetValue()
-	f.durable[ws][id] = viewstate.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
+	f.durable[ws][id] = displaystate.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
 }
 
 func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (bool, error) {
@@ -2820,13 +2820,13 @@ func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, r
 	return true, nil
 }
 
-func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]viewstate.DurableFeedRow, error) {
+func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]displaystate.DurableFeedRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.matchErr != nil {
 		return nil, f.matchErr
 	}
-	var out []viewstate.DurableFeedRow
+	var out []displaystate.DurableFeedRow
 	for ws, rows := range f.durable {
 		if len(scope) > 0 && !slices.Contains(scope, ws) {
 			continue

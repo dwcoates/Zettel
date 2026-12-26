@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -22,7 +22,7 @@ const opSummarize = "daemon.workspace.summarize_before_start"
 // asksForSummary reports whether REQ's start needs a summary first: its
 // remediation's compaction, or the one CARRIED owes. It is exactly when
 // summarizeBeforeStart asks the shim for one.
-func asksForSummary(req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) bool {
+func asksForSummary(req *shimv1.StartSessionRequest, carried *rowvalues.OwedStartWork) bool {
 	return req.GetResume().GetColdRemediation().GetCompact() != nil || (carried != nil && carried.SummaryOf != "")
 }
 
@@ -42,7 +42,7 @@ func asksForSummary(req *shimv1.StartSessionRequest, carried *promptstate.OwedSt
 // marked as the compaction (compactionFailure), so the vendor-start run's
 // retry and fault rules apply unchanged; every retry of the start asks for
 // its summaries again.
-func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) (string, error) {
+func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, req *shimv1.StartSessionRequest, carried *rowvalues.OwedStartWork) (string, error) {
 	resume := req.GetResume()
 	compact := resume.GetColdRemediation().GetCompact()
 	// THE FOOTER LEARNS WHETHER THIS START COMPACTS BEFORE THE SHIM IS ASKED,

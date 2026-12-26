@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -232,8 +232,8 @@ func TestTabs(t *testing.T) {
 	// Assert: repository by repository; a folded repository's tab withheld as
 	// collapsed; hidden and closed workspaces have no tab.
 	want := []sidebar.Tab{
-		{Workspace: reg.Workspaces[0], Withheld: visibilitystate.Drawn},
-		{Workspace: reg.Workspaces[1], Withheld: visibilitystate.WithheldCollapsed},
+		{Workspace: reg.Workspaces[0], Withheld: onscreenstate.Drawn},
+		{Workspace: reg.Workspaces[1], Withheld: onscreenstate.WithheldCollapsed},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Tabs = %+v, want %+v", got, want)

@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/onscreenstate"
 )
 
 // Session is a workspace's session binding plus the facts that outlive one
@@ -121,15 +121,15 @@ func (s Session) Initializing(lastTurnEnded *time.Time) bool {
 // after a bring-up the user asked for that runs no turn of its own
 // (UserBroughtUpAt) unless a turn has closed since. A parked or dead session,
 // or one brought up for neither, is held by nothing here.
-func (s Session) BringUpHold(lastTurnEnded *time.Time, now time.Time) visibilitystate.ShimHold {
+func (s Session) BringUpHold(lastTurnEnded *time.Time, now time.Time) onscreenstate.ShimHold {
 	if s.Initializing(lastTurnEnded) {
-		return visibilitystate.ShimHold{Indefinite: true}
+		return onscreenstate.ShimHold{Indefinite: true}
 	}
 	if s.Terminal != nil || s.UserBroughtUpAt == nil {
-		return visibilitystate.ShimHold{}
+		return onscreenstate.ShimHold{}
 	}
 	if lastTurnEnded != nil && lastTurnEnded.After(*s.UserBroughtUpAt) {
-		return visibilitystate.ShimHold{}
+		return onscreenstate.ShimHold{}
 	}
 	return IdleHoldFrom(*s.UserBroughtUpAt, now)
 }
@@ -138,11 +138,11 @@ func (s Session) BringUpHold(lastTurnEnded *time.Time, now time.Time) visibility
 // after AT keeps up: until then, and none once it has passed. Every
 // fifteen-minute shim clock (a user-asked bring-up, a turn's end, an
 // interaction) is read through it.
-func IdleHoldFrom(at, now time.Time) visibilitystate.ShimHold {
+func IdleHoldFrom(at, now time.Time) onscreenstate.ShimHold {
 	if until := at.Add(ShimIdleHold); now.Before(until) {
-		return visibilitystate.ShimHold{Until: until}
+		return onscreenstate.ShimHold{Until: until}
 	}
-	return visibilitystate.ShimHold{}
+	return onscreenstate.ShimHold{}
 }
 
 // Parked reports whether this session was stood down ON PURPOSE while idle

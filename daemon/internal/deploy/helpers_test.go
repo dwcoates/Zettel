@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/filestate"
-	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/logging/buildreport"
@@ -588,7 +588,7 @@ func (r *fakeReports) made() []string {
 // order, with whether it is still open.
 type fakeFaults struct {
 	mu       sync.Mutex
-	recorded []viewstate.Fault
+	recorded []faultstate.Fault
 	closed   map[ids.FaultID]bool
 	openErr  error
 	readErr  error
@@ -597,7 +597,7 @@ type fakeFaults struct {
 
 func newFakeFaults() *fakeFaults { return &fakeFaults{closed: map[ids.FaultID]bool{}} }
 
-func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.FaultID, error) {
+func (f *fakeFaults) OpenFault(_ context.Context, fault faultstate.Fault) (ids.FaultID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openErr != nil {
@@ -608,13 +608,13 @@ func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.Fa
 	return fault.ID, nil
 }
 
-func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
+func (f *fakeFaults) OpenFaults(_ context.Context, scope faultstate.FaultScope) ([]faultstate.Fault, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readErr != nil {
 		return nil, f.readErr
 	}
-	var out []viewstate.Fault
+	var out []faultstate.Fault
 	for _, fault := range f.recorded {
 		if !f.closed[fault.ID] && (scope.Kind == "" || fault.Kind == scope.Kind) {
 			out = append(out, fault)
@@ -634,9 +634,9 @@ func (f *fakeFaults) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) 
 }
 
 // standing answers the open faults of every kind.
-func (f *fakeFaults) standing(t *testing.T) []viewstate.Fault {
+func (f *fakeFaults) standing(t *testing.T) []faultstate.Fault {
 	t.Helper()
-	open, err := f.OpenFaults(context.Background(), viewstate.FaultScope{})
+	open, err := f.OpenFaults(context.Background(), faultstate.FaultScope{})
 	if err != nil {
 		t.Fatalf("read the standing faults: %v", err)
 	}
@@ -644,7 +644,7 @@ func (f *fakeFaults) standing(t *testing.T) []viewstate.Fault {
 }
 
 // seed records a standing fault as an earlier deploy or daemon left it.
-func (f *fakeFaults) seed(t *testing.T, fault viewstate.Fault) ids.FaultID {
+func (f *fakeFaults) seed(t *testing.T, fault faultstate.Fault) ids.FaultID {
 	t.Helper()
 	id, err := f.OpenFault(context.Background(), fault)
 	if err != nil {

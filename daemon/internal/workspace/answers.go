@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -564,7 +564,7 @@ func (v *verbs) noteColdGateReopenFailed(ctx context.Context, log dlog.Logger, w
 		return
 	}
 	workspace := ws
-	if _, err := v.deps.Health.OpenFault(ctx, viewstate.Fault{
+	if _, err := v.deps.Health.OpenFault(ctx, faultstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindColdGateReopenFailed,
 		Detail:    "the cold gate's answer re-opened the session and it did not come back",
