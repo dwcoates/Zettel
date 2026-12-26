@@ -3,10 +3,10 @@ package server
 import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/persistentwifi"
+	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/wifitranslate"
+	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/logsite"
 
 	"fmt"
@@ -2171,14 +2171,14 @@ func validateRollOutLandingRequest(req *zettelv1.RollOutLandingRequest) *connect
 // validateUpdateShutdownScheduleRequest is UpdateShutdownScheduleRequest's base
 // function.
 // validateUpdatePersistentWifiModeRequest refuses a request the persistent-wifi
-// service's own validator refuses (persistentwifi.ValidateUpdate, the one
+// service's own validator refuses (wifiapi.ValidateUpdate, the one
 // validator), so the topbar's call is refused here before it is passed through.
 func validateUpdatePersistentWifiModeRequest(req *zettelv1.UpdatePersistentWifiModeRequest) *connect.Error {
-	forService, err := wifitranslate.RequestToService(req)
+	forService, err := networkapi.RequestToService(req)
 	if err != nil {
 		return invalid("action", err.Error())
 	}
-	if _, err := persistentwifi.ValidateUpdate(forService); err != nil {
+	if _, err := wifiapi.ValidateUpdate(forService); err != nil {
 		return invalid("action", err.Error())
 	}
 	if asked := req.GetAskedFrom(); asked != nil {

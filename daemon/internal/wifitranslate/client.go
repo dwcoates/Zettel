@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/networkapi"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -79,7 +80,7 @@ func (c *Client) Run(ctx context.Context) error { return c.inner.Run(ctx) }
 // service and answers the service's response translated back. A response
 // the daemon cannot translate is recorded and answered as an Internal error.
 func (c *Client) Update(ctx context.Context, req *zettelv1.UpdatePersistentWifiModeRequest) (*zettelv1.UpdatePersistentWifiModeResponse, error) {
-	out, err := RequestToService(req)
+	out, err := networkapi.RequestToService(req)
 	if err != nil {
 		c.log.Error(opUpdate, "the persistent-wifi mode change could not be translated for the service", dlog.Context{"cause": err.Error()})
 		return nil, connect.NewError(connect.CodeInternal, err)

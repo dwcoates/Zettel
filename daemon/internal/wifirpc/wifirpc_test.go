@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/wifiapi"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/h2cclient/h2cclienttest"
 	"zettel/daemon/internal/heldlistenertest"
 	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/servicewatch"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -37,7 +37,7 @@ type fakeController struct {
 	response *persistentwifiv1.UpdatePersistentWifiModeResponse
 }
 
-func (f *fakeController) Update(_ context.Context, update persistentwifi.ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse {
+func (f *fakeController) Update(_ context.Context, update wifiapi.ValidUpdate) *persistentwifiv1.UpdatePersistentWifiModeResponse {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, update.Request())
