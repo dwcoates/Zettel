@@ -934,26 +934,37 @@ func TestMeasurementsRecordCoresUnderTheSizeAndTheUnit(t *testing.T) {
 // The mean of equal chunks can round to above each of them, and a history
 // refuses a sample whose peak is below its mean, and the whole run's with it.
 func TestARunOfEqualChunksIsRecorded(t *testing.T) {
-	// Arrange: three chunks of 0.1 CPU-seconds in 0.7s, which sum to more than
-	// three times one's rounded quotient.
-	hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"))
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name      string
+		key       string
+		wall, cpu float64
+	}{
+		{"their cores", CoresKey("g#00"), 0.7, 0.1},
+		{"their overheads", OverheadKey("g"), 0.1, 0},
 	}
-	var results []run.Result
-	for i := range 3 {
-		results = append(results, withCPU(ranAt(chunkOfGroup(sched.ChunkID("g", i), 3), run.Passed, 0.7, 0), 0.1))
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []run.Result
+			for i := range 3 {
+				results = append(results, withCPU(ranAt(chunkOfGroup(sched.ChunkID("g", i), 3), run.Passed, tt.wall, 0), tt.cpu))
+			}
 
-	// Act
-	m := Measurements(results)
+			// Act
+			m := Measurements(results)
 
-	// Assert
-	if one := withCPU(results[0], 0.1); m[CoresKey("g#00")].Seconds <= one.Usage.CPU/one.Wall() {
-		t.Fatalf("the mean %v does not round to above the chunks' own %v, so this case proves nothing", m[CoresKey("g#00")].Seconds, one.Usage.CPU/one.Wall())
-	}
-	if err := hist.Record(m); err != nil {
-		t.Fatal(err)
+			// Assert
+			if one := Measurements(results[:1])[tt.key].Seconds; m[tt.key].Seconds <= one {
+				t.Fatalf("the mean %v does not round to above each chunk's own %v, so this case proves nothing", m[tt.key].Seconds, one)
+			}
+			if err := hist.Record(m); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

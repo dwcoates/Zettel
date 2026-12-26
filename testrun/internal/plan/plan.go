@@ -567,11 +567,15 @@ func (u coresUse) and(cpu, wall float64) coresUse {
 	return coresUse{cpu: u.cpu + cpu, wall: u.wall + wall, most: max(u.most, cpu/wall)}
 }
 
-// sample is u's history entry. The mean of equal units can round to above every
-// one of them, and history.Record refuses a peak below its mean.
-func (u coresUse) sample() history.Sample {
-	mean := u.cpu / u.wall
-	return history.Sample{Seconds: mean, Peak: max(u.most, mean)}
+// sample is u's history entry.
+func (u coresUse) sample() history.Sample { return meanSample(u.cpu/u.wall, u.most) }
+
+// meanSample is the history entry of units measured together: their mean, and
+// the most any of them came to. THE MEAN OF EQUAL UNITS CAN ROUND TO ABOVE EVERY
+// ONE OF THEM, and history.Record refuses a peak below its mean, and the whole
+// run's measurements with it.
+func meanSample(mean, most float64) history.Sample {
+	return history.Sample{Seconds: mean, Peak: max(most, mean)}
 }
 
 // Measurements turns the passed units' results into history entries. A failed
@@ -612,7 +616,7 @@ func Measurements(results []run.Result) map[string]history.Sample {
 		m[key] = use.sample()
 	}
 	for group, total := range overheadSum {
-		m[OverheadKey(group)] = history.Sample{Seconds: total / float64(overheadN[group]), Peak: overheadMax[group]}
+		m[OverheadKey(group)] = meanSample(total/float64(overheadN[group]), overheadMax[group])
 	}
 	return m
 }
