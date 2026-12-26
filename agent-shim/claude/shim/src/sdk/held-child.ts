@@ -34,6 +34,7 @@ import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import type { SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { bindLog } from "../log.js";
+import { mkdirBelow } from "../mkdir-below.js";
 import { inZettelHome } from "../../../../logging/ts/home.js";
 import { replaceFile } from "../replace-file.js";
 
@@ -59,6 +60,8 @@ export function holderBinaryPath(): string {
  * internal/procmetrics counts it by that).
  */
 export interface HolderPlace {
+  /** The state root DIR lies under, which the shim never makes. */
+  readonly stateDir: string;
   readonly dir: string;
   readonly workspace: string;
 }
@@ -68,7 +71,7 @@ export interface HolderPlace {
  * The names are short because a socket's whole path must fit 103 bytes (the daemon's stateroot.CheckSocketPathBudget).
  */
 export function holderPlace(stateDir: string, workspace: string): HolderPlace {
-  return { dir: path.join(stateDir, "vh"), workspace };
+  return { stateDir, dir: path.join(stateDir, "vh"), workspace };
 }
 
 /**
@@ -170,8 +173,8 @@ export interface HeldChildRecord {
   readonly endLeftover: () => Promise<void>;
 }
 
-/** The record kept in FILE. */
-export function heldChildRecord(file: string): HeldChildRecord {
+/** The record kept in FILE, under the state root STATEDIR. */
+export function heldChildRecord(stateDir: string, file: string): HeldChildRecord {
   const read = (): HeldChildRef | undefined => {
     let text: string;
     try {
@@ -184,7 +187,7 @@ export function heldChildRecord(file: string): HeldChildRecord {
   };
   return {
     keep(ref) {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
+      mkdirBelow(stateDir, path.dirname(file));
       replaceFile(file, JSON.stringify(ref));
     },
     forget(ref) {
@@ -422,8 +425,8 @@ export class HeldChild extends EventEmitter implements SpawnedProcess, HeldChild
   }
 
   /** Start the child the SDK asked for, under a holder of its own. */
-  static spawn(options: SpawnOptions, { dir, workspace }: HolderPlace, record: (ref: HeldChildRef) => void): HeldChild {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  static spawn(options: SpawnOptions, { stateDir, dir, workspace }: HolderPlace, record: (ref: HeldChildRef) => void): HeldChild {
+    mkdirBelow(stateDir, dir, { mode: 0o700 });
     const base = path.join(dir, `${workspace}.${randomUUID().slice(0, 8)}`);
     const files = { socket: base, exitFile: `${base}.exit`, stderrFile: `${base}.err` };
     const refusal = unrunnable(options.command, options.env);

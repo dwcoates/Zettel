@@ -481,6 +481,20 @@ describe("going on from what the last shim compared", () => {
     expect(records.map((r) => [r.level, r.file])).toEqual([["info", undefined], ["warn", conversation.record]]);
   });
 
+  it("records nothing under a state root that was removed, which stays absent", () => {
+    const state = scratch();
+    const backup = { transcript: transcript(), stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: "v-1" };
+    const shim = new TranscriptBackups(() => 0);
+    recordsOf(() => shim.take(backup));
+    rmSync(state, { recursive: true });
+
+    const records = recordsOf(() => shim.takeLast(backup));
+
+    // The missing root at error and what it cost at warn, for the backup and then for the record.
+    expect(records.map((record) => record.level)).toEqual(["error", "warn", "error", "warn"]);
+    expect(existsSync(state)).toBe(false);
+  });
+
   it("keeps the record out of the directory of backups", () => {
     const { backup } = stoodDown();
 
@@ -502,6 +516,18 @@ describe("going on from what the last shim compared", () => {
 });
 
 describe("taking a backup", () => {
+  it("fails under a state root that was removed, which stays absent", () => {
+    const file = transcript();
+    const state = scratch();
+    rmSync(state, { recursive: true });
+
+    const records = recordsOf(() => back(file, state));
+
+    // The missing root at error, then the backup it cost at warn.
+    expect(records.map((record) => record.level)).toEqual(["error", "warn"]);
+    expect(existsSync(state)).toBe(false);
+  });
+
   it("remembers what a session's last backup compared, and nothing across sessions that recall nothing", () => {
     // Arrange: a long transcript backed up twice by one session, then edited
     // where only a comparison of the whole looks.

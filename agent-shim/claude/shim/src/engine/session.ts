@@ -10933,7 +10933,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     cadence.adopt(parts.cadence);
   }
 
-  const childRecord = heldChildRecord(heldChildFile(deps.env.stateDir, workspaceKey));
+  const childRecord = heldChildRecord(deps.env.stateDir, heldChildFile(deps.env.stateDir, workspaceKey));
 
   const detach = new SessionDetach(
     {

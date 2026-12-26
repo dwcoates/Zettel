@@ -184,7 +184,7 @@ describe("where the holder and its files are", () => {
     expect(holderBinaryPath()).toMatch(/\/bin\/vendor-holder$/);
   });
   it("names a holder's files for the workspace, under the state root", () => {
-    expect(holderPlace("/state", "aaaa000011112222")).toEqual({ dir: "/state/vh", workspace: "aaaa000011112222" });
+    expect(holderPlace("/state", "aaaa000011112222")).toEqual({ stateDir: "/state", dir: "/state/vh", workspace: "aaaa000011112222" });
   });
 });
 
@@ -651,8 +651,9 @@ describe("the record of a workspace's running child", () => {
 
   it("ends the child it names and forgets it", async () => {
     const holder = await new PlayedHolder().listen();
-    const file = path.join(testTempDir("hc-rec-"), "deep", "held.json");
-    const record = heldChildRecord(file);
+    const root = testTempDir("hc-rec-");
+    const file = path.join(root, "deep", "held.json");
+    const record = heldChildRecord(root, file);
     record.keep(holder.ref);
     const arrived = holder.next();
     const ended = record.endLeftover();
@@ -664,29 +665,56 @@ describe("the record of a workspace's running child", () => {
   });
 
   it("does nothing when it names no child", async () => {
-    await expect(heldChildRecord(path.join(testTempDir("hc-rec-"), "held.json")).endLeftover()).resolves.toBeUndefined();
+    const root = testTempDir("hc-rec-");
+    await expect(heldChildRecord(root, path.join(root, "deep", "held.json")).endLeftover()).resolves.toBeUndefined();
   });
 
   it("forgets the child that ended", () => {
-    const file = path.join(testTempDir("hc-rec-"), "held.json");
-    const record = heldChildRecord(file);
+    const root = testTempDir("hc-rec-");
+    const file = path.join(root, "deep", "held.json");
+    const record = heldChildRecord(root, file);
     record.keep(ref("/a"));
     record.forget(ref("/a"));
     expect(fs.existsSync(file)).toBe(false);
   });
 
   it("keeps a later child when an earlier one is forgotten", () => {
-    const file = path.join(testTempDir("hc-rec-"), "held.json");
-    const record = heldChildRecord(file);
+    const root = testTempDir("hc-rec-");
+    const file = path.join(root, "deep", "held.json");
+    const record = heldChildRecord(root, file);
     record.keep(ref("/b"));
     record.forget(ref("/a"));
     expect(fs.existsSync(file)).toBe(true);
   });
 
   it("raises a record it cannot read", async () => {
-    const file = path.join(testTempDir("hc-rec-"), "held.json");
+    const root = testTempDir("hc-rec-");
+    const file = path.join(root, "held.json");
     fs.mkdirSync(file);
-    await expect(heldChildRecord(file).endLeftover()).rejects.toThrow("EISDIR");
+    await expect(heldChildRecord(root, file).endLeftover()).rejects.toThrow("EISDIR");
+  });
+});
+
+describe("under a state root that was removed", () => {
+  function removedRoot(): string {
+    const root = testTempDir("hc-gone-");
+    fs.rmSync(root, { recursive: true });
+    return root;
+  }
+
+  it("starts no child and leaves the root absent", () => {
+    const root = removedRoot();
+    const recorded: HeldChildRef[] = [];
+    expect(() => HeldChild.spawn(options(), holderPlace(root, "aaaa000011112222"), (ref) => recorded.push(ref))).toThrow(/ENOENT/);
+    expect(recorded).toEqual([]);
+    expect(fs.existsSync(root)).toBe(false);
+  });
+
+  it("records no child and leaves the root absent", () => {
+    const root = removedRoot();
+    const record = heldChildRecord(root, path.join(root, "shim", "ws", "held.json"));
+    expect(() => record.keep({ socket: "/a", exitFile: "/a.exit", stderrFile: "/a.err", stderrRead: 0, holderPid: FIRST_HOLDER_PID })).toThrow(/ENOENT/);
+    expect(fs.existsSync(root)).toBe(false);
   });
 });
 

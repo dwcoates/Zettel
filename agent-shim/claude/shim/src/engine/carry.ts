@@ -29,6 +29,7 @@ import v8 from "node:v8";
 import type { CarriedFold } from "../convert/fold.js";
 import type { CompactionTracker } from "../convert/session-updates.js";
 import type { SkillFiles } from "../convert/command-catalog.js";
+import { mkdirBelow } from "../mkdir-below.js";
 import type { conversationv1 } from "../proto.js";
 import type { HeldChildCut } from "../sdk/held-child.js";
 import type { SlashCommandLike } from "../sdk/types.js";
@@ -180,7 +181,7 @@ export function writeCarry(
   cut: HeldChildCut,
 ): string {
   const dir = carryDir(where.stateDir, where.workspaceKey);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  mkdirBelow(where.stateDir, dir, { mode: 0o700 });
   const file = path.join(dir, `${randomUUID()}.carry`);
   replaceFile(file, v8.serialize({ shape, session, cut }), { mode: 0o600 });
   return file;

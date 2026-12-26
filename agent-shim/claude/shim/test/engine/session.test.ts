@@ -31,7 +31,7 @@ import {
   type SessionEngine,
   type SessionLeft,
 } from "../../src/engine/session.js";
-import { BARRIER_TYPE } from "../../src/sdk/held-child.js";
+import { BARRIER_TYPE, holderPlace } from "../../src/sdk/held-child.js";
 import { heldChildFile } from "../../src/engine/carry.js";
 import { ScriptedHeldChild } from "./scripted-held-child.js";
 import { contextCutUpsertKey } from "../../src/store/keys.js";
@@ -80,7 +80,7 @@ import type { SkillWatchFs } from "../../src/engine/skill-watch.js";
 import { agentProfile } from "../service/requests.js";
 
 /** Where a held child would be; the scripted one is nowhere. */
-const HELD_AT = { dir: "/nowhere/vendor", workspace: "aaaa000011112222" };
+const HELD_AT = holderPlace("/nowhere", "aaaa000011112222");
 
 interface Harness {
   readonly engine: SessionEngine;
