@@ -4046,12 +4046,12 @@ type openOwnedTold struct {
 	Open bool
 }
 
-// Tabs draws every open workspace that leads no repository, in place order and
+// Tabs draws every open workspace that leads no space, in place order and
 // under no fold: enough of a tab bar to tell which workspaces a landing read.
 func (s *fakeSidebar) Tabs(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.Tab {
 	var tabs []sidebarapi.Tab
 	for _, ws := range reg.Workspaces {
-		if ws.Finished || ws.InBacklog() || ws.LeadsRepository() {
+		if ws.Finished || ws.InBacklog() || ws.Leads != "" {
 			continue
 		}
 		tabs = append(tabs, sidebarapi.Tab{Workspace: ws, Withheld: ws.Withheld(false)})
@@ -4060,13 +4060,14 @@ func (s *fakeSidebar) Tabs(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.
 	return tabs
 }
 
-// Arranged lists every workspace of REG under its repository, unnested.
+// Arranged lists every workspace of REG under its repository, unnested, but for
+// the lead of the repository's merge queue, whose space is no entry of it.
 func (s *fakeSidebar) Arranged(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.ArrangedRepository {
 	var out []sidebarapi.ArrangedRepository
 	for _, repo := range reg.Repositories {
 		arranged := sidebarapi.ArrangedRepository{Repository: repo}
 		for _, ws := range reg.Workspaces {
-			if ws.Repo == repo.ID {
+			if ws.Repo == repo.ID && ws.Leads != workspacestate.SpaceMergeQueue {
 				arranged.Entries = append(arranged.Entries, sidebarapi.ArrangedEntry{Workspace: sidebarapi.ArrangedWorkspace{Workspace: ws}})
 			}
 		}

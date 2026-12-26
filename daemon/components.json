@@ -550,7 +550,6 @@
     "internal/networkapi",
     "internal/promptapi",
     "internal/refusalarm",
-    "internal/resolve/ladder",
     "internal/restarttiming",
     "internal/restarttiming/restarttimingtest",
     "internal/sessionapi",

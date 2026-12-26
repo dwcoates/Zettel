@@ -17,6 +17,7 @@ import (
 // the drawn text; the full text stays on the record and on what the shim
 // received. An origin that draws no row (PromptRowHidden) draws none here.
 func (r *resolver) DrawAcceptedPrompt(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin, said *conversationv1.UserSaid) {
+	r.prime(ws)
 	if PromptRowHidden(origin) {
 		return
 	}

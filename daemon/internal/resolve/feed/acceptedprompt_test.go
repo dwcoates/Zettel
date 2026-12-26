@@ -221,3 +221,18 @@ func TestAnAcceptedResumptionDrawsNoRow(t *testing.T) {
 		t.Fatalf("rows = %d, want none", len(rows))
 	}
 }
+
+// A prompt handed over after its workspace was released draws nothing and wakes
+// nothing: another daemon serves the workspace now.
+func TestALateAcceptedPromptHoldsNothing(t *testing.T) {
+	// Arrange
+	h := drawnWorkspace(t)
+	h.resolver.ReleaseWorkspace(testWorkspace)
+
+	// Act
+	h.resolver.HandTurn(promptstate.Turn{ID: "turn-1", Workspace: testWorkspace})
+	h.acceptUsers(saidWords("hello"))
+
+	// Assert
+	h.assertNothingHeld(testWorkspace)
+}
