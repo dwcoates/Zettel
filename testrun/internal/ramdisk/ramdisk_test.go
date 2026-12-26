@@ -1501,6 +1501,51 @@ func TestUnreapedRunsEachCallInsideTheShield(t *testing.T) {
 	}
 }
 
+func TestShieldedRunsDiskCommandsAndReadsInsideTheShield(t *testing.T) {
+	cases := []struct {
+		name string
+		call func(Manager) (string, error)
+		want []string
+	}{
+		{name: "a disk command", call: func(m Manager) (string, error) { return m.Run("diskutil", "eraseDisk") }, want: []string{"enter", "diskutil eraseDisk", "leave"}},
+		{name: "a bounded read", call: func(m Manager) (string, error) { return m.Probe(InfoBound, "hdiutil", "info") }, want: []string{"enter", "hdiutil info", "leave"}},
+		{name: "a watched probe is not shielded", call: func(m Manager) (string, error) {
+			out, _, err := m.Watch(ListBound, "diskutil", "list")
+			return out, err
+		}, want: []string{"diskutil list"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var got []string
+			record := func(name string, args ...string) (string, error) {
+				got = append(got, name+" "+strings.Join(args, " "))
+				return "out", errors.New("refused")
+			}
+			m := Manager{
+				Run:   record,
+				Probe: func(_ time.Duration, name string, args ...string) (string, error) { return record(name, args...) },
+				Watch: func(_ time.Duration, name string, args ...string) (string, <-chan Late, error) {
+					out, err := record(name, args...)
+					return out, nil, err
+				},
+			}
+			shield := func(fn func()) { got = append(got, "enter"); fn(); got = append(got, "leave") }
+
+			// Act
+			out, err := tc.call(m.Shielded(shield))
+
+			// Assert
+			if out != "out" || err == nil || err.Error() != "refused" {
+				t.Fatalf("call = %q, %v; want the inner call's answer", out, err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("ran %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCommandOutcome(t *testing.T) {
 	expired, cancel := context.WithTimeout(context.Background(), 0)
 	defer cancel()

@@ -409,7 +409,7 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	})
 	// NO REAP OF THE SESSION KILLS A DISK COMMAND MID-FLIGHT: the cut's reap
 	// runs while the acquire or the release still asks the disk manager.
-	m.Run = ramdisk.Unreaped(m.Run, runner.Unreaped)
+	m = m.Shielded(runner.Unreaped)
 	size, err := ramdisk.SizeFromEnv(os.Getenv, chosenMiB)
 	if err != nil {
 		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", unitproc.DefaultTmpParent, err)
@@ -419,7 +419,7 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	if errors.Is(err, seats.ErrCut) {
 		// Not a RAM disk failure: the run is ending, and its caller asks
 		// ctx.Err() before it plans anything.
-		log.Infof("the run was cut while it waited for a RAM disk seat; it runs nothing")
+		log.Infof("the run was cut during its RAM disk setup; it runs nothing")
 		return unitproc.DefaultTmpParent, nil, disk
 	}
 	if trouble != nil {
