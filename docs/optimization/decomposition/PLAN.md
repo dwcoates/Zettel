@@ -118,8 +118,8 @@ now by CPU, not by who imports the store:
 
 | Step | Mean unit CPU a commit | Test packages, 90th percentile |
 | --- | --- | --- |
-| Today | 182 | 87 |
-| a. Merge, deploy and rollout link no view, prompt queue or drain | 158 | 87 |
+| Before a | 182 | 87 |
+| a. Merge, deploy and rollout link no view, prompt queue or drain. Done, see below | 158 | 87 |
 | b. Every package names the rows' own packages, not `wsm.X` | 181 | 74 |
 | c. Tests that open the store leave the packages, and none names `wsm.DB` | 172 | 69 |
 | a, b and c together | 142 | 69 |
@@ -129,6 +129,30 @@ packages that lead). a comes first. b edits 918 files, so it goes component by
 component when a component's own work is made, never at once. After a, what leads
 is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
 rerun for their own edits: those need each package split, which is step 4.
+
+**Step a is done (2026-12-26).** Replayed over the same 390 commits, before and
+after:
+
+| | Before | After |
+| --- | --- | --- |
+| Mean unit CPU-seconds a commit | 181.3 | 159.5 |
+| Median unit CPU-seconds a commit | 172 | 132 |
+| Median test packages a commit | 39 | 34 |
+| Commits that rerun `internal/merge` | 78% | 58% |
+| Commits that rerun `internal/deploy` | 66% | 51% |
+| Commits that rerun `internal/rollout` | 61% | 44% |
+
+What they shared is now in `internal/mergeapi`, `internal/promptapi`,
+`internal/sessionapi` and `internal/sidebarapi` (`merge-contracts.tsv`), and
+`apart` in `daemon/components.json` keeps it so. The store leads what still
+reruns `internal/merge`, which is steps b and c. Two ties were left, because
+cutting them saves almost nothing:
+
+- `internal/rollout` and `internal/rostermirror` import `internal/resolve/ladder`:
+  0.3 CPU-seconds a commit. It imports the state rows and the protos alone, so no
+  other view comes in through it.
+- `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
+  folds the tab bar: 0.4 CPU-seconds a commit.
 
 The steps as first planned, whose content still holds:
 
