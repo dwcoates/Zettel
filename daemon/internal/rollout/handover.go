@@ -1101,14 +1101,14 @@ func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *hando
 		if err != nil {
 			c.log.Error(opTransfer, "could not seal the queue of a workspace the successor already owns", dlog.WithCause(fields, err))
 			return failedTransfer(fmt.Errorf("rollout: transfer %q: seal the moved workspace: %w", ws.ID, err),
-				c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+				c.takeBackMoved(ctx, ws.ID, lease, nil, fields))
 		}
 		move = &sealedMove{handoff: handoff, carried: carried}
 	}
 	if _, err := c.deps.Shims.HandOver(ws.ID); err != nil {
 		c.log.Error(opTransfer, "could not let go of the shim of a workspace the successor already owns", dlog.WithCause(fields, err))
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: let go of the moved workspace's shim: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, false, move, fields))
+			c.takeBackMoved(ctx, ws.ID, lease, move, fields))
 	}
 	c.endUnreadCarry(ctx, ws.ID, lease, move, fields)
 	handedAcross(move)
@@ -1165,9 +1165,42 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 	// resumes the registry's dispatch; there is no kept drain to end. The
 	// replacements it was carrying are asked for again while it still runs,
 	// and its failure leaves them registered here.
-	_, err := c.reclaim(ctx, ws, lease, hadShim, false, move, fields)
+	_, err := c.reclaim(ctx, ws, lease, hadShim, rowKept, move, fields)
 	return err
 }
+
+// takeBackMoved is takeBack for a workspace the successor serves already
+// (endMoved).
+func (c *controller) takeBackMoved(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, move *sealedMove, fields dlog.Context) error {
+	_, err := c.reclaim(ctx, ws, lease, false, rowMoved, move, fields)
+	return err
+}
+
+// takenRow is what became of a workspace's serving row before its take-back
+// (reclaim).
+type takenRow int
+
+const (
+	// rowKept: this daemon never released it, so it serves the workspace still,
+	// unless the workspace finished and was reopened on the successor.
+	rowKept takenRow = iota
+	// rowMoved: the successor claimed it, having reopened the workspace.
+	rowMoved
+	// rowReleased: this daemon released it to a successor, which may have
+	// claimed it since.
+	rowReleased
+	// rowReleasedToNone: this daemon released it to a replacement that was never
+	// spawned, so no other daemon can have claimed it.
+	rowReleasedToNone
+)
+
+// released reports whether this daemon gave the row up. The transfer's bounce
+// has finished then, and its carry has a reader.
+func (r takenRow) released() bool { return r == rowReleased || r == rowReleasedToNone }
+
+// ours reports whether no other daemon can serve the workspace, so that it is
+// this daemon's even when the claim could not be made.
+func (r takenRow) ours() bool { return r == rowKept || r == rowReleasedToNone }
 
 // reclaim takes a workspace this daemon handed toward the successor BACK and
 // serves it again. It answers whether the workspace is this daemon's again:
@@ -1194,9 +1227,15 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 // A HOLD THAT WAS NEVER HANDED OFF IS RELEASED HERE ON EVERY OTHER PATH TOO
 // (releaseKeptHold): no carry names it, so no other daemon ever would. A
 // handed-off one is its carry's reader's to drain, and the carry has a reader
-// only once this daemon released the row: before that (endDrain unset), another
-// daemon serves the workspace because it was reopened there, so the hold and
-// the carry both end here (endUnreadCarry).
+// only once this daemon released the row (takenRow.released): before that,
+// another daemon serves the workspace because it was reopened there, so the hold
+// and the carry both end here (endUnreadCarry).
+//
+// A CLAIM THAT FAILS DOES NOT END THE TAKE-BACK OF A WORKSPACE THAT IS OURS
+// (takenRow.ours): no other daemon can serve it, so all of it is given back
+// here, and the failure is answered with the rest. Left at the claim, its hold
+// refused every prompt and stopped its repository's merge queue, and its merges
+// were marked as another daemon's, for as long as this one ran.
 //
 // THE REPLACEMENTS THE MOVE CARRIED ARE ANSWERED ON EVERY PATH: asked for here
 // again on a take-back, told they went across when the successor owns the
@@ -1206,34 +1245,37 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 // It runs on a context the handover's own cancellation cannot refuse: the
 // release it owes is exactly what must not be skipped.
 //
-// endDrain is set once the transfer's bounce has FINISHED: the registry then
-// keeps the workspace drained for its new owner, and that drain is ended here
-// so dispatch resumes on this daemon.
+// A RELEASED ROW'S BOUNCE HAS FINISHED: the registry then keeps the workspace
+// drained for its new owner, and that drain is ended here so dispatch resumes on
+// this daemon.
 //
 // A SEALED MOVE IS PUT BACK before the drain ends -- the queue's acts, cut and
 // head are this daemon's again when dispatch resumes -- and the replacements
 // it carried are asked for here after it, when the registry can take them.
-func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, reattach, endDrain bool, move *sealedMove, fields dlog.Context) (bool, error) {
+func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, reattach bool, row takenRow, move *sealedMove, fields dlog.Context) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
+	var failures []error
 	claim, err := c.deps.DB.ClaimUnownedServing(ctx, ws, c.deps.Instance)
-	if err != nil {
-		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off stays until a successor or a later boot releases it",
+	switch {
+	case err != nil && row.ours():
+		c.log.Error(opTransfer, "the serving ownership of a workspace no other daemon can serve could not be claimed; it is taken back all the same",
 			dlog.WithCause(fields, err))
-		c.releaseKeptHold(ctx, ws, lease, fields)
-		// THE ROW WAS NEVER RELEASED (endDrain unset), so this daemon serves the
-		// workspace still, and its merges with it. Left marked as handed on,
-		// they were run by no daemon, for as long as this one ran.
-		if !endDrain {
-			c.takeMergesBack(ctx, ws, fields)
+		failures = append(failures, fmt.Errorf("rollout: reclaim %q: claim serving: %w", ws, err))
+	case err != nil:
+		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off to a carry's reader stays until a successor or a later boot releases it",
+			dlog.WithCause(fields, err))
+		if row.released() {
+			c.releaseKeptHold(ctx, ws, lease, fields)
+		} else {
+			c.endUnreadCarry(ctx, ws, lease, move, fields)
 		}
 		err = fmt.Errorf("rollout: reclaim %q: claim serving: %w", ws, err)
 		tellCarried(move, err)
 		return false, err
-	}
-	if !claim.Claimed && !claim.Finished {
+	case !claim.Claimed && !claim.Finished:
 		c.log.Info(opTransfer, "the successor already owns the workspace; nothing to take back",
 			dlog.Merge(fields, dlog.Context{"owner": string(claim.Holder)}))
-		if endDrain {
+		if row.released() {
 			c.releaseKeptHold(ctx, ws, lease, fields)
 		} else {
 			c.endUnreadCarry(ctx, ws, lease, move, fields)
@@ -1256,7 +1298,6 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 		c.deps.Pusher.RetractTransferred(ws)
 	}
 	c.deps.Shims.Reclaimed(ws)
-	var failures []error
 	if _, live := c.deps.Shims.Client(ws); reattach && !live && !claim.Finished {
 		if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil {
 			c.log.Error(opTransfer, "the taken-back workspace's running shim could not be re-attached; it is served without a session until its next prompt revives one",
@@ -1278,7 +1319,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if err := c.releaseHold(ctx, ws, lease, fields); err != nil {
 		failures = append(failures, err)
 	}
-	if endDrain {
+	if row.released() {
 		c.deps.Bounces.EndKeptDrain(ws)
 	}
 	if err := c.reRequest(ctx, ws, move, fields); err != nil {
@@ -1782,7 +1823,7 @@ func (c *controller) awaitAdoption(ctx context.Context, ws ids.WorkspaceID, leas
 		}
 	}
 	window := dlog.Context{"adoption_window": c.deps.AdoptionWindow.String()}
-	reclaimed, err := c.reclaim(ctx, ws, lease, detached, true, move, dlog.Merge(fields, window))
+	reclaimed, err := c.reclaim(ctx, ws, lease, detached, rowReleased, move, dlog.Merge(fields, window))
 	if !reclaimed {
 		if err == nil {
 			// The arbitration answered for the successor: it adopted in the
@@ -1828,7 +1869,7 @@ func (c *controller) takeBackRefused(ctx context.Context, ws ids.WorkspaceID, le
 	}
 	fields = dlog.Merge(fields, dlog.Context{"refusal": string(kind)})
 	c.log.With(fields).Info(opAdoption, "the successor refused to adopt the workspace mid-work; taking it back, and it {next}", dlog.Context{"next": kind.next()})
-	reclaimed, err := c.reclaim(ctx, ws, lease, detached, true, move, fields)
+	reclaimed, err := c.reclaim(ctx, ws, lease, detached, rowReleased, move, fields)
 	switch {
 	case !reclaimed && err == nil:
 		// The arbitration answered for the successor after all.

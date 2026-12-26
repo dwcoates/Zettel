@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
@@ -825,6 +826,88 @@ func TestATakeoverWhoseReleaseOfGoneServingRowsFailsIsLoggedAndGoesOn(t *testing
 	})
 }
 
+// claimedThenDB runs THEN once an unconditional claim is made.
+type claimedThenDB struct {
+	wsm.DB
+	then func()
+}
+
+func (d claimedThenDB) ClaimServing(ctx context.Context, ws wsm.WorkspaceID, instance wsm.InstanceID) error {
+	if err := d.DB.ClaimServing(ctx, ws, instance); err != nil {
+		return err
+	}
+	d.then()
+	return nil
+}
+
+// withBootClaimHeld keeps the outgoing daemon's boot claim held, so an adoption
+// that leaves every workspace owned takes nothing over by itself.
+func withBootClaimHeld(d *Deps) {
+	d.WriteDaemonAddr = func(context.Context) error { return daemonaddr.ErrClaimed }
+}
+
+// unreadableDB fails every read of one workspace's record.
+type unreadableDB struct {
+	wsm.DB
+	err error
+}
+
+func (d unreadableDB) Workspace(context.Context, wsm.WorkspaceID) (wsm.Workspace, error) {
+	return wsm.Workspace{}, d.err
+}
+
+// TestALookForALeftoverShimWaitsForNothingUnlessTheWorkspaceIsFinished: it ends
+// every adoption, and a start may hold the gate of an open workspace.
+func TestALookForALeftoverShimWaitsForNothingUnlessTheWorkspaceIsFinished(t *testing.T) {
+	const (
+		unread = "could not read whether the workspace is finished; a shim it may have left is not looked for"
+		cut    = "the wait for the workspace's record ended before it told whether the workspace is finished; a shim it may have left is not looked for"
+	)
+	tests := []struct {
+		name    string
+		finish  bool
+		readErr error
+		// wantLevel and wantMessage are the one record of it, empty for none.
+		wantLevel, wantMessage string
+	}{
+		{name: "an open workspace"},
+		{name: "a finished one", finish: true},
+		{name: "one purged meanwhile", readErr: wsm.ErrNotFound},
+		{name: "one that cannot be read", readErr: errFake, wantLevel: "error", wantMessage: unread},
+		{name: "a daemon that is exiting", readErr: context.Canceled, wantLevel: "info", wantMessage: cut},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := orphanLinked(t, h)
+			if tt.finish {
+				finishAsALandingDoes(t, h, ws)
+			}
+			if tt.readErr != nil {
+				h.c.deps.DB = unreadableDB{DB: h.c.deps.DB, err: tt.readErr}
+			}
+
+			// Act
+			finished := h.c.standDownLeftover(context.Background(), ws, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+
+			// Assert
+			if finished != tt.finish || (len(h.fleet.finishedLooks) == 1) != tt.finish {
+				t.Fatalf("finished %v, looks %v; want %v", finished, h.fleet.finishedLooks, tt.finish)
+			}
+			if held := countOf(h.order.Taken(), "hold_starts") > 0; held != tt.finish {
+				t.Fatalf("steps = %v, want the starts held %v", h.order.Taken(), tt.finish)
+			}
+			if tt.wantMessage != "" && !hasRecord(h, opOrphans, tt.wantLevel, tt.wantMessage) {
+				t.Fatalf("records = %+v, want %q at %s", records(h.log, opOrphans), tt.wantMessage, tt.wantLevel)
+			}
+			if tt.wantMessage == "" && len(levelRecords(records(h.log, opOrphans), "error")) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", records(h.log, opOrphans))
+			}
+		})
+	}
+}
+
 // TestAnOrphanWhoseWorkspaceFinishesHasItsShimStopped covers the two claims a
 // recovery makes, the fleet's and its own, and a finish right after both.
 func TestAnOrphanWhoseWorkspaceFinishesHasItsShimStopped(t *testing.T) {
@@ -835,19 +918,26 @@ func TestAnOrphanWhoseWorkspaceFinishesHasItsShimStopped(t *testing.T) {
 		// adopted is whether both claims were made before the finish.
 		adopted bool
 	}{
-		{name: "the finish comes after both claims", adopted: true, meet: func(*harness, *Deps, ids.WorkspaceID) {}},
+		{name: "the finish comes after both claims", adopted: true, meet: func(h *harness, d *Deps, ws ids.WorkspaceID) {
+			d.DB = claimedThenDB{DB: d.DB, then: func() { finishAsALandingDoes(t, h, ws) }}
+		}},
 		{name: "the fleet's claim is refused", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
 		}},
-		{name: "its own claim is refused", meet: func(_ *harness, d *Deps, _ ids.WorkspaceID) {
-			d.DB = finishedClaimDB{DB: d.DB}
+		{name: "the finish stops the shim under the dial", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+			h.fleet.adoptErr[ws] = errFake
+		}},
+		{name: "its own claim is refused", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			ws := orphan(t, h)
+			ws := orphanLinked(t, h)
 			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: true}
 			tt.meet(h, &h.c.deps, ws)
 
@@ -892,7 +982,7 @@ func TestTheLastDaemonStopsAFinishedWorkspacesLeftoverShim(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: an open workspace beside it, which is never looked at.
-			h := newHarness(t)
+			h := newHarness(t, withBootClaimHeld)
 			ws := orphanLinked(t, h)
 			finishAsALandingDoes(t, h, ws)
 			if tt.named {

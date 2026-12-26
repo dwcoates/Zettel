@@ -2960,6 +2960,17 @@ func TestStandDownFinished(t *testing.T) {
 			f.client.killErr = failed
 			f.fleet.remember(ws.ID, &live{client: f.client})
 		}},
+		{name: "a stop of it under way is waited for, and no shim is dialed after", arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+			ended := &teardownRun{done: make(chan struct{})}
+			close(ended.done)
+			f.fleet.teardowns[ws.ID] = ended
+			f.socketState = shimsocket.StateAbsent
+		}},
+		{name: "a stop of it under way fails", wantErr: true, arrange: func(f *fleetFixture, ws *wsm.Workspace) {
+			ended := &teardownRun{done: make(chan struct{}), err: failed}
+			close(ended.done)
+			f.fleet.teardowns[ws.ID] = ended
+		}},
 		{name: "a held shim of a workspace open again keeps serving", arrange: func(f *fleetFixture, ws *wsm.Workspace) {
 			ws.Finished = false
 			f.fleet.remember(ws.ID, &live{client: f.client})

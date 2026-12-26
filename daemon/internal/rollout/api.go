@@ -1006,10 +1006,10 @@ type ShimFleet interface {
 	// listener, or a client this daemon's own bring-up holds
 	// (workspace.Fleet.StandDownInert).
 	StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
-	// StandDownFinished stands down, under the workspace's start gate, the
-	// shim a finished workspace still has, held here or by no daemon, answering
-	// its pid and true once it is stood down, and false when there is none to
-	// (workspace.Fleet.StandDownFinished).
+	// StandDownFinished stands down the shim a finished workspace still has,
+	// held here or by no daemon, answering its pid and true once it is stood
+	// down, and false when there is none to. The caller holds the workspace's
+	// starts (HoldStarts, workspace.Fleet.StandDownFinished).
 	StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
 	// RaiseCarriedColdGate raises a carried cold gate over the parked shim a
 	// fresh boot already adopted: the boot's adoption dials it, the gate is

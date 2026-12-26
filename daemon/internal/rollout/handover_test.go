@@ -845,7 +845,7 @@ func TestAWorkspaceTheSuccessorClaimedKeepsItsTransferNotice(t *testing.T) {
 	}
 
 	// Act
-	if _, err := h.c.reclaim(context.Background(), ws, "", true, true, nil, dlog.Context{}); err != nil {
+	if _, err := h.c.reclaim(context.Background(), ws, "", true, rowReleased, nil, dlog.Context{}); err != nil {
 		t.Fatalf("reclaim: %v", err)
 	}
 
@@ -873,7 +873,7 @@ func TestAWorkspaceTheSuccessorClaimedIsNotTakenBack(t *testing.T) {
 	}
 
 	// Act
-	reclaimed, err := h.c.reclaim(context.Background(), ws, "", true, true, nil, dlog.Context{})
+	reclaimed, err := h.c.reclaim(context.Background(), ws, "", true, rowReleased, nil, dlog.Context{})
 
 	// Assert
 	if err != nil || reclaimed {
@@ -3984,34 +3984,49 @@ func TestATakeBackBeforeTheReleaseRetiresTheCarryNobodyReads(t *testing.T) {
 	}
 }
 
-// TestATakeBackWhoseClaimFailsKeepsTheMergesOfAWorkspaceNeverReleased: such a
-// workspace is served here still, and its merges, left marked as handed on,
-// were run by no daemon.
-func TestATakeBackWhoseClaimFailsKeepsTheMergesOfAWorkspaceNeverReleased(t *testing.T) {
+// TestATakeBackWhoseClaimFails: a workspace no other daemon can serve is taken
+// back all the same, its handed-off hold and its merges with it, and one a
+// successor may serve is left to that successor.
+func TestATakeBackWhoseClaimFails(t *testing.T) {
+	const taken = "the serving ownership of a workspace no other daemon can serve could not be claimed; it is taken back all the same"
 	tests := []struct {
 		name string
-		// released is whether the serving row was given up before the take-back.
-		released bool
-		want     bool
+		row  takenRow
+		// wantOurs is whether the workspace, its hold and its merges are this
+		// daemon's again, and wantHeld whether the hold still stands.
+		wantOurs, wantHeld bool
 	}{
-		{name: "the row was never released", want: true},
-		{name: "the row was released, so the successor may own them", released: true},
+		{name: "the row was never released", row: rowKept, wantOurs: true},
+		{name: "the row was released to a replacement never spawned", row: rowReleasedToNone, wantOurs: true},
+		{name: "the row was released to a successor", row: rowReleased, wantHeld: true},
+		{name: "the successor serves the workspace already", row: rowMoved},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{DB: d.DB, err: errFake} })
 			ws, _ := h.workspace(t)
+			hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+			if err != nil {
+				t.Fatalf("AcquireLease: %v", err)
+			}
+			h.db.HandOffLease(hold.ID)
 
 			// Act
-			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, tt.released, nil, dlog.Context{})
+			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, tt.row, nil, dlog.Context{})
 
 			// Assert
-			if reclaimed || !errors.Is(err, errFake) {
-				t.Fatalf("reclaim = (%v, %v), want the failed claim answered", reclaimed, err)
+			if reclaimed != tt.wantOurs || !errors.Is(err, errFake) {
+				t.Fatalf("reclaim = (%v, %v), want (%v, the failed claim)", reclaimed, err, tt.wantOurs)
 			}
-			if took := slices.Equal(h.merges.called(), []string{"adopt " + string(ws)}); took != tt.want {
-				t.Fatalf("the merges were told %v, want them taken back %v", h.merges.called(), tt.want)
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held != tt.wantHeld {
+				t.Fatalf("Lease = (held %v, %v), want held %v", held, err, tt.wantHeld)
+			}
+			if took := slices.Equal(h.merges.called(), []string{"adopt " + string(ws)}); took != tt.wantOurs {
+				t.Fatalf("the merges were told %v, want them taken back %v", h.merges.called(), tt.wantOurs)
+			}
+			if loggedError(h.log, opTransfer, taken) != tt.wantOurs {
+				t.Fatalf("records = %+v, want the take-back over the failed claim at ERROR %v", h.log.Records(), tt.wantOurs)
 			}
 		})
 	}
@@ -4024,18 +4039,18 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 	tests := []struct {
 		name      string
 		handedOff bool
-		// adopting is whether the row was released first, so that the claim was
-		// lost to the carry's own reader.
-		adopting bool
+		// row is what became of the row first: only a released one can have been
+		// claimed by the carry's own reader.
+		row      takenRow
 		claimErr error
 		wantHeld bool
 	}{
 		{name: "the claim is lost with the hold kept here"},
 		{name: "the claim is lost to a reopen on the successor with the hold handed off", handedOff: true},
-		{name: "the claim is lost to the successor's adoption with the hold kept here", adopting: true},
-		{name: "the claim is lost to the successor's adoption with the hold handed off", adopting: true, handedOff: true, wantHeld: true},
-		{name: "the claim fails with the hold kept here", claimErr: errFake},
-		{name: "the claim fails with the hold handed off", claimErr: errFake, handedOff: true, wantHeld: true},
+		{name: "the claim is lost to the successor's adoption with the hold kept here", row: rowReleased},
+		{name: "the claim is lost to the successor's adoption with the hold handed off", row: rowReleased, handedOff: true, wantHeld: true},
+		{name: "the claim fails with the hold kept here", row: rowReleased, claimErr: errFake},
+		{name: "the claim fails with the hold handed off", row: rowReleased, claimErr: errFake, handedOff: true, wantHeld: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4058,7 +4073,7 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 			}
 
 			// Act
-			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, tt.adopting, nil, dlog.Context{})
+			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, tt.row, nil, dlog.Context{})
 
 			// Assert
 			if reclaimed || !errors.Is(err, tt.claimErr) {
@@ -4093,7 +4108,7 @@ func TestATakeBackTakesItsMergesUnlessTheDaemonIsExiting(t *testing.T) {
 			}
 
 			// Act
-			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, false, nil, dlog.Context{})
+			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, rowKept, nil, dlog.Context{})
 
 			// Assert
 			if !reclaimed || err != nil {
@@ -4353,7 +4368,7 @@ func TestATakeBackThatIsNotMadeAnswersTheCarriedReplacements(t *testing.T) {
 			move := &sealedMove{carried: []bounce.Request{{Done: done}}, rejudged: []bounce.Request{{Done: done}}}
 
 			// Act: the caller that ends the move answers for it as well.
-			if reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, false, move, dlog.Context{}); reclaimed || !errors.Is(err, tt.claimErr) {
+			if reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, rowReleased, move, dlog.Context{}); reclaimed || !errors.Is(err, tt.claimErr) {
 				t.Fatalf("reclaim = (%v, %v), want (false, %v)", reclaimed, err, tt.claimErr)
 			}
 			handedAcross(move)

@@ -716,8 +716,10 @@ func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked
 		c.log.Info(opAdopt, "the workspace finished before its shim was adopted; the shim is stopped", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
 	}
+	// A SHIM THE FINISH STOPPED UNDER THE DIAL fails it with an error of its own.
+	over := func(err error) bool { return errors.Is(err, wsm.ErrFinished) || c.hasFinished(ctx, ws, fields) }
 	if parked != nil {
-		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); errors.Is(err, wsm.ErrFinished) {
+		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); err != nil && over(err) {
 			return finished(err)
 		} else if err != nil {
 			c.log.Error(opAdopt, "could not adopt the workspace's shim parked at its cold gate; its held intake is drained all the same", dlog.WithCause(fields, err))
@@ -725,7 +727,7 @@ func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked
 		}
 		return nil
 	}
-	if _, err := c.deps.Shims.Adopt(ctx, ws); errors.Is(err, wsm.ErrFinished) {
+	if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil && over(err) {
 		return finished(err)
 	} else if err != nil {
 		c.log.Error(opAdopt, "could not adopt the workspace's running shim; its held intake is drained all the same", dlog.WithCause(fields, err))

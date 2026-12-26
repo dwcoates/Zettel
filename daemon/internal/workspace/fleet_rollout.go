@@ -1441,14 +1441,14 @@ func (f *Fleet) StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bo
 // true once it is stood down, and false, standing nothing down, when none
 // listens, or when the workspace is open again or purged.
 //
-// ONE THIS DAEMON HOLDS IS STOPPED AS ITS FINISH STOPS IT (Stop), joining a
-// stop that finish has under way. For any other NOTHING IS CLAIMED OR HELD: a
-// finished workspace is served by nobody (wsm.ErrFinished). IT RUNS UNDER THE WORKSPACE'S START GATE, so a reopen's
-// start waits for it, and never has its own shim taken for the leftover.
+// THIS DAEMON'S OWN IS STOPPED AS ITS FINISH STOPS IT (Stop), and a stop under
+// way is waited for: a shim still ending is not a leftover to dial. For any
+// other NOTHING IS CLAIMED OR HELD: a finished workspace is served by nobody
+// (wsm.ErrFinished).
+//
+// THE CALLER HOLDS THE WORKSPACE'S STARTS (HoldStarts), so a reopen's start
+// waits for it, and never has its own shim taken for the leftover.
 func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error) {
-	gate := f.startGate(ws)
-	gate.Lock()
-	defer gate.Unlock()
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if errors.Is(err, wsm.ErrNotFound) {
 		// PURGED SINCE THE CALLER READ IT, which ended its session first.
@@ -1460,12 +1460,13 @@ func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int,
 	if !record.Finished {
 		return 0, false, nil
 	}
-	if held, ok := f.Client(ws); ok {
-		// NOT StandDown, which records a cut turn for the next daemon to carry
-		// on: nothing of a finished workspace goes on.
-		if err := f.Stop(shimlife.WithStandDown(ctx, shimlife.StandDownKill), ws, true); err != nil {
-			return held.PID(), false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
-		}
+	held, holding := f.Client(ws)
+	// NOT StandDown, which records a cut turn for the next daemon to carry on:
+	// nothing of a finished workspace goes on.
+	if err := f.Stop(shimlife.WithStandDown(ctx, shimlife.StandDownKill), ws, true); err != nil {
+		return 0, false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
+	}
+	if holding {
 		return held.PID(), true, nil
 	}
 	client, _, err := f.dialListener(ctx, f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), record, "finished_leftover")

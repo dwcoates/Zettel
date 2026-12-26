@@ -220,7 +220,7 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 	takenBack := 0
 	for ws, m := range moved {
 		wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(m.lease)})
-		reclaimed, err := c.reclaim(ctx, ws, m.lease, m.detached, true, m.move, wsFields)
+		reclaimed, err := c.reclaim(ctx, ws, m.lease, m.detached, rowReleasedToNone, m.move, wsFields)
 		if err != nil {
 			failures = append(failures, err)
 		}

@@ -732,8 +732,9 @@ func TestATakeBackThatFailsLeavesTheWorkspaceThisDaemons(t *testing.T) {
 			if !errors.Is(err, tt.cause) {
 				t.Fatalf("AdoptWorkspace = %v, want %v answered", err, tt.cause)
 			}
-			if waits, away := h.o.awayOf(queuedEntry(theWorkspace)); away {
-				t.Fatalf("the workspace still counts as another daemon's: %+v", waits)
+			// An owed take-back holds the merge under this daemon's own mark.
+			if waits, held := h.o.awayOf(queuedEntry(theWorkspace)); waits.daemon != "" || held != tt.owed {
+				t.Fatalf("the merge waits for %+v (%v), want no other daemon named and this one's own mark %v", waits, held, tt.owed)
 			}
 			if got := h.o.holds(theWorkspace); got == tt.owed {
 				t.Fatalf("this daemon holds the merge: %v, want %v", got, !tt.owed)

@@ -1119,11 +1119,11 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			c.deps.Shims.ResumeWatchesFrom(ws, *resumeFrom)
 		}
 		dialErr = c.dialAdopted(ctx, ws, parked, fields)
-		if stood := c.standDownLeftover(ctx, ws, fields); stood || errors.Is(dialErr, wsm.ErrFinished) {
+		if finished := c.standDownLeftover(ctx, ws, fields); finished || errors.Is(dialErr, wsm.ErrFinished) {
 			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL'S END. The dial's own
 			// claim was refused and dialAdopted let go of the shim, or the finish
-			// came right after it; the shim is stopped either way, and the rest is
-			// a finished workspace's adoption.
+			// came right after it. The shim is stopped either way, by this look or by
+			// the finish, and the rest is a finished workspace's adoption.
 			record.Finished = true
 			dial, dialErr = false, nil
 		}

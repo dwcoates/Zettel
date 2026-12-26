@@ -4633,6 +4633,10 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 		}},
+		{name: "finished under the dial, its shim stopped by the finish", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.adoptErr[ws] = errFake
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
 		{name: "finished as the dial ended", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 		}},
@@ -4735,7 +4739,7 @@ func TestAnAdoptionWhoseDrainFails(t *testing.T) {
 // and waited its whole window on a row nobody claimed.
 func TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone(t *testing.T) {
 	// Arrange
-	h := newHarness(t)
+	h := newHarness(t, withBootClaimHeld)
 	ws, _ := h.linkedWorkspace(t)
 	hold := ids.LeaseID("abe49b83e6aa4b00")
 	carryFor(t, h, ws, Carry{Hold: &hold})
@@ -4780,7 +4784,7 @@ func TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the armed adoption waits for its host, so the test's own is
 			// the only one that runs.
-			h := newHarness(t, func(d *Deps) { d.AdoptAwaitsParticipants = true })
+			h := newHarness(t, withBootClaimHeld, func(d *Deps) { d.AdoptAwaitsParticipants = true })
 			ws, _ := h.linkedWorkspace(t)
 			hold := ids.LeaseID("abe49b83e6aa4b00")
 			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: tt.readsFinished})
@@ -4803,6 +4807,38 @@ func TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce(t *testing.T) {
 				t.Fatalf("the leftover shim was stopped %v, want %v", stopped, tt.wantStopped)
 			}
 		})
+	}
+}
+
+// releaseSeenDB runs SEEN as the finished workspaces' rows are released.
+type releaseSeenDB struct {
+	wsm.DB
+	seen func()
+}
+
+func (d releaseSeenDB) ReleaseFinishedServing(ctx context.Context, instance wsm.InstanceID) ([]wsm.ServingRelease, error) {
+	d.seen()
+	return d.DB.ReleaseFinishedServing(ctx, instance)
+}
+
+// TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows: an adoption that
+// claims a row after the release is told by the mark to give the row up itself.
+func TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	var marked []bool
+	h.c.deps.DB = releaseSeenDB{DB: h.c.deps.DB, seen: func() {
+		h.c.mu.Lock()
+		defer h.c.mu.Unlock()
+		marked = append(marked, h.c.noElders)
+	}}
+
+	// Act
+	takeOver(h)
+
+	// Assert
+	if !slices.Equal(marked, []bool{true}) {
+		t.Fatalf("marked alone at each release = %v, want one release after the mark", marked)
 	}
 }
 
