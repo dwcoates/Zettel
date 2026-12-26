@@ -34,7 +34,8 @@ describe("tailGap", () => {
  * assignment, a `scrollIntoView`/`scrollTo`/`scrollBy` call, a park, place or
  * shift -- and a hit fails here, so an implicit mover cannot come back quietly.
  * Inside scroll.ts, the writes are held to the named list: the tail owner's
- * two primitives, the reader's own wheel redirect, the reader's own
+ * two primitives, its putting the view back after measuring the content with
+ * the floor lifted (no movement: the same position), the reader's own wheel redirect, the reader's own
  * collapse click, a response node's reveal inside its capped bubble, the
  * reader's own drag at the rail's edge, and the reader's own switch to a
  * workspace whose rail row is out of view, and a chat's place kept across a
@@ -93,6 +94,7 @@ describe("no scroll write outside scroll.ts", () => {
       .map((line) => line.trim());
     // Assert
     expect(writes).toEqual([
+      "if (this.box.scrollTop !== top) this.box.scrollTop = top;",
       "this.box.scrollTop = this.box.scrollHeight;",
       "if (delta !== 0) this.box.scrollTop = to;",
       "redirect.to.scrollTop += redirect.delta;",
@@ -179,9 +181,9 @@ describe("nearestEdgeOffset", () => {
 describe("TailFollow: the scroll floor under a click-held view", () => {
   it("hand-rolls no click supersede followed by a park outside parkSuperseding", () => {
     // Arrange + Act
-    const pairs = scrollSource.match(/this\.supersedeClick\((\w+|"\w+")\);\s*this\.park\(\1\)/g) ?? [];
+    const pairs = scrollSource.match(/this\.supersedeClick\((\w+|"\w+")\);\s*this\.park\(\1[,)]/g) ?? [];
     // Assert -- the one pair left is parkSuperseding's own body.
-    expect(pairs).toEqual(["this.supersedeClick(cause);\n    this.park(cause)"]);
+    expect(pairs).toEqual(["this.supersedeClick(cause);\n    this.park(cause,"]);
   });
 });
 

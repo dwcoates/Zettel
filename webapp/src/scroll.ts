@@ -1096,9 +1096,9 @@ export class TailFollow {
    * goes through here.
    */
   private parkSuperseding(cause: TailLanding): void {
-    this.supersedeClick(cause);
     // The reader's gesture spoke about a position this cause replaces.
     this.gesture.end();
+    this.supersedeClick(cause);
     this.park(cause, this.floorCarries);
   }
 
