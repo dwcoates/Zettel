@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -474,6 +475,43 @@ func TestEveryDiagnosticsPushRecordNamesItsWorkspace(t *testing.T) {
 			}
 			if !found {
 				t.Fatalf("records = %v, want one reading %q", records, tc.wantText)
+			}
+		})
+	}
+}
+
+// TestALinkFaultRecordsTheShimsExitCode pins the evidence the SessionHealth
+// answer reads its exit code from: a death carries the code the watcher
+// decoded, and a severing carries none.
+func TestALinkFaultRecordsTheShimsExitCode(t *testing.T) {
+	code := int32(1)
+	tests := []struct {
+		name     string
+		fault    sessionwatcher.LinkFault
+		wantKind string
+		want     map[string]string
+	}{
+		{name: "a death", fault: sessionwatcher.LinkFault{Kind: sessionwatcher.LinkFaultDead, Detail: "the shim exited", ExitCode: &code},
+			wantKind: health.KindShimDied, want: map[string]string{"exit_code": "1"}},
+		{name: "a severing", fault: sessionwatcher.LinkFault{Kind: sessionwatcher.LinkFaultSevered, Detail: "the link broke"},
+			wantKind: health.KindLinkSevered, want: map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			reporter := &fakeReporter{}
+			sink := newDiagnosticsSink(t, reporter)
+
+			// Act.
+			sink.OnLinkFault("w1", tt.fault)
+
+			// Assert.
+			if len(reporter.opened) != 1 {
+				t.Fatalf("opened %d faults, want 1", len(reporter.opened))
+			}
+			got := reporter.opened[0]
+			if got.Kind != tt.wantKind || got.Detail != tt.fault.Detail || *got.Workspace != "w1" || !maps.Equal(got.Evidence, tt.want) {
+				t.Fatalf("fault = %+v, want %s on w1 with evidence %v", got, tt.wantKind, tt.want)
 			}
 		})
 	}

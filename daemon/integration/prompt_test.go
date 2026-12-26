@@ -305,8 +305,7 @@ func TestAHeldPromptSurvivesADaemonRestart(t *testing.T) {
 // documented "EVERY STEP FAILS THE BOOT" -- restoreHolds failing fails the
 // boot outright, so there is no live daemon left to show an "empty tray": the
 // all-or-nothing loss is total, not partial. This test asserts the actual,
-// deliberately documented contract (a loud non-zero refusal, matching
-// TestBootRefusesACorruptTaskRow's pattern) rather than the softer
+// deliberately documented contract (a loud non-zero refusal) rather than the softer
 // "daemon boots with an empty tray" some report of this critique assumed; see
 // the report for that divergence.
 func TestACorruptedHeldPromptRowFailsBootLoudlyWithExactlyOneRestoreError(t *testing.T) {
@@ -814,7 +813,7 @@ func TestResendingInterruptWithConfirmAgentsStopsThem(t *testing.T) {
 		Workspace: f.ws,
 		Target:    &zettelv1.InterruptRequest_Turn{Turn: &zettelv1.InterruptTurn{}},
 	}))
-	requireRPCAnswered(t, "the first Interrupt{turn}", first, err)
+	harness.RequireRPCAnswered(t, "the first Interrupt{turn}", first, err)
 	if first.Msg.GetError().GetConfirmRequired() == nil {
 		t.Fatalf("the first Interrupt{turn} = (%v), want confirm_required to set up the challenge", first.Msg)
 	}

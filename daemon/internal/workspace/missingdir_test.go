@@ -86,8 +86,8 @@ func TestSettleMissingDirectory(t *testing.T) {
 			if !ok {
 				t.Fatalf("no INFO record %q under %s: %+v", tt.wantMessage, testMissingDirOp, f.log.logger.Records())
 			}
-			if record.Context[dlog.KeyWorkspaceID] != "w1" || record.Context["error"] != errGone.Error() {
-				t.Fatalf("record = %+v, want the workspace and the stat error", record)
+			if record.Context[dlog.KeyWorkspaceID] != "w1" || record.Context[dlog.KeyWorkspaceDir] != ws.Dir || record.Context["error"] != errGone.Error() {
+				t.Fatalf("record = %+v, want the workspace, its directory %s and the stat error", record, ws.Dir)
 			}
 			if _, carried := record.Context["restore_error"]; carried != tt.wantRestErr {
 				t.Fatalf("restore_error carried = %v, want %v: %+v", carried, tt.wantRestErr, record.Context)

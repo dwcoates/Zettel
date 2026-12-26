@@ -2245,3 +2245,26 @@ func TestEveryChunkNamesItsKillSignal(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinKeepsEveryFieldOfBothUnits(t *testing.T) {
+	// Arrange: one entry in every field of each side, so a field added to
+	// Units and not joined fails here.
+	filled := func() Units {
+		var u Units
+		v := reflect.ValueOf(&u).Elem()
+		for i := range v.NumField() {
+			v.Field(i).Set(reflect.MakeSlice(v.Field(i).Type(), 1, 1))
+		}
+		return u
+	}
+
+	// Act
+	got := reflect.ValueOf(filled().join(filled()))
+
+	// Assert
+	for i := range got.NumField() {
+		if n := got.Field(i).Len(); n != 2 {
+			t.Errorf("join holds %d of the 2 entries of Units.%s", n, got.Type().Field(i).Name)
+		}
+	}
+}

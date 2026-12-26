@@ -199,6 +199,21 @@ type Units struct {
 	Invocations Invocations
 }
 
+// join is u's units with o's after them, every field of both. Two passes of
+// one suite become one suite's units through it alone: a field a caller
+// joined by hand and forgot was dropped in silence (the integration pass's
+// Programs, so a run naming only daemon integration tests could not be
+// planned, its chunks waiting on program units nothing had planned).
+func (u Units) join(o Units) Units {
+	return Units{
+		Atomic:   slices.Concat(u.Atomic, o.Atomic),
+		Splits:   slices.Concat(u.Splits, o.Splits),
+		Programs: slices.Concat(u.Programs, o.Programs),
+		GoBuilds: slices.Concat(u.GoBuilds, o.GoBuilds),
+		GoVets:   slices.Concat(u.GoVets, o.GoVets),
+	}
+}
+
 // Build turns one suite into units.
 func Build(l Layout, s roster.Suite) (Units, error) {
 	u, err := buildKind(l, s)

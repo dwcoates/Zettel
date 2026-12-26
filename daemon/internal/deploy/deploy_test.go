@@ -535,6 +535,9 @@ func TestAnAdditiveLayoutChangeIsHandedOver(t *testing.T) {
 	if len(h.migrationAsked) != 1 || h.migrationAsked[0] != runningLayout {
 		t.Fatalf("migration kind asked from %v, want the running layout", h.migrationAsked)
 	}
+	if !logged(h.log, "info", opDecide, "differs by additive steps alone") {
+		t.Fatalf("records = %+v, want the decision and its reason at INFO", h.log.Records())
+	}
 }
 
 func TestAnOlderFreshLayoutIsRestartedWithoutAskingWhatItsStepsAre(t *testing.T) {

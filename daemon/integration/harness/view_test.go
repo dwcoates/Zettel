@@ -16,6 +16,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
+	"zettel/testrun/testenv"
+
 	"connectrpc.com/connect"
 )
 
@@ -44,9 +46,16 @@ func newOwnerForViews(t *testing.T, owner testing.TB) *Daemon {
 // appendRecords writes records into the owner's run log as the daemon would.
 func appendRecords(t *testing.T, d *Daemon, records ...LogRecord) {
 	t.Helper()
-	f, err := os.OpenFile(d.RunLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	appendRecordsTo(t, d.RunLogPath(), records...)
+}
+
+// appendRecordsTo writes records into the log at PATH as the owner's daemon
+// would.
+func appendRecordsTo(t *testing.T, path string, records ...LogRecord) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
-		t.Fatalf("open run log: %v", err)
+		t.Fatalf("open %s: %v", path, err)
 	}
 	defer f.Close()
 	for _, r := range records {
@@ -991,5 +1000,55 @@ func TestRegisterThroughAViewClaimsTheWorkspacesIDRecords(t *testing.T) {
 				t.Fatalf("view.OwnRunLog holds %d records, want the view's own only", got)
 			}
 		})
+	}
+}
+
+// TestTheSweepReadsAWarningWhoseWorktreeIsGone pins the sweep's reader: the
+// daemon's own target under the state root. A landed merge takes the worktree
+// with `git worktree remove`, and `<workspace>/.claude/emacs/daemon.log` is a
+// symlink inside it, so a sweep reading through the link saw none of a merged
+// workspace's warnings, in exactly the tests whose subject is the merge.
+func TestTheSweepReadsAWarningWhoseWorktreeIsGone(t *testing.T) {
+	// Arrange
+	d := newOwnerForViews(t, t)
+	gone := filepath.Join(t.TempDir(), "merged")
+	target := filepath.Join(d.StateDir, "logs", "zettel-1a2b3c4d5e6f-daemon-1.log")
+	appendRecordsTo(t, target, warnFor(gone, "daemon.shimclient.exit"))
+
+	// Act
+	swept := d.UnexpectedWarnings()
+
+	// Assert
+	if through := d.WorkspaceLog(gone, "daemon"); len(through) != 0 {
+		t.Fatalf("reading through the removed worktree answered %v; the arrangement would prove nothing", through)
+	}
+	if len(swept) != 1 || swept[0].Operation != "daemon.shimclient.exit" {
+		t.Fatalf("UnexpectedWarnings() = %v, want the one warning of the workspace whose worktree is gone", swept)
+	}
+}
+
+// TestADaemonsLogRecordsAreCountedUnderItsTest covers the count a test run asks
+// for (testenv.LogRecordsOut): every record the daemon wrote, under the name of
+// the test that owns it.
+//
+// Not parallel: the counts file is the process's environment.
+func TestADaemonsLogRecordsAreCountedUnderItsTest(t *testing.T) {
+	// Arrange
+	counts := filepath.Join(t.TempDir(), "records.jsonl")
+	t.Setenv(testenv.LogRecordsOut, counts)
+	d := newOwnerForViews(t, t)
+	appendRecords(t, d, LogRecord{Level: "info", Operation: "daemon.cmd.boot"}, LogRecord{Level: "info", Operation: "daemon.cmd.serve"})
+	appendRecordsTo(t, filepath.Join(d.StateDir, "logs", "zettel-1a2b3c4d5e6f-daemon-1.log"), LogRecord{Level: "info", Operation: "daemon.workspace.open"})
+
+	// Act
+	d.countLogRecords()
+
+	// Assert
+	got, err := testenv.ReadLogRecords(counts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[t.Name()] != 3 {
+		t.Fatalf("counts = %v, want 3 records for %s alone", got, t.Name())
 	}
 }

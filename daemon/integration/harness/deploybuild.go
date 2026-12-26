@@ -62,10 +62,6 @@ const (
 	// rather than handing it over (a joining successor carries an older
 	// layout forward by additive steps alone).
 	DeployStaleDaemonNewLayout DeployBuild = "stale-daemon-new-layout"
-	// DeployStaleDaemonAdditiveLayout stages a daemon binary that writes the
-	// NEXT state layout by ADDITIVE steps alone, so the deploy hands the
-	// daemon over as it does for the same layout.
-	DeployStaleDaemonAdditiveLayout DeployBuild = "stale-daemon-additive-layout"
 	// DeployStaleWebapp stages a webapp whose entry bundle is not the one the
 	// webviews report, so the deploy pushes them the reload.
 	DeployStaleWebapp DeployBuild = "stale-webapp"
@@ -201,9 +197,6 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
     chmod +x "$out/daemon/bin/zettel"
   elif [ "$mode" = "` + string(DeployStaleDaemonNewLayout) + `" ]; then
     printf '#!/bin/sh\n# a harness daemon build on the next layout, by a breaking step\ncase "$1" in -migration-kind-from=*) echo breaking ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
-    chmod +x "$out/daemon/bin/zettel"
-  elif [ "$mode" = "` + string(DeployStaleDaemonAdditiveLayout) + `" ]; then
-    printf '#!/bin/sh\n# a harness daemon build on the next layout, by additive steps\ncase "$1" in -migration-kind-from=*) echo additive ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
     chmod +x "$out/daemon/bin/zettel"
   else
     ln ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/zettel"

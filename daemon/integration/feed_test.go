@@ -215,7 +215,7 @@ func TestAWalkContinuesOnAnyConnection(t *testing.T) {
 	first, err := f.d.Client().GetFeedPage(f.d.Ctx(), connect.NewRequest(&zettelv1.GetFeedPageRequest{
 		Workspace: f.ws, Page: &zettelv1.GetFeedPageRequest_First{First: &zettelv1.GetFeedPageFirst{}},
 	}))
-	requireRPCAnswered(t, "GetFeedPage{first}", first, err)
+	harness.RequireRPCAnswered(t, "GetFeedPage{first}", first, err)
 	if first.Msg.GetSuccess().GetSuccess().GetHasMore() == nil {
 		t.Fatalf("GetFeedPage{first} = %v, want a page with older rows above it", first.Msg)
 	}
@@ -226,7 +226,7 @@ func TestAWalkContinuesOnAnyConnection(t *testing.T) {
 	}))
 
 	// Assert: the older page, served on whichever connection asked.
-	requireRPCAnswered(t, "GetFeedPage{next} on another connection", resp, err)
+	harness.RequireRPCAnswered(t, "GetFeedPage{next} on another connection", resp, err)
 	if resp.Msg.GetSuccess() == nil {
 		t.Fatalf("GetFeedPage{next} on another connection = %v, want the walk's older page", resp.Msg)
 	}

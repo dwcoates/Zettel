@@ -36,8 +36,7 @@ const opHost = "daemon.resourcesrpc.host"
 // three times that worst boot (measuredBootToServing). Before, a 100ms bound
 // sized for a serving daemon fired on the Resource Manager's first sample
 // when it started beside a booting daemon, and recorded a daemon that was
-// merely booting as one that did not answer (the 2026-12-01 merge gate,
-// TestTheHarnessCountsTheLogRecordsOfEachTestsDaemon). A call past the bound
+// merely booting as one that did not answer (the 2026-12-01 merge gate). A call past the bound
 // is answered as no daemon, and recorded.
 //
 // A sample a booting daemon holds up waits out that boot, once a minute at

@@ -101,11 +101,7 @@ func goModuleUnits(l Layout, s roster.Suite) (Units, error) {
 	if err != nil {
 		return Units{}, err
 	}
-	u.Atomic = append(u.Atomic, iu.Atomic...)
-	u.Splits = append(u.Splits, iu.Splits...)
-	u.GoBuilds = append(u.GoBuilds, iu.GoBuilds...)
-	u.GoVets = append(u.GoVets, iu.GoVets...)
-	return u.Finish(), nil
+	return u.join(iu).Finish(), nil
 }
 
 // GoSuitePackages is a Go suite's tested packages, relative to its module:

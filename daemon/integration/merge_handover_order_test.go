@@ -68,7 +68,7 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 	resp, err := successor.UpdateMergeQueue(d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
 		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: b.ws}},
 	}))
-	requireRPCSuccess(t, "UpdateMergeQueue(evict beta)", resp, err)
+	harness.RequireRPCSuccess(t, "UpdateMergeQueue(evict beta)", resp, err)
 
 	// Assert (the eviction): B's merge lease went with its entry, and B takes a prompt.
 	d.WithDB(func(db *sql.DB) {
@@ -87,7 +87,7 @@ func TestAHeadHandedOverAfterTheMergeBehindItResumesAsTheHeadAndAMergeTakenBackI
 	prompt, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: b.ws, Said: said("after the evict"), IdempotencyKey: "beta-after-evict", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}))
-	requireRPCAnswered(t, "SubmitPrompt(beta) after the evict", prompt, err)
+	harness.RequireRPCAnswered(t, "SubmitPrompt(beta) after the evict", prompt, err)
 	if prompt.Msg.GetError() != nil {
 		t.Fatalf("SubmitPrompt(beta) after the evict = %v; want the prompt accepted", prompt.Msg)
 	}

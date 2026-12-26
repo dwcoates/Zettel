@@ -72,8 +72,6 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   states as `live_work`. It is a startup PROFILE rather than a scripted
   answer because the opening is the daemon's first request, which a
   control-socket script would be racing.
-- CODECS: `Opts.JSONCodec` dials the daemon with the JSON codec instead of
-  the binary one, so one test proves both are served on the one origin.
 - PAGE SIZE: `harness.FeedPageSize` IS the daemon's own
   `internal/resolve/feed.DefaultPageSize`, never a copy. A walk test pushes
   `FeedPageSize + 1` rows and FAILS if `has_more` is unset; it never skips on
@@ -102,42 +100,24 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   which arrive only when the server FLUSHES them. Nothing else on the wire
   separates a stream that is open with no view yet from one that never
   answered.
-- `harness.DialAt(t, addr)` builds a client against an address other than
-  `daemon.addr`, for the joining daemon that publishes its own `joining.addr`.
 
 ## Suites and tests (one `_test.go` file per suite; one edge case per test)
 
-### boot_test.go
-- daemon writes `daemon.addr` with `127.0.0.1:<port>\n` after binding and
-  removes it on SIGTERM
-- a second unflagged daemon on the same state root exits non-zero without
-  disturbing the incumbent (addr file unchanged, incumbent still serving)
-- `-joining` daemon binds a fresh port and does NOT write daemon.addr while
-  it owns no workspace
-- boot refuses loudly (exit non-zero, run log names the misconfig) when the
-  state root is unwritable
-- boot opens WSM fresh (no state.db import): a pre-existing `state.db` is
-  left untouched and `wsm.db` is created
-- pprof: `-pprof 127.0.0.1:0` serves /debug/pprof; `-pprof 0.0.0.0:6060` is
-  refused at boot
-- run log is JSONL per logging-contract.md (timestamp pattern, runtime
-  "daemon", pid, operation, context)
+### exit_streams_test.go
+- one daemon with an opened workspace holds a host stream and a daemon stream
+  over HTTP/1.1 and a roster stream and a web stream over h2c; SIGTERM ends it
+  with exit code 0, every stream ends with its end frame (the first three after
+  the planned `DaemonStreamEnding`), `daemon.addr` held `127.0.0.1:<port>\n`
+  while serving and is gone, and neither the serving surface nor the state
+  store recorded an ERROR
+- the rest of the boot and of its refusals is unit-tested: the boot dispatch and
+  its exit statuses in `cmd/zettel/rundaemon_test.go`, the spine (claim,
+  joining, run log, serving during the bring-up, exit during the bring-up) in
+  `cmd/zettel/run_test.go`, the sequence in `internal/boot`
 
-### register_select_test.go
-- RegisterWorkspace mints an id; re-registering the same dir in another
-  spelling (trailing slash, `~`, symlink) returns the same id
-- RegisterWorkspace on a dir that is not a git worktree answers the
-  intended-arm refusal (Connect error naming `RegisterWorkspaceError.<arm>`)
-  and logs the arm at WARNING
-- SelectWorkspace stamps `current` on the roster push, and does NOT drive the
-  when-column (which shows the last turn end, not last viewing): a never-active
-  selected workspace's when falls back to `created`, never `last_selected`;
-  re-selecting is success and produces no duplicate push
-- a per-workspace rpc with an unknown WorkspaceRef answers NotFound naming
-  the intended arm; a ref whose `dir` disagrees with the registry for its
-  `id` is refused (workspace_ref_mismatch)
-- a request with an unset non-optional field answers InvalidArgument naming
-  the field (SubmitPrompt without `said`)
+### stateroot_loss_test.go
+- a daemon whose whole state root is deleted under a served workspace exits by
+  itself, non-zero, with the loss on stderr and its shim gone first
 
 ### roster_test.go
 - the when-column counts from the last turn END: `created` while the first
@@ -442,35 +422,18 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   rewriting index.html on disk is served on the next request without
   restart; /assets/* is served without no-store
 
-### cold_start_handover_test.go
-- a daemon COLD-STARTED on a state root whose workspace rows name a dead
-  daemon's serving instance, with nothing re-registering the workspace,
-  hands over the session it brought up: whether its boot bring-up spawned
-  the shim or its boot reconciliation adopted the survivor, the handover
-  pushes `transferred`, the successor's AdoptHostWorkspace succeeds on the
-  running shim (new WatchSession, no second StartSession), and the cold
-  daemon exits 0
-
-### takeover_recovery_test.go
-- a joining successor handed nothing (its incumbent SIGKILLed with a live
-  session and no manifest) promotes its read-only state handle at the
+### adopted_turns_test.go
+- a joining successor handed nothing (its incumbent SIGKILLed with a turn
+  running and no manifest) promotes its read-only state handle at the
   takeover, adopts the shim nobody serves, writes its serving claim with no
-  ERROR, and opens a new WatchSession on it
+  ERROR, opens a new WatchSession on it and carries the turn to its own end
 
 ### health_clientlog_login_test.go
-- DaemonHealth healthy; with an open fault record unhealthy{faults}
-- SessionHealth for a live session healthy; with the fake pushing
-  diagnostics unhealthy → unhealthy{faults}; unknown workspace → error
-- ClientLog writes a JSONL record into the workspace's webapp.log sink
-- OpenLogin spawns the pty (a fake `claude` on PATH that prints a marker
-  and echoes input), WatchLoginTerminal (server stream) replays scrollback
-  then streams; SendLoginInput{keystrokes} is echoed back on the stream;
-  {resize} is applied; CloseLogin ends the stream with `closed`; a second
-  OpenLogin joins the same pty
-- OpenInEditor{path, line} relays an `open_in_editor` push onto that
-  workspace's WatchHostWorkspace stream; an unknown workspace is refused
-- OpenExternal invokes the configured browser launcher with the url
-- workflow rpcs / arms answer the typed not-implemented refusal
+- a link severed under a live shim is drawn severed, then closed on its own
+  `link_restored` edge once the shim serves again
+- OpenLogin spawns the pty (a fake `claude` on PATH that prints a marker) and
+  WatchLoginTerminal (server stream) replays its scrollback to a late
+  subscriber
 
 ### create_test.go
 - CreateWorkspace standard: slug derived from the initial prompt, branch
@@ -737,6 +700,6 @@ subject. The sweep therefore globs
 `<state>/logs/zettel-*-daemon-*.log` (dlog's own target names) and keeps
 the records whose `pid` is this daemon's, which is what keeps an incumbent's
 and a successor's records attributable over one shared state root.
-`TestAWarningLoggedAfterTheWorktreeIsGoneIsStillSwept` pins it, and the old
+`TestTheSweepReadsAWarningWhoseWorktreeIsGone` (`harness/view_test.go`) pins it, and the old
 opt-in `WatchWorkspaceLogs` is gone: nothing declares which workspaces are
 swept, so nothing can forget to.

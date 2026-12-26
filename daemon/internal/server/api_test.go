@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -173,6 +174,29 @@ func TestJSONCodecIsServed(t *testing.T) {
 	}
 	if resp.Msg.GetSuccess().GetHealthy() == nil {
 		t.Fatal("the JSON codec answered no healthy arm")
+	}
+}
+
+// TestJSONCodecServesAStream pins the codec's other half: a server stream over
+// JSON carries the view standing when it opens.
+func TestJSONCodecServesAStream(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.Sidebar.topic.Publish(wholePush(1))
+	client := zettelv1connect.NewZettelClient(h.HTTP.Client(), h.HTTP.URL, connect.WithProtoJSON())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Act.
+	stream, err := client.WatchWorkspaceRoster(ctx, connect.NewRequest(&zettelv1.WatchWorkspaceRosterRequest{}))
+	if err != nil {
+		t.Fatalf("open the roster stream over the JSON codec: %v", err)
+	}
+	push := receiveRosterPush(t, stream)
+
+	// Assert.
+	if got := carried(push); !slices.Equal(got, everyStream) || push.GetRevision() != 1 {
+		t.Fatalf("the first push over the JSON codec carried %v at %d, want %v at 1", got, push.GetRevision(), everyStream)
 	}
 }
 

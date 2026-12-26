@@ -338,22 +338,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			len(unwired), strings.Join(unwired, "\n  - "))
 	}
 
-	// THE ADOPTION BOUND IS A TEST KNOB, not a product window: the suite
-	// proves that an UNREACHABLE survivor does not wedge the boot, and waiting
-	// out the production last resort to observe it would cost every such test
-	// ten seconds. A malformed or non-positive value is REFUSED rather than
+	// THE START BOUND IS A TEST KNOB, not a product window: the integration
+	// suite's subject includes a shim that accepts a start and never answers,
+	// and waiting out the production window to observe it would cost that test
+	// a minute. A malformed or non-positive value is REFUSED rather than
 	// ignored, so a run that set it cannot lie about what bound it measured.
-	adoptBound, err := resolveAdoptBound(os.Getenv(envBootAdoptBound))
-	if err != nil {
-		log.Error(graphOperation, "the boot adoption bound was refused", dlog.Context{
-			"cause": err.Error(),
-		})
-		return nil, err
-	}
-	// THE START BOUND, on the same contract and for the same reason: the
-	// integration suite's subject includes a shim that accepts a start and
-	// never answers, and waiting out the production window to observe it would
-	// cost that test a minute.
 	startBound, err := resolveStartBound(os.Getenv(envStartSessionBound))
 	if err != nil {
 		log.Error(graphOperation, "the session start bound was refused", dlog.Context{
@@ -2469,7 +2458,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			EnsureStandalones:      standalones.step(bootServiceStep(p.Opts.joining != "", restarter.EnsureStandalonesLoaded, restarter.EnsureStandalonesCurrent)),
 			Unserved:               fleet.MarkUnserved,
 			BringingUp:             bringingUp,
-			AdoptBound:             adoptBound,
 			Log:                    p.Surfaces,
 		},
 		// PRIME IS WHERE A STANDING DRAIN COMES BACK. The daemon topic replays
@@ -2935,21 +2923,10 @@ const envStartSessionBound = "ZETTEL_START_SESSION_BOUND"
 
 // resolveStartBound reads the start bound's override. Empty is
 // workspace.DefaultStartSessionBound; a malformed or non-positive value is a
-// REFUSAL, on the same reasoning resolveAdoptBound states.
+// REFUSAL, because a knob that silently did nothing would make the run it was
+// set for report a bound it never used.
 func resolveStartBound(value string) (time.Duration, error) {
 	return resolveDurationKnob(envStartSessionBound, value, workspace.DefaultStartSessionBound)
-}
-
-// envBootAdoptBound overrides boot.DefaultAdoptBound. It exists for the
-// integration suite, whose subject includes a survivor that never answers.
-const envBootAdoptBound = "ZETTEL_BOOT_ADOPT_BOUND"
-
-// resolveAdoptBound reads the adoption bound's override. Empty is
-// boot.DefaultAdoptBound; a malformed or non-positive value is a REFUSAL,
-// because a knob that silently did nothing would make the run it was set for
-// report a bound it never used.
-func resolveAdoptBound(value string) (time.Duration, error) {
-	return resolveDurationKnob(envBootAdoptBound, value, boot.DefaultAdoptBound)
 }
 
 // resolveAdoptAwaitsParticipants reads the rollout's test-run seam

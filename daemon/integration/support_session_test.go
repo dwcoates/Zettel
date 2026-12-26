@@ -144,3 +144,15 @@ func (f *fixture) gateAttempt() *shimv1.StartSessionRequest {
 	})
 	return req
 }
+
+// requireNoStrays fails, naming WHY, when any live process still names D's
+// state directory. ONE READ, NEVER A POLL: every caller asserts after
+// something that already awaited each process's exit event (ReapStrays, the
+// daemon's own stand-down), and the listing skips a process that has
+// exited, so anything it names is a leak rather than a slow reap.
+func requireNoStrays(t *testing.T, d *harness.Daemon, why string) {
+	t.Helper()
+	if left := d.StrayPIDs(); len(left) > 0 {
+		t.Fatalf("%d process(es) still name the state directory: %v; %s", len(left), left, why)
+	}
+}

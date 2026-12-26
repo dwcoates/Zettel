@@ -44,7 +44,7 @@ func newSourcedRepo(t *testing.T) *sourcedRepo {
 func (s *sourcedRepo) finish(t *testing.T) {
 	t.Helper()
 	resp, err := s.d.Client().FinishWorkspace(s.d.Ctx(), connect.NewRequest(harness.FinishRequest(s.f.ws)))
-	requireRPCAnswered(t, "FinishWorkspace", resp, err)
+	harness.RequireRPCAnswered(t, "FinishWorkspace", resp, err)
 	if resp.Msg.GetSuccess() == nil {
 		t.Fatalf("FinishWorkspace = (%v), want the deploy enqueued", resp.Msg.GetResult())
 	}
@@ -53,7 +53,7 @@ func (s *sourcedRepo) finish(t *testing.T) {
 // awaitConcluded waits for the fixture bubble's terminal and answers it.
 func (s *sourcedRepo) awaitConcluded(t *testing.T, root *harness.Stream[*frontendv1.FeedRow]) *frontendv1.FeedMerge {
 	t.Helper()
-	row := awaitRow(t, s.f, root, "the merge's terminal", isMergeTerminal)
+	row := awaitRow(t, s.f, root, "the merge's terminal", harness.IsMergeTerminal)
 	return row.GetActivity().GetMerge()
 }
 
@@ -117,7 +117,7 @@ func TestATargetThatMovedBeforeCommittingStartsTheMergeOver(t *testing.T) {
 	// merge without another run.
 	harness.CommitWork(t, s.f.ws.GetDir(), "fix.txt")
 	pushConcludedTurn(s.f.shim, mainAgent, "fixed")
-	row := awaitRow(t, s.f, root, "the merge's terminal", isMergeTerminal)
+	row := awaitRow(t, s.f, root, "the merge's terminal", harness.IsMergeTerminal)
 	merge := row.GetActivity().GetMerge()
 	s.d.AwaitLandingDeployed()
 
@@ -154,7 +154,7 @@ func TestOpenInEditorRelaysAWorkspaceFileOntoTheHostStream(t *testing.T) {
 	}))
 
 	// Assert.
-	requireRPCAnswered(t, "OpenInEditor", resp, err)
+	harness.RequireRPCAnswered(t, "OpenInEditor", resp, err)
 	if resp.Msg.GetSuccess() == nil {
 		t.Fatalf("OpenInEditor = (%v), want success", resp.Msg.GetResult())
 	}

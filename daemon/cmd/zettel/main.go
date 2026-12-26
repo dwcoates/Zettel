@@ -311,36 +311,10 @@ func main() {
 			os.Exit(exitFailure)
 		}
 	}
-	if err := accountRoots(opts, os.Getenv).Validate(); err != nil {
-		// A DAEMON WITHOUT ITS ACCOUNT ROOTS NEVER REACHES THE BOOT CLAIM.
-		// Refused only at the graph, a misconfigured launch waited out the
-		// serving daemon's claim and took it the moment a deploy's handover
-		// freed it, then exited (2026-11-15 20:07, a stray `zettel queue
-		// -h` booted as a daemon at 19:57).
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(exitFailure)
-	}
-	startedIn, err := enterStableDir(opts, os.Getwd, os.Chdir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(exitFailure)
-	}
-	opts.startedIn = startedIn
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	if err := exportHome(zettelhome.Resolve, os.Setenv); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(exitFailure)
-	}
-	switch err := run(ctx, opts, productionHooks()); {
-	case err == nil:
-	case errors.Is(err, daemonaddr.ErrClaimed):
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(exitClaimLost)
-	default:
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(exitFailure)
-	}
+	code := runDaemon(ctx, opts, productionHooks(), productionProcessEnv(), os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 // newFlagSets declares every flag the daemon takes, bound to opts, in exactly

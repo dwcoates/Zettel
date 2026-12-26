@@ -17,13 +17,11 @@ import (
 // that hand-rolls `os.MkdirTemp("/tmp", ...)` fails here.
 func TestNoTestMakesItsOwnShortSocketDirectory(t *testing.T) {
 	// Arrange: the places that may name /tmp themselves. tempdirstest is the one
-	// home of the helper, boot_test's long state root is a path the socket limit
-	// refuses on purpose, and the harness's prompt-link test needs /tmp itself:
+	// home of the helper, and the harness's prompt-link test needs /tmp itself:
 	// another filesystem than a test run's RAM-disk root.
 	sanctioned := map[string]bool{
 		"internal/tempdirs/tempdirstest/shortbase.go":         true,
 		"internal/tempdirs/tempdirstest/tempdirstest_test.go": true,
-		"integration/boot_test.go":                            true,
 		"integration/harness/fakes_test.go":                   true,
 	}
 	root := sourcescan.DaemonRoot(t)

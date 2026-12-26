@@ -378,10 +378,7 @@ to every harness, fake and fixture a test uses, in every language.
     the act that writes it;
   - a failing exit that is the subject is declared with
     `Daemon.ExpectFailedExit` (or `Opts.ExpectEarlyExit` for a refused
-    boot); `Daemon.AwaitExit` itself is never ended by the exit it awaits;
-  - a test whose subject is its own undeclared warnings (a sweep test, a
-    golden's regeneration) calls `Daemon.SweepIsTheSubject`, which stands its
-    record latch aside while its cleanup sweep still judges every record.
+    boot); `Daemon.AwaitExit` itself is never ended by the exit it awaits.
 - A dependency that initializes asynchronously reports its failed boot at
   once (its exit, its refusal record), and the harness's readiness wait ends
   on that report. A readiness wait that only times out is a defect.

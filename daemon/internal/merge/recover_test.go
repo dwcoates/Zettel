@@ -228,6 +228,14 @@ func TestRecoverRefusesACorruptCreationJobRatherThanFailingTheMerge(t *testing.T
 	if !errors.As(err, &decodeErr) {
 		t.Fatalf("Recover error = %v, want it to carry the *wsm.DecodeError", err)
 	}
+	refusals := dlog.FilterRecords(h.logs.Global().(*dlog.TestLogger).Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.recover"})
+	inRunLog := slices.ContainsFunc(refusals, func(r dlog.Record) bool {
+		_, workspaces := r.Context[dlog.KeyWorkspaceDir]
+		return !workspaces
+	})
+	if len(refusals) != 2 || !inRunLog {
+		t.Fatalf("the refusal's ERROR records = %+v, want one in the workspace's log and one in the run log", refusals)
+	}
 }
 
 // forgetJob removes a workspace's recorded merge geometry, which is what a nuke

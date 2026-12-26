@@ -297,8 +297,6 @@ func raiseColdGate(t *testing.T) *coldGate {
 	// daemon and exposes no override for it, so the flag is RESTATED here:
 	// ExtraArgs is appended after the harness's own argv, and the daemon
 	// parses with Go's flag package, where the last occurrence of a flag wins.
-	// (OmitArgs cannot help — harness.StartDaemon applies it AFTER ExtraArgs,
-	// so it would strip this restatement along with the harness's own.)
 	opts.ExtraArgs = []string{"--default-config-dir", first.DefaultConfigDir}
 	// THE SUCCESSOR'S SHIMS JUDGE THE CACHE TWO HOURS ON. The seed turn is
 	// stamped honestly by every producer; only the successor's cold gate reads

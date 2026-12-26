@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -55,9 +54,6 @@ type LogRecord struct {
 	// Raw is the line as written, for the assertions that care about shape.
 	Raw string `json:"-"`
 }
-
-// TimestampPattern is the timestamp shape every record carries.
-var TimestampPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 
 // RunLogPath is the size-rotated run log shared across process restarts.
 func (d *Daemon) RunLogPath() string {

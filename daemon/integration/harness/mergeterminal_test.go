@@ -1,24 +1,10 @@
-//go:build integration
-
-package integration
+package harness
 
 import (
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )
-
-// support_merge_test.go holds helpers shared only by this suite's newly added
-// tests (audit1-c), kept separate from merge_test.go's own long-standing
-// merge-prefixed helpers at that file's bottom.
-
-// isMergeTerminal reports whether a feed row is a merge bubble's terminal:
-// its head landed (success) or ended in error. It is the one predicate every
-// test awaiting a merge's end reads.
-func isMergeTerminal(row *frontendv1.FeedRow) bool {
-	m := row.GetActivity().GetMerge()
-	return m.GetSuccess() != nil || m.GetError() != nil
-}
 
 func TestIsMergeTerminalReadsALandingOrAnErrorAndNothingElse(t *testing.T) {
 	tests := []struct {
@@ -37,8 +23,8 @@ func TestIsMergeTerminalReadsALandingOrAnErrorAndNothingElse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act / Assert.
-			if got := isMergeTerminal(tt.row); got != tt.want {
-				t.Fatalf("isMergeTerminal = %v, want %v", got, tt.want)
+			if got := IsMergeTerminal(tt.row); got != tt.want {
+				t.Fatalf("IsMergeTerminal = %v, want %v", got, tt.want)
 			}
 		})
 	}

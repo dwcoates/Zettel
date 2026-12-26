@@ -93,7 +93,7 @@ func TestUpdateMergeQueueEvictRemovesOneWorkspacesQueuedMerge(t *testing.T) {
 	resp, err := behind.d.Client().UpdateMergeQueue(behind.d.Ctx(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: harness.User(),
 		Action: &zettelv1.UpdateMergeQueueRequest_Evict{Evict: &zettelv1.UpdateMergeQueueEvict{Workspace: behind.ws}},
 	}))
-	requireRPCSuccess(t, "UpdateMergeQueue(evict)", resp, err)
+	harness.RequireRPCSuccess(t, "UpdateMergeQueue(evict)", resp, err)
 
 	// Assert: the roster no longer shows it queued.
 	got := awaitRoster(t, behind.d, roster, "the evicted workspace off the queue", func(r *frontendv1.RosterPush) bool {
@@ -447,7 +447,7 @@ func TestPrePromptTabRunsUnderTheLeaseAndParentsItsRowsToItsTabNotTheRoot(t *tes
 	}
 
 	// Assert: the merge lands, so none of its work outlives the test.
-	awaitRow(t, f, root, "the merge's terminal push", isMergeTerminal)
+	awaitRow(t, f, root, "the merge's terminal push", harness.IsMergeTerminal)
 	d.AwaitLandingDeployed()
 }
 

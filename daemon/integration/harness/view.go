@@ -213,28 +213,6 @@ func canonicalDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// dropHeld drops every prompt the workspace's held section holds.
-func (d *Daemon) dropHeld(ws *workspacev1.WorkspaceRef) {
-	d.t.Helper()
-	resp, err := d.Client().OpenFeed(d.ctx, connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		d.t.Errorf("harness: retire %s from the shared daemon: OpenFeed for its held section = (%v, %v)", ws.GetDir(), resp, err)
-		return
-	}
-	for _, item := range resp.Msg.GetSuccess().GetHeld().GetItems() {
-		prompt := item.GetPrompt()
-		if prompt == nil {
-			continue
-		}
-		drop, err := d.Client().UpdateHeldPrompt(d.ctx, connect.NewRequest(&zettelv1.UpdateHeldPromptRequest{
-			Workspace: ws, Turn: prompt.GetTurn(), Action: &zettelv1.UpdateHeldPromptRequest_Drop{Drop: &zettelv1.UpdateHeldPromptDrop{}},
-		}))
-		if err != nil || drop.Msg.GetSuccess() == nil {
-			d.t.Errorf("harness: retire %s from the shared daemon: drop held prompt %s = (%v, %v)", ws.GetDir(), prompt.GetTurn().GetValue(), drop, err)
-		}
-	}
-}
-
 // refuseOnView fails a view's test that asks to end the shared process.
 func (d *Daemon) refuseOnView(verb string) {
 	d.t.Helper()

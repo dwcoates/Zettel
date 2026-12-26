@@ -528,64 +528,7 @@ func (s *ShimControl) Info() ShimInfo {
 // PushSessionUpdate delivers a session-level fact on every open WatchSession.
 func (s *ShimControl) PushSessionUpdate(u *conversationv1.SessionUpdate) {
 	s.t.Helper()
-	s.pushSessionUpdate(u)
-}
-
-// pushSessionUpdate delivers one update and answers how many session streams
-// received it.
-func (s *ShimControl) pushSessionUpdate(u *conversationv1.SessionUpdate) int {
-	s.t.Helper()
-	return s.send(controlCommand{Op: "push_session_update", Payload: encode(s.t, u)}).Count
-}
-
-// PushHealthyWhenSubscribed delivers the readiness diagnostics once at least
-// one session stream is subscribed to receive it.
-func (s *ShimControl) PushHealthyWhenSubscribed() {
-	s.t.Helper()
-	s.pushSessionUpdateWhenSubscribed("the readiness push", healthyUpdate())
-}
-
-// pushSessionUpdateWhenSubscribed delivers one session update once at least
-// one session stream is subscribed to receive it.
-//
-// A push to a hub nobody has subscribed to is DROPPED, and the daemon
-// subscribes when its bring-up opens WatchSession, which a test cannot observe
-// from the wire. The fake holds the push on its own subscriber latch
-// (push_session_update_when_subscribed), so the push is an event the daemon
-// is guaranteed to see.
-func (s *ShimControl) pushSessionUpdateWhenSubscribed(what string, u *conversationv1.SessionUpdate) {
-	s.t.Helper()
-	if got := s.send(controlCommand{Op: "push_session_update_when_subscribed", Payload: encode(s.t, u)}).Count; got == 0 {
-		s.t.Fatalf("fake shim control %s: %s reached no session stream", s.Socket, what)
-	}
-}
-
-// healthyUpdate is the healthy diagnostics push that gates readiness.
-func healthyUpdate() *conversationv1.SessionUpdate {
-	return &conversationv1.SessionUpdate{
-		Update: &conversationv1.SessionUpdate_Diagnostics{Diagnostics: &conversationv1.SessionDiagnostics{
-			Health: &conversationv1.SessionDiagnostics_Healthy{Healthy: &conversationv1.SessionHealthy{}},
-		}},
-	}
-}
-
-// PushHealthy delivers the healthy diagnostics push that gates readiness and
-// answers how many session streams received it.
-func (s *ShimControl) PushHealthy() int {
-	s.t.Helper()
-	return s.pushSessionUpdate(healthyUpdate())
-}
-
-// PushUnhealthy delivers an unhealthy diagnostics push carrying faults once a
-// session stream is subscribed: a push dropped before the daemon's
-// WatchSession subscribed would leave the fault unreported forever.
-func (s *ShimControl) PushUnhealthy(faults ...*conversationv1.SessionFault) {
-	s.t.Helper()
-	s.pushSessionUpdateWhenSubscribed("the unhealthy push", &conversationv1.SessionUpdate{
-		Update: &conversationv1.SessionUpdate_Diagnostics{Diagnostics: &conversationv1.SessionDiagnostics{
-			Health: &conversationv1.SessionDiagnostics_Unhealthy{Unhealthy: &conversationv1.SessionUnhealthy{Faults: faults}},
-		}},
-	})
+	s.send(controlCommand{Op: "push_session_update", Payload: encode(s.t, u)})
 }
 
 // EntryStamp is what a pushed agent frame's served entry carries besides the
@@ -773,14 +716,6 @@ func (s *ShimControl) ExpectWatchSession() *shimv1.WatchSessionRequest {
 	msg := &shimv1.WatchSessionRequest{}
 	s.expect(RPCWatchSession, msg)
 	return msg
-}
-
-// EndTurnUnwatched ends the turn on the shim with AGENT's terminal F, filed
-// into AGENT's book and delivered on no stream: the turn ends while no daemon
-// watches it, whatever state any daemon is in.
-func (s *ShimControl) EndTurnUnwatched(agent string, f *conversationv1.AgentFrame) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "end_turn_unwatched", Agent: agent, Payload: encode(s.t, f)})
 }
 
 // ExpectWatchBash pops the next WatchBash open.

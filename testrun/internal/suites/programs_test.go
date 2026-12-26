@@ -1,7 +1,9 @@
 package suites
 
 import (
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +110,43 @@ func TestTheTaggedIntegrationPassWaitsForItsPrograms(t *testing.T) {
 	}
 	if got := u.Splits[0].Deps[1:]; !reflect.DeepEqual(got, []string{"program:zettel", "program:git"}) {
 		t.Fatalf("deps = %v, want both programs", got)
+	}
+}
+
+func TestAModuleWithAnIntegrationPassNeedsThatPassesPrograms(t *testing.T) {
+	// Arrange: an ordinary package that runs no program, and a tagged one
+	// that runs two.
+	// The runner's paths are real ones, and the temp directory may be a link.
+	module, err := filepath.EvalSymlinks(moduleFixture(t, map[string]string{"a": "func TestA(t *testing.T) {}\n", "p": "func TestP(t *testing.T) {}\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := Layout{Repo: module, Work: t.TempDir()}
+	s := roster.Suite{Name: "daemon", Path: ".", IntegrationTags: "integration", IntegrationPackages: "./p",
+		Programs: map[string][]string{"p": {"zettel", "git"}}}
+
+	// Act.
+	u, err := goModuleUnits(l, s)
+
+	// Assert: every program a split waits for is one the suite says it needs.
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited := 0
+	for _, sp := range u.Splits {
+		for _, dep := range sp.Deps {
+			name, isProgram := strings.CutPrefix(dep, ProgramUnitID(""))
+			if !isProgram {
+				continue
+			}
+			waited++
+			if !slices.Contains(u.Programs, name) {
+				t.Errorf("split %s waits for %s, which the suite's programs %v do not hold", sp.Group, dep, u.Programs)
+			}
+		}
+	}
+	if waited == 0 {
+		t.Fatal("no split waits for a program")
 	}
 }
 

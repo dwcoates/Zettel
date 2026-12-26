@@ -225,6 +225,10 @@ func TestAFailedInstallFailsTheBoot(t *testing.T) {
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("Run error = %v, want it to wrap %v", err, errBoom)
 	}
+	failed := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.boot.adopt"})
+	if len(failed) != 1 {
+		t.Fatalf("ERROR daemon.boot.adopt records = %+v, want exactly 1", failed)
+	}
 }
 
 // TestAClientLessWorkspaceHasItsOrphanedTurnsClosed pins the queue's half of the
@@ -248,6 +252,10 @@ func TestAClientLessWorkspaceHasItsOrphanedTurnsClosed(t *testing.T) {
 	}
 	if len(report.Orphaned) != 1 || report.Orphaned[0] != turn {
 		t.Fatalf("report.Orphaned = %v, want [%v]", report.Orphaned, turn)
+	}
+	owed, err := h.db.OwedTurns(context.Background(), ws.ID)
+	if err != nil || !slices.Equal(owed, []wsm.TurnID{turn}) {
+		t.Fatalf("OwedTurns = %v, %v; want the crash's cut turn %v resumed by the next session", owed, err, turn)
 	}
 }
 
@@ -2726,8 +2734,9 @@ func TestTheBootReleasesALeaseItsOwnerLeftBehind(t *testing.T) {
 	if changes := h.queue.leaseChanges(); len(changes) != 1 || changes[0] != ws.ID {
 		t.Fatalf("the queue was told of lease changes %v, want [%s]", changes, ws.ID)
 	}
-	if !h.hasRecord("error", "daemon.boot.orphan_leases") {
-		t.Fatalf("the orphan's release was not stated at ERROR: %v", h.log.Records())
+	released, _ := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.boot.orphan_leases"})
+	if released.Context["lease"] != string(orphan.ID) || released.Context["workspace_id"] != string(ws.ID) {
+		t.Fatalf("the release recorded at ERROR = %+v, want it to name lease %s of %s", released, orphan.ID, ws.ID)
 	}
 }
 

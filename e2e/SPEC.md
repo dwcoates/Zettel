@@ -1557,5 +1557,6 @@ for bugs.
   (`zettel-workspace-daemon--argv` in `lisp/daemon.el`, and the account roots in
   `daemon/integration/harness/daemon.go`) rather than restating it. Until that
   is settled, the guard against a missing root lives in
-  `daemon/integration/boot_test.go` (`TestBootRefusesWithoutAnAccountRoot`) and
-  in `lisp/test-daemon.el`.
+  `daemon/cmd/zettel/rundaemon_test.go`
+  (`TestRunDaemonRefusesBeforeItTouchesTheStateRoot`) and in
+  `lisp/test-daemon.el`.

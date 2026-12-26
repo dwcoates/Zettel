@@ -28,7 +28,7 @@ func TestAnAgentsMergeOntoZettelsMasterTagsItsLandingAndDrawsTheVersion(t *testi
 		req.GetLand().VersionIncrement = &zettelv1.MergeWorkspaceVersionIncrement{ChangelogLine: "Merges record a version",
 			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}}
 	})))
-	requireRPCAnswered(t, "FinishWorkspace", resp, err)
+	harness.RequireRPCAnswered(t, "FinishWorkspace", resp, err)
 	// The agent's own merge enters the queue compacted, so the session is
 	// handed the context cut first and the merge waits for its turn to end.
 	if cut := s.awaitStartTurn(t, 1); !strings.HasPrefix(cut, "/compact") {

@@ -442,15 +442,6 @@ func DaemonBinary(t testing.TB) string {
 	return daemonBinary
 }
 
-// MockedGitBinary is the mocked git every test daemon is linked to run.
-func MockedGitBinary(t testing.TB) string {
-	t.Helper()
-	if gitBinary == "" {
-		t.Fatal("harness: the suite's TestMain must call harness.Main")
-	}
-	return gitBinary
-}
-
 // FakeShimBinary is the built fake shim.
 func FakeShimBinary(t testing.TB) string {
 	t.Helper()

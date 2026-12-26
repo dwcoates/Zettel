@@ -290,6 +290,19 @@ func TestSessionFaultRespellsAShimReportedFault(t *testing.T) {
 	}
 }
 
+func TestAShimsDeathCarriesItsRecordedExitCode(t *testing.T) {
+	// Arrange.
+	fault := wsm.Fault{Kind: KindShimDied, Evidence: map[string]string{"exit_code": "1"}}
+
+	// Act.
+	got, ok := sessionFault(fault)
+
+	// Assert.
+	if !ok || got.GetShimDied().GetExitCode() != 1 {
+		t.Fatalf("sessionFault(%q) = (%v, %v), want a shim death with exit code 1", fault.Kind, got, ok)
+	}
+}
+
 func TestExitCodeOfAnUnparsableRecordIsZero(t *testing.T) {
 	// Arrange: an absent exit code is reported through the detail line, never
 	// invented as a number.

@@ -5,12 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
-	conversationv1 "zettel/proto/conversation/v1"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 func TestShimInfoFlagFindsAValue(t *testing.T) {
@@ -176,80 +177,36 @@ func TestAnOpenedShimThatHangsUpBeforeItsFirstReplyIsADepartedShim(t *testing.T)
 	}
 }
 
-// serveSessionPushes serves a fake control socket: the opening info, then
-// every push_session_update answered with the next of counts (the last one
-// repeating). It reports each push's op on pushes.
-func serveSessionPushes(t *testing.T, counts []int) (socket string, pushes <-chan string) {
-	t.Helper()
-	socket = filepath.Join(ShortTempDir(t), "p.ctl")
-	ln, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatalf("listen: %v", err)
+// TestOpenedShimAnswersAShimThatHasAlreadyLeft: at a short idle cutoff the
+// opened shim can be hibernated before the harness dials its control socket.
+// OpenedShim then answers that shim's identity, read off the bring-up's own
+// spawn record, instead of waiting for a socket that never returns.
+func TestOpenedShimAnswersAShimThatHasAlreadyLeft(t *testing.T) {
+	// Arrange: the workspace's log names a shim whose process has exited, and
+	// nothing serves its control socket.
+	d := newOwnerForViews(t, t)
+	d.shims = map[string]*ShimControl{}
+	ws := &workspacev1.WorkspaceRef{Id: "1a2b3c4d5e6f", Dir: t.TempDir()}
+	exited := exec.Command("true")
+	if err := exited.Run(); err != nil {
+		t.Fatalf("run a process to exit: %v", err)
 	}
-	t.Cleanup(func() { _ = ln.Close() })
-	seen := make(chan string, 16)
-	go func() {
-		conn, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		scanner := bufio.NewScanner(conn)
-		enc := json.NewEncoder(conn)
-		next := 0
-		for scanner.Scan() {
-			var command controlCommand
-			if err := json.Unmarshal(scanner.Bytes(), &command); err != nil {
-				return
-			}
-			if command.Op == "info" {
-				_ = enc.Encode(controlReply{OK: true, Info: &ShimInfo{PID: 4242}})
-				continue
-			}
-			seen <- command.Op
-			count := counts[len(counts)-1]
-			if next < len(counts) {
-				count = counts[next]
-			}
-			next++
-			_ = enc.Encode(controlReply{OK: true, Count: count})
-		}
-	}()
-	return socket, seen
-}
-
-// TestASubscribedSessionPushIsOneCommandTheFakeHolds pins the shared
-// subscribed push: it is ONE push_session_update_when_subscribed, which the
-// fake holds on its own subscriber latch, never a push the control re-sends.
-func TestASubscribedSessionPushIsOneCommandTheFakeHolds(t *testing.T) {
-	cases := []struct {
-		name string
-		push func(*ShimControl)
-	}{
-		{name: "the readiness push", push: func(s *ShimControl) { s.PushHealthyWhenSubscribed() }},
-		{name: "an unhealthy push", push: func(s *ShimControl) { s.PushUnhealthy(&conversationv1.SessionFault{Component: "store client"}) }},
+	log := WorkspaceLogPath(ws.GetDir(), "daemon")
+	if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: the push reaches one stream.
-			socket, pushes := serveSessionPushes(t, []int{1})
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			t.Cleanup(cancel)
-			s := &ShimControl{Socket: socket, t: t, d: &Daemon{t: t, ctx: ctx}}
-			s.connect()
-			t.Cleanup(s.close)
+	if err := os.MkdirAll(filepath.Dir(d.SocketPath(ws)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	appendRecordsTo(t, log, LogRecord{Level: "info", Operation: "daemon.shimclient.spawn", Message: "shim spawned",
+		Context: map[string]any{"uds": d.SocketPath(ws), "pid": exited.Process.Pid}})
 
-			// Act
-			tc.push(s)
+	// Act
+	s := d.OpenedShim(ws)
 
-			// Assert
-			if got := len(pushes); got != 1 {
-				t.Fatalf("commands sent = %d, want the one push", got)
-			}
-			if op := <-pushes; op != "push_session_update_when_subscribed" {
-				t.Fatalf("op = %q, want push_session_update_when_subscribed", op)
-			}
-		})
+	// Assert
+	if !s.departed || s.pid != exited.Process.Pid {
+		t.Fatalf("departed = %v, pid = %d; want the departed shim %d", s.departed, s.pid, exited.Process.Pid)
 	}
 }
 
