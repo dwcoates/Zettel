@@ -36,6 +36,7 @@ func TestTheComparisonFindsWhatDiffers(t *testing.T) {
 		{"nothing", ``, ""},
 		{"one value", `UPDATE main.entry SET write_seq = write_seq + 1000 WHERE write_id = 'w-file'`, "of entry says something else"},
 		{"one byte of a frame", `UPDATE main.entry SET frame = frame || x'00' WHERE write_id = 'w-file'`, "of entry says something else"},
+		{"one byte of a frame that stays a blob", `UPDATE main.entry SET frame = CAST(frame || x'00' AS BLOB) WHERE write_id = 'w-file'`, "of entry says something else"},
 		{"a value turned to nothing", `UPDATE main.write_ledger SET source_file_id = NULL WHERE write_id = 'needed'`, "of write_ledger says something else"},
 		{"a text in another case", `UPDATE main.cursor SET path = upper(path)`, "of cursor says something else"},
 		{"a missing row", `DELETE FROM main.entry WHERE write_id = 'w-file'`, "of entry is missing from the second file"},

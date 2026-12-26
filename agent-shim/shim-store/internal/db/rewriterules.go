@@ -52,9 +52,11 @@ const (
 
 // rewriteForms are the columns every rewrite stores in another form. An entry's
 // frame gets the form the store writes it in now, so the rows from before frames
-// were compressed are compressed here.
+// were compressed are compressed here. What is no blob is no frame in either
+// form and says only itself, so the comparison finds it to differ from a frame
+// and names its row.
 var rewriteForms = map[string]columnForm{
-	"entry.frame": {written: storedFormFunction + "(%s)", read: plainFrameFunction + "(%s)"},
+	"entry.frame": {written: storedFormFunction + "(%s)", read: "CASE typeof(%[1]s) WHEN 'blob' THEN " + plainFrameFunction + "(%[1]s) ELSE %[1]s END"},
 }
 
 func init() {
