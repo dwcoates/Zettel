@@ -1,6 +1,6 @@
 import { beforeEach } from "vitest";
 import { resetPageState } from "./page-state.js";
-import { resetOrderKeys } from "./feed-order.js";
+import { resetOrderKeys } from "./order-keys.js";
 import { installJsdomCapabilities } from "./jsdom-capabilities.js";
 
 /**
@@ -17,5 +17,5 @@ installJsdomCapabilities();
  */
 beforeEach(resetPageState);
 
-/** Every test mints its fixture rows' order keys afresh (feed-order.ts). */
+/** Every test mints its fixture rows' order keys afresh (order-keys.ts). */
 beforeEach(resetOrderKeys);
