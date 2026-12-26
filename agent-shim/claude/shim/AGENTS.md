@@ -2183,6 +2183,10 @@ Both vitest configs run `test/run-tmp-root.ts` as their `globalSetup`: it makes
 test spawns, and removes it at teardown. A test making a temp directory just
 calls `os.tmpdir()`; it never has to clean up for the run to leave nothing.
 
+In a scheduled run the root is made on the run's RAM disk
+(`ZETTEL_TEST_SHORT_BASE`) instead, so what other programs write to the host's
+disk never slows a test.
+
 - WHY. Tests here made a fresh temp directory and few removed it, so the user
   temp directory grew to 856,127 entries (391,496 `shim-session-*`, 232,634
   `fake-drive-*`). Every suite in `bin/test-all.sh` creates there, and under the
