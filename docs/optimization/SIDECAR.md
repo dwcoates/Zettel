@@ -1,9 +1,8 @@
 # Area 9, the sidecar
 
 Team `perf-sidecar`, of `production-performance`. It owns
-`agent-shim/claude/shim-sidecar` and `daemon/internal/sessionwatcher`. Until
-`sidecar-kernel-events` lands, `cycle.go` and `internal/discover/change.go`
-belong to `test-waits`, whose design is in `WAITS-SIDECAR.md`.
+`agent-shim/claude/shim-sidecar` and `daemon/internal/sessionwatcher`. How the
+sidecar waits on the kernel is `WAITS-SIDECAR.md`.
 
 Read on 2026-12-24, for the 24 hours before unless stated. The host was busy
 (load 50 to 85) and its vnode table was full, so a stat of a file nobody holds
@@ -85,6 +84,9 @@ landing is what confirms it.
 
 ## Design: a restart reads only the keep-alive lines
 
+Built, and deployed 2026-12-26 04:54. What it does live, and the one reader it left,
+are under "What a restart reads" below.
+
 A reader that resumes past the start of a transcript must know which earlier
 records a keep-alive produced, because later ones may descend from them. It finds
 out by reading everything before its position, once per file after every restart,
@@ -134,16 +136,70 @@ needs a read from the start in 371 of 47,930 other cases, mostly compactions. Bu
 nothing makes the vendor keep to that shape, and a wrong answer stores a
 keep-alive as a message. The stated set cannot be wrong that way.
 
-Agreed with `perf-store`, who reviews the store's part:
+The offsets are kept apart from `through`, so an ordinary advance writes one small
+row more and never the offsets.
 
-- It is built on `store-ledger-numbers`, in the cursor code only.
-- It joins the merge queue after both `store-ledger-numbers` and
-  `land-store-keeps-tables` are deployed.
-- The offsets are kept apart from `through`, so that an ordinary advance writes one
-  small page more and never the offsets.
-- Its tests include an advance that says neither followed by one that says
-  "unchanged", an older store's advance, a rotation to 0, and the deletion of the
-  cursor row.
+**Where the store has moved since.** The database file is rewritten compact while the
+store serves (`STORE.md`). The rewrite takes its tables from the file's own schema and
+follows changed rows by their rowid, so both tables are ordinary ones with a rowid. The
+rewrite's tests hold rows in each of them. An older store that does not know the tables
+still deletes their rows with the cursor's, by the foreign keys.
+
+**Each pair a deploy or a rollback can run:**
+
+| Sidecar | Store | What a resumed reader is given |
+| --- | --- | --- |
+| new | new | the set, once it has been stated |
+| old | new | nothing: its advances say nothing, so `through` stays behind the position |
+| new | old | nothing: the old store passes over the message and serves none |
+| old | old | nothing |
+
+After any of the last three, a new pair finds `through` behind the position of every
+file that grew, serves no set for it, and the file is read from its start once. A file
+that did not grow keeps its set, which is still whole. The exception is the rewritten
+file described above.
+
+### What a restart reads
+
+With test data, 2026-12-26: a transcript of 104 MB with 40 keep-alives of two lines
+each, one line added after the position, through the real handler.
+
+| | Read | Time |
+| --- | --- | --- |
+| Without the set, as before | 104,240,617 bytes | 515 ms |
+| With the set | 320,168 bytes | 0.4 ms |
+
+Live, `zettel_sidecar_read_bytes_total{file="transcript"}` at the first scrape of a
+process, a minute or less after its start:
+
+| Processes, 2026-12-25 to 26 | Read by then |
+| --- | --- |
+| 7 of the build before | 684 to 1,033 MB |
+| the first of this build, which had no sets yet | 882 MB, and 1,426 MB 50 minutes later |
+| the 14 after it | 215 to 258 MB, and at most 385 MB 80 minutes later |
+
+At 09:34 the store held 82 sets, all complete, and the log held no `keepalive-lines`
+error.
+
+**The rest was one transcript.** 194 of those 215 MB were read to learn the workspace
+of a single session. It had begun in one directory and moved to another, and the
+sidecar read forward to the first record that names the directory its folder is called
+after, which is 194 MB into 343. It now reads the first 64 KiB, which is enough for
+nearly every transcript, and then backward from the end, where a moved session names
+the new directory. That transcript costs 131,072 bytes and 0.3 ms, from 193,585,331
+bytes and 1.2 s. By subtraction a restart then reads 21 to 64 MB. By a count over the
+62 transcripts changed in the hour before, 53 MB, nearly all of it is the turn in progress of each transcript changed within the hour: found by the backward
+scan, then read again. That grows with the sessions at work and not with their history.
+
+**To check after the deploy:**
+
+- The first restart after it: the same counter, a minute after the start. Under
+  50 MB is the goal, and 21 to 64 is what the arithmetic says.
+- No `keepalive-lines` record at ERROR in the sidecar's log. One is a set that was
+  wrong for its file.
+- `resolve-transcript-workspace` at INFO with reason `first_cwd_fallback` names a
+  transcript that is still read whole at each restart, because no record in it names
+  its folder.
 
 ## Design: a session's start and end are events
 
@@ -255,6 +311,25 @@ What the design left open:
 - Nothing in production reads `tail-pickup` records. Of the integration tests,
   `sigterm_batch_test.go` read them at the default level, and now asks for debug.
 
+## What the log should hold after rows 4, 5 and 7
+
+An estimate, not a measurement: the 274,437 records of the day before
+2026-12-24 01:25, with the finished changes applied to them by arithmetic.
+
+| Records | That day | Expected |
+| --- | --- | --- |
+| `spool-claim` | 198,394 | about 700, one for each spool |
+| `tail-pickup`, and the new `pickup-burst` | 34,054 | about 6,300: 1,031 files, 5,300 bursts |
+| `identity-resolve` | 13,563, of which 13,473 for one session dropped and taken back | about 100 |
+| `hold-spool` | 11,291 | at most 2,880, two a minute |
+| `watched-set` and `rescan` | 5,195 | fewer, as most told of files taken back |
+| everything else | 11,940 | the same |
+
+That is 21,900 to 27,100, so the goal is just missed if `watched-set` and `rescan`
+stay as they are, and met as they fall. Forwarding records was 6% of the busy
+CPU, and falls with their number, so it gets no change of its own. The live count
+after the landings decides.
+
 ## Goals
 
 | What | From | Goal |
@@ -263,4 +338,4 @@ What the design left open:
 | Disk reads a day | 15.5 GB | under twice the bytes the vendor wrote |
 | Log records a day | about 274,000 | under 27,000, no fact lost |
 | A scan with nothing changed | 0.5 to 0.8 s of CPU | under 20 ms |
-| Bytes read again after a restart | up to 1.7 GB | under 50 MB |
+| Bytes read again after a restart | up to 1.7 GB; 215 to 258 MB since 2026-12-26 04:54 | under 50 MB |

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	sharedlogging "zettel/logging"
@@ -201,5 +202,107 @@ func TestWhatTranscriptCWDReadsIsCounted(t *testing.T) {
 	// Assert.
 	if got != len(content) {
 		t.Fatalf("%d byte(s) counted, want the transcript's %d", got, len(content))
+	}
+}
+
+// padding is records that name no cwd, more than `pieces` of cwdPiece of them.
+func padding(pieces int) string {
+	line := `{"n":"` + strings.Repeat("x", 1000) + `"}` + "\n"
+	return strings.Repeat(line, pieces*cwdPiece/len(line)+1)
+}
+
+func TestTranscriptCWDReadsALongTranscriptFromBothEnds(t *testing.T) {
+	const slug, old, moved = "-work-new", `{"cwd":"/work/old"}` + "\n", `{"cwd":"/work/new"}` + "\n"
+	tests := []struct {
+		name        string
+		content     string
+		want        string
+		wantMatched bool
+		// most is how many bytes may be read, 0 for the whole file and more.
+		most int
+	}{
+		{name: "the first record names the folder", content: moved + padding(40), want: "/work/new", wantMatched: true, most: cwdPiece},
+		{name: "a session that moved names it at the end", content: old + padding(40) + moved + padding(0), want: "/work/new", wantMatched: true, most: 2 * cwdPiece},
+		{name: "a session that moved long before the end", content: old + padding(40) + moved + padding(3), want: "/work/new", wantMatched: true, most: 5 * cwdPiece},
+		{name: "a session that moved again keeps its folder's directory", content: old + padding(2) + moved + old, want: "/work/new", wantMatched: true, most: 2 * cwdPiece},
+		{name: "of two directories with one encoding the last is answered", content: old + padding(2) + `{"cwd":"/work.new"}` + "\n" + moved, want: "/work/new", wantMatched: true},
+		{name: "no cwd names the folder", content: old + padding(2) + `{"cwd":"/work/other"}` + "\n", want: "/work/old"},
+		{name: "the first cwd lies past the first piece", content: padding(2) + old + `{"cwd":"/work/other"}` + "\n", want: "/work/old"},
+		{name: "the record that names it is cut by the first piece", content: `{"n":"` + strings.Repeat("x", cwdPiece) + `","cwd":"/work/new"}` + "\n", want: "/work/new", wantMatched: true},
+		{name: "the last record is cut inside its cwd", content: old + padding(2) + moved + `{"cwd":"/wor`, want: "/work/new", wantMatched: true, most: 2 * cwdPiece},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "session.jsonl")
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatalf("write transcript fixture: %v", err)
+			}
+			var got string
+			var matched bool
+			var err error
+
+			// Act.
+			read := readmetertest.Counted(t, "transcript", func() { got, matched, err = transcriptCWD(path, slug) })
+
+			// Assert.
+			if err != nil || got != tc.want || matched != tc.wantMatched {
+				t.Fatalf("transcriptCWD = %q (matched %t), %v; want %q (matched %t)", got, matched, err, tc.want, tc.wantMatched)
+			}
+			if tc.most != 0 && read > tc.most {
+				t.Errorf("read %d byte(s) of %d, want at most %d", read, len(tc.content), tc.most)
+			}
+		})
+	}
+}
+
+func TestTranscriptCWDFindsNoneInALongTranscriptThatHoldsNone(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(path, []byte(padding(2)), 0o600); err != nil {
+		t.Fatalf("write transcript fixture: %v", err)
+	}
+
+	// Act.
+	_, _, err := transcriptCWD(path, "-work-project")
+
+	// Assert.
+	if !errors.Is(err, ErrNoCWDYet) {
+		t.Fatalf("transcriptCWD error = %v, want ErrNoCWDYet", err)
+	}
+}
+
+func TestTranscriptCWDRefusesACWDThatIsNoPath(t *testing.T) {
+	for name, content := range map[string]string{
+		"in the first piece": `{"cwd":"work"}` + "\n",
+		"at the end":         `{"cwd":"/work/old"}` + "\n" + padding(2) + `{"cwd":"work"}` + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "session.jsonl")
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatalf("write transcript fixture: %v", err)
+			}
+
+			// Act.
+			got, _, err := transcriptCWD(path, "-work-project")
+
+			// Assert.
+			if err == nil || errors.Is(err, ErrNoCWDYet) || !strings.Contains(err.Error(), "invalid absolute cwd") {
+				t.Fatalf("transcriptCWD = %q, %v; want the cwd refused", got, err)
+			}
+		})
+	}
+}
+
+func TestARecordCutInsideItsCWDHoldsNoneYet(t *testing.T) {
+	for _, line := range []string{`{"cwd":`, `{"cwd":"/work/pro`} {
+		// Act.
+		got, ok, err := cwdToken([]byte(line))
+
+		// Assert.
+		if ok || err != nil {
+			t.Errorf("cwdToken(%s) = %q, %t, %v; want no cwd and no failure", line, got, ok, err)
+		}
 	}
 }
