@@ -736,6 +736,21 @@ func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
 	}
 }
 
+func TestRunSaysHowLongItsPlanTookToChoose(t *testing.T) {
+	// Arrange: the harness's clock moves a second at each reading.
+	h := newHarness(t, nil, nil)
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	_, line, _ := strings.Cut(h.out.String(), "plan: ")
+	line, _, _ = strings.Cut(line, "\n")
+	if code != 0 || !strings.Contains(line, "s, chosen in 1.0s from 1 simulated; chunks: ") {
+		t.Fatalf("exit %d, the plan's line reads %q; want how long it took to choose, and from how many", code, line)
+	}
+}
+
 func TestRunOrdersItsUnitsAndReportsItsUseByTheSeatsOpenToIt(t *testing.T) {
 	// Arrange: a pool of four seats, two of them withheld, and two builds of
 	// unmeasured units (60s each): a chain of three waits on one, eight units

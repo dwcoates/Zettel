@@ -511,17 +511,20 @@ func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hi
 		}
 	}
 
+	chooseStart := d.Clock.Now()
 	p, err := plan.Build(hist, units, d.Plan, j.a.Remeasure)
 	if err != nil {
 		return planned{}, fmt.Errorf("planning the run failed: %w", err)
 	}
+	// No unit runs while the plan is chosen, so its line says how long that took.
+	choosing := d.Clock.Now().Sub(chooseStart)
 	var chunkNote []string
 	for group, n := range p.Chunks {
 		chunkNote = append(chunkNote, fmt.Sprintf("%s=%d", group, n))
 	}
 	sort.Strings(chunkNote)
-	log.Infof("plan: %d units on %s, predicted %.1fs; chunks: %s",
-		len(p.Specs), d.Plan, p.Makespan, strings.Join(chunkNote, " "))
+	log.Infof("plan: %d units on %s, predicted %.1fs, chosen in %.1fs from %d simulated; chunks: %s",
+		len(p.Specs), d.Plan, p.Makespan, choosing.Seconds(), p.Simulated, strings.Join(chunkNote, " "))
 	out.plan = p
 	return out, nil
 }
