@@ -101,6 +101,7 @@
                   (workspace request-id function))
 (declare-function zettel-workspace--register-timer "zettel-workspace-core" (key timer))
 (declare-function zettel-workspace--cancel-timer-key "zettel-workspace-core" (key))
+(declare-function zettel-workspace--defer-to-main-thread "zettel-workspace-core" (thunk))
 (defvar zettel-workspace--log-context-request-id)
 (defvar zettel-workspace--log-context-workspace)
 (defvar zettel-workspace--global-log-scope)
