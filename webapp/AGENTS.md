@@ -357,10 +357,11 @@ hand any more:
   `querySelectorAll`. `querySelector`, `getElementsByClassName` and
   `getElementsByTagName` do not leave such an answer and stay allowed.
 - **EVERY DOCUMENT FREES WHAT IT REDRAWS OVER** (src/removed-children.ts;
-  measured 2026-12-24 on WebKit 21623.1.14, macOS 26.2). An element in the
-  document that is emptied by `replaceChildren`, or by a write to
-  `textContent`, `innerHTML` or `innerText`, keeps every child it dropped for
-  the page's whole life, with their listeners and what those close over.
+  measured 2026-12-24 on WebKit 21623.1.14, macOS 26.2). An element, in the
+  document or outside it, that is emptied by `replaceChildren`, or by a write to
+  `textContent`, `innerHTML` or `innerText`, keeps up to 100,000 of the nodes it
+  dropped, with their listeners and what those close over, for as long as the
+  page's window is not the active one.
   `main.ts` calls `releaseRemovedChildren` before any document draws, which
   makes those four remove the children one at a time first, and those are
   freed. So all four stay allowed, in our code and in a library's. A new

@@ -4,11 +4,17 @@
 //
 //   node test/retention/removed-children.mjs [--count N]
 //
+// The web views' window is not the active one, which is when WebKit keeps them
+// (up to 100,000 nodes a document); in the active window it frees them itself.
+// So --count stays below 100,000.
+//
 // It drives the system's own WebKit, the one Emacs's web views run: the
 // WebKit the webkit suite drives (Playwright's 18.0) never had the leak. Run it
 // from webapp/ after a macOS update. Once no way keeps anything as the engine
 // does it, src/removed-children.ts can go. Exits 1 when a way with the module
-// installed keeps more than one child in a hundred.
+// installed keeps more than one child in a hundred. Half the children are
+// dropped by an element in the document and half by one outside it, so half
+// kept is a leak of one of the two.
 //
 // Output, 2026-12-24, WebKit 21623.1.14 (macOS 26.2), of 2,000 dropped: as the
 // engine does it 2,000 kept by each way but `remove`; with the module, none.
