@@ -127,6 +127,8 @@ func TestDefaultBranchFails(t *testing.T) {
 		name     string
 		fixtures []gitFixture
 		wantOp   string
+		// harness answers the fixtures; nil is the in-process newFakeGit.
+		harness func(*testing.T, ...gitFixture) *fakeGit
 	}{
 		{name: "a remote whose HEAD names no branch", fixtures: []gitFixture{
 			fails(1, "", "symbolic-ref"),
@@ -151,13 +153,17 @@ func TestDefaultBranchFails(t *testing.T) {
 		{name: "a remote lookup git could not finish", fixtures: []gitFixture{
 			fails(1, "", "symbolic-ref"),
 			killedBy(syscall.SIGKILL, "remote", "get-url", "origin"),
-		}, wantOp: "daemon.gitclient.default_branch"},
+		}, wantOp: "daemon.gitclient.default_branch", harness: newFakeGitProcess},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			git, surfaces := newTestClient(t)
-			newFakeGit(t, tt.fixtures...)
+			harness := tt.harness
+			if harness == nil {
+				harness = newFakeGit
+			}
+			harness(t, tt.fixtures...)
 
 			// Act.
 			branch, err := git.DefaultBranch(context.Background(), "/repo")
@@ -969,7 +975,7 @@ func TestAFastForwardGitThatDidNotFinishIsAnsweredAsItsFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			git, surfaces := newTestClient(t)
-			newFakeGit(t, tt.git())
+			newFakeGitProcess(t, tt.git())
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tt.cancelled {
@@ -1990,7 +1996,7 @@ func TestCountCommitsSurfacesGitsFailure(t *testing.T) {
 func TestCountCommitsSurfacesAGitThatCouldNotFinish(t *testing.T) {
 	// Arrange: git is killed before it answers.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, killedBy(syscall.SIGKILL, "rev-list"))
+	newFakeGitProcess(t, killedBy(syscall.SIGKILL, "rev-list"))
 
 	// Act.
 	_, err := git.CountCommits(context.Background(), "/repo", "master", "feature")

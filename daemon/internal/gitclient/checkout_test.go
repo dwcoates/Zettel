@@ -16,10 +16,15 @@ import (
 const addHead = "abc123"
 
 // newAddGit scripts an add in a repository with no registration and no branch
-// yet, whose `worktree add` answers as add says. more is matched first.
+// yet, whose `worktree add` answers as add says. more is matched first. An add only
+// a real child can act out (processOnly) gets one.
 func newAddGit(t *testing.T, add gitFixture, more ...gitFixture) *fakeGit {
 	t.Helper()
-	return newFakeGit(t, append(more,
+	harness := newFakeGit
+	if add.processOnly() != "" {
+		harness = newFakeGitProcess
+	}
+	return harness(t, append(more,
 		add,
 		ok("", "worktree", "list"),
 		fails(1, "", "show-ref"),

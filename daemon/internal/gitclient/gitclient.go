@@ -36,10 +36,13 @@ const fieldSep = "\x1f"
 // date in strict ISO 8601.
 const commitFormat = "%H" + fieldSep + "%s" + fieldSep + "%an" + fieldSep + "%aI"
 
-// client is the Git implementation. It holds nothing but its log surfaces:
-// every method's whole state is the repository on disk.
+// client is the Git implementation. It holds no state of its own: every
+// method's whole state is the repository on disk.
 type client struct {
 	log dlog.Surfaces
+	// runChild runs one child to its end. New always sets it to runRealChild;
+	// only this package's tests answer a call without a process.
+	runChild func(ctx context.Context, spec childSpec) childEnd
 }
 
 // DefaultBranch reports the repository's PRIMARY branch, from what states it
