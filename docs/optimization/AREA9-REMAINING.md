@@ -10,8 +10,8 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-prompt-path`, prompted 2026-12-26: the faults its document leaves open, on the user's request | nothing |
-| `perf-webapp-memory`, 2026-12-26: assesses its goals and lands its documents, then closes | nothing |
+| `perf-prompt-path`, landing since 2026-12-26 10:22: four faults fixed | nothing |
+| `perf-webapp-memory`, opened again 2026-12-26: the two views that never end | nothing |
 | `perf-logs-and-disk`, prompted 2026-12-26: the records written most, and the deploy staging directories | the sidecar's records |
 
 ## Free to start
@@ -46,10 +46,7 @@ The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". Each
 owns it, two workspaces at a time, in this order:
 
 1. `perf-logs-and-disk`: under way, see above.
-2. `perf-webapp-memory`, opened again (it closes with its documents' landing on 2026-12-26 and is purged three
-   days later): the two views that never end, taken to be the sidebar and the view behind the pages. They held
-   488 and 209 MB after 20 hours on 2026-12-26 and keep it through webapp reloads. First which views they are
-   and what fills them, then an end to it.
+2. `perf-webapp-memory`: under way, see above.
 3. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
    the oldest undecided production check. Then a handover's leases in one transaction, and the registry's
    two checks off the writer's connection.

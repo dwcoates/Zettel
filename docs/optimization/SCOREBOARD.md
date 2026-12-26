@@ -127,7 +127,7 @@ shims 1.7 GB, shim tools 2.3 GB, web content 1.4 GB, daemon 0.66 GB, Emacs
 Read on 2026-12-26 between 09:55 and 10:10, after each team's last deploy. Each team judged its own
 goals, and the area lead judged `perf-switching`, `perf-store` and `perf-sidecar`. Where a row above
 says nothing was read live, this holds it. Most windows are hours long, and other teams' landings
-share them, so a gain is not all one team's. `perf-prompt-path` is still building and is not judged.
+share them, so a gain is not all one team's.
 
 | Team | Goal | Verdict | Live, before to after |
 | --- | --- | --- | --- |
@@ -155,6 +155,12 @@ share them, so a gain is not all one team's. `perf-prompt-path` is still buildin
 | | Unshown drawing at a twentieth | Not met | 7.75 to 2.06 ms a push, a quarter |
 | | One push of a long response under 4 ms | Too early | the live record holds neither a row's length nor its kind |
 | | Stalls of 0.1 s name their cause | Met | 0 of 1,569, to 865 of 881 |
+| `perf-prompt-path` | Prompt echo p95 0.03 s | Not met | 0.22 to 0.135 s (414 and 26); median 0.032 |
+| | A held prompt drawn p95 0.03 s | Not met | 0.215 s at worst of 5, to 0.091 (7) |
+| | Classifier p50 0.8 s | Too early | 1.7 s (25), to 0.96, 1.09 and 1.34 for the user's 3 prompts |
+| | Row drawn to the shim holding the turn p90 20 ms | Not met | 241 to 80 ms; the user's own prompts 89 to 36 |
+| | `SubmitPrompt` p95 0.05 s | Not met | 1.78 to 0.96 s; the vendor queues the prompts agents send |
+| | First output, shim to drawn, p95 0.05 s | Not met | not measured before; 0.088 s |
 | `perf-webapp-memory` | All pages together under 0.7 GB | Not met | 1.58 GB (12-17 to 12-23) and 2.32 GB (the day before its landing) to 3.01 GB in the 2 h after, with 5 page reloads in them |
 | | A page not shown under 125 MB | Not met | 169 to 214 MB when hidden over 10 minutes; none of 371 readings under 125. The 61 MB saved shows only in a bench |
 | `perf-workspace-open` | Worktree step p50 0.1 s, p95 0.7 s | Not met | p50 3.2 to 2.1 s, not by our work: `ready-made-worktrees` never landed |
