@@ -19,7 +19,7 @@ with its own.
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `held-prompt-references`, queued 2026-12-26 | nothing |
-| `shim-idle-leaks`, begun 2026-12-26 | nothing |
+| `shim-idle-leaks`, queued 2026-12-26 | nothing |
 
 ## Free to start
 
