@@ -260,13 +260,20 @@ func TestTheStatusSaysWhereTheBatchStands(t *testing.T) {
 			want: BatchingStatus{Batch: &BatchStatus{Merges: []string{"alpha"}, Why: "why", Stage: BatchLanded, Landed: "abc"}}},
 		{name: "repaired while the lead chooses", mode: wsm.QueueBatching{Repairing: []wsm.QueueBatch{batch}, Request: &wsm.BatchRequest{Turn: "t", AskedAt: deployStarted}},
 			want: BatchingStatus{AskedAt: deployStarted, Repairing: []BatchStatus{{Merges: []string{"alpha"}, Why: "why", Stage: BatchFixingTests}}}},
+		{name: "waiting for the head", mode: wsm.QueueBatching{Batch: &batch, Repairing: []wsm.QueueBatch{{Members: []wsm.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}}},
+			want: BatchingStatus{Batch: &BatchStatus{Merges: []string{"alpha"}, Why: "why", Stage: BatchTesting}, Repairing: []BatchStatus{{Merges: []string{"beta"}, Stage: BatchWaiting}}}},
 		{name: "a choice nobody made", mode: wsm.QueueBatching{Request: &wsm.BatchRequest{Turn: "t", AskedAt: deployStarted, Unanswered: true}},
 			want: BatchingStatus{AskedAt: deployStarted, Unanswered: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			b := batching(t)
+			b := batching(t, "alpha", "beta")
+			if len(tt.want.Repairing) > 0 && tt.want.Repairing[0].Stage == BatchFixingTests {
+				b.entry("alpha", func(e *wsm.MergeQueueEntry) {
+					e.State, e.Aside, e.Slot = wsm.MergeRemediating, wsm.MergeAsideTests, wsm.MergeSlotFixingTests
+				})
+			}
 			b.setMode(t, func(m *wsm.QueueBatching) { *m = tt.mode; m.Enabled = true })
 			tt.want.On = true
 

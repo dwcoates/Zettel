@@ -81,9 +81,10 @@ message MergeQueueStatusBatchingOn {
     // A batch is at the head, on its way to the main branch, or just landed.
     MergeQueueStatusBatch batch = 3;
   }
-  // The batches out of line while the lead fixes the tests they failed, in the
-  // order they left it, whatever the stage. Each goes back to the head ahead of
-  // any new one. (Added 2026-12-25.)
+  // The batches that wait behind the one at the head, whatever the stage: each
+  // failed its tests, which the lead fixes or has fixed, or gave way to a fixed
+  // one before its own tests began. Each goes to the head ahead of any new one.
+  // (Added 2026-12-25.)
   repeated MergeQueueStatusBatch repairing = 4;
 }
 // No batch at hand. No fields.
@@ -113,6 +114,9 @@ message MergeQueueStatusBatch {
     MergeQueueStatusBatchFixingTests fixing_tests = 5;
     // It landed: its deploy rolls out and is checked, and its merges conclude.
     MergeQueueStatusBatchLanded landed = 6;
+    // Nothing of it is at work: it waits for the head of the queue. Only a batch
+    // of MergeQueueStatusBatchingOn.repairing stands here. (Added 2026-12-25.)
+    MergeQueueStatusBatchWaiting waiting = 7;
   }
 }
 // Testing. No fields.
@@ -129,6 +133,8 @@ message MergeQueueStatusBatchLanded {
   // The commit it landed as.
   string head = 1;
 }
+// Waiting for the head of the queue. No fields.
+message MergeQueueStatusBatchWaiting {}
 
 // WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
 // unless the repository turned it off. (Added 2026-12-23.)

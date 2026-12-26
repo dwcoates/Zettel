@@ -286,6 +286,8 @@ const (
 	BatchFixingTests
 	// BatchLanded: it landed; its deploy is checked and its merges conclude.
 	BatchLanded
+	// BatchWaiting: nothing of it is at work, and it waits for the head.
+	BatchWaiting
 )
 
 // BatchingStatus is a queue's batching mode as its status answers it.
@@ -299,7 +301,8 @@ type BatchingStatus struct {
 	// Batch is the batch at the head, or the last one that landed while none is;
 	// nil for neither.
 	Batch *BatchStatus
-	// Repairing are the batches whose tests the lead fixes while others run.
+	// Repairing are the batches behind the one at the head: at BatchFixingTests
+	// while the lead fixes one's tests, and at BatchWaiting otherwise.
 	Repairing []BatchStatus
 }
 
@@ -338,8 +341,19 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 		at := status(mode.Landed[len(mode.Landed)-1], BatchLanded)
 		out.Batch = &at
 	}
+	if len(mode.Repairing) == 0 {
+		return out, nil
+	}
+	entries, err := o.deps.DB.MergeQueue(ctx, repo)
+	if err != nil {
+		return BatchingStatus{}, err
+	}
 	for _, b := range mode.Repairing {
-		out.Repairing = append(out.Repairing, status(b, BatchFixingTests))
+		stage := BatchFixingTests
+		if batchBackInLine(b, entries) {
+			stage = BatchWaiting
+		}
+		out.Repairing = append(out.Repairing, status(b, stage))
 	}
 	return out, nil
 }

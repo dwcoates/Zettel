@@ -183,7 +183,7 @@ func settleBatches(m *wsm.QueueBatching, line waitingLine) {
 		return !slices.ContainsFunc(b.Members, func(member wsm.BatchMember) bool { return line.standing[member.Workspace] })
 	})
 	if m.Batch == nil {
-		if at := slices.IndexFunc(m.Repairing, func(b wsm.QueueBatch) bool { return line.fixed(b) }); at >= 0 {
+		if at := slices.IndexFunc(m.Repairing, func(b wsm.QueueBatch) bool { return batchBackInLine(b, line.entries) }); at >= 0 {
 			batch := m.Repairing[at]
 			m.Repairing = slices.Delete(m.Repairing, at, at+1)
 			m.Batch = &batch
@@ -450,9 +450,10 @@ type waitingLine struct {
 	standing map[ids.WorkspaceID]bool
 }
 
-// fixed reports whether batch B, stepped aside to fix its tests, is back in line.
-func (l waitingLine) fixed(b wsm.QueueBatch) bool {
-	return !slices.ContainsFunc(l.entries, func(e wsm.MergeQueueEntry) bool {
+// batchBackInLine reports whether batch B, which stepped aside, waits in line whole,
+// given the queue's stored ENTRIES: nothing of it is repaired or runs.
+func batchBackInLine(b wsm.QueueBatch, entries []wsm.MergeQueueEntry) bool {
+	return !slices.ContainsFunc(entries, func(e wsm.MergeQueueEntry) bool {
 		return b.Has(e.Workspace) && e.State != wsm.MergeQueued
 	})
 }
