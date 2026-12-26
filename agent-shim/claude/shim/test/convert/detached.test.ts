@@ -3049,6 +3049,60 @@ describe("convertDetached: where a run's own frames land", () => {
     });
   });
 
+  /** Task a5583, spawned here, then resumed by "toolu_unseen", a background subagent's send. */
+  function resumedByAnUnseenSend(settledFirst: boolean): { registry: ReturnType<typeof createTaskKindRegistry>; started: readonly PersistEntry[] } {
+    const registry = createTaskKindRegistry();
+    const calls = createCallRegistry();
+    calls.remember(COMMISSIONED_SPAWN);
+    convert({ subtype: "task_started", task_id: "a5583", tool_use_id: "toolu_spawn", task_type: "local_agent" }, {}, registry, calls);
+    if (settledFirst) {
+      convert({ subtype: "task_notification", task_id: "a5583", tool_use_id: "toolu_spawn", status: "completed" }, {}, registry, calls);
+    }
+    const started = convert(
+      { subtype: "task_started", task_id: "a5583", tool_use_id: "toolu_unseen", task_type: "local_agent" },
+      {},
+      registry,
+      createCallRegistry(),
+    );
+    return { registry, started };
+  }
+
+  for (const settledFirst of [true, false]) {
+    const when = settledFirst ? "after the spawn settled" : "with the spawn's settle never seen";
+
+    it(`announces a run an unseen send resumed as the spawned agent's, naming no owner, ${when}`, () => {
+      // Act.
+      const { started } = resumedByAnUnseenSend(settledFirst);
+
+      // Assert.
+      expect({ agent: subagentOf(started[0]), owner: announcement(started[0]).owner?.value }).toEqual({
+        agent: "toolu_spawn",
+        owner: undefined,
+      });
+    });
+
+    it(`writes the terminal of a run an unseen send resumed owner-unknown under its own key, ${when}`, () => {
+      // Arrange.
+      const { registry } = resumedByAnUnseenSend(settledFirst);
+
+      // Act.
+      const entries = convert(
+        { subtype: "task_notification", task_id: "a5583", tool_use_id: "toolu_unseen", status: "completed" },
+        {},
+        registry,
+        createCallRegistry(),
+      );
+
+      // Assert.
+      const terminal = entries.at(-1);
+      expect({
+        owner: terminal?.ownerUnknown,
+        key: terminal?.upsertKey,
+        prompt: restatedPrompt(terminal)?.description,
+      }).toEqual({ owner: true, key: "resumed-run:toolu_unseen", prompt: "fix the shim" });
+    });
+  }
+
   it("announces a spawn with the commission its own call states", () => {
     // Arrange.
     const registry = createTaskKindRegistry();

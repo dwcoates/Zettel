@@ -1953,7 +1953,8 @@ serves one on every entry it hands out.
     since only in-process work may be closed.
   - The fake vendor matches: a resumed fake vendor's task table starts empty.
   - The integration fake store ends detached work on its origin unit's
-    terminal arm, as the real store's `closeDetachedByOrigin` does.
+    terminal arm, as the real store's `closeDetachedByOrigin` does, and leaves it
+    live on a settle that is only the call's, as `settlesOnlyTheCall` does.
 - **`StartSessionFresh.model` is optional.** UNSET = pass no model to the SDK
   and let its own default take effect; `SessionStarted.effective_model` states
   what did. A model that IS set still has to name something — saying nothing

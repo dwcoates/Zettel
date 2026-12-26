@@ -887,7 +887,10 @@ export interface TaskKindRegistry {
    * which is kept past the settle ({@link callOf}).
    */
   rememberOwner(taskId: string, owner: conversationv1.AgentId): void;
-  /** The owner remembered for a task, its settle or no, or `undefined` if the fold never saw its call. */
+  /**
+   * The owner of a task's current run, its settle or no, or `undefined` if the fold
+   * never saw the call that run is under. The owner of an earlier run is never it.
+   */
   ownerOf(taskId: string): conversationv1.AgentId | undefined;
   /**
    * Remember the SPAWNING CALL itself: what it was asked and when it started.
@@ -1118,7 +1121,10 @@ export function createTaskKindRegistry(): TaskKindRegistry {
     },
     rememberToolUse(taskId, toolUseId) {
       reserve(facts, FACTS_LOST);
-      facts.set(taskId, { ...facts.get(taskId), toolUseId });
+      const known = facts.get(taskId);
+      // ANOTHER CALL IS ANOTHER RUN, and its owner is whoever made that call.
+      const owner = known?.toolUseId === undefined || known.toolUseId === toolUseId ? known?.owner : undefined;
+      facts.set(taskId, { ...known, toolUseId, owner });
     },
     toolUseFor(taskId) {
       return facts.get(taskId)?.toolUseId;
@@ -1128,7 +1134,11 @@ export function createTaskKindRegistry(): TaskKindRegistry {
       facts.set(taskId, { ...facts.get(taskId), owner });
     },
     ownerOf(taskId) {
-      return facts.get(taskId)?.owner ?? spawnCalls.get(taskId)?.agentId;
+      const known = facts.get(taskId);
+      if (known?.owner !== undefined) return known.owner;
+      const call = spawnCalls.get(taskId);
+      const another = known?.toolUseId !== undefined && known.toolUseId !== call?.toolUseId;
+      return another ? undefined : call?.agentId;
     },
     rememberCall(taskId, call) {
       keep(spawnCalls, taskId, call, "its spawning call, so a resume's terminal cannot restate the spawn's start");
@@ -1208,6 +1218,12 @@ function restateLevel(message: SdkMessage, taskKinds: TaskKindRegistry, calls: C
  * which a monitor's arming receipt and a shell's launch receipt both are), or
  * `undefined` for a task whose call this fold never saw. ONE PLACE for every
  * reader, so no two of them can disagree about which call a task is.
+ *
+ * A CALL REMEMBERED FROM AN EARLIER RUN IS NOT THIS RUN'S. A subagent keeps its
+ * task id across a resume, and a send made by a background subagent never reaches
+ * this stream. Taking the old spawn for it named the send as an agent, and filed
+ * the run in the book of whoever spawned the agent, where the store skipped its
+ * ending.
  */
 export function taskCall(
   taskId: string,
@@ -1216,7 +1232,10 @@ export function taskCall(
   calls: CallRegistry,
 ): PendingCall | undefined {
   const open = toolUseId === undefined || toolUseId === "" ? undefined : calls.peek(toolUseId);
-  return open ?? taskKinds.callOf(taskId);
+  if (open !== undefined) return open;
+  const remembered = taskKinds.callOf(taskId);
+  const another = toolUseId !== undefined && toolUseId !== "" && remembered?.toolUseId !== toolUseId;
+  return another ? undefined : remembered;
 }
 
 /** One task the vendor's level names, read loosely for what a restatement needs. */

@@ -56,8 +56,8 @@ export type { SourceCoordinates } from "./keys.js";
  * - `ownerUnknown`: a WRITER NEVER CLAIMS A BOOK IT DOES NOT KNOW. A task-stream
  *   frame about a unit whose spawning call this shim never observed (a
  *   backgrounded subagent's own spawn) names no owner; the store files it in the
- *   book that already holds its upsert key, and reports it unplaced when none
- *   does. Only an agent frame can be written this way, and its frame carries no
+ *   book that already holds its upsert key, else the row of the unit it is of, and
+ *   reports it unplaced when none does. Only an agent frame can be written this way, and its frame carries no
  *   `agent_id`.
  */
 export type PersistBook =
