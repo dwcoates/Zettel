@@ -316,3 +316,20 @@ func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testi
 		})
 	}
 }
+
+func TestWhetherALandingAwaitsJudgmentInAnUnregisteredRepositoryIsAnError(t *testing.T) {
+	// Arrange: the workspace's repository is not among the registered ones, so no
+	// deploy's end can tell its landing.
+	h := checked(t)
+	record := h.db.workspaces[theWorkspace]
+	record.Repo = "repo-gone"
+	h.db.workspaces[theWorkspace] = record
+
+	// Act
+	_, err := h.o.LandingAwaitsJudgment(context.Background(), theWorkspace)
+
+	// Assert
+	if err == nil {
+		t.Fatal("LandingAwaitsJudgment answered for a workspace of no registered repository")
+	}
+}
