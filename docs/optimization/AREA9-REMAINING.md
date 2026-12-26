@@ -14,12 +14,12 @@ with its own.
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `unanswered-keep-alives`, queued 2026-12-25 | nothing |
-| `exit-finishes-landing`, queued 2026-12-25 | nothing |
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `held-prompt-references`, queued 2026-12-26 | nothing |
 | `shim-idle-leaks`, queued 2026-12-26 | nothing |
+| `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
 
 ## Free to start
 
@@ -33,7 +33,7 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
-| `sidecar-drained-stays-dropped`, then `sidecar-run-endings` in two landings, the shim's part first | `sidecar-lock-events` |
+| The sidecar's shutdown, below, for `perf-sidecar` | `sidecar-run-endings` |
 | `slack-reaction-workspace-missing`: three faults its review found, then its landing | `held-prompt-references` |
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
@@ -52,15 +52,12 @@ To close, once nothing of the branch is missing from master:
 - `short-chats-skip-summary` after `name-from-ready-process`.
 - `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
 
-Uncommitted work to commit first when its owner is enabled:
-`sidecar-drained-stays-dropped` (8, in the middle of a merge), `sidecar-run-endings` (9).
-`unanswered-keep-alives` is already committed. Tell `perf-switching` that no pause of
+Tell `perf-switching` that no pause of
 test runs stands any more.
 
 `unit-verdict-after-its-output` belongs to `test-admission`.
 
-`sidecar-drained-stays-dropped` also fixes the sidecar's shutdown, found by `test-reuse` in a
-merge gate on 2026-12-26 and read from the source, not reproduced. After the shutdown signal
+The sidecar's shutdown, found by `test-reuse` in a merge gate on 2026-12-26 and read from the source, not reproduced. After the shutdown signal
 the sidecar can start another call to the store: `Run`'s select picks at random between the
 signal and work that is due, and the later steps of an interrupted pass still run. Each such
 call adds 250 ms, and `TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck` hangs on
