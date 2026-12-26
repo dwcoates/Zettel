@@ -434,7 +434,7 @@ function acquireExclusiveLock(claim: {
           // error: a defect, because the shim's own lock helper failed at something it
           // must do, though the lock itself is held.
           LOGGER.error(
-            { ...claim.context, lock_path: file, lock_binary: binary, holder_failures: failures },
+            { ...claim.context, lock_path: file, lock_binary: binary, holder_failures: failures, detail: "the lock helper reported a failure of its own on stderr" },
             "the {kind} lock is held, but the holder that took it reported a failure", { kind: claim.kind },
           );
         }

@@ -254,7 +254,7 @@ export class RemoteControl {
   private async reportingOverdue<T>(call: Promise<T>, enabled: boolean): Promise<T> {
     const overdue = setTimeout(() => {
       LOGGER.error(
-        { enabled, bound_ms: REMOTE_CONTROL_BOUND_MS },
+        { enabled, bound_ms: REMOTE_CONTROL_BOUND_MS, detail: "the vendor's answer is outstanding past the bound" },
         "the vendor has not answered a Remote Control change within its bound; the changes behind it wait for its answer",
       );
     }, REMOTE_CONTROL_BOUND_MS);

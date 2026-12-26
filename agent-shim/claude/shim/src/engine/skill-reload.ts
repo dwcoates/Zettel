@@ -118,7 +118,7 @@ export class SkillReload {
         if (this.openedSince) this.settle();
         return;
       case "refused":
-        LOGGER.error({ ...context, ...outcome.detail }, "the vendor could not load its skills again; it runs on skills that are not the ones on disk");
+        LOGGER.error({ ...context, ...outcome.detail, cause: outcome.detail.cause }, "the vendor could not load its skills again; it runs on skills that are not the ones on disk");
         this.deps.refused(asked);
         return;
     }
