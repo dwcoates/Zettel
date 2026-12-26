@@ -55,6 +55,12 @@ To close, once nothing of the branch is missing from master:
 Tell `perf-switching` that no pause of
 test runs stands any more.
 
+`land-state-split` (`daemon-decomposition`, queued 2026-12-26) moves the row types of
+`daemon/internal/wsm` into `daemon/internal/state`. A branch that edits `internal/wsm` and
+lands after it conflicts. Its owner does not resolve that by hand: it runs the command in the
+split commit's message, also in section 4 of `docs/optimization/decomposition/PLAN.md`, which
+makes the same split on the branch. Say so in the prompt of each such branch.
+
 `unit-verdict-after-its-output` belongs to `test-admission`.
 
 The sidecar's shutdown, found by `test-reuse` in a merge gate on 2026-12-26 and read from the source, not reproduced. After the shutdown signal
