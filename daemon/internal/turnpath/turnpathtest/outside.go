@@ -41,6 +41,7 @@ import (
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -77,15 +78,7 @@ func newOutside(t *testing.T) *Outside {
 	t.Helper()
 	surfaces := dlog.NewTestSurfaces()
 	log := surfaces.Global().(*dlog.TestLogger)
-	db, err := wsm.OpenInMemory(t.Context(), wsm.WithLogger(log), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("turnpathtest: open the in-memory state: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("turnpathtest: close the in-memory state: %v", err)
-		}
-	})
+	db := wsmtest.OpenMemory(t, wsm.WithLogger(log), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	told := &Told{}
 	return &Outside{
 		DB: db, Clock: clocktest.NewManual(Epoch), Log: log, Told: told,
