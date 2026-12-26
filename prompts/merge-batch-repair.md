@@ -5,7 +5,7 @@
 - A conflict's resolution is checked narrowly, whatever the repair below says of passing: build what it changed, and run only the tests of the files it touched, never a whole suite. The batch's full run tests the rest once every merge is in, and what fails there comes back to you.
 - Never weaken a test or remove part of a merge's work to make the repair go through.
 - A merge that cannot be landed correctly leaves the batch and the queue, and its workspace is told why: `zettel merge-queue batch -drop NAME -why "<why>"`. A commit you made on `{{merge}}`'s branch goes with `{{merge}}` if that is the one you take out.
-- `zettel test run` takes that worktree as `-worktree {{worktree_dir}}`.
+- Run its tests from that worktree and name its workspace: `cd {{worktree_dir}} && zettel test run -workspace {{merge}} ...`. The `-worktree` flag is refused to you: it is the main workspace's.
 - Do not finish this workspace, and do not merge into the main branch. The repair is done when this turn ends.
 
 {{repair}}
