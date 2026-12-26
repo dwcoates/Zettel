@@ -192,6 +192,9 @@
         "internal/handover",
         "internal/holderensure",
         "internal/landingreports",
+        "internal/lastdaemon",
+        "internal/lastdaemon/internal/proof",
+        "internal/lastdaemon/lastdaemontest",
         "internal/reqmanifest",
         "internal/rollout"
       ]

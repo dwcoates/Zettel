@@ -88,6 +88,33 @@ func InstanceAddress(addrPath, instance string) (string, error) {
 	return address, nil
 }
 
+// NewestAddress answers the private address of the newest of INSTANCES, by when
+// each recorded its own: the daemon a call for a workspace none of them is
+// named for is sent to. An instance that records none is passed over, and when
+// none does the error is ErrNoInstanceAddress.
+func NewestAddress(addrPath string, instances []string) (string, error) {
+	var (
+		newest   string
+		recorded time.Time
+	)
+	for _, instance := range instances {
+		info, err := os.Stat(AddressPath(addrPath, instance))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("stat instance %q's address: %w", instance, err)
+		}
+		if newest == "" || info.ModTime().After(recorded) {
+			newest, recorded = instance, info.ModTime()
+		}
+	}
+	if newest == "" {
+		return "", fmt.Errorf("instances %q: %w", instances, ErrNoInstanceAddress)
+	}
+	return InstanceAddress(addrPath, newest)
+}
+
 // Life is a held life lock.
 type Life struct {
 	rec      *recordlock.Record

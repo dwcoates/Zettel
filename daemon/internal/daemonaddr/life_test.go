@@ -247,6 +247,63 @@ func TestAnInstanceRecordsItsPrivateAddressForItsLife(t *testing.T) {
 	}
 }
 
+func TestNewestAddressNamesTheDaemonThatRecordedItsOwnLast(t *testing.T) {
+	at := time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		// recorded is when each instance recorded its address, which is its name.
+		recorded map[string]time.Time
+		asked    []string
+		want     string
+		wantErr  error
+	}{
+		{name: "the newest of two", recorded: map[string]time.Time{"old": at, "new": at.Add(time.Hour)}, asked: []string{"new", "old"}, want: "new"},
+		{name: "only the instances asked about count", recorded: map[string]time.Time{"old": at, "new": at.Add(time.Hour)}, asked: []string{"old"}, want: "old"},
+		{name: "one that recorded none is passed over", recorded: map[string]time.Time{"old": at}, asked: []string{"none", "old"}, want: "old"},
+		{name: "none recorded any", asked: []string{"none"}, wantErr: ErrNoInstanceAddress},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "daemon.addr")
+			for instance, when := range tt.recorded {
+				leaveLife(t, path, instance, "")
+				file := AddressPath(path, instance)
+				if err := os.WriteFile(file, []byte(instance+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(file, when, when); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			got, err := NewestAddress(path, tt.asked)
+
+			// Assert
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NewestAddress = (%q, %v), want (%q, %v)", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestNewestAddressReportsAnAddressItCannotLookAt(t *testing.T) {
+	// Arrange: a file stands where the life locks' directory belongs.
+	path := filepath.Join(t.TempDir(), "daemon.addr")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(path), LifeDirName), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := NewestAddress(path, []string{"a"})
+
+	// Assert
+	if err == nil || errors.Is(err, ErrNoInstanceAddress) || !strings.Contains(err.Error(), `stat instance "a"`) {
+		t.Fatalf("NewestAddress error = %v, want the stat's failure", err)
+	}
+}
+
 // leaveLife leaves the life lock of INSTANCE beside PATH as a daemon that
 // died leaves it: standing, with CONTENT, and its private address beside it.
 func leaveLife(t *testing.T, path, instance, content string) {
