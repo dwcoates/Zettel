@@ -355,7 +355,7 @@ type connHold struct {
 // operation.
 func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
+		u.meter.ObserveStateWait(op, OperationUse{Kind: kind, Conn: u.role}, waited)
 	}
 }
 
@@ -364,8 +364,8 @@ func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller callStack, fields dlog.Context, asked, taken, released time.Time) {
 	waited, held := taken.Sub(asked), released.Sub(taken)
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
-		u.meter.ObserveStateHold(op, OperationUse{kind, u.role}, held)
+		u.meter.ObserveStateWait(op, OperationUse{Kind: kind, Conn: u.role}, waited)
+		u.meter.ObserveStateHold(op, OperationUse{Kind: kind, Conn: u.role}, held)
 	}
 	over, starved := u.keep(connHold{op: op, caller: caller, released: released, held: held}, asked, taken)
 	// THE RECORDS ARE BUILT AND WRITTEN OUTSIDE THE LOCK every operation takes.

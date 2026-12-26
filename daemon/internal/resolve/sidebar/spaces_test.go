@@ -359,7 +359,7 @@ func TestTheOneShotsSpaceStandsAtTheBottomOfItsRepository(t *testing.T) {
 	r.SetRegistry(reg)
 
 	// Assert
-	// A subsection with no slot stands below the rows (wsm.Walk).
+	// A subsection with no slot stands below the rows (viewstate.Walk).
 	want := []string{"three", "[later: two]", "[One-shots: one]", "[Merge queue: fix]"}
 	if got := entryShape(latest(t, r).GetRepository().GetSpaces()[0]); !equal(got, want) {
 		t.Fatalf("the repository's members = %v, want %v", got, want)

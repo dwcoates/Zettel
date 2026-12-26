@@ -36,7 +36,7 @@ import (
 //     tree's depth-first walk, numbered tabs only, so tab N is always the row
 //     drawn immediately before tab N+1, in the sidebar and on the bar.
 //   - A SPACE'S MEMBERS: the workspaces its lead created (its followed
-//     children) first, then the others in its repository's walk (wsm.Walk):
+//     children) first, then the others in its repository's walk (viewstate.Walk):
 //     its rows in no subsection, then its subsections' headers, then the
 //     one-shots space, and the merge queue's space last.
 //   - A WORKSPACE WHOSE PARENT IS NOT OPEN TAKES ITS PARENT'S PLACE. The rules

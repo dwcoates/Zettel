@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -16,7 +17,7 @@ import (
 // lists the open workspaces in it:
 //
 //   - repository by repository, in the repositories' stored place;
-//   - inside one, its WALK (wsm.Walk): its families in no subsection, then
+//   - inside one, its WALK (viewstate.Walk): its families in no subsection, then
 //     its subsections (a repository always draws its own rows above all its
 //     subsections);
 //   - inside each run, roster order (sortWorkspaces).
@@ -74,7 +75,7 @@ func arrange(reg Registry, workspaces []wsm.Workspace) ([]repoArrangement, map[i
 }
 
 // walkBuckets files one repository's UNSECTIONED workspaces and its SUBS'
-// workspaces (BY_SUBSECTION) into its walk (wsm.Walk): the families of the
+// workspaces (BY_SUBSECTION) into its walk (viewstate.Walk): the families of the
 // unsectioned ones in their top-level rows' place order, sharing one run,
 // then the subsections.
 func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsection map[ids.SubsectionID][]wsm.Workspace) []bucket {
@@ -88,7 +89,7 @@ func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsectio
 		}
 	}
 	var out []bucket
-	for _, entry := range wsm.Walk(tops, func(ws wsm.Workspace) int64 { return ws.Place }, subs) {
+	for _, entry := range viewstate.Walk(tops, func(ws wsm.Workspace) int64 { return ws.Place }, subs) {
 		if entry.Subsection != nil {
 			out = append(out, bucket{subsection: entry.Subsection, workspaces: bySubsection[entry.Subsection.ID]})
 			continue

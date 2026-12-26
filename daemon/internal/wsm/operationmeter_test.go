@@ -35,9 +35,9 @@ func (m *fakeMeter) ObserveStateHold(op string, use OperationUse, held time.Dura
 // The uses an operation is observed under. The tests' store keeps one
 // connection, so its reads run on the writer's.
 var (
-	onReader = OperationUse{OperationRead, ConnectionReader}
-	onWriter = OperationUse{OperationRead, ConnectionWriter}
-	aWrite   = OperationUse{OperationWrite, ConnectionWriter}
+	onReader = OperationUse{Kind: OperationRead, Conn: ConnectionReader}
+	onWriter = OperationUse{Kind: OperationRead, Conn: ConnectionWriter}
+	aWrite   = OperationUse{Kind: OperationWrite, Conn: ConnectionWriter}
 )
 
 // meteredStore answers a store counted on a fresh fakeMeter, whose clock moves

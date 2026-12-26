@@ -542,7 +542,7 @@ type backlogSubsection struct {
 // loose workspaces first (in no subsection), then its subsections in their
 // order with the one-shots space last, each group in hide order and each
 // subsection holding none left out. A REPOSITORY ALWAYS DRAWS ITS LOOSE ROWS
-// BEFORE ITS SUBSECTIONS, here as in the Open section (wsm.Walk). Every
+// BEFORE ITS SUBSECTIONS, here as in the Open section (viewstate.Walk). Every
 // subsection a workspace names is one REG carries (assertArrangement fails
 // hard otherwise), and a deleted subsection's workspaces were filed under
 // their repository, so they are loose. It answers the grouping, its walk
