@@ -36,6 +36,9 @@
 (defvar zettel-workspace-test-input--queued nil
   "Prompts written to the held-prompt ingress, as (WS SAID ORIGIN KEY).")
 
+(defvar zettel-workspace-test-input--held-sent-ats nil
+  "When the prompt of each held-prompt ingress write was sent, newest first.")
+
 (defvar zettel-workspace-test-input--hold-error nil
   "When non-nil, the stubbed ingress write signals this error.")
 
@@ -83,6 +86,7 @@ The notices it hands its page are captured in
          (zettel-workspace-test-input--gone nil)
          (zettel-workspace-test-input--queued nil)
          (zettel-workspace-test-input--held-deliveries nil)
+         (zettel-workspace-test-input--held-sent-ats nil)
          (zettel-workspace-test-input--hold-error nil)
          (zettel-workspace-test-input--refusals nil)
          (zettel-workspace-test-input--messages nil)
@@ -140,13 +144,14 @@ The notices it hands its page are captured in
                        (lambda (ws arm)
                          (push (list ws arm) zettel-workspace-test-input--refusals)))
                       ((symbol-function 'zettel-workspace-held-ingress-write)
-                       (lambda (ws said origin key &optional delivery)
+                       (lambda (ws said origin key sent-at &optional delivery)
                          (when zettel-workspace-test-input--hold-error
                            (signal (car zettel-workspace-test-input--hold-error)
                                    (cdr zettel-workspace-test-input--hold-error)))
                          (push (list ws said origin key)
                                zettel-workspace-test-input--queued)
                          (push delivery zettel-workspace-test-input--held-deliveries)
+                         (push sent-at zettel-workspace-test-input--held-sent-ats)
                          (format "/state/held-prompts/held_x_%s.json" key)))
                       ((symbol-function 'run-at-time) (lambda (&rest _) nil))
                       ((symbol-function 'zettel-workspace--register-timer)
@@ -423,6 +428,46 @@ The notices it hands its page are captured in
     (zettel-workspace--send :user-sent)
     ;; Assert -- still empty, no error was raised reaching this point.
     (should (equal (zettel-workspace-test-input--composer-text) ""))))
+
+(ert-deftest zettel-workspace-input-a-held-prompt-is-held-as-of-when-it-was-sent ()
+  "Every path to the ingress carries the send's instant, not the answer's.
+Emacs reports the ends of two sends in no fixed order, and the daemon takes
+held prompts in the order of that instant."
+  (dolist (case `((:user-sent nil (:failure (:kind :transport :message "no daemon")))
+                  (:user-sent nil (:response (:arm :error :value (:reason (:arm :not-yet-adopted :value nil)))))
+                  (:deferred-prompt :deferred (:response (:arm :error :value (:reason (:arm :merging :value nil)))))))
+    (pcase-let ((`(,origin ,delivery ,answer) case))
+      (zettel-workspace-test-input--with
+        (zettel-workspace-test--with-clock 1000.0
+          ;; Arrange -- the answer comes five seconds after the send.
+          (let (answered)
+            (cl-letf (((symbol-function 'zettel-workspace-rpc-submit-prompt)
+                       (lambda (_conn _request &rest keys)
+                         (setq answered
+                               (lambda ()
+                                 (if-let* ((failure (plist-get answer :failure)))
+                                     (funcall (plist-get keys :on-failure) failure)
+                                   (funcall (plist-get keys :on-response)
+                                            (plist-get answer :response))))))))
+              ;; Act
+              (zettel-workspace--input-submit "ws-one" (list :content (list :blocks nil))
+                                        origin "words" nil nil nil delivery)
+              (setq zettel-workspace-test--clock 1005.0)
+              (funcall answered)))
+          ;; Assert
+          (should (equal zettel-workspace-test-input--held-sent-ats '(1000.0))))))))
+
+(ert-deftest zettel-workspace-input-a-refused-resend-is-held-as-of-when-it-was-sent ()
+  "A rollback's resend the daemon hands over is held under its own instant."
+  (zettel-workspace-test-input--with
+    ;; Act
+    (zettel-workspace--input-resent
+     "ws-one" '(:resend (:arm :error :value (:reason (:arm :not-yet-adopted :value nil))))
+     (list :raw "words" :said (list :content (list :blocks nil)) :key "k-resend"
+           :sent-at 1000.0 :origin :user-sent)
+     nil)
+    ;; Assert
+    (should (equal zettel-workspace-test-input--held-sent-ats '(1000.0)))))
 
 (ert-deftest zettel-workspace-input-a-composer-send-transport-failure-holds-the-said ()
   "The erased draft is not lost: the held-prompt ingress carries the said."
