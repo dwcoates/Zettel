@@ -150,6 +150,20 @@ func directoryGateUsers() []struct {
 			},
 			acted: func(f *fixture) bool { return len(f.fleet.stopped)+len(f.db.closures["w1"]) != 0 },
 		},
+		{
+			name: "a rename's owed move",
+			arrange: func(t *testing.T, f *fixture) wsm.Workspace {
+				ws := f.workspace("w1", renameWorktree(t))
+				if err := f.db.Rename(context.Background(), "w1", "moved", &wsm.MoveTarget{Branch: "moved", Dir: ws.Dir + "-moved"}); err != nil {
+					t.Fatalf("Rename: %v", err)
+				}
+				return ws
+			},
+			run: func(ctx context.Context, f *fixture, _ wsm.Workspace) error {
+				return f.verbs.(*verbs).applyOwedMove(ctx, "w1")
+			},
+			acted: func(f *fixture) bool { return len(f.db.owedMoves) == 0 || f.db.owedMoves["w1"].Moving },
+		},
 	}
 }
 

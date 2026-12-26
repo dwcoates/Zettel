@@ -614,3 +614,109 @@ func TestTheLastDaemonPutsRightWhatDeadDaemonsLeft(t *testing.T) {
 		})
 	}
 }
+
+// directoryStartsAndMoves is startsAndMoves with the directory's holds and their
+// ends.
+func directoryStartsAndMoves(h *harness) []string {
+	return slices.DeleteFunc(h.order.Taken(), func(step string) bool {
+		return !slices.Contains([]string{"hold_directory", "hold_starts", "move", "release_starts", "release_directory"}, step)
+	})
+}
+
+// THE DIRECTORY IS HELD BEFORE THE STARTS, on the first try and on the second: a
+// landing and a purge hold it while they wait for the starts.
+func TestAMoveLeftPartWayHoldsTheDirectoryBeforeTheStarts(t *testing.T) {
+	want := []string{"hold_directory", "hold_starts", "move", "release_starts", "release_directory"}
+	for by, finish := range finishers {
+		t.Run("the first try, "+by, func(t *testing.T) {
+			// Arrange
+			db := &leftDB{}
+			h := newLeft(t, db)
+			ws := movedPartWay(t, h, db)
+
+			// Act
+			finish(t, h, ws)
+
+			// Assert
+			if got := directoryStartsAndMoves(h); !slices.Equal(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+		})
+		t.Run("the second try, "+by, func(t *testing.T) {
+			// Arrange: another step holds the directory at the first.
+			db := &leftDB{}
+			h := newLeft(t, db)
+			ws := movedPartWay(t, h, db)
+			ends := make(chan struct{})
+			end := sync.OnceFunc(func() { close(ends) })
+			t.Cleanup(end)
+			h.moves.dirEnds = ends
+			settled := directoriesSettled(h)
+
+			// Act
+			finish(t, h, ws)
+
+			// Assert: the takeover went on, with nothing held.
+			if got := directoryStartsAndMoves(h); len(got) != 0 {
+				t.Fatalf("order = %v while another step held the directory, want nothing held", got)
+			}
+			if !hasRecord(h, opOwedMove, dlog.LevelInfo, moveTriedAgain) {
+				t.Fatalf("records = %+v, want the second try announced", records(h.log, opOwedMove))
+			}
+
+			// Act
+			end()
+			<-settled
+
+			// Assert
+			if got := directoryStartsAndMoves(h); !slices.Equal(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// A FIRST TRY THE STARTS HOLD OFF KEEPS NO DIRECTORY for the wait.
+func TestAMoveAStartHeldOffLetsTheDirectoryGo(t *testing.T) {
+	// Arrange
+	db := &leftDB{}
+	h := newLeft(t, db)
+	ws := movedPartWay(t, h, db)
+	endStart := heldByAStart(t, h)
+	settled := directoriesSettled(h)
+
+	// Act
+	h.c.finishInterruptedMoveOf(context.Background(), lastdaemontest.Ended(t, string(elderInstance)), ws, nil)
+	endStart()
+	<-settled
+
+	// Assert: the first try's hold ended, and the second took both.
+	got := directoryStartsAndMoves(h)
+	if count := len(slices.DeleteFunc(slices.Clone(got), func(step string) bool { return step != "release_directory" })); count != 2 || got[len(got)-1] != "release_directory" {
+		t.Fatalf("order = %v, want the directory let go by both tries", got)
+	}
+}
+
+func TestAMoveLeftPartWayWhoseDirectoryCannotBeHeldStaysOwed(t *testing.T) {
+	for by, finish := range finishers {
+		t.Run(by, func(t *testing.T) {
+			// Arrange
+			db := &leftDB{}
+			h := newLeft(t, db)
+			ws := movedPartWay(t, h, db)
+			h.moves.holdErr = errFake
+
+			// Act
+			finish(t, h, ws)
+
+			// Assert: the verbs recorded the failure, and nothing is tried again.
+			rec, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Operation: opOwedMove, Level: dlog.LevelDebug, Message: "a move left part way could not be finished; it stays owed"})
+			if cause, _ := rec.Context["cause"].(string); !found || !strings.Contains(cause, errFake.Error()) {
+				t.Fatalf("records = %+v, want the move said to stay owed with its cause", records(h.log, opOwedMove))
+			}
+			if got := directoryStartsAndMoves(h); len(got) != 0 {
+				t.Fatalf("order = %v, want nothing held or moved", got)
+			}
+		})
+	}
+}

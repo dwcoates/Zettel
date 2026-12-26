@@ -2101,6 +2101,10 @@ type fakeMoves struct {
 	mu       sync.Mutex
 	applied  []ids.WorkspaceID
 	applyErr error
+	// dirEnds, when set, is another step holding every workspace's directory
+	// until it closes, and holdErr fails every hold of one. Set before the act.
+	dirEnds <-chan struct{}
+	holdErr error
 	// onApplied, when set, runs as a move ends: a test takes the move off what
 	// it says is owed.
 	onApplied func(ws ids.WorkspaceID)
@@ -2130,7 +2134,30 @@ func (f *fakeMoves) ran() ([]ids.WorkspaceID, int) {
 	return append([]ids.WorkspaceID(nil), f.applied...), f.settledLeft
 }
 
-func (f *fakeMoves) ApplyOwedMove(_ context.Context, ws ids.WorkspaceID) error {
+func (f *fakeMoves) HoldMove(_ context.Context, ws ids.WorkspaceID) (HeldMove, error) {
+	if f.dirEnds != nil {
+		<-f.dirEnds
+	}
+	if f.holdErr != nil {
+		return HeldMove{}, f.holdErr
+	}
+	f.order.record("hold_directory")
+	return HeldMove{Apply: func(context.Context) error { return f.apply(ws) }, Release: func() { f.order.record("release_directory") }}, nil
+}
+
+func (f *fakeMoves) TryHoldMove(ws ids.WorkspaceID) (HeldMove, bool, error) {
+	if f.dirEnds != nil {
+		select {
+		case <-f.dirEnds:
+		default:
+			return HeldMove{}, false, nil
+		}
+	}
+	held, err := f.HoldMove(context.Background(), ws)
+	return held, err == nil, err
+}
+
+func (f *fakeMoves) apply(ws ids.WorkspaceID) error {
 	f.order.record("move")
 	f.mu.Lock()
 	defer f.mu.Unlock()

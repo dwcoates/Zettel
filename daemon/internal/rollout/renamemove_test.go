@@ -191,3 +191,62 @@ func TestAnOwedMoveTakeUpTheStandDownCutIsNoFailure(t *testing.T) {
 		t.Fatal("a cut take-up asked for the move")
 	}
 }
+
+// THE DIRECTORY IS HELD BEFORE THE STARTS: a landing and a purge hold it while
+// they wait for the starts, so the other order lets the two wait for each other.
+// It is let go once the workspace has moved, before its shim is brought up.
+func TestARenameBounceHoldsTheDirectoryBeforeTheStarts(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+
+	// Act
+	if err := runRelaunch(t, h, ws, ReasonRename); err != nil {
+		t.Fatalf("bounce: %v", err)
+	}
+
+	// Assert
+	taken := h.order.Taken()
+	last := -1
+	for _, step := range []string{"hold_directory", "hold_starts", "move", "release_directory", "prelaunch"} {
+		at := indexOf(taken, step)
+		if at <= last {
+			t.Fatalf("steps = %v, want the directory, the starts, the move, the directory let go, the prelaunch", taken)
+		}
+		last = at
+	}
+}
+
+func TestABounceThatMovesNothingHoldsNoDirectory(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+
+	// Act
+	if err := runRelaunch(t, h, ws, ReasonBuildStale); err != nil {
+		t.Fatalf("bounce: %v", err)
+	}
+
+	// Assert
+	if taken := h.order.Taken(); indexOf(taken, "hold_directory") >= 0 {
+		t.Fatalf("steps = %v, want no directory held", taken)
+	}
+}
+
+func TestARenameBounceThatCannotHoldTheDirectoryTouchesNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.moves.holdErr = errors.New("no gate")
+
+	// Act
+	err := runRelaunch(t, h, ws, ReasonRename)
+
+	// Assert: the old shim keeps serving, and its starts were never held.
+	if !errors.Is(err, h.moves.holdErr) {
+		t.Fatalf("bounce = %v, want the directory's failure", err)
+	}
+	if taken := h.order.Taken(); indexOf(taken, "hold_starts") >= 0 || indexOf(taken, "kill_session") >= 0 || indexOf(taken, "move") >= 0 {
+		t.Fatalf("steps = %v, want nothing held, stood down or moved", taken)
+	}
+}

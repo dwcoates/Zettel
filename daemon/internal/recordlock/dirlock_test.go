@@ -194,3 +194,56 @@ func TestHoldMadeDirectoryRefusesADirectoryItCannotMakeOrOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestTryHoldMadeDirectoryAnswersWithoutWaiting(t *testing.T) {
+	tests := []struct {
+		name  string
+		taken bool
+	}{
+		{name: "a free lock is held"},
+		{name: "a lock held elsewhere is left to its holder", taken: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := filepath.Join(t.TempDir(), "gate")
+			letGo := func() error { return nil }
+			if tt.taken {
+				letGo = holdMadeDirectory(t, dir)
+			}
+
+			// Act
+			release, err := TryHoldMadeDirectory(dir)
+
+			// Assert
+			if err != nil || (release == nil) != tt.taken {
+				t.Fatalf("TryHoldMadeDirectory() = %v, %v; want a hold %v", release != nil, err, !tt.taken)
+			}
+			if again, err := TryHoldMadeDirectory(dir); err != nil || again != nil {
+				t.Fatalf("a second try = %v, %v; want none", again != nil, err)
+			}
+			if release != nil {
+				letGo = release
+			}
+			if err := letGo(); err != nil {
+				t.Fatalf("release() = %v", err)
+			}
+			if err := holdMadeDirectory(t, dir)(); err != nil {
+				t.Fatalf("release() of the next hold = %v", err)
+			}
+		})
+	}
+}
+
+func TestTryHoldMadeDirectoryAnswersWhyItCouldNotLock(t *testing.T) {
+	// Arrange: no parent stands.
+	dir := filepath.Join(t.TempDir(), "absent", "gate")
+
+	// Act
+	release, err := TryHoldMadeDirectory(dir)
+
+	// Assert
+	if release != nil || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("TryHoldMadeDirectory() = %v, %v; want %v", release != nil, err, fs.ErrNotExist)
+	}
+}

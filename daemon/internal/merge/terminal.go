@@ -432,8 +432,8 @@ var errDirectoryStillHeld = errors.New("another step still held the workspace's 
 // holdClosing holds the directory of WS, which a landing is about to finish,
 // until the answered release is called (Deps.HoldDirectory). It waits at most
 // as long as a landing's own removal of one worktree may take (letGoBound's
-// measure): what holds the directory otherwise is an open that restores it, or
-// another end of the same workspace, which removes it.
+// measure): what holds the directory otherwise is an open that restores it, a
+// rename that moves it, or another end of the same workspace, which removes it.
 //
 // ownEndBound COUNTS NO SUCH WAIT: nothing holds the directory of a workspace
 // a landing closes but a gesture on that same workspace. A transfer that meets

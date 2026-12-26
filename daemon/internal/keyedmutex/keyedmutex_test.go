@@ -128,3 +128,40 @@ func TestLockContextGivesBackAMutexItsCallerLeft(t *testing.T) {
 	}
 	set.Lock("a")()
 }
+
+func TestTryLockAnswersWithoutWaiting(t *testing.T) {
+	cases := []struct {
+		name  string
+		taken bool
+	}{
+		{name: "a free mutex is held until its release"},
+		{name: "a held mutex is left to its holder", taken: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			var set Set[string]
+			if tc.taken {
+				defer set.Lock("a")()
+			}
+
+			// Act.
+			release, held := set.TryLock("a")
+
+			// Assert.
+			if held == tc.taken || (release != nil) != held {
+				t.Fatalf("held %v with a release %v, want held %v", held, release != nil, !tc.taken)
+			}
+			if set.For("a").TryLock() {
+				t.Fatal("the key's mutex was free while held")
+			}
+			if !held {
+				return
+			}
+			release()
+			if !set.For("a").TryLock() {
+				t.Fatal("the key's mutex stayed held after its release")
+			}
+		})
+	}
+}

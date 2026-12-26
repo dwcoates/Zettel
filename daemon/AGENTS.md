@@ -2203,12 +2203,15 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   and the finish verb stops a shim held once its record is written.
 - **A workspace's directory is acted on by one daemon at a time.** A finish
   frees the row before its worktree is gone, so every step that restores,
-  re-opens or removes a workspace's directory takes its directory gate
+  re-opens, moves or removes a workspace's directory takes its directory gate
   (`workspace.verbs.holdDirGate`; the merge queue's landings through
   `Verbs.HoldDirectory`): this process's mutex, then a kernel lock under the
   state root that holds across daemons and dies with its holder. The gate's
   directory is made for the hold and removed with it, and a waiter handed the
   lock of a removed one waits again (`recordlock.HoldMadeDirectory`).
+  IT IS TAKEN BEFORE THE WORKSPACE'S START GATE, NEVER UNDER IT: a purge and a
+  landing take the start gate while they hold the directory, so a rename's move
+  holds the directory first too (`rollout.MoveApplier.HoldMove`).
 - **A stop joins the stop under way.** `workspace.Fleet.Stop` of a session
   another stop has already taken out of the map answers what that one came to,
   so no caller removes a directory under a shim that is still ending.

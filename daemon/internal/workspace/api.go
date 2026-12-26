@@ -750,12 +750,18 @@ type Verbs interface {
 	// applied, and where the move stands, and republishes every surface that
 	// draws the name.
 	SetName(ctx context.Context, ws ids.WorkspaceID, name string) (Renamed, error)
-	// ApplyOwedMove runs the move a rename owes WS, once nothing serves its
-	// session: the worktree, the branch and the vendor's project folder, then
-	// the records. Each step checks the disk first, so a move a crash
-	// interrupted is finished by running it again. No owed move is nothing to
-	// do.
-	ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error
+	// HoldMove holds WS's directory for the move a rename owes it, and answers
+	// what runs that move once nothing serves its session: the worktree, the
+	// branch and the vendor's project folder, then the records. Each step
+	// checks the disk first, so a move a crash interrupted is finished by
+	// running it again. No owed move is nothing to do.
+	//
+	// A CALLER THAT ALSO HOLDS THE WORKSPACE'S STARTS TAKES THIS FIRST
+	// (holdDirGate).
+	HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error)
+	// TryHoldMove is HoldMove with no wait: false says something else holds
+	// the directory.
+	TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error)
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// FinishMovingMoves finishes, at boot and before the registry is read,

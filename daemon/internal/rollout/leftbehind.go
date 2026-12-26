@@ -209,29 +209,39 @@ func (c *controller) interruptedMoveOf(ctx context.Context, ws ids.WorkspaceID, 
 // again under the hold, since a bounce of this daemon's own may have ended it
 // since it was listed.
 //
-// THE HOLD IS NEVER WAITED FOR HERE. The takeover runs this before it is
-// announced, and a start holds the workspace for as long as its shim takes to
-// attach, which nothing bounds. The move is tried again when that hold ends
-// (finishOnceLetGo).
+// NEITHER HOLD IS WAITED FOR HERE, the directory's (MoveApplier.HoldMove) or the
+// starts'. The takeover runs this before it is announced, and a start holds the
+// workspace for as long as its shim takes to attach, which nothing bounds; a
+// landing holds the directory while it waits for that start. The move is tried
+// again when those holds end (finishOnceLetGo).
 func (c *controller) finishInterruptedMove(ctx context.Context, m wsm.OwedMove, fields dlog.Context) {
 	if !m.Moving {
 		return
 	}
 	fields = dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(m.Workspace), "from_dir": m.From.Dir, "to_dir": m.To.Dir})
-	release, held := c.deps.Shims.TryHoldStarts(m.Workspace)
-	if !held {
+	move, free, err := c.deps.Moves.TryHoldMove(m.Workspace)
+	if err != nil {
+		c.moveUnfinished(err, fields)
+		return
+	}
+	var release func()
+	if free {
+		defer move.Release()
+		release, free = c.deps.Shims.TryHoldStarts(m.Workspace)
+	}
+	if !free {
 		c.log.Info(opOwedMove, "a session is being started, replaced or removed where a move was left part way; the move is tried again once that ends", fields)
 		inflight.Go(func() { c.finishOnceLetGo(m, fields) })
 		return
 	}
 	defer release()
-	c.finishUnderHold(ctx, m, fields)
+	c.finishUnderHold(ctx, m, move, fields)
 }
 
 // finishOnceLetGo is finishInterruptedMove for a workspace something else held:
 // it waits for that hold to end and tries the move once more.
 //
-// THE SECOND TRY ALWAYS COMES, because it waits on the very hold that refused the
+// THE SECOND TRY ALWAYS COMES, because it waits on the very holds that refused the
 // first and on nothing else: not on the takeover's other starts and adoptions,
 // any of which can take without bound. IT ALWAYS ENDS, because it is one try, and
 // whatever holds the workspace lets it go at the latest as this daemon's lifetime
@@ -242,18 +252,28 @@ func (c *controller) finishInterruptedMove(ctx context.Context, m wsm.OwedMove, 
 // claim is: a handover that seals waits for it, and one sealed already is waited
 // out. What was admitted finds every workspace still here, because a handover
 // moves none before it seals and is abandoned only before it moved one. The wait
-// holds no starts, which the transfer it waits for may need.
+// holds neither the directory nor the starts, which the transfer it waits for may
+// need.
 func (c *controller) finishOnceLetGo(m wsm.OwedMove, fields dlog.Context) {
 	ctx := c.lifetime(context.Background())
 	for {
-		release := c.deps.Shims.HoldStarts(m.Workspace)
+		move, err := c.deps.Moves.HoldMove(ctx, m.Workspace)
+		if err != nil {
+			c.moveUnfinished(err, fields)
+			return
+		}
+		letStartsGo := c.deps.Shims.HoldStarts(m.Workspace)
+		release := func() {
+			letStartsGo()
+			move.Release()
+		}
 		if ctx.Err() != nil {
 			release()
 			c.log.Info(opOwedMove, "the daemon stood down before the workspace of a move left part way was let go; the move stays owed", fields)
 			return
 		}
 		if c.tryAdmitClaims() {
-			c.finishUnderHold(ctx, m, fields)
+			c.finishUnderHold(ctx, m, move, fields)
 			release()
 			// ITS DIRECTORY MAY HAVE BEEN LEFT ALONE AS GONE while it was moving,
 			// and the last daemon's look at those may be over. Still admitted: a
@@ -272,8 +292,9 @@ func (c *controller) finishOnceLetGo(m wsm.OwedMove, fields dlog.Context) {
 	}
 }
 
-// finishUnderHold is finishInterruptedMove once the workspace's starts are held.
-func (c *controller) finishUnderHold(ctx context.Context, m wsm.OwedMove, fields dlog.Context) {
+// finishUnderHold is finishInterruptedMove once the workspace's directory, for
+// MOVE, and its starts are held.
+func (c *controller) finishUnderHold(ctx context.Context, m wsm.OwedMove, move HeldMove, fields dlog.Context) {
 	if _, begun := c.interruptedMoveOf(ctx, m.Workspace, fields); !begun {
 		return
 	}
@@ -281,12 +302,17 @@ func (c *controller) finishUnderHold(ctx context.Context, m wsm.OwedMove, fields
 		c.log.Info(opOwedMove, "a shim may run where a move was left part way; the move stays owed", fields)
 		return
 	}
-	if err := c.deps.Moves.ApplyOwedMove(ctx, m.Workspace); err != nil {
-		// THE VERBS RECORDED THE STEP THAT FAILED, at ERROR.
-		c.log.Debug(opOwedMove, "a move left part way could not be finished; it stays owed", dlog.WithCause(fields, err))
+	if err := move.Apply(ctx); err != nil {
+		c.moveUnfinished(err, fields)
 		return
 	}
 	c.log.Info(opOwedMove, "finished a move that was left part way", fields)
+}
+
+// moveUnfinished says that a move left part way was not finished for CAUSE,
+// which the verbs recorded where it arose.
+func (c *controller) moveUnfinished(cause error, fields dlog.Context) {
+	c.log.Debug(opOwedMove, "a move left part way could not be finished; it stays owed", dlog.WithCause(fields, cause))
 }
 
 // shimMayRunIn reports whether a shim serves WS here or holds DIR's lock, or

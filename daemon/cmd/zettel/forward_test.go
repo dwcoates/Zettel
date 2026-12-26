@@ -1282,3 +1282,52 @@ func TestAMediatorsRefusalsAreTheMergeQueuesOwn(t *testing.T) {
 		})
 	}
 }
+
+func TestTheMoveForwarderCarriesTheMovesHolds(t *testing.T) {
+	cases := []struct {
+		name    string
+		bound   bool
+		wantErr error
+	}{
+		{name: "bound, to the verbs", bound: true},
+		{name: "unbound, refused", wantErr: errMoveApplierUnbound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &moveForwarder{}
+			target := &moveHolder{}
+			if tc.bound {
+				f.Bind(target)
+			}
+
+			// Act.
+			_, holdErr := f.HoldMove(context.Background(), "w1")
+			_, held, tryErr := f.TryHoldMove("w1")
+
+			// Assert.
+			if !errors.Is(holdErr, tc.wantErr) || !errors.Is(tryErr, tc.wantErr) || held != tc.bound {
+				t.Fatalf("HoldMove = %v, TryHoldMove = (%v, %v); want %v and held %v", holdErr, held, tryErr, tc.wantErr, tc.bound)
+			}
+			if want := map[bool]int{true: 2}[tc.bound]; target.held != want {
+				t.Fatalf("the verbs were asked %d times, want %d", target.held, want)
+			}
+		})
+	}
+}
+
+// moveHolder is a rollout.MoveApplier whose only live methods are the holds.
+type moveHolder struct {
+	rollout.MoveApplier
+	held int
+}
+
+func (h *moveHolder) HoldMove(context.Context, ids.WorkspaceID) (rollout.HeldMove, error) {
+	h.held++
+	return rollout.HeldMove{}, nil
+}
+
+func (h *moveHolder) TryHoldMove(ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+	h.held++
+	return rollout.HeldMove{}, true, nil
+}

@@ -45,6 +45,16 @@ func (s *Set[K]) Lock(key K) func() {
 	return lock.Unlock
 }
 
+// TryLock is Lock for a caller that must not wait: it answers false, holding
+// nothing, when the mutex is held.
+func (s *Set[K]) TryLock(key K) (release func(), held bool) {
+	lock := s.For(key)
+	if !lock.TryLock() {
+		return nil, false
+	}
+	return lock.Unlock, true
+}
+
 // LockContext is Lock for a caller that may leave: it answers false, holding
 // nothing, once CTX ends before the mutex is free. A mutex cannot be waited for
 // with a context, so a wait CTX ends leaves its place in line, and what it is

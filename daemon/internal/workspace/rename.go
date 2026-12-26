@@ -123,7 +123,7 @@ func (v *verbs) SetName(ctx context.Context, ws ids.WorkspaceID, requested strin
 	renamed := Renamed{Name: name, Move: MoveOwed, To: *target}
 	if record.Finished {
 		// NOTHING SERVES A CLOSED WORKSPACE, so its move runs now.
-		if err := v.ApplyOwedMove(ctx, ws); err != nil {
+		if err := v.applyOwedMove(ctx, ws); err != nil {
 			return Renamed{}, fmt.Errorf("rename %q: move it: %w", ws, err)
 		}
 		renamed.Move = MoveMoved
@@ -314,7 +314,48 @@ func (v *verbs) requestMove(ctx context.Context, log dlog.Logger, ws ids.Workspa
 	log.Info(opRenameMove, "asked for the rename's move", dlog.Context{"now": decision.Now, "turn_in_flight": decision.TurnInFlight, "already_registered": decision.AlreadyPending})
 }
 
-// ApplyOwedMove implements Verbs. The owed move is marked moving before its
+// applyOwedMove runs the move a rename owes WS, for a caller that holds nothing
+// of the workspace (HoldMove).
+func (v *verbs) applyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
+	move, err := v.HoldMove(ctx, ws)
+	if err != nil {
+		return err
+	}
+	defer move.Release()
+	return move.Apply(ctx)
+}
+
+// HoldMove implements Verbs: WS's directory gate is held, and the answer runs
+// the move owed under it.
+func (v *verbs) HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error) {
+	log := v.moveLog(ws)
+	release, err := v.holdDirGate(ctx, log, opRenameMove, ws)
+	if err != nil {
+		return rollout.HeldMove{}, fmt.Errorf("move %q: %w", ws, err)
+	}
+	return v.heldMove(log, ws, release), nil
+}
+
+// TryHoldMove implements Verbs: HoldMove with no wait.
+func (v *verbs) TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+	log := v.moveLog(ws)
+	release, held, err := v.tryDirGate(log, opRenameMove, ws)
+	if err != nil {
+		return rollout.HeldMove{}, false, fmt.Errorf("move %q: %w", ws, err)
+	}
+	if !held {
+		return rollout.HeldMove{}, false, nil
+	}
+	return v.heldMove(log, ws, release), true, nil
+}
+
+// moveLog is the log the move of WS is recorded in.
+func (v *verbs) moveLog(ws ids.WorkspaceID) dlog.Logger {
+	return v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+}
+
+// heldMove is WS's move once its directory gate, which RELEASE gives back, is
+// held. The owed move is marked moving before its
 // first step, so a crash part way is finished at the next boot
 // (FinishMovingMoves). The steps are the worktree (with the session's
 // `.claude` state inside it), the branch and the vendor's project folder,
@@ -322,27 +363,23 @@ func (v *verbs) requestMove(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // records move last, in one write (wsm.CompleteMove), and every surface that
 // draws the workspace's directory is republished.
 //
-// ONE MOVE RUNS ONCE. It runs under the workspace's directory gate and reads the
-// owed move there, so a bounce's run and the finish of an interrupted move that
+// ONE MOVE RUNS ONCE. It reads the owed move under the workspace's directory
+// gate, so a bounce's run and the finish of an interrupted move that
 // meet do the steps once: the second finds none owed.
-func (v *verbs) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
-	log := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-	moved, err := v.moveUnderGate(ctx, log, ws)
-	if err != nil || !moved {
-		return err
-	}
-	v.republishRegistry(ctx, log, opRenameMove)
-	v.deps.Host.PublishHostWorkspace(ws)
-	return nil
+func (v *verbs) heldMove(log dlog.Logger, ws ids.WorkspaceID, release func()) rollout.HeldMove {
+	return rollout.HeldMove{Release: release, Apply: func(ctx context.Context) error {
+		moved, err := v.moveUnderGate(ctx, log, ws)
+		if err != nil || !moved {
+			return err
+		}
+		v.republishRegistry(ctx, log, opRenameMove)
+		v.deps.Host.PublishHostWorkspace(ws)
+		return nil
+	}}
 }
 
-// moveUnderGate is ApplyOwedMove's move, answering whether one was owed.
+// moveUnderGate is heldMove's move, answering whether one was owed.
 func (v *verbs) moveUnderGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (bool, error) {
-	release, err := v.holdDirGate(ctx, log, opRenameMove, ws)
-	if err != nil {
-		return false, fmt.Errorf("move %q: %w", ws, err)
-	}
-	defer release()
 	m, owed, err := v.deps.DB.OwedMoveOf(ctx, ws)
 	if err != nil {
 		log.Error(opRenameMove, "could not read the move owed the workspace", dlog.Context{"cause": err.Error()})
@@ -451,7 +488,7 @@ func (v *verbs) FinishMovingMoves(ctx context.Context) error {
 		if !m.Moving {
 			continue
 		}
-		if err := v.ApplyOwedMove(ctx, m.Workspace); err != nil {
+		if err := v.applyOwedMove(ctx, m.Workspace); err != nil {
 			continue
 		}
 		v.deps.Log.Global().Info(opRenameMove, "finished a move a stop had interrupted", dlog.Context{dlog.KeyWorkspaceID: string(m.Workspace)})

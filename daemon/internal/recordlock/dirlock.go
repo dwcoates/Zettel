@@ -42,11 +42,24 @@ func HoldDirectory(ctx context.Context, dir string, standBy func()) (release fun
 // will ever find: it is let go, and the one that stands now is waited for.
 func HoldMadeDirectory(ctx context.Context, dir string, standBy func()) (release func() error, err error) {
 	standBy = sync.OnceFunc(standBy)
+	return holdMade(dir, func() (*os.File, error) { return lockDirectory(ctx, dir, standBy) })
+}
+
+// TryHoldMadeDirectory is HoldMadeDirectory with no wait: a nil release with no
+// error says the lock is held elsewhere.
+func TryHoldMadeDirectory(dir string) (release func() error, err error) {
+	return holdMade(dir, func() (*os.File, error) { return tryLockDirectory(dir) })
+}
+
+// holdMade makes DIR and has LOCK open and lock it, until what LOCK holds is the
+// directory that stands at DIR. LOCK answers nil with no error when it holds
+// nothing, and so does holdMade.
+func holdMade(dir string, lock func() (*os.File, error)) (release func() error, err error) {
 	for {
 		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("recordlock: make the directory to lock: %w", err)
 		}
-		f, err := lockDirectory(ctx, dir, standBy)
+		f, err := lock()
 		if errors.Is(err, fs.ErrNotExist) {
 			// Its holder removed it between the two steps above.
 			continue
@@ -105,6 +118,24 @@ func lockDirectory(ctx context.Context, dir string, standBy func()) (*os.File, e
 		return nil, nil
 	}
 	return f, nil
+}
+
+// tryLockDirectory is lockDirectory with no wait: nil with no error says the lock
+// is held elsewhere.
+func tryLockDirectory(dir string) (*os.File, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, fmt.Errorf("recordlock: open the directory to lock: %w", err)
+	}
+	held, err := tryTake(f)
+	if held {
+		return f, nil
+	}
+	_ = f.Close()
+	if err != nil {
+		return nil, fmt.Errorf("recordlock: lock the directory %q: %w", dir, err)
+	}
+	return nil, nil
 }
 
 // tryTake takes F's flock if it is free, answering false when it is held

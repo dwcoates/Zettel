@@ -109,11 +109,25 @@ const (
 	ReasonRename RelaunchReason = "rename"
 )
 
+// HeldMove is the move a rename owes a workspace, whose directory is held for it.
+type HeldMove struct {
+	// Apply runs the move; none owed is nothing to do.
+	Apply func(ctx context.Context) error
+	// Release lets the directory go.
+	Release func()
+}
+
 // MoveApplier runs and reads the moves renames owe (workspace.Verbs).
 type MoveApplier interface {
-	// ApplyOwedMove runs the move a rename owes WS; none owed is nothing to
-	// do.
-	ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error
+	// HoldMove holds WS's directory for the move a rename owes it, waiting for
+	// whatever else holds it. A failure is recorded by the verbs.
+	//
+	// IT IS TAKEN BEFORE THE WORKSPACE'S STARTS ARE HELD, never after: a landing
+	// and a purge hold the directory while they wait for the starts.
+	HoldMove(ctx context.Context, ws ids.WorkspaceID) (HeldMove, error)
+	// TryHoldMove is HoldMove with no wait: false says something else holds
+	// the directory.
+	TryHoldMove(ws ids.WorkspaceID) (HeldMove, bool, error)
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// SettleLeftDirectories judges again every workspace whose gone directory
@@ -479,7 +493,7 @@ type Deps struct {
 	// -- resumes it at its recorded step. Required.
 	Merges MergeMover
 	// Moves runs the move a rename owes a workspace once its rename bounce
-	// has stood the shim down (workspace.Verbs.ApplyOwedMove), and reads
+	// has stood the shim down (workspace.Verbs.HoldMove), and reads
 	// whether one is owed, so an adoption takes an owed move up. Required.
 	Moves MoveApplier
 	// QueuedCreates takes up the creates the outgoing daemon held for the

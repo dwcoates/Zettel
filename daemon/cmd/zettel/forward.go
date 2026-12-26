@@ -995,12 +995,20 @@ var _ rollout.MoveApplier = (*moveForwarder)(nil)
 // errMoveApplierUnbound refuses a move asked before the verbs are bound.
 var errMoveApplierUnbound = errors.New("zettel: the workspace verbs are not bound; a rename's move cannot run")
 
-func (f *moveForwarder) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
+func (f *moveForwarder) HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error) {
 	m, ok := f.Load()
 	if !ok {
-		return errMoveApplierUnbound
+		return rollout.HeldMove{}, errMoveApplierUnbound
 	}
-	return m.ApplyOwedMove(ctx, ws)
+	return m.HoldMove(ctx, ws)
+}
+
+func (f *moveForwarder) TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+	m, ok := f.Load()
+	if !ok {
+		return rollout.HeldMove{}, false, errMoveApplierUnbound
+	}
+	return m.TryHoldMove(ws)
 }
 
 func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error) {

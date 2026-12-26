@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -229,6 +230,19 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// failed `conversation_owned` (2026-10-25, emacs-window-focus-bar: Emacs
 	// re-registered it at the handover's link-up between the install and the
 	// resume). Held here, a start waits and then finds the resumed session.
+	//
+	// A MOVE HOLDS THE WORKSPACE'S DIRECTORY FIRST (MoveApplier.HoldMove), and
+	// lets it go once the workspace stands where it moved.
+	var move HeldMove
+	if reason.movesFirst() {
+		held, err := c.deps.Moves.HoldMove(ctx, ws)
+		if err != nil {
+			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: hold its directory for the move: %w", ws, err)
+		}
+		held.Release = sync.OnceFunc(held.Release)
+		defer held.Release()
+		move = held
+	}
 	release := c.deps.Shims.HoldStarts(ws)
 	defer release()
 
@@ -391,11 +405,12 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 
 	if reason.movesFirst() {
 		// NOTHING SERVES THE WORKSPACE NOW, and its starts are held, so its
-		// branch and directory move under nothing (workspace.ApplyOwedMove).
-		if err := c.deps.Moves.ApplyOwedMove(ctx, ws); err != nil {
+		// branch and directory move under nothing (workspace.Verbs.HoldMove).
+		if err := move.Apply(ctx); err != nil {
 			c.log.Error(opRelaunch, "the rename's move failed after the shim stood down; it stays owed, and the next boot finishes it", dlog.WithCause(fields, err))
 			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: move: %w", ws, err)
 		}
+		move.Release()
 		if !hasOld {
 			// A WORKSPACE NO SHIM SERVED IS NOT BROUGHT UP BY ITS MOVE: its
 			// next start brings it up in the directory it moved to.
