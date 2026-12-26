@@ -433,6 +433,27 @@ func TestASweepAsksTheStoreNothingMoreOnceItCouldNotAnswer(t *testing.T) {
 	}
 }
 
+func TestATerminalInARefusedBatchNeverSettlesItsRun(t *testing.T) {
+	// Arrange: the batch that carries one spool's terminator is refused.
+	store := &fakeStore{}
+	h, spools := sweepOfThree(t, store)
+	h.add(t, spools["toolu_a"], "[exited with code 0]")
+	store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
+	h.readAll()
+	h.requireOnce(t, "producer-defect", "error")
+	store.writeFail, store.writeInvalidField = "", ""
+
+	// Act: another file's batch commits.
+	h.add(t, spools["toolu_b"], "more work")
+	h.readAll()
+
+	// Assert.
+	if h.sc.tracker.Settled(spools["toolu_a"]) {
+		t.Fatal("a run whose terminal the store refused was settled by another file's write")
+	}
+	h.requireNone(t, "run-settled", "")
+}
+
 // ---- the regression: a settled run, then a fresh sidecar, then nothing ----
 
 func TestAFreshSidecarNeverTracksOrLosesARunThatSettledBeforeIt(t *testing.T) {

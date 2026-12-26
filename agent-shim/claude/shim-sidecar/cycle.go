@@ -780,6 +780,9 @@ func (s *sidecar) noteStoreErr(operation string, err error) {
 // at — so all three ride dedicated keys rather than prose.
 func (s *sidecar) park(path string, w *watched, result tail.PollResult, field string, cause error) {
 	s.parked[path] = true
+	// A TERMINAL IN THE REFUSED BATCH WAS NEVER STORED, so the next batch another
+	// file commits must not settle its run.
+	delete(s.settling, path)
 	count, state := s.countDefect(result.Next.GetFileId(), path, field)
 	if !state {
 		return
