@@ -134,7 +134,7 @@ func (d *Driver) listRegistry(ctx context.Context, change func(*sidebar.Registry
 }
 
 // ConfigDir is the one account root the workspaces run under.
-const ConfigDir = "/home/turnpathtest/.claude"
+const ConfigDir = "/home/user/.claude"
 
 // accountEmail is ConfigDir's account.
 const accountEmail = "reader@example.com"
