@@ -361,9 +361,9 @@ for a in json.load(open(sys.argv[1]))["artifacts"]:
     print(a["name"], a["stamp"], sep="\t")
 ' "$THIS_DIR/../proto/vocab/staged-build.json")
     run_report "$root"
-    want="$(sort <<<"${want%$'\n'}")"
+    want="$(LC_ALL=C sort <<<"${want%$'\n'}")"
     if [ "$RC" -eq 0 ] && [ "$n" -gt 0 ] \
-       && [ "$(jq_get "$OUT" '"\n".join(" ".join(str(s[k]) for k in ("name", "deployed_sha", "built_tree")) for s in d["systems"])' | sort)" = "$want" ]; then
+       && report_says '"\n".join(sorted(" ".join(str(s[k]) for k in ("name", "deployed_sha", "built_tree")) for s in d["systems"]))' "$want"; then
         pass "every staged artifact is reported from the stamps the vocabulary lists"
     else
         fail "every staged artifact is reported from the stamps the vocabulary lists" \
