@@ -16,14 +16,14 @@ with its own.
 | `unanswered-keep-alives`, queued 2026-12-25 | nothing |
 | `exit-finishes-landing`, queued 2026-12-25 | nothing |
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
-| `refused-prompt-keeps-retry` | nothing |
-| `held-prompt-references` | `slack-reaction-workspace-missing`, if it fits |
+| `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
+| `handover-edges`, queued 2026-12-26 | nothing |
+| `held-prompt-references`, queued 2026-12-26 | nothing |
+| `shim-idle-leaks`, begun 2026-12-26 | nothing |
 
-## Free to start, in this order
+## Free to start
 
-An agent may prompt three workspaces an hour that are not its own children.
-
-1. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
+Nothing. An agent may prompt three workspaces an hour that are not its own children.
 
 ## Waiting for a merge
 
@@ -34,6 +34,7 @@ An agent may prompt three workspaces an hour that are not its own children.
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings` in two landings, the shim's part first | `sidecar-lock-events` |
+| `slack-reaction-workspace-missing`: three faults its review found, then its landing | `held-prompt-references` |
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
 
@@ -51,12 +52,20 @@ To close, once nothing of the branch is missing from master:
 - `short-chats-skip-summary` after `name-from-ready-process`.
 - `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
 
-Uncommitted work to commit first when its owner is enabled: `handover-edges` (17 files),
+Uncommitted work to commit first when its owner is enabled:
 `sidecar-drained-stays-dropped` (8, in the middle of a merge), `sidecar-run-endings` (9).
 `unanswered-keep-alives` is already committed. Tell `perf-switching` that no pause of
 test runs stands any more.
 
 `unit-verdict-after-its-output` belongs to `test-admission`.
+
+`sidecar-drained-stays-dropped` also fixes the sidecar's shutdown, found by `test-reuse` in a
+merge gate on 2026-12-26 and read from the source, not reproduced. After the shutdown signal
+the sidecar can start another call to the store: `Run`'s select picks at random between the
+signal and work that is due, and the later steps of an interrupted pass still run. Each such
+call adds 250 ms, and `TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck` hangs on
+it. No step may begin once the shutdown is signalled. The test: signal while a write is wedged
+with a poll already due, and assert that the store was asked once and `Run` returned.
 
 ## Planned, not begun
 
@@ -80,4 +89,22 @@ test runs stands any more.
   of their window, so that they give memory back (`perf-webapp-memory`).
 - Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
-- No one has looked at energy while idle, or the page on the phone.
+- No one has looked at the page on the phone.
+
+## Energy while idle
+
+Read from the metrics store for the night of 2026-12-25, 00:30 to 09:30, with no tool running.
+Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising through the night.
+
+- The sidecar was the largest: 0.053 cores and 41 mW. `sidecar-cheap-rescan` landed that
+  evening and `sidecar-kernel-events` is queued. Measure again on a quiet night after it.
+- Four idle sessions each rose from about 0 to 0.034 cores in 18 hours and gained 5 MB an
+  hour. The event-loop sampler adds a listener every 500 ms and removes none. That explains
+  the memory, and 0.008 of the 0.034 cores. Measure the rest again once `shim-idle-leaks` has
+  deployed.
+- Found beside it: a session holds every vendor message until its query ends, because the
+  message loop races each read against one promise that lives as long as the query. Also in
+  `shim-idle-leaks`.
+- The daemon used 0.021 cores and 10 mW.
+- On 2026-12-24 from about 21:30 to 22:00, WebKit's GPU process used 0.3 cores and 0.3 to
+  0.7 W with nothing else running. Something on a shown page was animating. Cause unknown.
