@@ -307,5 +307,6 @@ proves but says nothing of a statement that holds no fault.
   2. No removal from the shim until its baseline holds every tier.
 - Waits on the answer: removing shim tests as redundant, and deleting the old report
   code.
-- Goes ahead without it: validating the measurement, moving tests to a cheaper
-  tier, and the webapp's removals, whose baseline is complete.
+- Goes ahead without it: moving tests to a cheaper tier. Nothing presses: a
+  measurement costs more CPU than its removals save the gates in a month
+  (`SCRIPT-SUITES.md`, "Measuring vitest's redundant cases").
