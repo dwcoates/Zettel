@@ -981,7 +981,7 @@ func TestAUnitsWidthFitsWhatIsInForceAsItGetsItsCores(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			r := newBudgetRun(t.TempDir(), 1, &setup{force: tc.force})
+			r := newBudgetRun(t, t.TempDir(), 1, &setup{force: tc.force})
 
 			// Act
 			got := <-r.askFor(t, moduleBuild())
@@ -1005,14 +1005,14 @@ func TestAUnitsWidthFitsWhatIsInForceAsItGetsItsCores(t *testing.T) {
 func TestAUnitThatWaitsForTheBudgetRunsAtItsOwnWidthOnceTheGovernorIsOn(t *testing.T) {
 	// Arrange: the build waits for its cores on the budget.
 	s := budgetOf(12)
-	r := newBudgetRun(t.TempDir(), 1, s)
+	r := newBudgetRun(t, t.TempDir(), 1, s)
 	defer r.started(t, "running", 12, 30)()
 	got := r.askFor(t, moduleBuild())
 	<-r.log.waits
 
 	// Act
 	s.set(InForce{Governed: true}, nil)
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -1029,11 +1029,11 @@ func TestAUnitThatGotItsSeatsAfterTheGovernorWentOffRunsAsWideAsTheBudgetAllows(
 	// Arrange: every core seat is held while the governor is on, so the build
 	// waits for its two.
 	dir, s := t.TempDir(), &setup{force: InForce{Governed: true}}
-	giveBack, err := newBudgetRun(dir, 1, s).Hold("seated", 11, 11)
+	giveBack, err := newBudgetRun(t, dir, 1, s).Hold("seated", 11, 11)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newBudgetRun(dir, 2, s)
+	r := newBudgetRun(t, dir, 2, s)
 	got := r.askFor(t, moduleBuild())
 	<-r.log.waits
 

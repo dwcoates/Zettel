@@ -33,7 +33,7 @@ func newUnbound(t *testing.T, registry func(r *resolver) (string, error)) (*reso
 	guard := &lockwatchtest.Guard{T: t}
 	guard.Records(surfaces)
 	var r *resolver
-	r, err := newResolver(testColors(), guard.Surfaces(surfaces), WithClock(clocktest.NewManual(instant)),
+	r, err := newResolver(testColors(), guard.Surfaces(surfaces), WithClock(clocktest.NewFake(t, instant)),
 		WithWorkspaceDir(guard.Registry(func(ids.WorkspaceID) (string, error) { return registry(r) })))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
@@ -319,7 +319,7 @@ func TestAWorkspaceLogWritesWhoeverHoldsTheLock(t *testing.T) {
 	// Arrange
 	const op = "test.footer.off_lock"
 	surfaces := dlog.NewTestSurfaces()
-	r, err := newResolver(testColors(), surfaces, WithClock(clocktest.NewManual(instant)),
+	r, err := newResolver(testColors(), surfaces, WithClock(clocktest.NewFake(t, instant)),
 		WithWorkspaceDir(func(ids.WorkspaceID) (string, error) { return registryDir, nil }))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)

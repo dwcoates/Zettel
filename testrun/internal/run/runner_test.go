@@ -2607,7 +2607,7 @@ func TestRunStartsAUnitAtTheWidthItsCoresAreFor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			e := &fakeExec{scripts: map[string]script{"m:build": {}}}
-			r, out, _ := newRunner(11, e)
+			r, out, _ := newRunner(t, 11, e)
 			started := &startedSpecs{fakeExec: e}
 			r.Exec, r.Cores = started, tt.cores
 			want := wideSpec().As(sched.Unit{Abreast: tt.want})
@@ -2647,7 +2647,7 @@ func TestRunRefusesAUnitWhoseWidthsAreNotWhatItsCoresAreGivenBy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			e := &fakeExec{scripts: map[string]script{"m:build": {}}}
-			r, _, _ := newRunner(11, e)
+			r, _, _ := newRunner(t, 11, e)
 			s := wideSpec()
 			tt.change(&s)
 
