@@ -1488,7 +1488,7 @@ func TestAHeldCreatesStepsAddUpOverItsAttempts(t *testing.T) {
 	<-rec.ended
 
 	// Assert.
-	want := []string{"other=hold_recorded", "waiting=", "checking=", "naming=named", "network=", "worktree=cut", "registration=", "session=", "prompt=", "republish="}
+	want := []string{"other=hold_recorded", "waiting=", "checking=", "naming=named", "network=", "worktree=cut", "registration=", "republish=", "prompt=", "session="}
 	if steps := stepWork(f.steps.only(t, workspacesteps.Create)); !slices.Equal(steps, want) {
 		t.Fatalf("steps = %v, want %v", steps, want)
 	}
