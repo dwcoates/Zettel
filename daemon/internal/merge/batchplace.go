@@ -587,7 +587,10 @@ func (r *run) reattachRepair(ctx context.Context, res *progressDoc, text string,
 	if err != nil {
 		return wsm.CloseFailed, err
 	}
-	return r.o.reattachTurn(ctx, fixer, dlog.Context{"lease": string(r.lease.ID)}, ids.TurnID(res.Turn), text, why.origin())
+	fields := dlog.Context{"lease": string(r.lease.ID)}
+	return r.o.followFixer(ctx, r.ws, fixer, fields, func(bool) (wsm.TurnClose, error) {
+		return r.o.reattachTurn(ctx, fixer, fields, ids.TurnID(res.Turn), text, why.origin())
+	})
 }
 
 // fixerFor is the workspace the record's repairing turn runs in, for WS's merge.
