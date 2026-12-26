@@ -46,10 +46,7 @@ const opSelections = "daemon.topbar.selections"
 // the ONE record every failed keep or read of the topbar's remembered facts
 // leaves.
 func (r *resolver) selectionsError(ws ids.WorkspaceID, message logsite.Message, ctx dlog.Context) {
-	r.mu.Lock()
-	log := r.logOf(ws, r.stateLocked(ws))
-	r.mu.Unlock()
-	log.Log(dlog.LevelError, opSelections, message, ctx)
+	r.workspaceLog(ws).Log(dlog.LevelError, opSelections, message, ctx)
 }
 
 // remember writes one changed control through WRITE. A write that fails is

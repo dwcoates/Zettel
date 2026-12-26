@@ -25,10 +25,7 @@ func (r *resolver) SetSubscriptions(subscriber ids.WorkspaceID, followed []OpenC
 		if (row.Mark.GetArm().GetName() != "") != row.Settled {
 			continue
 		}
-		r.mu.Lock()
-		log := r.logOf(subscriber, r.stateLocked(subscriber))
-		r.mu.Unlock()
-		log.Error("daemon.footer.set_subscriptions", "a subscribed workspace was handed to the footer with neither a status mark nor the settled flag, or with both",
+		r.workspaceLog(subscriber).Error("daemon.footer.set_subscriptions", "a subscribed workspace was handed to the footer with neither a status mark nor the settled flag, or with both",
 			dlog.Context{
 				"subscriber":          string(subscriber),
 				"followed_id":         row.Ref.GetId(),

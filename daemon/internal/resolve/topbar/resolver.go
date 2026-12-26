@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsurl"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/sessionwatcher"
@@ -37,7 +38,7 @@ type resolver struct {
 	// seed's read of the store (SetPickedEffort, seedSelections). Taken before mu.
 	pickMu sync.Mutex
 
-	mu     sync.Mutex
+	mu     lockwatch.TimedMutex
 	states map[ids.WorkspaceID]*wsState
 	// keepalives is the cache keeper's next scheduled keep-alive per
 	// workspace (wsm.NextKeepalives), under mu.
@@ -61,6 +62,8 @@ type resolver struct {
 	// released is the workspaces another daemon serves for good (release.go),
 	// under mu.
 	released viewbind.Released
+	// binder binds a workspace met before it was bound, off mu (boundLocked).
+	binder viewbind.Binder
 }
 
 // newResolver builds the resolver with the injectable knobs resolved.
@@ -90,6 +93,15 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		signInRequests: map[string]string{},
 		released:       viewbind.Released{},
 	}
+	// EVERY RECORD OF THE RESOLVER GOES THROUGH THE HELD-BACK SURFACES, so none
+	// is written under mu: one may have to open its workspace's log again, which
+	// reads the state database.
+	r.log = r.mu.HoldBack(log)
+	r.binder = r.newBinder()
+	r.mu.Watch(o.stalls, "topbar.resolver", lockwatch.Holds{
+		Log: log.Global(), Operation: "daemon.topbar.lock_held",
+		Message: logsite.Msg("the topbar's one lock was held past its budget; every workspace's topbar waited behind the hold"),
+	})
 	o.quiet.Follow(QuietViewName, r.followQuiet)
 	return r, nil
 }
@@ -122,7 +134,7 @@ func (r *resolver) stateLocked(ws ids.WorkspaceID) *wsState {
 	if !ok {
 		s = newWSState()
 		if r.released.Dropped(ws) {
-			s.log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
+			s.bound.Log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
 			return s
 		}
 		r.states[ws] = s
@@ -140,59 +152,11 @@ func (r *resolver) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.stateLocked(ws)
-	s.dir = dir
-	s.log = log.With(dlog.Context{"workspace_id": string(ws)})
-	s.log.Debug("daemon.topbar.bind", "the topbar resolver bound a workspace to its log sink",
+	s.bound.Dir = dir
+	s.bound.Log = log.With(dlog.Context{"workspace_id": string(ws)})
+	s.bound.Log.Debug("daemon.topbar.bind", "the topbar resolver bound a workspace to its log sink",
 		dlog.Context{"workspace_dir": dir})
 	return nil
-}
-
-// logOf answers the workspace's logger. Every workspace is bound
-// (SetWorkspaceDir) at registration or resolvable through the registry
-// (resolveUnboundLocked), so a frame for one that is neither is an invariant
-// violation: it is recorded at ERROR, with the registry's cause and the
-// frame's source (viewbind.Violation), on the global sink, the only one that
-// exists before a directory is known, and the frame is served on that sink.
-//
-// IT DOES NOT CRASH THE DAEMON (owner's ruling, 2026-11-21). A panic here
-// ran on whatever goroutine sent the frame and took every workspace down:
-// the boot's revival of a queued prompt for a workspace whose directory was
-// gone raised its recorded cold gate here, and the daemon crash-looped 32
-// times. The ERROR record is the violation's loud surface; the frame is
-// logged on the global sink, tagged with the workspace.
-func (r *resolver) logOf(ws ids.WorkspaceID, s *wsState) dlog.Logger {
-	if s.log != nil {
-		return s.log
-	}
-	log, cause := r.resolveUnboundLocked(ws, s)
-	if cause == nil {
-		return log
-	}
-	if !s.unboundRecorded {
-		s.unboundRecorded = true
-		viewbind.Violation{
-			Operation: "daemon.topbar.unbound_workspace",
-			Message:   logsite.Msg("a topbar record arrived for a workspace whose directory was never bound"),
-			Invariant: "topbar resolver frame for a workspace with no bound directory",
-		}.Record(r.log, ws, cause)
-	}
-	return r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
-}
-
-// resolveUnboundLocked resolves the logger of a workspace the topbar was never
-// bound to, through the registry (viewbind.Resolve), and binds it. A workspace
-// the registry cannot answer is not resolved: the cause is returned, and logOf
-// records the violation with it. Caller holds r.mu.
-func (r *resolver) resolveUnboundLocked(ws ids.WorkspaceID, s *wsState) (dlog.Logger, error) {
-	dir, log, err := viewbind.Resolve(r.log, r.opts.workspaceDir, ws)
-	if err != nil {
-		return nil, err
-	}
-	s.dir = dir
-	s.log = log
-	s.log.Debug("daemon.topbar.bind", "the topbar resolved an unbound workspace through the registry",
-		dlog.Context{"workspace_dir": dir})
-	return s.log, nil
 }
 
 // mutate runs one accumulation change under the lock and republishes the whole
@@ -216,41 +180,107 @@ func (r *resolver) mutateFrame(ws ids.WorkspaceID, operation, message string, ct
 // change is mutate and mutateFrame's one body. A change ORIGIN may no longer
 // make to a released workspace is recorded, changes nothing and answers false.
 func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation, message string, ctx dlog.Context, apply func(*wsState)) bool {
-	r.mu.Lock()
-	if r.released.Refuses(ws, origin) {
-		r.mu.Unlock()
+	c, taken := r.takeChange(ws, origin, apply)
+	if !taken {
 		r.recordLate(ws, operation, origin)
 		return false
 	}
-	s := r.stateLocked(ws)
+	log := c.log
+	if ctx == nil {
+		ctx = dlog.Context{}
+	}
+	if c.quiet {
+		r.opts.quiet.Skipped(QuietViewName)
+		log.Debug(operation, "the topbar took a fact while the lid is closed and quiet; the strip waits for the lid to open", ctx)
+		return true
+	}
+	for _, edge := range c.edges {
+		log.Log(dlog.LevelInfo, edge.operation, edge.message, edge.ctx)
+	}
+
+	switch {
+	case c.err != nil:
+		ctx["cause"] = c.err.Error()
+		log.Error(operation, "the topbar could not be resolved and nothing was published", ctx)
+	case c.standing.awaiting != "":
+		// AT INFO WHEN IT CHANGES, WITH THE GATES NAMED. A topbar that never completes is a
+		// BLANK STRIP the reader stares at, and while this sat at DEBUG the
+		// only diagnosis of one was to raise the level and reproduce it. The
+		// record fires on an ordinary bring-up too, which is what INFO is for
+		// (AGENTS.md: lifecycle a person would ask about); the gates it is
+		// still waiting on are the whole content.
+		ctx["awaiting"] = c.standing.awaiting
+		log.Log(standingLevel(c.was, c.standing), operation, logsite.Msg("the topbar took a fact and is not yet complete"), ctx)
+	case c.standing.sessionless:
+		// AT INFO WHEN IT CHANGES. A strip whose model selector, permission picker and fast
+		// mode are all drawn as dashes is the loudest thing a reader can see,
+		// and "why" has to be answerable from the default level rather than
+		// from a reproduction — the same reason the incomplete record above
+		// sits at info.
+		ctx["park"] = c.park.String()
+		ctx["cold_gate"] = c.standing.coldGate
+		ctx["started"] = c.standing.started
+		log.Log(standingLevel(c.was, c.standing), operation, logsite.Msg("the topbar published the strip with no session facts"), ctx)
+	case c.was.sessionless:
+		log.Info(operation, "the topbar's session facts arrived and the strip is whole", ctx)
+	case c.was != c.standing:
+		log.Info(operation, "the topbar published a whole strip, its first or its first since an error", ctx)
+	default:
+		log.Debug(operation, "the topbar took a fact and republished", ctx)
+	}
+	return true
+}
+
+// takenChange is what one change leaves to be recorded once the lock is
+// released.
+type takenChange struct {
+	// log writes the change's records, made once the lock is released.
+	log dlog.Logger
+	// quiet says the lid is closed and quiet, so no strip was resolved.
+	quiet bool
+	// err is why the strip could not be resolved.
+	err   error
+	edges []sourceEdge
+	// standing is how the strip stands after the change, was how it stood when
+	// it was last recorded, and park the workspace's park.
+	was, standing stripStanding
+	park          wsm.Park
+}
+
+// takeChange applies a change to WS from ORIGIN and publishes the strip, all
+// under the lock, or answers false when ORIGIN may no longer make one.
+//
+// THE LOCK IS RELEASED BY DEFER, so a change that records an error and panics
+// has that record written, and leaves the lock free.
+func (r *resolver) takeChange(ws ids.WorkspaceID, origin viewbind.Origin, apply func(*wsState)) (takenChange, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, taken := r.takenLocked(ws, origin)
+	if !taken {
+		return takenChange{}, false
+	}
 	apply(s)
 	r.tellSinksLocked(ws, s)
+	c := takenChange{log: dlog.Direct(r.logOf(ws, s))}
 	// THE QUIET STATE STOPS THE STRIP, NEVER ITS FACTS: the fact is taken
 	// above, and the strip is resolved and published once when the gate opens
 	// (followQuiet). The gate is read under the lock the resync takes, so a
 	// change is either published now or left stale for the resync.
 	if r.opts.quiet.Quiet() {
-		s.quietStale = true
-		log := r.logOf(ws, s)
-		r.mu.Unlock()
-		r.opts.quiet.Skipped(QuietViewName)
-		if ctx == nil {
-			ctx = dlog.Context{}
-		}
-		log.Debug(operation, "the topbar took a fact while the lid is closed and quiet; the strip waits for the lid to open", ctx)
-		return true
+		s.quietStale, c.quiet = true, true
+		return c, true
 	}
 	view, err := r.render(ws, s)
+	c.err = err
 	// THE STANDING IS READ UNDER THE SAME LOCK that built the view, so the
 	// record cannot disagree with what was published.
-	was, standing := s.recorded, s.standing()
-	s.recorded = standing
+	c.was, c.standing = s.recorded, s.standing()
+	s.recorded = c.standing
 	if err != nil {
 		s.recorded = stripStanding{}
 	}
-	log := r.logOf(ws, s)
-	edges := sourceEdges(s, view)
-	park := r.parkLocked(ws, s)
+	c.edges = sourceEdges(s, view)
+	c.park = r.parkLocked(ws, s)
 	// PUBLISHED UNDER THE LOCK THAT RENDERED IT, so views reach the topic in
 	// the order the changes were made. Published after the unlock, a change
 	// rendered first could be published second, and a stale view overwrote a
@@ -259,45 +289,7 @@ func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation,
 	if err == nil && view != nil {
 		r.topicLocked(ws).Publish(view)
 	}
-	r.mu.Unlock()
-	for _, edge := range edges {
-		log.Log(dlog.LevelInfo, edge.operation, edge.message, edge.ctx)
-	}
-
-	if ctx == nil {
-		ctx = dlog.Context{}
-	}
-	switch {
-	case err != nil:
-		ctx["cause"] = err.Error()
-		log.Error(operation, "the topbar could not be resolved and nothing was published", ctx)
-	case standing.awaiting != "":
-		// AT INFO WHEN IT CHANGES, WITH THE GATES NAMED. A topbar that never completes is a
-		// BLANK STRIP the reader stares at, and while this sat at DEBUG the
-		// only diagnosis of one was to raise the level and reproduce it. The
-		// record fires on an ordinary bring-up too, which is what INFO is for
-		// (AGENTS.md: lifecycle a person would ask about); the gates it is
-		// still waiting on are the whole content.
-		ctx["awaiting"] = standing.awaiting
-		log.Log(standingLevel(was, standing), operation, logsite.Msg("the topbar took a fact and is not yet complete"), ctx)
-	case standing.sessionless:
-		// AT INFO WHEN IT CHANGES. A strip whose model selector, permission picker and fast
-		// mode are all drawn as dashes is the loudest thing a reader can see,
-		// and "why" has to be answerable from the default level rather than
-		// from a reproduction — the same reason the incomplete record above
-		// sits at info.
-		ctx["park"] = park.String()
-		ctx["cold_gate"] = standing.coldGate
-		ctx["started"] = standing.started
-		log.Log(standingLevel(was, standing), operation, logsite.Msg("the topbar published the strip with no session facts"), ctx)
-	case was.sessionless:
-		log.Info(operation, "the topbar's session facts arrived and the strip is whole", ctx)
-	case was != standing:
-		log.Info(operation, "the topbar published a whole strip, its first or its first since an error", ctx)
-	default:
-		log.Debug(operation, "the topbar took a fact and republished", ctx)
-	}
-	return true
+	return c, true
 }
 
 // standingLevel is the level a strip short of a fact is recorded at: info when
@@ -716,10 +708,9 @@ func accountOptions(options []AccountOption) []*frontendv1.TopbarAccountOption {
 // ContextPanel resolves the /context panel from the same fact the chip resolves
 // from, reporting false while the vendor has answered none.
 func (r *resolver) ContextPanel(ws ids.WorkspaceID) (*frontendv1.ContextPanelView, bool) {
+	log := r.workspaceLog(ws)
 	r.mu.Lock()
-	s := r.stateLocked(ws)
-	usage := s.contextUsage
-	log := r.logOf(ws, s)
+	usage := r.stateLocked(ws).contextUsage
 	r.mu.Unlock()
 
 	if usage == nil {
@@ -738,10 +729,9 @@ func (r *resolver) ContextPanel(ws ids.WorkspaceID) (*frontendv1.ContextPanelVie
 // failing, because "no MCP server is configured here" is a fact the daemon can
 // state.
 func (r *resolver) McpPanel(ws ids.WorkspaceID) *frontendv1.McpPanelView {
+	log := r.workspaceLog(ws)
 	r.mu.Lock()
-	s := r.stateLocked(ws)
-	servers := append([]*conversationv1.SessionMcpServer(nil), s.mcpServers...)
-	log := r.logOf(ws, s)
+	servers := append([]*conversationv1.SessionMcpServer(nil), r.stateLocked(ws).mcpServers...)
 	r.mu.Unlock()
 
 	log.Debug("daemon.topbar.mcp_panel", "the topbar resolved the /mcp panel",
@@ -912,7 +902,7 @@ func (r *resolver) eachStrip(operation string, message logsite.Message, ctx dlog
 	daemon()
 	var bound []ids.WorkspaceID
 	for ws, s := range r.states {
-		if s.log == nil {
+		if s.bound.Log == nil {
 			apply(s)
 			continue
 		}

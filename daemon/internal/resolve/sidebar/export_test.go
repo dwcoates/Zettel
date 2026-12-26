@@ -2,8 +2,13 @@ package sidebar
 
 import (
 	"reflect"
+	"time"
+
+	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -67,6 +72,7 @@ var OpenCount = openCount
 func UnrenderedHolding(workspaces ...wsm.Workspace) Resolver {
 	c := &core{state: newRosterState(), log: dlog.NewTestSurfaces()}
 	c.initQueue()
+	c.watchLock()
 	c.state.reg.Workspaces = workspaces
 	c.state.index = indexRegistry(c.state.reg)
 	return c.commitView()
@@ -77,6 +83,7 @@ func UnrenderedHolding(workspaces ...wsm.Workspace) Resolver {
 func UnrenderedRegistry(reg Registry) Resolver {
 	c := &core{state: newRosterState(), log: dlog.NewTestSurfaces()}
 	c.initQueue()
+	c.watchLock()
 	c.state.reg = reg
 	c.state.index = indexRegistry(c.state.reg)
 	return c.commitView()
@@ -106,3 +113,33 @@ func KeptTreeIsFresh(r Resolver) bool {
 // SameQueue exports sameQueue, whether two statements of a merge queue are
 // the same.
 var SameQueue = sameQueue
+
+// LockHeld reports whether the roster's lock is held right now, by anyone.
+func LockHeld(r Resolver) bool { return r.(*resolver).mu.Held() }
+
+// TimeLockBy times the holds of the roster's lock by NOW, recorded as the
+// roster records them.
+func TimeLockBy(r Resolver, now func() time.Time) {
+	held := r.(*resolver)
+	held.mu.Watch(nil, "sidebar.resolver", lockwatch.Holds{
+		Log: held.log.Global(), Operation: "daemon.sidebar.lock_held", Message: logsite.Msg("the test's roster was held"), Now: now,
+	})
+}
+
+// LogFor exports logFor, the logger a record about WS goes to.
+func LogFor(r Resolver, ws ids.WorkspaceID) dlog.Logger {
+	held := r.(*resolver)
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	return held.logFor(ws)
+}
+
+// SurfacesOf is the test surfaces R writes its records to.
+func SurfacesOf(r Resolver) *dlog.TestSurfaces { return r.(*resolver).log.(*dlog.TestSurfaces) }
+
+// HoldLock takes the roster's lock and answers what releases it.
+func HoldLock(r Resolver) (release func()) {
+	mu := &r.(*resolver).mu
+	mu.Lock()
+	return mu.Unlock
+}

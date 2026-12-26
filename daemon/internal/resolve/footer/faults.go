@@ -54,7 +54,7 @@ func (r *resolver) recordFault(ws ids.WorkspaceID, fault Fault) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.noteEvent(ws, r.stateLocked(ws), eventFault, "", fault.Kind+": "+fault.Detail)
+	r.noteEvent(ws, r.boundLocked(ws), eventFault, "", fault.Kind+": "+fault.Detail)
 }
 
 // CloseFault retracts a standing fault by its record id.

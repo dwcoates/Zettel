@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestmodel"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/wsm"
 )
@@ -383,10 +384,6 @@ type startFailedState struct {
 // wsState is one workspace's whole footer accumulation. It is in-memory only:
 // a resolver aggregates, it never stores.
 type wsState struct {
-	// unboundRecorded records that a frame for this never-bound workspace was
-	// already recorded at ERROR, so the violation is stated once per
-	// workspace rather than at every lookup of its logger.
-	unboundRecorded bool
 	// quietStale records that a fact moved while the quiet gate stood, so
 	// leaving it publishes this workspace's view once (followQuiet).
 	quietStale bool
@@ -394,10 +391,8 @@ type wsState struct {
 	// creation. It is what a resolver-wide fact keyed by workspace (a
 	// deploy's per-workspace notes) is read against.
 	id ids.WorkspaceID
-	// dir is the workspace directory, bound before any frame arrives.
-	dir string
-	// log is the workspace-bound logger, nil until the directory is bound.
-	log dlog.Logger
+	// bound is the workspace's directory and its logger (boundLocked).
+	bound viewbind.Binding
 
 	// seen reports whether any fact has been observed — the readiness gate.
 	seen bool

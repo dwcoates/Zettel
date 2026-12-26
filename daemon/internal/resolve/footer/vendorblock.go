@@ -104,7 +104,7 @@ func servedEdge(ws ids.WorkspaceID, before string, s *wsState, log dlog.Logger) 
 	if before == "" || s.vendorBlock() != "" {
 		return vendorServed{}, false
 	}
-	return vendorServed{ws: ws, was: before, log: log}, true
+	return vendorServed{ws: ws, was: before, log: dlog.Direct(log)}, true
 }
 
 // tellVendorServes records each edge at INFO and tells the listener. The

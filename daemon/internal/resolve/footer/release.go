@@ -29,7 +29,16 @@ func (r *resolver) ReleaseWorkspace(ws ids.WorkspaceID) {
 // dropReleased drops what the footer holds for the released WS, once its topic
 // has retired.
 func (r *resolver) dropReleased(ws ids.WorkspaceID) {
+	held := r.dropState(ws)
+	r.log.Global().Info("daemon.footer.release_workspace", "dropped a workspace's footer; another daemon serves the workspace for good",
+		dlog.Context{"workspace_id": string(ws), "held": held})
+}
+
+// dropState drops WS's accumulation, keeping what the roster reads of it, and
+// answers whether there was one.
+func (r *resolver) dropState(ws ids.WorkspaceID) bool {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	s, held := r.states[ws]
 	if held {
 		s.stopTimers()
@@ -39,9 +48,7 @@ func (r *resolver) dropReleased(ws ids.WorkspaceID) {
 	delete(r.topics, ws)
 	delete(r.keepalives, ws)
 	r.released.Drop(ws)
-	r.mu.Unlock()
-	r.log.Global().Info("daemon.footer.release_workspace", "dropped a workspace's footer; another daemon serves the workspace for good",
-		dlog.Context{"workspace_id": string(ws), "held": held})
+	return held
 }
 
 // remnantLocked is what the roster reads of a released workspace, as its strip
@@ -50,13 +57,9 @@ func (r *resolver) dropReleased(ws ids.WorkspaceID) {
 // and the counts of its work, which another workspace's merge waiting on it
 // still draws (awaitingFree). Each is a few words, whatever the conversation's length. Called under r.mu.
 func (r *resolver) remnantLocked(ws ids.WorkspaceID, s *wsState) *wsState {
-	log := s.log
-	if log == nil {
-		log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
-	}
-	quiet := dlog.WithoutDebug(log)
+	quiet := dlog.WithoutDebug(r.logOf(ws, s))
 	kept := newWSState()
-	kept.id, kept.dir, kept.log = s.id, s.dir, s.log
+	kept.id, kept.bound = s.id, s.bound
 	if kept.published = s.published; kept.published == nil {
 		kept.published = r.status(s, quiet)
 	}

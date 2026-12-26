@@ -174,10 +174,10 @@ func (r *resolver) assertArrangement(reg Registry) {
 }
 
 // failArrangement records an arrangement invariant violation once, at ERROR,
-// and panics with MESSAGE.
+// and panics with MESSAGE. The caller holds no lock.
 func (r *resolver) failArrangement(message logsite.Message, ctx dlog.Context) {
 	ctx["invariant_violation"] = "every subsection a workspace names is one of its family root's repository's, read in the same snapshot"
 	ctx["remediation"] = "compose the registry from one wsm.ReadArrangement"
-	r.log.Global().Log(dlog.LevelError, "daemon.sidebar.set_registry", message, ctx)
+	dlog.Direct(r.log.Global()).Log(dlog.LevelError, "daemon.sidebar.set_registry", message, ctx)
 	panic(fmt.Sprintf("sidebar: %s: %v", message.Template(), ctx))
 }

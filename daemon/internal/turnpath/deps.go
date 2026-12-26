@@ -46,8 +46,8 @@ type Deps struct {
 	Instance ids.InstanceID
 	// WorkspaceDir resolves a workspace's directory.
 	WorkspaceDir func(ws ids.WorkspaceID) (string, error)
-	// Stalls is the lock stall watchdog the feed, the watchers and the queue
-	// register their hot locks with.
+	// Stalls is the lock stall watchdog the view resolvers, the watchers and the
+	// queue register their hot locks with.
 	Stalls lockwatch.Registry
 
 	// ---- what every view draws with ----

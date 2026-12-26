@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/sessionwatcher"
@@ -603,6 +604,9 @@ type options struct {
 	// workspaceDir resolves a workspace the footer was never bound to
 	// (WithWorkspaceDir); nil resolves none.
 	workspaceDir viewbind.Registry
+	// stalls watches the resolver's lock for a wedge (WithStalls); nil leaves
+	// it unwatched.
+	stalls lockwatch.Registry
 	// turnSpent is told what each main turn spent at its end
 	// (WithTurnSpent); nil tells no one.
 	turnSpent func(ws ids.WorkspaceID, spent TurnSpent)
@@ -672,6 +676,12 @@ func WithStatusChanged(fn func(ws ids.WorkspaceID)) Option {
 // neither resolved nor published; leaving it publishes each workspace a fact
 // moved, once, at its current state (viewquiet).
 func WithQuiet(g *viewquiet.Gate) Option { return func(o *options) { o.quiet = g } }
+
+// WithStalls has the lock stall watchdog watch the footer's one lock. Its long
+// holds are recorded with or without it (lockwatch.TimedMutex).
+func WithStalls(registry lockwatch.Registry) Option {
+	return func(o *options) { o.stalls = registry }
+}
 
 // WithClock injects the clock the dwell and every `at` stamp are taken from.
 func WithClock(c Clock) Option { return func(o *options) { o.clock = c } }
