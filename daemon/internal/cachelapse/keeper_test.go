@@ -12,6 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -24,7 +30,6 @@ import (
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -37,19 +42,19 @@ var (
 
 type fakeDB struct {
 	mu        sync.Mutex
-	records   map[ids.WorkspaceID]wsm.Workspace
+	records   map[ids.WorkspaceID]workspacestate.Workspace
 	listErr   error
 	readErr   error
 	setErr    error
-	setLapses []wsm.CacheLapse
+	setLapses []sessionstate.CacheLapse
 	// projected are the projected cold gates kept; projectedErr fails every
 	// operation on them.
-	projected    map[ids.WorkspaceID]wsm.ProjectedColdGate
+	projected    map[ids.WorkspaceID]sessionstate.ProjectedColdGate
 	projectedErr error
 	// keepaliveErr fails SetLastKeepalive.
 	keepaliveErr error
 	// works are the RecordWork writes' causes, in order; workErr fails them.
-	works   []wsm.WorkCause
+	works   []workspacestate.WorkCause
 	workErr error
 	// queued are the workspaces with an entry standing in a merge queue;
 	// queuesErr fails the queues' read.
@@ -58,7 +63,7 @@ type fakeDB struct {
 	queuedAt  time.Time
 	queuesErr error
 	// sessions are the session records by workspace; sessionErr fails the read.
-	sessions   map[ids.WorkspaceID]wsm.Session
+	sessions   map[ids.WorkspaceID]sessionstate.Session
 	sessionErr error
 	// coldErr fails MarkCacheCold; coldMarks counts every mark written.
 	coldErr   error
@@ -66,7 +71,7 @@ type fakeDB struct {
 	// bypass is each workspace's queue-bypass standing; parkedKeepalives are
 	// the parked keep-alives recorded and parkedCold the parked caches marked
 	// cold, both in order.
-	bypass           map[ids.WorkspaceID]wsm.QueueBypass
+	bypass           map[ids.WorkspaceID]sessionstate.QueueBypass
 	bypassErr        error
 	parkedKeepalives []time.Time
 	parkedCold       []ids.WorkspaceID
@@ -76,12 +81,12 @@ type fakeDB struct {
 	// runEndings are the moments EndKeepaliveRun was asked at, in order;
 	// endedRun, when set, is the run it answers ended (once), and endErr
 	// fails it.
-	runEndings []wsm.KeepaliveRunEnding
-	endedRun   *wsm.KeepaliveRun
+	runEndings []sessionstate.KeepaliveRunEnding
+	endedRun   *sessionstate.KeepaliveRun
 	endErr     error
 	// runSpends are the spends AddKeepaliveRunSpend added, in order; spendErr
 	// fails it, and spendRefused answers that no standing run took it.
-	runSpends    []wsm.KeepaliveRunTokens
+	runSpends    []sessionstate.KeepaliveRunTokens
 	spendErr     error
 	spendRefused bool
 	// readOnly stands for a joining successor's unpromoted handle, and
@@ -100,20 +105,20 @@ type fakeDB struct {
 
 // Standing answers the workspace's standing the lifecycle registry decides
 // from: live in remote control when its mode is on, else live without it.
-func (f *fakeDB) Standing(_ context.Context, id wsm.WorkspaceID) (wsm.Standing, error) {
+func (f *fakeDB) Standing(_ context.Context, id ids.WorkspaceID) (sessionstate.Standing, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.remoteErr != nil {
 		return nil, f.remoteErr
 	}
 	if f.remote[id] {
-		return wsm.StandingLiveRemote{}, nil
+		return sessionstate.StandingLiveRemote{}, nil
 	}
-	return wsm.StandingLiveOrdinary{}, nil
+	return sessionstate.StandingLiveOrdinary{}, nil
 }
 
 // SetSettingsVisit records the visit on the record, as the store does.
-func (f *fakeDB) SetSettingsVisit(_ context.Context, id wsm.WorkspaceID, at time.Time) error {
+func (f *fakeDB) SetSettingsVisit(_ context.Context, id ids.WorkspaceID, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.visitErr != nil {
@@ -121,7 +126,7 @@ func (f *fakeDB) SetSettingsVisit(_ context.Context, id wsm.WorkspaceID, at time
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	rec.SettingsVisitAt = &at
 	f.records[id] = rec
@@ -130,7 +135,7 @@ func (f *fakeDB) SetSettingsVisit(_ context.Context, id wsm.WorkspaceID, at time
 
 // EndSettingsVisit ends the visit begun at AT, as the store's one statement
 // does.
-func (f *fakeDB) EndSettingsVisit(_ context.Context, id wsm.WorkspaceID, at time.Time) (bool, error) {
+func (f *fakeDB) EndSettingsVisit(_ context.Context, id ids.WorkspaceID, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.visitErr != nil {
@@ -183,7 +188,7 @@ func (f *fakeDB) promote() {
 
 // SetKeepaliveOwing records the owing decision on the record, as the store's
 // one statement each does.
-func (f *fakeDB) SetKeepaliveOwing(_ context.Context, id wsm.WorkspaceID, owing bool, at time.Time) error {
+func (f *fakeDB) SetKeepaliveOwing(_ context.Context, id ids.WorkspaceID, owing bool, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.owingErr != nil {
@@ -191,7 +196,7 @@ func (f *fakeDB) SetKeepaliveOwing(_ context.Context, id wsm.WorkspaceID, owing 
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	f.owingWrites++
 	switch {
@@ -204,17 +209,17 @@ func (f *fakeDB) SetKeepaliveOwing(_ context.Context, id wsm.WorkspaceID, owing 
 	return nil
 }
 
-func (f *fakeDB) QueueBypass(_ context.Context, id wsm.WorkspaceID) (wsm.QueueBypass, error) {
+func (f *fakeDB) QueueBypass(_ context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.bypassErr != nil {
-		return wsm.QueueBypass{}, f.bypassErr
+		return sessionstate.QueueBypass{}, f.bypassErr
 	}
 	return f.bypass[id], nil
 }
 
 // SetParkedKeepalive moves the parked clock, as the store's statement does.
-func (f *fakeDB) SetParkedKeepalive(_ context.Context, id wsm.WorkspaceID, at time.Time) error {
+func (f *fakeDB) SetParkedKeepalive(_ context.Context, id ids.WorkspaceID, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.parkedKeepalives = append(f.parkedKeepalives, at)
@@ -225,7 +230,7 @@ func (f *fakeDB) SetParkedKeepalive(_ context.Context, id wsm.WorkspaceID, at ti
 }
 
 // MarkParkedCold marks the parked cache cold, as the store's statement does.
-func (f *fakeDB) MarkParkedCold(_ context.Context, id wsm.WorkspaceID) error {
+func (f *fakeDB) MarkParkedCold(_ context.Context, id ids.WorkspaceID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.parkedCold = append(f.parkedCold, id)
@@ -237,7 +242,7 @@ func (f *fakeDB) MarkParkedCold(_ context.Context, id wsm.WorkspaceID) error {
 
 // MarkCacheCold marks the record cold at its last turn end, as the store's
 // one statement does.
-func (f *fakeDB) MarkCacheCold(_ context.Context, id wsm.WorkspaceID) (*time.Time, error) {
+func (f *fakeDB) MarkCacheCold(_ context.Context, id ids.WorkspaceID) (*time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldErr != nil {
@@ -245,7 +250,7 @@ func (f *fakeDB) MarkCacheCold(_ context.Context, id wsm.WorkspaceID) (*time.Tim
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return nil, wsm.ErrNotFound
+		return nil, state.ErrNotFound
 	}
 	f.coldMarks++
 	rec.CacheColdTurnAt = rec.LastTurnEndedAt
@@ -253,63 +258,63 @@ func (f *fakeDB) MarkCacheCold(_ context.Context, id wsm.WorkspaceID) (*time.Tim
 	return rec.CacheColdTurnAt, nil
 }
 
-func (f *fakeDB) Session(_ context.Context, id wsm.WorkspaceID) (wsm.Session, bool, error) {
+func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.sessionErr != nil {
-		return wsm.Session{}, false, f.sessionErr
+		return sessionstate.Session{}, false, f.sessionErr
 	}
 	s, ok := f.sessions[id]
 	return s, ok, nil
 }
 
-func (f *fakeDB) ReadArrangement(context.Context) (wsm.Arrangement, error) {
-	return wsm.Arrangement{}, nil
+func (f *fakeDB) ReadArrangement(context.Context) (viewstate.Arrangement, error) {
+	return viewstate.Arrangement{}, nil
 }
 
-func (f *fakeDB) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (f *fakeDB) AllMergeQueues(context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.queuesErr != nil {
 		return nil, f.queuesErr
 	}
-	entries := make([]wsm.MergeQueueEntry, len(f.queued))
+	entries := make([]mergestate.MergeQueueEntry, len(f.queued))
 	for i, ws := range f.queued {
-		entries[i] = wsm.MergeQueueEntry{Workspace: ws, EnqueuedAt: f.queuedAt}
+		entries[i] = mergestate.MergeQueueEntry{Workspace: ws, EnqueuedAt: f.queuedAt}
 	}
-	return map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": entries}, nil
+	return map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": entries}, nil
 }
 
-func (f *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (f *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	out := make([]wsm.Workspace, 0, len(f.records))
+	out := make([]workspacestate.Workspace, 0, len(f.records))
 	for _, rec := range f.records {
 		out = append(out, rec)
 	}
 	// THE REGISTRY'S ORDER, made deterministic: the real store lists by
 	// creation, and these records are created in ID order.
-	slices.SortFunc(out, func(a, b wsm.Workspace) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	slices.SortFunc(out, func(a, b workspacestate.Workspace) int { return strings.Compare(string(a.ID), string(b.ID)) })
 	return out, nil
 }
 
-func (f *fakeDB) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (f *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readErr != nil {
-		return wsm.Workspace{}, f.readErr
+		return workspacestate.Workspace{}, f.readErr
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	return rec, nil
 }
 
-func (f *fakeDB) SetCacheLapse(_ context.Context, id wsm.WorkspaceID, lapse wsm.CacheLapse) (bool, error) {
+func (f *fakeDB) SetCacheLapse(_ context.Context, id ids.WorkspaceID, lapse sessionstate.CacheLapse) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.setErr != nil {
@@ -317,7 +322,7 @@ func (f *fakeDB) SetCacheLapse(_ context.Context, id wsm.WorkspaceID, lapse wsm.
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return false, wsm.ErrNotFound
+		return false, state.ErrNotFound
 	}
 	if !rec.LetsCacheLapse() {
 		return false, nil
@@ -328,22 +333,22 @@ func (f *fakeDB) SetCacheLapse(_ context.Context, id wsm.WorkspaceID, lapse wsm.
 	return true, nil
 }
 
-func (f *fakeDB) EndKeepaliveRun(_ context.Context, _ wsm.WorkspaceID, ending wsm.KeepaliveRunEnding) (wsm.KeepaliveRun, bool, error) {
+func (f *fakeDB) EndKeepaliveRun(_ context.Context, _ ids.WorkspaceID, ending sessionstate.KeepaliveRunEnding) (sessionstate.KeepaliveRun, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.runEndings = append(f.runEndings, ending)
 	if f.endErr != nil {
-		return wsm.KeepaliveRun{}, false, f.endErr
+		return sessionstate.KeepaliveRun{}, false, f.endErr
 	}
 	if f.endedRun == nil {
-		return wsm.KeepaliveRun{}, false, nil
+		return sessionstate.KeepaliveRun{}, false, nil
 	}
 	run := *f.endedRun
 	f.endedRun = nil
 	return run, true, nil
 }
 
-func (f *fakeDB) AddKeepaliveRunSpend(_ context.Context, _ wsm.WorkspaceID, spent wsm.KeepaliveRunTokens) (bool, error) {
+func (f *fakeDB) AddKeepaliveRunSpend(_ context.Context, _ ids.WorkspaceID, spent sessionstate.KeepaliveRunTokens) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.spendErr != nil {
@@ -355,7 +360,7 @@ func (f *fakeDB) AddKeepaliveRunSpend(_ context.Context, _ wsm.WorkspaceID, spen
 
 // RecordWork moves the record's idle clock forward, as wsm.RecordWork does,
 // and keeps each write; workErr fails it.
-func (f *fakeDB) RecordWork(_ context.Context, id wsm.WorkspaceID, at time.Time, cause wsm.WorkCause) error {
+func (f *fakeDB) RecordWork(_ context.Context, id ids.WorkspaceID, at time.Time, cause workspacestate.WorkCause) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.workErr != nil {
@@ -363,7 +368,7 @@ func (f *fakeDB) RecordWork(_ context.Context, id wsm.WorkspaceID, at time.Time,
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	if rec.LastWorkAt == nil || at.After(*rec.LastWorkAt) {
 		rec.LastWorkAt = &at
@@ -373,7 +378,7 @@ func (f *fakeDB) RecordWork(_ context.Context, id wsm.WorkspaceID, at time.Time,
 	return nil
 }
 
-func (f *fakeDB) SetLastKeepalive(_ context.Context, id wsm.WorkspaceID, at time.Time) error {
+func (f *fakeDB) SetLastKeepalive(_ context.Context, id ids.WorkspaceID, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.keepaliveErr != nil {
@@ -381,7 +386,7 @@ func (f *fakeDB) SetLastKeepalive(_ context.Context, id wsm.WorkspaceID, at time
 	}
 	rec, ok := f.records[id]
 	if !ok {
-		return wsm.ErrNotFound
+		return state.ErrNotFound
 	}
 	rec.LastKeepaliveAt = &at
 	rec.KeepaliveRunBeats++
@@ -451,7 +456,7 @@ type harness struct {
 	standing *netstate.Verdict
 	// hold, when set, answers every workspace's shim hold in place of the
 	// default (testHoldAfterWork after its last work).
-	hold   func(ids.WorkspaceID) wsm.ShimHold
+	hold   func(ids.WorkspaceID) visibilitystate.ShimHold
 	keeper *Keeper
 	// why is the sessions' facts table the keeper mirrors its owners into.
 	why  *sessionwhy.Table
@@ -528,21 +533,21 @@ func lastWorked() *time.Time {
 	return &at
 }
 
-func backlogged() wsm.Workspace {
+func backlogged() workspacestate.Workspace {
 	at := now.Add(-time.Hour)
-	return wsm.Workspace{ID: theWorkspace, Backlogged: true, BackloggedAt: &at, LastWorkAt: lastWorked()}
+	return workspacestate.Workspace{ID: theWorkspace, Backlogged: true, BackloggedAt: &at, LastWorkAt: lastWorked()}
 }
 
-func visible() wsm.Workspace {
-	return wsm.Workspace{ID: theWorkspace, LastWorkAt: lastWorked()}
+func visible() workspacestate.Workspace {
+	return workspacestate.Workspace{ID: theWorkspace, LastWorkAt: lastWorked()}
 }
 
-func closed() wsm.Workspace {
-	return wsm.Workspace{ID: theWorkspace, Finished: true, LastWorkAt: lastWorked()}
+func closed() workspacestate.Workspace {
+	return workspacestate.Workspace{ID: theWorkspace, Finished: true, LastWorkAt: lastWorked()}
 }
 
 // selectedBacklogged is a backlogged workspace the user is looking at.
-func selectedBacklogged() wsm.Workspace {
+func selectedBacklogged() workspacestate.Workspace {
 	rec := backlogged()
 	rec.Current = true
 	return rec
@@ -558,17 +563,17 @@ func (h *harness) workedAgo(ago time.Duration) *harness {
 }
 
 // liveSession is a live session started two hours before now.
-func liveSession(ws ids.WorkspaceID) wsm.Session {
-	return wsm.Session{Workspace: ws, StartedAt: now.Add(-2 * time.Hour)}
+func liveSession(ws ids.WorkspaceID) sessionstate.Session {
+	return sessionstate.Session{Workspace: ws, StartedAt: now.Add(-2 * time.Hour)}
 }
 
-func newHarness(t *testing.T, rec wsm.Workspace) *harness {
+func newHarness(t *testing.T, rec workspacestate.Workspace) *harness {
 	t.Helper()
 	h := &harness{
 		db: &fakeDB{
-			records:  map[ids.WorkspaceID]wsm.Workspace{rec.ID: rec},
-			sessions: map[ids.WorkspaceID]wsm.Session{rec.ID: liveSession(rec.ID)},
-			bypass:   map[ids.WorkspaceID]wsm.QueueBypass{},
+			records:  map[ids.WorkspaceID]workspacestate.Workspace{rec.ID: rec},
+			sessions: map[ids.WorkspaceID]sessionstate.Session{rec.ID: liveSession(rec.ID)},
+			bypass:   map[ids.WorkspaceID]sessionstate.QueueBypass{},
 		},
 		shim:       &fakeShim{},
 		serving:    true,
@@ -598,14 +603,14 @@ func newHarness(t *testing.T, rec wsm.Workspace) *harness {
 			return h.gate, h.gate != nil
 		},
 		ContextTokens: func(ids.WorkspaceID) int64 { return h.contextTokens },
-		Hold: func(ws ids.WorkspaceID) wsm.ShimHold {
+		Hold: func(ws ids.WorkspaceID) visibilitystate.ShimHold {
 			if h.hold != nil {
 				return h.hold(ws)
 			}
 			h.db.mu.Lock()
 			rec := h.db.records[ws]
 			h.db.mu.Unlock()
-			return wsm.ShimHold{Until: rec.IdleSince().Add(testHoldAfterWork)}
+			return visibilitystate.ShimHold{Until: rec.IdleSince().Add(testHoldAfterWork)}
 		},
 		StandDowns:      h.standDowns,
 		PublishRegistry: func(context.Context) error { h.publishes++; return nil },
@@ -703,7 +708,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			DB:              &fakeDB{},
 			Shim:            func(ids.WorkspaceID) (Keepalives, bool) { return nil, false },
 			ColdGate:        func(ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return nil, false },
-			Hold:            func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} },
+			Hold:            func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} },
 			StandDowns:      &fakeStandDowns{},
 			PublishRegistry: func(context.Context) error { return nil },
 			Interval:        KeepaliveInterval,
@@ -784,7 +789,7 @@ func TestRecordStoresALapsingWorkspacesProjection(t *testing.T) {
 	tokens := uint64(120_000)
 	tests := []struct {
 		name  string
-		rec   func() wsm.Workspace
+		rec   func() workspacestate.Workspace
 		gated *uint64
 	}{
 		{name: "a backlogged workspace's gated lapse", rec: backlogged, gated: &tokens},
@@ -886,7 +891,7 @@ func TestRecordLogsAWriteThatFails(t *testing.T) {
 func TestRecordForAWorkspaceForgottenMeanwhileIsRecordedAtInfoAndForgotten(t *testing.T) {
 	// Arrange
 	h := newHarness(t, backlogged())
-	h.db.setErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, wsm.ErrNotFound)
+	h.db.setErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, state.ErrNotFound)
 	h.keeper.deadlines[theWorkspace] = lapseAt
 
 	// Act
@@ -924,7 +929,7 @@ func TestRecordReadsAnUnnamedVerdictAsUngated(t *testing.T) {
 
 // beatable gives REC a turn that ended TURN_AGO before now, so its cache has
 // a clock to keep.
-func beatable(rec wsm.Workspace, turnAgo time.Duration) wsm.Workspace {
+func beatable(rec workspacestate.Workspace, turnAgo time.Duration) workspacestate.Workspace {
 	ended := now.Add(-turnAgo)
 	rec.LastTurnEndedAt = &ended
 	// A REAL TURN'S END IS WORK: the free edge after it records it
@@ -940,12 +945,12 @@ func TestReconcileArmsTheBeatToMatchTheVisibility(t *testing.T) {
 	closedBacklogged := backlogged()
 	closedBacklogged.Finished = true
 	closedOwed := closed()
-	closedOwed.Finish = &wsm.Finish{At: now.Add(-time.Minute), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+	closedOwed.Finish = &workspacestate.Finish{At: now.Add(-time.Minute), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 	closedSpent := closed()
-	closedSpent.Finish = &wsm.Finish{At: now.Add(-time.Hour), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+	closedSpent.Finish = &workspacestate.Finish{At: now.Add(-time.Hour), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 	tests := []struct {
 		name   string
-		rec    wsm.Workspace
+		rec    workspacestate.Workspace
 		parked bool
 		armed  bool
 	}{
@@ -1062,7 +1067,7 @@ func TestReconcileLogsAVisibilityThatCannotBeRead(t *testing.T) {
 func TestLapseDueStandsDownALapsedWorkspace(t *testing.T) {
 	tests := []struct {
 		name string
-		rec  func() wsm.Workspace
+		rec  func() workspacestate.Workspace
 	}{
 		{name: "a backlogged workspace", rec: backlogged},
 		{name: "a closed workspace", rec: closed},
@@ -1071,7 +1076,7 @@ func TestLapseDueStandsDownALapsedWorkspace(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			rec := tt.rec()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			h := newHarness(t, rec)
 			h.keeper.deadlines[theWorkspace] = lapseAt
 			h.clock.AdvanceTo(lapseAt)
@@ -1091,19 +1096,19 @@ func TestLapseDueLeavesAWorkspaceItShouldNotStandDown(t *testing.T) {
 	later := lapseAt.Add(time.Hour)
 	tests := []struct {
 		name     string
-		rec      func() wsm.Workspace
+		rec      func() workspacestate.Workspace
 		rearmed  bool
 		deadline time.Time
 	}{
 		{name: "shown or reopened again", rec: visible},
-		{name: "selected again", rec: func() wsm.Workspace {
+		{name: "selected again", rec: func() workspacestate.Workspace {
 			rec := selectedBacklogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}},
-		{name: "a lapse that moved later", rec: func() wsm.Workspace {
+		{name: "a lapse that moved later", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: later}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: later}
 			return rec
 		}, rearmed: true, deadline: later},
 	}
@@ -1160,7 +1165,7 @@ func TestLapseDueLogsARecordThatCannotBeRead(t *testing.T) {
 func TestRunTakesARecordedLapseWhenItComes(t *testing.T) {
 	// Arrange: idle past its grace, so no idle park is armed before the lapse.
 	rec := backlogged()
-	rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 	worked := now.Add(-2 * time.Hour)
 	rec.LastWorkAt = &worked
 	h := newHarness(t, rec)
@@ -1203,7 +1208,7 @@ func TestRunOutlivesAShortageAtItsBootPass(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a recorded lapse to re-arm, and a read the host has no descriptor for.
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			worked := now.Add(-2 * time.Hour)
 			rec.LastWorkAt = &worked
 			h := newHarness(t, rec)
@@ -1281,7 +1286,7 @@ func TestRunTimesTheBeatFromATurnCloseRecordedAfterTheFreeEdge(t *testing.T) {
 func TestRunSendsAClosedWorkspacesLastKeepalive(t *testing.T) {
 	// Arrange
 	rec := beatable(closed(), KeepaliveInterval+time.Minute)
-	rec.Finish = &wsm.Finish{At: now, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+	rec.Finish = &workspacestate.Finish{At: now, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 	h := newHarness(t, backlogged())
 	h.shim.answer = sent()
 	h.shim.beaten = make(chan struct{}, 1)
@@ -1445,14 +1450,14 @@ func TestSameLapse(t *testing.T) {
 	tokens, other := uint64(1), uint64(2)
 	tests := []struct {
 		name string
-		a, b wsm.CacheLapse
+		a, b sessionstate.CacheLapse
 		want bool
 	}{
-		{name: "the same gated lapse", a: wsm.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: wsm.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, want: true},
-		{name: "the same ungated lapse", a: wsm.CacheLapse{LapsesAt: lapseAt}, b: wsm.CacheLapse{LapsesAt: lapseAt}, want: true},
-		{name: "another instant", a: wsm.CacheLapse{LapsesAt: lapseAt}, b: wsm.CacheLapse{LapsesAt: now}, want: false},
-		{name: "gated against ungated", a: wsm.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: wsm.CacheLapse{LapsesAt: lapseAt}, want: false},
-		{name: "another gated context", a: wsm.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: wsm.CacheLapse{LapsesAt: lapseAt, GatedTokens: &other}, want: false},
+		{name: "the same gated lapse", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, want: true},
+		{name: "the same ungated lapse", a: sessionstate.CacheLapse{LapsesAt: lapseAt}, b: sessionstate.CacheLapse{LapsesAt: lapseAt}, want: true},
+		{name: "another instant", a: sessionstate.CacheLapse{LapsesAt: lapseAt}, b: sessionstate.CacheLapse{LapsesAt: now}, want: false},
+		{name: "gated against ungated", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt}, want: false},
+		{name: "another gated context", a: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &tokens}, b: sessionstate.CacheLapse{LapsesAt: lapseAt, GatedTokens: &other}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1470,7 +1475,7 @@ func TestSameLapse(t *testing.T) {
 func TestReconcileRecordsAStandingColdGatesLapse(t *testing.T) {
 	tests := []struct {
 		name string
-		rec  func() wsm.Workspace
+		rec  func() workspacestate.Workspace
 	}{
 		{name: "a backlogged workspace", rec: backlogged},
 		{name: "a closed workspace", rec: closed},
@@ -1504,7 +1509,7 @@ func TestReconcileRecordsAStandingColdGatesLapse(t *testing.T) {
 func TestReconcileLeavesAStandingColdGateOfAWorkspaceNotLeftToLapse(t *testing.T) {
 	tests := []struct {
 		name string
-		rec  func() wsm.Workspace
+		rec  func() workspacestate.Workspace
 	}{
 		{name: "a visible workspace", rec: visible},
 		{name: "the selected backlogged workspace", rec: selectedBacklogged},
@@ -1573,7 +1578,7 @@ func TestReconcileDoesNotRewriteTheGatesLapseItRecorded(t *testing.T) {
 func TestReconcileReplacesAProjectionWithTheStandingGatesLapse(t *testing.T) {
 	// Arrange
 	rec := backlogged()
-	rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 	h := newHarness(t, rec)
 	h.gate = coldLapsed()
 
@@ -1631,10 +1636,10 @@ func TestRunStandsDownABackloggedWorkspaceWhoseSessionParkedAtItsGate(t *testing
 }
 
 func TestLapseDueKeepsAWorkspaceWithAMergeQueued(t *testing.T) {
-	for _, mk := range []func() wsm.Workspace{backlogged, closed} {
+	for _, mk := range []func() workspacestate.Workspace{backlogged, closed} {
 		// Arrange
 		rec := mk()
-		rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+		rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 		h := newHarness(t, rec)
 		h.db.queued = []ids.WorkspaceID{theWorkspace}
 		h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1656,7 +1661,7 @@ func TestLapseDueKeepsAWorkspaceWithAMergeQueued(t *testing.T) {
 func TestLapseDueLeavesASessionRunningWhenTheQueuesCannotBeRead(t *testing.T) {
 	// Arrange
 	rec := backlogged()
-	rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 	h := newHarness(t, rec)
 	h.db.queuesErr = errors.New("database is locked")
 	h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1718,13 +1723,13 @@ func TestApplyQueuedAppliesEveryQueuedEdgeInOrder(t *testing.T) {
 func TestEveryWithheldStandDownTheKeeperAsksNamesItsTrigger(t *testing.T) {
 	tests := []struct {
 		name string
-		rec  func() wsm.Workspace
+		rec  func() workspacestate.Workspace
 		ask  func(h *harness)
 		want drain.WithheldTrigger
 	}{
-		{name: "a backlogged workspace's cache lapse", rec: func() wsm.Workspace {
+		{name: "a backlogged workspace's cache lapse", rec: func() workspacestate.Workspace {
 			rec := backlogged()
-			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: lapseAt}
 			return rec
 		}, ask: func(h *harness) {
 			h.keeper.deadlines[theWorkspace] = lapseAt
@@ -1758,7 +1763,7 @@ func TestALapseWaitsForAnAwaitedKeepalivesAnswer(t *testing.T) {
 	// Arrange: the cache lapsed while the keep-alive sent a second ago is
 	// awaited.
 	rec := backlogged()
-	rec.CacheLapse = &wsm.CacheLapse{LapsesAt: now.Add(-time.Second)}
+	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: now.Add(-time.Second)}
 	h := newHarness(t, rec)
 	sent := now.Add(-time.Second)
 	h.keeper.answering[theWorkspace] = sent
@@ -1783,7 +1788,7 @@ func TestALapseWaitsForAnAwaitedKeepalivesAnswer(t *testing.T) {
 func TestALapseDeferredForAnAnswerStandsDownOnceTheWaitSettled(t *testing.T) {
 	// Arrange: the deferred lapse is taken again after the wait settled.
 	rec := backlogged()
-	rec.CacheLapse = &wsm.CacheLapse{LapsesAt: now.Add(-time.Second)}
+	rec.CacheLapse = &sessionstate.CacheLapse{LapsesAt: now.Add(-time.Second)}
 	h := newHarness(t, rec)
 	sent := now.Add(-time.Second)
 	h.keeper.answering[theWorkspace] = sent

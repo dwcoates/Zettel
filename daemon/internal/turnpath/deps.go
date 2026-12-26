@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
@@ -70,7 +71,7 @@ type Deps struct {
 	// TurnSpent is told every main turn's spend.
 	TurnSpent func(ws ids.WorkspaceID, spent footer.TurnSpent)
 	// KeepAccountUsage keeps an account root's usage durable.
-	KeepAccountUsage func(wsm.AccountUsage) error
+	KeepAccountUsage func(accountstate.AccountUsage) error
 
 	// ---- the roster's ----
 

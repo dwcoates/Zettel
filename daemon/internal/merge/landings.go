@@ -7,7 +7,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // This file is EVERY LANDING'S RECORD: the one helper each landing site calls
@@ -30,7 +31,7 @@ const opRecordLanding = "daemon.merge.record_landing"
 // it at INFO with its path; a record of a head already recorded keeps the
 // first. A failed write is recorded at ERROR and answered: the landing
 // itself stands either way.
-func (o *orchestrator) recordLanding(ctx context.Context, landing wsm.MergeLanding) error {
+func (o *orchestrator) recordLanding(ctx context.Context, landing mergestate.MergeLanding) error {
 	fields := dlog.Context{
 		"repo": string(landing.Repo), "head": landing.Head, "path": string(landing.Path), "branch": landing.Branch,
 		dlog.KeyWorkspaceID: string(landing.Workspace), "workspace_name": landing.WorkspaceName, "landed_at": landing.LandedAt}
@@ -59,8 +60,8 @@ func (r *run) recordQueueLanding(ctx context.Context, out outcome) {
 	// unwritten; workspaceName recorded the failed read.
 	name, _ := r.o.workspaceName(ctx, opRecordLanding, r.ws)
 	// recordLanding recorded a failed write; the landing stands.
-	landing := wsm.MergeLanding{
-		Repo: r.repo, Head: out.landed, Path: wsm.LandingThroughQueue, Branch: r.subject.branch,
+	landing := mergestate.MergeLanding{
+		Repo: r.repo, Head: out.landed, Path: mergestate.LandingThroughQueue, Branch: r.subject.branch,
 		Workspace: r.ws, WorkspaceName: name, LandedAt: r.o.deps.Now()}
 	landing.Duration = landing.LandedAt.Sub(time.UnixMilli(r.queuedMS))
 	if out.version != nil {
@@ -88,14 +89,14 @@ type DirectLanding struct {
 // the lead's landing whoever ran the script (the daemon's finish runs it
 // in the main checkout); otherwise a caller holding the repository's queue
 // bypass mode made a queue-bypass landing, and any other caller a direct one.
-func (o *orchestrator) RecordDirectLanding(ctx context.Context, report DirectLanding) (wsm.LandingPath, error) {
+func (o *orchestrator) RecordDirectLanding(ctx context.Context, report DirectLanding) (mergestate.LandingPath, error) {
 	fields := dlog.Context{"repository": string(report.Repository.ID), "dir": report.Repository.Dir, "branch": report.Branch, "head": report.Head, "caller": string(report.Caller)}
 	repository, key, err := o.readScopedRepository(ctx, opRecordLanding, "a direct landing's record", report.Repository)
 	if err != nil {
 		return "", err
 	}
-	landing := wsm.MergeLanding{Repo: key, Head: report.Head, Path: wsm.LandingDirect, Branch: report.Branch, Workspace: report.Caller, LandedAt: o.deps.Now()}
-	lead, found, err := o.deps.DB.LeadOf(ctx, wsm.SpaceMergeQueue, repository.ID)
+	landing := mergestate.MergeLanding{Repo: key, Head: report.Head, Path: mergestate.LandingDirect, Branch: report.Branch, Workspace: report.Caller, LandedAt: o.deps.Now()}
+	lead, found, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceMergeQueue, repository.ID)
 	if err != nil {
 		o.deps.Log.Global().Error(opRecordLanding, "could not read the repository's merge queue lead to classify a direct landing", dlog.WithCause(fields, err))
 		return "", err
@@ -107,17 +108,17 @@ func (o *orchestrator) RecordDirectLanding(ctx context.Context, report DirectLan
 			return "", err
 		}
 		if record.Branch == report.Branch {
-			landing.Path, landing.Workspace = wsm.LandingMergeQueueLead, lead.Workspace
+			landing.Path, landing.Workspace = mergestate.LandingMergeQueueLead, lead.Workspace
 		}
 	}
-	if landing.Path == wsm.LandingDirect && report.Caller != "" {
+	if landing.Path == mergestate.LandingDirect && report.Caller != "" {
 		bypass, err := o.deps.DB.QueueBypass(ctx, report.Caller)
 		if err != nil {
 			o.deps.Log.Global().Error(opRecordLanding, "could not read the caller's queue bypass standing to classify a direct landing", dlog.WithCause(fields, err))
 			return "", err
 		}
 		if bypass.Holds && bypass.RepoID == repository.ID {
-			landing.Path = wsm.LandingQueueBypass
+			landing.Path = mergestate.LandingQueueBypass
 		}
 	}
 	if landing.Workspace != "" {
@@ -134,11 +135,11 @@ func (o *orchestrator) RecordDirectLanding(ctx context.Context, report DirectLan
 // LandingsWindow is one repository's landings in a window.
 type LandingsWindow struct {
 	// Repository is the repository read.
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	// ThroughQueue are the landings its merge queue made, oldest first.
-	ThroughQueue []wsm.MergeLanding
+	ThroughQueue []mergestate.MergeLanding
 	// Otherwise are every other landing on its main branch, oldest first.
-	Otherwise []wsm.MergeLanding
+	Otherwise []mergestate.MergeLanding
 	// RecordingBegan is when the daemon began recording landings.
 	RecordingBegan time.Time
 }
@@ -157,7 +158,7 @@ func (o *orchestrator) Landings(ctx context.Context, scope RepositoryScope, sinc
 	}
 	out := LandingsWindow{Repository: repository, RecordingBegan: began}
 	for _, landing := range landings {
-		if landing.Path == wsm.LandingThroughQueue {
+		if landing.Path == mergestate.LandingThroughQueue {
 			out.ThroughQueue = append(out.ThroughQueue, landing)
 		} else {
 			out.Otherwise = append(out.Otherwise, landing)

@@ -9,6 +9,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -150,7 +154,7 @@ type QueueMember struct {
 }
 
 // QueueRepair is the repair slot a merge out of line holds or awaits: the
-// store's stamped slot (wsm.MergeSlot) as every surface reads it.
+// store's stamped slot (mergestate.MergeSlot) as every surface reads it.
 type QueueRepair int
 
 // The repair slots.
@@ -184,7 +188,7 @@ func (r QueueRepair) String() string {
 // QueueSnapshot is one repository's queue as it stands.
 type QueueSnapshot struct {
 	// Repo is the queue's key.
-	Repo wsm.RepoKey
+	Repo mergestate.RepoKey
 	// Paused reports whether the queue is paused.
 	Paused bool
 	// Members are the merges in line, front first. A merge only requested
@@ -229,7 +233,7 @@ type QueueObserver interface {
 	// only changes after it. A replaced subscription is not told again, since
 	// it stood through the changes in between. The same rules as
 	// QueueChanged's hold: it is called under the events lock.
-	Subscribed(subscriber ids.WorkspaceID, repo wsm.RepoKey, through uint64)
+	Subscribed(subscriber ids.WorkspaceID, repo mergestate.RepoKey, through uint64)
 }
 
 // QueueObservers tells every observer each change, in order.
@@ -243,7 +247,7 @@ func (o QueueObservers) QueueChanged(change QueueChange) {
 }
 
 // Subscribed implements QueueObserver.
-func (o QueueObservers) Subscribed(subscriber ids.WorkspaceID, repo wsm.RepoKey, through uint64) {
+func (o QueueObservers) Subscribed(subscriber ids.WorkspaceID, repo mergestate.RepoKey, through uint64) {
 	for _, observer := range o {
 		observer.Subscribed(subscriber, repo, through)
 	}
@@ -306,7 +310,7 @@ type queueWrite struct {
 }
 
 // QueueMerge puts a requested merge in line and reports it.
-func (d queueEventsDB) QueueMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, ledger wsm.LeaseID) (int, error) {
+func (d queueEventsDB) QueueMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) (int, error) {
 	var place int
 	err := d.reported(ctx, repo, false, func() (queueWrite, error) {
 		var err error
@@ -323,7 +327,7 @@ func (d queueEventsDB) QueueMerge(ctx context.Context, repo wsm.RepoKey, id wsm.
 
 // RequeuePausedMerge puts a merge a handover paused back in line at its
 // place and reports it requeued.
-func (d queueEventsDB) RequeuePausedMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, lease wsm.LeaseID, ledger wsm.LeaseID) error {
+func (d queueEventsDB) RequeuePausedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, ledger ids.LeaseID) error {
 	return d.reported(ctx, repo, false, func() (queueWrite, error) {
 		return queueWrite{report: true, kind: QueueChangeRequeued, subject: id}, d.DB.RequeuePausedMerge(ctx, repo, id, lease, ledger)
 	})
@@ -331,21 +335,21 @@ func (d queueEventsDB) RequeuePausedMerge(ctx context.Context, repo wsm.RepoKey,
 
 // ReturnAdmittedMerge puts an admitted merge with no run back in line at its
 // place and reports it requeued.
-func (d queueEventsDB) ReturnAdmittedMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, ledger wsm.LeaseID) error {
+func (d queueEventsDB) ReturnAdmittedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) error {
 	return d.reported(ctx, repo, false, func() (queueWrite, error) {
 		return queueWrite{report: true, kind: QueueChangeRequeued, subject: id}, d.DB.ReturnAdmittedMerge(ctx, repo, id, ledger)
 	})
 }
 
 // AdmitMerge starts a merge and reports it.
-func (d queueEventsDB) AdmitMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID) error {
+func (d queueEventsDB) AdmitMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) error {
 	return d.reported(ctx, repo, false, func() (queueWrite, error) {
 		return queueWrite{report: true, kind: QueueChangeStarted, subject: id}, d.DB.AdmitMerge(ctx, repo, id)
 	})
 }
 
 // RemoveMergeQueueEntry drops an entry and reports the merge leaving.
-func (d queueEventsDB) RemoveMergeQueueEntry(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, cause string) error {
+func (d queueEventsDB) RemoveMergeQueueEntry(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, cause string) error {
 	return d.reported(ctx, repo, true, func() (queueWrite, error) {
 		return d.leaving(id, cause), d.DB.RemoveMergeQueueEntry(ctx, repo, id, cause)
 	})
@@ -353,8 +357,8 @@ func (d queueEventsDB) RemoveMergeQueueEntry(ctx context.Context, repo wsm.RepoK
 
 // LeaveQueueDeploying drops a landing's entry as it records it deploying, and
 // reports the merge leaving.
-func (d queueEventsDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, cause string) (*wsm.DeployingMerge, error) {
-	var replaced *wsm.DeployingMerge
+func (d queueEventsDB) LeaveQueueDeploying(ctx context.Context, m deploystate.DeployingMerge, cause string) (*deploystate.DeployingMerge, error) {
+	var replaced *deploystate.DeployingMerge
 	err := d.reported(ctx, m.Repo, true, func() (queueWrite, error) {
 		var err error
 		replaced, err = d.DB.LeaveQueueDeploying(ctx, m, cause)
@@ -364,15 +368,15 @@ func (d queueEventsDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingM
 }
 
 // DropAdmittedMerge drops an admitted merge and reports it leaving.
-func (d queueEventsDB) DropAdmittedMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, lease wsm.LeaseID, cause string) error {
+func (d queueEventsDB) DropAdmittedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, cause string) error {
 	return d.reported(ctx, repo, true, func() (queueWrite, error) {
 		return d.leaving(id, cause), d.DB.DropAdmittedMerge(ctx, repo, id, lease, cause)
 	})
 }
 
 // MoveMerge moves a waiting merge and reports the reorder when it moved.
-func (d queueEventsDB) MoveMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, move wsm.MergeMove) (wsm.MergeMoveOutcome, error) {
-	var outcome wsm.MergeMoveOutcome
+func (d queueEventsDB) MoveMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, move mergestate.MergeMove) (mergestate.MergeMoveOutcome, error) {
+	var outcome mergestate.MergeMoveOutcome
 	err := d.reported(ctx, repo, false, func() (queueWrite, error) {
 		var err error
 		outcome, err = d.DB.MoveMerge(ctx, repo, id, move)
@@ -383,7 +387,7 @@ func (d queueEventsDB) MoveMerge(ctx context.Context, repo wsm.RepoKey, id wsm.W
 
 // MoveMergeTo moves a waiting merge to a place beside another and reports the
 // reorder when it moved.
-func (d queueEventsDB) MoveMergeTo(ctx context.Context, repo wsm.RepoKey, id, anchor wsm.WorkspaceID, side wsm.MergeSide) (bool, error) {
+func (d queueEventsDB) MoveMergeTo(ctx context.Context, repo mergestate.RepoKey, id, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error) {
 	var moved bool
 	err := d.reported(ctx, repo, false, func() (queueWrite, error) {
 		var err error
@@ -395,7 +399,7 @@ func (d queueEventsDB) MoveMergeTo(ctx context.Context, repo wsm.RepoKey, id, an
 
 // PlaceMerge moves a waiting merge to a place in its queue and reports the
 // reorder when it moved.
-func (d queueEventsDB) PlaceMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, place wsm.MergePlace) (bool, error) {
+func (d queueEventsDB) PlaceMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, place mergestate.MergePlace) (bool, error) {
 	var moved bool
 	err := d.reported(ctx, repo, false, func() (queueWrite, error) {
 		var err error
@@ -407,7 +411,7 @@ func (d queueEventsDB) PlaceMerge(ctx context.Context, repo wsm.RepoKey, id wsm.
 
 // PrioritizeMerge moves a waiting merge to the front of the waiting and
 // reports the reorder when it moved.
-func (d queueEventsDB) PrioritizeMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID) (bool, error) {
+func (d queueEventsDB) PrioritizeMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
 	var moved bool
 	err := d.reported(ctx, repo, false, func() (queueWrite, error) {
 		var err error
@@ -419,7 +423,7 @@ func (d queueEventsDB) PrioritizeMerge(ctx context.Context, repo wsm.RepoKey, id
 
 // SetMergeQueuePaused pauses or resumes a queue and reports it. The
 // orchestrator writes only a change (setPaused), so every write is one.
-func (d queueEventsDB) SetMergeQueuePaused(ctx context.Context, repo wsm.RepoKey, pause *wsm.MergeQueuePause) error {
+func (d queueEventsDB) SetMergeQueuePaused(ctx context.Context, repo mergestate.RepoKey, pause *mergestate.MergeQueuePause) error {
 	return d.reported(ctx, repo, false, func() (queueWrite, error) {
 		kind := QueueChangeResumed
 		if pause != nil {
@@ -432,7 +436,7 @@ func (d queueEventsDB) SetMergeQueuePaused(ctx context.Context, repo wsm.RepoKey
 // leaving is what a removal reports: a merge leaving for CAUSE, or nothing
 // for a merge a restart puts straight back in line. Called under the events
 // lock.
-func (d queueEventsDB) leaving(id wsm.WorkspaceID, cause string) queueWrite {
+func (d queueEventsDB) leaving(id ids.WorkspaceID, cause string) queueWrite {
 	if cause == causeRestartResume {
 		d.o.events.requeued[id] = true
 		return queueWrite{}
@@ -459,9 +463,9 @@ func leaveKind(cause string) QueueChangeKind {
 // A REPORT THAT CANNOT BE READ NEVER FAILS THE WRITE: the write is the
 // queue's own work and has committed. It is recorded at ERROR, and the
 // subscribers are not told of that change.
-func (d queueEventsDB) reported(ctx context.Context, repo wsm.RepoKey, leaves bool, write func() (queueWrite, error)) error {
+func (d queueEventsDB) reported(ctx context.Context, repo mergestate.RepoKey, leaves bool, write func() (queueWrite, error)) error {
 	d.o.events.mu.Lock()
-	var before []wsm.MergeQueueEntry
+	var before []mergestate.MergeQueueEntry
 	var beforeErr error
 	if leaves {
 		before, beforeErr = d.DB.MergeQueue(ctx, repo)
@@ -505,7 +509,7 @@ func (d queueEventsDB) reported(ctx context.Context, repo wsm.RepoKey, leaves bo
 // describe reads REPO's queue as W left it and describes the change. It
 // answers false for a removal of a merge that was not in line. Called under
 // the events lock.
-func (d queueEventsDB) describe(ctx context.Context, repo wsm.RepoKey, w queueWrite, before []wsm.MergeQueueEntry) (QueueChange, bool, error) {
+func (d queueEventsDB) describe(ctx context.Context, repo mergestate.RepoKey, w queueWrite, before []mergestate.MergeQueueEntry) (QueueChange, bool, error) {
 	queue, err := d.o.readQueue(ctx, d.DB, repo)
 	if err != nil {
 		return QueueChange{}, false, err
@@ -537,7 +541,7 @@ func (d queueEventsDB) describe(ctx context.Context, repo wsm.RepoKey, w queueWr
 
 // readQueue reads REPO's queue through DB: its line, whether it is paused,
 // and each member as the registry names it. Steps are filled in by tell.
-func (o *orchestrator) readQueue(ctx context.Context, db wsm.DB, repo wsm.RepoKey) (QueueSnapshot, error) {
+func (o *orchestrator) readQueue(ctx context.Context, db wsm.DB, repo mergestate.RepoKey) (QueueSnapshot, error) {
 	stored, err := db.MergeQueue(ctx, repo)
 	if err != nil {
 		return QueueSnapshot{}, err
@@ -547,7 +551,7 @@ func (o *orchestrator) readQueue(ctx context.Context, db wsm.DB, repo wsm.RepoKe
 
 // snapshotOf is REPO's queue holding the entries STORED, as readQueue answers
 // it.
-func (o *orchestrator) snapshotOf(ctx context.Context, db wsm.DB, repo wsm.RepoKey, stored []wsm.MergeQueueEntry) (QueueSnapshot, error) {
+func (o *orchestrator) snapshotOf(ctx context.Context, db wsm.DB, repo mergestate.RepoKey, stored []mergestate.MergeQueueEntry) (QueueSnapshot, error) {
 	paused, err := db.MergeQueuePaused(ctx, repo)
 	if err != nil {
 		return QueueSnapshot{}, err
@@ -570,7 +574,7 @@ func (o *orchestrator) snapshotOf(ctx context.Context, db wsm.DB, repo wsm.RepoK
 }
 
 // queueMembers describes each in-line entry as a member.
-func (o *orchestrator) queueMembers(ctx context.Context, db wsm.DB, entries []wsm.MergeQueueEntry) ([]QueueMember, error) {
+func (o *orchestrator) queueMembers(ctx context.Context, db wsm.DB, entries []mergestate.MergeQueueEntry) ([]QueueMember, error) {
 	members := make([]QueueMember, 0, len(entries))
 	for _, entry := range entries {
 		record, err := db.Workspace(ctx, entry.Workspace)
@@ -613,7 +617,7 @@ func backInLine(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (bool, error
 
 // memberOf describes one in-line entry. A request an earlier build recorded
 // carries no branch; its own-branch source lands the workspace's branch.
-func memberOf(entry wsm.MergeQueueEntry, record wsm.Workspace) QueueMember {
+func memberOf(entry mergestate.MergeQueueEntry, record workspacestate.Workspace) QueueMember {
 	branch := entry.Source.Branch
 	if branch == "" && entry.Source.Kind.ClosesRequester() {
 		branch = record.Branch
@@ -623,7 +627,7 @@ func memberOf(entry wsm.MergeQueueEntry, record wsm.Workspace) QueueMember {
 		Name:      record.Name,
 		Branch:    branch,
 		Mode:      modeOf(entry.Source),
-		Started:   entry.State != wsm.MergeQueued,
+		Started:   entry.State != mergestate.MergeQueued,
 		Front:     entry.Source.Front,
 	}
 	return member
@@ -631,7 +635,7 @@ func memberOf(entry wsm.MergeQueueEntry, record wsm.Workspace) QueueMember {
 
 // modeOf names how a merge in line was asked for: a one-shot when it lands
 // the workspace's own branch and closes it, and in place otherwise.
-func modeOf(source wsm.MergeSource) MergeMode {
+func modeOf(source mergestate.MergeSource) MergeMode {
 	if source.Kind.ClosesRequester() && !source.KeepOpen {
 		return MergeModeOneShot
 	}
@@ -675,7 +679,7 @@ func (o *orchestrator) tell(change QueueChange) {
 // daemon publishes for the first time (HADFACTS false) is a merge it took
 // over, from a restart or a handover, whose step its predecessor already
 // reported, so it is kept and not reported again.
-func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo wsm.RepoKey, hadFacts bool, facts MergeFacts) {
+func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo mergestate.RepoKey, hadFacts bool, facts MergeFacts) {
 	ctx := context.Background()
 	o.events.mu.Lock()
 	prev, had := o.events.steps[ws]
@@ -740,7 +744,7 @@ func (o *orchestrator) Subscribe(ctx context.Context, subscriber ids.WorkspaceID
 	// THE SUBSCRIPTION TAKES ITS PLACE IN THE CHANGES' ORDER, under the
 	// events lock, so the notifier tells it only the changes after it.
 	o.events.mu.Lock()
-	replaced, err := o.deps.DB.SubscribeMergeQueue(ctx, wsm.MergeQueueSubscription{
+	replaced, err := o.deps.DB.SubscribeMergeQueue(ctx, noticestate.MergeQueueSubscription{
 		Subscriber: subscriber, Repo: repo, SubscribedAt: o.deps.Now(),
 	})
 	if err == nil && !replaced {
@@ -748,7 +752,7 @@ func (o *orchestrator) Subscribe(ctx context.Context, subscriber ids.WorkspaceID
 	}
 	fields["through"] = o.events.seq
 	o.events.mu.Unlock()
-	if errors.Is(err, wsm.ErrSubscriberClosed) {
+	if errors.Is(err, noticestate.ErrSubscriberClosed) {
 		log.Info(op, "refused a merge queue subscription of a closed workspace", withField(fields, "arm", ArmSubscriberClosed))
 		return false, &RefusalError{Arm: ArmSubscriberClosed, Workspace: subscriber, Reason: "a closed workspace cannot subscribe to a merge queue"}
 	}
@@ -785,9 +789,9 @@ func (o *orchestrator) Unsubscribe(ctx context.Context, subscriber ids.Workspace
 
 // subscriptionScope resolves a subscription's scope: every repository for a
 // nil scope, else the one repository's queue key, resolved as a pause's is.
-func (o *orchestrator) subscriptionScope(ctx context.Context, op, what string, scope *RepositoryScope) (wsm.RepoKey, error) {
+func (o *orchestrator) subscriptionScope(ctx context.Context, op, what string, scope *RepositoryScope) (mergestate.RepoKey, error) {
 	if scope == nil {
-		return wsm.EveryRepository, nil
+		return noticestate.EveryRepository, nil
 	}
 	return o.queueKeyOf(ctx, op, what, *scope)
 }

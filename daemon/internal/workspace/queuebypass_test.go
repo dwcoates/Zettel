@@ -7,13 +7,15 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSwitchConversationBindsTheConversationTheSwitchCallsFor(t *testing.T) {
@@ -53,7 +55,7 @@ func TestSwitchConversationBindsTheConversationTheSwitchCallsFor(t *testing.T) {
 			if tc.wantForkOf == "" && owed {
 				t.Fatalf("pending fork = %+v, want none", fork)
 			}
-			if want := (wsm.PendingFork{Workspace: "w1", Parent: "w1", ParentVendorSessionID: tc.wantForkOf}); tc.wantForkOf != "" && (!owed || fork != want) {
+			if want := (sessionstate.PendingFork{Workspace: "w1", Parent: "w1", ParentVendorSessionID: tc.wantForkOf}); tc.wantForkOf != "" && (!owed || fork != want) {
 				t.Fatalf("pending fork = (%+v, %v), want %+v", fork, owed, want)
 			}
 			if got := slices.Contains(f.fleet.rebound, ids.WorkspaceID("w1")); got != tc.wantRebound {
@@ -109,16 +111,16 @@ func TestSwitchConversationCarriesOutTheNamedContext(t *testing.T) {
 		context           QueueBypassContext
 		wantBound         string
 		wantForkOf        string
-		wantOwed          *wsm.OwedStartWork
+		wantOwed          *promptstate.OwedStartWork
 		wantResumedParked bool
 		wantDropLogged    bool
 	}{
 		{name: "full main context forks the queue conversation", context: QueueBypassContextFullMain, wantForkOf: "vendor-queue", wantResumedParked: true},
 		{name: "full main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextFullMain, wantForkOf: "vendor-queue", wantDropLogged: true},
-		{name: "compacted main context forks the queue conversation owing a compaction", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &wsm.OwedStartWork{Compact: true}, wantResumedParked: true},
-		{name: "compacted main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &wsm.OwedStartWork{Compact: true}, wantDropLogged: true},
+		{name: "compacted main context forks the queue conversation owing a compaction", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &promptstate.OwedStartWork{Compact: true}, wantResumedParked: true},
+		{name: "compacted main context replaces the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextCompactedMain, wantForkOf: "vendor-queue", wantOwed: &promptstate.OwedStartWork{Compact: true}, wantDropLogged: true},
 		{name: "existing context resumes the parked bypass conversation", parked: "vendor-bypass", context: QueueBypassContextExisting, wantBound: "vendor-bypass", wantResumedParked: true},
-		{name: "existing plus compacted main context resumes it owing a summary of the queue conversation", parked: "vendor-bypass", context: QueueBypassContextExistingPlusCompactedMain, wantBound: "vendor-bypass", wantOwed: &wsm.OwedStartWork{SummaryOf: "vendor-queue"}, wantResumedParked: true},
+		{name: "existing plus compacted main context resumes it owing a summary of the queue conversation", parked: "vendor-bypass", context: QueueBypassContextExistingPlusCompactedMain, wantBound: "vendor-bypass", wantOwed: &promptstate.OwedStartWork{SummaryOf: "vendor-queue"}, wantResumedParked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,7 +211,7 @@ func TestSwitchConversationAnswersAFailedCompaction(t *testing.T) {
 	if !ok || r.Arm != ArmCompactionFailed || r.Fields["detail"] != "the summarizer failed" {
 		t.Fatalf("err = %v, want compaction_failed carrying the shim's account", err)
 	}
-	if owed := f.db.owedWork["w1"]; owed != (wsm.OwedStartWork{Compact: true}) {
+	if owed := f.db.owedWork["w1"]; owed != (promptstate.OwedStartWork{Compact: true}) {
 		t.Fatalf("owed work = %+v, want the compaction still owed for the next start", owed)
 	}
 	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: opRefusal, Message: r.Error()}); !found {
@@ -317,21 +319,21 @@ func TestQueueBypassContextString(t *testing.T) {
 func TestQueueBypassChipOffersTheContextsTheStandingAllows(t *testing.T) {
 	cases := []struct {
 		name   string
-		bypass wsm.QueueBypass
+		bypass sessionstate.QueueBypass
 		want   []QueueBypassContext
 	}{
-		{name: "nothing parked offers the two main-context options", bypass: wsm.QueueBypass{},
+		{name: "nothing parked offers the two main-context options", bypass: sessionstate.QueueBypass{},
 			want: []QueueBypassContext{QueueBypassContextFullMain, QueueBypassContextCompactedMain}},
-		{name: "the bypass conversation parked while the mode is free offers all four", bypass: wsm.QueueBypass{ParkedVendorSessionID: "vendor-bypass"},
+		{name: "the bypass conversation parked while the mode is free offers all four", bypass: sessionstate.QueueBypass{ParkedVendorSessionID: "vendor-bypass"},
 			want: []QueueBypassContext{QueueBypassContextFullMain, QueueBypassContextCompactedMain, QueueBypassContextExisting, QueueBypassContextExistingPlusCompactedMain}},
-		{name: "the mode held offers nothing", bypass: wsm.QueueBypass{Holds: true, ParkedVendorSessionID: "vendor-queue"}},
+		{name: "the mode held offers nothing", bypass: sessionstate.QueueBypass{Holds: true, ParkedVendorSessionID: "vendor-queue"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			record := f.workspace("w1", t.TempDir())
-			f.db.bypass = map[ids.WorkspaceID]wsm.QueueBypass{"w1": tc.bypass}
+			f.db.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": tc.bypass}
 
 			// Act
 			chip, err := f.verbs.(*verbs).queueBypassChip(context.Background(), record)
@@ -358,9 +360,9 @@ func TestQueueBypassChipOffersTheContextsTheStandingAllows(t *testing.T) {
 func TestQueueBypassChipIsNotOfferedToTheWorkAccount(t *testing.T) {
 	cases := []struct {
 		name    string
-		session wsm.Session
+		session sessionstate.Session
 	}{
-		{name: "a session filed under the multi-repo account", session: wsm.Session{ConfigDir: "/work"}},
+		{name: "a session filed under the multi-repo account", session: sessionstate.Session{ConfigDir: "/work"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -371,7 +373,7 @@ func TestQueueBypassChipIsNotOfferedToTheWorkAccount(t *testing.T) {
 			session := tc.session
 			session.Workspace = record.ID
 			f.db.sessions[record.ID] = session
-			f.db.bypass = map[ids.WorkspaceID]wsm.QueueBypass{"w1": {}}
+			f.db.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {}}
 
 			// Act
 			chip, err := f.verbs.(*verbs).queueBypassChip(context.Background(), record)
@@ -440,21 +442,21 @@ func TestTheDefaultContextHasNoEchoToken(t *testing.T) {
 func TestLetQueueThroughAfterBypassTurn(t *testing.T) {
 	cases := []struct {
 		name        string
-		standing    map[ids.WorkspaceID]wsm.QueueBypass
+		standing    map[ids.WorkspaceID]sessionstate.QueueBypass
 		readErr     error
 		resumeErr   error
 		wantResumes []ownResume
 		wantErr     string
 	}{
 		{name: "the holder's turn end resumes its own pause",
-			standing:    map[ids.WorkspaceID]wsm.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
+			standing:    map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
 			wantResumes: []ownResume{{scope: merge.RepositoryScope{ID: "r1"}, ws: "w1"}}},
 		{name: "a workspace that does not hold the mode resumes nothing",
-			standing: map[ids.WorkspaceID]wsm.QueueBypass{"w1": {HeldBy: "w2", RepoID: "r1"}}},
-		{name: "a workspace no longer registered resumes nothing", readErr: wsm.ErrNotFound},
+			standing: map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {HeldBy: "w2", RepoID: "r1"}}},
+		{name: "a workspace no longer registered resumes nothing", readErr: state.ErrNotFound},
 		{name: "an unreadable standing is answered and resumes nothing", readErr: errors.New("db gone"), wantErr: "db gone"},
 		{name: "a resume that fails is answered",
-			standing:    map[ids.WorkspaceID]wsm.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
+			standing:    map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
 			resumeErr:   errors.New("queue gone"),
 			wantResumes: []ownResume{{scope: merge.RepositoryScope{ID: "r1"}, ws: "w1"}},
 			wantErr:     "queue gone"},
@@ -487,7 +489,7 @@ func TestLetQueueThroughAfterBypassTurn(t *testing.T) {
 func TestLetQueueThroughAfterBypassTurnRecordsAWorkspaceNoLongerRegistered(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.bypassErr = wsm.ErrNotFound
+	f.db.bypassErr = state.ErrNotFound
 
 	// Act
 	err := f.verbs.LetQueueThroughAfterBypassTurn(context.Background(), "w1")
@@ -554,7 +556,7 @@ func TestTakingTheModeLeavesTheQueueRunning(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	bindTo(f, "w1", "vendor-queue")
-	f.db.bypass = map[ids.WorkspaceID]wsm.QueueBypass{"w1": {RepoID: "r1"}}
+	f.db.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {RepoID: "r1"}}
 
 	// Act
 	on, err := f.verbs.UpdateQueueBypassMode(context.Background(), "w1", QueueBypassOn, QueueBypassContextDefault)
@@ -589,7 +591,7 @@ func TestReleasingTheMode(t *testing.T) {
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
 			bindTo(f, "w1", "vendor-bypass")
-			f.db.bypass = map[ids.WorkspaceID]wsm.QueueBypass{"w1": {Holds: true, RepoID: "r1", ParkedVendorSessionID: "vendor-queue"}}
+			f.db.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {Holds: true, RepoID: "r1", ParkedVendorSessionID: "vendor-queue"}}
 			f.merge.ownResumeNone, f.merge.ownResumeErr = tc.none, tc.resumeErr
 
 			// Act
@@ -620,7 +622,7 @@ func bypassFixture(t *testing.T, holds bool) (*fixture, *[]string) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	bindTo(f, "w1", "vendor-queue")
-	f.db.setBypass("w1", wsm.QueueBypass{Holds: holds, RepoID: "r1"})
+	f.db.setBypass("w1", sessionstate.QueueBypass{Holds: holds, RepoID: "r1"})
 	steps := &[]string{}
 	f.db.bypassSteps, f.fleet.restateSteps = steps, steps
 	return f, steps

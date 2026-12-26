@@ -7,7 +7,7 @@
 // session and leaves a cache lapse to be paid by the next remote prompt (owner
 // ruling, 2026-12-19) in place of a cold gate. A workspace
 // holds exactly one at a time, chosen by its standing in the store
-// (wsm.Standing): live with remote control on is the remote lifecycle, and
+// (sessionstate.Standing): live with remote control on is the remote lifecycle, and
 // live with it off or parked is the ordinary one. Turning remote control on
 // swaps the remote lifecycle in, and turning it off swaps the ordinary one
 // back; the prompt queue, the shim client and the store stay shared beneath
@@ -24,7 +24,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -39,7 +39,7 @@ type Lifecycle interface {
 
 // Standings is what the registry reads a workspace's standing through.
 type Standings interface {
-	Standing(ctx context.Context, id wsm.WorkspaceID) (wsm.Standing, error)
+	Standing(ctx context.Context, id ids.WorkspaceID) (sessionstate.Standing, error)
 }
 
 // Registry hands out each workspace's one lifecycle.
@@ -77,7 +77,7 @@ func (r *Registry) Of(ctx context.Context, ws ids.WorkspaceID) (Lifecycle, error
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("decide the lifecycle of %q: %w", ws, err)
 	}
-	_, remoteOn := standing.(wsm.StandingLiveRemote)
+	_, remoteOn := standing.(sessionstate.StandingLiveRemote)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	held, had := r.held[ws]

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -33,7 +34,7 @@ type closureObservedDB struct {
 }
 
 // MarkFinished records the close, then tells the sink.
-func (o *closureObservedDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID, closure wsm.Finish) error {
+func (o *closureObservedDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
 	if err := o.DB.MarkFinished(ctx, id, closure); err != nil {
 		return err
 	}
@@ -42,7 +43,7 @@ func (o *closureObservedDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID
 }
 
 // Reopen records the reopen, then tells the sink.
-func (o *closureObservedDB) Reopen(ctx context.Context, id wsm.WorkspaceID, serving wsm.InstanceID) error {
+func (o *closureObservedDB) Reopen(ctx context.Context, id ids.WorkspaceID, serving ids.InstanceID) error {
 	if err := o.DB.Reopen(ctx, id, serving); err != nil {
 		return err
 	}

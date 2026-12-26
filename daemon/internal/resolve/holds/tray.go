@@ -3,6 +3,7 @@ package holds
 import (
 	"sort"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -12,7 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // orderedHolds is the tray's display order: OLDEST FIRST, because the tray
@@ -22,8 +22,8 @@ import (
 //
 // It copies before sorting: the slice belongs to the prompt queue, and a
 // resolver never reorders its caller's memory.
-func orderedHolds(held []wsm.HeldPrompt) []wsm.HeldPrompt {
-	out := make([]wsm.HeldPrompt, len(held))
+func orderedHolds(held []promptstate.HeldPrompt) []promptstate.HeldPrompt {
+	out := make([]promptstate.HeldPrompt, len(held))
 	copy(out, held)
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].QueuedAt.Equal(out[j].QueuedAt) {
@@ -44,7 +44,7 @@ func orderedHolds(held []wsm.HeldPrompt) []wsm.HeldPrompt {
 // the entry is still emitted: a prompt the daemon is really holding must be
 // visible even when its explanation is defective, and dropping it would hide
 // pending work.
-func heldPrompt(h wsm.HeldPrompt, editing bool, start ShimStart, atColdGate bool, draw DrawBody, sender SenderHeader, log dlog.Logger) *frontendv1.HeldPrompt {
+func heldPrompt(h promptstate.HeldPrompt, editing bool, start ShimStart, atColdGate bool, draw DrawBody, sender SenderHeader, log dlog.Logger) *frontendv1.HeldPrompt {
 	if h.Tombstone != nil {
 		log.Debug("daemon.holds.convert", "a retired hold was skipped: the tray draws standing holds only",
 			dlog.Context{"turn_id": string(h.Turn), "tombstone": h.Tombstone.Kind})
@@ -100,7 +100,7 @@ func heldPrompt(h wsm.HeldPrompt, editing bool, start ShimStart, atColdGate bool
 // refuses the pair. It is
 // the same reading FoldHeldPrompt refuses by, so the button stands exactly
 // when the fold would be taken.
-func foldAbove(h wsm.HeldPrompt, ahead *wsm.HeldPrompt, editing ids.TurnID, log dlog.Logger) *frontendv1.HeldPromptFoldAbove {
+func foldAbove(h promptstate.HeldPrompt, ahead *promptstate.HeldPrompt, editing ids.TurnID, log dlog.Logger) *frontendv1.HeldPromptFoldAbove {
 	ctx := dlog.Context{"turn_id": string(h.Turn)}
 	if ahead == nil {
 		log.Debug("daemon.holds.fold_above", "the entry offers no fold: no entry in line stands ahead of it", ctx)
@@ -119,14 +119,14 @@ func foldAbove(h wsm.HeldPrompt, ahead *wsm.HeldPrompt, editing ids.TurnID, log 
 // heldSessionAct projects a held model or permission-mode change. The store
 // refuses any other kind, so one reaching here is a defect, stated loudly, and
 // the entry is still drawn as the prompt its `said` shows.
-func heldSessionAct(h wsm.HeldPrompt, log dlog.Logger) *frontendv1.HeldSessionAct {
+func heldSessionAct(h promptstate.HeldPrompt, log dlog.Logger) *frontendv1.HeldSessionAct {
 	ctx := dlog.Context{"turn_id": string(h.Turn), "act": h.Act.Kind, "value": h.Act.Value}
 	switch h.Act.Kind {
-	case wsm.ActModel:
+	case promptstate.ActModel:
 		log.Debug("daemon.holds.act", "the hold is a model change", ctx)
 		return &frontendv1.HeldSessionAct{Act: &frontendv1.HeldSessionAct_Model{
 			Model: &frontendv1.HeldSessionActModel{Model: h.Act.Value}}}
-	case wsm.ActPermissionMode:
+	case promptstate.ActPermissionMode:
 		log.Debug("daemon.holds.act", "the hold is a permission-mode change", ctx)
 		return &frontendv1.HeldSessionAct{Act: &frontendv1.HeldSessionAct_PermissionMode{
 			PermissionMode: &frontendv1.HeldSessionActPermissionMode{Mode: h.Act.Value}}}
@@ -142,13 +142,13 @@ func heldSessionAct(h wsm.HeldPrompt, log dlog.Logger) *frontendv1.HeldSessionAc
 // is never left unset.
 //
 // A RECORD WITH NO VERDICT IS NOT BEING CLASSIFIED. The queue stamps
-// wsm.ArmClassifying before every classifier call, so `classifying` is drawn
+// promptstate.ArmClassifying before every classifier call, so `classifying` is drawn
 // from that stamp alone. A record with no verdict is either held by a daemon
 // condition (`daemon_held`: the classifier never runs on it) or waits its place
 // in the queue (`awaiting_delivery`). Before 2026-10-10 the second drew
 // `classifying`, and a prompt stranded with neither verdict nor hold read
 // "queued — classifying" for a classification nothing was running.
-func setClassification(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, log dlog.Logger) {
+func setClassification(out *frontendv1.HeldPrompt, h promptstate.HeldPrompt, log dlog.Logger) {
 	ctx := dlog.Context{"turn_id": string(h.Turn)}
 	classifying := &frontendv1.HeldPrompt_Classifying{Classifying: &frontendv1.HeldPromptClassifying{}}
 	if h.Classification == nil && h.Hold != nil {
@@ -163,26 +163,26 @@ func setClassification(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, log dlog.Lo
 		return
 	}
 	switch h.Classification.Arm {
-	case wsm.ArmClassifying:
+	case promptstate.ArmClassifying:
 		ctx["arm"] = "classifying"
 		log.Debug("daemon.holds.classification", "the hold is awaiting its verdict", ctx)
 		out.Classification = classifying
-	case wsm.ArmInterject:
+	case promptstate.ArmInterject:
 		ctx["arm"] = "interject"
 		log.Debug("daemon.holds.classification", "the hold interjects", ctx)
 		out.Classification = &frontendv1.HeldPrompt_Interject{
 			Interject: &frontendv1.HeldPromptInterject{Rationale: h.Classification.Reason}}
-	case wsm.ArmAfterToolCall:
+	case promptstate.ArmAfterToolCall:
 		ctx["arm"] = "after_tool_call"
 		log.Debug("daemon.holds.classification", "the hold joins the running turn after its current tool call", ctx)
 		out.Classification = &frontendv1.HeldPrompt_AfterToolCall{
 			AfterToolCall: &frontendv1.HeldPromptAfterToolCall{Rationale: h.Classification.Reason}}
-	case wsm.ArmHoldForTurnEnd:
+	case promptstate.ArmHoldForTurnEnd:
 		ctx["arm"] = "hold_for_turn_end"
 		log.Debug("daemon.holds.classification", "the hold waits for the turn's end", ctx)
 		out.Classification = &frontendv1.HeldPrompt_HoldForTurnEnd{
 			HoldForTurnEnd: &frontendv1.HeldPromptHoldForTurnEnd{Rationale: h.Classification.Reason}}
-	case wsm.ArmUninterruptibleTurn:
+	case promptstate.ArmUninterruptibleTurn:
 		ctx["arm"] = "uninterruptible_turn"
 		ctx["command"] = h.Classification.Command.String()
 		if h.Classification.Command == conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED {
@@ -195,7 +195,7 @@ func setClassification(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, log dlog.Lo
 		}
 		out.Classification = &frontendv1.HeldPrompt_UninterruptibleTurn{
 			UninterruptibleTurn: &frontendv1.HeldPromptUninterruptibleTurn{Command: h.Classification.Command}}
-	case wsm.ArmClassificationError:
+	case promptstate.ArmClassificationError:
 		ctx["arm"] = "classification_error"
 		log.Debug("daemon.holds.classification", "the hold has no verdict because the classifier failed", ctx)
 		out.Classification = &frontendv1.HeldPrompt_ClassificationError{
@@ -214,7 +214,7 @@ func setClassification(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, log dlog.Lo
 // the ordinary case — a turn is running and the classifier decides delivery —
 // so a nil condition leaves the oneof unset rather than inventing a reason.
 //
-// A PROMPT HELD FOR THE SESSION (wsm.HoldReconnect) IS "AFTER LOADING" WHILE A
+// A PROMPT HELD FOR THE SESSION (promptstate.HoldReconnect) IS "AFTER LOADING" WHILE A
 // SHIM LOADS (owner ruling, 2026-10-28): START says which start is under way.
 // A shim that died and is relaunched, and a session that is down or whose
 // vendor refuses it, keep "after reconnect".
@@ -222,14 +222,14 @@ func setClassification(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, log dlog.Lo
 // A PROMPT WAITING ON THE SESSION IS "AWAITING COLD GATE" EXACTLY WHILE A GATE
 // STANDS (owner ruling, 2026-12-22): AT COLD GATE is that one fact, read when
 // the tray is published, and no stored hold says it.
-func setHold(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, start ShimStart, atColdGate bool, log dlog.Logger) {
+func setHold(out *frontendv1.HeldPrompt, h promptstate.HeldPrompt, start ShimStart, atColdGate bool, log dlog.Logger) {
 	ctx := dlog.Context{"turn_id": string(h.Turn)}
 	if h.Hold == nil {
 		log.Debug("daemon.holds.hold", "the hold is held by the running turn alone", ctx)
 		return
 	}
 	switch *h.Hold {
-	case wsm.HoldShutdown:
+	case promptstate.HoldShutdown:
 		ctx["hold"] = "shutdown"
 		ctx["schedule_id"] = h.ScheduleID
 		if h.ScheduleID == "" {
@@ -241,7 +241,7 @@ func setHold(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, start ShimStart, atCo
 		}
 		out.Hold = &frontendv1.HeldPrompt_Shutdown{
 			Shutdown: &frontendv1.HeldPromptShutdownHold{ScheduleId: h.ScheduleID}}
-	case wsm.HoldReconnect:
+	case promptstate.HoldReconnect:
 		if atColdGate {
 			ctx["hold"] = "cold_gate"
 			log.Debug("daemon.holds.hold", "the hold waits for the cold gate's answer", ctx)
@@ -259,12 +259,12 @@ func setHold(out *frontendv1.HeldPrompt, h wsm.HeldPrompt, start ShimStart, atCo
 		log.Debug("daemon.holds.hold", "the hold waits for the session to reconnect", ctx)
 		out.Hold = &frontendv1.HeldPrompt_Reconnect{
 			Reconnect: &frontendv1.HeldPromptReconnectHold{}}
-	case wsm.HoldBuildRefresh:
+	case promptstate.HoldBuildRefresh:
 		ctx["hold"] = "build_refresh"
 		log.Debug("daemon.holds.hold", "the hold waits for the build refresh", ctx)
 		out.Hold = &frontendv1.HeldPrompt_BuildRefresh{
 			BuildRefresh: &frontendv1.HeldPromptBuildRefreshHold{}}
-	case wsm.HoldMerge:
+	case promptstate.HoldMerge:
 		ctx["hold"] = "merge"
 		log.Debug("daemon.holds.hold", "the hold waits for the merge to end", ctx)
 		out.Hold = &frontendv1.HeldPrompt_Merge{Merge: &frontendv1.HeldPromptMergeHold{}}

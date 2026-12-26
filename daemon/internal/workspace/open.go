@@ -11,6 +11,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/worktreereap"
 	"zettel/daemon/internal/wsm"
@@ -64,7 +67,7 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// A WORKSPACE WHOSE PURGE HAS BEGUN IS NEVER OPENED (purge.go): its
 	// transcripts and record are being deleted, and nothing restores its
 	// worktree. The re-open below refuses it in its own transaction too
-	// (wsm.ErrPurgeOwed), which is the guarantee.
+	// (workspacestate.ErrPurgeOwed), which is the guarantee.
 	if record.PurgeOwedAt != nil {
 		return refusePurging(log, ws)
 	}
@@ -131,7 +134,7 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 			if refusedByFamily(log, opOpen, err) {
 				return err
 			}
-			if errors.Is(err, wsm.ErrPurgeOwed) {
+			if errors.Is(err, workspacestate.ErrPurgeOwed) {
 				return refusePurging(log, ws)
 			}
 			log.Error(opOpen, "could not clear the closed flag", dlog.Context{
@@ -236,7 +239,7 @@ func (v *verbs) blockedClose(ctx context.Context, ws ids.WorkspaceID, ownTurn bo
 	if err != nil {
 		return nil, fmt.Errorf("read the lease: %w", err)
 	}
-	if leased && lease.Holder != wsm.HolderFinish {
+	if leased && lease.Holder != sessionstate.HolderFinish {
 		blocked.LeaseHolder = lease.Holder.String()
 	}
 
@@ -262,17 +265,17 @@ func (v *verbs) blockedClose(ctx context.Context, ws ids.WorkspaceID, ownTurn bo
 // leaseHeldDetail is the footer's sentence for a finish that waits on
 // HOLDER's lease: what occupies the workspace, and that the finish waits for
 // it to let go rather than acting beside it.
-func leaseHeldDetail(holder wsm.LeaseHolder) string {
+func leaseHeldDetail(holder sessionstate.LeaseHolder) string {
 	switch holder {
-	case wsm.HolderRestart:
+	case sessionstate.HolderRestart:
 		return "its shim is being replaced; the finish waits for the replacement to end"
-	case wsm.HolderHibernate:
+	case sessionstate.HolderHibernate:
 		return "its shim is being stood down; the finish waits for the stand-down to end"
-	case wsm.HolderMerge:
+	case sessionstate.HolderMerge:
 		return "a merge holds it; the finish waits for the merge to let go"
-	case wsm.HolderDrain:
+	case sessionstate.HolderDrain:
 		return "the daemon is draining it; the finish waits for the drain to end"
-	case wsm.HolderFinish:
+	case sessionstate.HolderFinish:
 		return "another finish of it is under way"
 	}
 	panic(fmt.Sprintf("workspace: lease holder %s has no finish-blocked sentence", holder))
@@ -303,10 +306,10 @@ func (v *verbs) pendingMergeOf(ctx context.Context, ws ids.WorkspaceID) (string,
 
 // queuedMergeOf answers the merge queue entry WS's own merge holds on any
 // repository's queue, false when it holds none.
-func queuedMergeOf(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (wsm.MergeQueueEntry, bool, error) {
+func queuedMergeOf(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool, error) {
 	queues, err := db.AllMergeQueues(ctx)
 	if err != nil {
-		return wsm.MergeQueueEntry{}, false, err
+		return mergestate.MergeQueueEntry{}, false, err
 	}
 	for _, entries := range queues {
 		for _, entry := range entries {
@@ -315,7 +318,7 @@ func queuedMergeOf(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (wsm.Merg
 			}
 		}
 	}
-	return wsm.MergeQueueEntry{}, false, nil
+	return mergestate.MergeQueueEntry{}, false, nil
 }
 
 // mergeIsPending reports whether a merge state still owes the workspace work.
@@ -333,7 +336,7 @@ func mergeIsPending(state string) bool {
 // open is in flight, so there is no progress to report, and an unrestorable
 // workspace is an answer (false) rather than a refusal. op names the step
 // that asked, for the records.
-func (v *verbs) RestoreMissingWorktree(ctx context.Context, op string, ws wsm.Workspace) (bool, error) {
+func (v *verbs) RestoreMissingWorktree(ctx context.Context, op string, ws workspacestate.Workspace) (bool, error) {
 	log := v.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	// A MERGED WORKSPACE'S WORKTREE WAS REMOVED ON PURPOSE. The merge queue
 	// stamps merged_at before it closes the row and removes the tree, so the
@@ -367,7 +370,7 @@ func (v *verbs) RestoreMissingWorktree(ctx context.Context, op string, ws wsm.Wo
 //
 // rpc names who asked, for the refusal's record: the OpenWorkspace rpc, or the
 // boot's missing-directory step.
-func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm.Workspace, progress OpenProgress, rpc string) (dlog.Logger, error) {
+func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, progress OpenProgress, rpc string) (dlog.Logger, error) {
 	unrestorable := func(detail string) error {
 		return refuseUnrestorable(log, rpc, record, detail)
 	}
@@ -393,9 +396,9 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 		return nil, unrestorable(fmt.Sprintf(
 			"the workspace's directory %s is gone and no branch was recorded to restore it from", record.Dir))
 	}
-	// A LANDED WORKSPACE MOVED OFF ITS DIRECTORY (wsm.VacatedDir) is not
+	// A LANDED WORKSPACE MOVED OFF ITS DIRECTORY (workspacestate.VacatedDir) is not
 	// restored: a later create took its name, its branch and its directory.
-	if wsm.IsVacatedDir(record.Dir) {
+	if workspacestate.IsVacatedDir(record.Dir) {
 		return nil, unrestorable(fmt.Sprintf(
 			"the workspace landed and a later workspace now holds its directory and name (it was moved to %s); create a new workspace to revise its work", record.Dir))
 	}
@@ -406,7 +409,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 		})
 		return nil, fmt.Errorf("open %q: restore the worktree: list the repositories: %w", record.ID, err)
 	}
-	repository, found := wsm.RepositoryWithID(repositories, record.Repo)
+	repository, found := workspacestate.RepositoryWithID(repositories, record.Repo)
 	if !found {
 		log.Error(opOpen, "the workspace's repository is not registered; its worktree cannot be restored", dlog.Context{
 			"dir": record.Dir, "branch": record.Branch, "repository_id": string(record.Repo),
@@ -504,7 +507,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 //
 // A LISTING GIT COULD NOT ANSWER IS AN ERROR RECORD AND NOT A FAILED OPEN:
 // the worktree is restored and usable, and the refs are still there to list.
-func (v *verbs) reportPreserved(ctx context.Context, log dlog.Logger, record wsm.Workspace, repoDir string) {
+func (v *verbs) reportPreserved(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, repoDir string) {
 	prefix := worktreereap.PreservedRefs(record.ID)
 	refs, err := v.deps.Git.ListRefs(ctx, repoDir, prefix)
 	if err != nil {
@@ -535,7 +538,7 @@ func (v *verbs) reportPreserved(ctx context.Context, log dlog.Logger, record wsm
 // one holding uncommitted changes, and one whose branch has commits its parent
 // does not (it moved on after landing). Nothing here ever moves a branch any
 // way but forward. A git that could not answer or act fails the open.
-func (v *verbs) advanceMerged(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) advanceMerged(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	return v.advanceToParent(ctx, log, record, opOpen, "open", "reopened merged workspace")
 }
 
@@ -544,7 +547,7 @@ func (v *verbs) advanceMerged(ctx context.Context, log dlog.Logger, record wsm.W
 // SUBJECT. A worktree with no parent branch recorded, a parent branch gone,
 // uncommitted changes, or commits the parent does not hold stays at its
 // branch's tip, and says why: nothing is ever discarded to advance it.
-func (v *verbs) advanceToParent(ctx context.Context, log dlog.Logger, record wsm.Workspace, op, verb, subject string) error {
+func (v *verbs) advanceToParent(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, op, verb, subject string) error {
 	fields := dlog.Context{"dir": record.Dir, "branch": record.Branch, "parent_branch": record.ParentBranch}
 	stays := func(why string) error {
 		fields["why"] = why
@@ -582,7 +585,7 @@ func (v *verbs) advanceToParent(ctx context.Context, log dlog.Logger, record wsm
 // A LOCKED REGISTRATION IS NOT OVERRIDDEN: somebody locked that tree on
 // purpose (a removable volume, a tree another tool owns), so the restore
 // fails loudly, naming the lock, rather than forcing past it.
-func (v *verbs) clearStaleRegistration(ctx context.Context, log dlog.Logger, record wsm.Workspace, repoDir string) error {
+func (v *verbs) clearStaleRegistration(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, repoDir string) error {
 	worktrees, err := v.deps.Git.ListWorktrees(ctx, repoDir)
 	if err != nil {
 		log.Error(opOpen, "could not list the repository's worktrees before restoring", dlog.Context{
@@ -644,7 +647,7 @@ func resolvedParent(path string) string {
 // Both a reopened merged workspace's advance (advanceMerged) and the release
 // of a name a closed workspace holds (releaseMergedHolder) ask it, so
 // the package asks git about ancestry in this one place.
-func (v *verbs) parentHoldsAll(ctx context.Context, record wsm.Workspace) (kept, failed string, err error) {
+func (v *verbs) parentHoldsAll(ctx context.Context, record workspacestate.Workspace) (kept, failed string, err error) {
 	if record.ParentBranch == "" {
 		return "no parent branch was recorded", "", nil
 	}

@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // subjectOf resolves the harness workspace's subject for one source.
-func subjectOf(t *testing.T, h *harness, source wsm.MergeSource) subject {
+func subjectOf(t *testing.T, h *harness, source mergestate.MergeSource) subject {
 	t.Helper()
-	r := &run{o: h.o, ws: theWorkspace, source: source, lease: wsm.Lease{ID: "lease-1"}, git: newGatedGit(h.o.deps.Git, h.o.deps.Now)}
+	r := &run{o: h.o, ws: theWorkspace, source: source, lease: sessionstate.Lease{ID: "lease-1"}, git: newGatedGit(h.o.deps.Git, h.o.deps.Now)}
 	s, err := h.o.resolveSubject(context.Background(), r)
 	if err != nil {
 		t.Fatalf("resolveSubject: %v", err)
@@ -40,7 +41,7 @@ func TestAnOwnBranchKeptOpenClosesNothing(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	s := subjectOf(t, h, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true})
+	s := subjectOf(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true})
 
 	// Assert.
 	if s.closes != "" {
@@ -54,7 +55,7 @@ func TestAnotherWorkspacesBranchIsRebasedInItsWorktreeAndClosesIt(t *testing.T) 
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	s := subjectOf(t, h, wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: otherWorkspace})
+	s := subjectOf(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: otherWorkspace})
 
 	// Assert.
 	want := subject{branch: "other-branch", dir: dir, targetDir: h.targetD, closes: otherWorkspace, other: otherWorkspace}
@@ -69,7 +70,7 @@ func TestABranchWithAWorktreeIsRebasedInIt(t *testing.T) {
 	h.git.worktrees = []gitclient.Worktree{{Dir: h.sourceD, Branch: "feature"}, {Dir: "/wt/agent", Branch: "agent-1/fix"}}
 
 	// Act.
-	s := subjectOf(t, h, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"})
+	s := subjectOf(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"})
 
 	// Assert.
 	if s.dir != "/wt/agent" || s.made || s.closes != "" {
@@ -85,7 +86,7 @@ func TestABranchWithNoWorktreeGetsOneUnderTheStateDirectory(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	s := subjectOf(t, h, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"})
+	s := subjectOf(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"})
 
 	// Assert.
 	want := filepath.Join(h.stateDir, mergeWorktreesDir, "lease-1")
@@ -102,7 +103,7 @@ func TestABranchLandsInTheRepositorysMainWorktree(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	s := subjectOf(t, h, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"})
+	s := subjectOf(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"})
 
 	// Assert.
 	if s.targetDir != h.sourceD {
@@ -113,11 +114,11 @@ func TestABranchLandsInTheRepositorysMainWorktree(t *testing.T) {
 func TestTheQueuedLabelIsTheOneTheRunningMergeDraws(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 	}{
 		{name: "own branch", source: ownBranch},
-		{name: "another workspace", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: otherWorkspace}},
-		{name: "a branch", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"}},
+		{name: "another workspace", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: otherWorkspace}},
+		{name: "a branch", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,11 +145,11 @@ func TestTheQueuedLabelIsTheOneTheRunningMergeDraws(t *testing.T) {
 func TestTargetDirOfIsWhereTheRunningMergeLands(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 	}{
 		{name: "own branch", source: ownBranch},
-		{name: "another workspace", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: otherWorkspace}},
-		{name: "a branch", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"}},
+		{name: "another workspace", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: otherWorkspace}},
+		{name: "a branch", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -173,7 +174,7 @@ func TestSourceLabelRefusesAnUndeclaredSource(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, err := h.o.sourceLabel(context.Background(), theWorkspace, wsm.MergeSource{Kind: wsm.MergeSourceKind(99)})
+	_, err := h.o.sourceLabel(context.Background(), theWorkspace, mergestate.MergeSource{Kind: mergestate.MergeSourceKind(99)})
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "undeclared source") {

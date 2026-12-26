@@ -13,6 +13,9 @@ import (
 
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -855,11 +858,11 @@ func (f *fakeFleet) RecordEndedUnlessHeld(ctx context.Context, _ dlog.Logger, ws
 		return nil
 	}
 	at := time.Unix(1_700_000_000, 0)
-	if kind == wsm.TerminalParked {
+	if kind == sessionstate.TerminalParked {
 		// A PARK IS RECORDED ONLY THROUGH ParkSession, as the fleet does.
 		return f.db.ParkSession(ctx, ws, detail, at)
 	}
-	return f.db.SetSessionTerminal(ctx, ws, wsm.SessionTerminal{Kind: kind, Detail: detail, At: at})
+	return f.db.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{Kind: kind, Detail: detail, At: at})
 }
 
 func (f *fakeFleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
@@ -1455,7 +1458,7 @@ func (h *harness) Started() []ids.WorkspaceID {
 // no workspace a test arranged, so no test counts it.
 func (h *harness) isBuiltInLead(ws ids.WorkspaceID) bool {
 	record, err := h.db.Workspace(context.Background(), ws)
-	return err == nil && (record.Leads == wsm.SpaceMergeQueue || record.Leads == wsm.SpaceOneShots)
+	return err == nil && (record.Leads == workspacestate.SpaceMergeQueue || record.Leads == workspacestate.SpaceOneShots)
 }
 
 // Settled answers every workspace whose facts were settled, in order, once
@@ -1626,7 +1629,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 			if _, held, err := db.Lease(ctx, ws); err != nil || held {
 				return "", err
 			}
-			lease, err := db.AcquireLease(ctx, ws, wsm.HolderRestart, wsm.PolicyHold)
+			lease, err := db.AcquireLease(ctx, ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 			if err != nil {
 				return "", err
 			}
@@ -1814,9 +1817,9 @@ func (h *harness) publishedWorkspaces() []ids.WorkspaceID {
 
 // workspace registers one workspace served by this daemon, with a live shim.
 // persistVisibility persists V as WS's visibility, as the roster does.
-func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v wsm.Visibility) {
+func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v visibilitystate.Visibility) {
 	t.Helper()
-	if err := h.db.SetVisibilities(context.Background(), selfInstance, map[wsm.WorkspaceID]wsm.Visibility{ws: v}); err != nil {
+	if err := h.db.SetVisibilities(context.Background(), selfInstance, map[ids.WorkspaceID]visibilitystate.Visibility{ws: v}); err != nil {
 		t.Fatalf("SetVisibilities: %v", err)
 	}
 }
@@ -1825,7 +1828,7 @@ func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v wsm.Visib
 // lifecycle holds.
 func (h *harness) remoteControl(t *testing.T, ws ids.WorkspaceID) {
 	t.Helper()
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOn); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOn); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 }
@@ -1843,7 +1846,7 @@ func (h *harness) workspace(t *testing.T) (ids.WorkspaceID, string) {
 func (h *harness) linkedWorkspace(t *testing.T) (ids.WorkspaceID, string) {
 	t.Helper()
 	repoDir := t.TempDir()
-	if _, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, wsm.RegisterFacts{
+	if _, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, workspacestate.RegisterFacts{
 		Name: filepath.Base(repoDir), Branch: "master", ParentBranch: "master", RepoDir: repoDir,
 	}); err != nil {
 		t.Fatalf("RegisterWorkspace(main): %v", err)
@@ -1856,7 +1859,7 @@ func (h *harness) linkedWorkspace(t *testing.T) (ids.WorkspaceID, string) {
 func (h *harness) neverStartedWorkspace(t *testing.T) ids.WorkspaceID {
 	t.Helper()
 	dir := t.TempDir()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
 	})
 	if err != nil {
@@ -1869,7 +1872,7 @@ func (h *harness) neverStartedWorkspace(t *testing.T) ids.WorkspaceID {
 // checkout is repoDir, served by this daemon with a live shim (serveLive).
 func (h *harness) workspaceAt(t *testing.T, dir, repoDir string) (ids.WorkspaceID, string) {
 	t.Helper()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: repoDir,
 	})
 	if err != nil {
@@ -1885,10 +1888,10 @@ func (h *harness) workspaceAt(t *testing.T, dir, repoDir string) (ids.WorkspaceI
 // held. THE ONE WAY a test's workspace comes to be served live, whatever its
 // kind (a plain workspace, a repository's lead, a subsection's lead), so the
 // handover meets every kind in the same standing.
-func (h *harness) serveLive(t *testing.T, ws wsm.Workspace) {
+func (h *harness) serveLive(t *testing.T, ws workspacestate.Workspace) {
 	t.Helper()
 	pid := 4242
-	if err := h.db.PutSession(context.Background(), wsm.Session{
+	if err := h.db.PutSession(context.Background(), sessionstate.Session{
 		Workspace: ws.ID, HostSessionID: "host-" + string(ws.ID),
 		VendorSessionID: "vendor-" + string(ws.ID), ConfigDir: ws.Dir,
 		Model: "opus", PermissionMode: "default", StartedAt: instant,
@@ -1902,11 +1905,11 @@ func (h *harness) serveLive(t *testing.T, ws wsm.Workspace) {
 	// AN ORDINARY WORKSPACE: its remote control is recorded off, since the
 	// repository's main worktree is in it by default and a workspace in remote
 	// control has no parked form (h.remoteControl is the one that does).
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws.ID, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws.ID, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	// An ordinary open workspace is one the roster shows.
-	persistVisibility(t, h, ws.ID, wsm.UnselectedVisible)
+	persistVisibility(t, h, ws.ID, visibilitystate.UnselectedVisible)
 	h.freeness.SetFree(ws.ID, true)
 	h.fleet.live[ws.ID] = newFakeShim(pid, h.order)
 	// The registry NORMALIZES the dir (macOS resolves /var to /private/var), and

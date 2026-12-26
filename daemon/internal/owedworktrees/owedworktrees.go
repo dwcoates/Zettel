@@ -31,7 +31,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/standdown"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 )
 
@@ -40,10 +41,10 @@ const op = "daemon.owed_worktrees"
 
 // DB is the store the service reads and settles through.
 type DB interface {
-	OwedWorktrees(ctx context.Context) ([]wsm.Workspace, error)
-	SettleOwedWorktree(ctx context.Context, id wsm.WorkspaceID, failure string) error
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
+	OwedWorktrees(ctx context.Context) ([]workspacestate.Workspace, error)
+	SettleOwedWorktree(ctx context.Context, id ids.WorkspaceID, failure string) error
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
 }
 
 // Git cuts a worktree (`git worktree add -b BRANCH WORKTREEDIR BASEREF` in
@@ -165,13 +166,13 @@ func (s *Service) makeAll(ctx context.Context) {
 
 // make makes LEAD's owed worktree in its repository, among REPOS, settles the
 // debt, and only then opens its latch.
-func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repository) {
+func (s *Service) make(ctx context.Context, lead workspacestate.Workspace, repos []workspacestate.Repository) {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{
 		dlog.KeyWorkspaceID: string(lead.ID), "space": lead.Name, "kind": string(lead.Leads), "repo_id": string(lead.Repo),
 		"dir": lead.Dir, "branch": lead.Branch, "base_ref": lead.ParentBranch,
 	}
-	repo, ok := wsm.RepositoryWithID(repos, lead.Repo)
+	repo, ok := workspacestate.RepositoryWithID(repos, lead.Repo)
 	var cause error
 	if !ok {
 		cause = fmt.Errorf("repository %s is not registered", lead.Repo)
@@ -200,7 +201,7 @@ func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repo
 	if err := s.deps.DB.SettleOwedWorktree(ctx, lead.ID, failure); standdown.CutShort(ctx, err) {
 		log.Info(op, "the daemon stood down before a lead's worktree was settled; the next daemon settles it", dlog.WithCause(fields, err))
 		return
-	} else if errors.Is(err, wsm.ErrNotFound) {
+	} else if errors.Is(err, state.ErrNotFound) {
 		// THE LEAD WENT WITH ITS REPOSITORY while its worktree was being cut
 		// (forgetting a repository deletes its spaces' leads): no debt is left
 		// to settle, so this is no failure. The latch opens so a session start
@@ -234,7 +235,7 @@ func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repo
 // cut is made whole again from BASEREF, so a cut can be interrupted any number
 // of times and still end made or honestly failed, never failed for its own
 // earlier attempt.
-func (s *Service) cut(ctx context.Context, log dlog.Logger, repoDir string, lead wsm.Workspace, fields dlog.Context) error {
+func (s *Service) cut(ctx context.Context, log dlog.Logger, repoDir string, lead workspacestate.Workspace, fields dlog.Context) error {
 	exists, err := s.deps.Git.BranchExists(ctx, repoDir, lead.Branch)
 	if err != nil {
 		return fmt.Errorf("tell whether the lead's branch stands: %w", err)

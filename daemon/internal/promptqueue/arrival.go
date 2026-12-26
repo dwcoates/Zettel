@@ -9,7 +9,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD (owner ruling, 2026-11-21).
@@ -24,10 +25,10 @@ import (
 //
 // It never enters held_prompts, so nothing the held section, a release, a
 // fold, an edit or a close's check reads can ever see it (the store refuses
-// such a hold: wsm.ErrHeldOnArrival).
+// such a hold: promptstate.ErrHeldOnArrival).
 //
 // WHERE IT GENUINELY CANNOT GO YET, IT WAITS UNDER A NAMED WAIT
-// (wsm.ArrivalWait): its reason (wsm.ArrivalWaitReason) names the one event
+// (promptstate.ArrivalWait): its reason (promptstate.ArrivalWaitReason) names the one event
 // that ends it, and that event drives it again (driveArrivalsLocked), which
 // delivers it or records the wait the decision then names. The wait is
 // durable, so it outlives a daemon restart, and the successor's boot drives
@@ -54,17 +55,17 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 	}
 	if leased && !exemptFromLease(lease, sub.Origin) {
 		switch lease.Policy {
-		case wsm.PolicyRefuse, wsm.PolicyParked:
+		case sessionstate.PolicyRefuse, sessionstate.PolicyParked:
 			// A WAIT DRIVEN UNDER A FINISH ENDS: the finishing workspace
 			// closes, so nothing will ever serve the prompt, and a wait kept
 			// "for the next event" would be delivered by the lease's release
 			// into a workspace already finished (2026-12-15 22:56:49, a
 			// merge-queue notice started a turn on a finished subscriber).
-			if lease.Holder == wsm.HolderFinish && sub.fromWait {
+			if lease.Holder == sessionstate.HolderFinish && sub.fromWait {
 				return Disposition{}, q.dropArrivalWait(ctx, sub, "the workspace is finishing; nothing will serve it", log)
 			}
 			return q.refuseMerging(ctx, lease, sub, log)
-		case wsm.PolicyHold:
+		case sessionstate.PolicyHold:
 			kind, _, err := q.holdForLease(ctx, lease, log)
 			if err != nil {
 				return Disposition{}, err
@@ -90,7 +91,7 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 		return q.awaitColdGateLocked(ctx, d, sub, "the session is parked at its cold gate: "+detail, log)
 	}
 	if q.isDraining(sub.WS) {
-		return q.awaitArrival(ctx, sub, wsm.WaitBounce, "the workspace is draining for a bounce", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitBounce, "the workspace is draining for a bounce", log)
 	}
 	// ONE SHIM CALL AT A TIME (call.go): the call's settle drives the wait
 	// (redrive), and a call that opened a turn is then the turn it joins.
@@ -100,7 +101,7 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 			return Disposition{Delivered: true}, nil
 		}
 		q.deferToCall(d, log, "arrival")
-		return q.awaitArrival(ctx, sub, wsm.WaitShimCall, "a shim call ("+call.what+") is in flight on the workspace", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitShimCall, "a shim call ("+call.what+") is in flight on the workspace", log)
 	}
 	sender, ok := q.deps.Client(sub.WS)
 	if !ok {
@@ -113,9 +114,9 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 		// AN ANSWERED COLD GATE IS ALREADY BRINGING THE SESSION UP, and its
 		// coming up is the edge this wait ends on. No revival starts beside it.
 		if gate == GateAnswering {
-			return q.awaitArrival(ctx, sub, wsm.WaitSession, "the cold gate's answer is bringing the session up", log)
+			return q.awaitArrival(ctx, sub, promptstate.WaitSession, "the cold gate's answer is bringing the session up", log)
 		}
-		disposition, err := q.awaitArrival(ctx, sub, wsm.WaitSession, "the workspace has no shim; its session is revived", log)
+		disposition, err := q.awaitArrival(ctx, sub, promptstate.WaitSession, "the workspace has no shim; its session is revived", log)
 		if err != nil {
 			return Disposition{}, err
 		}
@@ -126,10 +127,10 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 		if atGate {
 			return q.awaitColdGateLocked(ctx, d, sub, why, log)
 		}
-		return q.awaitArrival(ctx, sub, wsm.WaitSession, why, log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitSession, why, log)
 	}
 	if block, blocked := q.vendorBlocked(sub.WS); blocked {
-		return q.awaitArrival(ctx, sub, wsm.WaitVendor, "the vendor does not serve the session: "+block, log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitVendor, "the vendor does not serve the session: "+block, log)
 	}
 	watcher, ok := q.deps.Watcher(sub.WS)
 	if !ok {
@@ -138,7 +139,7 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 	}
 	running := watcher.TurnInFlight()
 	if cut, ok := q.runningCut(sub.WS); ok {
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "a context cut ("+cut.command.String()+") runs, which takes no join", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, "a context cut ("+cut.command.String()+") runs, which takes no join", log)
 	}
 	if running != nil {
 		if *running == sub.Turn {
@@ -149,8 +150,8 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 		// gets one: its prompt waits for the running turn's end, by name,
 		// rather than joining it. The daemon's own notices ride the deferred
 		// delivery by convention and join regardless.
-		if sub.SentBy != nil && sub.Delivery == wsm.DeliveryDeferred {
-			return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the sending agent asked for a turn of its own after the running one", log)
+		if sub.SentBy != nil && sub.Delivery == promptstate.DeliveryDeferred {
+			return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, "the sending agent asked for a turn of its own after the running one", log)
 		}
 		return q.joinArrivalLocked(ctx, d, sub, *running, sender, watcher, log)
 	}
@@ -164,16 +165,16 @@ func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log
 // arrivalWaitOfLeaseHold names the wait a prompt delivered on arrival takes
 // under a holding lease, from the hold kind the lease projects
 // (holdForLease), so the holder is read in one place for both paths.
-func arrivalWaitOfLeaseHold(kind wsm.HoldKind) (wsm.ArrivalWaitReason, string) {
+func arrivalWaitOfLeaseHold(kind promptstate.HoldKind) (promptstate.ArrivalWaitReason, string) {
 	switch kind {
-	case wsm.HoldShutdown:
-		return wsm.WaitShutdown, "the daemon is draining to exit"
-	case wsm.HoldBuildRefresh:
-		return wsm.WaitBounce, "the workspace's shim is being restarted"
-	case wsm.HoldReconnect:
-		return wsm.WaitSession, "the workspace is hibernating"
-	case wsm.HoldMerge:
-		return wsm.WaitMerge, "a merge drives the workspace's session"
+	case promptstate.HoldShutdown:
+		return promptstate.WaitShutdown, "the daemon is draining to exit"
+	case promptstate.HoldBuildRefresh:
+		return promptstate.WaitBounce, "the workspace's shim is being restarted"
+	case promptstate.HoldReconnect:
+		return promptstate.WaitSession, "the workspace is hibernating"
+	case promptstate.HoldMerge:
+		return promptstate.WaitMerge, "a merge drives the workspace's session"
 	}
 	panic(fmt.Sprintf("promptqueue: a lease projected hold kind %s, which names no arrival wait", kind))
 }
@@ -188,10 +189,10 @@ func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub underway
 	// end and runs next.
 	if q.isStopping(sub.WS, running) {
 		heldBehindStopping(log, sub.Turn, running)
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, stoppingReason, log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, stoppingReason, log)
 	}
 	if !watcher.OnTurnJoining(sub.WS, sub.Turn) {
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the running turn is one the agent started on its own, which is never joined", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, "the running turn is one the agent started on its own, which is never joined", log)
 	}
 	switch outcome, err := q.sendJoinLocked(ctx, d, sub, running, sender, watcher, nil, "arrived", log); outcome {
 	case joinSendSent:
@@ -203,24 +204,24 @@ func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub underway
 		q.endArrivalWait(ctx, sub, "the vendor already recorded it", log)
 		return Disposition{Delivered: true}, nil
 	case joinSendAskOpen:
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, askOpenReason, log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, askOpenReason, log)
 	case joinSendNoSession:
 		return q.holdForReconnect(ctx, sub, err, log)
 	case joinSendTurnUnrecorded:
 		log.Error(opArrival, "could not record the turn before sending the prompt to join the running turn; it waits for it to end", dlog.Context{"cause": err.Error()})
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the prompt's turn could not be recorded", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, "the prompt's turn could not be recorded", log)
 	default:
 		log.Error(opArrival, "the shim refused the prompt sent to join the running turn; it waits for it to end", dlog.Context{"cause": err.Error()})
-		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the session would not take the prompt into the running turn", log)
+		return q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, "the session would not take the prompt into the running turn", log)
 	}
 }
 
 // awaitArrival records SUB's named wait, REASON, in words WHY, and answers it.
 // A prompt already waiting is recorded again under its new reason, keeping its
 // place.
-func (q *queue) awaitArrival(ctx context.Context, sub underway, reason wsm.ArrivalWaitReason, why string, log dlog.Logger) (Disposition, error) {
+func (q *queue) awaitArrival(ctx context.Context, sub underway, reason promptstate.ArrivalWaitReason, why string, log dlog.Logger) (Disposition, error) {
 	fields := dlog.Context{"turn": string(sub.Turn), "reason": reason.String(), "why": why, "already_waiting": sub.fromWait}
-	if err := q.deps.DB.PutArrivalWait(ctx, wsm.ArrivalWait{
+	if err := q.deps.DB.PutArrivalWait(ctx, promptstate.ArrivalWait{
 		Workspace: sub.WS, Turn: sub.Turn, Said: sub.Said, Origin: sub.Origin.String(), SentBy: sub.SentBy,
 		QueuedAt: q.deps.Now(), Reason: reason, Why: why,
 	}); err != nil {
@@ -279,10 +280,10 @@ func (q *queue) dropArrivalWait(ctx context.Context, sub underway, why string, l
 // waitedSubmission is the submission wait W stands for. A DRIVEN WAIT HAS HAD
 // ITS WAIT: whatever it waited on has ended, so it is delivered at once,
 // joining whatever turn runs.
-func waitedSubmission(w wsm.ArrivalWait) underway {
+func waitedSubmission(w promptstate.ArrivalWait) underway {
 	return underway{fromWait: true, gatePassSpent: w.GatePassSpent, Submission: Submission{
 		WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy,
-		Delivery: wsm.DeliveryOrdinary,
+		Delivery: promptstate.DeliveryOrdinary,
 	}}
 }
 
@@ -294,7 +295,7 @@ func (q *queue) withdrawArrivalLocked(ctx context.Context, ws ids.WorkspaceID, t
 		log.Error(opWithdraw, "could not read the arrival waits to withdraw the stopped prompt from them", dlog.Context{"turn": string(turn), "cause": err.Error()})
 		return false, fmt.Errorf("read the arrival waits of %q: %w", ws, err)
 	}
-	at := slices.IndexFunc(waits, func(w wsm.ArrivalWait) bool { return w.Turn == turn })
+	at := slices.IndexFunc(waits, func(w promptstate.ArrivalWait) bool { return w.Turn == turn })
 	if at < 0 {
 		return false, nil
 	}
@@ -380,20 +381,20 @@ func (e arrivalEdge) String() string {
 }
 
 // ends reports whether the edge is an event a wait of REASON waits on.
-func (e arrivalEdge) ends(reason wsm.ArrivalWaitReason) bool {
+func (e arrivalEdge) ends(reason promptstate.ArrivalWaitReason) bool {
 	switch e {
 	case arrivalSessionUp, arrivalBounceEnded, arrivalBoot:
 		return true
 	case arrivalTurnEnded:
-		return reason == wsm.WaitTurnEnd
+		return reason == promptstate.WaitTurnEnd
 	case arrivalLeaseChanged:
-		return reason == wsm.WaitMerge || reason == wsm.WaitBounce || reason == wsm.WaitSession || reason == wsm.WaitShutdown
+		return reason == promptstate.WaitMerge || reason == promptstate.WaitBounce || reason == promptstate.WaitSession || reason == promptstate.WaitShutdown
 	case arrivalGateAnswered:
-		return reason == wsm.WaitColdGate
+		return reason == promptstate.WaitColdGate
 	case arrivalCallSettled:
-		return reason == wsm.WaitShimCall
+		return reason == promptstate.WaitShimCall
 	case arrivalGateRaised:
-		return reason == wsm.WaitSession
+		return reason == promptstate.WaitSession
 	}
 	panic(fmt.Sprintf("promptqueue: undeclared arrival edge %d", int(e)))
 }
@@ -404,9 +405,9 @@ func (e arrivalEdge) ends(reason wsm.ArrivalWaitReason) bool {
 // never made (gatepass.go), and a handover raises the gate on the daemon that
 // makes it. A lease ending over a standing gate is that edge too
 // (OnLeaseChanged).
-func (e arrivalEdge) drives(w wsm.ArrivalWait) bool {
+func (e arrivalEdge) drives(w promptstate.ArrivalWait) bool {
 	return e.ends(w.Reason) ||
-		(e == arrivalGateRaised && w.Reason == wsm.WaitColdGate && passesColdGate(promptorigin.Named(w.Origin)))
+		(e == arrivalGateRaised && w.Reason == promptstate.WaitColdGate && passesColdGate(promptorigin.Named(w.Origin)))
 }
 
 // driveArrivalsLocked delivers, oldest first, every arrival wait of the
@@ -422,7 +423,7 @@ func (q *queue) driveArrivalsLocked(ctx context.Context, d *delivery, edge arriv
 		log.Error(opArrival, "could not read the arrival waits the event ends; they wait for the next one", dlog.Context{"edge": edge.String(), "cause": err.Error()})
 		return
 	}
-	var ended []wsm.ArrivalWait
+	var ended []promptstate.ArrivalWait
 	for _, w := range waits {
 		if edge.drives(w) {
 			ended = append(ended, w)
@@ -473,7 +474,7 @@ func (q *queue) driveArrivals(ctx context.Context, ws ids.WorkspaceID, edge arri
 }
 
 // DriveArrivalWaits implements Queue: the boot's drive of every stored wait,
-// the event a wait on the daemon's exit waits on (wsm.WaitShutdown) and the
+// the event a wait on the daemon's exit waits on (promptstate.WaitShutdown) and the
 // one that revives a workspace that has no shim for its waiting prompts. An
 // agent's create prompt held at a cold gate is driven with them
 // (driveCreatePromptsAtGate).

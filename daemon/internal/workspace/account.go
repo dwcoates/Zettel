@@ -2,7 +2,7 @@ package workspace
 
 import (
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // accountRootFor answers the account root a workspace's session spends from.
@@ -22,7 +22,7 @@ import (
 //
 // The precedence itself is account.RootFor's, the one the headless calls
 // about this workspace bill by too.
-func accountRootFor(accounts account.Resolver, dir string, session wsm.Session) string {
+func accountRootFor(accounts account.Resolver, dir string, session sessionstate.Session) string {
 	return account.RootFor(accounts, dir, session.SelectedConfigDir)
 }
 
@@ -34,7 +34,7 @@ func accountRootFor(accounts account.Resolver, dir string, session wsm.Session) 
 // bring-up re-decides the routing every time (daemon.md 10a), but a bounce
 // replaces the process under a session that is already filed somewhere — so it
 // spawns where that session LIVES, and only a choice moves it.
-func spawnRootFor(accounts account.Resolver, dir string, session wsm.Session) string {
+func spawnRootFor(accounts account.Resolver, dir string, session sessionstate.Session) string {
 	if session.SelectedConfigDir == "" && session.ConfigDir != "" {
 		return session.ConfigDir
 	}

@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // senderWorkspace is the workspace whose agent sends the prompts these tests
@@ -220,7 +220,7 @@ func TestASentPromptIsRecordedDurably(t *testing.T) {
 }
 
 // agentSentHold is a standing hold of TURN that SENDER's agent sent.
-func agentSentHold(turn string, sender *ids.WorkspaceID) wsm.HeldPrompt {
+func agentSentHold(turn string, sender *ids.WorkspaceID) promptstate.HeldPrompt {
 	held := standingHold(turn, "please review the parser", 0)
 	held.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT.String()
 	held.SentBy = sender
@@ -244,7 +244,7 @@ func TestAHeldAgentSentPromptIsHeadedByTheWorkspaceThatSentIt(t *testing.T) {
 	sender := senderWorkspace
 
 	// Act
-	h.resolver.SetHeldPrompts(testWorkspace, []wsm.HeldPrompt{agentSentHold("t1", &sender)}, false)
+	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{agentSentHold("t1", &sender)}, false)
 
 	// Assert
 	if got := addressLine(h.heldSender()); got != "← workspace parser-fix" {
@@ -259,7 +259,7 @@ func TestAHeldAgentSentPromptWhoseSenderCannotBeNamedIsHeadedUnnamed(t *testing.
 	sender := senderWorkspace
 
 	// Act
-	h.resolver.SetHeldPrompts(testWorkspace, []wsm.HeldPrompt{agentSentHold("t1", &sender)}, false)
+	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{agentSentHold("t1", &sender)}, false)
 
 	// Assert
 	if got := addressLine(h.heldSender()); got != "← unnamed workspace "+unnamedWorkspaceSender {
@@ -275,7 +275,7 @@ func TestAHeldAgentSentPromptWithNoRecordedSenderIsHeadedUnnamedAndIsAnError(t *
 	h := newHarness(t)
 
 	// Act
-	h.resolver.SetHeldPrompts(testWorkspace, []wsm.HeldPrompt{agentSentHold("t1", nil)}, false)
+	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{agentSentHold("t1", nil)}, false)
 
 	// Assert
 	if got := addressLine(h.heldSender()); got != "← unnamed workspace "+unnamedWorkspaceSender {
@@ -291,7 +291,7 @@ func TestAHeldPromptNoAgentSentHasNoSenderHeader(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.resolver.SetHeldPrompts(testWorkspace, []wsm.HeldPrompt{standingHold("t1", "a person typed this", 0)}, false)
+	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{standingHold("t1", "a person typed this", 0)}, false)
 
 	// Assert
 	if got := h.heldSender(); got != nil {

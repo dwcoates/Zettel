@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // page is one answered feed page.
@@ -536,12 +536,12 @@ func TestOpenFeedRecordsTheOpenAtInfoWithItsDuration(t *testing.T) {
 // registerStranger registers ws-other, a workspace with no parent: neither the
 // test workspace nor beneath it.
 func registerStranger(h *harness) {
-	h.DB.workspaces["ws-other"] = wsm.Workspace{ID: "ws-other", Dir: "/tmp/ws-other", Name: "other"}
+	h.DB.workspaces["ws-other"] = workspacestate.Workspace{ID: "ws-other", Dir: "/tmp/ws-other", Name: "other"}
 }
 
 // registerChild registers CHILD beneath PARENT.
 func registerChild(h *harness, child, parent ids.WorkspaceID) {
-	h.DB.workspaces[child] = wsm.Workspace{ID: child, Dir: "/tmp/" + string(child), Name: string(child), Parent: &parent}
+	h.DB.workspaces[child] = workspacestate.Workspace{ID: child, Dir: "/tmp/" + string(child), Name: string(child), Parent: &parent}
 }
 
 // childRowID is the FeedId of CHILD's bubble row on the test workspace's root

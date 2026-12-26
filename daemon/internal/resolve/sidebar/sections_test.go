@@ -7,6 +7,9 @@ import (
 	"time"
 	"zettel/protohelpers/rosterwalk"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -14,7 +17,6 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 
 	"google.golang.org/protobuf/proto"
@@ -130,17 +132,17 @@ func dirsInRoster(t *testing.T, r sidebar.Resolver) map[string]bool {
 // `forward_undelivered`. So the roster's completeness is not a rendering
 // nicety: every registry row must be findable there, whatever state it is in.
 func TestEveryRegisteredWorkspaceIsResolvableFromTheRoster(t *testing.T) {
-	task := wsm.Task{ID: ids.TaskID("task-1"), Title: "the task", CreatedAt: epoch}
-	assign := func(ws wsm.Workspace) wsm.Workspace {
+	task := workspacestate.Task{ID: ids.TaskID("task-1"), Title: "the task", CreatedAt: epoch}
+	assign := func(ws workspacestate.Workspace) workspacestate.Workspace {
 		id := task.ID
 		ws.Task = &id
 		return ws
 	}
-	close := func(ws wsm.Workspace) wsm.Workspace {
+	close := func(ws workspacestate.Workspace) workspacestate.Workspace {
 		ws.Finished = true
 		return ws
 	}
-	merge := func(ws wsm.Workspace) wsm.Workspace {
+	merge := func(ws workspacestate.Workspace) workspacestate.Workspace {
 		at := epoch
 		ws.MergedAt = &at
 		ws.Finished = true
@@ -149,7 +151,7 @@ func TestEveryRegisteredWorkspaceIsResolvableFromTheRoster(t *testing.T) {
 
 	tests := []struct {
 		name string
-		ws   wsm.Workspace
+		ws   workspacestate.Workspace
 	}{
 		{name: "an ordinary open workspace", ws: workspace("w-open", "open")},
 		{name: "a workspace assigned to no task", ws: workspace("w-unassigned", "unassigned")},
@@ -163,7 +165,7 @@ func TestEveryRegisteredWorkspaceIsResolvableFromTheRoster(t *testing.T) {
 			// Arrange.
 			r, _ := newResolver(t)
 			reg := registry(tt.ws)
-			reg.Tasks = []wsm.Task{task}
+			reg.Tasks = []workspacestate.Task{task}
 
 			// Act.
 			r.SetRegistry(reg)
@@ -276,13 +278,13 @@ func TestTheRecentlyMergedHeaderCountsEveryMerge(t *testing.T) {
 }
 
 // backloggedWorkspace is a registered workspace the user hid at the epoch.
-func backloggedWorkspace(id, name string) wsm.Workspace {
+func backloggedWorkspace(id, name string) workspacestate.Workspace {
 	return backloggedAt(workspace(id, name), 0)
 }
 
 // backloggedAt is WS backlogged D after the epoch: backlogged and its instant, together,
 // as wsm records them.
-func backloggedAt(ws wsm.Workspace, d time.Duration) wsm.Workspace {
+func backloggedAt(ws workspacestate.Workspace, d time.Duration) workspacestate.Workspace {
 	ws.Backlogged = true
 	ws.BackloggedAt = at(d)
 	return ws
@@ -375,7 +377,7 @@ func TestBacklogStatesItsFold(t *testing.T) {
 }
 
 // mergedIn is a workspace of REPOSITORY merged at offset D.
-func mergedIn(id string, repository wsm.Repository, d time.Duration) wsm.Workspace {
+func mergedIn(id string, repository workspacestate.Repository, d time.Duration) workspacestate.Workspace {
 	ws := workspace(id, id)
 	ws.Repo = repository.ID
 	ws.MergedAt = at(d)
@@ -387,7 +389,7 @@ func TestRecentlyMergedGroupsByRepositoryInTheRepositoryGroupingsOrder(t *testin
 	// Arrange: beta is listed first, alpha's place is first.
 	r, _ := newResolver(t)
 	reg := twoRepoRegistry(mergedIn("b1", otherRepo, 0), mergedIn("a1", repo, 0))
-	reg.Repositories = []wsm.Repository{otherRepo, repo}
+	reg.Repositories = []workspacestate.Repository{otherRepo, repo}
 
 	// Act.
 	r.SetRegistry(reg)
@@ -468,7 +470,7 @@ func TestRecentlyMergedKeepsACollapsedRepositorysRowsOnTheWire(t *testing.T) {
 func TestRecentlyMergedRecordsAMergeNamingAnUnregisteredRepository(t *testing.T) {
 	// Arrange.
 	r, surfaces := newResolver(t)
-	stray := mergedIn("stray", wsm.Repository{ID: ids.RepoID("repo-missing")}, 0)
+	stray := mergedIn("stray", workspacestate.Repository{ID: ids.RepoID("repo-missing")}, 0)
 
 	// Act.
 	r.SetRegistry(registry(stray, mergedIn("a1", repo, 0)))
@@ -690,7 +692,7 @@ func TestTheOpenCountCountsTheRowsTheOpenSectionLists(t *testing.T) {
 func TestTheOpenCountsUnfoldedIsTheSumOfTheSectionsUnfolded(t *testing.T) {
 	// Arrange: a folded repository section's rows are listed but folded.
 	r, _ := newResolver(t)
-	reg := twoRepoRegistry(workspace("w1", "one"), func() wsm.Workspace {
+	reg := twoRepoRegistry(workspace("w1", "one"), func() workspacestate.Workspace {
 		ws := workspace("w2", "two")
 		ws.Repo = otherRepo.ID
 		return ws
@@ -729,17 +731,17 @@ func TestTheOpenSectionsOwnFoldMovesNoCount(t *testing.T) {
 }
 
 func TestAFoldIndicatorCountsOnlyTheWorkspacesItsFoldHides(t *testing.T) {
-	child := func(id, name string, parent ids.WorkspaceID) wsm.Workspace {
+	child := func(id, name string, parent ids.WorkspaceID) workspacestate.Workspace {
 		ws := workspace(id, name)
 		ws.Parent = &parent
 		return ws
 	}
-	foldedParent := func() wsm.Workspace {
+	foldedParent := func() workspacestate.Workspace {
 		parent := workspace("w-p", "parent")
 		parent.ChildrenFolded = true
 		return parent
 	}
-	foldedSub := func() wsm.Subsection {
+	foldedSub := func() workspacestate.Subsection {
 		sub := subsection("sub", "sub", 1)
 		sub.Folded = true
 		return sub
@@ -757,7 +759,7 @@ func TestAFoldIndicatorCountsOnlyTheWorkspacesItsFoldHides(t *testing.T) {
 			name: "an empty folded subsection draws none",
 			reg: func() sidebar.Registry {
 				reg := registry(workspace("w1", "one"))
-				reg.Subsections = []wsm.Subsection{foldedSub()}
+				reg.Subsections = []workspacestate.Subsection{foldedSub()}
 				return reg
 			},
 		},
@@ -795,7 +797,7 @@ func TestAFoldIndicatorCountsOnlyTheWorkspacesItsFoldHides(t *testing.T) {
 			name: "a folded subsection counts its hidden members",
 			reg: func() sidebar.Registry {
 				reg := registry(in(workspace("w1", "one"), foldedSub()), in(workspace("w2", "two"), foldedSub()), workspace("w3", "three"))
-				reg.Subsections = []wsm.Subsection{foldedSub()}
+				reg.Subsections = []workspacestate.Subsection{foldedSub()}
 				return reg
 			},
 			working: []ids.WorkspaceID{"w1"},
@@ -805,7 +807,7 @@ func TestAFoldIndicatorCountsOnlyTheWorkspacesItsFoldHides(t *testing.T) {
 			name: "a folded subsection whose members are all visible draws none",
 			reg: func() sidebar.Registry {
 				reg := registry(in(workspace("w1", "one"), foldedSub()))
-				reg.Subsections = []wsm.Subsection{foldedSub()}
+				reg.Subsections = []workspacestate.Subsection{foldedSub()}
 				return reg
 			},
 			working: []ids.WorkspaceID{"w1"},
@@ -1036,7 +1038,7 @@ func TestEverySpacesFoldIsItsLeadsChildrenFoldWhateverIsCurrent(t *testing.T) {
 
 // queueView is a registry carrying WS across the fixture repository and
 // otherRepo.
-func queueView(ws ...wsm.Workspace) sidebar.Registry {
+func queueView(ws ...workspacestate.Workspace) sidebar.Registry {
 	return twoRepoRegistry(ws...)
 }
 
@@ -1051,8 +1053,8 @@ func inLine(ws ...ids.WorkspaceID) []sidebar.QueueEntry {
 }
 
 // pausedBy is a pause record the user wrote at epoch.
-func pausedBy() *wsm.MergeQueuePause {
-	return &wsm.MergeQueuePause{At: epoch, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}}
+func pausedBy() *mergestate.MergeQueuePause {
+	return &mergestate.MergeQueuePause{At: epoch, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}
 }
 
 func TestAQueuedMergeLeavesTheOpenCountsAlone(t *testing.T) {
@@ -1062,7 +1064,7 @@ func TestAQueuedMergeLeavesTheOpenCountsAlone(t *testing.T) {
 	other := workspace("w-other", "other")
 	other.Repo = otherRepo.ID
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w1", "w2"}, Line: inLine("w1", "w2")})
-	r.SetMergeQueue(wsm.RepoKey("/repos/two/.git"), sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w-other"}, Line: inLine("w-other")})
+	r.SetMergeQueue(mergestate.RepoKey("/repos/two/.git"), sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w-other"}, Line: inLine("w-other")})
 
 	// Act.
 	r.SetRegistry(queueView(workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three"), other))
@@ -1098,10 +1100,10 @@ func TestAMergeInLineTheRegistryDoesNotCarryIsRecorded(t *testing.T) {
 func TestTwoQueuesOfOneRepositoryAreRecorded(t *testing.T) {
 	// Arrange.
 	r, logs := newResolver(t)
-	r.SetMergeQueue(wsm.RepoKey("/a/.git"), sidebar.MergeQueue{Line: inLine("w1")})
+	r.SetMergeQueue(mergestate.RepoKey("/a/.git"), sidebar.MergeQueue{Line: inLine("w1")})
 	second := inLine("w2")
 	second[0].Admitted = false
-	r.SetMergeQueue(wsm.RepoKey("/b/.git"), sidebar.MergeQueue{Line: second})
+	r.SetMergeQueue(mergestate.RepoKey("/b/.git"), sidebar.MergeQueue{Line: second})
 
 	// Act.
 	r.SetRegistry(queueView(workspace("w1", "one"), workspace("w2", "two")))
@@ -1130,12 +1132,12 @@ func TestAGithubStandingOfAWorkspaceNotInTheRegistryIsRecorded(t *testing.T) {
 func TestEveryBandSectionStatesItsHeight(t *testing.T) {
 	tests := []struct {
 		name string
-		set  func(*wsm.SidebarView, wsm.SectionHeight)
+		set  func(*viewstate.SidebarView, viewstate.SectionHeight)
 		read func(t *testing.T, r sidebar.Resolver) (fitted bool, lines uint32, sized bool)
 	}{
 		{
 			name: "recently merged",
-			set:  func(v *wsm.SidebarView, h wsm.SectionHeight) { v.MergedHeight = h },
+			set:  func(v *viewstate.SidebarView, h viewstate.SectionHeight) { v.MergedHeight = h },
 			read: func(t *testing.T, r sidebar.Resolver) (bool, uint32, bool) {
 				s := latestPush(t, r).GetRecentlyMerged()
 				return s.GetFitted() != nil, s.GetSized().GetLines(), s.GetSized() != nil
@@ -1143,7 +1145,7 @@ func TestEveryBandSectionStatesItsHeight(t *testing.T) {
 		},
 		{
 			name: "hidden",
-			set:  func(v *wsm.SidebarView, h wsm.SectionHeight) { v.BacklogHeight = h },
+			set:  func(v *viewstate.SidebarView, h viewstate.SectionHeight) { v.BacklogHeight = h },
 			read: func(t *testing.T, r sidebar.Resolver) (bool, uint32, bool) {
 				s := latest(t, r).GetBacklog()
 				return s.GetFitted() != nil, s.GetSized().GetLines(), s.GetSized() != nil
@@ -1152,8 +1154,8 @@ func TestEveryBandSectionStatesItsHeight(t *testing.T) {
 	}
 	heights := []struct {
 		name   string
-		height wsm.SectionHeight
-	}{{"fitted", wsm.FittedHeight()}, {"sized to none", wsm.SizedHeight(0)}, {"sized to eight", wsm.SizedHeight(8)}}
+		height viewstate.SectionHeight
+	}{{"fitted", viewstate.FittedHeight()}, {"sized to none", viewstate.SizedHeight(0)}, {"sized to eight", viewstate.SizedHeight(8)}}
 	for _, tt := range tests {
 		for _, h := range heights {
 			t.Run(tt.name+" "+h.name, func(t *testing.T) {

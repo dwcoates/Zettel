@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // stateArm is the state arm TAB's kind draws.
@@ -138,7 +138,7 @@ func TestTheBubbleAndTheRosterAgreeOnEveryGeneratedLedger(t *testing.T) {
 		// Arrange
 		rounds := generatedLedger(rng)
 		queueHeld := rng.IntN(2) == 0
-		heldRounds := map[wsm.LeaseID]int64{}
+		heldRounds := map[ids.LeaseID]int64{}
 		live := false
 		for _, r := range rounds {
 			if r.EndedAt == nil {
@@ -195,14 +195,14 @@ func TestAQueuesHoldSparesAMergeWhoseTurnStillRuns(t *testing.T) {
 	tests := []struct {
 		name      string
 		queueHeld bool
-		state     wsm.MergeQueueState
+		state     mergestate.MergeQueueState
 		turn      ids.TurnID
 		want      bool
 	}{
-		{name: "a held queue holds a merge running no turn", queueHeld: true, state: wsm.MergeAdmitted, want: true},
-		{name: "a held queue spares a merge whose step's turn still runs", queueHeld: true, state: wsm.MergeAdmitted, turn: "t-1"},
-		{name: "a held queue spares a merge out of line on its repair", queueHeld: true, state: wsm.MergeRemediating},
-		{name: "a running queue holds nothing", state: wsm.MergeAdmitted},
+		{name: "a held queue holds a merge running no turn", queueHeld: true, state: mergestate.MergeAdmitted, want: true},
+		{name: "a held queue spares a merge whose step's turn still runs", queueHeld: true, state: mergestate.MergeAdmitted, turn: "t-1"},
+		{name: "a held queue spares a merge out of line on its repair", queueHeld: true, state: mergestate.MergeRemediating},
+		{name: "a running queue holds nothing", state: mergestate.MergeAdmitted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -213,7 +213,7 @@ func TestAQueuesHoldSparesAMergeWhoseTurnStillRuns(t *testing.T) {
 			h.mu.Unlock()
 
 			// Act
-			got := h.o.heldByQueue(tt.queueHeld, wsm.MergeQueueEntry{Workspace: theWorkspace, State: tt.state})
+			got := h.o.heldByQueue(tt.queueHeld, mergestate.MergeQueueEntry{Workspace: theWorkspace, State: tt.state})
 
 			// Assert
 			if got != tt.want {
@@ -451,7 +451,7 @@ func TestAHeldQueueSparesAMergeGotReadyToLand(t *testing.T) {
 			h.o.mu.Unlock()
 
 			// Act
-			got := h.o.heldByQueue(true, wsm.MergeQueueEntry{Workspace: r.ws, State: wsm.MergeAdmitted})
+			got := h.o.heldByQueue(true, mergestate.MergeQueueEntry{Workspace: r.ws, State: mergestate.MergeAdmitted})
 
 			// Assert
 			if got != tt.want {

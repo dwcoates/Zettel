@@ -9,6 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -16,7 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -128,7 +130,7 @@ type controller struct {
 // Schedule puts a schedule in force and announces it. The persisted row and
 // the push carry the SAME reason, because the push is rendered from the row
 // that was just written rather than from the caller's argument.
-func (c *controller) Schedule(ctx context.Context, s wsm.DrainSchedule) error {
+func (c *controller) Schedule(ctx context.Context, s deploystate.DrainSchedule) error {
 	fields := dlog.Context{"deadline": s.Deadline, "set_at": s.SetAt}
 	if s.SetAt.IsZero() {
 		s.SetAt = c.deps.Clock.Now()
@@ -239,7 +241,7 @@ func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) (
 			left++
 			continue
 		}
-		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, wsm.HolderDrain, wsm.PolicyHold)
+		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, sessionstate.HolderDrain, sessionstate.PolicyHold)
 		if err != nil {
 			// Another holder has the lease; its own policy already parks or
 			// refuses intake, so the drain needs none of its own.
@@ -334,7 +336,7 @@ func (c *controller) Cancel(ctx context.Context) error {
 }
 
 // Current reports the schedule in force.
-func (c *controller) Current(ctx context.Context) (*wsm.DrainSchedule, error) {
+func (c *controller) Current(ctx context.Context) (*deploystate.DrainSchedule, error) {
 	current, err := c.deps.DB.DrainSchedule(ctx)
 	if err != nil {
 		c.log.Error(opCurrent, "could not read the standing drain schedule", dlog.WithCause(nil, err))
@@ -537,7 +539,7 @@ func (c *controller) sweepInFlightSpawns(ctx context.Context) {
 // to fall free WITHOUT interrupting anything, announce, and exit. F is the
 // claim it runs under (claimFire): withdrawn, the fire ends with
 // errFireWithdrawn, its holds released, and nothing is announced.
-func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
+func (c *controller) fire(f *firing, s deploystate.DrainSchedule) error {
 	defer c.endFire(f)
 	ctx := f.ctx
 	fields := dlog.Context{"schedule": ScheduleID(s), "deadline": s.Deadline}
@@ -548,7 +550,7 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 	}
 	workspaces, err := c.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
-		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			// Run records it and fires again.
 			return fmt.Errorf("drain: fire: %w", err)
 		}
@@ -570,15 +572,15 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 	c.mu.Lock()
 	standing := c.scheduled
 	c.mu.Unlock()
-	held := make([]wsm.Lease, 0, len(workspaces))
+	held := make([]sessionstate.Lease, 0, len(workspaces))
 	for _, ws := range workspaces {
 		if lease, own := standing[ws.ID]; own {
 			c.log.Debug(opFire, "the standing schedule's own drain hold already holds this workspace",
 				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "lease": string(lease)}))
 			continue
 		}
-		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, wsm.HolderDrain, wsm.PolicyHold)
-		var otherHolder *wsm.LeaseHeldError
+		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, sessionstate.HolderDrain, sessionstate.PolicyHold)
+		var otherHolder *sessionstate.LeaseHeldError
 		switch {
 		case errors.As(err, &otherHolder):
 			// Another holder has the lease; its own policy already parks or

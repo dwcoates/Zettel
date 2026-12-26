@@ -6,13 +6,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A PROMPT IS HELD FOR A COLD GATE IF AND ONLY IF THE GATE STANDS (owner
 // ruling, 2026-12-22; docs/protobuf-design/cold-gate-answer-holds.md). No
 // stored hold says "cold gate": a prompt at a parked session waits on the
-// session (wsm.HoldReconnect), as any prompt whose session is not up does, and
+// session (promptstate.HoldReconnect), as any prompt whose session is not up does, and
 // is DRAWN at the gate exactly while the gate stands (publishTray). So a gate
 // that is gone, however it went, holds nothing: what waited is delivered once
 // the session is up, and nothing here asks how the gate went.
@@ -92,7 +92,7 @@ func (q *queue) discardAtGate(ctx context.Context, d *delivery, log dlog.Logger)
 		log.Error(opColdGate, "the prompts held at the cold gate could not be read; the clear is refused", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("read the holds for %q: %w", d.ws, err)
 	}
-	var at []wsm.HeldPrompt
+	var at []promptstate.HeldPrompt
 	for _, h := range standing {
 		if standingSessionHold(h) {
 			at = append(at, h)
@@ -106,7 +106,7 @@ func (q *queue) discardAtGate(ctx context.Context, d *delivery, log dlog.Logger)
 	for i, h := range at {
 		turns[i] = h.Turn
 	}
-	if err := q.retireHolds(ctx, d.ws, turns, wsm.Tombstone{Kind: tombstoneCleared, At: q.deps.Now()}); err != nil {
+	if err := q.retireHolds(ctx, d.ws, turns, promptstate.Tombstone{Kind: tombstoneCleared, At: q.deps.Now()}); err != nil {
 		log.Error(opColdGate, "the prompts held at the cold gate could not be discarded; the clear is refused", dlog.Context{
 			"held": len(turns), "cause": err.Error(),
 		})

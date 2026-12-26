@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/noticestate"
 )
 
 // prURL is prKey's address, the link every owned-follow case stores.
@@ -18,7 +19,7 @@ const anchorTold = "anchor-on-read"
 func ownLink(t *testing.T, s *rig, ws WorkspaceID, owned bool) {
 	t.Helper()
 	pr := prKey
-	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws, wsm.LinkSet{URL: prURL, Label: "The pull request at " + prURL, Owned: owned, PullRequest: &pr}); err != nil {
+	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws, linkstate.LinkSet{URL: prURL, Label: "The pull request at " + prURL, Owned: owned, PullRequest: &pr}); err != nil {
 		t.Fatalf("SetWorkspaceLink: %v", err)
 	}
 }
@@ -142,8 +143,8 @@ func TestARequestedFollowOutlivesAnOwnershipItNeverWas(t *testing.T) {
 // follow makes FOLLOWER follow FOLLOWED in the daemon's store.
 func follow(t *testing.T, s *rig, follower, followed WorkspaceID) {
 	t.Helper()
-	if _, err := s.daemon.SubscribeWorkspace(context.Background(), wsm.WorkspaceSubscription{Subscriber: follower, Followed: followed,
-		Events: wsm.AllWorkspaceEvents(), SubscribedAt: instant}); err != nil {
+	if _, err := s.daemon.SubscribeWorkspace(context.Background(), noticestate.WorkspaceSubscription{Subscriber: follower, Followed: followed,
+		Events: noticestate.AllWorkspaceEvents(), SubscribedAt: instant}); err != nil {
 		t.Fatalf("SubscribeWorkspace: %v", err)
 	}
 }

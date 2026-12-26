@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // theDeclaration is the reason a conflict resolution gives for declaring the
@@ -17,7 +17,7 @@ const theDeclaration = "master carries this fix as 774e33bd4b"
 
 // theWorkspacesQueue answers the queue the harness's workspace's entry stands
 // on.
-func theWorkspacesQueue(t *testing.T, h *harness) wsm.RepoKey {
+func theWorkspacesQueue(t *testing.T, h *harness) mergestate.RepoKey {
 	t.Helper()
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
@@ -35,14 +35,14 @@ func theWorkspacesQueue(t *testing.T, h *harness) wsm.RepoKey {
 // resolvedEntry stands a resolved rebase on the harness's workspace's queue
 // entry, as the conflict resolution's prompt records it, and answers the
 // queue it stands on.
-func resolvedEntry(t *testing.T, h *harness) wsm.RepoKey {
+func resolvedEntry(t *testing.T, h *harness) mergestate.RepoKey {
 	t.Helper()
 	repo := theWorkspacesQueue(t, h)
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	for i, entry := range h.db.queues[repo] {
 		if entry.Workspace == theWorkspace {
-			h.db.queues[repo][i].Resolved = &wsm.ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-resolve"}
+			h.db.queues[repo][i].Resolved = &mergestate.ResolvedRebase{Tip: "tip-sha", BranchHead: "head-sha", Turn: "turn-resolve"}
 		}
 	}
 	return repo
@@ -50,7 +50,7 @@ func resolvedEntry(t *testing.T, h *harness) wsm.RepoKey {
 
 // declarationOf answers the declaration the harness's workspace's queue entry
 // carries, "" when it carries none.
-func declarationOf(t *testing.T, h *harness, repo wsm.RepoKey) string {
+func declarationOf(t *testing.T, h *harness, repo mergestate.RepoKey) string {
 	t.Helper()
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()

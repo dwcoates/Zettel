@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // retireGoneRepositories retires every registered repository whose directory
@@ -55,7 +55,7 @@ func (s lastBoot) retireGoneRepositories(ctx context.Context, log dlog.Logger, r
 		// THE STORE JUDGES WHAT KEEPS THE REPOSITORY (wsm.RetireRepository):
 		// an open workspace, its own lead never counted, or live state.
 		retired, err := s.deps.DB.RetireRepository(ctx, repo.ID)
-		if errors.Is(err, wsm.ErrRepositoryInUse) {
+		if errors.Is(err, workspacestate.ErrRepositoryInUse) {
 			fields["refusal"] = err.Error()
 			log.Warn(op, "the repository directory is gone but its workspaces are still open or hold live state; the repository is kept", fields)
 			continue

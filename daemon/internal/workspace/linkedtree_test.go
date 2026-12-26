@@ -7,36 +7,38 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestLinkedTreeOf(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture, ws *wsm.Workspace)
+		arrange func(t *testing.T, f *fixture, ws *workspacestate.Workspace)
 		want    bool
 		// wantRecord is the message a failure is recorded with, empty for a
 		// success.
 		wantRecord string
 	}{
-		{name: "a tree on disk is answered", arrange: func(*testing.T, *fixture, *wsm.Workspace) {}, want: true},
-		{name: "a tree already gone is none", arrange: func(t *testing.T, _ *fixture, ws *wsm.Workspace) {
+		{name: "a tree on disk is answered", arrange: func(*testing.T, *fixture, *workspacestate.Workspace) {}, want: true},
+		{name: "a tree already gone is none", arrange: func(t *testing.T, _ *fixture, ws *workspacestate.Workspace) {
 			if err := os.RemoveAll(ws.Dir); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "a thread has none", arrange: func(_ *testing.T, _ *fixture, ws *wsm.Workspace) { ws.Kind = wsm.WorkspaceKindThread }},
-		{name: "a directory that cannot be read fails", wantRecord: "unreadable", arrange: func(t *testing.T, _ *fixture, ws *wsm.Workspace) {
+		{name: "a thread has none", arrange: func(_ *testing.T, _ *fixture, ws *workspacestate.Workspace) {
+			ws.Kind = workspacestate.WorkspaceKindThread
+		}},
+		{name: "a directory that cannot be read fails", wantRecord: "unreadable", arrange: func(t *testing.T, _ *fixture, ws *workspacestate.Workspace) {
 			file := filepath.Join(ws.Dir, "file")
 			if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			ws.Dir = filepath.Join(file, "tree")
 		}},
-		{name: "a repository that cannot be resolved fails", wantRecord: "unresolved", arrange: func(_ *testing.T, f *fixture, _ *wsm.Workspace) { f.db.repositories = nil }},
+		{name: "a repository that cannot be resolved fails", wantRecord: "unresolved", arrange: func(_ *testing.T, f *fixture, _ *workspacestate.Workspace) { f.db.repositories = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,14 +72,14 @@ func TestLinkedTreeOf(t *testing.T) {
 func TestEveryRemovalWaitsForItsRepositorysTurn(t *testing.T) {
 	tests := []struct {
 		name   string
-		remove func(v *verbs, f *fixture, ws wsm.Workspace, repo string) error
+		remove func(v *verbs, f *fixture, ws workspacestate.Workspace, repo string) error
 	}{
-		{name: "a finish", remove: func(v *verbs, f *fixture, ws wsm.Workspace, repo string) error {
-			v.removeFinishedTree(context.Background(), f.log.logger, ws, wsm.OutcomeAbandoned, true, &linkedTree{repo: repo, dir: ws.Dir})
+		{name: "a finish", remove: func(v *verbs, f *fixture, ws workspacestate.Workspace, repo string) error {
+			v.removeFinishedTree(context.Background(), f.log.logger, ws, workspacestate.OutcomeAbandoned, true, &linkedTree{repo: repo, dir: ws.Dir})
 			return nil
 		}},
-		{name: "a purge", remove: func(_ *verbs, f *fixture, ws wsm.Workspace, _ string) error { return purgeOf(f, ws) }},
-		{name: "a retire", remove: func(v *verbs, f *fixture, ws wsm.Workspace, repo string) error {
+		{name: "a purge", remove: func(_ *verbs, f *fixture, ws workspacestate.Workspace, _ string) error { return purgeOf(f, ws) }},
+		{name: "a retire", remove: func(v *verbs, f *fixture, ws workspacestate.Workspace, repo string) error {
 			_, err := v.retireTree(context.Background(), f.log.logger, "retire", ws, repo, finishedAt, dlog.Context{})
 			return err
 		}},

@@ -8,12 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -28,7 +29,7 @@ const PurgeAge = 3 * 24 * time.Hour
 // only a finished workspace that is not its repository's lead is. A finish
 // whose instant was never recorded, and a purge that stopped part way, are
 // due at once.
-func purgeDueAt(record wsm.Workspace) (time.Time, bool) {
+func purgeDueAt(record workspacestate.Workspace) (time.Time, bool) {
 	if !record.Finished || record.LeadsRepository() {
 		return time.Time{}, false
 	}
@@ -56,7 +57,7 @@ func purgeDueAt(record wsm.Workspace) (time.Time, bool) {
 // IT HOLDS THE WORKSPACE'S DIRECTORY GATE throughout (holdDirGate), so its
 // worktree is never removed beside a finish still removing it, nor under an
 // open on another daemon that is restoring it.
-func (v *verbs) purge(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) purge(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	release, err := v.holdDirGate(ctx, log, opPurge, record.ID)
 	if err != nil {
 		return fmt.Errorf("purge: %w", err)
@@ -66,7 +67,7 @@ func (v *verbs) purge(ctx context.Context, log dlog.Logger, record wsm.Workspace
 }
 
 // purgeHeld is purge for a caller that holds the workspace's directory gate.
-func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	ws := record.ID
 	if !record.Finished {
 		panic(fmt.Sprintf("workspace: purge of %q, which is open; only a finished workspace is purged", ws))
@@ -92,7 +93,7 @@ func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record wsm.Works
 	if err := v.deps.DB.OwePurge(ctx, ws, v.now()); err != nil {
 		// A WORKSPACE REOPENED since the pass read it is no longer finished:
 		// an answer, never a failure, and nothing is purged.
-		if errors.Is(err, wsm.ErrNotFinished) {
+		if errors.Is(err, workspacestate.ErrNotFinished) {
 			log.Info(opPurge, "the workspace was reopened before its purge; nothing was purged", nil)
 			return errReopened
 		}
@@ -105,11 +106,11 @@ func (v *verbs) purgeHeld(ctx context.Context, log dlog.Logger, record wsm.Works
 		}
 	}
 	switch record.Kind {
-	case wsm.WorkspaceKindRepository:
+	case workspacestate.WorkspaceKindRepository:
 		if err := v.removeLeftTree(ctx, log, record); err != nil {
 			return err
 		}
-	case wsm.WorkspaceKindThread:
+	case workspacestate.WorkspaceKindThread:
 		if err := v.destroyThread(ctx, log, opPurge, record); err != nil {
 			return err
 		}
@@ -161,7 +162,7 @@ var errHasChildren = errors.New("workspace: other workspaces still name it as th
 // whose purge stopped part way. A tree already gone is nothing to remove. The
 // removal is forced: the workspace is finished, so whatever its tree still
 // holds was left behind with it.
-func (v *verbs) removeLeftTree(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) removeLeftTree(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	tree, err := v.linkedTreeOf(ctx, log, opPurge, record,
 		logsite.Msg("could not tell whether the worktree is present; nothing more was purged"),
 		logsite.Msg("could not resolve the repository to remove the worktree from; nothing more was purged"))
@@ -206,7 +207,7 @@ func (v *verbs) PurgeDue(ctx context.Context, now time.Time, skip func(ids.Works
 		return PurgePass{}, nil, fmt.Errorf("purge the finished workspaces: list the workspaces: %w", err)
 	}
 	type due struct {
-		record wsm.Workspace
+		record workspacestate.Workspace
 		at     time.Time
 	}
 	var ready []due
@@ -292,7 +293,7 @@ func (v *verbs) UndoCreation(ctx context.Context, ws ids.WorkspaceID) error {
 }
 
 // undoCreation is UndoCreation's body, for a caller that holds RECORD.
-func (v *verbs) undoCreation(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) undoCreation(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	ws := record.ID
 	release, err := v.holdDirGate(ctx, log, opPurge, ws)
 	if err != nil {
@@ -302,7 +303,7 @@ func (v *verbs) undoCreation(ctx context.Context, log dlog.Logger, record wsm.Wo
 	if _, err := v.endSession(ctx, log, ws, "UndoCreation"); err != nil {
 		return fmt.Errorf("undo the creation of %q: %w", ws, err)
 	}
-	if err := v.deps.DB.MarkFinished(ctx, ws, wsm.Finish{At: v.now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := v.deps.DB.MarkFinished(ctx, ws, workspacestate.Finish{At: v.now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		log.Error(opPurge, "could not record the undone creation finished; nothing was destroyed", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("undo the creation of %q: %w", ws, err)
 	}
@@ -431,7 +432,7 @@ func (p *Purger) once(ctx context.Context) time.Time {
 
 // Finished implements wsedges.Observer: a new finish may be due sooner than
 // anything the purger sleeps toward, so it reads the registry again.
-func (p *Purger) Finished(wsm.Workspace, wsm.FinishOutcome) { p.Wake() }
+func (p *Purger) Finished(workspacestate.Workspace, workspacestate.FinishOutcome) { p.Wake() }
 
 // TurnStarted implements wsedges.Observer.
 func (p *Purger) TurnStarted(ids.WorkspaceID) {}
@@ -449,7 +450,7 @@ func (p *Purger) NeedsInput(ids.WorkspaceID) {}
 func (p *Purger) Landed(ids.WorkspaceID) {}
 
 // PullRequestOwned implements wsedges.Observer.
-func (p *Purger) PullRequestOwned(ids.WorkspaceID, wsm.PullRequestKey) {}
+func (p *Purger) PullRequestOwned(ids.WorkspaceID, linkstate.PullRequestKey) {}
 
 // Evicted implements wsedges.Observer.
 func (p *Purger) Evicted(ids.WorkspaceID, string) {}
@@ -458,4 +459,4 @@ func (p *Purger) Evicted(ids.WorkspaceID, string) {}
 func (p *Purger) ColdGated(ids.WorkspaceID) {}
 
 // Retargeted implements wsedges.Observer.
-func (p *Purger) Retargeted(wsm.ParentChange) {}
+func (p *Purger) Retargeted(workspacestate.ParentChange) {}

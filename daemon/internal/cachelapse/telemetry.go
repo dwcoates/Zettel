@@ -3,10 +3,10 @@ package cachelapse
 import (
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // Telemetry is where the Keeper reports what happens to every workspace's
@@ -28,7 +28,7 @@ type Telemetry interface {
 	ObserveColdGate(ws ids.WorkspaceID, outcome string, idle time.Duration)
 	// ObserveKeepaliveRun records one ended keep-alive run of WS: how many
 	// keep-alives it sent, what they spent and how it ended (runspend.go).
-	ObserveKeepaliveRun(ws ids.WorkspaceID, run wsm.KeepaliveRun)
+	ObserveKeepaliveRun(ws ids.WorkspaceID, run sessionstate.KeepaliveRun)
 }
 
 // How an asked-for keep-alive ended (Telemetry.ObserveBeat).

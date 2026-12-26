@@ -14,7 +14,7 @@ import (
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/clock"
 )
 
@@ -73,7 +73,7 @@ type landingEnd struct {
 // the log at LOGPATH, and answers its end. LOCK is the main checkout's, which it
 // hands to the script. A landing it stopped waiting for is errLandingLeft, or
 // the cause that cut CTX, the run's.
-func (o *orchestrator) runLanding(ctx context.Context, r *finishRun, f wsm.RemediationFinish, lock *recordlock.Inheritable, repoRoot string, argv []string, logPath string, fields dlog.Context) (landingEnd, error) {
+func (o *orchestrator) runLanding(ctx context.Context, r *finishRun, f deploystate.RemediationFinish, lock *recordlock.Inheritable, repoRoot string, argv []string, logPath string, fields dlog.Context) (landingEnd, error) {
 	fields = withField(fields, "log", logPath)
 	out, err := createLog(logPath)
 	if err != nil {
@@ -121,7 +121,7 @@ func (o *orchestrator) landingOutput(logPath string, fields dlog.Context) string
 // ENDED once it is over: no run of the finish starts here until then
 // (startRemediationFinish), and one starts right after. IT WAITS FOR R TOO,
 // since a run still registered would swallow that start.
-func (o *orchestrator) leaveLanding(r *finishRun, f wsm.RemediationFinish, ended <-chan scriptrunner.Exit, fields dlog.Context) {
+func (o *orchestrator) leaveLanding(r *finishRun, f deploystate.RemediationFinish, ended <-chan scriptrunner.Exit, fields dlog.Context) {
 	over := make(chan struct{})
 	o.mu.Lock()
 	o.landingsLeft[f.Workspace] = over

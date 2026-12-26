@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // recordturn_test.go covers recordTurn: every turn this queue opens is recorded
@@ -20,7 +20,7 @@ import (
 
 // mergeTabAddress is a merge tab's output address.
 func mergeTabAddress() *sessionwatcher.OutputAddress {
-	lease := wsm.NewLeaseID()
+	lease := ids.NewLeaseID()
 	parent := feedid.Ref{WS: theWorkspace, Feed: feedid.Feed{Merge: &lease}, Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: string(lease)}}
 	return &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}, Parent: &parent}
 }
@@ -28,7 +28,7 @@ func mergeTabAddress() *sessionwatcher.OutputAddress {
 // recordWithOrigin records turn t1 of the given origin.
 func recordWithOrigin(t *testing.T, h *harness, origin conversationv1.PromptOrigin) {
 	t.Helper()
-	turn := wsm.Turn{ID: "t1", Workspace: theWorkspace, Origin: origin.String(), StartedAt: h.q.deps.Now()}
+	turn := promptstate.Turn{ID: "t1", Workspace: theWorkspace, Origin: origin.String(), StartedAt: h.q.deps.Now()}
 	if err := h.q.recordTurn(context.Background(), turn, h.log.Global()); err != nil {
 		t.Fatalf("recordTurn: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestRecordTurnSurfacesAFailedWrite(t *testing.T) {
 	h.db.putTurnErr = boom
 
 	// Act
-	err := h.q.recordTurn(context.Background(), wsm.Turn{ID: "t1", Workspace: theWorkspace, StartedAt: h.q.deps.Now()}, h.log.Global())
+	err := h.q.recordTurn(context.Background(), promptstate.Turn{ID: "t1", Workspace: theWorkspace, StartedAt: h.q.deps.Now()}, h.log.Global())
 
 	// Assert
 	if !errors.Is(err, boom) {
@@ -141,7 +141,7 @@ func TestRecordTurnHandsNothingToTheFeedOnAFailedWrite(t *testing.T) {
 	h.db.putTurnErr = errors.New("disk full")
 
 	// Act
-	_ = h.q.recordTurn(context.Background(), wsm.Turn{ID: "t1", Workspace: theWorkspace, StartedAt: h.q.deps.Now()}, h.log.Global())
+	_ = h.q.recordTurn(context.Background(), promptstate.Turn{ID: "t1", Workspace: theWorkspace, StartedAt: h.q.deps.Now()}, h.log.Global())
 
 	// Assert
 	if _, ok := h.feed.turnAddress("t1"); ok {

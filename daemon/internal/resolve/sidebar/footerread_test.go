@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -12,7 +14,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -214,9 +215,9 @@ func TestAFactThatMovesNothingRendersOnceTheClockMovedSomething(t *testing.T) {
 			}, before: "loaded", after: "unloaded"},
 		{name: "an idle shim's hold runs out", reg: pair, about: "b",
 			arrange: func(r sidebarResolver) { liveRegistry(r, pair); r.SetInteracted("a", epoch) },
-			due:     epoch.Add(wsm.ShimIdleHold),
+			due:     epoch.Add(sessionstate.ShimIdleHold),
 			drawn: func(_ *testing.T, r sidebarResolver) string {
-				return strconv.FormatBool(r.ShimHold("a") == wsm.ShimHold{})
+				return strconv.FormatBool(r.ShimHold("a") == visibilitystate.ShimHold{})
 			}, before: "false", after: "true"},
 	}
 	for _, tt := range tests {

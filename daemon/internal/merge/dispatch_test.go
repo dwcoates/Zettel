@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // dispatched has the lead dispatch D to itself on the check owed now,
@@ -45,12 +45,12 @@ func withRemediation(t *testing.T, h *harness) {
 	t.Helper()
 	ctx := context.Background()
 	h.db.mu.Lock()
-	h.db.workspaces["ws-fixer"] = wsm.Workspace{ID: "ws-fixer", Name: "deploy-fixer", Repo: theRepository, Finished: true}
+	h.db.workspaces["ws-fixer"] = workspacestate.Workspace{ID: "ws-fixer", Name: "deploy-fixer", Repo: theRepository, Finished: true}
 	h.db.mu.Unlock()
 	if err := h.db.RecordMergeQueueLead(ctx, deployCheckKey(h), "ws-fixer"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.db.MarkLeadBriefed(ctx, wsm.SpaceMergeQueue, theRepository); err != nil {
+	if err := h.db.MarkLeadBriefed(ctx, workspacestate.SpaceMergeQueue, theRepository); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.DispatchDeployCheck(ctx, deployCheckKey(h), deployStarted, deployStarted, aFixerTurn); err != nil {

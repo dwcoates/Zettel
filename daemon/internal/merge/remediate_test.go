@@ -12,12 +12,14 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // failingSuiteRun is a gate run whose whole suite finished with one failure.
@@ -80,8 +82,8 @@ func TestAHeadWhoseSuiteFailsStepsAsideOutOfLine(t *testing.T) {
 	if len(line) != 1 || line[0].Workspace != "ws-b" {
 		t.Fatalf("line = %+v, want only ws-b in line", line)
 	}
-	if !slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool {
-		return e.Workspace == theWorkspace && e.State == wsm.MergeRemediating
+	if !slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool {
+		return e.Workspace == theWorkspace && e.State == mergestate.MergeRemediating
 	}) {
 		t.Fatalf("queue = %+v, want the failed head remediating", queue)
 	}
@@ -172,7 +174,7 @@ func TestDequeuingARemediatingMergeDropsItsEntryAndItsLease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MergeQueue: %v", err)
 	}
-	if slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == theWorkspace }) {
+	if slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == theWorkspace }) {
 		t.Fatalf("queue = %+v, want the remediating merge gone", queue)
 	}
 	c.h.db.mu.Lock()
@@ -214,7 +216,7 @@ func TestARequeueLeavesAMergeRemediatingOutOfLineOnItsRepairingTurn(t *testing.T
 			if err != nil || wait == nil || standing != wait || !pending {
 				t.Fatalf("err %v, wait %p then %p, pending %v; want the same wait and record standing", err, wait, standing, pending)
 			}
-			if got := entryIn(t, c.h, theWorkspace).State; got != wsm.MergeRemediating {
+			if got := entryIn(t, c.h, theWorkspace).State; got != mergestate.MergeRemediating {
 				t.Fatalf("state = %s, want it remediating still", got)
 			}
 			if rec, failed := dlog.FindRecord(c.h.logs.Records(), dlog.RecordQuery{Level: "error"}); failed {
@@ -240,7 +242,7 @@ func TestARemediatingMergeReturnsOnceItsFixingTurnEnded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MergeQueue: %v", err)
 	}
-	if !slices.ContainsFunc(inLine(queue), func(e wsm.MergeQueueEntry) bool { return e.Workspace == theWorkspace }) {
+	if !slices.ContainsFunc(inLine(queue), func(e mergestate.MergeQueueEntry) bool { return e.Workspace == theWorkspace }) {
 		t.Fatalf("line = %+v, want the remediated merge back in line", inLine(queue))
 	}
 	if n := c.prompts(theWorkspace, fixOrigin); n != 1 {
@@ -291,8 +293,8 @@ func TestASuspensionWithdrawsTheWaitOnAFixingTurnRatherThanReturningTheMerge(t *
 	if err != nil {
 		t.Fatalf("MergeQueue: %v", err)
 	}
-	if still || !slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool {
-		return e.Workspace == theWorkspace && e.State == wsm.MergeRemediating
+	if still || !slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool {
+		return e.Workspace == theWorkspace && e.State == mergestate.MergeRemediating
 	}) {
 		t.Fatalf("wait still armed=%v, queue %+v; want the wait withdrawn and the merge still remediating", still, queue)
 	}
@@ -348,7 +350,7 @@ func TestAHeadThatStepsAsideHandsItsSessionNothingAndRecordsItsBrief(t *testing.
 
 // stepAsideRun answers a run of the harness's merge, its entry admitted at
 // the head, and the cause its context was cut with.
-func stepAsideRun(t *testing.T, h *harness, state wsm.MergeQueueState) (*run, func() error) {
+func stepAsideRun(t *testing.T, h *harness, state mergestate.MergeQueueState) (*run, func() error) {
 	t.Helper()
 	enqueue(t, h)
 	h.db.mu.Lock()
@@ -360,7 +362,7 @@ func stepAsideRun(t *testing.T, h *harness, state wsm.MergeQueueState) (*run, fu
 }
 
 // entryState answers the state of the harness's merge's entry.
-func entryState(t *testing.T, h *harness) wsm.MergeQueueState {
+func entryState(t *testing.T, h *harness) mergestate.MergeQueueState {
 	t.Helper()
 	entry, err := h.o.entryOf(context.Background(), h.repoKey(), theWorkspace)
 	if err != nil {
@@ -381,7 +383,7 @@ func TestAStepAsideLeavesARunAnotherEndTookFirstToThatEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			r, cause := stepAsideRun(t, h, wsm.MergeAdmitted)
+			r, cause := stepAsideRun(t, h, mergestate.MergeAdmitted)
 			h.o.mu.Lock()
 			tc.took(h.o, r)
 			h.o.mu.Unlock()
@@ -399,7 +401,7 @@ func TestAStepAsideLeavesARunAnotherEndTookFirstToThatEnd(t *testing.T) {
 			if away && why.by == suspendAsideForTests.by {
 				t.Fatal("the step aside marked the run taken away, want it left to the end that took it")
 			}
-			if got := entryState(t, h); got != wsm.MergeRemediating {
+			if got := entryState(t, h); got != mergestate.MergeRemediating {
 				t.Fatalf("entry state = %v, want remediating for that end to read", got)
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opRemediate,
@@ -419,7 +421,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 	// its write waits for the line the raise holds. The run has let go, so the
 	// raise does not wait for its end.
 	h := newHarness(t)
-	r, _ := stepAsideRun(t, h, wsm.MergeAdmitted)
+	r, _ := stepAsideRun(t, h, mergestate.MergeAdmitted)
 	h.o.mu.Lock()
 	h.o.runsByWorkspace[theWorkspace] = r
 	h.o.mu.Unlock()
@@ -434,7 +436,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 	h.db.mu.Lock()
 	h.db.onQueueRead = func() {
 		readOnce.Do(func() {
-			h.o.onLineWait = func(wsm.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
+			h.o.onLineWait = func(mergestate.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
 			go func() {
 				aside, cause := h.o.stepAside(context.Background(), r, AsideForTests)
 				done <- stepped{aside, cause}
@@ -452,7 +454,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 	if !got.aside || !errors.Is(got.cause, errMergeStopping) {
 		t.Fatalf("stepAside = %v, %v; want the run stopped for the gate's end", got.aside, got.cause)
 	}
-	if state := entryState(t, h); state != wsm.MergeAdmitted {
+	if state := entryState(t, h); state != mergestate.MergeAdmitted {
 		t.Fatalf("entry state = %v, want it still admitted for the gate's requeue", state)
 	}
 	h.o.mu.Lock()
@@ -470,7 +472,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 func TestAStepAsideThatCannotLeaveTheLineFixesAtTheHead(t *testing.T) {
 	// Arrange: the entry is not admitted, so the store refuses the step aside.
 	h := newHarness(t)
-	r, cause := stepAsideRun(t, h, wsm.MergeQueued)
+	r, cause := stepAsideRun(t, h, mergestate.MergeQueued)
 
 	// Act
 	h.o.stepAside(context.Background(), r, AsideForTests)
@@ -486,7 +488,7 @@ func TestAStepAsideThatCannotLeaveTheLineFixesAtTheHead(t *testing.T) {
 	if away || suspending || left {
 		t.Fatalf("taken away %v, suspending %v, marked out of line %v, want none", away, suspending, left)
 	}
-	if got := entryState(t, h); got != wsm.MergeQueued {
+	if got := entryState(t, h); got != mergestate.MergeQueued {
 		t.Fatalf("entry state = %v, want it unchanged", got)
 	}
 	record, ok := h.recordFor("error", opRemediate)
@@ -512,7 +514,7 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			r, _ := stepAsideRun(t, h, wsm.MergeRemediating)
+			r, _ := stepAsideRun(t, h, mergestate.MergeRemediating)
 			tc.arrange(h, r)
 
 			// Act
@@ -531,9 +533,9 @@ func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
 	// Arrange: the wait runs out while the merge still ends.
 	h := newHarness(t)
 	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
-	r, _ := stepAsideRun(t, h, wsm.MergeRemediating)
+	r, _ := stepAsideRun(t, h, mergestate.MergeRemediating)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()][0].Aside = wsm.MergeAsideWaitingConflicts
+	h.db.queues[h.repoKey()][0].Aside = mergestate.MergeAsideWaitingConflicts
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
 	h.o.takenAway[theWorkspace] = suspendAsideForTests
@@ -576,27 +578,27 @@ func TestAStepAsideWaitsForTheChainDecisionThatReadItsLine(t *testing.T) {
 	// Arrange: ws-a heads ws-b, both admitted in line. The chain's queue read
 	// starts ws-a's step aside and returns only once its write waits for the
 	// line; the paused read, still inside the decision, records the line.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), admittedEntry("ws-b")})
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a"), admittedEntry("ws-b")})
 	runs := standChain(t, h, []ids.WorkspaceID{"ws-a", "ws-b"}, "")
 	waiting := make(chan struct{})
 	var waitOnce, readOnce sync.Once
-	h.o.onLineWait = func(wsm.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
+	h.o.onLineWait = func(mergestate.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
 	stepped := make(chan error, 1)
 	h.db.onQueueRead = func() {
 		readOnce.Do(func() {
 			go func() {
 				stepped <- h.o.leaveLine(runs[0], func() error {
-					_, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), "ws-a", wsm.MergeAsideTests)
+					_, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), "ws-a", mergestate.MergeAsideTests)
 					return err
 				})
 			}()
 			<-waiting
 		})
 	}
-	var duringDecision []wsm.MergeQueueEntry
+	var duringDecision []mergestate.MergeQueueEntry
 	h.db.onPausedRead = func() {
 		h.db.mu.Lock()
-		duringDecision = append([]wsm.MergeQueueEntry(nil), h.db.queues[h.repoKey()]...)
+		duringDecision = append([]mergestate.MergeQueueEntry(nil), h.db.queues[h.repoKey()]...)
 		h.db.mu.Unlock()
 	}
 
@@ -608,14 +610,16 @@ func TestAStepAsideWaitsForTheChainDecisionThatReadItsLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the step aside's line write = %v, want nil", err)
 	}
-	if len(duringDecision) == 0 || duringDecision[0].Workspace != "ws-a" || duringDecision[0].State != wsm.MergeAdmitted {
+	if len(duringDecision) == 0 || duringDecision[0].Workspace != "ws-a" || duringDecision[0].State != mergestate.MergeAdmitted {
 		t.Fatalf("the line inside the chain's decision = %+v, want ws-a still admitted first: the step aside wrote under it", duringDecision)
 	}
 	if loggedLike(h, offFront) {
 		t.Fatal("the chain was recorded as off its queue's front")
 	}
 	queue, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	if !slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == "ws-a" && e.State == wsm.MergeRemediating }) {
+	if !slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool {
+		return e.Workspace == "ws-a" && e.State == mergestate.MergeRemediating
+	}) {
 		t.Fatalf("queue %+v, want ws-a remediating once the decision let the step aside write", queue)
 	}
 }
@@ -626,10 +630,10 @@ func TestAStepAsideWaitsForTheChainDecisionThatReadItsLine(t *testing.T) {
 // with a line that no longer holds it.
 func TestALineReadAfterAStepAsideMeetsTheHeadMarked(t *testing.T) {
 	// Arrange
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), admittedEntry("ws-b")})
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a"), admittedEntry("ws-b")})
 	runs := standChain(t, h, []ids.WorkspaceID{"ws-a", "ws-b"}, "")
 	if err := h.o.leaveLine(runs[0], func() error {
-		_, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), "ws-a", wsm.MergeAsideTests)
+		_, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), "ws-a", mergestate.MergeAsideTests)
 		return err
 	}); err != nil {
 		t.Fatalf("leaveLine: %v", err)
@@ -659,7 +663,7 @@ func TestLeaveLine(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a")})
+			h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a")})
 			runs := standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
 			var markedAtWrite, lockedAtWrite bool
 
@@ -701,7 +705,7 @@ func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
 	// Arrange: the take-back is held until the test ends. The run is no real
 	// one, so the test ends it before the take-back waits for it to let go.
 	h := newHarness(t)
-	r, cause := stepAsideRun(t, h, wsm.MergeAdmitted)
+	r, cause := stepAsideRun(t, h, mergestate.MergeAdmitted)
 	held := make(chan struct{})
 	t.Cleanup(func() { close(r.finished); close(held); h.o.live.Wait() })
 	h.o.onStepAside = func(ids.WorkspaceID) { <-held }
@@ -735,7 +739,7 @@ func (c *chain) keepMergeTurns() {
 	defer c.h.queue.mu.Unlock()
 	c.h.queue.onSubmit = func(sub promptapi.Submission) {
 		c.h.db.mu.Lock()
-		c.h.db.turns[sub.WS] = append(c.h.db.turns[sub.WS], wsm.Turn{ID: sub.Turn, Workspace: sub.WS})
+		c.h.db.turns[sub.WS] = append(c.h.db.turns[sub.WS], promptstate.Turn{ID: sub.Turn, Workspace: sub.WS})
 		c.h.db.mu.Unlock()
 	}
 }
@@ -790,15 +794,15 @@ func conflictAsideScenarioWith(t *testing.T, arrange func(*chain)) *chain {
 }
 
 // entryOf answers ws's entry in the chain's queue, and whether it stands.
-func (c *chain) entryOf(t *testing.T, ws ids.WorkspaceID) (wsm.MergeQueueEntry, bool) {
+func (c *chain) entryOf(t *testing.T, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool) {
 	t.Helper()
 	queue, err := c.h.db.MergeQueue(context.Background(), c.h.repoKey())
 	if err != nil {
 		t.Fatalf("MergeQueue: %v", err)
 	}
-	at := slices.IndexFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == ws })
+	at := slices.IndexFunc(queue, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == ws })
 	if at < 0 {
-		return wsm.MergeQueueEntry{}, false
+		return mergestate.MergeQueueEntry{}, false
 	}
 	return queue[at], true
 }
@@ -1051,21 +1055,21 @@ func TestARestartMidConflictStepAsideTakesTheMergeBackRemediatingItsConflicts(t 
 func TestStepsAside(t *testing.T) {
 	cases := []struct {
 		name    string
-		line    []wsm.MergeQueueEntry
+		line    []mergestate.MergeQueueEntry
 		head    bool
 		why     AsideReason
 		readErr error
 		want    bool
 	}{
-		{name: "a head with a merge behind it steps aside for its tests", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
+		{name: "a head with a merge behind it steps aside for its tests", line: []mergestate.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			head: true, why: AsideForTests, want: true},
-		{name: "a head with a merge behind it keeps its place for its conflicts", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
+		{name: "a head with a merge behind it keeps its place for its conflicts", line: []mergestate.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			head: true, why: AsideForConflicts},
-		{name: "a head alone in line repairs in place", line: []wsm.MergeQueueEntry{admittedEntry("ws-a")},
+		{name: "a head alone in line repairs in place", line: []mergestate.MergeQueueEntry{admittedEntry("ws-a")},
 			head: true, why: AsideForTests},
-		{name: "a run that does not head its queue never steps aside", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
+		{name: "a run that does not head its queue never steps aside", line: []mergestate.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			why: AsideForTests},
-		{name: "a queue that cannot be read keeps the head where it stands", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
+		{name: "a queue that cannot be read keeps the head where it stands", line: []mergestate.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			head: true, why: AsideForTests, readErr: errors.New("store gone")},
 	}
 	for _, tc := range cases {
@@ -1128,28 +1132,28 @@ func TestAsideReasonOf(t *testing.T) {
 }
 
 func TestReturnedLease(t *testing.T) {
-	const own = wsm.LeaseID("lease-own")
+	const own = ids.LeaseID("lease-own")
 	cases := []struct {
 		name    string
 		queued  bool
-		aside   wsm.MergeAside
-		lease   *wsm.Lease
+		aside   mergestate.MergeAside
+		lease   *sessionstate.Lease
 		readErr error
-		want    wsm.LeaseID
+		want    ids.LeaseID
 		wantErr string
 	}{
-		{name: "a test step aside gives up its merge lease", queued: true, aside: wsm.MergeAsideTests,
-			lease: &wsm.Lease{ID: own, Holder: wsm.HolderMerge}, want: own},
-		{name: "a conflict step aside gives up its merge lease", queued: true, aside: wsm.MergeAsideConflicts,
-			lease: &wsm.Lease{ID: own, Holder: wsm.HolderMerge}, want: own},
-		{name: "a head step aside gives up no other holder's lease", queued: true, aside: wsm.MergeAsideTests,
-			lease: &wsm.Lease{ID: own, Holder: wsm.HolderRestart}},
-		{name: "a head step aside holding no lease gives up none", queued: true, aside: wsm.MergeAsideTests},
-		{name: "a waiting conflict gives up another run's merge lease", queued: true, aside: wsm.MergeAsideWaitingConflicts,
-			lease: &wsm.Lease{ID: own, Holder: wsm.HolderMerge}},
-		{name: "a waiting conflict reads no lease", queued: true, aside: wsm.MergeAsideWaitingConflicts,
+		{name: "a test step aside gives up its merge lease", queued: true, aside: mergestate.MergeAsideTests,
+			lease: &sessionstate.Lease{ID: own, Holder: sessionstate.HolderMerge}, want: own},
+		{name: "a conflict step aside gives up its merge lease", queued: true, aside: mergestate.MergeAsideConflicts,
+			lease: &sessionstate.Lease{ID: own, Holder: sessionstate.HolderMerge}, want: own},
+		{name: "a head step aside gives up no other holder's lease", queued: true, aside: mergestate.MergeAsideTests,
+			lease: &sessionstate.Lease{ID: own, Holder: sessionstate.HolderRestart}},
+		{name: "a head step aside holding no lease gives up none", queued: true, aside: mergestate.MergeAsideTests},
+		{name: "a waiting conflict gives up another run's merge lease", queued: true, aside: mergestate.MergeAsideWaitingConflicts,
+			lease: &sessionstate.Lease{ID: own, Holder: sessionstate.HolderMerge}},
+		{name: "a waiting conflict reads no lease", queued: true, aside: mergestate.MergeAsideWaitingConflicts,
 			readErr: errors.New("never read")},
-		{name: "an unreadable lease is an error", queued: true, aside: wsm.MergeAsideTests,
+		{name: "an unreadable lease is an error", queued: true, aside: mergestate.MergeAsideTests,
 			readErr: errors.New("the store is unwell"), wantErr: "read the lease of the remediated merge"},
 		{name: "a missing entry is an error", wantErr: "read the entry of the remediated merge"},
 	}
@@ -1158,7 +1162,7 @@ func TestReturnedLease(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			if tc.queued {
-				h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{{Workspace: theWorkspace, State: wsm.MergeRemediating, Aside: tc.aside}}
+				h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeRemediating, Aside: tc.aside}}
 			}
 			if tc.lease != nil {
 				lease := *tc.lease
@@ -1192,7 +1196,7 @@ func putProgressAt(t *testing.T, h *harness, ws ids.WorkspaceID, step string) {
 	if err != nil {
 		t.Fatalf("encoding the record: %v", err)
 	}
-	if err := h.db.PutMergeProgress(context.Background(), wsm.MergeProgress{Workspace: ws, Lease: deadLease, Document: encoded}); err != nil {
+	if err := h.db.PutMergeProgress(context.Background(), mergestate.MergeProgress{Workspace: ws, Lease: deadLease, Document: encoded}); err != nil {
 		t.Fatalf("PutMergeProgress: %v", err)
 	}
 }
@@ -1202,7 +1206,7 @@ func TestATakeBackOfARemediatingMergeWhoseRecordWaitsOnNoTurnIsRefused(t *testin
 	h := newHarness(t)
 	enqueue(t, h)
 	ctx := context.Background()
-	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLeaseAs(ctx, theWorkspace, deadLease, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("taking the lease: %v", err)
 	}
 	putProgressAt(t, h, theWorkspace, TabTests)
@@ -1210,7 +1214,7 @@ func TestATakeBackOfARemediatingMergeWhoseRecordWaitsOnNoTurnIsRefused(t *testin
 	if err != nil {
 		t.Fatalf("entryOf: %v", err)
 	}
-	entry.State, entry.Aside = wsm.MergeRemediating, wsm.MergeAsideTests
+	entry.State, entry.Aside = mergestate.MergeRemediating, mergestate.MergeAsideTests
 
 	// Act
 	err = h.o.recoverRemediating(ctx, h.repoKey(), entry)
@@ -1296,7 +1300,7 @@ func TestAMergeBackFromItsConflictsCarriesTheRebaseItsRepairWorkedOn(t *testing.
 	if err != nil {
 		t.Fatalf("decodeProgress: %v", err)
 	}
-	want := wsm.ResolvedRebase{Tip: doc.Tip, BranchHead: doc.BranchHead, Turn: ids.TurnID(doc.Turn)}
+	want := mergestate.ResolvedRebase{Tip: doc.Tip, BranchHead: doc.BranchHead, Turn: ids.TurnID(doc.Turn)}
 	if entry, _ := c.entryOf(t, theWorkspace); entry.Resolved == nil || *entry.Resolved != want || want.Tip == "" || want.BranchHead == "" || want.Turn == "" {
 		t.Fatalf("resolved before the return = %+v, want the conflict turn's %+v", entry.Resolved, want)
 	}
@@ -1381,7 +1385,7 @@ func TestAReturnerWaitsAtTheFirstWaitingPlaceWithNoLease(t *testing.T) {
 		if got := c.lineOrder(t); !slices.Equal(got, []ids.WorkspaceID{theWorkspace, "ws-b", "ws-c"}) {
 			t.Fatalf("line = %v, want the returner first, then ws-b and ws-c", got)
 		}
-		if entry, _ := c.entryOf(t, theWorkspace); entry.State != wsm.MergeQueued {
+		if entry, _ := c.entryOf(t, theWorkspace); entry.State != mergestate.MergeQueued {
 			t.Fatalf("returner = %+v, want it waiting", entry)
 		}
 	})
@@ -1498,7 +1502,7 @@ func TestAWaitingReturnerAtItsColdGateKeepsItsPlaceAndItsRecord(t *testing.T) {
 
 	// Assert
 	entry, found := c.entryOf(t, theWorkspace)
-	if !found || !entry.ColdGated || entry.State != wsm.MergeQueued {
+	if !found || !entry.ColdGated || entry.State != mergestate.MergeQueued {
 		t.Fatalf("returner = %+v (found %v), want it waiting at its place, marked at its cold gate", entry, found)
 	}
 	if got := c.lineOrder(t); got[0] != theWorkspace {

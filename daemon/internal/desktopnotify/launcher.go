@@ -11,11 +11,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
+	"zettel/daemon/internal/state/workspacestate"
 	launcherv1 "zettel/proto/launcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -111,7 +111,7 @@ func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made 
 			Title: &zettelv1.DesktopBannerTitle{Text: banner.Title},
 			Body:  &zettelv1.DesktopBannerBody{Text: banner.Body},
 			Group: &zettelv1.DesktopBannerGroup{Id: bannerGroup(target.ID)},
-			Click: &zettelv1.DesktopBannerClickToken{Workspace: wsm.FamilyRef{ID: target.ID, Dir: target.Dir}.Ref()},
+			Click: &zettelv1.DesktopBannerClickToken{Workspace: workspacestate.FamilyRef{ID: target.ID, Dir: target.Dir}.Ref()},
 		},
 		Daemon: &launcherv1.PostingDaemon{Pid: l.pid},
 	})

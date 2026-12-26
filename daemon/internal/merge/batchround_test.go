@@ -11,7 +11,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // aLine is a waiting line of merges, front first, each named with its workspace
@@ -21,7 +23,7 @@ func aLine(names ...string) waitingLine {
 	for _, name := range names {
 		ws := ids.WorkspaceID("ws-" + name)
 		line.standing[ws] = true
-		line.merges = append(line.merges, waitingMerge{name: name, entry: wsm.MergeQueueEntry{Workspace: ws}})
+		line.merges = append(line.merges, waitingMerge{name: name, entry: mergestate.MergeQueueEntry{Workspace: ws}})
 	}
 	return line
 }
@@ -41,14 +43,14 @@ func TestChooseFrom(t *testing.T) {
 		line.merges[at].target = "/another"
 		return line
 	}
-	holding := func(name string) *wsm.QueueBatch {
-		return &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
+	holding := func(name string) *mergestate.QueueBatch {
+		return &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
 	tests := []struct {
 		name      string
 		line      waitingLine
-		mode      wsm.QueueBatching
-		into      *wsm.QueueBatch
+		mode      mergestate.QueueBatching
+		into      *mergestate.QueueBatch
 		names     []string
 		want      []string
 		wantWrong []RefusedBatchMerge
@@ -68,10 +70,10 @@ func TestChooseFrom(t *testing.T) {
 		{name: "a subset of the front placed ones", line: front(aLine("a", "b", "c"), 0, 1), names: []string{"b"}, want: []string{"b"}},
 		{name: "an ordinary one while a front placed one is left out", line: front(aLine("a", "b"), 0), names: []string{"b"}, want: []string{"b"},
 			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it was placed at the front of the queue, so it comes before b, which was not"}}},
-		{name: "one passed over too often left out again", line: aLine("a", "b"), mode: wsm.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
+		{name: "one passed over too often left out again", line: aLine("a", "b"), mode: mergestate.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
 			names: []string{"b"}, want: []string{"b"},
 			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it was passed over at the front of the line 3 times, so this batch must take it"}}},
-		{name: "one added while another passed over too often waits", line: aLine("a", "b"), mode: wsm.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
+		{name: "one added while another passed over too often waits", line: aLine("a", "b"), mode: mergestate.QueueBatching{PassedOver: map[ids.WorkspaceID]int{"ws-a": batchPassOverLimit}},
 			into: holding("z"), names: []string{"b"}, want: []string{"b"}},
 		{name: "one added behind the batch's merge it lands after", line: behind(aLine("b"), 0, "z"), into: holding("z"), names: []string{"b"}, want: []string{"b"}},
 		{name: "one added that lands elsewhere", line: elsewhere(aLine("a"), 0), into: holding("z"), names: []string{"a"}, want: []string{"a"},
@@ -108,17 +110,17 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 		record.Parent = &parent
 		h.db.workspaces[ws] = record
 	}
-	h.db.summaries = map[ids.WorkspaceID]wsm.WorkspaceSummary{"ws-beta": {Long: "Draws the\nrow anew.", Short: "row"}, "ws-gamma": {Short: "Only short"}}
+	h.db.summaries = map[ids.WorkspaceID]workspacestate.WorkspaceSummary{"ws-beta": {Long: "Draws the\nrow anew.", Short: "row"}, "ws-gamma": {Short: "Only short"}}
 	h.db.mu.Unlock()
 	changes := func(name string, paths ...string) {
 		h.git.changedIn[b.git.ref("master")+"..."+b.git.ref(name)] = [][]string{paths}
 	}
 	changes("beta", "daemon/internal/merge/a.go", "daemon/internal/merge/b.go", "lisp/x.el")
 	changes("gamma", "lisp/x.el")
-	b.entry("gamma", func(e *wsm.MergeQueueEntry) { e.Source.Front = true })
-	b.setMode(t, func(m *wsm.QueueBatching) {
-		m.Told = []wsm.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}, {Workspace: "ws-delta", Name: "delta"}}
-		m.Ended = &wsm.BatchEnded{Names: []string{"alpha", "beta"}, Why: "its tests failed"}
+	b.entry("gamma", func(e *mergestate.MergeQueueEntry) { e.Source.Front = true })
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Told = []mergestate.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}, {Workspace: "ws-delta", Name: "delta"}}
+		m.Ended = &mergestate.BatchEnded{Names: []string{"alpha", "beta"}, Why: "its tests failed"}
 	})
 	b.chooses(t, "gamma")
 
@@ -158,7 +160,7 @@ func TestALeadThatChoosesNothingHoldsTheQueueAndTheUserIsTold(t *testing.T) {
 		wantWhy    string
 	}{
 		{name: "two turns without an answer", wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead chose no batch, asked twice"},
-		{name: "an interrupted turn", arrange: func(h *harness) { h.turnCloses = []wsm.TurnClose{wsm.CloseKilled} },
+		{name: "an interrupted turn", arrange: func(h *harness) { h.turnCloses = []promptstate.TurnClose{promptstate.CloseKilled} },
 			wantBriefs: []string{BriefBatchChoose}, wantWhy: "the turn asking the merge queue lead for a batch was interrupted"},
 		{name: "two turns past their bound", arrange: func(h *harness) { h.o.batchChoiceBound = time.Nanosecond; h.awaitGate = make(chan struct{}) },
 			wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead did not choose a batch in time, asked twice"},
@@ -236,16 +238,16 @@ func TestARoundAsksOnlyWhenThereIsSomethingToChoose(t *testing.T) {
 		{name: "the queue is paused", merges: []string{"alpha", "beta"},
 			arrange: func(t *testing.T, b *batched) { b.h.db.paused[scopedKey(b.h)] = true }},
 		{name: "batching is off", merges: []string{"alpha", "beta"},
-			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = false }) }},
+			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *mergestate.QueueBatching) { m.Enabled = false }) }},
 		{name: "a batch holds every merge", merges: []string{"alpha"},
 			arrange: func(t *testing.T, b *batched) {
-				b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t"} })
+				b.setMode(t, func(m *mergestate.QueueBatching) { m.Request = &mergestate.BatchRequest{Turn: "t"} })
 				b.choose(t, "alpha")()
 			}},
 		{name: "every merge is parked", merges: []string{"alpha", "beta"},
 			arrange: func(t *testing.T, b *batched) {
 				for _, name := range []string{"alpha", "beta"} {
-					b.entry(name, func(e *wsm.MergeQueueEntry) { e.ColdGated = true })
+					b.entry(name, func(e *mergestate.MergeQueueEntry) { e.ColdGated = true })
 				}
 			}},
 	}
@@ -299,9 +301,11 @@ func TestEveryKindOfMergeIsTheLeadsToChoose(t *testing.T) {
 		arrange func(b *batched)
 		want    string
 	}{
-		{name: "one whose tests are to be profiled", arrange: func(b *batched) { b.entry("alpha", func(e *wsm.MergeQueueEntry) { e.Source.ProfileGate = true }) }},
+		{name: "one whose tests are to be profiled", arrange: func(b *batched) {
+			b.entry("alpha", func(e *mergestate.MergeQueueEntry) { e.Source.ProfileGate = true })
+		}},
 		{name: "one whose rebase stands resolved", arrange: func(b *batched) {
-			b.entry("alpha", func(e *wsm.MergeQueueEntry) { e.Resolved = &wsm.ResolvedRebase{} })
+			b.entry("alpha", func(e *mergestate.MergeQueueEntry) { e.Resolved = &mergestate.ResolvedRebase{} })
 		}},
 		{name: "one that lands into another workspace", arrange: func(b *batched) {
 			b.h.registerOther("ws-other", "other", "other")
@@ -404,28 +408,28 @@ func TestAMergeAddedToABatchBeforeItsTestsLandsWithIt(t *testing.T) {
 }
 
 func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
-	batch := func(change func(*wsm.QueueBatch)) *wsm.QueueBatch {
-		b := wsm.QueueBatch{Name: "fixes", Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
+	batch := func(change func(*mergestate.QueueBatch)) *mergestate.QueueBatch {
+		b := mergestate.QueueBatch{Name: "fixes", Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
 		change(&b)
 		return &b
 	}
 	tests := []struct {
 		name  string
-		batch *wsm.QueueBatch
+		batch *mergestate.QueueBatch
 		want  string
 	}{
 		{name: "none at the head", want: "the queue has no batch"},
-		{name: "another at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "other" }), want: "no batch of the queue has this name; its batches are other"},
-		{name: "one with no name at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "" }), want: "no batch of the queue has this name; its batches are one without a name"},
-		{name: "one that lands elsewhere", batch: batch(func(b *wsm.QueueBatch) { b.Target = "/another" }), want: "it does not land on the main branch, so it is a batch of its own"},
-		{name: "one under test", batch: batch(func(b *wsm.QueueBatch) { b.Tested = true }), want: "its tests have begun"},
-		{name: "one whose tests were fixed", batch: batch(func(b *wsm.QueueBatch) { b.Repaired = true }), want: "its tests have begun"},
+		{name: "another at the head", batch: batch(func(b *mergestate.QueueBatch) { b.Name = "other" }), want: "no batch of the queue has this name; its batches are other"},
+		{name: "one with no name at the head", batch: batch(func(b *mergestate.QueueBatch) { b.Name = "" }), want: "no batch of the queue has this name; its batches are one without a name"},
+		{name: "one that lands elsewhere", batch: batch(func(b *mergestate.QueueBatch) { b.Target = "/another" }), want: "it does not land on the main branch, so it is a batch of its own"},
+		{name: "one under test", batch: batch(func(b *mergestate.QueueBatch) { b.Tested = true }), want: "its tests have begun"},
+		{name: "one whose tests were fixed", batch: batch(func(b *mergestate.QueueBatch) { b.Repaired = true }), want: "its tests have begun"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha", "beta")
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Batch = tt.batch })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Batch = tt.batch })
 
 			// Act
 			err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "fixes", []string{"beta"}, "why")
@@ -439,8 +443,8 @@ func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
 func TestAMergeThatCannotBeAddedLeavesTheBatchAsItIs(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta", "gamma")
-	b.setMode(t, func(m *wsm.QueueBatching) {
-		m.Batch = &wsm.QueueBatch{Name: "fixes", Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Batch = &mergestate.QueueBatch{Name: "fixes", Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
 	})
 
 	// Act
@@ -470,7 +474,9 @@ func TestAMergeLeftOutAtTheFrontIsCounted(t *testing.T) {
 func TestACompactedLeadIsToldOfEveryMergeAgain(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha")
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Told = []wsm.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}} })
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Told = []mergestate.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}}
+	})
 
 	// Act
 	b.h.o.forgetTold(context.Background(), scopedKey(b.h), dlog.Context{})
@@ -566,13 +572,15 @@ func TestAMergeNoBatchCanTakeIsSaidToBeInLine(t *testing.T) {
 		arrange func(b *batched)
 	}{
 		{name: "its workspace busy on an older daemon", arrange: func(b *batched) { aboard(b, "ws-beta", false) }},
-		{name: "parked", arrange: func(b *batched) { b.entry("beta", func(e *wsm.MergeQueueEntry) { e.ColdGated = true }) }},
+		{name: "parked", arrange: func(b *batched) { b.entry("beta", func(e *mergestate.MergeQueueEntry) { e.ColdGated = true }) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the lead was told of it before.
 			b := batching(t, "alpha", "beta")
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Told = []wsm.BatchTold{{Workspace: "ws-beta", Name: "beta"}} })
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Told = []mergestate.BatchTold{{Workspace: "ws-beta", Name: "beta"}}
+			})
 			tt.arrange(b)
 
 			// Act
@@ -589,14 +597,14 @@ func TestAMergeNoBatchCanTakeIsSaidToBeInLine(t *testing.T) {
 
 // placeBehind records that the merge of NAME lands only after that of AHEAD.
 func placeBehind(b *batched, name, ahead string) {
-	b.entry(name, func(e *wsm.MergeQueueEntry) { e.WaitsOn, e.WaitsOnName = ids.WorkspaceID("ws-"+ahead), ahead })
+	b.entry(name, func(e *mergestate.MergeQueueEntry) { e.WaitsOn, e.WaitsOnName = ids.WorkspaceID("ws-"+ahead), ahead })
 }
 
 // inBatch is a batch called "fixes" that holds the merge of NAME as it stands in line.
-func inBatch(b *batched, name string) *wsm.QueueBatch {
-	member := wsm.BatchMember{Workspace: ids.WorkspaceID("ws-" + name), Name: name}
-	b.entry(name, func(e *wsm.MergeQueueEntry) { member.EnqueuedAt = e.EnqueuedAt })
-	return &wsm.QueueBatch{Name: "fixes", Members: []wsm.BatchMember{member}}
+func inBatch(b *batched, name string) *mergestate.QueueBatch {
+	member := mergestate.BatchMember{Workspace: ids.WorkspaceID("ws-" + name), Name: name}
+	b.entry(name, func(e *mergestate.MergeQueueEntry) { member.EnqueuedAt = e.EnqueuedAt })
+	return &mergestate.QueueBatch{Name: "fixes", Members: []mergestate.BatchMember{member}}
 }
 
 func TestHoldBack(t *testing.T) {
@@ -611,7 +619,7 @@ func TestHoldBack(t *testing.T) {
 	tests := []struct {
 		name       string
 		line       waitingLine
-		into       *wsm.QueueBatch
+		into       *mergestate.QueueBatch
 		want       []string
 		wantPassed []string
 	}{
@@ -622,9 +630,9 @@ func TestHoldBack(t *testing.T) {
 		{name: "a chain behind such a merge", line: behind(behind(aLine("a", "b", "c"), "b", "c"), "c", "z"),
 			want: []string{"a"}, wantPassed: []string{"c (lands only after z)", "b (lands only after c)"}},
 		{name: "one behind a merge of the batch it would join", line: behind(aLine("b"), "b", "z"),
-			into: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-z", Name: "z"}}}, want: []string{"b"}},
+			into: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-z", Name: "z"}}}, want: []string{"b"}},
 		{name: "one behind a merge of another batch than it would join", line: behind(aLine("b"), "b", "y"),
-			into: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-z", Name: "z"}}}, wantPassed: []string{"b (lands only after y)"}},
+			into: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-z", Name: "z"}}}, wantPassed: []string{"b (lands only after y)"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -645,9 +653,9 @@ func TestTheLeadIsNotAskedForAMergeWhoseOneAheadIsInABatch(t *testing.T) {
 	b := batching(t, "alpha", "beta")
 	placeBehind(b, "beta", "alpha")
 	holding := inBatch(b, "alpha")
-	b.setMode(t, func(m *wsm.QueueBatching) {
+	b.setMode(t, func(m *mergestate.QueueBatching) {
 		m.Batch = holding
-		m.Request = &wsm.BatchRequest{Turn: "t"}
+		m.Request = &mergestate.BatchRequest{Turn: "t"}
 	})
 
 	// Act
@@ -670,7 +678,7 @@ func TestAMergeHeldBackIsSaidToBeInLineAndRefused(t *testing.T) {
 	b := batching(t, "alpha", "beta", "gamma")
 	placeBehind(b, "beta", "alpha")
 	holding := inBatch(b, "alpha")
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Batch = holding })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Batch = holding })
 
 	// Act
 	b.round()
@@ -681,7 +689,7 @@ func TestAMergeHeldBackIsSaidToBeInLineAndRefused(t *testing.T) {
 	}
 
 	// Act
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t"} })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Request = &mergestate.BatchRequest{Turn: "t"} })
 	err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"beta"}, "another", "why")
 
 	// Assert
@@ -693,7 +701,7 @@ func TestAMergeJoinsTheBatchThatHoldsTheOneAhead(t *testing.T) {
 	b := batching(t, "alpha", "beta")
 	placeBehind(b, "beta", "alpha")
 	holding := inBatch(b, "alpha")
-	b.setMode(t, func(m *wsm.QueueBatching) {
+	b.setMode(t, func(m *mergestate.QueueBatching) {
 		m.Batch = holding
 	})
 

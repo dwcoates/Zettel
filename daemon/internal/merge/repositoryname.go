@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 const opRepositoryName = "daemon.merge.repository_name"
@@ -19,13 +19,13 @@ type repositoryNames struct {
 }
 
 // repositoryName answers the name of the registered repository whose queue
-// KEY is: wsm.Repository.Name, the value of the `repository` label of
+// KEY is: workspacestate.Repository.Name, the value of the `repository` label of
 // zettel_workspaces, so every metric names a repository one way. The queue
 // is found by queueKeyed, as every lookup of a listed queue by its key is. A
 // queue whose repository was forgotten is no fault, as its drain says, and is
 // recorded at INFO; a registry that cannot be read is recorded at ERROR.
 // Either answers "", so the metric's series shows the gap.
-func (o *orchestrator) repositoryName(ctx context.Context, key wsm.RepoKey) string {
+func (o *orchestrator) repositoryName(ctx context.Context, key mergestate.RepoKey) string {
 	canonical := canonicalKey(key)
 	o.repoNames.mu.Lock()
 	name, ok := o.repoNames.names[canonical]

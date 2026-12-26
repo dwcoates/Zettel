@@ -7,17 +7,17 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
 )
 
 // fakeViewedWriter records SetViewedStatus calls and answers err.
 type fakeViewedWriter struct {
-	daemon wsm.InstanceID
+	daemon ids.InstanceID
 	calls  []string
 	err    error
 }
 
-func (f *fakeViewedWriter) SetViewedStatus(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, arm string) error {
+func (f *fakeViewedWriter) SetViewedStatus(_ context.Context, _ ids.WorkspaceID, daemon ids.InstanceID, arm string) error {
 	f.daemon = daemon
 	f.calls = append(f.calls, arm)
 	return f.err

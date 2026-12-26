@@ -11,6 +11,9 @@ import (
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -20,13 +23,12 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // onTheDefaultModel records WS's session on the daemon's default model, so
 // readying it as a lead configured with none switches no model.
-func onTheDefaultModel(f *fixture, ws wsm.WorkspaceID) wsm.WorkspaceID {
-	f.db.sessions[ws] = wsm.Session{Workspace: ws, Model: DefaultLaunchModel}
+func onTheDefaultModel(f *fixture, ws ids.WorkspaceID) ids.WorkspaceID {
+	f.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: DefaultLaunchModel}
 	return ws
 }
 
@@ -198,16 +200,16 @@ func TestALeadWhoseEffortTheStoreDidNotTakeFails(t *testing.T) {
 func TestAMergeQueueLeadWhoseEffortCannotBeSetIsRecorded(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture) wsm.WorkspaceID
+		arrange func(t *testing.T, f *fixture) ids.WorkspaceID
 		cause   string
 	}{
 		{name: "a live session whose selector never offered low", cause: "never offered",
-			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
+			arrange: func(t *testing.T, f *fixture) ids.WorkspaceID {
 				f.cards.effort = effortlevel.Accepting(conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_MEDIUM)
 				return onTheDefaultModel(f, f.workspace("w1", t.TempDir()).ID)
 			}},
 		{name: "a workspace this daemon does not own", cause: "w-unknown",
-			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
+			arrange: func(t *testing.T, f *fixture) ids.WorkspaceID {
 				f.cards.effort = effortlevel.Accepting(leadEffort)
 				return onTheDefaultModel(f, "w-unknown")
 			}},
@@ -261,7 +263,7 @@ func TestALeadIsPutOnItsConfiguredModelBeforeItsBrief(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			ws := f.workspace("w1", t.TempDir()).ID
-			f.db.sessions[ws] = wsm.Session{Workspace: ws, Model: tc.recorded}
+			f.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: tc.recorded}
 			f.cards.models, f.cards.hasModels = tc.live, tc.live != nil
 			f.cards.effort = effortlevel.Accepting(leadEffort)
 
@@ -325,7 +327,7 @@ func TestTheDeployCheckCompactionVerbsShareOneFront(t *testing.T) {
 				ws := f.workspace("w1", t.TempDir()).ID
 				f.db.compactable = map[ids.WorkspaceID]bool{ws: tt.compactable}
 				if tt.openTurn {
-					f.db.openTurns = append(f.db.openTurns, wsm.Turn{Workspace: ws, ID: "t1"})
+					f.db.openTurns = append(f.db.openTurns, promptstate.Turn{Workspace: ws, ID: "t1"})
 				}
 				if tt.live {
 					f.fleet.live[ws] = true
@@ -452,7 +454,7 @@ func TestAnswerDeployCheckColdGateAnswersOnlyAStandingDeployChecksGate(t *testin
 			f := newFixture(t)
 			record := f.workspace("w1", t.TempDir())
 			if tt.standing {
-				record.Leads = wsm.SpaceMergeQueue
+				record.Leads = workspacestate.SpaceMergeQueue
 			}
 			f.db.workspaces[record.ID] = record
 			if tt.gate {
@@ -509,7 +511,7 @@ func TestAnswerDeployCheckColdGateAwaitsTheAdoption(t *testing.T) {
 			f := newFixture(t)
 			record := f.workspace("w1", t.TempDir())
 			if !tt.notLead {
-				record.Leads = wsm.SpaceMergeQueue
+				record.Leads = workspacestate.SpaceMergeQueue
 			}
 			f.db.workspaces[record.ID] = record
 			served, _ := coldCompactMenu()
@@ -780,7 +782,7 @@ func TestTheMergeQueueLeadIsMadeUnderItsPlainName(t *testing.T) {
 	made, err := f.verbs.(*verbs).CreateLead(context.Background(), repo, nil)
 
 	// Assert: its name, its branch and its directory are its reserved name.
-	want := wsm.MergeQueueLeadName
+	want := workspacestate.MergeQueueLeadName
 	if err != nil || made.Name != want || made.Branch != want {
 		t.Fatalf("CreateLead = (%+v, %v), want name and branch %q", made, err, want)
 	}
@@ -900,13 +902,13 @@ func TestALeadWithNoSessionYetHasItsSpawnFactsRecordedOnItsModel(t *testing.T) {
 func TestALeadWithNoSessionYetWhoseModelCannotBeRecordedIsRecorded(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture) wsm.WorkspaceID
+		arrange func(t *testing.T, f *fixture) ids.WorkspaceID
 		message string
 	}{
 		{name: "the workspace cannot be read", message: "the sessionless standing lead could not be read to record its model",
-			arrange: func(*testing.T, *fixture) wsm.WorkspaceID { return "w-unknown" }},
+			arrange: func(*testing.T, *fixture) ids.WorkspaceID { return "w-unknown" }},
 		{name: "the spawn facts cannot be written", message: "the sessionless standing lead's spawn facts could not be recorded",
-			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
+			arrange: func(t *testing.T, f *fixture) ids.WorkspaceID {
 				f.db.putSessionErr = errors.New("disk full")
 				return f.workspace("w1", t.TempDir()).ID
 			}},

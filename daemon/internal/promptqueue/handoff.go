@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opHandoff is the operation the queue's half of a mid-work handover records
@@ -77,7 +77,7 @@ func (q *queue) SealMove(ctx context.Context, ws ids.WorkspaceID) (bounce.Handof
 	state.verdicts.Lock()
 	superseded := 0
 	for _, h := range standing {
-		if h.Tombstone != nil || h.Classification == nil || h.Classification.Arm != wsm.ArmClassifying {
+		if h.Tombstone != nil || h.Classification == nil || h.Classification.Arm != promptstate.ArmClassifying {
 			continue
 		}
 		state.bumpEpochLocked(h.Turn)
@@ -286,7 +286,7 @@ func (q *queue) RejudgeHeld(ctx context.Context, ws ids.WorkspaceID) error {
 	}
 	rejudged := 0
 	for _, h := range standing {
-		if h.Tombstone != nil || h.Hold != nil || h.Classification == nil || h.Classification.Arm != wsm.ArmClassifying {
+		if h.Tombstone != nil || h.Hold != nil || h.Classification == nil || h.Classification.Arm != promptstate.ArmClassifying {
 			continue
 		}
 		if running == nil {
@@ -307,7 +307,7 @@ func (q *queue) RejudgeHeld(ctx context.Context, ws ids.WorkspaceID) error {
 }
 
 // openTurn reports whether turn is among the open turn rows.
-func openTurn(open []wsm.Turn, turn ids.TurnID) bool {
+func openTurn(open []promptstate.Turn, turn ids.TurnID) bool {
 	for _, t := range open {
 		if t.ID == turn {
 			return true
@@ -317,7 +317,7 @@ func openTurn(open []wsm.Turn, turn ids.TurnID) bool {
 }
 
 // standingTurn reports whether turn is a standing (untombstoned) hold.
-func standingTurn(standing []wsm.HeldPrompt, turn ids.TurnID) bool {
+func standingTurn(standing []promptstate.HeldPrompt, turn ids.TurnID) bool {
 	for _, h := range standing {
 		if h.Turn == turn && h.Tombstone == nil {
 			return true

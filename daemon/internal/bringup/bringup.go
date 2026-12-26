@@ -30,7 +30,8 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/standdown"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // StartFunc brings ONE workspace's session up. workspace.Fleet.Start is the
@@ -41,7 +42,7 @@ type StartFunc func(ctx context.Context, ws ids.WorkspaceID) error
 // SessionReader reads a workspace's durable session record. wsm.DB is the
 // production one.
 type SessionReader interface {
-	Session(ctx context.Context, ws ids.WorkspaceID) (wsm.Session, bool, error)
+	Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error)
 }
 
 // Deps are a bring-up's collaborators.
@@ -154,7 +155,7 @@ func (d Deps) Validate() error {
 // EVERY FAILURE IS PER WORKSPACE. One workspace's start failing does not stop
 // the next: the start already raises the workspace's own start-failed fault
 // and states the dead link on every surface, and the summary counts it.
-func Run(ctx context.Context, deps Deps, pending []wsm.Workspace) Report {
+func Run(ctx context.Context, deps Deps, pending []workspacestate.Workspace) Report {
 	outcomes := make([]Outcome, len(pending))
 	// AT MOST deps.width() STARTS AT ONCE (owner report, 2026-11-14): a boot
 	// that started 102 sessions together spawned 102 shims and opened 102
@@ -267,7 +268,7 @@ func (d Deps) width(pending int) int {
 
 // one brings one pending workspace's session up and says what came of it,
 // logging the per-workspace record Run's summary counts.
-func one(ctx context.Context, deps Deps, ws wsm.Workspace) (Outcome, error) {
+func one(ctx context.Context, deps Deps, ws workspacestate.Workspace) (Outcome, error) {
 	log := deps.Log
 	// Raised by the caller when it named the workspace pending; lowered here
 	// whatever this comes to, so a workspace whose start never began is not

@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The operations a read over many workspaces and its draws are recorded under.
@@ -18,7 +18,7 @@ const (
 // Stored is everything the store holds of one workspace that the keeper draws:
 // what Restore reads. The zero Stored is a workspace that has neither.
 type Stored struct {
-	Summary  wsm.WorkspaceSummary
+	Summary  workspacestate.WorkspaceSummary
 	Activity string
 }
 

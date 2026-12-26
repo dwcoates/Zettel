@@ -3,9 +3,8 @@ package prompthandler
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 func TestDeliveryOfMapsEveryValue(t *testing.T) {
@@ -16,12 +15,12 @@ func TestDeliveryOfMapsEveryValue(t *testing.T) {
 	tests := []struct {
 		name    string
 		in      *zettelv1.SubmitPromptDelivery
-		want    wsm.Delivery
+		want    promptstate.Delivery
 		wantErr bool
 	}{
-		{name: "an absent delivery is ordinary", in: nil, want: wsm.DeliveryOrdinary},
-		{name: "DEFERRED is deferred", in: &deferred, want: wsm.DeliveryDeferred},
-		{name: "NOW is now", in: &now, want: wsm.DeliveryNow},
+		{name: "an absent delivery is ordinary", in: nil, want: promptstate.DeliveryOrdinary},
+		{name: "DEFERRED is deferred", in: &deferred, want: promptstate.DeliveryDeferred},
+		{name: "NOW is now", in: &now, want: promptstate.DeliveryNow},
 		{name: "UNSPECIFIED is never sent", in: &unspecified, wantErr: true},
 		{name: "an unknown value is never read as ordinary", in: &unknown, wantErr: true},
 	}
@@ -44,13 +43,13 @@ func TestDeliveryOfMapsEveryValue(t *testing.T) {
 func TestDeliveryToWireIsDeliveryOfsInverse(t *testing.T) {
 	tests := []struct {
 		name    string
-		in      wsm.Delivery
+		in      promptstate.Delivery
 		wantErr bool
 	}{
-		{name: "ordinary", in: wsm.DeliveryOrdinary},
-		{name: "deferred", in: wsm.DeliveryDeferred},
-		{name: "now", in: wsm.DeliveryNow},
-		{name: "a delivery with no spelling is an error", in: wsm.Delivery(99), wantErr: true},
+		{name: "ordinary", in: promptstate.DeliveryOrdinary},
+		{name: "deferred", in: promptstate.DeliveryDeferred},
+		{name: "now", in: promptstate.DeliveryNow},
+		{name: "a delivery with no spelling is an error", in: promptstate.Delivery(99), wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

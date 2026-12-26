@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -23,17 +23,17 @@ var (
 )
 
 // spaceOf is a file of LIVE bytes in use and FREE bytes free.
-func spaceOf(free int64, incremental bool) wsm.FileSpace {
-	return wsm.FileSpace{PageSize: pageSize, Pages: (live + free) / pageSize, FreePages: free / pageSize, Incremental: incremental}
+func spaceOf(free int64, incremental bool) filestate.FileSpace {
+	return filestate.FileSpace{PageSize: pageSize, Pages: (live + free) / pageSize, FreePages: free / pageSize, Incremental: incremental}
 }
 
 // fixture is a keeper over a store, a rollout slot and a disk the test
 // arranges. Its default is a file that needs the compaction and a moment that
 // allows it.
 type fixture struct {
-	space                           wsm.FileSpace
+	space                           filestate.FileSpace
 	promoted, alone                 chan struct{}
-	moved                           wsm.StoredRowMoves
+	moved                           filestate.StoredRowMoves
 	spaceErr, freeErr               error
 	compactErr, returnErr, resetErr error
 	free                            map[string]uint64
@@ -51,7 +51,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{
-		space: spaceOf(3<<30, false), promoted: make(chan struct{}), alone: make(chan struct{}), moved: wsm.StoredRowsMoved,
+		space: spaceOf(3<<30, false), promoted: make(chan struct{}), alone: make(chan struct{}), moved: filestate.StoredRowsMoved,
 		free:    map[string]uint64{"/state": roomFactor * live, "/tmp": roomFactor * live},
 		working: func() string { return "" },
 		clock:   clocktest.NewFake(t, epoch), log: dlog.NewTestLogger(),
@@ -75,23 +75,23 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) Promoted() <-chan struct{} { return f.promoted }
 func (f *fixture) Alone() <-chan struct{}    { return f.alone }
-func (f *fixture) StoredRowMoves() wsm.StoredRowMoves {
+func (f *fixture) StoredRowMoves() filestate.StoredRowMoves {
 	return f.moved
 }
 
-func (f *fixture) FileSpace(context.Context) (wsm.FileSpace, error) {
+func (f *fixture) FileSpace(context.Context) (filestate.FileSpace, error) {
 	f.did = append(f.did, "look")
 	return f.space, f.spaceErr
 }
 
-func (f *fixture) Compact(context.Context) (before, after wsm.FileSpace, err error) {
+func (f *fixture) Compact(context.Context) (before, after filestate.FileSpace, err error) {
 	f.did = append(f.did, "compact")
 	f.compactedHolding = append(f.compactedHolding, f.holding)
 	if f.onCompact != nil {
 		f.onCompact()
 	}
 	if before = f.space; f.compactErr != nil {
-		return before, wsm.FileSpace{}, f.compactErr
+		return before, filestate.FileSpace{}, f.compactErr
 	}
 	f.space = spaceOf(0, true)
 	return before, f.space, nil
@@ -159,9 +159,9 @@ func TestEachConditionAloneKeepsTheCompactionFromRunning(t *testing.T) {
 		{name: "an older daemon may run", wantReason: "another daemon may still have the file open", wantWait: lookEvery,
 			unmet: func(f *fixture) { f.alone = make(chan struct{}) }, met: func(f *fixture) { close(f.alone) }},
 		{name: "stored rows still move", wantReason: "stored rows are still being moved to their newer form", wantWait: lookEvery,
-			unmet: func(f *fixture) { f.moved = wsm.StoredRowsMoving }, met: func(f *fixture) { f.moved = wsm.StoredRowsMoved }},
+			unmet: func(f *fixture) { f.moved = filestate.StoredRowsMoving }, met: func(f *fixture) { f.moved = filestate.StoredRowsMoved }},
 		{name: "their move failed", wantReason: "the move of the stored rows ended early; the next daemon goes on with it", wantWait: lookEvery,
-			unmet: func(f *fixture) { f.moved = wsm.StoredRowMoveFailed }, met: func(f *fixture) { f.moved = wsm.StoredRowsMoved }},
+			unmet: func(f *fixture) { f.moved = filestate.StoredRowMoveFailed }, met: func(f *fixture) { f.moved = filestate.StoredRowsMoved }},
 		{name: "a byte short of room beside the file", wantReason: "too little disk is free", wantWait: lookEvery,
 			unmet: func(f *fixture) { f.free["/state"]-- }, met: func(f *fixture) { f.free["/state"]++ }},
 		{name: "a byte short of room for the temporary copy", wantReason: "too little disk is free", wantWait: lookEvery,
@@ -308,10 +308,10 @@ func TestOnlyWhatTheFileKeepsPastItsBoundsGoesBack(t *testing.T) {
 		free, log int64
 		want      []string
 	}{
-		{name: "free space at what it keeps", free: wsm.FreeSpaceKept, want: []string{"look"}},
-		{name: "a page more", free: wsm.FreeSpaceKept + pageSize, want: []string{"look", "return"}},
-		{name: "a log at what it keeps", log: wsm.LogBytesKept, want: []string{"look"}},
-		{name: "a log a byte larger", log: wsm.LogBytesKept + 1, want: []string{"look", "reset"}},
+		{name: "free space at what it keeps", free: filestate.FreeSpaceKept, want: []string{"look"}},
+		{name: "a page more", free: filestate.FreeSpaceKept + pageSize, want: []string{"look", "return"}},
+		{name: "a log at what it keeps", log: filestate.LogBytesKept, want: []string{"look"}},
+		{name: "a log a byte larger", log: filestate.LogBytesKept + 1, want: []string{"look", "reset"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -352,7 +352,7 @@ func TestAnOvergrownLogIsEmptiedThoughACompactionWaits(t *testing.T) {
 	// Arrange: a reader keeps the log, and the wait is looked at every 5 seconds.
 	f := newFixture(t)
 	f.slotTaken = true
-	f.space.LogBytes = wsm.LogBytesKept + 1
+	f.space.LogBytes = filestate.LogBytesKept + 1
 	var resets []int
 
 	// Act

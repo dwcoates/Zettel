@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -20,7 +24,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/startslots"
-	"zettel/daemon/internal/wsm"
 )
 
 // gate is a bounce action a test drives: it reports that it STARTED, then
@@ -222,7 +225,7 @@ func TestARegisteredBounceIsTakenWhenItsWorkEndsInEitherOrder(t *testing.T) {
 				switch edge {
 				case "turn":
 					h.watcher.idle()
-					h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+					h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 				case "detached":
 					h.watcher.detached(sessionwatcher.LiveWorkSet{})
 					h.q.OnFree(theWorkspace)
@@ -259,7 +262,7 @@ func TestAQueuedPromptDoesNotBlockABounceAndGoesToTheNewShim(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert: the bounce started with the prompt still queued, not started on
 	// the shim being stood down.
@@ -297,7 +300,7 @@ func TestADrainingWorkspaceDispatchesNothing(t *testing.T) {
 				}
 				for _, prompt := range held {
 					if prompt.Turn == "during" {
-						if prompt.Hold == nil || *prompt.Hold != wsm.HoldBuildRefresh {
+						if prompt.Hold == nil || *prompt.Hold != promptstate.HoldBuildRefresh {
 							t.Fatalf("hold = %+v, want build_refresh", prompt)
 						}
 						return
@@ -382,7 +385,7 @@ func TestTheDrainClosesTheRaceBetweenFreeAndBounce(t *testing.T) {
 	h.watcher.idle()
 	ended := make(chan struct{})
 	go func() {
-		h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+		h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 		close(ended)
 	}()
 	<-ended
@@ -878,10 +881,10 @@ func TestADepartureDecidesTheRegisteredBounceAtOnce(t *testing.T) {
 			}
 			registerBehindWork(t, h, req)
 			if tc.closed {
-				h.db.workspaces[theWorkspace] = wsm.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1", Finished: true}
+				h.db.workspaces[theWorkspace] = workspacestate.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1", Finished: true}
 			}
 			if tc.forgotten {
-				h.db.workspaceErr = wsm.ErrNotFound
+				h.db.workspaceErr = statepkg.ErrNotFound
 			}
 
 			// Act
@@ -1242,13 +1245,13 @@ func TestADeathWithNoBounceBringsTheSessionBack(t *testing.T) {
 		{
 			name: "a closed workspace's shim is not",
 			arrange: func(h *harness) {
-				h.db.workspaces[theWorkspace] = wsm.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1", Finished: true}
+				h.db.workspaces[theWorkspace] = workspacestate.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1", Finished: true}
 			},
 			departure: departedUnasked,
 		},
 		{
 			name:      "a forgotten workspace's shim is not",
-			arrange:   func(h *harness) { h.db.workspaceErr = wsm.ErrNotFound },
+			arrange:   func(h *harness) { h.db.workspaceErr = statepkg.ErrNotFound },
 			departure: departedUnasked,
 		},
 		{
@@ -1393,7 +1396,7 @@ func TestADeathAfterATurnEndedIsBroughtBackAgain(t *testing.T) {
 	dieAndRevive(h, departedUnasked)
 	running(t, h, "running-turn", "the running work")
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Act
 	dieAndRevive(h, departedUnasked)
@@ -1428,7 +1431,7 @@ func TestAPromptSentWhileTheDeathsRevivalRunsIsHeldAndDeliveredOnce(t *testing.T
 	if err != nil {
 		t.Fatalf("Submit into the revival = %v, want it held, not refused", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)
 	}
 	if h.revivals != 1 || !slices.Equal(h.reviveCauses, []shimlife.StartCause{shimlife.StartRelaunch}) {
@@ -1455,7 +1458,7 @@ func TestTheNextPromptBringsBackAWorkspaceLeftDownByTheLoopGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit = %v, want it held pending the revival", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)
 	}
 	if h.revivals != 2 || len(h.reviveCauses) != 2 || h.reviveCauses[1] != shimlife.StartPrompt {
@@ -1920,7 +1923,7 @@ func TestADeferredReplacementRunsAtTheNextFreenessAndTellsItsRequesterOnce(t *te
 
 	// Act: the vendor's turn ends.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "vendor-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "vendor-turn", promptstate.CloseCompleted)
 
 	// Assert
 	g.awaitStart(t)
@@ -1967,7 +1970,7 @@ func TestADeferredReplacementIsTakenAtOnceWhenItsWorkEndedWhileItRan(t *testing.
 	startFreeReplacement(t, h, g)
 	running(t, h, "vendor-turn", "the subagent's completion notification")
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "vendor-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "vendor-turn", promptstate.CloseCompleted)
 
 	// Act
 	g.releaseStage(errDeferredRun)
@@ -2589,14 +2592,14 @@ func TestATurnEndUnderAMergesLeaseDeliversTheMergesBriefAndLeavesTheBounceRegist
 	g := newGate()
 	running(t, h, "running-turn", "the running work")
 	heldMergeBrief(t, h, "t-brief")
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.mergeWaitingReplacement()); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); !slices.Contains(started, ids.TurnID("t-brief")) {
@@ -2621,7 +2624,7 @@ func TestAQuietMoveBesideAReplacementHeldBehindAMergeRunsAndCarriesIt(t *testing
 	// Arrange: a free workspace whose replacement is held behind a merge.
 	h := newHarness(t)
 	restart, transfer := newGate(), newGate()
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, restart.mergeWaitingReplacement()); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
@@ -2651,7 +2654,7 @@ func TestABounceHeldBehindAMergesLeaseIsTakenWhenTheLeaseIsReleased(t *testing.T
 	// Arrange
 	h := newHarness(t)
 	g := newGate()
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.mergeWaitingReplacement()); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
@@ -2673,16 +2676,16 @@ func TestRequestBounceOnAFreeWorkspaceDecidesByTheMergesLease(t *testing.T) {
 		name string
 		// leased stands a lease held by holder.
 		leased  bool
-		holder  wsm.LeaseHolder
+		holder  sessionstate.LeaseHolder
 		waits   bool
 		force   bool
 		wantNow bool
 	}{
-		{name: "a merge-waiting replacement under a merge's lease is registered", leased: true, holder: wsm.HolderMerge, waits: true, wantNow: false},
+		{name: "a merge-waiting replacement under a merge's lease is registered", leased: true, holder: sessionstate.HolderMerge, waits: true, wantNow: false},
 		{name: "a merge-waiting replacement with no lease runs now", waits: true, wantNow: true},
-		{name: "a merge-waiting replacement under another holder's lease runs now", leased: true, holder: wsm.HolderDrain, waits: true, wantNow: true},
-		{name: "a replacement that does not wait behind a merge runs now", leased: true, holder: wsm.HolderMerge, wantNow: true},
-		{name: "a forced replacement runs now", leased: true, holder: wsm.HolderMerge, waits: true, force: true, wantNow: true},
+		{name: "a merge-waiting replacement under another holder's lease runs now", leased: true, holder: sessionstate.HolderDrain, waits: true, wantNow: true},
+		{name: "a replacement that does not wait behind a merge runs now", leased: true, holder: sessionstate.HolderMerge, wantNow: true},
+		{name: "a forced replacement runs now", leased: true, holder: sessionstate.HolderMerge, waits: true, force: true, wantNow: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2690,7 +2693,7 @@ func TestRequestBounceOnAFreeWorkspaceDecidesByTheMergesLease(t *testing.T) {
 			h := newHarness(t)
 			g := newGate()
 			if tc.leased {
-				h.lease(tc.holder, wsm.PolicyHold)
+				h.lease(tc.holder, sessionstate.PolicyHold)
 			}
 			req := g.relaunching("build_stale")
 			req.WaitsBehindMerge, req.Force = tc.waits, tc.force
@@ -2766,9 +2769,9 @@ func TestADrainEndingUnderAMergesLeaseDeliversOnlyTheMergesOwnBrief(t *testing.T
 		t.Fatalf("RequestBounce: %v", err)
 	}
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	g.awaitStart(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	g.finish(h, bounce.ErrDeferredBehindLease)
@@ -2790,7 +2793,7 @@ func drainedUnderAMerge(t *testing.T, h *harness, g *gate, brief bool) {
 	if _, err := h.q.Submit(context.Background(), submission("t-user", "hello")); err != nil {
 		t.Fatalf("Submit the user's prompt: %v", err)
 	}
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if !brief {
 		return
 	}
@@ -2800,7 +2803,7 @@ func drainedUnderAMerge(t *testing.T, h *harness, g *gate, brief bool) {
 	if err != nil {
 		t.Fatalf("Submit the merge's brief: %v", err)
 	}
-	if got.Held == nil || *got.Held != wsm.HoldBuildRefresh {
+	if got.Held == nil || *got.Held != promptstate.HoldBuildRefresh {
 		t.Fatalf("the brief's disposition = %+v, want it held by the drain", got)
 	}
 }
@@ -2834,7 +2837,7 @@ func TestADrainEndingUnderAMergeLeaseDeliversTheBriefItStampedWhileItRan(t *test
 			if started := h.sender.started(); len(started) != 1 || started[0] != "t-brief" {
 				t.Fatalf("started = %v, want the merge's own brief delivered", started)
 			}
-			if user := h.db.hold("t-user"); user.Hold == nil || *user.Hold != wsm.HoldBuildRefresh {
+			if user := h.db.hold("t-user"); user.Hold == nil || *user.Hold != promptstate.HoldBuildRefresh {
 				t.Fatalf("the user's hold = %v, want the drain's stamp kept for the lease's release", user.Hold)
 			}
 		})
@@ -2854,7 +2857,7 @@ func TestADrainEndingUnderAMergeLeaseWithNoBriefOfItsOwnDeliversNothing(t *testi
 	if started := h.sender.started(); len(started) != 0 {
 		t.Fatalf("started = %v, want nothing delivered under the merge's lease", started)
 	}
-	if user := h.db.hold("t-user"); user.Hold == nil || *user.Hold != wsm.HoldBuildRefresh {
+	if user := h.db.hold("t-user"); user.Hold == nil || *user.Hold != promptstate.HoldBuildRefresh {
 		t.Fatalf("the user's hold = %v, want the drain's stamp kept for the lease's release", user.Hold)
 	}
 	if !logged(h.log.Records(), "debug", opBounce, "a holding lease still stands; its release delivers what the drain held that it does not exempt") {
@@ -2874,11 +2877,11 @@ func TestATurnEndUnderAStandDownsLeaseLeavesTheBounceRegistered(t *testing.T) {
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.relaunching("build_stale")); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if g.runs.Load() != 0 || h.q.isDraining(theWorkspace) {
@@ -2904,11 +2907,11 @@ func TestATurnEndUnderAFinishsLeaseLeavesTheBounceRegistered(t *testing.T) {
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.relaunching("build_stale")); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
-	h.lease(wsm.HolderFinish, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderFinish, sessionstate.PolicyRefuse)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if g.runs.Load() != 0 || h.q.isDraining(theWorkspace) {
@@ -2926,7 +2929,7 @@ func TestABounceHeldBehindAStandDownsLeaseIsTakenWhenTheLeaseIsReleased(t *testi
 	// Arrange
 	h := newHarness(t)
 	g := newGate()
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.relaunching("build_stale")); err != nil {
 		t.Fatalf("RequestBounce: %v", err)
 	}
@@ -3172,7 +3175,7 @@ func TestAnEdgeUnderAKeepaliveLeavesTheReplacementWaiting(t *testing.T) {
 	}
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "some-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "some-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if got := g.runs.Load(); got != 0 {
@@ -3254,7 +3257,7 @@ func TestWhatADeferredCarryWaitsFor(t *testing.T) {
 
 			// Act: the turn ends; the monitor still runs.
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 			// Assert
 			if tc.wantRuns == 2 {

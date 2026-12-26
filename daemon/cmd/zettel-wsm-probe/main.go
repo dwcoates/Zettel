@@ -37,6 +37,7 @@ import (
 	"os"
 	"strconv"
 
+	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -143,7 +144,7 @@ func join(ctx context.Context, path string, from int, opts []wsm.Option) (breaki
 		if err != nil {
 			return false, err
 		}
-		if kind == wsm.MigrationBreaking {
+		if kind == filestate.MigrationBreaking {
 			return true, nil
 		}
 	}

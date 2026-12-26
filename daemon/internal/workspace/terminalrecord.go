@@ -9,6 +9,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -43,7 +45,7 @@ func retireTerminalRecord(ctx context.Context, log dlog.Logger, db wsm.DB, opera
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, wsm.ErrSessionDeleted):
+	case errors.Is(err, sessionstate.ErrSessionDeleted):
 		log.Info(operation, "the session record is deleted, so its terminal stands", nil)
 		return nil
 	default:
@@ -86,7 +88,7 @@ func shimEndTerminal(reason shimlife.StandDownReason) (kind string, record bool)
 	case shimlife.StandDownKill:
 		return "killed", true
 	default:
-		return wsm.TerminalParked, true
+		return sessionstate.TerminalParked, true
 	}
 }
 
@@ -99,13 +101,13 @@ func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation 
 	// A PARK IS RECORDED ONLY THROUGH ParkSession, which accepts only a
 	// workspace of the ordinary lifecycle.
 	var err error
-	if kind == wsm.TerminalParked {
+	if kind == sessionstate.TerminalParked {
 		err = db.ParkSession(ctx, ws, detail, at)
 	} else {
-		err = db.SetSessionTerminal(ctx, ws, wsm.SessionTerminal{Kind: kind, Detail: detail, At: at})
+		err = db.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{Kind: kind, Detail: detail, At: at})
 	}
 	switch {
-	case errors.Is(err, wsm.ErrRemoteControlOn):
+	case errors.Is(err, sessionstate.ErrRemoteControlOn):
 		// A SHIM A REMOTE-CONTROL WORKSPACE LOST IS NOT A PARK: there is no
 		// parked form for it to rest in (owner ruling, 2026-11-27). Its record
 		// keeps reading live, so the boot and the next deploy start its shim
@@ -115,10 +117,10 @@ func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation 
 	case err == nil:
 		log.Info(operation, "recorded the end of the workspace's shim on its session record", fields)
 		return nil
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		log.Debug(operation, "the workspace has no session record, so there is no end to record", fields)
 		return nil
-	case errors.Is(err, wsm.ErrSessionDeleted):
+	case errors.Is(err, sessionstate.ErrSessionDeleted):
 		log.Info(operation, "the session record is deleted, so its terminal stands", fields)
 		return nil
 	default:

@@ -7,7 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
-	"zettel/daemon/internal/wsm"
+
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // prKey is the pull request every test follows.
@@ -163,7 +164,7 @@ func TestSubscribePullRequestRefuses(t *testing.T) {
 		}, want: ErrNotFound},
 		{name: "a closed subscriber", arrange: func(t *testing.T, s *rig) PullRequestSubscription {
 			ws := testWorkspace(t, s)
-			if err := s.daemon.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := s.daemon.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatalf("MarkFinished: %v", err)
 			}
 			return requested(ws.ID, "", PullRequestEventComment)
@@ -373,7 +374,7 @@ func TestClosingASubscriberEndsItsPullRequestSubscriptionsAndNotices(t *testing.
 	}
 
 	// Act
-	err := s.daemon.MarkFinished(context.Background(), closing.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
+	err := s.daemon.MarkFinished(context.Background(), closing.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 
 	// Assert: the close ends them at once, without a write to the
 	// Watcher's file (the life rule, store.go).

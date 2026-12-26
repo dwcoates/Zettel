@@ -9,7 +9,9 @@ import (
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startsteps"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // viewFacts is everything a workspace's views are brought up from
@@ -25,13 +27,13 @@ type viewFacts interface {
 	// pass (readProductionStandings).
 	production() productionStandings
 	// repositories lists the registry's repositories.
-	repositories(ctx context.Context) ([]wsm.Repository, error)
+	repositories(ctx context.Context) ([]workspacestate.Repository, error)
 	// origin reads what the `origin` remote of the repository checked out at
 	// REPODIR names.
 	origin(ctx context.Context, repoDir string) (githubOrigin, error)
 	// named reads the workspace a chip names: a repository's lead, or the
 	// holder of its queue bypass mode.
-	named(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error)
+	named(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
 	// roster reads every account root the daemon knows.
 	roster(ctx context.Context) ([]account.Account, error)
 	// accountAt reads the one account root CONFIGDIR.
@@ -43,10 +45,10 @@ type viewFacts interface {
 	effortSettings(configDir string) (claudesettings.Effort, error)
 	// session, remoteControl, queueBypass and links read workspace ID's own
 	// rows.
-	session(ctx context.Context, id ids.WorkspaceID) (wsm.Session, error)
-	remoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error)
-	queueBypass(ctx context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error)
-	links(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error)
+	session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, error)
+	remoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error)
+	queueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error)
+	links(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error)
 	// drawSummary draws workspace ID's stored summary and activity.
 	drawSummary(ctx context.Context, id ids.WorkspaceID) error
 }
@@ -79,7 +81,7 @@ func (liveFacts) enter(string) func() { return func() {} }
 
 func (f liveFacts) production() productionStandings { return f.standings }
 
-func (f liveFacts) repositories(ctx context.Context) ([]wsm.Repository, error) {
+func (f liveFacts) repositories(ctx context.Context) ([]workspacestate.Repository, error) {
 	return f.v.deps.DB.ListRepositories(ctx)
 }
 
@@ -88,7 +90,7 @@ func (f liveFacts) origin(ctx context.Context, repoDir string) (githubOrigin, er
 	return githubOrigin{name: name, remote: remote, onGithub: onGithub}, err
 }
 
-func (f liveFacts) named(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (f liveFacts) named(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	return f.v.deps.DB.Workspace(ctx, id)
 }
 
@@ -108,23 +110,23 @@ func (f liveFacts) effortSettings(configDir string) (claudesettings.Effort, erro
 	return f.v.deps.ReadEffortSettings(configDir)
 }
 
-func (f liveFacts) session(ctx context.Context, id ids.WorkspaceID) (wsm.Session, error) {
+func (f liveFacts) session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, error) {
 	session, _, err := f.v.deps.DB.Session(ctx, id)
 	if err != nil {
-		return wsm.Session{}, fmt.Errorf("read the session record of %q: %w", id, err)
+		return sessionstate.Session{}, fmt.Errorf("read the session record of %q: %w", id, err)
 	}
 	return session, nil
 }
 
-func (f liveFacts) remoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+func (f liveFacts) remoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	return f.v.deps.DB.RemoteControl(ctx, id)
 }
 
-func (f liveFacts) queueBypass(ctx context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (f liveFacts) queueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	return f.v.deps.DB.QueueBypass(ctx, id)
 }
 
-func (f liveFacts) links(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (f liveFacts) links(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	return f.v.deps.DB.WorkspaceLinks(ctx, id)
 }
 
@@ -150,7 +152,7 @@ func (v *verbs) factsTimed(steps *startsteps.Recorder, standings productionStand
 
 func (f timedFacts) enter(step string) func() { return f.steps.Enter(step) }
 
-func (f timedFacts) repositories(ctx context.Context) ([]wsm.Repository, error) {
+func (f timedFacts) repositories(ctx context.Context) ([]workspacestate.Repository, error) {
 	defer f.steps.Enter("repositories")()
 	return f.liveFacts.repositories(ctx)
 }
@@ -160,7 +162,7 @@ func (f timedFacts) origin(ctx context.Context, repoDir string) (githubOrigin, e
 	return f.liveFacts.origin(ctx, repoDir)
 }
 
-func (f timedFacts) named(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (f timedFacts) named(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	defer f.steps.Enter("named_workspace")()
 	return f.liveFacts.named(ctx, id)
 }
@@ -185,22 +187,22 @@ func (f timedFacts) effortSettings(configDir string) (claudesettings.Effort, err
 	return f.liveFacts.effortSettings(configDir)
 }
 
-func (f timedFacts) session(ctx context.Context, id ids.WorkspaceID) (wsm.Session, error) {
+func (f timedFacts) session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, error) {
 	defer f.steps.Enter("sessions")()
 	return f.liveFacts.session(ctx, id)
 }
 
-func (f timedFacts) remoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+func (f timedFacts) remoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	defer f.steps.Enter("remote_control")()
 	return f.liveFacts.remoteControl(ctx, id)
 }
 
-func (f timedFacts) queueBypass(ctx context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (f timedFacts) queueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	defer f.steps.Enter("queue_bypass")()
 	return f.liveFacts.queueBypass(ctx, id)
 }
 
-func (f timedFacts) links(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (f timedFacts) links(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	defer f.steps.Enter("links")()
 	return f.liveFacts.links(ctx, id)
 }

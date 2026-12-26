@@ -10,19 +10,20 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // parkedSession is a session stood down while idle: the one park.
-func parkedSession(ws ids.WorkspaceID) wsm.Session {
+func parkedSession(ws ids.WorkspaceID) sessionstate.Session {
 	s := liveSession(ws)
-	s.Terminal = &wsm.SessionTerminal{Kind: wsm.TerminalParked}
+	s.Terminal = &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}
 	return s
 }
 
@@ -94,7 +95,7 @@ func TestScheduleArmsNoBeat(t *testing.T) {
 		{name: "when there is no session", arrange: func(h *harness) { delete(h.db.sessions, theWorkspace) }},
 		{name: "when the session is dead", arrange: func(h *harness) {
 			s := liveSession(theWorkspace)
-			s.Terminal = &wsm.SessionTerminal{Kind: "killed"}
+			s.Terminal = &sessionstate.SessionTerminal{Kind: "killed"}
 			h.db.sessions[theWorkspace] = s
 		}},
 		{name: "when the session is parked past the cutoff by the beat", arrange: func(h *harness) {
@@ -367,7 +368,7 @@ func TestTheFreeEdgeAfterWorkRecordsTheWorkOnTheRowBeforeItReturns(t *testing.T)
 	if got := h.db.records[theWorkspace].LastWorkAt; got == nil || !got.Equal(now) {
 		t.Fatalf("last work = %v, want %v", got, now)
 	}
-	if len(h.db.works) != 1 || h.db.works[0] != wsm.WorkEnded {
+	if len(h.db.works) != 1 || h.db.works[0] != workspacestate.WorkEnded {
 		t.Fatalf("work writes = %v, want one of work ended", h.db.works)
 	}
 }
@@ -553,7 +554,7 @@ func parkedFleet(t *testing.T, n int) (*harness, []ids.WorkspaceID) {
 	var fleet []ids.WorkspaceID
 	for i := range n {
 		ws := ids.WorkspaceID(fmt.Sprintf("ws-parked-%d", i))
-		rec := beatable(wsm.Workspace{ID: ws}, KeepaliveInterval-time.Duration(i)*time.Second)
+		rec := beatable(workspacestate.Workspace{ID: ws}, KeepaliveInterval-time.Duration(i)*time.Second)
 		h.db.records[ws] = rec
 		h.db.sessions[ws] = parkedSession(ws)
 		h.keeper.schedule(context.Background(), ws, "test")
@@ -708,7 +709,7 @@ func TestARestoreRefusedForTheCloseIsNotAskedAgain(t *testing.T) {
 			h.keeper.restoresDue(context.Background())
 			rec := h.db.records[fleet[0]]
 			rec.Finished = true
-			rec.Finish = &wsm.Finish{At: h.clock.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+			rec.Finish = &workspacestate.Finish{At: h.clock.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 			h.db.records[fleet[0]] = rec
 			refused := fmt.Errorf("start session for %q: %w", fleet[0], bringup.ErrWorkspaceClosed)
 
@@ -802,7 +803,7 @@ func TestAParkedSessionWhoseDirectoryIsGoneIsNeverArmed(t *testing.T) {
 			h := newHarness(t, beatable(visible(), 10*time.Minute))
 			h.serving = false
 			ws := ids.WorkspaceID("ws-landed")
-			rec := beatable(wsm.Workspace{ID: ws, Dir: dir}, KeepaliveInterval)
+			rec := beatable(workspacestate.Workspace{ID: ws, Dir: dir}, KeepaliveInterval)
 			h.db.records[ws] = rec
 			h.db.sessions[ws] = parkedSession(ws)
 			h.statErr = map[string]error{dir: tc.statErr}
@@ -868,10 +869,10 @@ func TestScheduleArmsNoBeatForADisabledWorkspace(t *testing.T) {
 
 func TestScheduleBeatsAWorkspaceWithAMergeQueued(t *testing.T) {
 	spentClose := closed()
-	spentClose.Finish = &wsm.Finish{At: now.Add(-time.Hour)}
+	spentClose.Finish = &workspacestate.Finish{At: now.Add(-time.Hour)}
 	tests := []struct {
 		name string
-		rec  wsm.Workspace
+		rec  workspacestate.Workspace
 	}{
 		{name: "backlogged, nobody looking at it", rec: backlogged()},
 		{name: "closed, its last keep-alive spent", rec: spentClose},
@@ -898,10 +899,10 @@ func TestScheduleBeatsAWorkspaceWithAMergeQueued(t *testing.T) {
 // Keeper restores it before each beat its queued entry is still owed.
 func TestScheduleArmsTheRestoreOfAParkedWorkspaceWithAMergeQueued(t *testing.T) {
 	spentClose := closed()
-	spentClose.Finish = &wsm.Finish{At: now.Add(-time.Hour)}
+	spentClose.Finish = &workspacestate.Finish{At: now.Add(-time.Hour)}
 	tests := []struct {
 		name string
-		rec  wsm.Workspace
+		rec  workspacestate.Workspace
 	}{
 		{name: "the workspace in view", rec: visible()},
 		{name: "backlogged, nobody looking at it", rec: backlogged()},
@@ -1195,7 +1196,7 @@ func TestABackloggedWorkspaceOwesOneLastBeat(t *testing.T) {
 }
 
 func TestACachePastItsWindowOwesNoBeat(t *testing.T) {
-	backloggedLongAfter := func(turnAgo time.Duration) wsm.Workspace {
+	backloggedLongAfter := func(turnAgo time.Duration) workspacestate.Workspace {
 		rec := beatable(backlogged(), turnAgo)
 		at := now.Add(-time.Hour)
 		rec.BackloggedAt = &at
@@ -1203,7 +1204,7 @@ func TestACachePastItsWindowOwesNoBeat(t *testing.T) {
 	}
 	tests := []struct {
 		name      string
-		rec       wsm.Workspace
+		rec       workspacestate.Workspace
 		parkedAgo time.Duration
 		wantArmed bool
 	}{

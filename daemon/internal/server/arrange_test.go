@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 func subRef(id string) *zettelv1.SubsectionRef { return &zettelv1.SubsectionRef{Id: id} }
@@ -98,7 +98,7 @@ func arrangeHarness(t *testing.T) (*harness, *workspacev1.WorkspaceRef) {
 	t.Helper()
 	h, other := swapHarness(t)
 	h.DB.repositories = append(h.DB.repositories,
-		wsm.Repository{ID: "repo-1", Dir: "/repos/one"}, wsm.Repository{ID: "repo-2", Dir: "/repos/two"})
+		workspacestate.Repository{ID: "repo-1", Dir: "/repos/one"}, workspacestate.Repository{ID: "repo-2", Dir: "/repos/two"})
 	return h, other
 }
 
@@ -555,13 +555,13 @@ func TestGetSidebarArrangementAnswersTheArrangement(t *testing.T) {
 	h, _ := arrangeHarness(t)
 	parent := ids.WorkspaceID("ws-p")
 	h.Verbs.arrangement = []sidebar.ArrangedRepository{{
-		Repository: wsm.Repository{ID: "repo-1", Dir: "/repos/one", Name: "one"},
+		Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repos/one", Name: "one"},
 		Entries: []sidebar.ArrangedEntry{
-			{Subsection: &sidebar.ArrangedSubsection{Subsection: wsm.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}},
-			{Subsection: &sidebar.ArrangedSubsection{Subsection: wsm.Subsection{ID: "sub-2", Repo: "repo-1", Name: "auth", Place: 2, CreatedBy: &parent}}},
+			{Subsection: &sidebar.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-1", Repo: "repo-1", Name: "later", Place: 1}}},
+			{Subsection: &sidebar.ArrangedSubsection{Subsection: workspacestate.Subsection{ID: "sub-2", Repo: "repo-1", Name: "auth", Place: 2, CreatedBy: &parent}}},
 			{Workspace: sidebar.ArrangedWorkspace{
-				Workspace: wsm.Workspace{ID: "ws-p", Dir: "/w/p", Name: "p", Branch: "bp"},
-				Children:  []sidebar.ArrangedWorkspace{{Workspace: wsm.Workspace{ID: "ws-k", Dir: "/w/k", Name: "k", Parent: &parent, Backlogged: true}}},
+				Workspace: workspacestate.Workspace{ID: "ws-p", Dir: "/w/p", Name: "p", Branch: "bp"},
+				Children:  []sidebar.ArrangedWorkspace{{Workspace: workspacestate.Workspace{ID: "ws-k", Dir: "/w/k", Name: "k", Parent: &parent, Backlogged: true}}},
 			}},
 		},
 	}}

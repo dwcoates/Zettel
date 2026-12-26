@@ -7,14 +7,14 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 const opTreeWrap = "daemon.workspace.tree_wrap_columns"
 
 // UpdateTreeWrapColumns records the width workspace WS's response trees wrap
 // to (nil clears it); the prompt handler tells the agent the standing width. A
-// width outside the accepted range is a *wsm.TreeWrapRangeError, logged by the
+// width outside the accepted range is a *viewstate.TreeWrapRangeError, logged by the
 // store, and nothing is recorded.
 func (v *verbs) UpdateTreeWrapColumns(ctx context.Context, ws ids.WorkspaceID, columns *uint32) error {
 	const rpc = "UpdateTreeWrapColumns"
@@ -42,8 +42,8 @@ func treeWrapFields(columns *uint32) dlog.Context {
 }
 
 // asTreeWrapRange reads err as the store's range refusal.
-func asTreeWrapRange(err error) (*wsm.TreeWrapRangeError, bool) {
-	var out *wsm.TreeWrapRangeError
+func asTreeWrapRange(err error) (*viewstate.TreeWrapRangeError, bool) {
+	var out *viewstate.TreeWrapRangeError
 	if errors.As(err, &out) {
 		return out, true
 	}

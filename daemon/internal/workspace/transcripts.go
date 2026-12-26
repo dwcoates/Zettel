@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -11,7 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operations this file's records carry.
@@ -283,8 +284,8 @@ type conversationBinding struct {
 	// ownForkOf is the conversation an own fork copies; empty otherwise.
 	ownForkOf string
 	// owed is the work the bound conversation's next start owes, recorded
-	// with the binding (wsm.OwedStartWork); nil owes none.
-	owed *wsm.OwedStartWork
+	// with the binding (promptstate.OwedStartWork); nil owes none.
+	owed *promptstate.OwedStartWork
 }
 
 // swapConversation is the one session swap a bind and a queue-bypass switch
@@ -392,10 +393,10 @@ func (v *verbs) recordBinding(ctx context.Context, log dlog.Logger, ws ids.Works
 		return fmt.Errorf("bind %q: read the session record: %w", ws, err)
 	}
 	if !found {
-		session = wsm.Session{Workspace: ws, StartedAt: v.now()}
+		session = sessionstate.Session{Workspace: ws, StartedAt: v.now()}
 	}
 	if session.HostSessionID == "" {
-		session.HostSessionID = wsm.NewHostSessionID()
+		session.HostSessionID = ids.NewHostSessionID()
 		log.Debug(opBindSession, "minted a host session identity for a workspace that had recorded none", dlog.Context{
 			"host_session_id": session.HostSessionID,
 		})

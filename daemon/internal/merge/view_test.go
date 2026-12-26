@@ -4,27 +4,28 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestViewOfDrawsALiveRoundByWhatHoldsIt(t *testing.T) {
 	held := at(15)
 	tests := []struct {
 		name      string
-		round     wsm.TabInterval
+		round     sessionstate.TabInterval
 		queueHeld bool
 		want      stageState
 		wantHeld  int64
 	}{
-		{name: "a live round of a running queue runs", round: wsm.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, want: stageLive},
-		{name: "a live round its merge is suspended at is held since then", round: wsm.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), HeldSince: &held}, want: stageHeld, wantHeld: 15},
-		{name: "a live round of a held queue is held", round: wsm.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, queueHeld: true, want: stageHeld},
-		{name: "a settled round of a held queue stays settled", round: wsm.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(12), Outcome: "succeeded"}, queueHeld: true, want: stageSucceeded},
+		{name: "a live round of a running queue runs", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, want: stageLive},
+		{name: "a live round its merge is suspended at is held since then", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), HeldSince: &held}, want: stageHeld, wantHeld: 15},
+		{name: "a live round of a held queue is held", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10)}, queueHeld: true, want: stageHeld},
+		{name: "a settled round of a held queue stays settled", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(12), Outcome: "succeeded"}, queueHeld: true, want: stageSucceeded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			view, err := viewOf([]wsm.TabInterval{tt.round}, tt.queueHeld)
+			view, err := viewOf([]sessionstate.TabInterval{tt.round}, tt.queueHeld)
 
 			// Assert
 			if err != nil || len(view.stages) != 1 || view.stages[0].state != tt.want || view.stages[0].heldMS != tt.wantHeld {
@@ -37,15 +38,15 @@ func TestViewOfDrawsALiveRoundByWhatHoldsIt(t *testing.T) {
 func TestViewOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 	tests := []struct {
 		name  string
-		round wsm.TabInterval
+		round sessionstate.TabInterval
 	}{
-		{name: "an unknown kind", round: wsm.TabInterval{Round: 1, Kind: "napping", StartedAt: at(10)}},
-		{name: "an unknown outcome", round: wsm.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(11), Outcome: "shrugged"}},
+		{name: "an unknown kind", round: sessionstate.TabInterval{Round: 1, Kind: "napping", StartedAt: at(10)}},
+		{name: "an unknown outcome", round: sessionstate.TabInterval{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(11), Outcome: "shrugged"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := viewOf([]wsm.TabInterval{tt.round}, false)
+			_, err := viewOf([]sessionstate.TabInterval{tt.round}, false)
 
 			// Assert
 			if err == nil {
@@ -58,15 +59,15 @@ func TestViewOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 // generatedLedger is a ledger of random rounds, each kind and outcome one the
 // ledger may hold, at most one of them live (wsm.RecordTabInterval keeps one
 // live round per ledger), the live one held or not.
-func generatedLedger(rng *rand.Rand) []wsm.TabInterval {
+func generatedLedger(rng *rand.Rand) []sessionstate.TabInterval {
 	kinds := []string{TabQueue, TabRebasing, TabConflicts, TabTests, TabFixes, TabCommitting, TabDeploy}
-	outcomes := []string{"succeeded", "failed", wsm.TabOutcomeRestarted, "abandoned"}
+	outcomes := []string{"succeeded", "failed", mergestate.TabOutcomeRestarted, "abandoned"}
 	n := rng.IntN(8)
-	rounds := make([]wsm.TabInterval, 0, n)
+	rounds := make([]sessionstate.TabInterval, 0, n)
 	start := int64(1_000)
 	for i := range n {
 		start += int64(rng.IntN(100) + 1)
-		r := wsm.TabInterval{Round: rng.IntN(3) + 1, Kind: kinds[rng.IntN(len(kinds))], StartedAt: at(start)}
+		r := sessionstate.TabInterval{Round: rng.IntN(3) + 1, Kind: kinds[rng.IntN(len(kinds))], StartedAt: at(start)}
 		if i < n-1 || rng.IntN(2) == 0 {
 			ended := at(start + int64(rng.IntN(50)))
 			r.EndedAt, r.Outcome = &ended, outcomes[rng.IntN(len(outcomes))]

@@ -10,9 +10,12 @@ import (
 	"strings"
 	"time"
 
+	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // Standing narrows a find to one standing. AnyStanding narrows nothing.
@@ -33,7 +36,7 @@ const (
 // nothing.
 type Query struct {
 	// Repository keeps only the workspaces of this registered repository.
-	Repository *wsm.RepoID
+	Repository *idspkg.RepoID
 	// Since keeps only workspaces last active at or after it.
 	Since *time.Time
 	// Until keeps only workspaces created at or before it.
@@ -46,21 +49,21 @@ type Query struct {
 	// Limit answers at most this many, the most recently active first.
 	Limit *int
 	// CreatedBy keeps only the workspaces this workspace's agent asked for
-	// (wsm.Workspace.RequestedBy).
-	CreatedBy *wsm.WorkspaceID
+	// (workspacestate.Workspace.RequestedBy).
+	CreatedBy *idspkg.WorkspaceID
 	// OnRoster keeps only the workspaces the roster draws (Found.Roster set).
 	OnRoster bool
 	// LoginRepos keeps only the workspaces of these repositories (the ones
 	// routed to one login) plus the direct children of those workspaces, in
 	// any repository. nil narrows nothing; an empty set keeps nothing.
-	LoginRepos map[wsm.RepoID]bool
+	LoginRepos map[idspkg.RepoID]bool
 	// Turned keeps only workspaces that had an agent turn inside it.
 	Turned *TurnWindow
-	// Parent keeps only the children of this workspace (wsm.Workspace.Parent).
-	Parent *wsm.WorkspaceID
+	// Parent keeps only the children of this workspace (workspacestate.Workspace.Parent).
+	Parent *idspkg.WorkspaceID
 	// EndedSince keeps only workspaces that had not ended before it: open
 	// ones, and those that landed or closed at or after it
-	// (wsm.Workspace.EndedAt). One that ended at no recorded instant ended
+	// (workspacestate.Workspace.EndedAt). One that ended at no recorded instant ended
 	// before it.
 	EndedSince *time.Time
 }
@@ -83,29 +86,29 @@ func (w TurnWindow) contains(at time.Time) bool {
 // beside them, read by the caller.
 type Records struct {
 	// Workspaces are every registered workspace.
-	Workspaces []wsm.Workspace
+	Workspaces []workspacestate.Workspace
 	// Repositories are every registered repository.
-	Repositories []wsm.Repository
+	Repositories []workspacestate.Repository
 	// Summaries are each workspace's words (Summaries).
-	Summaries map[wsm.WorkspaceID]wsm.WorkspaceSummary
+	Summaries map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary
 	// Drawn is how the roster draws each workspace (Placements).
-	Drawn map[wsm.WorkspaceID]Drawn
+	Drawn map[idspkg.WorkspaceID]Drawn
 	// Sessions are the session records by workspace, which say the config dir
 	// each runs under.
-	Sessions map[wsm.WorkspaceID]wsm.Session
+	Sessions map[idspkg.WorkspaceID]sessionstate.Session
 	// Turns are every recorded turn's start.
-	Turns []wsm.TurnStart
+	Turns []promptstate.TurnStart
 }
 
 // Found is one workspace a find answered.
 type Found struct {
 	// Workspace is the workspace's registry record.
-	Workspace wsm.Workspace
+	Workspace workspacestate.Workspace
 	// Repository is the repository the workspace belongs to.
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	// Summary is the workspace's stored summary, else its vendor title as a
 	// short summary alone (Summaries), nil when neither stands.
-	Summary *wsm.WorkspaceSummary
+	Summary *workspacestate.WorkspaceSummary
 	// LastActiveAt is LastActiveAt(Workspace), which the answer is ordered by.
 	LastActiveAt time.Time
 	// Roster is how the roster draws the workspace, nil when it draws no row
@@ -130,7 +133,7 @@ type Result struct {
 // LastActiveAt is when WS was last active: the latest of its creation, its
 // last turn's start or end, its close and its landing. A workspace that never
 // took a turn was last active when it was created.
-func LastActiveAt(ws wsm.Workspace) time.Time {
+func LastActiveAt(ws workspacestate.Workspace) time.Time {
 	latest := ws.CreatedAt
 	for _, at := range []*time.Time{ws.LastActivityAt, ws.LastTurnEndedAt, closedAt(ws), ws.MergedAt} {
 		if at != nil && at.After(latest) {
@@ -142,7 +145,7 @@ func LastActiveAt(ws wsm.Workspace) time.Time {
 
 // closedAt is when WS was closed, nil while open or when its close predates
 // the close record.
-func closedAt(ws wsm.Workspace) *time.Time {
+func closedAt(ws workspacestate.Workspace) *time.Time {
 	if ws.Finish == nil {
 		return nil
 	}
@@ -151,7 +154,7 @@ func closedAt(ws wsm.Workspace) *time.Time {
 
 // IsAgentWorkspace reports whether WS is a piece of work an agent looks for:
 // any workspace but a learn chat thread.
-func IsAgentWorkspace(ws wsm.Workspace) bool {
+func IsAgentWorkspace(ws workspacestate.Workspace) bool {
 	return !ws.IsThread()
 }
 
@@ -159,10 +162,10 @@ func IsAgentWorkspace(ws wsm.Workspace) bool {
 // precedence: the summary its agent set (SUMMARIES), else the vendor's title
 // for its conversation (TITLES) as a short summary alone, which the topbar
 // draws while no summary stands. A workspace with neither is absent.
-func Summaries(summaries map[wsm.WorkspaceID]wsm.WorkspaceSummary, titles map[wsm.WorkspaceID]string) map[wsm.WorkspaceID]wsm.WorkspaceSummary {
-	out := make(map[wsm.WorkspaceID]wsm.WorkspaceSummary, len(summaries)+len(titles))
+func Summaries(summaries map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary, titles map[idspkg.WorkspaceID]string) map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary {
+	out := make(map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary, len(summaries)+len(titles))
 	for ws, title := range titles {
-		out[ws] = wsm.WorkspaceSummary{Short: title}
+		out[ws] = workspacestate.WorkspaceSummary{Short: title}
 	}
 	for ws, summary := range summaries {
 		out[ws] = summary
@@ -174,7 +177,7 @@ func Summaries(summaries map[wsm.WorkspaceID]wsm.WorkspaceSummary, titles map[ws
 // agent turn (promptorigin.StartsAgentTurn), and its text is no session
 // command the daemon acts on itself, such as a typed /compact or /clear
 // (prompthandler.RecognizeText).
-func IsAgentTurn(turn wsm.TurnStart) bool {
+func IsAgentTurn(turn promptstate.TurnStart) bool {
 	return promptorigin.StartsAgentTurn(turn.Origin) && prompthandler.RecognizeText(turn.CommandText) == prompthandler.RecognizedNone
 }
 
@@ -189,8 +192,8 @@ type agentTurns struct {
 
 // agentTurnsOf indexes TURNS' agent turns by workspace, matching each against
 // WINDOW when one is set.
-func agentTurnsOf(turns []wsm.TurnStart, window *TurnWindow) map[wsm.WorkspaceID]agentTurns {
-	out := make(map[wsm.WorkspaceID]agentTurns)
+func agentTurnsOf(turns []promptstate.TurnStart, window *TurnWindow) map[idspkg.WorkspaceID]agentTurns {
+	out := make(map[idspkg.WorkspaceID]agentTurns)
 	for _, turn := range turns {
 		if !IsAgentTurn(turn) {
 			continue
@@ -211,11 +214,11 @@ func agentTurnsOf(turns []wsm.TurnStart, window *TurnWindow) map[wsm.WorkspaceID
 // invariant violation (the registry's foreign key forbids it) and fails the
 // find.
 func Find(in Records, q Query) (Result, error) {
-	repos := make(map[wsm.RepoID]wsm.Repository, len(in.Repositories))
+	repos := make(map[idspkg.RepoID]workspacestate.Repository, len(in.Repositories))
 	for _, repo := range in.Repositories {
 		repos[repo.ID] = repo
 	}
-	byID := make(map[wsm.WorkspaceID]wsm.Workspace, len(in.Workspaces))
+	byID := make(map[idspkg.WorkspaceID]workspacestate.Workspace, len(in.Workspaces))
 	for _, ws := range in.Workspaces {
 		byID[ws.ID] = ws
 	}
@@ -308,7 +311,7 @@ func matches(f Found, q Query, turned bool) bool {
 
 // endedBefore reports whether WS ended before AT: at an instant before it,
 // or at none recorded.
-func endedBefore(ws wsm.Workspace, at time.Time) bool {
+func endedBefore(ws workspacestate.Workspace, at time.Time) bool {
 	ended, done := ws.EndedAt()
 	return done && (ended == nil || ended.Before(at))
 }
@@ -318,7 +321,7 @@ func endedBefore(ws wsm.Workspace, at time.Time) bool {
 // A nil REPOS narrows nothing. A parent the listing does not hold is an
 // invariant violation (the registry's foreign key sets it NULL when the row
 // is forgotten) and panics.
-func ofLogin(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, repos map[wsm.RepoID]bool) bool {
+func ofLogin(ws workspacestate.Workspace, byID map[idspkg.WorkspaceID]workspacestate.Workspace, repos map[idspkg.RepoID]bool) bool {
 	if repos == nil || repos[ws.Repo] {
 		return true
 	}
@@ -333,7 +336,7 @@ func ofLogin(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, repos map
 }
 
 // inStanding reports whether WS is in STANDING.
-func inStanding(ws wsm.Workspace, standing Standing) bool {
+func inStanding(ws workspacestate.Workspace, standing Standing) bool {
 	switch standing {
 	case AnyStanding:
 		return true

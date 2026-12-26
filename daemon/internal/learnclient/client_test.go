@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	learnv1 "zettel/proto/learn/v1"
 	"zettel/proto/learn/v1/learnv1connect"
 
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/h2cclient/h2ctest"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeLearn answers each call with what the test set.
@@ -85,8 +85,8 @@ func serve(t *testing.T, f *fakeLearn) Client {
 	return New(h2ctest.ServeUnix(t, path, handler))
 }
 
-func question() wsm.ThreadQuestion {
-	return wsm.ThreadQuestion{Text: "What are quarks?", Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
+func question() promptstate.ThreadQuestion {
+	return promptstate.ThreadQuestion{Text: "What are quarks?", Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
 }
 
 func TestRecordExchangeSendsTheQuestionAndAnswersTheNode(t *testing.T) {

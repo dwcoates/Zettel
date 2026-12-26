@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A MID-SESSION VENDOR BLOCK HOLDS EVERY PROMPT AFTER RECONNECT, UNCLASSIFIED
@@ -14,7 +14,7 @@ import (
 // session that is up — a usage limit, an authentication or billing refusal, a
 // vendor error, a retry holding the running turn (footer.Resolver.VendorBlock)
 // — a prompt submitted to the workspace is placed on the after-reconnect hold
-// (wsm.HoldReconnect, the tray's `reconnect` arm) at once: no classifier is
+// (promptstate.HoldReconnect, the tray's `reconnect` arm) at once: no classifier is
 // asked and nothing is sent to the vendor. Nothing is classified while it sits
 // there.
 //
@@ -70,7 +70,7 @@ func (q *queue) vendorBlocked(ws ids.WorkspaceID) (string, bool) {
 func (q *queue) holdForVendorBlock(ctx context.Context, sub underway, block string, log dlog.Logger) (Disposition, error) {
 	log.Info(opSubmit, "the vendor does not serve the session; the prompt is held after reconnect, unclassified, until it serves again",
 		dlog.Context{"vendor_block": block})
-	return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)
+	return q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect}, log)
 }
 
 // releaseBeforeSubmit releases the after-reconnect holds standing on a
@@ -107,7 +107,7 @@ func (q *queue) releaseBeforeSubmit(ctx context.Context, d *delivery, log dlog.L
 // the classifier having nothing to judge it against) and every released
 // prompt behind it is judged against the turn it started. The caller holds the
 // delivery lock (d).
-func (q *queue) classifyReleased(ctx context.Context, d *delivery, released []wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) classifyReleased(ctx context.Context, d *delivery, released []promptstate.HeldPrompt, log dlog.Logger) {
 	inQueueOrder(released)
 	if _, running := q.runningTurn(d.ws); !running {
 		if _, err := q.popAndDeliver(ctx, d, log); err != nil {
@@ -156,7 +156,7 @@ func (q *queue) holdFreeForVendorBlock(ctx context.Context, ws ids.WorkspaceID, 
 		log.Error(opTurnEnded, "could not read the holds a vendor block keeps from delivery", dlog.Context{"cause": err.Error()})
 		return false
 	}
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	moved := 0
 	for _, h := range standing {
 		if h.Tombstone != nil || h.Hold != nil || q.claimedByCall(ws, h.Turn) {

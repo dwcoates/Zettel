@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // replayedLast answers the patches the last rebase started of merge NAME replays.
@@ -122,8 +122,8 @@ func carriedRun(t *testing.T) (*batched, *run) {
 	b.git.stack("carrying", "master", "alpha1")
 	r := ledgeredRun(t, b.h)
 	r.ws, r.subject.dir, r.subject.branch = "ws-beta", b.dirs["ws-beta"], "beta"
-	b.setMode(t, func(m *wsm.QueueBatching) {
-		m.Rebased = []wsm.RebasedMerge{{Workspace: "ws-alpha", Heads: []string{b.git.ref("alpha")}, Now: b.git.ref("carrying")}}
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Rebased = []mergestate.RebasedMerge{{Workspace: "ws-alpha", Heads: []string{b.git.ref("alpha")}, Now: b.git.ref("carrying")}}
 	})
 	return b, r
 }
@@ -138,11 +138,13 @@ func (own ownCommits) patches() string {
 }
 
 func TestCommitsToReplay(t *testing.T) {
-	left := func(b *batched) wsm.LeftOut { return wsm.LeftOut{Of: b.git.ref("alpha"), From: b.git.ref("beta")} }
+	left := func(b *batched) mergestate.LeftOut {
+		return mergestate.LeftOut{Of: b.git.ref("alpha"), From: b.git.ref("beta")}
+	}
 	// moved puts beta where a rebase that left alpha's commit out put it.
 	moved := func(b *batched) { b.git.stack("beta", "carrying", "beta1") }
-	base := func(t *testing.T, b *batched, base wsm.BatchBase) {
-		b.setMode(t, func(m *wsm.QueueBatching) { m.Bases = map[ids.WorkspaceID]wsm.BatchBase{"ws-beta": base} })
+	base := func(t *testing.T, b *batched, base mergestate.BatchBase) {
+		b.setMode(t, func(m *mergestate.QueueBatching) { m.Bases = map[ids.WorkspaceID]mergestate.BatchBase{"ws-beta": base} })
 	}
 	for name, tc := range map[string]struct {
 		onto    string
@@ -153,32 +155,32 @@ func TestCommitsToReplay(t *testing.T) {
 		"onto a tip carrying the rebased merge": {onto: "carrying", want: "beta1", planned: true},
 		"onto a tip without it":                 {onto: "without", want: "alpha1 beta1"},
 		"the head it stood at is gone from the repository": {onto: "carrying", want: "alpha1 beta1", arrange: func(t *testing.T, b *batched, _ *run) {
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Rebased[0].Heads = []string{"gone"} })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Rebased[0].Heads = []string{"gone"} })
 		}},
 		"its rebased commits are gone from the repository": {onto: "carrying", want: "alpha1 beta1", arrange: func(t *testing.T, b *batched, _ *run) {
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Rebased[0].Now = "gone" })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Rebased[0].Now = "gone" })
 		}},
 		"the record is the branch's own": {onto: "carrying", want: "alpha1 beta1", arrange: func(t *testing.T, b *batched, _ *run) {
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Rebased[0].Workspace = "ws-beta" })
+			b.setMode(t, func(m *mergestate.QueueBatching) { m.Rebased[0].Workspace = "ws-beta" })
 		}},
 		"every commit is brought already": {onto: "carrying", want: "alpha1", arrange: func(_ *testing.T, b *batched, _ *run) {
 			b.git.stack("beta", "alpha")
 		}},
 		"left out before, onto a tip without the merge": {onto: "without", want: "alpha1 beta1", planned: true, arrange: func(t *testing.T, b *batched, r *run) {
-			base(t, b, wsm.BatchBase{Next: b.git.ref("carrying"), LeftOut: []wsm.LeftOut{left(b)}})
+			base(t, b, mergestate.BatchBase{Next: b.git.ref("carrying"), LeftOut: []mergestate.LeftOut{left(b)}})
 			moved(b)
 			r.settledOn(b.git.ref("carrying"))
 		}},
 		"left out by a rebase cut after it moved the branch": {onto: "without", want: "alpha1 beta1", planned: true, arrange: func(t *testing.T, b *batched, r *run) {
-			base(t, b, wsm.BatchBase{Next: b.git.ref("carrying"), Plan: &wsm.RebasePlan{Head: b.git.ref("beta"), LeftOut: []wsm.LeftOut{left(b)}}})
+			base(t, b, mergestate.BatchBase{Next: b.git.ref("carrying"), Plan: &mergestate.RebasePlan{Head: b.git.ref("beta"), LeftOut: []mergestate.LeftOut{left(b)}}})
 			moved(b)
 			r.settledOn(b.git.ref("carrying"))
 		}},
 		"planned by a rebase cut before it moved the branch": {onto: "without", want: "alpha1 beta1", arrange: func(t *testing.T, b *batched, _ *run) {
-			base(t, b, wsm.BatchBase{Next: b.git.ref("carrying"), Plan: &wsm.RebasePlan{Head: b.git.ref("beta"), LeftOut: []wsm.LeftOut{left(b)}}})
+			base(t, b, mergestate.BatchBase{Next: b.git.ref("carrying"), Plan: &mergestate.RebasePlan{Head: b.git.ref("beta"), LeftOut: []mergestate.LeftOut{left(b)}}})
 		}},
 		"left out before, onto a tip that still carries the merge": {onto: "carrying", want: "beta1", planned: true, arrange: func(t *testing.T, b *batched, _ *run) {
-			base(t, b, wsm.BatchBase{LeftOut: []wsm.LeftOut{left(b)}})
+			base(t, b, mergestate.BatchBase{LeftOut: []mergestate.LeftOut{left(b)}})
 			b.git.stack("beta", "without", "beta1")
 		}},
 	} {
@@ -214,8 +216,8 @@ func TestARebaseBegunIsContinuedWithTheCommitsItBeganWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.setMode(t, func(m *wsm.QueueBatching) {
-		m.Bases = map[ids.WorkspaceID]wsm.BatchBase{"ws-beta": {Next: tip, Plan: began.plan}}
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Bases = map[ids.WorkspaceID]mergestate.BatchBase{"ws-beta": {Next: tip, Plan: began.plan}}
 		m.Rebased[0].Now = b.git.ref("beta")
 	})
 
@@ -229,7 +231,7 @@ func TestARebaseBegunIsContinuedWithTheCommitsItBeganWith(t *testing.T) {
 }
 
 func TestARebaseBegunWithNoPlanOfItsOwnReplaysEverythingTheBranchHeld(t *testing.T) {
-	for name, plan := range map[string]*wsm.RebasePlan{
+	for name, plan := range map[string]*mergestate.RebasePlan{
 		"no plan":                nil,
 		"a plan of another head": {Head: "earlier", Commits: []string{"x"}},
 	} {
@@ -237,8 +239,8 @@ func TestARebaseBegunWithNoPlanOfItsOwnReplaysEverythingTheBranchHeld(t *testing
 			// Arrange
 			b, r := carriedRun(t)
 			tip := b.git.ref("without")
-			b.setMode(t, func(m *wsm.QueueBatching) {
-				m.Bases = map[ids.WorkspaceID]wsm.BatchBase{"ws-beta": {Next: tip, Plan: plan}}
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Bases = map[ids.WorkspaceID]mergestate.BatchBase{"ws-beta": {Next: tip, Plan: plan}}
 			})
 
 			// Act
@@ -256,8 +258,8 @@ func TestAPlanNamingACommitNothingHoldsIsRefused(t *testing.T) {
 	// Arrange
 	b, r := carriedRun(t)
 	tip, head := b.git.ref("carrying"), b.git.ref("beta")
-	b.setMode(t, func(m *wsm.QueueBatching) {
-		m.Bases = map[ids.WorkspaceID]wsm.BatchBase{"ws-beta": {Next: tip, Plan: &wsm.RebasePlan{Head: head, Commits: []string{"gone"}}}}
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Bases = map[ids.WorkspaceID]mergestate.BatchBase{"ws-beta": {Next: tip, Plan: &mergestate.RebasePlan{Head: head, Commits: []string{"gone"}}}}
 	})
 
 	// Act

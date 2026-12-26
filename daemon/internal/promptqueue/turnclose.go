@@ -8,7 +8,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // THE ONE DOOR A TURN CLOSES THROUGH. The queue owns the turn rows, and every
@@ -33,7 +34,7 @@ import (
 // and every path reaches it only after its durable write.
 
 // closeTurn closes one turn's row with HOW and draws its ending.
-func (q *queue) closeTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how wsm.TurnClose, log dlog.Logger) error {
+func (q *queue) closeTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose, log dlog.Logger) error {
 	at := q.deps.Now()
 	err := q.deps.DB.CloseTurn(ctx, turn, at, how)
 	if err != nil {
@@ -49,7 +50,7 @@ func (q *queue) closeTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 			"turn": string(turn), "close": how.String(),
 		})
 	}
-	q.turnClosed(ws, turn, wsm.RecordedClose{How: how, At: at}, func() (dlog.Logger, bool) { return log, true })
+	q.turnClosed(ws, turn, promptstate.RecordedClose{How: how, At: at}, func() (dlog.Logger, bool) { return log, true })
 	return err
 }
 
@@ -71,7 +72,7 @@ func (q *queue) closeUndelivered(ctx context.Context, ws ids.WorkspaceID, turn i
 	}
 	row, err := q.deps.DB.Turn(ctx, ws, turn)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		return nil
 	case err != nil:
 		log.Error(opTurnEnded, "could not read whether a retired prompt's turn stands open; a start no session took would leave it so", dlog.Context{
@@ -81,7 +82,7 @@ func (q *queue) closeUndelivered(ctx context.Context, ws ids.WorkspaceID, turn i
 	case row.Close != nil:
 		return nil
 	}
-	return q.closeTurn(ctx, ws, turn, wsm.CloseWithdrawn, log)
+	return q.closeTurn(ctx, ws, turn, promptstate.CloseWithdrawn, log)
 }
 
 // turnClosed is what every close of a turn's row is followed by: the feed
@@ -90,7 +91,7 @@ func (q *queue) closeUndelivered(ctx context.Context, ws ids.WorkspaceID, turn i
 // owed a recount, the keep-alive keeper re-times the next beat from the cache
 // clock the close moved, and the classifier process ready behind the turn stops
 // (ready.go).
-func (q *queue) turnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.RecordedClose, log func() (dlog.Logger, bool)) {
+func (q *queue) turnClosed(ws ids.WorkspaceID, turn ids.TurnID, close promptstate.RecordedClose, log func() (dlog.Logger, bool)) {
 	q.deps.Feed.OnTurnClosed(ws, turn, close)
 	q.retireCutIf(ws, turn, log)
 	q.retireStoppingIf(ws, turn, log)
@@ -103,23 +104,23 @@ func (q *queue) turnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.Record
 // no terminal -- a turn cut under its session closes as killed and draws
 // "interrupted", one whose submission was never accepted stays orphaned (wsm
 // store.CloseOrphans) -- and draws each one's ending. See the Queue interface.
-func (q *queue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (q *queue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	report, err := q.deps.DB.CloseOrphans(ctx, ws, at, cut)
 	if err != nil {
 		// NOTHING WAS CLOSED: the transaction is whole or nothing, so no
 		// ending is owed and none is drawn. The caller records the failure.
-		return wsm.OrphanReport{}, fmt.Errorf("close the orphaned turns of %q: %w", ws, err)
+		return promptstate.OrphanReport{}, fmt.Errorf("close the orphaned turns of %q: %w", ws, err)
 	}
 	for _, turn := range report.Turns {
 		how, ok := report.How[turn]
 		if !ok {
-			how = wsm.CloseOrphaned
+			how = promptstate.CloseOrphaned
 			if log, err := q.logger(ctx, ws); err == nil {
 				log.Error(opTurnEnded, "the store closed a turn without saying how; its ending is drawn as orphaned",
 					dlog.Context{"turn": string(turn)})
 			}
 		}
-		q.turnClosed(ws, turn, wsm.RecordedClose{How: how, At: report.At}, q.workspaceLog(ctx, ws))
+		q.turnClosed(ws, turn, promptstate.RecordedClose{How: how, At: report.At}, q.workspaceLog(ctx, ws))
 	}
 	return report, nil
 }
@@ -134,7 +135,7 @@ func (q *queue) ClaimDisplacedTurn(ctx context.Context, ws ids.WorkspaceID, turn
 		return false, fmt.Errorf("claim the displaced turn %q on %q: %w", turn, ws, err)
 	}
 	if claim.Closed {
-		q.turnClosed(ws, turn, wsm.RecordedClose{How: wsm.CloseOrphaned, At: at}, q.workspaceLog(ctx, ws))
+		q.turnClosed(ws, turn, promptstate.RecordedClose{How: promptstate.CloseOrphaned, At: at}, q.workspaceLog(ctx, ws))
 	}
 	return claim.Claimed, nil
 }

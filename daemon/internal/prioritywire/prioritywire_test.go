@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/watchkeys"
-	"zettel/daemon/internal/wsm"
 )
 
-var levels = []wsm.Priority{wsm.PriorityP05, wsm.PriorityP1, wsm.PriorityP2, wsm.PriorityP3}
+var levels = []workspacestate.Priority{workspacestate.PriorityP05, workspacestate.PriorityP1, workspacestate.PriorityP2, workspacestate.PriorityP3}
 
 func TestEveryLevelRoundTripsThroughBothSpellings(t *testing.T) {
 	for _, p := range levels {
@@ -54,7 +54,7 @@ func TestAnUnknownSpellingParsesAsNone(t *testing.T) {
 }
 
 func TestAnUndeclaredLevelFailsHard(t *testing.T) {
-	for name, f := range map[string]func(){"Proto": func() { Proto(wsm.Priority(9)) }, "Spelled": func() { Spelled(wsm.Priority(9)) }} {
+	for name, f := range map[string]func(){"Proto": func() { Proto(workspacestate.Priority(9)) }, "Spelled": func() { Spelled(workspacestate.Priority(9)) }} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
@@ -69,7 +69,7 @@ func TestAnUndeclaredLevelFailsHard(t *testing.T) {
 // TestTheSpellingsAreWatchkeys pins the one spelling table: the daemon's
 // priority is watchkeys', and its spellings are watchkeys' own.
 func TestTheSpellingsAreWatchkeys(t *testing.T) {
-	for _, p := range []wsm.Priority{wsm.PriorityP05, wsm.PriorityP1, wsm.PriorityP2, wsm.PriorityP3} {
+	for _, p := range []workspacestate.Priority{workspacestate.PriorityP05, workspacestate.PriorityP1, workspacestate.PriorityP2, workspacestate.PriorityP3} {
 		var shared watchkeys.Priority = p
 		if Spelled(p) != shared.Spelled() {
 			t.Fatalf("Spelled(%d) = %q, watchkeys spells %q", p, Spelled(p), shared.Spelled())

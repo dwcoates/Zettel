@@ -11,6 +11,11 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -30,7 +35,6 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // resolver is the roster resolver: a view of its one core. The view New
@@ -130,7 +134,7 @@ type core struct {
 	visibilities VisibilitySink
 	// pendingVisibilities are the visibility changes a render found, reported
 	// after the lock is released.
-	pendingVisibilities map[ids.WorkspaceID]wsm.Visibility
+	pendingVisibilities map[ids.WorkspaceID]visibilitystate.Visibility
 	// pendingShimHolds are the workspaces whose shim hold a render changed,
 	// reported after the lock is released; shimHolds is told them
 	// (WithShimHoldSink), nil telling nobody.
@@ -149,7 +153,7 @@ type core struct {
 	telemetry VisibilityTelemetry
 	// reasonCounts is the last per-reason count handed to telemetry, so a
 	// render that changed none sets nothing.
-	reasonCounts map[wsm.VisibilityReason]int
+	reasonCounts map[visibilitystate.VisibilityReason]int
 
 	// clock stamps a status change and arms the page verdicts' wake (WithClock).
 	clock clock.Scheduler
@@ -209,7 +213,7 @@ type core struct {
 // resultChange is one workspace's changed last turn result.
 type resultChange struct {
 	ws     ids.WorkspaceID
-	result *wsm.TurnResult
+	result *promptstate.TurnResult
 }
 
 // viewedChange is one workspace's changed viewed fact.
@@ -376,7 +380,7 @@ func (r *resolver) mutateTouchingOwn(operation string, message logsite.Message, 
 
 // mutateInstalling is mutateTouchingOwn for a change that installs RECORDS in
 // the registry, whose log sinks are resolved before it is applied (sinks.go).
-func (r *resolver) mutateInstalling(records []wsm.Workspace, operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
+func (r *resolver) mutateInstalling(records []workspacestate.Workspace, operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
 	r.commit(&mutation{
 		operation: operation, message: message, ctx: ctx, log: r.log.Global(), touchesOwn: true, records: records,
 		apply: func(dlog.Logger) bool { return apply() },
@@ -819,7 +823,7 @@ func (r *resolver) timeRender(log dlog.Logger, cause string, started time.Time) 
 
 // rowFacts derives WS's row facts and builds no row (row under factsOnly).
 // Caller holds mu.
-func (r *resolver) rowFacts(ws wsm.Workspace, rc rowContext, log dlog.Logger) {
+func (r *resolver) rowFacts(ws workspacestate.Workspace, rc rowContext, log dlog.Logger) {
 	was := r.factsOnly
 	r.factsOnly = true
 	defer func() { r.factsOnly = was }()
@@ -853,7 +857,7 @@ func (r *resolver) currentWorkspace(reg Registry, tabs []Tab) *frontendv1.Roster
 
 // selectedWorkspace is the registry's record of the selection, or nil when
 // nothing is selected or the registry does not carry it yet.
-func (r *resolver) selectedWorkspace() *wsm.Workspace {
+func (r *resolver) selectedWorkspace() *workspacestate.Workspace {
 	if r.state.selected == nil {
 		return nil
 	}
@@ -921,7 +925,7 @@ func (r *resolver) SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp S
 // THE CALLER ORDERS IT AGAINST EVERY WHOLE REGISTRY INSTALL (the workspace
 // verbs' selection lock and select count): a read taken before this select's
 // write can never be installed after it.
-func (r *resolver) SetSelection(sel wsm.Selection, stamp SelectStamp) bool {
+func (r *resolver) SetSelection(sel viewstate.Selection, stamp SelectStamp) bool {
 	ctx := stampContext(dlog.Context{"workspace_id": string(sel.Current), "again": sel.Again, "rows": len(sel.Workspaces)}, stamp)
 	applied := false
 	r.mutateInstalling(sel.Workspaces, "daemon.sidebar.set_selection",
@@ -954,11 +958,11 @@ func (r *resolver) SetSelection(sel wsm.Selection, stamp SelectStamp) bool {
 // false when REG cannot take it: none was installed yet (SEEN), or it
 // carries no row, repository or subsection SEL names. It copies every slice
 // it changes: the registry it was handed is shared.
-func patchedRegistry(reg Registry, seen bool, sel wsm.Selection) (Registry, bool) {
+func patchedRegistry(reg Registry, seen bool, sel viewstate.Selection) (Registry, bool) {
 	if !seen {
 		return Registry{}, false
 	}
-	rows := make(map[ids.WorkspaceID]wsm.Workspace, len(sel.Workspaces))
+	rows := make(map[ids.WorkspaceID]workspacestate.Workspace, len(sel.Workspaces))
 	for _, row := range sel.Workspaces {
 		rows[row.ID] = row
 	}
@@ -975,7 +979,7 @@ func patchedRegistry(reg Registry, seen bool, sel wsm.Selection) (Registry, bool
 		return Registry{}, false
 	}
 	repositories := slices.Clone(reg.Repositories)
-	at := slices.IndexFunc(repositories, func(repo wsm.Repository) bool { return repo.ID == sel.Repository.ID })
+	at := slices.IndexFunc(repositories, func(repo workspacestate.Repository) bool { return repo.ID == sel.Repository.ID })
 	if at < 0 {
 		return Registry{}, false
 	}
@@ -983,7 +987,7 @@ func patchedRegistry(reg Registry, seen bool, sel wsm.Selection) (Registry, bool
 	subsections := reg.Subsections
 	if sel.Subsection != nil {
 		subsections = slices.Clone(reg.Subsections)
-		at := slices.IndexFunc(subsections, func(sub wsm.Subsection) bool { return sub.ID == sel.Subsection.ID })
+		at := slices.IndexFunc(subsections, func(sub workspacestate.Subsection) bool { return sub.ID == sel.Subsection.ID })
 		if at < 0 {
 			return Registry{}, false
 		}
@@ -1150,7 +1154,7 @@ func (r *resolver) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
 }
 
 // SetMergeQueue replaces REPO's merge queue as the roster draws it.
-func (r *resolver) SetMergeQueue(repo wsm.RepoKey, queue MergeQueue) {
+func (r *resolver) SetMergeQueue(repo mergestate.RepoKey, queue MergeQueue) {
 	fields := dlog.Context{"repo": string(repo), "paused": queue.Pause != nil, "held_for_deploy_check": queue.DeployCheck != nil,
 		"workspaces": ids.Strings(queue.Workspaces), "line": ids.Strings(queue.LineWorkspaces())}
 	log := r.log.Global()
@@ -1273,7 +1277,7 @@ func (r *resolver) coldGatedFolded(reg Registry) Registry {
 	if len(r.state.gates) == 0 {
 		return reg
 	}
-	out := make([]wsm.Workspace, len(reg.Workspaces))
+	out := make([]workspacestate.Workspace, len(reg.Workspaces))
 	copy(out, reg.Workspaces)
 	for i := range out {
 		if _, gated := r.state.gates[out[i].ID]; gated {

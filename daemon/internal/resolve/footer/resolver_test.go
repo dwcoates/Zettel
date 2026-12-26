@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // instant is the fixed clock every test starts from, so no assertion depends
@@ -1234,7 +1234,7 @@ func TestTheClockFreezesAtTheTurnsEnd(t *testing.T) {
 			h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
 		}},
 		{name: "the prompt queue's close", end: func(h *harness) {
-			h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
+			h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 		}},
 		{name: "a dead shim", end: func(h *harness) {
 			h.r.OnLink(testWS, shimclient.LinkDead)
@@ -1277,7 +1277,7 @@ func TestALaterEndEdgeDoesNotMoveTheFrozenClock(t *testing.T) {
 	h.clock.Advance(5 * time.Second)
 
 	// Act
-	h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
+	h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 
 	// Assert
 	if _, ended := clockSpan(t, h); ended == nil || *ended != instant.Add(42*time.Second).UnixMilli() {

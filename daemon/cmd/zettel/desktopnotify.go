@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -107,7 +108,7 @@ func resolveNotifyProgram[T interface{ Program() string }](log dlog.Logger, role
 }
 
 // bannerWorkspaces answers a banner's workspace from the registry: the name
-// it is titled by (wsm.LeadDisplayName for a repository's leads), and the directory
+// it is titled by (workspacestate.LeadDisplayName for a repository's leads), and the directory
 // its click's WorkspaceRef echoes.
 type bannerWorkspaces struct {
 	db wsm.DB
@@ -125,11 +126,11 @@ func (w bannerWorkspaces) Workspace(ctx context.Context, ws ids.WorkspaceID) (de
 		if err != nil {
 			return desktopnotify.Workspace{}, fmt.Errorf("read repositories for workspace %q's banner: %w", ws, err)
 		}
-		repo, found := wsm.RepositoryWithID(repos, record.Repo)
+		repo, found := workspacestate.RepositoryWithID(repos, record.Repo)
 		if !found {
 			return desktopnotify.Workspace{}, fmt.Errorf("workspace %q's repository %q is not registered, so its lead banner has no repository name", ws, record.Repo)
 		}
-		name = wsm.LeadDisplayName(record, repo.Name)
+		name = workspacestate.LeadDisplayName(record, repo.Name)
 	}
 	return desktopnotify.Workspace{Name: name, Dir: record.Dir}, nil
 }

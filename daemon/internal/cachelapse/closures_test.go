@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -18,12 +19,12 @@ type closingDB struct {
 	wrote []string
 }
 
-func (c *closingDB) MarkFinished(_ context.Context, id wsm.WorkspaceID, _ wsm.Finish) error {
+func (c *closingDB) MarkFinished(_ context.Context, id ids.WorkspaceID, _ workspacestate.Finish) error {
 	c.wrote = append(c.wrote, "close "+string(id))
 	return c.err
 }
 
-func (c *closingDB) Reopen(_ context.Context, id wsm.WorkspaceID, _ wsm.InstanceID) error {
+func (c *closingDB) Reopen(_ context.Context, id ids.WorkspaceID, _ ids.InstanceID) error {
 	c.wrote = append(c.wrote, "reopen "+string(id))
 	return c.err
 }
@@ -39,7 +40,7 @@ func TestObserveClosures(t *testing.T) {
 		wrote string
 	}{
 		{name: "a close", write: func(db wsm.DB) error {
-			return db.MarkFinished(context.Background(), theWorkspace, wsm.Finish{At: now, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
+			return db.MarkFinished(context.Background(), theWorkspace, workspacestate.Finish{At: now, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 		}, wrote: "close " + string(theWorkspace)},
 		{name: "a reopen", write: func(db wsm.DB) error {
 			return db.Reopen(context.Background(), theWorkspace, "instance-a")

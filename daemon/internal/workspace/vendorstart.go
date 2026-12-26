@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE VENDOR-START RETRY RUN (docs/protobuf-design/vendor-start-resilience.md,
@@ -221,7 +222,7 @@ func (f *Fleet) CancelVendorStart(ctx context.Context, ws ids.WorkspaceID) bool 
 // writes (yieldSlotWhileSummarizing); the release here ends the hold wherever
 // it stands, so an attempt that fails, is cancelled or loses its shim in the
 // middle of a summary leaks nothing.
-func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
 	for {
 		// TAKEN BEFORE THE ATTEMPT, so a reconnect that lands while the
 		// attempt is out still cuts the wait after it short.
@@ -495,7 +496,7 @@ func (f *Fleet) openVendorFault(ctx context.Context, log dlog.Logger, ws ids.Wor
 		return "", false
 	}
 	workspace := ws
-	id, err := f.deps.DB.OpenFault(ctx, wsm.Fault{
+	id, err := f.deps.DB.OpenFault(ctx, viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      kind,
 		Detail:    detail,

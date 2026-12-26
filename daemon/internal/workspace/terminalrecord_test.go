@@ -10,7 +10,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // retireFixture is one fake store plus the logger the retirement records into.
@@ -23,8 +24,8 @@ func retireFixture(t *testing.T) (*fakeDB, dlog.Logger, *dlog.TestSurfaces) {
 func TestRetireTerminalRecordClearsTheCause(t *testing.T) {
 	// Arrange.
 	db, log, _ := retireFixture(t)
-	db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1"}
-	if err := db.SetSessionTerminal(context.Background(), "w1", wsm.SessionTerminal{Kind: "killed", At: fixedNow}); err != nil {
+	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1"}
+	if err := db.SetSessionTerminal(context.Background(), "w1", sessionstate.SessionTerminal{Kind: "killed", At: fixedNow}); err != nil {
 		t.Fatalf("SetSessionTerminal: %v", err)
 	}
 
@@ -44,8 +45,8 @@ func TestRetireTerminalRecordAcceptsADeletedSession(t *testing.T) {
 	// resurrect it is an outcome rather than a failure — the live client is
 	// not evidence against the deletion.
 	db, log, _ := retireFixture(t)
-	db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1"}
-	if err := db.SetSessionTerminal(context.Background(), "w1", wsm.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
+	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1"}
+	if err := db.SetSessionTerminal(context.Background(), "w1", sessionstate.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
 		t.Fatalf("SetSessionTerminal: %v", err)
 	}
 
@@ -61,8 +62,8 @@ func TestRetireTerminalRecordAcceptsADeletedSession(t *testing.T) {
 func TestRetireTerminalRecordKeepsADeletedSessionsCause(t *testing.T) {
 	// Arrange.
 	db, log, _ := retireFixture(t)
-	db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1"}
-	if err := db.SetSessionTerminal(context.Background(), "w1", wsm.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
+	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1"}
+	if err := db.SetSessionTerminal(context.Background(), "w1", sessionstate.SessionTerminal{Kind: "deleted", At: fixedNow}); err != nil {
 		t.Fatalf("SetSessionTerminal: %v", err)
 	}
 
@@ -122,12 +123,12 @@ func TestShimEndTerminalNamesWhatEachStopRecords(t *testing.T) {
 		{shimlife.StandDownShutdown, "", false},
 		{shimlife.StandDownHandover, "", false},
 		{shimlife.StandDownKill, "killed", true},
-		{shimlife.StandDownKeepaliveCycle, wsm.TerminalParked, true},
-		{shimlife.StandDownHibernate, wsm.TerminalParked, true},
-		{shimlife.StandDownColdGate, wsm.TerminalParked, true},
-		{shimlife.StandDownReplaced, wsm.TerminalParked, true},
-		{shimlife.StandDownRebind, wsm.TerminalParked, true},
-		{shimlife.StandDownUnstated, wsm.TerminalParked, true},
+		{shimlife.StandDownKeepaliveCycle, sessionstate.TerminalParked, true},
+		{shimlife.StandDownHibernate, sessionstate.TerminalParked, true},
+		{shimlife.StandDownColdGate, sessionstate.TerminalParked, true},
+		{shimlife.StandDownReplaced, sessionstate.TerminalParked, true},
+		{shimlife.StandDownRebind, sessionstate.TerminalParked, true},
+		{shimlife.StandDownUnstated, sessionstate.TerminalParked, true},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.reason), func(t *testing.T) {
@@ -145,22 +146,22 @@ func TestShimEndTerminalNamesWhatEachStopRecords(t *testing.T) {
 func TestRecordShimEndedWritesTheTerminal(t *testing.T) {
 	// Arrange
 	db, log, surfaces := retireFixture(t)
-	db.sessions["w1"] = wsm.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
+	db.sessions["w1"] = sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
 
 	// Act
-	err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", wsm.TerminalParked, "keepalive_cycle: stood down", fixedNow)
+	err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", sessionstate.TerminalParked, "keepalive_cycle: stood down", fixedNow)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("recordShimEnded: %v", err)
 	}
 	terminal := db.sessions["w1"].Terminal
-	if terminal == nil || terminal.Kind != wsm.TerminalParked || terminal.Detail != "keepalive_cycle: stood down" || !terminal.At.Equal(fixedNow) {
+	if terminal == nil || terminal.Kind != sessionstate.TerminalParked || terminal.Detail != "keepalive_cycle: stood down" || !terminal.At.Equal(fixedNow) {
 		t.Fatalf("terminal = %+v, want the park with its detail and instant", terminal)
 	}
 	rec, ok := dlog.FindRecord(surfaces.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp,
 		Message: "recorded the end of the workspace's shim on its session record"})
-	if !ok || rec.Context["terminal"] != wsm.TerminalParked || rec.Context["terminal_detail"] != "keepalive_cycle: stood down" {
+	if !ok || rec.Context["terminal"] != sessionstate.TerminalParked || rec.Context["terminal_detail"] != "keepalive_cycle: stood down" {
 		t.Fatalf("records = %v, want the end recorded at INFO with its terminal", surfaces.Records())
 	}
 }
@@ -170,8 +171,8 @@ func TestRecordShimEndedAcceptsAnOrdinaryAbsence(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "no session record", err: fmt.Errorf("session: %w", wsm.ErrNotFound)},
-		{name: "a deleted session", err: fmt.Errorf("session: %w", wsm.ErrSessionDeleted)},
+		{name: "no session record", err: fmt.Errorf("session: %w", state.ErrNotFound)},
+		{name: "a deleted session", err: fmt.Errorf("session: %w", sessionstate.ErrSessionDeleted)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +181,7 @@ func TestRecordShimEndedAcceptsAnOrdinaryAbsence(t *testing.T) {
 			db.setTerminalErr = tc.err
 
 			// Act
-			err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", wsm.TerminalParked, "detail", fixedNow)
+			err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", sessionstate.TerminalParked, "detail", fixedNow)
 
 			// Assert
 			if err != nil {
@@ -199,7 +200,7 @@ func TestRecordShimEndedSurfacesAStoreFailureAtError(t *testing.T) {
 	db.setTerminalErr = errors.New("the store is unreadable")
 
 	// Act
-	err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", wsm.TerminalParked, "detail", fixedNow)
+	err := recordShimEnded(context.Background(), log, db, opBringUp, "w1", sessionstate.TerminalParked, "detail", fixedNow)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "the store is unreadable") {
@@ -207,7 +208,7 @@ func TestRecordShimEndedSurfacesAStoreFailureAtError(t *testing.T) {
 	}
 	rec, ok := dlog.FindRecord(surfaces.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opBringUp,
 		Message: "could not record the end of the workspace's shim"})
-	if !ok || rec.Context["cause"] == nil || rec.Context["terminal"] != wsm.TerminalParked {
+	if !ok || rec.Context["cause"] == nil || rec.Context["terminal"] != sessionstate.TerminalParked {
 		t.Fatalf("records = %v, want the failure at ERROR with its cause and terminal", surfaces.Records())
 	}
 }

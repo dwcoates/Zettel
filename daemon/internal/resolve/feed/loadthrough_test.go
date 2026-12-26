@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/storereader"
-	"zettel/daemon/internal/wsm"
 )
 
 // loadThrough walks reader-1 from above its oldest held row (from the newest
@@ -283,7 +283,7 @@ func TestFindRowFindsAMergeTabsRowOnTheRootsPages(t *testing.T) {
 	h := newHarness(t)
 	h.mainBook(2, promptsBook(7))
 	lease := ids.LeaseID("lease-7")
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress(lease)}
 	row := mergeTabPromptRow(lease, "turn-1")
 
 	// Act.

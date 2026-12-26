@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -198,7 +199,7 @@ type wsState struct {
 	// on the hold, until its turn ends: a turn the vendor then fails with a
 	// block puts it back on the hold in its place (reholdFailedTry). Guarded
 	// by q.mu; set under drain, taken by that turn's end.
-	tried *wsm.HeldPrompt
+	tried *promptstate.HeldPrompt
 }
 
 // runningCut is a context cut running as the session's turn.
@@ -443,7 +444,7 @@ func (q *queue) watchLocks(ws ids.WorkspaceID, log dlog.Logger) {
 // workspace is being forgotten).
 func (q *queue) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, error) {
 	record, err := q.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		q.deps.Log.Global().Info(opSubmit, "the workspace is no longer registered; its submission is refused", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
@@ -505,13 +506,13 @@ func (q *queue) publishTray(ctx context.Context, ws ids.WorkspaceID, fold *holds
 // standingSessionHold reports whether a hold is standing (not retired) under
 // the hold that waits on the SESSION: a session coming up, or one parked at its
 // cold gate. The session coming up is what releases it.
-func standingSessionHold(h wsm.HeldPrompt) bool {
+func standingSessionHold(h promptstate.HeldPrompt) bool {
 	return h.Tombstone == nil && h.Hold != nil && waitsOnSession(*h.Hold)
 }
 
 // waitsOnSession reports whether a hold kind waits on the session coming up.
-func waitsOnSession(kind wsm.HoldKind) bool {
-	return kind == wsm.HoldReconnect
+func waitsOnSession(kind promptstate.HoldKind) bool {
+	return kind == promptstate.HoldReconnect
 }
 
 // standsAtColdGate reports whether an unanswered cold gate stands on WS.
@@ -524,13 +525,13 @@ func (q *queue) standsAtColdGate(ws ids.WorkspaceID) bool {
 // left the queue answers why (holdUnder): ErrAlreadyDelivered for one the
 // session took, ErrNoSuchHold for a turn WS never held under or a hold
 // otherwise retired, because the hold actions' error arms say no more.
-func (q *queue) standingHold(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.HeldPrompt, error) {
+func (q *queue) standingHold(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.HeldPrompt, error) {
 	held, err := q.holdUnder(ctx, ws, turn)
 	switch {
 	case errors.Is(err, ErrNotHeld):
-		return wsm.HeldPrompt{}, ErrNoSuchHold
+		return promptstate.HeldPrompt{}, ErrNoSuchHold
 	case err != nil:
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	return held, nil
 }
@@ -542,13 +543,13 @@ func (q *queue) standingHold(ctx context.Context, ws ids.WorkspaceID, turn ids.T
 // A retired hold's row is answered beside its error, so a caller can say how
 // it was retired. It is the one resolver of a named hold: standingHold,
 // heldForEdit and heldForFold all read through it.
-func (q *queue) holdUnder(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.HeldPrompt, error) {
+func (q *queue) holdUnder(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.HeldPrompt, error) {
 	held, found, err := q.deps.DB.HeldPromptByTurn(ctx, turn)
 	switch {
 	case err != nil:
-		return wsm.HeldPrompt{}, fmt.Errorf("read hold %q on %q: %w", turn, ws, err)
+		return promptstate.HeldPrompt{}, fmt.Errorf("read hold %q on %q: %w", turn, ws, err)
 	case !found || held.Workspace != ws:
-		return wsm.HeldPrompt{}, ErrNoSuchHold
+		return promptstate.HeldPrompt{}, ErrNoSuchHold
 	case held.Tombstone != nil && held.Tombstone.Kind == tombstoneDelivered:
 		return held, ErrAlreadyDelivered
 	case held.Tombstone != nil:
@@ -617,7 +618,7 @@ func saidText(said *conversationv1.UserSaid) string {
 // inQueueOrder sorts HELD in place into the order the prompts were queued,
 // oldest first, keeping the order of two queued in the same instant, and
 // answers it.
-func inQueueOrder(held []wsm.HeldPrompt) []wsm.HeldPrompt {
+func inQueueOrder(held []promptstate.HeldPrompt) []promptstate.HeldPrompt {
 	sort.SliceStable(held, func(i, j int) bool { return held[i].QueuedAt.Before(held[j].QueuedAt) })
 	return held
 }

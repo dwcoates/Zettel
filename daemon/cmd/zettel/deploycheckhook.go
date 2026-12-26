@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // opDeployCheckHook is the operation the deploy edges' hand-off to the merge
@@ -103,7 +103,7 @@ func (h *deployCheckHook) crashed() {
 	// THE ENDING IS NOTED EVEN WHEN ONE REPOSITORY'S CHECK COULD NOT BE OWED:
 	// the others' were, and each waits for its ending.
 	_ = o.OweDeployChecks(h.ctx, at)
-	_ = o.NoteDeployEnding(h.ctx, at, wsm.DaemonCrashed)
+	_ = o.NoteDeployEnding(h.ctx, at, deploystate.DaemonCrashed)
 }
 
 // deathReaped owes the check of a daemon's disorderly death this daemon
@@ -241,14 +241,14 @@ func (h *deployCheckHook) ended(ending deployprogress.Ending) {
 }
 
 // wsmEnding is ENDING as a deploy's check records it.
-func wsmEnding(ending deployprogress.Ending) wsm.DeployEnding {
+func wsmEnding(ending deployprogress.Ending) deploystate.DeployEnding {
 	switch ending {
 	case deployprogress.EndedFinished:
-		return wsm.DeployFinished
+		return deploystate.DeployFinished
 	case deployprogress.EndedUnchanged:
-		return wsm.DeployUnchanged
+		return deploystate.DeployUnchanged
 	case deployprogress.EndedStoppedShort:
-		return wsm.DeployStoppedShort
+		return deploystate.DeployStoppedShort
 	}
 	panic(fmt.Sprintf("zettel: a deploy ending the edges never tell: %d", ending))
 }

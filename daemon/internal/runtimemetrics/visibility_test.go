@@ -4,20 +4,20 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/visibilitystate"
 )
 
 func TestVisibilityCountsAreServedByVisibilityAndReason(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
-	counts := map[wsm.VisibilityReason]int{}
-	for _, r := range wsm.VisibilityReasonsAll {
+	counts := map[visibilitystate.VisibilityReason]int{}
+	for _, r := range visibilitystate.VisibilityReasonsAll {
 		counts[r] = 0
 	}
-	counts[wsm.ReasonSelected] = 1
-	counts[wsm.ReasonUncovered] = 42
-	counts[wsm.ReasonCoveredWorking] = 3
-	counts[wsm.ReasonCovered] = 1500
+	counts[visibilitystate.ReasonSelected] = 1
+	counts[visibilitystate.ReasonUncovered] = 42
+	counts[visibilitystate.ReasonCoveredWorking] = 3
+	counts[visibilitystate.ReasonCovered] = 1500
 
 	// Act
 	s.SetVisibilityCounts(counts)
@@ -41,7 +41,7 @@ func TestEveryVisibilityReasonIsServedFromZero(t *testing.T) {
 	body := scrape(t, s)
 
 	// Assert
-	for _, r := range wsm.VisibilityReasonsAll {
+	for _, r := range visibilitystate.VisibilityReasonsAll {
 		mustContain(t, body, `zettel_workspaces_visible{reason="`+r.String()+`",visibility="`+r.Visibility().String()+`"} 0`)
 	}
 }
@@ -51,9 +51,9 @@ func TestAVisibilityChangeIsCountedByFromToAndReason(t *testing.T) {
 	s, _ := openSurface(t)
 
 	// Act
-	s.CountVisibilityChange(wsm.NotVisible, wsm.UnselectedVisible, wsm.ReasonCoveredUnviewed)
-	s.CountVisibilityChange(wsm.NotVisible, wsm.UnselectedVisible, wsm.ReasonCoveredUnviewed)
-	s.CountVisibilityChange(wsm.UnselectedVisible, wsm.NotVisible, wsm.ReasonCovered)
+	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
+	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.UnselectedVisible, visibilitystate.ReasonCoveredUnviewed)
+	s.CountVisibilityChange(visibilitystate.UnselectedVisible, visibilitystate.NotVisible, visibilitystate.ReasonCovered)
 	body := scrape(t, s)
 
 	// Assert
@@ -82,7 +82,7 @@ func TestUndeclaredVisibilityLabelsPanic(t *testing.T) {
 		act  func(s *Surface)
 	}{
 		{name: "a reason outside the vocabulary", act: func(s *Surface) {
-			s.SetVisibilityCounts(map[wsm.VisibilityReason]int{wsm.VisibilityReason(99): 1})
+			s.SetVisibilityCounts(map[visibilitystate.VisibilityReason]int{visibilitystate.VisibilityReason(99): 1})
 		}},
 		{name: "a reader outside the vocabulary", act: func(s *Surface) { s.CountResultRead("someone") }},
 	}
@@ -108,7 +108,7 @@ func TestTheOffSurfaceRecordsNoVisibility(t *testing.T) {
 	var s *Surface
 
 	// Act and Assert: none of these panics on the off surface.
-	s.SetVisibilityCounts(map[wsm.VisibilityReason]int{wsm.ReasonSelected: 1})
-	s.CountVisibilityChange(wsm.NotVisible, wsm.Selected, wsm.ReasonSelected)
+	s.SetVisibilityCounts(map[visibilitystate.VisibilityReason]int{visibilitystate.ReasonSelected: 1})
+	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.Selected, visibilitystate.ReasonSelected)
 	s.CountResultRead(sidebar.ReadByInteraction)
 }

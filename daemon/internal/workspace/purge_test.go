@@ -12,25 +12,25 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // finishedAt is the instant the purge tests' workspaces finished.
 var finishedAt = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // finishedWorkspace registers ID at a fresh worktree, finished at AT.
-func finishedWorkspace(t *testing.T, f *fixture, id ids.WorkspaceID, at time.Time) wsm.Workspace {
+func finishedWorkspace(t *testing.T, f *fixture, id ids.WorkspaceID, at time.Time) workspacestate.Workspace {
 	t.Helper()
 	ws := f.workspace(id, t.TempDir())
 	ws.Finished = true
-	ws.Finish = &wsm.Finish{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeDelivered}
+	ws.Finish = &workspacestate.Finish{At: at, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}
 	f.db.with(ws)
 	return ws
 }
 
 // threadToPurge registers a finished learn chat thread whose directory holds
 // a file.
-func (f *fixture) threadToPurge(t *testing.T) wsm.Workspace {
+func (f *fixture) threadToPurge(t *testing.T) workspacestate.Workspace {
 	t.Helper()
 	dir := filepath.Join(f.home, "zettel", "threads", "why")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -39,14 +39,14 @@ func (f *fixture) threadToPurge(t *testing.T) wsm.Workspace {
 	if err := os.WriteFile(filepath.Join(dir, "notes"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ws := wsm.Workspace{ID: "t1", Kind: wsm.WorkspaceKindThread, Dir: dir, Name: "why", Finished: true,
-		Finish: &wsm.Finish{At: finishedAt, By: wsm.FinishByUser, Outcome: wsm.OutcomeDelivered}}
+	ws := workspacestate.Workspace{ID: "t1", Kind: workspacestate.WorkspaceKindThread, Dir: dir, Name: "why", Finished: true,
+		Finish: &workspacestate.Finish{At: finishedAt, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}}
 	f.db.with(ws)
 	return ws
 }
 
 // purgeOf runs the purge of RECORD on F's verbs, logging to F's logger.
-func purgeOf(f *fixture, record wsm.Workspace) error {
+func purgeOf(f *fixture, record workspacestate.Workspace) error {
 	return f.verbs.(*verbs).purge(context.Background(), f.log.logger, record)
 }
 
@@ -54,17 +54,17 @@ func TestPurgeDueAt(t *testing.T) {
 	owed := finishedAt.Add(time.Hour)
 	tests := []struct {
 		name          string
-		record        wsm.Workspace
+		record        workspacestate.Workspace
 		wantPurgeable bool
 		wantAt        time.Time
 	}{
-		{name: "an open workspace is never purged", record: wsm.Workspace{ID: "w1"}},
-		{name: "a finished lead is never purged", record: wsm.Workspace{ID: "w1", Finished: true, Leads: wsm.SpaceRepository, Finish: &wsm.Finish{At: finishedAt}}},
-		{name: "a finished workspace is due PurgeAge after its finish", record: wsm.Workspace{ID: "w1", Finished: true, Finish: &wsm.Finish{At: finishedAt}},
+		{name: "an open workspace is never purged", record: workspacestate.Workspace{ID: "w1"}},
+		{name: "a finished lead is never purged", record: workspacestate.Workspace{ID: "w1", Finished: true, Leads: workspacestate.SpaceRepository, Finish: &workspacestate.Finish{At: finishedAt}}},
+		{name: "a finished workspace is due PurgeAge after its finish", record: workspacestate.Workspace{ID: "w1", Finished: true, Finish: &workspacestate.Finish{At: finishedAt}},
 			wantPurgeable: true, wantAt: finishedAt.Add(PurgeAge)},
-		{name: "a purge already owed is due at once", record: wsm.Workspace{ID: "w1", Finished: true, PurgeOwedAt: &owed, Finish: &wsm.Finish{At: finishedAt}},
+		{name: "a purge already owed is due at once", record: workspacestate.Workspace{ID: "w1", Finished: true, PurgeOwedAt: &owed, Finish: &workspacestate.Finish{At: finishedAt}},
 			wantPurgeable: true},
-		{name: "a finish with no record is due at once", record: wsm.Workspace{ID: "w1", Finished: true}, wantPurgeable: true},
+		{name: "a finish with no record is due at once", record: workspacestate.Workspace{ID: "w1", Finished: true}, wantPurgeable: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,10 +125,10 @@ func TestPurgeDeletesEverythingButTheBranch(t *testing.T) {
 func TestPurgeLeavesWhatIsAlreadyGone(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture, ws wsm.Workspace)
+		arrange func(t *testing.T, f *fixture, ws workspacestate.Workspace)
 	}{
-		{name: "no session is held", arrange: func(*testing.T, *fixture, wsm.Workspace) {}},
-		{name: "the tree is already gone", arrange: func(t *testing.T, f *fixture, ws wsm.Workspace) {
+		{name: "no session is held", arrange: func(*testing.T, *fixture, workspacestate.Workspace) {}},
+		{name: "the tree is already gone", arrange: func(t *testing.T, f *fixture, ws workspacestate.Workspace) {
 			if err := os.RemoveAll(ws.Dir); err != nil {
 				t.Fatal(err)
 			}
@@ -248,7 +248,7 @@ func TestPurgeStopsAtEachFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			var ws wsm.Workspace
+			var ws workspacestate.Workspace
 			if tt.thread {
 				ws = f.threadToPurge(t)
 			} else {
@@ -486,7 +486,7 @@ func TestUndoCreationDestroysAndPurgesTheWorkspace(t *testing.T) {
 	if len(f.fleet.stopped) != 1 {
 		t.Fatalf("stops = %+v, want the session ended", f.fleet.stopped)
 	}
-	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].By != wsm.FinishByDaemon || closures[0].Outcome != wsm.OutcomeAbandoned {
+	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].By != workspacestate.FinishByDaemon || closures[0].Outcome != workspacestate.OutcomeAbandoned {
 		t.Fatalf("finish records = %+v, want the daemon's abandoned finish", closures)
 	}
 	if want := []nukedWorktree{{RepoDir: filepath.Dir(ws.Dir), WorktreeDir: ws.Dir, Branch: ws.Branch}}; !slices.Equal(f.git.nuked, want) {
@@ -708,8 +708,8 @@ func TestAFinishWakesThePurger(t *testing.T) {
 	p := NewPurger((&scriptedPass{}).run, closedLatch(), time.Now, dlog.NewTestLogger())
 
 	// Act
-	p.Finished(wsm.Workspace{ID: "w1"}, wsm.OutcomeDelivered)
-	p.Finished(wsm.Workspace{ID: "w2"}, wsm.OutcomeAbandoned)
+	p.Finished(workspacestate.Workspace{ID: "w1"}, workspacestate.OutcomeDelivered)
+	p.Finished(workspacestate.Workspace{ID: "w2"}, workspacestate.OutcomeAbandoned)
 
 	// Assert: one wake stands however many finishes arrived.
 	select {
@@ -728,7 +728,7 @@ func TestPurgeOfAWorkspaceReopenedSinceItWasReadPurgesNothing(t *testing.T) {
 	// Arrange: the store refuses the owed mark of a row that is open again.
 	f := newFixture(t)
 	ws := finishedWorkspace(t, f, "w1", finishedAt)
-	f.db.oweNukeErr = wsm.ErrNotFinished
+	f.db.oweNukeErr = workspacestate.ErrNotFinished
 
 	// Act
 	err := purgeOf(f, ws)
@@ -754,7 +754,7 @@ func TestPurgeDueCountsAReopenedWorkspaceAsNoFailure(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	finishedWorkspace(t, f, "w1", finishedAt)
-	f.db.oweNukeErr = wsm.ErrNotFinished
+	f.db.oweNukeErr = workspacestate.ErrNotFinished
 
 	// Act
 	pass, failures, err := f.verbs.PurgeDue(context.Background(), finishedAt.Add(PurgeAge+time.Hour), func(ids.WorkspaceID) bool { return false })

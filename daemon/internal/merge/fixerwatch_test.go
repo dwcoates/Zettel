@@ -9,28 +9,29 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // fixerTurnEnded records TURN of ws-fixer as ended by the agent.
 func fixerTurnEnded(h *harness, turn ids.TurnID) {
-	fixerTurnClosed(h, turn, wsm.CloseCompleted)
+	fixerTurnClosed(h, turn, promptstate.CloseCompleted)
 }
 
 // fixerTurnClosed records TURN of ws-fixer as ended with CLOSED.
-func fixerTurnClosed(h *harness, turn ids.TurnID, closed wsm.TurnClose) {
+func fixerTurnClosed(h *harness, turn ids.TurnID, closed promptstate.TurnClose) {
 	at := deployStarted.Add(2 * time.Minute)
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.turns["ws-fixer"] = append(h.db.turns["ws-fixer"], wsm.Turn{ID: turn, Workspace: "ws-fixer", Close: &closed, ClosedAt: &at})
+	h.db.turns["ws-fixer"] = append(h.db.turns["ws-fixer"], promptstate.Turn{ID: turn, Workspace: "ws-fixer", Close: &closed, ClosedAt: &at})
 }
 
 // watch settles the harness's dispatched check as M records it.
-func watch(t *testing.T, h *harness, m wsm.DeployCheck) {
+func watch(t *testing.T, h *harness, m deploystate.DeployCheck) {
 	t.Helper()
 	ctx := context.Background()
 	q, ok, err := h.o.checkedQueueOf(ctx, deployCheckKey(h))
@@ -88,7 +89,7 @@ func TestAFixerWhoseTurnEndedWithItsFinishUnderWayIsNotEscalated(t *testing.T) {
 	// Arrange
 	h := finishing(t)
 	fixerTurnEnded(h, aFixerTurn.ID)
-	if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,7 +122,7 @@ func TestADispatchWithNoFixTurnIsABrokenStore(t *testing.T) {
 	// read without one is an invariant violation.
 	h := finishing(t)
 	m := *owedCheck(t, h)
-	m.FixerTurn = wsm.FixerTurn{}
+	m.FixerTurn = deploystate.FixerTurn{}
 
 	// Act
 	defer func() {
@@ -180,17 +181,17 @@ func TestFixerTurnEndedSettlesOnlyADispatchedFixersCheck(t *testing.T) {
 }
 
 // aSendBack is the brief a finish is sent back with that the lead has not had.
-var aSendBack = wsm.FixerTurn{ID: "turn-unsent", Brief: "the gate failed; fix it", Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
+var aSendBack = deploystate.FixerTurn{ID: "turn-unsent", Brief: "the gate failed; fix it", Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
 
 // sentBackWith stands ws-fixer's finish at fixing, sent back with TURN, whose
 // submission the daemon that sent it never made.
-func sentBackWith(t *testing.T, h *harness, turn wsm.FixerTurn) {
+func sentBackWith(t *testing.T, h *harness, turn deploystate.FixerTurn) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 		t.Fatal(err)
 	}
-	if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", wsm.RemediationGating, turn, deployStarted); err != nil || !moved {
+	if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", deploystate.RemediationGating, turn, deployStarted); err != nil || !moved {
 		t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
 	}
 }
@@ -269,7 +270,7 @@ func TestBriefFixer(t *testing.T) {
 func TestAFixTurnTheUserInterruptedIsNotEscalated(t *testing.T) {
 	// Arrange: the user interrupted the lead's fix turn.
 	h := finishing(t)
-	fixerTurnClosed(h, aFixerTurn.ID, wsm.CloseKilled)
+	fixerTurnClosed(h, aFixerTurn.ID, promptstate.CloseKilled)
 
 	// Act
 	watch(t, h, *owedCheck(t, h))
@@ -354,7 +355,7 @@ func TestAFixBriefThatLeftTheQueueUnsentIsJudgedByTheLead(t *testing.T) {
 		{name: "an idle lead's check is escalated", arrange: func(*harness) {}, wantEscalated: true},
 		{name: "a lead with more to do keeps it", wantLog: busyRecord, arrange: func(h *harness) {
 			setDB(h, func(db *fakeDB) {
-				db.heldPrompts = map[ids.WorkspaceID][]wsm.HeldPrompt{"ws-fixer": {{Turn: "t-other", Workspace: "ws-fixer"}}}
+				db.heldPrompts = map[ids.WorkspaceID][]promptstate.HeldPrompt{"ws-fixer": {{Turn: "t-other", Workspace: "ws-fixer"}}}
 			})()
 		}},
 	}

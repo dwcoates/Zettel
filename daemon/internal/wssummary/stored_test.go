@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestStoredOfReadsEveryWorkspaceInOneReadOfEachKind(t *testing.T) {
@@ -69,23 +69,23 @@ func TestAFailedStoredOfIsReturnedAndLoggedOnce(t *testing.T) {
 }
 
 func TestDrawInstallsWhatDiffersFromWhatWasDrawn(t *testing.T) {
-	other := wsm.WorkspaceSummary{Long: "Fix the topbar. It is late.", Short: "Fix the topbar"}
+	other := workspacestate.WorkspaceSummary{Long: "Fix the topbar. It is late.", Short: "Fix the topbar"}
 	tests := []struct {
 		name           string
 		drawn, stored  Stored
-		wantSummaries  []wsm.WorkspaceSummary
+		wantSummaries  []workspacestate.WorkspaceSummary
 		wantActivities []string
 	}{
 		{name: "a workspace that has neither is handed nothing"},
 		{name: "both parts are drawn first", stored: Stored{Summary: footerSummary, Activity: "Fixed it."},
-			wantSummaries: []wsm.WorkspaceSummary{footerSummary}, wantActivities: []string{"Fixed it."}},
-		{name: "a summary with no long summary is drawn too", stored: Stored{Summary: wsm.WorkspaceSummary{Short: "Fix the footer"}},
-			wantSummaries: []wsm.WorkspaceSummary{{Short: "Fix the footer"}}},
+			wantSummaries: []workspacestate.WorkspaceSummary{footerSummary}, wantActivities: []string{"Fixed it."}},
+		{name: "a summary with no long summary is drawn too", stored: Stored{Summary: workspacestate.WorkspaceSummary{Short: "Fix the footer"}},
+			wantSummaries: []workspacestate.WorkspaceSummary{{Short: "Fix the footer"}}},
 		{name: "what is already drawn is not drawn again", drawn: Stored{Summary: footerSummary, Activity: "Fixed it."}, stored: Stored{Summary: footerSummary, Activity: "Fixed it."}},
 		{name: "a changed summary replaces the drawn one", drawn: Stored{Summary: footerSummary, Activity: "Fixed it."}, stored: Stored{Summary: other, Activity: "Fixed it."},
-			wantSummaries: []wsm.WorkspaceSummary{other}},
+			wantSummaries: []workspacestate.WorkspaceSummary{other}},
 		{name: "what is no longer stored is retracted", drawn: Stored{Summary: footerSummary, Activity: "Fixed it."},
-			wantSummaries: []wsm.WorkspaceSummary{{}}, wantActivities: []string{""}},
+			wantSummaries: []workspacestate.WorkspaceSummary{{}}, wantActivities: []string{""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

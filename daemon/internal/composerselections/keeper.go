@@ -25,12 +25,12 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/recency"
-	"zettel/daemon/internal/wsm"
 )
 
 // The keeper's operations, one per logical branch.
@@ -42,9 +42,9 @@ const (
 // Store is the durable record (wsm).
 type Store interface {
 	// PutComposerSelection records a selection as last taken at its instant.
-	PutComposerSelection(ctx context.Context, sel wsm.ComposerSelection) error
+	PutComposerSelection(ctx context.Context, sel viewstate.ComposerSelection) error
 	// ComposerSelections loads every recorded selection.
-	ComposerSelections(ctx context.Context) ([]wsm.ComposerSelection, error)
+	ComposerSelections(ctx context.Context) ([]viewstate.ComposerSelection, error)
 }
 
 // Deps are the keeper's collaborators.
@@ -62,7 +62,7 @@ type Keeper struct {
 	deps Deps
 
 	mu     sync.Mutex
-	record map[wsm.ComposerSelectionKind]map[string]int64
+	record map[viewstate.ComposerSelectionKind]map[string]int64
 	last   int64
 	topic  publish.Topic[*zettelv1.HostComposerSelections]
 }
@@ -80,7 +80,7 @@ func New(ctx context.Context, deps Deps) (*Keeper, error) {
 		deps.Log.Error(opLoad, "the recorded composer selections could not be read", dlog.WithCause(dlog.Context{}, err))
 		return nil, fmt.Errorf("composerselections: load the record: %w", err)
 	}
-	k := &Keeper{deps: deps, record: map[wsm.ComposerSelectionKind]map[string]int64{}}
+	k := &Keeper{deps: deps, record: map[viewstate.ComposerSelectionKind]map[string]int64{}}
 	for _, sel := range stored {
 		k.putLocked(sel.Kind, sel.Name, sel.SelectedAtMs)
 	}
@@ -96,12 +96,12 @@ func New(ctx context.Context, deps Deps) (*Keeper, error) {
 // then held and published. A failed write is logged and returned, and leaves
 // the record in hand and its subscribers as they were. KIND and NAME are
 // validated by the caller; a malformed one is refused by the store.
-func (k *Keeper) Selected(ctx context.Context, kind wsm.ComposerSelectionKind, name string) error {
+func (k *Keeper) Selected(ctx context.Context, kind viewstate.ComposerSelectionKind, name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	at := max(k.deps.Now().UnixMilli(), k.last+1)
 	fields := dlog.Context{"kind": string(kind), "name": name, "selected_at_ms": at}
-	if err := k.deps.Store.PutComposerSelection(ctx, wsm.ComposerSelection{Kind: kind, Name: name, SelectedAtMs: at}); err != nil {
+	if err := k.deps.Store.PutComposerSelection(ctx, viewstate.ComposerSelection{Kind: kind, Name: name, SelectedAtMs: at}); err != nil {
 		k.deps.Log.Error(opSelected, "the composer selection could not be recorded; the order stands as it was", dlog.WithCause(fields, err))
 		return err
 	}
@@ -121,7 +121,7 @@ func (k *Keeper) Topic() *publish.Topic[*zettelv1.HostComposerSelections] {
 
 // putLocked sets NAME's instant of KIND to AT and moves the last stamp
 // forward to it. Called with k.mu held, or before the keeper is shared.
-func (k *Keeper) putLocked(kind wsm.ComposerSelectionKind, name string, at int64) {
+func (k *Keeper) putLocked(kind viewstate.ComposerSelectionKind, name string, at int64) {
 	names, ok := k.record[kind]
 	if !ok {
 		names = map[string]int64{}
@@ -135,8 +135,8 @@ func (k *Keeper) putLocked(kind wsm.ComposerSelectionKind, name string, at int64
 // the most recently taken first. Called with k.mu held.
 func (k *Keeper) viewLocked() *zettelv1.HostComposerSelections {
 	return &zettelv1.HostComposerSelections{
-		Commands:   recency.NewestFirst(k.record[wsm.ComposerSelectionCommand]),
-		Workspaces: recency.NewestFirst(k.record[wsm.ComposerSelectionWorkspace]),
-		Channels:   recency.NewestFirst(k.record[wsm.ComposerSelectionChannel]),
+		Commands:   recency.NewestFirst(k.record[viewstate.ComposerSelectionCommand]),
+		Workspaces: recency.NewestFirst(k.record[viewstate.ComposerSelectionWorkspace]),
+		Channels:   recency.NewestFirst(k.record[viewstate.ComposerSelectionChannel]),
 	}
 }

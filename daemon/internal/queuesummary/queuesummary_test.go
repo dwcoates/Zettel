@@ -13,15 +13,17 @@ import (
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 var now = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
 // facts is a repository's queue with nothing in it.
 func facts() merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: "repo-1", Name: "doom"},
-		ContextOptimization: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
+	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: workspacestate.Repository{ID: "repo-1", Name: "doom"},
+		ContextOptimization: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 // input is one repository's summary of a 24h window.
@@ -66,13 +68,13 @@ func TestRenderAnEmptyQueueSaysOnlyWhatApplies(t *testing.T) {
 func TestRenderPausedQueues(t *testing.T) {
 	tests := []struct {
 		name  string
-		pause wsm.MergeQueuePause
+		pause mergestate.MergeQueuePause
 		want  string
 	}{
-		{"by the user", wsm.MergeQueuePause{At: now.Add(-5 * time.Minute), By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}}, "Queue: paused by the user, 5m ago"},
-		{"by a workspace, to land", wsm.MergeQueuePause{At: now.Add(-90 * time.Minute), By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "bypass-fix"}, ToLand: true}, "Queue: paused by workspace bypass-fix, 1h30m ago, to land a change"},
-		{"by the host, hard", wsm.MergeQueuePause{At: now.Add(-time.Minute), By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserHost, Cause: "reach the store"}, Hard: true}, "Queue: paused by the host, which could not reach the store, 1m ago, hard stop"},
-		{"unrecorded", wsm.MergeQueuePause{}, "Queue: paused"},
+		{"by the user", mergestate.MergeQueuePause{At: now.Add(-5 * time.Minute), By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}, "Queue: paused by the user, 5m ago"},
+		{"by a workspace, to land", mergestate.MergeQueuePause{At: now.Add(-90 * time.Minute), By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "bypass-fix"}, ToLand: true}, "Queue: paused by workspace bypass-fix, 1h30m ago, to land a change"},
+		{"by the host, hard", mergestate.MergeQueuePause{At: now.Add(-time.Minute), By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserHost, Cause: "reach the store"}, Hard: true}, "Queue: paused by the host, which could not reach the store, 1m ago, hard stop"},
+		{"unrecorded", mergestate.MergeQueuePause{}, "Queue: paused"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,7 +96,7 @@ func TestRenderPausedQueues(t *testing.T) {
 func TestRenderAStandingDeployHold(t *testing.T) {
 	// Arrange
 	f := facts()
-	f.DeployHold = wsm.DeployHold{Held: true, Since: now.Add(-3 * time.Hour), Skipped: 1}
+	f.DeployHold = deploystate.DeployHold{Held: true, Since: now.Add(-3 * time.Hour), Skipped: 1}
 
 	// Act
 	got := lines(t, Render(input(f)))
@@ -320,7 +322,7 @@ func TestRenderTheActiveMergesRepairsAndWhatFailed(t *testing.T) {
 func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 	// Arrange
 	f := activeFacts(func(a *merge.SummaryActive) {
-		a.Version = &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
+		a.Version = &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
 		a.NextVersion = "2.9.0"
 	})
 
@@ -334,7 +336,7 @@ func TestRenderTheVersionTheActiveMergeWillTag(t *testing.T) {
 func TestRenderAVersionThatCouldNotBeTold(t *testing.T) {
 	// Arrange
 	f := activeFacts(func(a *merge.SummaryActive) {
-		a.Version = &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
+		a.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
 		a.VersionErr = errors.New("git is gone")
 	})
 
@@ -357,14 +359,14 @@ func TestRenderTheLandedMergeStillDeploying(t *testing.T) {
 	has(t, got, "Deploying: shipper landed, its deploy check is owed")
 }
 
-func landing(name, version string, took, ago time.Duration) wsm.MergeLanding {
-	return wsm.MergeLanding{WorkspaceName: name, Version: version, Duration: took, LandedAt: now.Add(-ago)}
+func landing(name, version string, took, ago time.Duration) mergestate.MergeLanding {
+	return mergestate.MergeLanding{WorkspaceName: name, Version: version, Duration: took, LandedAt: now.Add(-ago)}
 }
 
 func TestRenderTheWindowsLandingsNewestFirstAndOnlyTheLastFew(t *testing.T) {
 	// Arrange
 	in := input(facts())
-	in.Queues[0].Landings.ThroughQueue = []wsm.MergeLanding{
+	in.Queues[0].Landings.ThroughQueue = []mergestate.MergeLanding{
 		landing("oldest", "1.0.0", time.Minute, 5*time.Hour),
 		landing("older", "1.0.1", 2*time.Minute, 4*time.Hour),
 		landing("old", "", 0, 3*time.Hour),
@@ -525,7 +527,7 @@ func TestRenderSeveralRepositoriesEachUnderItsName(t *testing.T) {
 func TestRenderIsPlainTextEveryLineAFact(t *testing.T) {
 	// Arrange
 	f := activeFacts(func(a *merge.SummaryActive) { a.FixAttempts = 1 })
-	f.Pause = &wsm.MergeQueuePause{At: now, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}}
+	f.Pause = &mergestate.MergeQueuePause{At: now, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}
 	f.Entries = []merge.SummaryEntry{entry("a", nil), entry("b", func(e *merge.SummaryEntry) { e.WaitsOnName = "a" })}
 	f.Status.OffQueue = []merge.OffQueueMember{{Name: "x", Cause: "failed", LeftAt: now}}
 	in := input(f)
@@ -689,11 +691,11 @@ func TestCauseWordsSaysAForcedFinishClosedTheWorkspace(t *testing.T) {
 func TestRenderWhatAQueueLeavesOffOfItsContextOptimization(t *testing.T) {
 	tests := []struct {
 		name string
-		does wsm.QueueContextOptimization
+		does mergestate.QueueContextOptimization
 		want string
 	}{
-		{name: "the model switch off", does: wsm.QueueContextOptimization{Compaction: true}, want: "Context: workspaces enter compacted, on their own model"},
-		{name: "the compaction off", does: wsm.QueueContextOptimization{ModelSwitch: true}, want: "Context: workspaces enter on Sonnet, not compacted"},
+		{name: "the model switch off", does: mergestate.QueueContextOptimization{Compaction: true}, want: "Context: workspaces enter compacted, on their own model"},
+		{name: "the compaction off", does: mergestate.QueueContextOptimization{ModelSwitch: true}, want: "Context: workspaces enter on Sonnet, not compacted"},
 		{name: "both off", want: "Context: workspaces enter as they are, neither compacted nor switched"},
 	}
 	for _, tt := range tests {

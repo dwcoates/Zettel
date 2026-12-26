@@ -3,13 +3,13 @@ package sidebar_test
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/visibilitystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // childrenFoldedRegistry is numberingRegistry with the children of its
@@ -53,9 +53,9 @@ func TestAFoldedParentsChildTabIsWithheldCollapsed(t *testing.T) {
 
 	// Assert.
 	for _, tab := range tabs {
-		want := wsm.Drawn
+		want := visibilitystate.Drawn
 		if tab.Workspace.ID == "k" || tab.Workspace.ID == "c1" {
-			want = wsm.WithheldCollapsed
+			want = visibilitystate.WithheldCollapsed
 		}
 		if tab.Withheld != want {
 			t.Fatalf("%s's tab = %v, want %v", tab.Workspace.ID, tab.Withheld, want)

@@ -8,12 +8,13 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a repository's QUEUE DRAIN: the scripts its deploy config runs
@@ -66,7 +67,7 @@ type drainRetry struct {
 // has fully depleted and owes them, and clears the debt once they have all
 // succeeded. Every failure is recorded here, at ERROR, and leaves the debt
 // standing for the queue's next emptying.
-func (o *orchestrator) settleDrained(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) settleDrained(ctx context.Context, repo mergestate.RepoKey) {
 	root, scripts, due := o.drainDue(ctx, repo)
 	if !due {
 		return
@@ -102,7 +103,7 @@ func (o *orchestrator) settleDrained(ctx context.Context, repo wsm.RepoKey) {
 // held for them. They run only when the repository owes them, its queue is
 // not paused, nothing is in it, and no run of it stands in this process. Its
 // store reads are ONE admission step, as the pump's own are.
-func (o *orchestrator) drainDue(ctx context.Context, repo wsm.RepoKey) (string, []*repoconfigv1.HookScript, bool) {
+func (o *orchestrator) drainDue(ctx context.Context, repo mergestate.RepoKey) (string, []*repoconfigv1.HookScript, bool) {
 	if !o.enterAdmission() {
 		return "", nil, false
 	}
@@ -185,7 +186,7 @@ func (o *orchestrator) drainDue(ctx context.Context, repo wsm.RepoKey) (string, 
 // clearDrainOwed records that REPO owes its drain no longer, and disarms the
 // re-offer a failed drain armed: the repository's next failure waits from
 // DrainRetryFirst again.
-func (o *orchestrator) clearDrainOwed(ctx context.Context, repo wsm.RepoKey) error {
+func (o *orchestrator) clearDrainOwed(ctx context.Context, repo mergestate.RepoKey) error {
 	if err := o.deps.DB.ClearQueueDrainOwed(ctx, repo); err != nil {
 		return err
 	}
@@ -203,7 +204,7 @@ func (o *orchestrator) clearDrainOwed(ctx context.Context, repo wsm.RepoKey) err
 // DrainRetryFirst after one failure in a row, doubled for each failure after
 // it, never more than DrainRetryMost. An exiting daemon arms nothing, since
 // its successor's boot offers every owed drain (offerOwedDrains).
-func (o *orchestrator) retryDrain(repo wsm.RepoKey, fields dlog.Context) {
+func (o *orchestrator) retryDrain(repo mergestate.RepoKey, fields dlog.Context) {
 	o.mu.Lock()
 	if o.draining {
 		o.mu.Unlock()
@@ -236,7 +237,7 @@ func drainRetryWait(failures int) time.Duration {
 // drainRetryFired offers REPO's queue to its pump once the wait RETRY armed
 // ended, unless a later failure re-armed it, the debt was cleared, or the
 // daemon began its exit meanwhile.
-func (o *orchestrator) drainRetryFired(repo wsm.RepoKey, retry *drainRetry) {
+func (o *orchestrator) drainRetryFired(repo mergestate.RepoKey, retry *drainRetry) {
 	o.mu.Lock()
 	current := o.drainRetries[repo] == retry && !o.draining
 	if current {
@@ -267,7 +268,7 @@ func (o *orchestrator) stopDrainRetriesLocked() {
 // main checkout root ROOT, with no deploy environment, and reports whether it
 // succeeded. Its whole output is kept among the queue's logs, and a failure's
 // record carries the log's path and how the script ended.
-func (o *orchestrator) runDrainedScript(ctx context.Context, repo wsm.RepoKey, root string, i int, script *repoconfigv1.HookScript) bool {
+func (o *orchestrator) runDrainedScript(ctx context.Context, repo mergestate.RepoKey, root string, i int, script *repoconfigv1.HookScript) bool {
 	log := o.deps.Log.Global()
 	logPath := filepath.Join(LogsDir(o.deps.StateDir), fmt.Sprintf("queue_drained-%d-%d.log", o.deps.Now().UnixNano(), i))
 	fields := dlog.Context{"repo": string(repo), "repo_root": root, "index": i, "script": script.GetPath(),
@@ -289,7 +290,7 @@ func (o *orchestrator) runDrainedScript(ctx context.Context, repo wsm.RepoKey, r
 
 // repositoryRootOf resolves the main checkout root of the registered
 // repository whose queue is REPO.
-func (o *orchestrator) repositoryRootOf(ctx context.Context, repo wsm.RepoKey) (string, error) {
+func (o *orchestrator) repositoryRootOf(ctx context.Context, repo mergestate.RepoKey) (string, error) {
 	repository, err := o.registeredRepositoryOf(ctx, opQueueDrained, repo)
 	if err != nil {
 		return "", err
@@ -299,15 +300,15 @@ func (o *orchestrator) repositoryRootOf(ctx context.Context, repo wsm.RepoKey) (
 
 // registeredRepositoryOf resolves the registered repository whose queue is
 // REPO, reading the registry under OP; errQueueUnregistered when none is.
-func (o *orchestrator) registeredRepositoryOf(ctx context.Context, op string, repo wsm.RepoKey) (wsm.Repository, error) {
+func (o *orchestrator) registeredRepositoryOf(ctx context.Context, op string, repo mergestate.RepoKey) (workspacestate.Repository, error) {
 	registered, err := o.registeredQueues(ctx, op)
 	if err != nil {
-		return wsm.Repository{}, fmt.Errorf("merge: reading the repository registry: %w", err)
+		return workspacestate.Repository{}, fmt.Errorf("merge: reading the repository registry: %w", err)
 	}
 	if q, ok := queueKeyed(registered, repo); ok {
 		return q.repository, nil
 	}
-	return wsm.Repository{}, fmt.Errorf("%w: %s", errQueueUnregistered, repo)
+	return workspacestate.Repository{}, fmt.Errorf("%w: %s", errQueueUnregistered, repo)
 }
 
 // errQueueUnregistered is repositoryRootOf's answer for a queue no registered
@@ -320,7 +321,7 @@ var errQueueUnregistered = errors.New("merge: no registered repository's merge q
 // its next merge, and a debt a restart or a handover carried over would wait
 // for it. The boot (Recover) and a successor's takeover (ReviewQueues) both
 // ask it, under their own OP.
-func (o *orchestrator) offerOwedDrains(ctx context.Context, op string, offered []wsm.RepoKey) error {
+func (o *orchestrator) offerOwedDrains(ctx context.Context, op string, offered []mergestate.RepoKey) error {
 	registered, err := o.registeredQueues(ctx, op)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the repository registry to offer the owed queue drains", dlog.Context{"error": err.Error()})

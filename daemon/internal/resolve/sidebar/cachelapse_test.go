@@ -4,16 +4,16 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // backloggedLapsing is the one workspace, backlogged, its cache lapsing D after the
 // epoch the resolver's clock stands at, gated when GATED is set.
-func backloggedLapsing(d time.Duration, gated bool) wsm.Workspace {
+func backloggedLapsing(d time.Duration, gated bool) workspacestate.Workspace {
 	ws := backloggedWorkspace(string(theWS), "one")
-	ws.CacheLapse = &wsm.CacheLapse{LapsesAt: epoch.Add(d)}
+	ws.CacheLapse = &sessionstate.CacheLapse{LapsesAt: epoch.Add(d)}
 	if gated {
 		tokens := uint64(120_000)
 		ws.CacheLapse.GatedTokens = &tokens
@@ -34,7 +34,7 @@ func onlyBackloggedRow(t *testing.T, r sidebarResolver) *frontendv1.RosterRow {
 func TestABackloggedRowDrawsNoCacheLapse(t *testing.T) {
 	tests := []struct {
 		name string
-		ws   wsm.Workspace
+		ws   workspacestate.Workspace
 	}{
 		{name: "a lapse still to come", ws: backloggedLapsing(30*time.Minute, false)},
 		{name: "a lapse that has come", ws: backloggedLapsing(-time.Minute, false)},

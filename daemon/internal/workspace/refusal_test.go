@@ -7,11 +7,11 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestRefusalRendersTheLedgerMessage(t *testing.T) {
@@ -203,7 +203,7 @@ func TestRefuseUnrestorableRefusesUnderTheUnrestorableArm(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	got := refuseUnrestorable(log, "OpenWorkspace", wsm.Workspace{Dir: "/w/gone", Branch: "feature/gone"}, "both gone")
+	got := refuseUnrestorable(log, "OpenWorkspace", workspacestate.Workspace{Dir: "/w/gone", Branch: "feature/gone"}, "both gone")
 
 	// Assert.
 	if got.Rpc != "OpenWorkspace" || got.Arm != ArmWorktreeUnrestorable || got.Reason != "both gone" {
@@ -216,7 +216,7 @@ func TestRefuseUnrestorableCarriesTheRecordedDirAndBranch(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	got := refuseUnrestorable(log, "OpenWorkspace", wsm.Workspace{Dir: "/w/gone", Branch: "feature/gone"}, "both gone")
+	got := refuseUnrestorable(log, "OpenWorkspace", workspacestate.Workspace{Dir: "/w/gone", Branch: "feature/gone"}, "both gone")
 
 	// Assert.
 	if got.Fields["dir"] != "/w/gone" || got.Fields["branch"] != "feature/gone" {

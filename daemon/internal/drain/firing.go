@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // errFireWithdrawn ends a fire whose schedule was cancelled or replaced, or
@@ -36,7 +36,7 @@ type firing struct {
 // passed and this daemon may fire it, and the schedule as read. The reading
 // and the claim are one step (scheduleMu), so a schedule cancelled between
 // them never fires.
-func (c *controller) claimDue(ctx context.Context) (*firing, *wsm.DrainSchedule, error) {
+func (c *controller) claimDue(ctx context.Context) (*firing, *deploystate.DrainSchedule, error) {
 	c.scheduleMu.Lock()
 	defer c.scheduleMu.Unlock()
 	schedule, err := c.deps.DB.DrainSchedule(ctx)

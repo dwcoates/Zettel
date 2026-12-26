@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // compactionSubmitter records the one submission a compaction makes, or fails it.
@@ -18,12 +18,12 @@ type compactionSubmitter struct {
 	text     string
 	key      string
 	origin   conversationv1.PromptOrigin
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 	calls    int
 	err      error
 }
 
-func (s *compactionSubmitter) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (Outcome, error) {
+func (s *compactionSubmitter) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (Outcome, error) {
 	s.calls++
 	s.ws, s.key, s.origin, s.delivery = ws, key, origin, delivery
 	s.text = said.GetContent().GetBlocks()[0].GetText().GetText()
@@ -61,7 +61,7 @@ func TestSubmitCompactionSubmitsTheDeferredCompactionUnderAMintedKey(t *testing.
 		t.Fatalf("SubmitCompaction = %+v, %v; want the submission's outcome", outcome, err)
 	}
 	if prompts.ws != "ws-1" || prompts.text != "/compact keep it" || prompts.key != "compact-1" ||
-		prompts.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || prompts.delivery != wsm.DeliveryDeferred {
+		prompts.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || prompts.delivery != promptstate.DeliveryDeferred {
 		t.Fatalf("submitted %+v, want the deferred compaction of ws-1 under compact-1", prompts)
 	}
 }

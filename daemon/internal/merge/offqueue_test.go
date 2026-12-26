@@ -13,12 +13,13 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // evicted queues the harness's own merge and evicts it, so its request
 // stands off the queue, and makes its branch exist.
-func evicted(t *testing.T, h *harness) wsm.OffQueueMerge {
+func evicted(t *testing.T, h *harness) mergestate.OffQueueMerge {
 	t.Helper()
 	enqueue(t, h)
 	if err := h.o.Evict(context.Background(), theWorkspace); err != nil {
@@ -29,7 +30,7 @@ func evicted(t *testing.T, h *harness) wsm.OffQueueMerge {
 
 // leftToRequeue answers the request of the harness's merge that left its
 // queue, its branch standing, so a requeue of it is accepted.
-func leftToRequeue(t *testing.T, h *harness) wsm.OffQueueMerge {
+func leftToRequeue(t *testing.T, h *harness) mergestate.OffQueueMerge {
 	t.Helper()
 	rec, kept, err := h.db.OffQueueMergeOf(context.Background(), theWorkspace)
 	if err != nil || !kept {
@@ -67,7 +68,7 @@ func TestRequeuePutsAnEvictedMergeBackInLineAsItself(t *testing.T) {
 		t.Fatalf("Requeue = %+v, %v; want in line at 1", requeued, err)
 	}
 	entry, ok := h.entryOf(theWorkspace)
-	if !ok || entry.State != wsm.MergeQueued || !reflect.DeepEqual(entry.Source, rec.Source) {
+	if !ok || entry.State != mergestate.MergeQueued || !reflect.DeepEqual(entry.Source, rec.Source) {
 		t.Fatalf("queue entry = %+v (%v), want the same request queued", entry, ok)
 	}
 	if _, kept, _ := h.db.OffQueueMergeOf(context.Background(), theWorkspace); kept {
@@ -91,7 +92,7 @@ func TestARequestBesideAMergeOffItsQueueIsRefused(t *testing.T) {
 	}{
 		{name: "found before anything is recorded", arrange: func(t *testing.T, h *harness) { evicted(t, h) }, wantCause: "evicted"},
 		{name: "found by the store's transaction", arrange: func(t *testing.T, h *harness) {
-			h.db.enqueueErr = &wsm.MergeOffQueueError{Workspace: theWorkspace, Cause: causeFailed}
+			h.db.enqueueErr = &mergestate.MergeOffQueueError{Workspace: theWorkspace, Cause: causeFailed}
 		}, wantCause: "failed"},
 	}
 	for _, tt := range tests {
@@ -184,10 +185,10 @@ func TestRequeueRefusals(t *testing.T) {
 			h.git.mu.Unlock()
 		}, want: ArmBranchGone},
 		{name: "a merge whose landing closed its workspace", arrange: func(t *testing.T, h *harness) {
-			closeWith(h, wsm.FinishByMerge)
+			closeWith(h, workspacestate.FinishByMerge)
 		}, want: ArmAlreadyLanded},
 		{name: "a closed workspace", arrange: func(t *testing.T, h *harness) {
-			closeWith(h, wsm.FinishByUser)
+			closeWith(h, workspacestate.FinishByUser)
 		}, want: ArmWorkspaceClosed},
 		{name: "a placement behind a merge not in line", arrange: func(t *testing.T, h *harness) { evicted(t, h) },
 			req: Requeue{PlaceBehind: "nobody"}, want: ArmPlacementBehindNotInLine},
@@ -273,7 +274,7 @@ func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 				t.Fatalf("Requeue = %v, want it accepted", err)
 			}
 			entry, ok := h.entryOf(theWorkspace)
-			if ok != tt.wantInLine || (ok && (entry.ColdGated != tt.wantMarked || (tt.wantMarked && entry.State != wsm.MergeQueued))) {
+			if ok != tt.wantInLine || (ok && (entry.ColdGated != tt.wantMarked || (tt.wantMarked && entry.State != mergestate.MergeQueued))) {
 				t.Fatalf("entry %+v (in line %v), want in line %v with cold gate mark %v, waiting when marked", entry, ok, tt.wantInLine, tt.wantMarked)
 			}
 			h.mu.Lock()
@@ -300,11 +301,11 @@ func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 }
 
 // closeWith closes the harness workspace as BY closes it.
-func closeWith(h *harness, by wsm.FinishCause) {
+func closeWith(h *harness, by workspacestate.FinishCause) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	w := h.db.workspaces[theWorkspace]
-	w.Finished, w.Finish = true, &wsm.Finish{By: by, Outcome: wsm.OutcomeAbandoned}
+	w.Finished, w.Finish = true, &workspacestate.Finish{By: by, Outcome: workspacestate.OutcomeAbandoned}
 	h.db.workspaces[theWorkspace] = w
 }
 
@@ -354,7 +355,7 @@ func TestDiscardRefusals(t *testing.T) {
 	}{
 		{name: "a workspace whose merge holds no request", arrange: func(*testing.T, *harness) {}, want: ArmUnknownMerge},
 		{name: "a merge standing in line", arrange: func(t *testing.T, h *harness) { enqueue(t, h) }, want: ArmStillQueued},
-		{name: "a closed workspace", arrange: func(t *testing.T, h *harness) { closeWith(h, wsm.FinishByUser) }, want: ArmUnknownMerge},
+		{name: "a closed workspace", arrange: func(t *testing.T, h *harness) { closeWith(h, workspacestate.FinishByUser) }, want: ArmUnknownMerge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -476,7 +477,7 @@ var notQueueExits = map[string]bool{string(CauseColdGate): true, string(CauseDis
 	string(CauseInBatch): true, string(CauseBatchMoved): true, string(CauseBatchEnded): true}
 
 // TestEveryExitCauseKeepsOrEndsItsRequest holds every cause a merge leaves its
-// queue for to exactly one fate: it ends the request (wsm.EndsRequest), or it
+// queue for to exactly one fate: it ends the request (mergestate.EndsRequest), or it
 // keeps it off the queue under a declared arm (OffQueueCause), or it is no
 // queue exit at all. A cause with no fate would reach OffQueueCause
 // undeclared and panic the daemon.
@@ -486,7 +487,7 @@ func TestEveryExitCauseKeepsOrEndsItsRequest(t *testing.T) {
 			// Act
 			_, kept := offQueueCauses[cause]
 			fates := 0
-			for _, fate := range []bool{wsm.EndsRequest(cause), kept, notQueueExits[cause]} {
+			for _, fate := range []bool{mergestate.EndsRequest(cause), kept, notQueueExits[cause]} {
 				if fate {
 					fates++
 				}
@@ -494,7 +495,7 @@ func TestEveryExitCauseKeepsOrEndsItsRequest(t *testing.T) {
 
 			// Assert
 			if fates != 1 {
-				t.Errorf("%s (%q): ends %v, kept %v, no exit %v; want exactly one fate", name, cause, wsm.EndsRequest(cause), kept, notQueueExits[cause])
+				t.Errorf("%s (%q): ends %v, kept %v, no exit %v; want exactly one fate", name, cause, mergestate.EndsRequest(cause), kept, notQueueExits[cause])
 			}
 		})
 	}

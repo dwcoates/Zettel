@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // mergeSwitch is the awaited model switch a merge submits under its own lease,
@@ -31,7 +32,7 @@ func TestAnInterruptedMergeResumedWithNoShimGetsItsModelActAndItsFixingPrompt(t 
 	h.q.actApplyBound = guardBound
 	h.noSession = true
 	h.reviveHook = func() { h.noSession = false }
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	err := h.q.SubmitSessionAct(context.Background(), theWorkspace, mergeSwitch(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_MODEL_SWITCH))
@@ -60,13 +61,13 @@ func TestAModelActWithAUserOriginIsHeldByTheMergesLeaseAndItsWaitIsBounded(t *te
 	// Arrange
 	h := newHarness(t)
 	h.q.actApplyBound = 20 * time.Millisecond
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	running(t, h, "running-turn", "the running work")
 	answer := submitAwaited(t, h, context.Background(), mergeSwitch(conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT))
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	err := <-answer
 
 	// Assert
@@ -92,13 +93,13 @@ func TestAMergeModelSwitchHeldBehindARunningTurnIsAppliedUnderTheMergesLease(t *
 	// Arrange
 	h := newHarness(t)
 	h.q.actApplyBound = guardBound
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	running(t, h, "running-turn", "the running work")
 	answer := submitAwaited(t, h, context.Background(), mergeSwitch(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_MODEL_SWITCH))
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if err := <-answer; err != nil {
@@ -118,11 +119,11 @@ func TestAPopThatDeliversNothingUnderAHoldingLeaseRecordsWhyAtInfo(t *testing.T)
 		t.Fatalf("Submit: %v", err)
 	}
 	h.q.waitForClassifications()
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTurnEnded, Message: "a holding lease withholds every entry its holder does not exempt; nothing is delivered"})
@@ -143,11 +144,11 @@ func TestAPopRefusedByARefusingLeaseWithEntriesStandingRecordsAtInfo(t *testing.
 		t.Fatalf("Submit: %v", err)
 	}
 	h.q.waitForClassifications()
-	h.lease(wsm.HolderMerge, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if !logged(h.log.Records(), "info", opTurnEnded, "a refusing lease stands; the held entries wait for its release") {

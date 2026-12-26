@@ -11,9 +11,10 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/wsm"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/gitclient"
@@ -645,7 +646,7 @@ type chain struct {
 	// (kick is a no-op without o.async): drain wakes on it as production's
 	// pump is woken. One pending kick is all a wake needs, so a kick that
 	// finds one pending is dropped rather than blocking the orchestrator.
-	kicks    chan wsm.RepoKey
+	kicks    chan mergestate.RepoKey
 	dirs     map[ids.WorkspaceID]string
 	branches map[ids.WorkspaceID]string
 }
@@ -658,7 +659,7 @@ func newChain(t *testing.T) *chain {
 	h.emacsRepo()
 	h.git.changed = []string{"daemon/x.go"}
 	c := &chain{h: h, git: newChainGit(h.git), runner: newChainRunner(),
-		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan wsm.RepoKey, 1),
+		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan mergestate.RepoKey, 1),
 		dirs: map[ids.WorkspaceID]string{theWorkspace: h.sourceD}, branches: map[ids.WorkspaceID]string{theWorkspace: "feature"}}
 	h.tests.runner = c.runner
 	c.wire(h.o)
@@ -685,7 +686,7 @@ func (c *chain) wire(o *orchestrator) {
 	o.deps.TestRunner = c.runner
 	o.deps.Tests = c.h.tests
 	o.onChainIdle = func(ws ids.WorkspaceID) { c.idle <- ws }
-	o.onKick = func(repo wsm.RepoKey) {
+	o.onKick = func(repo mergestate.RepoKey) {
 		select {
 		case c.kicks <- repo:
 		default:
@@ -759,7 +760,7 @@ func (c *chain) drain(t *testing.T) {
 
 // sameLine reports whether two reads of the queue hold the same entries in
 // the same states.
-func sameLine(a, b []wsm.MergeQueueEntry) bool {
+func sameLine(a, b []mergestate.MergeQueueEntry) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -859,7 +860,7 @@ func TestStandingFront(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: the chain is ws-a then ws-b.
 			chain := []*run{{ws: "ws-a", leftLine: tc.left["ws-a"]}, {ws: "ws-b", leftLine: tc.left["ws-b"]}}
-			var line []wsm.MergeQueueEntry
+			var line []mergestate.MergeQueueEntry
 			for _, ws := range tc.line {
 				line = append(line, admittedEntry(ws))
 			}
@@ -902,7 +903,7 @@ func TestTheChainCheckAgainstItsQueue(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			var entries []wsm.MergeQueueEntry
+			var entries []mergestate.MergeQueueEntry
 			for _, ws := range tc.queue {
 				entries = append(entries, admittedEntry(ws))
 			}
@@ -924,7 +925,7 @@ func TestTheChainCheckAgainstItsQueue(t *testing.T) {
 				t.Fatalf("the chain was recorded as off its queue's front: %v, want %v", refused, tc.wantError)
 			}
 			if tc.wantError && !loggedLike(h, logLike{level: "error", op: "daemon.merge.chain", text: "does not stand at the front of its queue",
-				context: map[string]string{"member": "ws-b", "place": "0", "entries": "2", "chain": "ws-b", "line": "ws-a(" + fmt.Sprint(wsm.MergeAdmitted) + ") ws-b(" + fmt.Sprint(wsm.MergeAdmitted) + ")"}}) {
+				context: map[string]string{"member": "ws-b", "place": "0", "entries": "2", "chain": "ws-b", "line": "ws-a(" + fmt.Sprint(mergestate.MergeAdmitted) + ") ws-b(" + fmt.Sprint(mergestate.MergeAdmitted) + ")"}}) {
 				t.Fatal("the refusal did not name the member, its place, the whole chain and the whole line")
 			}
 		})
@@ -1041,11 +1042,11 @@ func TestAMergeJoiningTheChainIsAdmittedUnderTheLineLock(t *testing.T) {
 	// Arrange: ws-a heads its chain; ws-b waits in line behind it.
 	behindEntry := queuedEntry("ws-b")
 	behindEntry.EnqueuedAt = time.UnixMilli(1)
-	behindEntry.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), behindEntry})
+	behindEntry.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a"), behindEntry})
 	standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
 	underLine := make(chan bool, 1)
-	h.db.onAdmit = func(ws wsm.WorkspaceID) {
+	h.db.onAdmit = func(ws ids.WorkspaceID) {
 		line := h.o.lineLock(h.repoKey())
 		free := line.TryLock()
 		if free {
@@ -1063,7 +1064,7 @@ func TestAMergeJoiningTheChainIsAdmittedUnderTheLineLock(t *testing.T) {
 		t.Fatal("the chain member was admitted outside the line lock")
 	}
 	entry, err := h.o.entryOf(context.Background(), h.repoKey(), "ws-b")
-	if err != nil || entry.State != wsm.MergeAdmitted {
+	if err != nil || entry.State != mergestate.MergeAdmitted {
 		t.Fatalf("ws-b = %+v, %v; want it admitted when extendOnce returns", entry, err)
 	}
 	h.o.mu.Lock()
@@ -1079,14 +1080,14 @@ func TestAMergeJoiningTheChainIsAdmittedUnderTheLineLock(t *testing.T) {
 // chainWithAHeldMember stands a chain headed by ws-a with ws-b waiting behind
 // it, ws-b's workspace held by a hibernation (a park its merge's enqueue asked
 // for), and runs one extension of the chain.
-func chainWithAHeldMember(t *testing.T) (h *harness, park wsm.Lease) {
+func chainWithAHeldMember(t *testing.T) (h *harness, park sessionstate.Lease) {
 	t.Helper()
 	behindEntry := queuedEntry("ws-b")
 	behindEntry.EnqueuedAt = time.UnixMilli(1)
-	behindEntry.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
-	h = resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), behindEntry})
+	behindEntry.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
+	h = resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-a"), behindEntry})
 	standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
-	park, err := h.db.AcquireLease(context.Background(), "ws-b", wsm.HolderHibernate, wsm.PolicyHold)
+	park, err := h.db.AcquireLease(context.Background(), "ws-b", sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -1103,7 +1104,7 @@ func TestAMergeBehindTheHeadWhoseWorkspaceAnotherHolderLeasesWaitsUnadmitted(t *
 	// Assert: the entry still waits unadmitted, the wait is recorded as the
 	// state it is, and no ERROR stands.
 	entry, err := h.o.entryOf(context.Background(), h.repoKey(), "ws-b")
-	if err != nil || entry.State != wsm.MergeQueued {
+	if err != nil || entry.State != mergestate.MergeQueued {
 		t.Fatalf("ws-b = %+v, %v; want it still waiting, unadmitted", entry, err)
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.start", text: "held by another lease", context: map[string]string{"holder": "hibernate"}}) {
@@ -1120,8 +1121,8 @@ func TestTheLeaseChangeOfAMergeBehindTheHeadOffersItsQueueTheChainAgain(t *testi
 	// Arrange.
 	h, park := chainWithAHeldMember(t)
 	h.o.extendOnce(context.Background(), h.repoKey())
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	if err := h.db.ReleaseLease(context.Background(), park.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -1132,11 +1133,11 @@ func TestTheLeaseChangeOfAMergeBehindTheHeadOffersItsQueueTheChainAgain(t *testi
 
 	// Assert: the queue was kicked once, and the next extension admits the merge,
 	// which no longer waits on a lease change.
-	if !reflect.DeepEqual(kicked, []wsm.RepoKey{h.repoKey()}) {
+	if !reflect.DeepEqual(kicked, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("kicked = %v, want the queue once", kicked)
 	}
 	entry, err := h.o.entryOf(context.Background(), h.repoKey(), "ws-b")
-	if err != nil || entry.State != wsm.MergeAdmitted {
+	if err != nil || entry.State != mergestate.MergeAdmitted {
 		t.Fatalf("ws-b = %+v, %v; want it admitted once its workspace was free", entry, err)
 	}
 	h.o.mu.Lock()

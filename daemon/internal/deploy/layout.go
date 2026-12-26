@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock"
 )
 
@@ -58,7 +58,7 @@ func BinaryLayout(ctx context.Context, bin string) (int, error) {
 // BinaryMigrationKind asks a daemon binary what its migration steps from a
 // running layout up to its own mean for the running build, by running it with
 // `-migration-kind-from`: the answer is the binary's own migration list.
-func BinaryMigrationKind(ctx context.Context, bin string, from int) (wsm.MigrationKind, error) {
+func BinaryMigrationKind(ctx context.Context, bin string, from int) (filestate.MigrationKind, error) {
 	answer, err := askBinary(ctx, bin, "-"+rollout.MigrationKindFromFlagName+"="+strconv.Itoa(from))
 	if err != nil {
 		return 0, err
@@ -68,8 +68,8 @@ func BinaryMigrationKind(ctx context.Context, bin string, from int) (wsm.Migrati
 
 // parseMigrationKind reads a binary's migration-kind answer. An answer that
 // names no kind is an error, never read as either one.
-func parseMigrationKind(bin, answer string) (wsm.MigrationKind, error) {
-	for _, kind := range []wsm.MigrationKind{wsm.MigrationAdditive, wsm.MigrationBreaking} {
+func parseMigrationKind(bin, answer string) (filestate.MigrationKind, error) {
+	for _, kind := range []filestate.MigrationKind{filestate.MigrationAdditive, filestate.MigrationBreaking} {
 		if answer == kind.String() {
 			return kind, nil
 		}

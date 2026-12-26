@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/prototext"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -108,28 +108,28 @@ func newFixture() *fixture {
 }
 
 // child is an open child of the parent named NAME, created AFTER the epoch.
-func child(id ids.WorkspaceID, name string, after time.Duration) wsm.Workspace {
+func child(id ids.WorkspaceID, name string, after time.Duration) workspacestate.Workspace {
 	p := parent
-	return wsm.Workspace{ID: id, Name: name, Parent: &p, Repo: "repo-1", CreatedAt: epoch.Add(after)}
+	return workspacestate.Workspace{ID: id, Name: name, Parent: &p, Repo: "repo-1", CreatedAt: epoch.Add(after)}
 }
 
-func registry(workspaces ...wsm.Workspace) sidebar.Registry {
-	return sidebar.Registry{Workspaces: append([]wsm.Workspace{{ID: parent, Name: "parent", Repo: "repo-1"}}, workspaces...),
-		Repositories: []wsm.Repository{{ID: "repo-1", Name: "doom", Dir: "/home/u/.config/doom"}}}
+func registry(workspaces ...workspacestate.Workspace) sidebar.Registry {
+	return sidebar.Registry{Workspaces: append([]workspacestate.Workspace{{ID: parent, Name: "parent", Repo: "repo-1"}}, workspaces...),
+		Repositories: []workspacestate.Repository{{ID: "repo-1", Name: "doom", Dir: "/home/u/.config/doom"}}}
 }
 
 // closedRegistry is registry with the parent closed.
-func closedRegistry(workspaces ...wsm.Workspace) sidebar.Registry {
+func closedRegistry(workspaces ...workspacestate.Workspace) sidebar.Registry {
 	reg := registry(workspaces...)
 	reg.Workspaces[0].Finished = true
 	return reg
 }
 
 // closedAndOpenChildren are an abandoned child and a working one.
-func closedAndOpenChildren() []wsm.Workspace {
+func closedAndOpenChildren() []workspacestate.Workspace {
 	abandoned := child(childA, "abandoned", 0)
-	abandoned.Finished, abandoned.Finish = true, &wsm.Finish{At: epoch.Add(time.Hour)}
-	return []wsm.Workspace{abandoned, child(childB, "working", time.Minute)}
+	abandoned.Finished, abandoned.Finish = true, &workspacestate.Finish{At: epoch.Add(time.Hour)}
+	return []workspacestate.Workspace{abandoned, child(childB, "working", time.Minute)}
 }
 
 // handed is how many bubbles, footer lists and menus F was handed.
@@ -152,7 +152,7 @@ func TestAnOpenChildsBubbleIsDrawnInItsParentsFeed(t *testing.T) {
 	// Act
 	f.t.SetRegistry(registry(child(childA, "fix-a", time.Minute)))
 	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
-	f.t.SetSummary(childA, wsm.WorkspaceSummary{Short: "Fix the a", Long: "It fixes a. It pins b."})
+	f.t.SetSummary(childA, workspacestate.WorkspaceSummary{Short: "Fix the a", Long: "It fixes a. It pins b."})
 
 	// Assert
 	b := f.feed.bubble(childA)
@@ -226,7 +226,7 @@ func TestAChildsStandingFollowsItsArmAndItsRecord(t *testing.T) {
 	merged := epoch.Add(2 * time.Hour)
 	tests := []struct {
 		name     string
-		record   func(ws *wsm.Workspace)
+		record   func(ws *workspacestate.Workspace)
 		arm      string
 		want     string
 		wantMark bool
@@ -234,10 +234,10 @@ func TestAChildsStandingFollowsItsArmAndItsRecord(t *testing.T) {
 		{name: "an open child", arm: "ready", want: "open", wantMark: true},
 		{name: "a child waiting in its queue", arm: "merge_queued", want: "waiting", wantMark: true},
 		{name: "a child being merged", arm: "merging", want: "merging", wantMark: true},
-		{name: "a backlogged child", arm: "ready", record: func(ws *wsm.Workspace) { ws.Backlogged = true }, want: "open"},
-		{name: "a landed child", arm: "merged", record: func(ws *wsm.Workspace) { ws.Finished, ws.MergedAt = true, &merged }, want: "merged"},
-		{name: "a child closed without landing", arm: "ready", record: func(ws *wsm.Workspace) {
-			ws.Finished, ws.Finish = true, &wsm.Finish{At: merged}
+		{name: "a backlogged child", arm: "ready", record: func(ws *workspacestate.Workspace) { ws.Backlogged = true }, want: "open"},
+		{name: "a landed child", arm: "merged", record: func(ws *workspacestate.Workspace) { ws.Finished, ws.MergedAt = true, &merged }, want: "merged"},
+		{name: "a child closed without landing", arm: "ready", record: func(ws *workspacestate.Workspace) {
+			ws.Finished, ws.Finish = true, &workspacestate.Finish{At: merged}
 		}, want: "closed"},
 	}
 	for _, tt := range tests {
@@ -302,7 +302,7 @@ func TestEachChildIsInExactlyOneOfTheFooterAndTheMenu(t *testing.T) {
 	mergedChild := child(childA, "landed", 0)
 	mergedChild.Finished, mergedChild.MergedAt = true, &early
 	closedChild := child(childB, "abandoned", time.Minute)
-	closedChild.Finished, closedChild.Finish = true, &wsm.Finish{At: late}
+	closedChild.Finished, closedChild.Finish = true, &workspacestate.Finish{At: late}
 	reopened := child("ws-c", "reopened", 2*time.Minute)
 	reopened.MergedAt = &early
 	open := child("ws-d", "working", 3*time.Minute)
@@ -353,7 +353,7 @@ func TestATargetIsTheWorkspaceTheChildLandsInto(t *testing.T) {
 			into := ids.WorkspaceID("ws-into")
 			c := child(childA, "fix-a", 0)
 			c.LandsInto = &into
-			return registry(c, wsm.Workspace{ID: into, Name: "feature-into", Dir: "/home/u/wt/into"})
+			return registry(c, workspacestate.Workspace{ID: into, Name: "feature-into", Dir: "/home/u/wt/into"})
 		}, want: "feature-into"},
 		{name: "a child landing into the main branch names the main workspace", reg: func() sidebar.Registry {
 			return registry(child(childA, "fix-a", 0))
@@ -391,10 +391,10 @@ func TestARetractedSummaryLeavesTheBubbleTheHeadAlone(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetSummary(childA, wsm.WorkspaceSummary{Short: "Fix the a"})
+	f.t.SetSummary(childA, workspacestate.WorkspaceSummary{Short: "Fix the a"})
 
 	// Act
-	f.t.SetSummary(childA, wsm.WorkspaceSummary{})
+	f.t.SetSummary(childA, workspacestate.WorkspaceSummary{})
 
 	// Assert
 	if s := f.feed.bubble(childA).GetSummary(); s != nil {
@@ -436,7 +436,7 @@ func TestAParentThatIsNotOpenDrawsNothing(t *testing.T) {
 			// Act
 			f.t.SetRegistry(tt.reg())
 			f.t.SetMark(childB, sidebar.Mark{Arm: "thinking", Tone: "red"})
-			f.t.SetSummary(childB, wsm.WorkspaceSummary{Short: "Work"})
+			f.t.SetSummary(childB, workspacestate.WorkspaceSummary{Short: "Work"})
 
 			// Assert
 			if got := f.handed(); got != [3]int{} {
@@ -455,7 +455,7 @@ func TestAParentClosedAfterBeingDrawnIsHandedNothingMore(t *testing.T) {
 	// Act
 	f.t.SetRegistry(closedRegistry(closedAndOpenChildren()...))
 	f.t.SetMark(childB, sidebar.Mark{Arm: "thinking", Tone: "red"})
-	f.t.SetSummary(childB, wsm.WorkspaceSummary{Short: "Work"})
+	f.t.SetSummary(childB, workspacestate.WorkspaceSummary{Short: "Work"})
 
 	// Assert
 	if got := f.handed(); got != drawn {
@@ -507,18 +507,18 @@ func TestAReopenedParentIsDrawnAfresh(t *testing.T) {
 func TestAChildWhoseArmIsUndecidedIsNotListedInTheFooter(t *testing.T) {
 	tests := []struct {
 		name      string
-		children  []wsm.Workspace
+		children  []workspacestate.Workspace
 		arms      map[ids.WorkspaceID]string
 		wantSets  int
 		wantNames []string
 	}{
 		{name: "the only child, with no arm, hands the footer nothing",
-			children: []wsm.Workspace{child(childA, "fix-a", 0)}},
+			children: []workspacestate.Workspace{child(childA, "fix-a", 0)}},
 		{name: "of two children only the armed one is listed",
-			children: []wsm.Workspace{child(childA, "fix-a", 0), child(childB, "fix-b", time.Minute)},
+			children: []workspacestate.Workspace{child(childA, "fix-a", 0), child(childB, "fix-b", time.Minute)},
 			arms:     map[ids.WorkspaceID]string{childB: "thinking"}, wantSets: 1, wantNames: []string{"fix-b"}},
 		{name: "the armed children stay in creation order around an unarmed one",
-			children: []wsm.Workspace{child(childA, "fix-a", 0), child(childB, "fix-b", time.Minute), child("ws-c", "fix-c", 2*time.Minute)},
+			children: []workspacestate.Workspace{child(childA, "fix-a", 0), child(childB, "fix-b", time.Minute), child("ws-c", "fix-c", 2*time.Minute)},
 			arms:     map[ids.WorkspaceID]string{childA: "ready", "ws-c": "thinking"}, wantSets: 1, wantNames: []string{"fix-a", "fix-c"}},
 	}
 	for _, tt := range tests {
@@ -592,7 +592,7 @@ func TestAWithheldChildIsRecordedAtInfoOncePerWithhold(t *testing.T) {
 		{name: "a child withheld across several redraws is recorded once",
 			act: func(f *fixture) {
 				f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-				f.t.SetSummary(childA, wsm.WorkspaceSummary{Short: "a summary"})
+				f.t.SetSummary(childA, workspacestate.WorkspaceSummary{Short: "a summary"})
 				f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 			},
 			wantWS: []ids.WorkspaceID{childA}},

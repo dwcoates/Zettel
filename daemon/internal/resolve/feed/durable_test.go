@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -21,14 +22,13 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeDurableRows is an in-memory durable row record, shared between the
 // resolvers that stand for two daemons.
 type fakeDurableRows struct {
 	mu   sync.Mutex
-	rows map[ids.WorkspaceID]map[string]wsm.DurableFeedRow
+	rows map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow
 	// putErr, readErr and clearErr fail their call when set.
 	putErr, readErr, clearErr error
 	cleared                   []ids.WorkspaceID
@@ -47,10 +47,10 @@ func (f *fakeDurableRows) ServingClaim(ids.WorkspaceID) uint64 {
 }
 
 func newFakeDurableRows() *fakeDurableRows {
-	return &fakeDurableRows{claim: 1, rows: map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}}
+	return &fakeDurableRows{claim: 1, rows: map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow{}}
 }
 
-func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row wsm.DurableFeedRow) (bool, error) {
+func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row viewstate.DurableFeedRow) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.puts++
@@ -61,19 +61,19 @@ func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row wsm.DurableFe
 		return false, nil
 	}
 	if f.rows[row.Workspace] == nil {
-		f.rows[row.Workspace] = map[string]wsm.DurableFeedRow{}
+		f.rows[row.Workspace] = map[string]viewstate.DurableFeedRow{}
 	}
 	f.rows[row.Workspace][row.RowID] = row
 	return true, nil
 }
 
-func (f *fakeDurableRows) DurableFeedRows(_ context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+func (f *fakeDurableRows) DurableFeedRows(_ context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readErr != nil {
 		return nil, f.readErr
 	}
-	out := make([]wsm.DurableFeedRow, 0, len(f.rows[id]))
+	out := make([]viewstate.DurableFeedRow, 0, len(f.rows[id]))
 	for _, row := range f.rows[id] {
 		out = append(out, row)
 	}
@@ -103,7 +103,7 @@ func (f *fakeDurableRows) DurableFeedRowRank(_ context.Context, id ids.Workspace
 }
 
 // recorded answers one recorded row.
-func (f *fakeDurableRows) recorded(ws ids.WorkspaceID, id string) (wsm.DurableFeedRow, bool) {
+func (f *fakeDurableRows) recorded(ws ids.WorkspaceID, id string) (viewstate.DurableFeedRow, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	row, ok := f.rows[ws][id]
@@ -482,7 +482,7 @@ func TestAnUndecodableRowIsAnErrorAndTheOthersAreStillDrawn(t *testing.T) {
 	store := newFakeDurableRows()
 	first, _ := daemonOver(t, store)
 	first.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|garbage", Plane: int(planeLive), OrderKey: "2zzzz", Row: []byte{0xff, 0xff, 0xff},
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -516,7 +516,7 @@ func TestARedrawnMergeTabOfARetiredKindIsNotDrawn(t *testing.T) {
 		t.Fatalf("Marshal: %v", err)
 	}
 	retired = append(retired, protowireRetiredConflictsArm()...)
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|retired", Plane: int(planeLive), OrderKey: "2zzzz", Row: retired,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -559,7 +559,7 @@ func TestARedrawnMergeHeadWithItsRetiredLabelIsDrawnWithItsBranchLine(t *testing
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: recorded.RowID, Plane: recorded.Plane, OrderKey: recorded.OrderKey, Row: raw,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -596,7 +596,7 @@ func TestARedrawnRowCarryingAFieldThisBuildCannotDescribeIsAnErrorAndDrawsNothin
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|unknown", Plane: int(planeLive), OrderKey: "2zzzz", Row: unknown,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -623,7 +623,7 @@ type steppedReads struct {
 	step func()
 }
 
-func (f steppedReads) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+func (f steppedReads) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error) {
 	f.step()
 	return f.fakeDurableRows.DurableFeedRows(ctx, id)
 }
@@ -669,7 +669,7 @@ func TestDurableRowsAreDecodedBeforeTheMutexIsTaken(t *testing.T) {
 func TestARowThatDoesNotDecodeIsRecordedOnceAsItIsDrawn(t *testing.T) {
 	// Arrange.
 	store := newFakeDurableRows()
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|garbage", Plane: int(planeLive), OrderKey: "2zzzz", Row: []byte{0xff, 0xff, 0xff},
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -1078,7 +1078,7 @@ func TestARowKeyedAtAMomentKeepsItsStoredRank(t *testing.T) {
 	r, _ := daemonOver(t, store)
 	_ = feedRows(r, rootFeed())
 	recorded := feedorder.Follower(feedorder.EntryBase(feedorder.ClassOwn, 5_000, 0), 3)
-	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), viewstate.DurableFeedRow{
 		Workspace: testWorkspace, RowID: childRow("ws-child").GetId().GetValue(), Plane: int(planeLive), OrderKey: recorded, Row: []byte{},
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -1130,7 +1130,7 @@ type readHookRows struct {
 	reading func()
 }
 
-func (f *readHookRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+func (f *readHookRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error) {
 	rows, err := f.fakeDurableRows.DurableFeedRows(ctx, id)
 	if f.reading != nil {
 		f.reading()

@@ -9,22 +9,24 @@ import (
 	"time"
 	conversationv1 "zettel/proto/conversation/v1"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // standingRequest is a fixture whose w1 holds a standing delivered finish
 // request by BY.
-func standingRequest(t *testing.T, by wsm.FinishCause) *fixture {
+func standingRequest(t *testing.T, by workspacestate.FinishCause) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	if err := f.db.RequestFinish(context.Background(), "w1", wsm.FinishRequest{At: instantFor(f), By: by, Outcome: wsm.OutcomeDelivered}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), "w1", workspacestate.FinishRequest{At: instantFor(f), By: by, Outcome: workspacestate.OutcomeDelivered}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 	return f
@@ -46,7 +48,7 @@ var blockers = []struct {
 	}},
 	{name: "a merge in the queue", arrange: func(f *fixture) { f.merge.facts["w1"] = footer.MergeFacts{State: "queued"} }},
 	{name: "a shim relaunch's lease", arrange: func(f *fixture) {
-		f.db.lease = &wsm.Lease{ID: "restart-1", Holder: wsm.HolderRestart, Policy: wsm.PolicyHold}
+		f.db.lease = &sessionstate.Lease{ID: "restart-1", Holder: sessionstate.HolderRestart, Policy: sessionstate.PolicyHold}
 	}},
 	{name: "an open child", arrange: func(f *fixture) { f.db.noOpenChildrenErr = errOpenChildren }},
 }
@@ -57,13 +59,13 @@ func TestFinishStandingFinishesAQuietWorkspaceNow(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act
-	waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	if err != nil || waits != nil {
 		t.Fatalf("CloseStanding = %+v, %v; want closed now", waits, err)
 	}
-	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].By != wsm.FinishByUser || f.db.workspaces["w1"].FinishRequest != nil {
+	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].By != workspacestate.FinishByUser || f.db.workspaces["w1"].FinishRequest != nil {
 		t.Fatalf("closures %+v, request %+v; want one close by the user and no request", closures, f.db.workspaces["w1"].FinishRequest)
 	}
 }
@@ -80,14 +82,14 @@ func TestFinishStandingStandsOnEachBlockerThatClearsOnItsOwn(t *testing.T) {
 			tt.arrange(f)
 
 			// Act
-			waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold)
+			waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 			// Assert
 			if err != nil || waits == nil || waits.None() {
 				t.Fatalf("CloseStanding = %+v, %v; want it to stand", waits, err)
 			}
 			request := f.db.workspaces["w1"].FinishRequest
-			if f.db.closedFlags["w1"] || request == nil || request.By != wsm.FinishByAgent {
+			if f.db.closedFlags["w1"] || request == nil || request.By != workspacestate.FinishByAgent {
 				t.Fatalf("closed %v, request %+v; want open with the agent's request", f.db.closedFlags["w1"], request)
 			}
 			if blocked := f.footer.closing["w1"]; blocked == nil || !blocked.Standing || blocked.Detail == "" {
@@ -115,7 +117,7 @@ func TestFinishStandingLeavesTheMergesTurnRunning(t *testing.T) {
 	f.merge.facts["w1"] = footer.MergeFacts{State: "enqueuing"}
 
 	// Act
-	waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	if err != nil || waits == nil || waits.Blocked == nil {
@@ -145,7 +147,7 @@ func TestFinishStandingInterruptsTheTurnOnce(t *testing.T) {
 	runningTurn(f, 0)
 
 	// Act
-	waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	if err != nil || waits != nil {
@@ -169,7 +171,7 @@ func TestFinishStandingRecordsTheSparedTurn(t *testing.T) {
 	runningTurn(f, 1)
 
 	// Act
-	waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	if err != nil || waits == nil || waits.Blocked == nil || !waits.Blocked.TurnInFlight {
@@ -207,7 +209,7 @@ func TestFinishStandingWhoseRequestCannotBeRegisteredStandsNothing(t *testing.T)
 	f.db.requestCloseErr = errors.New("db gone")
 
 	// Act
-	_, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	_, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	if err == nil || f.db.workspaces["w1"].FinishRequest != nil || f.footer.closing["w1"] != nil || len(f.standingFinishes.reconsidered) != 0 {
@@ -226,12 +228,12 @@ func TestReconsideringLeavesAWorkspaceWithNoRequestAlone(t *testing.T) {
 		{name: "no request stands", arrange: func(f *fixture) {}},
 		{name: "the workspace is closed", arrange: func(f *fixture) {
 			ws := f.db.workspaces["w1"]
-			ws.Finished, ws.FinishRequest = true, &wsm.FinishRequest{By: wsm.FinishByAgent}
+			ws.Finished, ws.FinishRequest = true, &workspacestate.FinishRequest{By: workspacestate.FinishByAgent}
 			f.db.workspaces["w1"] = ws
 		}},
 		{name: "another daemon serves it", arrange: func(f *fixture) {
 			ws := f.db.workspaces["w1"]
-			ws.FinishRequest = &wsm.FinishRequest{By: wsm.FinishByAgent}
+			ws.FinishRequest = &workspacestate.FinishRequest{By: workspacestate.FinishByAgent}
 			f.db.workspaces["w1"] = ws
 			f.owner.standing = StandingTransferringAway
 		}},
@@ -255,7 +257,7 @@ func TestReconsideringLeavesAWorkspaceWithNoRequestAlone(t *testing.T) {
 }
 
 func TestEachBlockerClearingFinishesTheStandingRequest(t *testing.T) {
-	for _, by := range []wsm.FinishCause{wsm.FinishByAgent, wsm.FinishByUser} {
+	for _, by := range []workspacestate.FinishCause{workspacestate.FinishByAgent, workspacestate.FinishByUser} {
 		for _, tt := range blockers {
 			t.Run(string(by)+"/"+tt.name, func(t *testing.T) {
 				// Arrange: the request stood on the blocker, which has cleared.
@@ -297,7 +299,7 @@ func TestARemainingBlockerKeepsTheStandingRequestWaiting(t *testing.T) {
 	for _, tt := range blockers {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := standingRequest(t, wsm.FinishByAgent)
+			f := standingRequest(t, workspacestate.FinishByAgent)
 			tt.arrange(f)
 
 			// Act
@@ -322,7 +324,7 @@ func TestARemainingBlockerKeepsTheStandingRequestWaiting(t *testing.T) {
 
 func TestAStandingFinishBlockedAgainAsItIsCarriedOutKeepsWaiting(t *testing.T) {
 	// Arrange: a child opened between the judgment and the close's write.
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.db.setClosedErr = errOpenChildren
 
 	// Act
@@ -340,7 +342,7 @@ func TestAStandingFinishBlockedAgainAsItIsCarriedOutKeepsWaiting(t *testing.T) {
 
 func TestReconsideringFailsLoudlyOnAFailedRead(t *testing.T) {
 	// Arrange
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.db.noOpenChildrenErr = errors.New("db gone")
 
 	// Act
@@ -357,9 +359,9 @@ func TestReconsideringFailsLoudlyOnAFailedRead(t *testing.T) {
 
 func TestReconsideringEveryRequestJudgesEachOne(t *testing.T) {
 	// Arrange: w1 is quiet, w2 still has a merge queued.
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.workspace("w2", t.TempDir())
-	if err := f.db.RequestFinish(context.Background(), "w2", wsm.FinishRequest{By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), "w2", workspacestate.FinishRequest{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 	f.merge.facts["w2"] = footer.MergeFacts{State: "queued"}
@@ -375,7 +377,7 @@ func TestReconsideringEveryRequestJudgesEachOne(t *testing.T) {
 
 func TestReconsideringEveryRequestFailsWhenTheRequestsCannotBeRead(t *testing.T) {
 	// Arrange
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.db.closeRequestsErr = errors.New("db gone")
 
 	// Act
@@ -406,7 +408,7 @@ func TestWithdrawingTheFinishRequest(t *testing.T) {
 			f.workspace("w1", t.TempDir())
 			if tt.standing {
 				f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
-				if _, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold); err != nil {
+				if _, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold); err != nil {
 					t.Fatalf("CloseStanding: %v", err)
 				}
 			}
@@ -428,7 +430,7 @@ func TestWithdrawingTheFinishRequest(t *testing.T) {
 
 func TestAWithdrawnRequestIsNeverCarriedOut(t *testing.T) {
 	// Arrange
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	if _, err := f.verbs.WithdrawFinishRequest(context.Background(), "w1", WithdrawnByRequest); err != nil {
 		t.Fatalf("WithdrawFinishRequest: %v", err)
 	}
@@ -444,7 +446,7 @@ func TestAWithdrawnRequestIsNeverCarriedOut(t *testing.T) {
 
 func TestAWithdrawalThatFailsIsLoud(t *testing.T) {
 	// Arrange
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.db.withdrawCloseErr = errors.New("db gone")
 
 	// Act
@@ -460,7 +462,7 @@ func TestAWithdrawalThatFailsIsLoud(t *testing.T) {
 }
 
 func TestTheStandingFinishComposesEveryBlocker(t *testing.T) {
-	landing := &wsm.HasOpenChildrenError{LandingInto: []wsm.FamilyRef{{ID: "w3", Name: "lander"}}}
+	landing := &workspacestate.HasOpenChildrenError{LandingInto: []workspacestate.FamilyRef{{ID: "w3", Name: "lander"}}}
 	tests := []struct {
 		name       string
 		waits      FinishWaits
@@ -470,11 +472,11 @@ func TestTheStandingFinishComposesEveryBlocker(t *testing.T) {
 		{name: "nothing blocks", waits: FinishWaits{}},
 		{name: "a quietness blocker", waits: FinishWaits{Blocked: &footer.FinishBlocked{Reason: "live_work", Detail: "1 detached agent is still live"}},
 			wantReason: "live_work", wantDetail: "waiting to finish: 1 detached agent is still live"},
-		{name: "open children", waits: FinishWaits{Family: &wsm.HasOpenChildrenError{Children: []wsm.FamilyRef{{Name: "a"}, {Name: "b"}}}},
+		{name: "open children", waits: FinishWaits{Family: &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{Name: "a"}, {Name: "b"}}}},
 			wantReason: "open_children", wantDetail: "waiting to finish: its open children have not finished: a, b"},
 		{name: "a workspace landing into it", waits: FinishWaits{Family: landing},
 			wantReason: "open_children", wantDetail: "waiting to finish: the workspaces landing into it have not finished: lander"},
-		{name: "both", waits: FinishWaits{Blocked: &footer.FinishBlocked{Reason: "live_work", Detail: "work is live"}, Family: &wsm.HasOpenChildrenError{Children: []wsm.FamilyRef{{Name: "a"}}}},
+		{name: "both", waits: FinishWaits{Blocked: &footer.FinishBlocked{Reason: "live_work", Detail: "work is live"}, Family: &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{Name: "a"}}}},
 			wantReason: "live_work", wantDetail: "waiting to finish: work is live; its open children have not finished: a"},
 	}
 	for _, tt := range tests {
@@ -553,7 +555,7 @@ func TestTheBlockedRefusalAndTheStandingFinishCarryTheSameEvidence(t *testing.T)
 	blocked := &footer.FinishBlocked{LiveWork: 1, Detail: "1 detached agents and 0 detached shells are still live", Reason: "live_work"}
 
 	// Act
-	err := f.verbs.Finish(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 
 	// Assert
 	refusal := asRefusal(t, err, "blocked")
@@ -565,7 +567,7 @@ func TestTheBlockedRefusalAndTheStandingFinishCarryTheSameEvidence(t *testing.T)
 func TestReconsideringWithdrawsADeliveredRequestThatMetUncommittedChanges(t *testing.T) {
 	// Arrange: the request stood clean; the tree has since gained changes,
 	// which never clear on their own.
-	f := standingRequest(t, wsm.FinishByAgent)
+	f := standingRequest(t, workspacestate.FinishByAgent)
 	f.git.dirty = true
 
 	// Act.
@@ -596,7 +598,7 @@ func TestReconsideringCarriesOutAnAbandonedRequestOverUncommittedChanges(t *test
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	if err := f.db.RequestFinish(context.Background(), "w1", wsm.FinishRequest{At: instantFor(f), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), "w1", workspacestate.FinishRequest{At: instantFor(f), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 	f.git.dirty = true
@@ -609,13 +611,13 @@ func TestReconsideringCarriesOutAnAbandonedRequestOverUncommittedChanges(t *test
 	if err != nil {
 		t.Fatalf("ReconsiderFinishRequest: %v", err)
 	}
-	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].Outcome != wsm.OutcomeAbandoned || closures[0].By != wsm.FinishByUser || len(f.git.removed) != 1 {
+	if closures := f.db.closures["w1"]; len(closures) != 1 || closures[0].Outcome != workspacestate.OutcomeAbandoned || closures[0].By != workspacestate.FinishByUser || len(f.git.removed) != 1 {
 		t.Fatalf("records %+v, removed %+v; want the user's abandoned finish with the tree removed forced", closures, f.git.removed)
 	}
 }
 
 func TestFinishStandingRegistersTheOutcomeItAsked(t *testing.T) {
-	for _, outcome := range []wsm.FinishOutcome{wsm.OutcomeDelivered, wsm.OutcomeAbandoned} {
+	for _, outcome := range []workspacestate.FinishOutcome{workspacestate.OutcomeDelivered, workspacestate.OutcomeAbandoned} {
 		t.Run(string(outcome), func(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
@@ -623,11 +625,11 @@ func TestFinishStandingRegistersTheOutcomeItAsked(t *testing.T) {
 			f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
 
 			// Act.
-			waits, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByUser, outcome, wsm.ChildrenHold)
+			waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, outcome, workspacestate.ChildrenHold)
 
 			// Assert.
 			request := f.db.workspaces["w1"].FinishRequest
-			if err != nil || waits == nil || request == nil || request.Outcome != outcome || request.By != wsm.FinishByUser {
+			if err != nil || waits == nil || request == nil || request.Outcome != outcome || request.By != workspacestate.FinishByUser {
 				t.Fatalf("FinishStanding = %+v, %v, request %+v; want the user's request standing as %s", waits, err, request, outcome)
 			}
 		})
@@ -641,13 +643,13 @@ func TestFinishStandingRecordsTheDeparentPolicyWithTheRequest(t *testing.T) {
 	f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
 
 	// Act
-	_, err := f.verbs.FinishStanding(context.Background(), "w1", wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenDeparent)
+	_, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenDeparent)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("FinishStanding: %v", err)
 	}
-	if request := f.db.workspaces["w1"].FinishRequest; request == nil || request.Children != wsm.ChildrenDeparent {
+	if request := f.db.workspaces["w1"].FinishRequest; request == nil || request.Children != workspacestate.ChildrenDeparent {
 		t.Fatalf("request = %+v, want one that de-parents the children", request)
 	}
 }
@@ -656,7 +658,7 @@ func TestReconsideringADeparentingRequestCarriesItOutDeparenting(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	if err := f.db.RequestFinish(context.Background(), "w1", wsm.FinishRequest{At: instantFor(f), By: wsm.FinishByUser, Outcome: wsm.OutcomeDelivered, Children: wsm.ChildrenDeparent}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), "w1", workspacestate.FinishRequest{At: instantFor(f), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered, Children: workspacestate.ChildrenDeparent}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 
@@ -670,7 +672,7 @@ func TestReconsideringADeparentingRequestCarriesItOutDeparenting(t *testing.T) {
 	if len(f.db.deparentingFinishes) != 1 || !f.db.closedFlags["w1"] {
 		t.Fatalf("de-parenting finishes %+v, closed %v; want the request carried out de-parenting", f.db.deparentingFinishes, f.db.closedFlags["w1"])
 	}
-	if slices.Contains(f.db.familyFinishPolicies, wsm.ChildrenHold) {
+	if slices.Contains(f.db.familyFinishPolicies, workspacestate.ChildrenHold) {
 		t.Fatalf("family judged under %v, want de-parent alone", f.db.familyFinishPolicies)
 	}
 }
@@ -680,10 +682,10 @@ func TestReconsideringADeparentingRequestCarriesItOutDeparenting(t *testing.T) {
 func TestFinishDue(t *testing.T) {
 	standing := func(f *fixture) {
 		record := f.db.workspaces["w1"]
-		record.FinishRequest = &wsm.FinishRequest{By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered, Children: wsm.ChildrenHold}
+		record.FinishRequest = &workspacestate.FinishRequest{By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered, Children: workspacestate.ChildrenHold}
 		f.db.workspaces["w1"] = record
 	}
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	tests := []struct {
 		name    string
 		arrange func(f *fixture)
@@ -694,7 +696,7 @@ func TestFinishDue(t *testing.T) {
 		{name: "a request nothing blocks", arrange: standing, want: true},
 		{name: "a request over a held prompt", arrange: func(f *fixture) {
 			standing(f)
-			f.db.held["w1"] = []wsm.HeldPrompt{{Workspace: "w1", Turn: "t2"}}
+			f.db.held["w1"] = []promptstate.HeldPrompt{{Workspace: "w1", Turn: "t2"}}
 		}, want: true},
 		{name: "a request a running turn blocks", arrange: func(f *fixture) { standing(f); f.running.Turn = &turn }},
 		{name: "a request an open child blocks", arrange: func(f *fixture) { standing(f); f.db.noOpenChildrenErr = errOpenChildren }},

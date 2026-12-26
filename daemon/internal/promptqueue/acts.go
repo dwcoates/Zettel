@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -16,7 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/wsm"
 )
 
 // SubmitSessionAct sends a session act down the ONE delivery path, so it cannot
@@ -29,7 +30,7 @@ import (
 // 2026-09-30): durable, on the tray, in first-in-first-out order with the
 // prompts around it, and never classified. A context cut is held as the prompt
 // whose text is the command (deliver runs it as the cut); a model or
-// permission-mode change is held with its act (wsm.HeldAct). It used to wait
+// permission-mode change is held with its act (promptstate.HeldAct). It used to wait
 // in process memory instead: invisible on the tray, lost to a restart, and
 // run AHEAD of every prompt held before it (2026-09-30: a /compact typed during
 // a turn never appeared as queued).
@@ -53,7 +54,7 @@ func (q *queue) SubmitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Ac
 	}
 	turn := act.Turn
 	if turn == "" {
-		turn = wsm.NewTurnID()
+		turn = ids.NewTurnID()
 	}
 	act.Turn = turn
 	answer := q.actWaits.await(act.Turn)
@@ -126,7 +127,7 @@ func (q *queue) submitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Ac
 	// A DRAIN'S LEASE STANDS FROM THE SHUTDOWN'S ANNOUNCEMENT, with the shim
 	// serving until the daemon exits, so a permission-mode change, which never
 	// waits (below), still goes to it at once.
-	servedUnderDrain := act.Kind == ActSetPermissionMode && lease.Holder == wsm.HolderDrain && shim
+	servedUnderDrain := act.Kind == ActSetPermissionMode && lease.Holder == sessionstate.HolderDrain && shim
 	if leased && takesShimAway(lease.Holder) && !servedUnderDrain {
 		sub := heldActSubmission(ws, act)
 		if _, err := q.holdUnderLease(ctx, lease, sub, log); err != nil {
@@ -157,7 +158,7 @@ func (q *queue) submitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Ac
 
 	if cut {
 		if _, why, waiting := q.sessionWait(ws); waiting {
-			kind := wsm.HoldReconnect
+			kind := promptstate.HoldReconnect
 			sub := heldActSubmission(ws, act)
 			if _, err := q.hold(ctx, sub, "", &leaseHold{kind: kind}, log); err != nil {
 				return false, err
@@ -225,7 +226,7 @@ func (q *queue) holdActForRevival(ctx context.Context, ws ids.WorkspaceID, act A
 func heldActSubmission(ws ids.WorkspaceID, act Act) underway {
 	turn := act.Turn
 	if turn == "" {
-		turn = wsm.NewTurnID()
+		turn = ids.NewTurnID()
 	}
 	origin := act.Origin
 	if origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_UNSPECIFIED {
@@ -237,10 +238,10 @@ func heldActSubmission(ws ids.WorkspaceID, act Act) underway {
 		_, literal := contextCutCommand(act.Kind)
 		sub.Said = saidOf(joinArg(literal, act.Value))
 	case ActSetModel:
-		sub.Act = &wsm.HeldAct{Kind: wsm.ActModel, Value: act.Value}
+		sub.Act = &promptstate.HeldAct{Kind: promptstate.ActModel, Value: act.Value}
 		sub.Said = saidOf(joinArg("/model", act.Value))
 	case ActSetPermissionMode:
-		sub.Act = &wsm.HeldAct{Kind: wsm.ActPermissionMode, Value: act.Value}
+		sub.Act = &promptstate.HeldAct{Kind: promptstate.ActPermissionMode, Value: act.Value}
 		sub.Said = saidOf("permission mode: " + act.Value)
 	}
 	return sub
@@ -249,7 +250,7 @@ func heldActSubmission(ws ids.WorkspaceID, act Act) underway {
 // actOfHeld is the act a held entry carrying one runs as.
 func actOfHeld(sub underway) Act {
 	kind := ActSetModel
-	if sub.Act.Kind == wsm.ActPermissionMode {
+	if sub.Act.Kind == promptstate.ActPermissionMode {
 		kind = ActSetPermissionMode
 	}
 	return Act{Kind: kind, Value: sub.Act.Value, Turn: sub.Turn, Origin: sub.Origin}
@@ -409,9 +410,9 @@ func (q *queue) runContextCut(ctx context.Context, d *delivery, act Act, sender 
 
 	turn := act.Turn
 	if turn == "" {
-		turn = wsm.NewTurnID()
+		turn = ids.NewTurnID()
 	}
-	record := wsm.Turn{ID: turn, Workspace: ws, Text: text, Origin: origin.String(), StartedAt: q.deps.Now()}
+	record := promptstate.Turn{ID: turn, Workspace: ws, Text: text, Origin: origin.String(), StartedAt: q.deps.Now()}
 	if err := q.recordTurn(ctx, record, log); err != nil {
 		log.Error(opAct, "could not record the context cut's turn", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("record the context cut on %q: %w", ws, err)

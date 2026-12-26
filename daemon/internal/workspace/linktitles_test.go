@@ -5,15 +5,15 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
 )
 
 // titlingOf is a titling question over HELD labels (urls https://h/<i>) and
 // FRESH new urls.
 func titlingOf(held []string, fresh ...string) linkTitling {
-	links := make([]wsm.WorkspaceLink, len(held))
+	links := make([]linkstate.WorkspaceLink, len(held))
 	for i, label := range held {
-		links[i] = wsm.WorkspaceLink{URL: "https://h/" + string(rune('a'+i)), Label: label}
+		links[i] = linkstate.WorkspaceLink{URL: "https://h/" + string(rune('a'+i)), Label: label}
 	}
 	return newLinkTitling(links, fresh)
 }
@@ -106,8 +106,8 @@ func TestLinkTitlingWritesAddsAndChangedRetitles(t *testing.T) {
 	adds, retitles := titling.writes(titles)
 
 	// Assert.
-	wantAdds := []wsm.LinkAdd{{URL: "https://github.com/o/r/pull/7", Label: "Fix the Game Review cache", PullRequest: &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 7}}}
-	wantRetitles := []wsm.LinkRetitle{{URL: "https://h/a", Label: "Discussing determinism with Marcos", From: "Discussing determinism"}}
+	wantAdds := []linkstate.LinkAdd{{URL: "https://github.com/o/r/pull/7", Label: "Fix the Game Review cache", PullRequest: &linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 7}}}
+	wantRetitles := []linkstate.LinkRetitle{{URL: "https://h/a", Label: "Discussing determinism with Marcos", From: "Discussing determinism"}}
 	if !reflect.DeepEqual(adds, wantAdds) || !reflect.DeepEqual(retitles, wantRetitles) {
 		t.Fatalf("writes = %+v, %+v; want %+v, %+v", adds, retitles, wantAdds, wantRetitles)
 	}

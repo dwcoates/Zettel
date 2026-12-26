@@ -10,6 +10,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -17,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergestepword"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE MERGE QUEUE IS A SPACE (stage 6 of docs/PLAN-sidebar-spaces-and-leads.md,
@@ -57,7 +59,7 @@ type queueFiling struct {
 }
 
 // member reports whether WS is drawn in its merge queue's space.
-func (f queueFiling) member(ws wsm.Workspace) bool {
+func (f queueFiling) member(ws workspacestate.Workspace) bool {
 	_, ok := f.rank[ws.ID]
 	return ok
 }
@@ -75,7 +77,7 @@ func (f queueFiling) equal(o queueFiling) bool {
 }
 
 // storedQueueFiling is the store's own statement of membership
-// (wsm.Workspace.QueueJoined), in arrangement order: the tab reading of a
+// (workspacestate.Workspace.QueueJoined), in arrangement order: the tab reading of a
 // reader that holds no queue. Its order inside a queue's space may differ from
 // the drawn one, which is read off the merges' steps.
 func storedQueueFiling(reg Registry) queueFiling {
@@ -161,7 +163,7 @@ type queueSpace struct {
 
 // member reports whether WS is drawn in its merge queue's space: it stands there
 // (stands) and is not evicted.
-func (q queueSpace) member(ws wsm.Workspace) bool {
+func (q queueSpace) member(ws workspacestate.Workspace) bool {
 	return q.stands(ws) && !q.evicted(ws.ID)
 }
 
@@ -170,9 +172,9 @@ func (q queueSpace) under(id ids.WorkspaceID) ids.WorkspaceID { return q.standin
 // stands reports whether WS draws a standing on its merge queue: its merge is in
 // line or off it, or it mediates a batch, and it is not a lead, nor a workspace the
 // queue's lead created (B27: those are its own, drawn at the top with no standing).
-func (q queueSpace) stands(ws wsm.Workspace) bool {
+func (q queueSpace) stands(ws workspacestate.Workspace) bool {
 	s, ok := q.standings[ws.ID]
-	if !ok || s.tier == tierGithub || ws.Leads != wsm.LeadsNothing {
+	if !ok || s.tier == tierGithub || ws.Leads != workspacestate.LeadsNothing {
 		return false
 	}
 	lead, led := q.leads[ws.Repo]
@@ -196,7 +198,7 @@ func (q queueSpace) compare(a, b ids.WorkspaceID) int {
 // filing is how the Open tree files the queues' members (queueFiling), RECORD
 // answering a workspace's record. Each queue's members are ranked on their
 // own, so one queue's change moves no other's.
-func (q queueSpace) filing(record func(ids.WorkspaceID) (*wsm.Workspace, bool)) queueFiling {
+func (q queueSpace) filing(record func(ids.WorkspaceID) (*workspacestate.Workspace, bool)) queueFiling {
 	out := queueFiling{rank: map[ids.WorkspaceID]int{}, mediators: map[ids.WorkspaceID]ids.WorkspaceID{}, held: map[ids.RepoID]bool{}}
 	for repo, h := range q.headers {
 		if h.paused != nil || h.escalated {
@@ -227,7 +229,7 @@ func (q queueSpace) filing(record func(ids.WorkspaceID) (*wsm.Workspace, bool)) 
 
 // rowOf is WS's row standing: set for a member, for an evicted merge and for a
 // workspace in a GitHub merge queue, nil for every other row.
-func (q queueSpace) rowOf(ws wsm.Workspace) *frontendv1.RosterRowQueue {
+func (q queueSpace) rowOf(ws workspacestate.Workspace) *frontendv1.RosterRowQueue {
 	s, ok := q.standings[ws.ID]
 	if !ok || (s.tier != tierGithub && !q.stands(ws)) {
 		return nil
@@ -247,7 +249,7 @@ func (q queueSpace) rowOf(ws wsm.Workspace) *frontendv1.RosterRowQueue {
 // session's made the sidebar refuse the whole roster (2026-12-23 19:27:28
 // handover). An incumbent's row that named none leaves the field unset, which
 // draws the row from its status alone. READ is the footer the row draws.
-func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Session, arm string, read footerRead, rc rowContext, log dlog.Logger) *frontendv1.RosterRowQueue {
+func (r *resolver) queueRowOf(rec workspacestate.Workspace, s *wsState, session *sessionstate.Session, arm string, read footerRead, rc rowContext, log dlog.Logger) *frontendv1.RosterRowQueue {
 	row := rc.queue.rowOf(rec)
 	if row.GetActive() == nil {
 		return row
@@ -274,7 +276,7 @@ func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Sessio
 
 // stagesOf is WS's merge stages for its detail panel: a member's at the
 // head, at active work; none for any other row.
-func (q queueSpace) stagesOf(ws wsm.Workspace) []*frontendv1.RosterRowDetailMergeStage {
+func (q queueSpace) stagesOf(ws workspacestate.Workspace) []*frontendv1.RosterRowDetailMergeStage {
 	if !q.member(ws) {
 		return nil
 	}
@@ -285,7 +287,7 @@ func (q queueSpace) stagesOf(ws wsm.Workspace) []*frontendv1.RosterRowDetailMerg
 // for the queue's space, folded or not: its run, its count of the HIDDEN
 // workspaces under it (hiddenOf), its
 // escalation and when the repository's last merge landed.
-func (q queueSpace) header(r *resolver, repo wsm.Repository, hidden uint32) *frontendv1.RosterOpenRowSpaceMergeQueue {
+func (q queueSpace) header(r *resolver, repo workspacestate.Repository, hidden uint32) *frontendv1.RosterOpenRowSpaceMergeQueue {
 	h := q.headers[repo.ID]
 	out := &frontendv1.RosterOpenRowSpaceMergeQueue{Key: repoKey(repo),
 		Count: &frontendv1.RosterOpenRowSpaceMergeQueueCount{Hidden: hidden}}
@@ -424,7 +426,7 @@ type rowQueue struct {
 	stages []*frontendv1.RosterRowDetailMergeStage
 	// pausedOn is the paused queue the workspace has a row on, and paused
 	// whether one is.
-	pausedOn wsm.RepoKey
+	pausedOn mergestate.RepoKey
 	paused   bool
 }
 
@@ -715,7 +717,7 @@ func wsRef(r *resolver, ws ids.WorkspaceID) *workspacev1.WorkspaceRef {
 // A REAL PAUSE IS DRAWN OVER THE HOLD: the header still says what the deploy is
 // at (deployWord). A pause recorded before its record was kept carries neither its instant nor its pauser, and a deploy check's
 // hold is never a hard stop: it suspends merges at their step.
-func spacePaused(pause *wsm.MergeQueuePause, deployCheck *DeployCheckHold) *frontendv1.RosterOpenRowSpaceMergeQueuePaused {
+func spacePaused(pause *mergestate.MergeQueuePause, deployCheck *DeployCheckHold) *frontendv1.RosterOpenRowSpaceMergeQueuePaused {
 	if pause == nil {
 		return deployCheckPaused(deployCheck)
 	}
@@ -725,12 +727,12 @@ func spacePaused(pause *wsm.MergeQueuePause, deployCheck *DeployCheckHold) *fron
 		out.PausedAtMs = &at
 	}
 	switch pause.By.Kind {
-	case wsm.MergeQueuePauserUser:
+	case mergestate.MergeQueuePauserUser:
 		out.By = &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_User{User: &frontendv1.RosterMergeQueuePauserUser{}}}
-	case wsm.MergeQueuePauserWorkspace:
+	case mergestate.MergeQueuePauserWorkspace:
 		out.By = &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_Workspace{
 			Workspace: &frontendv1.RosterMergeQueuePauserWorkspace{Name: pause.By.Name}}}
-	case wsm.MergeQueuePauserHost:
+	case mergestate.MergeQueuePauserHost:
 		out.By = &frontendv1.RosterMergeQueuePauser{Asker: &frontendv1.RosterMergeQueuePauser_Host{
 			Host: &frontendv1.RosterMergeQueuePauserHost{Cause: pause.By.Cause}}}
 	}

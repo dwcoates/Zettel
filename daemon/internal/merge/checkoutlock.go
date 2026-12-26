@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/clock"
 )
 
@@ -41,7 +41,7 @@ var errMainCheckoutHeld = errors.New("another writer still holds the main checko
 
 // mainCheckoutLock is the lock file of REPO's main checkout. It is keyed as the
 // store spells the queue, so two spellings of one repository share it.
-func (o *orchestrator) mainCheckoutLock(repo wsm.RepoKey) string {
+func (o *orchestrator) mainCheckoutLock(repo mergestate.RepoKey) string {
 	return filepath.Join(o.lockDir, repoLockFile("checkout", canonicalKey(repo)))
 }
 
@@ -49,7 +49,7 @@ func (o *orchestrator) mainCheckoutLock(repo wsm.RepoKey) string {
 // lock the write is made under, waiting up to WAIT for another writer to end
 // (zero waits for none). One still writing then is errMainCheckoutHeld, naming
 // the lock; a CTX that ended first answers its cause.
-func (o *orchestrator) holdMainCheckout(ctx context.Context, repo wsm.RepoKey, wait time.Duration) (*recordlock.Inheritable, error) {
+func (o *orchestrator) holdMainCheckout(ctx context.Context, repo mergestate.RepoKey, wait time.Duration) (*recordlock.Inheritable, error) {
 	const op = "daemon.merge.main_checkout"
 	path := o.mainCheckoutLock(repo)
 	lock, err := recordlock.TryHoldInheritable(path)

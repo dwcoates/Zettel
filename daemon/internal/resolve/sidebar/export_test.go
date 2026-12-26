@@ -4,12 +4,12 @@ import (
 	"reflect"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/wsm"
 )
 
 // RenderLevel exposes renderLevel, the level a render's timing record is
@@ -69,7 +69,7 @@ var OpenCount = openCount
 // UnrenderedHolding answers a resolver whose registry carries WORKSPACES and
 // that has rendered nothing yet, as a daemon that just booted or joined is
 // until its first render.
-func UnrenderedHolding(workspaces ...wsm.Workspace) Resolver {
+func UnrenderedHolding(workspaces ...workspacestate.Workspace) Resolver {
 	c := &core{state: newRosterState(), log: dlog.NewTestSurfaces()}
 	c.initQueue()
 	c.watchLock()

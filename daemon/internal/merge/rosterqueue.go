@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -55,86 +57,86 @@ type rosterQueueDB struct {
 }
 
 // RequestMerge records a request and republishes its repository's queue.
-func (d rosterQueueDB) RequestMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, source wsm.MergeSource, at time.Time) error {
+func (d rosterQueueDB) RequestMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
 	return d.republished(ctx, repo, d.DB.RequestMerge(ctx, repo, id, source, at))
 }
 
 // RequestOneShotMerge records a one-shot request and republishes its
 // repository's queue.
-func (d rosterQueueDB) RequestOneShotMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, source wsm.MergeSource, at time.Time) error {
+func (d rosterQueueDB) RequestOneShotMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
 	return d.republished(ctx, repo, d.DB.RequestOneShotMerge(ctx, repo, id, source, at))
 }
 
 // RemoveMergeQueueEntry drops a row and republishes its repository's queue.
-func (d rosterQueueDB) RemoveMergeQueueEntry(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, cause string) error {
+func (d rosterQueueDB) RemoveMergeQueueEntry(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, cause string) error {
 	return d.republished(ctx, repo, d.DB.RemoveMergeQueueEntry(ctx, repo, id, cause))
 }
 
 // LeaveQueueDeploying drops a landing's row as it records it deploying, and
 // republishes its repository's queue.
-func (d rosterQueueDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, cause string) (*wsm.DeployingMerge, error) {
+func (d rosterQueueDB) LeaveQueueDeploying(ctx context.Context, m deploystate.DeployingMerge, cause string) (*deploystate.DeployingMerge, error) {
 	replaced, err := d.DB.LeaveQueueDeploying(ctx, m, cause)
 	return replaced, d.republished(ctx, m.Repo, err)
 }
 
 // QueueMerge puts a requested merge in line and republishes its repository's
 // queue.
-func (d rosterQueueDB) QueueMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, ledger wsm.LeaseID) (int, error) {
+func (d rosterQueueDB) QueueMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) (int, error) {
 	place, err := d.DB.QueueMerge(ctx, repo, id, ledger)
 	return place, d.republished(ctx, repo, err)
 }
 
 // DropAdmittedMerge drops an admitted merge and republishes its repository's
 // queue.
-func (d rosterQueueDB) DropAdmittedMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, lease wsm.LeaseID, cause string) error {
+func (d rosterQueueDB) DropAdmittedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, cause string) error {
 	return d.republished(ctx, repo, d.DB.DropAdmittedMerge(ctx, repo, id, lease, cause))
 }
 
 // MoveMerge moves a waiting merge and republishes its repository's queue when
 // it moved.
-func (d rosterQueueDB) MoveMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, move wsm.MergeMove) (wsm.MergeMoveOutcome, error) {
+func (d rosterQueueDB) MoveMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, move mergestate.MergeMove) (mergestate.MergeMoveOutcome, error) {
 	outcome, err := d.DB.MoveMerge(ctx, repo, id, move)
 	return outcome, d.republishedIf(ctx, repo, outcome.Moved(), err)
 }
 
 // MoveMergeTo moves a waiting merge to a place beside another and
 // republishes its repository's queue when it moved.
-func (d rosterQueueDB) MoveMergeTo(ctx context.Context, repo wsm.RepoKey, id, anchor wsm.WorkspaceID, side wsm.MergeSide) (bool, error) {
+func (d rosterQueueDB) MoveMergeTo(ctx context.Context, repo mergestate.RepoKey, id, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error) {
 	moved, err := d.DB.MoveMergeTo(ctx, repo, id, anchor, side)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // PlaceMerge moves a waiting merge to a place in its queue and republishes
 // its repository's queue when it moved.
-func (d rosterQueueDB) PlaceMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID, place wsm.MergePlace) (bool, error) {
+func (d rosterQueueDB) PlaceMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, place mergestate.MergePlace) (bool, error) {
 	moved, err := d.DB.PlaceMerge(ctx, repo, id, place)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // PrioritizeMerge moves a waiting merge to the front of the waiting and
 // republishes its repository's queue when it moved.
-func (d rosterQueueDB) PrioritizeMerge(ctx context.Context, repo wsm.RepoKey, id wsm.WorkspaceID) (bool, error) {
+func (d rosterQueueDB) PrioritizeMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
 	moved, err := d.DB.PrioritizeMerge(ctx, repo, id)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // UpdateQueueBatching changes a queue's batching mode and republishes the queue,
 // whose merges in a batch draw the batch's step.
-func (d rosterQueueDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
+func (d rosterQueueDB) UpdateQueueBatching(ctx context.Context, repo mergestate.RepoKey, at time.Time, change func(*mergestate.QueueBatching) error) (mergestate.QueueBatching, error) {
 	mode, err := d.DB.UpdateQueueBatching(ctx, repo, at, change)
 	return mode, d.republished(ctx, repo, err)
 }
 
 // SetMergeQueuePaused pauses or resumes a queue and republishes it, so the
 // roster's merge indicators follow the pause at once.
-func (d rosterQueueDB) SetMergeQueuePaused(ctx context.Context, repo wsm.RepoKey, pause *wsm.MergeQueuePause) error {
+func (d rosterQueueDB) SetMergeQueuePaused(ctx context.Context, repo mergestate.RepoKey, pause *mergestate.MergeQueuePause) error {
 	return d.republished(ctx, repo, d.DB.SetMergeQueuePaused(ctx, repo, pause))
 }
 
 // republished answers ERR, the error of a write to REPO's queue, and
 // republishes REPO's queue once the write has committed. A write that failed
 // changed nothing, so it publishes nothing.
-func (d rosterQueueDB) republished(ctx context.Context, repo wsm.RepoKey, err error) error {
+func (d rosterQueueDB) republished(ctx context.Context, repo mergestate.RepoKey, err error) error {
 	if err != nil {
 		return err
 	}
@@ -144,7 +146,7 @@ func (d rosterQueueDB) republished(ctx context.Context, repo wsm.RepoKey, err er
 
 // republishedIf is republished for a write that may change nothing: it
 // republishes only when CHANGED says the write moved something.
-func (d rosterQueueDB) republishedIf(ctx context.Context, repo wsm.RepoKey, changed bool, err error) error {
+func (d rosterQueueDB) republishedIf(ctx context.Context, repo mergestate.RepoKey, changed bool, err error) error {
 	if err != nil || !changed {
 		return err
 	}
@@ -158,7 +160,7 @@ type rosterQueuePublisher struct {
 	mu sync.Mutex
 	// orders is the order each repository's queue was last published in
 	// (publishedOrder), so a change of it is recorded once, at INFO.
-	orders map[wsm.RepoKey]publishedOrder
+	orders map[mergestate.RepoKey]publishedOrder
 }
 
 // publishedOrder is a queue's order as the roster is told it: the merges in
@@ -173,7 +175,7 @@ type publishedOrder struct {
 // is read from the logs (2026-11-20: the owner saw a waiting merge numbered
 // first that the queue did not run next, and no record said what the
 // sidebar was told). The caller holds the publisher's lock.
-func (o *orchestrator) noteOrder(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
+func (o *orchestrator) noteOrder(repo mergestate.RepoKey, queue mergeapi.MergeQueue) {
 	now := publishedOrder{line: ids.Strings(queue.LineWorkspaces())}
 	for _, entry := range queue.Remediating {
 		now.remediating = append(now.remediating, string(entry.Workspace))
@@ -183,7 +185,7 @@ func (o *orchestrator) noteOrder(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
 		return
 	}
 	if o.rosterQueue.orders == nil {
-		o.rosterQueue.orders = map[wsm.RepoKey]publishedOrder{}
+		o.rosterQueue.orders = map[mergestate.RepoKey]publishedOrder{}
 	}
 	o.rosterQueue.orders[repo] = now
 	o.deps.Log.Global().Info("daemon.merge.roster_queue", "the roster was told a new merge queue order: the line head first, the waiting merges numbered by their place after it",
@@ -195,7 +197,7 @@ func (o *orchestrator) noteOrder(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
 // when its context ended under the read) and nothing is published: the roster
 // keeps the last queue it was told until the next change of the queue
 // republishes it.
-func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.RepoKey) {
 	const op = "daemon.merge.roster_queue"
 	o.rosterQueue.mu.Lock()
 	defer o.rosterQueue.mu.Unlock()
@@ -269,7 +271,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	held := make(map[wsm.LeaseID]int64, len(heldRounds))
+	held := make(map[ids.LeaseID]int64, len(heldRounds))
 	for lease, at := range heldRounds {
 		held[lease] = at.UnixMilli()
 	}
@@ -379,14 +381,14 @@ func (o *orchestrator) publishOffQueueLocked(ctx context.Context) {
 // first: each one's credit and the bubble a click on it opens. HEADED says
 // LINE is the queue's line, whose front is the head: an admitted head's stages
 // are read from its ledger. Every merge carries its clock, durable on its
-// queue entry (wsm.MergeQueueEntry.Clock). The merges remediating out of
+// queue entry (mergestate.MergeQueueEntry.Clock). The merges remediating out of
 // line are drawn unheaded.
-func (o *orchestrator) rosterLine(ctx context.Context, line []wsm.MergeQueueEntry, headed, queueHeld bool) ([]mergeapi.QueueEntry, error) {
+func (o *orchestrator) rosterLine(ctx context.Context, line []mergestate.MergeQueueEntry, headed, queueHeld bool) ([]mergeapi.QueueEntry, error) {
 	out := make([]mergeapi.QueueEntry, 0, len(line))
 	for i, entry := range line {
 		drawn := mergeapi.QueueEntry{
 			Workspace: entry.Workspace,
-			Admitted:  entry.State != wsm.MergeQueued,
+			Admitted:  entry.State != mergestate.MergeQueued,
 			Repair:    rosterRepairOf(repairOf(entry.Slot)),
 		}
 		if lease, ok := o.leaseOf(entry.Workspace); ok {
@@ -408,13 +410,13 @@ func (o *orchestrator) rosterLine(ctx context.Context, line []wsm.MergeQueueEntr
 
 // repairOf is the repair slot a merge stands at, from its queue entry's
 // stamped slot: RepairNone for every slot in line.
-func repairOf(slot wsm.MergeSlot) QueueRepair {
+func repairOf(slot mergestate.MergeSlot) QueueRepair {
 	switch slot {
-	case wsm.MergeSlotFixingTests:
+	case mergestate.MergeSlotFixingTests:
 		return RepairFixingTests
-	case wsm.MergeSlotResolvingConflicts:
+	case mergestate.MergeSlotResolvingConflicts:
 		return RepairResolvingConflicts
-	case wsm.MergeSlotAwaitingFixingTests:
+	case mergestate.MergeSlotAwaitingFixingTests:
 		return RepairAwaitingFixingTests
 	}
 	return RepairNone

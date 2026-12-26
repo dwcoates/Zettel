@@ -6,12 +6,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
 )
 
 // prURL is the url ownedPR stores for pull request N.
 func prURL(n uint32) string {
-	return wsm.PullRequestKey{Owner: "o", Repo: "r", Number: n}.String()
+	return linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: n}.String()
 }
 
 // headTargetPR answers the pull request the last head drawn on WS's root feed
@@ -28,17 +28,17 @@ func headTargetPR(t *testing.T, h *harness, ws ids.WorkspaceID) string {
 func TestASyncHeadsTargetOpensTheWorkspacesPullRequest(t *testing.T) {
 	tests := []struct {
 		name  string
-		links []wsm.WorkspaceLink
+		links []linkstate.WorkspaceLink
 		want  string
 	}{
 		{name: "no links open nothing"},
-		{name: "a reference opens nothing", links: []wsm.WorkspaceLink{{URL: prURL(1), Label: "a pull request", PullRequest: &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}}}},
-		{name: "an owned link that is no pull request opens nothing", links: []wsm.WorkspaceLink{{URL: "https://example.com", Label: "a page", Owned: true}}},
-		{name: "one open owned pull request", links: []wsm.WorkspaceLink{ownedPR(1, nil)}, want: prURL(1)},
-		{name: "one merged owned pull request", links: []wsm.WorkspaceLink{ownedPR(1, &wsm.PullRequestEnd{Merged: true})}, want: prURL(1)},
-		{name: "one closed unmerged opens nothing", links: []wsm.WorkspaceLink{ownedPR(1, &wsm.PullRequestEnd{})}},
-		{name: "a closed one beside an open one opens the open one", links: []wsm.WorkspaceLink{ownedPR(1, &wsm.PullRequestEnd{}), ownedPR(2, nil)}, want: prURL(2)},
-		{name: "several open ones open nothing", links: []wsm.WorkspaceLink{ownedPR(1, nil), ownedPR(2, nil)}},
+		{name: "a reference opens nothing", links: []linkstate.WorkspaceLink{{URL: prURL(1), Label: "a pull request", PullRequest: &linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 1}}}},
+		{name: "an owned link that is no pull request opens nothing", links: []linkstate.WorkspaceLink{{URL: "https://example.com", Label: "a page", Owned: true}}},
+		{name: "one open owned pull request", links: []linkstate.WorkspaceLink{ownedPR(1, nil)}, want: prURL(1)},
+		{name: "one merged owned pull request", links: []linkstate.WorkspaceLink{ownedPR(1, &linkstate.PullRequestEnd{Merged: true})}, want: prURL(1)},
+		{name: "one closed unmerged opens nothing", links: []linkstate.WorkspaceLink{ownedPR(1, &linkstate.PullRequestEnd{})}},
+		{name: "a closed one beside an open one opens the open one", links: []linkstate.WorkspaceLink{ownedPR(1, &linkstate.PullRequestEnd{}), ownedPR(2, nil)}, want: prURL(2)},
+		{name: "several open ones open nothing", links: []linkstate.WorkspaceLink{ownedPR(1, nil), ownedPR(2, nil)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestSeveralPullRequestsAreRecordedAtInfo(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.links[theWorkspace] = []wsm.WorkspaceLink{ownedPR(1, nil), ownedPR(2, nil)}
+	h.db.links[theWorkspace] = []linkstate.WorkspaceLink{ownedPR(1, nil), ownedPR(2, nil)}
 	h.db.mu.Unlock()
 
 	// Act
@@ -100,7 +100,7 @@ func TestAnUnreadLineReadsNoLinks(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.links[theWorkspace] = []wsm.WorkspaceLink{ownedPR(1, nil)}
+	h.db.links[theWorkspace] = []linkstate.WorkspaceLink{ownedPR(1, nil)}
 	h.db.mu.Unlock()
 
 	// Act
@@ -128,7 +128,7 @@ func TestAChangeOfLinksRedrawsTheHeadWithItsPullRequest(t *testing.T) {
 			h := newHarness(t)
 			h.o.publishHead(tt.merging, "lease-1", branchLineOf("feature", "/repo"), 1, headMerging, headRun)
 			h.db.mu.Lock()
-			h.db.links[tt.changed] = []wsm.WorkspaceLink{ownedPR(1, nil)}
+			h.db.links[tt.changed] = []linkstate.WorkspaceLink{ownedPR(1, nil)}
 			h.db.mu.Unlock()
 
 			// Act

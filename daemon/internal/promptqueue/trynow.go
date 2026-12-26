@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A SUBMISSION WHILE PROMPTS ARE HELD AND NOTHING RUNS IS THE USER'S "TRY NOW"
@@ -40,9 +40,9 @@ func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub underway,
 	// nothing at all: the after-reconnect hold and the free entries. One held
 	// by another condition (a drain, a build refresh, a merge) waits on that
 	// condition, which a submission does not end.
-	held := make([]wsm.HeldPrompt, 0, len(standing))
+	held := make([]promptstate.HeldPrompt, 0, len(standing))
 	for _, h := range standing {
-		if h.Tombstone == nil && (h.Hold == nil || *h.Hold == wsm.HoldReconnect) {
+		if h.Tombstone == nil && (h.Hold == nil || *h.Hold == promptstate.HoldReconnect) {
 			held = append(held, h)
 		}
 	}
@@ -51,7 +51,7 @@ func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub underway,
 	}
 	log.Info(opSubmit, "prompts are held and nothing runs; the submission is held behind them and the oldest is tried now",
 		dlog.Context{"held": len(held)})
-	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)
+	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect}, log)
 	if err != nil {
 		return Disposition{}, true, err
 	}
@@ -63,7 +63,7 @@ func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub underway,
 // and releases what waits behind it once the vendor serves. A refused delivery
 // puts it back on the after-reconnect hold, in its place. The caller holds the
 // delivery lock (d).
-func (q *queue) tryOldestHeld(ctx context.Context, d *delivery, held []wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) tryOldestHeld(ctx context.Context, d *delivery, held []promptstate.HeldPrompt, log dlog.Logger) {
 	inQueueOrder(held)
 	oldest := held[0]
 	fields := dlog.Context{"oldest_turn": string(oldest.Turn)}
@@ -105,7 +105,7 @@ func (q *queue) tryOldestHeld(ctx context.Context, d *delivery, held []wsm.HeldP
 // after-reconnect hold, in its place (its QueuedAt is unchanged), and takes
 // down the row its acceptance mirrored. A prompt the shim already re-held
 // (holdForReconnect) or that is no longer standing needs nothing more.
-func (q *queue) rehold(ctx context.Context, d *delivery, h wsm.HeldPrompt, cause error, log dlog.Logger) {
+func (q *queue) rehold(ctx context.Context, d *delivery, h promptstate.HeldPrompt, cause error, log dlog.Logger) {
 	fields := dlog.Context{"oldest_turn": string(h.Turn)}
 	if cause != nil {
 		fields["cause"] = cause.Error()
@@ -115,11 +115,11 @@ func (q *queue) rehold(ctx context.Context, d *delivery, h wsm.HeldPrompt, cause
 		log.Info(opSubmit, "the prompt tried now is no longer standing; nothing is re-held", fields)
 		return
 	}
-	if now.Hold != nil && *now.Hold == wsm.HoldReconnect {
+	if now.Hold != nil && *now.Hold == promptstate.HoldReconnect {
 		log.Info(opSubmit, "the vendor did not take the prompt tried now; it is back on the after-reconnect hold in its place", fields)
 		return
 	}
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	if err := q.deps.DB.UpdateHeldPromptHold(ctx, h.Turn, &kind, ""); err != nil {
 		log.Error(opSubmit, "could not put the refused prompt back on the after-reconnect hold", dlog.Merge(fields, dlog.Context{"store_cause": err.Error()}))
 		return

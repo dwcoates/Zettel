@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- the update recency the editor's switcher orders by ----
@@ -29,23 +29,23 @@ func rowsEverywhere(t *testing.T, r sidebar.Resolver) []*frontendv1.RosterRow {
 func TestTheRowStatesTheLatestUpdateItsRecordHolds(t *testing.T) {
 	tests := []struct {
 		name string
-		edit func(*wsm.Workspace)
+		edit func(*workspacestate.Workspace)
 		want time.Time
 	}{
-		{name: "a fresh workspace was last updated when it was created", edit: func(*wsm.Workspace) {}, want: epoch},
-		{name: "a turn start or close", edit: func(ws *wsm.Workspace) { ws.LastActivityAt = at(time.Minute) }, want: *at(time.Minute)},
-		{name: "a turn end", edit: func(ws *wsm.Workspace) { ws.LastTurnEndedAt = at(2 * time.Minute) }, want: *at(2 * time.Minute)},
-		{name: "a close", edit: func(ws *wsm.Workspace) {
+		{name: "a fresh workspace was last updated when it was created", edit: func(*workspacestate.Workspace) {}, want: epoch},
+		{name: "a turn start or close", edit: func(ws *workspacestate.Workspace) { ws.LastActivityAt = at(time.Minute) }, want: *at(time.Minute)},
+		{name: "a turn end", edit: func(ws *workspacestate.Workspace) { ws.LastTurnEndedAt = at(2 * time.Minute) }, want: *at(2 * time.Minute)},
+		{name: "a close", edit: func(ws *workspacestate.Workspace) {
 			ws.Finished = true
-			ws.Finish = &wsm.Finish{At: *at(3 * time.Minute), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+			ws.Finish = &workspacestate.Finish{At: *at(3 * time.Minute), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 		}, want: *at(3 * time.Minute)},
-		{name: "a hide", edit: func(ws *wsm.Workspace) { ws.Backlogged, ws.BackloggedAt = true, at(4*time.Minute) }, want: *at(4 * time.Minute)},
-		{name: "a merge landing", edit: func(ws *wsm.Workspace) { ws.MergedAt = at(5 * time.Minute) }, want: *at(5 * time.Minute)},
-		{name: "a durable status change", edit: func(ws *wsm.Workspace) { ws.StatusChangedAt = at(7 * time.Minute) }, want: *at(7 * time.Minute)},
-		{name: "the latest of several wins", edit: func(ws *wsm.Workspace) {
+		{name: "a hide", edit: func(ws *workspacestate.Workspace) { ws.Backlogged, ws.BackloggedAt = true, at(4*time.Minute) }, want: *at(4 * time.Minute)},
+		{name: "a merge landing", edit: func(ws *workspacestate.Workspace) { ws.MergedAt = at(5 * time.Minute) }, want: *at(5 * time.Minute)},
+		{name: "a durable status change", edit: func(ws *workspacestate.Workspace) { ws.StatusChangedAt = at(7 * time.Minute) }, want: *at(7 * time.Minute)},
+		{name: "the latest of several wins", edit: func(ws *workspacestate.Workspace) {
 			ws.LastActivityAt, ws.LastTurnEndedAt, ws.StatusChangedAt = at(9*time.Minute), at(8*time.Minute), at(time.Minute)
 		}, want: *at(9 * time.Minute)},
-		{name: "a selection is not an update", edit: func(ws *wsm.Workspace) { ws.LastSelectedAt = at(time.Hour) }, want: epoch},
+		{name: "a selection is not an update", edit: func(ws *workspacestate.Workspace) { ws.LastSelectedAt = at(time.Hour) }, want: epoch},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

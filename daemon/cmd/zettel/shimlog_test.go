@@ -11,15 +11,15 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 type fakeShimLogWorkspaceStore struct {
-	workspace wsm.Workspace
+	workspace workspacestate.Workspace
 	err       error
 }
 
-func (f fakeShimLogWorkspaceStore) WorkspaceByDir(context.Context, string) (wsm.Workspace, error) {
+func (f fakeShimLogWorkspaceStore) WorkspaceByDir(context.Context, string) (workspacestate.Workspace, error) {
 	return f.workspace, f.err
 }
 
@@ -95,7 +95,7 @@ func TestForceShimLogRollReportsEveryOutcome(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
 			db := fakeShimLogWorkspaceStore{
-				workspace: wsm.Workspace{ID: ids.WorkspaceID("ws-1")},
+				workspace: workspacestate.Workspace{ID: ids.WorkspaceID("ws-1")},
 				err:       tc.lookupErr,
 			}
 			req := dlog.ShimRollRequest{Dir: "/worktree", LogID: "log-1", SizeBytes: 11, HardBytes: 10, Log: log}
@@ -140,7 +140,7 @@ func TestTheShimLogRollRecordsHowItsBounceEnded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			db := fakeShimLogWorkspaceStore{workspace: wsm.Workspace{ID: ids.WorkspaceID("ws-1")}}
+			db := fakeShimLogWorkspaceStore{workspace: workspacestate.Workspace{ID: ids.WorkspaceID("ws-1")}}
 			relauncher := &fakeShimLogRelauncher{decision: bounce.Decision{Now: true}, ends: true, endOf: tc.endOf}
 			req := dlog.ShimRollRequest{Dir: "/worktree", LogID: "log-1", Log: log}
 
@@ -171,7 +171,7 @@ func TestRunShimLogRollsDoesNotSerializeDifferentWorkspaces(t *testing.T) {
 		called: started,
 		block:  map[ids.WorkspaceID]<-chan struct{}{ids.WorkspaceID("ws-1"): releaseFirst},
 	}
-	db := routingShimLogWorkspaceStore{byDir: map[string]wsm.Workspace{
+	db := routingShimLogWorkspaceStore{byDir: map[string]workspacestate.Workspace{
 		"/one": {ID: ids.WorkspaceID("ws-1")},
 		"/two": {ID: ids.WorkspaceID("ws-2")},
 	}}
@@ -198,10 +198,10 @@ func TestRunShimLogRollsDoesNotSerializeDifferentWorkspaces(t *testing.T) {
 }
 
 type routingShimLogWorkspaceStore struct {
-	byDir map[string]wsm.Workspace
+	byDir map[string]workspacestate.Workspace
 }
 
-func (f routingShimLogWorkspaceStore) WorkspaceByDir(_ context.Context, dir string) (wsm.Workspace, error) {
+func (f routingShimLogWorkspaceStore) WorkspaceByDir(_ context.Context, dir string) (workspacestate.Workspace, error) {
 	return f.byDir[dir], nil
 }
 

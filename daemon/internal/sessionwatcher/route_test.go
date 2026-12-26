@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestRouteActivityGoesToTheFourSinksThatDrawFromIt covers the ordinary
@@ -552,7 +552,7 @@ func TestRouteMainTerminalEndsTheTurn(t *testing.T) {
 	if ended.turn == nil || *ended.turn != ids.TurnID("turn-1") {
 		t.Fatalf("turn ended = %v, want turn-1", ended.turn)
 	}
-	if ended.close != wsm.CloseCompleted {
+	if ended.close != promptstate.CloseCompleted {
 		t.Fatalf("close = %v, want CloseCompleted", ended.close)
 	}
 	if h.w.TurnInFlight() != nil {
@@ -617,7 +617,7 @@ func TestAWithheldTerminalIsReleasedWhenTheMainAgentIsNamed(t *testing.T) {
 	if ended.turn == nil || *ended.turn != ids.TurnID("turn-1") {
 		t.Fatalf("turn ended = %v, want turn-1", ended.turn)
 	}
-	if ended.close != wsm.CloseCompleted {
+	if ended.close != promptstate.CloseCompleted {
 		t.Fatalf("close = %v, want CloseCompleted", ended.close)
 	}
 	if h.w.TurnInFlight() != nil {
@@ -816,7 +816,7 @@ func TestAHandoverSeesTheTurnCloseWhereverItFell(t *testing.T) {
 			}
 			if tt.wantEnded != "" {
 				how, err := h.w.AwaitTurnEnd(context.Background(), tt.wantEnded)
-				if err != nil || how != wsm.CloseCompleted {
+				if err != nil || how != promptstate.CloseCompleted {
 					t.Fatalf("AwaitTurnEnd(%s) = %v, %v; want CloseCompleted, the merge's resume", tt.wantEnded, how, err)
 				}
 			}
@@ -916,27 +916,27 @@ func TestTurnCloseOf(t *testing.T) {
 		{
 			name:    "the agent finishing on its own completes the turn",
 			success: completed(),
-			want:    wsm.CloseCompleted,
+			want:    promptstate.CloseCompleted,
 		},
 		{
 			name:    "an acknowledged stop kills the turn",
 			success: interrupted(),
-			want:    wsm.CloseKilled,
+			want:    promptstate.CloseKilled,
 		},
 		{
 			name:    "backgrounding completes the turn: it is what was asked for",
 			success: backgrounded(),
-			want:    wsm.CloseCompleted,
+			want:    promptstate.CloseCompleted,
 		},
 		{
 			name:    "a failure fails the turn",
 			failure: &conversationv1.AgentFailure{},
-			want:    wsm.CloseFailed,
+			want:    promptstate.CloseFailed,
 		},
 		{
 			name:    "work lost while detached fails the turn like any other failure",
 			failure: lostFailure(),
-			want:    wsm.CloseFailed,
+			want:    promptstate.CloseFailed,
 		},
 	}
 
@@ -1312,7 +1312,7 @@ func TestRouteQueryDied(t *testing.T) {
 	if !h.w.Free() {
 		t.Fatal("a dead session is not free; a lease holder would wait forever")
 	}
-	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-1" || ended.close != wsm.CloseFailed {
+	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-1" || ended.close != promptstate.CloseFailed {
 		t.Fatalf("turn ended = (%v, %v), want turn-1 failed", ended.turn, ended.close)
 	}
 }
@@ -1381,7 +1381,7 @@ func TestAnAcceptanceAfterTheQueryDiedEndsTheTurnFailed(t *testing.T) {
 		"footer.OnSessionUpdate", "feed.OnTurnOpened", "feed.OnSessionUpdate", "sidebar.OnSessionUpdate",
 		"lifecycle.OnTurnEnded",
 	})
-	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-9" || ended.close != wsm.CloseFailed {
+	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-9" || ended.close != promptstate.CloseFailed {
 		t.Fatalf("turn ended = (%v, %v), want turn-9 failed", ended.turn, ended.close)
 	}
 	if h.w.TurnInFlight() != nil {
@@ -1456,7 +1456,7 @@ func TestAJoinAcceptedAfterTheQueryDiedEndsFailed(t *testing.T) {
 
 	// Assert.
 	h.w.dispatching.Wait()
-	if ended := requireEvent(t, h.drainNow(), "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFailed {
+	if ended := requireEvent(t, h.drainNow(), "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseFailed {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 failed", ended.turn, ended.close)
 	}
 	if turn := h.w.TurnInFlight(); turn != nil {
@@ -3151,7 +3151,7 @@ func TestAnAdoptedTurnsTerminalEndsIt(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-v" || ended.close != wsm.CloseCompleted {
+	if ended.turn == nil || *ended.turn != "turn-v" || ended.close != promptstate.CloseCompleted {
 		t.Fatalf("turn ended = (%v, %v), want turn-v completed", ended.turn, ended.close)
 	}
 }
@@ -3162,7 +3162,7 @@ func TestAnAdoptionIsHandedOverBeforeATurnEndOnTheSameFlush(t *testing.T) {
 
 	// Act.
 	got := h.routeNow(func(w *watcher) {
-		w.pendingTurnEnds = append(w.pendingTurnEnds, endedTurn{turn: "turn-v", how: wsm.CloseCompleted})
+		w.pendingTurnEnds = append(w.pendingTurnEnds, endedTurn{turn: "turn-v", how: promptstate.CloseCompleted})
 		w.pendingAdoptions = append(w.pendingAdoptions, AdoptedTurn{Turn: "turn-v", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED})
 	})
 
@@ -3561,7 +3561,7 @@ func TestAFoldedPromptRowEndsItsJoiningTurnAsFolded(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFolded {
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseFolded {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 folded", ended.turn, ended.close)
 	}
 }
@@ -3659,7 +3659,7 @@ func TestAJoinFoldedIntoTheOldestJoinAsItsBatchEndsUnrun(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-3" || ended.close != wsm.CloseFolded {
+	if ended.turn == nil || *ended.turn != "turn-3" || ended.close != promptstate.CloseFolded {
 		t.Fatalf("turn ended = (%v, %v), want turn-3 folded", ended.turn, ended.close)
 	}
 	if turn := h.w.TurnInFlight(); turn == nil || *turn != "turn-2" {
@@ -3694,7 +3694,7 @@ func TestAStoodJoinFoldedIntoAnotherJoinEndsAsFolded(t *testing.T) {
 
 	// Assert
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFolded {
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseFolded {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 folded", ended.turn, ended.close)
 	}
 }
@@ -3791,7 +3791,7 @@ func TestAFoldOnAWatchsOpeningPageEndsItsJoiningTurn(t *testing.T) {
 func foldedTurns(got []event) []ids.TurnID {
 	var folded []ids.TurnID
 	for _, e := range got {
-		if e.name() == "lifecycle.OnTurnEnded" && e.close == wsm.CloseFolded {
+		if e.name() == "lifecycle.OnTurnEnded" && e.close == promptstate.CloseFolded {
 			folded = append(folded, *e.turn)
 		}
 	}
@@ -4335,7 +4335,7 @@ func TestAWithdrawnJoinEndsItsJoiningTurnAsWithdrawn(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseWithdrawn {
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseWithdrawn {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 withdrawn", ended.turn, ended.close)
 	}
 }
@@ -4377,7 +4377,7 @@ func TestAWithdrawnJoinThatHadStoodInFlightEndsAsTheTurnInFlight(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseWithdrawn || h.w.TurnInFlight() != nil {
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseWithdrawn || h.w.TurnInFlight() != nil {
 		t.Fatalf("turn ended = (%v, %v), in flight = %v; want turn-2 withdrawn and nothing in flight", ended.turn, ended.close, h.w.TurnInFlight())
 	}
 }

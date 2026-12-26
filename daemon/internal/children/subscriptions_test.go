@@ -8,7 +8,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 const followedWS = ids.WorkspaceID("ws-followed")
@@ -20,8 +21,8 @@ func wantNames(t *testing.T, f *fixture, want []string) {
 	}
 }
 
-func followed(mutate func(*wsm.Workspace)) wsm.Workspace {
-	ws := wsm.Workspace{ID: followedWS, Name: "followed", Repo: "repo-1", CreatedAt: epoch}
+func followed(mutate func(*workspacestate.Workspace)) workspacestate.Workspace {
+	ws := workspacestate.Workspace{ID: followedWS, Name: "followed", Repo: "repo-1", CreatedAt: epoch}
 	if mutate != nil {
 		mutate(&ws)
 	}
@@ -33,7 +34,7 @@ func TestSubscriptionsPanel(t *testing.T) {
 	merged := epoch.Add(time.Hour)
 	tests := []struct {
 		name        string
-		followed    wsm.Workspace
+		followed    workspacestate.Workspace
 		mark        *sidebar.Mark
 		wantArm     string
 		wantSettled bool
@@ -41,8 +42,8 @@ func TestSubscriptionsPanel(t *testing.T) {
 	}{
 		{"an open followed workspace reads its arm", followed(nil), &sidebar.Mark{Arm: "working", Tone: "red"}, "working", false, true},
 		{"an open workspace with no arm yet waits", followed(nil), nil, "", false, false},
-		{"a merged followed workspace is settled with no mark", followed(func(w *wsm.Workspace) { w.Finished, w.MergedAt = true, &merged }), nil, "", true, true},
-		{"a closed followed workspace is settled with no mark", followed(func(w *wsm.Workspace) { w.Finished = true }), nil, "", true, true},
+		{"a merged followed workspace is settled with no mark", followed(func(w *workspacestate.Workspace) { w.Finished, w.MergedAt = true, &merged }), nil, "", true, true},
+		{"a closed followed workspace is settled with no mark", followed(func(w *workspacestate.Workspace) { w.Finished = true }), nil, "", true, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,8 +81,8 @@ func TestSubscriptionsPanel(t *testing.T) {
 func TestSubscriptionsAreOrderedOldestFirstAndEndWithUnfollow(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	other := wsm.Workspace{ID: "ws-other", Name: "other", Repo: "repo-1", Finished: true}
-	f.t.SetRegistry(registry(followed(func(w *wsm.Workspace) { w.Finished = true }), other))
+	other := workspacestate.Workspace{ID: "ws-other", Name: "other", Repo: "repo-1", Finished: true}
+	f.t.SetRegistry(registry(followed(func(w *workspacestate.Workspace) { w.Finished = true }), other))
 
 	// Act
 	f.t.Follow(parent, followedWS, epoch.Add(2*time.Hour))
@@ -98,18 +99,18 @@ func TestSubscriptionsAreOrderedOldestFirstAndEndWithUnfollow(t *testing.T) {
 func TestStoredSubscriptionsDrawWhenTheSubscriberOpensAndDropWhenItCloses(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.t.SetFollowings([]wsm.WorkspaceSubscription{{Subscriber: parent, Followed: followedWS, SubscribedAt: epoch}})
+	f.t.SetFollowings([]noticestate.WorkspaceSubscription{{Subscriber: parent, Followed: followedWS, SubscribedAt: epoch}})
 	if len(f.footer.subs) != 0 {
 		t.Fatal("a subscriber the registry has not opened drew a panel")
 	}
 
 	// Act
-	f.t.SetRegistry(registry(followed(func(w *wsm.Workspace) { w.Finished = true })))
+	f.t.SetRegistry(registry(followed(func(w *workspacestate.Workspace) { w.Finished = true })))
 
 	// Assert
 	wantNames(t, f, []string{"followed"})
-	f.t.SetRegistry(closedRegistry(followed(func(w *wsm.Workspace) { w.Finished = true })))
-	f.t.SetRegistry(registry(followed(func(w *wsm.Workspace) { w.Finished = true })))
+	f.t.SetRegistry(closedRegistry(followed(func(w *workspacestate.Workspace) { w.Finished = true })))
+	f.t.SetRegistry(registry(followed(func(w *workspacestate.Workspace) { w.Finished = true })))
 	wantNames(t, f, nil)
 }
 

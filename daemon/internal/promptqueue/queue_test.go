@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {
@@ -441,17 +442,17 @@ func TestAnUnresolvedWorkspaceIsNotWatched(t *testing.T) {
 }
 
 func TestStandingSessionHold(t *testing.T) {
-	reconnect, merge := wsm.HoldReconnect, wsm.HoldMerge
-	retired := &wsm.Tombstone{Kind: tombstoneDropped}
+	reconnect, merge := promptstate.HoldReconnect, promptstate.HoldMerge
+	retired := &promptstate.Tombstone{Kind: tombstoneDropped}
 	tests := []struct {
 		name string
-		held wsm.HeldPrompt
+		held promptstate.HeldPrompt
 		want bool
 	}{
-		{name: "a standing reconnect hold", held: wsm.HeldPrompt{Hold: &reconnect}, want: true},
-		{name: "a retired reconnect hold", held: wsm.HeldPrompt{Hold: &reconnect, Tombstone: retired}, want: false},
-		{name: "a standing hold of another kind", held: wsm.HeldPrompt{Hold: &merge}, want: false},
-		{name: "a standing prompt with no hold", held: wsm.HeldPrompt{}, want: false},
+		{name: "a standing reconnect hold", held: promptstate.HeldPrompt{Hold: &reconnect}, want: true},
+		{name: "a retired reconnect hold", held: promptstate.HeldPrompt{Hold: &reconnect, Tombstone: retired}, want: false},
+		{name: "a standing hold of another kind", held: promptstate.HeldPrompt{Hold: &merge}, want: false},
+		{name: "a standing prompt with no hold", held: promptstate.HeldPrompt{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -468,7 +469,7 @@ func TestStandingSessionHold(t *testing.T) {
 func TestInQueueOrderSortsOldestFirstKeepingTies(t *testing.T) {
 	// Arrange
 	later, earlier := instant.Add(time.Second), instant
-	held := []wsm.HeldPrompt{
+	held := []promptstate.HeldPrompt{
 		{Turn: "late", QueuedAt: later},
 		{Turn: "tie-a", QueuedAt: earlier},
 		{Turn: "tie-b", QueuedAt: earlier},
@@ -501,14 +502,14 @@ func TestASubmissionToAForgottenWorkspaceIsRefusedAtInfo(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.mu.Lock()
-	h.db.workspaceErr = wsm.ErrNotFound
+	h.db.workspaceErr = state.ErrNotFound
 	h.db.mu.Unlock()
 
 	// Act
 	_, err := h.q.Submit(context.Background(), submission("t1", "after the forget"))
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("Submit = %v, want the forgotten workspace refused", err)
 	}
 	if started := h.sender.started(); len(started) != 0 {

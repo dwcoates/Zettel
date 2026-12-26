@@ -9,17 +9,17 @@ import (
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 )
 
 // opHold is the operation the holds of the rollout slot are recorded under.
 const opHold = "daemon.rollout.hold"
 
 // HoldBound is how long a rollout waits for a held slot. The one holder is the
-// compaction of the state database, which ends by itself at wsm.CompactionBound:
+// compaction of the state database, which ends by itself at filestate.CompactionBound:
 // the half beside it covers the looks and the connection its holder makes first,
 // milliseconds each, so the bound fires only for a holder that never gives back.
-const HoldBound = wsm.CompactionBound * 3 / 2
+const HoldBound = filestate.CompactionBound * 3 / 2
 
 // ErrRolloutsHeld refuses a rollout that gave up its wait for the held slot: at
 // HoldBound, or because this daemon ends. The wait records which.

@@ -19,7 +19,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wssummary"
 )
 
@@ -43,7 +45,7 @@ func TestRegisterRefusesADirectoryThatIsNotAWorktree(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), t.TempDir(), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), t.TempDir(), workspacestate.RegisterFacts{})
 
 	// Assert.
 	asRefusal(t, err, ArmNotAWorktree)
@@ -64,7 +66,7 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 			// Arrange.
 			f := newFixture(t)
 			dir := worktreeDir(t)
-			record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 			if err != nil {
 				t.Fatalf("Register: %v", err)
 			}
@@ -72,7 +74,7 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 			claimed, told := len(f.db.claims), len(f.owner.servingClaimed)
 
 			// Act.
-			again, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			again, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 
 			// Assert.
 			if err != nil || again.ID != record.ID {
@@ -93,10 +95,10 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 func TestAWorkspaceThatFinishesAsItIsRegisteredIsRegisteredUnserved(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	f.db.claimErr = fmt.Errorf("wsm: workspace w1: %w", wsm.ErrFinished)
+	f.db.claimErr = fmt.Errorf("wsm: workspace w1: %w", workspacestate.ErrFinished)
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err != nil || record.ID == "" {
@@ -117,7 +119,7 @@ func TestRegisterFailsWhenItCannotReadWhetherAnOlderDaemonServesTheWorkspace(t *
 	f.fleet.elderErr = errors.New("the serving row could not be read")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if !errors.Is(err, f.fleet.elderErr) {
@@ -140,11 +142,11 @@ func TestRegisterIsIdempotentByDirectory(t *testing.T) {
 	dir := worktreeDir(t)
 
 	// Act.
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
-	second, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	second, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
@@ -181,13 +183,13 @@ func TestRegisterIsIdempotentAcrossSpellings(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			dir := worktreeDir(t)
-			first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 			if err != nil {
 				t.Fatalf("first Register: %v", err)
 			}
 
 			// Act.
-			again, err := f.verbs.Register(context.Background(), tt.spell(t, dir), wsm.RegisterFacts{})
+			again, err := f.verbs.Register(context.Background(), tt.spell(t, dir), workspacestate.RegisterFacts{})
 
 			// Assert.
 			if err != nil {
@@ -211,12 +213,12 @@ func TestRegisterTellsTheOwnershipOnlyOfAWorkspaceItCreated(t *testing.T) {
 	dir := worktreeDir(t)
 
 	// Act.
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
 	mintedByFirst := slices.Clone(f.owner.created)
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
 
@@ -243,7 +245,7 @@ func TestRegisterDerivesTheRepositoryFromGitsMainWorktree(t *testing.T) {
 	f.git.commonDir = filepath.Join(main, ".git")
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -259,7 +261,7 @@ func TestRegisterDerivesTheBranchFromGit(t *testing.T) {
 	f.git.currentBranch = "ABC/derived"
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -275,7 +277,7 @@ func TestRegisterDerivesTheParentBranchFromTheRepositoryDefault(t *testing.T) {
 	f.git.defaultBranch = "main"
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -294,7 +296,7 @@ func TestRegisterReadsTheDefaultBranchOnce(t *testing.T) {
 	f.git.defaultBranch = "main"
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -321,7 +323,7 @@ func TestRegisterKeepsTheSuppliedFacts(t *testing.T) {
 	f.git.belongsTo(t, dir, given)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: "given", Branch: "given-branch", ParentBranch: "given-parent", RepoDir: given,
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
@@ -345,7 +347,7 @@ func TestRegisterRefusesARepositoryGitDisagreesWith(t *testing.T) {
 	f.git.belongsTo(t, dir, actual)
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{RepoDir: claimed})
+	_, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{RepoDir: claimed})
 
 	// Assert.
 	if !errors.Is(err, ErrRepositoryMismatch) {
@@ -368,7 +370,7 @@ func TestRegisterAsksGitEvenWhenTheRepositoryIsNamed(t *testing.T) {
 	f.git.commonDirErr = errors.New("git: not a repository")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{RepoDir: worktreeDir(t)})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{RepoDir: worktreeDir(t)})
 
 	// Assert.
 	if !errors.Is(err, f.git.commonDirErr) {
@@ -396,7 +398,7 @@ func TestRegisterMatchesTheNamedRepositoryInAnySpelling(t *testing.T) {
 	}
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{RepoDir: link}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{RepoDir: link}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -412,12 +414,12 @@ func TestRegisterNamesTheMainWorktreeAfterItsRepository(t *testing.T) {
 	dir := f.git.mainWorktree
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
 	// Assert.
-	want := wsm.MainWorkspaceName(filepath.Base(dir))
+	want := workspacestate.MainWorkspaceName(filepath.Base(dir))
 	if f.db.registered[0].Name != want {
 		t.Fatalf("registered name = %q, want %q", f.db.registered[0].Name, want)
 	}
@@ -430,7 +432,7 @@ func TestRegisterDerivesALinkedWorktreesNameFromItsDirectory(t *testing.T) {
 	f.git.belongsTo(t, dir, f.git.mainWorktree)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -447,7 +449,7 @@ func TestRegisterSurfacesTheCommonDirFailure(t *testing.T) {
 	f.git.commonDirErr = errors.New("not a repository")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err == nil {
@@ -460,7 +462,7 @@ func TestRegisterRepublishesTheRoster(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -497,13 +499,13 @@ func TestPublishRegistryPublishesTheEmptyRoster(t *testing.T) {
 func TestPublishRegistryCarriesEachWorkspacesSessionRecord(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	f.db.sessions[record.ID] = wsm.Session{
+	f.db.sessions[record.ID] = sessionstate.Session{
 		Workspace: record.ID,
-		Terminal:  &wsm.SessionTerminal{Kind: wsm.TerminalParked},
+		Terminal:  &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked},
 	}
 
 	// Act
@@ -516,7 +518,7 @@ func TestPublishRegistryCarriesEachWorkspacesSessionRecord(t *testing.T) {
 	if len(published.Sessions) != 1 {
 		t.Fatalf("published sessions = %+v, want the one registered workspace's record", published.Sessions)
 	}
-	if got := published.Sessions[0].Terminal; got == nil || got.Kind != wsm.TerminalParked {
+	if got := published.Sessions[0].Terminal; got == nil || got.Kind != sessionstate.TerminalParked {
 		t.Fatalf("published session terminal = %+v, want the park the roster reads", got)
 	}
 }
@@ -528,7 +530,7 @@ func TestPublishRegistryCarriesEachWorkspacesSessionRecord(t *testing.T) {
 func TestPublishRegistryCarriesNoRecordForASessionlessWorkspace(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -551,7 +553,7 @@ func TestPublishRegistryCarriesNoRecordForASessionlessWorkspace(t *testing.T) {
 func TestPublishRegistryRefusesWhenASessionRecordCannotBeRead(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	f.db.sessionErr = errors.New("the state client is closed")
@@ -572,7 +574,7 @@ func TestPublishRegistryRefusesWhenASessionRecordCannotBeRead(t *testing.T) {
 func TestPublishRegistryRefusesWhenTheTasksCannotBeRead(t *testing.T) {
 	// Arrange: a task row that does not decode is a failed read.
 	f := newFixture(t)
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	f.db.tasksErr = errors.New("decode task row: invalid json")
@@ -596,14 +598,14 @@ func TestPublishRegistryRefusesWhenTheTasksCannotBeRead(t *testing.T) {
 // registeredWithAConversation registers a directory once and files the
 // conversation the first daemon recorded for it, so a SECOND registration of
 // the same directory is the announcement a relaunched daemon receives.
-func registeredWithAConversation(t *testing.T, f *fixture, terminal *wsm.SessionTerminal) (string, wsm.Workspace) {
+func registeredWithAConversation(t *testing.T, f *fixture, terminal *sessionstate.SessionTerminal) (string, workspacestate.Workspace) {
 	t.Helper()
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("the first Register: %v", err)
 	}
-	f.db.sessions[record.ID] = wsm.Session{
+	f.db.sessions[record.ID] = sessionstate.Session{
 		Workspace:       record.ID,
 		HostSessionID:   "host-1",
 		VendorSessionID: "vendor-1",
@@ -621,11 +623,11 @@ func registeredWithAConversation(t *testing.T, f *fixture, terminal *wsm.Session
 func TestRegisterStartsNoShim(t *testing.T) {
 	cases := []struct {
 		name     string
-		terminal *wsm.SessionTerminal
+		terminal *sessionstate.SessionTerminal
 	}{
 		{name: "a recorded conversation with no terminal"},
-		{name: "a parked session", terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: "idle past the cutoff"}},
-		{name: "a deleted session", terminal: &wsm.SessionTerminal{Kind: "deleted", Detail: "NukeWorkspace"}},
+		{name: "a parked session", terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "idle past the cutoff"}},
+		{name: "a deleted session", terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "NukeWorkspace"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -634,7 +636,7 @@ func TestRegisterStartsNoShim(t *testing.T) {
 			dir, _ := registeredWithAConversation(t, f, tc.terminal)
 
 			// Act.
-			_, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			_, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 
 			// Assert.
 			if err != nil || len(f.fleet.started) != 0 || len(f.fleet.startCalls) != 0 {
@@ -658,7 +660,7 @@ func TestRegisterLeavesALiveSessionAlone(t *testing.T) {
 	f.fleet.live[record.ID] = true
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("the re-announcement: %v", err)
 	}
 
@@ -678,7 +680,7 @@ func TestRegisterSpawnsNothingForAFirstAnnouncement(t *testing.T) {
 	dir := worktreeDir(t)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -696,10 +698,10 @@ func TestRegisterSpawnsNothingForAWorkspaceThatNeverHadAConversation(t *testing.
 	// Arrange.
 	f := newFixture(t)
 	dir, record := registeredWithAConversation(t, f, nil)
-	f.db.sessions[record.ID] = wsm.Session{Workspace: record.ID, HostSessionID: "host-1"}
+	f.db.sessions[record.ID] = sessionstate.Session{Workspace: record.ID, HostSessionID: "host-1"}
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("the re-announcement: %v", err)
 	}
 
@@ -718,7 +720,7 @@ func TestPublishRegistryClosesAWorkspaceWhoseDirectoryIsGone(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -735,7 +737,7 @@ func TestPublishRegistryClosesAWorkspaceWhoseDirectoryIsGone(t *testing.T) {
 	if !f.db.closedFlags[record.ID] {
 		t.Fatalf("workspace %v is still open; a directory that is gone must close the row", record.ID)
 	}
-	if closures := f.db.closures[record.ID]; len(closures) != 1 || closures[0].By != wsm.FinishByDaemon {
+	if closures := f.db.closures[record.ID]; len(closures) != 1 || closures[0].By != workspacestate.FinishByDaemon {
 		t.Fatalf("close records = %+v, want one by the daemon", closures)
 	}
 }
@@ -747,7 +749,7 @@ func TestPublishRegistryPushesTheMissingDirectoryRowAsClosed(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -782,7 +784,7 @@ func TestPublishRegistryPushesTheMissingDirectoryRowAsClosed(t *testing.T) {
 func TestPublishRegistryLeavesAPresentDirectoryOpen(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -811,7 +813,7 @@ func TestRegisterReopensAClosedWorkspace(t *testing.T) {
 	// Arrange: a directory whose registry row is already closed.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
@@ -820,7 +822,7 @@ func TestRegisterReopensAClosedWorkspace(t *testing.T) {
 	f.db.with(closed)
 
 	// Act.
-	again, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	again, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
@@ -842,7 +844,7 @@ func TestRegisterReopenClaimsServingForThisDaemon(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
@@ -851,7 +853,7 @@ func TestRegisterReopenClaimsServingForThisDaemon(t *testing.T) {
 	f.db.with(closed)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
 
@@ -869,7 +871,7 @@ func TestRegisterClearsTheClosedFlagOnTheRecord(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
@@ -878,7 +880,7 @@ func TestRegisterClearsTheClosedFlagOnTheRecord(t *testing.T) {
 	f.db.with(closed)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
 
@@ -896,13 +898,13 @@ func TestRegisterWritesNoClosedFlagForAWorkspaceThatIsAlreadyOpen(t *testing.T) 
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("second Register: %v", err)
 	}
 
@@ -919,7 +921,7 @@ func TestRegisterSurfacesAFailedReopen(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
@@ -929,7 +931,7 @@ func TestRegisterSurfacesAFailedReopen(t *testing.T) {
 	f.db.setClosedErr = errors.New("the registry is read-only")
 
 	// Act.
-	_, err = f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	_, err = f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err == nil {
@@ -950,7 +952,7 @@ func TestRegisterPrimesTheFooter(t *testing.T) {
 	dir := worktreeDir(t)
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -967,7 +969,7 @@ func TestRegisterBindsTheFooterToTheAccountRoot(t *testing.T) {
 	f.account.configDir = "/config-work"
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1002,7 +1004,7 @@ func TestRegisterDrawsTheRoutedRootsEmailOnTheTopbar(t *testing.T) {
 			f.account.configDir = tt.routed
 
 			// Act.
-			if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+			if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 				t.Fatalf("Register: %v", err)
 			}
 
@@ -1023,7 +1025,7 @@ func TestRegisterRestoresTheWorkspaceSummary(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1040,7 +1042,7 @@ func TestRegisterSurfacesAFailedSummaryRestore(t *testing.T) {
 	f.summaries.err = errors.New("database is locked")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "restore the summary") || !strings.Contains(err.Error(), "database is locked") {
@@ -1051,7 +1053,7 @@ func TestRegisterSurfacesAFailedSummaryRestore(t *testing.T) {
 func TestPublishRegistryRestoresEveryInheritedWorkspacesSummary(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1074,7 +1076,7 @@ func TestPublishRegistryRestoresEveryInheritedWorkspacesSummary(t *testing.T) {
 func TestBindViewsBindsAnInheritedWorkspacesDirectory(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1095,7 +1097,7 @@ func TestBindViewsPassesOverAWorkspaceWhoseDirectoryIsGone(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1119,14 +1121,14 @@ func TestBindViewsRestoresTheSummaryOfAWorkspaceWhoseDirectoryIsGone(t *testing.
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
-	stored := wssummary.Stored{Summary: wsm.WorkspaceSummary{Short: "the work it did"}}
+	stored := wssummary.Stored{Summary: workspacestate.WorkspaceSummary{Short: "the work it did"}}
 	f.summaries.stored = map[ids.WorkspaceID]wssummary.Stored{record.ID: stored}
 
 	// Act.
@@ -1144,7 +1146,7 @@ func TestBindViewsAnswersAFailedSummaryRestoreOfAGoneDirectory(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	if _, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -1167,7 +1169,7 @@ func TestBindViewsWritesNothing(t *testing.T) {
 	// joining successor's read-only handle must not be asked to.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1190,7 +1192,7 @@ func TestRegisterAnswersARefusedReopen(t *testing.T) {
 	// Arrange: a closed workspace whose parent is not open.
 	f := newFixture(t)
 	dir := worktreeDir(t)
-	first, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	first, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
@@ -1200,7 +1202,7 @@ func TestRegisterAnswersARefusedReopen(t *testing.T) {
 	f.db.setClosedErr = errParentNotOpen
 
 	// Act.
-	_, err = f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+	_, err = f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 
 	// Assert.
 	requireFamilyAnswer(t, f, err, errParentNotOpen, opRegister)
@@ -1212,14 +1214,14 @@ func TestRegisterAnswersARefusedChild(t *testing.T) {
 	f.db.registerErr = errParentNotOpen
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	requireFamilyAnswer(t, f, err, errParentNotOpen, opRegister)
 }
 
 // registeredAt answers the workspace the fake registry holds at dir.
-func registeredAt(f *fixture, dir string) (wsm.Workspace, bool) {
+func registeredAt(f *fixture, dir string) (workspacestate.Workspace, bool) {
 	ws, ok := f.db.byDir[dir]
 	return ws, ok
 }
@@ -1231,7 +1233,7 @@ func TestRegisteringALinkedWorktreeRegistersTheMainWorktreeFirst(t *testing.T) {
 	linked := worktreeDir(t)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), linked, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), linked, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -1252,7 +1254,7 @@ func TestTheEnsuredMainWorktreeIsItsRepositorysOpenLead(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -1272,7 +1274,7 @@ func TestTheEnsuredMainWorktreeIsServedAndStartsNothing(t *testing.T) {
 	f.verbs.(*verbs).deps.Instance = "instance-1"
 
 	// Act.
-	linked, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	linked, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -1292,7 +1294,7 @@ func TestRegisteringALinkedWorktreePublishesOneRosterCarryingBothRows(t *testing
 	f := newFixture(t)
 
 	// Act.
-	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -1317,14 +1319,14 @@ func TestAnAlreadyRegisteredMainWorktreeIsLeftAsItStands(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
-			main := wsm.Workspace{ID: "ws-main", Dir: f.git.mainWorktree, Repo: "repo-1", Finished: tt.closed}
+			main := workspacestate.Workspace{ID: "ws-main", Dir: f.git.mainWorktree, Repo: "repo-1", Finished: tt.closed}
 			// The row's repository is held, as the schema's foreign key
 			// requires of every workspace row.
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: f.git.mainWorktree})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Dir: f.git.mainWorktree})
 			f.db.with(main)
 
 			// Act.
-			if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+			if _, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{}); err != nil {
 				t.Fatalf("Register: %v", err)
 			}
 
@@ -1344,7 +1346,7 @@ func TestRegisteringTheMainWorktreeItselfRegistersItOnce(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err != nil {
@@ -1358,12 +1360,12 @@ func TestRegisteringTheMainWorktreeItselfRegistersItOnce(t *testing.T) {
 func TestABornClosedRegistrationOfAClosedRowReopensNothing(t *testing.T) {
 	// Arrange: the row appeared between the lookup and the registration.
 	f := newFixture(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: f.git.mainWorktree})
-	f.db.with(wsm.Workspace{ID: "ws-main", Dir: f.git.mainWorktree, Repo: "repo-1", Finished: true})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Dir: f.git.mainWorktree})
+	f.db.with(workspacestate.Workspace{ID: "ws-main", Dir: f.git.mainWorktree, Repo: "repo-1", Finished: true})
 
 	// Act.
-	_, _, err := f.verbs.(*verbs).register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{
-		RepoDir: f.git.mainWorktree, Finish: &wsm.Finish{At: time.Unix(1, 0), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned},
+	_, _, err := f.verbs.(*verbs).register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{
+		RepoDir: f.git.mainWorktree, Finish: &workspacestate.Finish{At: time.Unix(1, 0), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned},
 	})
 
 	// Assert.
@@ -1381,7 +1383,7 @@ func TestAMainWorktreeThatCannotBeRegisteredRegistersNoLinkedWorktree(t *testing
 	f.git.branchErr = errors.New("git: HEAD is unreadable")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if !errors.Is(err, f.git.branchErr) {
@@ -1402,7 +1404,7 @@ func TestAMainWorktreeLookupFailureIsSurfacedAndRecorded(t *testing.T) {
 	f.db.workspaceByDirErrAt = f.git.mainWorktree
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if !errors.Is(err, f.db.workspaceByDirErr) {
@@ -1423,7 +1425,7 @@ func TestARefusedMainWorktreeIsAnsweredAndNotRecordedAtError(t *testing.T) {
 	f.db.registerErr = insideTemp
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	assertTemporaryRefusal(t, f, err, "RegisterWorkspace")
@@ -1435,9 +1437,9 @@ func TestEnsureMainWorktreesRegistersEveryMissingOneAsItsOpenLead(t *testing.T) 
 	missing := worktreeDir(t)
 	held := worktreeDir(t)
 	f.db.repositories = append(f.db.repositories,
-		wsm.Repository{ID: "repo-missing", Dir: missing, Name: "missing", DefaultBranch: "trunk"},
-		wsm.Repository{ID: "repo-held", Dir: held, Name: "held", DefaultBranch: "master"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
+		workspacestate.Repository{ID: "repo-missing", Dir: missing, Name: "missing", DefaultBranch: "trunk"},
+		workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held", DefaultBranch: "master"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
 	f.git.belongsTo(t, missing, missing)
 
 	// Act.
@@ -1461,8 +1463,8 @@ func TestEnsureMainWorktreesPublishesNothingWhenNothingWasMissing(t *testing.T) 
 	// Arrange.
 	f := newFixture(t)
 	held := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-held", Dir: held, Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
 
 	// Act.
 	if err := f.verbs.EnsureMainWorktrees(context.Background()); err != nil {
@@ -1479,7 +1481,7 @@ func TestEnsureMainWorktreesPassesOverAGoneRepository(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	gone := filepath.Join(t.TempDir(), "gone")
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-gone", Dir: gone})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-gone", Dir: gone})
 
 	// Act.
 	if err := f.verbs.EnsureMainWorktrees(context.Background()); err != nil {
@@ -1501,7 +1503,7 @@ func TestEnsureMainWorktreesSurfacesAnUnreadableRepositoryDirectory(t *testing.T
 		t.Fatalf("write %s: %v", file, err)
 	}
 	unreadable := filepath.Join(file, "repo")
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-unreadable", Dir: unreadable})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-unreadable", Dir: unreadable})
 
 	// Act.
 	err := f.verbs.EnsureMainWorktrees(context.Background())
@@ -1536,7 +1538,7 @@ func TestEnsureMainWorktreesSurfacesARegistrationThatFailed(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	missing := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-missing", Dir: missing})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-missing", Dir: missing})
 	f.git.belongsTo(t, missing, missing)
 	f.db.registerErr = errFake
 
@@ -1564,18 +1566,18 @@ func countRecords(f *fixture, level, operation string) int {
 }
 
 func TestRegistrationHandsTheTitleTheRecordedShownLinks(t *testing.T) {
-	doc := wsm.WorkspaceLink{URL: "https://example.com/design", Label: "The design doc", Shown: true}
-	unshown := wsm.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
+	doc := linkstate.WorkspaceLink{URL: "https://example.com/design", Label: "The design doc", Shown: true}
+	unshown := linkstate.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
 	tests := []struct {
 		name     string
-		links    []wsm.WorkspaceLink
+		links    []linkstate.WorkspaceLink
 		want     [][]topbar.Link
 		wantOpen bool
 	}{
-		{name: "the recorded shown links are restored", links: []wsm.WorkspaceLink{doc, unshown},
+		{name: "the recorded shown links are restored", links: []linkstate.WorkspaceLink{doc, unshown},
 			want: [][]topbar.Link{{{Label: doc.Label, URL: doc.URL}}}},
 		{name: "a workspace with none is handed none", links: nil, want: [][]topbar.Link{nil}},
-		{name: "an owned open pull request tells the row it is open", links: []wsm.WorkspaceLink{ownedPullRequest(1, false)},
+		{name: "an owned open pull request tells the row it is open", links: []linkstate.WorkspaceLink{ownedPullRequest(1, false)},
 			wantOpen: true, want: [][]topbar.Link{nil}},
 	}
 	for _, tt := range tests {
@@ -1583,10 +1585,10 @@ func TestRegistrationHandsTheTitleTheRecordedShownLinks(t *testing.T) {
 			// Arrange: the workspace is already registered, as across a restart.
 			f := newFixture(t)
 			f.workspace("w1", f.git.mainWorktree)
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": tt.links}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": tt.links}
 
 			// Act.
-			if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+			if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 				t.Fatalf("Register: %v", err)
 			}
 
@@ -1608,7 +1610,7 @@ func TestRegistrationRefusesWhenTheLinksCannotBeRead(t *testing.T) {
 	f.db.linksReadErr = errors.New("disk gone")
 
 	// Act.
-	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 
 	// Assert: the failure is surfaced, recorded, and no title links published.
 	if err == nil || !strings.Contains(err.Error(), "disk gone") {
@@ -1628,8 +1630,8 @@ func TestEnsureMainWorktreesRenamesAMainWorkspaceRegisteredBeforeTheRule(t *test
 	// Arrange.
 	f := newFixture(t)
 	held := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-held", Dir: held, Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
 
 	// Act.
 	if err := f.verbs.EnsureMainWorktrees(context.Background()); err != nil {
@@ -1652,8 +1654,8 @@ func TestEnsureMainWorktreesLeavesAnAlreadyRuleNamedMainWorkspaceAlone(t *testin
 	// Arrange.
 	f := newFixture(t)
 	held := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-held", Dir: held, Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "main (held)"})
 
 	// Act.
 	if err := f.verbs.EnsureMainWorktrees(context.Background()); err != nil {
@@ -1670,9 +1672,9 @@ func TestEnsureMainWorktreesFailsWhenTheRuleNameIsHeldByAnotherWorkspace(t *test
 	// Arrange.
 	f := newFixture(t)
 	held := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-held", Dir: held, Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-squatter", Dir: worktreeDir(t), Repo: "repo-held", Name: "main (held)"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-squatter", Dir: worktreeDir(t), Repo: "repo-held", Name: "main (held)"})
 
 	// Act.
 	err := f.verbs.EnsureMainWorktrees(context.Background())
@@ -1690,8 +1692,8 @@ func TestEnsureMainWorktreesSurfacesARenameThatFailed(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	held := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-held", Dir: held, Name: "held"})
-	f.db.with(wsm.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-held", Dir: held, Name: "held"})
+	f.db.with(workspacestate.Workspace{ID: "ws-held", Dir: held, Repo: "repo-held", Name: "held"})
 	f.db.setNameErr = errFake
 
 	// Act.
@@ -1746,7 +1748,7 @@ func TestReRegisteringAWorkspaceByItsStanding(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			dir := worktreeDir(t)
-			record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			record, err := f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 			if err != nil {
 				t.Fatalf("first Register: %v", err)
 			}
@@ -1760,7 +1762,7 @@ func TestReRegisteringAWorkspaceByItsStanding(t *testing.T) {
 			f.owner.standing, f.owner.err = tt.standing, tt.err
 
 			// Act.
-			_, err = f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			_, err = f.verbs.Register(context.Background(), dir, workspacestate.RegisterFacts{})
 
 			// Assert.
 			switch {
@@ -1797,7 +1799,7 @@ func TestRegisterAllRefusesAHandedAwayDirAlone(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	handed := worktreeDir(t)
-	if _, err := f.verbs.Register(context.Background(), handed, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), handed, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
 	f.owner.standing = StandingTransferringAway
@@ -1820,7 +1822,7 @@ func TestANewWorkspaceRegisteredDuringAHandoverIsClaimed(t *testing.T) {
 	f.owner.standing = StandingTransferringAway
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err != nil {
@@ -1912,15 +1914,15 @@ func TestRegisterAllRepublishesTheRosterOnce(t *testing.T) {
 }
 
 func TestRegistrationStatesTheNamesPrefixOnTheNaming(t *testing.T) {
-	p1 := wsm.PriorityP1
+	p1 := workspacestate.PriorityP1
 	tests := []struct {
 		name  string
-		facts wsm.RegisterFacts
-		want  wsm.Workspace
+		facts workspacestate.RegisterFacts
+		want  workspacestate.Workspace
 	}{
-		{name: "a prioritized workspace wears its icon", facts: wsm.RegisterFacts{Priority: &p1}, want: wsm.Workspace{Priority: &p1}},
-		{name: "an emoji-ack workspace wears the thumbs up", facts: wsm.RegisterFacts{Originator: wsm.OriginatorEmojiAck}, want: wsm.Workspace{EmojiAck: true}},
-		{name: "any other workspace wears none", facts: wsm.RegisterFacts{Originator: "user_or_workspace"}, want: wsm.Workspace{}},
+		{name: "a prioritized workspace wears its icon", facts: workspacestate.RegisterFacts{Priority: &p1}, want: workspacestate.Workspace{Priority: &p1}},
+		{name: "an emoji-ack workspace wears the thumbs up", facts: workspacestate.RegisterFacts{Originator: workspacestate.OriginatorEmojiAck}, want: workspacestate.Workspace{EmojiAck: true}},
+		{name: "any other workspace wears none", facts: workspacestate.RegisterFacts{Originator: "user_or_workspace"}, want: workspacestate.Workspace{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2019,21 +2021,21 @@ func TestBringUpViews(t *testing.T) {
 func TestTopbarNameDrawsALeadUnderItsDisplayName(t *testing.T) {
 	tests := []struct {
 		name   string
-		record wsm.Workspace
+		record workspacestate.Workspace
 		want   string
 	}{
-		{name: "an ordinary workspace keeps its own name", record: wsm.Workspace{ID: "w1", Name: "sample", Repo: "repo-1"}, want: "sample"},
-		{name: "a merge queue lead is Merge Queue of its repository", record: wsm.Workspace{ID: "w2", Name: wsm.MergeQueueLeadName, Repo: "repo-1", Leads: wsm.SpaceMergeQueue}, want: "Merge Queue (doom)"},
-		{name: "a repository lead is Production Mediator of its repository", record: wsm.Workspace{ID: "w3", Name: "main (doom)", Repo: "repo-1", Leads: wsm.SpaceRepository}, want: "Production Mediator (doom)"},
-		{name: "a subsection lead is its name with its repository", record: wsm.Workspace{ID: "w4", Name: "docs", Repo: "repo-1", Leads: wsm.SpaceSubsection}, want: "docs (doom)"},
-		{name: "a one-shots lead is its name with its repository", record: wsm.Workspace{ID: "w5", Name: "One-shots", Repo: "repo-1", Leads: wsm.SpaceOneShots}, want: "One-shots (doom)"},
+		{name: "an ordinary workspace keeps its own name", record: workspacestate.Workspace{ID: "w1", Name: "sample", Repo: "repo-1"}, want: "sample"},
+		{name: "a merge queue lead is Merge Queue of its repository", record: workspacestate.Workspace{ID: "w2", Name: workspacestate.MergeQueueLeadName, Repo: "repo-1", Leads: workspacestate.SpaceMergeQueue}, want: "Merge Queue (doom)"},
+		{name: "a repository lead is Production Mediator of its repository", record: workspacestate.Workspace{ID: "w3", Name: "main (doom)", Repo: "repo-1", Leads: workspacestate.SpaceRepository}, want: "Production Mediator (doom)"},
+		{name: "a subsection lead is its name with its repository", record: workspacestate.Workspace{ID: "w4", Name: "docs", Repo: "repo-1", Leads: workspacestate.SpaceSubsection}, want: "docs (doom)"},
+		{name: "a one-shots lead is its name with its repository", record: workspacestate.Workspace{ID: "w5", Name: "One-shots", Repo: "repo-1", Leads: workspacestate.SpaceOneShots}, want: "One-shots (doom)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			v := f.verbs.(*verbs)
-			f.db.repositories = []wsm.Repository{{ID: "repo-1", Name: "doom", Dir: t.TempDir()}}
+			f.db.repositories = []workspacestate.Repository{{ID: "repo-1", Name: "doom", Dir: t.TempDir()}}
 
 			// Act.
 			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), v.factsNow(nil), tt.record)
@@ -2049,13 +2051,13 @@ func TestTopbarNameDrawsALeadUnderItsDisplayName(t *testing.T) {
 func TestTopbarNameRecordsALeadsUnreadableRepositoryAtError(t *testing.T) {
 	tests := []struct {
 		name         string
-		repositories []wsm.Repository
+		repositories []workspacestate.Repository
 		listErr      error
 		wantErr      string
 		wantMessage  string
 	}{
 		{name: "the registry cannot be read", listErr: errors.New("the state client is closed"), wantErr: "the state client is closed", wantMessage: "could not read the repositories for the lead's topbar name"},
-		{name: "the repository is not registered", repositories: []wsm.Repository{{ID: "other", Name: "x"}}, wantErr: "is not registered", wantMessage: "the lead's repository is not registered, so its topbar name has no repository name"},
+		{name: "the repository is not registered", repositories: []workspacestate.Repository{{ID: "other", Name: "x"}}, wantErr: "is not registered", wantMessage: "the lead's repository is not registered, so its topbar name has no repository name"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2063,7 +2065,7 @@ func TestTopbarNameRecordsALeadsUnreadableRepositoryAtError(t *testing.T) {
 			f := newFixture(t)
 			v := f.verbs.(*verbs)
 			f.db.repositories, f.db.listRepositoriesErr = tt.repositories, tt.listErr
-			record := wsm.Workspace{ID: "w2", Name: wsm.MergeQueueLeadName, Repo: "repo-1", Leads: wsm.SpaceMergeQueue}
+			record := workspacestate.Workspace{ID: "w2", Name: workspacestate.MergeQueueLeadName, Repo: "repo-1", Leads: workspacestate.SpaceMergeQueue}
 
 			// Act.
 			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), v.factsNow(nil), record)

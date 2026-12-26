@@ -7,6 +7,10 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/remote"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -101,11 +104,11 @@ type beatPlan struct {
 	// parked reports that the workspace's parked conversation owes beats,
 	// and none of its keep-alives is out (parked.go).
 	parked bool
-	// bringUp is what the session's own bring-up holds (wsm.Session
+	// bringUp is what the session's own bring-up holds (sessionstate.Session
 	// .BringUpHold), as the plan was made.
-	bringUp wsm.ShimHold
+	bringUp visibilitystate.ShimHold
 	// idleSince is when the workspace last did real work, as the record the
-	// plan was read from says (wsm.Workspace.IdleSince).
+	// plan was read from says (workspacestate.Workspace.IdleSince).
 	idleSince time.Time
 }
 
@@ -128,14 +131,14 @@ func (k *Keeper) beatDue(ctx context.Context, log dlog.Logger, ws ids.WorkspaceI
 //
 // BOTH CONVERSATIONS ARE KEPT WARM IN TANDEM (owner request, 2026-11-10). A
 // workspace that took the queue bypass mode parks the conversation it does
-// not run, with its own cache clock (wsm.QueueBypass.ParkedClockAt); the
+// not run, with its own cache clock (sessionstate.QueueBypass.ParkedClockAt); the
 // beat is due at the earlier of the two conversations' next beats, and each
 // beat beats both. Everything that holds a workspace's beats (a hide, a
 // close, a cold gate, a withholding, the idle cutoff) holds both.
 func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (beatPlan, bool) {
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			k.forget(ws)
 			delete(k.noBeat, ws)
 			return beatPlan{}, false
@@ -197,7 +200,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	if why, small := k.smallContext(ws); small {
 		return none(noBeatCold, why)
 	}
-	// A COLLAPSED SECTION WITHHOLDS NO KEEP-ALIVE (wsm.Workspace.KeptWarm).
+	// A COLLAPSED SECTION WITHHOLDS NO KEEP-ALIVE (workspacestate.Workspace.KeptWarm).
 	if !record.KeptWarm(queued) {
 		return none(noBeatCold, "it is backlogged, so it runs no session")
 	}
@@ -226,7 +229,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	// A CLOSED OR BACKLOGGED WORKSPACE OWES EACH CONVERSATION ONE LAST BEAT
 	// (owner rulings, 2026-10-17 and 2026-11-24): none once that
 	// conversation's clock has passed the close, or the backlog while nobody
-	// is looking at it (wsm.Workspace.KeepaliveHeld). Its cache then lapses on
+	// is looking at it (workspacestate.Workspace.KeepaliveHeld). Its cache then lapses on
 	// its own clock.
 	spent := func(clock time.Time) bool {
 		switch {
@@ -297,7 +300,7 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 // as it was. The decision goes on the row when the row does not already
 // carry it (wsm.SetKeepaliveOwing), so a beat due while it stands is no miss
 // to any daemon (missed).
-func (k *Keeper) owesNone(ctx context.Context, log dlog.Logger, record wsm.Workspace, why string) {
+func (k *Keeper) owesNone(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, why string) {
 	owesNone := logsite.Msg("the workspace owes no keep-alive")
 	ws := record.ID
 	fields := dlog.Context{"why": why}
@@ -315,7 +318,7 @@ func (k *Keeper) owesNone(ctx context.Context, log dlog.Logger, record wsm.Works
 // owesAgain records at INFO that RECORD's workspace owes keep-alives again
 // after a decision that it owed none, this daemon's or a predecessor's on the
 // row; a workspace that owed them all along is no change.
-func (k *Keeper) owesAgain(ctx context.Context, log dlog.Logger, record wsm.Workspace) {
+func (k *Keeper) owesAgain(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) {
 	ws := record.ID
 	was, inMemory := k.noBeat[ws]
 	delete(k.noBeat, ws)
@@ -350,7 +353,7 @@ func (k *Keeper) recordOwing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	// A ROW THAT IS GONE OWES NOTHING: the workspace was closed or forgotten
 	// between the edge that drove this decision and its write, so there is no
 	// lapse left to judge against it.
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		log.Info(opDrive, "the workspace's row is gone, so whether it owes keep-alives is recorded nowhere",
 			dlog.WithCause(dlog.Merge(fields, dlog.Context{"owing": owing}), err))
 		return
@@ -504,7 +507,7 @@ func (k *Keeper) sendBeat(ctx context.Context, ws ids.WorkspaceID, now time.Time
 		k.sent[ws] = now
 		// A RUN A TURN ENDED IS RECORDED BEFORE THIS BEAT STARTS A NEW ONE,
 		// and this beat's spend is read from the mark (runspend.go).
-		k.endRun(ctx, log, ws, wsm.RunEndingBeat)
+		k.endRun(ctx, log, ws, sessionstate.RunEndingBeat)
 		k.markRunSpend(ws)
 		if err := k.deps.DB.SetLastKeepalive(ctx, ws, now); err != nil && !leaving(ctx, log, opDrive, "recording the keep-alive that was sent", err) {
 			log.Error(opDrive, "could not record the keep-alive that was sent; this daemon times the next beat from it, a successor from the turn before it",

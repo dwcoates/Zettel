@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -34,7 +36,7 @@ const (
 
 // runRemediationFinish runs finish F from its step, as a run registered for it
 // does, until it ends.
-func (o *orchestrator) runRemediationFinish(life context.Context, f wsm.RemediationFinish) {
+func (o *orchestrator) runRemediationFinish(life context.Context, f deploystate.RemediationFinish) {
 	o.mu.Lock()
 	ctx, r := o.newFinishRunLocked(life, f.Workspace)
 	o.mu.Unlock()
@@ -148,7 +150,7 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 		}},
 		{name: "awaiting the turn that finished", park: func(t *testing.T, h *harness) (func(), func()) {
 			h.db.mu.Lock()
-			h.db.turns["ws-fixer"] = []wsm.Turn{{ID: "t-finish", Workspace: "ws-fixer"}}
+			h.db.turns["ws-fixer"] = []promptstate.Turn{{ID: "t-finish", Workspace: "ws-fixer"}}
 			h.db.mu.Unlock()
 			started, gate := make(chan ids.TurnID, 2), make(chan struct{})
 			h.mu.Lock()
@@ -181,11 +183,11 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 			if err := receiveWithin(t, done, "the finish request's end"); err != nil {
 				t.Fatalf("FinishRemediation: %v", err)
 			}
-			if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationGating || f.GateRounds != 0 {
+			if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationGating || f.GateRounds != 0 {
 				t.Fatalf("finish %+v, want it still gating with no round counted", f)
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opRemediationFinish, Message: finishMovedRecord})
-			if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationGating) {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(deploystate.RemediationGating) {
 				t.Fatalf("moved record %+v (found %v), want it naming the workspace and its step", record, ok)
 			}
 			noErrors(t, h)
@@ -200,7 +202,7 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 			}
 
 			// Assert: it carried the finish on, once.
-			if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying {
+			if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying {
 				t.Fatalf("finish %+v, want the successor to have landed it", f)
 			}
 			if gatesRun(h) != 1 || len(h.hooks.ran()) != 1 || rolloutsFired(h) != 1 {
@@ -217,7 +219,7 @@ type parkedWrites struct {
 	passing, recordingCases, sendingBack func()
 }
 
-func (p *parkedWrites) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from wsm.RemediationStep, turn wsm.FixerTurn, at time.Time) (moved, watched bool, err error) {
+func (p *parkedWrites) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from deploystate.RemediationStep, turn deploystate.FixerTurn, at time.Time) (moved, watched bool, err error) {
 	if p.sendingBack != nil {
 		p.sendingBack()
 	}
@@ -259,22 +261,22 @@ func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 		arrange func(h *harness)
 		hold    func(h *harness) (entered <-chan struct{}, release func())
 		// want is the step the act left the finish at, after ROUNDS rounds.
-		want   wsm.RemediationStep
+		want   deploystate.RemediationStep
 		rounds int
 		// failed says the act failed by itself, which is an ERROR.
 		failed bool
 	}{
-		{name: "a landing is recorded before the workspace moves", hold: holdLanding, want: wsm.RemediationDeploying},
-		{name: "a landing refused stands at its landing for the next daemon", hold: holdLanding, want: wsm.RemediationLanding,
+		{name: "a landing is recorded before the workspace moves", hold: holdLanding, want: deploystate.RemediationDeploying},
+		{name: "a landing refused stands at its landing for the next daemon", hold: holdLanding, want: deploystate.RemediationLanding,
 			arrange: func(h *harness) { h.hooks.exits["feature"] = landDirectRefused }},
-		{name: "a landing that failed stands at its landing, recorded at ERROR", hold: holdLanding, want: wsm.RemediationLanding, failed: true,
+		{name: "a landing that failed stands at its landing, recorded at ERROR", hold: holdLanding, want: deploystate.RemediationLanding, failed: true,
 			arrange: func(h *harness) { h.hooks.exits["feature"] = 2 }},
-		{name: "a send-back is recorded before the workspace moves, and the next daemon briefs the lead", want: wsm.RemediationFixing, rounds: 1,
+		{name: "a send-back is recorded before the workspace moves, and the next daemon briefs the lead", want: deploystate.RemediationFixing, rounds: 1,
 			arrange: func(h *harness) { h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}} },
 			hold:    holdWrite(func(p *parkedWrites, wait func()) { p.sendingBack = wait })},
-		{name: "a gate's pass is recorded before the workspace moves, and nothing lands here", want: wsm.RemediationLanding,
+		{name: "a gate's pass is recorded before the workspace moves, and nothing lands here", want: deploystate.RemediationLanding,
 			hold: holdWrite(func(p *parkedWrites, wait func()) { p.passing = wait })},
-		{name: "a failed gate's cases are recorded before the workspace moves, and the next daemon gates again", want: wsm.RemediationGating,
+		{name: "a failed gate's cases are recorded before the workspace moves, and the next daemon gates again", want: deploystate.RemediationGating,
 			arrange: func(h *harness) {
 				h.runner.runs = []scriptedRun{{Output: failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"), Code: 1}}
 			},
@@ -369,7 +371,7 @@ func TestCarry(t *testing.T) {
 			h.o.mu.Lock()
 			ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
 			h.o.mu.Unlock()
-			r.step = wsm.RemediationLanding
+			r.step = deploystate.RemediationLanding
 			handOn := func() {
 				h.o.mu.Lock()
 				defer h.o.mu.Unlock()
@@ -415,7 +417,7 @@ func TestCarry(t *testing.T) {
 			if ok != (tt.wantRecord != "") {
 				t.Fatalf("ERROR record %+v (found %v), want one %q", record, ok, tt.wantRecord)
 			}
-			if ok && (record.Message != tt.wantRecord || record.Context["act"] != actStoreWrite.name || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationLanding) || record.Context["error"] != failure.Error()) {
+			if ok && (record.Message != tt.wantRecord || record.Context["act"] != actStoreWrite.name || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(deploystate.RemediationLanding) || record.Context["error"] != failure.Error()) {
 				t.Fatalf("record %+v, want the failed act with its workspace, step and error", record)
 			}
 		})
@@ -465,7 +467,7 @@ func TestAnActCarriedInsideAnotherPanics(t *testing.T) {
 func TestAFinishThatDoesNotLetGoRefusesTheTransfer(t *testing.T) {
 	// Arrange: a run that does not end once it is cut.
 	h := finishing(t)
-	standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, false)
+	standFinish(t, h, deployCheckKey(h), deploystate.RemediationGating, false)
 	h.o.drainBound = time.Millisecond
 	h.o.mu.Lock()
 	ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
@@ -517,7 +519,7 @@ func TestATakenBackFinishRunsAgainOnceItsCutRunEnded(t *testing.T) {
 	}
 
 	// Assert: the landing was made once, and the second run deployed it.
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying {
 		t.Fatalf("finish %+v, want it deploying", f)
 	}
 	if len(h.hooks.ran()) != 1 || rolloutsFired(h) != 1 {
@@ -653,7 +655,7 @@ func TestARestartOfTheLeadsSessionLeavesItsFinishRunning(t *testing.T) {
 	if err := receiveWithin(t, done, "the finish"); err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || gatesRun(h) != 1 || rolloutsFired(h) != 1 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying || gatesRun(h) != 1 || rolloutsFired(h) != 1 {
 		t.Fatalf("finish %+v, gates %d, rollouts %d; want one gate and one deploy", f, gatesRun(h), rolloutsFired(h))
 	}
 }
@@ -675,7 +677,7 @@ func TestTheDeployAFinishStartsMayHandItsOwnWorkspaceOver(t *testing.T) {
 	if err := receiveWithin(t, suspended, "the deploy's suspension of the finish's workspace"); err != nil {
 		t.Fatalf("SuspendForTransfer: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || rolloutsFired(h) != 1 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying || rolloutsFired(h) != 1 {
 		t.Fatalf("finish %+v, rollouts %d; want it deploying once", f, rolloutsFired(h))
 	}
 	noErrors(t, h)
@@ -704,18 +706,18 @@ func TestARunReadsItsFinishAgainBeforeItsFirstStep(t *testing.T) {
 	tests := []struct {
 		name      string
 		arrange   func(t *testing.T, h *harness)
-		wantStep  wsm.RemediationStep
+		wantStep  deploystate.RemediationStep
 		wantFired int
 		wantLevel string
 		wantLog   string
 	}{
-		{name: "one that moved on since is not gated again", wantStep: wsm.RemediationDeploying, wantFired: 1,
+		{name: "one that moved on since is not gated again", wantStep: deploystate.RemediationDeploying, wantFired: 1,
 			arrange: landedFinish},
 		{name: "one that ended since runs nothing", wantLevel: "info", wantLog: "the merge queue lead's finish ended before its run began; nothing is left to carry on",
 			arrange: func(*testing.T, *harness) {}},
-		{name: "one that cannot be read goes back to its lead", wantStep: wsm.RemediationFixing, wantLevel: "error", wantLog: stepFailedRecord,
+		{name: "one that cannot be read goes back to its lead", wantStep: deploystate.RemediationFixing, wantLevel: "error", wantLog: stepFailedRecord,
 			arrange: func(t *testing.T, h *harness) {
-				standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, false)
+				standFinish(t, h, deployCheckKey(h), deploystate.RemediationGating, false)
 				h.db.mu.Lock()
 				h.db.remediationFinishOfErrs = []error{unreadable}
 				h.db.mu.Unlock()
@@ -725,7 +727,7 @@ func TestARunReadsItsFinishAgainBeforeItsFirstStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a finish read at its gate.
 			h := finishing(t)
-			stale := wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), Step: wsm.RemediationGating, StartedAt: deployStarted, StepAt: deployStarted}
+			stale := deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), Step: deploystate.RemediationGating, StartedAt: deployStarted, StepAt: deployStarted}
 			tt.arrange(t, h)
 
 			// Act
@@ -765,7 +767,7 @@ func TestAFinishMadeAgainWhileTheRunThatSentItBackEndsIsGated(t *testing.T) {
 	if err != nil || again != nil {
 		t.Fatalf("FinishRemediation = %v, then %v; want both accepted", err, again)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || gatesRun(h) != 2 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying || gatesRun(h) != 2 {
 		t.Fatalf("finish %+v after %d gates, want the second finish gated and landed", f, gatesRun(h))
 	}
 	if !logged(h, "info", finishRunsAgainRecord) {
@@ -777,14 +779,14 @@ func TestAFinishAwaitsNoTurnBegunAfterIt(t *testing.T) {
 	// Arrange: the user began a turn with the lead since the finish.
 	h := finishing(t)
 	h.db.mu.Lock()
-	h.db.turns["ws-fixer"] = []wsm.Turn{{ID: "t-later", Workspace: "ws-fixer", StartedAt: h.now.Add(time.Hour)}}
+	h.db.turns["ws-fixer"] = []promptstate.Turn{{ID: "t-later", Workspace: "ws-fixer", StartedAt: h.now.Add(time.Hour)}}
 	h.db.mu.Unlock()
 
 	// Act
 	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
 
 	// Assert
-	if f := finishOf(t, h); err != nil || f == nil || f.Step != wsm.RemediationDeploying {
+	if f := finishOf(t, h); err != nil || f == nil || f.Step != deploystate.RemediationDeploying {
 		t.Fatalf("FinishRemediation = %v, finish %+v; want it landed", err, f)
 	}
 	h.mu.Lock()
@@ -797,7 +799,7 @@ func TestAFinishAwaitsNoTurnBegunAfterIt(t *testing.T) {
 func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 	// Arrange: a lead sent back to fix, idle, its workspace handed on.
 	h := finishing(t)
-	standFinish(t, h, deployCheckKey(h), wsm.RemediationFixing, true)
+	standFinish(t, h, deployCheckKey(h), deploystate.RemediationFixing, true)
 	if err := h.o.SuspendForTransfer(context.Background(), "ws-fixer"); err != nil {
 		t.Fatalf("SuspendForTransfer: %v", err)
 	}
@@ -806,7 +808,7 @@ func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 	h.o.settleStoppedFix(deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
 
 	// Assert
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationFixing {
 		t.Fatalf("finish %+v, want it left fixing", f)
 	}
 }
@@ -851,7 +853,7 @@ func TestAnAcceptedFinishAPassAlreadyRunsIsRunOnce(t *testing.T) {
 	// Arrange: a pass took up the finish between its record and its start.
 	h := finishing(t)
 	entered, release := holdGates(t, h)
-	standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, false)
+	standFinish(t, h, deployCheckKey(h), deploystate.RemediationGating, false)
 	accepted := *finishOf(t, h)
 	done := make(chan struct{})
 	go func() {
@@ -929,7 +931,7 @@ func TestAFinishCallDuringTheMoveKeepsAFinishOnItsLastAttempt(t *testing.T) {
 	if !errors.Is(err, bounce.ErrMovedAway) {
 		t.Fatalf("FinishRemediation = %v, want it refused as a workspace that moved", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationGating || f.GateRounds != MaxFixAttempts {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationGating || f.GateRounds != MaxFixAttempts {
 		t.Fatalf("finish %+v, want it standing for the next daemon", f)
 	}
 }
@@ -981,7 +983,7 @@ func TestASendBackThatFailsAsItsWorkspaceMovesIsLeftToTheNextDaemon(t *testing.T
 	}
 	receiveWithin(t, done, "the finish request's end")
 	f, m := finishOf(t, h), owedCheck(t, h)
-	if f == nil || f.Step != wsm.RemediationFixing || f.SentBack == nil || m == nil || m.Escalated() || m.FixerTurn.ID != f.SentBack.ID {
+	if f == nil || f.Step != deploystate.RemediationFixing || f.SentBack == nil || m == nil || m.Escalated() || m.FixerTurn.ID != f.SentBack.ID {
 		t.Fatalf("finish %+v, check %+v; want the finish fixing and the check waiting on its brief", f, m)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: "the lead's brief could not be submitted"})

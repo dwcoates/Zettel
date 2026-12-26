@@ -8,6 +8,9 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -20,13 +23,12 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeReporter records the fault opens and closes the lifecycle sink makes.
 type fakeReporter struct {
-	standing []wsm.Fault
-	opened   []wsm.Fault
+	standing []viewstate.Fault
+	opened   []viewstate.Fault
 	closed   []ids.FaultID
 	next     int
 	// openErr scripts the state client's refusal of an OpenFault.
@@ -43,7 +45,7 @@ func (r *fakeReporter) Session(context.Context, ids.WorkspaceID) (*zettelv1.Sess
 	return nil, fmt.Errorf("not used")
 }
 
-func (r *fakeReporter) OpenFault(_ context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (r *fakeReporter) OpenFault(_ context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	if r.openErr != nil {
 		return "", r.openErr
 	}
@@ -60,11 +62,11 @@ func (r *fakeReporter) CloseFault(_ context.Context, id ids.FaultID) error {
 }
 
 // OpenFaults answers the standing faults in scope, as the state client does.
-func (r *fakeReporter) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (r *fakeReporter) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	if r.readErr != nil {
 		return nil, r.readErr
 	}
-	var out []wsm.Fault
+	var out []viewstate.Fault
 	for _, f := range r.standing {
 		if scope.Kind != "" && f.Kind != scope.Kind {
 			continue
@@ -233,8 +235,8 @@ func TestAnUnreachableNetworkOnTheDiagnosticsPushOpensANetworkFault(t *testing.T
 
 func TestAHealthyDiagnosticsPushRetractsTheStandingNetworkFault(t *testing.T) {
 	// Arrange
-	ws := wsm.WorkspaceID("ws-1")
-	reporter := &fakeReporter{standing: []wsm.Fault{
+	ws := ids.WorkspaceID("ws-1")
+	reporter := &fakeReporter{standing: []viewstate.Fault{
 		{ID: "f-net", Workspace: &ws, Kind: health.KindNetworkUnreachable},
 	}}
 	sink := newDiagnosticsSink(t, reporter)
@@ -252,8 +254,8 @@ func TestAHealthyDiagnosticsPushRetractsTheStandingNetworkFault(t *testing.T) {
 
 func TestAHealthyDiagnosticsPushRetractsTheStandingShimReportedFault(t *testing.T) {
 	// Arrange
-	ws := wsm.WorkspaceID("ws-1")
-	reporter := &fakeReporter{standing: []wsm.Fault{
+	ws := ids.WorkspaceID("ws-1")
+	reporter := &fakeReporter{standing: []viewstate.Fault{
 		{ID: "f-old", Workspace: &ws, Kind: health.KindShimReported},
 	}}
 	sink := newDiagnosticsSink(t, reporter)
@@ -274,8 +276,8 @@ func TestAHealthyDiagnosticsPushRetractsTheStandingShimReportedFault(t *testing.
 
 func TestADiagnosticsPushLeavesAFaultOfAnotherKindStanding(t *testing.T) {
 	// Arrange
-	ws := wsm.WorkspaceID("ws-1")
-	reporter := &fakeReporter{standing: []wsm.Fault{
+	ws := ids.WorkspaceID("ws-1")
+	reporter := &fakeReporter{standing: []viewstate.Fault{
 		{ID: "f-link", Workspace: &ws, Kind: health.KindLinkSevered},
 	}}
 	sink := newDiagnosticsSink(t, reporter)
@@ -325,8 +327,8 @@ func TestARecordedShimDeathClosesOnlyTheSeveringItCaused(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			ws := wsm.WorkspaceID("ws-1")
-			reporter := &fakeReporter{standing: []wsm.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
+			ws := ids.WorkspaceID("ws-1")
+			reporter := &fakeReporter{standing: []viewstate.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
 			sink := newDiagnosticsSink(t, reporter)
 
 			// Act
@@ -357,8 +359,8 @@ func TestAnOpenedWatchClosesOnlyItsRefusal(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			ws := wsm.WorkspaceID("ws-1")
-			reporter := &fakeReporter{standing: []wsm.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
+			ws := ids.WorkspaceID("ws-1")
+			reporter := &fakeReporter{standing: []viewstate.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
 			sink := newDiagnosticsSink(t, reporter)
 
 			// Act
@@ -388,8 +390,8 @@ func TestARestoredLinkClosesOnlyItsSevering(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			ws := wsm.WorkspaceID("ws-1")
-			reporter := &fakeReporter{standing: []wsm.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
+			ws := ids.WorkspaceID("ws-1")
+			reporter := &fakeReporter{standing: []viewstate.Fault{{ID: "f-standing", Workspace: &ws, Kind: tt.kind}}}
 			sink := newDiagnosticsSink(t, reporter)
 
 			// Act
@@ -422,7 +424,7 @@ func TestARestoredLinkWithNoBoundReporterIsRecordedAtError(t *testing.T) {
 func TestCloseOnEdgeClosesTheWorkspacesFaultsTheEdgeEnds(t *testing.T) {
 	tests := []struct {
 		name   string
-		ws     wsm.WorkspaceID
+		ws     ids.WorkspaceID
 		closes bool
 	}{
 		{"the workspace's fault the edge ends", "ws-1", true},
@@ -432,7 +434,7 @@ func TestCloseOnEdgeClosesTheWorkspacesFaultsTheEdgeEnds(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			ws := tt.ws
-			reporter := &fakeReporter{standing: []wsm.Fault{{ID: "f-standing", Workspace: &ws, Kind: health.KindLinkSevered}}}
+			reporter := &fakeReporter{standing: []viewstate.Fault{{ID: "f-standing", Workspace: &ws, Kind: health.KindLinkSevered}}}
 			sink := newDiagnosticsSink(t, reporter)
 
 			// Act
@@ -557,7 +559,7 @@ func TestOnLinkFaultLevelsAForgottenWorkspaceAtDebug(t *testing.T) {
 	}{
 		{
 			name:      "the workspace was forgotten",
-			openErr:   fmt.Errorf("health: open fault %q: %w", "shim_died", wsm.ErrNotFound),
+			openErr:   fmt.Errorf("health: open fault %q: %w", "shim_died", state.ErrNotFound),
 			wantLevel: "debug",
 		},
 		{
@@ -1031,7 +1033,7 @@ type fakeVendorSessions struct {
 	fresh    []string
 }
 
-func (f *fakeVendorSessions) AnnounceFreshConversation(_ context.Context, _ wsm.WorkspaceID, id string) error {
+func (f *fakeVendorSessions) AnnounceFreshConversation(_ context.Context, _ ids.WorkspaceID, id string) error {
 	if f.freshErr != nil {
 		return f.freshErr
 	}
@@ -1039,7 +1041,7 @@ func (f *fakeVendorSessions) AnnounceFreshConversation(_ context.Context, _ wsm.
 	return nil
 }
 
-func (f *fakeVendorSessions) SetVendorSessionID(_ context.Context, _ wsm.WorkspaceID, id string) (string, error) {
+func (f *fakeVendorSessions) SetVendorSessionID(_ context.Context, _ ids.WorkspaceID, id string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
@@ -1448,7 +1450,7 @@ func TestATurnsEndReachesTheQueueAndThenTheDeployChecks(t *testing.T) {
 	sink.turnEnded = order.turnEnded
 
 	// Act
-	sink.OnTurnEnded("ws-1", "turn-1", wsm.CloseCompleted)
+	sink.OnTurnEnded("ws-1", "turn-1", promptstate.CloseCompleted)
 
 	// Assert: the queue stamps the close before the checks read it.
 	if !slices.Equal(order.told, []string{"queue ws-1/turn-1", "checks ws-1"}) {

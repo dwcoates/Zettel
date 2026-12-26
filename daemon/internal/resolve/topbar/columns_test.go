@@ -3,10 +3,10 @@ package topbar
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSharedColumnsStateWhatTheStripDraws(t *testing.T) {
@@ -47,7 +47,7 @@ func TestSharedColumnsStateWhatTheStripDraws(t *testing.T) {
 			h.r.OnSessionStarted(testWS, sessionStarted("vend-1", "claude-opus-5"))
 		}, want: SharedColumns{Tokens: "0", Model: "claude-opus-5"}},
 		{name: "the agent's short summary is the title", act: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
 		}, want: SharedColumns{Title: "Fix the footer.", Tokens: "0"}},
 		{name: "the vendor's ai-title is the title while no summary stands", act: func(h *harness) {
 			h.r.OnSessionUpdate(testWS, sessionTitle("Add SPC j keybinding support"))
@@ -100,7 +100,7 @@ func TestTheStripDrawsExactlyItsSharedColumns(t *testing.T) {
 		}},
 		{name: "a catalog model and a summary", act: func(h *harness) {
 			h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{modelOption("claude-opus-5", "Opus 5")})
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
 		}},
 	}
 	for _, tt := range tests {

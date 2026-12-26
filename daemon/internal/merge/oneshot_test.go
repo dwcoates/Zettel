@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 func TestAOneShotRequestMarksTheRequesterAndRepublishesTheRoster(t *testing.T) {
@@ -22,7 +22,7 @@ func TestAOneShotRequestMarksTheRequesterAndRepublishesTheRoster(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
-	if state, ok := h.entryState(); !ok || state != wsm.MergeRequested {
+	if state, ok := h.entryState(); !ok || state != mergestate.MergeRequested {
 		t.Fatalf("queue entry = (%v, %v), want a request waiting on the turn", state, ok)
 	}
 	if !h.oneShot() {
@@ -47,7 +47,7 @@ func TestAOneShotMergeClosesTheRequesterOnceItLands(t *testing.T) {
 	h.git.tagsMerged = []string{"0.0.1"}
 	// An agent's merge onto Zettel's master names its version increment.
 	source := ownBranch
-	source.Version = &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
+	source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
 	if err := h.requestOneShot(t, source); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
@@ -69,10 +69,10 @@ func TestAOneShotMergeClosesTheRequesterOnceItLands(t *testing.T) {
 func TestAOneShotRequestThatContradictsItselfIsAnErrorAndRecordsNothing(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 	}{
-		{name: "kept open", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true}},
-		{name: "another branch", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "feature"}},
+		{name: "kept open", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true}},
+		{name: "another branch", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "feature"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

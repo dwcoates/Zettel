@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE 2026-12-22 INCIDENT, deterministically: an agent's create prompt stood
@@ -39,9 +39,9 @@ func createPrompt(turn ids.TurnID) Submission {
 
 // heldCreatePromptRow records a create prompt already held on KIND, as a
 // predecessor daemon or an earlier edge left it.
-func heldCreatePromptRow(t *testing.T, h *harness, kind wsm.HoldKind) {
+func heldCreatePromptRow(t *testing.T, h *harness, kind promptstate.HoldKind) {
 	t.Helper()
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: "t1", Said: userSaid("do the work"), Hold: &kind,
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED.String(), QueuedAt: instant,
 	}); err != nil {
@@ -69,7 +69,7 @@ func TestAnAgentsCreatePromptAtAColdGateIsPassedAndSentOnceTheSessionIsUp(t *tes
 
 	// Assert: held at the gate with the pass running.
 	<-called
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("t1 = %+v, want it held at the gate", h.db.hold("t1"))
 	}
 
@@ -96,7 +96,7 @@ func TestAUsersCreatePromptAtAColdGateWaitsForTheUsersAnswer(t *testing.T) {
 
 	// Assert: no pass, and it waits at the gate.
 	passesOfTheWorkspace(t, h, 0)
-	if !heldUnder(h, "t1", wsm.HoldReconnect) || started(h, "t1") {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) || started(h, "t1") {
 		t.Fatalf("t1 = %+v, started = %v; want it waiting for the user's answer", h.db.hold("t1"), h.sender.started())
 	}
 
@@ -123,22 +123,22 @@ func TestAGateRaisedOverAHeldCreatePromptIsPassed(t *testing.T) {
 			h.waitRevivals()
 		}},
 		{name: "a session-up edge finds it already held at the gate", arrange: func(t *testing.T, h *harness) {
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			parkAtGate(h)
 			h.q.ReleaseReconnectHolds(theWorkspace)
 		}},
 		{name: "a lease change finds it already held at the gate", arrange: func(t *testing.T, h *harness) {
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			parkAtGate(h)
 			h.q.OnLeaseChanged(theWorkspace)
 		}},
 		{name: "the boot finds the gate standing", arrange: func(t *testing.T, h *harness) {
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			parkAtGate(h)
 			driveBoot(t, h)
 		}},
 		{name: "the boot finds no shim and revives into the gate", arrange: func(t *testing.T, h *harness) {
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			h.noSession = true
 			h.reviveHook = func() { parkAtGate(h) }
 			driveBoot(t, h)
@@ -156,7 +156,7 @@ func TestAGateRaisedOverAHeldCreatePromptIsPassed(t *testing.T) {
 
 			// Assert
 			passesOfTheWorkspace(t, h, 1)
-			if !heldUnder(h, "t1", wsm.HoldReconnect) {
+			if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 				t.Fatalf("t1 = %+v, want it held at the gate", h.db.hold("t1"))
 			}
 		})
@@ -177,12 +177,12 @@ func TestTheBootLeavesEveryOtherHeldPromptAlone(t *testing.T) {
 		arrange func(t *testing.T, h *harness)
 	}{
 		{name: "a user's create prompt with no shim", arrange: func(t *testing.T, h *harness) {
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			h.noSession = true
 		}},
 		{name: "an agent's create prompt on a session with a shim and no gate", arrange: func(t *testing.T, h *harness) {
 			agentCreated(h)
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 		}},
 	}
 	for _, tt := range tests {
@@ -223,7 +223,7 @@ func TestAFailedPassForACreatePromptTellsItsCreatorOnce(t *testing.T) {
 		t.Fatalf("told = %+v, want %+v", got, want)
 	}
 	passesOfTheWorkspace(t, h, 1)
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("t1 = %+v, want it still held at the gate", h.db.hold("t1"))
 	}
 }
@@ -268,7 +268,7 @@ func TestAReadFailureOnTheCreatePassIsSurfaced(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			agentCreated(h)
-			heldCreatePromptRow(t, h, wsm.HoldReconnect)
+			heldCreatePromptRow(t, h, promptstate.HoldReconnect)
 			parkAtGate(h)
 
 			// Act

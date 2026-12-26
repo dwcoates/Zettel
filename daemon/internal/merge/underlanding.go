@@ -1,6 +1,8 @@
 package merge
 
-import "zettel/daemon/internal/wsm"
+import (
+	"zettel/daemon/internal/state/deploystate"
+)
 
 // This file says whether a merge LANDS now: from the step that moves its target,
 // once its gate has passed, until the landing is recorded and its deploy is asked
@@ -55,8 +57,8 @@ func (o *orchestrator) beginLandingLocked() (end func()) {
 // landsFrom reports whether a merge queue lead's finish started at STEP is
 // landing from its start: its gate has passed, and its target may have moved
 // already.
-func landsFrom(step wsm.RemediationStep) bool {
-	return step == wsm.RemediationLanding || step == wsm.RemediationDeploying
+func landsFrom(step deploystate.RemediationStep) bool {
+	return step == deploystate.RemediationLanding || step == deploystate.RemediationDeploying
 }
 
 // lands marks the run as landing until its execute returns. A run already marked

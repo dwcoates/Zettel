@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestEveryVerbTakingAWorkspaceOutOfTheOpenSectionRefusesARepositoryLead(t *testing.T) {
@@ -17,17 +17,17 @@ func TestEveryVerbTakingAWorkspaceOutOfTheOpenSectionRefusesARepositoryLead(t *t
 		verb func(v Verbs, ws ids.WorkspaceID) error
 	}{
 		{name: "a delivered finish", op: opFinish, verb: func(v Verbs, ws ids.WorkspaceID) error {
-			return v.Finish(context.Background(), ws, wsm.FinishByUser, wsm.OutcomeDelivered, wsm.ChildrenHold)
+			return v.Finish(context.Background(), ws, workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 		}},
 		{name: "an abandoned finish", op: opFinish, verb: func(v Verbs, ws ids.WorkspaceID) error {
-			return v.Finish(context.Background(), ws, wsm.FinishByUser, wsm.OutcomeAbandoned, wsm.ChildrenHold)
+			return v.Finish(context.Background(), ws, workspacestate.FinishByUser, workspacestate.OutcomeAbandoned, workspacestate.ChildrenHold)
 		}},
 		{name: "a standing finish", op: opStandingFinish, verb: func(v Verbs, ws ids.WorkspaceID) error {
-			_, err := v.FinishStanding(context.Background(), ws, wsm.FinishByAgent, wsm.OutcomeDelivered, wsm.ChildrenHold)
+			_, err := v.FinishStanding(context.Background(), ws, workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 			return err
 		}},
 		{name: "an agent's own finish", op: opFinish, verb: func(v Verbs, ws ids.WorkspaceID) error {
-			_, _, err := v.FinishSelf(context.Background(), ws, wsm.OutcomeDelivered, wsm.ChildrenHold)
+			_, _, err := v.FinishSelf(context.Background(), ws, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 			return err
 		}},
 		{name: "backlog", op: opSetBacklogged, verb: func(v Verbs, ws ids.WorkspaceID) error { return v.SetBacklogged(context.Background(), ws, true) }},
@@ -37,7 +37,7 @@ func TestEveryVerbTakingAWorkspaceOutOfTheOpenSectionRefusesARepositoryLead(t *t
 			// Arrange: the repository's lead, running a turn.
 			f := newFixture(t)
 			lead := f.workspace("w1", t.TempDir())
-			lead.Leads = wsm.SpaceRepository
+			lead.Leads = workspacestate.SpaceRepository
 			f.db.with(lead)
 			runningTurn(f, 0)
 
@@ -45,7 +45,7 @@ func TestEveryVerbTakingAWorkspaceOutOfTheOpenSectionRefusesARepositoryLead(t *t
 			err := tt.verb(f.verbs, "w1")
 
 			// Assert: refused before anything was done to the lead.
-			if !errors.Is(err, wsm.ErrRepositoryLeadStaysOpen) {
+			if !errors.Is(err, workspacestate.ErrRepositoryLeadStaysOpen) {
 				t.Fatalf("%s = %v, want ErrRepositoryLeadStaysOpen", tt.name, err)
 			}
 			if len(f.shim.killedTurns) != 0 || f.db.closedFlags["w1"] {
@@ -62,14 +62,14 @@ func TestShowingARepositoryLeadIsNeverRefused(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	lead := f.workspace("w1", t.TempDir())
-	lead.Leads = wsm.SpaceRepository
+	lead.Leads = workspacestate.SpaceRepository
 	f.db.with(lead)
 
 	// Act
 	err := f.verbs.SetBacklogged(context.Background(), "w1", false)
 
 	// Assert
-	if errors.Is(err, wsm.ErrRepositoryLeadStaysOpen) {
+	if errors.Is(err, workspacestate.ErrRepositoryLeadStaysOpen) {
 		t.Fatalf("SetBacklogged(false) = %v, want a show never refused for the lead", err)
 	}
 }

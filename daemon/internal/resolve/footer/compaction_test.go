@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // progress is one compaction phase frame.
@@ -787,7 +787,7 @@ func TestACompactionTurnsCloseEndsTheCompactingStep(t *testing.T) {
 	h.r.SetTurn(testWS, &TurnStarted{At: instant, Act: ActCompact})
 
 	// Act: the prompt queue's door closes the turn, with no vendor clear after.
-	h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
+	h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 
 	// Assert.
 	if got := h.status(t); got != "idle" {

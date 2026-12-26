@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -12,7 +13,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DOOR'S FEED HALF: a turn the prompt queue's door closed has exactly one
@@ -22,9 +22,9 @@ import (
 var closedAt = time.UnixMilli(1_700_000_123_000)
 
 // closeTurn tells the resolver the door closed a turn.
-func (h *harness) closeTurn(turn string, how wsm.TurnClose) {
+func (h *harness) closeTurn(turn string, how promptstate.TurnClose) {
 	h.t.Helper()
-	h.resolver.OnTurnClosed(testWorkspace, ids.TurnID(turn), wsm.RecordedClose{How: how, At: closedAt})
+	h.resolver.OnTurnClosed(testWorkspace, ids.TurnID(turn), promptstate.RecordedClose{How: how, At: closedAt})
 }
 
 // endingRows counts one turn's turn_ended rows across every feed.
@@ -65,15 +65,15 @@ func endingArm(ended *frontendv1.FeedTurnEnded) string {
 func TestATurnClosedWithNoTerminalIsEndedFromItsClose(t *testing.T) {
 	tests := []struct {
 		name     string
-		how      wsm.TurnClose
+		how      promptstate.TurnClose
 		wantArm  string
 		wantText string
 	}{
-		{name: "completed", how: wsm.CloseCompleted, wantArm: "concluded"},
-		{name: "killed", how: wsm.CloseKilled, wantArm: "interrupted"},
-		{name: "agent died", how: wsm.CloseAgentDied, wantArm: "agent_process_died", wantText: "the agent process died"},
-		{name: "orphaned", how: wsm.CloseOrphaned, wantArm: "turn_failed:closed:orphaned", wantText: "the turn was dropped"},
-		{name: "failed", how: wsm.CloseFailed, wantArm: "turn_failed:closed:failed", wantText: "the turn failed with an error"},
+		{name: "completed", how: promptstate.CloseCompleted, wantArm: "concluded"},
+		{name: "killed", how: promptstate.CloseKilled, wantArm: "interrupted"},
+		{name: "agent died", how: promptstate.CloseAgentDied, wantArm: "agent_process_died", wantText: "the agent process died"},
+		{name: "orphaned", how: promptstate.CloseOrphaned, wantArm: "turn_failed:closed:orphaned", wantText: "the turn was dropped"},
+		{name: "failed", how: promptstate.CloseFailed, wantArm: "turn_failed:closed:failed", wantText: "the turn failed with an error"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,7 +108,7 @@ func TestAKilledCloseWithNoTerminalDrawsAnUnsetCommand(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseKilled)
+	h.closeTurn("turn-1", promptstate.CloseKilled)
 
 	// Assert
 	if got := interruptedCommandWord(h.terminalRow("turn-1")); got != "unset" {
@@ -126,7 +126,7 @@ func TestAKilledCloseAfterAnInterjectionKeepsTheInterjection(t *testing.T) {
 	h.terminal("turn-1", userStop(byUserInterjection()), nil)
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseKilled)
+	h.closeTurn("turn-1", promptstate.CloseKilled)
 
 	// Assert
 	if got := interruptedCommandWord(h.terminalRow("turn-1")); got != "interjection" {
@@ -140,7 +140,7 @@ func TestATurnClosedEndsAtItsRecordedInstant(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseOrphaned)
+	h.closeTurn("turn-1", promptstate.CloseOrphaned)
 
 	// Assert
 	if got := h.terminalRow("turn-1").GetEndedAtMs(); got != closedAt.UnixMilli() {
@@ -157,7 +157,7 @@ func TestATurnClosedAfterItsTerminalKeepsTheTerminalsEnding(t *testing.T) {
 	}, nil)
 
 	// Act: the door closes the row after it.
-	h.closeTurn("turn-1", wsm.CloseOrphaned)
+	h.closeTurn("turn-1", promptstate.CloseOrphaned)
 
 	// Assert
 	if got := endingArm(h.terminalRow("turn-1")); got != "interrupted" {
@@ -177,7 +177,7 @@ func TestATurnClosedAfterAQueryDeathKeepsTheDeathsEnding(t *testing.T) {
 	}})
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseFailed)
+	h.closeTurn("turn-1", promptstate.CloseFailed)
 
 	// Assert
 	if got := endingArm(h.terminalRow("turn-1")); got != "query_died" {
@@ -192,10 +192,10 @@ func TestATurnClosedTwiceIsEndedOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "hello")
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseOrphaned)
+	h.closeTurn("turn-1", promptstate.CloseOrphaned)
 
 	// Assert
 	if got := endingArm(h.terminalRow("turn-1")); got != "agent_process_died" {
@@ -211,7 +211,7 @@ func TestATurnClosedThatTheFeedNeverSawOpenedDrawsNothing(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.closeTurn("turn-unseen", wsm.CloseOrphaned)
+	h.closeTurn("turn-unseen", promptstate.CloseOrphaned)
 
 	// Assert
 	if n := h.endingRows("turn-unseen"); n != 0 {
@@ -229,7 +229,7 @@ func TestATurnOpenedOnlyByTheDaemonIsEndedFromItsClose(t *testing.T) {
 	h.resolver.OnTurnOpened(testWorkspace, ids.TurnID("turn-7"))
 
 	// Act
-	h.closeTurn("turn-7", wsm.CloseAgentDied)
+	h.closeTurn("turn-7", promptstate.CloseAgentDied)
 
 	// Assert
 	if got := endingArm(h.terminalRow("turn-7")); got != "agent_process_died" {
@@ -243,7 +243,7 @@ func TestATurnClosedStopsItsPromptWorking(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
 
 	// Assert
 	for _, row := range h.rows(rootFeed()) {
@@ -257,7 +257,7 @@ func TestATurnClosedIsNoLongerTheTurnInFlight(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "hello")
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
 
 	// Act: a query death with no turn left in flight owes no terminal.
 	h.queryDied(&conversationv1.SessionQueryDied{})
@@ -274,7 +274,7 @@ func TestAnUndeclaredCloseIsDrawnAsAnUnexplainedEndAndRecordedAtError(t *testing
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.TurnClose(99))
+	h.closeTurn("turn-1", promptstate.TurnClose(99))
 
 	// Assert
 	if got := endingArm(h.terminalRow("turn-1")); got != "turn_failed:closed:99" {
@@ -291,7 +291,7 @@ func TestAnUndeclaredCloseIsDrawnAsAnUnexplainedEndAndRecordedAtError(t *testing
 func TestAReplayedTurnWithNoTerminalIsEndedFromItsRecordedClose(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseAgentDied, At: closedAt}}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseAgentDied, At: closedAt}}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "hello")))
@@ -308,7 +308,7 @@ func TestAReplayedTurnWithNoTerminalIsEndedFromItsRecordedClose(t *testing.T) {
 func TestAReplayedTurnsRecordedEndingLandsUnderItsOwnTurn(t *testing.T) {
 	// Arrange: an older turn with no terminal on the page, then a newer one.
 	h := newHarness(t)
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseOrphaned, At: closedAt}}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseOrphaned, At: closedAt}}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{},
@@ -334,7 +334,7 @@ func TestAReplayedTurnWhoseTerminalIsOnThePageKeepsThatTerminal(t *testing.T) {
 	// Arrange: the record says orphaned, but the page carries the turn's own
 	// terminal.
 	h := newHarness(t)
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseOrphaned, At: closedAt}}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseOrphaned, At: closedAt}}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{},
@@ -373,8 +373,8 @@ func TestAReplayedTurnAlreadyEndedLiveIsNotEndedAgain(t *testing.T) {
 	// Arrange: the live feed ended the turn; a reopen replays it again.
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "hello")
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseAgentDied, At: closedAt}}
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseAgentDied, At: closedAt}}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "hello")))
@@ -409,7 +409,7 @@ func TestAFoldedCloseDrawsNoEndingOfItsOwn(t *testing.T) {
 	h.deliverFoldedPrompt("turn-2", "turn-1", "also cover the edge case")
 
 	// Act
-	h.closeTurn("turn-2", wsm.CloseFolded)
+	h.closeTurn("turn-2", promptstate.CloseFolded)
 
 	// Assert
 	if n := h.endingRows("turn-2") + h.endingRows("turn-1"); n != 0 {
@@ -427,7 +427,7 @@ func TestAWithdrawnCloseDrawsNoEndingOfItsOwn(t *testing.T) {
 	h.deliverPrompt("turn-2", "also cover the edge case")
 
 	// Act
-	h.closeTurn("turn-2", wsm.CloseWithdrawn)
+	h.closeTurn("turn-2", promptstate.CloseWithdrawn)
 
 	// Assert
 	if n := h.endingRows("turn-2"); n != 0 {
@@ -443,8 +443,8 @@ func TestAReplayedTurnsRecordedEndingIsDrawnAtItsRecordedAddress(t *testing.T) {
 	// terminal on the page, then an ordinary turn.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease), "turn-2": nil}
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseOrphaned, At: closedAt}}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress(lease), "turn-2": nil}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseOrphaned, At: closedAt}}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{},
@@ -467,7 +467,7 @@ func TestATurnClosedLiveFollowsItsTurnsRowsAsAReplayKeysIt(t *testing.T) {
 	h.sendAt(settledResponse("unit-1", "the answer"), 200)
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseOrphaned)
+	h.closeTurn("turn-1", promptstate.CloseOrphaned)
 
 	// Assert
 	answer := h.orderOf(rootFeed(), h.responseRowID("unit-1"))

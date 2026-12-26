@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE KEEP-LIVE VERB IS THE SCHEDULED BEAT, ASKED FOR NOW (owner request,
@@ -135,7 +135,7 @@ func (k *Keeper) beginKeepLive(ctx context.Context, ws ids.WorkspaceID, done cha
 	}
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		refuse("unknown_workspace", &zettelv1.KeepLiveWorkspaceError{Cause: &zettelv1.KeepLiveWorkspaceError_UnknownWorkspace{
 			UnknownWorkspace: &zettelv1.KeepLiveWorkspaceUnknownWorkspace{},
 		}}, nil)

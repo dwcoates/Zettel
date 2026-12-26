@@ -10,7 +10,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // aLead is the workspace that repairs another's merge.
@@ -43,7 +44,7 @@ func (w *watchedStanding) ServesWorkspace(ws ids.WorkspaceID) bool {
 
 // follow runs followFixer for theWorkspace's merge on its own goroutine,
 // answering its end.
-func follow(ctx context.Context, h *harness, fixer ids.WorkspaceID, wait func(bool) (wsm.TurnClose, error)) <-chan error {
+func follow(ctx context.Context, h *harness, fixer ids.WorkspaceID, wait func(bool) (promptstate.TurnClose, error)) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := h.o.followFixer(ctx, theWorkspace, fixer, dlog.Context{}, wait)
@@ -93,15 +94,15 @@ func TestFollowFixerWaitsAgainOnlyForAFixerThatLeft(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			var waits []bool
-			wait := func(again bool) (wsm.TurnClose, error) {
+			wait := func(again bool) (promptstate.TurnClose, error) {
 				waits = append(waits, again)
 				if len(waits) > 1 {
-					return wsm.CloseCompleted, nil
+					return promptstate.CloseCompleted, nil
 				}
 				if tt.first != nil {
 					tt.first(t, h, tt.fixer)
 				}
-				return wsm.CloseCompleted, tt.firstErr
+				return promptstate.CloseCompleted, tt.firstErr
 			}
 
 			// Act
@@ -169,13 +170,13 @@ func TestFollowFixerWaitsForAFixerThisDaemonDoesNotDrive(t *testing.T) {
 			standing := watchStanding(h)
 			back := make(chan struct{})
 			early := false
-			done := follow(context.Background(), h, aLead, func(bool) (wsm.TurnClose, error) {
+			done := follow(context.Background(), h, aLead, func(bool) (promptstate.TurnClose, error) {
 				select {
 				case <-back:
 				default:
 					early = true
 				}
-				return wsm.CloseCompleted, nil
+				return promptstate.CloseCompleted, nil
 			})
 
 			receiveWithin(t, standing.asked, "the wait finding the workspace away")
@@ -199,9 +200,9 @@ func TestFollowFixerEndsWithItsMergeWhileTheFixerIsAway(t *testing.T) {
 	standing := watchStanding(h)
 	ctx, cancel := context.WithCancelCause(context.Background())
 	waited := false
-	done := follow(ctx, h, aLead, func(bool) (wsm.TurnClose, error) {
+	done := follow(ctx, h, aLead, func(bool) (promptstate.TurnClose, error) {
 		waited = true
-		return wsm.CloseCompleted, nil
+		return promptstate.CloseCompleted, nil
 	})
 
 	receiveWithin(t, standing.asked, "the wait finding the workspace away")
@@ -228,11 +229,11 @@ func TestAHandoverThatMovesTheLeadLeavesTheMergeItRepairsOutOfLine(t *testing.T)
 	h.o.mu.Unlock()
 	doc.Fixer = string(aLead)
 	h.db.mu.Lock()
-	h.db.turns[aLead] = []wsm.Turn{{ID: ids.TurnID(doc.Turn), Workspace: aLead}}
+	h.db.turns[aLead] = []promptstate.Turn{{ID: ids.TurnID(doc.Turn), Workspace: aLead}}
 	h.db.mu.Unlock()
 	standing := watchStanding(h)
 	left := make(chan struct{})
-	h.o.deps.AwaitTurnEnd = func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error) {
+	h.o.deps.AwaitTurnEnd = func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error) {
 		if err := h.o.SuspendForTransfer(context.Background(), aLead); err != nil {
 			t.Errorf("SuspendForTransfer: %v", err)
 		}
@@ -259,8 +260,8 @@ func TestAHandoverThatMovesTheLeadLeavesTheMergeItRepairsOutOfLine(t *testing.T)
 	if err != nil {
 		t.Fatalf("MergeQueue: %v", err)
 	}
-	if !slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool {
-		return e.Workspace == theWorkspace && e.State == wsm.MergeRemediating
+	if !slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool {
+		return e.Workspace == theWorkspace && e.State == mergestate.MergeRemediating
 	}) {
 		t.Fatalf("queue = %+v, want the merge still out of line under its repair", queue)
 	}
@@ -275,12 +276,12 @@ func TestAHandoverThatMovesTheLeadLeavesTheMergeItRepairsOutOfLine(t *testing.T)
 func TestARepairInPlaceIsFollowedAgainOnceTheLeadIsBack(t *testing.T) {
 	tests := []struct {
 		name string
-		wait func(r *run) (wsm.TurnClose, error)
+		wait func(r *run) (promptstate.TurnClose, error)
 	}{
-		{name: "a brief submitted at the head", wait: func(r *run) (wsm.TurnClose, error) {
+		{name: "a brief submitted at the head", wait: func(r *run) (promptstate.TurnClose, error) {
 			return r.handOffInPlace(context.Background(), AsideForTests, "turn-repair", "fix it", func(d *progressDoc) { d.Turn = "turn-repair" })
 		}},
-		{name: "a recorded repair taken up again", wait: func(r *run) (wsm.TurnClose, error) {
+		{name: "a recorded repair taken up again", wait: func(r *run) (promptstate.TurnClose, error) {
 			return r.reattachRepair(context.Background(), &progressDoc{Fixer: string(aLead), Turn: "turn-repair"}, "fix it", AsideForTests)
 		}},
 	}
@@ -290,22 +291,22 @@ func TestARepairInPlaceIsFollowedAgainOnceTheLeadIsBack(t *testing.T) {
 			b := batching(t, "a")
 			b.repairs, b.leadRepairs = "a", true
 			h := b.h
-			b.setMode(t, func(m *wsm.QueueBatching) {
-				m.Batch = &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-a", Name: "a", Branch: "a"}}}
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Batch = &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-a", Name: "a", Branch: "a"}}}
 			})
 			// A WAITING MEMBER'S RUN, which writes no progress record.
 			r := h.o.newBackgroundRun(context.Background(), func(error) {}, h.repoKey(), "ws-a", 0)
 			waits := 0
-			h.o.deps.AwaitTurnEnd = func(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+			h.o.deps.AwaitTurnEnd = func(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 				waits++
 				if ws != aLead || turn != "turn-repair" {
 					t.Errorf("waited on (%q, %q), want the lead's repairing turn", ws, turn)
 				}
 				if waits > 1 {
-					return wsm.CloseCompleted, nil
+					return promptstate.CloseCompleted, nil
 				}
 				h.db.mu.Lock()
-				h.db.turns[aLead] = []wsm.Turn{{ID: turn, Workspace: aLead}}
+				h.db.turns[aLead] = []promptstate.Turn{{ID: turn, Workspace: aLead}}
 				h.db.mu.Unlock()
 				if err := h.o.SuspendForTransfer(context.Background(), aLead); err != nil {
 					t.Errorf("SuspendForTransfer: %v", err)
@@ -320,7 +321,7 @@ func TestARepairInPlaceIsFollowedAgainOnceTheLeadIsBack(t *testing.T) {
 			closed, err := tt.wait(r)
 
 			// Assert
-			if err != nil || closed != wsm.CloseCompleted || waits != 2 {
+			if err != nil || closed != promptstate.CloseCompleted || waits != 2 {
 				t.Fatalf("the repair ended (%v, %v) after %d waits, want its turn's end on the second", closed, err, waits)
 			}
 		})

@@ -7,7 +7,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -18,8 +19,10 @@ func TestTurnEdgeRunnerCarriesOutOnlyItsOwnEdge(t *testing.T) {
 		"a turn ending unobserved": func(r *TurnEdgeRunner) { r.TurnEndedUnobserved("w1") },
 		"an ask opening":           func(r *TurnEdgeRunner) { r.NeedsInput("w1") },
 		"a landing":                func(r *TurnEdgeRunner) { r.Landed("w1") },
-		"a finish":                 func(r *TurnEdgeRunner) { r.Finished(wsm.Workspace{ID: "w1"}, wsm.OutcomeAbandoned) },
-		"a pull request owned":     func(r *TurnEdgeRunner) { r.PullRequestOwned("w1", wsm.PullRequestKey{}) },
+		"a finish": func(r *TurnEdgeRunner) {
+			r.Finished(workspacestate.Workspace{ID: "w1"}, workspacestate.OutcomeAbandoned)
+		},
+		"a pull request owned": func(r *TurnEdgeRunner) { r.PullRequestOwned("w1", linkstate.PullRequestKey{}) },
 	}
 	tests := []struct {
 		name  string

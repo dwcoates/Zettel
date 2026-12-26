@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -13,15 +14,14 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
-	"zettel/daemon/internal/wsm"
 )
 
 type fakeStandings struct {
-	standing wsm.Standing
+	standing sessionstate.Standing
 	err      error
 }
 
-func (f *fakeStandings) Standing(context.Context, wsm.WorkspaceID) (wsm.Standing, error) {
+func (f *fakeStandings) Standing(context.Context, ids.WorkspaceID) (sessionstate.Standing, error) {
 	return f.standing, f.err
 }
 
@@ -48,12 +48,12 @@ func newTestRegistry(standings *fakeStandings) (*Registry, *dlog.TestLogger) {
 func TestAWorkspaceHoldsTheLifecycleItsStandingNames(t *testing.T) {
 	tests := []struct {
 		name       string
-		standing   wsm.Standing
+		standing   sessionstate.Standing
 		wantRemote bool
 	}{
-		{name: "live with remote control off is ordinary", standing: wsm.StandingLiveOrdinary{}},
-		{name: "parked is ordinary", standing: wsm.StandingParked{}},
-		{name: "live with remote control on is remote", standing: wsm.StandingLiveRemote{}, wantRemote: true},
+		{name: "live with remote control off is ordinary", standing: sessionstate.StandingLiveOrdinary{}},
+		{name: "parked is ordinary", standing: sessionstate.StandingParked{}},
+		{name: "live with remote control on is remote", standing: sessionstate.StandingLiveRemote{}, wantRemote: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestAWorkspaceHoldsTheLifecycleItsStandingNames(t *testing.T) {
 
 func TestAWorkspaceKeepsItsOneLifecycleWhileItsStandingStands(t *testing.T) {
 	// Arrange
-	registry, _ := newTestRegistry(&fakeStandings{standing: wsm.StandingLiveOrdinary{}})
+	registry, _ := newTestRegistry(&fakeStandings{standing: sessionstate.StandingLiveOrdinary{}})
 
 	// Act
 	first, _ := registry.Of(context.Background(), "ws-1")
@@ -95,14 +95,14 @@ func TestAWorkspaceKeepsItsOneLifecycleWhileItsStandingStands(t *testing.T) {
 
 func TestTurningRemoteControlOnAndOffSwapsTheLifecycleAndRecordsIt(t *testing.T) {
 	// Arrange
-	standings := &fakeStandings{standing: wsm.StandingLiveOrdinary{}}
+	standings := &fakeStandings{standing: sessionstate.StandingLiveOrdinary{}}
 	registry, log := newTestRegistry(standings)
 	before, _ := registry.Of(context.Background(), "ws-1")
 
 	// Act
-	standings.standing = wsm.StandingLiveRemote{}
+	standings.standing = sessionstate.StandingLiveRemote{}
 	during, _ := registry.Of(context.Background(), "ws-1")
-	standings.standing = wsm.StandingLiveOrdinary{}
+	standings.standing = sessionstate.StandingLiveOrdinary{}
 	after, _ := registry.Of(context.Background(), "ws-1")
 
 	// Assert
@@ -165,12 +165,12 @@ func TestAStandingReadItsContextEndedDecidesNoLifecycleAndIsRecordedAtInfo(t *te
 func TestOrdinaryAndRemoteNameTheirLifecycleOrReportTheOther(t *testing.T) {
 	tests := []struct {
 		name         string
-		standing     wsm.Standing
+		standing     sessionstate.Standing
 		wantOrdinary bool
 		wantRemote   bool
 	}{
-		{name: "ordinary", standing: wsm.StandingLiveOrdinary{}, wantOrdinary: true},
-		{name: "remote", standing: wsm.StandingLiveRemote{}, wantRemote: true},
+		{name: "ordinary", standing: sessionstate.StandingLiveOrdinary{}, wantOrdinary: true},
+		{name: "remote", standing: sessionstate.StandingLiveRemote{}, wantRemote: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,7 +205,7 @@ func TestOrdinaryAndRemoteAnswerTheFailureOfTheStandingRead(t *testing.T) {
 
 func TestForgottenWorkspaceGetsAFreshLifecycle(t *testing.T) {
 	// Arrange
-	registry, _ := newTestRegistry(&fakeStandings{standing: wsm.StandingLiveOrdinary{}})
+	registry, _ := newTestRegistry(&fakeStandings{standing: sessionstate.StandingLiveOrdinary{}})
 	first, _ := registry.Of(context.Background(), "ws-1")
 
 	// Act

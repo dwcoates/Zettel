@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // heldOnReconnect reports a standing entry on the after-reconnect hold.
-func heldOnReconnect(h wsm.HeldPrompt) bool {
-	return h.Tombstone == nil && h.Hold != nil && *h.Hold == wsm.HoldReconnect
+func heldOnReconnect(h promptstate.HeldPrompt) bool {
+	return h.Tombstone == nil && h.Hold != nil && *h.Hold == promptstate.HoldReconnect
 }
 
 func TestASubmissionWhileHeldAndIdleIsItselfHeld(t *testing.T) {
@@ -24,7 +24,7 @@ func TestASubmissionWhileHeldAndIdleIsItselfHeld(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t2", "try now"))
 
 	// Assert
-	if err != nil || got.Delivered || got.Held == nil || *got.Held != wsm.HoldReconnect || got.Classification != nil {
+	if err != nil || got.Delivered || got.Held == nil || *got.Held != promptstate.HoldReconnect || got.Classification != nil {
 		t.Fatalf("Submit = (%+v, %v), want held after reconnect, unclassified", got, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestWhenTheTryServesThePromptsBehindAreClassifiedAgainstIt(t *testing.T) {
 
 	// Assert
 	got := standing(t, h, "t2")
-	if got.Hold != nil || got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if got.Hold != nil || got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("t2 = %+v, want released and classified against the tried turn", got)
 	}
 }

@@ -21,6 +21,8 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -36,7 +38,7 @@ const (
 // keeps running, the daemon serving it changes — so it holds the intake under
 // the same holder a shim relaunch does, and the queue's hold policy is the
 // same one.
-const QuiesceHolder = wsm.HolderRestart
+const QuiesceHolder = sessionstate.HolderRestart
 
 // Intake holds and releases one workspace's prompt intake across a handover.
 type Intake struct {
@@ -76,13 +78,13 @@ func NewIntake(db wsm.DB, queue promptqueue.Queue, log dlog.Logger) (*Intake, er
 // held the intake: the caller owns exactly what it took, and a transfer that
 // fails or is reclaimed releases THAT lease and never another holder's.
 //
-// A FINISHED WORKSPACE IS REFUSED, with an error wrapping wsm.ErrFinished and
+// A FINISHED WORKSPACE IS REFUSED, with an error wrapping workspacestate.ErrFinished and
 // nothing held. It is an answer the caller acts on, never a failed acquire: the
 // store holds nothing of a workspace that serves no more.
-func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, error) {
+func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
-	lease, err := i.db.AcquireLease(ctx, ws, QuiesceHolder, wsm.PolicyHold)
-	var heldErr *wsm.LeaseHeldError
+	lease, err := i.db.AcquireLease(ctx, ws, QuiesceHolder, sessionstate.PolicyHold)
+	var heldErr *sessionstate.LeaseHeldError
 	if errors.As(err, &heldErr) {
 		fields["holder"] = heldErr.Holder.String()
 		fields["lease"] = string(heldErr.Lease)
@@ -91,7 +93,7 @@ func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, 
 		i.queue.OnLeaseChanged(ws)
 		return "", nil
 	}
-	if errors.Is(err, wsm.ErrFinished) {
+	if errors.Is(err, workspacestate.ErrFinished) {
 		i.log.Info(opQuiesce, "the workspace is finished, so its intake takes no handover hold", fields)
 		return "", fmt.Errorf("handover: quiesce %q: %w", ws, err)
 	}

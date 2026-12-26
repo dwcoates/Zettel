@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -36,7 +37,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 const op = "daemon.promptroute"
@@ -109,7 +109,7 @@ func New(deps Deps) (*Router, error) {
 // no longer serves the workspace, or that is gone, took nothing, so where it
 // went is read again and the prompt sent there under the same idempotency key.
 // Each daemon is asked at most once.
-func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "origin": origin.String(), "idempotency_key": key}
 	if sentBy != nil || target != nil {
 		err := fmt.Errorf("promptroute: the prompt to %q names a sender or a sub-feed; the daemon's own prompts name neither", ws)
@@ -190,7 +190,7 @@ func TargetGone(err error) bool {
 }
 
 // forward submits the prompt to the daemon at ADDRESS.
-func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, delivery wsm.Delivery) (prompthandler.Outcome, error) {
+func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, delivery promptstate.Delivery) (prompthandler.Outcome, error) {
 	wire, err := prompthandler.DeliveryToWire(delivery)
 	if err != nil {
 		return prompthandler.Outcome{}, err

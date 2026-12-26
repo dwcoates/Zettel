@@ -7,15 +7,15 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestStartBackgroundCreateReportsOnItsOpAndSurvivesTheCallersContext(t *testing.T) {
 	// Arrange: a create held open until the caller's context is gone.
 	h := newHarness(t)
 	s := h.Server.(*server)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Verbs.createEntered = make(chan struct{})
 	h.Verbs.createRelease = make(chan struct{})
 	stream := proveDaemonSubscription(t, h)

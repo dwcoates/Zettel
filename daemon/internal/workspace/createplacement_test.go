@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // placedSpec is a standard create asked for by workspace REQUESTER and filed
@@ -32,7 +32,7 @@ func requesterIn(t *testing.T, f *fixture, repoDir string) *ids.WorkspaceID {
 
 // registeredFactsOf answers the facts the create of workspace ID registered
 // its row with, nil when none was.
-func registeredFactsOf(f *fixture, id ids.WorkspaceID) *wsm.RegisterFacts {
+func registeredFactsOf(f *fixture, id ids.WorkspaceID) *workspacestate.RegisterFacts {
 	for i := range f.db.registered {
 		if f.db.registered[i].CreationJob == id {
 			return &f.db.registered[i]
@@ -82,7 +82,7 @@ func TestCreateWithANewSubsectionRegistersItsGatherAndCreator(t *testing.T) {
 	f := newFixture(t)
 	spec := standardSpec(t, f)
 	spec.Requester = requesterIn(t, f, spec.RepoDir)
-	spec.Placement = &CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth work", Gather: []string{"a", "b"}}}
+	spec.Placement = &CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "auth work", Gather: []string{"a", "b"}}}
 
 	// Act
 	_, err := f.verbs.Create(context.Background(), spec)
@@ -203,7 +203,7 @@ func TestValidatePlacementPanicsOnAPlacementNamingBothOrNeither(t *testing.T) {
 		placement CreatePlacement
 	}{
 		{name: "neither", placement: CreatePlacement{}},
-		{name: "both", placement: CreatePlacement{Subsection: "a", NewSubsection: &wsm.NewSubsectionPlacement{Name: "b"}}},
+		{name: "both", placement: CreatePlacement{Subsection: "a", NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "b"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -232,11 +232,11 @@ func TestCreateAnswersTheRegistrysPlacementRefusalOnItsArmBeforeAnythingIsMade(t
 		wantArm    string
 		wantFields map[string]string
 	}{
-		{name: "an unknown subsection", err: &wsm.UnknownPlacementSubsectionError{Name: "nowhere"}, wantArm: ArmUnknownPlacementSubsection, wantFields: map[string]string{"name": "nowhere"}},
-		{name: "a blank new name", err: wsm.ErrBlankSubsectionName, wantArm: ArmBlankPlacementSubsectionName},
-		{name: "an unknown gathered workspace", err: &wsm.GatherUnknownError{Name: "ghost"}, wantArm: ArmGatherUnknownWorkspace, wantFields: map[string]string{"name": "ghost"}},
-		{name: "a gathered workspace that cannot be gathered", err: &wsm.GatherRefusedError{Workspace: "w-x", Name: "x", Why: "it is closed"}, wantArm: ArmGatherNotGatherable},
-		{name: "a child", err: wsm.ErrPlacementOnChild, wantArm: ArmPlacementOnChild},
+		{name: "an unknown subsection", err: &workspacestate.UnknownPlacementSubsectionError{Name: "nowhere"}, wantArm: ArmUnknownPlacementSubsection, wantFields: map[string]string{"name": "nowhere"}},
+		{name: "a blank new name", err: workspacestate.ErrBlankSubsectionName, wantArm: ArmBlankPlacementSubsectionName},
+		{name: "an unknown gathered workspace", err: &workspacestate.GatherUnknownError{Name: "ghost"}, wantArm: ArmGatherUnknownWorkspace, wantFields: map[string]string{"name": "ghost"}},
+		{name: "a gathered workspace that cannot be gathered", err: &workspacestate.GatherRefusedError{Workspace: "w-x", Name: "x", Why: "it is closed"}, wantArm: ArmGatherNotGatherable},
+		{name: "a child", err: workspacestate.ErrPlacementOnChild, wantArm: ArmPlacementOnChild},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -293,7 +293,7 @@ func TestCreateUndoesItselfWhenTheRegistryRefusesThePlacementAtRegister(t *testi
 	// Arrange: the registry accepts the check, then the register transaction refuses.
 	f := newFixture(t)
 	spec := placedSpec(t, f)
-	f.db.registerErr = &wsm.GatherRefusedError{Workspace: "w-x", Name: "x", Why: "it is already in a subsection"}
+	f.db.registerErr = &workspacestate.GatherRefusedError{Workspace: "w-x", Name: "x", Why: "it is already in a subsection"}
 
 	// Act
 	_, err := f.verbs.Create(context.Background(), spec)
@@ -328,7 +328,7 @@ func TestAUserOneShotIsBornInTheOneShotsSubsection(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	facts := registeredFactsOf(f, created.ID)
-	if facts == nil || facts.Placement == nil || *facts.Placement != (wsm.RegisterPlacement{OneShots: true}) {
+	if facts == nil || facts.Placement == nil || *facts.Placement != (workspacestate.RegisterPlacement{OneShots: true}) {
 		t.Fatalf("registered facts = %+v, want the placement into the one-shots subsection", facts)
 	}
 	if len(f.db.placementChecks) != 1 || !f.db.placementChecks[0].OneShots {

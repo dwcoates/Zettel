@@ -7,10 +7,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // askedStandard is a standard create the test workspace's agent asks for,
@@ -138,7 +138,7 @@ func TestACreateThatOwesNoReasonOrGivesOneIsMade(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 			// Act
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(tt.req(h)))

@@ -12,13 +12,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/testrun/roster"
 	"zettel/testrun/seatwait"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // streamingGate scripts one passing gate run that announces each suite.
@@ -715,7 +716,7 @@ func TestAGateWhoseRunnerCannotBeBuiltHoldsTheQueueInTheHostsName(t *testing.T) 
 	c.h.db.mu.Lock()
 	pause := c.h.db.pauses[c.h.repoKey()]
 	c.h.db.mu.Unlock()
-	if pause == nil || pause.By.Kind != wsm.MergeQueuePauserHost || !strings.Contains(pause.By.Cause, "too many open files in system") || pause.ToLand {
+	if pause == nil || pause.By.Kind != mergestate.MergeQueuePauserHost || !strings.Contains(pause.By.Cause, "too many open files in system") || pause.ToLand {
 		t.Fatalf("pause = %+v, want the host's pause naming the cause", pause)
 	}
 }
@@ -731,7 +732,7 @@ func TestAGateWhoseRunnerCannotBeBuiltSpendsNoFixingAttempt(t *testing.T) {
 		}
 	}
 	queued, err := c.h.db.MergeQueue(context.Background(), c.h.repoKey())
-	if err != nil || len(queued) != 1 || queued[0].State != wsm.MergeAdmitted {
+	if err != nil || len(queued) != 1 || queued[0].State != mergestate.MergeAdmitted {
 		t.Fatalf("queue = (%v, %v), want the merge still admitted in line", queued, err)
 	}
 }
@@ -805,7 +806,7 @@ func TestAGateWhoseRunnerCannotBeStartedHoldsTheQueueInTheHostsName(t *testing.T
 	c.h.db.mu.Lock()
 	pause := c.h.db.pauses[c.h.repoKey()]
 	c.h.db.mu.Unlock()
-	if pause == nil || pause.By.Kind != wsm.MergeQueuePauserHost || !strings.Contains(pause.By.Cause, "could not be started") {
+	if pause == nil || pause.By.Kind != mergestate.MergeQueuePauserHost || !strings.Contains(pause.By.Cause, "could not be started") {
 		t.Fatalf("pause = %+v, want the host's pause naming the start's failure", pause)
 	}
 }
@@ -979,7 +980,7 @@ func TestAGateWhoseWorkspaceNameCannotBeReadRunsNothing(t *testing.T) {
 	_, err := r.gatePhases(context.Background(), round, "tip", "head", noCheckpoint)
 
 	// Assert.
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, statepkg.ErrNotFound) {
 		t.Fatalf("gate err = %v, want the name's read failure", err)
 	}
 	h.runner.mu.Lock()
@@ -993,7 +994,7 @@ func TestAGateWhoseWorkspaceNameCannotBeReadRunsNothing(t *testing.T) {
 	}
 }
 
-// A GATE PROFILES ONLY WHEN ITS MERGE ASKED (wsm.MergeSource.ProfileGate),
+// A GATE PROFILES ONLY WHEN ITS MERGE ASKED (mergestate.MergeSource.ProfileGate),
 // and says so.
 func TestAGateProfilesOnlyWhenItsMergeAsked(t *testing.T) {
 	for _, asked := range []bool{true, false} {
@@ -1003,7 +1004,7 @@ func TestAGateProfilesOnlyWhenItsMergeAsked(t *testing.T) {
 			h.emacsRepo()
 			h.landsCleanly("abc123def4567")
 			h.gatePasses("daemon")
-			if err := h.request(t, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, ProfileGate: asked}, RequestedByUser); err != nil {
+			if err := h.request(t, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, ProfileGate: asked}, RequestedByUser); err != nil {
 				t.Fatalf("request: %v", err)
 			}
 
@@ -1578,7 +1579,7 @@ func TestAnAgentsMergeRequestStartsNoTestRun(t *testing.T) {
 	if starts != 0 {
 		t.Fatalf("test service runs = %d, want none before the merge is queued", starts)
 	}
-	if state, ok := h.entryState(); !ok || state != wsm.MergeRequested {
+	if state, ok := h.entryState(); !ok || state != mergestate.MergeRequested {
 		t.Fatalf("queue entry = %v, %v; want the merge recorded at once", state, ok)
 	}
 }

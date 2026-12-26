@@ -8,6 +8,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,7 +20,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeGathers is the gather service: Create submits once to the harness
@@ -26,13 +27,13 @@ import (
 // target, and answers resp or err.
 type fakeGathers struct {
 	req     gather.Request
-	target  wsm.Workspace
+	target  workspacestate.Workspace
 	turn    ids.TurnID
 	refused *zettelv1.SubmitPromptError
 	subErr  error
 	resp    *zettelv1.GatherWorkspacesResponse
 	status  *zettelv1.GetGatherStatusResponse
-	asked   wsm.GatherID
+	asked   noticestate.GatherID
 	err     error
 }
 
@@ -50,7 +51,7 @@ func (f *fakeGathers) Create(ctx context.Context, req gather.Request) (*zettelv1
 	return f.resp, nil
 }
 
-func (f *fakeGathers) Status(_ context.Context, id wsm.GatherID) (*zettelv1.GetGatherStatusResponse, error) {
+func (f *fakeGathers) Status(_ context.Context, id noticestate.GatherID) (*zettelv1.GetGatherStatusResponse, error) {
 	f.asked = id
 	return f.status, f.err
 }
@@ -289,7 +290,7 @@ func TestAgentSentPrompt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			to := wsm.Workspace{ID: "w-to", Dir: "/tmp/w-to"}
+			to := workspacestate.Workspace{ID: "w-to", Dir: "/tmp/w-to"}
 			sender := &workspacev1.WorkspaceRef{Id: "w-from", Dir: "/tmp/w-from"}
 
 			// Act

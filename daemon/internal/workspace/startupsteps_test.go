@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
 )
 
 // stepNames is the fixture's reported steps by name, with a vendor retry's
@@ -44,18 +44,18 @@ func TestTheFleetReportsEveryBringUpStep(t *testing.T) {
 	}{
 		{name: "a fresh start", want: []string{"starting_session", "serving", "up"}},
 		{name: "a resumed conversation", arrange: func(f *fleetFixture) {
-			f.db.sessions["w1"] = wsm.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
+			f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
 		}, want: []string{"starting_session", "serving", "resuming", "up"}},
 		{name: "a hibernated workspace is woken", arrange: func(f *fleetFixture) {
-			f.db.sessions["w1"] = wsm.Session{Workspace: "w1", VendorSessionID: "vendor-1",
-				Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
+			f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-1",
+				Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 		}, want: []string{"waking", "serving", "resuming", "up"}},
 		{name: "an adopted survivor", arrange: func(f *fleetFixture) {
 			f.probeState = sessionlock.StateHeld
 			f.socketState = shimsocket.StateLive
 		}, want: []string{"starting_session", "serving", "up"}},
 		{name: "a resume parked at its cold gate", arrange: func(f *fleetFixture) {
-			f.db.sessions["w1"] = wsm.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
+			f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-1"}
 			f.client.response = coldResponse()
 		}, want: []string{"starting_session", "serving", "resuming", "cold_gate"}},
 		{name: "a vendor start retried, then up", arrange: func(f *fleetFixture) {

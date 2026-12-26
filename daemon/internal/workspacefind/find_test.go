@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	idspkg "zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // at is a fixed instant DAYS days into the fixture's calendar.
@@ -21,13 +23,13 @@ func at(days int) time.Time {
 func ptr[T any](v T) *T { return &v }
 
 var (
-	doom  = wsm.Repository{ID: "repo-doom", Dir: "/src/doom"}
-	other = wsm.Repository{ID: "repo-other", Dir: "/src/other"}
+	doom  = workspacestate.Repository{ID: "repo-doom", Dir: "/src/doom"}
+	other = workspacestate.Repository{ID: "repo-other", Dir: "/src/other"}
 )
 
 // record is a workspace of REPO created on day CREATED.
-func record(id, name string, repo wsm.Repository, created int) wsm.Workspace {
-	return wsm.Workspace{ID: wsm.WorkspaceID(id), Kind: wsm.WorkspaceKindRepository, Repo: repo.ID, Name: name, Branch: name, CreatedAt: at(created)}
+func record(id, name string, repo workspacestate.Repository, created int) workspacestate.Workspace {
+	return workspacestate.Workspace{ID: idspkg.WorkspaceID(id), Kind: workspacestate.WorkspaceKindRepository, Repo: repo.ID, Name: name, Branch: name, CreatedAt: at(created)}
 }
 
 // ids answers the found workspaces' ids, in order.
@@ -45,8 +47,8 @@ const (
 )
 
 // turn is a turn of WS of ORIGIN with TEXT, started on day DAY.
-func turn(ws string, origin conversationv1.PromptOrigin, text string, day int) wsm.TurnStart {
-	return wsm.TurnStart{Workspace: wsm.WorkspaceID(ws), StartedAt: at(day), Origin: origin, CommandText: text}
+func turn(ws string, origin conversationv1.PromptOrigin, text string, day int) promptstate.TurnStart {
+	return promptstate.TurnStart{Workspace: idspkg.WorkspaceID(ws), StartedAt: at(day), Origin: origin, CommandText: text}
 }
 
 // fixture is three workspaces of two repositories: one open, one closed, one
@@ -59,27 +61,27 @@ func fixture() Records {
 	open.LastActivityAt = ptr(at(9))
 	closed := record("closed", "topbar-title", doom, 2)
 	closed.Finished = true
-	closed.Finish = &wsm.Finish{At: at(4), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}
+	closed.Finish = &workspacestate.Finish{At: at(4), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}
 	landed := record("landed", "store-prune", other, 5)
 	landed.Finished = true
 	landed.MergedAt = ptr(at(6))
-	creator := wsm.WorkspaceID("open")
+	creator := idspkg.WorkspaceID("open")
 	landed.RequestedBy = &creator
 	landed.Parent = &creator
-	summaries := map[wsm.WorkspaceID]wsm.WorkspaceSummary{
+	summaries := map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{
 		"open":   {Long: "The footer's clock drifts. Fix its tick.", Short: "Fix the footer's clock"},
 		"landed": {Long: "Old rows pile up. Prune them on a schedule.", Short: "Prune the store's old rows"},
 	}
 	return Records{
-		Workspaces:   []wsm.Workspace{open, closed, landed},
-		Repositories: []wsm.Repository{doom, other},
+		Workspaces:   []workspacestate.Workspace{open, closed, landed},
+		Repositories: []workspacestate.Repository{doom, other},
 		Summaries:    summaries,
-		Sessions: map[wsm.WorkspaceID]wsm.Session{
+		Sessions: map[idspkg.WorkspaceID]sessionstate.Session{
 			"open":   {Workspace: "open", ConfigDir: workRoot},
 			"landed": {Workspace: "landed", ConfigDir: personalRoot},
 			"closed": {Workspace: "closed", SelectedConfigDir: workRoot},
 		},
-		Turns: []wsm.TurnStart{
+		Turns: []promptstate.TurnStart{
 			turn("open", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "", 1),
 			turn("open", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "", 9),
 			turn("open", conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT, "/compact", 10),
@@ -110,15 +112,15 @@ func TestFindNarrowsByEveryCriterion(t *testing.T) {
 		{name: "text matches a long summary", query: Query{Text: ptr("schedule")}, want: []string{"landed"}},
 		{name: "text matching nothing finds nothing", query: Query{Text: ptr("nowhere")}, want: nil},
 		{name: "criteria combine", query: Query{Repository: ptr(doom.ID), Standing: ClosedStanding}, want: []string{"closed"}},
-		{name: "a creator keeps only what it asked for", query: Query{CreatedBy: ptr(wsm.WorkspaceID("open"))}, want: []string{"landed"}},
-		{name: "a creator that asked for nothing finds nothing", query: Query{CreatedBy: ptr(wsm.WorkspaceID("closed"))}, want: nil},
-		{name: "a parent keeps only its children", query: Query{Parent: ptr(wsm.WorkspaceID("open"))}, want: []string{"landed"}},
-		{name: "a parent with no children finds nothing", query: Query{Parent: ptr(wsm.WorkspaceID("closed"))}, want: nil},
+		{name: "a creator keeps only what it asked for", query: Query{CreatedBy: ptr(idspkg.WorkspaceID("open"))}, want: []string{"landed"}},
+		{name: "a creator that asked for nothing finds nothing", query: Query{CreatedBy: ptr(idspkg.WorkspaceID("closed"))}, want: nil},
+		{name: "a parent keeps only its children", query: Query{Parent: ptr(idspkg.WorkspaceID("open"))}, want: []string{"landed"}},
+		{name: "a parent with no children finds nothing", query: Query{Parent: ptr(idspkg.WorkspaceID("closed"))}, want: nil},
 		{name: "ended since keeps the open and those ended at or after it", query: Query{EndedSince: ptr(at(6))}, want: []string{"open", "landed"}},
 		{name: "ended since drops a workspace closed before it", query: Query{EndedSince: ptr(at(5))}, want: []string{"open", "landed"}},
 		{name: "ended since keeps a workspace closed at it", query: Query{EndedSince: ptr(at(4))}, want: []string{"open", "landed", "closed"}},
 		{name: "ended since judges a landed workspace by its landing", query: Query{EndedSince: ptr(at(7))}, want: []string{"open"}},
-		{name: "a parent and ended since combine", query: Query{Parent: ptr(wsm.WorkspaceID("open")), EndedSince: ptr(at(7))}, want: nil},
+		{name: "a parent and ended since combine", query: Query{Parent: ptr(idspkg.WorkspaceID("open")), EndedSince: ptr(at(7))}, want: nil},
 		{name: "a turn window keeps a workspace with an agent turn inside it", query: Query{Turned: &TurnWindow{Since: ptr(at(4)), Until: ptr(at(6))}}, want: []string{"landed"}},
 		{name: "a turn window is inclusive at both ends", query: Query{Turned: &TurnWindow{Since: ptr(at(5)), Until: ptr(at(9))}}, want: []string{"open", "landed"}},
 		{name: "a turn window since alone is open-ended up to now", query: Query{Turned: &TurnWindow{Since: ptr(at(6))}}, want: []string{"open"}},
@@ -126,7 +128,7 @@ func TestFindNarrowsByEveryCriterion(t *testing.T) {
 		{name: "a turn window with neither end keeps every workspace that took an agent turn", query: Query{Turned: &TurnWindow{}}, want: []string{"open", "landed"}},
 		{name: "a compaction inside a turn window is no agent turn", query: Query{Turned: &TurnWindow{Since: ptr(at(10))}}, want: nil},
 		{name: "a restart re-drive and a typed clear are no agent turns", query: Query{Turned: &TurnWindow{Since: ptr(at(3)), Until: ptr(at(3))}}, want: nil},
-		{name: "a login and a turn window combine", query: Query{LoginRepos: map[wsm.RepoID]bool{other.ID: true}, Turned: &TurnWindow{Since: ptr(at(6))}}, want: nil},
+		{name: "a login and a turn window combine", query: Query{LoginRepos: map[idspkg.RepoID]bool{other.ID: true}, Turned: &TurnWindow{Since: ptr(at(6))}}, want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -223,11 +225,11 @@ func TestFindAnswersEachWorkspacesRepositoryAndSummary(t *testing.T) {
 func TestFindLeavesOutThreads(t *testing.T) {
 	// Arrange
 	thread := record("thread", "chat", doom, 1)
-	thread.Kind = wsm.WorkspaceKindThread
+	thread.Kind = workspacestate.WorkspaceKindThread
 	agent := record("agent", "footer", doom, 1)
 
 	// Act
-	got, err := Find(Records{Workspaces: []wsm.Workspace{thread, agent}, Repositories: []wsm.Repository{doom}}, Query{})
+	got, err := Find(Records{Workspaces: []workspacestate.Workspace{thread, agent}, Repositories: []workspacestate.Repository{doom}}, Query{})
 
 	// Assert
 	if err != nil {
@@ -243,7 +245,7 @@ func TestFindFailsOnAWorkspaceOfAnUnregisteredRepository(t *testing.T) {
 	orphan := record("orphan", "lost", other, 1)
 
 	// Act
-	got, err := Find(Records{Workspaces: []wsm.Workspace{orphan}, Repositories: []wsm.Repository{doom}}, Query{})
+	got, err := Find(Records{Workspaces: []workspacestate.Workspace{orphan}, Repositories: []workspacestate.Repository{doom}}, Query{})
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "repo-other") {
@@ -257,17 +259,17 @@ func TestFindFailsOnAWorkspaceOfAnUnregisteredRepository(t *testing.T) {
 func TestLastActiveAtIsTheLatestEdge(t *testing.T) {
 	tests := []struct {
 		name string
-		edit func(*wsm.Workspace)
+		edit func(*workspacestate.Workspace)
 		want time.Time
 	}{
-		{name: "never active is its creation", edit: func(*wsm.Workspace) {}, want: at(1)},
-		{name: "a turn start", edit: func(w *wsm.Workspace) { w.LastActivityAt = ptr(at(3)) }, want: at(3)},
-		{name: "a turn end after the start", edit: func(w *wsm.Workspace) {
+		{name: "never active is its creation", edit: func(*workspacestate.Workspace) {}, want: at(1)},
+		{name: "a turn start", edit: func(w *workspacestate.Workspace) { w.LastActivityAt = ptr(at(3)) }, want: at(3)},
+		{name: "a turn end after the start", edit: func(w *workspacestate.Workspace) {
 			w.LastActivityAt = ptr(at(3))
 			w.LastTurnEndedAt = ptr(at(4))
 		}, want: at(4)},
-		{name: "a close", edit: func(w *wsm.Workspace) { w.Finish = &wsm.Finish{At: at(5)} }, want: at(5)},
-		{name: "a landing", edit: func(w *wsm.Workspace) { w.MergedAt = ptr(at(6)) }, want: at(6)},
+		{name: "a close", edit: func(w *workspacestate.Workspace) { w.Finish = &workspacestate.Finish{At: at(5)} }, want: at(5)},
+		{name: "a landing", edit: func(w *workspacestate.Workspace) { w.MergedAt = ptr(at(6)) }, want: at(6)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -317,7 +319,7 @@ func TestFindOnRosterKeepsOnlyDrawnWorkspacesAndAnswersHowEachIsDrawn(t *testing
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			records := fixture()
-			records.Drawn = map[wsm.WorkspaceID]Drawn{
+			records.Drawn = map[idspkg.WorkspaceID]Drawn{
 				"open":   {Section: OpenSection, Status: "thinking"},
 				"landed": {Section: MergedSection, Status: "done"},
 			}
@@ -345,25 +347,25 @@ func TestFindOnRosterKeepsOnlyDrawnWorkspacesAndAnswersHowEachIsDrawn(t *testing
 // (other): a work workspace, its child in the other repository, an
 // unrelated workspace of the other repository, and a grandchild under the
 // child.
-func loginFixture() []wsm.Workspace {
+func loginFixture() []workspacestate.Workspace {
 	work := record("work", "intake-routing", doom, 0)
 	child := record("child", "skill-script", other, 1)
 	child.Parent = &work.ID
 	unrelated := record("unrelated", "store-prune", other, 2)
 	grandchild := record("grandchild", "deep-fix", other, 3)
 	grandchild.Parent = &child.ID
-	return []wsm.Workspace{work, child, unrelated, grandchild}
+	return []workspacestate.Workspace{work, child, unrelated, grandchild}
 }
 
 func TestFindNarrowsToALogin(t *testing.T) {
 	tests := []struct {
 		name  string
-		repos map[wsm.RepoID]bool
+		repos map[idspkg.RepoID]bool
 		want  []string
 	}{
 		{name: "no login narrows nothing", repos: nil, want: []string{"grandchild", "unrelated", "child", "work"}},
-		{name: "a login keeps its repository's workspaces and their children", repos: map[wsm.RepoID]bool{doom.ID: true}, want: []string{"child", "work"}},
-		{name: "a login routed no repository keeps nothing", repos: map[wsm.RepoID]bool{}, want: nil},
+		{name: "a login keeps its repository's workspaces and their children", repos: map[idspkg.RepoID]bool{doom.ID: true}, want: []string{"child", "work"}},
+		{name: "a login routed no repository keeps nothing", repos: map[idspkg.RepoID]bool{}, want: nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -371,7 +373,7 @@ func TestFindNarrowsToALogin(t *testing.T) {
 			workspaces := loginFixture()
 
 			// Act
-			got, err := Find(Records{Workspaces: workspaces, Repositories: []wsm.Repository{doom, other}}, Query{LoginRepos: tc.repos})
+			got, err := Find(Records{Workspaces: workspaces, Repositories: []workspacestate.Repository{doom, other}}, Query{LoginRepos: tc.repos})
 
 			// Assert
 			if err != nil {
@@ -385,19 +387,19 @@ func TestFindNarrowsToALogin(t *testing.T) {
 }
 
 // fixIt is a whole summary.
-var fixIt = wsm.WorkspaceSummary{Long: "It is broken. Fix it.", Short: "Fix it"}
+var fixIt = workspacestate.WorkspaceSummary{Long: "It is broken. Fix it.", Short: "Fix it"}
 
 func TestSummaries(t *testing.T) {
 	tests := []struct {
 		name      string
-		summaries map[wsm.WorkspaceID]wsm.WorkspaceSummary
-		titles    map[wsm.WorkspaceID]string
-		want      map[wsm.WorkspaceID]wsm.WorkspaceSummary
+		summaries map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary
+		titles    map[idspkg.WorkspaceID]string
+		want      map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary
 	}{
-		{name: "a summary stands alone", summaries: map[wsm.WorkspaceID]wsm.WorkspaceSummary{"a": fixIt}, want: map[wsm.WorkspaceID]wsm.WorkspaceSummary{"a": fixIt}},
-		{name: "a vendor title stands in for no summary as a short summary", titles: map[wsm.WorkspaceID]string{"a": "Its title"}, want: map[wsm.WorkspaceID]wsm.WorkspaceSummary{"a": {Short: "Its title"}}},
-		{name: "a summary outranks the vendor title", summaries: map[wsm.WorkspaceID]wsm.WorkspaceSummary{"a": fixIt}, titles: map[wsm.WorkspaceID]string{"a": "Its title"}, want: map[wsm.WorkspaceID]wsm.WorkspaceSummary{"a": fixIt}},
-		{name: "neither is no entry", want: map[wsm.WorkspaceID]wsm.WorkspaceSummary{}},
+		{name: "a summary stands alone", summaries: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{"a": fixIt}, want: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{"a": fixIt}},
+		{name: "a vendor title stands in for no summary as a short summary", titles: map[idspkg.WorkspaceID]string{"a": "Its title"}, want: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{"a": {Short: "Its title"}}},
+		{name: "a summary outranks the vendor title", summaries: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{"a": fixIt}, titles: map[idspkg.WorkspaceID]string{"a": "Its title"}, want: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{"a": fixIt}},
+		{name: "neither is no entry", want: map[idspkg.WorkspaceID]workspacestate.WorkspaceSummary{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -415,7 +417,7 @@ func TestSummaries(t *testing.T) {
 func TestFindByLoginPanicsOnAParentTheListingDoesNotHold(t *testing.T) {
 	// Arrange: a child whose parent is missing from the listing.
 	orphan := record("orphan", "lost", other, 0)
-	missing := wsm.WorkspaceID("gone")
+	missing := idspkg.WorkspaceID("gone")
 	orphan.Parent = &missing
 	defer func() {
 		if recover() == nil {
@@ -424,13 +426,13 @@ func TestFindByLoginPanicsOnAParentTheListingDoesNotHold(t *testing.T) {
 	}()
 
 	// Act
-	_, _ = Find(Records{Workspaces: []wsm.Workspace{orphan}, Repositories: []wsm.Repository{doom, other}}, Query{LoginRepos: map[wsm.RepoID]bool{doom.ID: true}})
+	_, _ = Find(Records{Workspaces: []workspacestate.Workspace{orphan}, Repositories: []workspacestate.Repository{doom, other}}, Query{LoginRepos: map[idspkg.RepoID]bool{doom.ID: true}})
 }
 
 func TestIsAgentTurn(t *testing.T) {
 	tests := []struct {
 		name string
-		turn wsm.TurnStart
+		turn promptstate.TurnStart
 		want bool
 	}{
 		{name: "a user prompt", turn: turn("w", conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, "", 0), want: true},

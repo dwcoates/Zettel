@@ -7,7 +7,7 @@ import "time"
 // from another is only whether a keep-alive is scheduled for it: a minute
 // before it, this Keeper restores the session. The armed beats are the one
 // authority on that, so this Keeper states them to the views, and a view's
-// park reads its instant from what was stated (wsm.Park).
+// park reads its instant from what was stated (sessionstate.Park).
 //
 // STATED FOR EVERY WORKSPACE, PARKED OR NOT. A park is raised by the
 // stand-down (drain) on its own goroutine; were the instant stated only to a

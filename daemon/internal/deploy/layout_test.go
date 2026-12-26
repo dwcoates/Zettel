@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 )
 
 // standInDaemon writes a stand-in daemon binary whose body is script, so the
@@ -53,11 +53,11 @@ func TestBinaryMigrationKind(t *testing.T) {
 	tests := []struct {
 		name    string
 		script  string
-		want    wsm.MigrationKind
+		want    filestate.MigrationKind
 		wantErr bool
 	}{
-		{name: "a binary answers additive for the running layout", script: "[ \"$1\" = -migration-kind-from=13 ] && echo additive\n", want: wsm.MigrationAdditive},
-		{name: "a binary answers breaking", script: "echo breaking\n", want: wsm.MigrationBreaking},
+		{name: "a binary answers additive for the running layout", script: "[ \"$1\" = -migration-kind-from=13 ] && echo additive\n", want: filestate.MigrationAdditive},
+		{name: "a binary answers breaking", script: "echo breaking\n", want: filestate.MigrationBreaking},
 		{name: "a binary that fails is not read as any kind", script: "echo refused >&2; exit 2\n", wantErr: true},
 		{name: "an answer that names no kind is refused", script: "echo maybe\n", wantErr: true},
 	}

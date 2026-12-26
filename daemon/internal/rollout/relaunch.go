@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -18,7 +22,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -163,7 +166,7 @@ func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(
 			if held, merging, err := c.deps.DB.Lease(ctx, ws); err != nil {
 				c.log.Error(opRelaunch, "could not read the workspace's lease before the unforced bounce", dlog.WithCause(fields, err))
 				return fmt.Errorf("rollout: relaunch %q: read the lease: %w", ws, err)
-			} else if merging && held.Holder == wsm.HolderMerge {
+			} else if merging && held.Holder == sessionstate.HolderMerge {
 				c.log.Info(opRelaunch, "a merge holds the workspace; the unforced bounce waits for the merge to release it", dlog.Merge(fields, dlog.Context{"lease": string(held.ID)}))
 				return fmt.Errorf("rollout: relaunch %q: a merge holds the workspace: %w", ws, bounce.ErrDeferredBehindLease)
 			}
@@ -179,7 +182,7 @@ func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(
 		if endWork != nil {
 			endWork(ctx)
 		}
-		var lease *wsm.Lease
+		var lease *sessionstate.Lease
 		// mergeHeld records that the workspace's MERGE lease already holds its
 		// prompts for this restart (relaunchOnce), so no pass asks again.
 		mergeHeld := false
@@ -221,7 +224,7 @@ func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(
 // restart-pending hold (taken once per bounce, into *lease), the stand-down
 // and reap of `old`, the install and the resume. It answers the installed
 // shim and the resume's outcome.
-func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, old shimclient.Client, hasOld bool, lease **wsm.Lease, mergeHeld *bool, fields dlog.Context) (shimclient.Client, Resumed, error) {
+func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, old shimclient.Client, hasOld bool, lease **sessionstate.Lease, mergeHeld *bool, fields dlog.Context) (shimclient.Client, Resumed, error) {
 	// NO OTHER START REACHES THE WORKSPACE FROM THE PRELAUNCH TO THE RESUME.
 	// Once the old shim is down and the replacement is installed, the fleet
 	// holds a shim with no session, and any start -- an announcement reviving
@@ -309,14 +312,14 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 			c.log.Info(opRelaunch, "another holder took the workspace before the restart hold; the bounce waits for that holder to release it", dlog.WithCause(fields, err))
 			c.retirePrelaunch(ctx, fresh, reason, fields)
 			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: a %s holds the workspace: %w", ws, holder, bounce.ErrDeferredBehindLease)
-		} else if errors.Is(err, wsm.ErrNotFound) {
+		} else if errors.Is(err, state.ErrNotFound) {
 			// THE WORKSPACE WAS FORGOTTEN DURING ITS BOUNCE: nothing is left to
 			// replace, so the bounce ends unregistered, an outcome and never a
 			// failure (bounce.OutcomeOf), and the prelaunch is retired.
 			c.log.Info(opRelaunch, "the workspace was forgotten before the restart hold; nothing is left to relaunch", dlog.WithCause(fields, err))
 			c.retirePrelaunch(ctx, fresh, reason, fields)
 			return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: the workspace is gone: %w", ws, bounce.ErrUnregistered)
-		} else if errors.Is(err, wsm.ErrFinished) {
+		} else if errors.Is(err, workspacestate.ErrFinished) {
 			// THE WORKSPACE FINISHED DURING ITS BOUNCE, after the record was
 			// read open above: the store refuses every hold on a finished
 			// workspace, so this is the take that decides it. Nothing is left
@@ -438,7 +441,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	// THE REAP HAS PASSED, so both of the old shim's kernel locks are free
 	// and the prelaunched one takes them at its StartSession.
 	installed := c.deps.Clock.Now()
-	if err := c.deps.Shims.Install(ctx, ws, fresh); errors.Is(err, wsm.ErrNotFound) {
+	if err := c.deps.Shims.Install(ctx, ws, fresh); errors.Is(err, state.ErrNotFound) {
 		// THE WORKSPACE WAS FORGOTTEN AFTER THE RESTART HOLD, before the
 		// install could claim it (2026-11-21, e2e
 		// TestFaults/QueryEofEndsTheTurnAsQueryDied: the test's teardown
@@ -447,7 +450,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 		c.log.Info(opRelaunch, "the workspace was forgotten before the new shim was installed; nothing is left to relaunch", dlog.WithCause(fields, err))
 		c.retirePrelaunch(ctx, fresh, reason, fields)
 		return nil, Resumed{}, fmt.Errorf("rollout: relaunch %q: install the new shim: the workspace is gone: %w", ws, bounce.ErrUnregistered)
-	} else if errors.Is(err, wsm.ErrFinished) {
+	} else if errors.Is(err, workspacestate.ErrFinished) {
 		// THE WORKSPACE FINISHED AFTER THE RESTART HOLD: a merge that lands it
 		// takes no hold of its own to finish it. The claim refused the new
 		// shim, so the bounce is dropped as it is for one finished before the
@@ -831,15 +834,15 @@ func killRefusal(failure *shimv1.KillSessionFailure) string {
 // as the prompt queue holds every bounce behind one before it is taken
 // (promptqueue heldBehindHibernationLocked): the park is brief, and its
 // release takes the bounce on the session it left.
-func deferredBehindLease(reason RelaunchReason, force bool, err error) (wsm.LeaseHolder, bool) {
-	var held *wsm.LeaseHeldError
+func deferredBehindLease(reason RelaunchReason, force bool, err error) (sessionstate.LeaseHolder, bool) {
+	var held *sessionstate.LeaseHeldError
 	if !errors.As(err, &held) {
 		return 0, false
 	}
 	switch held.Holder {
-	case wsm.HolderMerge:
+	case sessionstate.HolderMerge:
 		return held.Holder, reason.waitsBehindAMerge() && !force
-	case wsm.HolderHibernate, wsm.HolderFinish:
+	case sessionstate.HolderHibernate, sessionstate.HolderFinish:
 		// A stand-down's lease releases on the session it leaves; a finish's
 		// releases once its record is written (then the rerun finds the
 		// workspace closed and drops the bounce) or once it is refused.
@@ -854,8 +857,8 @@ func deferredBehindLease(reason RelaunchReason, force bool, err error) (wsm.Leas
 // may take as standing in for its own hold: the verb suspended the merge
 // first. Any other bounce over a merge's lease still fails on it.
 func mergeHoldsTheWorkspace(reason RelaunchReason, err error) bool {
-	var held *wsm.LeaseHeldError
-	return reason == ReasonRestartVerb && errors.As(err, &held) && held.Holder == wsm.HolderMerge
+	var held *sessionstate.LeaseHeldError
+	return reason == ReasonRestartVerb && errors.As(err, &held) && held.Holder == sessionstate.HolderMerge
 }
 
 // release drops the restart-pending hold and TELLS THE QUEUE, which is what
@@ -869,7 +872,7 @@ func mergeHoldsTheWorkspace(reason RelaunchReason, err error) bool {
 // from a workspace that is still open stays an ERROR, as any other failure.
 func (c *controller) release(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, fields dlog.Context) {
 	if err := c.deps.DB.ReleaseLease(ctx, lease); err != nil {
-		if errors.Is(err, wsm.ErrNotFound) && c.closedUnder(ctx, ws, opRelaunch, fields) {
+		if errors.Is(err, state.ErrNotFound) && c.closedUnder(ctx, ws, opRelaunch, fields) {
 			c.log.Info(opRelaunch, "the workspace was closed under the relaunch; its close already released the restart-pending hold", dlog.WithCause(fields, err))
 			c.deps.LeaseChanged(ws)
 			return
@@ -887,7 +890,7 @@ func (c *controller) release(ctx context.Context, ws ids.WorkspaceID, lease ids.
 // recorded and answers false, so the missing hold is recorded at ERROR.
 func (c *controller) closedUnder(ctx context.Context, ws ids.WorkspaceID, op string, fields dlog.Context) bool {
 	record, err := c.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return true
 	}
 	if err != nil {
@@ -916,7 +919,7 @@ func (c *controller) endedWithContext(ctx context.Context, ws ids.WorkspaceID, s
 func (c *controller) recordRelaunchFault(ctx context.Context, ws ids.WorkspaceID, cause error, fields dlog.Context) {
 	c.log.Error(opRelaunch, "the resume failed; the workspace carries its own error", dlog.WithCause(fields, cause))
 	workspace := ws
-	if _, err := c.deps.DB.OpenFault(ctx, wsm.Fault{
+	if _, err := c.deps.DB.OpenFault(ctx, viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      FaultRelaunchFailed,
 		Detail:    "the relaunched shim could not resume the session",

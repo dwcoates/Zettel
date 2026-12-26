@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
 
@@ -25,27 +25,27 @@ func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string)
 	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
 	spec.RepoDir, spec.Name, spec.Model = repoDir, name, model
 	spec.Parent = &lead
-	spec.Landing = &wsm.LandingChoice{}
+	spec.Landing = &workspacestate.LandingChoice{}
 	spec.batchMediator = true
 	return spec
 }
 
 // CreateBatchMediator implements Verbs. A name that cannot be taken is a refusal
 // IsNameRefusal knows.
-func (v *verbs) CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (v *verbs) CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	agent := LeadAgentOf(cfg)
 	fields := dlog.Context{"repo": repoDir, "lead": string(lead), "name": name, "model": agent.Model}
 	made, err := v.Create(ctx, batchMediatorSpec(repoDir, lead, name, agent.Model))
 	if IsNameRefusal(err) {
 		v.deps.Log.Global().Info(opBatchMediators, "a batch's mediator cannot have the name chosen for it", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	if err != nil {
 		v.deps.Log.Global().Error(opBatchMediators, "a batch's mediator could not be made", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, fmt.Errorf("make the batch mediator %q: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("make the batch mediator %q: %w", name, err)
 	}
 	if err := v.setLeadEffort(ctx, made.ID, agent.Effort); err != nil {
-		return wsm.Workspace{}, errors.Join(err, v.UndoCreation(context.WithoutCancel(ctx), made.ID))
+		return workspacestate.Workspace{}, errors.Join(err, v.UndoCreation(context.WithoutCancel(ctx), made.ID))
 	}
 	v.deps.Log.Global().Info(opBatchMediators, "made a batch's mediator", withWorkspace(fields, made.ID))
 	return made, nil
@@ -54,7 +54,7 @@ func (v *verbs) CreateBatchMediator(ctx context.Context, repoDir string, lead id
 // CloseBatchMediator implements Verbs: finishes WS as delivered, interrupting nothing.
 // What must end first is a refusal IsFinishRefusal knows.
 func (v *verbs) CloseBatchMediator(ctx context.Context, ws ids.WorkspaceID) error {
-	return v.finishQuietly(ctx, ws, wsm.FinishByDaemon, wsm.OutcomeDelivered, wsm.ChildrenHold)
+	return v.finishQuietly(ctx, ws, workspacestate.FinishByDaemon, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 }
 
 // IsNameRefusal reports whether ERR, from a create, refuses the name it was given.

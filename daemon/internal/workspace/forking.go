@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // A FORK IS MADE AT ITS FIRST BRING-UP (docs/protobuf-design/fork-lineage.md).
@@ -114,12 +114,12 @@ const DefaultForkHoldBound = 4 * time.Second
 // madeFork is what one fork answered: the vendor id to resume, and its lineage.
 type madeFork struct {
 	vendorSessionID string
-	lineage         wsm.ForkLineage
+	lineage         sessionstate.ForkLineage
 }
 
 // makeFork makes WS's pending fork through CLIENT (the child's held shim) and
 // records it, answering the vendor session id the bring-up resumes.
-func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending wsm.PendingFork) (string, error) {
+func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent": string(pending.Parent)})
 	if pending.Own() {
 		return f.makeOwnFork(ctx, log, ws, client, pending)
@@ -221,7 +221,7 @@ func (f *Fleet) forkRolledBack(ctx context.Context, log dlog.Logger, ws ids.Work
 // is filed under, which the create read from the file. What was rolled back in
 // it no record here says, so a file whose end a rollback dropped, with nothing
 // sent since, is forked with that end.
-func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending wsm.PendingFork) (string, error) {
+func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent_vendor_session_id": pending.ParentVendorSessionID})
 	settled := context.WithoutCancel(ctx) // see start
 	dir, root, err := f.ownForkLocation(settled, log, ws, pending)
@@ -252,7 +252,7 @@ func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // ownForkLocation answers where the conversation an own fork copies is
 // filed: the transcript's directory and root for a fork of a transcript file,
 // else WS's own directory and the account root its session records.
-func (f *Fleet) ownForkLocation(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, pending wsm.PendingFork) (string, string, error) {
+func (f *Fleet) ownForkLocation(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, pending sessionstate.PendingFork) (string, string, error) {
 	if !pending.Transcript.IsZero() {
 		log.Info(opBringUp, "the own fork copies a transcript file's conversation", dlog.Context{
 			"parent_dir": pending.Transcript.Dir, "parent_account_root": pending.Transcript.AccountRoot,
@@ -679,7 +679,7 @@ func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client,
 		}
 		return madeFork{
 			vendorSessionID: result.Success.GetVendorSessionId(),
-			lineage: wsm.ForkLineage{
+			lineage: sessionstate.ForkLineage{
 				Workspace:   ws,
 				Parent:      parent,
 				ParentBook:  result.Success.GetParentBook().GetValue(),
@@ -723,7 +723,7 @@ func (f *Fleet) noteLineage(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // inheritedBooks is the recorded lineage as a resume names it: each link's
 // parent book, nearest parent first, and nothing for a workspace that is no
 // fork.
-func inheritedBooks(lineage []wsm.ForkLineage) []*conversationv1.AgentId {
+func inheritedBooks(lineage []sessionstate.ForkLineage) []*conversationv1.AgentId {
 	if len(lineage) == 0 {
 		return nil
 	}
@@ -735,7 +735,7 @@ func inheritedBooks(lineage []wsm.ForkLineage) []*conversationv1.AgentId {
 }
 
 // lineageSegments is the recorded lineage as the feed pages it.
-func lineageSegments(lineage []wsm.ForkLineage) []feed.LineageSegment {
+func lineageSegments(lineage []sessionstate.ForkLineage) []feed.LineageSegment {
 	if len(lineage) == 0 {
 		return nil
 	}

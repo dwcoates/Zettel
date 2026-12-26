@@ -15,12 +15,13 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // recordedGate is the gate a shim judged for vendor-1, as recorded.
-func recordedGate() wsm.ColdGateRecord {
-	return wsm.ColdGateRecord{
+func recordedGate() sessionstate.ColdGateRecord {
+	return sessionstate.ColdGateRecord{
 		VendorSessionID: "vendor-1",
 		Cold:            coldResponse().GetFailure().GetCold(),
 		ConfigDir:       "/accounts/work",
@@ -386,7 +387,7 @@ func TestAStartOfAWorkspaceWithNoLogSinkRaisesNoRecordedGate(t *testing.T) {
 // workspace lock and listens on its socket, and its park was not taken (the
 // bring-up hold). The kernel facts follow the process: its kill frees the lock
 // and the socket, as the real shim's exit does.
-func gateOverRunningSession(t *testing.T, f *fleetFixture) wsm.Workspace {
+func gateOverRunningSession(t *testing.T, f *fleetFixture) workspacestate.Workspace {
 	t.Helper()
 	ws := f.workspace("w1")
 	parkedGate(t, f, ws)

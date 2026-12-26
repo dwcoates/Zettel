@@ -5,7 +5,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 )
 
@@ -16,13 +17,13 @@ const opStanding = "daemon.merge.standing"
 // queueHeld reports whether REPO's queue's HEAD may advance nothing now: it
 // is paused, this daemon may not advance its queues across a handover
 // (Standing.ServesQueue), or its merge queue lead holds it (deployHold): a
-// deploy owes a check its lead has not decided (wsm.DeployCheck), or the
-// lead's own remediation finish stands (wsm.RemediationFinish), from its
+// deploy owes a check its lead has not decided (deploystate.DeployCheck), or the
+// lead's own remediation finish stands (deploystate.RemediationFinish), from its
 // first finish until its deploy owes the next check. It is THE ONE ANSWER every
 // step that moves the head asks -- an admission, a resume, a drain -- so none
 // of them can advance a queue another of them holds, and no order between an
 // approval and a finish can let the head through while the fix is under way.
-func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+func (o *orchestrator) queueHeld(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
 	return o.held(ctx, repo, deployHold.holdsQueue)
 }
 
@@ -32,7 +33,7 @@ func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, e
 // (untilLandable). It begins as the deploy's daemon takes the queue on, or at
 // the deploy's end when it started none (owner rulings, 2026-12-25). A pause, a
 // handover, and a fix under way, whose landing would move the target, hold that too.
-func (o *orchestrator) preparesBatch(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+func (o *orchestrator) preparesBatch(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
 	held, err := o.held(ctx, repo, func(h deployHold) bool { return !h.letsPrepare(o.startedAt) })
 	return !held, err
 }
@@ -45,7 +46,7 @@ func (o *orchestrator) preparesBatch(ctx context.Context, repo wsm.RepoKey) (boo
 // checks approve, and stopping it would add the assessment to every merge's
 // wait. Once a fix is dispatched or finishing, its landing would make that
 // work stale, so none starts until it lands.
-func (o *orchestrator) speculationHeld(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+func (o *orchestrator) speculationHeld(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
 	held, err := o.held(ctx, repo, deployHold.holdsSpeculation)
 	if err != nil || held {
 		return held, err
@@ -60,7 +61,7 @@ func (o *orchestrator) speculationHeld(ctx context.Context, repo wsm.RepoKey) (b
 // held answers whether REPO's queue is paused, held by a handover, or held
 // by its merge queue lead as HOLDS judges it. A read that fails is answered,
 // never taken for "not held"; the store records it.
-func (o *orchestrator) held(ctx context.Context, repo wsm.RepoKey, holds func(deployHold) bool) (bool, error) {
+func (o *orchestrator) held(ctx context.Context, repo mergestate.RepoKey, holds func(deployHold) bool) (bool, error) {
 	paused, err := o.deps.DB.MergeQueuePaused(ctx, repo)
 	if err != nil {
 		return false, err
@@ -99,18 +100,18 @@ const (
 // chain ends only for the next check's brief.
 type deployHold struct {
 	// check is the queue's owed check, nil for none.
-	check *wsm.DeployCheck
+	check *deploystate.DeployCheck
 	// finish is the oldest remediation finish holding the queue, nil for
 	// none.
-	finish *wsm.RemediationFinish
+	finish *deploystate.RemediationFinish
 	// deploying is the landed merge still deploying, nil for none. It holds
 	// the head from its landing's teardown, before its deploy owes the check.
-	deploying *wsm.DeployingMerge
+	deploying *deploystate.DeployingMerge
 }
 
 // deployHoldOf reads what holds REPO's queue for its merge queue lead, in one
 // snapshot of the store (wsm.DeployCheckHoldOf).
-func (o *orchestrator) deployHoldOf(ctx context.Context, repo wsm.RepoKey) (deployHold, error) {
+func (o *orchestrator) deployHoldOf(ctx context.Context, repo mergestate.RepoKey) (deployHold, error) {
 	read, err := o.deps.DB.DeployCheckHoldOf(ctx, repo)
 	if err != nil {
 		return deployHold{}, err
@@ -127,9 +128,9 @@ func (o *orchestrator) deployHoldOf(ctx context.Context, repo wsm.RepoKey) (depl
 
 // finishHolds reports whether a finish at STEP holds its queue: every step
 // before its deploy began, the fixing a failed gate sent it back to included.
-func finishHolds(step wsm.RemediationStep) bool {
+func finishHolds(step deploystate.RemediationStep) bool {
 	switch step {
-	case wsm.RemediationGating, wsm.RemediationFixing, wsm.RemediationLanding, wsm.RemediationDeploying:
+	case deploystate.RemediationGating, deploystate.RemediationFixing, deploystate.RemediationLanding, deploystate.RemediationDeploying:
 		return true
 	}
 	return false

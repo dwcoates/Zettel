@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // since is the fixed instant every TestHeldSince case measures against.
@@ -21,30 +21,30 @@ var since = instant
 func TestHeldSince(t *testing.T) {
 	tests := []struct {
 		name     string
-		standing []wsm.HeldPrompt
+		standing []promptstate.HeldPrompt
 		want     []ids.TurnID
 	}{
 		{
 			name: "a session act held prompt is skipped even though queued after since",
-			standing: []wsm.HeldPrompt{
-				{Turn: "act1", QueuedAt: since.Add(time.Minute), Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "model-x"}},
+			standing: []promptstate.HeldPrompt{
+				{Turn: "act1", QueuedAt: since.Add(time.Minute), Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "model-x"}},
 			},
 			want: nil,
 		},
 		{
 			name: "a prompt queued strictly before since is skipped",
-			standing: []wsm.HeldPrompt{
+			standing: []promptstate.HeldPrompt{
 				{Turn: "t0", QueuedAt: since.Add(-time.Minute)},
 			},
 			want: nil,
 		},
 		{
 			name: "survivors are kept in their original queue order, skips interleaved",
-			standing: []wsm.HeldPrompt{
-				{Turn: "t0", QueuedAt: since.Add(-time.Minute)},                                                     // before since: skipped
-				{Turn: "act1", QueuedAt: since.Add(time.Minute), Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "m"}}, // session act: skipped
-				{Turn: "t1", QueuedAt: since},                                                                       // at since: kept
-				{Turn: "t2", QueuedAt: since.Add(2 * time.Minute)},                                                  // after since: kept
+			standing: []promptstate.HeldPrompt{
+				{Turn: "t0", QueuedAt: since.Add(-time.Minute)},                                                                     // before since: skipped
+				{Turn: "act1", QueuedAt: since.Add(time.Minute), Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "m"}}, // session act: skipped
+				{Turn: "t1", QueuedAt: since},                      // at since: kept
+				{Turn: "t2", QueuedAt: since.Add(2 * time.Minute)}, // after since: kept
 			},
 			want: []ids.TurnID{"t1", "t2"},
 		},
@@ -68,7 +68,7 @@ func TestHeldSince(t *testing.T) {
 // judged verdict behind it.
 func seedHeld(t *testing.T, h *harness, turn ids.TurnID, when time.Time) {
 	t.Helper()
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace,
 		Turn:      turn,
 		Said:      userSaid("rolled-back prompt"),
@@ -259,7 +259,7 @@ func TestARollbackDuringATurnStartPerformsOnceTheStartSettles(t *testing.T) {
 }
 
 // putHold parks HELD, standing, in the fake DB for theWorkspace.
-func putHold(t *testing.T, h *harness, held wsm.HeldPrompt) {
+func putHold(t *testing.T, h *harness, held promptstate.HeldPrompt) {
 	t.Helper()
 	held.Workspace = theWorkspace
 	if held.Said == nil {
@@ -274,13 +274,13 @@ func putHold(t *testing.T, h *harness, held wsm.HeldPrompt) {
 // a turn runs, only the newest prompt the user sent, only when no agent
 // output was drawn since it was queued, and never one a delivery claims.
 func TestRollBackHeld(t *testing.T) {
-	user := func(turn ids.TurnID, at time.Time) wsm.HeldPrompt {
-		return wsm.HeldPrompt{Turn: turn, Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: at}
+	user := func(turn ids.TurnID, at time.Time) promptstate.HeldPrompt {
+		return promptstate.HeldPrompt{Turn: turn, Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: at}
 	}
 	tests := []struct {
 		name string
 		// holds are parked in queue order.
-		holds []wsm.HeldPrompt
+		holds []promptstate.HeldPrompt
 		// running is the turn in flight, empty for none.
 		running ids.TurnID
 		// answeredAt is when the feed last drew agent output; zero for never.
@@ -294,25 +294,25 @@ func TestRollBackHeld(t *testing.T) {
 	}{
 		{
 			name:    "the newest user prompt nothing answered is taken back",
-			holds:   []wsm.HeldPrompt{user("t1", since), user("t2", since.Add(time.Minute))},
+			holds:   []promptstate.HeldPrompt{user("t1", since), user("t2", since.Add(time.Minute))},
 			running: "t0", answeredAt: since.Add(30 * time.Second),
 			want:  "t2",
 			level: "info", message: "nothing answered the held prompt since it was queued, so it was taken back",
 		},
 		{
 			name:    "a webapp user prompt is the user's too",
-			holds:   []wsm.HeldPrompt{{Turn: "t1", Origin: "PROMPT_ORIGIN_WEBAPP_USER_SENT", QueuedAt: since}},
+			holds:   []promptstate.HeldPrompt{{Turn: "t1", Origin: "PROMPT_ORIGIN_WEBAPP_USER_SENT", QueuedAt: since}},
 			running: "t0",
 			want:    "t1",
 			level:   "info", message: "nothing answered the held prompt since it was queued, so it was taken back",
 		},
 		{
 			name: "a session act or a prompt the user did not send behind it is passed over",
-			holds: []wsm.HeldPrompt{
+			holds: []promptstate.HeldPrompt{
 				user("t1", since),
 				{Turn: "t2", Origin: "PROMPT_ORIGIN_MERGE_REVERT", QueuedAt: since.Add(time.Minute)},
 				{Turn: "t3", Origin: "PROMPT_ORIGIN_DEPLOY_MEDIATION", QueuedAt: since.Add(2 * time.Minute)},
-				{Turn: "t4", Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: since.Add(3 * time.Minute), Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "m"}},
+				{Turn: "t4", Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: since.Add(3 * time.Minute), Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "m"}},
 			},
 			running: "t0",
 			want:    "t1",
@@ -320,30 +320,30 @@ func TestRollBackHeld(t *testing.T) {
 		},
 		{
 			name:    "agent output drawn after it was queued keeps it held",
-			holds:   []wsm.HeldPrompt{user("t1", since)},
+			holds:   []promptstate.HeldPrompt{user("t1", since)},
 			running: "t0", answeredAt: since.Add(time.Second),
 			level: "info", message: "agent output was drawn after the held prompt was queued, so it stays held",
 		},
 		{
 			name:    "agent output drawn the instant it was queued keeps it held",
-			holds:   []wsm.HeldPrompt{user("t1", since)},
+			holds:   []promptstate.HeldPrompt{user("t1", since)},
 			running: "t0", answeredAt: since,
 			level: "info", message: "agent output was drawn after the held prompt was queued, so it stays held",
 		},
 		{
 			name:  "no turn running takes nothing back",
-			holds: []wsm.HeldPrompt{user("t1", since)},
+			holds: []promptstate.HeldPrompt{user("t1", since)},
 			level: "debug", message: "no turn runs, so no held prompt is taken back",
 		},
 		{
 			name:    "no prompt the user sent stands",
-			holds:   []wsm.HeldPrompt{{Turn: "t1", Origin: "PROMPT_ORIGIN_MERGE_REVERT", QueuedAt: since}},
+			holds:   []promptstate.HeldPrompt{{Turn: "t1", Origin: "PROMPT_ORIGIN_MERGE_REVERT", QueuedAt: since}},
 			running: "t0",
 			level:   "debug", message: "no prompt the user sent stands held",
 		},
 		{
 			name:    "a hold a delivery call claims is left to the delivery",
-			holds:   []wsm.HeldPrompt{user("t1", since)},
+			holds:   []promptstate.HeldPrompt{user("t1", since)},
 			running: "t0", claimed: "t1",
 			level: "info", message: "the held prompt is being delivered to the shim, so it is not taken back",
 		},
@@ -420,7 +420,7 @@ func TestRollBackHeldFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			putHold(t, h, wsm.HeldPrompt{Turn: "t1", Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: since})
+			putHold(t, h, promptstate.HeldPrompt{Turn: "t1", Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: since})
 			running := ids.TurnID("t0")
 			h.watcher.takeFacts(&running)
 			tt.arrange(h)

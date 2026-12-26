@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // t0 is the instant every test's events are relative to.
@@ -18,23 +18,23 @@ var t0 = time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
 
 // fakeStore is the durable session in memory.
 type fakeStore struct {
-	session *wsm.ZettelSession
+	session *accountstate.ZettelSession
 	readErr error
 	putErr  error
 	puts    int
 }
 
-func (s *fakeStore) ZettelSession(context.Context) (wsm.ZettelSession, bool, error) {
+func (s *fakeStore) ZettelSession(context.Context) (accountstate.ZettelSession, bool, error) {
 	if s.readErr != nil {
-		return wsm.ZettelSession{}, false, s.readErr
+		return accountstate.ZettelSession{}, false, s.readErr
 	}
 	if s.session == nil {
-		return wsm.ZettelSession{}, false, nil
+		return accountstate.ZettelSession{}, false, nil
 	}
 	return *s.session, true, nil
 }
 
-func (s *fakeStore) PutZettelSession(_ context.Context, session wsm.ZettelSession) error {
+func (s *fakeStore) PutZettelSession(_ context.Context, session accountstate.ZettelSession) error {
 	s.puts++
 	if s.putErr != nil {
 		return s.putErr
@@ -116,7 +116,7 @@ func TestNewStatesNothingBeforeAnySessionBegan(t *testing.T) {
 
 func TestNewCarriesThePersistedSessionAcrossADaemonRestart(t *testing.T) {
 	// Arrange: the session a daemon before this one persisted.
-	store := &fakeStore{session: &wsm.ZettelSession{StartedAt: t0, Began: wsm.SessionBeganLogin}}
+	store := &fakeStore{session: &accountstate.ZettelSession{StartedAt: t0, Began: accountstate.SessionBeganLogin}}
 
 	// Act.
 	_, pub, _ := newTracker(t, store)
@@ -157,7 +157,7 @@ func TestAnEditorStartBeginsASession(t *testing.T) {
 	if got.GetStartedAtMs() != t0.UnixMilli() || got.GetEditorStart() == nil {
 		t.Fatalf("stated %v, want an editor-start session at t0", got)
 	}
-	if store.session == nil || store.session.Began != wsm.SessionBeganEditorStart {
+	if store.session == nil || store.session.Began != accountstate.SessionBeganEditorStart {
 		t.Fatalf("persisted %+v, want the editor-start session", store.session)
 	}
 }
@@ -282,7 +282,7 @@ func TestViewPanicsOnACauseWsmNeverHolds(t *testing.T) {
 	}()
 
 	// Act.
-	view(wsm.ZettelSession{StartedAt: t0, Began: "reboot"})
+	view(accountstate.ZettelSession{StartedAt: t0, Began: "reboot"})
 }
 
 // TestRecordsCarryTheSessionsSharedContext asserts the tracker's records use
@@ -295,7 +295,7 @@ func TestRecordsCarryTheSessionsSharedContext(t *testing.T) {
 	tr.EditorStarted(context.Background(), t0)
 
 	// Assert.
-	want := wsm.ZettelSession{StartedAt: t0, Began: wsm.SessionBeganEditorStart}.LogContext()
+	want := accountstate.ZettelSession{StartedAt: t0, Began: accountstate.SessionBeganEditorStart}.LogContext()
 	for _, r := range log.Records() {
 		if r.Operation != "daemon.zettelsession.begin" {
 			continue
@@ -322,7 +322,7 @@ func TestASuccessorBeginsAgainstWhatTheIncumbentLastWrote(t *testing.T) {
 	successor.EditorStarted(context.Background(), t0)
 
 	// Assert.
-	if len(pub.views) != 0 || store.session.Began != wsm.SessionBeganLogin {
+	if len(pub.views) != 0 || store.session.Began != accountstate.SessionBeganLogin {
 		t.Fatalf("successor stated %v and the store holds %+v, want the incumbent's later login standing", pub.views, store.session)
 	}
 }

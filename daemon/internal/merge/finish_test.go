@@ -9,14 +9,17 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // finishScript is the finish-stage script hook the tests' configs name.
@@ -63,7 +66,7 @@ func TestAFinishPromptRunsBeforeTheDeployIsPutInLine(t *testing.T) {
 	if got := h.finishPrompts(); !slices.Equal(got, []string{"open the pull request"}) {
 		t.Fatalf("finish prompts = %v, want the configured one", got)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued once the finish stage succeeded", state)
 	}
 	if len(h.awaitedTurns) != 2 || h.awaitedTurns[0] != "turn-asking" {
@@ -81,14 +84,14 @@ func TestTheDeployIsNotInLineWhileItsFinishPromptRuns(t *testing.T) {
 	if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
-	var stateWhileRunning wsm.MergeQueueState
+	var stateWhileRunning mergestate.MergeQueueState
 	h.queue.onSubmit = func(promptapi.Submission) { stateWhileRunning, _ = h.entryState() }
 
 	// Act
 	h.runWait(t)
 
 	// Assert
-	if stateWhileRunning != wsm.MergeRequested {
+	if stateWhileRunning != mergestate.MergeRequested {
 		t.Fatalf("queue entry state while the finish prompt ran = %v, want only requested", stateWhileRunning)
 	}
 }
@@ -97,7 +100,7 @@ func TestAFailedFinishPromptWithdrawsTheDeployAndHandsItBack(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.finishHooks(anyTarget(promptHookOf("open the pull request")))
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
@@ -173,7 +176,7 @@ func TestAFinishScriptRunsWithTheFinishEnvironment(t *testing.T) {
 			t.Errorf("env = %v, want %s", runs[0].env, want)
 		}
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 }
@@ -218,7 +221,7 @@ func TestAUserOrWorkspaceWorkspaceRunsNoDefaultFinishPrompt(t *testing.T) {
 	if got := h.finishPrompts(); len(got) != 0 {
 		t.Fatalf("finish prompts = %v, want none", got)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 }
@@ -254,8 +257,8 @@ func TestAFinishStageResumesAtItsRecordedHookAndReattachesToItsTurn(t *testing.T
 	if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
-	h.db.finish[theWorkspace] = wsm.FinishProgress{HookIndex: 1, Turn: "turn-finish"}
-	h.recordClosedTurn(theWorkspace, "turn-finish", wsm.CloseCompleted)
+	h.db.finish[theWorkspace] = workspacestate.FinishProgress{HookIndex: 1, Turn: "turn-finish"}
+	h.recordClosedTurn(theWorkspace, "turn-finish", promptstate.CloseCompleted)
 
 	// Act
 	h.runWait(t)
@@ -267,7 +270,7 @@ func TestAFinishStageResumesAtItsRecordedHookAndReattachesToItsTurn(t *testing.T
 	if got := h.finishPrompts(); len(got) != 0 {
 		t.Fatalf("finish prompts = %v, want none: the recorded turn is reattached to, never sent again", got)
 	}
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 }
@@ -281,22 +284,22 @@ func TestAUsersFinishWithFinishHooksWaitsForThem(t *testing.T) {
 	enqueue(t, h)
 
 	// Assert
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("queue entry state = %v, want requested until the finish stage runs", state)
 	}
 	h.runWait(t)
-	if state, _ := h.entryState(); state != wsm.MergeQueued || len(h.finishPrompts()) != 1 {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued || len(h.finishPrompts()) != 1 {
 		t.Fatalf("after the wait: state %v, finish prompts %v; want queued after one finish prompt", state, h.finishPrompts())
 	}
 }
 
 // recordClosedTurn records TURN of WS as having ended HOW, as the session
 // watcher does when a turn closes.
-func (h *harness) recordClosedTurn(ws wsm.WorkspaceID, turn wsm.TurnID, how wsm.TurnClose) {
+func (h *harness) recordClosedTurn(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	at := h.clock()
-	h.db.turns[ws] = append(h.db.turns[ws], wsm.Turn{ID: turn, Workspace: ws, Close: &how, ClosedAt: &at})
+	h.db.turns[ws] = append(h.db.turns[ws], promptstate.Turn{ID: turn, Workspace: ws, Close: &how, ClosedAt: &at})
 }
 
 func TestAFinishPromptIsDrawnAsTheFinishingStepOnItsText(t *testing.T) {
@@ -365,7 +368,7 @@ func TestAWithdrawnFinishStageLeavesNoStepDrawn(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.finishHooks(anyTarget(promptHookOf("open the pull request")))
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}

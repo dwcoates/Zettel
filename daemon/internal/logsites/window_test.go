@@ -8,9 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // windowFixture is a fixture whose log holds, in the hour after t0, siteA at
@@ -280,7 +279,7 @@ func TestWindowRefusesAWindowItCannotAnswer(t *testing.T) {
 func TestWindowFailsWhenItsPassFails(t *testing.T) {
 	// Arrange
 	f := windowFixture(t)
-	f.store.tally = func(context.Context, wsm.LogSiteChunk) (bool, error) { return false, errors.New("disk full") }
+	f.store.tally = func(context.Context, deploystate.LogSiteChunk) (bool, error) { return false, errors.New("disk full") }
 
 	// Act
 	_, err := f.t.Window(context.Background(), t0, t0.Add(time.Hour), "")

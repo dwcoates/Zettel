@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // A COMMIT AN EARLIER MERGE BRINGS IS NOT REPLAYED AGAIN (owner's go, 2026-12-25). A
@@ -15,14 +15,14 @@ import (
 // other merge is rebased, git no longer knows them for the same commits, and each one
 // that had conflicted would conflict again (2026-12-25: 12 of one batch's 54 stops).
 // So the queue keeps the heads each merge it rebased stood at before
-// (wsm.QueueBatching.Rebased), and a later branch leaves out what it shares with one,
+// (mergestate.QueueBatching.Rebased), and a later branch leaves out what it shares with one,
 // when what it lands on carries that merge as rebased.
 //
 // WHAT WAS LEFT OUT COMES BACK when the branch next lands on something that does not
-// carry the merge that brought it (wsm.BatchBase.LeftOut): no work is lost with a
+// carry the merge that brought it (mergestate.BatchBase.LeftOut): no work is lost with a
 // merge that leaves its batch.
 //
-// A REBASE KEEPS THE PLAN IT BEGAN WITH (wsm.RebasePlan), recorded before its first
+// A REBASE KEEPS THE PLAN IT BEGAN WITH (mergestate.RebasePlan), recorded before its first
 // command: the merge that brings the left-out commits may be rebased again while this
 // one's conflicts are resolved, and a list worked out anew would then call those
 // commits lost.
@@ -31,7 +31,7 @@ import (
 // it, nil when it replays plainly everything the branch holds.
 type ownCommits struct {
 	commits []gitclient.Commit
-	plan    *wsm.RebasePlan
+	plan    *mergestate.RebasePlan
 	// skipped and restored count the commits left out now, and the ones an earlier
 	// rebase left out that are replayed after all.
 	skipped, restored int
@@ -63,15 +63,15 @@ func (r *run) commitsToReplay(ctx context.Context, tip, head string) (ownCommits
 		own, leftOut = ownCommits{commits: all}, nil
 	}
 	if leftOut = append(still, leftOut...); len(leftOut)+own.skipped+own.restored > 0 {
-		own.plan = &wsm.RebasePlan{Head: head, Commits: shasOf(own.commits), LeftOut: leftOut}
+		own.plan = &mergestate.RebasePlan{Head: head, Commits: shasOf(own.commits), LeftOut: leftOut}
 	}
 	return own, nil
 }
 
 // broughtCommits answers which of ALL, the commits of R's branch at HEAD, TIP carries
 // as another merge rebased them, and the record of leaving them out.
-func (r *run) broughtCommits(ctx context.Context, mode wsm.QueueBatching, tip, head string, all []gitclient.Commit) ([]wsm.LeftOut, map[string]bool, error) {
-	var leftOut []wsm.LeftOut
+func (r *run) broughtCommits(ctx context.Context, mode mergestate.QueueBatching, tip, head string, all []gitclient.Commit) ([]mergestate.LeftOut, map[string]bool, error) {
+	var leftOut []mergestate.LeftOut
 	brought := map[string]bool{}
 	for _, b := range mode.Rebased {
 		if b.Workspace == r.ws || len(all) == 0 {
@@ -102,7 +102,7 @@ func (r *run) broughtCommits(ctx context.Context, mode wsm.QueueBatching, tip, h
 			for sha := range theirs {
 				brought[sha] = true
 			}
-			leftOut = append(leftOut, wsm.LeftOut{Of: was, From: head})
+			leftOut = append(leftOut, mergestate.LeftOut{Of: was, From: head})
 		}
 	}
 	return leftOut, brought, nil
@@ -111,7 +111,7 @@ func (r *run) broughtCommits(ctx context.Context, mode wsm.QueueBatching, tip, h
 // restoredCommits answers which of what earlier rebases of R's branch left out TIP
 // still carries, and the commits it does not, to be replayed: none that are among ALL,
 // which the branch holds, or BROUGHT.
-func (r *run) restoredCommits(ctx context.Context, mode wsm.QueueBatching, tip, head string, all []gitclient.Commit, brought map[string]bool) ([]wsm.LeftOut, []gitclient.Commit, error) {
+func (r *run) restoredCommits(ctx context.Context, mode mergestate.QueueBatching, tip, head string, all []gitclient.Commit, brought map[string]bool) ([]mergestate.LeftOut, []gitclient.Commit, error) {
 	base := mode.Bases[r.ws]
 	left := base.LeftOut
 	if base.Plan != nil && base.Plan.Head != head {
@@ -128,10 +128,10 @@ func (r *run) restoredCommits(ctx context.Context, mode wsm.QueueBatching, tip, 
 	for _, c := range all {
 		held[c.SHA] = true
 	}
-	var still []wsm.LeftOut
+	var still []mergestate.LeftOut
 	var restored []gitclient.Commit
 	for _, l := range left {
-		at := slices.IndexFunc(mode.Rebased, func(b wsm.RebasedMerge) bool { return slices.Contains(b.Heads, l.Of) })
+		at := slices.IndexFunc(mode.Rebased, func(b mergestate.RebasedMerge) bool { return slices.Contains(b.Heads, l.Of) })
 		if at >= 0 {
 			carried, err := r.carriesRebased(ctx, mode.Rebased[at], tip)
 			if err != nil {
@@ -200,10 +200,10 @@ func (r *run) commitsReplayed(ctx context.Context, tip, head string) (ownCommits
 }
 
 // batchingMode reads what the queue keeps of its batches and the merges it rebased.
-func (r *run) batchingMode(ctx context.Context) (wsm.QueueBatching, error) {
+func (r *run) batchingMode(ctx context.Context) (mergestate.QueueBatching, error) {
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
-		return wsm.QueueBatching{}, fmt.Errorf("merge: reading what the queue keeps of the rebases %s follows: %w", r.subject.branch, err)
+		return mergestate.QueueBatching{}, fmt.Errorf("merge: reading what the queue keeps of the rebases %s follows: %w", r.subject.branch, err)
 	}
 	return mode, nil
 }
@@ -232,7 +232,7 @@ func (r *run) shasSince(ctx context.Context, base, head string) (map[string]bool
 
 // carriesRebased reports whether TIP carries B's merge as the queue rebased it. One
 // whose rebased commits are gone from the repository is carried by nothing.
-func (r *run) carriesRebased(ctx context.Context, b wsm.RebasedMerge, tip string) (bool, error) {
+func (r *run) carriesRebased(ctx context.Context, b mergestate.RebasedMerge, tip string) (bool, error) {
 	stands, err := r.git.RefExists(ctx, r.subject.dir, b.Now)
 	if err != nil {
 		return false, fmt.Errorf("merge: asking whether the rebased merge at %s is still there: %w", short(b.Now), err)
@@ -262,7 +262,7 @@ func (r *run) keepRebased(ctx context.Context, p *replay) error {
 	if err != nil {
 		return fmt.Errorf("merge: resolving %s once it was rebased: %w", r.subject.branch, err)
 	}
-	_, err = r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	_, err = r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		if base, kept := m.Bases[r.ws]; kept {
 			m.Bases[r.ws] = base.Settled()
 		}

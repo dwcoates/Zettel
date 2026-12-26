@@ -8,7 +8,7 @@ import (
 )
 
 // THE REMOTE-CONTROL CHIP IS A WORKSPACE FACT, never a session one: the mode
-// is the daemon's, kept in wsm (wsm.RemoteControl), so every strip draws it,
+// is the daemon's, kept in wsm (sessionstate.RemoteControl), so every strip draws it,
 // shim or no shim. It rides the naming (Naming.RemoteControl) because the
 // naming is the readiness gate: no view is ever published before the mode was
 // stated, which is what makes the chip ALWAYS SET (topbar.proto). A change is

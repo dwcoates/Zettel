@@ -8,7 +8,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The facts the merge queue summary (zettel.v1.GetMergeQueueSummary) is
@@ -36,7 +38,7 @@ type SummaryEntry struct {
 	ActiveSince time.Time
 	// Version is how it moves the version once it lands, nil when it moves
 	// none.
-	Version *wsm.VersionIncrement
+	Version *mergestate.VersionIncrement
 }
 
 // SummaryActive is what the summary tells of the merge running now.
@@ -60,9 +62,9 @@ type SummaryFacts struct {
 	// Status is the queue as GetMergeQueueStatus answers it.
 	Status QueueStatus
 	// Pause is the standing pause, nil while the queue is not paused.
-	Pause *wsm.MergeQueuePause
+	Pause *mergestate.MergeQueuePause
 	// DeployHold is the repository's deploy hold.
-	DeployHold wsm.DeployHold
+	DeployHold deploystate.DeployHold
 	// Entries are the merges in line then out of line, each as its status
 	// lists it.
 	Entries []SummaryEntry
@@ -104,7 +106,7 @@ func (o *orchestrator) summaryOf(ctx context.Context, status QueueStatus) (Summa
 	if err != nil {
 		return facts, fmt.Errorf("reading the queue's entries: %w", err)
 	}
-	byWorkspace := make(map[ids.WorkspaceID]wsm.MergeQueueEntry, len(stored))
+	byWorkspace := make(map[ids.WorkspaceID]mergestate.MergeQueueEntry, len(stored))
 	for _, entry := range stored {
 		byWorkspace[entry.Workspace] = entry
 	}
@@ -114,7 +116,7 @@ func (o *orchestrator) summaryOf(ctx context.Context, status QueueStatus) (Summa
 		if entry.HeldBehind() {
 			e.WaitsOnName = entry.WaitsOnName
 		}
-		if entry.Clock.Phase == wsm.MergeClockActive {
+		if entry.Clock.Phase == mergestate.MergeClockActive {
 			e.ActiveSince = entry.Clock.Since
 		}
 		facts.Entries = append(facts.Entries, e)
@@ -139,7 +141,7 @@ func (o *orchestrator) summaryOf(ctx context.Context, status QueueStatus) (Summa
 // summaryActive reads the repairs and the version of the merge running in
 // ENTRY. A version that cannot be told is the answer's own fact (VersionErr),
 // logged at ERROR, and never fails the summary.
-func (o *orchestrator) summaryActive(ctx context.Context, repository wsm.Repository, entry SummaryEntry) (*SummaryActive, error) {
+func (o *orchestrator) summaryActive(ctx context.Context, repository workspacestate.Repository, entry SummaryEntry) (*SummaryActive, error) {
 	const op = "daemon.merge.summary_active"
 	active := &SummaryActive{SummaryEntry: entry}
 	stored, found, err := o.deps.DB.MergeProgressOf(ctx, entry.Member.Workspace)

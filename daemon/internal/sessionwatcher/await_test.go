@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestAwaitFreeReturnsAtOnceWhenNothingIsInFlight covers the already-free
@@ -317,7 +317,7 @@ func TestAwaitTurnEndIsReleasedByTheTerminal(t *testing.T) {
 	if got.err != nil {
 		t.Fatalf("the turn waiter = error %v, want the close", got.err)
 	}
-	if got.how != wsm.CloseCompleted {
+	if got.how != promptstate.CloseCompleted {
 		t.Fatalf("the turn waiter close = %v, want CloseCompleted", got.how)
 	}
 }
@@ -339,7 +339,7 @@ func TestAwaitTurnEndAnswersATurnThatAlreadyEnded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AwaitTurnEnd on an already-ended turn = %v, want the remembered close", err)
 	}
-	if how != wsm.CloseCompleted {
+	if how != promptstate.CloseCompleted {
 		t.Fatalf("AwaitTurnEnd close = %v, want CloseCompleted", how)
 	}
 }
@@ -558,7 +558,7 @@ func TestClosedTurnMemoryIsBounded(t *testing.T) {
 	// Act.
 	h.w.mu.Lock()
 	for i := 0; i < closedTurnMemory+5; i++ {
-		h.w.rememberClosedTurnLocked(ids.TurnID("turn-"+itoa(i)), wsm.CloseCompleted)
+		h.w.rememberClosedTurnLocked(ids.TurnID("turn-"+itoa(i)), promptstate.CloseCompleted)
 	}
 	held := len(h.w.closedTurns)
 	h.w.mu.Unlock()

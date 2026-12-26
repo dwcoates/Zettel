@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- helpers: entries stated at a conversation place ----
@@ -341,7 +341,7 @@ func TestARecordedEndingKeepsItsKeyAndTheNextPromptsAcrossADaemonRestart(t *test
 	live := newHarness(t)
 	live.deliverPromptAt("turn-1", "the first prompt", 100)
 	live.sendAt(settledResponse("unit-1", "the answer"), 200)
-	live.closeTurn("turn-1", wsm.CloseAgentDied)
+	live.closeTurn("turn-1", promptstate.CloseAgentDied)
 	live.deliverPromptAt("turn-2", "the second prompt", 300)
 	want := map[string]string{}
 	for _, row := range live.rows(rootFeed()) {
@@ -351,7 +351,7 @@ func TestARecordedEndingKeepsItsKeyAndTheNextPromptsAcrossADaemonRestart(t *test
 	// Act: a restarted daemon replays the same entries, and ends turn-1 from
 	// its recorded close as it draws turn-2's prompt.
 	restarted := newHarness(t)
-	restarted.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseAgentDied, At: closedAt}}
+	restarted.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseAgentDied, At: closedAt}}
 	restarted.replay(placedPage(&conversationv1.HistoryFloor{},
 		pagedEntry{atMs: 300, entry: promptEntry("turn-2", "the second prompt")},
 		pagedEntry{atMs: 200, entry: frameEntry(mainAgent(), &conversationv1.AgentUpdate{
@@ -415,7 +415,7 @@ func TestARowTheReplayMakesFollowsTheReplaysOwnRows(t *testing.T) {
 
 	// Act: a page whose last turn has no terminal on it, closed by the record,
 	// so the replay draws that turn's end itself.
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseAgentDied, At: closedAt}}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseAgentDied, At: closedAt}}
 	h.replay(placedPage(&conversationv1.HistoryFloor{},
 		pagedEntry{atMs: 200, entry: frameEntry(mainAgent(), &conversationv1.AgentUpdate{
 			Update: &conversationv1.AgentUpdate_Activity{Activity: settledResponse("unit-1", "the answer")},
@@ -475,14 +475,14 @@ func (h *harness) drawLiveNewerTurn() {
 	h.t.Helper()
 	h.deliverPromptAt("live-turn", "a newer prompt", 1000)
 	h.sendAt(settledResponse("live-1", "a plain answer"), 1100)
-	h.closeTurn("live-turn", wsm.CloseAgentDied)
+	h.closeTurn("live-turn", promptstate.CloseAgentDied)
 }
 
 // replayLabeledTurn replays turn-1 (a prompt and a labeled response, ended by
 // its recorded close) and turn-2's prompt after it.
 func (h *harness) replayLabeledTurn() {
 	h.t.Helper()
-	h.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseAgentDied, At: closedAt}}
+	h.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseAgentDied, At: closedAt}}
 	h.replay(placedPage(&conversationv1.HistoryFloor{},
 		pagedEntry{atMs: 300, entry: promptEntry("turn-2", "the second prompt")},
 		pagedEntry{atMs: 200, entry: frameEntry(mainAgent(), &conversationv1.AgentUpdate{
@@ -951,7 +951,7 @@ func handover(t *testing.T) (predecessor, successor *harness) {
 	predecessor.mirror("turn-2", "the second prompt")
 
 	successor = newHarness(t)
-	successor.closes = map[ids.TurnID]wsm.RecordedClose{"turn-1": {How: wsm.CloseOrphaned, At: closedAt}}
+	successor.closes = map[ids.TurnID]promptstate.RecordedClose{"turn-1": {How: promptstate.CloseOrphaned, At: closedAt}}
 	successor.replay(placedPage(&conversationv1.HistoryFloor{},
 		pagedEntry{atMs: 600, entry: promptEntry("turn-2", "the second prompt")},
 		pagedEntry{atMs: 100, entry: promptEntry("turn-1", "the first prompt")},

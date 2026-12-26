@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // leftToDeploysEnd is the record of a pass that left a check to its deploy's end.
@@ -26,11 +26,11 @@ func TestNoRoundStartsBeforeItsDeploysEndingIsRecorded(t *testing.T) {
 			if err := h.o.OweDeployChecks(ctx, deployStarted); err != nil {
 				t.Fatalf("OweDeployChecks: %v", err)
 			}
-		}, ended: func(h *harness) error { return h.o.NoteDeployEnding(ctx, deployStarted, wsm.DeployFinished) }},
+		}, ended: func(h *harness) error { return h.o.NoteDeployEnding(ctx, deployStarted, deploystate.DeployFinished) }},
 		{name: "a deploy taken over", began: func(t *testing.T, h *harness) {
 			owe(t, h)
 			h.o.DeployTakenOver()
-		}, ended: func(h *harness) error { return h.o.NoteTakenOverDeployEnding(ctx, wsm.DeployFinished) }},
+		}, ended: func(h *harness) error { return h.o.NoteTakenOverDeployEnding(ctx, deploystate.DeployFinished) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestNoRoundStartsBeforeItsDeploysEndingIsRecorded(t *testing.T) {
 			m, deploying, err := h.o.owedCheck(ctx, deployCheckKey(h))
 
 			// Assert
-			if err != nil || deploying || m == nil || m.DeployEnding != wsm.DeployFinished {
+			if err != nil || deploying || m == nil || m.DeployEnding != deploystate.DeployFinished {
 				t.Fatalf("owedCheck = (%+v, %v, %v), want the check ready with its ending", m, deploying, err)
 			}
 		})
@@ -75,7 +75,7 @@ func TestAnEndingThatCannotBeRecordedStillLetsTheRoundRun(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	noteErr := h.o.NoteDeployEnding(ctx, deployStarted, wsm.DeployFinished)
+	noteErr := h.o.NoteDeployEnding(ctx, deployStarted, deploystate.DeployFinished)
 	m, deploying, err := h.o.owedCheck(ctx, deployCheckKey(h))
 
 	// Assert
@@ -92,17 +92,17 @@ func TestADeployUnderWayCoversOnlyItsOwnCheck(t *testing.T) {
 	tests := []struct {
 		name  string
 		mark  func(d *deployUnderWay)
-		check *wsm.DeployCheck
+		check *deploystate.DeployCheck
 		want  bool
 	}{
 		{name: "no check owed", mark: func(d *deployUnderWay) { d.takeOver() }},
-		{name: "no deploy under way", mark: func(*deployUnderWay) {}, check: &wsm.DeployCheck{OwedAt: deployStarted}},
-		{name: "the check of the deploy that began here", mark: func(d *deployUnderWay) { d.begin(deployStarted) }, check: &wsm.DeployCheck{OwedAt: deployStarted}, want: true},
-		{name: "another deploy's check", mark: func(d *deployUnderWay) { d.begin(newer) }, check: &wsm.DeployCheck{OwedAt: deployStarted}},
-		{name: "an older deploy's end leaves the newer one under way", mark: func(d *deployUnderWay) { d.begin(newer); d.end(deployStarted) }, check: &wsm.DeployCheck{OwedAt: newer}, want: true},
-		{name: "a check with no ending, a deploy taken over", mark: func(d *deployUnderWay) { d.takeOver() }, check: &wsm.DeployCheck{OwedAt: deployStarted}, want: true},
-		{name: "a check whose ending is recorded, a deploy taken over", mark: func(d *deployUnderWay) { d.takeOver() }, check: &wsm.DeployCheck{OwedAt: deployStarted, DeployEnding: wsm.DeployFinished}},
-		{name: "a taken-over deploy that ended", mark: func(d *deployUnderWay) { d.takeOver(); d.endTakenOver() }, check: &wsm.DeployCheck{OwedAt: deployStarted}},
+		{name: "no deploy under way", mark: func(*deployUnderWay) {}, check: &deploystate.DeployCheck{OwedAt: deployStarted}},
+		{name: "the check of the deploy that began here", mark: func(d *deployUnderWay) { d.begin(deployStarted) }, check: &deploystate.DeployCheck{OwedAt: deployStarted}, want: true},
+		{name: "another deploy's check", mark: func(d *deployUnderWay) { d.begin(newer) }, check: &deploystate.DeployCheck{OwedAt: deployStarted}},
+		{name: "an older deploy's end leaves the newer one under way", mark: func(d *deployUnderWay) { d.begin(newer); d.end(deployStarted) }, check: &deploystate.DeployCheck{OwedAt: newer}, want: true},
+		{name: "a check with no ending, a deploy taken over", mark: func(d *deployUnderWay) { d.takeOver() }, check: &deploystate.DeployCheck{OwedAt: deployStarted}, want: true},
+		{name: "a check whose ending is recorded, a deploy taken over", mark: func(d *deployUnderWay) { d.takeOver() }, check: &deploystate.DeployCheck{OwedAt: deployStarted, DeployEnding: deploystate.DeployFinished}},
+		{name: "a taken-over deploy that ended", mark: func(d *deployUnderWay) { d.takeOver(); d.endTakenOver() }, check: &deploystate.DeployCheck{OwedAt: deployStarted}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

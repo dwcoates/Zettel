@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // receiveWebIdentity reads the web stream up to its next `session_identity`
@@ -44,7 +44,7 @@ func openWebStream(
 func TestTheWebStreamOpensWithTheOperatedSessionsIdentity(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{
 		testWorkspaceID: {HostSessionID: "sess-row", VendorSessionID: "claude-1"},
 	}
 	h.Facts.facts[testWorkspaceID] = HostFacts{SessionID: "sess-live", Generation: "1"}
@@ -67,7 +67,7 @@ func TestTheWebStreamOpensWithTheOperatedSessionsIdentity(t *testing.T) {
 func TestTheWebIdentityCarriesTheVendorConversation(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{
 		testWorkspaceID: {HostSessionID: "sess-row", VendorSessionID: "claude-1"},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -89,7 +89,7 @@ func TestTheWebIdentityCarriesTheVendorConversation(t *testing.T) {
 func TestTheWebIdentityFallsBackToTheDurableRecord(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{
 		testWorkspaceID: {HostSessionID: "sess-row"},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -130,7 +130,7 @@ func TestTheWebIdentityIsEmptyBeforeAnySessionExists(t *testing.T) {
 func TestTheWebIdentityIsRepublishedWhenTheSessionRotates(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{
 		testWorkspaceID: {HostSessionID: "sess-1"},
 	}
 	h.Facts.facts[testWorkspaceID] = HostFacts{SessionID: "sess-1", Generation: "1"}

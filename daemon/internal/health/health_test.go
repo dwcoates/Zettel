@@ -10,7 +10,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestNewRefusesMissingCollaborators(t *testing.T) {
@@ -132,7 +134,7 @@ func TestDaemonHealthyWithNoDaemonScopeFaults(t *testing.T) {
 
 func TestDaemonUnhealthyReportsDaemonScopeFault(t *testing.T) {
 	// Arrange.
-	db := &stubDB{faults: []wsm.Fault{{Kind: "log_sink_poisoned", Detail: "fd 3 closed"}}}
+	db := &stubDB{faults: []viewstate.Fault{{Kind: "log_sink_poisoned", Detail: "fd 3 closed"}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -150,7 +152,7 @@ func TestDaemonUnhealthyReportsDaemonScopeFault(t *testing.T) {
 
 func TestDaemonReportsAMissingPromptsDirByItsArmAndPath(t *testing.T) {
 	// Arrange.
-	db := &stubDB{faults: []wsm.Fault{{Kind: KindPromptsDirMissing, Evidence: map[string]string{"path": "/state/prompts"}}}}
+	db := &stubDB{faults: []viewstate.Fault{{Kind: KindPromptsDirMissing, Evidence: map[string]string{"path": "/state/prompts"}}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -170,7 +172,7 @@ func TestDaemonIgnoresWorkspaceScopedFault(t *testing.T) {
 	// Arrange: a workspace-bound fault is SessionHealth's answer, never the
 	// daemon's.
 	ws := ids.WorkspaceID("w1")
-	db := &stubDB{faults: []wsm.Fault{{Kind: "store_unreachable", Workspace: &ws}}}
+	db := &stubDB{faults: []viewstate.Fault{{Kind: "store_unreachable", Workspace: &ws}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -205,7 +207,7 @@ func TestDaemonSelfCheckAnswersUnhealthyWhenStateUnreadable(t *testing.T) {
 
 func TestSessionUnknownWorkspaceIsAnError(t *testing.T) {
 	// Arrange: an unknown workspace has no health to report.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -219,7 +221,7 @@ func TestSessionUnknownWorkspaceIsAnError(t *testing.T) {
 
 func TestSessionHealthyWhenLiveConnectedAndFaultless(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -236,7 +238,7 @@ func TestSessionHealthyWhenLiveConnectedAndFaultless(t *testing.T) {
 
 func TestSessionAbsentSessionIsAnUnhealthyAnswer(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 	rr := r.(*reporter)
 	rr.live = func(ids.WorkspaceID) (bool, bool) { return false, false }
@@ -262,7 +264,7 @@ func TestSessionAbsentSessionIsAnUnhealthyAnswer(t *testing.T) {
 
 func TestSessionSeveredLinkIsAnUnhealthyAnswer(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 	r := newReporter(t, db, func(ids.WorkspaceID) (bool, bool) { return true, false }, newStubSurfaces())
 
 	// Act.
@@ -282,8 +284,8 @@ func TestSessionReportsTheWorkspaceScopedFaults(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	db := &stubDB{
-		workspaces: map[ids.WorkspaceID]wsm.Workspace{ws: {ID: ws, Dir: "/w1"}},
-		faults:     []wsm.Fault{{Kind: "store_unreachable", Detail: "dial refused", Workspace: &ws}},
+		workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/w1"}},
+		faults:     []viewstate.Fault{{Kind: "store_unreachable", Detail: "dial refused", Workspace: &ws}},
 	}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
@@ -310,8 +312,8 @@ func TestSessionReportsAnArmedWorkspaceScopedFault(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	db := &stubDB{
-		workspaces: map[ids.WorkspaceID]wsm.Workspace{ws: {ID: ws, Dir: "/w1"}},
-		faults:     []wsm.Fault{{Kind: KindShimDied, Detail: "exited", Workspace: &ws}},
+		workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/w1"}},
+		faults:     []viewstate.Fault{{Kind: KindShimDied, Detail: "exited", Workspace: &ws}},
 	}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
@@ -330,7 +332,7 @@ func TestSessionReportsAnArmedWorkspaceScopedFault(t *testing.T) {
 
 func TestSessionScopesTheFaultQueryToTheWorkspace(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
@@ -353,7 +355,7 @@ func TestSessionScopesTheFaultQueryToTheWorkspace(t *testing.T) {
 // durable sink routes to the central sink carrying `unroutable_workspace'.
 func TestSessionAnswersEvenWhenTheWorkspaceOwnsNoSink(t *testing.T) {
 	// Arrange.
-	db := &stubDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+	db := &stubDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 	log := newStubSurfaces()
 	log.workspaceErr = errors.New("symlink target missing")
 	r := newReporter(t, db, alwaysLive, log)
@@ -390,7 +392,7 @@ func TestOpenFaultRefusesAKindlessFault(t *testing.T) {
 	r := newReporter(t, &stubDB{}, alwaysLive, newStubSurfaces())
 
 	// Act.
-	_, err := r.OpenFault(context.Background(), wsm.Fault{Detail: "something"})
+	_, err := r.OpenFault(context.Background(), viewstate.Fault{Detail: "something"})
 
 	// Assert.
 	if err == nil {
@@ -404,7 +406,7 @@ func TestOpenFaultStampsTheOpenedAtWhenAbsent(t *testing.T) {
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
-	id, err := r.OpenFault(context.Background(), wsm.Fault{Kind: "keepalive_failed"})
+	id, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: "keepalive_failed"})
 
 	// Assert.
 	if err != nil {
@@ -425,7 +427,7 @@ func TestOpenFaultKeepsASuppliedOpenedAt(t *testing.T) {
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
-	if _, err := r.OpenFault(context.Background(), wsm.Fault{Kind: "k", OpenedAt: supplied}); err != nil {
+	if _, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: "k", OpenedAt: supplied}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
@@ -470,7 +472,7 @@ func TestOpenFaultsSurfacesTheReadFailure(t *testing.T) {
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
 
 	// Act.
-	_, err := r.OpenFaults(context.Background(), wsm.FaultScope{})
+	_, err := r.OpenFaults(context.Background(), viewstate.FaultScope{})
 
 	// Assert.
 	if err == nil {
@@ -502,7 +504,7 @@ func TestOpenFaultsLevelsACallerCancelledReadAtDebug(t *testing.T) {
 			r := newReporter(t, &stubDB{faultsErr: tt.faultsErr}, alwaysLive, log)
 
 			// Act.
-			_, err := r.OpenFaults(tt.ctx, wsm.FaultScope{})
+			_, err := r.OpenFaults(tt.ctx, viewstate.FaultScope{})
 
 			// Assert.
 			if err == nil {
@@ -525,7 +527,7 @@ func TestOpenFaultsPassesTheScopeThrough(t *testing.T) {
 	// Arrange.
 	db := &stubDB{}
 	r := newReporter(t, db, alwaysLive, newStubSurfaces())
-	scope := wsm.FaultScope{Kind: "converter_defect"}
+	scope := viewstate.FaultScope{Kind: "converter_defect"}
 
 	// Act.
 	if _, err := r.OpenFaults(context.Background(), scope); err != nil {
@@ -577,7 +579,7 @@ func TestOpenFaultLevelsAForgottenWorkspaceAtDebug(t *testing.T) {
 	}{
 		{
 			name:      "the workspace was forgotten",
-			openErr:   fmt.Errorf("wsm: fault workspace w1: %w", wsm.ErrNotFound),
+			openErr:   fmt.Errorf("wsm: fault workspace w1: %w", state.ErrNotFound),
 			wantLevel: "debug",
 		},
 		{
@@ -594,7 +596,7 @@ func TestOpenFaultLevelsAForgottenWorkspaceAtDebug(t *testing.T) {
 			r := newReporter(t, &stubDB{openErr: tt.openErr}, alwaysLive, log)
 
 			// Act.
-			_, err := r.OpenFault(context.Background(), wsm.Fault{Kind: "shim_died"})
+			_, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: "shim_died"})
 
 			// Assert.
 			if err == nil {
@@ -630,7 +632,7 @@ func TestOpenFaultRecordsAnEnvironmentFaultAtInfoAndEveryOtherAtWarn(t *testing.
 			r := newReporter(t, &stubDB{openedID: "f1"}, alwaysLive, log)
 
 			// Act.
-			if _, err := r.OpenFault(context.Background(), wsm.Fault{Kind: tt.kind}); err != nil {
+			if _, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
@@ -708,7 +710,7 @@ func TestSessionLevelsACallerCancelledFaultReadAtDebug(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := newStubSurfaces()
-			db := &stubDB{faultsErr: context.Canceled, workspaces: map[ids.WorkspaceID]wsm.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
+			db := &stubDB{faultsErr: context.Canceled, workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1", Dir: "/w1"}}}
 			r := newReporter(t, db, alwaysLive, log)
 
 			// Act.
@@ -735,11 +737,11 @@ func TestOpenFaultRecordsAWorkspacesFaultOnThatWorkspacesSink(t *testing.T) {
 	// Arrange.
 	ws := ids.WorkspaceID("w1")
 	log := newStubSurfaces()
-	db := &stubDB{openedID: "f1", workspaces: map[ids.WorkspaceID]wsm.Workspace{ws: {ID: ws, Dir: "/repo/w1"}}}
+	db := &stubDB{openedID: "f1", workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Dir: "/repo/w1"}}}
 	r := newReporter(t, db, alwaysLive, log)
 
 	// Act.
-	if _, err := r.OpenFault(context.Background(), wsm.Fault{Kind: KindShimDied, Workspace: &ws}); err != nil {
+	if _, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: KindShimDied, Workspace: &ws}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
@@ -761,7 +763,7 @@ func TestOpenFaultRecordsADaemonScopedFaultGlobally(t *testing.T) {
 	r := newReporter(t, &stubDB{openedID: "f1"}, alwaysLive, log)
 
 	// Act.
-	if _, err := r.OpenFault(context.Background(), wsm.Fault{Kind: KindShimDied}); err != nil {
+	if _, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: KindShimDied}); err != nil {
 		t.Fatalf("OpenFault: %v", err)
 	}
 
@@ -786,7 +788,7 @@ func TestOpenFaultWhoseWorkspaceCannotBeResolvedStillOpensAndSaysSo(t *testing.T
 	r := newReporter(t, db, alwaysLive, log)
 
 	// Act.
-	id, err := r.OpenFault(context.Background(), wsm.Fault{Kind: KindShimDied, Workspace: &ws})
+	id, err := r.OpenFault(context.Background(), viewstate.Fault{Kind: KindShimDied, Workspace: &ws})
 
 	// Assert.
 	if err != nil || id != "f1" {

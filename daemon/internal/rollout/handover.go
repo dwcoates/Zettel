@@ -10,6 +10,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -32,11 +35,11 @@ const FaultAdoptionExpired = health.KindAdoptionWindowExpired
 // workspace had AT THE ANNOUNCEMENT.
 type handoverPlan struct {
 	successor  string
-	workspaces []wsm.Workspace
+	workspaces []workspacestate.Workspace
 	// untransferable is what is stood down here before the exit instead of
 	// moving (served), and whatever finished before its transfer could hand it
 	// over (endFinished), which mu guards.
-	untransferable []wsm.Workspace
+	untransferable []workspacestate.Workspace
 	snapshot       map[ids.WorkspaceID]Participants
 	// folded marks each workspace that was not visible when the handover was
 	// announced, by its persisted visibility (foldedRows). A folded workspace
@@ -237,7 +240,7 @@ func (c *controller) abandonHandover(ctx context.Context, slot *handoverSlot, fi
 // is already closed, so nothing joins this daemon's set after it: every
 // workspace outside it was minted by the successor, and is answered
 // transferring_away to it (Standing) and never brought up here.
-func (c *controller) fixServed(slot *handoverSlot, successor string, workspaces, untransferable []wsm.Workspace, fields dlog.Context) {
+func (c *controller) fixServed(slot *handoverSlot, successor string, workspaces, untransferable []workspacestate.Workspace, fields dlog.Context) {
 	served := make(map[ids.WorkspaceID]bool, len(workspaces)+len(untransferable))
 	for _, ws := range workspaces {
 		served[ws.ID] = true
@@ -413,9 +416,9 @@ func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan,
 // user is viewing, then those with work in flight, then the rest, each group
 // in the order it came. The transfers are asked for, and the manifest's
 // sessions written, in this order.
-func (c *controller) adoptionOrdered(workspaces []wsm.Workspace) []wsm.Workspace {
+func (c *controller) adoptionOrdered(workspaces []workspacestate.Workspace) []workspacestate.Workspace {
 	out := slices.Clone(workspaces)
-	slices.SortStableFunc(out, func(a, b wsm.Workspace) int {
+	slices.SortStableFunc(out, func(a, b workspacestate.Workspace) int {
 		return int(c.rankAtHandover(a)) - int(c.rankAtHandover(b))
 	})
 	return out
@@ -423,7 +426,7 @@ func (c *controller) adoptionOrdered(workspaces []wsm.Workspace) []wsm.Workspace
 
 // rankAtHandover is WS's adoption rank as this daemon writes it into the
 // manifest (rankOf of its session).
-func (c *controller) rankAtHandover(ws wsm.Workspace) adoptionRank {
+func (c *controller) rankAtHandover(ws workspacestate.Workspace) adoptionRank {
 	return rankOf(ManifestSession{Viewed: ws.Current, WorkInFlight: c.workInFlight(ws.ID)})
 }
 
@@ -434,10 +437,10 @@ func (c *controller) workInFlight(ws ids.WorkspaceID) bool {
 }
 
 // foldedRows answers, for each of WORKSPACES, whether the user cannot see it:
-// its persisted visibility (wsm.Workspace.Visibility), the one fact every
+// its persisted visibility (workspacestate.Workspace.Visibility), the one fact every
 // per-workspace allocation is gated on, so what a handover moves last is
 // exactly what the editor holds nothing for.
-func foldedRows(workspaces []wsm.Workspace) map[ids.WorkspaceID]bool {
+func foldedRows(workspaces []workspacestate.Workspace) map[ids.WorkspaceID]bool {
 	out := make(map[ids.WorkspaceID]bool, len(workspaces))
 	for _, ws := range workspaces {
 		out[ws.ID] = !ws.Visibility.Visible()
@@ -447,8 +450,8 @@ func foldedRows(workspaces []wsm.Workspace) map[ids.WorkspaceID]bool {
 
 // unfoldedFirst orders WORKSPACES with every unfolded one before every folded
 // one, each group in the order it came.
-func unfoldedFirst(workspaces []wsm.Workspace, folded map[ids.WorkspaceID]bool) []wsm.Workspace {
-	out := make([]wsm.Workspace, 0, len(workspaces))
+func unfoldedFirst(workspaces []workspacestate.Workspace, folded map[ids.WorkspaceID]bool) []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, 0, len(workspaces))
 	for _, ws := range workspaces {
 		if !folded[ws.ID] {
 			out = append(out, ws)
@@ -493,7 +496,7 @@ func (c *controller) completeHandover(ctx context.Context, plan *handoverPlan) {
 	// asked for only once every unfolded transfer has RUN, or has been
 	// registered behind work of its own, so no folded transfer competes with
 	// an unfolded one for the successor's adoption.
-	var unfolded, folded []wsm.Workspace
+	var unfolded, folded []workspacestate.Workspace
 	for _, ws := range plan.workspaces {
 		if plan.folded[ws.ID] {
 			folded = append(folded, ws)
@@ -585,7 +588,7 @@ func (c *controller) yieldToSuccessor(ctx context.Context, fields dlog.Context) 
 // finishing one and never ran. The workspace then stood drained on a daemon
 // that had taken it back, refusing every prompt, for as long as that daemon
 // lived (seven workspaces, 2026-12-24T02:48).
-func (c *controller) transferRequest(ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, gate bounce.Gate, force bool, done func(error)) bounce.Request {
+func (c *controller) transferRequest(ws workspacestate.Workspace, plan *handoverPlan, windows *sync.WaitGroup, gate bounce.Gate, force bool, done func(error)) bounce.Request {
 	finished := make(chan struct{})
 	return c.timeTransfer(ws.ID, bounce.Request{
 		Reason:       string(ReasonHandoverTransfer),
@@ -605,7 +608,7 @@ func (c *controller) transferRequest(ws wsm.Workspace, plan *handoverPlan, windo
 // requestTransfer asks the bounce registry for WS's transfer and answers
 // whether it was taken. SETTLED is called once the transfer has run, or at
 // once when it was refused or registered behind the workspace's own work.
-func (c *controller) requestTransfer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, outcomes chan<- transferOutcome, settled func()) bool {
+func (c *controller) requestTransfer(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, windows *sync.WaitGroup, outcomes chan<- transferOutcome, settled func()) bool {
 	fields := plan.fields
 	req := c.transferRequest(ws, plan, windows, bounce.GateDispatchQuiet, plan.forced, func(err error) {
 		settled()
@@ -671,7 +674,7 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 	for _, ws := range plan.workspaces {
 		pending[ws.ID] = true
 	}
-	byID := make(map[ids.WorkspaceID]wsm.Workspace, len(plan.workspaces))
+	byID := make(map[ids.WorkspaceID]workspacestate.Workspace, len(plan.workspaces))
 	for _, ws := range plan.workspaces {
 		byID[ws.ID] = ws
 	}
@@ -787,7 +790,7 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 // it took is released and, if the shim was already detached, the running shim
 // is re-adopted, so a transfer that failed leaves the workspace served HERE --
 // never held by a lease nobody will release.
-func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, finished <-chan struct{}) error {
+func (c *controller) transfer(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, windows *sync.WaitGroup, finished <-chan struct{}) error {
 	successor, err := c.transferTarget(ctx, ws, plan)
 	if err != nil {
 		// NOTHING WAS TOUCHED: the workspace is served here as it was, and
@@ -829,7 +832,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if !elsewhere {
 		lease, err = c.deps.Quiesce(ctx, ws.ID)
 	}
-	finishedAlready := errors.Is(err, wsm.ErrFinished)
+	finishedAlready := errors.Is(err, workspacestate.ErrFinished)
 	unheld := elsewhere || finishedAlready
 	if err != nil && !finishedAlready {
 		c.log.Error(opTransfer, "could not quiesce the workspace's intake", dlog.WithCause(fields, err))
@@ -892,7 +895,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 			return c.endMoved(ctx, ws, plan, successor, "", nil, fields)
 		}
 		lease, err = c.deps.Quiesce(ctx, ws.ID)
-		if errors.Is(err, wsm.ErrFinished) {
+		if errors.Is(err, workspacestate.ErrFinished) {
 			// FINISHED ONCE MORE since it was read.
 			return c.endFinished(ctx, record, plan, successor, "", fields)
 		}
@@ -1029,7 +1032,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 //
 // REOPENED ON THE SUCCESSOR SINCE IT WAS READ, it is not finished but moved
 // (endMoved), and its shim is not this daemon's to stop.
-func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
+func (c *controller) endFinished(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	_, elsewhere, err := c.servedElsewhere(ctx, ws.ID)
 	if err != nil {
 		c.log.Error(opTransfer, "could not read which daemon serves the finished workspace; taking the workspace back", dlog.WithCause(fields, err))
@@ -1109,7 +1112,7 @@ func (c *controller) servedElsewhere(ctx context.Context, ws ids.WorkspaceID) (i
 //
 // THE WORKSPACE'S FACTS ARE THE SUCCESSOR'S, said first (Deps.FactsReleased): no
 // release here says so, and a take-back below that wins the row settles them.
-func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, move *sealedMove, fields dlog.Context) error {
+func (c *controller) endMoved(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, move *sealedMove, fields dlog.Context) error {
 	c.deps.FactsReleased(ws.ID)
 	if move == nil {
 		handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
@@ -1228,7 +1231,7 @@ func (r takenRow) ours() bool { return r == rowKept || r == rowReleasedToNone }
 // win; only the winner dials the shim. A successor that won has adopted the
 // workspace, and there is nothing to take back.
 //
-// A FINISHED WORKSPACE HAS NO ROW TO RACE FOR (wsm.ServingClaim.Finished). It
+// A FINISHED WORKSPACE HAS NO ROW TO RACE FOR (sessionstate.ServingClaim.Finished). It
 // is taken back with nothing claimed, attached or drawn, so that what the
 // transfer took here -- its hold, its sealed queue, its drain, its merges'
 // mark -- ends here. It is then offered again, and that transfer ends it
@@ -1453,7 +1456,7 @@ func (c *controller) releaseHold(ctx context.Context, ws ids.WorkspaceID, lease 
 		c.publishHost(ws)
 		return nil
 	}
-	if err := c.deps.DB.ReleaseLease(ctx, lease); errors.Is(err, wsm.ErrNotFound) && c.closedUnder(ctx, ws, opTransfer, fields) {
+	if err := c.deps.DB.ReleaseLease(ctx, lease); errors.Is(err, state.ErrNotFound) && c.closedUnder(ctx, ws, opTransfer, fields) {
 		c.log.Info(opTransfer, "the finished workspace's hold was already released by the successor that took it up", dlog.WithCause(fields, err))
 	} else if err != nil {
 		c.log.Error(opTransfer, "could not release the transfer's hold; it stays until this daemon's state handle closes",
@@ -1549,7 +1552,7 @@ func (c *controller) releaseRow(ctx context.Context, ws ids.WorkspaceID) error {
 // shim is simply moved the old way.
 //
 // It answers whether the workspace ends this daemon's again.
-func (c *controller) timeAdoption(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, lease ids.LeaseID, detached bool, move *sealedMove, windows *sync.WaitGroup, fields dlog.Context) bool {
+func (c *controller) timeAdoption(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, lease ids.LeaseID, detached bool, move *sealedMove, windows *sync.WaitGroup, fields dlog.Context) bool {
 	switch c.awaitAdoption(ctx, ws.ID, lease, detached, move, fields) {
 	case adoptionLanded:
 		handedAcross(move)
@@ -1598,7 +1601,7 @@ const (
 // would otherwise hold it quiesced for one window in every two; the delay
 // doubles from one adoption window up to the holdout cadence, and every
 // expiry is already recorded at ERROR with the workspace's own fault.
-func (c *controller) reoffer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, why logsite.Message, fields dlog.Context) bool {
+func (c *controller) reoffer(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, windows *sync.WaitGroup, why logsite.Message, fields dlog.Context) bool {
 	plan.mu.Lock()
 	if plan.reoffers == nil {
 		plan.reoffers = map[ids.WorkspaceID]int{}
@@ -1632,7 +1635,7 @@ func (c *controller) reoffer(ctx context.Context, ws wsm.Workspace, plan *handov
 // path, and says so at ERROR under operation when it cannot be written.
 func (c *controller) openAdoptionFault(ctx context.Context, ws ids.WorkspaceID, operation, detail string, evidence map[string]string, fields dlog.Context) {
 	workspace := ws
-	if _, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), wsm.Fault{
+	if _, err := c.deps.DB.OpenFault(context.WithoutCancel(ctx), viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      FaultAdoptionExpired,
 		Detail:    detail,
@@ -1666,7 +1669,7 @@ const maxReoffers = 3
 // THE INCUMBENT MUST FINISH. A workspace kept here keeps the incumbent alive
 // and the successor joining; one handed over session-less costs only its
 // session's restart.
-func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, offers int, fields dlog.Context) bool {
+func (c *controller) surrender(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, offers int, fields dlog.Context) bool {
 	evidence := dlog.Context{"offers": offers, "max_reoffers": maxReoffers}
 	if err := c.deps.Merges.SuspendForTransfer(ctx, ws.ID); err != nil {
 		c.log.Error(opHandover, "the merge of the workspace to surrender would not let go; the workspace stays served here",
@@ -1970,7 +1973,7 @@ func (c *controller) takeBackRefused(ctx context.Context, ws ids.WorkspaceID, le
 // quiet for one taken back whole (reoffer). It waits for that transfer to
 // run, naming the workspace on the holdout cadence while it waits, and
 // answers whether the workspace ends this daemon's.
-func (c *controller) offerAgain(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, gate bounce.Gate, fields dlog.Context) bool {
+func (c *controller) offerAgain(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan, windows *sync.WaitGroup, gate bounce.Gate, fields dlog.Context) bool {
 	outcome := make(chan error, 1)
 	fields = dlog.Merge(fields, dlog.Context{"gate": gate.String()})
 	// NEVER FORCED, a forced handover's included: a forced transfer runs at
@@ -2097,14 +2100,14 @@ func (c *controller) adoptionState(ctx context.Context, ws ids.WorkspaceID, leas
 // daemon serves leaves the handover one of exactly two ways: transferred to
 // the successor, or stood down. There is no third way, because this daemon is
 // about to exit and nothing else knows the shim exists.
-func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm.Workspace, err error) {
+func (c *controller) served(ctx context.Context) (transfer, untransferable []workspacestate.Workspace, err error) {
 	all, err := c.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		c.log.Error(opHandover, "could not list the workspaces to hand over", dlog.WithCause(nil, err))
 		return nil, nil, fmt.Errorf("rollout: handover: %w", err)
 	}
-	out := make([]wsm.Workspace, 0, len(all))
-	var left []wsm.Workspace
+	out := make([]workspacestate.Workspace, 0, len(all))
+	var left []workspacestate.Workspace
 	for _, ws := range all {
 		// A CLOSED WORKSPACE IS NEVER TRANSFERRED, whatever its serving row
 		// says. Every close releases serving (wsm.MarkFinished), so a closed row
@@ -2146,7 +2149,7 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 				continue
 			}
 			err := c.reclaimLiveSession(ctx, ws.ID, owner)
-			if errors.Is(err, wsm.ErrFinished) {
+			if errors.Is(err, workspacestate.ErrFinished) {
 				// IT FINISHED SINCE THE LIST WAS READ: a closed workspace with
 				// a live session, as above.
 				left = append(left, ws)
@@ -2189,11 +2192,11 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 // transfer would then release nothing and the successor would refuse the
 // adoption of a workspace "served by an unexpected daemon". A workspace that
 // finished meanwhile is served by nobody: its claim is refused with
-// wsm.ErrFinished, and its shim is stood down with the untransferable ones.
+// workspacestate.ErrFinished, and its shim is stood down with the untransferable ones.
 func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID, owner *ids.InstanceID) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "owner": ids.Optional(owner), "instance": string(c.deps.Instance)}
 	err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance)
-	if errors.Is(err, wsm.ErrFinished) {
+	if errors.Is(err, workspacestate.ErrFinished) {
 		c.log.Info(opHandover, "the workspace finished as the handover listed it; its live session is stood down, not handed over", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: handover: reclaim serving for %q: %w", ws, err)
 	}
@@ -2231,7 +2234,7 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 // walk continues: a shim that would not go is a leaked process the caller
 // cannot do anything about, and this record is the only thing that will ever
 // say so, while an exit skipped over one leaks the daemon as well.
-func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []wsm.Workspace) {
+func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []workspacestate.Workspace) {
 	for _, ws := range workspaces {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir}
 		owner, elsewhere, err := c.servedElsewhere(ctx, ws.ID)
@@ -2294,7 +2297,7 @@ func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (boo
 // IntentPreserve; a workspace with NO SHIM PID is IntentNoSession, because
 // there is no process whose survival the successor could judge and calling it
 // "preserve" makes its free lock read as a session that silently died.
-func (c *controller) manifest(ctx context.Context, successor string, workspaces []wsm.Workspace, snapshot map[ids.WorkspaceID]Participants) Manifest {
+func (c *controller) manifest(ctx context.Context, successor string, workspaces []workspacestate.Workspace, snapshot map[ids.WorkspaceID]Participants) Manifest {
 	m := Manifest{
 		Daemon:    c.deps.Instance,
 		Successor: successor,
@@ -2362,7 +2365,7 @@ func (c *controller) livePID(ws ids.WorkspaceID) (int, bool) {
 // no manifest, so it is told here (AcceptHandedWorkspace) before anything of
 // WS is touched. A move it cannot be told of is an error, and WS stays
 // served here and is offered again.
-func (c *controller) transferTarget(ctx context.Context, ws wsm.Workspace, plan *handoverPlan) (string, error) {
+func (c *controller) transferTarget(ctx context.Context, ws workspacestate.Workspace, plan *handoverPlan) (string, error) {
 	if plan.restart || c.deps.NewestDaemon == nil {
 		return plan.successor, nil
 	}

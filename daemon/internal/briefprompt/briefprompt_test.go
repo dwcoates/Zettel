@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 type fakePrompts struct {
@@ -21,10 +21,10 @@ type fakePrompts struct {
 	text     string
 	key      string
 	origin   conversationv1.PromptOrigin
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	if p.err != nil {
 		return prompthandler.Outcome{}, p.err
 	}
@@ -68,7 +68,7 @@ func TestSubmitSendsTheComposedBriefDeferred(t *testing.T) {
 	if err != nil || turn != "turn-1" {
 		t.Fatalf("Submit = %q, %v", turn, err)
 	}
-	if prompts.ws != "ws-1" || prompts.text != "a-brief:y" || prompts.key != "a-notice-1" || prompts.origin != origin || prompts.delivery != wsm.DeliveryDeferred {
+	if prompts.ws != "ws-1" || prompts.text != "a-brief:y" || prompts.key != "a-notice-1" || prompts.origin != origin || prompts.delivery != promptstate.DeliveryDeferred {
 		t.Fatalf("submitted %+v, want the brief deferred under its origin and key", prompts)
 	}
 }
@@ -76,10 +76,10 @@ func TestSubmitSendsTheComposedBriefDeferred(t *testing.T) {
 func TestSubmitAsSendsTheComposedBriefUnderItsDelivery(t *testing.T) {
 	tests := []struct {
 		name     string
-		delivery wsm.Delivery
+		delivery promptstate.Delivery
 	}{
-		{name: "ordinary", delivery: wsm.DeliveryOrdinary},
-		{name: "deferred", delivery: wsm.DeliveryDeferred},
+		{name: "ordinary", delivery: promptstate.DeliveryOrdinary},
+		{name: "deferred", delivery: promptstate.DeliveryDeferred},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

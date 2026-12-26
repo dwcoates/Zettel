@@ -10,6 +10,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -18,7 +21,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func footerIdle() *frontendv1.FooterStatus {
@@ -35,17 +37,17 @@ func TestStatusAnswersTheWorkspaceAndWhereItLands(t *testing.T) {
 	}
 	tests := []struct {
 		name   string
-		record wsm.Workspace
+		record workspacestate.Workspace
 		want   *zettelv1.WorkspaceStatusMergeTarget
 	}{
 		{name: "a workspace landing on the primary branch",
-			record: wsm.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one"},
+			record: workspacestate.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one"},
 			want:   primary},
 		{name: "a child landing into its parent",
-			record: wsm.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one", Parent: &owner, LandsInto: &owner},
+			record: workspacestate.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one", Parent: &owner, LandsInto: &owner},
 			want:   into(owner, "/wt/owner")},
 		{name: "a child landing on the primary branch",
-			record: wsm.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one", Parent: &owner},
+			record: workspacestate.Workspace{ID: "ws-1", Name: "one", Branch: "agent/one", Dir: "/wt/one", Parent: &owner},
 			want:   primary},
 	}
 	for _, tt := range tests {
@@ -53,9 +55,9 @@ func TestStatusAnswersTheWorkspaceAndWhereItLands(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			f.db.workspaces[tt.record.ID] = tt.record
-			f.db.workspaces[owner] = wsm.Workspace{ID: owner, Dir: "/wt/owner"}
-			f.db.workspaces[maker] = wsm.Workspace{ID: maker, Dir: "/wt/maker"}
-			f.db.jobs[tt.record.ID] = wsm.CreationJob{Workspace: tt.record.ID}
+			f.db.workspaces[owner] = workspacestate.Workspace{ID: owner, Dir: "/wt/owner"}
+			f.db.workspaces[maker] = workspacestate.Workspace{ID: maker, Dir: "/wt/maker"}
+			f.db.jobs[tt.record.ID] = workspacestate.CreationJob{Workspace: tt.record.ID}
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{tt.record.ID: footerIdle()}
 
 			// Act
@@ -78,13 +80,13 @@ func TestStatusAnswersTheWorkspaceAndWhereItLands(t *testing.T) {
 func TestStatusAnswersTheWorkspacesSummary(t *testing.T) {
 	tests := []struct {
 		name      string
-		stored    map[ids.WorkspaceID]wsm.WorkspaceSummary
+		stored    map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 		wantShort *string
 		wantLong  *string
 	}{
-		{name: "a whole summary stands", stored: map[ids.WorkspaceID]wsm.WorkspaceSummary{"ws-1": {Long: "Fix it. Now.", Short: "Fix the footer"}},
+		{name: "a whole summary stands", stored: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{"ws-1": {Long: "Fix it. Now.", Short: "Fix the footer"}},
 			wantShort: proto.String("Fix the footer"), wantLong: proto.String("Fix it. Now.")},
-		{name: "a short summary alone stands", stored: map[ids.WorkspaceID]wsm.WorkspaceSummary{"ws-1": {Short: "Fix the footer"}},
+		{name: "a short summary alone stands", stored: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{"ws-1": {Short: "Fix the footer"}},
 			wantShort: proto.String("Fix the footer")},
 		{name: "none stands, so one is owed", stored: nil},
 	}
@@ -92,7 +94,7 @@ func TestStatusAnswersTheWorkspacesSummary(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Name: "one"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Name: "one"}
 			f.db.storedSummaries = tt.stored
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -124,7 +126,7 @@ func TestStatusAnswersTheWorkspacesTurnActivity(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Name: "one"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Name: "one"}
 			f.db.storedActivities = tt.stored
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -145,7 +147,7 @@ func TestStatusAnswersTheWorkspacesTurnActivity(t *testing.T) {
 func TestStatusFailsWhenItsTurnActivityCannotBeRead(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Name: "one"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Name: "one"}
 	f.db.activityErr = errors.New("the state database is locked")
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -165,8 +167,8 @@ func TestStatusFailsWhenItsTurnActivityCannotBeRead(t *testing.T) {
 func TestStatusAnswersTheWorkspacesModelAndEffort(t *testing.T) {
 	tests := []struct {
 		name         string
-		record       wsm.Workspace
-		session      *wsm.Session
+		record       workspacestate.Workspace
+		session      *sessionstate.Session
 		loginDefault string
 		inForce      map[string]conversationv1.AgentEffortLevel
 		// owesFork files a fork the workspace has not made yet.
@@ -174,17 +176,17 @@ func TestStatusAnswersTheWorkspacesModelAndEffort(t *testing.T) {
 		wantModel  *conversationv1.AgentModel
 		wantEffort *conversationv1.AgentEffortLevel
 	}{
-		{name: "the recorded model, at the level in force on it", session: &wsm.Session{Model: "opus", ConfigDir: "/config"},
+		{name: "the recorded model, at the level in force on it", session: &sessionstate.Session{Model: "opus", ConfigDir: "/config"},
 			inForce:   map[string]conversationv1.AgentEffortLevel{"opus": effortHigh},
 			wantModel: &conversationv1.AgentModel{Name: "opus"}, wantEffort: ptrTo(effortHigh)},
-		{name: "a model no level is known on", session: &wsm.Session{Model: "opus", ConfigDir: "/config"},
+		{name: "a model no level is known on", session: &sessionstate.Session{Model: "opus", ConfigDir: "/config"},
 			wantModel: &conversationv1.AgentModel{Name: "opus"}},
-		{name: "a workspace no session ran in answers the login's default", session: &wsm.Session{ConfigDir: "/config"}, loginDefault: "sonnet",
+		{name: "a workspace no session ran in answers the login's default", session: &sessionstate.Session{ConfigDir: "/config"}, loginDefault: "sonnet",
 			wantModel: &conversationv1.AgentModel{Name: "sonnet"}},
-		{name: "a session that recorded no model answers none", session: &wsm.Session{VendorSessionID: "vendor-1", ConfigDir: "/config"}, loginDefault: "sonnet"},
-		{name: "a fork not made yet answers none", session: &wsm.Session{ConfigDir: "/config"}, loginDefault: "sonnet", owesFork: true},
-		{name: "a finished workspace still answers what it ran under", record: wsm.Workspace{Finished: true},
-			session: &wsm.Session{Model: "opus", ConfigDir: "/config"}, inForce: map[string]conversationv1.AgentEffortLevel{"opus": effortLow},
+		{name: "a session that recorded no model answers none", session: &sessionstate.Session{VendorSessionID: "vendor-1", ConfigDir: "/config"}, loginDefault: "sonnet"},
+		{name: "a fork not made yet answers none", session: &sessionstate.Session{ConfigDir: "/config"}, loginDefault: "sonnet", owesFork: true},
+		{name: "a finished workspace still answers what it ran under", record: workspacestate.Workspace{Finished: true},
+			session: &sessionstate.Session{Model: "opus", ConfigDir: "/config"}, inForce: map[string]conversationv1.AgentEffortLevel{"opus": effortLow},
 			wantModel: &conversationv1.AgentModel{Name: "opus"}, wantEffort: ptrTo(effortLow)},
 	}
 	for _, tt := range tests {
@@ -196,7 +198,7 @@ func TestStatusAnswersTheWorkspacesModelAndEffort(t *testing.T) {
 			tt.session.Workspace = "ws-1"
 			f.db.sessions["ws-1"] = *tt.session
 			if tt.owesFork {
-				f.db.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{"ws-1": {Workspace: "ws-1", Parent: "ws-source"}}
+				f.db.pendingForks = map[ids.WorkspaceID]sessionstate.PendingFork{"ws-1": {Workspace: "ws-1", Parent: "ws-source"}}
 			}
 			f.db.defaultModels = map[string]string{"/config": tt.loginDefault}
 			f.topbarInForce = tt.inForce
@@ -223,25 +225,25 @@ func TestStatusAnswersTheRelationship(t *testing.T) {
 	creatorRef := &workspacev1.WorkspaceRef{Id: string(creator), Dir: "/wt/creator"}
 	tests := []struct {
 		name        string
-		record      wsm.Workspace
+		record      workspacestate.Workspace
 		wantKind    *zettelv1.WorkspaceStatusRelationship
 		wantOwner   *zettelv1.WorkspaceStatusOwner
 		wantCreator *workspacev1.WorkspaceRef
 	}{
 		{name: "a peer the user asked for",
-			record:   wsm.Workspace{ID: "ws-1"},
+			record:   workspacestate.Workspace{ID: "ws-1"},
 			wantKind: &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}}},
 		{name: "a peer another workspace asked for",
-			record:      wsm.Workspace{ID: "ws-1", RequestedBy: &creator},
+			record:      workspacestate.Workspace{ID: "ws-1", RequestedBy: &creator},
 			wantKind:    &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Peer{Peer: &zettelv1.WorkspaceStatusRelationshipPeer{}}},
 			wantCreator: creatorRef},
 		{name: "a child another workspace asked for",
-			record:      wsm.Workspace{ID: "ws-1", Parent: &parent, RequestedBy: &creator},
+			record:      workspacestate.Workspace{ID: "ws-1", Parent: &parent, RequestedBy: &creator},
 			wantKind:    &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Child{Child: &zettelv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
 			wantOwner:   &zettelv1.WorkspaceStatusOwner{Workspace: parentRef},
 			wantCreator: creatorRef},
 		{name: "a child the user asked for",
-			record:    wsm.Workspace{ID: "ws-1", Parent: &parent},
+			record:    workspacestate.Workspace{ID: "ws-1", Parent: &parent},
 			wantKind:  &zettelv1.WorkspaceStatusRelationship{Kind: &zettelv1.WorkspaceStatusRelationship_Child{Child: &zettelv1.WorkspaceStatusRelationshipChild{Parent: parentRef}}},
 			wantOwner: &zettelv1.WorkspaceStatusOwner{Workspace: parentRef}},
 	}
@@ -250,8 +252,8 @@ func TestStatusAnswersTheRelationship(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			f.db.workspaces[tt.record.ID] = tt.record
-			f.db.workspaces[parent] = wsm.Workspace{ID: parent, Dir: "/wt/parent"}
-			f.db.workspaces[creator] = wsm.Workspace{ID: creator, Dir: "/wt/creator"}
+			f.db.workspaces[parent] = workspacestate.Workspace{ID: parent, Dir: "/wt/parent"}
+			f.db.workspaces[creator] = workspacestate.Workspace{ID: creator, Dir: "/wt/creator"}
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{tt.record.ID: footerIdle()}
 
 			// Act
@@ -278,10 +280,10 @@ func TestStatusListsTheOpenChildrenInPlaceOrder(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	parent := ids.WorkspaceID("ws-parent")
-	f.db.workspaces[parent] = wsm.Workspace{ID: parent, Dir: "/wt/parent"}
-	f.db.workspaces["ws-b"] = wsm.Workspace{ID: "ws-b", Dir: "/wt/b", Parent: &parent, Place: 2}
-	f.db.workspaces["ws-a"] = wsm.Workspace{ID: "ws-a", Dir: "/wt/a", Parent: &parent, Place: 1, Backlogged: true}
-	f.db.workspaces["ws-closed"] = wsm.Workspace{ID: "ws-closed", Dir: "/wt/closed", Parent: &parent, Finished: true}
+	f.db.workspaces[parent] = workspacestate.Workspace{ID: parent, Dir: "/wt/parent"}
+	f.db.workspaces["ws-b"] = workspacestate.Workspace{ID: "ws-b", Dir: "/wt/b", Parent: &parent, Place: 2}
+	f.db.workspaces["ws-a"] = workspacestate.Workspace{ID: "ws-a", Dir: "/wt/a", Parent: &parent, Place: 1, Backlogged: true}
+	f.db.workspaces["ws-closed"] = workspacestate.Workspace{ID: "ws-closed", Dir: "/wt/closed", Parent: &parent, Finished: true}
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{parent: footerIdle()}
 
 	// Act
@@ -305,7 +307,7 @@ func TestStatusListsTheOpenChildrenInPlaceOrder(t *testing.T) {
 func TestStatusFailsWhenItsChildrenCannotBeRead(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 	f.db.openChildrenErr = errors.New("database is locked")
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -325,12 +327,12 @@ func TestStatusFailsWhenItsChildrenCannotBeRead(t *testing.T) {
 func TestStatusAnswersAFinishedOrBackloggedWorkspace(t *testing.T) {
 	tests := []struct {
 		name           string
-		record         wsm.Workspace
+		record         workspacestate.Workspace
 		wantFinished   bool
 		wantBacklogged bool
 	}{
-		{name: "a finished workspace", record: wsm.Workspace{ID: "ws-1", Finished: true}, wantFinished: true},
-		{name: "a backlogged workspace", record: wsm.Workspace{ID: "ws-1", Backlogged: true}, wantBacklogged: true},
+		{name: "a finished workspace", record: workspacestate.Workspace{ID: "ws-1", Finished: true}, wantFinished: true},
+		{name: "a backlogged workspace", record: workspacestate.Workspace{ID: "ws-1", Backlogged: true}, wantBacklogged: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -356,17 +358,17 @@ func TestStatusAnswersAFinishedOrBackloggedWorkspace(t *testing.T) {
 func TestStatusBackloggedAgreesWithWhatTheSidebarDraws(t *testing.T) {
 	tests := []struct {
 		name   string
-		record wsm.Workspace
+		record workspacestate.Workspace
 	}{
-		{name: "a shown workspace", record: wsm.Workspace{ID: "ws-1"}},
-		{name: "a backlogged workspace", record: wsm.Workspace{ID: "ws-1", Backlogged: true}},
+		{name: "a shown workspace", record: workspacestate.Workspace{ID: "ws-1"}},
+		{name: "a backlogged workspace", record: workspacestate.Workspace{ID: "ws-1", Backlogged: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			f.db.workspaces[tt.record.ID] = tt.record
-			f.db.jobs[tt.record.ID] = wsm.CreationJob{Workspace: tt.record.ID}
+			f.db.jobs[tt.record.ID] = workspacestate.CreationJob{Workspace: tt.record.ID}
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{tt.record.ID: footerIdle()}
 
 			// Act
@@ -387,7 +389,7 @@ func TestStatusBackloggedAgreesWithWhatTheSidebarDraws(t *testing.T) {
 func TestStatusNamesAStandingColdGateByItsRow(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 	f.cards.coldGate = &ServedColdGate{VendorSessionID: "vendor-1"}
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -408,7 +410,7 @@ func TestStatusReportsAMergeInFlightAsMergingWhileItsTurnIsDrawnAsWorking(t *tes
 	// Arrange: the merge's turn is drawn as the turn (resolve/ladder), and
 	// the merge still holds the workspace under it.
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": {Status: &frontendv1.FooterStatus_Working{Working: &frontendv1.FooterStatusWorking{}}}}
 	f.footer.mergeStarts = map[ids.WorkspaceID]int64{"ws-1": 1_000}
 
@@ -477,26 +479,26 @@ func TestStatusFails(t *testing.T) {
 		{name: "an unregistered workspace", arrange: func(*fixture) {}, arm: ArmUnknownWorkspace},
 		{name: "an unreadable registry", arrange: func(f *fixture) { f.db.workspaceErr = errors.New("db gone") },
 			message: "could not read the workspace whose status was asked"},
-		{name: "a footer with no status", arrange: func(f *fixture) { f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"} },
+		{name: "a footer with no status", arrange: func(f *fixture) { f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"} },
 			message: "a workspace's footer status has no activity"},
 		{name: "an unreadable summary", arrange: func(f *fixture) {
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.db.summaryErr = errors.New("db gone")
 		}, message: "could not read the summary of the workspace whose status was asked"},
 		{name: "unreadable links", arrange: func(f *fixture) {
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.db.linksReadErr = errors.New("db gone")
 		}, message: "could not read the links of the workspace whose status was asked"},
 		{name: "an unreadable activity", arrange: func(f *fixture) {
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.db.activityErr = errors.New("db gone")
 		}, message: "could not read the activity of the workspace whose status was asked"},
 		{name: "an unreadable model", arrange: func(f *fixture) {
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.db.sessionErr = errors.New("db gone")
 		}, message: "could not read the model of the workspace whose status was asked"},
 		{name: "unreadable open children", arrange: func(f *fixture) {
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.db.openChildrenErr = errors.New("db gone")
 		}, message: "could not read the open children of the workspace whose status was asked"},
 	}
@@ -530,8 +532,8 @@ func TestStatusReportsTheWorkspacesStandings(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	awaited := ids.WorkspaceID("ws-planner")
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Repo: "repo-1", OneShot: true, Awaiting: &awaited}
-	f.db.workspaces[awaited] = wsm.Workspace{ID: awaited, Dir: "/wt/planner"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Repo: "repo-1", OneShot: true, Awaiting: &awaited}
+	f.db.workspaces[awaited] = workspacestate.Workspace{ID: awaited, Dir: "/wt/planner"}
 	f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
 	// Act
@@ -552,12 +554,12 @@ func TestStatusReportsTheWorkspacesStandings(t *testing.T) {
 func TestStatusFailsLoudlyWhenAWorkspaceItNamesCannotBeRead(t *testing.T) {
 	tests := []struct {
 		name    string
-		record  wsm.Workspace
+		record  workspacestate.Workspace
 		message string
 	}{
-		{name: "its owner", record: wsm.Workspace{ID: "ws-1", Parent: ptrTo(ids.WorkspaceID("ws-gone"))},
+		{name: "its owner", record: workspacestate.Workspace{ID: "ws-1", Parent: ptrTo(ids.WorkspaceID("ws-gone"))},
 			message: "could not read its owner to name it in a workspace's status"},
-		{name: "the workspace it awaits", record: wsm.Workspace{ID: "ws-1", Awaiting: ptrTo(ids.WorkspaceID("ws-gone"))},
+		{name: "the workspace it awaits", record: workspacestate.Workspace{ID: "ws-1", Awaiting: ptrTo(ids.WorkspaceID("ws-gone"))},
 			message: "could not read the workspace it awaits to name it in a workspace's status"},
 	}
 	for _, tt := range tests {
@@ -606,7 +608,7 @@ func TestStatusWhoseReadTheRequestEndedIsNoFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1"}
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 			tt.arrange(f, fmt.Errorf("query: %w", context.Canceled))
 
@@ -684,22 +686,22 @@ func TestLogStatusRead(t *testing.T) {
 }
 
 func TestStatusAnswersTheLinks(t *testing.T) {
-	doc := wsm.WorkspaceLink{URL: "https://example.com/ticket", Label: "The tracking ticket", Shown: true}
+	doc := linkstate.WorkspaceLink{URL: "https://example.com/ticket", Label: "The tracking ticket", Shown: true}
 	tests := []struct {
 		name  string
-		links []wsm.WorkspaceLink
+		links []linkstate.WorkspaceLink
 		want  *zettelv1.WorkspaceLinks
 	}{
-		{name: "stored links are answered with their placement", links: []wsm.WorkspaceLink{doc},
-			want: LinksView([]wsm.WorkspaceLink{doc}, LinkFollows{})},
+		{name: "stored links are answered with their placement", links: []linkstate.WorkspaceLink{doc},
+			want: LinksView([]linkstate.WorkspaceLink{doc}, LinkFollows{})},
 		{name: "no links answer an empty list with room", links: nil, want: LinksView(nil, LinkFollows{})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Repo: "repo-1"}
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"ws-1": tt.links}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Repo: "repo-1"}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"ws-1": tt.links}
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
 			// Act.
@@ -719,7 +721,7 @@ func TestStatusAnswersTheLinks(t *testing.T) {
 func TestStatusRefusesWhenTheLinksCannotBeRead(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Repo: "repo-1"}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Repo: "repo-1"}
 	f.db.linksReadErr = errors.New("disk gone")
 
 	// Act.
@@ -739,7 +741,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name     string
-		request  *wsm.FinishRequest
+		request  *workspacestate.FinishRequest
 		children error
 		check    func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest)
 	}{
@@ -748,7 +750,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 				t.Fatalf("close request = %v, want none", got)
 			}
 		}},
-		{name: "an agent's request waiting on a child", request: &wsm.FinishRequest{At: at, By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}, children: errOpenChildren,
+		{name: "an agent's request waiting on a child", request: &workspacestate.FinishRequest{At: at, By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered}, children: errOpenChildren,
 			check: func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest) {
 				if got.GetAgent() == nil || got.GetRequestedAtMs() != at.UnixMilli() || got.GetDelivered() == nil {
 					t.Fatalf("finish request = %v, want the agent's delivered request, at %d", got, at.UnixMilli())
@@ -757,7 +759,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 					t.Fatalf("waits = %v, want the open child w2 alone", got.GetWaits())
 				}
 			}},
-		{name: "the user's request nothing blocks any more", request: &wsm.FinishRequest{At: at, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned},
+		{name: "the user's request nothing blocks any more", request: &workspacestate.FinishRequest{At: at, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned},
 			check: func(t *testing.T, got *zettelv1.WorkspaceStatusFinishRequest) {
 				if got.GetUser() == nil || got.GetAbandoned() == nil || got.GetWaits() == nil || got.GetWaits().GetBlocked() != nil || got.GetWaits().GetOpenChildren() != nil {
 					t.Fatalf("finish request = %v, want the user's abandoned request, waiting on nothing", got)
@@ -768,7 +770,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
-			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Name: "one", FinishRequest: tt.request}
+			f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Name: "one", FinishRequest: tt.request}
 			f.db.noOpenChildrenErr = tt.children
 			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
 
@@ -787,7 +789,7 @@ func TestStatusAnswersTheStandingFinishRequest(t *testing.T) {
 func TestStatusFailsWhenTheStandingFinishBlockersCannotBeRead(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1", Name: "one", FinishRequest: &wsm.FinishRequest{By: wsm.FinishByAgent, Outcome: wsm.OutcomeDelivered}}
+	f.db.workspaces["ws-1"] = workspacestate.Workspace{ID: "ws-1", Name: "one", FinishRequest: &workspacestate.FinishRequest{By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeDelivered}}
 	f.db.noOpenChildrenErr = errors.New("db gone")
 
 	// Act

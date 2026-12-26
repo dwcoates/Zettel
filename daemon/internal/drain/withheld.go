@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
 	"zettel/logging/logsite"
 )
 
@@ -31,7 +31,7 @@ const opWithheld = "daemon.drain.withheld"
 // its new shim was put in remote control).
 //
 // A FOLD SPARES WHAT THE RECORD SPARES (owner ruling, 2026-10-25): a one-shot,
-// or a workspace with a merge pending (wsm.Workspace.FoldSpare), is never
+// or a workspace with a merge pending (workspacestate.Workspace.FoldSpare), is never
 // stood down for a collapse, whichever attempt reads it.
 //
 // IT NEVER INTERRUPTS A TURN. A workspace the gate holds back (a turn in
@@ -198,7 +198,7 @@ func (c *controller) standDownWithheld(ctx context.Context, ws ids.WorkspaceID, 
 	}
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			c.log.Info(opWithheld, "a withheld workspace is no longer registered; nothing is stood down", fields)
 			return withheldSettled
 		}
@@ -217,7 +217,7 @@ func (c *controller) standDownWithheld(ctx context.Context, ws ids.WorkspaceID, 
 	}
 	// A WORKSPACE WITH A MERGE QUEUED IS NEVER STOOD DOWN (owner ruling,
 	// 2026-10-26), backlogged or closed alike: its session carries the merge, and
-	// the queue can hold it for hours (wsm.Workspace.Runs).
+	// the queue can hold it for hours (workspacestate.Workspace.Runs).
 	queued, err := bringup.MergeQueued(ctx, c.deps.DB, record)
 	if err != nil {
 		readFailed(log, opWithheld, logsite.Msg("could not read whether the workspace has a merge queued; its stand-down is dropped"),

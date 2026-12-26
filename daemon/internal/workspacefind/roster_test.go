@@ -5,10 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	idspkg "zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // rosterRow is a row of workspace ID drawn with the thinking status, or with
@@ -50,7 +49,7 @@ func TestPlacementsAnswersEachDrawnWorkspacesSectionAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Placements: %v", err)
 	}
-	want := map[wsm.WorkspaceID]Drawn{
+	want := map[idspkg.WorkspaceID]Drawn{
 		"a": {Section: OpenSection, Status: "thinking"},
 		"b": {Section: BacklogSection, Status: "thinking"},
 		"c": {Section: MergedSection, Status: "thinking"},

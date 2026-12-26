@@ -4,7 +4,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // isClosed reports whether LATCH is closed.
@@ -26,11 +27,11 @@ func TestALatchIsReleasedOnlyByItsWorkspacesTurnEndOrClose(t *testing.T) {
 	}{
 		{name: "a turn ending", edge: func(l *Latches) { l.TurnEnded(ws) }, released: true},
 		{name: "turns an adoption found ended", edge: func(l *Latches) { l.TurnEndedUnobserved(ws) }, released: true},
-		{name: "the workspace finishing", edge: func(l *Latches) { l.Finished(wsm.Workspace{ID: ws}, wsm.OutcomeAbandoned) }, released: true},
+		{name: "the workspace finishing", edge: func(l *Latches) { l.Finished(workspacestate.Workspace{ID: ws}, workspacestate.OutcomeAbandoned) }, released: true},
 		{name: "a turn starting", edge: func(l *Latches) { l.TurnStarted(ws) }},
 		{name: "an ask opening", edge: func(l *Latches) { l.NeedsInput(ws) }},
 		{name: "a landing", edge: func(l *Latches) { l.Landed(ws) }},
-		{name: "an owned pull request", edge: func(l *Latches) { l.PullRequestOwned(ws, wsm.PullRequestKey{}) }},
+		{name: "an owned pull request", edge: func(l *Latches) { l.PullRequestOwned(ws, linkstate.PullRequestKey{}) }},
 		{name: "another workspace's turn ending", edge: func(l *Latches) { l.TurnEnded(other) }},
 	}
 	for _, tc := range tests {

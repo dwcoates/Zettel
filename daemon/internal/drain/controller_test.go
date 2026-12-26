@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -23,7 +26,7 @@ func TestSchedulePersistsTheScheduleInForce(t *testing.T) {
 	deadline := instant.Add(time.Hour)
 
 	// Act
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: deadline, SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -44,7 +47,7 @@ func TestSchedulePublishesDrainScheduledToEveryWatchDaemonSubscriber(t *testing.
 	h := newHarness(t)
 
 	// Act
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -63,7 +66,7 @@ func TestSchedulePublishesDrainScheduledToEveryWatchDaemonSubscriber(t *testing.
 func TestANewerScheduleReplacesTheStandingOne(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -71,7 +74,7 @@ func TestANewerScheduleReplacesTheStandingOne(t *testing.T) {
 	replacement := instant.Add(2 * time.Hour)
 
 	// Act
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: replacement, SetAt: instant.Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -92,7 +95,7 @@ func TestScheduleRefusesAReasonThatWillNotDecode(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: "not a drain reason", Deadline: instant.Add(time.Hour), SetAt: instant,
 	})
 
@@ -105,7 +108,7 @@ func TestScheduleRefusesAReasonThatWillNotDecode(t *testing.T) {
 func TestCancelClearsTheScheduleAndPublishesTheCancellation(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -517,7 +520,7 @@ func TestFireHoldsEveryWorkspaceUnderTheDrainLease(t *testing.T) {
 	h := newHarness(t)
 	first := h.workspace(t, instant)
 	second := h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 	// Neither is free, so the hold phase is followed by a wait this test can
 	// synchronize on: fire takes EVERY hold before it waits on any workspace.
 	h.freeness.SetFree(first, false)
@@ -528,8 +531,8 @@ func TestFireHoldsEveryWorkspaceUnderTheDrainLease(t *testing.T) {
 	// Act
 	go func() { done <- h.fire(context.Background(), schedule) }()
 	<-h.freeness.calls
-	leases := map[wsm.WorkspaceID]wsm.Lease{}
-	for _, ws := range []wsm.WorkspaceID{first, second} {
+	leases := map[ids.WorkspaceID]sessionstate.Lease{}
+	for _, ws := range []ids.WorkspaceID{first, second} {
 		lease, held, err := h.db.Lease(context.Background(), ws)
 		if err != nil || !held {
 			t.Fatalf("workspace %s lease held = %v (err %v), want held before the first wait", ws, held, err)
@@ -542,7 +545,7 @@ func TestFireHoldsEveryWorkspaceUnderTheDrainLease(t *testing.T) {
 
 	// Assert
 	for ws, lease := range leases {
-		if lease.Holder != wsm.HolderDrain || lease.Policy != wsm.PolicyHold {
+		if lease.Holder != sessionstate.HolderDrain || lease.Policy != sessionstate.PolicyHold {
 			t.Fatalf("workspace %s lease = holder %v policy %v, want HolderDrain/PolicyHold", ws, lease.Holder, lease.Policy)
 		}
 	}
@@ -554,7 +557,7 @@ func TestFireWaitsForFreenessBeforeAnnouncing(t *testing.T) {
 	ws := h.workspace(t, instant)
 	h.freeness.SetFree(ws, false)
 	gate := h.freeness.Gate(ws)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 	done := make(chan error, 1)
 
 	// Act
@@ -585,7 +588,7 @@ func TestFireNeverInterruptsTheVendor(t *testing.T) {
 	ws := h.workspace(t, instant)
 	h.freeness.SetFree(ws, false)
 	gate := h.freeness.Gate(ws)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 	done := make(chan error, 1)
 
 	// Act
@@ -606,7 +609,7 @@ func TestFireAnnouncesTheScheduledDrainCauseWithNoAddress(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
 	// Act
 	if err := h.fire(context.Background(), schedule); err != nil {
@@ -633,7 +636,7 @@ func TestFireExitsOnceEveryWorkspaceIsQuiet(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
 	// Act
 	if err := h.fire(context.Background(), schedule); err != nil {
@@ -652,7 +655,7 @@ func TestFireReleasesTheDrainHoldsBeforeExiting(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
 	// Act
 	if err := h.fire(context.Background(), schedule); err != nil {
@@ -679,7 +682,7 @@ func TestAFireCutShortReleasesTheDrainHoldsItTook(t *testing.T) {
 	ws := h.workspace(t, instant)
 	h.freeness.SetFree(ws, false)
 	h.freeness.Gate(ws)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 
@@ -772,7 +775,7 @@ func TestSchedulingTakesTheDrainHoldOnEveryWorkspace(t *testing.T) {
 	ws := h.workspace(t, instant)
 
 	// Act
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -783,7 +786,7 @@ func TestSchedulingTakesTheDrainHoldOnEveryWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lease: %v", err)
 	}
-	if !held || lease.Holder != wsm.HolderDrain || lease.Policy != wsm.PolicyHold {
+	if !held || lease.Holder != sessionstate.HolderDrain || lease.Policy != sessionstate.PolicyHold {
 		t.Fatalf("lease = (%+v, %v), want a drain lease holding the intake", lease, held)
 	}
 	if len(told) != 1 || told[0] != ws {
@@ -799,7 +802,7 @@ func TestSchedulingTakesTheDrainHoldOnASubsectionLead(t *testing.T) {
 	lead := h.subsectionLead(t)
 
 	// Act
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -810,7 +813,7 @@ func TestSchedulingTakesTheDrainHoldOnASubsectionLead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lease: %v", err)
 	}
-	if !held || lease.Holder != wsm.HolderDrain || lease.Policy != wsm.PolicyHold {
+	if !held || lease.Holder != sessionstate.HolderDrain || lease.Policy != sessionstate.PolicyHold {
 		t.Fatalf("lease = (%+v, %v), want a drain lease holding the lead's intake", lease, held)
 	}
 }
@@ -822,7 +825,7 @@ func TestCancellingAScheduleReleasesItsDrainHolds(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -844,7 +847,7 @@ func TestRepublishAnnouncesAScheduleThatOutlivedTheProcessThatArmedIt(t *testing
 	// process owns has never carried its banner.
 	h := newHarness(t)
 	deadline := instant.Add(time.Hour)
-	if err := h.db.PutDrainSchedule(context.Background(), wsm.DrainSchedule{
+	if err := h.db.PutDrainSchedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: deadline, SetAt: instant,
 	}); err != nil {
 		t.Fatalf("PutDrainSchedule: %v", err)
@@ -886,7 +889,7 @@ func TestRepublishRetakesTheIntakeHoldTheStandingScheduleOwns(t *testing.T) {
 	// Arrange: a workspace and a schedule the previous process left behind.
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
-	if err := h.db.PutDrainSchedule(context.Background(), wsm.DrainSchedule{
+	if err := h.db.PutDrainSchedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("PutDrainSchedule: %v", err)
@@ -902,7 +905,7 @@ func TestRepublishRetakesTheIntakeHoldTheStandingScheduleOwns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lease: %v", err)
 	}
-	if !held || lease.Holder != wsm.HolderDrain {
+	if !held || lease.Holder != sessionstate.HolderDrain {
 		t.Fatalf("lease = %+v held=%v, want the drain holding it after the republish", lease, held)
 	}
 }
@@ -912,10 +915,10 @@ func TestRepublishRetakesTheIntakeHoldTheStandingScheduleOwns(t *testing.T) {
 func TestAScheduleHoldsOnlyTheWorkspacesServedHere(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(h *harness, s wsm.DrainSchedule) error
+		act  func(h *harness, s deploystate.DrainSchedule) error
 	}{
-		{name: "as it is taken", act: func(h *harness, s wsm.DrainSchedule) error { return h.c.Schedule(context.Background(), s) }},
-		{name: "as a boot republishes it", act: func(h *harness, s wsm.DrainSchedule) error {
+		{name: "as it is taken", act: func(h *harness, s deploystate.DrainSchedule) error { return h.c.Schedule(context.Background(), s) }},
+		{name: "as a boot republishes it", act: func(h *harness, s deploystate.DrainSchedule) error {
 			return errors.Join(h.db.PutDrainSchedule(context.Background(), s), h.c.Republish(context.Background()))
 		}},
 	}
@@ -927,7 +930,7 @@ func TestAScheduleHoldsOnlyTheWorkspacesServedHere(t *testing.T) {
 			h.serves = func(ws ids.WorkspaceID) bool { return ws == here }
 
 			// Act
-			err := tt.act(h, wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant})
+			err := tt.act(h, deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant})
 
 			// Assert
 			if err != nil {
@@ -946,7 +949,7 @@ func wantDrainHeld(t *testing.T, h *harness, ws ids.WorkspaceID, want bool) {
 	if err != nil {
 		t.Fatalf("Lease: %v", err)
 	}
-	if got := held && lease.Holder == wsm.HolderDrain; got != want {
+	if got := held && lease.Holder == sessionstate.HolderDrain; got != want {
 		t.Fatalf("lease of %s = %+v (held %v), want the drain's hold %v", ws, lease, held, want)
 	}
 }
@@ -986,7 +989,7 @@ func TestAStandingScheduleHoldsWhatThisDaemonCameToServe(t *testing.T) {
 // putSchedule leaves a schedule another process armed.
 func putSchedule(t *testing.T, h *harness) {
 	t.Helper()
-	if err := h.db.PutDrainSchedule(context.Background(), wsm.DrainSchedule{
+	if err := h.db.PutDrainSchedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("PutDrainSchedule: %v", err)
@@ -1071,7 +1074,7 @@ func TestTheDrainLoopHoldsWhatAScheduleLeft(t *testing.T) {
 		{name: "a schedule taken while an older daemon served one", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
 			h.elders = make(chan struct{})
 			h.serves = func(id ids.WorkspaceID) bool { return id != ws || h.c.eldersGone() == nil }
-			if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant}); err != nil {
+			if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant}); err != nil {
 				t.Fatalf("Schedule: %v", err)
 			}
 		}, end: func(h *harness) { close(h.elders) }},
@@ -1145,7 +1148,7 @@ func TestNewRefusesWithoutAServingAnswer(t *testing.T) {
 func TestRepublishRefusesAPersistedScheduleWhoseReasonWillNotDecode(t *testing.T) {
 	// Arrange: a row whose reason is not a decodable DrainReason.
 	h := newHarness(t)
-	if err := h.db.PutDrainSchedule(context.Background(), wsm.DrainSchedule{
+	if err := h.db.PutDrainSchedule(context.Background(), deploystate.DrainSchedule{
 		Reason: "{not json", Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("PutDrainSchedule: %v", err)
@@ -1274,7 +1277,7 @@ func TestTheScheduledDrainNeverSweepsTheSpawns(t *testing.T) {
 	h.freeness.SetFree(ws, true)
 
 	// Act
-	if err := h.fire(context.Background(), wsm.DrainSchedule{
+	if err := h.fire(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant, SetAt: instant,
 	}); err != nil {
 		t.Fatalf("fire: %v", err)
@@ -1366,12 +1369,14 @@ func TestNewRefusesAParkToldToFewerSurfaces(t *testing.T) {
 func TestNewRefusesWithoutARevivalAnswer(t *testing.T) {
 	// Arrange & Act
 	_, err := New(Deps{
-		DB:        newHarness(t).db,
-		Stand:     newFakeStand(),
-		Spawns:    newFakeSpawns(),
-		Merges:    &fakeMerges{},
-		Freeness:  newFakeFreeness(),
-		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
+		DB:       newHarness(t).db,
+		Stand:    newFakeStand(),
+		Spawns:   newFakeSpawns(),
+		Merges:   &fakeMerges{},
+		Freeness: newFakeFreeness(),
+		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+			return visibilitystate.UnselectedVisible, nil
+		},
 		Announcer: &fakeAnnouncer{},
 		Exit:      func(context.Context) error { return nil },
 		Log:       dlog.NewTestSurfaces(),
@@ -1414,12 +1419,14 @@ func TestNewRefusesWithoutAStandingAnswer(t *testing.T) {
 func TestNewRefusesWithoutADeliveryAnswer(t *testing.T) {
 	// Arrange & Act
 	_, err := New(Deps{
-		DB:        newHarness(t).db,
-		Stand:     newFakeStand(),
-		Spawns:    newFakeSpawns(),
-		Merges:    &fakeMerges{},
-		Freeness:  newFakeFreeness(),
-		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
+		DB:       newHarness(t).db,
+		Stand:    newFakeStand(),
+		Spawns:   newFakeSpawns(),
+		Merges:   &fakeMerges{},
+		Freeness: newFakeFreeness(),
+		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+			return visibilitystate.UnselectedVisible, nil
+		},
 		Reviving:  newFakeReviving().Reviving,
 		Announcer: &fakeAnnouncer{},
 		Exit:      func(context.Context) error { return nil },
@@ -1435,12 +1442,14 @@ func TestNewRefusesWithoutADeliveryAnswer(t *testing.T) {
 func TestNewRefusesAMissingBounceAnswer(t *testing.T) {
 	// Arrange & Act
 	_, err := New(Deps{
-		DB:         newHarness(t).db,
-		Stand:      newFakeStand(),
-		Spawns:     newFakeSpawns(),
-		Merges:     &fakeMerges{},
-		Freeness:   newFakeFreeness(),
-		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
+		DB:       newHarness(t).db,
+		Stand:    newFakeStand(),
+		Spawns:   newFakeSpawns(),
+		Merges:   &fakeMerges{},
+		Freeness: newFakeFreeness(),
+		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+			return visibilitystate.UnselectedVisible, nil
+		},
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },
 		Announcer:  &fakeAnnouncer{},
@@ -1457,12 +1466,14 @@ func TestNewRefusesAMissingBounceAnswer(t *testing.T) {
 func TestNewRefusesAMissingKeepaliveHold(t *testing.T) {
 	// Arrange & Act
 	_, err := New(Deps{
-		DB:         newHarness(t).db,
-		Stand:      newFakeStand(),
-		Spawns:     newFakeSpawns(),
-		Merges:     &fakeMerges{},
-		Freeness:   newFakeFreeness(),
-		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
+		DB:       newHarness(t).db,
+		Stand:    newFakeStand(),
+		Spawns:   newFakeSpawns(),
+		Merges:   &fakeMerges{},
+		Freeness: newFakeFreeness(),
+		Standing: func(ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold) {
+			return visibilitystate.UnselectedVisible, nil
+		},
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },
 		Bouncing:   func(ids.WorkspaceID) bool { return false },
@@ -1490,7 +1501,7 @@ func TestCancellingAScheduleRepublishesEveryHostView(t *testing.T) {
 		d.PublishHost = func(ws ids.WorkspaceID) { published = append(published, ws) }
 	})
 	ws := h.workspace(t, instant)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -1623,7 +1634,7 @@ func TestFireDoesNotReacquireTheSchedulesOwnHolds(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 	if err := h.c.Schedule(context.Background(), schedule); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
@@ -1645,10 +1656,10 @@ func TestFireStatesAnotherHoldersLeaseAtInfo(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
-	if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
 	// Act
 	if err := h.fire(context.Background(), schedule); err != nil {
@@ -1661,7 +1672,7 @@ func TestFireStatesAnotherHoldersLeaseAtInfo(t *testing.T) {
 	}
 	stated := false
 	for _, rec := range h.log.Records() {
-		if rec.Operation == opFire && rec.Level == "info" && rec.Context["holder"] == wsm.HolderMerge.String() {
+		if rec.Operation == opFire && rec.Level == "info" && rec.Context["holder"] == sessionstate.HolderMerge.String() {
 			stated = true
 		}
 	}
@@ -1674,8 +1685,8 @@ func TestFireStatesAnotherHoldersLeaseAtInfo(t *testing.T) {
 // reason that is not arbitration.
 type failingAcquireDB struct{ wsm.DB }
 
-func (failingAcquireDB) AcquireLease(context.Context, wsm.WorkspaceID, wsm.LeaseHolder, wsm.LeasePolicy) (wsm.Lease, error) {
-	return wsm.Lease{}, errFake
+func (failingAcquireDB) AcquireLease(context.Context, ids.WorkspaceID, sessionstate.LeaseHolder, sessionstate.LeasePolicy) (sessionstate.Lease, error) {
+	return sessionstate.Lease{}, errFake
 }
 
 // TestFireRecordsAFailedAcquisitionAtError: a lease the store could not grant
@@ -1684,7 +1695,7 @@ func TestFireRecordsAFailedAcquisitionAtError(t *testing.T) {
 	// Arrange
 	h := newHarness(t, func(d *Deps) { d.DB = failingAcquireDB{DB: d.DB} })
 	h.workspace(t, instant)
-	schedule := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
 	// Act
 	if err := h.fire(context.Background(), schedule); err != nil {
@@ -1736,7 +1747,7 @@ func TestScheduleRecordsWhyTheDaemonWillGoDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncodeReason: %v", err)
 	}
-	s := wsm.DrainSchedule{Reason: note, Deadline: instant.Add(time.Hour), SetAt: instant}
+	s := deploystate.DrainSchedule{Reason: note, Deadline: instant.Add(time.Hour), SetAt: instant}
 
 	// Act
 	if err := h.c.Schedule(context.Background(), s); err != nil {
@@ -1800,15 +1811,15 @@ func (failingClearDB) ClearDrainSchedule(context.Context) error { return errFake
 // not shut down for a schedule this one already carried out, and must still
 // carry out one nobody has.
 func TestEndSpentScheduleClearsOnlyTheScheduleTheExitIsFor(t *testing.T) {
-	spent := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
-	later := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant.Add(time.Second)}
+	spent := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+	later := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant.Add(time.Second)}
 	tests := []struct {
 		name      string
 		fire      bool
 		exitErr   error
-		since     *wsm.DrainSchedule
+		since     *deploystate.DrainSchedule
 		db        func(wsm.DB) wsm.DB
-		wantInDB  *wsm.DrainSchedule
+		wantInDB  *deploystate.DrainSchedule
 		wantLevel string
 	}{
 		{name: "the schedule the exit is for is cleared", fire: true, wantLevel: "info"},

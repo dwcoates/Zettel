@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
 )
 
 // This file is the PULL REQUEST A MERGE'S HEAD NAMES: the target of a merge
@@ -21,11 +21,11 @@ const opHeadPullRequest = "daemon.merge.head_pull_request"
 // linkReads is what a head reads the links of its merge's workspaces through:
 // the store (wsm.DB), or a redraw's reads of a whole line (lineReads).
 type linkReads interface {
-	WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error)
+	WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error)
 }
 
 // headPullRequest answers the url of the pull request WS's merge deploys:
-// the one deployable owned pull request (wsm.DeployablePullRequests) of WS.
+// the one deployable owned pull request (linkstate.DeployablePullRequests) of WS.
 // Empty when it owns none, when it owns several (the head cannot tell which,
 // recorded at INFO), when LINE has no target, and when its links cannot be
 // read through READS (recorded at ERROR).
@@ -42,7 +42,7 @@ func (o *orchestrator) headPullRequest(ws ids.WorkspaceID, line branchLine, read
 				dlog.Context{dlog.KeyWorkspaceID: string(ws), "owner": string(owner), "error": err.Error()})
 			return ""
 		}
-		urls = append(urls, wsm.DeployablePullRequests(links)...)
+		urls = append(urls, linkstate.DeployablePullRequests(links)...)
 	}
 	if len(urls) > 1 {
 		o.log(context.Background(), ws).Info(opHeadPullRequest, "the merge's workspaces own several pull requests; the merge head's target opens none of them",

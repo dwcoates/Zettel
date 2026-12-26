@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"context"
@@ -10,7 +11,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSetModelGoesThroughTheQueue(t *testing.T) {
@@ -290,7 +290,7 @@ func TestSetPermissionModeRefusesAnUngatedModeWithoutRecordedConsent(t *testing.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.cards.modes, f.cards.hasModes = []string{"default", "bypassPermissions"}, true
-	f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1"}
+	f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1"}
 
 	// Act.
 	err := f.verbs.SetPermissionMode(context.Background(), "w1", "bypassPermissions")
@@ -304,7 +304,7 @@ func TestSetPermissionModeAcceptsAnUngatedModeWithRecordedConsent(t *testing.T) 
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.cards.modes, f.cards.hasModes = []string{"default", "bypassPermissions"}, true
-	f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1", ConsentedUngatedMode: "bypassPermissions"}
+	f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1", ConsentedUngatedMode: "bypassPermissions"}
 
 	// Act.
 	if err := f.verbs.SetPermissionMode(context.Background(), "w1", "bypassPermissions"); err != nil {

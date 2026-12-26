@@ -11,11 +11,11 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 // newestDaemon is the newest daemon's half of AcceptHandedWorkspace: it
@@ -70,7 +70,7 @@ func TestSendHandedTellsTheNewestDaemonOfTheMove(t *testing.T) {
 
 			// Act: unbounded, so the answer's reading is tested apart from
 			// the production bound, which a loaded test host can outlast.
-			err := sendHanded(context.Background(), address, wsm.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
+			err := sendHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
 
 			// Assert
 			if !tt.wantErr(err) {
@@ -89,7 +89,7 @@ func TestAnnounceHandedEndsAtItsBound(t *testing.T) {
 	address := serveNewestDaemon(t, d)
 
 	// Act
-	err := announceHanded(context.Background(), address, wsm.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
+	err := announceHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {

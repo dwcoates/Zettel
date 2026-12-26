@@ -5,13 +5,14 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // QueueStatus is one registered repository's queue as it stands.
 type QueueStatus struct {
 	// Repository is the registered repository the queue belongs to.
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	// Queue is its queue, every started member's step filled in.
 	Queue QueueSnapshot
 	// OffQueue are its merges that left the queue without landing and whose
@@ -26,7 +27,7 @@ type QueueStatus struct {
 	Deploying *QueueMember
 	// ContextOptimization is what the queue does to the context of a workspace
 	// entering it (queuecontext.go).
-	ContextOptimization wsm.QueueContextOptimization
+	ContextOptimization mergestate.QueueContextOptimization
 	// Batching is whether the queue lands its merges in batches, and the batch
 	// at hand (batching.go).
 	Batching BatchingStatus
@@ -111,7 +112,7 @@ func (o *orchestrator) Status(ctx context.Context, scope *RepositoryScope) ([]Qu
 // readQueueToAnswer reads REPO's queue as readQueue does, and says of each
 // merge waiting for a workspace another daemon serves which one, and which
 // daemon (WaitElsewhere).
-func (o *orchestrator) readQueueToAnswer(ctx context.Context, repo wsm.RepoKey) (QueueSnapshot, error) {
+func (o *orchestrator) readQueueToAnswer(ctx context.Context, repo mergestate.RepoKey) (QueueSnapshot, error) {
 	stored, err := o.deps.DB.MergeQueue(ctx, repo)
 	if err != nil {
 		return QueueSnapshot{}, err

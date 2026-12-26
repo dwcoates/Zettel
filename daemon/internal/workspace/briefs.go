@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // opBriefFault is the operation a brief's own fault records carry.
@@ -53,12 +53,12 @@ func (v *verbs) composeBrief(ctx context.Context, log dlog.Logger, op, name stri
 // brief_unsplicable fault naming it. At most one stands per brief: a second
 // identical row would tell the operator nothing the first did not.
 func (v *verbs) raiseBriefFault(ctx context.Context, log dlog.Logger, name, detail string, cause error) {
-	v.raiseDaemonFault(ctx, log, opBriefFault, wsm.Fault{
+	v.raiseDaemonFault(ctx, log, opBriefFault, viewstate.Fault{
 		Kind:     health.KindBriefUnsplicable,
 		Detail:   detail,
 		Evidence: map[string]string{"brief": name, "cause": cause.Error()},
 		OpenedAt: v.now(),
-	}, func(f wsm.Fault) bool { return f.Evidence["brief"] == name }, dlog.Context{"brief": name})
+	}, func(f viewstate.Fault) bool { return f.Evidence["brief"] == name }, dlog.Context{"brief": name})
 }
 
 // clearBriefFault closes brief NAME's standing brief_unsplicable fault: the
@@ -66,5 +66,5 @@ func (v *verbs) raiseBriefFault(ctx context.Context, log dlog.Logger, name, deta
 // brief's fault stands.
 func (v *verbs) clearBriefFault(ctx context.Context, log dlog.Logger, name string) {
 	health.CloseOnEdge(ctx, health.ReporterFaults(v.deps.Health), log, health.EdgeBriefComposed,
-		health.EdgeScope{DaemonOnly: true, Match: func(f wsm.Fault) bool { return f.Evidence["brief"] == name }}, v.now())
+		health.EdgeScope{DaemonOnly: true, Match: func(f viewstate.Fault) bool { return f.Evidence["brief"] == name }}, v.now())
 }

@@ -3,14 +3,15 @@ package sidebar
 import (
 	"maps"
 
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
-// THE ROSTER DERIVES EVERY WORKSPACE'S VISIBILITY (wsm.Visibilities), on every
+// THE ROSTER DERIVES EVERY WORKSPACE'S VISIBILITY (visibilitystate.Visibilities), on every
 // render, because it alone holds every input: the registry (sections, folds,
 // parents, hides, closes), the selection, and each row's status and read
 // result. Each render states it on every row (frontend.v1.RosterRowVisibility)
@@ -59,7 +60,7 @@ var workingArms = map[string]bool{
 // (wsm.SetVisibilities). It is called off the resolver's lock, in the report
 // every caller of a combined commit waits for, so it returns at once: the
 // daemon's only submits the change.
-type VisibilitySink func(changes map[ids.WorkspaceID]wsm.Visibility)
+type VisibilitySink func(changes map[ids.WorkspaceID]visibilitystate.Visibility)
 
 // WithVisibilitySink installs the sink the resolver tells its visibility
 // changes.
@@ -73,10 +74,10 @@ func WithVisibilitySink(sink VisibilitySink) Option {
 type VisibilityTelemetry interface {
 	// SetVisibilityCounts states how many workspaces stand under each reason
 	// now, every reason named (0 for one none has).
-	SetVisibilityCounts(counts map[wsm.VisibilityReason]int)
+	SetVisibilityCounts(counts map[visibilitystate.VisibilityReason]int)
 	// CountVisibilityChange counts one workspace's visibility changing from
 	// FROM to TO, under REASON, the new visibility's reason.
-	CountVisibilityChange(from, to wsm.Visibility, reason wsm.VisibilityReason)
+	CountVisibilityChange(from, to visibilitystate.Visibility, reason visibilitystate.VisibilityReason)
 	// CountResultRead counts one last turn's result made read, by what read
 	// it (ResultReadBy).
 	CountResultRead(by ResultReadBy)
@@ -172,10 +173,10 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 // covered when a fold above it covers it (walkOpen); a lead that takes no tab
 // (leadTakesTab) and every other workspace (backlogged, closed, a thread) is
 // not open, so it is visible only while it is the selection; a lead is also
-// visible while it awaits the user (wsm.ReasonLeadAwaitsUser). The caller
+// visible while it awaits the user (visibilitystate.ReasonLeadAwaitsUser). The caller
 // holds r.mu.
-func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[ids.WorkspaceID]string) []wsm.VisibilityInput {
-	inputs := make([]wsm.VisibilityInput, 0, len(r.state.reg.Workspaces))
+func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[ids.WorkspaceID]string) []visibilitystate.VisibilityInput {
+	inputs := make([]visibilitystate.VisibilityInput, 0, len(r.state.reg.Workspaces))
 	seen := make(map[ids.WorkspaceID]bool, len(r.state.reg.Workspaces))
 	topPriority := make(map[ids.WorkspaceID]bool, len(r.state.reg.Workspaces))
 	alwaysShown := make(map[ids.WorkspaceID]bool, len(r.state.reg.Workspaces))
@@ -185,7 +186,7 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 		alwaysShown[rec.ID] = rec.AlwaysShown()
 		attention[rec.ID] = rec.Attention
 	}
-	input := func(id ids.WorkspaceID) wsm.VisibilityInput {
+	input := func(id ids.WorkspaceID) visibilitystate.VisibilityInput {
 		arm := arms[id]
 		s := r.state.workspace(id)
 		// A COLD-GATED ROW IS NEVER SHOWN FOR ITS UNREAD RESULT: a tab opened
@@ -196,7 +197,7 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 		if held, _, isHeld := r.heldArms(id, s); isHeld {
 			unviewed = s.heldUnviewed(held.Status)
 		}
-		return wsm.VisibilityInput{
+		return visibilitystate.VisibilityInput{
 			ID:           id,
 			Working:      workingArms[arm],
 			Unviewed:     unviewed,
@@ -219,11 +220,11 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 			in.Open, in.Covered, in.Parent = leadTakesTab(node), own != nil, parent
 			in.Lead = !in.Open
 			childrenRepoUnfolded := repoUnfolded
-			if node.space != nil && node.space.kind == wsm.SpaceRepository {
+			if node.space != nil && node.space.kind == workspacestate.SpaceRepository {
 				childrenRepoUnfolded = !node.ws.ChildrenFolded
 				in.UnfoldedLead = childrenRepoUnfolded
 			}
-			in.UnfoldedLead = in.UnfoldedLead || (node.space != nil && node.space.kind == wsm.SpaceMergeQueue && repoUnfolded)
+			in.UnfoldedLead = in.UnfoldedLead || (node.space != nil && node.space.kind == workspacestate.SpaceMergeQueue && repoUnfolded)
 			inputs = append(inputs, in)
 			seen[node.ws.ID] = true
 			id := node.ws.ID
@@ -255,12 +256,12 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 // of it here is handed over, and the store refuses it.
 func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[ids.WorkspaceID]string) {
 	inputs := r.visibilityInputs(tree.spaces, rc, arms)
-	reasons := wsm.VisibilityReasons(inputs)
-	derived := make(map[ids.WorkspaceID]wsm.Visibility, len(reasons))
+	reasons := visibilitystate.VisibilityReasons(inputs)
+	derived := make(map[ids.WorkspaceID]visibilitystate.Visibility, len(reasons))
 	for id, reason := range reasons {
 		derived[id] = reason.Visibility()
 	}
-	inputOf := make(map[ids.WorkspaceID]wsm.VisibilityInput, len(inputs))
+	inputOf := make(map[ids.WorkspaceID]visibilitystate.VisibilityInput, len(inputs))
 	for _, in := range inputs {
 		inputOf[in.ID] = in
 	}
@@ -269,7 +270,7 @@ func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[id
 	r.state.folds = tree.folds
 	r.countReasons(reasons)
 	if r.state.visibilityKept == nil {
-		r.state.visibilityKept = map[ids.WorkspaceID]wsm.Visibility{}
+		r.state.visibilityKept = map[ids.WorkspaceID]visibilitystate.Visibility{}
 	}
 	for _, rec := range r.state.reg.Workspaces {
 		v, s := derived[rec.ID], r.state.workspace(rec.ID)
@@ -307,7 +308,7 @@ func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[id
 // THE STATUS CHANGE INSTANT IS NOT HANDED OVER AGAIN: the row's next change
 // writes a later one, and a joining daemon's own is the time it joined. The
 // caller holds r.mu.
-func (r *resolver) payRecord(ws ids.WorkspaceID, s *wsState, v wsm.Visibility) {
+func (r *resolver) payRecord(ws ids.WorkspaceID, s *wsState, v visibilitystate.Visibility) {
 	s.recordOwed = false
 	r.submitVisibility(ws, v)
 	if s.resultSettled {
@@ -320,28 +321,28 @@ func (r *resolver) payRecord(ws ids.WorkspaceID, s *wsState, v wsm.Visibility) {
 
 // submitVisibility hands V, WS's visibility, to the sink with the commit being
 // rendered. The caller holds r.mu.
-func (r *resolver) submitVisibility(ws ids.WorkspaceID, v wsm.Visibility) {
+func (r *resolver) submitVisibility(ws ids.WorkspaceID, v visibilitystate.Visibility) {
 	if r.visibilities == nil {
 		return
 	}
 	if r.pendingVisibilities == nil {
-		r.pendingVisibilities = map[ids.WorkspaceID]wsm.Visibility{}
+		r.pendingVisibilities = map[ids.WorkspaceID]visibilitystate.Visibility{}
 	}
 	r.pendingVisibilities[ws] = v
 }
 
 // drawnIfCovered answers, per workspace, whether a fold covering it would
-// draw it anyway: the visibility derivation (wsm.Visibilities) run over
+// draw it anyway: the visibility derivation (visibilitystate.Visibilities) run over
 // INPUTS as if a fold covered every open row, so the sidebar can paint a fold
 // gesture's rows at once without deriving the rule itself
 // (frontend.v1.RosterOpenRowFoldCover.drawn_if_covered).
-func drawnIfCovered(inputs []wsm.VisibilityInput) map[ids.WorkspaceID]bool {
-	covered := make([]wsm.VisibilityInput, len(inputs))
+func drawnIfCovered(inputs []visibilitystate.VisibilityInput) map[ids.WorkspaceID]bool {
+	covered := make([]visibilitystate.VisibilityInput, len(inputs))
 	for i, in := range inputs {
 		in.Covered = true
 		covered[i] = in
 	}
-	visibilities := wsm.Visibilities(covered)
+	visibilities := visibilitystate.Visibilities(covered)
 	out := make(map[ids.WorkspaceID]bool, len(visibilities))
 	for id, v := range visibilities {
 		out[id] = v.Visible()
@@ -354,10 +355,10 @@ func drawnIfCovered(inputs []wsm.VisibilityInput) map[ids.WorkspaceID]bool {
 // were read off, and the operation whose fact was being rendered.
 type visibilityMove struct {
 	ws       ids.WorkspaceID
-	to, from wsm.Visibility
+	to, from visibilitystate.Visibility
 	// reason is the rule of the derivation that decided TO.
-	reason wsm.VisibilityReason
-	in     wsm.VisibilityInput
+	reason visibilitystate.VisibilityReason
+	in     visibilitystate.VisibilityInput
 	arm    string
 	cause  string
 }
@@ -406,12 +407,12 @@ func (r *resolver) recordVisibilityMoves(revision uint64, published bool) {
 // countReasons hands telemetry how many registry workspaces stand under
 // each reason, when that changed since the last render. The caller holds
 // r.mu.
-func (r *resolver) countReasons(reasons map[ids.WorkspaceID]wsm.VisibilityReason) {
+func (r *resolver) countReasons(reasons map[ids.WorkspaceID]visibilitystate.VisibilityReason) {
 	if r.telemetry == nil {
 		return
 	}
-	counts := make(map[wsm.VisibilityReason]int, len(wsm.VisibilityReasonsAll))
-	for _, reason := range wsm.VisibilityReasonsAll {
+	counts := make(map[visibilitystate.VisibilityReason]int, len(visibilitystate.VisibilityReasonsAll))
+	for _, reason := range visibilitystate.VisibilityReasonsAll {
 		counts[reason] = 0
 	}
 	for _, rec := range r.state.reg.Workspaces {
@@ -425,11 +426,11 @@ func (r *resolver) countReasons(reasons map[ids.WorkspaceID]wsm.VisibilityReason
 }
 
 // visibilityOf answers V on the wire.
-func visibilityOf(v wsm.Visibility) *frontendv1.RosterRowVisibility {
+func visibilityOf(v visibilitystate.Visibility) *frontendv1.RosterRowVisibility {
 	switch v {
-	case wsm.UnselectedVisible:
+	case visibilitystate.UnselectedVisible:
 		return &frontendv1.RosterRowVisibility{Visibility: &frontendv1.RosterRowVisibility_UnselectedVisible{UnselectedVisible: &frontendv1.RosterVisibilityUnselectedVisible{}}}
-	case wsm.Selected:
+	case visibilitystate.Selected:
 		return &frontendv1.RosterRowVisibility{Visibility: &frontendv1.RosterRowVisibility_Selected{Selected: &frontendv1.RosterVisibilitySelected{}}}
 	default:
 		return &frontendv1.RosterRowVisibility{Visibility: &frontendv1.RosterRowVisibility_NotVisible{NotVisible: &frontendv1.RosterVisibilityNotVisible{}}}
@@ -443,7 +444,7 @@ func visibilityOf(v wsm.Visibility) *frontendv1.RosterRowVisibility {
 // joined) answers the visibility the store kept for it, the one fact there is
 // until the first render. A workspace the registry does not carry is
 // NotVisible.
-func (r *resolver) Visibility(ws ids.WorkspaceID) wsm.Visibility {
+func (r *resolver) Visibility(ws ids.WorkspaceID) visibilitystate.Visibility {
 	r.awaitApplied()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -453,7 +454,7 @@ func (r *resolver) Visibility(ws ids.WorkspaceID) wsm.Visibility {
 	if rec, ok := r.state.record(ws); ok {
 		return rec.Visibility
 	}
-	return wsm.NotVisible
+	return visibilitystate.NotVisible
 }
 
 // Standing answers workspace WS's visibility, as Visibility does, and the
@@ -465,11 +466,11 @@ func (r *resolver) Visibility(ws ids.WorkspaceID) wsm.Visibility {
 // holding the state database's one connection for seconds (2026-11-25
 // 11:36:24-31, 20 arrangement reads for 4995ms in one second). Before the
 // first render, the fold is the one the registry the roster holds folds.
-func (r *resolver) Standing(ws ids.WorkspaceID) (wsm.Visibility, *Fold) {
+func (r *resolver) Standing(ws ids.WorkspaceID) (visibilitystate.Visibility, *Fold) {
 	r.awaitApplied()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	visibility := wsm.NotVisible
+	visibility := visibilitystate.NotVisible
 	if v, derived := r.state.visibility[ws]; derived {
 		visibility = v
 	} else if rec, ok := r.state.record(ws); ok {

@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // THE MERGE'S VIEW IS ONE PROJECTION OF ITS LEDGER (owner ruling,
@@ -24,7 +25,7 @@ const (
 	// stageLive runs now.
 	stageLive
 	// stageHeld would run but stands still: its merge is suspended at it
-	// (wsm.TabInterval.HeldSince), or its queue holds every merge in it.
+	// (sessionstate.TabInterval.HeldSince), or its queue holds every merge in it.
 	stageHeld
 	// stageSucceeded settled and succeeded.
 	stageSucceeded
@@ -65,7 +66,7 @@ func (v mergeView) live() bool {
 // deploy check it owes: queueHeld), which draws every round that would run
 // as held. A kind or an outcome the ledger has no business holding is an
 // error: only openTab and closeTab write it.
-func viewOf(rounds []wsm.TabInterval, queueHeld bool) (mergeView, error) {
+func viewOf(rounds []sessionstate.TabInterval, queueHeld bool) (mergeView, error) {
 	type acc struct {
 		viewStage
 		live      bool
@@ -116,7 +117,7 @@ func viewOf(rounds []wsm.TabInterval, queueHeld bool) (mergeView, error) {
 			s.state = stageLive
 		case st.outcome == "succeeded":
 			s.state = stageSucceeded
-		case st.outcome == "failed" || st.outcome == wsm.TabOutcomeRestarted || st.outcome == "abandoned":
+		case st.outcome == "failed" || st.outcome == mergestate.TabOutcomeRestarted || st.outcome == "abandoned":
 			s.state = stageFailed
 		default:
 			return mergeView{}, fmt.Errorf("merge: the ledger closed a %s tab with outcome %q, which draws no stage state", s.label, st.outcome)

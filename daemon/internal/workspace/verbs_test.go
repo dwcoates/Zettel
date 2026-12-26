@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
@@ -94,7 +95,7 @@ func TestRepublishRegistryCarriesEveryDurableHalf(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.tasks = []wsm.Task{{ID: "task-1", Title: "ship it"}}
+	f.db.tasks = []workspacestate.Task{{ID: "task-1", Title: "ship it"}}
 	// A roster that cannot take the select's own answer has the select
 	// install the whole registry, which is the read under test.
 	f.sidebar.refuseSelection = true
@@ -262,7 +263,7 @@ func TestDeferredBriefIsDeferred(t *testing.T) {
 	got := deferredBrief("w1", "the brief", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_REVERT)
 
 	// Assert.
-	if got.Delivery != wsm.DeliveryDeferred {
+	if got.Delivery != promptstate.DeliveryDeferred {
 		t.Fatalf("delivery = %v, want deferred", got.Delivery)
 	}
 }
@@ -369,7 +370,7 @@ func TestQueueDeferredBrief(t *testing.T) {
 				t.Fatalf("submissions = %d, want 1", len(f.queue.submissions))
 			}
 			got := f.queue.submissions[0]
-			if got.WS != "w1" || got.Turn != turn || got.Delivery != wsm.DeliveryDeferred ||
+			if got.WS != "w1" || got.Turn != turn || got.Delivery != promptstate.DeliveryDeferred ||
 				got.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_REVERT || submittedText(got.Said) != "BRIEF" {
 				t.Errorf("submission = %+v under turn %s, want w1's deferred merge-revert BRIEF under it", got, turn)
 			}
@@ -545,7 +546,7 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 	if reads != 2 || len(f.sidebar.registries) != 1 {
 		t.Fatalf("%d reads and %d registries installed, want both read and the later one's alone installed", reads, len(f.sidebar.registries))
 	}
-	if !slices.ContainsFunc(f.sidebar.registries[0].Workspaces, func(ws wsm.Workspace) bool { return ws.ID == "w2" }) {
+	if !slices.ContainsFunc(f.sidebar.registries[0].Workspaces, func(ws workspacestate.Workspace) bool { return ws.ID == "w2" }) {
 		t.Fatalf("the roster holds %+v, want w2", f.sidebar.registries[0].Workspaces)
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "debug", Operation: opRepublishRoster, Message: "the roster already holds a newer registry than the one read, so it keeps it"}); !ok {

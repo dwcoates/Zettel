@@ -6,7 +6,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // A FLUSH SENDS EVERY HELD PROMPT TO THE SHIM AT ONCE (owner ruling,
@@ -48,7 +49,7 @@ func (q *queue) FlushHeld(ctx context.Context, ws ids.WorkspaceID) error {
 		log.Error(opFlush, "could not read the held prompts to flush", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("flush the held prompts of %q: read the holds: %w", ws, err)
 	}
-	queued := make([]wsm.HeldPrompt, 0, len(standing))
+	queued := make([]promptstate.HeldPrompt, 0, len(standing))
 	for _, h := range standing {
 		if h.Tombstone == nil {
 			queued = append(queued, h)
@@ -133,7 +134,7 @@ func (q *queue) flushKept(ctx context.Context, ws ids.WorkspaceID, log dlog.Logg
 	if due {
 		return "a standing finish is due, so they stay held for the finished workspace", true, nil
 	}
-	if held && lease.Policy == wsm.PolicyHold {
+	if held && lease.Policy == sessionstate.PolicyHold {
 		return "a " + lease.Holder.String() + " lease holds the workspace's prompts", true, nil
 	}
 	if q.isDraining(ws) {
@@ -155,7 +156,7 @@ func (q *queue) flushKept(ctx context.Context, ws ids.WorkspaceID, log dlog.Logg
 }
 
 // flushable answers why HELD cannot be flushed, if it cannot.
-func (q *queue) flushable(ws ids.WorkspaceID, held wsm.HeldPrompt) (string, bool) {
+func (q *queue) flushable(ws ids.WorkspaceID, held promptstate.HeldPrompt) (string, bool) {
 	switch {
 	case held.Hold != nil:
 		return "a daemon hold (" + held.Hold.String() + ") keeps it", false

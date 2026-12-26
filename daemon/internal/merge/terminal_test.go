@@ -13,6 +13,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -21,7 +27,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestTerminalIsPublishedBeforeTheWorktreeIsRemoved covers the teardown's
@@ -148,7 +153,7 @@ func TestFailedMergeKeepsItsWorktree(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -185,7 +190,7 @@ func TestMergedWorkspaceIsClosedAndStamped(t *testing.T) {
 	if h.db.mergedAt[theWorkspace].IsZero() {
 		t.Fatal("the merged workspace was not stamped with when it landed")
 	}
-	if closure := h.db.closures[theWorkspace]; closure.By != wsm.FinishByMerge || closure.At.IsZero() {
+	if closure := h.db.closures[theWorkspace]; closure.By != workspacestate.FinishByMerge || closure.At.IsZero() {
 		t.Fatalf("close record = %+v, want the merge's with its instant", closure)
 	}
 }
@@ -323,7 +328,7 @@ func TestSelfReloadSkipsAFailedMerge(t *testing.T) {
 	h.ownCheckout()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -343,7 +348,7 @@ func TestSelfReloadSkipsAHeldRollout(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ownCheckout()
-	h.db.deployHold = wsm.DeployHold{Held: true, Since: time.Unix(1, 0)}
+	h.db.deployHold = deploystate.DeployHold{Held: true, Since: time.Unix(1, 0)}
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
@@ -667,7 +672,7 @@ func TestAnswerQueueOfferPrioritizeRunsTheMergeNext(t *testing.T) {
 	if got, want := h.queuedEntries(), []string{string(theWorkspace), "ws-2", "ws-3"}; !equal(got, want) {
 		t.Fatalf("the queue reads %v, want %v", got, want)
 	}
-	for ws, want := range map[wsm.WorkspaceID]int{theWorkspace: 1, "ws-2": 2, "ws-3": 3} {
+	for ws, want := range map[ids.WorkspaceID]int{theWorkspace: 1, "ws-2": 2, "ws-3": 3} {
 		if got := h.factsOf(ws).QueuePlace; got != want {
 			t.Fatalf("%s's place = %d, want %d", ws, got, want)
 		}
@@ -832,10 +837,10 @@ func TestRepositoryLockIsReleasedAtTeardown(t *testing.T) {
 
 // displaceTurn records a user turn the merge will displace.
 func (h *harness) displaceTurn(text string) {
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	h.displaced = &Displaced{Turn: turn, Text: text}
 	h.db.mu.Lock()
-	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], wsm.Turn{
+	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], promptstate.Turn{
 		ID: turn, Workspace: theWorkspace, Text: text, Displaced: true,
 	})
 	h.db.mu.Unlock()
@@ -888,7 +893,7 @@ func TestLedgerRecordsTheQueueInterval(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("the ledger holds %d entries, want one per lease: %v", len(entries), err)
 	}
-	var closed *wsm.TabInterval
+	var closed *sessionstate.TabInterval
 	for i, interval := range entries[0].Intervals {
 		if interval.Kind == TabQueue && interval.EndedAt != nil {
 			closed = &entries[0].Intervals[i]
@@ -969,7 +974,7 @@ func TestAReleaseResubmitsNothingWhenTheDisplacedRecordIsAlreadyClaimed(t *testi
 	// exactly what a sweep that already claimed the record leaves behind.
 	h := newHarness(t)
 	h.emacsRepo()
-	h.displaced = &Displaced{Turn: wsm.NewTurnID(), Text: "carry on with the refactor"}
+	h.displaced = &Displaced{Turn: ids.NewTurnID(), Text: "carry on with the refactor"}
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
@@ -1102,7 +1107,7 @@ func TestASuspendedMergeKeepsItsLeaseQueueEntryAndRecord(t *testing.T) {
 		t.Fatal("the suspended merge released its lease, want it left for the resume")
 	}
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	if len(entries) != 1 || entries[0].State != wsm.MergeAdmitted {
+	if len(entries) != 1 || entries[0].State != mergestate.MergeAdmitted {
 		t.Fatalf("queue = %+v, want the merge still admitted", entries)
 	}
 	if step := recordedStep(t, h); step != TabTests {
@@ -1921,10 +1926,10 @@ func TestAQueuedMergeIsNeverRetiredByTheWorkspaceMovingOn(t *testing.T) {
 }
 
 // landedAs runs the harness workspace's merge of one source to its landing.
-func landedAs(t *testing.T, h *harness, source wsm.MergeSource) {
+func landedAs(t *testing.T, h *harness, source mergestate.MergeSource) {
 	t.Helper()
 	landing(h, 1)
-	if source.Kind == wsm.MergeSourceBranch {
+	if source.Kind == mergestate.MergeSourceBranch {
 		h.git.refs["refs/heads/"+source.Branch] = "branch0000head"
 		h.git.mu.Lock()
 		h.git.branches[source.Branch] = source.Branch
@@ -1943,7 +1948,7 @@ func TestAnOwnBranchKeptOpenLandsWithoutClosingTheRequester(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true})
 
 	// Assert.
 	if h.db.closed[theWorkspace] || len(h.git.removedWorktrees) != 0 || len(h.stoppedSessions) != 0 {
@@ -1960,9 +1965,9 @@ func TestAnOwnBranchKeptOpenLandsWithoutClosingTheRequester(t *testing.T) {
 func TestAPromptHeldDuringTheMergeKeepsTheRequesterOpen(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 	}{
-		{"own branch", wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
+		{"own branch", mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1996,7 +2001,7 @@ func TestAnUnreadableKeepOpenKeepsTheRequesterOpenLoudly(t *testing.T) {
 	h.db.beforeRelease = func(f *fakeDB) { f.queueReadErr = errors.New("disk I/O error") }
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch})
 
 	// Assert.
 	if h.db.closed[theWorkspace] || len(h.stoppedSessions) != 0 {
@@ -2015,7 +2020,7 @@ func TestTheMergeLeaseHoldsSubmissions(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch})
 
 	// Assert.
 	h.db.mu.Lock()
@@ -2023,7 +2028,7 @@ func TestTheMergeLeaseHoldsSubmissions(t *testing.T) {
 	if len(h.db.releasedLeases) != 1 {
 		t.Fatalf("released leases = %v, want the merge's one", h.db.releasedLeases)
 	}
-	if got := h.db.policies[h.db.releasedLeases[0]]; got != wsm.PolicyHold {
+	if got := h.db.policies[h.db.releasedLeases[0]]; got != sessionstate.PolicyHold {
 		t.Fatalf("the merge lease's policy = %v, want hold", got)
 	}
 }
@@ -2037,7 +2042,7 @@ func TestTheMergeRestampsTheHoldsWhenItTakesItsLease(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch})
 
 	// Assert.
 	h.queue.mu.Lock()
@@ -2052,7 +2057,7 @@ func TestAMadeBranchWorktreeIsRemovedAfterTheMerge(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"})
 
 	// Assert.
 	made := worktreeFor(h.stateDir, h.db.ledger[theWorkspace][0].Lease)
@@ -2071,7 +2076,7 @@ func TestAMadeBranchWorktreeIsKeptWhenItsConflictResolutionGaveUp(t *testing.T) 
 	h.git.conflicted = everyAttemptLeaves("a.go")
 
 	// Act.
-	landedAs(t, h, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"})
+	landedAs(t, h, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"})
 
 	// Assert.
 	if len(h.git.removedWorktrees) != 0 {
@@ -2415,7 +2420,7 @@ func TestAFailedMergeTimesItsSpansAsFailed(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -2453,7 +2458,7 @@ func TestAFailedMergeRecordsItsStayAtTheHeadAsFailed(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act.
@@ -2723,7 +2728,7 @@ func TestAFailedMergeKeepsItsBranch(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	h.git.mu.Lock()
 	h.git.refs["refs/heads/feature"] = "feat1"
 	h.git.ancestry["feat1>HEAD"] = true
@@ -2741,10 +2746,10 @@ func TestAFailedMergeKeepsItsBranch(t *testing.T) {
 
 // ownedPR is an owned link to pull request NUMBER whose subscription ended as
 // END, nil for one still followed and open.
-func ownedPR(number uint32, end *wsm.PullRequestEnd) wsm.WorkspaceLink {
-	key := wsm.PullRequestKey{Owner: "o", Repo: "r", Number: number}
-	return wsm.WorkspaceLink{URL: key.String(), Owned: true, PullRequest: &key,
-		Follow: &wsm.LinkFollow{Ended: end}}
+func ownedPR(number uint32, end *linkstate.PullRequestEnd) linkstate.WorkspaceLink {
+	key := linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: number}
+	return linkstate.WorkspaceLink{URL: key.String(), Owned: true, PullRequest: &key,
+		Follow: &linkstate.LinkFollow{Ended: end}}
 }
 
 // assertEnded fails unless a landing ended workspace WS, whose worktree is DIR,
@@ -2765,12 +2770,12 @@ func assertEnded(t *testing.T, h *harness, ws ids.WorkspaceID, dir string, want 
 func TestALandingClosesTheWorkspaceOnlyWhenItsOwnedPullRequestsHaveMerged(t *testing.T) {
 	tests := []struct {
 		name       string
-		links      []wsm.WorkspaceLink
+		links      []linkstate.WorkspaceLink
 		wantClosed bool
 	}{
 		{name: "a workspace that owns no pull request closes", wantClosed: true},
-		{name: "a workspace whose owned pull request is still open stays open", links: []wsm.WorkspaceLink{ownedPR(1, nil)}},
-		{name: "a workspace whose owned pull requests all merged closes", links: []wsm.WorkspaceLink{ownedPR(1, &wsm.PullRequestEnd{Merged: true})}, wantClosed: true},
+		{name: "a workspace whose owned pull request is still open stays open", links: []linkstate.WorkspaceLink{ownedPR(1, nil)}},
+		{name: "a workspace whose owned pull requests all merged closes", links: []linkstate.WorkspaceLink{ownedPR(1, &linkstate.PullRequestEnd{Merged: true})}, wantClosed: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2780,7 +2785,7 @@ func TestALandingClosesTheWorkspaceOnlyWhenItsOwnedPullRequestsHaveMerged(t *tes
 			h.landsCleanly("abc123def4567")
 			h.git.changed = []string{"daemon/x.go"}
 			h.gatePasses("daemon")
-			h.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{theWorkspace: tt.links}
+			h.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{theWorkspace: tt.links}
 			enqueue(t, h)
 
 			// Act
@@ -3041,15 +3046,15 @@ func teardownRecorded(h *harness, level, message string) bool {
 }
 
 // landOneShot lands the harness workspace's own branch as a one-shot created
-// with EFFECTS (wsm.LandingEffects), arranging the store as ARRANGE says
+// with EFFECTS (mergestate.LandingEffects), arranging the store as ARRANGE says
 // before the run is admitted.
-func landOneShot(t *testing.T, h *harness, effects *wsm.LandingEffects, arrange func()) {
+func landOneShot(t *testing.T, h *harness, effects *mergestate.LandingEffects, arrange func()) {
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
-	setRecord(h, theWorkspace, func(ws *wsm.Workspace) { ws.OneShot, ws.Effects = true, effects })
+	setRecord(h, theWorkspace, func(ws *workspacestate.Workspace) { ws.OneShot, ws.Effects = true, effects })
 	enqueue(t, h)
 	if arrange != nil {
 		arrange()
@@ -3065,7 +3070,7 @@ func TestAOneShotLandingClosesTheWorkspaceItsEffectsName(t *testing.T) {
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, nil)
+	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 	// Assert: the named workspace is stamped merged and closed and its
 	// worktree removed, as the one-shot's own is.
@@ -3086,8 +3091,8 @@ func TestAOneShotWhoseCloseAfterClosedMeanwhileClosesNothingMore(t *testing.T) {
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, func() {
-		setRecord(h, otherWorkspace, func(ws *wsm.Workspace) { ws.Finished = true })
+	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, func() {
+		setRecord(h, otherWorkspace, func(ws *workspacestate.Workspace) { ws.Finished = true })
 	})
 
 	// Assert.
@@ -3109,23 +3114,23 @@ func TestAOneShotsCleanupOfItsSourceWorktreeOnLanding(t *testing.T) {
 	unreadable := filepath.Join(plain, "worktree")
 	tests := []struct {
 		name        string
-		effects     *wsm.LandingEffects
+		effects     *mergestate.LandingEffects
 		dirty       bool
 		removeErr   error
 		wantCleaned bool
 		level       string
 		message     string
 	}{
-		{name: "a recorded worktree is removed", effects: &wsm.LandingEffects{CleanupDir: source}, wantCleaned: true,
+		{name: "a recorded worktree is removed", effects: &mergestate.LandingEffects{CleanupDir: source}, wantCleaned: true,
 			level: "info", message: "removed the source worktree a one-shot was created to clean up"},
-		{name: "no cleanup keeps every worktree", effects: &wsm.LandingEffects{CompactRequester: true}},
-		{name: "a worktree with uncommitted changes is kept", effects: &wsm.LandingEffects{CleanupDir: source}, dirty: true,
+		{name: "no cleanup keeps every worktree", effects: &mergestate.LandingEffects{CompactRequester: true}},
+		{name: "a worktree with uncommitted changes is kept", effects: &mergestate.LandingEffects{CleanupDir: source}, dirty: true,
 			level: "info", message: "kept the source worktree a one-shot was created to clean up: it holds uncommitted changes"},
-		{name: "a removal git refuses is recorded and the merge still lands", effects: &wsm.LandingEffects{CleanupDir: source}, removeErr: errors.New("locked"),
+		{name: "a removal git refuses is recorded and the merge still lands", effects: &mergestate.LandingEffects{CleanupDir: source}, removeErr: errors.New("locked"),
 			level: "error", message: "could not remove the source worktree a one-shot was created to clean up"},
-		{name: "a worktree already gone is asked nothing of git", effects: &wsm.LandingEffects{CleanupDir: gone},
+		{name: "a worktree already gone is asked nothing of git", effects: &mergestate.LandingEffects{CleanupDir: gone},
 			level: "info", message: "the source worktree a one-shot was created to clean up is already gone"},
-		{name: "a worktree that cannot be looked for is recorded and the merge still lands", effects: &wsm.LandingEffects{CleanupDir: unreadable},
+		{name: "a worktree that cannot be looked for is recorded and the merge still lands", effects: &mergestate.LandingEffects{CleanupDir: unreadable},
 			level: "error", message: "could not look for the worktree to clean up; it is left as it stands"},
 	}
 	for _, tt := range tests {
@@ -3235,12 +3240,12 @@ func TestADropOfARequeuedMergeAnswersHowItEnded(t *testing.T) {
 
 func TestAMergeIsStampedWithWhenItLanded(t *testing.T) {
 	landedAt := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
-	batchOf := func(ws ids.WorkspaceID, at time.Time) *wsm.QueueBatch {
-		return &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: ws}}, LandedHead: "abc", LandedAt: at}
+	batchOf := func(ws ids.WorkspaceID, at time.Time) *mergestate.QueueBatch {
+		return &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: ws}}, LandedHead: "abc", LandedAt: at}
 	}
 	tests := []struct {
 		name  string
-		batch *wsm.QueueBatch
+		batch *mergestate.QueueBatch
 		err   error
 		// own is whether the merge is stamped with its batch's landing.
 		own     bool
@@ -3256,7 +3261,7 @@ func TestAMergeIsStampedWithWhenItLanded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			if _, err := h.db.UpdateQueueBatching(context.Background(), h.repoKey(), h.clock(), func(m *wsm.QueueBatching) error { m.Batch = tt.batch; return nil }); err != nil {
+			if _, err := h.db.UpdateQueueBatching(context.Background(), h.repoKey(), h.clock(), func(m *mergestate.QueueBatching) error { m.Batch = tt.batch; return nil }); err != nil {
 				t.Fatal(err)
 			}
 			h.db.batchingErr = tt.err
@@ -3334,10 +3339,10 @@ func TestAOneShotLandingEndsOnlyTheWorkspaceItFinished(t *testing.T) {
 	// Arrange: the workspace the one-shot closes waits for its own pull request.
 	h := newHarness(t)
 	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
-	h.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{otherWorkspace: {ownedPR(1, nil)}}
+	h.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{otherWorkspace: {ownedPR(1, nil)}}
 
 	// Act
-	landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, nil)
+	landOneShot(t, h, &mergestate.LandingEffects{CloseAfter: otherWorkspace}, nil)
 
 	// Assert
 	assertEnded(t, h, otherWorkspace, dir, false)

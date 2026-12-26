@@ -12,7 +12,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // AN OPEN WORKSPACE WHOSE DIRECTORY IS GONE IS SETTLED IN ONE PLACE (owner
@@ -26,7 +27,7 @@ import (
 // they left the roster with their merge queue entries.
 
 // ErrWorktreeOwed refuses a session start in a workspace whose worktree is
-// still owed (wsm.Workspace.WorktreeOwed).
+// still owed (workspacestate.Workspace.WorktreeOwed).
 var ErrWorktreeOwed = errors.New("workspace: the workspace still owes its worktree")
 
 // SettleMissingDirectory settles the OPEN workspace ws, whose directory a stat
@@ -40,7 +41,7 @@ var ErrWorktreeOwed = errors.New("workspace: the workspace still owes its worktr
 // then closed like an unrestorable one, so the caller finishes and an
 // explicit open retries the restore and surfaces its failure. Only a failed
 // read or close is returned as an error.
-func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error) {
+func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws workspacestate.Workspace, statErr error) (bool, error) {
 	log := v.deps.Log.Global()
 	fields := dlog.Context{
 		dlog.KeyWorkspaceID:  string(ws.ID),
@@ -70,7 +71,7 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 	}
 	ws = fresh
 	// A WORKSPACE THAT OWES ITS WORKTREE IS LEFT FOR ITS OWED CREATE
-	// (wsm.Workspace.WorktreeOwed): its directory was never made, so it is
+	// (workspacestate.Workspace.WorktreeOwed): its directory was never made, so it is
 	// neither restored nor closed here.
 	if ws.WorktreeOwed() {
 		log.Info(op, "the workspace's directory is not made yet because it still owes its worktree; it is left for its owed create", fields)
@@ -112,7 +113,7 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 	// ruling, 2026-12-05): there is no branch to restore the checkout from,
 	// and the lead is never closed. The repository itself is gone, which the
 	// boot's retirement of gone repositories settles (wsm.ForgetRepository).
-	if ws.Leads == wsm.SpaceRepository {
+	if ws.Leads == workspacestate.SpaceRepository {
 		log.Error(op, "the repository's main checkout is gone; its lead stays open until the repository is retired", fields)
 		return false, nil
 	}
@@ -126,7 +127,7 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 	}
 	// A WORKSPACE WHOSE DIRECTORY IS GONE FOR GOOD IS ABANDONED: nothing is
 	// left of its worktree to deliver or land.
-	if err := v.deps.DB.MarkFinished(ctx, ws.ID, wsm.Finish{At: v.now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := v.deps.DB.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: v.now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		fields["cause"] = err.Error()
 		log.Error(op, "a workspace whose directory is gone could not be finished", fields)
 		return false, fmt.Errorf("finish the missing-directory workspace %q: %w", ws.ID, err)
@@ -151,7 +152,7 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 // IT IS NOTED BEFORE THE READS. A move that ends settles what was left alone
 // after it (rollout's finishOnceLetGo), so a read that found the move under way
 // was made before that settle, and the note is there for it.
-func (v *verbs) leftToAnother(ctx context.Context, log dlog.Logger, op string, ws wsm.Workspace, fields dlog.Context) bool {
+func (v *verbs) leftToAnother(ctx context.Context, log dlog.Logger, op string, ws workspacestate.Workspace, fields dlog.Context) bool {
 	v.leftDirs.add(ws.ID)
 	move, owed, err := v.deps.DB.OwedMoveOf(ctx, ws.ID)
 	var elder ids.InstanceID
@@ -219,7 +220,7 @@ func (v *verbs) SettleLeftDirectories(ctx context.Context) {
 	log := v.deps.Log.Global()
 	for _, id := range left {
 		ws, err := v.deps.DB.Workspace(ctx, id)
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			log.Debug(opRegister, "a workspace whose gone directory was left alone was forgotten meanwhile", dlog.Context{dlog.KeyWorkspaceID: string(id)})
 			continue
 		}

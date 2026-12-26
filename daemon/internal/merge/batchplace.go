@@ -13,7 +13,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A MERGE OF A BATCH IS AN ORDINARY MERGE (process.go) that differs in four
@@ -35,7 +37,7 @@ var errNotItsTurn = errors.New("merge: it is not this merge's turn in its queue'
 // nil for a merge no batch concerns, which lands on its target's tip. LANDED is
 // R's merge as its batch landed it, nil for one that is not landed, and ENDING
 // whether R may only conclude as already on the target.
-func (r *run) placeInBatch(ctx context.Context) (landed *wsm.BatchMember, ending bool, err error) {
+func (r *run) placeInBatch(ctx context.Context) (landed *mergestate.BatchMember, ending bool, err error) {
 	r.batch = nil
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
@@ -80,12 +82,12 @@ func (r *run) placeInBatch(ctx context.Context) (landed *wsm.BatchMember, ending
 
 // landedMember answers WS's merge as a batch of MODE landed it, nil when none did
 // or its branch moved since, which makes it a merge with more to land.
-func (o *orchestrator) landedMember(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, ws ids.WorkspaceID) (*wsm.BatchMember, error) {
+func (o *orchestrator) landedMember(ctx context.Context, repo mergestate.RepoKey, mode mergestate.QueueBatching, ws ids.WorkspaceID) (*mergestate.BatchMember, error) {
 	batch := mode.LandedBatchOf(ws)
 	if batch == nil {
 		return nil, nil
 	}
-	m := batch.Members[slices.IndexFunc(batch.Members, func(m wsm.BatchMember) bool { return m.Workspace == ws })]
+	m := batch.Members[slices.IndexFunc(batch.Members, func(m mergestate.BatchMember) bool { return m.Workspace == ws })]
 	head, err := o.deps.Git.ResolveRef(ctx, batchDir(repo, *batch), m.Branch)
 	if err != nil {
 		return nil, fmt.Errorf("merge: resolving %s, whose merge landed in a batch: %w", m.Branch, err)
@@ -144,7 +146,7 @@ func (r *run) concludeOn(ctx context.Context, onto, targetBranch string) (outcom
 // leaveEmptyHanded takes R, whose work the merges before it in its batch bring
 // already, out of the batch, answering the end of its pass.
 func (r *run) leaveEmptyHanded(ctx context.Context) error {
-	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	if _, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		leaveQueueBatch(m, r.ws)
 		return nil
 	}); err != nil {
@@ -156,9 +158,9 @@ func (r *run) leaveEmptyHanded(ctx context.Context) error {
 }
 
 // leaveQueueBatch takes WS out of the batch of MODE that is not landed.
-func leaveQueueBatch(mode *wsm.QueueBatching, ws ids.WorkspaceID) {
-	without := func(b wsm.QueueBatch) wsm.QueueBatch {
-		b.Members = slices.DeleteFunc(slices.Clone(b.Members), func(m wsm.BatchMember) bool { return m.Workspace == ws })
+func leaveQueueBatch(mode *mergestate.QueueBatching, ws ids.WorkspaceID) {
+	without := func(b mergestate.QueueBatch) mergestate.QueueBatch {
+		b.Members = slices.DeleteFunc(slices.Clone(b.Members), func(m mergestate.BatchMember) bool { return m.Workspace == ws })
 		return b
 	}
 	if mode.Batch.Has(ws) {
@@ -170,13 +172,13 @@ func leaveQueueBatch(mode *wsm.QueueBatching, ws ids.WorkspaceID) {
 	for i, b := range mode.Repairing {
 		mode.Repairing[i] = without(b)
 	}
-	mode.Repairing = slices.DeleteFunc(mode.Repairing, func(b wsm.QueueBatch) bool { return len(b.Members) == 0 })
+	mode.Repairing = slices.DeleteFunc(mode.Repairing, func(b mergestate.QueueBatch) bool { return len(b.Members) == 0 })
 }
 
 // notEnding is the end of a pass of R that was to conclude as already on its
 // target, which does not carry it after all: it is a merge a batch may take.
 func (r *run) notEnding(ctx context.Context) error {
-	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	if _, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		m.Ending = slices.DeleteFunc(m.Ending, func(ws ids.WorkspaceID) bool { return ws == r.ws })
 		return nil
 	}); err != nil {
@@ -226,7 +228,7 @@ func (r *run) takeBase(ctx context.Context, tip string) error {
 // keepBase records, before a rebase onto TIP moves the branch, what its own
 // commits stand on before and after it (takeBase): for a merge of a batch, and for
 // one whose branch a batch left standing on another merge. What the rebase replays
-// and leaves out is recorded with it (wsm.RebasePlan).
+// and leaves out is recorded with it (mergestate.RebasePlan).
 func (r *run) keepBase(ctx context.Context, p *replay) error {
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
@@ -235,11 +237,11 @@ func (r *run) keepBase(ctx context.Context, p *replay) error {
 	if _, kept := mode.Bases[r.ws]; !kept && mode.BatchOf(r.ws) == nil {
 		return nil
 	}
-	_, err = r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	_, err = r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		if m.Bases == nil {
-			m.Bases = map[ids.WorkspaceID]wsm.BatchBase{}
+			m.Bases = map[ids.WorkspaceID]mergestate.BatchBase{}
 		}
-		m.Bases[r.ws] = wsm.BatchBase{Base: r.chainBase, Next: p.tip, LeftOut: m.Bases[r.ws].LeftOut, Plan: p.plan}
+		m.Bases[r.ws] = mergestate.BatchBase{Base: r.chainBase, Next: p.tip, LeftOut: m.Bases[r.ws].LeftOut, Plan: p.plan}
 		return nil
 	})
 	return err
@@ -288,7 +290,7 @@ func (r *run) bringIn(ctx context.Context, tip, targetBranch string) (outcome, b
 		return outcome{}, false, err
 	}
 	held := false
-	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	if _, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		member := batchMemberOf(m, r.ws)
 		if held = member != nil; held {
 			member.Base, member.Head, member.MergeCommit = tip, head, commit
@@ -311,16 +313,16 @@ func (r *run) bringIn(ctx context.Context, tip, targetBranch string) (outcome, b
 // testsGaveUp answers OUT, how the repair of R's tests failed. Several merges'
 // tests that cannot be repaired are no fault of the last one's: the batch ends,
 // every merge of it stays in line, and the lead is told why with its next request
-// (wsm.BatchEnded).
+// (mergestate.BatchEnded).
 func (r *run) testsGaveUp(ctx context.Context, out outcome) (outcome, error) {
 	if r.batch == nil || len(r.batch.members) < 2 {
 		return out, nil
 	}
-	names := batchNames(wsm.QueueBatch{Members: r.batch.members})
-	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	names := batchNames(mergestate.QueueBatch{Members: r.batch.members})
+	if _, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		if m.Batch.Has(r.ws) {
 			m.Batch = nil
-			m.Ended = &wsm.BatchEnded{Names: names, Why: out.failed, At: r.o.deps.Now()}
+			m.Ended = &mergestate.BatchEnded{Names: names, Why: out.failed, At: r.o.deps.Now()}
 		}
 		return nil
 	}); err != nil {
@@ -364,7 +366,7 @@ func (r *run) batchLanded(ctx context.Context, commit, base string) ([]gitclient
 	// WHAT LANDED IS WHAT THE MERGE STANDS ON, read when it was committed: a merge
 	// taken off its queue in the instant between is on the target all the same. A
 	// resumed run has only the record.
-	standsOn := func(b wsm.QueueBatch) []wsm.BatchMember {
+	standsOn := func(b mergestate.QueueBatch) []mergestate.BatchMember {
 		if r.batch != nil {
 			return r.batch.members
 		}
@@ -374,7 +376,7 @@ func (r *run) batchLanded(ctx context.Context, commit, base string) ([]gitclient
 	if err != nil {
 		return fault(err)
 	}
-	mode, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+	mode, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		if m.Batch.Has(r.ws) {
 			landed := *m.Batch
 			landed.Members = slices.Clone(standsOn(landed))
@@ -413,8 +415,8 @@ func (r *run) batchLanded(ctx context.Context, commit, base string) ([]gitclient
 		if !r.target.toMain {
 			continue
 		}
-		landing := wsm.MergeLanding{
-			Repo: r.repo, Head: m.MergeCommit, Path: wsm.LandingThroughQueue, Branch: m.Branch,
+		landing := mergestate.MergeLanding{
+			Repo: r.repo, Head: m.MergeCommit, Path: mergestate.LandingThroughQueue, Branch: m.Branch,
 			Workspace: m.Workspace, WorkspaceName: m.Name, LandedAt: batch.LandedAt, Duration: batch.LandedAt.Sub(m.EnqueuedAt)}
 		if version != nil {
 			landing.Version = version.tag
@@ -427,7 +429,7 @@ func (r *run) batchLanded(ctx context.Context, commit, base string) ([]gitclient
 
 // memberVersion tags the merge commit of M, a landed merge of R's batch, with its
 // own version, counted from BASE, or answers the tag it carries.
-func (r *run) memberVersion(ctx context.Context, m wsm.BatchMember, base string) (*landedVersion, error) {
+func (r *run) memberVersion(ctx context.Context, m mergestate.BatchMember, base string) (*landedVersion, error) {
 	if m.Part == "" {
 		return nil, nil
 	}
@@ -435,14 +437,14 @@ func (r *run) memberVersion(ctx context.Context, m wsm.BatchMember, base string)
 	if err != nil {
 		return nil, fmt.Errorf("merge: reading how %s moves the version: %w", m.Name, err)
 	}
-	return r.tagVersion(ctx, &wsm.VersionIncrement{Part: part, ChangelogLine: m.ChangelogLine}, m.MergeCommit, base)
+	return r.tagVersion(ctx, &mergestate.VersionIncrement{Part: part, ChangelogLine: m.ChangelogLine}, m.MergeCommit, base)
 }
 
 // concludedVersion is memberVersion for M as it concludes, which its batch's
 // landing may have left untagged. The target's tip is then read, and the tag made,
 // under the target's lock, so no other writer takes the number between the two. A
 // merge that carries its tag writes nothing and waits for nobody.
-func (r *run) concludedVersion(ctx context.Context, m wsm.BatchMember, targetBranch string) (*landedVersion, error) {
+func (r *run) concludedVersion(ctx context.Context, m mergestate.BatchMember, targetBranch string) (*landedVersion, error) {
 	if m.Part == "" {
 		return nil, nil
 	}
@@ -464,7 +466,7 @@ func (r *run) concludedVersion(ctx context.Context, m wsm.BatchMember, targetBra
 
 // concludeLanded is the landing of R's merge M, which landed with its batch: its
 // own merge commit and version. The batch's last merge ran the deploy.
-func (r *run) concludeLanded(ctx context.Context, m wsm.BatchMember, targetBranch string) (outcome, error) {
+func (r *run) concludeLanded(ctx context.Context, m mergestate.BatchMember, targetBranch string) (outcome, error) {
 	version, err := r.concludedVersion(ctx, m, targetBranch)
 	if err != nil {
 		return outcome{}, err
@@ -514,7 +516,7 @@ func (r *run) fixer(ctx context.Context, why AsideReason) (ids.WorkspaceID, erro
 // repairsBatch reports whether WS repairs a batch's merge rather than a merge or a
 // finish of its own: a batch's mediator, or a merge queue lead with no finish.
 func (o *orchestrator) repairsBatch(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	_, leads, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
+	_, leads, err := o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws)
 	if err != nil {
 		return false, err
 	}
@@ -528,12 +530,12 @@ func (o *orchestrator) repairsBatch(ctx context.Context, ws ids.WorkspaceID) (bo
 
 // batchAside moves the batch WS's merge is of out of the head of REPO's queue, for
 // its tests to be fixed. A merge of no batch moves none.
-func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) error {
+func (o *orchestrator) batchAside(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) error {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil || !mode.Batch.Has(ws) {
 		return err
 	}
-	_, err = o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+	_, err = o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error {
 		if !m.Batch.Has(ws) {
 			return nil
 		}
@@ -550,11 +552,11 @@ func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.
 //
 // A REPAIRED BATCH NEVER GIVES WAY, so two of them never trade the head, and neither
 // does one whose tests passed: only its landing is left.
-func takesOver(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) int {
+func takesOver(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) int {
 	if mode.Batch == nil || mode.Batch.Repaired || mode.Batch.Passed != nil {
 		return -1
 	}
-	return slices.IndexFunc(mode.Repairing, func(b wsm.QueueBatch) bool {
+	return slices.IndexFunc(mode.Repairing, func(b mergestate.QueueBatch) bool {
 		return b.Repaired && len(batchMembersIn(b, entries)) > 0 && batchBackInLine(b, entries)
 	})
 }
@@ -564,19 +566,19 @@ func takesOver(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) int {
 // waits among Repairing and goes next, what was resolved in its branches kept.
 //
 // IT IS CALLED WHERE NO MERGE OF THE QUEUE RUNS (admitFront), so it cuts nothing.
-func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) (wsm.QueueBatching, error) {
+func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo mergestate.RepoKey, mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) (mergestate.QueueBatching, error) {
 	if takesOver(mode, entries) < 0 {
 		return mode, nil
 	}
 	var gaveWay []string
-	mode, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+	mode, err := o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error {
 		at := takesOver(*m, entries)
 		if at < 0 {
 			return nil
 		}
 		fixed := m.Repairing[at]
 		gaveWay = batchNames(*m.Batch)
-		m.Repairing = append([]wsm.QueueBatch{*m.Batch}, slices.Delete(m.Repairing, at, at+1)...)
+		m.Repairing = append([]mergestate.QueueBatch{*m.Batch}, slices.Delete(m.Repairing, at, at+1)...)
 		m.Batch = &fixed
 		return nil
 	})
@@ -652,8 +654,8 @@ func (r *run) untilTestable(ctx context.Context, tip string) error {
 
 // standsReady records that R, the last merge of its batch, stands at HEAD on TIP with
 // its batch's tests PASSED, nil for not yet.
-func (r *run) standsReady(ctx context.Context, tip, head string, passed *wsm.BatchPass) error {
-	_, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+func (r *run) standsReady(ctx context.Context, tip, head string, passed *mergestate.BatchPass) error {
+	_, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		member := batchMemberOf(m, r.ws)
 		if member == nil {
 			return errNotItsTurn
@@ -701,7 +703,7 @@ func (r *run) untilLandable(ctx context.Context, tip, head string) error {
 	if err != nil {
 		return fmt.Errorf("merge: reading the tree of %s, which passed its tests: %w", short(head), err)
 	}
-	if err := r.standsReady(ctx, tip, head, &wsm.BatchPass{Base: r.testedFrom(tip), Head: head, Tree: tree}); err != nil {
+	if err := r.standsReady(ctx, tip, head, &mergestate.BatchPass{Base: r.testedFrom(tip), Head: head, Tree: tree}); err != nil {
 		return err
 	}
 	r.o.log(ctx, r.ws).Info(opBatching, "the batch's tests passed; it lands once the queue's hold ends", dlog.Context{
@@ -712,8 +714,8 @@ func (r *run) untilLandable(ctx context.Context, tip, head string) error {
 // closeBatch records that the tests of R's batch begin, given the queue's stored
 // ENTRIES. A merge added behind R until now ends R's pass instead: R is no longer
 // the last merge, the one that tests.
-func (r *run) closeBatch(ctx context.Context, entries []wsm.MergeQueueEntry) error {
-	_, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
+func (r *run) closeBatch(ctx context.Context, entries []mergestate.MergeQueueEntry) error {
+	_, err := r.o.updateBatching(ctx, r.repo, func(m *mergestate.QueueBatching) error {
 		if !m.Batch.Has(r.ws) {
 			return errNotItsTurn
 		}
@@ -727,9 +729,9 @@ func (r *run) closeBatch(ctx context.Context, entries []wsm.MergeQueueEntry) err
 }
 
 // batchBack undoes batchAside for WS's merge, which stays at the head.
-func (o *orchestrator) batchBack(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) error {
-	_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
-		at := slices.IndexFunc(m.Repairing, func(b wsm.QueueBatch) bool { return b.Has(ws) })
+func (o *orchestrator) batchBack(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) error {
+	_, err := o.updateBatching(ctx, repo, func(m *mergestate.QueueBatching) error {
+		at := slices.IndexFunc(m.Repairing, func(b mergestate.QueueBatch) bool { return b.Has(ws) })
 		if at < 0 || m.Batch != nil {
 			return nil
 		}
@@ -800,14 +802,14 @@ func (r *run) forBatch(ctx context.Context, fixer ids.WorkspaceID, text string) 
 
 // reattachRepair is reattachTurn for the repairing turn RES records, for WHY, in
 // the session it was handed to.
-func (r *run) reattachRepair(ctx context.Context, res *progressDoc, text string, why AsideReason) (wsm.TurnClose, error) {
+func (r *run) reattachRepair(ctx context.Context, res *progressDoc, text string, why AsideReason) (promptstate.TurnClose, error) {
 	fixer := res.fixerFor(r.ws)
 	text, err := r.forBatch(ctx, fixer, text)
 	if err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	fields := dlog.Context{"lease": string(r.lease.ID)}
-	return r.o.followFixer(ctx, r.ws, fixer, fields, func(bool) (wsm.TurnClose, error) {
+	return r.o.followFixer(ctx, r.ws, fixer, fields, func(bool) (promptstate.TurnClose, error) {
 		return r.o.reattachTurn(ctx, fixer, fields, ids.TurnID(res.Turn), text, why.origin())
 	})
 }

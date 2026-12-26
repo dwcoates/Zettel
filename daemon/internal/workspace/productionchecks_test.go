@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestProductionChecksOfResolvesTheRepositorysChip(t *testing.T) {
@@ -164,14 +164,14 @@ func TestRestateProductionChecksThatCannotResolveStatesNothing(t *testing.T) {
 func TestRegistrationStatesTheProductionChecksOnTheNaming(t *testing.T) {
 	// Arrange: the main worktree registered once, which mints its repository.
 	f := newFixture(t)
-	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	f.merge.productionStanding, f.merge.standingRepo = merge.ProductionStanding{On: true}, record.Repo
 
 	// Act: Emacs announces it again.
-	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{}); err != nil {
+	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -187,7 +187,7 @@ func TestRegistrationFailsOnAnUnreadableProductionStanding(t *testing.T) {
 	f.merge.productionStandingErr = errors.New("database is locked")
 
 	// Act
-	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, wsm.RegisterFacts{})
+	_, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{})
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "database is locked") {
@@ -199,7 +199,7 @@ func TestAThreadsNamingDrawsNoProductionChecksAndAsksNoStanding(t *testing.T) {
 	// Arrange: a thread, with a standing read that would fail if asked.
 	f := newFixture(t)
 	record := f.workspace("w1", t.TempDir())
-	record.Kind = wsm.WorkspaceKindThread
+	record.Kind = workspacestate.WorkspaceKindThread
 	f.db.with(record)
 	f.merge.productionStandingErr = errors.New("the zettel home is no registered repository")
 

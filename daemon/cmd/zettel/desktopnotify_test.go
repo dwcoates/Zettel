@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/desktopnotify"
@@ -19,23 +20,23 @@ import (
 // namesDB answers one workspace record, or one error.
 type namesDB struct {
 	wsm.DB
-	record   wsm.Workspace
-	repos    []wsm.Repository
+	record   workspacestate.Workspace
+	repos    []workspacestate.Repository
 	err      error
 	reposErr error
 }
 
-func (d namesDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (d namesDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	return d.repos, d.reposErr
 }
 
-func (d namesDB) Workspace(context.Context, ids.WorkspaceID) (wsm.Workspace, error) {
+func (d namesDB) Workspace(context.Context, ids.WorkspaceID) (workspacestate.Workspace, error) {
 	return d.record, d.err
 }
 
 func TestBannerWorkspacesAnswersTheRegistryNameAndDirectory(t *testing.T) {
 	// Arrange
-	workspaces := bannerWorkspaces{db: namesDB{record: wsm.Workspace{Name: "fix-flaky-reconnect", Dir: "/work/fix-flaky-reconnect"}}}
+	workspaces := bannerWorkspaces{db: namesDB{record: workspacestate.Workspace{Name: "fix-flaky-reconnect", Dir: "/work/fix-flaky-reconnect"}}}
 
 	// Act
 	got, err := workspaces.Workspace(context.Background(), "ws1")
@@ -64,16 +65,16 @@ func TestBannerWorkspacesSurfacesAFailedRead(t *testing.T) {
 func TestBannerWorkspacesNamesLeadsByTheirDisplayLabel(t *testing.T) {
 	cases := []struct {
 		name   string
-		record wsm.Workspace
+		record workspacestate.Workspace
 		want   string
 	}{
-		{"repository lead", wsm.Workspace{Name: "main (doom)", Dir: "/doom", Repo: "r1", Leads: wsm.SpaceRepository}, "Production Mediator (doom)"},
-		{"merge queue lead", wsm.Workspace{Name: "deploy-mediator", Dir: "/d", Repo: "r1", Leads: wsm.SpaceMergeQueue}, "Merge Queue (doom)"},
+		{"repository lead", workspacestate.Workspace{Name: "main (doom)", Dir: "/doom", Repo: "r1", Leads: workspacestate.SpaceRepository}, "Production Mediator (doom)"},
+		{"merge queue lead", workspacestate.Workspace{Name: "deploy-mediator", Dir: "/d", Repo: "r1", Leads: workspacestate.SpaceMergeQueue}, "Merge Queue (doom)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			// Arrange
-			workspaces := bannerWorkspaces{db: namesDB{record: c.record, repos: []wsm.Repository{{ID: "r1", Name: "doom"}}}}
+			workspaces := bannerWorkspaces{db: namesDB{record: c.record, repos: []workspacestate.Repository{{ID: "r1", Name: "doom"}}}}
 
 			// Act
 			got, err := workspaces.Workspace(context.Background(), "ws1")
@@ -89,7 +90,7 @@ func TestBannerWorkspacesNamesLeadsByTheirDisplayLabel(t *testing.T) {
 func TestBannerWorkspacesSurfacesAFailedRepositoryRead(t *testing.T) {
 	// Arrange
 	cause := errors.New("db down")
-	workspaces := bannerWorkspaces{db: namesDB{record: wsm.Workspace{Leads: wsm.SpaceMergeQueue, Repo: "r1"}, reposErr: cause}}
+	workspaces := bannerWorkspaces{db: namesDB{record: workspacestate.Workspace{Leads: workspacestate.SpaceMergeQueue, Repo: "r1"}, reposErr: cause}}
 
 	// Act
 	_, err := workspaces.Workspace(context.Background(), "ws1")
@@ -102,7 +103,7 @@ func TestBannerWorkspacesSurfacesAFailedRepositoryRead(t *testing.T) {
 
 func TestBannerWorkspacesRefusesALeadWhoseRepositoryIsUnregistered(t *testing.T) {
 	// Arrange
-	workspaces := bannerWorkspaces{db: namesDB{record: wsm.Workspace{Leads: wsm.SpaceMergeQueue, Repo: "r1"}}}
+	workspaces := bannerWorkspaces{db: namesDB{record: workspacestate.Workspace{Leads: workspacestate.SpaceMergeQueue, Repo: "r1"}}}
 
 	// Act
 	_, err := workspaces.Workspace(context.Background(), "ws1")

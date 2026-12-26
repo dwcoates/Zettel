@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -15,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 // rpcSetName is the rpc a rename's refusals are spelled under.
@@ -65,7 +66,7 @@ type Renamed struct {
 	Move MoveState
 	// To is where the branch and the directory move, set unless Move is
 	// MoveNone.
-	To wsm.MoveTarget
+	To workspacestate.MoveTarget
 }
 
 // SetName renames WS (zettel.v1.SetWorkspaceName).
@@ -134,11 +135,11 @@ func (v *verbs) SetName(ctx context.Context, ws ids.WorkspaceID, requested strin
 }
 
 // renamedTo is the name SUPPLIED renames RECORD to. A merge queue lead
-// renamed to its own name takes it as it stands (wsm.MergeQueueLeadName), which
+// renamed to its own name takes it as it stands (workspacestate.MergeQueueLeadName), which
 // the naming rule refuses every other workspace (IsStandingName); any other
 // name follows a supplied create name's rule and takes the same prefix.
-func renamedTo(log dlog.Logger, record wsm.Workspace, supplied string) (string, error) {
-	if record.LeadsMergeQueue() && supplied == wsm.MergeQueueLeadName {
+func renamedTo(log dlog.Logger, record workspacestate.Workspace, supplied string) (string, error) {
+	if record.LeadsMergeQueue() && supplied == workspacestate.MergeQueueLeadName {
 		return supplied, nil
 	}
 	if err := refuseSuppliedName(log, rpcSetName, supplied); err != nil {
@@ -153,8 +154,8 @@ func renamedTo(log dlog.Logger, record wsm.Workspace, supplied string) (string, 
 // checkout, or one whose branch and directory carry the name already with no
 // move owed. A move already owed is always retargeted, even back to where
 // the workspace stands.
-func (v *verbs) moveTarget(ctx context.Context, log dlog.Logger, record wsm.Workspace, name string, fields dlog.Context) (*wsm.MoveTarget, string, error) {
-	if record.Kind != wsm.WorkspaceKindRepository {
+func (v *verbs) moveTarget(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, name string, fields dlog.Context) (*workspacestate.MoveTarget, string, error) {
+	if record.Kind != workspacestate.WorkspaceKindRepository {
 		return nil, "", nil
 	}
 	repoDir, err := v.repoDirOf(ctx, record)
@@ -178,12 +179,12 @@ func (v *verbs) moveTarget(ctx context.Context, log dlog.Logger, record wsm.Work
 	if !owed && record.Branch == name && record.Dir == dir {
 		return nil, repoDir, nil
 	}
-	return &wsm.MoveTarget{Branch: name, Dir: dir}, repoDir, nil
+	return &workspacestate.MoveTarget{Branch: name, Dir: dir}, repoDir, nil
 }
 
 // recordName checks NAME, and the move to TARGET when one is set, are free
 // to RECORD and records them, under the naming lock.
-func (v *verbs) recordName(ctx context.Context, log dlog.Logger, record wsm.Workspace, repoDir, name string, target *wsm.MoveTarget, fields dlog.Context) error {
+func (v *verbs) recordName(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, repoDir, name string, target *workspacestate.MoveTarget, fields dlog.Context) error {
 	ws := record.ID
 	v.names.mu.Lock()
 	defer v.names.mu.Unlock()
@@ -201,7 +202,7 @@ func (v *verbs) recordName(ctx context.Context, log dlog.Logger, record wsm.Work
 		}
 	}
 	err = v.deps.DB.Rename(ctx, ws, name, target)
-	if errors.Is(err, wsm.ErrMoveInFlight) {
+	if errors.Is(err, workspacestate.ErrMoveInFlight) {
 		return refuseWith(log, rpcSetName, ArmMoving, fmt.Sprintf("workspace %s is moving its branch and directory for its previous rename", ws), false, nil)
 	}
 	if err != nil {
@@ -214,7 +215,7 @@ func (v *verbs) recordName(ctx context.Context, log dlog.Logger, record wsm.Work
 // refuseMove answers the refusal of RECORD's move to TARGET, or nil when it
 // may move: a merge that holds or names the workspace, a branch that tracks a
 // remote one, and a branch or directory already standing where it moves.
-func (v *verbs) refuseMove(ctx context.Context, log dlog.Logger, record wsm.Workspace, repoDir string, target wsm.MoveTarget, fields dlog.Context) error {
+func (v *verbs) refuseMove(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, repoDir string, target workspacestate.MoveTarget, fields dlog.Context) error {
 	merging, err := v.merging(ctx, record)
 	if err != nil {
 		log.Error(opSetName, "could not read whether a merge names the workspace; it is not renamed", dlog.WithCause(fields, err))
@@ -266,12 +267,12 @@ func (v *verbs) refuseMove(ctx context.Context, log dlog.Logger, record wsm.Work
 // merging reports whether a merge holds or names RECORD's branch or
 // directory: a merge holds its lease, or a merge queue entry is its own or
 // lands its branch.
-func (v *verbs) merging(ctx context.Context, record wsm.Workspace) (bool, error) {
+func (v *verbs) merging(ctx context.Context, record workspacestate.Workspace) (bool, error) {
 	lease, held, err := v.deps.DB.Lease(ctx, record.ID)
 	if err != nil {
 		return false, fmt.Errorf("read the lease: %w", err)
 	}
-	if held && lease.Holder == wsm.HolderMerge {
+	if held && lease.Holder == sessionstate.HolderMerge {
 		return true, nil
 	}
 	queues, err := v.deps.DB.AllMergeQueues(ctx)
@@ -421,7 +422,7 @@ func (v *verbs) moveUnderGate(ctx context.Context, log dlog.Logger, ws ids.Works
 // REPODIR. Each step is skipped when its source and destination are one, or
 // when neither exists; the git steps are idempotent, so a move a crash
 // interrupted resumes where it stopped.
-func (v *verbs) moveOnDisk(ctx context.Context, log dlog.Logger, repoDir string, m wsm.OwedMove, fields dlog.Context) error {
+func (v *verbs) moveOnDisk(ctx context.Context, log dlog.Logger, repoDir string, m workspacestate.OwedMove, fields dlog.Context) error {
 	if m.From.Dir != m.To.Dir {
 		from, err := pathPresent(m.From.Dir)
 		if err != nil {
@@ -572,6 +573,6 @@ func (v *verbs) relabelAwaiters(ctx context.Context, log dlog.Logger, ws ids.Wor
 }
 
 // awaitsRenamed reports whether RECORD awaits WS.
-func awaitsRenamed(record wsm.Workspace, ws ids.WorkspaceID) bool {
+func awaitsRenamed(record workspacestate.Workspace, ws ids.WorkspaceID) bool {
 	return record.Awaiting != nil && *record.Awaiting == ws
 }

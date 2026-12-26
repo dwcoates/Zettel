@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/shorthash"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge's DEPLOY: the three deploy stages its repository's
@@ -222,7 +222,7 @@ func (r *run) postDeployHooks() []*repoconfigv1.Hook {
 // requestHooks are the hooks the owner's creation recorded: for an async
 // merge's merge workspace, the request's own (moved onto its creation job at
 // hand-off); for any other workspace, what its creation supplied.
-func (r *run) requestHooks() wsm.DeployHooks { return r.job.Hooks }
+func (r *run) requestHooks() workspacestate.DeployHooks { return r.job.Hooks }
 
 // deployHook is the repository's deploy hook for this owner's kind when it
 // runs for this target, nil otherwise.

@@ -7,18 +7,18 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // openTurn records TURN of the harness's workspace open, as ORIGIN.
 func openTurn(h *harness, turn ids.TurnID, origin conversationv1.PromptOrigin) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], wsm.Turn{ID: turn, Workspace: theWorkspace, Origin: origin.String()})
+	h.db.turns[theWorkspace] = append(h.db.turns[theWorkspace], promptstate.Turn{ID: turn, Workspace: theWorkspace, Origin: origin.String()})
 }
 
 // offQueueCauseOf reads why the harness's workspace's merge left its queue,

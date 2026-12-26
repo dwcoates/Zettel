@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opCarry is the operation the handover carry records under.
@@ -715,7 +715,7 @@ func (c *controller) refuseAdopted(ctx context.Context, ws ids.WorkspaceID, why 
 // is adopted with its session watched.
 //
 // A WORKSPACE THAT FINISHED SINCE IT WAS CLAIMED refuses the dial's own claim
-// (wsm.ErrFinished): the fleet let go of the shim, the adoption stops it
+// (workspacestate.ErrFinished): the fleet let go of the shim, the adoption stops it
 // (standDownLeftover) and goes on without one.
 func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked *conversationv1.SessionCold, fields dlog.Context) error {
 	finished := func(err error) error {
@@ -723,7 +723,9 @@ func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked
 		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
 	}
 	// A SHIM THE FINISH STOPPED UNDER THE DIAL fails it with an error of its own.
-	over := func(err error) bool { return errors.Is(err, wsm.ErrFinished) || c.hasFinished(ctx, ws, fields) }
+	over := func(err error) bool {
+		return errors.Is(err, workspacestate.ErrFinished) || c.hasFinished(ctx, ws, fields)
+	}
 	if parked != nil {
 		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); err != nil && over(err) {
 			return finished(err)

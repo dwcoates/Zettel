@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE ON-DEMAND PRODUCTION RUN (zettel.v1.RunProductionCheck). A run tells
@@ -31,7 +32,7 @@ const BriefProductionRun = "production-run"
 
 // ProductionRunSitePath is where the site file of REPO's run told at AT is
 // written (checkLogPath).
-func ProductionRunSitePath(dir string, repo wsm.RepoKey, at time.Time) string {
+func ProductionRunSitePath(dir string, repo mergestate.RepoKey, at time.Time) string {
 	return checkLogPath(dir, "production_run", repo, at)
 }
 
@@ -58,7 +59,7 @@ func (o *orchestrator) RunProduction(ctx context.Context, scope RepositoryScope)
 		return "", fmt.Errorf("merge: ready the repository lead for an on-demand run: %w", err)
 	}
 	fields = withField(fields, "lead", string(lead.ws))
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	if _, err := o.submitCheckPrompt(ctx, lead.ws, turn, brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION); err != nil {
 		o.deployCheckFailedUnder(ctx, opRunProduction, fields, logsite.Msg("the on-demand production run's brief could not be submitted; no run was started"), err)
 		return "", err
@@ -79,7 +80,7 @@ func (o *orchestrator) productionRunBrief(ctx context.Context, q checkedQueue, a
 		return "", err
 	}
 	path := ProductionRunSitePath(LogsDir(o.deps.StateDir), q.key, at)
-	if err := writeLog(path, RenderProductionSites(sites, wsm.ProductionCheck{Since: sites.From, Until: at})); err != nil {
+	if err := writeLog(path, RenderProductionSites(sites, deploystate.ProductionCheck{Since: sites.From, Until: at})); err != nil {
 		return "", fmt.Errorf("merge: write the production run's site file: %w", err)
 	}
 	children, err := o.deps.DB.ProductionChildrenOf(ctx, q.key)
@@ -134,7 +135,7 @@ func (o *orchestrator) productionRunSites(ctx context.Context, q checkedQueue, a
 // FIXED) landed for after it last fired, counting it Fixed. A span's check
 // reads such a site against the span before it; a run has none, so without
 // this every site ever fixed would be listed as new.
-func leaveOutFixed(sites ProductionSites, fixed []wsm.FixedSite) ProductionSites {
+func leaveOutFixed(sites ProductionSites, fixed []deploystate.FixedSite) ProductionSites {
 	landed := map[string]time.Time{}
 	for _, f := range fixed {
 		landed[f.Site] = f.LandedAt

@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opColdReadPayment is the operation every cold read payment record carries.
 const opColdReadPayment = "daemon.workspace.cold_read_payment"
 
-// A PAID COLD READ STAYS PAID UNTIL IT IS SPENT (wsm.ColdReadPayment).
+// A PAID COLD READ STAYS PAID UNTIL IT IS SPENT (sessionstate.ColdReadPayment).
 //
 // The gate's pay answer brings the session up without sending a request, so
 // the cache is still cold, and the next bring-up of the same conversation --
@@ -52,7 +52,7 @@ func (f *Fleet) recordColdAnswer(ctx context.Context, log dlog.Logger, ws ids.Wo
 			dlog.Context{"vendor_session_id": resume.VendorSessionID})
 		return fmt.Errorf("re-open session for %q: the paid gate's cold facts are gone", ws)
 	}
-	payment := wsm.ColdReadPayment{
+	payment := sessionstate.ColdReadPayment{
 		VendorSessionID: resume.VendorSessionID,
 		LastRequestAtMs: cold.GetLastRequestAtMs(),
 		Model:           cold.GetRequestedModel().GetName(),
@@ -102,14 +102,14 @@ func (f *Fleet) paidColdRead(ctx context.Context, log dlog.Logger, ws ids.Worksp
 // coversColdRead reports whether PAYMENT is the payment for the cold read the
 // shim stated as COLD on VENDORSESSIONID's resume: the same conversation, the
 // same last request, the same model.
-func coversColdRead(payment wsm.ColdReadPayment, vendorSessionID string, cold *conversationv1.SessionCold) bool {
+func coversColdRead(payment sessionstate.ColdReadPayment, vendorSessionID string, cold *conversationv1.SessionCold) bool {
 	return payment.VendorSessionID == vendorSessionID &&
 		payment.LastRequestAtMs == cold.GetLastRequestAtMs() &&
 		payment.Model == cold.GetRequestedModel().GetName()
 }
 
 // coldReadFields is the structured context every record about PAYMENT carries.
-func coldReadFields(payment wsm.ColdReadPayment) dlog.Context {
+func coldReadFields(payment sessionstate.ColdReadPayment) dlog.Context {
 	return dlog.Context{
 		"vendor_session_id":  payment.VendorSessionID,
 		"last_request_at_ms": payment.LastRequestAtMs,

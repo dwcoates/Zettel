@@ -6,26 +6,25 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
-
-	"zettel/daemon/internal/wsm"
 )
 
 func TestDaemonFaultFillsEveryTypedArm(t *testing.T) {
 	tests := []struct {
 		name  string
-		fault wsm.Fault
+		fault viewstate.Fault
 	}{
-		{name: "adoption window expired", fault: wsm.Fault{Kind: KindAdoptionWindowExpired}},
-		{name: "log sink poisoned", fault: wsm.Fault{Kind: KindLogSinkPoisoned}},
-		{name: "successor spawn failed", fault: wsm.Fault{Kind: KindSuccessorSpawnFailed}},
-		{name: "prompts dir missing", fault: wsm.Fault{Kind: KindPromptsDirMissing}},
-		{name: "wsm read only", fault: wsm.Fault{Kind: KindWsmReadOnly}},
-		{name: "brief unsplicable", fault: wsm.Fault{Kind: KindBriefUnsplicable}},
-		{name: "deploy failed", fault: wsm.Fault{Kind: KindDeployFailed, Evidence: DeployFailure{Step: DeployStepBuild}.Evidence()}},
-		{name: "keep-alive drive stopped", fault: wsm.Fault{Kind: KindKeepaliveDriveStopped}},
+		{name: "adoption window expired", fault: viewstate.Fault{Kind: KindAdoptionWindowExpired}},
+		{name: "log sink poisoned", fault: viewstate.Fault{Kind: KindLogSinkPoisoned}},
+		{name: "successor spawn failed", fault: viewstate.Fault{Kind: KindSuccessorSpawnFailed}},
+		{name: "prompts dir missing", fault: viewstate.Fault{Kind: KindPromptsDirMissing}},
+		{name: "wsm read only", fault: viewstate.Fault{Kind: KindWsmReadOnly}},
+		{name: "brief unsplicable", fault: viewstate.Fault{Kind: KindBriefUnsplicable}},
+		{name: "deploy failed", fault: viewstate.Fault{Kind: KindDeployFailed, Evidence: DeployFailure{Step: DeployStepBuild}.Evidence()}},
+		{name: "keep-alive drive stopped", fault: viewstate.Fault{Kind: KindKeepaliveDriveStopped}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,7 +40,7 @@ func TestDaemonFaultFillsEveryTypedArm(t *testing.T) {
 
 func TestDaemonFaultCarriesThePoisonedSink(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindLogSinkPoisoned, Evidence: map[string]string{"sink": "/w/.claude/emacs/daemon.log"}}
+	fault := viewstate.Fault{Kind: KindLogSinkPoisoned, Evidence: map[string]string{"sink": "/w/.claude/emacs/daemon.log"}}
 
 	// Act.
 	got := daemonFault(fault)
@@ -54,7 +53,7 @@ func TestDaemonFaultCarriesThePoisonedSink(t *testing.T) {
 
 func TestDaemonFaultCarriesThePromptsPath(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindPromptsDirMissing, Evidence: map[string]string{"path": "/repo/prompts"}}
+	fault := viewstate.Fault{Kind: KindPromptsDirMissing, Evidence: map[string]string{"path": "/repo/prompts"}}
 
 	// Act.
 	got := daemonFault(fault)
@@ -67,7 +66,7 @@ func TestDaemonFaultCarriesThePromptsPath(t *testing.T) {
 
 func TestDaemonFaultCarriesTheUnsplicableBrief(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindBriefUnsplicable, Detail: "prose", Evidence: map[string]string{"brief": "create-failed", "cause": "missing [why]"}}
+	fault := viewstate.Fault{Kind: KindBriefUnsplicable, Detail: "prose", Evidence: map[string]string{"brief": "create-failed", "cause": "missing [why]"}}
 
 	// Act.
 	got := daemonFault(fault).GetBriefUnsplicable()
@@ -80,7 +79,7 @@ func TestDaemonFaultCarriesTheUnsplicableBrief(t *testing.T) {
 
 func TestDaemonFaultCarriesTheExpiredWorkspaceRef(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindAdoptionWindowExpired,
 		Evidence: map[string]string{"workspace": "w1", "workspace_dir": "/tree/w1"},
 	}
@@ -133,7 +132,7 @@ func TestDaemonFaultCarriesTheFailedDeployStep(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			fault := wsm.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: tt.failure.Evidence()}
+			fault := viewstate.Fault{Kind: KindDeployFailed, Detail: "prose", Evidence: tt.failure.Evidence()}
 
 			// Act.
 			got := daemonFault(fault).GetDeployFailed()
@@ -148,7 +147,7 @@ func TestDaemonFaultCarriesTheFailedDeployStep(t *testing.T) {
 
 func TestDaemonFaultOfADeployStepNoArmSpellsKeepsItsDetailLine(t *testing.T) {
 	// Arrange: a record whose step the oneof does not spell.
-	fault := wsm.Fault{Kind: KindDeployFailed, Detail: "the evidence", Evidence: map[string]string{"step": "layout"}}
+	fault := viewstate.Fault{Kind: KindDeployFailed, Detail: "the evidence", Evidence: map[string]string{"step": "layout"}}
 
 	// Act.
 	got := daemonFault(fault)
@@ -164,7 +163,7 @@ func TestDaemonFaultOfADeployStepNoArmSpellsKeepsItsDetailLine(t *testing.T) {
 
 func TestDaemonFaultOfAnUnknownKindKeepsItsDetailLine(t *testing.T) {
 	// Arrange: an unreportable fault is still a fault; it is never dropped.
-	fault := wsm.Fault{Kind: "something_nobody_landed", Detail: "the evidence"}
+	fault := viewstate.Fault{Kind: "something_nobody_landed", Detail: "the evidence"}
 
 	// Act.
 	got := daemonFault(fault)
@@ -206,7 +205,7 @@ func TestSessionFaultFillsEveryTypedArm(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got, ok := sessionFault(wsm.Fault{Kind: tt.kind})
+			got, ok := sessionFault(viewstate.Fault{Kind: tt.kind})
 			// Assert.
 			if !ok {
 				t.Fatalf("sessionFault(%q) withheld a kind that has an arm", tt.kind)
@@ -220,7 +219,7 @@ func TestSessionFaultFillsEveryTypedArm(t *testing.T) {
 
 func TestSessionFaultCarriesTheShimStartEvidence(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindShimStartFailed,
 		Evidence: map[string]string{"exit_code": "127", "stderr_tail": "node: not found"},
 	}
@@ -240,7 +239,7 @@ func TestSessionFaultCarriesTheShimStartEvidence(t *testing.T) {
 
 func TestSessionFaultCarriesTheResumeCause(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindResumeFailed, Evidence: map[string]string{"cause": "identity mismatch"}}
+	fault := viewstate.Fault{Kind: KindResumeFailed, Evidence: map[string]string{"cause": "identity mismatch"}}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -256,7 +255,7 @@ func TestSessionFaultCarriesTheResumeCause(t *testing.T) {
 
 func TestSessionFaultFallsBackToTheProseDetailForACause(t *testing.T) {
 	// Arrange: the record said something, so the arm is not left empty.
-	fault := wsm.Fault{Kind: KindResumeFailed, Detail: "the shim refused the resume"}
+	fault := viewstate.Fault{Kind: KindResumeFailed, Detail: "the shim refused the resume"}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -272,7 +271,7 @@ func TestSessionFaultFallsBackToTheProseDetailForACause(t *testing.T) {
 
 func TestSessionFaultRespellsAShimReportedFault(t *testing.T) {
 	// Arrange: the shim's own component and kind are kept as evidence.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindShimReported,
 		Evidence: map[string]string{"component": "store", "kind": "store_unreachable"},
 	}
@@ -292,7 +291,7 @@ func TestSessionFaultRespellsAShimReportedFault(t *testing.T) {
 
 func TestAShimsDeathCarriesItsRecordedExitCode(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindShimDied, Evidence: map[string]string{"exit_code": "1"}}
+	fault := viewstate.Fault{Kind: KindShimDied, Evidence: map[string]string{"exit_code": "1"}}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -306,7 +305,7 @@ func TestAShimsDeathCarriesItsRecordedExitCode(t *testing.T) {
 func TestExitCodeOfAnUnparsableRecordIsZero(t *testing.T) {
 	// Arrange: an absent exit code is reported through the detail line, never
 	// invented as a number.
-	fault := wsm.Fault{Kind: KindShimDied, Evidence: map[string]string{"exit_code": "not a number"}}
+	fault := viewstate.Fault{Kind: KindShimDied, Evidence: map[string]string{"exit_code": "not a number"}}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -327,7 +326,7 @@ func TestExitCodeOfAnUnparsableRecordIsZero(t *testing.T) {
 func TestSessionAbsentRendersItsOwnArm(t *testing.T) {
 	// Arrange: it is the liveness probe's answer, not a fault anyone raised.
 	// Act.
-	got, ok := sessionFault(wsm.Fault{Kind: KindSessionAbsent, Detail: "no live session"})
+	got, ok := sessionFault(viewstate.Fault{Kind: KindSessionAbsent, Detail: "no live session"})
 
 	// Assert.
 	if !ok || got.GetSessionAbsent() == nil {
@@ -350,7 +349,7 @@ func TestSessionAbsentIsNoLongerArmless(t *testing.T) {
 // a workspace that came up fresh, so the id it abandoned is the whole evidence.
 func TestConversationAbandonedCarriesTheAbandonedVendorId(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindConversationAbandoned,
 		Detail:   "no transcript",
 		Evidence: map[string]string{"vendor_session_id": "sess-abc"},
@@ -371,7 +370,7 @@ func TestConversationAbandonedCarriesTheAbandonedVendorId(t *testing.T) {
 // that can spell it.
 func TestTheWorkspaceScopedAdoptionExpiryCarriesItsWindow(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindAdoptionWindowExpired,
 		Evidence: map[string]string{"adoption_window": "30s"},
 	}
@@ -390,7 +389,7 @@ func TestTheWorkspaceScopedAdoptionExpiryCarriesItsWindow(t *testing.T) {
 // answer is incomplete.
 func TestTheSessionScopedUnreadableStateCarriesItsCause(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindStateUnreadable, Detail: "database is locked"}
+	fault := viewstate.Fault{Kind: KindStateUnreadable, Detail: "database is locked"}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -406,7 +405,7 @@ func TestTheSessionScopedUnreadableStateCarriesItsCause(t *testing.T) {
 // `resume_failed' arm: it names the same class, and standing records carry it.
 func TestTheLegacyRelaunchSpellingRendersAsResumeFailed(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindRelaunchResumeFailed, Detail: "the shim refused the resume"}
+	fault := viewstate.Fault{Kind: KindRelaunchResumeFailed, Detail: "the shim refused the resume"}
 
 	// Act.
 	got, ok := sessionFault(fault)
@@ -422,7 +421,7 @@ func TestTheLegacyRelaunchSpellingRendersAsResumeFailed(t *testing.T) {
 // the reason it could not classify the fault.
 func TestAnUnknownKindIsWithheldFromTheWire(t *testing.T) {
 	// Arrange. Act.
-	got, ok := sessionFault(wsm.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
+	got, ok := sessionFault(viewstate.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
 
 	// Assert.
 	if ok || got != nil {
@@ -435,7 +434,7 @@ func TestAnUnknownKindIsWithheldFromTheWire(t *testing.T) {
 // the severed arm must not be what a reader sees.
 func TestWatchOpenRefusedIsNotASeveredLink(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindWatchOpenRefused,
 		Detail:   "no such agent",
 		Evidence: map[string]string{"operation": "watch_agent", "handle": "sub-1"},
@@ -455,7 +454,7 @@ func TestWatchOpenRefusedIsNotASeveredLink(t *testing.T) {
 // refused open from another: which operation asked, and for what handle.
 func TestWatchOpenRefusedCarriesTheRefusedHandle(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindWatchOpenRefused,
 		Evidence: map[string]string{"operation": "watch_agent", "handle": "sub-1"},
 	}
@@ -498,7 +497,7 @@ func TestSelfCheckFaultCarriesItsTypedArm(t *testing.T) {
 // paths cannot spell one condition two ways.
 func TestDaemonFaultRendersTheUnreadableStateArm(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindStateUnreadable, Detail: "database is locked"}
+	fault := viewstate.Fault{Kind: KindStateUnreadable, Detail: "database is locked"}
 
 	// Act.
 	got := daemonFault(fault)
@@ -511,7 +510,7 @@ func TestDaemonFaultRendersTheUnreadableStateArm(t *testing.T) {
 
 func TestFaultDetailOmitsAnEmptyProseDetail(t *testing.T) {
 	// Arrange. Act.
-	got := faultDetail(wsm.Fault{Kind: KindLinkSevered})
+	got := faultDetail(viewstate.Fault{Kind: KindLinkSevered})
 
 	// Assert.
 	if got != KindLinkSevered {
@@ -525,13 +524,13 @@ func TestFaultDetailOmitsAnEmptyProseDetail(t *testing.T) {
 func TestDetailArmPrefersTheRecordedEvidenceOverTheProse(t *testing.T) {
 	tests := []struct {
 		name   string
-		fault  wsm.Fault
+		fault  viewstate.Fault
 		detail func(*zettelv1.DaemonFault) string
 		want   string
 	}{
 		{
 			name: "successor spawn, evidence recorded",
-			fault: wsm.Fault{
+			fault: viewstate.Fault{
 				Kind:     KindSuccessorSpawnFailed,
 				Detail:   "the prose",
 				Evidence: map[string]string{"detail": "fork failed"},
@@ -556,12 +555,12 @@ func TestDetailArmPrefersTheRecordedEvidenceOverTheProse(t *testing.T) {
 func TestStartFailedDetailComposesTheLineFromTheFaultsOwnEvidence(t *testing.T) {
 	cases := []struct {
 		name  string
-		fault wsm.Fault
+		fault viewstate.Fault
 		want  string
 	}{
 		{
 			name: "a failed spawn names the exit code and the tail's last line",
-			fault: wsm.Fault{
+			fault: viewstate.Fault{
 				Kind:     KindShimStartFailed,
 				Detail:   "the workspace's shim would not come up",
 				Evidence: map[string]string{"exit_code": "1", "stderr_tail": "starting\nError: Cannot find module\n"},
@@ -570,7 +569,7 @@ func TestStartFailedDetailComposesTheLineFromTheFaultsOwnEvidence(t *testing.T) 
 		},
 		{
 			name: "a spawn death with no stderr names the exit code alone",
-			fault: wsm.Fault{
+			fault: viewstate.Fault{
 				Kind:     KindShimStartFailed,
 				Detail:   "the workspace's shim would not come up",
 				Evidence: map[string]string{"exit_code": "9", "stderr_tail": ""},
@@ -579,7 +578,7 @@ func TestStartFailedDetailComposesTheLineFromTheFaultsOwnEvidence(t *testing.T) 
 		},
 		{
 			name: "a failed adoption names the refusal itself",
-			fault: wsm.Fault{
+			fault: viewstate.Fault{
 				Kind:     KindShimStartFailed,
 				Detail:   "the workspace's shim would not come up",
 				Evidence: map[string]string{"stderr_tail": "the lock's owner is unreachable"},
@@ -588,7 +587,7 @@ func TestStartFailedDetailComposesTheLineFromTheFaultsOwnEvidence(t *testing.T) 
 		},
 		{
 			name: "a failure with no evidence falls back to the fault's own detail",
-			fault: wsm.Fault{
+			fault: viewstate.Fault{
 				Kind:   KindShimStartFailed,
 				Detail: "the workspace's shim would not come up",
 			},
@@ -613,7 +612,7 @@ func TestStartFailedDetailComposesTheLineFromTheFaultsOwnEvidence(t *testing.T) 
 // substatus for this kind, and the footer's substatus cell never holds it.
 func TestFinalAnswerUnresolvedCarriesTheTurnTheUnitAndTheWhy(t *testing.T) {
 	// Arrange.
-	fault := wsm.Fault{Kind: KindFinalAnswerUnresolved, Evidence: map[string]string{
+	fault := viewstate.Fault{Kind: KindFinalAnswerUnresolved, Evidence: map[string]string{
 		"turn": "turn-7", "unit": "msg_01:0", "why": "answer_row_unresolved",
 	}}
 
@@ -635,7 +634,7 @@ func TestFinalAnswerUnresolvedCarriesTheTurnTheUnitAndTheWhy(t *testing.T) {
 
 func TestDaemonFaultOfIsTheHealthAnswersOwnRendering(t *testing.T) {
 	// Arrange
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Kind:     KindDeployFailed,
 		Evidence: DeployFailure{Step: DeployStepInstall, Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "EACCES", Rollback: RollbackRestored}.Evidence(),
 	}
@@ -651,8 +650,8 @@ func TestDaemonFaultOfIsTheHealthAnswersOwnRendering(t *testing.T) {
 
 // vendorEvidence is a vendor-start fault's recorded evidence: the third failed
 // attempt of a run that began at 1700000000000 ms.
-func vendorEvidence(kind string) wsm.Fault {
-	return wsm.Fault{Kind: kind, Evidence: map[string]string{
+func vendorEvidence(kind string) viewstate.Fault {
+	return viewstate.Fault{Kind: kind, Evidence: map[string]string{
 		EvidenceFailedAttempts: "3",
 		EvidenceCause:          "supportedModels did not answer in 3s",
 		EvidenceFailingSinceMs: "1700000000000",
@@ -675,7 +674,7 @@ func TestSessionFaultCarriesTheVendorRetryEvidence(t *testing.T) {
 
 func TestSessionFaultCarriesTheVendorRejectionCause(t *testing.T) {
 	// Arrange
-	f := wsm.Fault{Kind: KindVendorStartRejected, Evidence: map[string]string{EvidenceCause: "invalid api key"}}
+	f := viewstate.Fault{Kind: KindVendorStartRejected, Evidence: map[string]string{EvidenceCause: "invalid api key"}}
 
 	// Act
 	got, _ := sessionFault(f)
@@ -786,7 +785,7 @@ func TestFaultLineDetailIsTheVendorStartLine(t *testing.T) {
 
 func TestDaemonFaultCarriesTheStoppedKeepersCause(t *testing.T) {
 	// Arrange
-	fault := wsm.Fault{Kind: KindKeepaliveDriveStopped, Evidence: map[string]string{EvidenceCause: "list the workspaces: disk I/O error"}}
+	fault := viewstate.Fault{Kind: KindKeepaliveDriveStopped, Evidence: map[string]string{EvidenceCause: "list the workspaces: disk I/O error"}}
 
 	// Act
 	got := daemonFault(fault)
@@ -800,7 +799,7 @@ func TestDaemonFaultCarriesTheStoppedKeepersCause(t *testing.T) {
 func TestSessionFaultCarriesTheUndeliveredKeepalivesCauseAndDue(t *testing.T) {
 	// Arrange
 	due := time.UnixMilli(1_700_000_000_000)
-	fault := wsm.Fault{Kind: KindKeepaliveUndelivered, Evidence: KeepaliveUndeliveredEvidence("the keep-alive's submission failed", due)}
+	fault := viewstate.Fault{Kind: KindKeepaliveUndelivered, Evidence: KeepaliveUndeliveredEvidence("the keep-alive's submission failed", due)}
 
 	// Act
 	got, _ := sessionFault(fault)

@@ -6,13 +6,15 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/wsm"
 )
 
 // opCreateFailedReport is the operation a failed create's report to its
@@ -42,7 +44,7 @@ const BriefCreateFailed = "workspace-create-failed"
 // workspace, a support workspace) waits here while a stand-down has the gate
 // closed, and ends with the daemon, before anything was named or built, if the
 // stand-down goes ahead.
-func (v *verbs) Create(ctx context.Context, spec CreateSpec) (wsm.Workspace, error) {
+func (v *verbs) Create(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error) {
 	return v.RunCreate(ctx, v.EnterCreate(spec))
 }
 
@@ -160,7 +162,7 @@ var createRefusalReaders = map[string]func(*Refusal) bool{
 
 // callerInputRefusal answers the arm of a create's error when it is a refusal
 // of the caller's own input (createRefusalArms, createRefusalReaders). A
-// family rule's refusal (wsm.ParentNotOpenError) is the create's
+// family rule's refusal (workspacestate.ParentNotOpenError) is the create's
 // `parent_not_open` arm.
 func callerInputRefusal(err error) (string, bool) {
 	var refusal *Refusal
@@ -170,7 +172,7 @@ func callerInputRefusal(err error) (string, bool) {
 			return refusal.Arm, true
 		}
 	}
-	var parent *wsm.ParentNotOpenError
+	var parent *workspacestate.ParentNotOpenError
 	if errors.As(err, &parent) && createRefusalArms["parent_not_open"] {
 		return "parent_not_open", true
 	}
@@ -193,7 +195,7 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 		return
 	}
 	target, err := v.deps.DB.WorkspaceByDir(ctx, main)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		log.Info(opCreateFailedReport, "the failed create's repository has no registered main-worktree workspace; it is reported nowhere but this log", dlog.Context{"main_worktree": main})
 		return
 	}
@@ -205,7 +207,7 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 	// A CREATE MADE FOR A SERVICE'S REQUEST IS MADE AGAIN UNTIL IT SUCCEEDS, so
 	// it is reported once per request rather than once per try.
 	if req := spec.Request; req != nil {
-		_, reported, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCreateFailureReported, reportedRequest(*req))
+		_, reported, err := v.deps.DB.ServiceRequestWorkspace(ctx, linkstate.ServiceCreateFailureReported, reportedRequest(*req))
 		if err != nil {
 			log.Error(opCreateFailedReport, "could not read whether a request's failed create was reported before; it is not reported", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
 			return
@@ -243,14 +245,14 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 	// made at the next failure. A request's tries never overlap, so none is
 	// reported twice but by a daemon that dies right here.
 	if req := spec.Request; req != nil {
-		if _, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCreateFailureReported, reportedRequest(*req), target.ID); err != nil {
+		if _, err := v.deps.DB.ClaimServiceRequest(ctx, linkstate.ServiceCreateFailureReported, reportedRequest(*req), target.ID); err != nil {
 			log.Error(opCreateFailedReport, "a request's failed create was reported but that could not be recorded; its next failure is reported again", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
 		}
 	}
 }
 
 // reportedRequest names REQ among the requests whose failed create was reported.
-func reportedRequest(req wsm.ServiceRequest) string { return req.Service + ":" + req.ID }
+func reportedRequest(req linkstate.ServiceRequest) string { return req.Service + ":" + req.ID }
 
 // describeCreateRequest words what a failed create asked for, one fact per
 // line, so the agent analyzing it can tell the request apart from its cause.

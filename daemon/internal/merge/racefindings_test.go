@@ -14,11 +14,11 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // unit is a unit verdict of SUITE whose unit and tests are under DIGEST (""
@@ -58,7 +58,7 @@ func batchUnit(suite, unitDigest, testDigest, tail string, tests ...string) *tes
 	return u
 }
 
-var racyRef = wsm.RaceFindingRef{Suite: "daemon", Test: "TestRacy"}
+var racyRef = deploystate.RaceFindingRef{Suite: "daemon", Test: "TestRacy"}
 
 func TestTestOutcomesReadsEachTestUnderItsOwnDigest(t *testing.T) {
 	tests := []struct {
@@ -209,7 +209,7 @@ func TestAGateFailureThatPassesInTheRepairsRerunIsARaceAndTheSuitesRunAgain(t *t
 	h.git.fixesCommitNothing = true
 	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
-			h.o.promoteRaces(context.Background(), h.repoKey(), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}}, nil)
+			h.o.promoteRaces(context.Background(), h.repoKey(), []deploystate.TestPass{{Ref: racyRef, InputsDigest: "d1"}}, nil)
 		}
 	}
 
@@ -273,7 +273,7 @@ func TestAPassingGatePromotesAnEarlierGatesFailure(t *testing.T) {
 	h := newHarness(t)
 	landing(h, 1)
 	ctx := context.Background()
-	if err := h.db.RecordGateFailures(ctx, h.repoKey(), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "other-merge", GateBegunAt: time.Unix(1, 0), Failure: "boom"}}); err != nil {
+	if err := h.db.RecordGateFailures(ctx, h.repoKey(), []deploystate.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "other-merge", GateBegunAt: time.Unix(1, 0), Failure: "boom"}}); err != nil {
 		t.Fatal(err)
 	}
 	h.runner.runs = []scriptedRun{{Output: "[zettel-tests] daemon: passed in 3s\n", Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "", "TestRacy")}}}
@@ -299,7 +299,7 @@ func TestAGatesFailureIsDatedByTheGatesStart(t *testing.T) {
 	tests := []struct {
 		name    string
 		harness func(t *testing.T) *harness
-		repo    func(h *harness) wsm.RepoKey
+		repo    func(h *harness) mergestate.RepoKey
 		act     func(t *testing.T, h *harness)
 	}{
 		{name: "a merge's gate",
@@ -309,7 +309,7 @@ func TestAGatesFailureIsDatedByTheGatesStart(t *testing.T) {
 				h.git.fixesCommitNothing = true
 				return h
 			},
-			repo: func(h *harness) wsm.RepoKey { return h.repoKey() },
+			repo: func(h *harness) mergestate.RepoKey { return h.repoKey() },
 			act:  func(t *testing.T, h *harness) { admitted(t, h) }},
 		{name: "a remediation's gate",
 			harness: finishing,
@@ -337,7 +337,7 @@ func TestAGatesFailureIsDatedByTheGatesStart(t *testing.T) {
 			tt.act(t, h)
 
 			// Assert
-			got, err := h.db.PromoteRaces(context.Background(), tt.repo(h), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}})
+			got, err := h.db.PromoteRaces(context.Background(), tt.repo(h), []deploystate.TestPass{{Ref: racyRef, InputsDigest: "d1"}})
 			if err != nil || len(got.Promoted) != 1 {
 				t.Fatalf("PromoteRaces = (%+v, %v), want the gate's failure kept", got, err)
 			}
@@ -355,15 +355,15 @@ func TestAFailureOlderThanItsRacesFixIsRecordedAsFixed(t *testing.T) {
 	ctx := context.Background()
 	repo := deployCheckKey(h)
 	foundRace(t, h)
-	if err := h.db.CloseRaceFindings(ctx, repo, []wsm.RaceFindingRef{racyRef}, time.Unix(100, 0)); err != nil {
+	if err := h.db.CloseRaceFindings(ctx, repo, []deploystate.RaceFindingRef{racyRef}, time.Unix(100, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.db.RecordGateFailures(ctx, repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d2", Merge: "merge-b", GateBegunAt: time.Unix(99, 0)}}); err != nil {
+	if err := h.db.RecordGateFailures(ctx, repo, []deploystate.GateTestFailure{{Ref: racyRef, InputsDigest: "d2", Merge: "merge-b", GateBegunAt: time.Unix(99, 0)}}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	h.o.promoteRaces(ctx, repo, []wsm.TestPass{{Ref: racyRef, InputsDigest: "d2"}}, nil)
+	h.o.promoteRaces(ctx, repo, []deploystate.TestPass{{Ref: racyRef, InputsDigest: "d2"}}, nil)
 
 	// Assert
 	fixed := h.recordsFor("info", opRaceFinding, "a test that failed in a merge gate begun before its race's fix deployed passed on the same inputs: the race stays fixed")
@@ -443,8 +443,8 @@ func TestAWorkspacesRunPromotesItsRepositorysCandidates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			repo := wsm.RepoKey(h.targetD + "/.git")
-			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
+			repo := mergestate.RepoKey(h.targetD + "/.git")
+			if err := h.db.RecordGateFailures(context.Background(), repo, []deploystate.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
 				t.Fatal(err)
 			}
 			h.git.commonDirErr = tt.commonDirErr
@@ -482,7 +482,7 @@ func TestATargetedRerunOfAGatesBatchedTestProvesItsRace(t *testing.T) {
 	// differs, and the file's own does not (2026-11-25, prod-mediator-children).
 	h := newHarness(t)
 	ctx := context.Background()
-	repo := wsm.RepoKey(h.targetD + "/.git")
+	repo := mergestate.RepoKey(h.targetD + "/.git")
 	name := "test/engine/session.test.ts > the retry label > never gives a start longer than the init bound"
 	events := writeEvents(t, batchUnit("shim", "batch-of-28", "session-file", "boom", "!"+name))
 	h.o.observeGateRaces(ctx, repo, "prod-mediator-children", events, "/archive", time.Unix(1, 0))
@@ -501,19 +501,19 @@ func TestAPassMatchingNoCandidateOfItsTestIsRecordedOnlyForAWorkspacesRun(t *tes
 	const message = "a workspace's run passed a test that failed in a merge gate, but on other inputs than every failure of it: no race is proven"
 	tests := []struct {
 		name    string
-		observe func(h *harness, repo wsm.RepoKey, t *testing.T)
+		observe func(h *harness, repo mergestate.RepoKey, t *testing.T)
 		want    bool
 	}{
 		{name: "a workspace's pass on other inputs is recorded with the candidates' digests and merges", want: true,
-			observe: func(h *harness, _ wsm.RepoKey, _ *testing.T) {
+			observe: func(h *harness, _ mergestate.RepoKey, _ *testing.T) {
 				h.o.ObserveTestRun(context.Background(), h.targetD, "ws-a", []*testrunv1.TestRunUnitEnded{unit("daemon", "d2", "", "TestRacy")})
 			}},
 		{name: "a gate's pass on other inputs is the course of a fix and is not",
-			observe: func(h *harness, repo wsm.RepoKey, t *testing.T) {
+			observe: func(h *harness, repo mergestate.RepoKey, t *testing.T) {
 				h.o.observeGateRaces(context.Background(), repo, "next", writeEvents(t, unit("daemon", "d2", "", "TestRacy")), "/archive", time.Unix(2, 0))
 			}},
 		{name: "a workspace's pass of a test with no candidate is not",
-			observe: func(h *harness, _ wsm.RepoKey, _ *testing.T) {
+			observe: func(h *harness, _ mergestate.RepoKey, _ *testing.T) {
 				h.o.ObserveTestRun(context.Background(), h.targetD, "ws-a", []*testrunv1.TestRunUnitEnded{unit("daemon", "d2", "", "TestCalm")})
 			}},
 	}
@@ -521,8 +521,8 @@ func TestAPassMatchingNoCandidateOfItsTestIsRecordedOnlyForAWorkspacesRun(t *tes
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			repo := wsm.RepoKey(h.targetD + "/.git")
-			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
+			repo := mergestate.RepoKey(h.targetD + "/.git")
+			if err := h.db.RecordGateFailures(context.Background(), repo, []deploystate.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -552,10 +552,10 @@ func TestAPassMatchingNoCandidateOfItsTestIsRecordedOnlyForAWorkspacesRun(t *tes
 func foundRace(t *testing.T, h *harness) {
 	t.Helper()
 	ctx := context.Background()
-	if err := h.db.RecordGateFailures(ctx, deployCheckKey(h), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "merge-a", GateBegunAt: time.Unix(1, 0), Failure: "racy_test.go:9: lost the race", Artifacts: "/archive/a"}}); err != nil {
+	if err := h.db.RecordGateFailures(ctx, deployCheckKey(h), []deploystate.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "merge-a", GateBegunAt: time.Unix(1, 0), Failure: "racy_test.go:9: lost the race", Artifacts: "/archive/a"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.PromoteRaces(ctx, deployCheckKey(h), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}}); err != nil {
+	if _, err := h.db.PromoteRaces(ctx, deployCheckKey(h), []deploystate.TestPass{{Ref: racyRef, InputsDigest: "d1"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -592,7 +592,7 @@ func TestADispatchNamingARaceFindingTakesItOn(t *testing.T) {
 	foundRace(t, h)
 
 	// Act
-	err := dispatched(h, Decision{Problems: []DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost the race"}, RaceFindings: []wsm.RaceFindingRef{racyRef}}}})
+	err := dispatched(h, Decision{Problems: []DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost the race"}, RaceFindings: []deploystate.RaceFindingRef{racyRef}}}})
 
 	// Assert
 	findings, readErr := h.db.RaceFindings(context.Background(), deployCheckKey(h))
@@ -628,7 +628,7 @@ func TestAnApprovalNamingARaceFindingClosesIt(t *testing.T) {
 
 			// Act
 			err := decideTold(h, Decision{Kind: DeployCheckApprove, Summary: "this deploy fixed it",
-				Problems: []DeployProblem{{Statement: "TestRacy raced", Evidence: []string{"lost the race"}, RaceFindings: []wsm.RaceFindingRef{racyRef}}}})
+				Problems: []DeployProblem{{Statement: "TestRacy raced", Evidence: []string{"lost the race"}, RaceFindings: []deploystate.RaceFindingRef{racyRef}}}})
 
 			// Assert
 			findings, readErr := h.db.RaceFindings(context.Background(), deployCheckKey(h))
@@ -650,10 +650,10 @@ func TestADecisionNamingAnUnknownRaceFindingIsRefused(t *testing.T) {
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	unknown := wsm.RaceFindingRef{Suite: "daemon", Test: "TestNobodySaw"}
+	unknown := deploystate.RaceFindingRef{Suite: "daemon", Test: "TestNobodySaw"}
 
 	// Act
-	err := dispatched(h, Decision{Problems: []DeployProblem{{Statement: "s", Evidence: []string{"e"}, RaceFindings: []wsm.RaceFindingRef{unknown}}}})
+	err := dispatched(h, Decision{Problems: []DeployProblem{{Statement: "s", Evidence: []string{"e"}, RaceFindings: []deploystate.RaceFindingRef{unknown}}}})
 
 	// Assert
 	refused, ok := Refused(err)
@@ -677,13 +677,13 @@ func TestARemediationsDeployMarksItsRaceFindingsFixed(t *testing.T) {
 	h := finishing(t)
 	ctx := context.Background()
 	foundRace(t, h)
-	if err := h.db.TakeOnRaceFindings(ctx, deployCheckKey(h), []wsm.RaceFindingRef{racyRef}, deployStarted); err != nil {
+	if err := h.db.TakeOnRaceFindings(ctx, deployCheckKey(h), []deploystate.RaceFindingRef{racyRef}, deployStarted); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationLanding, deployStarted); err != nil {
+	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", deploystate.RemediationGating, deploystate.RemediationLanding, deployStarted); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.RecordRemediationLanded(ctx, "ws-fixer", tipAfter, nil, deployStarted); err != nil {
@@ -706,28 +706,28 @@ func TestRenderRaceFindings(t *testing.T) {
 	long := strings.Repeat("x", raceFailureBytes) + "THE END"
 	tests := []struct {
 		name     string
-		findings []wsm.RaceFinding
+		findings []deploystate.RaceFinding
 		want     []string
 		wantNot  []string
 	}{
 		{name: "none", want: []string{"None:"}},
 		{name: "an open race names its merges, failure and artifacts",
-			findings: []wsm.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 2, Merges: []string{"a", "b"}, Failure: "lost", Artifacts: "/x"}},
+			findings: []deploystate.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 2, Merges: []string{"a", "b"}, Failure: "lost", Artifacts: "/x"}},
 			want:     []string{"Open, each yours to dispatch, or to close on an approval when this deploy fixed it:", "- suite `daemon`, test `TestRacy`: failed in 2 merge gate(s), last at 2026-11-25T12:00:00Z, in a, b", "Artifacts: `/x`.", "  > lost"}},
 		{name: "a test name holding a slash renders apart from its suite",
-			findings: []wsm.RaceFinding{{Ref: wsm.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, LastSeen: at, Recurrences: 1, Failure: "lost"}},
+			findings: []deploystate.RaceFinding{{Ref: deploystate.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, LastSeen: at, Recurrences: 1, Failure: "lost"}},
 			want:     []string{"- suite `daemon`, test `integration.TestFoo/case`: failed in 1 merge gate(s)"}, wantNot: []string{"daemon/integration"}},
 		{name: "a reopened race says its fixes did not end it",
-			findings: []wsm.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 3, Fixes: 1, Failure: "lost"}},
+			findings: []deploystate.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 3, Fixes: 1, Failure: "lost"}},
 			want:     []string{"it came back after 1 deployed fix(es)"}},
 		{name: "a long failure is quoted from its end",
-			findings: []wsm.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 1, Failure: long}},
+			findings: []deploystate.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 1, Failure: long}},
 			want:     []string{"> ...", "THE END"}, wantNot: []string{strings.Repeat("x", raceFailureBytes)}},
 		{name: "a race taken on is at work",
-			findings: []wsm.RaceFinding{{Ref: racyRef, TakenOnAt: &at, Recurrences: 1}},
+			findings: []deploystate.RaceFinding{{Ref: racyRef, TakenOnAt: &at, Recurrences: 1}},
 			want:     []string{"At work, taken on by your earlier dispatch; never dispatch one again:", "- suite `daemon`, test `TestRacy`: taken on at 2026-11-25T12:00:00Z"}, wantNot: []string{"Open,"}},
 		{name: "a fixed race is not listed",
-			findings: []wsm.RaceFinding{{Ref: racyRef, TakenOnAt: &at, FixedAt: &at, Recurrences: 1}},
+			findings: []deploystate.RaceFinding{{Ref: racyRef, TakenOnAt: &at, FixedAt: &at, Recurrences: 1}},
 			want:     []string{"None:"}},
 	}
 	for _, tt := range tests {
@@ -752,7 +752,7 @@ func TestRenderRaceFindings(t *testing.T) {
 
 func TestRenderProblemsNamesTheRacesAProblemIs(t *testing.T) {
 	// Act
-	got := renderProblems([]DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"}, RaceFindings: []wsm.RaceFindingRef{racyRef}}})
+	got := renderProblems([]DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"}, RaceFindings: []deploystate.RaceFindingRef{racyRef}}})
 
 	// Assert
 	if !strings.Contains(got, "1. TestRacy races\n   race suite `daemon`, test `TestRacy`: fix it at its source, never by loosening a bound, a retry or a sleep\n   > lost") {
@@ -767,18 +767,18 @@ func TestBothBriefsNameARaceFindingAlike(t *testing.T) {
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name string
-		ref  wsm.RaceFindingRef
+		ref  deploystate.RaceFindingRef
 		want string
 	}{
 		{name: "a plain test name", ref: racyRef, want: "suite `daemon`, test `TestRacy`"},
-		{name: "a test name holding a slash", ref: wsm.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, want: "suite `daemon`, test `integration.TestFoo/case`"},
+		{name: "a test name holding a slash", ref: deploystate.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, want: "suite `daemon`, test `integration.TestFoo/case`"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
 			briefs := map[string]string{
-				"the lead's brief":   RenderRaceFindings([]wsm.RaceFinding{{Ref: tt.ref, LastSeen: at, Recurrences: 1, Failure: "lost"}}),
-				"the dispatch brief": renderProblems([]DeployProblem{{Statement: "it races", RaceFindings: []wsm.RaceFindingRef{tt.ref}}}),
+				"the lead's brief":   RenderRaceFindings([]deploystate.RaceFinding{{Ref: tt.ref, LastSeen: at, Recurrences: 1, Failure: "lost"}}),
+				"the dispatch brief": renderProblems([]DeployProblem{{Statement: "it races", RaceFindings: []deploystate.RaceFindingRef{tt.ref}}}),
 			}
 
 			// Assert

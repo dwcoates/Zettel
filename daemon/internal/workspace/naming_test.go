@@ -13,7 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestValidateSlugAcceptsTheNamingRule(t *testing.T) {
@@ -576,7 +576,7 @@ func TestIsStandingName(t *testing.T) {
 }
 
 func TestEveryReservedLeadNameIsAStandingName(t *testing.T) {
-	for _, name := range wsm.ReservedLeadNames {
+	for _, name := range workspacestate.ReservedLeadNames {
 		if !IsStandingName(name) {
 			t.Errorf("%q is no standing name", name)
 		}

@@ -7,30 +7,30 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 const daemonFaultTestOp = "daemon.workspace.daemon_fault_test"
 
 // testDaemonFault is the fault the raiseDaemonFault tests raise.
-func testDaemonFault() wsm.Fault {
-	return wsm.Fault{Kind: "test_kind", Detail: "detail", Evidence: map[string]string{"key": "a"}}
+func testDaemonFault() viewstate.Fault {
+	return viewstate.Fault{Kind: "test_kind", Detail: "detail", Evidence: map[string]string{"key": "a"}}
 }
 
 // sameKey holds two faults the same when their `key` evidence matches.
-func sameKey(f wsm.Fault) bool { return f.Evidence["key"] == "a" }
+func sameKey(f viewstate.Fault) bool { return f.Evidence["key"] == "a" }
 
 func TestRaiseDaemonFault(t *testing.T) {
 	ws := ids.WorkspaceID("ws-1")
 	tests := []struct {
 		name     string
-		standing []wsm.Fault
+		standing []viewstate.Fault
 		want     int
 	}{
 		{name: "none standing opens the fault", want: 1},
-		{name: "the same fault standing opens none", standing: []wsm.Fault{{ID: "f-1", Kind: "test_kind", Evidence: map[string]string{"key": "a"}}}, want: 1},
-		{name: "another fault of the kind standing opens its own", standing: []wsm.Fault{{ID: "f-1", Kind: "test_kind", Evidence: map[string]string{"key": "b"}}}, want: 2},
-		{name: "a workspace's fault of the kind standing opens the daemon's", standing: []wsm.Fault{{ID: "f-1", Kind: "test_kind", Workspace: &ws, Evidence: map[string]string{"key": "a"}}}, want: 2},
+		{name: "the same fault standing opens none", standing: []viewstate.Fault{{ID: "f-1", Kind: "test_kind", Evidence: map[string]string{"key": "a"}}}, want: 1},
+		{name: "another fault of the kind standing opens its own", standing: []viewstate.Fault{{ID: "f-1", Kind: "test_kind", Evidence: map[string]string{"key": "b"}}}, want: 2},
+		{name: "a workspace's fault of the kind standing opens the daemon's", standing: []viewstate.Fault{{ID: "f-1", Kind: "test_kind", Workspace: &ws, Evidence: map[string]string{"key": "a"}}}, want: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

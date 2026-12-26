@@ -4,9 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // continueTurns answers the turns the harness's sender started with the
@@ -32,18 +31,18 @@ func TestForcedModelActIsFollowedByAHiddenContinue(t *testing.T) {
 			name: "a Send now that interrupts the running turn continues once that turn ends",
 			run: func(t *testing.T, h *harness) {
 				running(t, h, "running-turn", "the running work")
-				putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+				putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 				if err := h.q.Release(context.Background(), theWorkspace, "a1"); err != nil {
 					t.Fatalf("Release: %v", err)
 				}
 				h.watcher.idle()
-				h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+				h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			},
 		},
 		{
 			name: "a Send now with nothing running continues at once",
 			run: func(t *testing.T, h *harness) {
-				putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+				putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 				if err := h.q.Release(context.Background(), theWorkspace, "a1"); err != nil {
 					t.Fatalf("Release: %v", err)
 				}
@@ -73,23 +72,23 @@ func TestForcedModelActIsFollowedByAHiddenContinue(t *testing.T) {
 func TestAnUnforcedHeldModelActIsFollowedByNoContinue(t *testing.T) {
 	tests := []struct {
 		name string
-		act  wsm.HeldAct
-		mark *wsm.SentNow
+		act  promptstate.HeldAct
+		mark *promptstate.SentNow
 		want int
 	}{
-		{name: "a model change that waited its turn", act: wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}, want: 0},
-		{name: "a forced permission-mode change", act: wsm.HeldAct{Kind: wsm.ActPermissionMode, Value: "plan"}, mark: &wsm.SentNow{At: instant}, want: 0},
-		{name: "a model change whose Send now waited", act: wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}, mark: &wsm.SentNow{At: instant}, want: 1},
+		{name: "a model change that waited its turn", act: promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}, want: 0},
+		{name: "a forced permission-mode change", act: promptstate.HeldAct{Kind: promptstate.ActPermissionMode, Value: "plan"}, mark: &promptstate.SentNow{At: instant}, want: 0},
+		{name: "a model change whose Send now waited", act: promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}, mark: &promptstate.SentNow{At: instant}, want: 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			running(t, h, "running-turn", "the running work")
-			putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &tc.act, SentNow: tc.mark})
+			putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &tc.act, SentNow: tc.mark})
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			// Assert
 			if got := continueTurns(h); len(got) != tc.want {
 				t.Fatalf("continue turns = %v, want %d", got, tc.want)
@@ -102,12 +101,12 @@ func TestAForcedModelActsContinueEndsThePopBeforeTheNextHeldPrompt(t *testing.T)
 	// Arrange: a forced model change with a prompt held behind it.
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
-	putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}, SentNow: &wsm.SentNow{At: instant}})
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t2"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}, SentNow: &promptstate.SentNow{At: instant}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t2"})
 	h.watcher.standOnOpening = true
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert: the continue is the one turn started, and t2 still waits.
 	if started := h.sender.started(); len(started) != 1 {
 		t.Fatalf("started = %v, want only the continue", started)
@@ -120,7 +119,7 @@ func TestAForcedModelActsContinueEndsThePopBeforeTheNextHeldPrompt(t *testing.T)
 func TestAForcedModelActsContinueWithNoSessionIsLoggedAtError(t *testing.T) {
 	// Arrange: the model change is applied, then the shim is gone.
 	h := newHarness(t)
-	putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 	h.sender.callHook = func(call string) {
 		if call == "SetModel" {
 			h.noWatcher = true

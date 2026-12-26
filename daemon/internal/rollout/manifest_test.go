@@ -11,6 +11,8 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -92,7 +94,7 @@ func TestAPreservedSessionsRecordIsAlreadyResolved(t *testing.T) {
 
 	// Act
 	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
 	if err != nil {
@@ -109,7 +111,7 @@ func TestARolledSessionsRecordIsAlreadyResolved(t *testing.T) {
 
 	// Act
 	ws, _ := reconcileOne(t, h, IntentStandDown, sessionlock.StateFree)
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
 	if err != nil {
@@ -128,7 +130,7 @@ type recordingDB struct {
 	opened []ids.FaultID
 }
 
-func (d *recordingDB) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (d *recordingDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	id, err := d.DB.OpenFault(ctx, f)
 	if err == nil {
 		d.mu.Lock()
@@ -140,7 +142,7 @@ func (d *recordingDB) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, 
 
 // diedRecord reconciles one preserve-intent session whose lock reads free and
 // answers the one record it left.
-func diedRecord(t *testing.T) wsm.Fault {
+func diedRecord(t *testing.T) viewstate.Fault {
 	t.Helper()
 	h := newHarness(t)
 	recorder := &recordingDB{DB: h.c.deps.DB}
@@ -165,7 +167,7 @@ func TestASessionThatSilentlyDiedLeavesNoOpenFault(t *testing.T) {
 
 	// Act
 	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceDied})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceDied})
 
 	// Assert
 	if err != nil {
@@ -192,7 +194,7 @@ func TestAnUndeterminableSessionLeavesAnOpenFault(t *testing.T) {
 
 	// Act
 	ws, _ := reconcileOne(t, h, IntentStandDown, sessionlock.StateHeld)
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 
 	// Assert
 	if err != nil {
@@ -314,7 +316,7 @@ func TestNoManifestLeavesAnOpenBounceUnknownOnlyForASessionNobodyAdopted(t *test
 			if _, err := h.c.Reconcile(context.Background(), tc.survivors(ws)); err != nil {
 				t.Fatalf("Reconcile: %v", err)
 			}
-			open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 
 			// Assert
 			if err != nil {
@@ -441,7 +443,7 @@ func TestAnUndeterminedBounceStandsOncePerWorkspace(t *testing.T) {
 	}
 
 	// Assert
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -453,7 +455,7 @@ func TestAnUndeterminedBounceStandsOncePerWorkspace(t *testing.T) {
 // unreadableFaultsDB is a state client whose open faults cannot be read.
 type unreadableFaultsDB struct{ wsm.DB }
 
-func (unreadableFaultsDB) OpenFaults(context.Context, wsm.FaultScope) ([]wsm.Fault, error) {
+func (unreadableFaultsDB) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
 	return nil, errors.New("disk I/O error")
 }
 
@@ -469,7 +471,7 @@ func TestAnUndeterminedBounceIsRecordedWhenWhatStandsCannotBeRead(t *testing.T) 
 	}
 
 	// Assert
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 	if err != nil || len(open) != 1 {
 		t.Fatalf("open bounce_unknown faults = %d, %v; want the one recorded", len(open), err)
 	}
@@ -619,9 +621,9 @@ func (d *toggleReadOnlyDB) Promote(ctx context.Context) error {
 	return d.DB.Promote(ctx)
 }
 
-func (d *toggleReadOnlyDB) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (d *toggleReadOnlyDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	if d.ReadOnly() {
-		return "", wsm.ErrReadOnly
+		return "", state.ErrReadOnly
 	}
 	return d.DB.OpenFault(ctx, f)
 }
@@ -641,7 +643,7 @@ func TestABounceDispositionIsDeferredWhileTheHandleIsReadOnly(t *testing.T) {
 	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
 
 	// Assert: nothing was written, and the accounting is standing.
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -684,7 +686,7 @@ func TestAHeadlessWorkspaceReconcilesSilently(t *testing.T) {
 
 	// Act
 	ws, got := reconcileOnePID(t, h, IntentNoSession, sessionlock.StateFree, 0)
-	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
+	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
 	if err != nil {
@@ -879,7 +881,7 @@ func TestTheLastAdoptionsDeferredDispositionsRetireTheManifest(t *testing.T) {
 // refusingFaultsDB refuses every fault write, as a failing state client would.
 type refusingFaultsDB struct{ wsm.DB }
 
-func (refusingFaultsDB) OpenFault(context.Context, wsm.Fault) (ids.FaultID, error) {
+func (refusingFaultsDB) OpenFault(context.Context, viewstate.Fault) (ids.FaultID, error) {
 	return "", errors.New("disk I/O error")
 }
 

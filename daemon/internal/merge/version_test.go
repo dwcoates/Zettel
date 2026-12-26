@@ -9,16 +9,16 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // aPatch is a well-formed increment.
-func aPatch() *wsm.VersionIncrement {
-	return &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
+func aPatch() *mergestate.VersionIncrement {
+	return &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}
 }
 
 // withVersion is ownBranch carrying v.
-func withVersion(v *wsm.VersionIncrement) wsm.MergeSource {
+func withVersion(v *mergestate.VersionIncrement) mergestate.MergeSource {
 	source := ownBranch
 	source.Version = v
 	return source
@@ -29,7 +29,7 @@ func TestAVersionIncrementIsAcceptedExactlyWhereItBelongs(t *testing.T) {
 		name      string
 		versioned bool
 		by        Requester
-		version   *wsm.VersionIncrement
+		version   *mergestate.VersionIncrement
 	}{
 		{name: "an agent's deploy onto a versioned repository's main with one", versioned: true, by: RequestedByAgent, version: aPatch()},
 		{name: "the user's deploy onto a versioned repository's main without one", versioned: true, by: RequestedByUser},
@@ -83,7 +83,7 @@ func TestAnIncrementOnADeployOffAVersionedMainIsRefusedWithItsReason(t *testing.
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		source  wsm.MergeSource
+		source  mergestate.MergeSource
 		want    refusalarm.Nested
 	}{
 		{
@@ -149,7 +149,7 @@ func TestAnUnreadableRepositoryFailsTheRequestLoudlyAndRecordsNothing(t *testing
 
 // landWithVersion runs one agent's merge onto Zettel's master carrying v
 // to its end, and answers the error the admission ended on.
-func landWithVersion(t *testing.T, h *harness, v *wsm.VersionIncrement) error {
+func landWithVersion(t *testing.T, h *harness, v *mergestate.VersionIncrement) error {
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
@@ -165,11 +165,11 @@ func landWithVersion(t *testing.T, h *harness, v *wsm.VersionIncrement) error {
 func TestALandingTagsTheNextVersionWithItsChangelogLine(t *testing.T) {
 	tests := []struct {
 		name    string
-		version *wsm.VersionIncrement
+		version *mergestate.VersionIncrement
 		want    string
 	}{
-		{name: "a patch", version: &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}, want: "0.4.8@abc123def4567: Fix the footer"},
-		{name: "a minor", version: &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}, want: "0.5.0@abc123def4567: Merges record a version"},
+		{name: "a patch", version: &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}, want: "0.4.8@abc123def4567: Fix the footer"},
+		{name: "a minor", version: &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}, want: "0.5.0@abc123def4567: Merges record a version"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -207,7 +207,7 @@ func TestALandedHeadDrawsTheVersionWithTheIncrementedNumberApart(t *testing.T) {
 			h.git.tagsMerged = []string{"0.4.7"}
 
 			// Act
-			err := landWithVersion(t, h, &wsm.VersionIncrement{Part: tt.part, ChangelogLine: "x"})
+			err := landWithVersion(t, h, &mergestate.VersionIncrement{Part: tt.part, ChangelogLine: "x"})
 
 			// Assert
 			if err != nil {

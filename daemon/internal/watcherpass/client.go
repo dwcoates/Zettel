@@ -7,6 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -14,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/watchkeys"
-	"zettel/daemon/internal/wsm"
 )
 
 // opClient is the operation every failed call to the Watcher records under.
@@ -26,8 +27,8 @@ var ErrUnavailable = errors.New("watcherpass: the Watcher service is unavailable
 // Registry is the part of the state client the passthrough reads: the
 // directories the Watcher's answers name by id alone.
 type Registry interface {
-	ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error)
-	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
+	ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error)
+	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
 }
 
 // Client passes each agent API verb the Watcher owns through to it, and
@@ -203,7 +204,7 @@ func (c *Client) ReconcileFollows(ctx context.Context) error {
 // the thread URL, to it in MODE (workspace.WatcherFollows). A refusal is the
 // create's failure: a workspace created to converse in a thread that never
 // hears it is the failure, hidden.
-func (c *Client) SubscribeSlackThreadAtCreation(ctx context.Context, ws wsm.Workspace, url string, mode wsm.SlackThreadMode) error {
+func (c *Client) SubscribeSlackThreadAtCreation(ctx context.Context, ws workspacestate.Workspace, url string, mode linkstate.SlackThreadMode) error {
 	resp, err := c.SubscribeSlackThread(ctx, &watcherv1.SubscribeSlackThreadRequest{
 		Subscriber: &watcherv1.Workspace{Id: string(ws.ID)}, SubscriberLife: &watcherv1.WorkspaceLife{Number: ws.Life},
 		ThreadUrl: url, Mode: SlackModeWatcher(mode),
@@ -220,7 +221,7 @@ func (c *Client) SubscribeSlackThreadAtCreation(ctx context.Context, ws wsm.Work
 
 // PullRequestSubscriptions answers every pull request WS follows, ended ones
 // included, as the agent API spells each (workspace.WatcherFollows).
-func (c *Client) PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription, error) {
+func (c *Client) PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceID) (map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription, error) {
 	resp, err := c.ListPullRequestSubscriptions(ctx, &watcherv1.ListPullRequestSubscriptionsRequest{Subscriber: &watcherv1.Workspace{Id: string(ws)}})
 	if err != nil {
 		return nil, err
@@ -228,16 +229,16 @@ func (c *Client) PullRequestSubscriptions(ctx context.Context, ws ids.WorkspaceI
 	if refused := resp.GetError(); refused != nil {
 		return nil, fmt.Errorf("the Watcher refused the list: %v", refused)
 	}
-	out := map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{}
+	out := map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription{}
 	for _, e := range resp.GetSuccess().GetSubscriptions() {
 		ref := e.GetSubscription().GetPullRequest()
-		out[wsm.PullRequestKey{Owner: ref.GetOwner(), Repo: ref.GetRepo(), Number: ref.GetNumber()}] = e.GetSubscription()
+		out[linkstate.PullRequestKey{Owner: ref.GetOwner(), Repo: ref.GetRepo(), Number: ref.GetNumber()}] = e.GetSubscription()
 	}
 	return out, nil
 }
 
 // SlackModeWatcher spells MODE as watcher.v1 does.
-func SlackModeWatcher(mode wsm.SlackThreadMode) *watcherv1.SlackThreadMode {
+func SlackModeWatcher(mode linkstate.SlackThreadMode) *watcherv1.SlackThreadMode {
 	switch mode {
 	case watchkeys.SlackThreadModeListen:
 		return &watcherv1.SlackThreadMode{Mode: &watcherv1.SlackThreadMode_Listen{Listen: &watcherv1.SlackThreadModeListen{}}}

@@ -11,6 +11,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -22,7 +25,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // ---- CreateWorkspace: topology, context and requester -------------------------
@@ -36,7 +38,7 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 		wantParent    *ids.WorkspaceID
 		wantFork      *ids.WorkspaceID
 		wantRequester *ids.WorkspaceID
-		wantLanding   *wsm.LandingChoice
+		wantLanding   *workspacestate.LandingChoice
 		wantOrigin    bool
 	}{
 		{name: "a fresh workspace on the primary branch, asked by the user"},
@@ -52,20 +54,20 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 			r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
 				Relationship:  childRelationship(&workspacev1.WorkspaceRef{Id: string(owner)}),
 				LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{FromOrigin: &zettelv1.WorkspaceLandingTargetPrimaryFromOrigin{}}}}}}
-		}, wantParent: &owner, wantLanding: &wsm.LandingChoice{}, wantOrigin: true},
+		}, wantParent: &owner, wantLanding: &workspacestate.LandingChoice{}, wantOrigin: true},
 		{name: "a one-shot peer landing into another workspace", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Form = &zettelv1.CreateWorkspaceRequest_OneShot{OneShot: &zettelv1.CreateWorkspaceOneShot{
 				Prompt: workspace.SaidText("fix the feed"), Relationship: peerRelationship(),
 				LandingTarget: &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{
 					Workspace: &workspacev1.WorkspaceRef{Id: string(other)}}}}}}
-		}, wantLanding: &wsm.LandingChoice{Into: &other}},
+		}, wantLanding: &workspacestate.LandingChoice{Into: &other}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := validCreate(tt.edit)
 			req.Repository = repoRef
 
@@ -112,7 +114,7 @@ func TestCreateWorkspaceMapsTheSuppliedNameOntoTheSpecInEitherForm(t *testing.T)
 			// Arrange
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				switch form := tt.form().(type) {
 				case *zettelv1.CreateWorkspaceRequest_Standard:
@@ -164,15 +166,15 @@ func TestFinishWorkspaceEndsAsItsRequesterAsks(t *testing.T) {
 		wantLater bool
 	}{
 		{name: "the user's delivered finish", req: deliveredFinish(userRequester(), false),
-			wantBy: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByUser, outcome: wsm.OutcomeDelivered}}},
+			wantBy: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByUser, outcome: workspacestate.OutcomeDelivered}}},
 		{name: "the user's abandoned finish", req: abandonedFinish(userRequester(), false),
-			wantBy: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByUser, outcome: wsm.OutcomeAbandoned}}},
+			wantBy: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByUser, outcome: workspacestate.OutcomeAbandoned}}},
 		{name: "another workspace's finish", req: deliveredFinish(workspaceRequester(&workspacev1.WorkspaceRef{Id: "ws-other"}), false),
-			wantBy: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByAgent, outcome: wsm.OutcomeDelivered}}},
+			wantBy: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByAgent, outcome: workspacestate.OutcomeDelivered}}},
 		{name: "a self-finish with no turn running", req: deliveredFinish(workspaceRequester(ref()), false),
-			wantSelf: []fakeSelfFinish{{ws: testWorkspaceID, outcome: wsm.OutcomeDelivered}}},
+			wantSelf: []fakeSelfFinish{{ws: testWorkspaceID, outcome: workspacestate.OutcomeDelivered}}},
 		{name: "a self-finish inside its turn", req: abandonedFinish(workspaceRequester(ref()), false), later: true,
-			wantSelf: []fakeSelfFinish{{ws: testWorkspaceID, outcome: wsm.OutcomeAbandoned}}, wantLater: true},
+			wantSelf: []fakeSelfFinish{{ws: testWorkspaceID, outcome: workspacestate.OutcomeAbandoned}}, wantLater: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,9 +205,9 @@ func TestFinishWorkspaceEndsAsItsRequesterAsks(t *testing.T) {
 
 // childWaits is a standing finish waiting on one open child.
 func childWaits() *workspace.FinishWaits {
-	return &workspace.FinishWaits{Family: &wsm.HasOpenChildrenError{
-		Parent:   wsm.FamilyRef{ID: testWorkspaceID, Dir: "/tmp/test"},
-		Children: []wsm.FamilyRef{{ID: "ws-child", Dir: "/tmp/child", Name: "child"}},
+	return &workspace.FinishWaits{Family: &workspacestate.HasOpenChildrenError{
+		Parent:   workspacestate.FamilyRef{ID: testWorkspaceID, Dir: "/tmp/test"},
+		Children: []workspacestate.FamilyRef{{ID: "ws-child", Dir: "/tmp/child", Name: "child"}},
 	}}
 }
 
@@ -219,13 +221,13 @@ func TestAFinishThatStandsAnswersWhatItWaitsOn(t *testing.T) {
 		wantStands   bool
 	}{
 		{name: "the user's standing delivered finish that stands", req: deliveredFinish(userRequester(), true), standing: childWaits(),
-			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByUser, outcome: wsm.OutcomeDelivered}}, wantStands: true},
+			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByUser, outcome: workspacestate.OutcomeDelivered}}, wantStands: true},
 		{name: "the user's standing abandoned finish that stands", req: abandonedFinish(userRequester(), true), standing: childWaits(),
-			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByUser, outcome: wsm.OutcomeAbandoned}}, wantStands: true},
+			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByUser, outcome: workspacestate.OutcomeAbandoned}}, wantStands: true},
 		{name: "another workspace's standing finish that stands", req: deliveredFinish(workspaceRequester(&workspacev1.WorkspaceRef{Id: "ws-other"}), true), standing: childWaits(),
-			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByAgent, outcome: wsm.OutcomeDelivered}}, wantStands: true},
+			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByAgent, outcome: workspacestate.OutcomeDelivered}}, wantStands: true},
 		{name: "a standing finish nothing blocks finishes", req: deliveredFinish(userRequester(), true),
-			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: wsm.FinishByUser, outcome: wsm.OutcomeDelivered}}},
+			wantStanding: []fakeFinish{{ws: testWorkspaceID, by: workspacestate.FinishByUser, outcome: workspacestate.OutcomeDelivered}}},
 		{name: "a self-finish something else blocks stands, whatever stand says", req: deliveredFinish(workspaceRequester(ref()), false), selfWaits: childWaits(), wantStands: true},
 	}
 	for _, tt := range tests {
@@ -394,7 +396,7 @@ func TestGetWorkspaceStatusOfAnUnknownWorkspaceIsAnAnswer(t *testing.T) {
 func followHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	h.DB.workspaces["ws-2"] = wsm.Workspace{ID: "ws-2", Dir: "/tmp/ws-2", Name: "two"}
+	h.DB.workspaces["ws-2"] = workspacestate.Workspace{ID: "ws-2", Dir: "/tmp/ws-2", Name: "two"}
 	h.Verbs.api.status = &zettelv1.WorkspaceStatus{Workspace: &workspacev1.WorkspaceRef{Id: "ws-2"}, Name: "two"}
 	return h
 }
@@ -435,7 +437,7 @@ func TestSubscribeWorkspaceRecordsTheEventsAndAnswersTheStatus(t *testing.T) {
 			if taken != tt.wantTaken || success.GetStatus().GetName() != "two" {
 				t.Fatalf("success = %v, want %s with the followed status", success, tt.wantTaken)
 			}
-			want := wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed, wsm.WorkspaceEventFinished)
+			want := noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventDeployed, noticestate.WorkspaceEventFinished)
 			if len(h.DB.subscribed) != 1 || h.DB.subscribed[0].Events != want || h.DB.subscribed[0].Followed != "ws-2" {
 				t.Fatalf("subscribed = %+v, want deployed and closed of ws-2", h.DB.subscribed)
 			}
@@ -482,13 +484,13 @@ func TestSubscribeWorkspaceHoldsTheEventsItsRequestNames(t *testing.T) {
 	tests := []struct {
 		name   string
 		events []zettelv1.WorkspaceNoticeEvent
-		want   wsm.WorkspaceEvents
+		want   noticestate.WorkspaceEvents
 	}{
-		{name: "no events hold the lifecycle bundle", want: wsm.LifecycleWorkspaceEvents()},
-		{name: "the bundle named", events: []zettelv1.WorkspaceNoticeEvent{bundle}, want: wsm.LifecycleWorkspaceEvents()},
+		{name: "no events hold the lifecycle bundle", want: noticestate.LifecycleWorkspaceEvents()},
+		{name: "the bundle named", events: []zettelv1.WorkspaceNoticeEvent{bundle}, want: noticestate.LifecycleWorkspaceEvents()},
 		{name: "the bundle beside a turn event", events: []zettelv1.WorkspaceNoticeEvent{bundle, turn},
-			want: wsm.LifecycleWorkspaceEvents() | wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
-		{name: "one event holds only itself", events: []zettelv1.WorkspaceNoticeEvent{deployed}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed)},
+			want: noticestate.LifecycleWorkspaceEvents() | noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventTurnEnded)},
+		{name: "one event holds only itself", events: []zettelv1.WorkspaceNoticeEvent{deployed}, want: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventDeployed)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -537,7 +539,7 @@ func TestSubscribeWorkspaceIsRefused(t *testing.T) {
 				Events: []zettelv1.WorkspaceNoticeEvent{zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}})
 		}, got: func(e *zettelv1.SubscribeWorkspaceError) bool { return e.GetUnknownFollowed() != nil }},
 		{name: "a closed subscriber", arrange: func(h *harness) *connect.Request[zettelv1.SubscribeWorkspaceRequest] {
-			h.DB.subscribeErr = wsm.ErrSubscriberClosed
+			h.DB.subscribeErr = noticestate.ErrSubscriberClosed
 			return followRequest(zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED)
 		}, got: func(e *zettelv1.SubscribeWorkspaceError) bool { return e.GetSubscriberFinished() != nil }},
 	}
@@ -615,7 +617,7 @@ func TestCompactWorkspaceSubmitsTheCompactionDeferred(t *testing.T) {
 				t.Fatalf("CompactWorkspace = %v, %v; want success", resp, err)
 			}
 			text := h.Prompts.lastSaid.GetContent().GetBlocks()[0].GetText().GetText()
-			if text != tt.want || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || h.Prompts.lastDelivery != wsm.DeliveryDeferred {
+			if text != tt.want || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || h.Prompts.lastDelivery != promptstate.DeliveryDeferred {
 				t.Fatalf("submitted %q as %s %v; want %q deferred as a workspace compaction", text, h.Prompts.lastOrigin, h.Prompts.lastDelivery, tt.want)
 			}
 		})
@@ -698,7 +700,7 @@ const senderWorkspaceID ids.WorkspaceID = "ws-sender"
 // registerSender registers the sending workspace in H's store and answers its
 // ref.
 func registerSender(h *harness) *workspacev1.WorkspaceRef {
-	h.DB.workspaces[senderWorkspaceID] = wsm.Workspace{ID: senderWorkspaceID, Dir: "/tmp/sender", Name: "sender"}
+	h.DB.workspaces[senderWorkspaceID] = workspacestate.Workspace{ID: senderWorkspaceID, Dir: "/tmp/sender", Name: "sender"}
 	return &workspacev1.WorkspaceRef{Id: string(senderWorkspaceID), Dir: "/tmp/sender"}
 }
 
@@ -773,7 +775,7 @@ func TestSubmitPromptDrawsTheSendersRowWithHowTheSendFared(t *testing.T) {
 		wantRefused string
 	}{
 		{name: "delivered at once", text: "hello", outcome: prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Delivered: true}}},
-		{name: "held behind the recipient's work", text: "hello", outcome: prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Held: func() *wsm.HoldKind { k := wsm.HoldMerge; return &k }()}}, wantQueued: true},
+		{name: "held behind the recipient's work", text: "hello", outcome: prompthandler.Outcome{Turn: "t1", Disposition: promptqueue.Disposition{Held: func() *promptstate.HoldKind { k := promptstate.HoldMerge; return &k }()}}, wantQueued: true},
 		{name: "refused by the queue", text: "hello", err: &promptqueue.ColdGateRefusal{Detail: "the conversation is cold"}, wantRefused: "cold"},
 		{name: "refused as an agent's slash command", text: "/clear", wantRefused: "/clear"},
 	}
@@ -854,7 +856,7 @@ func TestSubmitPromptRefusesASendPastTheFanOutCap(t *testing.T) {
 	srv := h.Server.(*server)
 	sender := h.DB.workspaces[senderWorkspaceID]
 	for i := range fanOutCap {
-		if !srv.fanOut.admit(&sender, &wsm.Workspace{ID: ids.WorkspaceID("stranger-" + strconv.Itoa(i))}, false, srv.now()) {
+		if !srv.fanOut.admit(&sender, &workspacestate.Workspace{ID: ids.WorkspaceID("stranger-" + strconv.Itoa(i))}, false, srv.now()) {
 			t.Fatalf("stranger %d refused, want admitted under the cap", i)
 		}
 	}

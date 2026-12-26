@@ -3,9 +3,8 @@ package sidebar
 import (
 	"sort"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // THE SIDEBAR'S APPS: Zettel's workspaces and learn's chat threads. The
@@ -72,8 +71,8 @@ func (r *resolver) appSwitcher() *frontendv1.RosterAppSwitcher {
 // threadSection resolves the thread list: every open thread and then every
 // archived one (a closed thread's workspace), each the one last asked a
 // question first: viewing a thread never moves it (owner ruling, 2026-10-25).
-func (r *resolver) threadSection(threads []wsm.Workspace) *frontendv1.RosterThreadSection {
-	sorted := append([]wsm.Workspace(nil), threads...)
+func (r *resolver) threadSection(threads []workspacestate.Workspace) *frontendv1.RosterThreadSection {
+	sorted := append([]workspacestate.Workspace(nil), threads...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].Finished != sorted[j].Finished {
 			return !sorted[i].Finished
@@ -116,7 +115,7 @@ func (r *resolver) threadSection(threads []wsm.Workspace) *frontendv1.RosterThre
 
 // threadStanding is a thread's standing: archived when its workspace is
 // closed, open otherwise.
-func threadStanding(ws wsm.Workspace) *frontendv1.RosterThreadStanding {
+func threadStanding(ws workspacestate.Workspace) *frontendv1.RosterThreadStanding {
 	if ws.Finished {
 		return &frontendv1.RosterThreadStanding{Standing: &frontendv1.RosterThreadStanding_Archived{Archived: &frontendv1.RosterThreadArchived{}}}
 	}

@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -24,7 +27,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // The records the pending-create set's edges are stated by.
@@ -409,7 +411,7 @@ func TestAnIdenticalRequestJoinsTheCreateInFlight(t *testing.T) {
 	spec := standardSpec(t, f)
 	f.headless.entered, f.headless.release = make(chan struct{}), make(chan struct{})
 	type outcome struct {
-		created wsm.Workspace
+		created workspacestate.Workspace
 		err     error
 	}
 	firstDone := make(chan outcome, 1)
@@ -446,7 +448,7 @@ func TestAnIdenticalRequestJoinsTheCreateInFlight(t *testing.T) {
 
 func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 	base := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix the login bug"}
-	p1 := wsm.PriorityP1
+	p1 := workspacestate.PriorityP1
 	tests := []struct {
 		name       string
 		change     func(*CreateSpec)
@@ -467,9 +469,9 @@ func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 			s.InitialImages = []*conversationv1.ImageBlock{pastedImage("/a.png")}
 		}},
 		{name: "one-shot does not", change: func(s *CreateSpec) { s.OneShot = true }},
-		{name: "cut from origin does not", change: func(s *CreateSpec) { s.FromOrigin, s.Landing = true, &wsm.LandingChoice{} }},
-		{name: "an explicit landing on the primary branch does not", change: func(s *CreateSpec) { s.Landing = &wsm.LandingChoice{} }},
-		{name: "a landing into a workspace does not", change: func(s *CreateSpec) { s.Landing = &wsm.LandingChoice{Into: ptr(ids.WorkspaceID("into"))} }},
+		{name: "cut from origin does not", change: func(s *CreateSpec) { s.FromOrigin, s.Landing = true, &workspacestate.LandingChoice{} }},
+		{name: "an explicit landing on the primary branch does not", change: func(s *CreateSpec) { s.Landing = &workspacestate.LandingChoice{} }},
+		{name: "a landing into a workspace does not", change: func(s *CreateSpec) { s.Landing = &workspacestate.LandingChoice{Into: ptr(ids.WorkspaceID("into"))} }},
 		{name: "a name does not", change: func(s *CreateSpec) { s.Name = "chosen" }},
 		{name: "a model does not", change: func(s *CreateSpec) { s.Model = "opus" }},
 		{name: "a priority does not", change: func(s *CreateSpec) { s.Priority = &p1 }},
@@ -498,16 +500,16 @@ func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 
 func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 	// Arrange
-	p2 := wsm.PriorityP2
+	p2 := workspacestate.PriorityP2
 	spec := CreateSpec{
-		originator: lifecycleconfig.OriginatorEmojiAck, SlackThread: "https://w.slack.com/archives/C1/p1730000000123456", SlackSubscribe: wsm.SlackThreadModeInteract,
-		RepoDir: "/r", InitialPrompt: "fix it", OneShot: true, FromOrigin: true, Landing: &wsm.LandingChoice{},
+		originator: lifecycleconfig.OriginatorEmojiAck, SlackThread: "https://w.slack.com/archives/C1/p1730000000123456", SlackSubscribe: linkstate.SlackThreadModeInteract,
+		RepoDir: "/r", InitialPrompt: "fix it", OneShot: true, FromOrigin: true, Landing: &workspacestate.LandingChoice{},
 		ContextWorkspace: ptr(ids.WorkspaceID("ctx")), Parent: ptr(ids.WorkspaceID("owner")),
 		ContextSelection: &ContextSelection{Kind: ContextSelectionBubble, Row: "row-1", Markdown: "the text"},
 		ForkFrom:         ptr(ids.WorkspaceID("source")), Requester: ptr(ids.WorkspaceID("asker")),
 		ConsentedUngatedMode: "bypassPermissions", Name: "n", Model: "opus", Effort: effortHigh,
 		PermissionMode: "bypassPermissions", Priority: &p2,
-		DeployHooks: wsm.DeployHooks{PreDeploy: []*repoconfigv1.Hook{{}}},
+		DeployHooks: workspacestate.DeployHooks{PreDeploy: []*repoconfigv1.Hook{{}}},
 	}
 
 	// Act
@@ -522,7 +524,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if createKey(decoded) != createKey(spec) || *decoded.Requester != *spec.Requester || *decoded.Priority != p2 || decoded.Landing == nil || decoded.Landing.Into != nil ||
-		decoded.ContextSelection == nil || *decoded.ContextSelection != *spec.ContextSelection || decoded.SlackSubscribe != wsm.SlackThreadModeInteract || decoded.Effort != effortHigh {
+		decoded.ContextSelection == nil || *decoded.ContextSelection != *spec.ContextSelection || decoded.SlackSubscribe != linkstate.SlackThreadModeInteract || decoded.Effort != effortHigh {
 		t.Fatalf("decoded %+v, want the request encoded", decoded)
 	}
 }
@@ -548,11 +550,11 @@ func TestAHeldRequestKeepsItsLandingTarget(t *testing.T) {
 	into := ids.WorkspaceID("into")
 	tests := []struct {
 		name    string
-		landing *wsm.LandingChoice
+		landing *workspacestate.LandingChoice
 	}{
 		{name: "the relationship's default", landing: nil},
-		{name: "the primary branch", landing: &wsm.LandingChoice{}},
-		{name: "a workspace", landing: &wsm.LandingChoice{Into: &into}},
+		{name: "the primary branch", landing: &workspacestate.LandingChoice{}},
+		{name: "a workspace", landing: &workspacestate.LandingChoice{Into: &into}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -583,7 +585,7 @@ func TestRecoverQueuedCreates(t *testing.T) {
 		f, spec := heldCreateFixture(t)
 		script(f, headlessAnswer{text: FixtureMintedName})
 		encoded, _ := encodeHeldSpec(spec)
-		f.db.PutQueuedCreate(context.Background(), wsm.QueuedCreate{Key: createKey(spec), ID: "create-old", Spec: encoded, OpIDs: []string{"op-old"}})
+		f.db.PutQueuedCreate(context.Background(), mergestate.QueuedCreate{Key: createKey(spec), ID: "create-old", Spec: encoded, OpIDs: []string{"op-old"}})
 
 		// Act
 		if err := f.verbs.RecoverQueuedCreates(context.Background()); err != nil {
@@ -610,7 +612,7 @@ func TestRecoverQueuedCreates(t *testing.T) {
 	t.Run("an unreadable held request is recorded and left held", func(t *testing.T) {
 		// Arrange
 		f := newFixture(t)
-		f.db.PutQueuedCreate(context.Background(), wsm.QueuedCreate{Key: "k", ID: "create-bad", Spec: "{not json"})
+		f.db.PutQueuedCreate(context.Background(), mergestate.QueuedCreate{Key: "k", ID: "create-bad", Spec: "{not json"})
 
 		// Act
 		err := f.verbs.RecoverQueuedCreates(context.Background())
@@ -992,8 +994,8 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 	}{
 		{name: "backlogged", backlogged: true},
 		{name: "an existing subsection", placement: &CreatePlacement{Subsection: "auth"}},
-		{name: "a new subsection with a gather", placement: &CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth", Gather: []string{"a", "b"}}}},
-		{name: "a new subsection of its own", placement: &CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "solo"}}},
+		{name: "a new subsection with a gather", placement: &CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "auth", Gather: []string{"a", "b"}}}},
+		{name: "a new subsection of its own", placement: &CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "solo"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1036,10 +1038,10 @@ func TestCreateKeyDistinguishesBackloggedEveryEffortAndEveryPlacement(t *testing
 		"into auth":    func(s *CreateSpec) { s.Placement = &CreatePlacement{Subsection: "auth"} },
 		"into billing": func(s *CreateSpec) { s.Placement = &CreatePlacement{Subsection: "billing"} },
 		"new auth": func(s *CreateSpec) {
-			s.Placement = &CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth"}}
+			s.Placement = &CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "auth"}}
 		},
 		"new auth with": func(s *CreateSpec) {
-			s.Placement = &CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth", Gather: []string{"a"}}}
+			s.Placement = &CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "auth", Gather: []string{"a"}}}
 		},
 	}
 	seen := map[string]string{}
@@ -1418,7 +1420,7 @@ func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
 				c := clockByHand(t, f)
 				script(f, headlessAnswer{text: FixtureMintedName})
 				encoded, _ := encodeHeldSpec(spec)
-				f.db.PutQueuedCreate(context.Background(), wsm.QueuedCreate{Key: createKey(spec), ID: "create-old", Spec: encoded, OpIDs: []string{"op-old"}})
+				f.db.PutQueuedCreate(context.Background(), mergestate.QueuedCreate{Key: createKey(spec), ID: "create-old", Spec: encoded, OpIDs: []string{"op-old"}})
 				if err := f.verbs.RecoverQueuedCreates(context.Background()); err != nil {
 					t.Fatalf("RecoverQueuedCreates: %v", err)
 				}

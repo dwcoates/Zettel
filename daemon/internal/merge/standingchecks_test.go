@@ -13,7 +13,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // queueOf answers the harness's checked queue.
@@ -32,12 +33,12 @@ func leadIn(t *testing.T, h *harness, ws ids.WorkspaceID, closed bool) {
 	t.Helper()
 	ctx := context.Background()
 	h.db.mu.Lock()
-	h.db.workspaces[ws] = wsm.Workspace{ID: ws, Name: wsm.MergeQueueLeadName, Repo: theRepository, Finished: closed}
+	h.db.workspaces[ws] = workspacestate.Workspace{ID: ws, Name: workspacestate.MergeQueueLeadName, Repo: theRepository, Finished: closed}
 	h.db.mu.Unlock()
 	if err := h.db.RecordMergeQueueLead(ctx, deployCheckKey(h), ws); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.db.MarkLeadBriefed(ctx, wsm.SpaceMergeQueue, theRepository); err != nil {
+	if err := h.db.MarkLeadBriefed(ctx, workspacestate.SpaceMergeQueue, theRepository); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -77,7 +78,7 @@ func TestLeadOfMakesOneForAQueueWithNone(t *testing.T) {
 		{name: "a queue with no lead recorded", arrange: func(*testing.T, *harness) {}},
 		{name: "a queue whose recorded lead is gone from the registry", arrange: func(t *testing.T, h *harness) {
 			h.db.mu.Lock()
-			h.db.workspaces["ws-gone"] = wsm.Workspace{ID: "ws-gone", Repo: theRepository}
+			h.db.workspaces["ws-gone"] = workspacestate.Workspace{ID: "ws-gone", Repo: theRepository}
 			h.db.mu.Unlock()
 			if err := h.db.RecordMergeQueueLead(context.Background(), deployCheckKey(h), "ws-gone"); err != nil {
 				t.Fatal(err)
@@ -98,10 +99,10 @@ func TestLeadOfMakesOneForAQueueWithNone(t *testing.T) {
 			got, err := h.o.leadOf(context.Background(), deployRole, queueOf(t, h), dlog.Context{})
 
 			// Assert
-			if err != nil || got != (standing{ws: "ws-fixer"}) || !slices.Equal(h.checks.made, []string{wsm.MergeQueueLeadName}) {
-				t.Fatalf("leadOf = (%+v, %v), made %v; want %s made", got, err, h.checks.made, wsm.MergeQueueLeadName)
+			if err != nil || got != (standing{ws: "ws-fixer"}) || !slices.Equal(h.checks.made, []string{workspacestate.MergeQueueLeadName}) {
+				t.Fatalf("leadOf = (%+v, %v), made %v; want %s made", got, err, h.checks.made, workspacestate.MergeQueueLeadName)
 			}
-			recorded, found, readErr := h.db.LeadOf(context.Background(), wsm.SpaceMergeQueue, theRepository)
+			recorded, found, readErr := h.db.LeadOf(context.Background(), workspacestate.SpaceMergeQueue, theRepository)
 			if readErr != nil || !found || recorded.Workspace != got.ws {
 				t.Fatalf("standing record = (%+v, %v, %v), want the made lead", recorded, found, readErr)
 			}
@@ -149,7 +150,7 @@ func TestLeadOfAnswersWhatItCannotDo(t *testing.T) {
 				t.Fatal("leadOf = nil, want the failure answered")
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: tt.message,
-				Match: func(r dlog.Record) bool { return r.Context["role"] == string(wsm.SpaceMergeQueue) }}); !ok {
+				Match: func(r dlog.Record) bool { return r.Context["role"] == string(workspacestate.SpaceMergeQueue) }}); !ok {
 				t.Fatalf("records = %v, want %q at ERROR naming the deploy role", h.logs.Records(), tt.message)
 			}
 		})
@@ -198,7 +199,7 @@ func TestTheRepositorysLeadTakesItsProductionChecksAndIsNeverMade(t *testing.T) 
 	got, err := h.o.leadOf(context.Background(), productionRole, queueOf(t, h), dlog.Context{})
 
 	// Assert
-	_, mergeQueueFound, err2 := h.db.LeadOf(context.Background(), wsm.SpaceMergeQueue, theRepository)
+	_, mergeQueueFound, err2 := h.db.LeadOf(context.Background(), workspacestate.SpaceMergeQueue, theRepository)
 	if err != nil || err2 != nil || got.ws != "ws-fixer" || mergeQueueFound || len(h.checks.made) != 0 {
 		t.Fatalf("leadOf = (%+v, %v), merge queue lead %v (%v), made %v; want the repository's lead and nothing made", got, err, mergeQueueFound, err2, h.checks.made)
 	}
@@ -213,7 +214,7 @@ func TestARepositoryWithNoLeadOfItsOwnIsAnErrorNeverALeadMade(t *testing.T) {
 	_, err := h.o.leadOf(context.Background(), productionRole, queueOf(t, h), dlog.Context{})
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNoRepositoryLead) || len(h.checks.made) != 0 {
+	if !errors.Is(err, workspacestate.ErrNoRepositoryLead) || len(h.checks.made) != 0 {
 		t.Fatalf("leadOf = %v, made %v; want ErrNoRepositoryLead and nothing made", err, h.checks.made)
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck,
@@ -269,7 +270,7 @@ func TestReadyLeadAnswersWhatItCannotDo(t *testing.T) {
 				t.Fatal("readyLead = nil, want the failure answered")
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: tt.message,
-				Match: func(r dlog.Record) bool { return r.Context["role"] == string(wsm.SpaceMergeQueue) }}); !ok {
+				Match: func(r dlog.Record) bool { return r.Context["role"] == string(workspacestate.SpaceMergeQueue) }}); !ok {
 				t.Fatalf("records = %v, want %q at ERROR naming the deploy role", h.logs.Records(), tt.message)
 			}
 		})
@@ -421,11 +422,11 @@ func TestTheStandingFixerStaysOpenAfterItsFixDeploys(t *testing.T) {
 	h := checked(t)
 	owe(t, h)
 	h.db.mu.Lock()
-	h.db.workspaces["ws-fixer"] = wsm.Workspace{ID: "ws-fixer", Name: "deploy-fixer", Repo: theRepository, Leads: wsm.SpaceMergeQueue}
+	h.db.workspaces["ws-fixer"] = workspacestate.Workspace{ID: "ws-fixer", Name: "deploy-fixer", Repo: theRepository, Leads: workspacestate.SpaceMergeQueue}
 	h.db.mu.Unlock()
 
 	// Act
-	err := h.o.closeRemediation(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h)}, dlog.Context{})
+	err := h.o.closeRemediation(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h)}, dlog.Context{})
 
 	// Assert
 	h.db.mu.Lock()
@@ -446,24 +447,24 @@ func TestNoteDeployEndingRecordsTheEndingOnTheOwedCheck(t *testing.T) {
 	owe(t, h)
 
 	// Act
-	err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployStoppedShort)
+	err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployStoppedShort)
 
 	// Assert
-	if m := owedCheck(t, h); err != nil || m == nil || m.DeployEnding != wsm.DeployStoppedShort {
+	if m := owedCheck(t, h); err != nil || m == nil || m.DeployEnding != deploystate.DeployStoppedShort {
 		t.Fatalf("NoteDeployEnding = %v, check %+v; want it stopped short", err, m)
 	}
 }
 
 func TestRenderEndingSaysHowTheDeployEnded(t *testing.T) {
 	tests := []struct {
-		ending wsm.DeployEnding
+		ending deploystate.DeployEnding
 		want   string
 	}{
-		{wsm.DeployFinished, "It finished: every component built and rolled out."},
-		{wsm.DeployUnchanged, "It finished, changing nothing."},
-		{wsm.DeployStoppedShort, "It STOPPED SHORT of finishing"},
+		{deploystate.DeployFinished, "It finished: every component built and rolled out."},
+		{deploystate.DeployUnchanged, "It finished, changing nothing."},
+		{deploystate.DeployStoppedShort, "It STOPPED SHORT of finishing"},
 		{"", "How it ended was not recorded"},
-		{wsm.DaemonCrashed, "Find what killed it and fix it: `daemon.boot.predecessor_died`"},
+		{deploystate.DaemonCrashed, "Find what killed it and fix it: `daemon.boot.predecessor_died`"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.ending), func(t *testing.T) {
@@ -479,7 +480,7 @@ func TestTheIntakeIsToldHowItsDeployEnded(t *testing.T) {
 	// Arrange
 	h := checked(t)
 	owe(t, h)
-	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployStoppedShort); err != nil {
+	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployStoppedShort); err != nil {
 		t.Fatal(err)
 	}
 
@@ -507,7 +508,7 @@ func TestAnEndingThatCannotBeRecordedIsAnsweredAndRecorded(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished)
+	err := h.o.NoteDeployEnding(context.Background(), deployStarted, deploystate.DeployFinished)
 
 	// Assert
 	if err == nil {
@@ -570,7 +571,7 @@ func TestTheLeadIsKeptInSightWhateverItsCheck(t *testing.T) {
 				if _, err := h.db.DispatchDeployCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, aFixerTurn); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+				if _, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 					t.Fatal(err)
 				}
 			}},
@@ -579,7 +580,7 @@ func TestTheLeadIsKeptInSightWhateverItsCheck(t *testing.T) {
 				if _, err := h.db.DispatchDeployCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, aFixerTurn); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+				if _, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 					t.Fatal(err)
 				}
 			}},
@@ -647,12 +648,12 @@ func TestRenderOccasionNamesTheDeployOrTheCrashTheCheckIsOf(t *testing.T) {
 	owed := time.Date(2026, 11, 21, 20, 22, 30, 0, time.UTC)
 	tests := []struct {
 		name   string
-		ending wsm.DeployEnding
+		ending deploystate.DeployEnding
 		want   string
 	}{
-		{name: "a deploy's check names the deploy", ending: wsm.DeployFinished, want: "A deploy of `/r` began at 2026-11-21T20:22:30Z (v1)."},
+		{name: "a deploy's check names the deploy", ending: deploystate.DeployFinished, want: "A deploy of `/r` began at 2026-11-21T20:22:30Z (v1)."},
 		{name: "a check of no recorded ending names the deploy", want: "A deploy of `/r` began at 2026-11-21T20:22:30Z (v1)."},
-		{name: "a crash's check names no deploy", ending: wsm.DaemonCrashed,
+		{name: "a crash's check names no deploy", ending: deploystate.DaemonCrashed,
 			want: "No deploy ran: the daemon serving `/r` restarted at 2026-11-21T20:22:30Z (v1) because the one before it died without its orderly exit."},
 	}
 	for _, tt := range tests {
@@ -756,7 +757,7 @@ func TestAnAdoptionRunsThePassOnlyForALeadOrAFinishsWorkspace(t *testing.T) {
 			h := checked(t)
 			withLead(t, h)
 			if tt.finish {
-				if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-old", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
+				if _, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-old", Repo: deployCheckKey(h), StartedAt: deployStarted}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -861,7 +862,7 @@ func TestTwoAsksForALeadAtOnceMakeOne(t *testing.T) {
 	wg.Wait()
 
 	// Assert
-	if !slices.Equal(h.checks.made, []string{wsm.MergeQueueLeadName}) {
+	if !slices.Equal(h.checks.made, []string{workspacestate.MergeQueueLeadName}) {
 		t.Fatalf("made %v, want one merge queue lead", h.checks.made)
 	}
 }
@@ -886,7 +887,7 @@ func TestQueueOfLeadAnswersWhatItCannotResolve(t *testing.T) {
 			tc.arrange(h)
 
 			// Act
-			key, isLead, err := h.o.queueOfLead(context.Background(), wsm.SpaceRepository, "ws-fixer")
+			key, isLead, err := h.o.queueOfLead(context.Background(), workspacestate.SpaceRepository, "ws-fixer")
 
 			// Assert
 			if key != "" || isLead || err == nil || !strings.Contains(err.Error(), tc.want) || (tc.is != nil && !errors.Is(err, tc.is)) {
@@ -913,7 +914,7 @@ func TestADeployedFixersCloseHoldsItsDirectory(t *testing.T) {
 			h.holdDirErrs = map[ids.WorkspaceID]error{"ws-fixer": tt.holdErr}
 
 			// Act
-			err := h.o.closeRemediation(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h)}, dlog.Context{})
+			err := h.o.closeRemediation(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h)}, dlog.Context{})
 
 			// Assert
 			h.db.mu.Lock()

@@ -7,12 +7,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/wsm"
 )
 
 // stampedSubmit is a well-formed submission the editor stamped at AT.
@@ -30,7 +30,7 @@ func TestEchoPushOfNamesTheDrawThatEndsAStampedPromptsEcho(t *testing.T) {
 		Disposition: promptqueue.Disposition{Delivered: true},
 	}
 	held := delivered
-	kind := wsm.HoldKind(1)
+	kind := promptstate.HoldKind(1)
 	held.Disposition = promptqueue.Disposition{Held: &kind}
 	refused := delivered
 	refused.Disposition = promptqueue.Disposition{RefusedArm: promptqueue.ArmMerging}
@@ -141,7 +141,7 @@ func TestAThreadQuestionsEchoIsHandedToItsPage(t *testing.T) {
 func TestAHeldPromptsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	h.Prompts.outcome = prompthandler.Outcome{
 		Recognition: prompthandler.RecognizedNone,
 		Turn:        "turn-7",
@@ -162,7 +162,7 @@ func TestAHeldPromptsEchoIsHandedToItsPage(t *testing.T) {
 }
 
 func TestAPromptEchoIsRecorded(t *testing.T) {
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	tests := []struct {
 		name        string
 		disposition promptqueue.Disposition

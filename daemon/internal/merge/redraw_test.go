@@ -12,6 +12,11 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -50,80 +55,80 @@ func (d *tallyDB) total() (int, string) {
 	return n, strings.Join(by, " ")
 }
 
-func (d *tallyDB) MergeQueue(ctx context.Context, repo wsm.RepoKey) ([]wsm.MergeQueueEntry, error) {
+func (d *tallyDB) MergeQueue(ctx context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	d.count("MergeQueue")
 	return d.inner.MergeQueue(ctx, repo)
 }
-func (d *tallyDB) AllMergeQueues(ctx context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (d *tallyDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	d.count("AllMergeQueues")
 	return d.inner.AllMergeQueues(ctx)
 }
-func (d *tallyDB) QueueBatchingOf(ctx context.Context, repo wsm.RepoKey) (wsm.QueueBatching, error) {
+func (d *tallyDB) QueueBatchingOf(ctx context.Context, repo mergestate.RepoKey) (mergestate.QueueBatching, error) {
 	d.count("QueueBatchingOf")
 	return d.inner.QueueBatchingOf(ctx, repo)
 }
-func (d *tallyDB) MergeQueueDeployingOf(ctx context.Context, repo wsm.RepoKey) (wsm.MergeQueueDeploying, error) {
+func (d *tallyDB) MergeQueueDeployingOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.MergeQueueDeploying, error) {
 	d.count("MergeQueueDeployingOf")
 	return d.inner.MergeQueueDeployingOf(ctx, repo)
 }
-func (d *tallyDB) DeployingMergeOf(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployingMerge, error) {
+func (d *tallyDB) DeployingMergeOf(ctx context.Context, repo mergestate.RepoKey) (*deploystate.DeployingMerge, error) {
 	d.count("DeployingMergeOf")
 	return d.inner.DeployingMergeOf(ctx, repo)
 }
-func (d *tallyDB) MergeQueuePause(ctx context.Context, repo wsm.RepoKey) (*wsm.MergeQueuePause, error) {
+func (d *tallyDB) MergeQueuePause(ctx context.Context, repo mergestate.RepoKey) (*mergestate.MergeQueuePause, error) {
 	d.count("MergeQueuePause")
 	return d.inner.MergeQueuePause(ctx, repo)
 }
-func (d *tallyDB) MergeQueuePaused(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+func (d *tallyDB) MergeQueuePaused(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
 	d.count("MergeQueuePaused")
 	return d.inner.MergeQueuePaused(ctx, repo)
 }
-func (d *tallyDB) DeployCheckHoldOf(ctx context.Context, repo wsm.RepoKey) (wsm.DeployCheckHold, error) {
+func (d *tallyDB) DeployCheckHoldOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.DeployCheckHold, error) {
 	d.count("DeployCheckHoldOf")
 	return d.inner.DeployCheckHoldOf(ctx, repo)
 }
-func (d *tallyDB) DeployCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployCheck, error) {
+func (d *tallyDB) DeployCheckOf(ctx context.Context, repo mergestate.RepoKey) (*deploystate.DeployCheck, error) {
 	d.count("DeployCheckOf")
 	return d.inner.DeployCheckOf(ctx, repo)
 }
-func (d *tallyDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFinish, error) {
+func (d *tallyDB) RemediationFinishes(ctx context.Context) ([]deploystate.RemediationFinish, error) {
 	d.count("RemediationFinishes")
 	return d.inner.RemediationFinishes(ctx)
 }
-func (d *tallyDB) HeldMergeRounds(ctx context.Context) (map[wsm.LeaseID]time.Time, error) {
+func (d *tallyDB) HeldMergeRounds(ctx context.Context) (map[ids.LeaseID]time.Time, error) {
 	d.count("HeldMergeRounds")
 	return d.inner.HeldMergeRounds(ctx)
 }
-func (d *tallyDB) ListRepositories(ctx context.Context) ([]wsm.Repository, error) {
+func (d *tallyDB) ListRepositories(ctx context.Context) ([]workspacestate.Repository, error) {
 	d.count("ListRepositories")
 	return d.inner.ListRepositories(ctx)
 }
-func (d *tallyDB) OffQueueMerges(ctx context.Context) ([]wsm.OffQueueMerge, error) {
+func (d *tallyDB) OffQueueMerges(ctx context.Context) ([]mergestate.OffQueueMerge, error) {
 	d.count("OffQueueMerges")
 	return d.inner.OffQueueMerges(ctx)
 }
-func (d *tallyDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *tallyDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	d.count("Workspace")
 	return d.inner.Workspace(ctx, id)
 }
-func (d *tallyDB) CreationJob(ctx context.Context, id ids.WorkspaceID) (wsm.CreationJob, bool, error) {
+func (d *tallyDB) CreationJob(ctx context.Context, id ids.WorkspaceID) (workspacestate.CreationJob, bool, error) {
 	d.count("CreationJob")
 	return d.inner.CreationJob(ctx, id)
 }
-func (d *tallyDB) WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (d *tallyDB) WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	d.count("WorkspaceLinks")
 	return d.inner.WorkspaceLinks(ctx, id)
 }
 
-func (d *tallyDB) WorkspaceHeadsOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceHead, error) {
+func (d *tallyDB) WorkspaceHeadsOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.WorkspaceHead, error) {
 	d.count("WorkspaceHeadsOf")
 	return d.inner.WorkspaceHeadsOf(ctx, of)
 }
-func (d *tallyDB) CreationJobsOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.CreationJob, error) {
+func (d *tallyDB) CreationJobsOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.CreationJob, error) {
 	d.count("CreationJobsOf")
 	return d.inner.CreationJobsOf(ctx, of)
 }
-func (d *tallyDB) WorkspaceLinksOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+func (d *tallyDB) WorkspaceLinksOf(ctx context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID][]linkstate.WorkspaceLink, error) {
 	d.count("WorkspaceLinksOf")
 	return d.inner.WorkspaceLinksOf(ctx, of)
 }
@@ -677,7 +682,7 @@ func TestAMergeStartsOnlyOnceItsQueueTabStands(t *testing.T) {
 	ledger, _ := h.o.leaseOf(theWorkspace)
 	h.o.bubbleTabs.forget(ledger)
 	r := steppedRun(h)
-	r.lease = wsm.Lease{ID: ledger}
+	r.lease = sessionstate.Lease{ID: ledger}
 	release, _ := heldRedraw(t, h)
 	placed := make(chan error, 1)
 
@@ -707,7 +712,7 @@ func TestAMergeCutBeforeItsQueueTabStandsStartsNoStep(t *testing.T) {
 	ledger, _ := h.o.leaseOf(theWorkspace)
 	h.o.bubbleTabs.forget(ledger)
 	r := steppedRun(h)
-	r.lease = wsm.Lease{ID: ledger}
+	r.lease = sessionstate.Lease{ID: ledger}
 	release, _ := heldRedraw(t, h)
 	gone := errors.New("the merge was abandoned")
 	ctx, cancel := context.WithCancelCause(context.Background())

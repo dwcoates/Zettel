@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -16,7 +18,6 @@ import (
 	"zettel/daemon/internal/resolve/turnfault"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // connected puts a serving link under the workspace so the disconnected arm —
@@ -568,7 +569,7 @@ func queryDied() *conversationv1.SessionUpdate {
 func failTurn(h *harness, failure *conversationv1.AgentFailure) {
 	turn := testTurnID
 	h.r.OnAgentTerminal(testWS, mainAgent, &turn, nil, failure)
-	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
+	h.r.SetTurnEnded(testWS, promptstate.CloseFailed)
 }
 
 func TestAQueryDeathRaisesTheTurnDiedFaultFromItsClose(t *testing.T) {
@@ -579,7 +580,7 @@ func TestAQueryDeathRaisesTheTurnDiedFaultFromItsClose(t *testing.T) {
 	h.r.OnSessionUpdate(testWS, queryDied())
 
 	// Act
-	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
+	h.r.SetTurnEnded(testWS, promptstate.CloseFailed)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetTurnDied() == nil {
@@ -638,7 +639,7 @@ func TestATurnDiedFaultCarriesTheQueryDeathsSentence(t *testing.T) {
 	h.r.OnSessionUpdate(testWS, queryDied())
 
 	// Act
-	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
+	h.r.SetTurnEnded(testWS, promptstate.CloseFailed)
 
 	// Assert
 	got := zettelLine(t, h)
@@ -682,7 +683,7 @@ func TestAQueryDeathRaisesTurnDiedWhicheverStatementArrivesFirst(t *testing.T) {
 			tc.act(h, &turn)
 
 			// Act
-			h.r.SetTurnEnded(testWS, wsm.CloseFailed)
+			h.r.SetTurnEnded(testWS, promptstate.CloseFailed)
 
 			// Assert
 			if h.view(t).GetStrip().GetStatus().GetZettelFault().GetTurnDied() == nil {
@@ -949,7 +950,7 @@ func TestASessionStartLiftsAVendorBlock(t *testing.T) {
 	turn := testTurnID
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 	h.r.OnAgentTerminal(testWS, mainAgent, &turn, nil, authFailure())
-	h.r.SetTurnEnded(testWS, wsm.CloseFailed)
+	h.r.SetTurnEnded(testWS, promptstate.CloseFailed)
 
 	// Act
 	h.r.OnSessionStarted(testWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-2"})
@@ -2245,7 +2246,7 @@ func TestATurnThatEndedOverADownHopLeavesItNotSevered(t *testing.T) {
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 
 	// Act
-	h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
+	h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 
 	// Assert
 	if got := h.status(t); got == "zettel_fault" {
@@ -2258,7 +2259,7 @@ func TestANewHopDownAfterServedWorkIsSeveredAgain(t *testing.T) {
 	h := newHarness(t)
 	downHop(h)
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
-	h.r.SetTurnEnded(testWS, wsm.CloseCompleted)
+	h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 	h.r.SetParticipants(testWS, true, true)
 
 	// Act
@@ -2275,19 +2276,19 @@ func TestTheFootersParkCarriesTheNextKeepalive(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(r *resolver)
-		want    wsm.Park
+		want    sessionstate.Park
 	}{
-		{name: "a park raised after the schedule carries it", want: wsm.Parked(next), arrange: func(r *resolver) {
+		{name: "a park raised after the schedule carries it", want: sessionstate.Parked(next), arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
 		}},
-		{name: "a park with no keep-alive scheduled carries none", want: wsm.Parked(time.Time{}), arrange: func(r *resolver) {
+		{name: "a park with no keep-alive scheduled carries none", want: sessionstate.Parked(time.Time{}), arrange: func(r *resolver) {
 			r.SetParked(testWS, true)
 		}},
-		{name: "a schedule alone raises no park", want: wsm.ParkNone, arrange: func(r *resolver) {
+		{name: "a schedule alone raises no park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 		}},
-		{name: "a revival's link lifts the park", want: wsm.ParkNone, arrange: func(r *resolver) {
+		{name: "a revival's link lifts the park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
 			r.OnLink(testWS, shimclient.LinkDialing)

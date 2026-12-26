@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/filestate"
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/logging/buildreport"
@@ -26,7 +28,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 // instant is the fixed instant every test's arithmetic starts from.
@@ -505,7 +506,7 @@ type harness struct {
 	// migrationKind is what the staged daemon says its steps are (breaking
 	// unless a test says otherwise), migrationErr fails the question, and
 	// migrationAsked records the running layout each question named.
-	migrationKind  wsm.MigrationKind
+	migrationKind  filestate.MigrationKind
 	migrationErr   error
 	migrationAsked []int
 	progress       *fakeProgress
@@ -587,7 +588,7 @@ func (r *fakeReports) made() []string {
 // order, with whether it is still open.
 type fakeFaults struct {
 	mu       sync.Mutex
-	recorded []wsm.Fault
+	recorded []viewstate.Fault
 	closed   map[ids.FaultID]bool
 	openErr  error
 	readErr  error
@@ -596,7 +597,7 @@ type fakeFaults struct {
 
 func newFakeFaults() *fakeFaults { return &fakeFaults{closed: map[ids.FaultID]bool{}} }
 
-func (f *fakeFaults) OpenFault(_ context.Context, fault wsm.Fault) (ids.FaultID, error) {
+func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.FaultID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openErr != nil {
@@ -607,13 +608,13 @@ func (f *fakeFaults) OpenFault(_ context.Context, fault wsm.Fault) (ids.FaultID,
 	return fault.ID, nil
 }
 
-func (f *fakeFaults) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.readErr != nil {
 		return nil, f.readErr
 	}
-	var out []wsm.Fault
+	var out []viewstate.Fault
 	for _, fault := range f.recorded {
 		if !f.closed[fault.ID] && (scope.Kind == "" || fault.Kind == scope.Kind) {
 			out = append(out, fault)
@@ -633,9 +634,9 @@ func (f *fakeFaults) CloseFault(_ context.Context, id ids.FaultID, _ time.Time) 
 }
 
 // standing answers the open faults of every kind.
-func (f *fakeFaults) standing(t *testing.T) []wsm.Fault {
+func (f *fakeFaults) standing(t *testing.T) []viewstate.Fault {
 	t.Helper()
-	open, err := f.OpenFaults(context.Background(), wsm.FaultScope{})
+	open, err := f.OpenFaults(context.Background(), viewstate.FaultScope{})
 	if err != nil {
 		t.Fatalf("read the standing faults: %v", err)
 	}
@@ -643,7 +644,7 @@ func (f *fakeFaults) standing(t *testing.T) []wsm.Fault {
 }
 
 // seed records a standing fault as an earlier deploy or daemon left it.
-func (f *fakeFaults) seed(t *testing.T, fault wsm.Fault) ids.FaultID {
+func (f *fakeFaults) seed(t *testing.T, fault viewstate.Fault) ids.FaultID {
 	t.Helper()
 	id, err := f.OpenFault(context.Background(), fault)
 	if err != nil {
@@ -817,7 +818,7 @@ func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 		elisp:     elisp,
 
 		freshLayout:   runningLayout,
-		migrationKind: wsm.MigrationBreaking,
+		migrationKind: filestate.MigrationBreaking,
 		progress:      &fakeProgress{},
 		faults:        newFakeFaults(),
 		restarts:      &restarttimingtest.Recorder{},
@@ -870,7 +871,7 @@ func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 			h.layoutAsked = append(h.layoutAsked, bin)
 			return h.freshLayout, h.layoutErr
 		},
-		MigrationKind: func(_ context.Context, _ string, from int) (wsm.MigrationKind, error) {
+		MigrationKind: func(_ context.Context, _ string, from int) (filestate.MigrationKind, error) {
 			h.migrationAsked = append(h.migrationAsked, from)
 			return h.migrationKind, h.migrationErr
 		},

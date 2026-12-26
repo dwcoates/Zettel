@@ -9,7 +9,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file decides which merges off their queues are SHOWN (owner request,
@@ -56,7 +57,7 @@ func (o *orchestrator) offQueueHidden(ws ids.WorkspaceID) bool {
 }
 
 // offQueueJudged reports whether every one of RECORDS has a judgement.
-func (o *orchestrator) offQueueJudged(records []wsm.OffQueueMerge) bool {
+func (o *orchestrator) offQueueJudged(records []mergestate.OffQueueMerge) bool {
 	o.offQueueLanded.mu.Lock()
 	defer o.offQueueLanded.mu.Unlock()
 	for _, record := range records {
@@ -198,9 +199,9 @@ func (o *orchestrator) judgementCut(ctx context.Context, op string) bool {
 // judgeOne judges RECORD: hidden when its branch is gone, its head is master's
 // ancestor, or a commit of the branch's own landed under another commit. Two
 // heads equal to the cached judgement's reuse it without asking further.
-func (o *orchestrator) judgeOne(ctx context.Context, record wsm.OffQueueMerge, mains map[ids.RepoID]string) (landedFact, error) {
+func (o *orchestrator) judgeOne(ctx context.Context, record mergestate.OffQueueMerge, mains map[ids.RepoID]string) (landedFact, error) {
 	ws, err := o.deps.DB.Workspace(ctx, record.Workspace)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return landedFact{}, errOffQueueEnded
 	}
 	if err != nil {

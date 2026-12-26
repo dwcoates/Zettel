@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -16,29 +18,28 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeVerbs records the retarget and the undo asked of it.
 type fakeVerbs struct {
-	change     wsm.ParentChange
+	change     workspacestate.ParentChange
 	setErr     error
-	set        []wsm.Retarget
+	set        []workspacestate.Retarget
 	restoreErr error
-	restored   []wsm.ParentChange
+	restored   []workspacestate.ParentChange
 	// calls is the order the two verbs were called in, shared with the
 	// prompts fake so a test can assert the sequence.
 	calls *[]string
 }
 
-func (v *fakeVerbs) SetParent(_ context.Context, _ ids.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error) {
+func (v *fakeVerbs) SetParent(_ context.Context, _ ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
 	*v.calls = append(*v.calls, "set")
 	v.set = append(v.set, retarget)
 	return v.change, v.setErr
 }
 
 // RestoreParent fails on an ended context, as the store does.
-func (v *fakeVerbs) RestoreParent(ctx context.Context, change wsm.ParentChange) error {
+func (v *fakeVerbs) RestoreParent(ctx context.Context, change workspacestate.ParentChange) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ type submission struct {
 	text     string
 	key      string
 	origin   conversationv1.PromptOrigin
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 	target   *feedid.Ref
 }
 
@@ -77,7 +78,7 @@ type fakePrompts struct {
 	calls *[]string
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
 	*p.calls = append(*p.calls, "submit")
 	text := said.GetContent().GetBlocks()[0].GetText().GetText()
 	p.got = append(p.got, submission{ws: ws, text: text, key: key, origin: origin, delivery: delivery, target: target})
@@ -96,12 +97,12 @@ type fixture struct {
 }
 
 // toParent is a change from the main checkout to workspace p1.
-func toParent() wsm.ParentChange {
+func toParent() workspacestate.ParentChange {
 	parent := ids.WorkspaceID("p1")
-	return wsm.ParentChange{
+	return workspacestate.ParentChange{
 		Workspace: "w1",
-		Before:    wsm.MergeTarget{Dir: "/repo", DefaultBranch: "master"},
-		After:     wsm.MergeTarget{Parent: &parent, ParentName: "parent-ws", Dir: "/wt/parent-ws", LandsInto: &parent, LandsIntoName: "parent-ws", DefaultBranch: "master"},
+		Before:    workspacestate.MergeTarget{Dir: "/repo", DefaultBranch: "master"},
+		After:     workspacestate.MergeTarget{Parent: &parent, ParentName: "parent-ws", Dir: "/wt/parent-ws", LandsInto: &parent, LandsIntoName: "parent-ws", DefaultBranch: "master"},
 	}
 }
 
@@ -135,7 +136,7 @@ func TestRetargetRecordsTheRetargetThenQueuesTheNotice(t *testing.T) {
 	parent := ids.WorkspaceID("p1")
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(&parent))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	if err != nil {
@@ -148,7 +149,7 @@ func TestRetargetRecordsTheRetargetThenQueuesTheNotice(t *testing.T) {
 		t.Fatalf("retargets = %v, want one naming p1 with the default landing", f.verbs.set)
 	}
 	got := f.prompts.got[0]
-	if got.ws != "w1" || got.origin != Origin || got.delivery != wsm.DeliveryDeferred || got.target != nil || got.key != "key-1" {
+	if got.ws != "w1" || got.origin != Origin || got.delivery != promptstate.DeliveryDeferred || got.target != nil || got.key != "key-1" {
 		t.Fatalf("submission = %+v, want a deferred root-feed notice of the retarget origin into w1", got)
 	}
 	if !f.loggedAt(dlog.LevelInfo) {
@@ -159,7 +160,7 @@ func TestRetargetRecordsTheRetargetThenQueuesTheNotice(t *testing.T) {
 func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 	tests := []struct {
 		name   string
-		change func() wsm.ParentChange
+		change func() workspacestate.ParentChange
 		want   []string
 	}{
 		{name: "to a parent workspace", change: toParent, want: []string{
@@ -167,7 +168,7 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 			"used to land in the repository's main checkout at `/repo`, on its default branch `master`, as a top-level peer nobody coordinates",
 			"`zettel workspace finished here -placement back`",
 		}},
-		{name: "to top-level", change: func() wsm.ParentChange {
+		{name: "to top-level", change: func() workspacestate.ParentChange {
 			c := toParent()
 			c.Before, c.After = c.After, c.Before
 			return c
@@ -176,14 +177,14 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 			"used to land in the workspace `parent-ws`",
 			"`zettel workspace finished here -placement back`",
 		}},
-		{name: "to a parent of another repository", change: func() wsm.ParentChange {
+		{name: "to a parent of another repository", change: func() workspacestate.ParentChange {
 			c := toParent()
 			c.After.Dir, c.After.CrossRepository, c.After.LandsInto, c.After.LandsIntoName = "/repo", true, nil, ""
 			return c
 		}, want: []string{
 			"lands in the repository's main checkout at `/repo`, on its default branch `master`, as a child of the workspace `parent-ws` of another repository, which owns and coordinates it",
 		}},
-		{name: "into a workspace other than its parent", change: func() wsm.ParentChange {
+		{name: "into a workspace other than its parent", change: func() workspacestate.ParentChange {
 			c := toParent()
 			other := ids.WorkspaceID("o1")
 			c.After.Dir, c.After.LandsInto, c.After.LandsIntoName = "/wt/other-ws", &other, "other-ws"
@@ -191,16 +192,16 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 		}, want: []string{
 			"lands in the workspace `other-ws`, whose checkout is `/wt/other-ws`, as a child of the workspace `parent-ws`, which owns and coordinates it",
 		}},
-		{name: "a peer landing into a workspace", change: func() wsm.ParentChange {
+		{name: "a peer landing into a workspace", change: func() workspacestate.ParentChange {
 			c := toParent()
 			c.After.Parent, c.After.ParentName = nil, ""
 			return c
 		}, want: []string{
 			"lands in the workspace `parent-ws`, whose checkout is `/wt/parent-ws`, as a top-level peer nobody coordinates",
 		}},
-		{name: "a restated landing that recorded the first geometry", change: func() wsm.ParentChange {
+		{name: "a restated landing that recorded the first geometry", change: func() workspacestate.ParentChange {
 			c := toParent()
-			c.Before = wsm.MergeTarget{Unrecorded: true, DefaultBranch: "master"}
+			c.Before = workspacestate.MergeTarget{Unrecorded: true, DefaultBranch: "master"}
 			return c
 		}, want: []string{
 			"used to land in no recorded place: no merge geometry was recorded for it, so it could not be landed, as a top-level peer nobody coordinates",
@@ -213,7 +214,7 @@ func TestRetargetNoticeNamesTheNewAndPreviousTargets(t *testing.T) {
 			f.verbs.change = tt.change()
 
 			// Act
-			if err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil)); err != nil {
+			if err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil)); err != nil {
 				t.Fatalf("Retarget: %v", err)
 			}
 
@@ -235,7 +236,7 @@ func TestRetargetPassesARefusalThroughAndSendsNoNotice(t *testing.T) {
 	f.verbs.setErr = refusal
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	if !errors.Is(err, refusal) {
@@ -264,7 +265,7 @@ func TestRetargetUndoesTheRetargetWhenTheNoticeCannotBeQueued(t *testing.T) {
 			tt.arrange(f)
 
 			// Act
-			err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil))
+			err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 			// Assert
 			if err == nil {
@@ -290,7 +291,7 @@ func TestRetargetUndoesTheRetargetOfACallerThatLeft(t *testing.T) {
 	leave()
 
 	// Act
-	err := f.svc.Retarget(ctx, "w1", wsm.ToParent(nil))
+	err := f.svc.Retarget(ctx, "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	if !errors.Is(err, context.Canceled) || len(f.verbs.restored) != 1 {
@@ -304,7 +305,7 @@ func TestRetargetAtAColdGateIsTheGatesRefusalRecordedAtInfo(t *testing.T) {
 	f.prompts.err = &promptqueue.ColdGateRefusal{Detail: "resumed cold"}
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	var coldGate *promptqueue.ColdGateRefusal
@@ -328,7 +329,7 @@ func TestRetargetReportsAFailedUndoBesideTheFailedNotice(t *testing.T) {
 	f.verbs.restoreErr = undo
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	if !errors.Is(err, notice) || !errors.Is(err, undo) {
@@ -356,7 +357,7 @@ func TestRetargetUnderAParentNamesTheSiblingsAndTellsThem(t *testing.T) {
 	parent := ids.WorkspaceID("p1")
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(&parent))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	if err != nil {
@@ -376,7 +377,7 @@ func TestRetargetUnderAParentWithNoSiblingsOmitsTheList(t *testing.T) {
 	parent := ids.WorkspaceID("p1")
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(&parent))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	if err != nil || strings.Contains(f.prompts.got[0].text, "Siblings") {
@@ -387,10 +388,10 @@ func TestRetargetUnderAParentWithNoSiblingsOmitsTheList(t *testing.T) {
 func TestRetargetToTopLevelTellsNoSiblings(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.verbs.change = wsm.ParentChange{Workspace: "w1", Before: toParent().After, After: toParent().Before}
+	f.verbs.change = workspacestate.ParentChange{Workspace: "w1", Before: toParent().After, After: toParent().Before}
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(nil))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(nil))
 
 	// Assert
 	if err != nil || len(f.family.adopted) != 0 {
@@ -405,7 +406,7 @@ func TestRetargetWhoseSiblingsCannotBeNamedUndoesTheRetarget(t *testing.T) {
 	parent := ids.WorkspaceID("p1")
 
 	// Act
-	err := f.svc.Retarget(context.Background(), "w1", wsm.ToParent(&parent))
+	err := f.svc.Retarget(context.Background(), "w1", workspacestate.ToParent(&parent))
 
 	// Assert
 	if err == nil || len(f.verbs.restored) != 1 || len(f.family.adopted) != 0 || !f.loggedAt(dlog.LevelError) {

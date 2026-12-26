@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/wsm"
 )
 
 // statusArm resolves the row's status arm by PROJECTING THE FOOTER'S STATUS.
@@ -45,7 +46,7 @@ import (
 // (`projectArm`), except on the idle rung, whose detail is the roster's own
 // ruling (`idleArm`): live detached work draws `idle_async` over an unread
 // turn end, and a read turn end is drawn partial.
-func statusArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
+func statusArm(s *wsState, rec workspacestate.Workspace, session *sessionstate.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
 	return openingOver(s, sessionArm(s, rec, session, status, names, now, log))
 }
 
@@ -74,7 +75,7 @@ func openingOver(s *wsState, arm string) string {
 // prompts a closed workspace; since every ordered stop records a park
 // (a81ce54cb8), a landed workspace's stopped shim otherwise drew the footer's
 // dead link as `dead` once its session record arrived.
-func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
+func sessionArm(s *wsState, rec workspacestate.Workspace, session *sessionstate.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
 	if rec.Finished && (!s.live(session) || parked(session)) {
 		return "inactive"
 	}
@@ -117,14 +118,14 @@ func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status stat
 
 // backloggedColdGate reports whether a backlogged workspace's cache has lapsed with a
 // gated verdict at NOW.
-func backloggedColdGate(rec wsm.Workspace, now time.Time) bool {
+func backloggedColdGate(rec workspacestate.Workspace, now time.Time) bool {
 	return armReadsClock(rec) && rec.CacheLapse.Lapsed(now)
 }
 
 // armReadsClock reports whether REC's arm depends on the clock: a backlogged
 // workspace whose cache lapses with a gated verdict turns `cold_gate` at its
 // lapse whatever else changes, so no render keeps its arm (kept.go).
-func armReadsClock(rec wsm.Workspace) bool {
+func armReadsClock(rec workspacestate.Workspace) bool {
 	lapse := rec.CacheLapse
 	return rec.InBacklog() && lapse != nil && lapse.GatedTokens != nil
 }
@@ -280,7 +281,7 @@ func footerArmName(status *frontendv1.FooterStatus) string {
 // and is empty when a session exists or is coming up. It is an ASSERTION that
 // the resolver looked and there is none, which is why it has an arm at all
 // rather than leaving the oneof unset.
-func noSessionArm(s *wsState, session *wsm.Session) string {
+func noSessionArm(s *wsState, session *sessionstate.Session) string {
 	if session != nil || s.started || s.linkSeen {
 		return ""
 	}
@@ -288,8 +289,8 @@ func noSessionArm(s *wsState, session *wsm.Session) string {
 }
 
 // parked reports whether a session record carries a park: the idle sweep's,
-// or the keep-alive cycle's (wsm.Session.Parked).
-func parked(session *wsm.Session) bool {
+// or the keep-alive cycle's (sessionstate.Session.Parked).
+func parked(session *sessionstate.Session) bool {
 	return session != nil && session.Parked()
 }
 
@@ -309,7 +310,7 @@ func parked(session *wsm.Session) bool {
 //
 // AWAITING is the footer's background arm awaiting correspondence, and AWAITED
 // the name its record gives the workspace awaited.
-func idleArm(s *wsState, session *wsm.Session, awaiting bool, awaited string, log dlog.Logger) string {
+func idleArm(s *wsState, session *sessionstate.Session, awaiting bool, awaited string, log dlog.Logger) string {
 	switch {
 	case noSessionArm(s, session) != "":
 		log.Debug("daemon.sidebar.status_decision", "selected a roster status branch: no session was ever created", dlog.Context{"function": "status", "branch": "no session was ever created"})
@@ -379,7 +380,7 @@ type statusMarkers struct {
 }
 
 // statusMarkersOf derives REC's status markers for a row on ARM.
-func (r *resolver) statusMarkersOf(rec wsm.Workspace, s *wsState, arm string, log dlog.Logger) statusMarkers {
+func (r *resolver) statusMarkersOf(rec workspacestate.Workspace, s *wsState, arm string, log dlog.Logger) statusMarkers {
 	mergeTurn := mergeTurnMarker(s.merge, arm, log)
 	return statusMarkers{
 		oneShot:     oneShot(rec),

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A WORKSPACE IN REMOTE CONTROL IS NEVER GATED (owner ruling, 2026-11-27) AND
@@ -19,7 +19,7 @@ import (
 // an ordinary workspace answer the remote-control one with pay instead.
 
 func inRemoteControl(f *fleetFixture, ws ids.WorkspaceID) {
-	f.db.setRemote(ws, wsm.RemoteControl{On: true})
+	f.db.setRemote(ws, sessionstate.RemoteControl{On: true})
 }
 
 func TestAColdRefusalOfAWorkspaceInRemoteControlPaysInPlaceOfAGate(t *testing.T) {
@@ -174,7 +174,7 @@ func TestTheEndOfARemoteControlWorkspacesShimIsNoPark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stop = %v", err)
 	}
-	if term, ok := f.db.terminals[ws]; ok && term.Kind == wsm.TerminalParked {
+	if term, ok := f.db.terminals[ws]; ok && term.Kind == sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v, want no park recorded for a workspace in remote control", term)
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info",
@@ -198,7 +198,7 @@ func TestTheEndOfAnOrdinaryWorkspacesShimIsAPark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stop = %v", err)
 	}
-	if term, ok := f.db.terminals[ws]; !ok || term.Kind != wsm.TerminalParked {
+	if term, ok := f.db.terminals[ws]; !ok || term.Kind != sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v (%v), want the park recorded", term, ok)
 	}
 }
@@ -207,7 +207,7 @@ func TestAStartOfAWorkspaceInRemoteControlRetiresAGateAnEarlierBuildRecorded(t *
 	// Arrange
 	f := newFleetFixture(t)
 	ws := resumable(f)
-	f.db.gates[ws] = wsm.ColdGateRecord{VendorSessionID: "vendor-1", Cold: projectedCold()}
+	f.db.gates[ws] = sessionstate.ColdGateRecord{VendorSessionID: "vendor-1", Cold: projectedCold()}
 	inRemoteControl(f, ws)
 
 	// Act
@@ -249,7 +249,7 @@ func TestAStartOfAWorkspaceWhoseLifecycleCannotBeDecidedIsRefused(t *testing.T) 
 // parkedByAnEarlierBuild records the park an older build's drain wrote for WS
 // past the one entry that now refuses it for a workspace in remote control.
 func parkedByAnEarlierBuild(f *fleetFixture, ws ids.WorkspaceID) {
-	park := wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: "idle", At: fixedNow}
+	park := sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "idle", At: fixedNow}
 	session := f.db.sessions[ws]
 	session.Terminal = &park
 	f.db.sessions[ws] = session
@@ -277,7 +277,7 @@ func TestAStartOfAWorkspaceInRemoteControlRetiresAParkAnEarlierBuildRecorded(t *
 	if err != nil {
 		t.Fatalf("Standing = %v, want the park retired", err)
 	}
-	if _, ok := standing.(wsm.StandingLiveRemote); !ok {
+	if _, ok := standing.(sessionstate.StandingLiveRemote); !ok {
 		t.Fatalf("standing = %v, want live_remote", standing)
 	}
 	if len(f.client.requests) != 1 {

@@ -4,13 +4,14 @@ import (
 	"context"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/wsm"
 )
 
 // productionDispatch is a decision dispatching one remediation child.
@@ -36,7 +37,7 @@ func productionApprovedDispatch() *zettelv1.UpdateProductionCheckRequest {
 func TestUpdateProductionCheckDispatchesWhatTheUserApproved(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.productionMade = []wsm.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
+	h.Merge.productionMade = []workspacestate.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
 
 	// Act
 	resp, err := h.Client.UpdateProductionCheck(context.Background(), connect.NewRequest(productionApprovedDispatch()))
@@ -86,7 +87,7 @@ func TestUpdateProductionCheckAnswersEachDecision(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Merge.productionMade = []wsm.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
+			h.Merge.productionMade = []workspacestate.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
 
 			// Act
 			resp, err := h.Client.UpdateProductionCheck(context.Background(), connect.NewRequest(tt.req))
@@ -113,7 +114,7 @@ func TestUpdateProductionCheckCarriesTheDispatchToTheOrchestrator(t *testing.T) 
 
 	// Assert
 	child := h.Merge.productionDecisions[0].Children[0]
-	if child.Kind != wsm.ProductionRemediation || len(child.Findings) != 1 || child.Findings[0].Sites[0] != "0123456789ab" || child.Findings[0].Evidence[0] != "tail lag 9s" {
+	if child.Kind != deploystate.ProductionRemediation || len(child.Findings) != 1 || child.Findings[0].Sites[0] != "0123456789ab" || child.Findings[0].Evidence[0] != "tail lag 9s" {
 		t.Fatalf("child = %+v, want the remediation with its finding, site and evidence", child)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -106,11 +106,11 @@ func tracking() *fakeGit {
 }
 
 type fakeRegistry struct {
-	repos []wsm.Repository
+	repos []workspacestate.Repository
 	err   error
 }
 
-func (r *fakeRegistry) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (r *fakeRegistry) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	return r.repos, r.err
 }
 
@@ -131,12 +131,12 @@ type world struct {
 	sunk     []told
 }
 
-func newWorld(t *testing.T, git *fakeGit, repos ...wsm.Repository) *world {
+func newWorld(t *testing.T, git *fakeGit, repos ...workspacestate.Repository) *world {
 	return &world{t: t, git: git, registry: &fakeRegistry{repos: repos}, clock: clocktest.NewFake(t, time.Time{}), log: dlog.NewTestLogger(), pace: hotspotpace.New(dlog.NewTestLogger())}
 }
 
-func repo(id string) wsm.Repository {
-	return wsm.Repository{ID: ids.RepoID(id), Dir: "/src/" + id, Name: id}
+func repo(id string) workspacestate.Repository {
+	return workspacestate.Repository{ID: ids.RepoID(id), Dir: "/src/" + id, Name: id}
 }
 
 func (w *world) deps() Deps {

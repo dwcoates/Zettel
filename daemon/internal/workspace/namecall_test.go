@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // script points the fixture's naming call at a sequence of answers, one per
@@ -806,7 +806,7 @@ func TestCreateSuffixesAMintedNameThatCollidesWithAWorkspace(t *testing.T) {
 	f := newFixture(t)
 	t.Setenv(PrefixEnv, "")
 	t.Setenv(LegacyPrefixEnv, "")
-	f.db.workspaces["ws-existing"] = wsm.Workspace{ID: "ws-existing", Dir: "/elsewhere", Name: "flaky-login-test"}
+	f.db.workspaces["ws-existing"] = workspacestate.Workspace{ID: "ws-existing", Dir: "/elsewhere", Name: "flaky-login-test"}
 	script(f, headlessAnswer{text: "flaky-login-test"})
 
 	// Act.

@@ -6,11 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // remoteControlRequest is the request on the fixture workspace for ACTION's
@@ -31,11 +32,11 @@ func remoteControlRequest(action string) *zettelv1.UpdateRemoteControlModeReques
 func TestUpdateRemoteControlModeRelaysEachActionToTheVerb(t *testing.T) {
 	tests := []struct {
 		action string
-		want   wsm.RemoteControlChange
+		want   sessionstate.RemoteControlChange
 	}{
-		{"on", wsm.RemoteControlOn},
-		{"off", wsm.RemoteControlOff},
-		{"toggle", wsm.RemoteControlToggle},
+		{"on", sessionstate.RemoteControlOn},
+		{"off", sessionstate.RemoteControlOff},
+		{"toggle", sessionstate.RemoteControlToggle},
 	}
 	for _, tt := range tests {
 		t.Run(tt.action, func(t *testing.T) {
@@ -57,7 +58,7 @@ func TestUpdateRemoteControlModeChangesTheWorkspaceTheRefNames(t *testing.T) {
 	// Arrange: an agent's `workspace set WS -remote-control` names a workspace
 	// other than its own.
 	h := newHarness(t)
-	h.DB.workspaces["ws-2"] = wsm.Workspace{ID: "ws-2", Dir: "/tmp/ws-2", Name: "two"}
+	h.DB.workspaces["ws-2"] = workspacestate.Workspace{ID: "ws-2", Dir: "/tmp/ws-2", Name: "two"}
 	req := remoteControlRequest("on")
 	req.Workspace = &workspacev1.WorkspaceRef{Id: "ws-2", Dir: "/tmp/ws-2"}
 

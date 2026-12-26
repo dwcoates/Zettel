@@ -15,6 +15,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -27,7 +31,6 @@ import (
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacefind"
 	"zettel/daemon/internal/workspacesubs"
-	"zettel/daemon/internal/wsm"
 )
 
 // cliClient is a daemon client that records every request and answers the
@@ -473,10 +476,10 @@ func cliRow(id, dir, name string) *frontendv1.RosterRow {
 // one open, would: through the daemon's own matching (workspacefind.Locate).
 func locateOver(rows ...*frontendv1.RosterRow) func(context.Context, zettelv1connect.ZettelClient, *zettelv1.LocateWorkspaceRequest) ([]*workspacev1.WorkspaceRef, error) {
 	return func(_ context.Context, _ zettelv1connect.ZettelClient, req *zettelv1.LocateWorkspaceRequest) ([]*workspacev1.WorkspaceRef, error) {
-		var records []wsm.WorkspaceHead
+		var records []workspacestate.WorkspaceHead
 		for _, row := range rows {
 			ref := row.GetWorkspace().GetWorkspace()
-			records = append(records, wsm.Workspace{ID: wsm.WorkspaceID(ref.GetId()), Dir: ref.GetDir(), Name: row.GetName().GetText()}.Head())
+			records = append(records, workspacestate.Workspace{ID: ids.WorkspaceID(ref.GetId()), Dir: ref.GetDir(), Name: row.GetName().GetText()}.Head())
 		}
 		by := workspacefind.LocateBy{Name: req.GetNamed().GetName(), At: req.GetAt().GetDir(), Containing: req.GetContaining().GetDir()}
 		var refs []*workspacev1.WorkspaceRef
@@ -1927,7 +1930,7 @@ func TestSubscribeSpellsTheLifecycleBundleAsItsContractArm(t *testing.T) {
 }
 
 func TestSubscribeSpellsEveryStoreEventByItsStoreName(t *testing.T) {
-	for _, e := range wsm.AllWorkspaceEvents().Members() {
+	for _, e := range noticestate.AllWorkspaceEvents().Members() {
 		t.Run(e.String(), func(t *testing.T) {
 			// Act
 			got, ok := noticeEvents[e.String()]
@@ -1938,7 +1941,7 @@ func TestSubscribeSpellsEveryStoreEventByItsStoreName(t *testing.T) {
 			}
 		})
 	}
-	if want := len(wsm.AllWorkspaceEvents().Members()) + 1; len(noticeEvents) != want {
+	if want := len(noticestate.AllWorkspaceEvents().Members()) + 1; len(noticeEvents) != want {
 		t.Errorf("noticeEvents spells %d names, want the store's events and the lifecycle bundle, %d", len(noticeEvents), want)
 	}
 }
@@ -4030,21 +4033,21 @@ func TestPullRequestVerbsSendTheirRequests(t *testing.T) {
 		{name: "run-subscribe names an id in a named repository", args: []string{"run-subscribe", "here", "-run", "43771255095", "-repository", "o/r"},
 			check: func(t *testing.T, f *cliFixture) {
 				req := only[*zettelv1.SubscribeGithubWorkflowRunRequest](t, f)
-				if !proto.Equal(req.GetNamed(), workflowRunRef(wsm.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 43771255095})) {
+				if !proto.Equal(req.GetNamed(), workflowRunRef(linkstate.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 43771255095})) {
 					t.Errorf("request = %v, want o/r's run", req)
 				}
 			}},
 		{name: "run-unsubscribe reads the run's address", args: []string{"run-unsubscribe", "here", "-run", "https://github.com/o/r/actions/runs/9/job/2"},
 			check: func(t *testing.T, f *cliFixture) {
 				req := only[*zettelv1.UnsubscribeGithubWorkflowRunRequest](t, f)
-				if !proto.Equal(req.GetRun(), workflowRunRef(wsm.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 9})) {
+				if !proto.Equal(req.GetRun(), workflowRunRef(linkstate.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 9})) {
 					t.Errorf("request = %v, want o/r's run 9", req)
 				}
 			}},
 		{name: "run-unsubscribe names an id in a named repository", args: []string{"run-unsubscribe", "here", "-run", "9", "-repository", "o/r"},
 			check: func(t *testing.T, f *cliFixture) {
 				req := only[*zettelv1.UnsubscribeGithubWorkflowRunRequest](t, f)
-				if !proto.Equal(req.GetRun(), workflowRunRef(wsm.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 9})) {
+				if !proto.Equal(req.GetRun(), workflowRunRef(linkstate.GithubWorkflowRunKey{Owner: "o", Repo: "r", RunID: 9})) {
 					t.Errorf("request = %v, want o/r's run 9", req)
 				}
 			}},

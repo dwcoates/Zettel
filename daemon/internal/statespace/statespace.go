@@ -35,7 +35,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ratewindow"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock"
 )
 
@@ -72,11 +72,11 @@ type Store interface {
 	Alone() <-chan struct{}
 	// StoredRowMoves answers how far this daemon's move of the stored rows has
 	// come.
-	StoredRowMoves() wsm.StoredRowMoves
+	StoredRowMoves() filestate.StoredRowMoves
 	// FileSpace answers what the file is made of.
-	FileSpace(ctx context.Context) (wsm.FileSpace, error)
+	FileSpace(ctx context.Context) (filestate.FileSpace, error)
 	// Compact rebuilds the file.
-	Compact(ctx context.Context) (before, after wsm.FileSpace, err error)
+	Compact(ctx context.Context) (before, after filestate.FileSpace, err error)
 	// ReturnFreePages gives free pages back in short steps.
 	ReturnFreePages(ctx context.Context) (int64, error)
 	// ResetLog empties an overgrown log.
@@ -172,7 +172,7 @@ func (k *Keeper) look(ctx context.Context) time.Duration {
 			return wait
 		}
 		wait = k.waitFor(*obstacle, space)
-	case space.Incremental && space.FreeBytes() > wsm.FreeSpaceKept && !k.gaveUp[returningPages]:
+	case space.Incremental && space.FreeBytes() > filestate.FreeSpaceKept && !k.gaveUp[returningPages]:
 		if _, err := k.deps.DB.ReturnFreePages(ctx); err != nil {
 			k.giveUp(ctx, returningPages, err)
 		}
@@ -180,7 +180,7 @@ func (k *Keeper) look(ctx context.Context) time.Duration {
 	// THE LOG IS EMPTIED THOUGH A COMPACTION WAITS, whose wait may be for the very
 	// disk it takes, but at the ordinary pace: a reader can keep it for minutes.
 	now := k.deps.Clock.Now()
-	if space.LogBytes > wsm.LogBytesKept && !k.gaveUp[resettingLog] && now.Sub(k.logTried) >= lookEvery {
+	if space.LogBytes > filestate.LogBytesKept && !k.gaveUp[resettingLog] && now.Sub(k.logTried) >= lookEvery {
 		k.logTried = now
 		if _, err := k.deps.DB.ResetLog(ctx); err != nil {
 			k.giveUp(ctx, resettingLog, err)
@@ -199,16 +199,16 @@ type obstacle struct {
 
 // compact runs the compaction unless something stands against it, which it
 // answers. Nothing is held while something does.
-func (k *Keeper) compact(ctx context.Context, space wsm.FileSpace) (*obstacle, error) {
+func (k *Keeper) compact(ctx context.Context, space filestate.FileSpace) (*obstacle, error) {
 	select {
 	case <-k.deps.DB.Alone():
 	default:
 		return &obstacle{reason: "another daemon may still have the file open"}, nil
 	}
 	switch k.deps.DB.StoredRowMoves() {
-	case wsm.StoredRowsMoving:
+	case filestate.StoredRowsMoving:
 		return &obstacle{reason: "stored rows are still being moved to their newer form"}, nil
-	case wsm.StoredRowMoveFailed:
+	case filestate.StoredRowMoveFailed:
 		return &obstacle{reason: "the move of the stored rows ended early; the next daemon goes on with it"}, nil
 	}
 	if room, err := k.hasRoom(space); err != nil || !room {
@@ -233,7 +233,7 @@ func (k *Keeper) compact(ctx context.Context, space wsm.FileSpace) (*obstacle, e
 
 // hasRoom reports whether every volume the compaction writes to has room for
 // SPACE's live data roomFactor times.
-func (k *Keeper) hasRoom(space wsm.FileSpace) (bool, error) {
+func (k *Keeper) hasRoom(space filestate.FileSpace) (bool, error) {
 	needed := uint64(space.LiveBytes()) * roomFactor
 	for _, dir := range k.deps.Volumes {
 		free, err := k.deps.Free(dir)
@@ -250,7 +250,7 @@ func (k *Keeper) hasRoom(space wsm.FileSpace) (bool, error) {
 
 // waitFor records, at most once per waitSaidEvery, that the compaction of a file
 // of SPACE waits for O to end, and answers how long to wait for the next look.
-func (k *Keeper) waitFor(o obstacle, space wsm.FileSpace) time.Duration {
+func (k *Keeper) waitFor(o obstacle, space filestate.FileSpace) time.Duration {
 	now := k.deps.Clock.Now()
 	if k.since.IsZero() {
 		k.since = now

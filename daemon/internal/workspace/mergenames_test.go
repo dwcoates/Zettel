@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // claimRepo answers a main worktree on disk that F's git resolves every
@@ -132,36 +132,36 @@ func TestCreateRefusesASuppliedNameAnUnlandedWorkspaceHolds(t *testing.T) {
 	merged := time.Unix(1_700_000_000, 0).UTC()
 	cases := []struct {
 		name      string
-		holder    wsm.Workspace
+		holder    workspacestate.Workspace
 		wantArm   string
 		wantOpen  bool
 		wantBuilt bool
 	}{
 		{
 			name:     "an open workspace of the name",
-			holder:   wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1"},
+			holder:   workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1"},
 			wantArm:  ArmNameHeld,
 			wantOpen: true,
 		},
 		{
 			name:    "a closed workspace that never landed",
-			holder:  wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1", Finished: true},
+			holder:  workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1", Finished: true},
 			wantArm: ArmNameHeld,
 		},
 		{
 			name:     "a workspace renamed away whose branch still carries the name",
-			holder:   wsm.Workspace{ID: "ws-inv", Name: "ABC/renamed", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1"},
+			holder:   workspacestate.Workspace{ID: "ws-inv", Name: "ABC/renamed", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1"},
 			wantArm:  ArmNameHeld,
 			wantOpen: true,
 		},
 		{
 			name:      "a space's lead holds no name by its space's name",
-			holder:    wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "space-ramdisk", Repo: "repo-1", Leads: wsm.SpaceSubsection},
+			holder:    workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "space-ramdisk", Repo: "repo-1", Leads: workspacestate.SpaceSubsection},
 			wantBuilt: true,
 		},
 		{
 			name:      "a landed workspace frees its name",
-			holder:    wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1", Finished: true, MergedAt: &merged},
+			holder:    workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-leak-investigation", Branch: "ABC/ramdisk-leak-investigation", Repo: "repo-1", Finished: true, MergedAt: &merged},
 			wantBuilt: true,
 		},
 	}
@@ -211,24 +211,24 @@ func TestCreateRefusesASuppliedNameAnUnlandedWorkspaceHolds(t *testing.T) {
 func TestCreateRetiresAClosedHolderWhoseWorkIsAllMerged(t *testing.T) {
 	cases := []struct {
 		name        string
-		arrange     func(f *fixture, holder *wsm.Workspace)
+		arrange     func(f *fixture, holder *workspacestate.Workspace)
 		wantRetired bool
 	}{
-		{name: "a clean holder whose HEAD is inside its parent branch is retired", arrange: func(*fixture, *wsm.Workspace) {}, wantRetired: true},
-		{name: "a dirty holder keeps the name", arrange: func(f *fixture, _ *wsm.Workspace) { f.git.dirty = true }},
+		{name: "a clean holder whose HEAD is inside its parent branch is retired", arrange: func(*fixture, *workspacestate.Workspace) {}, wantRetired: true},
+		{name: "a dirty holder keeps the name", arrange: func(f *fixture, _ *workspacestate.Workspace) { f.git.dirty = true }},
 		{name: "a holder with commits its parent branch lacks keeps the name",
-			arrange: func(f *fixture, _ *wsm.Workspace) { f.git.offPrimary = map[string]bool{"HEAD": true} }},
+			arrange: func(f *fixture, _ *workspacestate.Workspace) { f.git.offPrimary = map[string]bool{"HEAD": true} }},
 		{name: "a holder whose worktree is gone keeps the name",
-			arrange: func(_ *fixture, holder *wsm.Workspace) { holder.Dir = filepath.Join(holder.Dir, "gone") }},
+			arrange: func(_ *fixture, holder *workspacestate.Workspace) { holder.Dir = filepath.Join(holder.Dir, "gone") }},
 		{name: "a holder an open workspace was cut from keeps the name",
-			arrange: func(f *fixture, _ *wsm.Workspace) {
+			arrange: func(f *fixture, _ *workspacestate.Workspace) {
 				child := f.workspace("ws-child", t.TempDir())
 				parent := ids.WorkspaceID("ws-inv")
 				child.Parent = &parent
 				f.db.with(child)
 			}},
 		{name: "a holder opened again while it was judged keeps the name",
-			arrange: func(f *fixture, holder *wsm.Workspace) {
+			arrange: func(f *fixture, holder *workspacestate.Workspace) {
 				f.db.onWorkspace = func() {
 					reopened := *holder
 					reopened.Finished = false
@@ -243,7 +243,7 @@ func TestCreateRetiresAClosedHolderWhoseWorkIsAllMerged(t *testing.T) {
 			t.Setenv(PrefixEnv, "ABC")
 			t.Setenv(LegacyPrefixEnv, "")
 			repoDir := mainWorktree(t, f)
-			holder := wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-investigation-retired", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
+			holder := workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-investigation-retired", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
 				Finished: true, ParentBranch: "master", Dir: t.TempDir()}
 			f.git.existingBranches = map[string]bool{"master": true}
 			tc.arrange(f, &holder)
@@ -279,7 +279,7 @@ func TestCreateRetiresAClosedHolderWhoseWorkIsAllMerged(t *testing.T) {
 // retired holder freed its name for (2026-11-17, the merge queue lead): the
 // holder sat at the very directory the name derives, and once it is retired
 // the create registers there, the landed holder moved off it
-// (wsm.VacatedDir), rather than refused and undone.
+// (workspacestate.VacatedDir), rather than refused and undone.
 func TestCreateBuildsAtTheDirectoryARetiredHolderLeft(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
@@ -296,7 +296,7 @@ func TestCreateBuildsAtTheDirectoryARetiredHolderLeft(t *testing.T) {
 	if derived, err = normalizeDir(derived); err != nil {
 		t.Fatalf("normalizeDir: %v", err)
 	}
-	f.db.with(wsm.Workspace{ID: "ws-inv", Kind: wsm.WorkspaceKindRepository, Name: "ABC/ramdisk-investigation", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
+	f.db.with(workspacestate.Workspace{ID: "ws-inv", Kind: workspacestate.WorkspaceKindRepository, Name: "ABC/ramdisk-investigation", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
 		Finished: true, ParentBranch: "master", Dir: derived})
 	f.git.existingBranches = map[string]bool{"master": true}
 
@@ -308,7 +308,7 @@ func TestCreateBuildsAtTheDirectoryARetiredHolderLeft(t *testing.T) {
 		t.Fatalf("Create = (%+v, %v), want the workspace registered at %s", record, err, derived)
 	}
 	holder := f.db.workspaces["ws-inv"]
-	if holder.MergedAt == nil || holder.Dir != wsm.VacatedDir(derived, "ws-inv") {
+	if holder.MergedAt == nil || holder.Dir != workspacestate.VacatedDir(derived, "ws-inv") {
 		t.Fatalf("holder = %+v, want it retired and moved off %s", holder, derived)
 	}
 	if len(f.git.nuked) != 0 {
@@ -325,7 +325,7 @@ func TestCreateFailsLoudlyWhenAClosedHoldersWorkCannotBeJudged(t *testing.T) {
 	t.Setenv(PrefixEnv, "ABC")
 	t.Setenv(LegacyPrefixEnv, "")
 	repoDir := mainWorktree(t, f)
-	f.db.with(wsm.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-investigation", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
+	f.db.with(workspacestate.Workspace{ID: "ws-inv", Name: "ABC/ramdisk-investigation", Branch: "ABC/ramdisk-investigation", Repo: f.db.repositories[0].ID,
 		Finished: true, ParentBranch: "master", Dir: t.TempDir()})
 	f.git.existingBranches = map[string]bool{"master": true}
 	f.git.ancestorErr = errors.New("git gone")
@@ -387,7 +387,7 @@ func TestCreateRefusesASuppliedNameWhoseBranchExistsUnheld(t *testing.T) {
 	cases := []struct {
 		name string
 		// landed registers landed workspaces that named the branch.
-		landed     []wsm.Workspace
+		landed     []workspacestate.Workspace
 		probeErr   error
 		resolveErr error
 		wantArm    bool
@@ -397,9 +397,9 @@ func TestCreateRefusesASuppliedNameWhoseBranchExistsUnheld(t *testing.T) {
 	}{
 		{name: "a branch no workspace names", wantArm: true},
 		{name: "a branch a landed workspace left behind", wantArm: true, wantLanded: "ws-inv",
-			landed: []wsm.Workspace{{ID: "ws-inv", Name: branch, Branch: branch, MergedAt: &merged}}},
+			landed: []workspacestate.Workspace{{ID: "ws-inv", Name: branch, Branch: branch, MergedAt: &merged}}},
 		{name: "a branch two landed workspaces named names the later", wantArm: true, wantLanded: "ws-later",
-			landed: []wsm.Workspace{
+			landed: []workspacestate.Workspace{
 				{ID: "ws-earlier", Name: branch, Branch: branch, MergedAt: &merged},
 				{ID: "ws-later", Name: "renamed", Branch: branch, MergedAt: &mergedLater},
 			}},
@@ -475,7 +475,7 @@ func TestCreateRefusesASuppliedNameWhoseBranchExistsUnheld(t *testing.T) {
 func TestRegisteredHoldersHoldsASpaceLeadsBranchAndNotItsSpacesName(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.db.with(wsm.Workspace{ID: "lead", Name: "Performance", Branch: "space-performance", Leads: wsm.SpaceSubsection, Dir: t.TempDir()})
+	f.db.with(workspacestate.Workspace{ID: "lead", Name: "Performance", Branch: "space-performance", Leads: workspacestate.SpaceSubsection, Dir: t.TempDir()})
 
 	// Act
 	held, err := f.verbs.(*verbs).registeredHolders(context.Background())

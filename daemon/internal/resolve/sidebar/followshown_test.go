@@ -6,7 +6,8 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The shown section follows the selection (followshown.go).
@@ -28,7 +29,7 @@ func shownLabel(t *testing.T, r sidebar.Resolver) string {
 
 // followRegistry is shownRegistry showing OPEN with CURRENT selected.
 func followRegistry(current ids.WorkspaceID) sidebar.Registry {
-	reg := shownRegistry(wsm.ShowsOpen)
+	reg := shownRegistry(viewstate.ShowsOpen)
 	reg.Current = &current
 	for i := range reg.Workspaces {
 		reg.Workspaces[i].Current = reg.Workspaces[i].ID == current
@@ -37,8 +38,8 @@ func followRegistry(current ids.WorkspaceID) sidebar.Registry {
 }
 
 // selectionOf is the store's read-back of selecting CURRENT in REG.
-func readBackOfSelecting(reg sidebar.Registry, current ids.WorkspaceID) wsm.Selection {
-	sel := wsm.Selection{Current: current, Repository: reg.Repositories[0]}
+func readBackOfSelecting(reg sidebar.Registry, current ids.WorkspaceID) viewstate.Selection {
+	sel := viewstate.Selection{Current: current, Repository: reg.Repositories[0]}
 	for _, ws := range reg.Workspaces {
 		ws.Current = ws.ID == current
 		sel.Workspaces = append(sel.Workspaces, ws)
@@ -94,12 +95,12 @@ func TestTheShownSectionFollowsTheSelectedWorkspacesStandingChanges(t *testing.T
 	tests := []struct {
 		name   string
 		start  string
-		change func(ws *wsm.Workspace)
+		change func(ws *workspacestate.Workspace)
 		want   string
 	}{
-		{"backlogged", "w1", func(ws *wsm.Workspace) { ws.Backlogged = true; ws.BackloggedAt = at(time.Minute) }, sidebar.BacklogSectionLabel},
-		{"landed", "w1", func(ws *wsm.Workspace) { *ws = mergedAt(string(ws.ID), time.Minute) }, sidebar.MergedSectionLabel},
-		{"reopened from the backlog", "b1", func(ws *wsm.Workspace) { ws.Backlogged = false }, sidebar.OpenSectionLabel},
+		{"backlogged", "w1", func(ws *workspacestate.Workspace) { ws.Backlogged = true; ws.BackloggedAt = at(time.Minute) }, sidebar.BacklogSectionLabel},
+		{"landed", "w1", func(ws *workspacestate.Workspace) { *ws = mergedAt(string(ws.ID), time.Minute) }, sidebar.MergedSectionLabel},
+		{"reopened from the backlog", "b1", func(ws *workspacestate.Workspace) { ws.Backlogged = false }, sidebar.OpenSectionLabel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,7 +133,7 @@ func TestAHandPickIsBrowsedUntilTheNextSelection(t *testing.T) {
 	r.SetSelected("b1")
 
 	// Act and Assert, step by step.
-	r.PickSection(wsm.ShowsOpen)
+	r.PickSection(viewstate.ShowsOpen)
 	if got := shownLabel(t, r); got != sidebar.OpenSectionLabel {
 		t.Fatalf("after the pick, shown = %q, want Open", got)
 	}
@@ -153,7 +154,7 @@ func TestAPickOfAnotherSectionInTheRegistryIsBrowsed(t *testing.T) {
 
 	// Act: the registry's persisted pick changes while b1 stays selected.
 	reg := followRegistry("b1")
-	reg.View.Shown = wsm.ShowsRecentlyMerged
+	reg.View.Shown = viewstate.ShowsRecentlyMerged
 	r.SetRegistry(reg)
 
 	// Assert
@@ -165,7 +166,7 @@ func TestAPickOfAnotherSectionInTheRegistryIsBrowsed(t *testing.T) {
 func TestAnUnselectedRosterShowsTheRegistrysPick(t *testing.T) {
 	// Arrange and Act
 	r, _ := newResolver(t)
-	reg := shownRegistry(wsm.ShowsBacklog)
+	reg := shownRegistry(viewstate.ShowsBacklog)
 	r.SetRegistry(reg)
 
 	// Assert

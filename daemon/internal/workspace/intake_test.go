@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -18,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
 )
 
 // intakeBrief is the brief every arranged intake workspace is handed.
@@ -165,7 +167,7 @@ func TestAnIntakeCreateSpecThatContradictsItselfIsRefused(t *testing.T) {
 		{name: "a child", arrange: func(spec *CreateSpec) { spec.Parent = &parent }},
 		{name: "a fork", arrange: func(spec *CreateSpec) { spec.ForkFrom = &parent }},
 		{name: "an intake card on no intake", arrange: func(spec *CreateSpec) {
-			spec.Intake, spec.IntakeCard = false, &wsm.IntakeCard{Asker: "w1", Row: "row-1"}
+			spec.Intake, spec.IntakeCard = false, &workspacestate.IntakeCard{Asker: "w1", Row: "row-1"}
 		}},
 	}
 	for _, tt := range tests {
@@ -196,7 +198,7 @@ func TestAnIntakeCreateSpecThatContradictsItselfIsRefused(t *testing.T) {
 }
 
 // intakeWorkspace arranges a quiet intake workspace in a real directory.
-func intakeWorkspace(t *testing.T, f *fixture) wsm.Workspace {
+func intakeWorkspace(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	ws := f.workspace("w1", t.TempDir())
 	f.db.intakes[ws.ID] = true
@@ -226,7 +228,7 @@ func TestATurnEndRetiresAQuietIntakeWorkspace(t *testing.T) {
 		t.Fatal("the retired intake workspace was not closed")
 	}
 	for _, closure := range closures {
-		if closure.By != wsm.FinishByDaemon {
+		if closure.By != workspacestate.FinishByDaemon {
 			t.Errorf("closure by %q, want every close of the retirement recorded as the daemon's", closure.By)
 		}
 	}
@@ -239,7 +241,7 @@ func TestATurnEndRetiresAnIntakeWorkspaceThatAlsoAskedToCloseItself(t *testing.T
 	// Arrange
 	f := newFixture(t)
 	ws := intakeWorkspace(t, f)
-	if err := f.db.RequestFinish(context.Background(), ws.ID, wsm.FinishRequest{At: f.verbs.(*verbs).now(), By: wsm.FinishByAgent}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), ws.ID, workspacestate.FinishRequest{At: f.verbs.(*verbs).now(), By: workspacestate.FinishByAgent}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 
@@ -256,7 +258,7 @@ func TestAnIntakeWorkspaceWithSomethingStandingIsRetiredAtALaterTurnEnd(t *testi
 	// Arrange: a held prompt blocks the first turn end's retirement.
 	f := newFixture(t)
 	ws := intakeWorkspace(t, f)
-	f.db.held[ws.ID] = []wsm.HeldPrompt{{Turn: "held-1"}}
+	f.db.held[ws.ID] = []promptstate.HeldPrompt{{Turn: "held-1"}}
 
 	// Act
 	first := f.verbs.RetireIntakeAtTurnEnd(context.Background(), ws.ID)
@@ -352,23 +354,23 @@ func questionFixture(t *testing.T) (*fixture, string) {
 }
 
 // questionCard is the card every arranged question is asked about.
-var questionCard = wsm.IntakeCard{Asker: "w1", Row: "row-1"}
+var questionCard = workspacestate.IntakeCard{Asker: "w1", Row: "row-1"}
 
 // cardSend records every workspace a card's question is sent to, answering
 // REFUSED and ERR.
 type cardSend struct {
-	to      []wsm.Workspace
+	to      []workspacestate.Workspace
 	refused *zettelv1.SubmitPromptError
 	err     error
 }
 
-func (c *cardSend) send(_ context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
+func (c *cardSend) send(_ context.Context, to workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
 	c.to = append(c.to, to)
 	return c.refused, c.err
 }
 
 // addressee registers an open workspace named NAME in the fixture's registry.
-func addressee(t *testing.T, f *fixture, id ids.WorkspaceID, name string) wsm.Workspace {
+func addressee(t *testing.T, f *fixture, id ids.WorkspaceID, name string) workspacestate.Workspace {
 	t.Helper()
 	ws := f.workspace(id, t.TempDir())
 	ws.Name = name
@@ -429,17 +431,17 @@ func TestAskAboutCardRecordsTheCardWithItsIntakeWorkspace(t *testing.T) {
 func TestAskAboutCardSendsToTheWorkspaceAlreadyAddressingTheCard(t *testing.T) {
 	tests := []struct {
 		name       string
-		addressees func(work, intake ids.WorkspaceID) wsm.CardAddressees
+		addressees func(work, intake ids.WorkspaceID) workspacestate.CardAddressees
 		want       string
 	}{
-		{name: "the workspace the intake created", addressees: func(work, _ ids.WorkspaceID) wsm.CardAddressees {
-			return wsm.CardAddressees{Work: &work}
+		{name: "the workspace the intake created", addressees: func(work, _ ids.WorkspaceID) workspacestate.CardAddressees {
+			return workspacestate.CardAddressees{Work: &work}
 		}, want: "card-work"},
-		{name: "the intake still taking the first question in", addressees: func(_, intake ids.WorkspaceID) wsm.CardAddressees {
-			return wsm.CardAddressees{OpenIntake: &intake}
+		{name: "the intake still taking the first question in", addressees: func(_, intake ids.WorkspaceID) workspacestate.CardAddressees {
+			return workspacestate.CardAddressees{OpenIntake: &intake}
 		}, want: "question-intake-1"},
-		{name: "the created workspace over the intake still open", addressees: func(work, intake ids.WorkspaceID) wsm.CardAddressees {
-			return wsm.CardAddressees{Work: &work, OpenIntake: &intake}
+		{name: "the created workspace over the intake still open", addressees: func(work, intake ids.WorkspaceID) workspacestate.CardAddressees {
+			return workspacestate.CardAddressees{Work: &work, OpenIntake: &intake}
 		}, want: "card-work"},
 	}
 	for _, tt := range tests {
@@ -475,7 +477,7 @@ func TestAskAboutCardAnswersTheAddresseesRefusal(t *testing.T) {
 	// Arrange
 	f, _ := questionFixture(t)
 	work := addressee(t, f, "w-work", "card-work")
-	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+	f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
 	refusal := &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_NoSession{NoSession: &zettelv1.SubmitPromptNoSession{}}}
 	sent := &cardSend{refused: refusal}
 
@@ -498,10 +500,10 @@ func TestAQuestionHandedToAnOpenIntakeHoldsOffItsRetirement(t *testing.T) {
 	// Arrange
 	f, _ := questionFixture(t)
 	intake := addressee(t, f, "w-intake", "question-intake-1")
-	f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &intake.ID}
+	f.db.cardAddressees = workspacestate.CardAddressees{OpenIntake: &intake.ID}
 	v := f.mutable(t)
 	heldDuringSend := false
-	send := func(context.Context, wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
+	send := func(context.Context, workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
 		heldDuringSend = !v.intakeHandoffs.TryLock()
 		if !heldDuringSend {
 			v.intakeHandoffs.Unlock()
@@ -568,11 +570,11 @@ func TestAskAboutCardFails(t *testing.T) {
 		}, operation: opIntake},
 		{name: "the addressee's record cannot be read", asker: "w1", arrange: func(_ *testing.T, f *fixture, _ *cardSend) {
 			gone := ids.WorkspaceID("w-gone")
-			f.db.cardAddressees = wsm.CardAddressees{Work: &gone}
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &gone}
 		}, operation: opIntake},
 		{name: "the send to the addressee fails", asker: "w1", arrange: func(t *testing.T, f *fixture, sent *cardSend) {
 			work := addressee(t, f, "w-work", "card-work")
-			f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
 			sent.err = errors.New("the daemon is shutting down")
 		}, operation: opIntake},
 	}
@@ -624,13 +626,13 @@ func TestTheShippedQuestionIntakeBriefSendsReworkToTheWorkspaceThatMadeIt(t *tes
 // intakeRequest and intakePromptKey name the arranged question's create and
 // its intake's first prompt, sent by w1 under "k1".
 var (
-	intakeRequest   = wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: cardQuestionRequest("w1", "k1")}
+	intakeRequest   = linkstate.ServiceRequest{Service: linkstate.ServiceCardIntake, ID: cardQuestionRequest("w1", "k1")}
 	intakePromptKey = initialPromptKey(intakeRequest)
 )
 
 // askOnce hands the arranged question over once, answering the intake
 // workspace it made.
-func askOnce(t *testing.T, f *fixture) wsm.Workspace {
+func askOnce(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	answer, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", (&cardSend{}).send)
 	if err != nil {
@@ -645,7 +647,7 @@ func recordFirstTurn(t *testing.T, f *fixture, intake ids.WorkspaceID) ids.TurnI
 	t.Helper()
 	claim := f.db.keyClaims[claimKey{intake, intakePromptKey}]
 	claim.accepted = false
-	f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: claim.turn, Workspace: intake, Text: "why"})
+	f.db.putTurns = append(f.db.putTurns, promptstate.Turn{ID: claim.turn, Workspace: intake, Text: "why"})
 	return claim.turn
 }
 
@@ -673,7 +675,7 @@ func TestAskAboutCardTriedAgainFindsTheIntakeThatHasItsQuestion(t *testing.T) {
 		}, wantPrompts: 2},
 		{name: "a daemon from before first prompts were claimed made it", since: func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
 			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
-			f.db.putTurns = append(f.db.putTurns, wsm.Turn{
+			f.db.putTurns = append(f.db.putTurns, promptstate.Turn{
 				ID: "turn-old", Workspace: intake, Text: "why",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED.String(),
 			})
@@ -688,7 +690,7 @@ func TestAskAboutCardTriedAgainFindsTheIntakeThatHasItsQuestion(t *testing.T) {
 			// Arrange: the intake is the card's addressee from now on.
 			f, _ := questionFixture(t)
 			made := askOnce(t, f)
-			f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &made.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{OpenIntake: &made.ID}
 			tt.since(t, f, made.ID)
 			sent := &cardSend{}
 
@@ -725,7 +727,7 @@ func TestAskAboutCardTriedAgainReplacesAnIntakeNeverHandedItsQuestion(t *testing
 		}},
 		{name: "the first try died before the prompt's claim, and somebody else prompted the intake since", since: func(f *fixture, intake ids.WorkspaceID) {
 			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
-			f.db.putTurns = append(f.db.putTurns, wsm.Turn{
+			f.db.putTurns = append(f.db.putTurns, promptstate.Turn{
 				ID: "turn-other", Workspace: intake, Text: "what are you doing",
 				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String(),
 			})
@@ -786,7 +788,7 @@ func TestAskAboutCardSettlesTheOpenIntakeBeforeItHandsItAnotherQuestion(t *testi
 			// Arrange
 			f, _ := questionFixture(t)
 			first := askOnce(t, f)
-			f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &first.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{OpenIntake: &first.ID}
 			tt.since(t, f, first.ID)
 			sent := &cardSend{}
 
@@ -817,7 +819,7 @@ func TestAskAboutCardNeverHandsAQuestionToAnIntakeItDidNotSettle(t *testing.T) {
 	first := askOnce(t, f)
 	f.db.keyClaims[claimKey{first.ID, intakePromptKey}].accepted = false
 	work := addressee(t, f, "w-work", "card-work")
-	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID, OpenIntake: &first.ID}
+	f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID, OpenIntake: &first.ID}
 	f.db.afterCardAddressees = func() { f.db.cardAddressees.Work = nil }
 	sent := &cardSend{}
 
@@ -840,7 +842,7 @@ func TestAskAboutCardSendsToAnAddresseeWhileTheCreateGateIsShut(t *testing.T) {
 	// Arrange
 	f, _ := questionFixture(t)
 	work := addressee(t, f, "w-work", "card-work")
-	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+	f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
 	f.creates.Close("")
 	sent := &cardSend{}
 
@@ -866,7 +868,7 @@ func TestAskAboutCardStartsOverOnceTheCreateGateLetsItIn(t *testing.T) {
 	}{
 		{name: "and makes the intake", meanwhile: func(*fixture, ids.WorkspaceID) {}, wantCreated: 1},
 		{name: "and sends to a workspace that took the card up meanwhile", meanwhile: func(f *fixture, work ids.WorkspaceID) {
-			f.db.cardAddressees = wsm.CardAddressees{Work: &work}
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &work}
 		}, wantSent: 1},
 	}
 	for _, tt := range tests {
@@ -979,11 +981,11 @@ func TestAskAboutCardIsStopped(t *testing.T) {
 			// Arrange: the send answers only once its context ends.
 			f, _ := questionFixture(t)
 			work := addressee(t, f, "w-work", "card-work")
-			f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
 			ctx, end := context.WithCancel(context.Background())
 			defer end()
 			tt.arrange(f.mutable(t), end)
-			send := func(ctx context.Context, _ wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
+			send := func(ctx context.Context, _ workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
 				<-ctx.Done()
 				return nil, ctx.Err()
 			}
@@ -1035,12 +1037,12 @@ func TestAskAboutCardTriedAgainGoesBackToTheAddresseeItWasSentTo(t *testing.T) {
 			first := addressee(t, f, "w-work", "card-work")
 			other := addressee(t, f, "w-other", "card-other")
 			request := cardQuestionRequest("w1", "k1")
-			f.db.recordRequest(wsm.ServiceCardQuestion, request, first.ID)
+			f.db.recordRequest(linkstate.ServiceCardQuestion, request, first.ID)
 			f.db.claimKeyFor(first.ID, CardQuestionKey("k1"), "turn-1", tt.accepted)
 			if tt.finished {
 				finishedIntake(f, first.ID)
 			}
-			f.db.cardAddressees = wsm.CardAddressees{Work: &other.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &other.ID}
 			sent := &cardSend{}
 
 			// Act
@@ -1053,7 +1055,7 @@ func TestAskAboutCardTriedAgainGoesBackToTheAddresseeItWasSentTo(t *testing.T) {
 			if answer.Recipient.ID != tt.want || (len(sent.to) == 1) != tt.wantSent {
 				t.Fatalf("answered %s, sent to %+v; want %s, sent %v", answer.Recipient.ID, sent.to, tt.want, tt.wantSent)
 			}
-			if got := f.db.serviceRequests[[2]string{wsm.ServiceCardQuestion, request}]; got != tt.want {
+			if got := f.db.serviceRequests[[2]string{linkstate.ServiceCardQuestion, request}]; got != tt.want {
 				t.Fatalf("the question is recorded for %q, want %q", got, tt.want)
 			}
 			if len(f.git.created) != 0 {
@@ -1067,10 +1069,10 @@ func TestAskAboutCardRecordsItsAddresseeBeforeItSends(t *testing.T) {
 	// Arrange
 	f, _ := questionFixture(t)
 	work := addressee(t, f, "w-work", "card-work")
-	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+	f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
 	var recorded ids.WorkspaceID
-	send := func(context.Context, wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
-		recorded = f.db.serviceRequests[[2]string{wsm.ServiceCardQuestion, cardQuestionRequest("w1", "k1")}]
+	send := func(context.Context, workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
+		recorded = f.db.serviceRequests[[2]string{linkstate.ServiceCardQuestion, cardQuestionRequest("w1", "k1")}]
 		return nil, nil
 	}
 
@@ -1096,8 +1098,8 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 	afterSend := func(failing func(f *fixture)) func(t *testing.T, f *fixture) {
 		return func(t *testing.T, f *fixture) {
 			work := addressee(t, f, "w-work", "card-work")
-			f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
-			f.db.recordRequest(wsm.ServiceCardQuestion, cardQuestionRequest("w1", "k1"), work.ID)
+			f.db.cardAddressees = workspacestate.CardAddressees{Work: &work.ID}
+			f.db.recordRequest(linkstate.ServiceCardQuestion, cardQuestionRequest("w1", "k1"), work.ID)
 			failing(f)
 		}
 	}
@@ -1107,10 +1109,10 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 		operation string
 	}{
 		{name: "the intake's record of the question cannot be read", arrange: func(_ *testing.T, f *fixture) {
-			f.db.serviceRequestErr = map[string]error{wsm.ServiceCardIntake: errFake}
+			f.db.serviceRequestErr = map[string]error{linkstate.ServiceCardIntake: errFake}
 		}, operation: opIntake},
 		{name: "the addressee's record of the question cannot be read", arrange: func(_ *testing.T, f *fixture) {
-			f.db.serviceRequestErr = map[string]error{wsm.ServiceCardQuestion: errFake}
+			f.db.serviceRequestErr = map[string]error{linkstate.ServiceCardQuestion: errFake}
 		}, operation: opIntake},
 		{name: "the intake cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
 			f.db.recordRequest(intakeRequest.Service, intakeRequest.ID, "w-gone")
@@ -1139,7 +1141,7 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 		}), operation: opIntake},
 		{name: "what the card's open intake was made for cannot be read", arrange: func(t *testing.T, f *fixture) {
 			intake := addressee(t, f, "w-intake", "question-intake-1")
-			f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &intake.ID}
+			f.db.cardAddressees = workspacestate.CardAddressees{OpenIntake: &intake.ID}
 			f.db.requestOfErr = errFake
 		}, operation: opIntake},
 		{name: "the intake cannot be undone", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
@@ -1150,7 +1152,7 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 			f.db.keyAcceptedErr = errFake
 		}), operation: opIntake},
 		{name: "the addressee sent to cannot be read", arrange: afterSend(func(f *fixture) {
-			f.db.recordRequest(wsm.ServiceCardQuestion, cardQuestionRequest("w1", "k1"), "w-gone")
+			f.db.recordRequest(linkstate.ServiceCardQuestion, cardQuestionRequest("w1", "k1"), "w-gone")
 		}), operation: opIntake},
 		{name: "the addressee cannot be recorded", arrange: afterSend(func(f *fixture) {
 			f.db.putRequestErr = errFake
@@ -1201,7 +1203,7 @@ func TestARequestedCreateHandsItsFirstPromptOverUnderAClaim(t *testing.T) {
 // reactionRequest is the Watcher's request every arranged reaction's intake is
 // made for, and reactionPromptKey its first prompt's key.
 var (
-	reactionRequest   = wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: "slack-intake-1"}
+	reactionRequest   = linkstate.ServiceRequest{Service: linkstate.ServiceWatcher, ID: "slack-intake-1"}
 	reactionPromptKey = initialPromptKey(reactionRequest)
 )
 
@@ -1228,7 +1230,7 @@ func TestCreateIntakeOfARequestMadeAgainFinishesWhatTheFirstTryBegan(t *testing.
 		{name: "between the queue and the acceptance's record", died: func(f *fixture, intake ids.WorkspaceID) {
 			claim := f.db.keyClaims[claimKey{intake, reactionPromptKey}]
 			claim.accepted = false
-			f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: claim.turn, Workspace: intake, Text: "the brief"})
+			f.db.putTurns = append(f.db.putTurns, promptstate.Turn{ID: claim.turn, Workspace: intake, Text: "the brief"})
 		}, wantSame: true, wantPrompts: 2},
 	}
 	for _, tt := range tests {
@@ -1290,7 +1292,7 @@ func TestCreateIntakeOfARequestLooksForItUnderTheCreateGate(t *testing.T) {
 func TestCreateIntakeOfARequestThatCannotBeReadMakesNothing(t *testing.T) {
 	// Arrange
 	f, repo := intakeFixture(t)
-	f.db.serviceRequestErr = map[string]error{wsm.ServiceWatcher: errFake}
+	f.db.serviceRequestErr = map[string]error{linkstate.ServiceWatcher: errFake}
 
 	// Act
 	_, err := f.verbs.CreateIntake(context.Background(), reactionSpec(repo))
@@ -1394,7 +1396,7 @@ func TestAQuestionsRecordThatFailsIsAnsweredAndLogged(t *testing.T) {
 			return f.verbs.BeginCardQuestion(context.Background(), "w1", "k1")
 		}},
 		{name: "as it is read", try: func(f *fixture) error {
-			f.db.serviceRequestErr = map[string]error{wsm.ServiceCardQuestionBegun: errFake}
+			f.db.serviceRequestErr = map[string]error{linkstate.ServiceCardQuestionBegun: errFake}
 			_, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
 			return err
 		}},

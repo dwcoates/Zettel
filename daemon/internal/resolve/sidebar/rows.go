@@ -4,20 +4,21 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // rowContext is everything a row needs that is not the workspace record
 // itself, assembled once per render rather than looked up per row.
 type rowContext struct {
 	// sessions are the durable session records, by workspace.
-	sessions map[ids.WorkspaceID]*wsm.Session
+	sessions map[ids.WorkspaceID]*sessionstate.Session
 	// selected is the current selection, nil when none is.
 	selected *ids.WorkspaceID
 	// cause is the operation whose fact is being rendered.
@@ -26,7 +27,7 @@ type rowContext struct {
 	// (causeOf); nil outside one.
 	causes map[ids.WorkspaceID]string
 	// children are each workspace's children, by parent (childrenOf).
-	children map[ids.WorkspaceID][]wsm.Workspace
+	children map[ids.WorkspaceID][]workspacestate.Workspace
 	// arms are every workspace's status arm for this render (resolveArms),
 	// decided before any row is drawn.
 	arms map[ids.WorkspaceID]string
@@ -50,7 +51,7 @@ func (rc rowContext) causeOf(ws ids.WorkspaceID) string {
 // registry does not carry is the invariant violation the sections already log
 // and leave out of their grouping (assertRepositoryInvariant); its row is
 // logged the same way and carries no repository.
-func (r *resolver) rowRepository(rec wsm.Workspace, log dlog.Logger) *frontendv1.RosterRowRepository {
+func (r *resolver) rowRepository(rec workspacestate.Workspace, log dlog.Logger) *frontendv1.RosterRowRepository {
 	if repo, ok := r.repositoryOf(rec); ok {
 		return &frontendv1.RosterRowRepository{Name: repo.Name}
 	}
@@ -69,7 +70,7 @@ func (r *resolver) rowRepository(rec wsm.Workspace, log dlog.Logger) *frontendv1
 // A ROW WHOSE INPUTS DID NOT MOVE IS KEPT (kept.go): its facts were derived
 // from them, and its row built from them, by a render before. An on-demand row
 // (readOnly) is always built, and never kept.
-func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterRow {
+func (r *resolver) row(rec workspacestate.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterRow {
 	if r.readOnly {
 		return r.buildRow(rec, rc, nil, rowKey{}, log)
 	}
@@ -88,7 +89,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 
 // buildRow composes REC's row from its facts, and keeps both on K under KEY;
 // K is nil for an on-demand row, which keeps nothing.
-func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKey, log dlog.Logger) *frontendv1.RosterRow {
+func (r *resolver) buildRow(rec workspacestate.Workspace, rc rowContext, k *kept, key rowKey, log dlog.Logger) *frontendv1.RosterRow {
 	s := r.state.workspace(rec.ID)
 	session := rc.sessions[rec.ID]
 	// THE ROW'S RECORDS ARE ITS WORKSPACE'S, in its own sink (logFor), never
@@ -296,7 +297,7 @@ func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKe
 // a closed one reopened, with its merge's revert offered when it merged. A
 // chat thread and a retired intake workspace are drawn as no row, so a row
 // built for one is a defect.
-func clickOf(rec wsm.Workspace, log dlog.Logger) *frontendv1.RosterRowClick {
+func clickOf(rec workspacestate.Workspace, log dlog.Logger) *frontendv1.RosterRowClick {
 	switch l := listOf(rec); l {
 	case listOpen:
 		return &frontendv1.RosterRowClick{Click: &frontendv1.RosterRowClick_Select{Select: &frontendv1.RosterRowClickSelect{}}}
@@ -344,7 +345,7 @@ func availability(s *wsState) *frontendv1.RosterRowAvailability {
 // for a workspace the user never interacted with. It is the ONE reading every
 // row that states the recency takes (lastInteracted, the thread rows), and S
 // may be nil for a workspace this resolver holds no facts of.
-func interactedAt(rec wsm.Workspace, s *wsState) *time.Time {
+func interactedAt(rec workspacestate.Workspace, s *wsState) *time.Time {
 	at := rec.InteractedAt
 	if s != nil && s.interactedAt != nil && (at == nil || s.interactedAt.After(*at)) {
 		at = s.interactedAt
@@ -355,7 +356,7 @@ func interactedAt(rec wsm.Workspace, s *wsState) *time.Time {
 // lastInteracted states a workspace row's interaction recency (interactedAt),
 // nil for a workspace the user never interacted with. Like lastSelected it is
 // never drawn.
-func lastInteracted(rec wsm.Workspace, s *wsState) *frontendv1.RosterRowLastInteracted {
+func lastInteracted(rec workspacestate.Workspace, s *wsState) *frontendv1.RosterRowLastInteracted {
 	at := interactedAt(rec, s)
 	if at == nil {
 		return nil
@@ -366,7 +367,7 @@ func lastInteracted(rec wsm.Workspace, s *wsState) *frontendv1.RosterRowLastInte
 // lastSelected resolves the row's durable selection instant, or nil for a
 // workspace the user never selected. It is NOT the when-column (see when):
 // the column shows activity, and this field is never drawn.
-func lastSelected(rec wsm.Workspace) *frontendv1.RosterRowLastSelected {
+func lastSelected(rec workspacestate.Workspace) *frontendv1.RosterRowLastSelected {
 	if rec.LastSelectedAt == nil {
 		return nil
 	}
@@ -376,7 +377,7 @@ func lastSelected(rec wsm.Workspace) *frontendv1.RosterRowLastSelected {
 // lastTurnEnded resolves the row's durable turn-end instant, or nil for a
 // workspace none of whose turns has closed. Like lastSelected it is never
 // drawn: the when-column shows the running turn, not this.
-func lastTurnEnded(rec wsm.Workspace) *frontendv1.RosterRowLastTurnEnded {
+func lastTurnEnded(rec workspacestate.Workspace) *frontendv1.RosterRowLastTurnEnded {
 	if rec.LastTurnEndedAt == nil {
 		return nil
 	}
@@ -403,7 +404,7 @@ func runningTurnStart(clock *frontendv1.FooterClock) *int64 {
 // and so counts from that turn's START (wsm MergeTurnStartedAt) whatever
 // turns the merge itself runs. mergeStartedAt and turnStartedAt
 // are the row's one reading of the footer, which the when-column draws too.
-func lastTurnBoundary(rec wsm.Workspace, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowLastTurnBoundary {
+func lastTurnBoundary(rec workspacestate.Workspace, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowLastTurnBoundary {
 	var at *time.Time
 	switch {
 	case mergeStartedAt != nil:
@@ -424,7 +425,7 @@ func lastTurnBoundary(rec wsm.Workspace, mergeStartedAt, turnStartedAt *int64) *
 // the running turn's start, turnStartedAt, while one runs (the same
 // reading the boundary and the when-column share), else the durable newest
 // start.
-func lastTurnStarted(rec wsm.Workspace, turnStartedAt *int64) *frontendv1.RosterRowLastTurnStarted {
+func lastTurnStarted(rec workspacestate.Workspace, turnStartedAt *int64) *frontendv1.RosterRowLastTurnStarted {
 	if turnStartedAt != nil {
 		return &frontendv1.RosterRowLastTurnStarted{AtMs: *turnStartedAt}
 	}
@@ -441,7 +442,7 @@ func lastTurnStarted(rec wsm.Workspace, turnStartedAt *int64) *frontendv1.Roster
 // and LIVE, the one this daemon stamped (wsState.statusChangedAt), whichever
 // is later. The selection instant is deliberately not among them: viewing a
 // workspace is not an update to it. Like lastSelected it is never drawn.
-func lastUpdated(rec wsm.Workspace, live *time.Time) *frontendv1.RosterRowLastUpdated {
+func lastUpdated(rec workspacestate.Workspace, live *time.Time) *frontendv1.RosterRowLastUpdated {
 	var closedAt *time.Time
 	if rec.Finish != nil {
 		closedAt = &rec.Finish.At
@@ -460,32 +461,32 @@ func lastUpdated(rec wsm.Workspace, live *time.Time) *frontendv1.RosterRowLastUp
 // or an outcome outside wsm's declared set is impossible (the record refuses
 // it at the write and at the read), so reaching one here fails hard. A finish
 // recorded before outcomes were leaves the outcome unassigned.
-func closure(rec wsm.Workspace, log dlog.Logger) *frontendv1.RosterRowFinish {
+func closure(rec workspacestate.Workspace, log dlog.Logger) *frontendv1.RosterRowFinish {
 	if rec.Finish == nil {
 		return nil
 	}
 	out := &frontendv1.RosterRowFinish{AtMs: rec.Finish.At.UnixMilli()}
 	switch rec.Finish.By {
-	case wsm.FinishByUser:
+	case workspacestate.FinishByUser:
 		out.By = &frontendv1.RosterRowFinish_User{User: &frontendv1.RosterRowFinishByUser{}}
-	case wsm.FinishByAgent:
+	case workspacestate.FinishByAgent:
 		out.By = &frontendv1.RosterRowFinish_Agent{Agent: &frontendv1.RosterRowFinishByAgent{}}
-	case wsm.FinishByMerge:
+	case workspacestate.FinishByMerge:
 		out.By = &frontendv1.RosterRowFinish_Merge{Merge: &frontendv1.RosterRowFinishByMerge{}}
-	case wsm.FinishByDaemon:
+	case workspacestate.FinishByDaemon:
 		out.By = &frontendv1.RosterRowFinish_Daemon{Daemon: &frontendv1.RosterRowFinishByDaemon{}}
 	default:
 		log.Error("daemon.sidebar.closure", "the finish record names an undeclared cause", dlog.Context{"finished_by": string(rec.Finish.By)})
 		panic(fmt.Sprintf("sidebar: workspace %s: undeclared finish cause %q", rec.ID, rec.Finish.By))
 	}
 	switch rec.Finish.Outcome {
-	case wsm.OutcomeLanded:
+	case workspacestate.OutcomeLanded:
 		out.Outcome = &frontendv1.RosterRowFinish_Landed{Landed: &frontendv1.RosterRowFinishLanded{}}
-	case wsm.OutcomeDelivered:
+	case workspacestate.OutcomeDelivered:
 		out.Outcome = &frontendv1.RosterRowFinish_Delivered{Delivered: &frontendv1.RosterRowFinishDelivered{}}
-	case wsm.OutcomeAbandoned:
+	case workspacestate.OutcomeAbandoned:
 		out.Outcome = &frontendv1.RosterRowFinish_Abandoned{Abandoned: &frontendv1.RosterRowFinishAbandoned{}}
-	case wsm.OutcomeUnrecorded:
+	case workspacestate.OutcomeUnrecorded:
 	default:
 		log.Error("daemon.sidebar.closure", "the finish record names an undeclared outcome", dlog.Context{"finish_outcome": string(rec.Finish.Outcome)})
 		panic(fmt.Sprintf("sidebar: workspace %s: undeclared finish outcome %q", rec.ID, rec.Finish.Outcome))
@@ -502,7 +503,7 @@ func closure(rec wsm.Workspace, log dlog.Logger) *frontendv1.RosterRowFinish {
 // what clears it, so the workspace being looked at never wears one: the daemon
 // stamps the selection the moment SelectWorkspace arrives, and the marker goes
 // with it rather than waiting for WSM to echo the clear back.
-func attention(rec wsm.Workspace, current bool) bool {
+func attention(rec workspacestate.Workspace, current bool) bool {
 	return rec.Attention && !current
 }
 
@@ -512,7 +513,7 @@ func attention(rec wsm.Workspace, current bool) bool {
 // nothing: OPEN BEATS MERGED, so a merged workspace that was reopened is drawn
 // like any open one. A row's own RosterRowFinished is the finish alone, never
 // a kill: a killed workspace stays open, and keeps its tab.
-func recedes(rec wsm.Workspace, session *wsm.Session) bool {
+func recedes(rec workspacestate.Workspace, session *sessionstate.Session) bool {
 	if rec.Finished {
 		return true
 	}
@@ -547,7 +548,7 @@ func recedes(rec wsm.Workspace, session *wsm.Session) bool {
 // MergeStartedAt and TurnClock), never state this resolver keeps for itself,
 // so the row and the strip cannot disagree; a clock with a start and an end
 // is the last turn's, frozen, and no turn is running.
-func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowWhen {
+func when(rec workspacestate.Workspace, labelledSince *time.Time, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowWhen {
 	out := &frontendv1.RosterRowWhen{}
 	switch {
 	case labelledSince != nil:
@@ -581,7 +582,7 @@ func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt, turnStart
 // rather than a string on the panel. The commit count is the record's as the
 // last turn close (or, merged, the landing) left it; a workspace never counted
 // carries no count line.
-func detail(rec wsm.Workspace, title string, rc rowContext) *frontendv1.RosterRowDetail {
+func detail(rec workspacestate.Workspace, title string, rc rowContext) *frontendv1.RosterRowDetail {
 	out := &frontendv1.RosterRowDetail{}
 	if rec.Branch != "" {
 		out.Branch = &frontendv1.RosterRowDetailBranch{Name: rec.Branch}
@@ -614,8 +615,8 @@ func detail(rec wsm.Workspace, title string, rc rowContext) *frontendv1.RosterRo
 // whichever section draws it. Unlike nest, which nests a row only under a
 // parent drawn beside it, the detail panel names every child. A workspace
 // recorded as its own parent is ill-formed and lists nothing.
-func childrenOf(in []wsm.Workspace) map[ids.WorkspaceID][]wsm.Workspace {
-	out := map[ids.WorkspaceID][]wsm.Workspace{}
+func childrenOf(in []workspacestate.Workspace) map[ids.WorkspaceID][]workspacestate.Workspace {
+	out := map[ids.WorkspaceID][]workspacestate.Workspace{}
 	for _, ws := range sortWorkspaces(in) {
 		if ws.Parent == nil || *ws.Parent == ws.ID {
 			continue

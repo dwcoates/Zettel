@@ -8,7 +8,8 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opServing is the operation every serving claim the fleet makes is recorded
@@ -43,7 +44,7 @@ const opServing = "daemon.workspace.serving"
 // A WORKSPACE THAT FINISHED UNDER ITS BRING-UP IS NOT CLAIMED: the finish
 // owns its outcome, stopping the session it finds held here, and the caller
 // ends the bring-up on bringup.ErrWorkspaceClosed, as a start refused before
-// it began does. The wrapped wsm.ErrFinished says which claim refused it.
+// it began does. The wrapped workspacestate.ErrFinished says which claim refused it.
 //
 // A FAILED CLAIM FAILS THE BRING-UP, loudly. The caller has already recorded
 // the client in the session map, so the shim is never left running with
@@ -51,7 +52,7 @@ const opServing = "daemon.workspace.serving"
 // sees the live session (and says so at ERROR, since the row disagrees).
 func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) error {
 	err := f.deps.DB.ClaimServing(ctx, ws, f.deps.Instance)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		// A WORKSPACE FORGOTTEN UNDER ITS BRING-UP has no row to claim: the
 		// forget owns its outcome, and the caller ends the bring-up on the
 		// wrapped ErrNotFound (a relaunch ends unregistered, relaunch.go).
@@ -60,7 +61,7 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w", ws, err)
 	}
-	if errors.Is(err, wsm.ErrFinished) {
+	if errors.Is(err, workspacestate.ErrFinished) {
 		log.Info(opServing, "the workspace finished before this daemon could claim its serving ownership; a finished workspace is served by nobody", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})

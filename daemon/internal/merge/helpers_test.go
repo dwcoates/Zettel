@@ -19,6 +19,15 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -68,7 +77,7 @@ type fakeDB struct {
 	resumeMarkErr error
 	// turnWorkspaces names the workspace each listed turn belongs to, as the
 	// store reads it off its turns table, which the checks store never holds.
-	turnWorkspaces map[wsm.TurnID]ids.WorkspaceID
+	turnWorkspaces map[ids.TurnID]ids.WorkspaceID
 	// retellErr fails forgetting that a production check was told.
 	retellErr error
 	// productionPauseErr fails every read and write of the production pause.
@@ -79,7 +88,7 @@ type fakeDB struct {
 	productionPauseWrites   int
 
 	// links are each workspace's stored links, and linksErr fails their read.
-	links    map[ids.WorkspaceID][]wsm.WorkspaceLink
+	links    map[ids.WorkspaceID][]linkstate.WorkspaceLink
 	linksErr error
 	// markClosedErr fails MarkFinished, and closeCalls counts every
 	// MarkFinished each workspace was handed.
@@ -105,7 +114,7 @@ type fakeDB struct {
 	recordResolvedErr error
 
 	// progressHistory is every progress record written, in order.
-	progressHistory []wsm.MergeProgress
+	progressHistory []mergestate.MergeProgress
 
 	wsm.DB
 
@@ -126,8 +135,8 @@ type fakeDB struct {
 	slackOrigins map[ids.WorkspaceID]string
 	// finish is each workspace's finish-stage progress, finishHistory every
 	// record written in order, and finishErr fails a record.
-	finish        map[ids.WorkspaceID]wsm.FinishProgress
-	finishHistory []wsm.FinishProgress
+	finish        map[ids.WorkspaceID]workspacestate.FinishProgress
+	finishHistory []workspacestate.FinishProgress
 	finishErr     error
 	// finishClearErr fails the clear of a finish progress.
 	finishClearErr error
@@ -135,7 +144,7 @@ type fakeDB struct {
 	// sweeps counts SweepOrphanedMergeState calls; swept and sweepErr are
 	// what it answers.
 	sweeps   int
-	swept    wsm.OrphanedMergeState
+	swept    mergestate.OrphanedMergeState
 	sweepErr error
 
 	// tabErr, when set, is what RecordTabInterval answers, recording nothing.
@@ -147,9 +156,9 @@ type fakeDB struct {
 	// drainOwed is each queue's owed drain, which AdmitMerge sets as the
 	// store's does; drainReadErr and drainClearErr fail its read and clear,
 	// and drainReadErrOf the read of the queues it names.
-	drainOwed map[wsm.RepoKey]bool
+	drainOwed map[mergestate.RepoKey]bool
 	// summaries are the workspaces' summaries, and summaryErr fails their read.
-	summaries  map[ids.WorkspaceID]wsm.WorkspaceSummary
+	summaries  map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	summaryErr error
 	// checks answers a real in-memory store every deploy check and remediation
 	// finish call goes to, so the harness keeps the store's own rules, opened
@@ -159,7 +168,7 @@ type fakeDB struct {
 	checks func() wsm.DB
 	// landingOpened, when set, is when the landing of every owed check
 	// began, standing in for a running merge the real store would find
-	// (wsm.DeployCheck.LandingStartedAt): the harness's queue is this fake's,
+	// (deploystate.DeployCheck.LandingStartedAt): the harness's queue is this fake's,
 	// not the checks store's.
 	landingOpened time.Time
 	// spanChildrenErr fails ProductionChildrenOpenSince.
@@ -183,7 +192,7 @@ type fakeDB struct {
 	// leadRepoErr fails LeadRepoOf for the merge queue.
 	leadRepoErr error
 	// leads is the fake's own lead state (LeadOf).
-	leads map[leadKey]wsm.Lead
+	leads map[leadKey]workspacestate.Lead
 	// onRelease, when set, runs before each check's release, as a newer
 	// deploy racing it does.
 	onRelease func()
@@ -219,15 +228,15 @@ type fakeDB struct {
 	// queue's deploy hold (holdWritten).
 	afterHoldWrite func()
 	// heldPrompts are the prompts waiting in each workspace's queue.
-	heldPrompts map[ids.WorkspaceID][]wsm.HeldPrompt
+	heldPrompts map[ids.WorkspaceID][]promptstate.HeldPrompt
 	// contextUsage is each workspace's last context reading.
-	contextUsage map[ids.WorkspaceID]wsm.ContextUsageRecord
+	contextUsage map[ids.WorkspaceID]sessionstate.ContextUsageRecord
 	// listWorkspacesErr fails ListWorkspaces.
 	listWorkspacesErr error
 	// hasTurnsErr fails HasTurns.
 	hasTurnsErr    error
 	drainReadErr   error
-	drainReadErrOf map[wsm.RepoKey]error
+	drainReadErrOf map[mergestate.RepoKey]error
 	drainClearErr  error
 	// landingErr fails every landing record (RecordMergeLanding), and
 	// bypassHolders is each workspace holding a repository's queue bypass
@@ -236,12 +245,12 @@ type fakeDB struct {
 	bypassHolders map[ids.WorkspaceID]ids.RepoID
 	// undeployed are the landings recorded as waiting for their deploy, and
 	// undeployedErr fails the next record.
-	undeployed    []wsm.UndeployedLanding
+	undeployed    []deploystate.UndeployedLanding
 	undeployedErr error
 	// durable is every row the harness's feed published, as the resolver
 	// records it (fakeFeed.record), keyed by workspace and row id; matchErr
 	// fails every MatchDurableFeedRows.
-	durable  map[ids.WorkspaceID]map[string]wsm.DurableFeedRow
+	durable  map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow
 	matchErr error
 	// runOutputs is every run's painted output the merge stored, by the run's
 	// row; runOutputErr fails every write of one. runOutputsLate names each
@@ -257,42 +266,42 @@ type fakeDB struct {
 
 	mu sync.Mutex
 
-	workspaces map[ids.WorkspaceID]wsm.Workspace
-	jobs       map[ids.WorkspaceID]wsm.CreationJob
+	workspaces map[ids.WorkspaceID]workspacestate.Workspace
+	jobs       map[ids.WorkspaceID]workspacestate.CreationJob
 	// jobDecodeErrs makes one workspace's creation_jobs row undecodable, which
 	// is the corruption the boot must refuse rather than absorb.
 	jobDecodeErrs map[ids.WorkspaceID]error
-	sessions      map[ids.WorkspaceID]wsm.Session
-	leases        map[ids.WorkspaceID]wsm.Lease
+	sessions      map[ids.WorkspaceID]sessionstate.Session
+	leases        map[ids.WorkspaceID]sessionstate.Lease
 	// leaseReadErr, when set, is what Lease answers; releaseErr, when set, is
 	// what ReleaseLease answers, releasing nothing.
 	leaseReadErr error
 	releaseErr   error
 	// onAdmit, when set, is called under the lock as each merge is admitted.
 	onAdmit func(ids.WorkspaceID)
-	turns   map[ids.WorkspaceID][]wsm.Turn
-	ledger  map[ids.WorkspaceID][]wsm.MergeLedgerEntry
-	queues  map[wsm.RepoKey][]wsm.MergeQueueEntry
-	paused  map[wsm.RepoKey]bool
+	turns   map[ids.WorkspaceID][]promptstate.Turn
+	ledger  map[ids.WorkspaceID][]mergestate.MergeLedgerEntry
+	queues  map[mergestate.RepoKey][]mergestate.MergeQueueEntry
+	paused  map[mergestate.RepoKey]bool
 	// coldGates are the recorded cold gates, by workspace; coldGateReadErr
 	// fails their read, and coldGateErr fails every cold-gate mark write.
-	coldGates       map[ids.WorkspaceID]wsm.ColdGateRecord
+	coldGates       map[ids.WorkspaceID]sessionstate.ColdGateRecord
 	coldGateReadErr error
 	coldGateErr     error
 	// pauses are the records SetMergeQueuePaused wrote, by repository.
-	pauses map[wsm.RepoKey]*wsm.MergeQueuePause
+	pauses map[mergestate.RepoKey]*mergestate.MergeQueuePause
 	// allQueuesErr fails AllMergeQueues, the read a workspace's take-back
 	// (AdoptWorkspace) starts from.
 	allQueuesErr error
 	// deployHold is the harness repository's deploy hold; deployHoldErr fails
 	// its read and deploySkipErr its skip record.
-	deployHold    wsm.DeployHold
+	deployHold    deploystate.DeployHold
 	deployHoldErr error
 	// contextOff is what the harness repository's queue turned off of its
 	// context optimization, a half per field; contextErr fails its reads,
 	// setContextErr its writes, and switchedErr the read of whether a merge
 	// switched its workspace's model.
-	contextOff                             wsm.QueueContextOptimization
+	contextOff                             mergestate.QueueContextOptimization
 	contextErr, setContextErr, switchedErr error
 	// batchingErr fails the read of the batching mode, and updateBatchingErr
 	// its write.
@@ -300,11 +309,11 @@ type fakeDB struct {
 	deploySkipErr                  error
 	// deployHoldLater, when set, is the hold every read after the first
 	// answers, so a test sees a second read.
-	deployHoldLater *wsm.DeployHold
+	deployHoldLater *deploystate.DeployHold
 	deployHoldReads int
 	// stepAsideErr, when set, fails every StepAsideMerge.
 	stepAsideErr error
-	repos        []wsm.Repository
+	repos        []workspacestate.Repository
 	seq          int
 	// onPausedRead, when set, runs at the start of every MergeQueuePaused
 	// read, outside the fake's lock, so a test can hold an admission step in
@@ -317,7 +326,7 @@ type fakeDB struct {
 	pauseWriteErr error
 	// subscriptions are the merge queue subscriptions; subscribeErr and
 	// unsubscribeErr, when set, fail every subscribe and unsubscribe.
-	subscriptions  []wsm.MergeQueueSubscription
+	subscriptions  []noticestate.MergeQueueSubscription
 	subscribeErr   error
 	unsubscribeErr error
 	// prioritizeErr, when set, is what every PrioritizeMerge answers.
@@ -330,10 +339,10 @@ type fakeDB struct {
 	mergedAt      map[ids.WorkspaceID]time.Time
 	landedCommits map[ids.WorkspaceID]uint32
 	closed        map[ids.WorkspaceID]bool
-	closures      map[ids.WorkspaceID]wsm.Finish
+	closures      map[ids.WorkspaceID]workspacestate.Finish
 	// offQueue are the requests standing off their queues, by workspace
 	// (wsm/offqueue.go), and offQueueErr fails their reads.
-	offQueue    map[ids.WorkspaceID]wsm.OffQueueMerge
+	offQueue    map[ids.WorkspaceID]mergestate.OffQueueMerge
 	offQueueErr error
 	// removeEntryErr fails RemoveMergeQueueEntry.
 	removeEntryErr error
@@ -345,11 +354,11 @@ type fakeDB struct {
 	// end, as the state client does.
 	offQueueUntilCut bool
 	offQueueEntered  chan struct{}
-	releasedLeases   []wsm.LeaseID
+	releasedLeases   []ids.LeaseID
 	// returnedBehind is the merges the last ReturnRemediatedMerge was told are
 	// being worked on.
 	returnedBehind []ids.WorkspaceID
-	policies       map[wsm.LeaseID]wsm.LeasePolicy
+	policies       map[ids.LeaseID]sessionstate.LeasePolicy
 	dropped        []string
 	// enqueueErr, when set, fails the next EnqueueMerge.
 	enqueueErr error
@@ -365,14 +374,14 @@ type fakeDB struct {
 	shut bool
 	// retired records the displaced turns whose mark was claimed, which is
 	// what "exactly once" is asserted against.
-	retired []wsm.TurnID
+	retired []ids.TurnID
 	// beforeRelease, when set, runs under the fake's lock as the lease
 	// release begins: the last instant a prompt can be held under the merge.
 	beforeRelease func(f *fakeDB)
 	// queueReadErr, when set, fails every MergeQueue read, and queueReadErrOf
 	// those of the queues it names.
 	queueReadErr   error
-	queueReadErrOf map[wsm.RepoKey]error
+	queueReadErrOf map[mergestate.RepoKey]error
 	// ledgerReadErr, when set, fails every MergeLedger read.
 	ledgerReadErr error
 	// ledgerOpenErr, when set, fails every OpenMergeLedger.
@@ -409,7 +418,7 @@ type fakeDB struct {
 	// every step a record was written at, in order. adopted records the merge
 	// leases adopted for a resume; held stands for the prompt queue's held
 	// prompts, by turn.
-	progress      map[ids.WorkspaceID]wsm.MergeProgress
+	progress      map[ids.WorkspaceID]mergestate.MergeProgress
 	progressSteps []string
 	progressErr   error
 	// duringProgressPut, when set, runs inside each PutMergeProgress before
@@ -417,13 +426,13 @@ type fakeDB struct {
 	duringProgressPut func()
 	// progressReadErr, when set, fails every MergeProgressOf read.
 	progressReadErr error
-	adopted         []wsm.LeaseID
-	held            map[wsm.TurnID]wsm.HeldPrompt
+	adopted         []ids.LeaseID
+	held            map[ids.TurnID]promptstate.HeldPrompt
 	// openTurnsErr fails every read of a workspace's open turns.
 	openTurnsErr error
 	// delivered is every turn the prompt queue took (fakeQueue.Submit), as
 	// the turn store records a submitted turn: RecordedTurns knows it.
-	delivered map[wsm.TurnID]bool
+	delivered map[ids.TurnID]bool
 }
 
 // bindHeldPrompt stands for wsm.bindMergeHold: a prompt held under the
@@ -463,7 +472,7 @@ func (d *fakeDB) WorkspaceSlackOrigin(_ context.Context, ws ids.WorkspaceID) (st
 	return thread, found, nil
 }
 
-func (d *fakeDB) PutFinishProgress(_ context.Context, ws ids.WorkspaceID, progress wsm.FinishProgress) error {
+func (d *fakeDB) PutFinishProgress(_ context.Context, ws ids.WorkspaceID, progress workspacestate.FinishProgress) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.finishErr != nil {
@@ -474,7 +483,7 @@ func (d *fakeDB) PutFinishProgress(_ context.Context, ws ids.WorkspaceID, progre
 	return nil
 }
 
-func (d *fakeDB) WorkspaceFinishProgress(_ context.Context, ws ids.WorkspaceID) (wsm.FinishProgress, bool, error) {
+func (d *fakeDB) WorkspaceFinishProgress(_ context.Context, ws ids.WorkspaceID) (workspacestate.FinishProgress, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	progress, found := d.finish[ws]
@@ -493,77 +502,77 @@ func (d *fakeDB) ClearFinishProgress(_ context.Context, ws ids.WorkspaceID) erro
 
 func newFakeDB(t *testing.T) *fakeDB {
 	return &fakeDB{
-		links:         map[ids.WorkspaceID][]wsm.WorkspaceLink{},
+		links:         map[ids.WorkspaceID][]linkstate.WorkspaceLink{},
 		originators:   map[ids.WorkspaceID]string{},
 		slackOrigins:  map[ids.WorkspaceID]string{},
-		finish:        map[ids.WorkspaceID]wsm.FinishProgress{},
-		workspaces:    map[ids.WorkspaceID]wsm.Workspace{},
-		jobs:          map[ids.WorkspaceID]wsm.CreationJob{},
+		finish:        map[ids.WorkspaceID]workspacestate.FinishProgress{},
+		workspaces:    map[ids.WorkspaceID]workspacestate.Workspace{},
+		jobs:          map[ids.WorkspaceID]workspacestate.CreationJob{},
 		jobDecodeErrs: map[ids.WorkspaceID]error{},
-		sessions:      map[ids.WorkspaceID]wsm.Session{},
+		sessions:      map[ids.WorkspaceID]sessionstate.Session{},
 		restoreModels: map[ids.WorkspaceID]string{},
-		leases:        map[ids.WorkspaceID]wsm.Lease{},
-		turns:         map[ids.WorkspaceID][]wsm.Turn{},
-		ledger:        map[ids.WorkspaceID][]wsm.MergeLedgerEntry{},
-		queues:        map[wsm.RepoKey][]wsm.MergeQueueEntry{},
-		paused:        map[wsm.RepoKey]bool{},
-		pauses:        map[wsm.RepoKey]*wsm.MergeQueuePause{},
+		leases:        map[ids.WorkspaceID]sessionstate.Lease{},
+		turns:         map[ids.WorkspaceID][]promptstate.Turn{},
+		ledger:        map[ids.WorkspaceID][]mergestate.MergeLedgerEntry{},
+		queues:        map[mergestate.RepoKey][]mergestate.MergeQueueEntry{},
+		paused:        map[mergestate.RepoKey]bool{},
+		pauses:        map[mergestate.RepoKey]*mergestate.MergeQueuePause{},
 		mergedAt:      map[ids.WorkspaceID]time.Time{},
 		landedCommits: map[ids.WorkspaceID]uint32{},
 		closed:        map[ids.WorkspaceID]bool{},
-		closures:      map[ids.WorkspaceID]wsm.Finish{},
-		offQueue:      map[ids.WorkspaceID]wsm.OffQueueMerge{},
-		policies:      map[wsm.LeaseID]wsm.LeasePolicy{},
-		progress:      map[ids.WorkspaceID]wsm.MergeProgress{},
-		held:          map[wsm.TurnID]wsm.HeldPrompt{},
+		closures:      map[ids.WorkspaceID]workspacestate.Finish{},
+		offQueue:      map[ids.WorkspaceID]mergestate.OffQueueMerge{},
+		policies:      map[ids.LeaseID]sessionstate.LeasePolicy{},
+		progress:      map[ids.WorkspaceID]mergestate.MergeProgress{},
+		held:          map[ids.TurnID]promptstate.HeldPrompt{},
 		// A DISPATCH A TEST RECORDS BY HAND names aFixerTurn, a brief that
 		// reached its fixer.
-		delivered:    map[wsm.TurnID]bool{aFixerTurn.ID: true},
-		drainOwed:    map[wsm.RepoKey]bool{},
+		delivered:    map[ids.TurnID]bool{aFixerTurn.ID: true},
+		drainOwed:    map[mergestate.RepoKey]bool{},
 		checks:       wsmtest.MemoryOnDemand(t, wsm.WithLogger(dlog.NewTestLogger())),
-		contextUsage: map[ids.WorkspaceID]wsm.ContextUsageRecord{},
+		contextUsage: map[ids.WorkspaceID]sessionstate.ContextUsageRecord{},
 	}
 }
 
-func (f *fakeDB) RecordGateFailures(ctx context.Context, repo wsm.RepoKey, failures []wsm.GateTestFailure) error {
+func (f *fakeDB) RecordGateFailures(ctx context.Context, repo mergestate.RepoKey, failures []deploystate.GateTestFailure) error {
 	return f.checks().RecordGateFailures(ctx, repo, failures)
 }
 
-func (f *fakeDB) PromoteRaces(ctx context.Context, repo wsm.RepoKey, passes []wsm.TestPass) (wsm.RacePromotions, error) {
+func (f *fakeDB) PromoteRaces(ctx context.Context, repo mergestate.RepoKey, passes []deploystate.TestPass) (deploystate.RacePromotions, error) {
 	if f.promoteRacesErr != nil {
-		return wsm.RacePromotions{}, f.promoteRacesErr
+		return deploystate.RacePromotions{}, f.promoteRacesErr
 	}
 	return f.checks().PromoteRaces(ctx, repo, passes)
 }
 
-func (f *fakeDB) RaceFindings(ctx context.Context, repo wsm.RepoKey) ([]wsm.RaceFinding, error) {
+func (f *fakeDB) RaceFindings(ctx context.Context, repo mergestate.RepoKey) ([]deploystate.RaceFinding, error) {
 	return f.checks().RaceFindings(ctx, repo)
 }
 
-func (f *fakeDB) CheckRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef) error {
+func (f *fakeDB) CheckRaceFindings(ctx context.Context, repo mergestate.RepoKey, refs []deploystate.RaceFindingRef) error {
 	return f.checks().CheckRaceFindings(ctx, repo, refs)
 }
 
-func (f *fakeDB) TakeOnRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
+func (f *fakeDB) TakeOnRaceFindings(ctx context.Context, repo mergestate.RepoKey, refs []deploystate.RaceFindingRef, at time.Time) error {
 	return f.checks().TakeOnRaceFindings(ctx, repo, refs, at)
 }
 
-func (f *fakeDB) CloseRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
+func (f *fakeDB) CloseRaceFindings(ctx context.Context, repo mergestate.RepoKey, refs []deploystate.RaceFindingRef, at time.Time) error {
 	if f.closeRacesErr != nil {
 		return f.closeRacesErr
 	}
 	return f.checks().CloseRaceFindings(ctx, repo, refs, at)
 }
 
-func (f *fakeDB) FixRaceFindings(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
+func (f *fakeDB) FixRaceFindings(ctx context.Context, repo mergestate.RepoKey, at time.Time) (int, error) {
 	return f.checks().FixRaceFindings(ctx, repo, at)
 }
 
-func (f *fakeDB) UnpromotedGateFailures(ctx context.Context, repo wsm.RepoKey, merge string, failed []wsm.TestPass) ([]wsm.RaceFindingRef, error) {
+func (f *fakeDB) UnpromotedGateFailures(ctx context.Context, repo mergestate.RepoKey, merge string, failed []deploystate.TestPass) ([]deploystate.RaceFindingRef, error) {
 	return f.checks().UnpromotedGateFailures(ctx, repo, merge, failed)
 }
 
-func (f *fakeDB) OweDeployCheck(ctx context.Context, repo wsm.RepoKey, at time.Time, version string) (*wsm.ReplacedDeployCheck, error) {
+func (f *fakeDB) OweDeployCheck(ctx context.Context, repo mergestate.RepoKey, at time.Time, version string) (*deploystate.ReplacedDeployCheck, error) {
 	defer f.holdWritten()
 	return f.checks().OweDeployCheck(ctx, repo, at, version)
 }
@@ -579,7 +588,7 @@ func (f *fakeDB) holdWritten() {
 	}
 }
 
-func (f *fakeDB) MarkDeployCheckPrompted(ctx context.Context, repo wsm.RepoKey, owed, at time.Time, turn ids.TurnID) (bool, error) {
+func (f *fakeDB) MarkDeployCheckPrompted(ctx context.Context, repo mergestate.RepoKey, owed, at time.Time, turn ids.TurnID) (bool, error) {
 	f.mu.Lock()
 	err := f.promptMarkErr
 	f.mu.Unlock()
@@ -589,7 +598,7 @@ func (f *fakeDB) MarkDeployCheckPrompted(ctx context.Context, repo wsm.RepoKey, 
 	return f.checks().MarkDeployCheckPrompted(ctx, repo, owed, at, turn)
 }
 
-func (f *fakeDB) MarkDeployCheckResumed(ctx context.Context, repo wsm.RepoKey, owed time.Time, turn ids.TurnID) (bool, error) {
+func (f *fakeDB) MarkDeployCheckResumed(ctx context.Context, repo mergestate.RepoKey, owed time.Time, turn ids.TurnID) (bool, error) {
 	f.mu.Lock()
 	err := f.resumeMarkErr
 	f.mu.Unlock()
@@ -599,7 +608,7 @@ func (f *fakeDB) MarkDeployCheckResumed(ctx context.Context, repo wsm.RepoKey, o
 	return f.checks().MarkDeployCheckResumed(ctx, repo, owed, turn)
 }
 
-func (f *fakeDB) EscalateDeployCheck(ctx context.Context, repo wsm.RepoKey, owed time.Time, brief string) (bool, error) {
+func (f *fakeDB) EscalateDeployCheck(ctx context.Context, repo mergestate.RepoKey, owed time.Time, brief string) (bool, error) {
 	f.mu.Lock()
 	err := f.escalateErr
 	f.mu.Unlock()
@@ -609,7 +618,7 @@ func (f *fakeDB) EscalateDeployCheck(ctx context.Context, repo wsm.RepoKey, owed
 	return f.checks().EscalateDeployCheck(ctx, repo, owed, brief)
 }
 
-func (f *fakeDB) ReleaseDeployCheck(ctx context.Context, repo wsm.RepoKey, owed time.Time) (wsm.DeployCheckRelease, error) {
+func (f *fakeDB) ReleaseDeployCheck(ctx context.Context, repo mergestate.RepoKey, owed time.Time) (deploystate.DeployCheckRelease, error) {
 	f.mu.Lock()
 	hook, err := f.onRelease, f.deployCheckReleaseErr
 	f.mu.Unlock()
@@ -617,13 +626,13 @@ func (f *fakeDB) ReleaseDeployCheck(ctx context.Context, repo wsm.RepoKey, owed 
 		hook()
 	}
 	if err != nil {
-		return wsm.DeployCheckRelease{}, err
+		return deploystate.DeployCheckRelease{}, err
 	}
 	defer f.holdWritten()
 	return f.checks().ReleaseDeployCheck(ctx, repo, owed)
 }
 
-func (f *fakeDB) RecordDeployingMerge(ctx context.Context, m wsm.DeployingMerge) (*wsm.DeployingMerge, error) {
+func (f *fakeDB) RecordDeployingMerge(ctx context.Context, m deploystate.DeployingMerge) (*deploystate.DeployingMerge, error) {
 	f.mu.Lock()
 	err := f.deployingRecordErr
 	f.mu.Unlock()
@@ -635,7 +644,7 @@ func (f *fakeDB) RecordDeployingMerge(ctx context.Context, m wsm.DeployingMerge)
 
 // LeaveQueueDeploying stands for the store's one write: the entry's removal
 // and the deploying record, failed whole by deployingRecordErr.
-func (f *fakeDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, cause string) (*wsm.DeployingMerge, error) {
+func (f *fakeDB) LeaveQueueDeploying(ctx context.Context, m deploystate.DeployingMerge, cause string) (*deploystate.DeployingMerge, error) {
 	f.snapshot.Lock()
 	defer f.snapshot.Unlock()
 	f.mu.Lock()
@@ -657,25 +666,25 @@ func (f *fakeDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, 
 // entries and its deploying merge, failed whole by queueReadErr or
 // deployingReadErr. It runs no onQueueRead hook, since no write can fall
 // between its reads.
-func (f *fakeDB) MergeQueueDeployingOf(ctx context.Context, repo wsm.RepoKey) (wsm.MergeQueueDeploying, error) {
+func (f *fakeDB) MergeQueueDeployingOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.MergeQueueDeploying, error) {
 	f.snapshot.RLock()
 	defer f.snapshot.RUnlock()
 	f.mu.Lock()
 	f.queueDeployingReads++
 	err := errors.Join(f.queueReadErr, f.deployingReadErr)
-	entries := append([]wsm.MergeQueueEntry(nil), f.queues[repo]...)
+	entries := append([]mergestate.MergeQueueEntry(nil), f.queues[repo]...)
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.MergeQueueDeploying{}, err
+		return deploystate.MergeQueueDeploying{}, err
 	}
 	deploying, err := f.checks().DeployingMergeOf(ctx, repo)
 	if err != nil {
-		return wsm.MergeQueueDeploying{}, err
+		return deploystate.MergeQueueDeploying{}, err
 	}
-	return wsm.MergeQueueDeploying{Entries: entries, Deploying: deploying}, nil
+	return deploystate.MergeQueueDeploying{Entries: entries, Deploying: deploying}, nil
 }
 
-func (f *fakeDB) DeployingMergeOf(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployingMerge, error) {
+func (f *fakeDB) DeployingMergeOf(ctx context.Context, repo mergestate.RepoKey) (*deploystate.DeployingMerge, error) {
 	f.mu.Lock()
 	err := f.deployingReadErr
 	f.mu.Unlock()
@@ -685,7 +694,7 @@ func (f *fakeDB) DeployingMergeOf(ctx context.Context, repo wsm.RepoKey) (*wsm.D
 	return f.checks().DeployingMergeOf(ctx, repo)
 }
 
-func (f *fakeDB) EndDeployingMerge(ctx context.Context, repo wsm.RepoKey, from wsm.DeployingStage) (*wsm.DeployingMerge, error) {
+func (f *fakeDB) EndDeployingMerge(ctx context.Context, repo mergestate.RepoKey, from deploystate.DeployingStage) (*deploystate.DeployingMerge, error) {
 	f.mu.Lock()
 	err := f.deployingEndErr
 	f.mu.Unlock()
@@ -696,11 +705,11 @@ func (f *fakeDB) EndDeployingMerge(ctx context.Context, repo wsm.RepoKey, from w
 	return f.checks().EndDeployingMerge(ctx, repo, from)
 }
 
-func (f *fakeDB) CoverDeployingLandings(ctx context.Context) (wsm.CoveredLandings, error) {
+func (f *fakeDB) CoverDeployingLandings(ctx context.Context) (deploystate.CoveredLandings, error) {
 	return f.checks().CoverDeployingLandings(ctx)
 }
 
-func (f *fakeDB) UncheckedDeployingMerges(ctx context.Context) ([]wsm.DeployingMerge, error) {
+func (f *fakeDB) UncheckedDeployingMerges(ctx context.Context) ([]deploystate.DeployingMerge, error) {
 	f.mu.Lock()
 	err := f.deployingReadErr
 	f.mu.Unlock()
@@ -710,7 +719,7 @@ func (f *fakeDB) UncheckedDeployingMerges(ctx context.Context) ([]wsm.DeployingM
 	return f.checks().UncheckedDeployingMerges(ctx)
 }
 
-func (f *fakeDB) DeployCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployCheck, error) {
+func (f *fakeDB) DeployCheckOf(ctx context.Context, repo mergestate.RepoKey) (*deploystate.DeployCheck, error) {
 	f.mu.Lock()
 	err := f.deployCheckErr
 	f.mu.Unlock()
@@ -738,7 +747,7 @@ func (h *harness) runningMergeOpenedAt(t *testing.T, at time.Time) {
 	h.db.landingOpened = at
 }
 
-func (f *fakeDB) RecordMergeLanding(ctx context.Context, landing wsm.MergeLanding) (bool, error) {
+func (f *fakeDB) RecordMergeLanding(ctx context.Context, landing mergestate.MergeLanding) (bool, error) {
 	f.mu.Lock()
 	err := f.landingErr
 	f.mu.Unlock()
@@ -748,23 +757,23 @@ func (f *fakeDB) RecordMergeLanding(ctx context.Context, landing wsm.MergeLandin
 	return f.checks().RecordMergeLanding(ctx, landing)
 }
 
-func (f *fakeDB) MergeLandingsIn(ctx context.Context, repo wsm.RepoKey, since, until time.Time) ([]wsm.MergeLanding, time.Time, error) {
+func (f *fakeDB) MergeLandingsIn(ctx context.Context, repo mergestate.RepoKey, since, until time.Time) ([]mergestate.MergeLanding, time.Time, error) {
 	return f.checks().MergeLandingsIn(ctx, repo, since, until)
 }
 
-func (f *fakeDB) TakeUnjudgedMergeLandings(ctx context.Context, repo wsm.RepoKey, until, at time.Time) ([]wsm.MergeLanding, error) {
+func (f *fakeDB) TakeUnjudgedMergeLandings(ctx context.Context, repo mergestate.RepoKey, until, at time.Time) ([]mergestate.MergeLanding, error) {
 	return f.checks().TakeUnjudgedMergeLandings(ctx, repo, until, at)
 }
 
-func (f *fakeDB) UnjudgedLandingOf(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
+func (f *fakeDB) UnjudgedLandingOf(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (bool, error) {
 	return f.checks().UnjudgedLandingOf(ctx, repo, ws)
 }
 
-func (f *fakeDB) QueueBypass(_ context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (f *fakeDB) QueueBypass(_ context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	repo, holds := f.bypassHolders[id]
-	return wsm.QueueBypass{Holds: holds, RepoID: repo}, nil
+	return sessionstate.QueueBypass{Holds: holds, RepoID: repo}, nil
 }
 
 // leadKey names one repository's lead of one kind in the fake's own lead
@@ -773,21 +782,21 @@ func (f *fakeDB) QueueBypass(_ context.Context, id ids.WorkspaceID) (wsm.QueueBy
 // its workspaces live in its own map, which the in-memory store's lead record
 // (a workspace row's kind) cannot name.
 type leadKey struct {
-	kind wsm.SpaceKind
+	kind workspacestate.SpaceKind
 	repo ids.RepoID
 }
 
-func (f *fakeDB) LeadOf(_ context.Context, kind wsm.SpaceKind, repo ids.RepoID) (wsm.Lead, bool, error) {
+func (f *fakeDB) LeadOf(_ context.Context, kind workspacestate.SpaceKind, repo ids.RepoID) (workspacestate.Lead, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	lead, found := f.leads[leadKey{kind: kind, repo: repo}]
 	return lead, found, nil
 }
 
-func (f *fakeDB) LeadRepoOf(_ context.Context, kind wsm.SpaceKind, ws ids.WorkspaceID) (ids.RepoID, bool, error) {
+func (f *fakeDB) LeadRepoOf(_ context.Context, kind workspacestate.SpaceKind, ws ids.WorkspaceID) (ids.RepoID, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if kind == wsm.SpaceMergeQueue && f.leadRepoErr != nil {
+	if kind == workspacestate.SpaceMergeQueue && f.leadRepoErr != nil {
 		return "", false, f.leadRepoErr
 	}
 	for key, lead := range f.leads {
@@ -801,7 +810,7 @@ func (f *fakeDB) LeadRepoOf(_ context.Context, kind wsm.SpaceKind, ws ids.Worksp
 // RecordMergeQueueLead records WS as the merge queue lead of its own
 // repository, as the store does: a workspace the fake does not hold is
 // refused.
-func (f *fakeDB) RecordMergeQueueLead(_ context.Context, _ wsm.RepoKey, ws ids.WorkspaceID) error {
+func (f *fakeDB) RecordMergeQueueLead(_ context.Context, _ mergestate.RepoKey, ws ids.WorkspaceID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.leadRecordErr != nil {
@@ -809,9 +818,9 @@ func (f *fakeDB) RecordMergeQueueLead(_ context.Context, _ wsm.RepoKey, ws ids.W
 	}
 	record, found := f.workspaces[ws]
 	if !found {
-		return fmt.Errorf("fake: workspace %s: %w", ws, wsm.ErrNotFound)
+		return fmt.Errorf("fake: workspace %s: %w", ws, statepkg.ErrNotFound)
 	}
-	f.setLeadLocked(wsm.SpaceMergeQueue, record.Repo, ws)
+	f.setLeadLocked(workspacestate.SpaceMergeQueue, record.Repo, ws)
 	return nil
 }
 
@@ -820,19 +829,19 @@ func (f *fakeDB) RecordMergeQueueLead(_ context.Context, _ wsm.RepoKey, ws ids.W
 func (f *fakeDB) recordRepositoryLead(repo ids.RepoID, ws ids.WorkspaceID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.setLeadLocked(wsm.SpaceRepository, repo, ws)
+	f.setLeadLocked(workspacestate.SpaceRepository, repo, ws)
 }
 
 // setLeadLocked records WS, unbriefed, as REPO's lead of KIND. The caller
 // holds f.mu.
-func (f *fakeDB) setLeadLocked(kind wsm.SpaceKind, repo ids.RepoID, ws ids.WorkspaceID) {
+func (f *fakeDB) setLeadLocked(kind workspacestate.SpaceKind, repo ids.RepoID, ws ids.WorkspaceID) {
 	if f.leads == nil {
-		f.leads = map[leadKey]wsm.Lead{}
+		f.leads = map[leadKey]workspacestate.Lead{}
 	}
-	f.leads[leadKey{kind: kind, repo: repo}] = wsm.Lead{Workspace: ws}
+	f.leads[leadKey{kind: kind, repo: repo}] = workspacestate.Lead{Workspace: ws}
 }
 
-func (f *fakeDB) MarkLeadBriefed(_ context.Context, kind wsm.SpaceKind, repo ids.RepoID) error {
+func (f *fakeDB) MarkLeadBriefed(_ context.Context, kind workspacestate.SpaceKind, repo ids.RepoID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := leadKey{kind: kind, repo: repo}
@@ -845,7 +854,7 @@ func (f *fakeDB) MarkLeadBriefed(_ context.Context, kind wsm.SpaceKind, repo ids
 	return nil
 }
 
-func (f *fakeDB) OweProductionCheck(ctx context.Context, repo wsm.RepoKey, at time.Time, version string) (wsm.ProductionCheck, wsm.ProductionOwing, error) {
+func (f *fakeDB) OweProductionCheck(ctx context.Context, repo mergestate.RepoKey, at time.Time, version string) (deploystate.ProductionCheck, deploystate.ProductionOwing, error) {
 	return f.checks().OweProductionCheck(ctx, repo, at, version)
 }
 
@@ -856,7 +865,7 @@ func (f *fakeDB) pauseErr() error {
 	return f.productionPauseErr
 }
 
-func (f *fakeDB) PauseProduction(ctx context.Context, repo wsm.RepoKey, at time.Time) ([]wsm.ProductionCheck, error) {
+func (f *fakeDB) PauseProduction(ctx context.Context, repo mergestate.RepoKey, at time.Time) ([]deploystate.ProductionCheck, error) {
 	if err := f.pauseErr(); err != nil {
 		return nil, err
 	}
@@ -870,29 +879,29 @@ func (f *fakeDB) PauseProduction(ctx context.Context, repo wsm.RepoKey, at time.
 	return f.checks().PauseProduction(ctx, repo, at)
 }
 
-func (f *fakeDB) ResumeProduction(ctx context.Context, repo wsm.RepoKey, at time.Time) error {
+func (f *fakeDB) ResumeProduction(ctx context.Context, repo mergestate.RepoKey, at time.Time) error {
 	if err := f.pauseErr(); err != nil {
 		return err
 	}
 	return f.checks().ResumeProduction(ctx, repo, at)
 }
 
-func (f *fakeDB) ProductionPauseOf(ctx context.Context, repo wsm.RepoKey) (wsm.ProductionPause, error) {
+func (f *fakeDB) ProductionPauseOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.ProductionPause, error) {
 	if err := f.pauseErr(); err != nil {
-		return wsm.ProductionPause{}, err
+		return deploystate.ProductionPause{}, err
 	}
 	return f.checks().ProductionPauseOf(ctx, repo)
 }
 
-func (f *fakeDB) DropProductionCheck(ctx context.Context, repo wsm.RepoKey, at time.Time) (bool, error) {
+func (f *fakeDB) DropProductionCheck(ctx context.Context, repo mergestate.RepoKey, at time.Time) (bool, error) {
 	return f.checks().DropProductionCheck(ctx, repo, at)
 }
 
-func (f *fakeDB) MarkProductionChecksDue(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
+func (f *fakeDB) MarkProductionChecksDue(ctx context.Context, repo mergestate.RepoKey, at time.Time) (int, error) {
 	return f.checks().MarkProductionChecksDue(ctx, repo, at)
 }
 
-func (f *fakeDB) ProductionCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.ProductionCheck, error) {
+func (f *fakeDB) ProductionCheckOf(ctx context.Context, repo mergestate.RepoKey) (*deploystate.ProductionCheck, error) {
 	c, err := f.checks().ProductionCheckOf(ctx, repo)
 	if c != nil {
 		f.mu.Lock()
@@ -902,7 +911,7 @@ func (f *fakeDB) ProductionCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.
 	return c, err
 }
 
-func (f *fakeDB) RetellProductionCheck(ctx context.Context, repo wsm.RepoKey, until time.Time) (bool, error) {
+func (f *fakeDB) RetellProductionCheck(ctx context.Context, repo mergestate.RepoKey, until time.Time) (bool, error) {
 	f.mu.Lock()
 	err := f.retellErr
 	f.mu.Unlock()
@@ -912,39 +921,39 @@ func (f *fakeDB) RetellProductionCheck(ctx context.Context, repo wsm.RepoKey, un
 	return f.checks().RetellProductionCheck(ctx, repo, until)
 }
 
-func (f *fakeDB) PreviousProductionSpan(ctx context.Context, repo wsm.RepoKey, until time.Time) (wsm.ProductionCheck, bool, error) {
+func (f *fakeDB) PreviousProductionSpan(ctx context.Context, repo mergestate.RepoKey, until time.Time) (deploystate.ProductionCheck, bool, error) {
 	return f.checks().PreviousProductionSpan(ctx, repo, until)
 }
 
-func (f *fakeDB) MarkProductionCheckPrompted(ctx context.Context, repo wsm.RepoKey, until, at time.Time, turn wsm.TurnID) (bool, error) {
+func (f *fakeDB) MarkProductionCheckPrompted(ctx context.Context, repo mergestate.RepoKey, until, at time.Time, turn ids.TurnID) (bool, error) {
 	return f.checks().MarkProductionCheckPrompted(ctx, repo, until, at, turn)
 }
 
-func (f *fakeDB) MarkProductionCheckResumed(ctx context.Context, repo wsm.RepoKey, until time.Time, turn wsm.TurnID) (bool, error) {
+func (f *fakeDB) MarkProductionCheckResumed(ctx context.Context, repo mergestate.RepoKey, until time.Time, turn ids.TurnID) (bool, error) {
 	return f.checks().MarkProductionCheckResumed(ctx, repo, until, turn)
 }
 
-func (f *fakeDB) DecideProductionCheck(ctx context.Context, repo wsm.RepoKey, until, at time.Time, decision wsm.ProductionDecision, summary string, children []wsm.ProductionChild) error {
+func (f *fakeDB) DecideProductionCheck(ctx context.Context, repo mergestate.RepoKey, until, at time.Time, decision deploystate.ProductionDecision, summary string, children []deploystate.ProductionChild) error {
 	return f.checks().DecideProductionCheck(ctx, repo, until, at, decision, summary, children)
 }
 
-func (f *fakeDB) RecordApprovedProductionChildren(ctx context.Context, repo wsm.RepoKey, at time.Time, children []wsm.ProductionChild) error {
+func (f *fakeDB) RecordApprovedProductionChildren(ctx context.Context, repo mergestate.RepoKey, at time.Time, children []deploystate.ProductionChild) error {
 	return f.checks().RecordApprovedProductionChildren(ctx, repo, at, children)
 }
 
-func (f *fakeDB) OwnedSites(ctx context.Context, repo wsm.RepoKey) (map[string]wsm.WorkspaceID, error) {
+func (f *fakeDB) OwnedSites(ctx context.Context, repo mergestate.RepoKey) (map[string]ids.WorkspaceID, error) {
 	return f.checks().OwnedSites(ctx, repo)
 }
 
-func (f *fakeDB) FixedSites(ctx context.Context, repo wsm.RepoKey) ([]wsm.FixedSite, error) {
+func (f *fakeDB) FixedSites(ctx context.Context, repo mergestate.RepoKey) ([]deploystate.FixedSite, error) {
 	return f.checks().FixedSites(ctx, repo)
 }
 
-func (f *fakeDB) ProductionChildOf(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionChild, bool, error) {
+func (f *fakeDB) ProductionChildOf(ctx context.Context, ws ids.WorkspaceID) (deploystate.ProductionChild, bool, error) {
 	return f.checks().ProductionChildOf(ctx, ws)
 }
 
-func (f *fakeDB) ProductionChildrenOpenSince(ctx context.Context, repo wsm.RepoKey, since time.Time) ([]wsm.ProductionChild, error) {
+func (f *fakeDB) ProductionChildrenOpenSince(ctx context.Context, repo mergestate.RepoKey, since time.Time) ([]deploystate.ProductionChild, error) {
 	f.mu.Lock()
 	err := f.spanChildrenErr
 	f.mu.Unlock()
@@ -954,7 +963,7 @@ func (f *fakeDB) ProductionChildrenOpenSince(ctx context.Context, repo wsm.RepoK
 	return f.checks().ProductionChildrenOpenSince(ctx, repo, since)
 }
 
-func (f *fakeDB) ProductionChildrenOf(ctx context.Context, repo wsm.RepoKey) ([]wsm.ProductionChild, error) {
+func (f *fakeDB) ProductionChildrenOf(ctx context.Context, repo mergestate.RepoKey) ([]deploystate.ProductionChild, error) {
 	return f.checks().ProductionChildrenOf(ctx, repo)
 }
 
@@ -962,15 +971,15 @@ func (f *fakeDB) FoldProductionChild(ctx context.Context, folded, surviving ids.
 	return f.checks().FoldProductionChild(ctx, folded, surviving, at)
 }
 
-func (f *fakeDB) EndProductionChild(ctx context.Context, ws ids.WorkspaceID, how wsm.ProductionChildEnding, at time.Time) (bool, error) {
+func (f *fakeDB) EndProductionChild(ctx context.Context, ws ids.WorkspaceID, how deploystate.ProductionChildEnding, at time.Time) (bool, error) {
 	return f.checks().EndProductionChild(ctx, ws, how, at)
 }
 
-func (f *fakeDB) MarkEscalationTold(ctx context.Context, repo wsm.RepoKey, owed time.Time) (bool, error) {
+func (f *fakeDB) MarkEscalationTold(ctx context.Context, repo mergestate.RepoKey, owed time.Time) (bool, error) {
 	return f.checks().MarkEscalationTold(ctx, repo, owed)
 }
 
-func (f *fakeDB) RecordDeployCheckEnding(ctx context.Context, repo wsm.RepoKey, owed time.Time, ending wsm.DeployEnding) (bool, error) {
+func (f *fakeDB) RecordDeployCheckEnding(ctx context.Context, repo mergestate.RepoKey, owed time.Time, ending deploystate.DeployEnding) (bool, error) {
 	f.mu.Lock()
 	err := f.endingErr
 	f.mu.Unlock()
@@ -980,7 +989,7 @@ func (f *fakeDB) RecordDeployCheckEnding(ctx context.Context, repo wsm.RepoKey, 
 	return f.checks().RecordDeployCheckEnding(ctx, repo, owed, ending)
 }
 
-func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo wsm.RepoKey) (time.Time, bool, error) {
+func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo mergestate.RepoKey) (time.Time, bool, error) {
 	f.mu.Lock()
 	err := f.owedStartErr
 	f.mu.Unlock()
@@ -991,9 +1000,9 @@ func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo wsm.RepoKey) (ti
 }
 
 // aFixerTurn is a fixer's brief for a dispatch a test records by hand.
-var aFixerTurn = wsm.FixerTurn{ID: "turn-fixer", Brief: "fix the deploy's problems", Origin: 1}
+var aFixerTurn = deploystate.FixerTurn{ID: "turn-fixer", Brief: "fix the deploy's problems", Origin: 1}
 
-func (f *fakeDB) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from wsm.RemediationStep, turn wsm.FixerTurn, at time.Time) (moved, watched bool, err error) {
+func (f *fakeDB) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, from deploystate.RemediationStep, turn deploystate.FixerTurn, at time.Time) (moved, watched bool, err error) {
 	f.mu.Lock()
 	err = f.sendBackErr
 	f.mu.Unlock()
@@ -1004,7 +1013,7 @@ func (f *fakeDB) SendRemediationBack(ctx context.Context, ws ids.WorkspaceID, fr
 	return f.checks().SendRemediationBack(ctx, ws, from, turn, at)
 }
 
-func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo wsm.RepoKey, owed, at time.Time, turn wsm.FixerTurn) (bool, error) {
+func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo mergestate.RepoKey, owed, at time.Time, turn deploystate.FixerTurn) (bool, error) {
 	f.mu.Lock()
 	err := f.dispatchErr
 	f.mu.Unlock()
@@ -1014,21 +1023,21 @@ func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo wsm.RepoKey, owed
 	return f.checks().DispatchDeployCheck(ctx, repo, owed, at, turn)
 }
 
-func (f *fakeDB) BeginRemediationFinish(ctx context.Context, rf wsm.RemediationFinish) (wsm.RemediationFinish, error) {
+func (f *fakeDB) BeginRemediationFinish(ctx context.Context, rf deploystate.RemediationFinish) (deploystate.RemediationFinish, error) {
 	f.mu.Lock()
 	err := f.remediationFinishErr
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.RemediationFinish{}, err
+		return deploystate.RemediationFinish{}, err
 	}
 	return f.checks().BeginRemediationFinish(ctx, rf)
 }
 
-func (f *fakeDB) IgnoredRecordKinds(ctx context.Context) ([]wsm.IgnoredRecordKind, error) {
+func (f *fakeDB) IgnoredRecordKinds(ctx context.Context) ([]deploystate.IgnoredRecordKind, error) {
 	return f.checks().IgnoredRecordKinds(ctx)
 }
 
-func (f *fakeDB) IgnoreRecordKind(ctx context.Context, k wsm.IgnoredRecordKind) error {
+func (f *fakeDB) IgnoreRecordKind(ctx context.Context, k deploystate.IgnoredRecordKind) error {
 	return f.checks().IgnoreRecordKind(ctx, k)
 }
 
@@ -1036,23 +1045,23 @@ func (f *fakeDB) UnignoreRecordKind(ctx context.Context, operation, messageConta
 	return f.checks().UnignoreRecordKind(ctx, operation, messageContains)
 }
 
-func (f *fakeDB) DeployProblems(ctx context.Context, repo wsm.RepoKey) ([]wsm.DeployProblem, error) {
+func (f *fakeDB) DeployProblems(ctx context.Context, repo mergestate.RepoKey) ([]deploystate.DeployProblem, error) {
 	return f.checks().DeployProblems(ctx, repo)
 }
 
-func (f *fakeDB) TakeOnDeployProblems(ctx context.Context, repo wsm.RepoKey, keys []wsm.ProblemKey, findings string, at time.Time) error {
+func (f *fakeDB) TakeOnDeployProblems(ctx context.Context, repo mergestate.RepoKey, keys []deploystate.ProblemKey, findings string, at time.Time) error {
 	return f.checks().TakeOnDeployProblems(ctx, repo, keys, findings, at)
 }
 
-func (f *fakeDB) FixDeployProblems(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
+func (f *fakeDB) FixDeployProblems(ctx context.Context, repo mergestate.RepoKey, at time.Time) (int, error) {
 	return f.checks().FixDeployProblems(ctx, repo, at)
 }
 
-func (f *fakeDB) CheckedThrough(ctx context.Context, repo wsm.RepoKey) (time.Time, bool, error) {
+func (f *fakeDB) CheckedThrough(ctx context.Context, repo mergestate.RepoKey) (time.Time, bool, error) {
 	return f.checks().CheckedThrough(ctx, repo)
 }
 
-func (f *fakeDB) RecordDeployCheckWindow(ctx context.Context, repo wsm.RepoKey, owed time.Time, w wsm.CheckWindow) (bool, error) {
+func (f *fakeDB) RecordDeployCheckWindow(ctx context.Context, repo mergestate.RepoKey, owed time.Time, w deploystate.CheckWindow) (bool, error) {
 	f.mu.Lock()
 	err := f.windowErr
 	f.mu.Unlock()
@@ -1072,12 +1081,12 @@ func (f *fakeDB) RecordLogSiteMark(ctx context.Context, now func() time.Time) (t
 	return f.checks().RecordLogSiteMark(ctx, now)
 }
 
-func (f *fakeDB) DeployCheckWindowOf(ctx context.Context, repo wsm.RepoKey) (wsm.CheckWindow, bool, error) {
+func (f *fakeDB) DeployCheckWindowOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.CheckWindow, bool, error) {
 	f.mu.Lock()
 	err := f.windowReadErr
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.CheckWindow{}, false, err
+		return deploystate.CheckWindow{}, false, err
 	}
 	return f.checks().DeployCheckWindowOf(ctx, repo)
 }
@@ -1086,12 +1095,12 @@ func (f *fakeDB) PassRemediationGate(ctx context.Context, ws ids.WorkspaceID, he
 	return f.checks().PassRemediationGate(ctx, ws, head, at)
 }
 
-func (f *fakeDB) AdvanceRemediationFinish(ctx context.Context, ws ids.WorkspaceID, from, to wsm.RemediationStep, at time.Time) (bool, error) {
+func (f *fakeDB) AdvanceRemediationFinish(ctx context.Context, ws ids.WorkspaceID, from, to deploystate.RemediationStep, at time.Time) (bool, error) {
 	defer f.holdWritten()
 	return f.checks().AdvanceRemediationFinish(ctx, ws, from, to, at)
 }
 
-func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*wsm.RemediationFinish, error) {
+func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*deploystate.RemediationFinish, error) {
 	f.mu.Lock()
 	var err error
 	if len(f.remediationFinishOfErrs) > 0 {
@@ -1110,7 +1119,7 @@ func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*
 	return finish, err
 }
 
-func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFinish, error) {
+func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]deploystate.RemediationFinish, error) {
 	f.mu.Lock()
 	err := f.remediationFinishesErr
 	f.mu.Unlock()
@@ -1122,12 +1131,12 @@ func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFini
 
 // DeployCheckHoldOf reads the hold from the checks' real store, failing as
 // a check's read does (deployCheckErr) or on its own (deployCheckHoldErr).
-func (f *fakeDB) DeployCheckHoldOf(ctx context.Context, repo wsm.RepoKey) (wsm.DeployCheckHold, error) {
+func (f *fakeDB) DeployCheckHoldOf(ctx context.Context, repo mergestate.RepoKey) (deploystate.DeployCheckHold, error) {
 	f.mu.Lock()
 	err := errors.Join(f.deployCheckErr, f.deployCheckHoldErr)
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.DeployCheckHold{}, err
+		return deploystate.DeployCheckHold{}, err
 	}
 	return f.checks().DeployCheckHoldOf(ctx, repo)
 }
@@ -1162,18 +1171,18 @@ func (f *fakeDB) RecordRemediationLanded(ctx context.Context, ws ids.WorkspaceID
 	return f.checks().RecordRemediationLanded(ctx, ws, head, paths, at)
 }
 
-func (f *fakeDB) EndRemediationFinishesOf(ctx context.Context, repo wsm.RepoKey) (int, error) {
+func (f *fakeDB) EndRemediationFinishesOf(ctx context.Context, repo mergestate.RepoKey) (int, error) {
 	return f.checks().EndRemediationFinishesOf(ctx, repo)
 }
 
-func (f *fakeDB) WorkspaceContextUsage(_ context.Context, ws ids.WorkspaceID) (wsm.ContextUsageRecord, bool, error) {
+func (f *fakeDB) WorkspaceContextUsage(_ context.Context, ws ids.WorkspaceID) (sessionstate.ContextUsageRecord, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	usage, ok := f.contextUsage[ws]
 	return usage, ok, nil
 }
 
-func (f *fakeDB) QueueDrainOwed(_ context.Context, repo wsm.RepoKey) (bool, error) {
+func (f *fakeDB) QueueDrainOwed(_ context.Context, repo mergestate.RepoKey) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.drainReadErr != nil {
@@ -1185,7 +1194,7 @@ func (f *fakeDB) QueueDrainOwed(_ context.Context, repo wsm.RepoKey) (bool, erro
 	return f.drainOwed[repo], nil
 }
 
-func (f *fakeDB) ClearQueueDrainOwed(_ context.Context, repo wsm.RepoKey) error {
+func (f *fakeDB) ClearQueueDrainOwed(_ context.Context, repo mergestate.RepoKey) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.drainClearErr != nil {
@@ -1195,7 +1204,7 @@ func (f *fakeDB) ClearQueueDrainOwed(_ context.Context, repo wsm.RepoKey) error 
 	return nil
 }
 
-func (f *fakeDB) PutMergeProgress(_ context.Context, p wsm.MergeProgress) error {
+func (f *fakeDB) PutMergeProgress(_ context.Context, p mergestate.MergeProgress) error {
 	f.mu.Lock()
 	during := f.duringProgressPut
 	f.mu.Unlock()
@@ -1222,17 +1231,17 @@ func (f *fakeDB) PutMergeProgress(_ context.Context, p wsm.MergeProgress) error 
 	return nil
 }
 
-func (f *fakeDB) MergeProgressOf(_ context.Context, id ids.WorkspaceID) (wsm.MergeProgress, bool, error) {
+func (f *fakeDB) MergeProgressOf(_ context.Context, id ids.WorkspaceID) (mergestate.MergeProgress, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.progressReadErr != nil {
-		return wsm.MergeProgress{}, false, f.progressReadErr
+		return mergestate.MergeProgress{}, false, f.progressReadErr
 	}
 	p, ok := f.progress[id]
 	return p, ok, nil
 }
 
-func (f *fakeDB) DropMergeProgress(_ context.Context, lease wsm.LeaseID) (bool, error) {
+func (f *fakeDB) DropMergeProgress(_ context.Context, lease ids.LeaseID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.shut {
@@ -1247,38 +1256,38 @@ func (f *fakeDB) DropMergeProgress(_ context.Context, lease wsm.LeaseID) (bool, 
 	return false, nil
 }
 
-func (f *fakeDB) AdoptMergeLease(_ context.Context, id ids.WorkspaceID, lease wsm.LeaseID) (wsm.Lease, error) {
+func (f *fakeDB) AdoptMergeLease(_ context.Context, id ids.WorkspaceID, lease ids.LeaseID) (sessionstate.Lease, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	held, ok := f.leases[id]
-	if !ok || held.ID != lease || held.Holder != wsm.HolderMerge {
-		return wsm.Lease{}, fmt.Errorf("no merge lease %s is held on %s", lease, id)
+	if !ok || held.ID != lease || held.Holder != sessionstate.HolderMerge {
+		return sessionstate.Lease{}, fmt.Errorf("no merge lease %s is held on %s", lease, id)
 	}
 	f.adopted = append(f.adopted, lease)
 	return held, nil
 }
 
-func (f *fakeDB) TurnCloses(_ context.Context, id ids.WorkspaceID, turns []wsm.TurnID) (map[wsm.TurnID]wsm.RecordedClose, error) {
+func (f *fakeDB) TurnCloses(_ context.Context, id ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]promptstate.RecordedClose, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := map[wsm.TurnID]wsm.RecordedClose{}
+	out := map[ids.TurnID]promptstate.RecordedClose{}
 	for _, want := range turns {
 		for _, t := range f.turns[id] {
 			if t.ID == want && t.Close != nil {
-				out[want] = wsm.RecordedClose{How: *t.Close, At: *t.ClosedAt}
+				out[want] = promptstate.RecordedClose{How: *t.Close, At: *t.ClosedAt}
 			}
 		}
 	}
 	return out, nil
 }
 
-func (f *fakeDB) RecordedTurns(_ context.Context, id ids.WorkspaceID, turns []wsm.TurnID) (map[wsm.TurnID]bool, error) {
+func (f *fakeDB) RecordedTurns(_ context.Context, id ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.recordedTurnsErr != nil {
 		return nil, f.recordedTurnsErr
 	}
-	out := map[wsm.TurnID]bool{}
+	out := map[ids.TurnID]bool{}
 	for _, want := range turns {
 		if f.delivered[want] {
 			out[want] = true
@@ -1292,22 +1301,22 @@ func (f *fakeDB) RecordedTurns(_ context.Context, id ids.WorkspaceID, turns []ws
 	return out, nil
 }
 
-func (f *fakeDB) HeldPromptByTurn(_ context.Context, turn wsm.TurnID) (wsm.HeldPrompt, bool, error) {
+func (f *fakeDB) HeldPromptByTurn(_ context.Context, turn ids.TurnID) (promptstate.HeldPrompt, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	h, ok := f.held[turn]
 	return h, ok, nil
 }
 
-func (f *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (f *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.workspaceErr != nil {
-		return wsm.Workspace{}, f.workspaceErr
+		return workspacestate.Workspace{}, f.workspaceErr
 	}
 	ws, ok := f.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, fmt.Errorf("no workspace %s: %w", id, wsm.ErrNotFound)
+		return workspacestate.Workspace{}, fmt.Errorf("no workspace %s: %w", id, statepkg.ErrNotFound)
 	}
 	return ws, nil
 }
@@ -1317,10 +1326,10 @@ func (f *fakeDB) WorkspaceDir(ctx context.Context, id ids.WorkspaceID) (string, 
 	return ws.Dir, err
 }
 
-func (f *fakeDB) WorkspaceHeadsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceHead, error) {
+func (f *fakeDB) WorkspaceHeadsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.WorkspaceHead, error) {
 	f.mu.Lock()
 	err, hook := errors.Join(f.workspaceErr, f.headsErr), f.onHeadsRead
-	heads := map[ids.WorkspaceID]wsm.WorkspaceHead{}
+	heads := map[ids.WorkspaceID]workspacestate.WorkspaceHead{}
 	for _, id := range of {
 		if ws, ok := f.workspaces[id]; ok {
 			heads[id] = ws.Head()
@@ -1336,10 +1345,10 @@ func (f *fakeDB) WorkspaceHeadsOf(_ context.Context, of []ids.WorkspaceID) (map[
 	return heads, nil
 }
 
-func (f *fakeDB) CreationJobsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.CreationJob, error) {
+func (f *fakeDB) CreationJobsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]workspacestate.CreationJob, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	jobs := map[ids.WorkspaceID]wsm.CreationJob{}
+	jobs := map[ids.WorkspaceID]workspacestate.CreationJob{}
 	for _, id := range of {
 		if err, corrupt := f.jobDecodeErrs[id]; corrupt {
 			return nil, err
@@ -1351,13 +1360,13 @@ func (f *fakeDB) CreationJobsOf(_ context.Context, of []ids.WorkspaceID) (map[id
 	return jobs, nil
 }
 
-func (f *fakeDB) WorkspaceLinksOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+func (f *fakeDB) WorkspaceLinksOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID][]linkstate.WorkspaceLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.linksErr != nil {
 		return nil, f.linksErr
 	}
-	links := map[ids.WorkspaceID][]wsm.WorkspaceLink{}
+	links := map[ids.WorkspaceID][]linkstate.WorkspaceLink{}
 	for _, id := range of {
 		if owned, ok := f.links[id]; ok {
 			links[id] = owned
@@ -1366,24 +1375,24 @@ func (f *fakeDB) WorkspaceLinksOf(_ context.Context, of []ids.WorkspaceID) (map[
 	return links, nil
 }
 
-func (f *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (f *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listWorkspacesErr != nil {
 		return nil, f.listWorkspacesErr
 	}
-	out := make([]wsm.Workspace, 0, len(f.workspaces))
+	out := make([]workspacestate.Workspace, 0, len(f.workspaces))
 	for _, ws := range f.workspaces {
 		out = append(out, ws)
 	}
 	return out, nil
 }
 
-func (f *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (wsm.CreationJob, bool, error) {
+func (f *fakeDB) CreationJob(_ context.Context, id ids.WorkspaceID) (workspacestate.CreationJob, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err, corrupt := f.jobDecodeErrs[id]; corrupt {
-		return wsm.CreationJob{}, false, err
+		return workspacestate.CreationJob{}, false, err
 	}
 	job, ok := f.jobs[id]
 	return job, ok, nil
@@ -1431,30 +1440,30 @@ func (f *fakeDB) ClearMergeRestoreModel(ctx context.Context, id ids.WorkspaceID)
 	return nil
 }
 
-func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s, ok := f.sessions[id]
 	return s, ok, nil
 }
 
-func (f *fakeDB) AcquireLease(ctx context.Context, id ids.WorkspaceID, holder wsm.LeaseHolder, policy wsm.LeasePolicy) (wsm.Lease, error) {
-	return f.AcquireLeaseAs(ctx, id, wsm.NewLeaseID(), holder, policy)
+func (f *fakeDB) AcquireLease(ctx context.Context, id ids.WorkspaceID, holder sessionstate.LeaseHolder, policy sessionstate.LeasePolicy) (sessionstate.Lease, error) {
+	return f.AcquireLeaseAs(ctx, id, ids.NewLeaseID(), holder, policy)
 }
 
-func (f *fakeDB) AcquireLeaseAs(_ context.Context, id ids.WorkspaceID, lease wsm.LeaseID, holder wsm.LeaseHolder, policy wsm.LeasePolicy) (wsm.Lease, error) {
+func (f *fakeDB) AcquireLeaseAs(_ context.Context, id ids.WorkspaceID, lease ids.LeaseID, holder sessionstate.LeaseHolder, policy sessionstate.LeasePolicy) (sessionstate.Lease, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if existing, held := f.leases[id]; held {
-		return wsm.Lease{}, &wsm.LeaseHeldError{Workspace: id, Lease: existing.ID, Holder: existing.Holder, Policy: existing.Policy}
+		return sessionstate.Lease{}, &sessionstate.LeaseHeldError{Workspace: id, Lease: existing.ID, Holder: existing.Holder, Policy: existing.Policy}
 	}
-	held := wsm.Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy}
+	held := sessionstate.Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy}
 	f.leases[id] = held
 	f.policies[held.ID] = policy
 	return held, nil
 }
 
-func (f *fakeDB) ReleaseLease(_ context.Context, lease wsm.LeaseID) error {
+func (f *fakeDB) ReleaseLease(_ context.Context, lease ids.LeaseID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.shut {
@@ -1475,17 +1484,17 @@ func (f *fakeDB) ReleaseLease(_ context.Context, lease wsm.LeaseID) error {
 	return nil
 }
 
-func (f *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (f *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.leaseReadErr != nil {
-		return wsm.Lease{}, false, f.leaseReadErr
+		return sessionstate.Lease{}, false, f.leaseReadErr
 	}
 	lease, ok := f.leases[id]
 	return lease, ok, nil
 }
 
-func (f *fakeDB) SetLeasePolicy(_ context.Context, lease wsm.LeaseID, p wsm.LeasePolicy) error {
+func (f *fakeDB) SetLeasePolicy(_ context.Context, lease ids.LeaseID, p sessionstate.LeasePolicy) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.policies[lease] = p
@@ -1493,18 +1502,18 @@ func (f *fakeDB) SetLeasePolicy(_ context.Context, lease wsm.LeaseID, p wsm.Leas
 }
 
 // WorkspaceByDir answers the workspace registered at DIR, or byDirErr when set.
-func (f *fakeDB) WorkspaceByDir(_ context.Context, dir string) (wsm.Workspace, error) {
+func (f *fakeDB) WorkspaceByDir(_ context.Context, dir string) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.byDirErr != nil {
-		return wsm.Workspace{}, f.byDirErr
+		return workspacestate.Workspace{}, f.byDirErr
 	}
 	for _, ws := range f.workspaces {
 		if ws.Dir == dir {
 			return ws, nil
 		}
 	}
-	return wsm.Workspace{}, fmt.Errorf("no workspace at %s: %w", dir, wsm.ErrNotFound)
+	return workspacestate.Workspace{}, fmt.Errorf("no workspace at %s: %w", dir, statepkg.ErrNotFound)
 }
 
 func (f *fakeDB) SetMergedAt(_ context.Context, id ids.WorkspaceID, at time.Time, commits *uint32) error {
@@ -1523,7 +1532,7 @@ func (f *fakeDB) SetMergedAt(_ context.Context, id ids.WorkspaceID, at time.Time
 	return nil
 }
 
-func (f *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (f *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.linksErr != nil {
@@ -1532,7 +1541,7 @@ func (f *fakeDB) WorkspaceLinks(_ context.Context, id ids.WorkspaceID) ([]wsm.Wo
 	return f.links[id], nil
 }
 
-func (f *fakeDB) MarkFinished(_ context.Context, id ids.WorkspaceID, closure wsm.Finish) error {
+func (f *fakeDB) MarkFinished(_ context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.shut {
@@ -1562,15 +1571,15 @@ func (f *fakeDB) HasTurns(_ context.Context, id ids.WorkspaceID) (bool, error) {
 }
 
 // HeldPrompts answers the prompts a test held for workspace ID.
-func (f *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]wsm.HeldPrompt, error) {
+func (f *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]promptstate.HeldPrompt, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]wsm.HeldPrompt(nil), f.heldPrompts[id]...), nil
+	return append([]promptstate.HeldPrompt(nil), f.heldPrompts[id]...), nil
 }
 
 // queueKeyLocked is the spelling REPO's queue is kept under here: the real store
 // answers one queue for every spelling of its key (sameQueue).
-func (f *fakeDB) queueKeyLocked(repo wsm.RepoKey) wsm.RepoKey {
+func (f *fakeDB) queueKeyLocked(repo mergestate.RepoKey) mergestate.RepoKey {
 	if _, kept := f.queues[repo]; kept || !filepath.IsAbs(string(repo)) {
 		return repo
 	}
@@ -1583,20 +1592,20 @@ func (f *fakeDB) queueKeyLocked(repo wsm.RepoKey) wsm.RepoKey {
 }
 
 // WorkspaceSummaryOf answers the summary a test gave workspace ID.
-func (f *fakeDB) WorkspaceSummaryOf(_ context.Context, id ids.WorkspaceID) (wsm.WorkspaceSummary, bool, error) {
+func (f *fakeDB) WorkspaceSummaryOf(_ context.Context, id ids.WorkspaceID) (workspacestate.WorkspaceSummary, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	summary, found := f.summaries[id]
 	return summary, found, f.summaryErr
 }
 
-func (f *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, error) {
+func (f *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]promptstate.Turn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openTurnsErr != nil {
 		return nil, f.openTurnsErr
 	}
-	var open []wsm.Turn
+	var open []promptstate.Turn
 	for _, t := range f.turns[id] {
 		if t.Close == nil {
 			open = append(open, t)
@@ -1605,7 +1614,7 @@ func (f *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, e
 	return open, nil
 }
 
-func (f *fakeDB) CloseTurn(_ context.Context, turn wsm.TurnID, at time.Time, how wsm.TurnClose) error {
+func (f *fakeDB) CloseTurn(_ context.Context, turn ids.TurnID, at time.Time, how promptstate.TurnClose) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for id, list := range f.turns {
@@ -1622,10 +1631,10 @@ func (f *fakeDB) CloseTurn(_ context.Context, turn wsm.TurnID, at time.Time, how
 
 // AllDisplacedTurns answers the staged turns still carrying the mark, which is
 // the boot recovery's whole input.
-func (f *fakeDB) AllDisplacedTurns(_ context.Context) ([]wsm.Turn, error) {
+func (f *fakeDB) AllDisplacedTurns(_ context.Context) ([]promptstate.Turn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []wsm.Turn
+	var out []promptstate.Turn
 	for _, list := range f.turns {
 		for _, t := range list {
 			if t.Displaced {
@@ -1639,7 +1648,7 @@ func (f *fakeDB) AllDisplacedTurns(_ context.Context) ([]wsm.Turn, error) {
 
 // ClaimDisplacedTurn takes the record exclusively, exactly as the store's one
 // conditional statement does: only a turn still marked can be claimed.
-func (f *fakeDB) ClaimDisplacedTurn(_ context.Context, turn, _ wsm.TurnID, _ time.Time) (wsm.DisplacedClaim, error) {
+func (f *fakeDB) ClaimDisplacedTurn(_ context.Context, turn, _ ids.TurnID, _ time.Time) (promptstate.DisplacedClaim, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	claimed := false
@@ -1657,10 +1666,10 @@ func (f *fakeDB) ClaimDisplacedTurn(_ context.Context, turn, _ wsm.TurnID, _ tim
 	if claimed {
 		f.retired = append(f.retired, turn)
 	}
-	return wsm.DisplacedClaim{Claimed: claimed}, nil
+	return promptstate.DisplacedClaim{Claimed: claimed}, nil
 }
 
-func (f *fakeDB) OpenMergeLedger(_ context.Context, id ids.WorkspaceID, lease wsm.LeaseID) error {
+func (f *fakeDB) OpenMergeLedger(_ context.Context, id ids.WorkspaceID, lease ids.LeaseID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ledgerOpenErr != nil {
@@ -1672,14 +1681,14 @@ func (f *fakeDB) OpenMergeLedger(_ context.Context, id ids.WorkspaceID, lease ws
 			return nil
 		}
 	}
-	f.ledger[id] = append(f.ledger[id], wsm.MergeLedgerEntry{Workspace: id, Lease: lease})
+	f.ledger[id] = append(f.ledger[id], mergestate.MergeLedgerEntry{Workspace: id, Lease: lease})
 	return nil
 }
 
-func (f *fakeDB) HeldMergeRounds(context.Context) (map[wsm.LeaseID]time.Time, error) {
+func (f *fakeDB) HeldMergeRounds(context.Context) (map[ids.LeaseID]time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := map[wsm.LeaseID]time.Time{}
+	out := map[ids.LeaseID]time.Time{}
 	for _, entries := range f.ledger {
 		for _, entry := range entries {
 			for _, round := range entry.Intervals {
@@ -1705,7 +1714,7 @@ func (f *fakeDB) RecordTestCases(_ context.Context, id ids.WorkspaceID, cases []
 	return nil
 }
 
-func (f *fakeDB) HoldMergeRound(_ context.Context, lease wsm.LeaseID, at *time.Time) (bool, error) {
+func (f *fakeDB) HoldMergeRound(_ context.Context, lease ids.LeaseID, at *time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.holdErr != nil {
@@ -1729,7 +1738,7 @@ func (f *fakeDB) HoldMergeRound(_ context.Context, lease wsm.LeaseID, at *time.T
 	return false, nil
 }
 
-func (f *fakeDB) RecordTabInterval(ctx context.Context, lease wsm.LeaseID, interval wsm.TabInterval) error {
+func (f *fakeDB) RecordTabInterval(ctx context.Context, lease ids.LeaseID, interval sessionstate.TabInterval) error {
 	// As the store does: a write on a cancelled context begins no transaction.
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("wsm: begin transaction: %w", err)
@@ -1755,7 +1764,7 @@ func (f *fakeDB) RecordTabInterval(ctx context.Context, lease wsm.LeaseID, inter
 						if at.Before(held.StartedAt) {
 							at = held.StartedAt
 						}
-						entries[i].Intervals[j].EndedAt, entries[i].Intervals[j].Outcome, entries[i].Intervals[j].HeldSince = &at, wsm.TabOutcomeRestarted, nil
+						entries[i].Intervals[j].EndedAt, entries[i].Intervals[j].Outcome, entries[i].Intervals[j].HeldSince = &at, mergestate.TabOutcomeRestarted, nil
 					}
 				}
 			}
@@ -1779,7 +1788,7 @@ func (f *fakeDB) RecordTabInterval(ctx context.Context, lease wsm.LeaseID, inter
 	return fmt.Errorf("no ledger for lease %s", lease)
 }
 
-func (f *fakeDB) MergeLedgerWorkspace(_ context.Context, lease wsm.LeaseID) (ids.WorkspaceID, error) {
+func (f *fakeDB) MergeLedgerWorkspace(_ context.Context, lease ids.LeaseID) (ids.WorkspaceID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ledgerReadErr != nil {
@@ -1792,19 +1801,19 @@ func (f *fakeDB) MergeLedgerWorkspace(_ context.Context, lease wsm.LeaseID) (ids
 			}
 		}
 	}
-	return "", fmt.Errorf("wsm: merge ledger for lease %s: %w", lease, wsm.ErrNotFound)
+	return "", fmt.Errorf("wsm: merge ledger for lease %s: %w", lease, statepkg.ErrNotFound)
 }
 
-func (f *fakeDB) MergeLedger(_ context.Context, id ids.WorkspaceID) ([]wsm.MergeLedgerEntry, error) {
+func (f *fakeDB) MergeLedger(_ context.Context, id ids.WorkspaceID) ([]mergestate.MergeLedgerEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ledgerReadErr != nil {
 		return nil, f.ledgerReadErr
 	}
-	return append([]wsm.MergeLedgerEntry(nil), f.ledger[id]...), nil
+	return append([]mergestate.MergeLedgerEntry(nil), f.ledger[id]...), nil
 }
 
-func (f *fakeDB) RequestMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, source wsm.MergeSource, at time.Time) error {
+func (f *fakeDB) RequestMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.requestMergeLocked(repo, id, source, at)
@@ -1813,7 +1822,7 @@ func (f *fakeDB) RequestMerge(_ context.Context, repo wsm.RepoKey, id ids.Worksp
 // RequestOneShotMerge records the request and marks the requester's creation
 // job a one-shot, as the store does in one transaction: a refused request
 // marks nothing.
-func (f *fakeDB) RequestOneShotMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, source wsm.MergeSource, at time.Time) error {
+func (f *fakeDB) RequestOneShotMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	job, ok := f.jobs[id]
@@ -1829,7 +1838,7 @@ func (f *fakeDB) RequestOneShotMerge(_ context.Context, repo wsm.RepoKey, id ids
 }
 
 // requestMergeLocked is RequestMerge's body, with f.mu held.
-func (f *fakeDB) requestMergeLocked(repo wsm.RepoKey, id ids.WorkspaceID, source wsm.MergeSource, at time.Time) error {
+func (f *fakeDB) requestMergeLocked(repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
 	if f.enqueueErr != nil {
 		err := f.enqueueErr
 		f.enqueueErr = nil
@@ -1837,15 +1846,15 @@ func (f *fakeDB) requestMergeLocked(repo wsm.RepoKey, id ids.WorkspaceID, source
 	}
 	for i, entry := range f.queues[repo] {
 		if entry.Workspace == id {
-			return &wsm.MergeQueuedError{Repo: repo, Workspace: id, Position: i + 1, State: entry.State}
+			return &mergestate.MergeQueuedError{Repo: repo, Workspace: id, Position: i + 1, State: entry.State}
 		}
 	}
 	if rec, ok := f.offQueue[id]; ok {
-		return &wsm.MergeOffQueueError{Workspace: id, Cause: rec.Cause}
+		return &mergestate.MergeOffQueueError{Workspace: id, Cause: rec.Cause}
 	}
 	f.seq++
-	f.queues[repo] = append(f.queues[repo], wsm.MergeQueueEntry{
-		Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: at,
+	f.queues[repo] = append(f.queues[repo], mergestate.MergeQueueEntry{
+		Repo: repo, Workspace: id, State: mergestate.MergeRequested, Source: source, EnqueuedAt: at,
 		WaitsOn: source.Behind, WaitsOnName: source.BehindName,
 	})
 	f.resumeWaitsOnLocked(repo, id, source.Behind)
@@ -1857,7 +1866,7 @@ func (f *fakeDB) requestMergeLocked(repo wsm.RepoKey, id ids.WorkspaceID, source
 // ID's request, placed behind BEHIND, on REPO's queue: every entry that
 // recorded it gone without landing waits on it again, and BEHIND itself is
 // released. A circle through further waits is the store's tests' to cover.
-func (f *fakeDB) resumeWaitsOnLocked(repo wsm.RepoKey, id, behind ids.WorkspaceID) {
+func (f *fakeDB) resumeWaitsOnLocked(repo mergestate.RepoKey, id, behind ids.WorkspaceID) {
 	for i, entry := range f.queues[repo] {
 		if entry.WaitsOn != id || !entry.AheadFailed() {
 			continue
@@ -1872,8 +1881,8 @@ func (f *fakeDB) resumeWaitsOnLocked(repo wsm.RepoKey, id, behind ids.WorkspaceI
 // settleWaitsOnLocked stands for wsm.settleWaitsOn, in the removal of ID's
 // entry: every entry still waiting on ID records the cause it left for, and a
 // merge taken out only to be put straight back settles nothing.
-func (f *fakeDB) settleWaitsOnLocked(repo wsm.RepoKey, id ids.WorkspaceID, cause string) {
-	if cause == wsm.MergeLeftToReturn {
+func (f *fakeDB) settleWaitsOnLocked(repo mergestate.RepoKey, id ids.WorkspaceID, cause string) {
+	if cause == mergestate.MergeLeftToReturn {
 		return
 	}
 	for i, entry := range f.queues[repo] {
@@ -1885,7 +1894,7 @@ func (f *fakeDB) settleWaitsOnLocked(repo wsm.RepoKey, id ids.WorkspaceID, cause
 
 // QueueMerge moves a requested entry to the back of the line, exactly as the
 // durable queue re-sequences it.
-func (f *fakeDB) QueueMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, ledger wsm.LeaseID) (int, error) {
+func (f *fakeDB) QueueMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.queueErr != nil {
@@ -1895,17 +1904,17 @@ func (f *fakeDB) QueueMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 		if entry.Workspace != id {
 			continue
 		}
-		if entry.State != wsm.MergeRequested {
+		if entry.State != mergestate.MergeRequested {
 			return 0, fmt.Errorf("the merge of %s is %s, not requested", id, entry.State)
 		}
 		f.queues[repo] = append(f.queues[repo][:i], f.queues[repo][i+1:]...)
-		entry.State = wsm.MergeQueued
+		entry.State = mergestate.MergeQueued
 		entry.Ledger = ledger
 		f.queues[repo] = append(f.queues[repo], entry)
 		f.renumber(repo)
 		place := 0
 		for _, e := range f.queues[repo] {
-			if e.State != wsm.MergeRequested {
+			if e.State != mergestate.MergeRequested {
 				place++
 			}
 		}
@@ -1916,12 +1925,12 @@ func (f *fakeDB) QueueMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 
 // waitingOf answers the waiting entries of REPO's queue in line order, ID's
 // place among them (-1 when absent), and their indexes in the queue.
-func (f *fakeDB) waitingOf(repo wsm.RepoKey, id ids.WorkspaceID) ([]wsm.MergeQueueEntry, int, []int) {
-	var waiting []wsm.MergeQueueEntry
+func (f *fakeDB) waitingOf(repo mergestate.RepoKey, id ids.WorkspaceID) ([]mergestate.MergeQueueEntry, int, []int) {
+	var waiting []mergestate.MergeQueueEntry
 	var slots []int
 	at := -1
 	for i, entry := range f.queues[repo] {
-		if entry.State != wsm.MergeQueued {
+		if entry.State != mergestate.MergeQueued {
 			continue
 		}
 		if entry.Workspace == id {
@@ -1934,7 +1943,7 @@ func (f *fakeDB) waitingOf(repo wsm.RepoKey, id ids.WorkspaceID) ([]wsm.MergeQue
 }
 
 // stateOf answers the state of WS's entry in REPO's queue, and whether it has one.
-func (f *fakeDB) stateOf(repo wsm.RepoKey, ws ids.WorkspaceID) (wsm.MergeQueueState, bool) {
+func (f *fakeDB) stateOf(repo mergestate.RepoKey, ws ids.WorkspaceID) (mergestate.MergeQueueState, bool) {
 	for _, entry := range f.queues[repo] {
 		if entry.Workspace == ws {
 			return entry.State, true
@@ -1947,7 +1956,7 @@ func (f *fakeDB) stateOf(repo wsm.RepoKey, ws ids.WorkspaceID) (wsm.MergeQueueSt
 // the front mark FRONT, moving only waiting entries among the places they
 // hold, exactly as the durable queue's reorderWaiting does. It answers
 // whether the order changed.
-func (f *fakeDB) reorderWaiting(repo wsm.RepoKey, id ids.WorkspaceID, target int, front bool) bool {
+func (f *fakeDB) reorderWaiting(repo mergestate.RepoKey, id ids.WorkspaceID, target int, front bool) bool {
 	waiting, from, slots := f.waitingOf(repo, id)
 	if target == from {
 		return false
@@ -1965,45 +1974,45 @@ func (f *fakeDB) reorderWaiting(repo wsm.RepoKey, id ids.WorkspaceID, target int
 // MoveMerge swaps a waiting entry with the nearest waiting entry on the
 // move's side, the moved entry taking the passed entry's front mark, exactly
 // as the durable queue re-sequences it.
-func (f *fakeDB) MoveMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, move wsm.MergeMove) (wsm.MergeMoveOutcome, error) {
+func (f *fakeDB) MoveMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, move mergestate.MergeMove) (mergestate.MergeMoveOutcome, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.moveErr != nil {
-		return wsm.MergeMoveOutcome{}, f.moveErr
+		return mergestate.MergeMoveOutcome{}, f.moveErr
 	}
 	state, found := f.stateOf(repo, id)
 	if !found {
-		return wsm.MergeMoveOutcome{}, fmt.Errorf("no queue entry for %s: %w", id, wsm.ErrNotFound)
+		return mergestate.MergeMoveOutcome{}, fmt.Errorf("no queue entry for %s: %w", id, statepkg.ErrNotFound)
 	}
-	if state != wsm.MergeQueued {
-		return wsm.MergeMoveOutcome{Result: wsm.MergeMoveNotWaiting}, nil
+	if state != mergestate.MergeQueued {
+		return mergestate.MergeMoveOutcome{Result: mergestate.MergeMoveNotWaiting}, nil
 	}
 	waiting, from, _ := f.waitingOf(repo, id)
 	target := from - 1
-	if move == wsm.MergeMoveDown {
+	if move == mergestate.MergeMoveDown {
 		target = from + 1
 	}
 	if target >= 0 && target < len(waiting) {
 		f.reorderWaiting(repo, id, target, waiting[target].Source.Front)
-		return wsm.MergeMoveOutcome{Result: wsm.MergeMoved}, nil
+		return mergestate.MergeMoveOutcome{Result: mergestate.MergeMoved}, nil
 	}
 	// THE NEAREST ADMITTED ENTRY ON THAT SIDE BLOCKS IT, as the durable
 	// queue answers; with none, it stands at the edge of the line.
 	queue := f.queues[repo]
-	i := slices.IndexFunc(queue, func(entry wsm.MergeQueueEntry) bool { return entry.Workspace == id })
+	i := slices.IndexFunc(queue, func(entry mergestate.MergeQueueEntry) bool { return entry.Workspace == id })
 	step := -1
-	if move == wsm.MergeMoveDown {
+	if move == mergestate.MergeMoveDown {
 		step = 1
 	}
 	for j := i + step; j >= 0 && j < len(queue); j += step {
-		if queue[j].State == wsm.MergeAdmitted {
-			return wsm.MergeMoveOutcome{Result: wsm.MergeMoveBlockedByAdmitted, Blocker: queue[j].Workspace}, nil
+		if queue[j].State == mergestate.MergeAdmitted {
+			return mergestate.MergeMoveOutcome{Result: mergestate.MergeMoveBlockedByAdmitted, Blocker: queue[j].Workspace}, nil
 		}
 	}
-	return wsm.MergeMoveOutcome{Result: wsm.MergeMoveAtEdge}, nil
+	return mergestate.MergeMoveOutcome{Result: mergestate.MergeMoveAtEdge}, nil
 }
 
-func (f *fakeDB) MoveMergeTo(_ context.Context, repo wsm.RepoKey, id, anchor ids.WorkspaceID, side wsm.MergeSide) (bool, error) {
+func (f *fakeDB) MoveMergeTo(_ context.Context, repo mergestate.RepoKey, id, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.moveErr != nil {
@@ -2012,16 +2021,16 @@ func (f *fakeDB) MoveMergeTo(_ context.Context, repo wsm.RepoKey, id, anchor ids
 	state, found := f.stateOf(repo, id)
 	anchorState, anchorFound := f.stateOf(repo, anchor)
 	if !found || !anchorFound {
-		return false, fmt.Errorf("no queue entry for %s or %s: %w", id, anchor, wsm.ErrNotFound)
+		return false, fmt.Errorf("no queue entry for %s or %s: %w", id, anchor, statepkg.ErrNotFound)
 	}
-	if state != wsm.MergeQueued || anchorState != wsm.MergeQueued || id == anchor {
+	if state != mergestate.MergeQueued || anchorState != mergestate.MergeQueued || id == anchor {
 		return false, nil
 	}
 	waiting, from, _ := f.waitingOf(repo, id)
 	rest := slices.Delete(slices.Clone(waiting), from, from+1)
-	at := slices.IndexFunc(rest, func(e wsm.MergeQueueEntry) bool { return e.Workspace == anchor })
+	at := slices.IndexFunc(rest, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == anchor })
 	target := at
-	if side == wsm.MergeSideBehind {
+	if side == mergestate.MergeSideBehind {
 		target++
 	}
 	return f.reorderWaiting(repo, id, target, rest[at].Source.Front), nil
@@ -2029,7 +2038,7 @@ func (f *fakeDB) MoveMergeTo(_ context.Context, repo wsm.RepoKey, id, anchor ids
 
 // PlaceMerge puts a waiting entry on a place among the waiting entries,
 // taking its new place's front mark and refusing as the durable queue does.
-func (f *fakeDB) PlaceMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, place wsm.MergePlace) (bool, error) {
+func (f *fakeDB) PlaceMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, place mergestate.MergePlace) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.moveErr != nil {
@@ -2037,33 +2046,33 @@ func (f *fakeDB) PlaceMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 	}
 	own, found := f.stateOf(repo, id)
 	if !found {
-		return false, fmt.Errorf("no queue entry for %s: %w", id, wsm.ErrNotFound)
+		return false, fmt.Errorf("no queue entry for %s: %w", id, statepkg.ErrNotFound)
 	}
-	if own != wsm.MergeQueued {
-		return false, fmt.Errorf("%s stands %s: %w", id, own, wsm.ErrMergeNotWaiting)
+	if own != mergestate.MergeQueued {
+		return false, fmt.Errorf("%s stands %s: %w", id, own, mergestate.ErrMergeNotWaiting)
 	}
 	waiting, from, _ := f.waitingOf(repo, id)
 	rest := slices.Delete(slices.Clone(waiting), from, from+1)
 	target := 0
 	switch place.Kind {
-	case wsm.MergePlaceBack:
+	case mergestate.MergePlaceBack:
 		target = len(waiting) - 1
-	case wsm.MergePlaceIndex:
+	case mergestate.MergePlaceIndex:
 		if place.Index >= len(waiting) {
-			return false, &wsm.MergePlaceOutOfRangeError{Index: place.Index, Waiting: len(waiting)}
+			return false, &mergestate.MergePlaceOutOfRangeError{Index: place.Index, Waiting: len(waiting)}
 		}
 		target = place.Index
-	case wsm.MergePlaceBehind:
+	case mergestate.MergePlaceBehind:
 		anchorState, found := f.stateOf(repo, place.Anchor)
 		switch {
 		case place.Anchor == id:
 			target = from
-		case found && anchorState == wsm.MergeAdmitted:
+		case found && anchorState == mergestate.MergeAdmitted:
 			target = 0
-		case found && anchorState == wsm.MergeQueued:
-			target = slices.IndexFunc(rest, func(e wsm.MergeQueueEntry) bool { return e.Workspace == place.Anchor }) + 1
+		case found && anchorState == mergestate.MergeQueued:
+			target = slices.IndexFunc(rest, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == place.Anchor }) + 1
 		default:
-			return false, fmt.Errorf("%s is not in line: %w", place.Anchor, wsm.ErrAnchorNotInLine)
+			return false, fmt.Errorf("%s is not in line: %w", place.Anchor, mergestate.ErrAnchorNotInLine)
 		}
 	}
 	return f.reorderWaiting(repo, id, target, target == 0 || rest[target-1].Source.Front), nil
@@ -2071,7 +2080,7 @@ func (f *fakeDB) PlaceMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 
 // PrioritizeMerge moves a waiting entry ahead of every other waiting entry,
 // marked front, exactly as the durable queue re-sequences it.
-func (f *fakeDB) PrioritizeMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID) (bool, error) {
+func (f *fakeDB) PrioritizeMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.prioritizeErr != nil {
@@ -2079,9 +2088,9 @@ func (f *fakeDB) PrioritizeMerge(_ context.Context, repo wsm.RepoKey, id ids.Wor
 	}
 	state, found := f.stateOf(repo, id)
 	if !found {
-		return false, fmt.Errorf("no queue entry for %s: %w", id, wsm.ErrNotFound)
+		return false, fmt.Errorf("no queue entry for %s: %w", id, statepkg.ErrNotFound)
 	}
-	if state != wsm.MergeQueued {
+	if state != mergestate.MergeQueued {
 		return false, nil
 	}
 	return f.reorderWaiting(repo, id, 0, true), nil
@@ -2089,7 +2098,7 @@ func (f *fakeDB) PrioritizeMerge(_ context.Context, repo wsm.RepoKey, id ids.Wor
 
 // renumber restates the positions, which are derived from order rather than
 // stored — exactly as the durable queue derives them.
-func (f *fakeDB) renumber(repo wsm.RepoKey) {
+func (f *fakeDB) renumber(repo mergestate.RepoKey) {
 	for i := range f.queues[repo] {
 		f.queues[repo][i].Position = i + 1
 	}
@@ -2097,18 +2106,18 @@ func (f *fakeDB) renumber(repo wsm.RepoKey) {
 
 // StepAsideMerge takes the entry out of line to the back, as remediating
 // for ASIDE, and answers the slot it took, as the durable queue does.
-func (f *fakeDB) StepAsideMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, aside wsm.MergeAside) (wsm.MergeSlot, error) {
+func (f *fakeDB) StepAsideMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, aside mergestate.MergeAside) (mergestate.MergeSlot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.beforeStepAside != nil {
 		f.beforeStepAside(id)
 	}
 	if f.stepAsideErr != nil {
-		return wsm.MergeSlotNone, f.stepAsideErr
+		return mergestate.MergeSlotNone, f.stepAsideErr
 	}
-	from := wsm.MergeAdmitted
-	if aside == wsm.MergeAsideWaitingConflicts {
-		from = wsm.MergeQueued
+	from := mergestate.MergeAdmitted
+	if aside == mergestate.MergeAsideWaitingConflicts {
+		from = mergestate.MergeQueued
 	}
 	queue := f.queues[repo]
 	for i, entry := range queue {
@@ -2116,33 +2125,33 @@ func (f *fakeDB) StepAsideMerge(_ context.Context, repo wsm.RepoKey, id ids.Work
 			continue
 		}
 		if entry.State != from {
-			return wsm.MergeSlotNone, fmt.Errorf("step aside %s for %s while %s, not %s", id, aside, entry.State, from)
+			return mergestate.MergeSlotNone, fmt.Errorf("step aside %s for %s while %s, not %s", id, aside, entry.State, from)
 		}
-		entry.State, entry.Aside = wsm.MergeRemediating, aside
+		entry.State, entry.Aside = mergestate.MergeRemediating, aside
 		f.queues[repo] = append(append(queue[:i:i], queue[i+1:]...), entry)
 		f.renumber(repo)
 		if err := f.restampRepairsLocked(repo); err != nil {
-			return wsm.MergeSlotNone, err
+			return mergestate.MergeSlotNone, err
 		}
 		q := f.queues[repo]
 		return q[len(q)-1].Slot, nil
 	}
-	return wsm.MergeSlotNone, fmt.Errorf("step aside %s: %w", id, wsm.ErrNotFound)
+	return mergestate.MergeSlotNone, fmt.Errorf("step aside %s: %w", id, statepkg.ErrNotFound)
 }
 
 // restampRepairsLocked stands every remediating entry of REPO on the repair
 // slot the store's one derivation gives it (wsm.SlotsOf), stamping the
 // moment of each change and moving its clock by the store's one transition
-// (wsm.StampClock), as the durable queue does in the write that moved it.
+// (mergestate.StampClock), as the durable queue does in the write that moved it.
 // Entries in line keep the slots their test seeded. Called with f.mu held.
-func (f *fakeDB) restampRepairsLocked(repo wsm.RepoKey) error {
+func (f *fakeDB) restampRepairsLocked(repo mergestate.RepoKey) error {
 	queue := f.queues[repo]
 	slots, err := wsm.SlotsOf(queue)
 	if err != nil {
 		return err
 	}
 	for i := range queue {
-		if queue[i].State == wsm.MergeRemediating && queue[i].Slot != slots[i] {
+		if queue[i].State == mergestate.MergeRemediating && queue[i].Slot != slots[i] {
 			if err := stampLocked(&queue[i], slots[i], time.Now()); err != nil {
 				return err
 			}
@@ -2153,7 +2162,7 @@ func (f *fakeDB) restampRepairsLocked(repo wsm.RepoKey) error {
 
 // carryResolved records RESOLVED on WS's entry in REPO, as a return from
 // resolving its conflicts writes it.
-func (f *fakeDB) carryResolved(t *testing.T, repo wsm.RepoKey, ws ids.WorkspaceID, resolved *wsm.ResolvedRebase) {
+func (f *fakeDB) carryResolved(t *testing.T, repo mergestate.RepoKey, ws ids.WorkspaceID, resolved *mergestate.ResolvedRebase) {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -2168,7 +2177,7 @@ func (f *fakeDB) carryResolved(t *testing.T, repo wsm.RepoKey, ws ids.WorkspaceI
 
 // ClearResolvedRebase retires the resolved rebase an entry carries, as the
 // durable queue does; clearErr fails it.
-func (f *fakeDB) ClearResolvedRebase(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID) (bool, error) {
+func (f *fakeDB) ClearResolvedRebase(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.clearResolvedErr != nil {
@@ -2181,12 +2190,12 @@ func (f *fakeDB) ClearResolvedRebase(_ context.Context, repo wsm.RepoKey, id ids
 			return cleared, nil
 		}
 	}
-	return false, fmt.Errorf("clear the resolved rebase of %s: %w", id, wsm.ErrNotFound)
+	return false, fmt.Errorf("clear the resolved rebase of %s: %w", id, statepkg.ErrNotFound)
 }
 
 // DeclareAlreadyLanded records REASON on the resolved rebase of ID's entry, as
 // the durable queue does; declareLandedErr fails it.
-func (f *fakeDB) DeclareAlreadyLanded(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, reason string) error {
+func (f *fakeDB) DeclareAlreadyLanded(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.declareLandedErr != nil {
@@ -2204,12 +2213,12 @@ func (f *fakeDB) DeclareAlreadyLanded(_ context.Context, repo wsm.RepoKey, id id
 		f.queues[repo][i].Resolved = &resolved
 		return nil
 	}
-	return fmt.Errorf("declare the branch of %s already landed: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("declare the branch of %s already landed: %w", id, statepkg.ErrNotFound)
 }
 
 // DeclareDroppedCommit records COMMIT, dropped for REASON, on the resolved
 // rebase of ID's entry, as the durable queue does; declareDroppedErr fails it.
-func (f *fakeDB) DeclareDroppedCommit(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, commit, reason string) error {
+func (f *fakeDB) DeclareDroppedCommit(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, commit, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.declareDroppedErr != nil {
@@ -2223,17 +2232,17 @@ func (f *fakeDB) DeclareDroppedCommit(_ context.Context, repo wsm.RepoKey, id id
 			return fmt.Errorf("declare a dropped commit of %s with no resolved rebase", id)
 		}
 		resolved := *entry.Resolved
-		resolved.Dropped = wsm.DroppedCommits(strings.TrimPrefix(string(resolved.Dropped)+"\n"+commit+" "+reason, "\n"))
+		resolved.Dropped = mergestate.DroppedCommits(strings.TrimPrefix(string(resolved.Dropped)+"\n"+commit+" "+reason, "\n"))
 		f.queues[repo][i].Resolved = &resolved
 		return nil
 	}
-	return fmt.Errorf("declare a dropped commit of %s: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("declare a dropped commit of %s: %w", id, statepkg.ErrNotFound)
 }
 
 // stampLocked stands ENTRY on SLOT at AT, moving its clock by the store's one
-// transition (wsm.StampClock). Called with f.mu held.
-func stampLocked(entry *wsm.MergeQueueEntry, slot wsm.MergeSlot, at time.Time) error {
-	clock, _, err := wsm.StampClock(entry.Clock, entry.State, slot, at)
+// transition (mergestate.StampClock). Called with f.mu held.
+func stampLocked(entry *mergestate.MergeQueueEntry, slot mergestate.MergeSlot, at time.Time) error {
+	clock, _, err := mergestate.StampClock(entry.Clock, entry.State, slot, at)
 	if err != nil {
 		return err
 	}
@@ -2244,7 +2253,7 @@ func stampLocked(entry *wsm.MergeQueueEntry, slot wsm.MergeSlot, at time.Time) e
 // RecordResolvedRebase records RESOLVED on the entry of a merge resolving its
 // own rebase's conflicts, as the durable queue does; recordResolvedErr fails
 // it.
-func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, resolved wsm.ResolvedRebase) error {
+func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, resolved mergestate.ResolvedRebase) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.recordResolvedErr != nil {
@@ -2254,7 +2263,7 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 		if entry.Workspace != id {
 			continue
 		}
-		if !wsm.ResolvesConflicts(entry.State, entry.Aside) {
+		if !mergestate.ResolvesConflicts(entry.State, entry.Aside) {
 			return fmt.Errorf("record a resolved rebase on %s while %s, aside for %s", id, entry.State, entry.Aside)
 		}
 		if was := entry.Resolved; was != nil && was.Tip == resolved.Tip && was.BranchHead == resolved.BranchHead {
@@ -2263,7 +2272,7 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 		f.queues[repo][i].Resolved = &resolved
 		return nil
 	}
-	return fmt.Errorf("record the resolved rebase of %s: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("record the resolved rebase of %s: %w", id, statepkg.ErrNotFound)
 }
 
 // ReturnRemediatedMerge puts the remediating entry back, waiting, at the
@@ -2272,41 +2281,41 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 // durable queue does. A merge back from resolving conflicts passes over the merges at the
 // front of the waiting line whose record says they are back from fixing
 // their tests.
-func (f *fakeDB) ReturnRemediatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease wsm.LeaseID, workedOn []ids.WorkspaceID) (wsm.MergeReturn, error) {
+func (f *fakeDB) ReturnRemediatedMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, workedOn []ids.WorkspaceID) (mergestate.MergeReturn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.returnedBehind = slices.Clone(workedOn)
 	queue := f.queues[repo]
-	at := slices.IndexFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == id })
+	at := slices.IndexFunc(queue, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == id })
 	if at < 0 {
-		return wsm.MergeReturn{}, fmt.Errorf("return %s: %w", id, wsm.ErrNotFound)
+		return mergestate.MergeReturn{}, fmt.Errorf("return %s: %w", id, statepkg.ErrNotFound)
 	}
-	if queue[at].State != wsm.MergeRemediating {
-		return wsm.MergeReturn{}, fmt.Errorf("return %s while %s, not remediating", id, queue[at].State)
+	if queue[at].State != mergestate.MergeRemediating {
+		return mergestate.MergeReturn{}, fmt.Errorf("return %s while %s, not remediating", id, queue[at].State)
 	}
 	entry := queue[at]
 	switch entry.Aside {
-	case wsm.MergeAsideTests, wsm.MergeAsideConflicts:
-		if held, ok := f.leases[id]; !ok || lease == "" || held.ID != lease || held.Holder != wsm.HolderMerge {
-			return wsm.MergeReturn{}, fmt.Errorf("return %s from %s under lease %q: %w", id, entry.Aside, lease, wsm.ErrNotFound)
+	case mergestate.MergeAsideTests, mergestate.MergeAsideConflicts:
+		if held, ok := f.leases[id]; !ok || lease == "" || held.ID != lease || held.Holder != sessionstate.HolderMerge {
+			return mergestate.MergeReturn{}, fmt.Errorf("return %s from %s under lease %q: %w", id, entry.Aside, lease, statepkg.ErrNotFound)
 		}
 		delete(f.leases, id)
 		f.releasedLeases = append(f.releasedLeases, lease)
 	default:
 		if lease != "" {
-			return wsm.MergeReturn{}, fmt.Errorf("return %s from %s with lease %s", id, entry.Aside, lease)
+			return mergestate.MergeReturn{}, fmt.Errorf("return %s from %s with lease %s", id, entry.Aside, lease)
 		}
 	}
-	behindFixers := entry.Aside != wsm.MergeAsideTests
-	entry.State, entry.Source.Front = wsm.MergeQueued, false
-	entry.Aside = wsm.MergeAsideNone
-	if err := stampLocked(&entry, wsm.MergeSlotWaiting, time.Now()); err != nil {
-		return wsm.MergeReturn{}, err
+	behindFixers := entry.Aside != mergestate.MergeAsideTests
+	entry.State, entry.Source.Front = mergestate.MergeQueued, false
+	entry.Aside = mergestate.MergeAsideNone
+	if err := stampLocked(&entry, mergestate.MergeSlotWaiting, time.Now()); err != nil {
+		return mergestate.MergeReturn{}, err
 	}
 	rest := append(queue[:at:at], queue[at+1:]...)
 	place := len(rest)
 	for i, e := range rest {
-		if e.State != wsm.MergeQueued || slices.Contains(workedOn, e.Workspace) {
+		if e.State != mergestate.MergeQueued || slices.Contains(workedOn, e.Workspace) {
 			continue
 		}
 		if behindFixers && f.backFromFixingLocked(e.Workspace) {
@@ -2315,11 +2324,11 @@ func (f *fakeDB) ReturnRemediatedMerge(_ context.Context, repo wsm.RepoKey, id i
 		place, entry.Source.Front = i, e.Source.Front
 		break
 	}
-	f.queues[repo] = append(rest[:place:place], append([]wsm.MergeQueueEntry{entry}, rest[place:]...)...)
+	f.queues[repo] = append(rest[:place:place], append([]mergestate.MergeQueueEntry{entry}, rest[place:]...)...)
 	f.renumber(repo)
-	placed := wsm.MergeReturn{Lease: lease}
+	placed := mergestate.MergeReturn{Lease: lease}
 	for _, e := range f.queues[repo][:place] {
-		if e.State != wsm.MergeRequested && e.State != wsm.MergeRemediating {
+		if e.State != mergestate.MergeRequested && e.State != mergestate.MergeRemediating {
 			placed.Position++
 			placed.Behind = e.Workspace
 		}
@@ -2345,12 +2354,12 @@ func (f *fakeDB) backFromFixingLocked(ws ids.WorkspaceID) bool {
 	return doc.Step == TabFixes
 }
 
-func (f *fakeDB) SweepOrphanedMergeState(context.Context, time.Time) (wsm.OrphanedMergeState, error) {
+func (f *fakeDB) SweepOrphanedMergeState(context.Context, time.Time) (mergestate.OrphanedMergeState, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sweeps++
 	if f.sweepErr != nil {
-		return wsm.OrphanedMergeState{}, f.sweepErr
+		return mergestate.OrphanedMergeState{}, f.sweepErr
 	}
 	for _, l := range f.swept.ReleasedLeases {
 		delete(f.leases, l.Workspace)
@@ -2358,7 +2367,7 @@ func (f *fakeDB) SweepOrphanedMergeState(context.Context, time.Time) (wsm.Orphan
 	return f.swept, nil
 }
 
-func (f *fakeDB) AdmitMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID) error {
+func (f *fakeDB) AdmitMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.onAdmit != nil {
@@ -2370,17 +2379,17 @@ func (f *fakeDB) AdmitMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 		}
 		// ONLY A WAITING ENTRY IS ADMITTED, as the durable queue refuses any
 		// other prior state (wsm.AdmitMerge).
-		if entry.State != wsm.MergeQueued {
-			return fmt.Errorf("admit %s while %s, not %s", id, entry.State, wsm.MergeQueued)
+		if entry.State != mergestate.MergeQueued {
+			return fmt.Errorf("admit %s while %s, not %s", id, entry.State, mergestate.MergeQueued)
 		}
-		f.queues[repo][i].State = wsm.MergeAdmitted
+		f.queues[repo][i].State = mergestate.MergeAdmitted
 		f.drainOwed[repo] = true
 		// THE ADMITTED MERGE GOES AHEAD OF EVERY MERGE WAITING BEFORE IT, as
 		// the durable queue moves it (wsm.AdmitMerge).
 		line := f.queues[repo]
 		first := i
 		for j := 0; j < i; j++ {
-			if line[j].State == wsm.MergeQueued {
+			if line[j].State == mergestate.MergeQueued {
 				first = j
 				break
 			}
@@ -2390,10 +2399,10 @@ func (f *fakeDB) AdmitMerge(_ context.Context, repo wsm.RepoKey, id ids.Workspac
 		line[first] = admitted
 		return nil
 	}
-	return fmt.Errorf("no queue entry for %s: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("no queue entry for %s: %w", id, statepkg.ErrNotFound)
 }
 
-func (f *fakeDB) RemoveMergeQueueEntry(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, cause string) error {
+func (f *fakeDB) RemoveMergeQueueEntry(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, cause string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.shut {
@@ -2407,8 +2416,8 @@ func (f *fakeDB) RemoveMergeQueueEntry(_ context.Context, repo wsm.RepoKey, id i
 	}
 	for i, entry := range f.queues[repo] {
 		if entry.Workspace == id {
-			if cause == wsm.MergeLeftAheadDidNotLand && !entry.AheadFailed() {
-				return fmt.Errorf("remove %s: %w", id, wsm.ErrMergeAheadReturned)
+			if cause == mergestate.MergeLeftAheadDidNotLand && !entry.AheadFailed() {
+				return fmt.Errorf("remove %s: %w", id, mergestate.ErrMergeAheadReturned)
 			}
 			f.queues[repo] = append(f.queues[repo][:i], f.queues[repo][i+1:]...)
 			f.renumber(repo)
@@ -2425,25 +2434,25 @@ func (f *fakeDB) RemoveMergeQueueEntry(_ context.Context, repo wsm.RepoKey, id i
 			return f.restampRepairsLocked(repo)
 		}
 	}
-	return fmt.Errorf("wsm: merge queue entry for workspace %s in repo %q: %w", id, repo, wsm.ErrNotFound)
+	return fmt.Errorf("wsm: merge queue entry for workspace %s in repo %q: %w", id, repo, statepkg.ErrNotFound)
 }
 
 // keepOffQueueLocked stands for the store's one queue-exit transition
 // (wsm.leaveQueueInTx): every cause but a landing keeps ENTRY's request off
 // its queue, unless its workspace is closed.
-func (f *fakeDB) keepOffQueueLocked(entry wsm.MergeQueueEntry, cause string) {
-	if wsm.EndsRequest(cause) || f.closed[entry.Workspace] {
+func (f *fakeDB) keepOffQueueLocked(entry mergestate.MergeQueueEntry, cause string) {
+	if mergestate.EndsRequest(cause) || f.closed[entry.Workspace] {
 		return
 	}
 	source := entry.Source
 	source.Front, source.Behind, source.BehindName = false, "", ""
-	f.offQueue[entry.Workspace] = wsm.OffQueueMerge{Workspace: entry.Workspace, Cause: cause, LeftAt: f.clockNow(), RequestedAt: entry.EnqueuedAt, Source: source}
+	f.offQueue[entry.Workspace] = mergestate.OffQueueMerge{Workspace: entry.Workspace, Cause: cause, LeftAt: f.clockNow(), RequestedAt: entry.EnqueuedAt, Source: source}
 }
 
 // clockNow is the fake store's instant for what it writes.
 func (f *fakeDB) clockNow() time.Time { return time.Unix(1_700_000_000, 0).UTC() }
 
-func (f *fakeDB) OffQueueMerges(ctx context.Context) ([]wsm.OffQueueMerge, error) {
+func (f *fakeDB) OffQueueMerges(ctx context.Context) ([]mergestate.OffQueueMerge, error) {
 	f.mu.Lock()
 	f.offQueueReads++
 	hold, entered, untilCut := f.offQueueHold, f.offQueueEntered, f.offQueueUntilCut
@@ -2462,7 +2471,7 @@ func (f *fakeDB) OffQueueMerges(ctx context.Context) ([]wsm.OffQueueMerge, error
 	if f.offQueueErr != nil {
 		return nil, f.offQueueErr
 	}
-	out := make([]wsm.OffQueueMerge, 0, len(f.offQueue))
+	out := make([]mergestate.OffQueueMerge, 0, len(f.offQueue))
 	for _, rec := range f.offQueue {
 		out = append(out, rec)
 	}
@@ -2470,24 +2479,24 @@ func (f *fakeDB) OffQueueMerges(ctx context.Context) ([]wsm.OffQueueMerge, error
 	return out, nil
 }
 
-func (f *fakeDB) OffQueueMergeOf(_ context.Context, id ids.WorkspaceID) (wsm.OffQueueMerge, bool, error) {
+func (f *fakeDB) OffQueueMergeOf(_ context.Context, id ids.WorkspaceID) (mergestate.OffQueueMerge, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.offQueueErr != nil {
-		return wsm.OffQueueMerge{}, false, f.offQueueErr
+		return mergestate.OffQueueMerge{}, false, f.offQueueErr
 	}
 	rec, ok := f.offQueue[id]
 	return rec, ok, nil
 }
 
 // MergesNamed reads both of the store's tables, as its one statement does.
-func (f *fakeDB) MergesNamed(_ context.Context, name string) (wsm.NamedMerges, error) {
+func (f *fakeDB) MergesNamed(_ context.Context, name string) (mergestate.NamedMerges, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.offQueueErr != nil {
-		return wsm.NamedMerges{}, f.offQueueErr
+		return mergestate.NamedMerges{}, f.offQueueErr
 	}
-	var out wsm.NamedMerges
+	var out mergestate.NamedMerges
 	for id := range f.offQueue {
 		if f.workspaces[id].Name == name {
 			out.OffQueue = append(out.OffQueue, id)
@@ -2507,25 +2516,25 @@ func (f *fakeDB) MergesNamed(_ context.Context, name string) (wsm.NamedMerges, e
 
 // RequeueOffQueueMerge stands for the store's one transaction: the record
 // goes and the request is written back, requested, at the back.
-func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, place wsm.RequeuePlacement, model string, _ time.Time) (wsm.MergeSource, error) {
+func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, place mergestate.RequeuePlacement, model string, _ time.Time) (mergestate.MergeSource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec, ok := f.offQueue[id]
 	if !ok {
-		return wsm.MergeSource{}, fmt.Errorf("requeue of %s: %w", id, wsm.ErrNotFound)
+		return mergestate.MergeSource{}, fmt.Errorf("requeue of %s: %w", id, statepkg.ErrNotFound)
 	}
 	source := rec.Source
 	source.Front, source.Behind, source.BehindName = place.Front, place.Behind, place.BehindName
 	if model != "" {
 		session, ok := f.sessions[id]
 		if !ok {
-			return wsm.MergeSource{}, fmt.Errorf("requeue of %s: no session to record the model on: %w", id, wsm.ErrNotFound)
+			return mergestate.MergeSource{}, fmt.Errorf("requeue of %s: no session to record the model on: %w", id, statepkg.ErrNotFound)
 		}
 		session.Model = model
 		f.sessions[id] = session
 	}
 	delete(f.offQueue, id)
-	f.queues[repo] = append(f.queues[repo], wsm.MergeQueueEntry{Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: rec.RequestedAt,
+	f.queues[repo] = append(f.queues[repo], mergestate.MergeQueueEntry{Repo: repo, Workspace: id, State: mergestate.MergeRequested, Source: source, EnqueuedAt: rec.RequestedAt,
 		WaitsOn: source.Behind, WaitsOnName: source.BehindName})
 	f.resumeWaitsOnLocked(repo, id, source.Behind)
 	f.renumber(repo)
@@ -2536,7 +2545,7 @@ func (f *fakeDB) DiscardOffQueueMerge(_ context.Context, id ids.WorkspaceID) err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.offQueue[id]; !ok {
-		return fmt.Errorf("discard of %s: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("discard of %s: %w", id, statepkg.ErrNotFound)
 	}
 	delete(f.offQueue, id)
 	return nil
@@ -2544,7 +2553,7 @@ func (f *fakeDB) DiscardOffQueueMerge(_ context.Context, id ids.WorkspaceID) err
 
 // SetMergeColdGated marks a waiting entry at its cold gate, as the durable
 // queue does.
-func (f *fakeDB) SetMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID) (bool, error) {
+func (f *fakeDB) SetMergeColdGated(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateErr != nil {
@@ -2554,7 +2563,7 @@ func (f *fakeDB) SetMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids.W
 		if entry.Workspace != id {
 			continue
 		}
-		if entry.State != wsm.MergeQueued {
+		if entry.State != mergestate.MergeQueued {
 			return false, fmt.Errorf("mark %s at its cold gate while %s, not waiting", id, entry.State)
 		}
 		if entry.ColdGated {
@@ -2563,13 +2572,13 @@ func (f *fakeDB) SetMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids.W
 		f.queues[repo][i].ColdGated = true
 		return true, nil
 	}
-	return false, fmt.Errorf("mark %s at its cold gate: %w", id, wsm.ErrNotFound)
+	return false, fmt.Errorf("mark %s at its cold gate: %w", id, statepkg.ErrNotFound)
 }
 
 // ClearMergeColdGated retires an entry's cold-gate mark, putting an entry
 // ahead of the merges worked on right behind the last of them, as the durable
 // queue does.
-func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, workedOn []ids.WorkspaceID) (bool, error) {
+func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, workedOn []ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateErr != nil {
@@ -2586,7 +2595,7 @@ func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids
 		}
 	}
 	if at < 0 {
-		return false, fmt.Errorf("unmark %s: %w", id, wsm.ErrNotFound)
+		return false, fmt.Errorf("unmark %s: %w", id, statepkg.ErrNotFound)
 	}
 	if !queue[at].ColdGated {
 		return false, nil
@@ -2596,7 +2605,7 @@ func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids
 	queue[at] = entry
 	if last > at {
 		rest := append(queue[:at:at], queue[at+1:]...)
-		f.queues[repo] = append(rest[:last:last], append([]wsm.MergeQueueEntry{entry}, rest[last:]...)...)
+		f.queues[repo] = append(rest[:last:last], append([]mergestate.MergeQueueEntry{entry}, rest[last:]...)...)
 		f.renumber(repo)
 	}
 	return true, nil
@@ -2605,7 +2614,7 @@ func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids
 // RequeueAdmittedMerge puts an admitted entry back where it stands, waiting
 // under LEDGER and marked when COLDGATED, with LEASE and its progress when one
 // is named, as the durable queue does.
-func (f *fakeDB) RequeueAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease, ledger wsm.LeaseID, coldGated bool) error {
+func (f *fakeDB) RequeueAdmittedMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease, ledger ids.LeaseID, coldGated bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateErr != nil {
@@ -2613,16 +2622,16 @@ func (f *fakeDB) RequeueAdmittedMerge(_ context.Context, repo wsm.RepoKey, id id
 	}
 	at := -1
 	for i, entry := range f.queues[repo] {
-		if entry.Workspace == id && entry.State == wsm.MergeAdmitted {
+		if entry.Workspace == id && entry.State == mergestate.MergeAdmitted {
 			at = i
 		}
 	}
 	if at < 0 {
-		return fmt.Errorf("requeue %s at its cold gate: %w", id, wsm.ErrNotFound)
+		return fmt.Errorf("requeue %s at its cold gate: %w", id, statepkg.ErrNotFound)
 	}
 	if lease != "" {
-		if held, ok := f.leases[id]; !ok || held.ID != lease || held.Holder != wsm.HolderMerge {
-			return fmt.Errorf("requeue %s at its cold gate with lease %s: %w", id, lease, wsm.ErrNotFound)
+		if held, ok := f.leases[id]; !ok || held.ID != lease || held.Holder != sessionstate.HolderMerge {
+			return fmt.Errorf("requeue %s at its cold gate with lease %s: %w", id, lease, statepkg.ErrNotFound)
 		}
 		delete(f.leases, id)
 		f.releasedLeases = append(f.releasedLeases, lease)
@@ -2632,33 +2641,33 @@ func (f *fakeDB) RequeueAdmittedMerge(_ context.Context, repo wsm.RepoKey, id id
 			}
 		}
 	}
-	f.queues[repo][at].State = wsm.MergeQueued
+	f.queues[repo][at].State = mergestate.MergeQueued
 	f.queues[repo][at].ColdGated = coldGated
 	f.queues[repo][at].Ledger = ledger
 	return nil
 }
 
 // ColdGate answers a workspace's recorded cold gate (coldGates).
-func (f *fakeDB) ColdGate(_ context.Context, id ids.WorkspaceID) (wsm.ColdGateRecord, bool, error) {
+func (f *fakeDB) ColdGate(_ context.Context, id ids.WorkspaceID) (sessionstate.ColdGateRecord, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateReadErr != nil {
-		return wsm.ColdGateRecord{}, false, f.coldGateReadErr
+		return sessionstate.ColdGateRecord{}, false, f.coldGateReadErr
 	}
 	rec, ok := f.coldGates[id]
 	return rec, ok, nil
 }
 
 // ReturnAdmittedMerge puts an admitted entry back in line where it stands.
-func (f *fakeDB) ReturnAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, ledger wsm.LeaseID) error {
+func (f *fakeDB) ReturnAdmittedMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.shut {
 		return errStateClientClosed
 	}
 	for i, entry := range f.queues[repo] {
-		if entry.Workspace == id && entry.State == wsm.MergeAdmitted {
-			f.queues[repo][i].State, f.queues[repo][i].Ledger = wsm.MergeQueued, ledger
+		if entry.Workspace == id && entry.State == mergestate.MergeAdmitted {
+			f.queues[repo][i].State, f.queues[repo][i].Ledger = mergestate.MergeQueued, ledger
 			return nil
 		}
 	}
@@ -2667,17 +2676,17 @@ func (f *fakeDB) ReturnAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids
 
 // DropAdmittedMerge stands for the store's one transaction: the admitted
 // entry, the merge lease and its progress record go together, or nothing does.
-func (f *fakeDB) RequeuePausedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease wsm.LeaseID, ledger wsm.LeaseID) error {
+func (f *fakeDB) RequeuePausedMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, ledger ids.LeaseID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, entry := range f.queues[repo] {
-		if entry.Workspace != id || entry.State != wsm.MergeAdmitted {
+		if entry.Workspace != id || entry.State != mergestate.MergeAdmitted {
 			continue
 		}
-		if held, ok := f.leases[id]; !ok || held.ID != lease || held.Holder != wsm.HolderMerge {
-			return fmt.Errorf("requeue paused merge of %s: %w", id, wsm.ErrNotFound)
+		if held, ok := f.leases[id]; !ok || held.ID != lease || held.Holder != sessionstate.HolderMerge {
+			return fmt.Errorf("requeue paused merge of %s: %w", id, statepkg.ErrNotFound)
 		}
-		f.queues[repo][i].State, f.queues[repo][i].Ledger = wsm.MergeQueued, ledger
+		f.queues[repo][i].State, f.queues[repo][i].Ledger = mergestate.MergeQueued, ledger
 		delete(f.leases, id)
 		f.releasedLeases = append(f.releasedLeases, lease)
 		for ws, p := range f.progress {
@@ -2687,10 +2696,10 @@ func (f *fakeDB) RequeuePausedMerge(_ context.Context, repo wsm.RepoKey, id ids.
 		}
 		return nil
 	}
-	return fmt.Errorf("requeue paused merge of %s: %w", id, wsm.ErrNotFound)
+	return fmt.Errorf("requeue paused merge of %s: %w", id, statepkg.ErrNotFound)
 }
 
-func (f *fakeDB) DropAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease wsm.LeaseID, cause string) error {
+func (f *fakeDB) DropAdmittedMerge(_ context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, cause string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.dropAdmittedErr != nil {
@@ -2698,12 +2707,12 @@ func (f *fakeDB) DropAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.W
 	}
 	at := -1
 	for i, entry := range f.queues[repo] {
-		if entry.Workspace == id && (entry.State == wsm.MergeAdmitted || entry.State == wsm.MergeRemediating) {
+		if entry.Workspace == id && (entry.State == mergestate.MergeAdmitted || entry.State == mergestate.MergeRemediating) {
 			at = i
 		}
 	}
-	if held, ok := f.leases[id]; at < 0 || !ok || held.ID != lease || held.Holder != wsm.HolderMerge {
-		return fmt.Errorf("drop admitted merge of %s: %w", id, wsm.ErrNotFound)
+	if held, ok := f.leases[id]; at < 0 || !ok || held.ID != lease || held.Holder != sessionstate.HolderMerge {
+		return fmt.Errorf("drop admitted merge of %s: %w", id, statepkg.ErrNotFound)
 	}
 	dropped := f.queues[repo][at]
 	f.queues[repo] = append(f.queues[repo][:at], f.queues[repo][at+1:]...)
@@ -2724,7 +2733,7 @@ func (f *fakeDB) DropAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.W
 	return nil
 }
 
-func (f *fakeDB) MergeQueue(_ context.Context, repo wsm.RepoKey) ([]wsm.MergeQueueEntry, error) {
+func (f *fakeDB) MergeQueue(_ context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	f.mu.Lock()
 	if f.queueReadErr != nil {
 		f.mu.Unlock()
@@ -2746,8 +2755,8 @@ func (f *fakeDB) MergeQueue(_ context.Context, repo wsm.RepoKey) ([]wsm.MergeQue
 // queueLocked answers REPO's entries as the store reads them: each with the
 // workspace its own workspace's record says it closes once it lands, and
 // whether that one has finished.
-func (f *fakeDB) queueLocked(repo wsm.RepoKey) []wsm.MergeQueueEntry {
-	entries := append([]wsm.MergeQueueEntry(nil), f.queues[f.queueKeyLocked(repo)]...)
+func (f *fakeDB) queueLocked(repo mergestate.RepoKey) []mergestate.MergeQueueEntry {
+	entries := append([]mergestate.MergeQueueEntry(nil), f.queues[f.queueKeyLocked(repo)]...)
 	for i := range entries {
 		effects := f.workspaces[entries[i].Workspace].Effects
 		if effects == nil || effects.CloseAfter == "" {
@@ -2773,13 +2782,13 @@ func (f *fakeDB) putDurable(ws ids.WorkspaceID, row *frontendv1.FeedRow, pinned 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.durable == nil {
-		f.durable = map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}
+		f.durable = map[ids.WorkspaceID]map[string]viewstate.DurableFeedRow{}
 	}
 	if f.durable[ws] == nil {
-		f.durable[ws] = map[string]wsm.DurableFeedRow{}
+		f.durable[ws] = map[string]viewstate.DurableFeedRow{}
 	}
 	id := row.GetId().GetValue()
-	f.durable[ws][id] = wsm.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
+	f.durable[ws][id] = viewstate.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
 }
 
 func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (bool, error) {
@@ -2811,13 +2820,13 @@ func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, r
 	return true, nil
 }
 
-func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]wsm.DurableFeedRow, error) {
+func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]viewstate.DurableFeedRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.matchErr != nil {
 		return nil, f.matchErr
 	}
-	var out []wsm.DurableFeedRow
+	var out []viewstate.DurableFeedRow
 	for ws, rows := range f.durable {
 		if len(scope) > 0 && !slices.Contains(scope, ws) {
 			continue
@@ -2831,13 +2840,13 @@ func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID
 	return out, nil
 }
 
-func (f *fakeDB) AllMergeQueues(_ context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (f *fakeDB) AllMergeQueues(_ context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.allQueuesErr != nil {
 		return nil, f.allQueuesErr
 	}
-	out := map[wsm.RepoKey][]wsm.MergeQueueEntry{}
+	out := map[mergestate.RepoKey][]mergestate.MergeQueueEntry{}
 	for repo := range f.queues {
 		out[repo] = f.queueLocked(repo)
 	}
@@ -2847,7 +2856,7 @@ func (f *fakeDB) AllMergeQueues(_ context.Context) (map[wsm.RepoKey][]wsm.MergeQ
 // userPauser is the user's pause, which records no workspace.
 var userPauser = Pauser{By: RequestedByUser}
 
-func (f *fakeDB) SetMergeQueuePaused(_ context.Context, repo wsm.RepoKey, pause *wsm.MergeQueuePause) error {
+func (f *fakeDB) SetMergeQueuePaused(_ context.Context, repo mergestate.RepoKey, pause *mergestate.MergeQueuePause) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.pauseWriteErr != nil {
@@ -2861,7 +2870,7 @@ func (f *fakeDB) SetMergeQueuePaused(_ context.Context, repo wsm.RepoKey, pause 
 // MergeQueuePause answers the record the last pause wrote; a queue a test
 // paused by setting `paused` alone answers an unrecorded pause, as a pause the
 // previous build wrote does.
-func (f *fakeDB) MergeQueuePause(ctx context.Context, repo wsm.RepoKey) (*wsm.MergeQueuePause, error) {
+func (f *fakeDB) MergeQueuePause(ctx context.Context, repo mergestate.RepoKey) (*mergestate.MergeQueuePause, error) {
 	paused, err := f.MergeQueuePaused(ctx, repo)
 	if err != nil || !paused {
 		return nil, err
@@ -2871,23 +2880,23 @@ func (f *fakeDB) MergeQueuePause(ctx context.Context, repo wsm.RepoKey) (*wsm.Me
 	if pause := f.pauses[repo]; pause != nil {
 		return pause, nil
 	}
-	return &wsm.MergeQueuePause{}, nil
+	return &mergestate.MergeQueuePause{}, nil
 }
 
-func (f *fakeDB) SetDeployHold(_ context.Context, _ wsm.RepoKey, held bool, at time.Time) error {
+func (f *fakeDB) SetDeployHold(_ context.Context, _ mergestate.RepoKey, held bool, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !held {
-		f.deployHold = wsm.DeployHold{}
+		f.deployHold = deploystate.DeployHold{}
 		return nil
 	}
 	if !f.deployHold.Held {
-		f.deployHold = wsm.DeployHold{Held: true, Since: at}
+		f.deployHold = deploystate.DeployHold{Held: true, Since: at}
 	}
 	return nil
 }
 
-func (f *fakeDB) RecordDeploySkip(context.Context, wsm.RepoKey) error {
+func (f *fakeDB) RecordDeploySkip(context.Context, mergestate.RepoKey) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.deploySkipErr != nil {
@@ -2900,40 +2909,40 @@ func (f *fakeDB) RecordDeploySkip(context.Context, wsm.RepoKey) error {
 	return nil
 }
 
-func (f *fakeDB) SetQueueContextOptimization(_ context.Context, _ wsm.RepoKey, to wsm.QueueContextOptimization) error {
+func (f *fakeDB) SetQueueContextOptimization(_ context.Context, _ mergestate.RepoKey, to mergestate.QueueContextOptimization) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.setContextErr != nil {
 		return f.setContextErr
 	}
-	f.contextOff = wsm.QueueContextOptimization{Compaction: !to.Compaction, ModelSwitch: !to.ModelSwitch}
+	f.contextOff = mergestate.QueueContextOptimization{Compaction: !to.Compaction, ModelSwitch: !to.ModelSwitch}
 	return nil
 }
 
-func (f *fakeDB) QueueContextOptimizationOf(context.Context, wsm.RepoKey) (wsm.QueueContextOptimization, error) {
+func (f *fakeDB) QueueContextOptimizationOf(context.Context, mergestate.RepoKey) (mergestate.QueueContextOptimization, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return wsm.QueueContextOptimization{Compaction: !f.contextOff.Compaction, ModelSwitch: !f.contextOff.ModelSwitch}, f.contextErr
+	return mergestate.QueueContextOptimization{Compaction: !f.contextOff.Compaction, ModelSwitch: !f.contextOff.ModelSwitch}, f.contextErr
 }
 
 // QueueBatchingOf and UpdateQueueBatching keep the batching mode in the
 // checks' real store, beside the finishes a batch is landed through.
-func (f *fakeDB) QueueBatchingOf(ctx context.Context, repo wsm.RepoKey) (wsm.QueueBatching, error) {
+func (f *fakeDB) QueueBatchingOf(ctx context.Context, repo mergestate.RepoKey) (mergestate.QueueBatching, error) {
 	f.mu.Lock()
 	err := f.batchingErr
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.QueueBatching{}, err
+		return mergestate.QueueBatching{}, err
 	}
 	return f.checks().QueueBatchingOf(ctx, repo)
 }
 
-func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
+func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo mergestate.RepoKey, at time.Time, change func(*mergestate.QueueBatching) error) (mergestate.QueueBatching, error) {
 	f.mu.Lock()
 	err := f.updateBatchingErr
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.QueueBatching{}, err
+		return mergestate.QueueBatching{}, err
 	}
 	return f.checks().UpdateQueueBatching(ctx, repo, at, change)
 }
@@ -2945,7 +2954,7 @@ func (f *fakeDB) MergeSwitchedModel(_ context.Context, id ids.WorkspaceID) (bool
 	return held, f.switchedErr
 }
 
-func (f *fakeDB) DeployHoldOf(context.Context, wsm.RepoKey) (wsm.DeployHold, error) {
+func (f *fakeDB) DeployHoldOf(context.Context, mergestate.RepoKey) (deploystate.DeployHold, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deployHoldReads++
@@ -2955,7 +2964,7 @@ func (f *fakeDB) DeployHoldOf(context.Context, wsm.RepoKey) (wsm.DeployHold, err
 	return f.deployHold, f.deployHoldErr
 }
 
-func (f *fakeDB) MergeQueuePaused(_ context.Context, repo wsm.RepoKey) (bool, error) {
+func (f *fakeDB) MergeQueuePaused(_ context.Context, repo mergestate.RepoKey) (bool, error) {
 	f.mu.Lock()
 	hook := f.onPausedRead
 	f.pausedReads++
@@ -2974,7 +2983,7 @@ func (f *fakeDB) MergeQueuePaused(_ context.Context, repo wsm.RepoKey) (bool, er
 // SubscribeMergeQueue records a subscription in the fake's set, replacing the
 // one its subscriber holds in the same scope; subscribeErr, when set, is what
 // it answers instead.
-func (f *fakeDB) SubscribeMergeQueue(_ context.Context, sub wsm.MergeQueueSubscription) (bool, error) {
+func (f *fakeDB) SubscribeMergeQueue(_ context.Context, sub noticestate.MergeQueueSubscription) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.subscribeErr != nil {
@@ -2992,7 +3001,7 @@ func (f *fakeDB) SubscribeMergeQueue(_ context.Context, sub wsm.MergeQueueSubscr
 
 // UnsubscribeMergeQueue ends one subscription in the fake's set;
 // unsubscribeErr, when set, is what it answers instead.
-func (f *fakeDB) UnsubscribeMergeQueue(_ context.Context, subscriber wsm.WorkspaceID, repo wsm.RepoKey) (bool, error) {
+func (f *fakeDB) UnsubscribeMergeQueue(_ context.Context, subscriber ids.WorkspaceID, repo mergestate.RepoKey) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.unsubscribeErr != nil {
@@ -4128,7 +4137,7 @@ func (q *fakeQueue) OnLeaseChanged(ws ids.WorkspaceID) {
 	lease, held := q.db.leases[ws]
 	q.db.mu.Unlock()
 	q.mu.Lock()
-	q.leaseEvents = append(q.leaseEvents, held && lease.Holder == wsm.HolderMerge)
+	q.leaseEvents = append(q.leaseEvents, held && lease.Holder == sessionstate.HolderMerge)
 	q.mu.Unlock()
 }
 
@@ -4170,9 +4179,9 @@ type fakeFeed struct {
 	mu  sync.Mutex
 
 	rows      []synthesized
-	addresses []*wsm.OutputAddress
+	addresses []*promptstate.OutputAddress
 	// addressed is the address standing for each workspace's output.
-	addressed map[ids.WorkspaceID]*wsm.OutputAddress
+	addressed map[ids.WorkspaceID]*promptstate.OutputAddress
 	// onUpsert, when set, runs on every push before it is recorded, so a test
 	// can read the harness's state at the instant a row is published.
 	onUpsert func(row *frontendv1.FeedRow)
@@ -4289,11 +4298,11 @@ func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.
 	return true
 }
 
-func (f *fakeFeed) SetOutputAddress(ws ids.WorkspaceID, addr *wsm.OutputAddress) {
+func (f *fakeFeed) SetOutputAddress(ws ids.WorkspaceID, addr *promptstate.OutputAddress) {
 	f.mu.Lock()
 	f.addresses = append(f.addresses, addr)
 	if f.addressed == nil {
-		f.addressed = map[ids.WorkspaceID]*wsm.OutputAddress{}
+		f.addressed = map[ids.WorkspaceID]*promptstate.OutputAddress{}
 	}
 	f.addressed[ws] = addr
 	f.mu.Unlock()
@@ -4499,7 +4508,7 @@ type fakeSidebar struct {
 	facts []mergeapi.MergeFacts
 	// queues is each repository's last queue (SetMergeQueue), and told every
 	// queue told, in order.
-	queues map[wsm.RepoKey]mergeapi.MergeQueue
+	queues map[mergestate.RepoKey]mergeapi.MergeQueue
 	told   []mergeapi.MergeQueue
 	// github is every GitHub share told (SetGithubQueue), in order.
 	github [][]mergeapi.GithubQueueEntry
@@ -4538,18 +4547,18 @@ func (s *fakeSidebar) githubTold() [][]mergeapi.GithubQueueEntry {
 	return slices.Clone(s.github)
 }
 
-func (s *fakeSidebar) SetMergeQueue(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
+func (s *fakeSidebar) SetMergeQueue(repo mergestate.RepoKey, queue mergeapi.MergeQueue) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.queues == nil {
-		s.queues = map[wsm.RepoKey]mergeapi.MergeQueue{}
+		s.queues = map[mergestate.RepoKey]mergeapi.MergeQueue{}
 	}
 	s.queues[repo] = queue
 	s.told = append(s.told, queue)
 }
 
 // queueOf answers the last queue REPO was told.
-func (s *fakeSidebar) queueOf(repo wsm.RepoKey) mergeapi.MergeQueue {
+func (s *fakeSidebar) queueOf(repo mergestate.RepoKey) mergeapi.MergeQueue {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.queues[repo]
@@ -4851,7 +4860,7 @@ type harness struct {
 	// briefNames records the name of each brief composed, in order.
 	briefNames []string
 	// turnCloses answers AwaitTurnEnd, consumed in order.
-	turnCloses []wsm.TurnClose
+	turnCloses []promptstate.TurnClose
 	// startedSessions records the revivals a configured prompt caused.
 	startedSessions []ids.WorkspaceID
 	// startCauses is the start cause each StartSession stated, in order.
@@ -4906,7 +4915,7 @@ type harness struct {
 	// queue, in order, and queueCompactionClose and queueCompactionErr what
 	// CompactForQueue answers.
 	queueCompactions     []ids.WorkspaceID
-	queueCompactionClose wsm.TurnClose
+	queueCompactionClose promptstate.TurnClose
 	queueCompactionErr   error
 	// duringQueueCompaction, when set, runs inside CompactForQueue, outside
 	// the harness's lock: what stands while the compaction runs.
@@ -5058,7 +5067,7 @@ func (t *fakeRollout) Landed(_ context.Context, landed []gitclient.Commit) {
 	}
 }
 
-func (d *fakeDB) RecordUndeployedLanding(_ context.Context, landing wsm.UndeployedLanding) error {
+func (d *fakeDB) RecordUndeployedLanding(_ context.Context, landing deploystate.UndeployedLanding) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.undeployedErr != nil {
@@ -5375,7 +5384,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	h.landings = landings
 	h.rollout = &fakeRollout{db: h.db, handBacks: h.handBacks}
-	h.checks = &fakeDeployChecks{db: h.db, repo: theRepository, rollout: h.rollout, key: func() wsm.RepoKey { return scopedKey(h) }}
+	h.checks = &fakeDeployChecks{db: h.db, repo: theRepository, rollout: h.rollout, key: func() mergestate.RepoKey { return scopedKey(h) }}
 	h.children = &fakeChildren{db: h.db}
 	h.mediators = &fakeMediators{db: h.db}
 	h.sites = &fakeTally{answers: map[time.Time]logsites.Answer{}, errs: map[time.Time]error{}}
@@ -5479,7 +5488,7 @@ func (h *harness) deps() Deps {
 				return err
 			}
 			h.db.mu.Lock()
-			h.db.sessions[ws] = wsm.Session{Workspace: ws, Model: testSessionModel}
+			h.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: testSessionModel}
 			h.db.mu.Unlock()
 			return nil
 		},
@@ -5532,7 +5541,7 @@ func (h *harness) deps() Deps {
 				h.mu.Unlock()
 			}, true, nil
 		},
-		AwaitTurnEnd: func(ctx context.Context, _ ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+		AwaitTurnEnd: func(ctx context.Context, _ ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 			h.mu.Lock()
 			gate, started, failed := h.awaitGate, h.awaitStarted, h.awaitErr
 			h.mu.Unlock()
@@ -5559,7 +5568,7 @@ func (h *harness) deps() Deps {
 			defer h.mu.Unlock()
 			h.awaitedTurns = append(h.awaitedTurns, turn)
 			if len(h.turnCloses) == 0 {
-				return wsm.CloseCompleted, nil
+				return promptstate.CloseCompleted, nil
 			}
 			close := h.turnCloses[0]
 			h.turnCloses = h.turnCloses[1:]
@@ -5580,7 +5589,7 @@ func (h *harness) deps() Deps {
 			defer h.mu.Unlock()
 			return h.coldGated[ws]
 		},
-		ParkQueued: func(ws ids.WorkspaceID, repo wsm.RepoKey, ledger wsm.LeaseID) {
+		ParkQueued: func(ws ids.WorkspaceID, repo mergestate.RepoKey, ledger ids.LeaseID) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.parks = append(h.parks, parkAsk{ws: ws, repo: repo, ledger: ledger})
@@ -5595,11 +5604,11 @@ func (h *harness) deps() Deps {
 			}
 			return err == nil && !abandoned, err
 		},
-		CompactForQueue: func(_ context.Context, ws ids.WorkspaceID, _ string) (wsm.TurnClose, error) {
+		CompactForQueue: func(_ context.Context, ws ids.WorkspaceID, _ string) (promptstate.TurnClose, error) {
 			h.mu.Lock()
 			if err := h.refusedAtGate(ws); err != nil {
 				h.mu.Unlock()
-				return wsm.CloseFailed, err
+				return promptstate.CloseFailed, err
 			}
 			h.queueCompactions = append(h.queueCompactions, ws)
 			during, closed, err := h.duringQueueCompaction, h.queueCompactionClose, h.queueCompactionErr
@@ -5740,14 +5749,14 @@ func (h *harness) switchModel(ws ids.WorkspaceID, model string, applied bool) er
 func (h *harness) register(ws ids.WorkspaceID, name string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.workspaces[ws] = wsm.Workspace{ID: ws, Name: name, Dir: h.sourceD, Branch: "feature", Repo: theRepository}
-	h.db.jobs[ws] = wsm.CreationJob{
+	h.db.workspaces[ws] = workspacestate.Workspace{ID: ws, Name: name, Dir: h.sourceD, Branch: "feature", Repo: theRepository}
+	h.db.jobs[ws] = workspacestate.CreationJob{
 		Workspace: ws,
-		Layout: wsm.MergeLayout{
+		Layout: workspacestate.MergeLayout{
 			SourceBranch: "feature", SourceDir: h.sourceD, TargetDir: h.targetD, Origin: "create",
 		},
 	}
-	h.db.sessions[ws] = wsm.Session{Workspace: ws, Model: testSessionModel}
+	h.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: testSessionModel}
 	h.git.mu.Lock()
 	h.git.branches[h.sourceD] = "feature"
 	// ONE REPOSITORY: every worktree of it reports the target's common dir.
@@ -5760,11 +5769,11 @@ func (h *harness) register(ws ids.WorkspaceID, name string) {
 func (h *harness) registerRepo(id ids.RepoID, dir string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.repos = append(h.db.repos, wsm.Repository{ID: id, Dir: dir, Name: string(id), DefaultBranch: "master"})
+	h.db.repos = append(h.db.repos, workspacestate.Repository{ID: id, Dir: dir, Name: string(id), DefaultBranch: "master"})
 }
 
 // repoKey is the queue key the harness's target resolves to.
-func (h *harness) repoKey() wsm.RepoKey { return wsm.RepoKey(h.targetD + "/.git") }
+func (h *harness) repoKey() mergestate.RepoKey { return mergestate.RepoKey(h.targetD + "/.git") }
 
 // keyRegisteredRepo makes the registered repository the one whose queue the
 // harness's merges are in, as it is in production: newHarness registers it at a
@@ -5828,7 +5837,7 @@ func (h *harness) configurePromptHooks(before, after []string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	job := h.db.jobs[theWorkspace]
-	hooks := wsm.DeployHooks{}
+	hooks := workspacestate.DeployHooks{}
 	for _, text := range before {
 		hooks.PreDeploy = append(hooks.PreDeploy, promptHookOf(text))
 	}
@@ -5840,7 +5849,7 @@ func (h *harness) configurePromptHooks(before, after []string) {
 }
 
 // leaseID reports the lease the harness's merge holds.
-func (h *harness) leaseID(t *testing.T) wsm.LeaseID {
+func (h *harness) leaseID(t *testing.T) ids.LeaseID {
 	t.Helper()
 	lease, held, err := h.db.Lease(context.Background(), theWorkspace)
 	if err != nil || !held {
@@ -5957,13 +5966,13 @@ func (f *fakeFeed) topTabSequence() []string {
 }
 
 // ListRepositories answers the fake registry, in registration order.
-func (d *fakeDB) ListRepositories(ctx context.Context) ([]wsm.Repository, error) {
+func (d *fakeDB) ListRepositories(ctx context.Context) ([]workspacestate.Repository, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.reposErr != nil {
 		return nil, d.reposErr
 	}
-	out := make([]wsm.Repository, len(d.repos))
+	out := make([]workspacestate.Repository, len(d.repos))
 	copy(out, d.repos)
 	return out, nil
 }
@@ -6042,10 +6051,10 @@ func (h *harness) registerOther(ws ids.WorkspaceID, name, branch string) string 
 	h.t.Helper()
 	dir := h.t.TempDir()
 	h.db.mu.Lock()
-	h.db.workspaces[ws] = wsm.Workspace{ID: ws, Name: name, Dir: dir, Branch: branch, Repo: theRepository}
-	h.db.jobs[ws] = wsm.CreationJob{Workspace: ws, Layout: wsm.MergeLayout{
+	h.db.workspaces[ws] = workspacestate.Workspace{ID: ws, Name: name, Dir: dir, Branch: branch, Repo: theRepository}
+	h.db.jobs[ws] = workspacestate.CreationJob{Workspace: ws, Layout: workspacestate.MergeLayout{
 		SourceBranch: branch, SourceDir: dir, TargetDir: h.targetD, Origin: "create"}}
-	h.db.sessions[ws] = wsm.Session{Workspace: ws, Model: testSessionModel}
+	h.db.sessions[ws] = sessionstate.Session{Workspace: ws, Model: testSessionModel}
 	h.db.mu.Unlock()
 	h.git.mu.Lock()
 	h.git.branches[dir] = branch
@@ -6055,13 +6064,13 @@ func (h *harness) registerOther(ws ids.WorkspaceID, name, branch string) string 
 }
 
 // request records the harness workspace's merge of one source, as asked by.
-func (h *harness) request(t *testing.T, source wsm.MergeSource, by Requester) error {
+func (h *harness) request(t *testing.T, source mergestate.MergeSource, by Requester) error {
 	t.Helper()
 	return h.o.Enqueue(context.Background(), Request{Workspace: theWorkspace, Source: source, By: by, Asker: askerFor(by)})
 }
 
 // requestOneShot asks for the harness workspace's one-shot merge, as an agent.
-func (h *harness) requestOneShot(t *testing.T, source wsm.MergeSource) error {
+func (h *harness) requestOneShot(t *testing.T, source mergestate.MergeSource) error {
 	t.Helper()
 	return h.o.Enqueue(context.Background(), Request{Workspace: theWorkspace, Source: source, By: RequestedByAgent, Asker: theWorkspace, OneShot: true})
 }
@@ -6095,7 +6104,7 @@ func (h *harness) runWait(t *testing.T) {
 
 // entryState answers the harness workspace's queue entry's state, and false
 // when it has none.
-func (h *harness) entryState() (wsm.MergeQueueState, bool) {
+func (h *harness) entryState() (mergestate.MergeQueueState, bool) {
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
 	for _, entry := range entries {
 		if entry.Workspace == theWorkspace {
@@ -6144,10 +6153,10 @@ func commits(n int) []gitclient.Commit {
 }
 
 // addresses answers every output address the merge installed.
-func (f *fakeFeed) installed() []*wsm.OutputAddress {
+func (f *fakeFeed) installed() []*promptstate.OutputAddress {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]*wsm.OutputAddress(nil), f.addresses...)
+	return append([]*promptstate.OutputAddress(nil), f.addresses...)
 }
 
 // THE DIVERGENCE MEASURE'S OPERATIONS are no part of a merge either.
@@ -6178,8 +6187,8 @@ func everyAttemptLeaves(files ...string) [][]string {
 
 // everyAttemptCloses scripts every conflict resolution turn the bound allows
 // ending as how.
-func everyAttemptCloses(how wsm.TurnClose) []wsm.TurnClose {
-	out := make([]wsm.TurnClose, MaxConflictAttempts)
+func everyAttemptCloses(how promptstate.TurnClose) []promptstate.TurnClose {
+	out := make([]promptstate.TurnClose, MaxConflictAttempts)
 	for i := range out {
 		out[i] = how
 	}
@@ -6226,12 +6235,12 @@ type fakeQueueEvents struct {
 // subscribedAt is one Subscribed call.
 type subscribedAt struct {
 	subscriber ids.WorkspaceID
-	repo       wsm.RepoKey
+	repo       mergestate.RepoKey
 	through    uint64
 }
 
 // Subscribed records the subscription.
-func (f *fakeQueueEvents) Subscribed(subscriber ids.WorkspaceID, repo wsm.RepoKey, through uint64) {
+func (f *fakeQueueEvents) Subscribed(subscriber ids.WorkspaceID, repo mergestate.RepoKey, through uint64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.subscribed = append(f.subscribed, subscribedAt{subscriber, repo, through})
@@ -6391,15 +6400,15 @@ type fakeChildren struct {
 	closeErr    error
 }
 
-func (f *fakeChildren) CreateChild(_ context.Context, _ string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error) {
+func (f *fakeChildren) CreateChild(_ context.Context, _ string, lead ids.WorkspaceID, name, prompt string) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErrAt == len(f.made)+1 {
-		return wsm.Workspace{}, errors.New("the name is taken")
+		return workspacestate.Workspace{}, errors.New("the name is taken")
 	}
 	f.made = append(f.made, name)
 	f.prompts = append(f.prompts, prompt)
-	ws := wsm.Workspace{ID: ids.WorkspaceID("child-" + name), Name: name, Branch: name, Dir: "/w/" + name, Repo: theRepository}
+	ws := workspacestate.Workspace{ID: ids.WorkspaceID("child-" + name), Name: name, Branch: name, Dir: "/w/" + name, Repo: theRepository}
 	f.db.mu.Lock()
 	f.db.workspaces[ws.ID] = ws
 	f.db.mu.Unlock()
@@ -6433,14 +6442,14 @@ type fakeMediators struct {
 	onCreate  func()
 }
 
-func (f *fakeMediators) Create(_ context.Context, _ string, lead ids.WorkspaceID, name string, _ *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (f *fakeMediators) Create(_ context.Context, _ string, lead ids.WorkspaceID, name string, _ *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
-		return wsm.Workspace{}, f.createErr
+		return workspacestate.Workspace{}, f.createErr
 	}
 	f.made = append(f.made, name)
-	ws := wsm.Workspace{ID: ids.WorkspaceID("mediator-" + name), Name: name, Branch: name, Dir: "/w/" + name, Repo: theRepository, Parent: &lead}
+	ws := workspacestate.Workspace{ID: ids.WorkspaceID("mediator-" + name), Name: name, Branch: name, Dir: "/w/" + name, Repo: theRepository, Parent: &lead}
 	f.db.mu.Lock()
 	f.db.workspaces[ws.ID] = ws
 	f.db.mu.Unlock()
@@ -6822,10 +6831,10 @@ type fakeDeployChecks struct {
 	onCreate func()
 	mu       sync.Mutex
 	db       *fakeDB
-	repo     wsm.RepoID
+	repo     ids.RepoID
 	// key answers the harness's queue key, which the lead's standing is
 	// recorded under.
-	key func() wsm.RepoKey
+	key func() mergestate.RepoKey
 	// made names every workspace made, in order; createErr fails a make.
 	made      []string
 	createErr error
@@ -6876,7 +6885,7 @@ type fakeDeployChecks struct {
 }
 
 func (f *fakeDeployChecks) SetLeadAgent(ctx context.Context, ws ids.WorkspaceID, agent *repoconfigv1.LeadAgent) error {
-	_, standing, err := f.db.LeadOf(ctx, wsm.SpaceMergeQueue, f.repo)
+	_, standing, err := f.db.LeadOf(ctx, workspacestate.SpaceMergeQueue, f.repo)
 	if err != nil {
 		return err
 	}
@@ -6890,21 +6899,21 @@ func (f *fakeDeployChecks) SetLeadAgent(ctx context.Context, ws ids.WorkspaceID,
 	return f.effortErr
 }
 
-func (f *fakeDeployChecks) make(prefix, name string) (wsm.Workspace, error) {
+func (f *fakeDeployChecks) make(prefix, name string) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.made = append(f.made, name)
 	if f.createErr != nil {
-		return wsm.Workspace{}, f.createErr
+		return workspacestate.Workspace{}, f.createErr
 	}
-	ws := wsm.Workspace{ID: ids.WorkspaceID(prefix), Name: name, Repo: f.repo}
+	ws := workspacestate.Workspace{ID: ids.WorkspaceID(prefix), Name: name, Repo: f.repo}
 	f.db.mu.Lock()
 	f.db.workspaces[ws.ID] = ws
 	f.db.mu.Unlock()
 	return ws, nil
 }
 
-func (f *fakeDeployChecks) CreateLead(ctx context.Context, _ string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (f *fakeDeployChecks) CreateLead(ctx context.Context, _ string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	f.mu.Lock()
 	f.agents = append(f.agents, agent)
 	f.mu.Unlock()
@@ -6913,12 +6922,12 @@ func (f *fakeDeployChecks) CreateLead(ctx context.Context, _ string, agent *repo
 	f.createCtxErrs = append(f.createCtxErrs, ctx.Err())
 	f.mu.Unlock()
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	if onCreate != nil {
 		onCreate()
 	}
-	return f.make("ws-fixer", wsm.MergeQueueLeadName)
+	return f.make("ws-fixer", workspacestate.MergeQueueLeadName)
 }
 
 func (f *fakeDeployChecks) Reopen(_ context.Context, ws ids.WorkspaceID) error {
@@ -6986,8 +6995,8 @@ func (f *fakeDeployChecks) CloseSelf(_ context.Context, ws ids.WorkspaceID) (boo
 // parkAsk is one park ParkQueued was asked for.
 type parkAsk struct {
 	ws     ids.WorkspaceID
-	repo   wsm.RepoKey
-	ledger wsm.LeaseID
+	repo   mergestate.RepoKey
+	ledger ids.LeaseID
 }
 
 // parksAsked answers every park ParkQueued was asked for, and forgets them.
@@ -7011,7 +7020,7 @@ type handback struct {
 	outcome Ending
 }
 
-func (d *fakeHandBacks) HandBack(_ context.Context, ws ids.WorkspaceID, _ wsm.Workspace, out Ending) error {
+func (d *fakeHandBacks) HandBack(_ context.Context, ws ids.WorkspaceID, _ workspacestate.Workspace, out Ending) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.handbacks = append(d.handbacks, handback{ws: ws, outcome: out})
@@ -7037,14 +7046,14 @@ func (h *harness) recordsFor(level, operation, message string) []dlog.Record {
 }
 
 // entryOf answers ws's queue entry, false when it has none.
-func (h *harness) entryOf(ws ids.WorkspaceID) (wsm.MergeQueueEntry, bool) {
+func (h *harness) entryOf(ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool) {
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
 	for _, entry := range entries {
 		if entry.Workspace == ws {
 			return entry, true
 		}
 	}
-	return wsm.MergeQueueEntry{}, false
+	return mergestate.MergeQueueEntry{}, false
 }
 
 // headsOn answers every merge head published on ws's root feed, in order.

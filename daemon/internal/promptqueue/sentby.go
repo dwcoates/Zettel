@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
 )
 
 // opSentBy is the operation every record of reading a prompt's sender carries.
@@ -28,7 +28,7 @@ func (q *queue) sentByOf(ctx context.Context, sub underway, log dlog.Logger) (*S
 	sentBy := &SentBy{Workspace: *sub.SentBy}
 	record, err := q.deps.DB.Workspace(ctx, *sub.SentBy)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		log.Info(opSentBy, "the workspace that sent the prompt is no longer registered; it is declared unnamed", dlog.Context{
 			"turn": string(sub.Turn), "sent_by": string(*sub.SentBy)})
 	case err != nil:

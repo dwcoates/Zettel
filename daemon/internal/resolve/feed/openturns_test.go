@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD (openturns.go): its
@@ -33,7 +33,7 @@ func newOpenTurnsHarness(t *testing.T, stores durableStores) *harness {
 func TestAnOpenTurnsAgentSentPromptDrawnLiveIsHeadedByItsRecordedSender(t *testing.T) {
 	// Arrange
 	sender := senderWorkspace
-	h := newOpenTurnsHarness(t, durableStores{openTurns: []wsm.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}}})
+	h := newOpenTurnsHarness(t, durableStores{openTurns: []promptstate.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}}})
 
 	// Act
 	h.drawAgentSentLive("t1")
@@ -50,7 +50,7 @@ func TestAnOpenTurnsAgentSentPromptDrawnLiveIsHeadedByItsRecordedSender(t *testi
 func TestAnOpenTurnsRowsDrawnLiveLandAtItsRecordedAddress(t *testing.T) {
 	// Arrange
 	lease := ids.LeaseID("lease-7")
-	h := newOpenTurnsHarness(t, durableStores{openTurns: []wsm.Turn{{ID: "repair-1", Workspace: testWorkspace, Address: recordedTabAddress(lease)}}})
+	h := newOpenTurnsHarness(t, durableStores{openTurns: []promptstate.Turn{{ID: "repair-1", Workspace: testWorkspace, Address: recordedTabAddress(lease)}}})
 
 	// Act
 	h.deliverPrompt("repair-1", "resolve the conflict")
@@ -67,7 +67,7 @@ func TestAnOpenTurnsRowsDrawnLiveLandAtItsRecordedAddress(t *testing.T) {
 func TestRestoredOpenTurnsAreSaidAtInfo(t *testing.T) {
 	// Arrange
 	sender := senderWorkspace
-	h := newOpenTurnsHarness(t, durableStores{openTurns: []wsm.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}, {ID: "t2", Workspace: testWorkspace}}})
+	h := newOpenTurnsHarness(t, durableStores{openTurns: []promptstate.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}, {ID: "t2", Workspace: testWorkspace}}})
 
 	// Act
 	h.drawAgentSentLive("t1")
@@ -82,7 +82,7 @@ func TestUnreadableOpenTurnsAreAnErrorAndTheirPromptIsHeadedUnnamed(t *testing.T
 	// Arrange
 	sender := senderWorkspace
 	h := newOpenTurnsHarness(t, durableStores{
-		openTurns:    []wsm.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}},
+		openTurns:    []promptstate.Turn{{ID: "t1", Workspace: testWorkspace, SentBy: &sender}},
 		openTurnsErr: errors.New("database is locked"),
 	})
 
@@ -104,11 +104,11 @@ type handedTurns struct {
 
 	addressedIn, sentIn ids.WorkspaceID
 	addressed, sent     ids.TurnID
-	addr                *wsm.OutputAddress
+	addr                *promptstate.OutputAddress
 	sender              *ids.WorkspaceID
 }
 
-func (h *handedTurns) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *wsm.OutputAddress) {
+func (h *handedTurns) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
 	h.addressedIn, h.addressed, h.addr = ws, turn, addr
 }
 
@@ -120,10 +120,10 @@ func TestHandTurnHandsTheTurnsAddressAndSender(t *testing.T) {
 	sender := senderWorkspace
 	tests := []struct {
 		name string
-		turn wsm.Turn
+		turn promptstate.Turn
 	}{
-		{name: "both", turn: wsm.Turn{ID: "t1", Workspace: testWorkspace, Address: &wsm.OutputAddress{}, SentBy: &sender}},
-		{name: "neither", turn: wsm.Turn{ID: "t1", Workspace: testWorkspace}},
+		{name: "both", turn: promptstate.Turn{ID: "t1", Workspace: testWorkspace, Address: &promptstate.OutputAddress{}, SentBy: &sender}},
+		{name: "neither", turn: promptstate.Turn{ID: "t1", Workspace: testWorkspace}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -8,12 +8,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revealpace"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakePacing records what the resolver measures and persists, and answers
@@ -22,7 +22,7 @@ type fakePacing struct {
 	observed   []observedSpeed
 	persisted  []revealpace.Key
 	bounds     map[revealpace.Key]revealpace.Bounds
-	kindBounds map[wsm.RevealKind]revealpace.Bounds
+	kindBounds map[viewstate.RevealKind]revealpace.Bounds
 	persistOK  error
 	// failures are the refused writes' failures, not told yet.
 	failures []func()
@@ -41,7 +41,7 @@ func (f *fakePacing) Bounds(key revealpace.Key) revealpace.Bounds {
 	return f.bounds[key]
 }
 
-func (f *fakePacing) KindBounds(kind wsm.RevealKind) revealpace.Bounds {
+func (f *fakePacing) KindBounds(kind viewstate.RevealKind) revealpace.Bounds {
 	return f.kindBounds[kind]
 }
 
@@ -64,8 +64,8 @@ func (f *fakePacing) failWrites() {
 const pacedModel = "claude-opus-5"
 
 var (
-	proseKey    = revealpace.Key{Model: pacedModel, Kind: wsm.RevealKindProse}
-	thinkingKey = revealpace.Key{Model: pacedModel, Kind: wsm.RevealKindThinking}
+	proseKey    = revealpace.Key{Model: pacedModel, Kind: viewstate.RevealKindProse}
+	thinkingKey = revealpace.Key{Model: pacedModel, Kind: viewstate.RevealKindThinking}
 )
 
 // The bounds every fake pacer answers, distinct per source so a test can tell
@@ -80,8 +80,8 @@ var (
 func newFakePacing() *fakePacing {
 	return &fakePacing{
 		bounds: map[revealpace.Key]revealpace.Bounds{proseKey: proseBounds, thinkingKey: thinkingBounds},
-		kindBounds: map[wsm.RevealKind]revealpace.Bounds{
-			wsm.RevealKindProse: proseKindBounds, wsm.RevealKindThinking: thinkingKindBounds,
+		kindBounds: map[viewstate.RevealKind]revealpace.Bounds{
+			viewstate.RevealKindProse: proseKindBounds, viewstate.RevealKindThinking: thinkingKindBounds,
 		},
 	}
 }
@@ -218,7 +218,7 @@ func TestABlockTooSmallToMeasureIsLeftOut(t *testing.T) {
 			if len(pacing.observed) != 0 || len(pacing.persisted) != 0 {
 				t.Fatalf("observed %v, persisted %v, want neither for a block too small to measure", pacing.observed, pacing.persisted)
 			}
-			if !h.hasRecordWith("debug", "daemon.feed.reveal_block_unmeasured", "kind", string(wsm.RevealKindProse)) {
+			if !h.hasRecordWith("debug", "daemon.feed.reveal_block_unmeasured", "kind", string(viewstate.RevealKindProse)) {
 				t.Fatal("no DEBUG record of the unmeasured block")
 			}
 		})

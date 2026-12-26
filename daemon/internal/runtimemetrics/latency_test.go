@@ -9,6 +9,8 @@ import (
 	"zettel/daemon/internal/powerlabels/powerlabelstest"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 
 	shimv1 "zettel/proto/shim/v1"
@@ -411,24 +413,24 @@ type forgettingDB struct {
 	err error
 }
 
-func (d forgettingDB) Forget(context.Context, wsm.WorkspaceID) (wsm.ForgetReport, error) {
-	return wsm.ForgetReport{}, d.err
+func (d forgettingDB) Forget(context.Context, ids.WorkspaceID) (workspacestate.ForgetReport, error) {
+	return workspacestate.ForgetReport{}, d.err
 }
 
-func (d forgettingDB) RetireRepository(context.Context, wsm.RepoID) (wsm.RetireReport, error) {
+func (d forgettingDB) RetireRepository(context.Context, ids.RepoID) (workspacestate.RetireReport, error) {
 	return d.repository()
 }
 
-func (d forgettingDB) ForgetRepository(context.Context, wsm.RepoID) (wsm.RetireReport, error) {
+func (d forgettingDB) ForgetRepository(context.Context, ids.RepoID) (workspacestate.RetireReport, error) {
 	return d.repository()
 }
 
 // repository answers a repository deletion that removed ws1, or err.
-func (d forgettingDB) repository() (wsm.RetireReport, error) {
+func (d forgettingDB) repository() (workspacestate.RetireReport, error) {
 	if d.err != nil {
-		return wsm.RetireReport{}, d.err
+		return workspacestate.RetireReport{}, d.err
 	}
-	return wsm.RetireReport{Workspaces: []wsm.WorkspaceID{"ws1"}}, nil
+	return workspacestate.RetireReport{Workspaces: []ids.WorkspaceID{"ws1"}}, nil
 }
 
 func TestObserveForgets(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"time"
 	"zettel/daemon/internal/standdown"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE EFFORT SELECTOR'S VERB AND ITS STARTING LEVEL (design record
@@ -132,7 +132,7 @@ func (v *verbs) pickEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortL
 
 // checkEffort refuses LEVEL for RECORD's workspace unless the model it runs
 // under, or starts under next, is known to accept it.
-func (v *verbs) checkEffort(ctx context.Context, log dlog.Logger, record wsm.Workspace, level conversationv1.AgentEffortLevel) error {
+func (v *verbs) checkEffort(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, level conversationv1.AgentEffortLevel) error {
 	support := v.deps.Cards.EffortSupport(record.ID)
 	if !support.Known() {
 		model, configDir, err := v.recordedModelOf(ctx, record)
@@ -163,7 +163,7 @@ func (v *verbs) checkEffort(ctx context.Context, log dlog.Logger, record wsm.Wor
 // session started under, else, for one no session ever ran in, the login's
 // default. The model is empty for a session that recorded none, and for a fork
 // not made yet, which continues its source under a model nobody recorded.
-func (v *verbs) recordedModelOf(ctx context.Context, record wsm.Workspace) (model, configDir string, err error) {
+func (v *verbs) recordedModelOf(ctx context.Context, record workspacestate.Workspace) (model, configDir string, err error) {
 	session, _, err := v.deps.DB.Session(ctx, record.ID)
 	if err != nil {
 		return "", "", fmt.Errorf("read the session record of %q: %w", record.ID, err)
@@ -478,7 +478,7 @@ func setEffortArm(failure *shimv1.SetSessionEffortFailure) string {
 // AN UNREADABLE FILE IS STATED, NOT FATAL. The vendor itself skips a settings
 // file it cannot parse, so the session still runs; the daemon logs the cause
 // and states the root as naming no level.
-func (v *verbs) publishEffortSettings(log dlog.Logger, facts viewFacts, record wsm.Workspace, configDir string) {
+func (v *verbs) publishEffortSettings(log dlog.Logger, facts viewFacts, record workspacestate.Workspace, configDir string) {
 	settings, err := facts.effortSettings(configDir)
 	if err != nil {
 		log.Error(opEffortSettings, "the config root's settings file could not be read for its effort level", dlog.Context{

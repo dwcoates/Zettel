@@ -1008,7 +1008,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Telemetry: p.Metrics,
 			// THE PARK'S NEXT KEEP-ALIVE: both session-scoped views hold it for
 			// every workspace, so a park raised at any moment carries the
-			// current one (wsm.Park).
+			// current one (sessionstate.Park).
 			NextKeepalive: func(ws ids.WorkspaceID, next time.Time) {
 				views.Footer.SetNextKeepalive(ws, next)
 				views.Topbar.SetNextKeepalive(ws, next)
@@ -1932,7 +1932,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Imperative: buildImperativeJudge(p.Contracts, guard, headlessClient, paths.PromptsDir),
 		PromptsDir: paths.PromptsDir,
 		Panels:     server.Panels(topbarResolver, deployStamp(paths.BuiltSHA), log),
-		MintTurn:   wsm.NewTurnID,
+		MintTurn:   ids.NewTurnID,
 		MovedOn:    mergeOrchestrator.RetireConcluded,
 		Log:        p.Surfaces,
 	})

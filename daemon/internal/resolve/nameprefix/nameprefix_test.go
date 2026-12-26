@@ -3,28 +3,27 @@ package nameprefix
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
-func priorityPtr(p wsm.Priority) *wsm.Priority { return &p }
+func priorityPtr(p workspacestate.Priority) *workspacestate.Priority { return &p }
 
 func TestOfDrawsThePriorityIconForEachLevel(t *testing.T) {
 	cases := []struct {
 		name  string
-		level wsm.Priority
+		level workspacestate.Priority
 		arm   string
 	}{
-		{name: "p05", level: wsm.PriorityP05, arm: "p05"},
-		{name: "p1", level: wsm.PriorityP1, arm: "p1"},
-		{name: "p2", level: wsm.PriorityP2, arm: "p2"},
-		{name: "p3", level: wsm.PriorityP3, arm: "p3"},
+		{name: "p05", level: workspacestate.PriorityP05, arm: "p05"},
+		{name: "p1", level: workspacestate.PriorityP1, arm: "p1"},
+		{name: "p2", level: workspacestate.PriorityP2, arm: "p2"},
+		{name: "p3", level: workspacestate.PriorityP3, arm: "p3"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			rec := wsm.Workspace{Priority: priorityPtr(tc.level)}
+			rec := workspacestate.Workspace{Priority: priorityPtr(tc.level)}
 
 			// Act
 			got := Of(rec)
@@ -43,7 +42,7 @@ func TestOfDrawsThePriorityIconForEachLevel(t *testing.T) {
 
 func TestOfIsUnsetForAnUnprioritizedWorkspace(t *testing.T) {
 	// Arrange
-	rec := wsm.Workspace{}
+	rec := workspacestate.Workspace{}
 
 	// Act
 	got := Of(rec)
@@ -64,7 +63,7 @@ func TestPriorityPanicsOnALevelWsmNeverRecords(t *testing.T) {
 	}()
 
 	// Act
-	Priority(wsm.Priority(99))
+	Priority(workspacestate.Priority(99))
 }
 
 func armName(level any) string {
@@ -83,7 +82,7 @@ func armName(level any) string {
 
 func TestOfDrawsTheEmojiAckGlyph(t *testing.T) {
 	// Arrange
-	rec := wsm.Workspace{EmojiAck: true}
+	rec := workspacestate.Workspace{EmojiAck: true}
 
 	// Act
 	got := Of(rec)
@@ -96,7 +95,7 @@ func TestOfDrawsTheEmojiAckGlyph(t *testing.T) {
 
 func TestOfDrawsBothMarksTogether(t *testing.T) {
 	// Arrange: the marks are independent, so a workspace may wear both.
-	rec := wsm.Workspace{Priority: priorityPtr(wsm.PriorityP1), EmojiAck: true}
+	rec := workspacestate.Workspace{Priority: priorityPtr(workspacestate.PriorityP1), EmojiAck: true}
 
 	// Act
 	got := Of(rec)

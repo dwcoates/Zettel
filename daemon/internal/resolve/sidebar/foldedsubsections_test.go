@@ -5,20 +5,21 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // TestDropIdleSubsections pins which subsections' headers a folded repository
 // loses, and that the tree handed in, which every render shares, is never
 // written.
 func TestDropIdleSubsections(t *testing.T) {
-	visible := map[ids.WorkspaceID]wsm.Visibility{"w-shown": wsm.UnselectedVisible}
-	leaf := func(id ids.WorkspaceID) openNode { return openNode{ws: wsm.Workspace{ID: id}} }
+	visible := map[ids.WorkspaceID]visibilitystate.Visibility{"w-shown": visibilitystate.UnselectedVisible}
+	leaf := func(id ids.WorkspaceID) openNode { return openNode{ws: workspacestate.Workspace{ID: id}} }
 	subsection := func(id ids.WorkspaceID, members ...openNode) openNode {
-		return openNode{ws: wsm.Workspace{ID: id}, space: &openSpace{kind: wsm.SpaceSubsection}, children: members}
+		return openNode{ws: workspacestate.Workspace{ID: id}, space: &openSpace{kind: workspacestate.SpaceSubsection}, children: members}
 	}
 	repository := func(folded bool, children ...openNode) openNode {
-		return openNode{ws: wsm.Workspace{ID: "lead", ChildrenFolded: folded}, space: &openSpace{kind: wsm.SpaceRepository}, children: children}
+		return openNode{ws: workspacestate.Workspace{ID: "lead", ChildrenFolded: folded}, space: &openSpace{kind: workspacestate.SpaceRepository}, children: children}
 	}
 	idle, shown := subsection("s-idle", leaf("w-idle")), subsection("s-shown", leaf("w-shown"))
 	tests := []struct {

@@ -6,19 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // withParked parks a conversation for theWorkspace whose cache was written
 // CLOCKAGO, with the keep-alive request the fleet answers for it.
 func withParked(h *harness, clockAgo time.Duration) *shimv1.SendKeepaliveParked {
 	at := now.Add(-clockAgo)
-	h.db.bypass[theWorkspace] = wsm.QueueBypass{ParkedVendorSessionID: "vendor-queue", ParkedClockAt: &at}
+	h.db.bypass[theWorkspace] = sessionstate.QueueBypass{ParkedVendorSessionID: "vendor-queue", ParkedClockAt: &at}
 	request := &shimv1.SendKeepaliveParked{VendorSessionId: "vendor-queue"}
-	h.parkedRequests = map[wsm.WorkspaceID]*shimv1.SendKeepaliveParked{theWorkspace: request}
+	h.parkedRequests = map[ids.WorkspaceID]*shimv1.SendKeepaliveParked{theWorkspace: request}
 	return request
 }
 

@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
 )
 
 // The uses the tests record.
 var (
-	poolRead   = wsm.OperationUse{Kind: wsm.OperationRead, Conn: wsm.ConnectionReader}
-	writerRead = wsm.OperationUse{Kind: wsm.OperationRead, Conn: wsm.ConnectionWriter}
-	aWrite     = wsm.OperationUse{Kind: wsm.OperationWrite, Conn: wsm.ConnectionWriter}
+	poolRead   = filestate.OperationUse{Kind: filestate.OperationRead, Conn: filestate.ConnectionReader}
+	writerRead = filestate.OperationUse{Kind: filestate.OperationRead, Conn: filestate.ConnectionWriter}
+	aWrite     = filestate.OperationUse{Kind: filestate.OperationWrite, Conn: filestate.ConnectionWriter}
 )
 
 func TestTheStateOperationsServeWhatEachCost(t *testing.T) {
@@ -133,7 +133,7 @@ func TestAnUnknownOperationUseIsABrokenInvariant(t *testing.T) {
 	}()
 
 	// Act
-	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationUse{Kind: "neither"}, time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.workspace", filestate.OperationUse{Kind: "neither"}, time.Millisecond)
 }
 
 func TestTheOffSurfaceCountsNoStateOperation(t *testing.T) {

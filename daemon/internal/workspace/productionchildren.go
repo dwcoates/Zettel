@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // THE PRODUCTION MEDIATOR'S CHILDREN (docs/investigations/
@@ -25,22 +25,22 @@ const productionChildModel = "opus"
 func productionChildSpec(repoDir string, lead ids.WorkspaceID, name, prompt string) CreateSpec {
 	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
 	spec.RepoDir, spec.Name, spec.InitialPrompt = repoDir, name, prompt
-	spec.OneShot, spec.FinishPlacement = true, wsm.FinishPlacementFront
+	spec.OneShot, spec.FinishPlacement = true, workspacestate.FinishPlacementFront
 	spec.Parent, spec.Requester = &lead, &lead
-	spec.Landing = &wsm.LandingChoice{}
+	spec.Landing = &workspacestate.LandingChoice{}
 	spec.Model = productionChildModel
 	return spec
 }
 
 // CreateProductionChild implements Verbs: makes a child of production
 // lead MEDIATOR (productionChildSpec).
-func (v *verbs) CreateProductionChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error) {
+func (v *verbs) CreateProductionChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (workspacestate.Workspace, error) {
 	spec := productionChildSpec(repoDir, lead, name, prompt)
 	fields := dlog.Context{"repo": repoDir, "lead": string(lead), "name": name}
 	made, err := v.Create(ctx, spec)
 	if err != nil {
 		v.deps.Log.Global().Warn(opDeployChecks, "a production child could not be made", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, fmt.Errorf("make the production child %q: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("make the production child %q: %w", name, err)
 	}
 	v.deps.Log.Global().Info(opDeployChecks, "made a production child", withWorkspace(fields, made.ID))
 	return made, nil

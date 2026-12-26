@@ -12,6 +12,10 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -51,8 +55,8 @@ func TestACycleStandDownRecordsTheKeepaliveCycleTerminal(t *testing.T) {
 	h.c.CycleDown(ws, beatAfter)
 
 	// Assert
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked {
-		t.Fatalf("terminal = %+v, want %s", term, wsm.TerminalParked)
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked {
+		t.Fatalf("terminal = %+v, want %s", term, sessionstate.TerminalParked)
 	}
 }
 
@@ -218,7 +222,7 @@ func TestTheSweepLeavesAParkAsItStands(t *testing.T) {
 			if len(parked) != 0 {
 				t.Errorf("parked = %v, want nothing parked again", parked)
 			}
-			if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked || term.Detail != cycleReason.detail {
+			if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked || term.Detail != cycleReason.detail {
 				t.Errorf("terminal = %+v, want the keep-alive cycle's park kept with its own detail", term)
 			}
 			if len(told) != 0 {
@@ -297,7 +301,7 @@ func TestAnIdleParkIsTakenOverATurnABounceOrphanedSinceTheAsk(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
-	h.turnCut(t, ws, beatAfter.Add(time.Minute), wsm.CloseKilled)
+	h.turnCut(t, ws, beatAfter.Add(time.Minute), promptstate.CloseKilled)
 
 	// Act
 	h.c.IdleDown(ws, beatAfter)
@@ -371,7 +375,7 @@ func TestAModeTurnedOffSinceIsParkedAtTheNextKeepalive(t *testing.T) {
 	// Arrange: the mode is read at the attempt, not when it was first on.
 	h := newHarness(t)
 	ws := h.mainWorktree(t, instant)
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 
@@ -379,7 +383,7 @@ func TestAModeTurnedOffSinceIsParkedAtTheNextKeepalive(t *testing.T) {
 	h.c.CycleDown(ws, beatAfter)
 
 	// Assert
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v, want the keep-alive cycle's park", term)
 	}
 }
@@ -388,7 +392,7 @@ func TestAModeTurnedOffSinceIsParkedAtTheNextKeepalive(t *testing.T) {
 func (h *harness) remoteControlOn(t *testing.T) ids.WorkspaceID {
 	t.Helper()
 	ws := h.sectionable(t, instant)
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOn); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOn); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	return ws
@@ -397,7 +401,7 @@ func (h *harness) remoteControlOn(t *testing.T) ids.WorkspaceID {
 // closedAt marks ws closed by the user at instant.
 func (h *harness) closedAt(t *testing.T, ws ids.WorkspaceID) {
 	t.Helper()
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 }
@@ -415,7 +419,7 @@ func TestAClosedWorkspaceWithAMergeQueuedIsStoodDown(t *testing.T) {
 	h.c.CycleDown(ws, beatAfter)
 
 	// Assert
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v, want the queued closed workspace parked", term)
 	}
 }
@@ -459,7 +463,7 @@ func TestAColdStandDownParksTheSessionForItsOwnReason(t *testing.T) {
 	if len(killed) != 1 || killed[0].WS != ws || killed[0].Force || killed[0].Life != shimlife.StandDownCacheCold {
 		t.Fatalf("kills = %+v, want one graceful cache_cold stand-down", killed)
 	}
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked || term.Detail != coldReason.detail {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked || term.Detail != coldReason.detail {
 		t.Fatalf("terminal = %+v, want the one park with the cold cache's detail", term)
 	}
 }
@@ -477,7 +481,7 @@ func TestAColdGateStandDownParksTheSessionForItsOwnReason(t *testing.T) {
 	if len(killed) != 1 || killed[0].WS != ws || killed[0].Force || killed[0].Life != shimlife.StandDownColdGate {
 		t.Fatalf("kills = %+v, want one graceful cold_gate stand-down", killed)
 	}
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked || term.Detail != coldGateReason.detail {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked || term.Detail != coldGateReason.detail {
 		t.Fatalf("terminal = %+v, want the one park with the cold gate's detail", term)
 	}
 }
@@ -610,7 +614,7 @@ func TestAColdStandDownParksAWorkspaceWithAMergeQueued(t *testing.T) {
 	h.c.ColdDown(ws, beatAfter, false)
 
 	// Assert
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v, want the queued workspace parked", term)
 	}
 }
@@ -679,14 +683,14 @@ func TestCycleDownThenReportsHowTheStandDownSettled(t *testing.T) {
 		}, want: CycleOutcome{Why: "a real turn ran since; the session is kept up"}},
 		{name: "a workspace with no session is already down", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := h.bare(t)
-			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 				t.Fatalf("SetRemoteControlMode: %v", err)
 			}
 			return ws
 		}, want: CycleOutcome{Down: true, Why: "the workspace has no live session; nothing to stand down"}},
 		{name: "a workspace in remote control is kept up", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := h.workspace(t, instant)
-			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOn); err != nil {
+			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOn); err != nil {
 				t.Fatalf("SetRemoteControlMode: %v", err)
 			}
 			return ws
@@ -755,7 +759,7 @@ func TestAMergeQueuedParkParksTheSessionForItsOwnReason(t *testing.T) {
 	if len(killed) != 1 || killed[0].WS != ws || killed[0].Force || killed[0].Life != shimlife.StandDownMergeQueued {
 		t.Fatalf("kills = %+v, want one graceful merge_queued stand-down", killed)
 	}
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked || term.Detail != mergeQueuedReason.detail {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked || term.Detail != mergeQueuedReason.detail {
 		t.Fatalf("terminal = %+v, want the one park with the sync merge's detail", term)
 	}
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opMergeQueued, Message: mergeQueuedReason.done.Template()})
@@ -931,7 +935,7 @@ func TestAMergeQueuedParkIsNotTaken(t *testing.T) {
 		message string
 	}{
 		{name: "in remote control", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ *queuedMerge) {
-			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOn); err != nil {
+			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOn); err != nil {
 				t.Fatalf("SetRemoteControlMode: %v", err)
 			}
 		}, message: remoteSpared},
@@ -946,7 +950,7 @@ func TestAMergeQueuedParkIsNotTaken(t *testing.T) {
 			}
 		}, message: "the merge no longer waits in line; the park is not taken"},
 		{name: "for an ask naming an entry the line no longer holds", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, m *queuedMerge) {
-			m.ledger = wsm.NewLeaseID()
+			m.ledger = ids.NewLeaseID()
 		}, message: "the merge no longer waits in line; the park is not taken"},
 	}
 	for _, tt := range tests {
@@ -1070,36 +1074,36 @@ type mergeParkErrDB struct {
 	read string
 }
 
-func (d mergeParkErrDB) Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (d mergeParkErrDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.read == "workspace" {
-		return wsm.Workspace{}, errFake
+		return workspacestate.Workspace{}, errFake
 	}
 	return d.DB.Workspace(ctx, id)
 }
 
-func (d mergeParkErrDB) RemoteControl(ctx context.Context, id wsm.WorkspaceID) (wsm.RemoteControl, error) {
+func (d mergeParkErrDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	if d.read == "remote" {
-		return wsm.RemoteControl{}, errFake
+		return sessionstate.RemoteControl{}, errFake
 	}
 	return d.DB.RemoteControl(ctx, id)
 }
 
 // Standing is the lifecycle registry's read of the remote-control mode.
-func (d mergeParkErrDB) Standing(ctx context.Context, id wsm.WorkspaceID) (wsm.Standing, error) {
+func (d mergeParkErrDB) Standing(ctx context.Context, id ids.WorkspaceID) (sessionstate.Standing, error) {
 	if d.read == "remote" {
 		return nil, errFake
 	}
 	return d.DB.Standing(ctx, id)
 }
 
-func (d mergeParkErrDB) Session(ctx context.Context, id wsm.WorkspaceID) (wsm.Session, bool, error) {
+func (d mergeParkErrDB) Session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if d.read == "session" {
-		return wsm.Session{}, false, errFake
+		return sessionstate.Session{}, false, errFake
 	}
 	return d.DB.Session(ctx, id)
 }
 
-func (d mergeParkErrDB) MergeQueue(ctx context.Context, repo wsm.RepoKey) ([]wsm.MergeQueueEntry, error) {
+func (d mergeParkErrDB) MergeQueue(ctx context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	if d.read == "queue" {
 		return nil, errFake
 	}
@@ -1172,7 +1176,7 @@ var nothingToStandDown = []struct {
 	}, message: "the workspace has no shim to address; nothing to stand down", state: dlog.Context{"gate": gateNotServing.String()}},
 	{name: "the session row is absent", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 		ws := h.bare(t)
-		if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+		if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 			t.Fatalf("SetRemoteControlMode: %v", err)
 		}
 		return ws
@@ -1310,7 +1314,7 @@ func TestAMergeQueuedParkLeavesTheOrdinaryParkARestoreReads(t *testing.T) {
 	h.mergeQueuedDown(ws, m)
 
 	// Assert: the keeper restores a parked session before each beat it owes
-	// (wsm.Session.Parked), so the park must be the ordinary one.
+	// (sessionstate.Session.Parked), so the park must be the ordinary one.
 	session, found, err := h.db.Session(context.Background(), ws)
 	if err != nil || !found || !session.Parked() {
 		t.Fatalf("session = %+v (found %v, err %v), want the ordinary park", session, found, err)
@@ -1342,12 +1346,12 @@ func TestABusyCycleStandDownHoldsDeferredBusyUntilItIsTaken(t *testing.T) {
 func TestAStandDownAskedBeforeABringUpForWorkIsNotTaken(t *testing.T) {
 	tests := []struct {
 		name      string
-		bringUp   func(s *wsm.Session)
+		bringUp   func(s *sessionstate.Session)
 		wantKills int
 	}{
-		{name: "a session brought up for a turn not yet closed is kept up", bringUp: func(s *wsm.Session) { s.WorkBroughtUpAt = &beatAfter }},
-		{name: "a session the user restarted moments ago is kept up", bringUp: func(s *wsm.Session) { up := beatAfter; s.UserBroughtUpAt = &up }},
-		{name: "a session its bring-up no longer holds is parked", bringUp: func(*wsm.Session) {}, wantKills: 1},
+		{name: "a session brought up for a turn not yet closed is kept up", bringUp: func(s *sessionstate.Session) { s.WorkBroughtUpAt = &beatAfter }},
+		{name: "a session the user restarted moments ago is kept up", bringUp: func(s *sessionstate.Session) { up := beatAfter; s.UserBroughtUpAt = &up }},
+		{name: "a session its bring-up no longer holds is parked", bringUp: func(*sessionstate.Session) {}, wantKills: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1547,10 +1551,10 @@ func TestAParkIsNotTakenWhenTheKeepaliveReadFails(t *testing.T) {
 
 // requestedMerge records ws's own-branch merge request, asked AT and not yet
 // in line, and answers its repository.
-func requestedMerge(t *testing.T, h *harness, ws ids.WorkspaceID, at time.Time) wsm.RepoKey {
+func requestedMerge(t *testing.T, h *harness, ws ids.WorkspaceID, at time.Time) mergestate.RepoKey {
 	t.Helper()
-	repo := wsm.RepoKey(t.TempDir())
-	if err := h.db.RequestMerge(context.Background(), repo, ws, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, at); err != nil {
+	repo := mergestate.RepoKey(t.TempDir())
+	if err := h.db.RequestMerge(context.Background(), repo, ws, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, at); err != nil {
 		t.Fatalf("RequestMerge: %v", err)
 	}
 	return repo
@@ -1590,7 +1594,7 @@ func TestAParkIsTakenOnceTheRequestedMergeIsInLine(t *testing.T) {
 	ws := h.workspace(t, instant)
 	repo := requestedMerge(t, h, ws, instant)
 	h.c.IdleDown(ws, beatAfter)
-	if _, err := h.db.QueueMerge(context.Background(), repo, ws, wsm.NewLeaseID()); err != nil {
+	if _, err := h.db.QueueMerge(context.Background(), repo, ws, ids.NewLeaseID()); err != nil {
 		t.Fatalf("QueueMerge: %v", err)
 	}
 

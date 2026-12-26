@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
-	"zettel/daemon/internal/wsm"
 )
 
 // A WORKSPACE IN REMOTE CONTROL IS NEVER GATED, NEVER PARKED AND NEVER
@@ -23,7 +23,7 @@ func remoteProjected(t *testing.T) *harness {
 	t.Helper()
 	h := projectedHarness(t, visibleWorkspace())
 	h.db.remote = map[ids.WorkspaceID]bool{theWorkspace: true}
-	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {
+	h.db.projected = map[ids.WorkspaceID]sessionstate.ProjectedColdGate{theWorkspace: {
 		Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000},
 	}}
 	return h

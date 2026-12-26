@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -11,7 +14,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/wsm"
 )
 
 // MergedSectionLabel is the Recently Merged section's heading (owner
@@ -41,7 +43,7 @@ const OpenSectionLabel = "Open"
 // rows still draws: both are registered, and a space that vanished when its
 // last workspace left would make the grouping flicker (and leave an empty
 // subsection nowhere to drag a workspace into).
-func (r *resolver) repositoryView(spaces []openNode, orphans map[ids.RepoID][]wsm.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterRepositoryView {
+func (r *resolver) repositoryView(spaces []openNode, orphans map[ids.RepoID][]workspacestate.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterRepositoryView {
 	out := &frontendv1.RosterRepositoryView{}
 	numbers := &tabNumberer{}
 	for _, space := range spaces {
@@ -51,7 +53,7 @@ func (r *resolver) repositoryView(spaces []openNode, orphans map[ids.RepoID][]ws
 	r.assertRepositoryInvariant(orphans, "daemon.sidebar.repository_view", "the repo grouping", log)
 	// THE KEYS NUMBER THE SECTION SHOWN: Open's tabs, narrowed or not, or
 	// none of them while another section is shown (shownsection.go).
-	if r.state.follow.shown == wsm.ShowsOpen {
+	if r.state.follow.shown == viewstate.ShowsOpen {
 		narrowTabs(out.Spaces, r.state.reg.View.KeysNarrowedTo, r.state.selected, log)
 	} else {
 		unnumberOpen(out.Spaces)
@@ -124,7 +126,7 @@ func foldHides(counted bool, count *frontendv1.RosterOpenCount) *frontendv1.Rost
 type repoQueue struct {
 	line        []QueueEntry
 	remediating []QueueEntry
-	pause       *wsm.MergeQueuePause
+	pause       *mergestate.MergeQueuePause
 	deployCheck *DeployCheckHold
 	// github are the repository's workspaces standing in a GitHub merge
 	// queue, in queue order.
@@ -152,8 +154,8 @@ type repoQueue struct {
 func (r *resolver) repoQueues(log dlog.Logger) map[ids.RepoID]repoQueue {
 	const op = "daemon.sidebar.queue_lines"
 	out := map[ids.RepoID]repoQueue{}
-	queueOf := map[ids.RepoID]wsm.RepoKey{}
-	claim := func(key wsm.RepoKey, repo ids.RepoID, ws ids.WorkspaceID) {
+	queueOf := map[ids.RepoID]mergestate.RepoKey{}
+	claim := func(key mergestate.RepoKey, repo ids.RepoID, ws ids.WorkspaceID) {
 		if first, seen := queueOf[repo]; seen && first != key {
 			log.Error(op, "two merge queues hold merges of one repository; both are drawn", dlog.Context{
 				"repo_id": string(repo), "first_queue": string(first), "second_queue": string(key), "workspace_id": string(ws),
@@ -265,7 +267,7 @@ func (r *resolver) openRow(node openNode, fold *Fold, numbers *tabNumberer, rc r
 	out := &frontendv1.RosterOpenRow{Row: r.row(node.ws, rc, log), RecencyGutter: r.recencyGutter(node.ws.ID)}
 	// A VISIBLE ROW'S TAB IS NUMBERED (or unnumbered under narrowed keys),
 	// whatever folds cover it, and one a fold covers is drawn inside the fold
-	// (wsm.Visibilities). A row that is not visible takes a folded tab, and the
+	// (visibilitystate.Visibilities). A row that is not visible takes a folded tab, and the
 	// sidebar still draws it unless a fold covers it (fold_cover). A lead that
 	// takes no tab is drawn as its header, which no fold covers.
 	if leadTakesTab(node) {
@@ -278,7 +280,7 @@ func (r *resolver) openRow(node openNode, fold *Fold, numbers *tabNumberer, rc r
 	// repository block's rows alike (frontend.v1.RosterOpenRow.children_fold).
 	// A REPOSITORY'S FOLD IS STATED WHATEVER ITS MEMBERS, so an empty
 	// repository folds too: its fold is what lets its lead's page unload.
-	if len(node.children) > 0 || len(node.blocks) > 0 || (node.space != nil && node.space.kind == wsm.SpaceRepository) {
+	if len(node.children) > 0 || len(node.blocks) > 0 || (node.space != nil && node.space.kind == workspacestate.SpaceRepository) {
 		out.ChildrenFold = childrenFold(node.ws.ChildrenFolded)
 	}
 	kin := familyFold(node, own)
@@ -317,7 +319,7 @@ func (r *resolver) spaceHeader(node openNode, queue queueSpace, hidden uint32) *
 		return nil
 	}
 	out := &frontendv1.RosterOpenRowSpace{Name: &frontendv1.RosterOpenRowSpaceName{Text: node.space.name}}
-	if node.space.kind == wsm.SpaceMergeQueue {
+	if node.space.kind == workspacestate.SpaceMergeQueue {
 		out.Kind = &frontendv1.RosterOpenRowSpace_MergeQueue{MergeQueue: queue.header(r, node.space.repo, hidden)}
 		return out
 	}
@@ -334,11 +336,11 @@ func hiddenOf(count *frontendv1.RosterOpenCount) uint32 {
 	return count.GetWorkspaces() - count.GetUnfolded()
 }
 
-// mainWorkspace answers REPO's lead (wsm.Workspace.LeadsRepository) as the
+// mainWorkspace answers REPO's lead (workspacestate.Workspace.LeadsRepository) as the
 // ref a click on a block divider's name selects, as a click on its space's
 // header does: its header is drawn whatever its own closed state
 // (leadAlwaysListed). Nil when the registry holds none for it.
-func (r *resolver) mainWorkspace(repo wsm.Repository) *workspacev1.WorkspaceRef {
+func (r *resolver) mainWorkspace(repo workspacestate.Repository) *workspacev1.WorkspaceRef {
 	for _, ws := range r.state.reg.Workspaces {
 		if ws.Repo == repo.ID && ws.LeadsRepository() {
 			return ws.Ref()
@@ -350,7 +352,7 @@ func (r *resolver) mainWorkspace(repo wsm.Repository) *workspacev1.WorkspaceRef 
 // blockRepository answers repository ID of a block under PARENT. A block
 // whose repository the registry does not carry is an invariant violation
 // (assertRepositoryInvariant) and fails hard.
-func (r *resolver) blockRepository(parent wsm.Workspace, id ids.RepoID, log dlog.Logger) wsm.Repository {
+func (r *resolver) blockRepository(parent workspacestate.Workspace, id ids.RepoID, log dlog.Logger) workspacestate.Repository {
 	if repo, ok := r.repositoryByID(id); ok {
 		return repo
 	}
@@ -363,25 +365,25 @@ func (r *resolver) blockRepository(parent wsm.Workspace, id ids.RepoID, log dlog
 // the registry carries it. The one lookup every row-level repository fact
 // (the divider, RosterRow.repository) goes through; each caller decides how
 // a repository the registry does not carry fails.
-func (r *resolver) repositoryOf(ws wsm.Workspace) (wsm.Repository, bool) {
+func (r *resolver) repositoryOf(ws workspacestate.Workspace) (workspacestate.Repository, bool) {
 	return r.repositoryByID(ws.Repo)
 }
 
 // repositoryByID returns the registered repository ID, and whether the
 // registry carries it: repositoryOf's lookup, for a repository named by id
 // rather than by a workspace (a repository block's).
-func (r *resolver) repositoryByID(id ids.RepoID) (wsm.Repository, bool) {
+func (r *resolver) repositoryByID(id ids.RepoID) (workspacestate.Repository, bool) {
 	for _, repo := range r.state.reg.Repositories {
 		if repo.ID == id {
 			return repo, true
 		}
 	}
-	return wsm.Repository{}, false
+	return workspacestate.Repository{}, false
 }
 
 // repoKey is a repository's join key, as its section and its merged group
 // both carry it.
-func repoKey(repo wsm.Repository) *frontendv1.RosterRepoKey {
+func repoKey(repo workspacestate.Repository) *frontendv1.RosterRepoKey {
 	return &frontendv1.RosterRepoKey{
 		Repository: &workspacev1.RepositoryRef{Id: string(repo.ID), Dir: repo.Dir}}
 }
@@ -412,14 +414,14 @@ func untabbed() *frontendv1.RosterOpenRowTab {
 func withSpaceKind(out *frontendv1.RosterOpenRowSpace, node openNode, measure repodivergence.Measure, hidden uint32) *frontendv1.RosterOpenRowSpace {
 	space, lead := node.space, node.ws.ID
 	switch space.kind {
-	case wsm.SpaceRepository:
+	case workspacestate.SpaceRepository:
 		out.Kind = &frontendv1.RosterOpenRowSpace_Repository{Repository: &frontendv1.RosterOpenRowSpaceRepository{
 			Key: repoKey(space.repo), Divergence: repoDivergence(measure)}}
-	case wsm.SpaceSubsection:
+	case workspacestate.SpaceSubsection:
 		out.Kind = &frontendv1.RosterOpenRowSpace_Subsection{Subsection: &frontendv1.RosterOpenRowSpaceSubsection{
 			Key:   &frontendv1.RosterSubsectionKey{SubsectionId: string(lead)},
 			Count: &frontendv1.RosterOpenRowSpaceSubsectionCount{Hidden: hidden}}}
-	case wsm.SpaceOneShots:
+	case workspacestate.SpaceOneShots:
 		out.Kind = &frontendv1.RosterOpenRowSpace_OneShots{OneShots: &frontendv1.RosterOpenRowSpaceOneShots{
 			Key:   &frontendv1.RosterSubsectionKey{SubsectionId: string(lead)},
 			Count: &frontendv1.RosterOpenRowSpaceOneShotsCount{Hidden: hidden}}}
@@ -466,7 +468,7 @@ func repoDivergence(measure repodivergence.Measure) *frontendv1.RosterRepoDiverg
 // So reaching here is a defect in one of those, not a state to render, and it
 // is recorded the way this resolver records every other assertion it cannot
 // serve (see assertArm): loudly, once, naming the remedy.
-func (r *resolver) assertRepositoryInvariant(byRepo map[ids.RepoID][]wsm.Workspace, operation, leftOutOf string, log dlog.Logger) {
+func (r *resolver) assertRepositoryInvariant(byRepo map[ids.RepoID][]workspacestate.Workspace, operation, leftOutOf string, log dlog.Logger) {
 	for repo, orphans := range byRepo {
 		log.Error(operation,
 			"workspaces name a repository the registry does not carry and were left out of {left_out_of}",
@@ -482,7 +484,7 @@ func (r *resolver) assertRepositoryInvariant(byRepo map[ids.RepoID][]wsm.Workspa
 
 // repoGroupHeader is the header a repository's group draws in the Recently
 // Merged section: the repository's name.
-func repoGroupHeader(repo wsm.Repository) *frontendv1.RosterMergedRepoGroupHeader {
+func repoGroupHeader(repo workspacestate.Repository) *frontendv1.RosterMergedRepoGroupHeader {
 	return &frontendv1.RosterMergedRepoGroupHeader{Label: &frontendv1.RosterLabel{Text: repo.Name}}
 }
 
@@ -494,7 +496,7 @@ func repoGroupHeader(repo wsm.Repository) *frontendv1.RosterMergedRepoGroupHeade
 // `backlog_rows` is that grouping's walk; within each group they go in HIDE
 // ORDER, the latest hide first (sortBackloggedNewestFirst, owner request
 // 2026-10-13). Its count is the rows it draws.
-func (r *resolver) backlogSection(backlogged []wsm.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterBacklogSection {
+func (r *resolver) backlogSection(backlogged []workspacestate.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterBacklogSection {
 	log = log.With(dlog.Context{"section": "backlog"})
 	spaces, walk, orphans := backlogSpaces(r.state.reg, sortBackloggedNewestFirst(backlogged))
 	r.assertRepositoryInvariant(orphans, "daemon.sidebar.backlog", "the Backlog", log)
@@ -505,7 +507,7 @@ func (r *resolver) backlogSection(backlogged []wsm.Workspace, rc rowContext, log
 		rows[ws.ID] = row
 		flat.Rows = append(flat.Rows, row)
 	}
-	if r.state.follow.shown == wsm.ShowsBacklog {
+	if r.state.follow.shown == viewstate.ShowsBacklog {
 		numberBacklog(flat.Rows)
 	}
 	section := &frontendv1.RosterBacklogSection{
@@ -525,15 +527,15 @@ type backlogGrouping []backlogRepository
 // backlogRepository is one repository's backlogged workspaces: its loose
 // ones, then each of its subsections'.
 type backlogRepository struct {
-	repo        wsm.Repository
-	loose       []wsm.Workspace
+	repo        workspacestate.Repository
+	loose       []workspacestate.Workspace
 	subsections []backlogSubsection
 }
 
 // backlogSubsection is one subsection's backlogged workspaces.
 type backlogSubsection struct {
-	sub     wsm.Subsection
-	members []wsm.Workspace
+	sub     workspacestate.Subsection
+	members []workspacestate.Workspace
 }
 
 // backlogSpaces groups BACKLOGGED, already in hide order, by REG's
@@ -548,19 +550,19 @@ type backlogSubsection struct {
 // their repository, so they are loose. It answers the grouping, its walk
 // (every grouped workspace in drawn order), and the workspaces whose
 // repository REG does not hold, by repository, which no group draws.
-func backlogSpaces(reg Registry, backlogged []wsm.Workspace) (backlogGrouping, []wsm.Workspace, map[ids.RepoID][]wsm.Workspace) {
+func backlogSpaces(reg Registry, backlogged []workspacestate.Workspace) (backlogGrouping, []workspacestate.Workspace, map[ids.RepoID][]workspacestate.Workspace) {
 	hidden := make(map[ids.WorkspaceID]int, len(backlogged))
 	for i, ws := range backlogged {
 		hidden[ws.ID] = i
 	}
-	byHide := func(in []wsm.Workspace) []wsm.Workspace {
+	byHide := func(in []workspacestate.Workspace) []workspacestate.Workspace {
 		out := slices.Clone(in)
-		slices.SortStableFunc(out, func(a, b wsm.Workspace) int { return hidden[a.ID] - hidden[b.ID] })
+		slices.SortStableFunc(out, func(a, b workspacestate.Workspace) int { return hidden[a.ID] - hidden[b.ID] })
 		return out
 	}
 	arranged, orphans := arrange(reg, backlogged)
 	var out backlogGrouping
-	var walk []wsm.Workspace
+	var walk []workspacestate.Workspace
 	for _, placed := range arranged {
 		group := backlogRepository{repo: placed.repo}
 		var oneShots *backlogSubsection
@@ -593,7 +595,7 @@ func backlogSpaces(reg Registry, backlogged []wsm.Workspace) (backlogGrouping, [
 // message states the grouping (frontend.v1.RosterBacklogSpaces), each
 // workspace drawn as its row in ROWS, the very row the flat list carries.
 func (g backlogGrouping) message(rows map[ids.WorkspaceID]*frontendv1.RosterBacklogRow) *frontendv1.RosterBacklogSpaces {
-	rowsOf := func(workspaces []wsm.Workspace) []*frontendv1.RosterBacklogRow {
+	rowsOf := func(workspaces []workspacestate.Workspace) []*frontendv1.RosterBacklogRow {
 		out := make([]*frontendv1.RosterBacklogRow, 0, len(workspaces))
 		for _, ws := range workspaces {
 			out = append(out, rows[ws.ID])
@@ -629,7 +631,7 @@ func (g backlogGrouping) message(rows map[ids.WorkspaceID]*frontendv1.RosterBack
 // closedRows resolves the closed list: the closed workspaces that never
 // merged, in roster order, which CLOSED is already in (registryIndex). No sidebar section draws it; the editor offers them
 // again and routes their records by it.
-func (r *resolver) closedRows(closed []wsm.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterFinishedRows {
+func (r *resolver) closedRows(closed []workspacestate.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterFinishedRows {
 	built := r.stats.rowsBuilt
 	rows := make([]*frontendv1.RosterRow, 0, len(closed))
 	for _, ws := range closed {
@@ -651,7 +653,7 @@ func (r *resolver) closedRows(closed []wsm.Workspace, rc rowContext, log dlog.Lo
 }
 
 // sameWorkspaces reports whether ROWS are CLOSED's rows, in order.
-func sameWorkspaces(rows []*frontendv1.RosterFinishedRow, closed []wsm.Workspace) bool {
+func sameWorkspaces(rows []*frontendv1.RosterFinishedRow, closed []workspacestate.Workspace) bool {
 	if len(rows) != len(closed) {
 		return false
 	}
@@ -700,7 +702,7 @@ func setMergedFold(section *frontendv1.RosterMergedSection, folded bool) {
 
 // setMergedHeight states the Recently Merged section's height. The height is
 // the daemon's so every page draws the same one (UpdateSidebarView).
-func setMergedHeight(section *frontendv1.RosterMergedSection, height wsm.SectionHeight) {
+func setMergedHeight(section *frontendv1.RosterMergedSection, height viewstate.SectionHeight) {
 	if lines, sized := height.Lines(); sized {
 		section.Height = &frontendv1.RosterMergedSection_Sized{Sized: &frontendv1.RosterMergedSectionSized{Lines: lines}}
 		return
@@ -710,7 +712,7 @@ func setMergedHeight(section *frontendv1.RosterMergedSection, height wsm.Section
 
 // setBacklogHeight states the backlog's height. The height is the
 // daemon's so every page draws the same one (UpdateSidebarView).
-func setBacklogHeight(section *frontendv1.RosterBacklogSection, height wsm.SectionHeight) {
+func setBacklogHeight(section *frontendv1.RosterBacklogSection, height viewstate.SectionHeight) {
 	if lines, sized := height.Lines(); sized {
 		section.Height = &frontendv1.RosterBacklogSection_Sized{Sized: &frontendv1.RosterBacklogSectionSized{Lines: lines}}
 		return

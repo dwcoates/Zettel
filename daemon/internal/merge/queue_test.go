@@ -12,6 +12,12 @@ import (
 	"testing"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestEvictRefusesAWorkspaceWithNothingQueued covers the refusal an operator
@@ -45,7 +50,7 @@ func TestMoveRefusesAWorkspaceWithNothingQueued(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	err := h.o.Move(context.Background(), theWorkspace, wsm.MergeMoveUp)
+	err := h.o.Move(context.Background(), theWorkspace, mergestate.MergeMoveUp)
 
 	// Assert.
 	refusal, refused := Refused(err)
@@ -59,14 +64,14 @@ func TestMoveRefusesAWorkspaceWithNothingQueued(t *testing.T) {
 func TestMoveRedrawsTheQueueInItsNewOrder(t *testing.T) {
 	tests := []struct {
 		name       string
-		ws         wsm.WorkspaceID
-		move       wsm.MergeMove
-		wantPlaces map[wsm.WorkspaceID]int
+		ws         ids.WorkspaceID
+		move       mergestate.MergeMove
+		wantPlaces map[ids.WorkspaceID]int
 	}{
-		{name: "up", ws: "ws-3", move: wsm.MergeMoveUp,
-			wantPlaces: map[wsm.WorkspaceID]int{theWorkspace: 1, "ws-3": 2, "ws-2": 3}},
-		{name: "down", ws: theWorkspace, move: wsm.MergeMoveDown,
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-2": 1, theWorkspace: 2, "ws-3": 3}},
+		{name: "up", ws: "ws-3", move: mergestate.MergeMoveUp,
+			wantPlaces: map[ids.WorkspaceID]int{theWorkspace: 1, "ws-3": 2, "ws-2": 3}},
+		{name: "down", ws: theWorkspace, move: mergestate.MergeMoveDown,
+			wantPlaces: map[ids.WorkspaceID]int{"ws-2": 1, theWorkspace: 2, "ws-3": 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -99,17 +104,17 @@ func TestMoveRedrawsTheQueueInItsNewOrder(t *testing.T) {
 func TestAMoveThatMovesNothingIsRefusedWithItsCause(t *testing.T) {
 	tests := []struct {
 		name        string
-		ws          wsm.WorkspaceID
-		move        wsm.MergeMove
+		ws          ids.WorkspaceID
+		move        mergestate.MergeMove
 		admitFirst  bool
 		wantCause   string
-		wantBlocker wsm.WorkspaceID
+		wantBlocker ids.WorkspaceID
 	}{
-		{name: "the first waiting merge moved up stands at the edge", ws: theWorkspace, move: wsm.MergeMoveUp, wantCause: "at_edge"},
-		{name: "the last waiting merge moved down stands at the edge", ws: "ws-2", move: wsm.MergeMoveDown, wantCause: "at_edge"},
-		{name: "a merge behind an admitted head moved up is blocked by it", ws: "ws-2", move: wsm.MergeMoveUp, admitFirst: true,
+		{name: "the first waiting merge moved up stands at the edge", ws: theWorkspace, move: mergestate.MergeMoveUp, wantCause: "at_edge"},
+		{name: "the last waiting merge moved down stands at the edge", ws: "ws-2", move: mergestate.MergeMoveDown, wantCause: "at_edge"},
+		{name: "a merge behind an admitted head moved up is blocked by it", ws: "ws-2", move: mergestate.MergeMoveUp, admitFirst: true,
 			wantCause: "admitted", wantBlocker: theWorkspace},
-		{name: "a merge that is not waiting does not move", ws: theWorkspace, move: wsm.MergeMoveDown, admitFirst: true, wantCause: "not_waiting"},
+		{name: "a merge that is not waiting does not move", ws: theWorkspace, move: mergestate.MergeMoveDown, admitFirst: true, wantCause: "not_waiting"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -159,14 +164,14 @@ func TestAMoveThatMovesNothingIsRefusedWithItsCause(t *testing.T) {
 func TestMoveToRedrawsTheQueueInItsNewOrder(t *testing.T) {
 	tests := []struct {
 		name       string
-		ws, anchor wsm.WorkspaceID
-		side       wsm.MergeSide
-		wantPlaces map[wsm.WorkspaceID]int
+		ws, anchor ids.WorkspaceID
+		side       mergestate.MergeSide
+		wantPlaces map[ids.WorkspaceID]int
 	}{
-		{name: "ahead of the first", ws: "ws-3", anchor: theWorkspace, side: wsm.MergeSideAheadOf,
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-3": 1, theWorkspace: 2, "ws-2": 3}},
-		{name: "behind the last", ws: theWorkspace, anchor: "ws-3", side: wsm.MergeSideBehind,
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-2": 1, "ws-3": 2, theWorkspace: 3}},
+		{name: "ahead of the first", ws: "ws-3", anchor: theWorkspace, side: mergestate.MergeSideAheadOf,
+			wantPlaces: map[ids.WorkspaceID]int{"ws-3": 1, theWorkspace: 2, "ws-2": 3}},
+		{name: "behind the last", ws: theWorkspace, anchor: "ws-3", side: mergestate.MergeSideBehind,
+			wantPlaces: map[ids.WorkspaceID]int{"ws-2": 1, "ws-3": 2, theWorkspace: 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -201,7 +206,7 @@ func TestMoveToLeavesAMergeAlreadyInPlaceWhereItIs(t *testing.T) {
 	queueAnother(t, h, "ws-2", "two")
 
 	// Act.
-	moved, err := h.o.MoveTo(context.Background(), theWorkspace, "ws-2", wsm.MergeSideAheadOf)
+	moved, err := h.o.MoveTo(context.Background(), theWorkspace, "ws-2", mergestate.MergeSideAheadOf)
 
 	// Assert.
 	if err != nil || moved {
@@ -221,13 +226,13 @@ func TestMoveToRefusesAnAnchorWithNothingQueued(t *testing.T) {
 	h.register("ws-9", "nine")
 
 	// Act.
-	moved, err := h.o.MoveTo(context.Background(), theWorkspace, "ws-9", wsm.MergeSideBehind)
+	moved, err := h.o.MoveTo(context.Background(), theWorkspace, "ws-9", mergestate.MergeSideBehind)
 
 	// Assert.
 	if err == nil || moved {
 		t.Fatalf("MoveTo = %v, %v; want a refusal", moved, err)
 	}
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, statepkg.ErrNotFound) {
 		t.Fatalf("MoveTo = %v, want the store's not-found", err)
 	}
 }
@@ -242,7 +247,7 @@ func TestMoveToRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 	h.db.moveErr = errors.New("database is locked")
 
 	// Act.
-	moved, err := h.o.MoveTo(context.Background(), "ws-2", theWorkspace, wsm.MergeSideAheadOf)
+	moved, err := h.o.MoveTo(context.Background(), "ws-2", theWorkspace, mergestate.MergeSideAheadOf)
 
 	// Assert.
 	if err == nil || moved {
@@ -267,7 +272,7 @@ func TestAWaitingMergeCountsFromWhenItJoinedTheQueue(t *testing.T) {
 	queueAnother(t, h, "ws-2", "two")
 
 	// Assert.
-	for _, ws := range []wsm.WorkspaceID{theWorkspace, "ws-2"} {
+	for _, ws := range []ids.WorkspaceID{theWorkspace, "ws-2"} {
 		if got, want := h.factsOf(ws).QueuedAt.UnixMilli(), queuedAtMS(t, h, ws); got != want {
 			t.Fatalf("%s's facts are queued at %d, want its entry's %d", ws, got, want)
 		}
@@ -285,7 +290,7 @@ func TestMoveRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 	h.db.moveErr = errors.New("database is locked")
 
 	// Act.
-	err := h.o.Move(context.Background(), "ws-2", wsm.MergeMoveUp)
+	err := h.o.Move(context.Background(), "ws-2", mergestate.MergeMoveUp)
 
 	// Assert.
 	if err == nil {
@@ -341,7 +346,7 @@ func TestAQueueWhoseLockAnotherDaemonHoldsAdmitsNothingUntilItIsLetGo(t *testing
 			return h
 		}},
 		{name: "a merge a restart interrupted", want: "ws-head", world: func(t *testing.T) *harness {
-			return resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+			return resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
 		}},
 	}
 	for _, tt := range tests {
@@ -445,7 +450,7 @@ func TestEveryAbandonCauseResolvesItsOwnSentence(t *testing.T) {
 }
 
 // queueAnother puts one more workspace's merge in line behind the harness's.
-func queueAnother(t *testing.T, h *harness, ws wsm.WorkspaceID, name string) {
+func queueAnother(t *testing.T, h *harness, ws ids.WorkspaceID, name string) {
 	t.Helper()
 	h.registerOther(ws, name, "b-"+name)
 	if err := h.o.Enqueue(context.Background(), Request{Workspace: ws, Source: ownBranch, By: RequestedByUser}); err != nil {
@@ -454,7 +459,7 @@ func queueAnother(t *testing.T, h *harness, ws wsm.WorkspaceID, name string) {
 }
 
 // factsOf answers the last facts a workspace was told.
-func (h *harness) factsOf(ws wsm.WorkspaceID) MergeFacts {
+func (h *harness) factsOf(ws ids.WorkspaceID) MergeFacts {
 	facts, _ := h.o.Facts(ws)
 	return facts
 }
@@ -572,10 +577,10 @@ func TestLeaveAdmissionWithNothingRegisteredPanics(t *testing.T) {
 
 // lineOf answers two in-line entries queued at the given instants: the front
 // (the harness workspace) and one waiting behind it.
-func lineOf(frontMS, behindMS int64) []wsm.MergeQueueEntry {
-	return []wsm.MergeQueueEntry{
-		{Workspace: theWorkspace, Position: 1, State: wsm.MergeQueued, EnqueuedAt: time.UnixMilli(frontMS)},
-		{Workspace: "ws-2", Position: 2, State: wsm.MergeQueued, EnqueuedAt: time.UnixMilli(behindMS)},
+func lineOf(frontMS, behindMS int64) []mergestate.MergeQueueEntry {
+	return []mergestate.MergeQueueEntry{
+		{Workspace: theWorkspace, Position: 1, State: mergestate.MergeQueued, EnqueuedAt: time.UnixMilli(frontMS)},
+		{Workspace: "ws-2", Position: 2, State: mergestate.MergeQueued, EnqueuedAt: time.UnixMilli(behindMS)},
 	}
 }
 
@@ -589,7 +594,7 @@ func registerRunning(h *harness, r *run) {
 }
 
 // frontStandingOf resolves the queue's standings and answers the front's.
-func frontStandingOf(t *testing.T, h *harness, entries []wsm.MergeQueueEntry) *frontendv1.FeedMergeQueueMerging {
+func frontStandingOf(t *testing.T, h *harness, entries []mergestate.MergeQueueEntry) *frontendv1.FeedMergeQueueMerging {
 	t.Helper()
 	standings, err := h.o.queueStandings(entries)
 	if err != nil {
@@ -698,12 +703,12 @@ func TestTheFrontsStageStartsOverWhenItsActiveTabChanges(t *testing.T) {
 func TestAQueueEntryWithNoQueuedTimeIsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
-		entries []wsm.MergeQueueEntry
+		entries []mergestate.MergeQueueEntry
 	}{
-		{name: "the front", entries: []wsm.MergeQueueEntry{{Workspace: theWorkspace, State: wsm.MergeQueued}}},
-		{name: "a waiting entry", entries: []wsm.MergeQueueEntry{
-			{Workspace: theWorkspace, State: wsm.MergeQueued, EnqueuedAt: time.UnixMilli(1000)},
-			{Workspace: "ws-2", State: wsm.MergeQueued},
+		{name: "the front", entries: []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeQueued}}},
+		{name: "a waiting entry", entries: []mergestate.MergeQueueEntry{
+			{Workspace: theWorkspace, State: mergestate.MergeQueued, EnqueuedAt: time.UnixMilli(1000)},
+			{Workspace: "ws-2", State: mergestate.MergeQueued},
 		}},
 	}
 	for _, tc := range tests {
@@ -728,17 +733,17 @@ func TestAQueueEntryWithNoQueuedTimeIsRefused(t *testing.T) {
 func TestQueueTabStateSpansTheWait(t *testing.T) {
 	tests := []struct {
 		name      string
-		state     wsm.MergeQueueState
+		state     mergestate.MergeQueueState
 		running   bool
 		resuming  bool
 		wantDrawn bool
 		wantState func(r *run) tabState
 	}{
-		{name: "waiting", state: wsm.MergeQueued, wantDrawn: true,
+		{name: "waiting", state: mergestate.MergeQueued, wantDrawn: true,
 			wantState: func(*run) tabState { return tabState{startedMS: 1000} }},
-		{name: "admitted with its run", state: wsm.MergeAdmitted, running: true, wantDrawn: true,
+		{name: "admitted with its run", state: mergestate.MergeAdmitted, running: true, wantDrawn: true,
 			wantState: func(r *run) tabState { return tabState{startedMS: 1000, settled: true, endedMS: r.startedMS} }},
-		{name: "admitted before its run registers", state: wsm.MergeAdmitted, wantDrawn: false,
+		{name: "admitted before its run registers", state: mergestate.MergeAdmitted, wantDrawn: false,
 			wantState: func(*run) tabState { return tabState{} }},
 	}
 	for _, tc := range tests {
@@ -752,7 +757,7 @@ func TestQueueTabStateSpansTheWait(t *testing.T) {
 			if tc.resuming {
 				recordTakeBack(h, theWorkspace, progressDoc{StartedMS: 2000})
 			}
-			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
+			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
 
 			// Act.
 			state, drawn, err := h.o.queueTabState(entry)
@@ -775,7 +780,7 @@ func TestAQueueTabWithNoQueuedTimeIsRefused(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, _, err := h.o.queueTabState(wsm.MergeQueueEntry{Workspace: theWorkspace, State: wsm.MergeQueued})
+	_, _, err := h.o.queueTabState(mergestate.MergeQueueEntry{Workspace: theWorkspace, State: mergestate.MergeQueued})
 
 	// Assert.
 	if err == nil {
@@ -812,7 +817,7 @@ func TestRepublishingAQueueWithNoQueuedTimeFailsLoudly(t *testing.T) {
 }
 
 // queuedAtMS answers when a workspace's merge was queued, as stored.
-func queuedAtMS(t *testing.T, h *harness, ws wsm.WorkspaceID) int64 {
+func queuedAtMS(t *testing.T, h *harness, ws ids.WorkspaceID) int64 {
 	t.Helper()
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
@@ -826,7 +831,7 @@ func queuedAtMS(t *testing.T, h *harness, ws wsm.WorkspaceID) int64 {
 }
 
 // lastQueueTabOf answers the last queue tab pushed to one workspace's bubble.
-func lastQueueTabOf(t *testing.T, h *harness, ws wsm.WorkspaceID) *frontendv1.FeedMergeTabQueue {
+func lastQueueTabOf(t *testing.T, h *harness, ws ids.WorkspaceID) *frontendv1.FeedMergeTabQueue {
 	t.Helper()
 	h.feed.mu.Lock()
 	defer h.feed.mu.Unlock()
@@ -885,7 +890,7 @@ func TestAMergeInLineIsDrawnInABubblePinnedToTheFeedsBottom(t *testing.T) {
 
 	// Assert.
 	heads := h.feed.headPublications()
-	drawn := map[wsm.WorkspaceID]bool{}
+	drawn := map[ids.WorkspaceID]bool{}
 	for _, head := range heads {
 		drawn[head.WS] = true
 	}
@@ -960,13 +965,13 @@ func TestTheFrontsSettledQueueTabStaysFixed(t *testing.T) {
 }
 
 // lastHeadOf answers the newest merge head pushed to WS's bubble.
-func lastHeadOf(t *testing.T, h *harness, ws wsm.WorkspaceID) *frontendv1.FeedMergeHead {
+func lastHeadOf(t *testing.T, h *harness, ws ids.WorkspaceID) *frontendv1.FeedMergeHead {
 	t.Helper()
 	return lastMergeOf(t, h, ws).GetHead()
 }
 
 // lastMergeOf answers the last merge head row pushed to WS, whole.
-func lastMergeOf(t *testing.T, h *harness, ws wsm.WorkspaceID) *frontendv1.FeedMerge {
+func lastMergeOf(t *testing.T, h *harness, ws ids.WorkspaceID) *frontendv1.FeedMerge {
 	t.Helper()
 	h.feed.mu.Lock()
 	defer h.feed.mu.Unlock()
@@ -1064,7 +1069,7 @@ func TestAWaitingMergesHeadClockRunsFromItsQueuedTime(t *testing.T) {
 func TestAMergeHeadsStageIsWhereItStandsInTheQueue(t *testing.T) {
 	tests := []struct {
 		name        string
-		ws          wsm.WorkspaceID
+		ws          ids.WorkspaceID
 		wantWaiting bool
 	}{
 		{name: "the front merges", ws: theWorkspace, wantWaiting: false},
@@ -1105,18 +1110,18 @@ func TestAMergeHeadsStageIsWhereItStandsInTheQueue(t *testing.T) {
 func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 	tests := []struct {
 		name        string
-		state       wsm.MergeQueueState
+		state       mergestate.MergeQueueState
 		running     bool
 		resuming    bool
 		wantClocked bool
 		wantMS      func(r *run) int64
 		wantStage   liveHead
 	}{
-		{name: "waiting", state: wsm.MergeQueued, wantClocked: true,
+		{name: "waiting", state: mergestate.MergeQueued, wantClocked: true,
 			wantMS: func(*run) int64 { return 1000 }, wantStage: headWaiting},
-		{name: "admitted with its run", state: wsm.MergeAdmitted, running: true, wantClocked: true,
+		{name: "admitted with its run", state: mergestate.MergeAdmitted, running: true, wantClocked: true,
 			wantMS: func(r *run) int64 { return r.startedMS }, wantStage: headMerging},
-		{name: "admitted before its run registers", state: wsm.MergeAdmitted, wantClocked: false,
+		{name: "admitted before its run registers", state: mergestate.MergeAdmitted, wantClocked: false,
 			wantMS: func(*run) int64 { return 0 }},
 	}
 	for _, tc := range tests {
@@ -1130,7 +1135,7 @@ func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 			if tc.resuming {
 				recordTakeBack(h, theWorkspace, progressDoc{StartedMS: 2000})
 			}
-			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
+			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
 
 			// Act.
 			ms, stage, clocked, err := h.o.headClockMS(entry)
@@ -1152,17 +1157,17 @@ func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 func TestQueueSpanOfFollowsTheEntrysStanding(t *testing.T) {
 	tests := []struct {
 		name      string
-		state     wsm.MergeQueueState
+		state     mergestate.MergeQueueState
 		running   bool
 		resuming  bool
 		wantDrawn bool
 		wantSpan  func(r *run) queueSpan
 	}{
-		{name: "waiting", state: wsm.MergeQueued, wantDrawn: true,
+		{name: "waiting", state: mergestate.MergeQueued, wantDrawn: true,
 			wantSpan: func(*run) queueSpan { return queueSpan{queuedMS: 1000} }},
-		{name: "admitted with its run", state: wsm.MergeAdmitted, running: true, wantDrawn: true,
+		{name: "admitted with its run", state: mergestate.MergeAdmitted, running: true, wantDrawn: true,
 			wantSpan: func(r *run) queueSpan { return queueSpan{queuedMS: 1000, admitted: true, admittedMS: r.startedMS} }},
-		{name: "admitted before its run registers", state: wsm.MergeAdmitted, wantDrawn: false,
+		{name: "admitted before its run registers", state: mergestate.MergeAdmitted, wantDrawn: false,
 			wantSpan: func(*run) queueSpan { return queueSpan{} }},
 	}
 	for _, tc := range tests {
@@ -1176,7 +1181,7 @@ func TestQueueSpanOfFollowsTheEntrysStanding(t *testing.T) {
 			if tc.resuming {
 				recordTakeBack(h, theWorkspace, progressDoc{StartedMS: 2000})
 			}
-			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
+			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
 
 			// Act.
 			span, drawn, err := h.o.queueSpanOf(entry)
@@ -1195,14 +1200,14 @@ func TestQueueSpanOfFollowsTheEntrysStanding(t *testing.T) {
 // TestQueueSpanOfRefusesAnEntryWithNoQueuedTime covers the invariant in the
 // shared resolver, admitted or not: no queued time is an error.
 func TestQueueSpanOfRefusesAnEntryWithNoQueuedTime(t *testing.T) {
-	for _, state := range []wsm.MergeQueueState{wsm.MergeQueued, wsm.MergeAdmitted} {
+	for _, state := range []mergestate.MergeQueueState{mergestate.MergeQueued, mergestate.MergeAdmitted} {
 		t.Run(state.String(), func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			registerRunning(h, ledgeredRun(t, h))
 
 			// Act.
-			_, drawn, err := h.o.queueSpanOf(wsm.MergeQueueEntry{Workspace: theWorkspace, State: state})
+			_, drawn, err := h.o.queueSpanOf(mergestate.MergeQueueEntry{Workspace: theWorkspace, State: state})
 
 			// Assert.
 			if err == nil || drawn {
@@ -1216,12 +1221,12 @@ func TestQueueSpanOfRefusesAnEntryWithNoQueuedTime(t *testing.T) {
 // one wait: a waiting head counts from the queue tab's start, an admitted one
 // from the queue tab's end.
 func TestTheQueueTabAndTheHeadClockShareOneWait(t *testing.T) {
-	for _, state := range []wsm.MergeQueueState{wsm.MergeQueued, wsm.MergeAdmitted} {
+	for _, state := range []mergestate.MergeQueueState{mergestate.MergeQueued, mergestate.MergeAdmitted} {
 		t.Run(state.String(), func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			registerRunning(h, ledgeredRun(t, h))
-			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, State: state, EnqueuedAt: time.UnixMilli(1000)}
+			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, State: state, EnqueuedAt: time.UnixMilli(1000)}
 
 			// Act.
 			tab, _, tabErr := h.o.queueTabState(entry)
@@ -1249,7 +1254,7 @@ func TestAWaitingHeadClockWithNoQueuedTimeIsRefused(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, _, clocked, err := h.o.headClockMS(wsm.MergeQueueEntry{Workspace: theWorkspace, State: wsm.MergeQueued})
+	_, _, clocked, err := h.o.headClockMS(mergestate.MergeQueueEntry{Workspace: theWorkspace, State: mergestate.MergeQueued})
 
 	// Assert.
 	if err == nil || clocked {
@@ -1423,7 +1428,7 @@ func TestAMergeInLineWithNoBubbleIdentityIsRecordedAtInfo(t *testing.T) {
 }
 
 // reorderingFor is a test reordering whose store answer is DO.
-func reorderingFor(do func(wsm.RepoKey) (bool, error)) reordering {
+func reorderingFor(do func(mergestate.RepoKey) (bool, error)) reordering {
 	return reordering{
 		op:      "daemon.merge.test_reorder",
 		fields:  dlog.Context{"how": "test"},
@@ -1440,7 +1445,7 @@ func TestReorderAnswersTheQueuesRefusalUnrecordedAndRunsNoStoreReorder(t *testin
 	ran := false
 
 	// Act.
-	moved, err := h.o.reorder(context.Background(), theWorkspace, reorderingFor(func(wsm.RepoKey) (bool, error) {
+	moved, err := h.o.reorder(context.Background(), theWorkspace, reorderingFor(func(mergestate.RepoKey) (bool, error) {
 		ran = true
 		return true, nil
 	}))
@@ -1460,7 +1465,7 @@ func TestReorderRecordsAStoreFailureOnceWithItsContext(t *testing.T) {
 	enqueue(t, h)
 
 	// Act.
-	moved, err := h.o.reorder(context.Background(), theWorkspace, reorderingFor(func(wsm.RepoKey) (bool, error) {
+	moved, err := h.o.reorder(context.Background(), theWorkspace, reorderingFor(func(mergestate.RepoKey) (bool, error) {
 		return false, errors.New("database is locked")
 	}))
 
@@ -1493,11 +1498,11 @@ func TestReorderRedrawsTheQueueOnlyWhenTheOrderChanged(t *testing.T) {
 			queueAnother(t, h, "ws-2", "two")
 
 			// Act.
-			moved, err := h.o.reorder(context.Background(), "ws-2", reorderingFor(func(repo wsm.RepoKey) (bool, error) {
+			moved, err := h.o.reorder(context.Background(), "ws-2", reorderingFor(func(repo mergestate.RepoKey) (bool, error) {
 				if !tt.moved {
 					return false, nil
 				}
-				outcome, err := h.db.MoveMerge(context.Background(), repo, "ws-2", wsm.MergeMoveUp)
+				outcome, err := h.db.MoveMerge(context.Background(), repo, "ws-2", mergestate.MergeMoveUp)
 				return outcome.Moved(), err
 			}))
 
@@ -1515,8 +1520,8 @@ func TestReorderRedrawsTheQueueOnlyWhenTheOrderChanged(t *testing.T) {
 func TestAKickOfASynchronousOrchestratorReachesItsKickSeam(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	h.o.kick(h.repoKey())
@@ -1529,14 +1534,14 @@ func TestAKickOfASynchronousOrchestratorReachesItsKickSeam(t *testing.T) {
 
 // resumeWorld is a repository's queue after a restart: its entries as stored,
 // and the merges the recovery has taken back so far.
-func resumeWorld(t *testing.T, entries []wsm.MergeQueueEntry, resumed ...ids.WorkspaceID) *harness {
+func resumeWorld(t *testing.T, entries []mergestate.MergeQueueEntry, resumed ...ids.WorkspaceID) *harness {
 	t.Helper()
 	h := newHarness(t)
 	h.db.mu.Lock()
 	h.db.queues[h.repoKey()] = entries
 	h.db.mu.Unlock()
 	for _, entry := range entries {
-		if entry.State == wsm.MergeQueued {
+		if entry.State == mergestate.MergeQueued {
 			holdMerges(h, entry.Workspace)
 		}
 	}
@@ -1565,17 +1570,17 @@ func recordTakeBack(h *harness, ws ids.WorkspaceID, doc progressDoc) {
 	h.o.resumes[ws] = doc
 }
 
-func admittedEntry(ws ids.WorkspaceID) wsm.MergeQueueEntry {
-	return wsm.MergeQueueEntry{Workspace: ws, State: wsm.MergeAdmitted}
+func admittedEntry(ws ids.WorkspaceID) mergestate.MergeQueueEntry {
+	return mergestate.MergeQueueEntry{Workspace: ws, State: mergestate.MergeAdmitted}
 }
 
-func queuedEntry(ws ids.WorkspaceID) wsm.MergeQueueEntry {
-	return wsm.MergeQueueEntry{Workspace: ws, State: wsm.MergeQueued}
+func queuedEntry(ws ids.WorkspaceID) mergestate.MergeQueueEntry {
+	return mergestate.MergeQueueEntry{Workspace: ws, State: mergestate.MergeQueued}
 }
 
 func TestAfterARestartTheFirstAdmittedMergeInQueueOrderResumesAsTheHead(t *testing.T) {
 	// Arrange: both admitted merges taken back, the second one first.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind", "ws-head")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind", "ws-head")
 
 	// Act.
 	ws, resuming, err := h.o.resumeIn(context.Background(), h.repoKey())
@@ -1588,7 +1593,7 @@ func TestAfterARestartTheFirstAdmittedMergeInQueueOrderResumesAsTheHead(t *testi
 
 func TestAfterARestartNothingResumesAheadOfAHeadNotTakenBackYet(t *testing.T) {
 	// Arrange: the head is mid-handover; only the merge behind it is back.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind")
 
 	// Act.
 	ws, resuming, err := h.o.resumeIn(context.Background(), h.repoKey())
@@ -1605,7 +1610,7 @@ func TestAfterARestartNothingResumesAheadOfAHeadNotTakenBackYet(t *testing.T) {
 
 func TestAfterARestartAHeadThatTheChainHoldsLeavesTheResumesBehindIt(t *testing.T) {
 	// Arrange: the head already runs here in its chain.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head"), admittedEntry("ws-behind")}, "ws-behind")
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	h.o.mu.Lock()
@@ -1631,13 +1636,13 @@ func TestAfterARestartAHeadThatTheChainHoldsLeavesTheResumesBehindIt(t *testing.
 // first.
 func TestAfterARestartAMergeStillWaitingInLineIsTheHead(t *testing.T) {
 	// Arrange: a merge waiting in line stands ahead of the admitted one.
-	queued, admitted := wsm.MergeQueueEntry{Workspace: "ws-queued", State: wsm.MergeQueued, EnqueuedAt: time.UnixMilli(1_000)}, admittedEntry("ws-head")
+	queued, admitted := mergestate.MergeQueueEntry{Workspace: "ws-queued", State: mergestate.MergeQueued, EnqueuedAt: time.UnixMilli(1_000)}, admittedEntry("ws-head")
 	admitted.EnqueuedAt = time.UnixMilli(2_000)
-	h := resumeWorld(t, []wsm.MergeQueueEntry{queued, admitted}, "ws-head")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{queued, admitted}, "ws-head")
 	h.register("ws-queued", "queued")
 	h.register("ws-head", "head")
 	h.db.mu.Lock()
-	h.db.leases["ws-head"] = wsm.Lease{ID: "lease-head", Workspace: "ws-head", Holder: wsm.HolderMerge}
+	h.db.leases["ws-head"] = sessionstate.Lease{ID: "lease-head", Workspace: "ws-head", Holder: sessionstate.HolderMerge}
 	h.db.mu.Unlock()
 
 	// Act.
@@ -1664,7 +1669,7 @@ func TestAfterARestartAResumeWithNoAdmittedEntryIsStillHandedToItsRun(t *testing
 
 func TestAfterARestartAQueueThatCannotBeReadResumesNothing(t *testing.T) {
 	// Arrange.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
 	h.db.mu.Lock()
 	h.db.queueReadErr = errors.New("the store is gone")
 	h.db.mu.Unlock()
@@ -2013,7 +2018,7 @@ func TestAQueuedMergesLabelThatCannotBeReadIsRecordedByWhyItFailed(t *testing.T)
 			if tt.cancel {
 				cancel()
 			}
-			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, Source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "feature"}}
+			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "feature"}}
 
 			// Act
 			label := h.o.bubbleLabel(ctx, h.db, entry)
@@ -2032,9 +2037,9 @@ func TestAQueuedMergesLabelThatCannotBeReadIsRecordedByWhyItFailed(t *testing.T)
 
 // restartHolds puts a shim restart's hold on the harness's workspace, as a
 // stale-build bounce takes it (rollout relaunch).
-func restartHolds(t *testing.T, h *harness) wsm.Lease {
+func restartHolds(t *testing.T, h *harness) sessionstate.Lease {
 	t.Helper()
-	lease, err := h.db.AcquireLease(context.Background(), theWorkspace, wsm.HolderRestart, wsm.PolicyHold)
+	lease, err := h.db.AcquireLease(context.Background(), theWorkspace, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -2056,7 +2061,7 @@ func TestAQueueFrontWhoseWorkspaceAnotherHolderLeasesWaitsUnadmitted(t *testing.
 		t.Fatalf("pumpOnce = %v, %v; want nothing run and no error", ran, err)
 	}
 	queue, err := h.db.MergeQueue(context.Background(), h.repoKey())
-	if err != nil || len(queue) != 1 || queue[0].State != wsm.MergeQueued {
+	if err != nil || len(queue) != 1 || queue[0].State != mergestate.MergeQueued {
 		t.Fatalf("queue = %+v, %v; want the merge still waiting, unadmitted", queue, err)
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "held by another lease", context: map[string]string{"holder": "restart"}}) {
@@ -2073,8 +2078,8 @@ func TestTheLeaseChangeOfAWaitingFrontOffersItToItsQueueAgain(t *testing.T) {
 	if ran, err := h.o.pumpOnce(context.Background(), h.repoKey()); ran || err != nil {
 		t.Fatalf("pumpOnce = %v, %v; want the front waiting", ran, err)
 	}
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	if err := h.db.ReleaseLease(context.Background(), restart.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -2084,7 +2089,7 @@ func TestTheLeaseChangeOfAWaitingFrontOffersItToItsQueueAgain(t *testing.T) {
 	h.o.LeaseChanged(theWorkspace)
 
 	// Assert: one kick, and the next admission runs the merge.
-	if !reflect.DeepEqual(kicked, []wsm.RepoKey{h.repoKey()}) {
+	if !reflect.DeepEqual(kicked, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("kicked = %v, want the front's queue once", kicked)
 	}
 	if ran, err := h.o.pumpOnce(context.Background(), h.repoKey()); !ran {
@@ -2095,8 +2100,8 @@ func TestTheLeaseChangeOfAWaitingFrontOffersItToItsQueueAgain(t *testing.T) {
 func TestALeaseChangeOfAWorkspaceNobodyWaitsOnKicksNothing(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act.
 	h.o.LeaseChanged(theWorkspace)
@@ -2113,7 +2118,7 @@ func TestAnAdmittedHeadAlwaysHoldsItsRunsLease(t *testing.T) {
 	landing(h, 1)
 	enqueue(t, h)
 	var leasedAtAdmission bool
-	h.db.onAdmit = func(ws wsm.WorkspaceID) {
+	h.db.onAdmit = func(ws ids.WorkspaceID) {
 		_, leasedAtAdmission = h.db.leases[ws]
 	}
 
@@ -2132,9 +2137,9 @@ func TestHeldByAnother(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{name: "a restart's lease is another holder", err: &wsm.LeaseHeldError{Holder: wsm.HolderRestart}, want: true},
-		{name: "a wrapped hold is read through", err: fmt.Errorf("acquire: %w", &wsm.LeaseHeldError{Holder: wsm.HolderRestart}), want: true},
-		{name: "another merge's lease is not", err: &wsm.LeaseHeldError{Holder: wsm.HolderMerge}, want: false},
+		{name: "a restart's lease is another holder", err: &sessionstate.LeaseHeldError{Holder: sessionstate.HolderRestart}, want: true},
+		{name: "a wrapped hold is read through", err: fmt.Errorf("acquire: %w", &sessionstate.LeaseHeldError{Holder: sessionstate.HolderRestart}), want: true},
+		{name: "another merge's lease is not", err: &sessionstate.LeaseHeldError{Holder: sessionstate.HolderMerge}, want: false},
 		{name: "any other error is not", err: errors.New("database is locked"), want: false},
 		{name: "no error is not", err: nil, want: false},
 	}
@@ -2154,20 +2159,20 @@ func TestHeldByAnother(t *testing.T) {
 func TestReviewQueuesOffersEveryQueueToThePump(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	other := wsm.RepoKey("/other/.git")
+	other := mergestate.RepoKey("/other/.git")
 	h.db.mu.Lock()
 	at := time.Unix(1_700_000_000, 0)
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{{Workspace: theWorkspace, State: wsm.MergeQueued, EnqueuedAt: at}}
-	h.db.queues[other] = []wsm.MergeQueueEntry{{Workspace: "ws-other", State: wsm.MergeQueued, EnqueuedAt: at}}
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{{Workspace: theWorkspace, State: mergestate.MergeQueued, EnqueuedAt: at}}
+	h.db.queues[other] = []mergestate.MergeQueueEntry{{Workspace: "ws-other", State: mergestate.MergeQueued, EnqueuedAt: at}}
 	h.db.mu.Unlock()
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.ReviewQueues(context.Background(), nothingHanded)
 
 	// Assert
-	want := []wsm.RepoKey{h.repoKey(), other}
+	want := []mergestate.RepoKey{h.repoKey(), other}
 	sort.Slice(want, func(i, j int) bool { return want[i] < want[j] })
 	if err != nil || !reflect.DeepEqual(kicked, want) {
 		t.Fatalf("ReviewQueues = %v, kicks %v; want every queue offered, %v", err, kicked, want)
@@ -2191,7 +2196,7 @@ func TestReviewQueuesTakesUpAMergeNoHandoverGaveThisDaemon(t *testing.T) {
 		t.Fatalf("ReviewQueues: %v", err)
 	}
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	if len(entries) != 1 || entries[0].State != wsm.MergeQueued {
+	if len(entries) != 1 || entries[0].State != mergestate.MergeQueued {
 		t.Fatalf("the entry is %+v, want it recovered and waiting again", entries)
 	}
 	if !h.o.holds(theWorkspace) {
@@ -2207,8 +2212,8 @@ func TestReviewQueuesLeavesAMergeToTheAdoptionHandingItsWorkspace(t *testing.T) 
 	interruptMerge(t, h)
 	h.o.forgetMoved(theWorkspace)
 	before, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.ReviewQueues(context.Background(), func(ws ids.WorkspaceID) bool { return ws == theWorkspace })
@@ -2224,7 +2229,7 @@ func TestReviewQueuesLeavesAMergeToTheAdoptionHandingItsWorkspace(t *testing.T) 
 	if h.o.holds(theWorkspace) {
 		t.Fatal("the review took up a merge an adoption still hands here")
 	}
-	if !reflect.DeepEqual(kicked, []wsm.RepoKey{h.repoKey()}) {
+	if !reflect.DeepEqual(kicked, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("kicks %v, want the queue still offered to the pump", kicked)
 	}
 	left := false
@@ -2300,8 +2305,8 @@ func TestReviewQueuesSurfacesAnUnreadableQueue(t *testing.T) {
 	h.db.mu.Lock()
 	h.db.allQueuesErr = errors.New("database is locked")
 	h.db.mu.Unlock()
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.ReviewQueues(context.Background(), nothingHanded)
@@ -2318,8 +2323,8 @@ func TestReviewQueuesSurfacesAnUnreadableQueue(t *testing.T) {
 func TestAReviewOffersEveryQueueWhateverAnotherOnesFailure(t *testing.T) {
 	// firstQueue sorts ahead of the harness's own queue, so the review meets
 	// its failure first.
-	const firstQueue = wsm.RepoKey("/a/.git")
-	garbled := &wsm.DecodeError{Table: "creation_jobs", Row: "ws-first", Field: "layout", Err: errors.New("garbled")}
+	const firstQueue = mergestate.RepoKey("/a/.git")
+	garbled := &statepkg.DecodeError{Table: "creation_jobs", Row: "ws-first", Field: "layout", Err: errors.New("garbled")}
 	locked := errors.New("database is locked")
 	tests := []struct {
 		name    string
@@ -2334,14 +2339,14 @@ func TestAReviewOffersEveryQueueWhateverAnotherOnesFailure(t *testing.T) {
 			arrange: func(h *harness) { h.db.jobDecodeErrs["ws-first"] = garbled },
 			cause:   garbled, taken: []ids.WorkspaceID{"ws-second", theWorkspace},
 			message: "could not take up a merge",
-			context: map[string]string{dlog.KeyWorkspaceID: "ws-first", "repo": string(firstQueue), "state": wsm.MergeQueued.String()}},
+			context: map[string]string{dlog.KeyWorkspaceID: "ws-first", "repo": string(firstQueue), "state": mergestate.MergeQueued.String()}},
 		{name: "a waiting merge whose record cannot be read, its recovery cut short",
 			arrange: func(h *harness) { h.db.progressReadErr = locked },
 			cause:   locked,
 			message: "could not take up a merge",
-			context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": wsm.MergeQueued.String()}},
+			context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": mergestate.MergeQueued.String()}},
 		{name: "a queue whose merges cannot be read again",
-			arrange: func(h *harness) { h.db.queueReadErrOf = map[wsm.RepoKey]error{firstQueue: locked} },
+			arrange: func(h *harness) { h.db.queueReadErrOf = map[mergestate.RepoKey]error{firstQueue: locked} },
 			cause:   locked, taken: []ids.WorkspaceID{theWorkspace},
 			message: "could not read again a merge the review was to take up",
 			context: map[string]string{dlog.KeyWorkspaceID: "ws-second", "repo": string(firstQueue)}},
@@ -2357,12 +2362,12 @@ func TestAReviewOffersEveryQueueWhateverAnotherOnesFailure(t *testing.T) {
 			first, second, own := queuedEntry("ws-first"), queuedEntry("ws-second"), queuedEntry(theWorkspace)
 			first.EnqueuedAt, second.EnqueuedAt, own.EnqueuedAt = at, at, at
 			h.db.mu.Lock()
-			h.db.queues[firstQueue] = []wsm.MergeQueueEntry{first, second}
-			h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{own}
+			h.db.queues[firstQueue] = []mergestate.MergeQueueEntry{first, second}
+			h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{own}
 			tt.arrange(h)
 			h.db.mu.Unlock()
-			var kicked []wsm.RepoKey
-			h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+			var kicked []mergestate.RepoKey
+			h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 			// Act
 			err := h.o.ReviewQueues(context.Background(), nothingHanded)
@@ -2371,7 +2376,7 @@ func TestAReviewOffersEveryQueueWhateverAnotherOnesFailure(t *testing.T) {
 			if !errors.Is(err, tt.cause) {
 				t.Fatalf("ReviewQueues = %v, want %v answered", err, tt.cause)
 			}
-			if want := []wsm.RepoKey{firstQueue, h.repoKey()}; !reflect.DeepEqual(kicked, want) {
+			if want := []mergestate.RepoKey{firstQueue, h.repoKey()}; !reflect.DeepEqual(kicked, want) {
 				t.Fatalf("kicked %v, want every queue offered, %v", kicked, want)
 			}
 			for _, ws := range []ids.WorkspaceID{"ws-first", "ws-second", theWorkspace} {
@@ -2392,7 +2397,7 @@ func TestAReviewLeavesAMergeASuspensionTook(t *testing.T) {
 	own := queuedEntry(theWorkspace)
 	own.EnqueuedAt = h.clock()
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{own}
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{own}
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
 	h.o.takenAway[theWorkspace] = suspendPause
@@ -2413,7 +2418,7 @@ func TestAReviewLeavesAMergeASuspensionTook(t *testing.T) {
 
 func TestAMergeOfAMarkedWorkspaceIsNotResumed(t *testing.T) {
 	// Arrange: a merge taken back for its resume, marked again since.
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
 	h.o.mu.Lock()
 	h.o.takenAway["ws-head"] = suspendTransfer
 	h.o.mu.Unlock()
@@ -2429,7 +2434,7 @@ func TestAMergeOfAMarkedWorkspaceIsNotResumed(t *testing.T) {
 
 func TestAResumedHeadIsClaimedAsItIsAnswered(t *testing.T) {
 	// Arrange
-	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
 
 	// Act
 	_, resuming, err := h.o.resumeIn(context.Background(), h.repoKey())
@@ -2447,12 +2452,12 @@ func TestAReviewAnswersEveryFailureTogether(t *testing.T) {
 	// Arrange: a merge that will not be taken up, and a debt that cannot be
 	// read.
 	h := drainOwedHarness(t, releaseScript)
-	garbled := &wsm.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("garbled")}
+	garbled := &statepkg.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("garbled")}
 	closed := errors.New("database is closed")
 	own := queuedEntry(theWorkspace)
 	own.EnqueuedAt = h.clock()
 	h.db.mu.Lock()
-	h.db.queues["/a/.git"] = []wsm.MergeQueueEntry{own}
+	h.db.queues["/a/.git"] = []mergestate.MergeQueueEntry{own}
 	h.db.jobDecodeErrs[theWorkspace] = garbled
 	h.db.drainReadErr = closed
 	h.db.mu.Unlock()
@@ -2467,7 +2472,7 @@ func TestAReviewAnswersEveryFailureTogether(t *testing.T) {
 }
 
 // renameInHarness renames WS in the harness's registry, as wsm.SetName does.
-func renameInHarness(h *harness, ws wsm.WorkspaceID, name string) {
+func renameInHarness(h *harness, ws ids.WorkspaceID, name string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	record := h.db.workspaces[ws]
@@ -2554,7 +2559,7 @@ func TestRelabelFailsLoudlyWhenTheQueuesCannotBeRead(t *testing.T) {
 
 // hardStopAt stands a merge suspended at the step MUTATE records, its turn
 // open in the session when how is nil, and hard-stops every queue.
-func hardStopAt(t *testing.T, h *harness, mutate func(*progressDoc), how *wsm.TurnClose) error {
+func hardStopAt(t *testing.T, h *harness, mutate func(*progressDoc), how *promptstate.TurnClose) error {
 	t.Helper()
 	interruptedAt(t, h, mutate)
 	recordTurn(h, how)
@@ -2639,7 +2644,7 @@ func TestAHardStopRecordsTheTurnItInterrupts(t *testing.T) {
 func TestAHardStopLeavesATurnThatEndedAlone(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	completed := wsm.CloseCompleted
+	completed := promptstate.CloseCompleted
 
 	// Act.
 	if err := hardStopAt(t, h, atFix(t), &completed); err != nil {
@@ -2744,8 +2749,8 @@ func requestHeld(t *testing.T, h *harness) {
 	landing(h, 1)
 	repo := h.repoKey()
 	h.db.mu.Lock()
-	h.db.queues[repo] = append(h.db.queues[repo], wsm.MergeQueueEntry{
-		Repo: repo, Workspace: aheadWorkspace, State: wsm.MergeRequested, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch},
+	h.db.queues[repo] = append(h.db.queues[repo], mergestate.MergeQueueEntry{
+		Repo: repo, Workspace: aheadWorkspace, State: mergestate.MergeRequested, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch},
 	})
 	h.db.renumber(repo)
 	h.db.mu.Unlock()
@@ -2858,7 +2863,7 @@ func TestAMergeWhoseMergeAheadReturnsBeforeItIsFailedKeepsItsPlace(t *testing.T)
 	if !ok || !read.AheadFailed() {
 		t.Fatalf("entry = %+v, %v; want its merge ahead recorded as gone", read, ok)
 	}
-	if _, err := h.db.RequeueOffQueueMerge(context.Background(), h.repoKey(), aheadWorkspace, wsm.RequeuePlacement{}, "", h.db.clockNow()); err != nil {
+	if _, err := h.db.RequeueOffQueueMerge(context.Background(), h.repoKey(), aheadWorkspace, mergestate.RequeuePlacement{}, "", h.db.clockNow()); err != nil {
 		t.Fatalf("RequeueOffQueueMerge: %v", err)
 	}
 
@@ -2937,7 +2942,7 @@ func TestEnqueueRecordsTheWaitOnTheMergeARequestIsPlacedBehind(t *testing.T) {
 
 	// Act
 	err := h.o.Enqueue(context.Background(), Request{
-		Workspace: theWorkspace, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true}, By: RequestedByUser, PlaceBehind: "feature",
+		Workspace: theWorkspace, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true}, By: RequestedByUser, PlaceBehind: "feature",
 	})
 
 	// Assert
@@ -2954,7 +2959,7 @@ func TestEnqueueRecordsTheWaitOnTheMergeARequestIsPlacedBehind(t *testing.T) {
 const dropLeftFirstOp = "daemon.merge.drop_queued"
 
 // setRecord changes the harness workspace's registry record as CHANGE says.
-func setRecord(h *harness, ws ids.WorkspaceID, change func(*wsm.Workspace)) {
+func setRecord(h *harness, ws ids.WorkspaceID, change func(*workspacestate.Workspace)) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	record := h.db.workspaces[ws]
@@ -3006,8 +3011,8 @@ func TestADropWhoseEntryAlreadyLeftIsAnsweredByWhyItLeft(t *testing.T) {
 		{
 			name: "a landing ends the request",
 			leave: func(t *testing.T, h *harness) {
-				setRecord(h, theWorkspace, func(r *wsm.Workspace) { r.MergedAt = &landedAt })
-				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, wsm.MergeLeftLanded); err != nil {
+				setRecord(h, theWorkspace, func(r *workspacestate.Workspace) { r.MergedAt = &landedAt })
+				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeLeftLanded); err != nil {
 					t.Fatalf("RemoveMergeQueueEntry: %v", err)
 				}
 			},
@@ -3018,8 +3023,8 @@ func TestADropWhoseEntryAlreadyLeftIsAnsweredByWhyItLeft(t *testing.T) {
 		{
 			name: "the workspace's close ends the request",
 			leave: func(t *testing.T, h *harness) {
-				setRecord(h, theWorkspace, func(r *wsm.Workspace) { r.Finished = true })
-				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, wsm.MergeLeftWorkspaceClosed); err != nil {
+				setRecord(h, theWorkspace, func(r *workspacestate.Workspace) { r.Finished = true })
+				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeLeftWorkspaceClosed); err != nil {
 					t.Fatalf("RemoveMergeQueueEntry: %v", err)
 				}
 			},
@@ -3029,7 +3034,7 @@ func TestADropWhoseEntryAlreadyLeftIsAnsweredByWhyItLeft(t *testing.T) {
 		{
 			name: "no record of leaving is an inconsistency",
 			leave: func(t *testing.T, h *harness) {
-				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, wsm.MergeLeftLanded); err != nil {
+				if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeLeftLanded); err != nil {
 					t.Fatalf("RemoveMergeQueueEntry: %v", err)
 				}
 			},
@@ -3170,7 +3175,7 @@ func TestTwoDropsOfOneMergeAtOnceTakeItOffOnce(t *testing.T) {
 }
 
 func TestAPassedOverMergeIsRecordedOncePerReason(t *testing.T) {
-	merge := wsm.MergeQueueEntry{Workspace: "ws-a", WaitsOn: "ws-x", WaitsOnName: "x"}
+	merge := mergestate.MergeQueueEntry{Workspace: "ws-a", WaitsOn: "ws-x", WaitsOnName: "x"}
 	behind := passedOver{entry: merge, passWhy: passWhy{reason: passHeldBehind}}
 	waitsFor := func(a away) passedOver {
 		return passedOver{entry: merge, passWhy: passWhy{reason: passServedElsewhere, away: a}}
@@ -3239,11 +3244,11 @@ func TestAPassedOverMergeIsRecordedOncePerReason(t *testing.T) {
 
 func TestNextInLineNamesWhyEachMergeAheadWasPassedOver(t *testing.T) {
 	// Arrange
-	entries := []wsm.MergeQueueEntry{
-		{Workspace: "ws-held", State: wsm.MergeQueued, WaitsOn: "ws-x"},
-		{Workspace: "ws-elsewhere", State: wsm.MergeQueued},
-		{Workspace: "ws-next", State: wsm.MergeQueued},
-		{Workspace: "ws-after", State: wsm.MergeQueued},
+	entries := []mergestate.MergeQueueEntry{
+		{Workspace: "ws-held", State: mergestate.MergeQueued, WaitsOn: "ws-x"},
+		{Workspace: "ws-elsewhere", State: mergestate.MergeQueued},
+		{Workspace: "ws-next", State: mergestate.MergeQueued},
+		{Workspace: "ws-after", State: mergestate.MergeQueued},
 	}
 
 	// Act
@@ -3259,27 +3264,27 @@ func TestNextInLineNamesWhyEachMergeAheadWasPassedOver(t *testing.T) {
 func TestStartsOverBehindFindsTheMergesToResumeBehindAWaitingHead(t *testing.T) {
 	tests := []struct {
 		name        string
-		entries     []wsm.MergeQueueEntry
+		entries     []mergestate.MergeQueueEntry
 		resuming    []ids.WorkspaceID
-		awayOf      func(wsm.MergeQueueEntry) (away, bool)
+		awayOf      func(mergestate.MergeQueueEntry) (away, bool)
 		wantWaiting ids.WorkspaceID
 		wantBehind  []ids.WorkspaceID
 	}{
 		{name: "a merge to resume at the head resumes",
-			entries:  []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
+			entries:  []mergestate.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
 		{name: "merges to resume behind a waiting head go back behind it",
-			entries:  []wsm.MergeQueueEntry{queuedEntry("ws-head"), admittedEntry("ws-a"), queuedEntry("ws-c"), admittedEntry("ws-b")},
+			entries:  []mergestate.MergeQueueEntry{queuedEntry("ws-head"), admittedEntry("ws-a"), queuedEntry("ws-c"), admittedEntry("ws-b")},
 			resuming: []ids.WorkspaceID{"ws-a", "ws-b"}, awayOf: noneAway,
 			wantWaiting: "ws-head", wantBehind: []ids.WorkspaceID{"ws-a", "ws-b"}},
 		{name: "a waiting merge served elsewhere is no head to start over behind",
-			entries:  []wsm.MergeQueueEntry{queuedEntry("ws-away"), admittedEntry("ws-a")},
+			entries:  []mergestate.MergeQueueEntry{queuedEntry("ws-away"), admittedEntry("ws-a")},
 			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: awayFor("ws-away")},
 		{name: "a waiting merge held behind another is no head to start over behind",
-			entries:  []wsm.MergeQueueEntry{{Workspace: "ws-held", State: wsm.MergeQueued, WaitsOn: "ws-x"}, admittedEntry("ws-a")},
+			entries:  []mergestate.MergeQueueEntry{{Workspace: "ws-held", State: mergestate.MergeQueued, WaitsOn: "ws-x"}, admittedEntry("ws-a")},
 			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
 		{name: "a waiting merge whose workspace is disabled is no head to start over behind",
-			entries:  []wsm.MergeQueueEntry{{Workspace: "ws-disabled", State: wsm.MergeQueued, Disabled: true}, admittedEntry("ws-a")},
+			entries:  []mergestate.MergeQueueEntry{{Workspace: "ws-disabled", State: mergestate.MergeQueued, Disabled: true}, admittedEntry("ws-a")},
 			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
 	}
 	for _, tt := range tests {
@@ -3306,11 +3311,11 @@ func TestAMergeToResumeBehindAHeadTheRestartSentBackGoesBackToItsPlace(t *testin
 	// was admitted in its chain and waits to resume.
 	head, behind := queuedEntry("ws-head"), admittedEntry("ws-behind")
 	head.EnqueuedAt, behind.EnqueuedAt = time.UnixMilli(1_000), time.UnixMilli(2_000)
-	h := resumeWorld(t, []wsm.MergeQueueEntry{head, behind}, "ws-behind")
+	h := resumeWorld(t, []mergestate.MergeQueueEntry{head, behind}, "ws-behind")
 	h.register("ws-head", "head")
 	h.register("ws-behind", "behind")
 	h.db.mu.Lock()
-	h.db.leases["ws-behind"] = wsm.Lease{ID: "lease-behind", Workspace: "ws-behind", Holder: wsm.HolderMerge}
+	h.db.leases["ws-behind"] = sessionstate.Lease{ID: "lease-behind", Workspace: "ws-behind", Holder: sessionstate.HolderMerge}
 	h.db.mu.Unlock()
 
 	// Act
@@ -3324,7 +3329,7 @@ func TestAMergeToResumeBehindAHeadTheRestartSentBackGoesBackToItsPlace(t *testin
 	line := slices.Clone(h.db.queues[h.repoKey()])
 	_, held := h.db.leases["ws-behind"]
 	h.db.mu.Unlock()
-	if line[0].Workspace != "ws-head" || line[1].State != wsm.MergeQueued || held {
+	if line[0].Workspace != "ws-head" || line[1].State != mergestate.MergeQueued || held {
 		t.Fatalf("line = %+v, lease held %v; want the merge behind back waiting at its place, its lease dropped", line, held)
 	}
 	h.o.mu.Lock()
@@ -3374,18 +3379,18 @@ func TestReadScopedRepositoryRecordsOnlyAFailureThatIsNoRefusal(t *testing.T) {
 func TestPlaceRedrawsTheQueueInItsNewOrder(t *testing.T) {
 	tests := []struct {
 		name       string
-		ws         wsm.WorkspaceID
+		ws         ids.WorkspaceID
 		place      MovePlace
-		wantPlaces map[wsm.WorkspaceID]int
+		wantPlaces map[ids.WorkspaceID]int
 	}{
-		{name: "front", ws: "ws-3", place: MovePlace{Kind: wsm.MergePlaceFront},
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-3": 1, theWorkspace: 2, "ws-2": 3}},
-		{name: "back", ws: theWorkspace, place: MovePlace{Kind: wsm.MergePlaceBack},
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-2": 1, "ws-3": 2, theWorkspace: 3}},
-		{name: "behind a merge named as the queue lists it", ws: "ws-3", place: MovePlace{Kind: wsm.MergePlaceBehind, Behind: "ws-one"},
-			wantPlaces: map[wsm.WorkspaceID]int{theWorkspace: 1, "ws-3": 2, "ws-2": 3}},
-		{name: "a waiting index", ws: theWorkspace, place: MovePlace{Kind: wsm.MergePlaceIndex, Index: 1},
-			wantPlaces: map[wsm.WorkspaceID]int{"ws-2": 1, theWorkspace: 2, "ws-3": 3}},
+		{name: "front", ws: "ws-3", place: MovePlace{Kind: mergestate.MergePlaceFront},
+			wantPlaces: map[ids.WorkspaceID]int{"ws-3": 1, theWorkspace: 2, "ws-2": 3}},
+		{name: "back", ws: theWorkspace, place: MovePlace{Kind: mergestate.MergePlaceBack},
+			wantPlaces: map[ids.WorkspaceID]int{"ws-2": 1, "ws-3": 2, theWorkspace: 3}},
+		{name: "behind a merge named as the queue lists it", ws: "ws-3", place: MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "ws-one"},
+			wantPlaces: map[ids.WorkspaceID]int{theWorkspace: 1, "ws-3": 2, "ws-2": 3}},
+		{name: "a waiting index", ws: theWorkspace, place: MovePlace{Kind: mergestate.MergePlaceIndex, Index: 1},
+			wantPlaces: map[ids.WorkspaceID]int{"ws-2": 1, theWorkspace: 2, "ws-3": 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3426,7 +3431,7 @@ func TestPlaceResolvesAMergeToGoBehindByItsSuppliedName(t *testing.T) {
 	queueAnother(t, h, "ws-3", "three")
 
 	// Act.
-	moved, err := h.o.Place(context.Background(), theWorkspace, MovePlace{Kind: wsm.MergePlaceBehind, Behind: "two"})
+	moved, err := h.o.Place(context.Background(), theWorkspace, MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "two"})
 
 	// Assert.
 	if err != nil || !moved {
@@ -3446,7 +3451,7 @@ func TestPlaceLeavesAMergeAlreadyOnItsPlaceWhereItIs(t *testing.T) {
 	queueAnother(t, h, "ws-2", "two")
 
 	// Act.
-	moved, err := h.o.Place(context.Background(), theWorkspace, MovePlace{Kind: wsm.MergePlaceFront})
+	moved, err := h.o.Place(context.Background(), theWorkspace, MovePlace{Kind: mergestate.MergePlaceFront})
 
 	// Assert.
 	if err != nil || moved {
@@ -3463,17 +3468,17 @@ func TestPlaceLeavesAMergeAlreadyOnItsPlaceWhereItIs(t *testing.T) {
 func TestPlaceRefusesAndRecordsTheRefusal(t *testing.T) {
 	tests := []struct {
 		name       string
-		ws         wsm.WorkspaceID
+		ws         ids.WorkspaceID
 		place      MovePlace
 		running    bool
 		wantArm    string
 		wantFields map[string]any
 	}{
-		{name: "a workspace with no merge", ws: "ws-9", place: MovePlace{Kind: wsm.MergePlaceFront}, wantArm: ArmNoSuchQueuedMerge},
-		{name: "the running merge", ws: theWorkspace, running: true, place: MovePlace{Kind: wsm.MergePlaceBack}, wantArm: ArmNoSuchQueuedMerge},
-		{name: "behind a name no merge in line stands under", ws: "ws-2", place: MovePlace{Kind: wsm.MergePlaceBehind, Behind: "nowhere"},
+		{name: "a workspace with no merge", ws: "ws-9", place: MovePlace{Kind: mergestate.MergePlaceFront}, wantArm: ArmNoSuchQueuedMerge},
+		{name: "the running merge", ws: theWorkspace, running: true, place: MovePlace{Kind: mergestate.MergePlaceBack}, wantArm: ArmNoSuchQueuedMerge},
+		{name: "behind a name no merge in line stands under", ws: "ws-2", place: MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "nowhere"},
 			wantArm: ArmPlacementBehindNotInLine, wantFields: map[string]any{"behind": "nowhere"}},
-		{name: "an index past the last waiting place", ws: "ws-2", place: MovePlace{Kind: wsm.MergePlaceIndex, Index: 3},
+		{name: "an index past the last waiting place", ws: "ws-2", place: MovePlace{Kind: mergestate.MergePlaceIndex, Index: 3},
 			wantArm: ArmIndexOutOfRange, wantFields: map[string]any{"index": uint32(3), "waiting": uint32(3)}},
 	}
 	for _, tt := range tests {
@@ -3485,7 +3490,7 @@ func TestPlaceRefusesAndRecordsTheRefusal(t *testing.T) {
 			h.register("ws-9", "nine")
 			if tt.running {
 				h.db.mu.Lock()
-				h.db.queues[h.repoKey()][0].State = wsm.MergeAdmitted
+				h.db.queues[h.repoKey()][0].State = mergestate.MergeAdmitted
 				h.db.mu.Unlock()
 			} else {
 				queueAnother(t, h, "ws-3", "three")
@@ -3528,7 +3533,7 @@ func TestPlaceRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 	h.db.moveErr = errors.New("database is locked")
 
 	// Act.
-	moved, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: wsm.MergePlaceIndex, Index: 0})
+	moved, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: mergestate.MergePlaceIndex, Index: 0})
 
 	// Assert.
 	if err == nil || moved {
@@ -3554,7 +3559,7 @@ func TestPlaceACallerThatLeftIsNoFailure(t *testing.T) {
 	h.db.moveErr = fmt.Errorf("reading the workspace ws-1 in line: %w", context.Canceled)
 
 	// Act.
-	moved, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: wsm.MergePlaceIndex, Index: 0})
+	moved, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: mergestate.MergePlaceIndex, Index: 0})
 
 	// Assert.
 	if moved || !errors.Is(err, context.Canceled) {
@@ -3584,7 +3589,7 @@ func TestEveryBehindRefusalSharesOneShape(t *testing.T) {
 			return err
 		}},
 		{name: "a move", ask: func(h *harness) error {
-			_, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: wsm.MergePlaceBehind, Behind: "nowhere"})
+			_, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "nowhere"})
 			return err
 		}},
 	}
@@ -3616,20 +3621,20 @@ func TestFakeReorderWaitingMovesOnlyWaitingEntries(t *testing.T) {
 	// Arrange: the running merge, a waiting one, a request and the moved one.
 	h := newHarness(t)
 	repo := h.repoKey()
-	h.db.queues[repo] = []wsm.MergeQueueEntry{
-		{Workspace: "ws-r", State: wsm.MergeAdmitted}, {Workspace: "ws-a", State: wsm.MergeQueued},
-		{Workspace: "ws-p", State: wsm.MergeRequested}, {Workspace: "ws-m", State: wsm.MergeQueued},
+	h.db.queues[repo] = []mergestate.MergeQueueEntry{
+		{Workspace: "ws-r", State: mergestate.MergeAdmitted}, {Workspace: "ws-a", State: mergestate.MergeQueued},
+		{Workspace: "ws-p", State: mergestate.MergeRequested}, {Workspace: "ws-m", State: mergestate.MergeQueued},
 	}
 
 	// Act.
 	moved := h.db.reorderWaiting(repo, "ws-m", 0, true)
 
 	// Assert.
-	var order []wsm.WorkspaceID
+	var order []ids.WorkspaceID
 	for _, entry := range h.db.queues[repo] {
 		order = append(order, entry.Workspace)
 	}
-	if want := []wsm.WorkspaceID{"ws-r", "ws-m", "ws-p", "ws-a"}; !moved || !slices.Equal(order, want) {
+	if want := []ids.WorkspaceID{"ws-r", "ws-m", "ws-p", "ws-a"}; !moved || !slices.Equal(order, want) {
 		t.Fatalf("reorderWaiting = %v, queue %v; want moved, %v", moved, order, want)
 	}
 	if !h.db.queues[repo][1].Source.Front {
@@ -3831,7 +3836,7 @@ func TestAMergeLeavingItsQueueIsDrawnNoMoreByARedrawThatReadItInLine(t *testing.
 func TestAQueueWhoseDeployingMergeHasNoWorkspaceCannotBeViewed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if _, err := h.db.RecordDeployingMerge(context.Background(), wsm.DeployingMerge{
+	if _, err := h.db.RecordDeployingMerge(context.Background(), deploystate.DeployingMerge{
 		Repo: h.repoKey(), Workspace: "ws-gone", Lease: "lease-gone", Name: "ws-gone", Branch: "agent/gone",
 		TargetDir: h.targetD, ActiveSince: h.clock(), DeployingSince: h.clock(), Timed: true,
 	}); err != nil {
@@ -3842,7 +3847,7 @@ func TestAQueueWhoseDeployingMergeHasNoWorkspaceCannotBeViewed(t *testing.T) {
 	_, err := h.o.viewQueue(context.Background(), h.repoKey(), nil)
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) || !strings.Contains(err.Error(), "resolve the merge still deploying") {
+	if !errors.Is(err, statepkg.ErrNotFound) || !strings.Contains(err.Error(), "resolve the merge still deploying") {
 		t.Fatalf("viewQueue = %v, want the missing workspace of the deploying merge", err)
 	}
 }

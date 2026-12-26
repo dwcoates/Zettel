@@ -11,7 +11,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // Select records the user's switch to a workspace, and it is idempotent —
@@ -70,7 +71,7 @@ func (v *verbs) Select(ctx context.Context, ws ids.WorkspaceID, sw Switch) error
 //
 // THE ROSTER TAKES THE STORE'S OWN ANSWER, NOT A REGISTRY READ. The store's
 // write answers the rows it changed, read back in its own transaction
-// (wsm.Selection), and the roster installs them into the registry it holds
+// (viewstate.Selection), and the roster installs them into the registry it holds
 // (Sidebar.SetSelection). Re-reading the whole registry after every switch
 // cost 15-230ms with 86 tabs before the sidebar could draw the switch, while
 // the page had already painted it (2026-11-08). A roster that cannot take the
@@ -153,7 +154,7 @@ func (v *verbs) selectLocked(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	v.publishSelection(ctx, log, sel, stamp, fields)
 	if !sel.Again {
 		v.deps.Host.ReturnFeedToTail(ws)
-		// THE SELECTION IS A VISIBILITY EDGE (wsm.Workspace.Runs): the
+		// THE SELECTION IS A VISIBILITY EDGE (workspacestate.Workspace.Runs): the
 		// workspace the user looks at runs even backlogged, and the one they left
 		// is withheld again if it is. It is also what ends a settings visit the
 		// switch left (cachelapse.Keeper.own). The row is written above, before either
@@ -173,7 +174,7 @@ func (v *verbs) selectLocked(ctx context.Context, log dlog.Logger, ws ids.Worksp
 // leaves the selection pushed: the read already recorded its failure, and the
 // roster takes the selection alone, so every client's highlight agrees with
 // the switch anyway. It runs under the selection lock.
-func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel wsm.Selection, stamp sidebar.SelectStamp, fields dlog.Context) {
+func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel viewstate.Selection, stamp sidebar.SelectStamp, fields dlog.Context) {
 	if v.deps.Sidebar.SetSelection(sel, stamp) {
 		log.Info(opSelect, "published the selection to the roster from the store's answer", fields)
 		return
@@ -435,7 +436,7 @@ func (v *verbs) recordBacklogged(ctx context.Context, log dlog.Logger, ws ids.Wo
 }
 
 // familyMoved is backloggedRecorded for ROOT and every member moved with it.
-func (v *verbs) familyMoved(ctx context.Context, log dlog.Logger, root wsm.WorkspaceID, members []wsm.WorkspaceID) {
+func (v *verbs) familyMoved(ctx context.Context, log dlog.Logger, root ids.WorkspaceID, members []ids.WorkspaceID) {
 	v.backloggedRecorded(ctx, log, root, opSetBacklogged)
 	for _, member := range members {
 		v.deps.CacheLapses.VisibilityChanged(member)
@@ -443,7 +444,7 @@ func (v *verbs) familyMoved(ctx context.Context, log dlog.Logger, root wsm.Works
 }
 
 // familyIDs names a family's members for a record.
-func familyIDs(members []wsm.WorkspaceID) []string {
+func familyIDs(members []ids.WorkspaceID) []string {
 	out := make([]string, len(members))
 	for i, id := range members {
 		out[i] = string(id)
@@ -478,7 +479,7 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 	// the neighbours) are read off the bar as it stood with the workspace
 	// still shown.
 	shown := asShown(reg, backlogged)
-	at := slices.IndexFunc(shown.Workspaces, func(ws wsm.Workspace) bool { return ws.ID == backlogged })
+	at := slices.IndexFunc(shown.Workspaces, func(ws workspacestate.Workspace) bool { return ws.ID == backlogged })
 	if at < 0 {
 		log.Error(opSetBacklogged, "the registry does not carry the workspace just backlogged", nil)
 		return fmt.Errorf("land after hiding %q: the registry does not carry it", backlogged)
@@ -524,7 +525,7 @@ func asShown(reg sidebar.Registry, ws ids.WorkspaceID) sidebar.Registry {
 
 // SetPriority sets or clears the roster's priority. Setting one moves the
 // workspace to second-to-last within that priority (wsm's place.go).
-func (v *verbs) SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Priority) error {
+func (v *verbs) SetPriority(ctx context.Context, ws ids.WorkspaceID, p *workspacestate.Priority) error {
 	record, log, err := v.owned(ctx, "SetWorkspacePriority", ws)
 	if err != nil {
 		return err
@@ -584,9 +585,9 @@ func (v *verbs) Swap(ctx context.Context, ws, target ids.WorkspaceID) error {
 // verbs answer one condition with one arm.
 func placeRefusal(log dlog.Logger, rpc string, err error) *Refusal {
 	switch {
-	case errors.Is(err, wsm.ErrOtherRepository):
+	case errors.Is(err, viewstate.ErrOtherRepository):
 		return refuse(log, rpc, ArmOtherRepository, err.Error(), false)
-	case errors.Is(err, wsm.ErrNotSiblings):
+	case errors.Is(err, viewstate.ErrNotSiblings):
 		return refuse(log, rpc, ArmNotSiblings, err.Error(), false)
 	}
 	return nil

@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // childrenForwarder carries the roster's registries and arm moves, and the
@@ -63,7 +63,7 @@ type summaryFan struct {
 }
 
 // SetSummary installs SUMMARY in both.
-func (f summaryFan) SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary) {
+func (f summaryFan) SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) {
 	f.topbar.SetSummary(ws, summary)
 	f.children.tracker().SetSummary(ws, summary)
 }

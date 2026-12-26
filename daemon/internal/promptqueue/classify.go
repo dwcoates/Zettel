@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -16,7 +18,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // hold parks a submission. It records the durable hold FIRST — the tray is a
@@ -28,7 +29,7 @@ import (
 // applies.
 func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, lease *leaseHold, log dlog.Logger) (Disposition, error) {
 	sub.Stages.Lap(promptstage.Decide)
-	held := wsm.HeldPrompt{
+	held := promptstate.HeldPrompt{
 		Workspace: sub.WS,
 		Turn:      sub.Turn,
 		Said:      sub.Said,
@@ -60,7 +61,7 @@ func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, leas
 	underCut := false
 	var unjudged func(dlog.Logger, ids.TurnID)
 	ahead := aheadRunning
-	var aheadHeld wsm.HeldPrompt
+	var aheadHeld promptstate.HeldPrompt
 	if running != "" {
 		if cut, underCut = q.runningCut(sub.WS); underCut {
 			held.Classification = uninterruptibleVerdict(cut, q.deps.Now())
@@ -71,7 +72,7 @@ func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, leas
 			unjudged = why
 			held.Classification = &verdict
 		} else {
-			held.Classification = &wsm.Classification{Arm: wsm.ArmClassifying, At: q.deps.Now()}
+			held.Classification = &promptstate.Classification{Arm: promptstate.ArmClassifying, At: q.deps.Now()}
 		}
 	}
 
@@ -79,7 +80,7 @@ func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, leas
 		// A merge hold the release outran is the arbitration answering, and
 		// the submission path that asked for it states the outcome
 		// (applyLeasePolicy).
-		if !errors.Is(err, wsm.ErrMergeLeaseGone) {
+		if !errors.Is(err, mergestate.ErrMergeLeaseGone) {
 			log.Error(opHold, "could not record the hold", dlog.Context{"cause": err.Error()})
 		}
 		return Disposition{}, fmt.Errorf("hold prompt %q on %q: %w", sub.Turn, sub.WS, err)
@@ -130,7 +131,7 @@ func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, leas
 // act ahead, a prompt joining the running turn ahead, or a queue that could
 // not be read. It is the seam hold and classifyHeld both pass. ok is false when the prompt is to be judged; *ahead and
 // *aheadHeld then name what it is judged against.
-func (q *queue) judgedAgainst(ctx context.Context, sub underway, ahead *aheadKind, aheadHeld *wsm.HeldPrompt, log dlog.Logger) (wsm.Classification, func(dlog.Logger, ids.TurnID), bool) {
+func (q *queue) judgedAgainst(ctx context.Context, sub underway, ahead *aheadKind, aheadHeld *promptstate.HeldPrompt, log dlog.Logger) (promptstate.Classification, func(dlog.Logger, ids.TurnID), bool) {
 	// A STOPPING RUNNING TURN IS NEVER JUDGED AGAINST (stopping.go): the
 	// shim confirmed its kill, so the prompt runs next, as its own turn,
 	// whatever the classifier would say.
@@ -141,8 +142,8 @@ func (q *queue) judgedAgainst(ctx context.Context, sub underway, ahead *aheadKin
 	if err != nil {
 		log.Error(opClassify, "could not read what is queued ahead of the prompt; it waits its turn and is not classified",
 			dlog.Context{"turn": string(sub.Turn), "cause": err.Error()})
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "what is queued ahead of the prompt could not be read, so it waits its turn",
 			At:     q.deps.Now(),
 		}, func(dlog.Logger, ids.TurnID) {}, true
@@ -154,12 +155,12 @@ func (q *queue) judgedAgainst(ctx context.Context, sub underway, ahead *aheadKin
 	if joining, ok := q.joining(sub.WS); ok && kind == aheadRunning {
 		return q.behindJoinVerdict(), func(log dlog.Logger, _ ids.TurnID) { behindJoinNeverClassified(log, sub.Turn, joining) }, true
 	}
-	return wsm.Classification{}, nil, false
+	return promptstate.Classification{}, nil, false
 }
 
 // startJudge runs the classifier asynchronously against the item ahead: the
 // queued prompt ahead when one is, the running turn otherwise.
-func (q *queue) startJudge(ctx context.Context, sub underway, running ids.TurnID, ahead aheadKind, aheadHeld wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) startJudge(ctx context.Context, sub underway, running ids.TurnID, ahead aheadKind, aheadHeld promptstate.HeldPrompt, log dlog.Logger) {
 	epoch := q.contentEpoch(sub.WS, sub.Turn)
 	q.classifying.Add(1)
 	inflight.ForWorkspace(string(sub.WS)).Go(func() {
@@ -196,13 +197,13 @@ func (q *queue) classifyHeld(ctx context.Context, sub underway, running ids.Turn
 		return
 	}
 	ahead := aheadRunning
-	var aheadHeld wsm.HeldPrompt
+	var aheadHeld promptstate.HeldPrompt
 	if verdict, why, ok := q.judgedAgainst(ctx, sub, &ahead, &aheadHeld, log); ok {
 		why(log, running)
 		q.record(ctx, sub, verdict, log)
 		return
 	}
-	q.record(ctx, sub, wsm.Classification{Arm: wsm.ArmClassifying, At: q.deps.Now()}, log)
+	q.record(ctx, sub, promptstate.Classification{Arm: promptstate.ArmClassifying, At: q.deps.Now()}, log)
 	q.startJudge(ctx, sub, running, ahead, aheadHeld, log)
 }
 
@@ -213,14 +214,14 @@ func (q *queue) classifyHeld(ctx context.Context, sub underway, running ids.Turn
 // and is then delivered as the context cut it is (deliver routes it to
 // runContextCut). The routing classifier is never asked, so it can never earn
 // an interject.
-func (q *queue) sessionActVerdict(sub underway) (wsm.Classification, conversationv1.SessionCommand, bool) {
+func (q *queue) sessionActVerdict(sub underway) (promptstate.Classification, conversationv1.SessionCommand, bool) {
 	command, _, ok := contextCutOf(sub)
 	if !ok {
-		return wsm.Classification{}, conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED, false
+		return promptstate.Classification{}, conversationv1.SessionCommand_SESSION_COMMAND_UNSPECIFIED, false
 	}
 	_, literal := contextCutCommand(actKindOf(command))
-	return wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+	return promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "the prompt is " + literal + ", a session act: it is queued behind the running turn and never classified",
 		At:     q.deps.Now(),
 	}, command, true
@@ -233,27 +234,27 @@ func (q *queue) sessionActVerdict(sub underway) (wsm.Classification, conversatio
 // classifier judges. It is the ONE reading hold, classifyHeld and verdictFor
 // share, so a kind of prompt kept from the model is kept from it on every
 // path at once.
-func (q *queue) neverJudged(sub underway) (verdict wsm.Classification, why func(log dlog.Logger, running ids.TurnID), ok bool) {
+func (q *queue) neverJudged(sub underway) (verdict promptstate.Classification, why func(log dlog.Logger, running ids.TurnID), ok bool) {
 	if verdict, command, isAct := q.sessionActVerdict(sub); isAct {
 		return verdict, func(log dlog.Logger, running ids.TurnID) { neverClassified(log, sub.Turn, command, running) }, true
 	}
 	if sub.Act != nil {
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the entry is a " + sub.Act.Kind + " change, a session act: it is queued behind what is ahead of it and never classified",
 			At:     q.deps.Now(),
 		}, func(log dlog.Logger, running ids.TurnID) { heldActNeverClassified(log, sub.Turn, sub.Act, running) }, true
 	}
 	if sub.Ask != nil {
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the prompt is a chat thread's question: it runs as its own turn after the running one, and is never classified",
 			At:     q.deps.Now(),
 		}, func(log dlog.Logger, running ids.TurnID) { threadQuestionNeverClassified(log, sub.Turn, running) }, true
 	}
-	if sub.Delivery == wsm.DeliveryNow {
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+	if sub.Delivery == promptstate.DeliveryNow {
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the prompt was sent now: it goes past every held prompt, and is never classified",
 			At:     q.deps.Now(),
 		}, func(log dlog.Logger, running ids.TurnID) { sentNowNeverClassified(log, sub.Turn, running) }, true
@@ -261,7 +262,7 @@ func (q *queue) neverJudged(sub underway) (verdict wsm.Classification, why func(
 	if verdict, isDeferred := q.deferredVerdict(sub); isDeferred {
 		return verdict, func(log dlog.Logger, running ids.TurnID) { deferredNeverClassified(log, sub.Turn, running) }, true
 	}
-	return wsm.Classification{}, nil, false
+	return promptstate.Classification{}, nil, false
 }
 
 // deferredVerdict answers the verdict a DEFERRED prompt earns while a turn
@@ -269,12 +270,12 @@ func (q *queue) neverJudged(sub underway) (verdict wsm.Classification, why func(
 // session act, because what the user asked for is "after this turn, as its
 // own turn", and a classifier's interject is exactly what that excludes. A
 // turn end delivers held prompts one at a time, so it runs as its own turn.
-func (q *queue) deferredVerdict(sub underway) (wsm.Classification, bool) {
-	if sub.Delivery != wsm.DeliveryDeferred {
-		return wsm.Classification{}, false
+func (q *queue) deferredVerdict(sub underway) (promptstate.Classification, bool) {
+	if sub.Delivery != promptstate.DeliveryDeferred {
+		return promptstate.Classification{}, false
 	}
-	return wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+	return promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "the prompt was deferred: it runs as its own turn after the running one, and is never classified",
 		At:     q.deps.Now(),
 	}, true
@@ -284,11 +285,11 @@ func (q *queue) deferredVerdict(sub underway) (wsm.Classification, bool) {
 // one a prompt sent now carries from the moment it is held, so it goes as a
 // released held prompt does (zettel.v1.SubmitPromptDelivery NOW). Every
 // other prompt is held unmarked.
-func (q *queue) sentNowOnHold(sub underway) *wsm.SentNow {
-	if sub.Delivery != wsm.DeliveryNow {
+func (q *queue) sentNowOnHold(sub underway) *promptstate.SentNow {
+	if sub.Delivery != promptstate.DeliveryNow {
 		return nil
 	}
-	return &wsm.SentNow{At: q.deps.Now(), WaitsFor: waitsForSessionTake}
+	return &promptstate.SentNow{At: q.deps.Now(), WaitsFor: waitsForSessionTake}
 }
 
 // sentNowNeverClassified records, at INFO, a prompt sent now kept from the
@@ -318,7 +319,7 @@ func threadQuestionNeverClassified(log dlog.Logger, held, running ids.TurnID) {
 
 // heldActNeverClassified records, at INFO, a held model or permission-mode
 // change kept from the classifier.
-func heldActNeverClassified(log dlog.Logger, held ids.TurnID, act *wsm.HeldAct, running ids.TurnID) {
+func heldActNeverClassified(log dlog.Logger, held ids.TurnID, act *promptstate.HeldAct, running ids.TurnID) {
 	log.Info(opClassify, "the entry is a session act; it is queued behind the running turn and never classified", dlog.Context{
 		"held_turn": string(held), "session_act": act.Kind, "value": act.Value, "running_turn": string(running),
 	})
@@ -358,7 +359,7 @@ func (q *queue) exitCutVerdict(ctx context.Context, sub underway, log dlog.Logge
 
 // verdictFor reaches the verdict judge settles: the classification to record,
 // and where it routes the prompt.
-func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) (wsm.Classification, classifier.Route) {
+func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID, log dlog.Logger) (promptstate.Classification, classifier.Route) {
 	// AN UNINTERRUPTIBLE RUNNING TURN is decided before the model is asked: a
 	// context cut cannot be interrupted, so there is nothing to judge.
 	if cut, ok := q.runningCut(sub.WS); ok {
@@ -393,7 +394,7 @@ func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID
 	if q.deps.Footer.RetryStanding(sub.WS) {
 		log.Info(opClassify, "the running turn is waiting out a failed API call; the prompt interrupts it and the model is not asked",
 			dlog.Context{"running_turn": string(running), "held_turn": string(sub.Turn)})
-		return wsm.Classification{
+		return promptstate.Classification{
 			Arm:    routeArm(classifier.RouteInterrupt),
 			Reason: "the running turn is waiting out a failed API call, so the prompt interrupts the wait and runs at once",
 			At:     q.deps.Now(),
@@ -413,8 +414,8 @@ func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID
 	if err != nil {
 		log.Error(opClassify, "could not read the open turns to judge against; the prompt waits for the running turn to end",
 			dlog.Context{"running_turn": string(running), "cause": err.Error()})
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the running turn could not be read, so the prompt waits for it to end",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue
@@ -430,8 +431,8 @@ func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID
 		// TestKeepAliveAnswerAfterVendorTurnNeverServed).
 		log.Info(opClassify, "the running turn ended while the prompt waited for its verdict; the prompt waits for the turn's end to deliver it",
 			dlog.Context{"running_turn": string(running), "store_open_turns": storeOpen})
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the running turn ended while the prompt waited for its verdict, so it is delivered at that end",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue
@@ -439,8 +440,8 @@ func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID
 	if !found {
 		log.Error(opClassify, "the queue's running turn is not open in the store; the prompt waits for the running turn to end",
 			dlog.Context{"running_turn": string(running), "store_open_turns": storeOpen})
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the running turn has no open record to compare against, so the prompt waits for it to end",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue
@@ -456,14 +457,14 @@ func (q *queue) verdictFor(ctx context.Context, sub underway, running ids.TurnID
 	verdict, fields, err := q.askJudge(ctx, runningText, saidText(sub.Said))
 	if err != nil {
 		q.logJudgeFailure(ctx, running, err, fields, log)
-		return wsm.Classification{
-			Arm:    wsm.ArmHoldForTurnEnd,
+		return promptstate.Classification{
+			Arm:    promptstate.ArmHoldForTurnEnd,
 			Reason: "the classifier could not decide, so the prompt waits for the running turn to end",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue
 	}
 	log.Info(opClassify, "the classifier routed the prompt", fields)
-	return wsm.Classification{Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now()}, verdict.Route
+	return promptstate.Classification{Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now()}, verdict.Route
 }
 
 // askJudge asks the classifier, timing it, and answers beside its verdict what
@@ -534,7 +535,7 @@ func (q *queue) logJudgeFailure(ctx context.Context, running ids.TurnID, err err
 // about the replaced words is discarded rather than stamped on the new ones. A
 // move's seal bumps it too (handoff.go): a verdict answering after the
 // workspace was sealed for another daemon is that daemon's to reach.
-func (q *queue) settle(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, route classifier.Route, log dlog.Logger) {
+func (q *queue) settle(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c promptstate.Classification, route classifier.Route, log dlog.Logger) {
 	switch route {
 	case classifier.RouteAfterToolCall:
 		q.settleJoin(ctx, sub, running, epoch, c, joinJudged, log)
@@ -571,7 +572,7 @@ func (q *queue) settle(ctx context.Context, sub underway, running ids.TurnID, ep
 // turn's end takes the delivery lock to pop the head the interjection made.
 // A running session act refuses the interjection, which registerInterjection
 // records itself.
-func (q *queue) settleInterject(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c wsm.Classification, log dlog.Logger) {
+func (q *queue) settleInterject(ctx context.Context, sub underway, running ids.TurnID, epoch uint64, c promptstate.Classification, log dlog.Logger) {
 	d := q.lockDelivery(sub.WS)
 	defer d.unlock()
 	state := d.state
@@ -631,7 +632,7 @@ func (q *queue) reportHeld(ctx context.Context, sub underway, log dlog.Logger) {
 // queuePlace answers TURN's 1-based place among the standing holds, which the
 // store answers in queue order, and how many stand; position 0 when TURN is
 // not standing.
-func queuePlace(holds []wsm.HeldPrompt, turn ids.TurnID) (position, queued uint32) {
+func queuePlace(holds []promptstate.HeldPrompt, turn ids.TurnID) (position, queued uint32) {
 	for i, h := range holds {
 		if h.Turn == turn {
 			position = uint32(i + 1)
@@ -695,12 +696,12 @@ func (q *queue) runningText(ctx context.Context, ws ids.WorkspaceID, running ids
 // reports whether the verdict now stands on a held prompt: a prompt retired
 // while it was judged, or a verdict the store refused, stands nowhere, and
 // nothing may act on it (settleInterject).
-func (q *queue) record(ctx context.Context, sub underway, c wsm.Classification, log dlog.Logger) bool {
+func (q *queue) record(ctx context.Context, sub underway, c promptstate.Classification, log dlog.Logger) bool {
 	if err := q.deps.DB.UpdateHeldPromptClassification(ctx, sub.Turn, c); err != nil {
 		// A PROMPT RETIRED WHILE IT WAS JUDGED (dropped, delivered, cleared)
 		// has no verdict to keep: the judge ran outside the queue's lock, and
 		// the retirement won. Nothing waits on the verdict any more.
-		if errors.Is(err, wsm.ErrHoldRetired) {
+		if errors.Is(err, promptstate.ErrHoldRetired) {
 			log.Info(opClassify, "the prompt was retired while it was judged; its verdict is not recorded", dlog.Context{
 				"turn": string(sub.Turn), "cause": err.Error(),
 			})
@@ -882,22 +883,22 @@ func (q *queue) stripJump(ctx context.Context, sub underway, running ids.TurnID,
 	default:
 		log.Warn(opInterject, "the interrupt was refused; the jump is stripped and the prompt waits for the turn to end", fields)
 	}
-	q.record(ctx, sub, wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+	q.record(ctx, sub, promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "the running turn could not be interrupted, so the prompt waits for it to end",
 		At:     q.deps.Now(),
 	}, log)
 }
 
 // routeArm is the verdict arm a classifier route records.
-func routeArm(route classifier.Route) wsm.ClassificationArm {
+func routeArm(route classifier.Route) promptstate.ClassificationArm {
 	switch route {
 	case classifier.RouteQueue:
-		return wsm.ArmHoldForTurnEnd
+		return promptstate.ArmHoldForTurnEnd
 	case classifier.RouteAfterToolCall:
-		return wsm.ArmAfterToolCall
+		return promptstate.ArmAfterToolCall
 	case classifier.RouteInterrupt:
-		return wsm.ArmInterject
+		return promptstate.ArmInterject
 	default:
 		panic(fmt.Sprintf("promptqueue: classifier route %d has no verdict arm", int(route)))
 	}
@@ -908,7 +909,7 @@ func routeArm(route classifier.Route) wsm.ClassificationArm {
 // verdict is discarded (verdictStaleLocked records it) with the lock released
 // again, reporting false. THE ONE way a verdict is settled under the lock
 // (daemonrules.TestEveryVerdictSettlesThroughLockFreshVerdict).
-func (state *wsState) lockFreshVerdict(turn ids.TurnID, epoch uint64, c wsm.Classification, log dlog.Logger) bool {
+func (state *wsState) lockFreshVerdict(turn ids.TurnID, epoch uint64, c promptstate.Classification, log dlog.Logger) bool {
 	state.verdicts.Lock()
 	if state.verdictStaleLocked(turn, epoch, c, log) {
 		state.verdicts.Unlock()
@@ -921,7 +922,7 @@ func (state *wsState) lockFreshVerdict(turn ids.TurnID, epoch uint64, c wsm.Clas
 // content an edit has since replaced or a move has since superseded, and
 // records the discard at INFO when it is. The caller holds the verdict lock,
 // under which every epoch bump happens.
-func (state *wsState) verdictStaleLocked(turn ids.TurnID, epoch uint64, c wsm.Classification, log dlog.Logger) bool {
+func (state *wsState) verdictStaleLocked(turn ids.TurnID, epoch uint64, c promptstate.Classification, log dlog.Logger) bool {
 	now := state.epochs[turn]
 	if now == epoch {
 		return false
@@ -935,9 +936,9 @@ func (state *wsState) verdictStaleLocked(turn ids.TurnID, epoch uint64, c wsm.Cl
 // uninterruptibleVerdict is the one verdict a prompt held behind the running
 // context cut CUT takes, judged AT. It names the cut's turn, so the verdict is
 // retired when that turn ends (OnTurnEnded) and never outlives it.
-func uninterruptibleVerdict(cut runningCut, at time.Time) *wsm.Classification {
-	return &wsm.Classification{
-		Arm:     wsm.ArmUninterruptibleTurn,
+func uninterruptibleVerdict(cut runningCut, at time.Time) *promptstate.Classification {
+	return &promptstate.Classification{
+		Arm:     promptstate.ArmUninterruptibleTurn,
 		Reason:  "the running turn is a context cut and cannot be interrupted",
 		Command: cut.command,
 		At:      at,

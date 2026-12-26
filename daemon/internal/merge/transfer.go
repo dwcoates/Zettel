@@ -13,7 +13,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -250,8 +251,8 @@ var errHandingOver = errors.New("merge: a handover holds the queue; the merge is
 // resume the held pump does not start, and the queue's release (or the next
 // daemon to serve it) goes on with it at the step it recorded. Every merge is
 // attempted; the first failure is answered.
-func (o *orchestrator) suspendHeld(ctx context.Context, repos []wsm.RepoKey, why suspension) error {
-	paused := map[wsm.RepoKey]bool{}
+func (o *orchestrator) suspendHeld(ctx context.Context, repos []mergestate.RepoKey, why suspension) error {
+	paused := map[mergestate.RepoKey]bool{}
 	for _, repo := range repos {
 		paused[repo] = true
 	}
@@ -790,15 +791,15 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 			o.kick(repo)
 		}
 		for repo, entries := range queues {
-			if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
+			if slices.ContainsFunc(entries, func(entry mergestate.MergeQueueEntry) bool {
 				return entry.Workspace == ws || slices.Contains(entry.Closes(), ws)
 			}) {
 				o.kick(repo)
 			}
 		}
 	}()
-	var standing, taken []wsm.RepoKey
-	var left []wsm.MergeQueueEntry
+	var standing, taken []mergestate.RepoKey
+	var left []mergestate.MergeQueueEntry
 	var leftErr error
 	for repo, entries := range queues {
 		for _, entry := range entries {
@@ -808,12 +809,12 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 			standing = append(standing, repo)
 			// A REQUEST IS NO RUN'S: it waits for a turn to end, and the
 			// suspension withdrew that wait, so it is armed again.
-			if own && entry.State != wsm.MergeRequested {
+			if own && entry.State != mergestate.MergeRequested {
 				o.deps.Log.Global().Info(op, "the workspace's merge is still ending here; its own run settles it", dlog.Context{
 					dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "state": entry.State.String()})
 				continue
 			}
-			if entry.State == wsm.MergeRequested && o.requestArmed(ws) {
+			if entry.State == mergestate.MergeRequested && o.requestArmed(ws) {
 				o.deps.Log.Global().Debug(op, "the workspace's merge request already waits for its turn to end here", dlog.Context{
 					dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
 				continue
@@ -840,8 +841,8 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 	o.mu.Lock()
 	cause := o.abandonsAtTakeBack[ws]
 	ends := cause != "" && !cause.requeues()
-	owes := readErr != nil || slices.ContainsFunc(left, func(entry wsm.MergeQueueEntry) bool {
-		return !ends || (entry.State != wsm.MergeQueued && entry.State != wsm.MergeRequested)
+	owes := readErr != nil || slices.ContainsFunc(left, func(entry mergestate.MergeQueueEntry) bool {
+		return !ends || (entry.State != mergestate.MergeQueued && entry.State != mergestate.MergeRequested)
 	})
 	// A SUSPENSION THAT TOOK THE WORKSPACE'S OWN RUN MEANWHILE -- a step aside,
 	// a restart at its boundary -- marked the workspace for itself: its mark
@@ -903,7 +904,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (
 // stillStands reports whether a merge of WS still stands in one of REPOS once
 // its abandonment failed. A queue that cannot be read counts as holding it,
 // recorded for OP.
-func (o *orchestrator) stillStands(ctx context.Context, op string, ws ids.WorkspaceID, repos []wsm.RepoKey) bool {
+func (o *orchestrator) stillStands(ctx context.Context, op string, ws ids.WorkspaceID, repos []mergestate.RepoKey) bool {
 	for _, repo := range repos {
 		still, err := o.stillQueued(ctx, repo, ws)
 		if err != nil {
@@ -1017,7 +1018,7 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 	var failures []error
 	for _, repo := range repos {
 		takenUp := false
-		for _, entry := range queues[wsm.RepoKey(repo)] {
+		for _, entry := range queues[mergestate.RepoKey(repo)] {
 			if o.holds(entry.Workspace) {
 				continue
 			}
@@ -1026,21 +1027,21 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 					dlog.KeyWorkspaceID: string(entry.Workspace), "repo": repo, "state": entry.State.String()})
 				continue
 			}
-			took, err := o.reviewEntry(ctx, op, wsm.RepoKey(repo), entry.Workspace)
+			took, err := o.reviewEntry(ctx, op, mergestate.RepoKey(repo), entry.Workspace)
 			if err != nil {
 				failures = append(failures, err)
 			}
 			takenUp = takenUp || took
 		}
 		if takenUp {
-			o.redrawQueue(ctx, wsm.RepoKey(repo))
+			o.redrawQueue(ctx, mergestate.RepoKey(repo))
 		}
-		o.kick(wsm.RepoKey(repo))
+		o.kick(mergestate.RepoKey(repo))
 	}
 	o.deps.Log.Global().Info(op, "offered every merge queue to this daemon's pump", dlog.Context{"repos": repos})
-	offered := make([]wsm.RepoKey, 0, len(repos))
+	offered := make([]mergestate.RepoKey, 0, len(repos))
 	for _, repo := range repos {
-		offered = append(offered, wsm.RepoKey(repo))
+		offered = append(offered, mergestate.RepoKey(repo))
 	}
 	if err := o.offerOwedDrains(ctx, op, offered); err != nil {
 		failures = append(failures, err)
@@ -1056,7 +1057,7 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 // queue, been taken up, or been marked by a suspension meanwhile. A merge gone
 // was once noted here as standing, and every later review passed it over as
 // held. One a suspension marked is its take-back's to bring.
-func (o *orchestrator) reviewEntry(ctx context.Context, op string, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
+func (o *orchestrator) reviewEntry(ctx context.Context, op string, repo mergestate.RepoKey, ws ids.WorkspaceID) (bool, error) {
 	unlock := o.lockMove(ws)
 	defer unlock()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
@@ -1093,7 +1094,7 @@ func (o *orchestrator) reviewEntry(ctx context.Context, op string, repo wsm.Repo
 // (a review, a take-back), unlike the boot, which a failed recovery refuses.
 // The failure is recorded for OP with the merge it leaves behind, and its
 // caller owes the take-back (oweTakeBack).
-func (o *orchestrator) takeUpEntry(ctx context.Context, op string, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+func (o *orchestrator) takeUpEntry(ctx context.Context, op string, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) error {
 	if err := o.recoverEntry(ctx, repo, entry); err != nil {
 		o.deps.Log.Global().Error(op, "could not take up a merge; it stays in its queue, held by no daemon, until this daemon's next try takes it up", dlog.Context{
 			dlog.KeyWorkspaceID: string(entry.Workspace), "repo": string(repo), "state": entry.State.String(),
@@ -1123,7 +1124,7 @@ func (o *orchestrator) ReturnPausedMerges(ctx context.Context, ws ids.WorkspaceI
 	}
 	for repo, entries := range queues {
 		for _, entry := range entries {
-			if entry.Workspace != ws || entry.State != wsm.MergeAdmitted {
+			if entry.Workspace != ws || entry.State != mergestate.MergeAdmitted {
 				continue
 			}
 			if err := o.requeueAdmitted(ctx, op, repo, ws, requeueWhy{
@@ -1154,10 +1155,10 @@ type requeueWhy struct {
 // over, for every cause that sends one (ReturnPausedMerges, resumeIn). A
 // merge admitted with no merge lease standing is a broken store: refused at
 // ERROR, nothing moved.
-func (o *orchestrator) requeueAdmitted(ctx context.Context, op string, repo wsm.RepoKey, ws ids.WorkspaceID, why requeueWhy) error {
+func (o *orchestrator) requeueAdmitted(ctx context.Context, op string, repo mergestate.RepoKey, ws ids.WorkspaceID, why requeueWhy) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	lease, held, err := o.deps.DB.Lease(ctx, ws)
-	if err == nil && (!held || lease.Holder != wsm.HolderMerge) {
+	if err == nil && (!held || lease.Holder != sessionstate.HolderMerge) {
 		err = fmt.Errorf("merge: the admitted merge of %q holds no merge lease (held %v, holder %v)", ws, held, lease.Holder)
 		fields["invariant_violation"] = "an admitted merge holds its merge lease"
 	}

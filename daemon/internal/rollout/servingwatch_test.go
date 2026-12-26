@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -15,19 +16,19 @@ import (
 type servingCountDB struct {
 	wsm.DB
 	mu       sync.Mutex
-	batches  [][]wsm.WorkspaceID
+	batches  [][]ids.WorkspaceID
 	singles  int
 	watchErr error
 }
 
-func (d *servingCountDB) ServingOf(ctx context.Context, workspaces []wsm.WorkspaceID) (map[wsm.WorkspaceID]*wsm.InstanceID, error) {
+func (d *servingCountDB) ServingOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]*ids.InstanceID, error) {
 	d.mu.Lock()
-	d.batches = append(d.batches, append([]wsm.WorkspaceID(nil), workspaces...))
+	d.batches = append(d.batches, append([]ids.WorkspaceID(nil), workspaces...))
 	d.mu.Unlock()
 	return d.DB.ServingOf(ctx, workspaces)
 }
 
-func (d *servingCountDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d *servingCountDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	d.mu.Lock()
 	d.singles++
 	d.mu.Unlock()
@@ -45,10 +46,10 @@ func (d *servingCountDB) Changes(ctx context.Context) (<-chan error, func()) {
 
 // recorded answers the serving reads so far: each batch, and how many
 // single-row reads.
-func (d *servingCountDB) recorded() ([][]wsm.WorkspaceID, int) {
+func (d *servingCountDB) recorded() ([][]ids.WorkspaceID, int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([][]wsm.WorkspaceID(nil), d.batches...), d.singles
+	return append([][]ids.WorkspaceID(nil), d.batches...), d.singles
 }
 
 func newServingWatchHarness(t *testing.T, watchErr error) (*harness, *servingCountDB) {
@@ -149,7 +150,7 @@ func TestServingWatchAnswersAnUnknownWorkspaceNotFound(t *testing.T) {
 	read := nextRead(t, waiter)
 
 	// Assert
-	if !errors.Is(read.err, wsm.ErrNotFound) || read.watchFailed {
+	if !errors.Is(read.err, state.ErrNotFound) || read.watchFailed {
 		t.Fatalf("read = %+v, want a read failure wrapping ErrNotFound", read)
 	}
 }

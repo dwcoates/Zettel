@@ -7,7 +7,7 @@
 // roster; a client watching the OTHER daemon's roster heard nothing for as long
 // as the handover lasted. The state file is the channel: the registry has a
 // revision that moves in the transaction of every write to it
-// (wsm.RegistryStamp), so the follower reads it on every commit the file
+// (workspacestate.RegistryStamp), so the follower reads it on every commit the file
 // signals (wsm.DB.Changes) and, when it moved by a commit that was not this
 // daemon's own, has the workspace verbs publish the registry as it stands
 // (workspace.Verbs.FollowStoredRegistry).
@@ -25,7 +25,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/pathfollow"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -37,7 +38,7 @@ const (
 
 // Stamps is where the stored registry stands (wsm.DB.RegistryStamp).
 type Stamps interface {
-	RegistryStamp(ctx context.Context) (wsm.RegistryStamp, error)
+	RegistryStamp(ctx context.Context) (workspacestate.RegistryStamp, error)
 }
 
 // Follow publishes the stored registry, which stands at STORED, unless the
@@ -64,7 +65,7 @@ type Follower struct {
 	deps Deps
 	// seen is the stamp the roster has answered for; valid only once known is
 	// true. Touched only by the one goroutine Run is called on.
-	seen  wsm.RegistryStamp
+	seen  workspacestate.RegistryStamp
 	known bool
 	// clock times the waits between checks a host shortage refused.
 	clock clock.Clock
@@ -121,7 +122,7 @@ func (f *Follower) checkThroughShortage(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if !wsm.RefusedByShortage(err) {
+		if !sqlrows.RefusedByShortage(err) {
 			retry.Recovered()
 			return
 		}
@@ -147,7 +148,7 @@ func (f *Follower) checkThroughShortage(ctx context.Context) {
 // answered.
 func (f *Follower) Check(ctx context.Context) error {
 	stamp, err := f.deps.Stamps.RegistryStamp(ctx)
-	if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+	if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 		return err
 	}
 	if err != nil {
@@ -161,7 +162,7 @@ func (f *Follower) Check(ctx context.Context) error {
 	}
 	revision, err := f.deps.Follow(ctx, stamp.Revision)
 	if err != nil {
-		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			return err
 		}
 		f.deps.Log.Info(opCheck, "the follow did not land; the next commit takes it again", dlog.Context{"cause": err.Error()})
@@ -169,6 +170,6 @@ func (f *Follower) Check(ctx context.Context) error {
 	}
 	// THE REVISION PUBLISHED, NOT THE ONE THE STAMP READ: a write that landed
 	// between the two is in the registry already, and is not followed again.
-	f.seen, f.known = wsm.RegistryStamp{Revision: revision, Others: stamp.Others}, true
+	f.seen, f.known = workspacestate.RegistryStamp{Revision: revision, Others: stamp.Others}, true
 	return nil
 }

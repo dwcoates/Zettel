@@ -5,13 +5,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
 // viewedWriter is the one write the roster's viewed sink makes.
 type viewedWriter interface {
-	SetViewedStatus(ctx context.Context, id wsm.WorkspaceID, daemon wsm.InstanceID, arm string) error
+	SetViewedStatus(ctx context.Context, id ids.WorkspaceID, daemon ids.InstanceID, arm string) error
 }
 
 // rosterViewed is the roster's viewed sink: it keeps each workspace's viewed

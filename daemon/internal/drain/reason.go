@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // EncodeReason renders a typed DrainReason for the WSM row. The reason is
@@ -70,7 +70,7 @@ func reasonFields(reason *zettelv1.DrainReason) dlog.Context {
 // put in force. The holds tray stamps it onto every prompt held for the drain,
 // so a hold names the schedule it is waiting on rather than merely "a drain";
 // deriving it from SetAt means the id survives a restart without a column.
-func ScheduleID(s wsm.DrainSchedule) string {
+func ScheduleID(s deploystate.DrainSchedule) string {
 	return "drain-" + strconv.FormatInt(s.SetAt.UnixNano(), 10)
 }
 

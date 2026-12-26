@@ -4,22 +4,22 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // subsection builds one of repo's subsections at PLACE.
-func subsection(id, name string, place int64) wsm.Subsection {
-	return wsm.Subsection{ID: ids.SubsectionID(id), Repo: repo.ID, Name: name, Place: place}
+func subsection(id, name string, place int64) workspacestate.Subsection {
+	return workspacestate.Subsection{ID: ids.SubsectionID(id), Repo: repo.ID, Name: name, Place: place}
 }
 
 // in puts WS into subsection SUB.
-func in(ws wsm.Workspace, sub wsm.Subsection) wsm.Workspace {
+func in(ws workspacestate.Workspace, sub workspacestate.Subsection) workspacestate.Workspace {
 	id := sub.ID
 	ws.Subsection = &id
 	return ws
@@ -36,7 +36,7 @@ func arrangedRegistry() sidebar.Registry {
 		placed(workspace("w2", "second"), 2),
 		placed(workspace("w3", "third"), 3),
 	)
-	reg.Subsections = []wsm.Subsection{later, empty}
+	reg.Subsections = []workspacestate.Subsection{later, empty}
 	return reg
 }
 
@@ -103,7 +103,7 @@ func TestASubsectionNestsAChildUnderItsParent(t *testing.T) {
 	child := in(placed(workspace("w-k", "child"), 2), later)
 	child.Parent = &parent.ID
 	reg := registry(parent, child)
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 
 	// Act
 	r.SetRegistry(reg)
@@ -126,7 +126,7 @@ func TestASubsectionNestsAChildOfAnotherRepositoryUnderItsParent(t *testing.T) {
 	child.Parent = &parent.ID
 	reg := registry(parent, child)
 	reg.Repositories = append(reg.Repositories, otherRepo)
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 
 	// Act
 	r.SetRegistry(reg)
@@ -139,7 +139,7 @@ func TestASubsectionNestsAChildOfAnotherRepositoryUnderItsParent(t *testing.T) {
 }
 
 func TestSetRegistryRefusesAnArrangementItCannotDraw(t *testing.T) {
-	foreign := wsm.Subsection{ID: "sub-foreign", Repo: otherRepo.ID, Name: "foreign", Place: 1}
+	foreign := workspacestate.Subsection{ID: "sub-foreign", Repo: otherRepo.ID, Name: "foreign", Place: 1}
 	tests := []struct {
 		name    string
 		reg     func() sidebar.Registry
@@ -161,7 +161,7 @@ func TestSetRegistryRefusesAnArrangementItCannotDraw(t *testing.T) {
 				child.Parent = &parent.ID
 				reg := registry(parent, child)
 				reg.Repositories = append(reg.Repositories, otherRepo)
-				reg.Subsections = []wsm.Subsection{foreign}
+				reg.Subsections = []workspacestate.Subsection{foreign}
 				return reg
 			},
 			message: "a workspace sits in another repository's subsection",
@@ -170,7 +170,7 @@ func TestSetRegistryRefusesAnArrangementItCannotDraw(t *testing.T) {
 			name: "a subsection of an unregistered repository",
 			reg: func() sidebar.Registry {
 				reg := registry()
-				reg.Subsections = []wsm.Subsection{foreign}
+				reg.Subsections = []workspacestate.Subsection{foreign}
 				return reg
 			},
 			message: "a subsection names a repository the registry does not carry",
@@ -223,14 +223,14 @@ func TestTheTabBarKeepsAFamilyContiguous(t *testing.T) {
 func TestARunOfManyFamiliesIsDrawnInStoredOrder(t *testing.T) {
 	// Arrange: a child stored before its parent, and families whose places
 	// interleave, in two runs a subsection's header parts from its members.
-	sub := wsm.Subsection{ID: "sub", Repo: repo.ID, Name: "sub", Place: 9}
+	sub := workspacestate.Subsection{ID: "sub", Repo: repo.ID, Name: "sub", Place: 9}
 	one, two, three := placed(workspace("w-1", "one"), 2), placed(workspace("w-2", "two"), 4), placed(workspace("w-3", "three"), 6)
 	oneKid, twoKid := placed(workspace("w-1k", "one's"), 5), placed(workspace("w-2k", "two's"), 1)
 	oneKid.Parent, twoKid.Parent = &one.ID, &two.ID
 	filedLate, filedEarly := placed(workspace("w-s2", "late"), 8), placed(workspace("w-s1", "early"), 3)
 	filedLate.Subsection, filedEarly.Subsection = &sub.ID, &sub.ID
 	reg := registry(filedLate, three, twoKid, two, oneKid, one, filedEarly)
-	reg.Subsections = []wsm.Subsection{sub}
+	reg.Subsections = []workspacestate.Subsection{sub}
 
 	// Act
 	got := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
@@ -278,7 +278,7 @@ func arrangedShape(repo sidebar.ArrangedRepository) []string {
 func TestArrangedListsAnEmptySubsection(t *testing.T) {
 	// Arrange
 	reg := registry()
-	reg.Subsections = []wsm.Subsection{subsection("sub-empty", "empty", 1)}
+	reg.Subsections = []workspacestate.Subsection{subsection("sub-empty", "empty", 1)}
 
 	// Act
 	got := sidebar.Arranged(reg, dlog.NewTestLogger())
@@ -318,7 +318,7 @@ func TestAClosedRowsHoistedChildrenStandWhereItStood(t *testing.T) {
 	child := placed(workspace("w-k", "child"), 4)
 	child.Parent = &parent.ID
 	reg := registry(parent, child, in(placed(workspace("w-d", "d"), 2), foo), placed(workspace("w-b", "b"), 3))
-	reg.Subsections = []wsm.Subsection{foo}
+	reg.Subsections = []workspacestate.Subsection{foo}
 	r, _ := newResolver(t)
 
 	// Act
@@ -332,19 +332,19 @@ func TestAClosedRowsHoistedChildrenStandWhereItStood(t *testing.T) {
 }
 
 // marked is WS marked a one-shot.
-func marked(ws wsm.Workspace) wsm.Workspace {
+func marked(ws workspacestate.Workspace) workspacestate.Workspace {
 	ws.OneShot = true
 	return ws
 }
 
 // closedWorkspace is WS closed.
-func closedWorkspace(ws wsm.Workspace) wsm.Workspace {
+func closedWorkspace(ws workspacestate.Workspace) workspacestate.Workspace {
 	ws.Finished = true
 	return ws
 }
 
 // childOf records PARENT as WS's parent.
-func childOf(ws, parent wsm.Workspace) wsm.Workspace {
+func childOf(ws, parent workspacestate.Workspace) workspacestate.Workspace {
 	ws.Parent = &parent.ID
 	return ws
 }
@@ -355,29 +355,29 @@ func TestAOneShotIsDrawnWhereItIsArranged(t *testing.T) {
 	later := subsection("sub-later", "later", 1)
 	cases := []struct {
 		name       string
-		workspaces []wsm.Workspace
+		workspaces []workspacestate.Workspace
 		want       []string
 	}{
 		{
 			name:       "a marked workspace in no subsection stays among the unsectioned rows",
-			workspaces: []wsm.Workspace{marked(placed(workspace("w1", "one"), 1)), in(placed(workspace("w2", "two"), 2), later)},
+			workspaces: []workspacestate.Workspace{marked(placed(workspace("w1", "one"), 1)), in(placed(workspace("w2", "two"), 2), later)},
 			want:       []string{"one", "[later: two]"},
 		},
 		{
 			name:       "a marked workspace stays in its named subsection",
-			workspaces: []wsm.Workspace{placed(workspace("w1", "one"), 1), marked(in(placed(workspace("w2", "two"), 2), later))},
+			workspaces: []workspacestate.Workspace{placed(workspace("w1", "one"), 1), marked(in(placed(workspace("w2", "two"), 2), later))},
 			want:       []string{"one", "[later: two]"},
 		},
 		{
 			name: "a marked child stays nested under its parent where the parent is arranged",
-			workspaces: []wsm.Workspace{
+			workspaces: []workspacestate.Workspace{
 				in(placed(workspace("w-p", "parent"), 1), later), childOf(marked(in(placed(workspace("w-k", "child"), 2), later)), workspace("w-p", "parent")), placed(workspace("w-b", "bystander"), 3),
 			},
 			want: []string{"bystander", "[later: parent]"},
 		},
 		{
 			name: "the main workspace's one-shot child is its space's first member",
-			workspaces: []wsm.Workspace{
+			workspaces: []workspacestate.Workspace{
 				mainWorkspace(placed(workspace("w-m", "main"), 1)), childOf(marked(placed(workspace("w-k", "child"), 2)), workspace("w-m", "main")), placed(workspace("w-b", "bystander"), 3),
 			},
 			want: []string{"child", "bystander", "[later:]"},
@@ -388,7 +388,7 @@ func TestAOneShotIsDrawnWhereItIsArranged(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
 			reg := registry(tc.workspaces...)
-			reg.Subsections = []wsm.Subsection{later}
+			reg.Subsections = []workspacestate.Subsection{later}
 
 			// Act
 			r.SetRegistry(reg)
@@ -402,23 +402,23 @@ func TestAOneShotIsDrawnWhereItIsArranged(t *testing.T) {
 }
 
 func TestAOneShotKeepsItsMarkWhereverItIsArranged(t *testing.T) {
-	oneShots := subsection("sub-one-shots", wsm.OneShotsSubsectionName, 1)
+	oneShots := subsection("sub-one-shots", workspacestate.OneShotsSubsectionName, 1)
 	oneShots.OneShots = true
 	cases := []struct {
 		name       string
-		workspaces []wsm.Workspace
-		subs       []wsm.Subsection
+		workspaces []workspacestate.Workspace
+		subs       []workspacestate.Subsection
 		want       []string
 	}{
 		{
 			name:       "filed in the one-shots subsection",
-			workspaces: []wsm.Workspace{placed(workspace("w-a", "a"), 1), marked(in(placed(workspace("w-s", "shot"), 2), oneShots))},
-			subs:       []wsm.Subsection{oneShots},
-			want:       []string{"a", "[" + wsm.OneShotsSubsectionName + ": shot]"},
+			workspaces: []workspacestate.Workspace{placed(workspace("w-a", "a"), 1), marked(in(placed(workspace("w-s", "shot"), 2), oneShots))},
+			subs:       []workspacestate.Subsection{oneShots},
+			want:       []string{"a", "[" + workspacestate.OneShotsSubsectionName + ": shot]"},
 		},
 		{
 			name:       "dragged out to the end of the unsectioned rows",
-			workspaces: []wsm.Workspace{placed(workspace("w-a", "a"), 1), marked(placed(workspace("w-s", "shot"), 2))},
+			workspaces: []workspacestate.Workspace{placed(workspace("w-a", "a"), 1), marked(placed(workspace("w-s", "shot"), 2))},
 			want:       []string{"a", "shot"},
 		},
 	}
@@ -475,9 +475,9 @@ func TestSettingAndClearingTheMarkLeavesTheRowWhereItIsArranged(t *testing.T) {
 	// Arrange -- each registry read redraws, and the mark moves nothing.
 	later := subsection("sub-later", "later", 1)
 	unmarked := in(placed(workspace("w1", "one"), 1), later)
-	at := func(ws wsm.Workspace) sidebar.Registry {
+	at := func(ws workspacestate.Workspace) sidebar.Registry {
 		reg := registry(ws, placed(workspace("w2", "two"), 2))
-		reg.Subsections = []wsm.Subsection{later}
+		reg.Subsections = []workspacestate.Subsection{later}
 		return reg
 	}
 	r, _ := newResolver(t)
@@ -507,7 +507,7 @@ func TestArrangedListsAOneShotWhereItIsArranged(t *testing.T) {
 	// Arrange
 	later := subsection("sub-later", "later", 1)
 	reg := registry(marked(in(placed(workspace("w1", "one"), 1), later)), placed(workspace("w2", "two"), 2))
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 
 	// Act
 	got := sidebar.Arranged(reg, dlog.NewTestLogger())
@@ -520,9 +520,9 @@ func TestArrangedListsAOneShotWhereItIsArranged(t *testing.T) {
 
 // mainWorkspace makes WS its repository's main workspace: the worktree whose
 // directory is the repository's, which leads the repository's own space
-// (wsm.Workspace.LeadsRepository).
-func mainWorkspace(ws wsm.Workspace) wsm.Workspace {
+// (workspacestate.Workspace.LeadsRepository).
+func mainWorkspace(ws workspacestate.Workspace) workspacestate.Workspace {
 	ws.Dir = repo.Dir
-	ws.Leads = wsm.SpaceRepository
+	ws.Leads = workspacestate.SpaceRepository
 	return ws
 }

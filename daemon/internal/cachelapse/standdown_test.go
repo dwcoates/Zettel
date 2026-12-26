@@ -10,7 +10,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // visitAt is when a settings pick started the harness workspace's shim.
@@ -18,7 +20,7 @@ var visitAt = now.Add(-time.Minute)
 
 // warm is a visible workspace whose last turn ended ten minutes ago, so a
 // beat is owed.
-func warm() wsm.Workspace {
+func warm() workspacestate.Workspace {
 	rec := visible()
 	ended := now.Add(-10 * time.Minute)
 	rec.LastTurnEndedAt = &ended
@@ -28,7 +30,7 @@ func warm() wsm.Workspace {
 
 // idleWarm is warm() with its last turn ended two hours ago, past the idle
 // grace, so a park its owner takes is taken at once.
-func idleWarm() wsm.Workspace {
+func idleWarm() workspacestate.Workspace {
 	rec := visible()
 	ended := now.Add(-2 * time.Hour)
 	rec.LastTurnEndedAt = &ended
@@ -38,14 +40,14 @@ func idleWarm() wsm.Workspace {
 
 // knownCold is a visible workspace whose cache was marked cold at its last
 // turn's end, so no beat is owed: a held keep-alive cadence's lapse.
-func knownCold() wsm.Workspace {
+func knownCold() workspacestate.Workspace {
 	rec := warm()
 	rec.CacheColdTurnAt = rec.LastTurnEndedAt
 	return rec
 }
 
 // visited is REC with a settings visit begun at visitAt.
-func visited(rec wsm.Workspace) wsm.Workspace {
+func visited(rec workspacestate.Workspace) workspacestate.Workspace {
 	at := visitAt
 	rec.SettingsVisitAt = &at
 	return rec
@@ -130,7 +132,7 @@ func TestEachOwnerIsGivenByWhyNoBeatIsOwed(t *testing.T) {
 		{name: "a closed workspace whose last beat is spent", arrange: func(h *harness) {
 			rec := idleWarm()
 			rec.Finished = true
-			rec.Finish = &wsm.Finish{At: now.Add(-3 * time.Hour)}
+			rec.Finish = &workspacestate.Finish{At: now.Add(-3 * time.Hour)}
 			h.db.records[theWorkspace] = rec
 		}, want: ownerCold},
 		{name: "a session idle past the cutoff before its beat", arrange: func(h *harness) {
@@ -180,7 +182,7 @@ func TestAnOwnerThatStandsIsRecordedAtInfoOnce(t *testing.T) {
 func TestAnAdoptedSessionKeepsItsOwnerAcrossAHandover(t *testing.T) {
 	tests := []struct {
 		name   string
-		rec    wsm.Workspace
+		rec    workspacestate.Workspace
 		assert func(t *testing.T, h *harness)
 	}{
 		{name: "a cold cache", rec: knownCold(), assert: func(t *testing.T, h *harness) {
@@ -330,7 +332,7 @@ func TestAVisitEndsOnlyOnceItsSessionIsStoodDown(t *testing.T) {
 			h := newHarness(t, visited(warm()))
 			h.serving = false
 			session := liveSession(theWorkspace)
-			session.Terminal = &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: tt.parkedAt}
+			session.Terminal = &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, At: tt.parkedAt}
 			h.db.sessions[theWorkspace] = session
 
 			// Act
@@ -785,7 +787,7 @@ func TestAWithheldStandDownIsTakenOnceTheWorkspaceIsHiddenAgain(t *testing.T) {
 // holdWhileItsCauseStands has H's roster hold every idle shim up with no end
 // of its own, as a one-shot's does.
 func holdWhileItsCauseStands(h *harness) {
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Indefinite: true} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{Indefinite: true} }
 }
 
 func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
@@ -793,7 +795,9 @@ func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
 	h := newHarness(t, knownCold())
 	holdWhileItsCauseStands(h)
 	h.reconcile("a session came up")
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Until: now.Add(time.Minute)} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold {
+		return visibilitystate.ShimHold{Until: now.Add(time.Minute)}
+	}
 
 	// Act
 	h.reconcile("its shim hold moved")
@@ -807,7 +811,7 @@ func TestAHoldThatEndedIsClearedFromTheFactsTable(t *testing.T) {
 func TestTheKeeperMirrorsTheSessionsStandingIntoTheFactsTable(t *testing.T) {
 	tests := []struct {
 		name    string
-		rec     wsm.Workspace
+		rec     workspacestate.Workspace
 		arrange func(h *harness)
 		want    sessionwhy.Facts
 	}{
@@ -866,19 +870,19 @@ func TestASessionNoLongerServedIsForgottenInTheFactsTable(t *testing.T) {
 func TestAnIdleParkFollowsTheWorkspacesShimHold(t *testing.T) {
 	tests := []struct {
 		name       string
-		hold       wsm.ShimHold
+		hold       visibilitystate.ShimHold
 		wantParked bool
 		wantArmed  bool
 	}{
-		{name: "a hold while its cause stands arms nothing and parks nothing", hold: wsm.ShimHold{Indefinite: true}},
-		{name: "a hold that ends later arms the park at its end", hold: wsm.ShimHold{Until: now.Add(time.Minute)}, wantArmed: true},
-		{name: "no hold parks the idle session at once", hold: wsm.ShimHold{}, wantParked: true},
+		{name: "a hold while its cause stands arms nothing and parks nothing", hold: visibilitystate.ShimHold{Indefinite: true}},
+		{name: "a hold that ends later arms the park at its end", hold: visibilitystate.ShimHold{Until: now.Add(time.Minute)}, wantArmed: true},
+		{name: "no hold parks the idle session at once", hold: visibilitystate.ShimHold{}, wantParked: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, knownCold())
-			h.hold = func(ids.WorkspaceID) wsm.ShimHold { return tt.hold }
+			h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return tt.hold }
 
 			// Act
 			h.reconcile("a session came up")
@@ -899,7 +903,7 @@ func TestAShimHoldChangeReconcilesTheWorkspace(t *testing.T) {
 	h := newHarness(t, knownCold())
 	holdWhileItsCauseStands(h)
 	h.reconcile("a session came up")
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
 
 	// Act
 	h.keeper.ShimHoldChanged(theWorkspace)
@@ -924,7 +928,7 @@ func TestASessionBroughtUpForWorkIsNeverParkedBeforeItsTurnCloses(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: no roster hold at all, which alone would park it.
 			h := newHarness(t, knownCold())
-			h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} }
+			h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
 			s := liveSession(theWorkspace)
 			up := now.Add(-tt.upAgo)
 			s.WorkBroughtUpAt = &up
@@ -946,9 +950,9 @@ func TestClosingAWorkspaceInRemoteControlStandsNothingDown(t *testing.T) {
 	// and remote control on, as a workspace's mode stands by default.
 	rec := warm()
 	rec.Finished = true
-	rec.Finish = &wsm.Finish{At: now}
+	rec.Finish = &workspacestate.Finish{At: now}
 	h := newHarness(t, rec)
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
 	h.db.remote = map[ids.WorkspaceID]bool{theWorkspace: true}
 
 	// Act
@@ -972,9 +976,9 @@ func TestAClosedWorkspacesSessionIsParkedAtOnceAndOwesOneLastBeat(t *testing.T) 
 	// resource allocation holding it, as the roster says of a closed workspace.
 	rec := warm()
 	rec.Finished = true
-	rec.Finish = &wsm.Finish{At: now}
+	rec.Finish = &workspacestate.Finish{At: now}
 	h := newHarness(t, rec)
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold { return visibilitystate.ShimHold{} }
 
 	// Act
 	h.reconcile("the workspace was closed or reopened")

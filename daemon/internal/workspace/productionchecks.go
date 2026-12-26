@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // THE PRODUCTION-CHECKS CHIP (topbar productionchecks.go) states the
@@ -63,7 +63,7 @@ func (v *verbs) RestateProductionChecks(ctx context.Context, scope merge.Reposit
 		log.Error(opProductionChecks, "could not list the repositories to restate a production-checks chip; its workspaces' chips are stale", dlog.WithCause(fields, err))
 		return fmt.Errorf("list the repositories: %w", err)
 	}
-	repository, found := wsm.RepositoryNamed(repos, scope.ID, scope.Dir)
+	repository, found := workspacestate.RepositoryNamed(repos, scope.ID, scope.Dir)
 	if !found {
 		err := fmt.Errorf("the registry holds no repository %q at %q", scope.ID, scope.Dir)
 		log.Error(opProductionChecks, "could not find the repository whose production-checks chip changed; its workspaces' chips are stale", dlog.WithCause(fields, err))

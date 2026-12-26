@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 func TestTheHoldsSplitTheHeadFromSpeculativeWork(t *testing.T) {
@@ -17,7 +18,7 @@ func TestTheHoldsSplitTheHeadFromSpeculativeWork(t *testing.T) {
 		paused          bool
 		serves          bool
 		check           string
-		finish          wsm.RemediationStep
+		finish          deploystate.RemediationStep
 		wantHead        bool
 		wantSpeculation bool
 	}{
@@ -26,12 +27,12 @@ func TestTheHoldsSplitTheHeadFromSpeculativeWork(t *testing.T) {
 		{name: "a queue a handover holds", wantHead: true, wantSpeculation: true},
 		{name: "a queue whose deploy's check is assessed holds only its head", serves: true, check: "owed", wantHead: true},
 		{name: "a queue whose deploy has a fix dispatched holds everything new", serves: true, check: "dispatched", wantHead: true, wantSpeculation: true},
-		{name: "a queue whose lead's finish gates with no check owed holds everything new", serves: true, finish: wsm.RemediationGating, wantHead: true, wantSpeculation: true},
-		{name: "a queue whose lead was sent back to fix holds everything new", serves: true, finish: wsm.RemediationFixing, wantHead: true, wantSpeculation: true},
-		{name: "a queue whose lead's finish lands holds everything new", serves: true, finish: wsm.RemediationLanding, wantHead: true, wantSpeculation: true},
-		{name: "a queue whose lead's finish starts its deploy holds everything new", serves: true, finish: wsm.RemediationDeploying, wantHead: true, wantSpeculation: true},
-		{name: "a finish whose deploy began holds nothing itself; its deploy's check does", serves: true, finish: wsm.RemediationDeployed},
-		{name: "a finish standing beside an assessed check holds everything new", serves: true, check: "owed", finish: wsm.RemediationGating, wantHead: true, wantSpeculation: true},
+		{name: "a queue whose lead's finish gates with no check owed holds everything new", serves: true, finish: deploystate.RemediationGating, wantHead: true, wantSpeculation: true},
+		{name: "a queue whose lead was sent back to fix holds everything new", serves: true, finish: deploystate.RemediationFixing, wantHead: true, wantSpeculation: true},
+		{name: "a queue whose lead's finish lands holds everything new", serves: true, finish: deploystate.RemediationLanding, wantHead: true, wantSpeculation: true},
+		{name: "a queue whose lead's finish starts its deploy holds everything new", serves: true, finish: deploystate.RemediationDeploying, wantHead: true, wantSpeculation: true},
+		{name: "a finish whose deploy began holds nothing itself; its deploy's check does", serves: true, finish: deploystate.RemediationDeployed},
+		{name: "a finish standing beside an assessed check holds everything new", serves: true, check: "owed", finish: deploystate.RemediationGating, wantHead: true, wantSpeculation: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -161,7 +162,7 @@ func TestAMergeWhoseWorkspaceIsServedElsewhereIsPassedOverAndKeepsItsPlace(t *te
 	if got := c.runner.ran(c.dirs["ws-b"]); got == 0 {
 		t.Fatal("the merge behind the passed-over one never ran its gate")
 	}
-	if len(line) != 1 || line[0].Workspace != theWorkspace || line[0].State != wsm.MergeQueued {
+	if len(line) != 1 || line[0].Workspace != theWorkspace || line[0].State != mergestate.MergeQueued {
 		t.Fatalf("line = %+v, want ws-b gone through and the passed-over merge waiting at the front", line)
 	}
 }
@@ -323,39 +324,39 @@ func TestQueueHeldAnswersAnUnreadableDeployCheckHold(t *testing.T) {
 
 // standFinishAt records merge queue lead ws-fixer's finish of REPO standing
 // at STEP, walking it there through the store's own steps.
-func standFinishAt(t *testing.T, h *harness, repo wsm.RepoKey, step wsm.RemediationStep) {
+func standFinishAt(t *testing.T, h *harness, repo mergestate.RepoKey, step deploystate.RemediationStep) {
 	t.Helper()
 	standFinish(t, h, repo, step, true)
 }
 
 // standFinish is standFinishAt for a finish that serves an escalated or
 // undispatched check (SERVESESCALATION) or a fix dispatched for one.
-func standFinish(t *testing.T, h *harness, repo wsm.RepoKey, step wsm.RemediationStep, servesEscalation bool) {
+func standFinish(t *testing.T, h *harness, repo mergestate.RepoKey, step deploystate.RemediationStep, servesEscalation bool) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: repo, StartedAt: epochPause, ServesEscalation: servesEscalation}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: repo, StartedAt: epochPause, ServesEscalation: servesEscalation}); err != nil {
 		t.Fatal(err)
 	}
-	walk := map[wsm.RemediationStep][]wsm.RemediationStep{
-		wsm.RemediationGating:    nil,
-		wsm.RemediationFixing:    {wsm.RemediationFixing},
-		wsm.RemediationLanding:   {wsm.RemediationLanding},
-		wsm.RemediationDeploying: {wsm.RemediationLanding, wsm.RemediationDeploying},
-		wsm.RemediationDeployed:  {wsm.RemediationLanding, wsm.RemediationDeploying, wsm.RemediationDeployed},
+	walk := map[deploystate.RemediationStep][]deploystate.RemediationStep{
+		deploystate.RemediationGating:    nil,
+		deploystate.RemediationFixing:    {deploystate.RemediationFixing},
+		deploystate.RemediationLanding:   {deploystate.RemediationLanding},
+		deploystate.RemediationDeploying: {deploystate.RemediationLanding, deploystate.RemediationDeploying},
+		deploystate.RemediationDeployed:  {deploystate.RemediationLanding, deploystate.RemediationDeploying, deploystate.RemediationDeployed},
 	}[step]
 	walkFinish(t, h, epochPause, walk...)
 }
 
 // walkFinish moves ws-fixer's finish from its gate through PATH, at AT. A move
 // to fixing sends it back with aFixerTurn, a brief the lead has.
-func walkFinish(t *testing.T, h *harness, at time.Time, path ...wsm.RemediationStep) {
+func walkFinish(t *testing.T, h *harness, at time.Time, path ...deploystate.RemediationStep) {
 	t.Helper()
 	ctx := context.Background()
-	from := wsm.RemediationGating
+	from := deploystate.RemediationGating
 	for _, to := range path {
 		var moved bool
 		var err error
-		if to == wsm.RemediationFixing {
+		if to == deploystate.RemediationFixing {
 			moved, _, err = h.db.SendRemediationBack(ctx, "ws-fixer", from, aFixerTurn, at)
 		} else {
 			moved, err = h.db.AdvanceRemediationFinish(ctx, "ws-fixer", from, to, at)
@@ -371,10 +372,10 @@ func TestADeployHoldAnswersEveryHolder(t *testing.T) {
 	chainStart := deployStarted
 	finishStart := deployStarted.Add(time.Minute)
 	deployingSince := deployStarted.Add(-time.Minute)
-	check := &wsm.DeployCheck{ChainStartedAt: chainStart}
-	dispatched := &wsm.DeployCheck{ChainStartedAt: chainStart, Dispatched: true}
-	finish := &wsm.RemediationFinish{StartedAt: finishStart}
-	deploying := &wsm.DeployingMerge{DeployingSince: deployingSince}
+	check := &deploystate.DeployCheck{ChainStartedAt: chainStart}
+	dispatched := &deploystate.DeployCheck{ChainStartedAt: chainStart, Dispatched: true}
+	finish := &deploystate.RemediationFinish{StartedAt: finishStart}
+	deploying := &deploystate.DeployingMerge{DeployingSince: deployingSince}
 	tests := []struct {
 		name            string
 		hold            deployHold

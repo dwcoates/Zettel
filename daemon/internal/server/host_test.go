@@ -10,6 +10,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -21,7 +25,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 )
 
 // liveFacts is the arrangement a live session needs: an identity and a
@@ -67,7 +70,7 @@ func TestAWorkspaceWithNoSessionComposesTheNoneArm(t *testing.T) {
 func TestALiveSessionComposesTheExistingLiveArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
 	// Act.
@@ -87,7 +90,7 @@ func TestALiveSessionComposesTheExistingLiveArm(t *testing.T) {
 func TestTheExistingArmCarriesTheMintedSessionIdentity(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
 	// Act.
@@ -104,7 +107,7 @@ func TestTheExistingArmCarriesTheMintedSessionIdentity(t *testing.T) {
 func TestTheLiveArmCarriesTheControllerGeneration(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
 	// Act.
@@ -121,7 +124,7 @@ func TestTheLiveArmCarriesTheControllerGeneration(t *testing.T) {
 func TestADetachedShimIsReportedAsUnattached(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	facts := liveFacts()
 	facts.ShimAttached = false
 	h.Facts.facts[testWorkspaceID] = facts
@@ -141,9 +144,9 @@ func TestADetachedShimIsReportedAsUnattached(t *testing.T) {
 func TestATerminalSessionComposesTheTerminalArm(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
 		Workspace: testWorkspaceID,
-		Terminal:  &wsm.SessionTerminal{Kind: "killed"},
+		Terminal:  &sessionstate.SessionTerminal{Kind: "killed"},
 	}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
@@ -161,10 +164,10 @@ func TestATerminalSessionComposesTheTerminalArm(t *testing.T) {
 func TestAKilledSessionIsRehydratable(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
 		Workspace:       testWorkspaceID,
 		VendorSessionID: "vendor-1",
-		Terminal:        &wsm.SessionTerminal{Kind: "killed"},
+		Terminal:        &sessionstate.SessionTerminal{Kind: "killed"},
 	}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
@@ -182,10 +185,10 @@ func TestAKilledSessionIsRehydratable(t *testing.T) {
 func TestADeletedSessionIsNotRehydratable(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
 		Workspace:       testWorkspaceID,
 		VendorSessionID: "vendor-1",
-		Terminal:        &wsm.SessionTerminal{Kind: "deleted"},
+		Terminal:        &sessionstate.SessionTerminal{Kind: "deleted"},
 	}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
@@ -207,7 +210,7 @@ func TestADeletedSessionIsNotRehydratable(t *testing.T) {
 func TestASessionWithNoFactsWithholdsTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 	log, err := surface.workspaceLog(context.Background(), "WatchHostWorkspace", testWorkspaceID)
 	if err != nil {
@@ -228,7 +231,7 @@ func TestASessionWithNoFactsWithholdsTheView(t *testing.T) {
 func TestFactsWithNoSessionIdentityWithholdTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	facts := liveFacts()
 	facts.SessionID = ""
 	h.Facts.facts[testWorkspaceID] = facts
@@ -251,7 +254,7 @@ func TestFactsWithNoSessionIdentityWithholdTheView(t *testing.T) {
 func TestFactsWithNoGenerationWithholdTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	facts := liveFacts()
 	facts.Generation = ""
 	h.Facts.facts[testWorkspaceID] = facts
@@ -275,7 +278,7 @@ func TestFactsWithNoGenerationWithholdTheView(t *testing.T) {
 func TestAFailingLeaseReadWithholdsTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 	h.DB.leaseErr = errors.New("the state client will not read")
 	surface := h.Server.(*server)
@@ -316,7 +319,7 @@ func TestNamingCarriesTheDerivedSlug(t *testing.T) {
 func TestAnUnnamedWorkspaceLeavesTheSlugUnset(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.workspaces[testWorkspaceID] = wsm.Workspace{ID: testWorkspaceID, Dir: testWorkspaceDir}
+	h.DB.workspaces[testWorkspaceID] = workspacestate.Workspace{ID: testWorkspaceID, Dir: testWorkspaceDir}
 
 	// Act.
 	view := composeHost(t, h)
@@ -335,25 +338,25 @@ func TestAnUnnamedWorkspaceLeavesTheSlugUnset(t *testing.T) {
 func TestTheInitialPromptRidesTheHostView(t *testing.T) {
 	tests := []struct {
 		name string
-		jobs map[ids.WorkspaceID]wsm.CreationJob
+		jobs map[ids.WorkspaceID]workspacestate.CreationJob
 		want *conversationv1.UserSaid
 	}{
 		{
 			name: "a workspace created with a prompt carries it",
-			jobs: map[ids.WorkspaceID]wsm.CreationJob{
+			jobs: map[ids.WorkspaceID]workspacestate.CreationJob{
 				testWorkspaceID: {Workspace: testWorkspaceID, InitialPrompt: "fix the feed"},
 			},
 			want: feed.SaidText("fix the feed"),
 		},
 		{
 			name: "a workspace created without a prompt leaves it unset",
-			jobs: map[ids.WorkspaceID]wsm.CreationJob{
+			jobs: map[ids.WorkspaceID]workspacestate.CreationJob{
 				testWorkspaceID: {Workspace: testWorkspaceID},
 			},
 		},
 		{
 			name: "a blank prompt is no prompt",
-			jobs: map[ids.WorkspaceID]wsm.CreationJob{
+			jobs: map[ids.WorkspaceID]workspacestate.CreationJob{
 				testWorkspaceID: {Workspace: testWorkspaceID, InitialPrompt: " \n\t"},
 			},
 		},
@@ -443,7 +446,7 @@ func TestTheTitleStaysUnsetUntilTheVendorSuppliesOne(t *testing.T) {
 func TestTheVendorArmCarriesTheConversation(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
 		Workspace: testWorkspaceID, VendorSessionID: "vendor-1", ConfigDir: "/accounts/a",
 	}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
@@ -462,7 +465,7 @@ func TestTheVendorArmCarriesTheConversation(t *testing.T) {
 func TestTheVendorArmIsUnsetBeforeAConversationExists(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 
 	// Act.
@@ -493,7 +496,7 @@ func TestBackfillRendersEveryState(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+			h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 			facts := liveFacts()
 			facts.Backfill = test.state
 			h.Facts.facts[testWorkspaceID] = facts
@@ -513,7 +516,7 @@ func TestBackfillRendersEveryState(t *testing.T) {
 func TestAFailedBackfillCarriesTheSidecarsAccount(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	facts := liveFacts()
 	facts.Backfill = BackfillFailed
 	facts.BackfillDetail = "line 12 would not parse"
@@ -535,9 +538,9 @@ func TestAFailedBackfillCarriesTheSidecarsAccount(t *testing.T) {
 func TestTheLiveArmCarriesTheWorkspacesOpenFaults(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []wsm.Fault{{
+	h.Health.faults = []viewstate.Fault{{
 		Kind:     health.KindLinkSevered,
 		Detail:   "the link stopped serving",
 		OpenedAt: time.UnixMilli(1700000000000),
@@ -557,9 +560,9 @@ func TestTheLiveArmCarriesTheWorkspacesOpenFaults(t *testing.T) {
 func TestAFaultCarriesItsOpeningInstant(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []wsm.Fault{{
+	h.Health.faults = []viewstate.Fault{{
 		Kind: health.KindShimDied, Detail: "exited", OpenedAt: time.UnixMilli(1700000000000),
 	}}
 
@@ -589,9 +592,9 @@ func TestAFaultCarriesItsOpeningInstant(t *testing.T) {
 func TestAFaultKindWithNoTypedArmIsWithheldFromTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []wsm.Fault{{Kind: "bounce_disposition", Detail: "reconciled"}}
+	h.Health.faults = []viewstate.Fault{{Kind: "bounce_disposition", Detail: "reconciled"}}
 
 	// Act.
 	faults := composeHost(t, h).GetExisting().GetLive().GetFaults()
@@ -607,9 +610,9 @@ func TestAFaultKindWithNoTypedArmIsWithheldFromTheView(t *testing.T) {
 func TestAnArmlessFaultDoesNotWithholdTheArmedOnesBesideIt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []wsm.Fault{
+	h.Health.faults = []viewstate.Fault{
 		{Kind: "bounce_disposition", Detail: "reconciled"},
 		{Kind: health.KindShimDied, Detail: "exited"},
 	}
@@ -629,9 +632,9 @@ func TestAnArmlessFaultDoesNotWithholdTheArmedOnesBesideIt(t *testing.T) {
 func TestAnAbandonedConversationNoLongerCostsTheWholeView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
-	h.Health.faults = []wsm.Fault{
+	h.Health.faults = []viewstate.Fault{
 		{Kind: health.KindConversationAbandoned, Detail: "no transcript",
 			Evidence: map[string]string{"vendor_session_id": "sess-abc"}},
 	}
@@ -651,7 +654,7 @@ func TestAnAbandonedConversationNoLongerCostsTheWholeView(t *testing.T) {
 func TestAFailingFaultReadStillComposesTheView(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 	h.Health.faultsErr = errors.New("the state client will not read")
 
@@ -688,7 +691,7 @@ func TestPublishingPutsTheViewOnTheStateTopic(t *testing.T) {
 func TestAWithheldViewPublishesNothing(t *testing.T) {
 	// Arrange: a session record with no facts is the withholding case.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 
 	// Act.
@@ -738,7 +741,7 @@ func TestAChangedViewIsPublishedAgain(t *testing.T) {
 	<-views
 
 	// Act: the workspace acquires a session.
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 	surface.PublishHostWorkspace(ctx, testWorkspaceID)
 
@@ -761,11 +764,11 @@ func TestAChangedViewIsPublishedAgain(t *testing.T) {
 func TestAHibernatedSessionStaysLiveWithTheShimUnattached(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {
 		Workspace:       testWorkspaceID,
 		HostSessionID:   "host-1",
 		VendorSessionID: "vendor-1",
-		Terminal:        &wsm.SessionTerminal{Kind: wsm.TerminalParked},
+		Terminal:        &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked},
 	}}
 
 	// Act.
@@ -799,7 +802,7 @@ func TestPublishHostWorkspaceIsQuietWhenTheStreamsContextIsCancelled(t *testing.
 	}{
 		{name: "cancelled", resolve: context.Canceled, wantQuiet: true},
 		{name: "deadline exceeded", resolve: context.DeadlineExceeded, wantQuiet: true},
-		{name: "a forgotten workspace", resolve: fmt.Errorf("wsm: workspace %s: %w", testWorkspaceID, wsm.ErrNotFound), wantQuiet: true, wantInfo: "the workspace was forgotten; it has no host view to publish"},
+		{name: "a forgotten workspace", resolve: fmt.Errorf("wsm: workspace %s: %w", testWorkspaceID, statepkg.ErrNotFound), wantQuiet: true, wantInfo: "the workspace was forgotten; it has no host view to publish"},
 		{name: "a genuine workspace-read failure", resolve: errors.New("the state is gone"), wantQuiet: false},
 	}
 	for _, tc := range tests {
@@ -905,7 +908,7 @@ func awaitingIdentityDebug(log *recordingLogger) *logRecord {
 func TestAMissingHostIdentityIsATransientOnTheFirstWithholding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 	log := &recordingLogger{}
 
@@ -930,7 +933,7 @@ func TestAMissingHostIdentityIsATransientOnTheFirstWithholding(t *testing.T) {
 func TestAPersistentMissingHostIdentityEscalatesToError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 	current := time.Unix(1_700_000_000, 0)
 	surface.now = func() time.Time { return current }
@@ -960,7 +963,7 @@ func TestAPersistentMissingHostIdentityEscalatesToError(t *testing.T) {
 func TestAMissingHostIdentityWithinTheBoundStaysATransient(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 	current := time.Unix(1_700_000_000, 0)
 	surface.now = func() time.Time { return current }
@@ -988,7 +991,7 @@ func TestAMissingHostIdentityWithinTheBoundStaysATransient(t *testing.T) {
 func TestComposingAHostIdentityClearsTheTransientWindow(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	surface := h.Server.(*server)
 	current := time.Unix(1_700_000_000, 0)
 	surface.now = func() time.Time { return current }
@@ -1053,7 +1056,7 @@ func TestHostFaultFillsEveryTypedArm(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			// Arrange in the table. Act.
-			got, ok := hostFault(wsm.Fault{Kind: tt.kind})
+			got, ok := hostFault(viewstate.Fault{Kind: tt.kind})
 			// Assert.
 			if !ok {
 				t.Fatalf("hostFault(%q) withheld a kind that has an arm", tt.kind)
@@ -1072,7 +1075,7 @@ func TestHostFaultFillsEveryTypedArm(t *testing.T) {
 // arm as of 2026-09-12, and the id it abandoned is the evidence it carries.
 func TestAnAbandonedConversationReachesTheHostView(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(wsm.Fault{
+	got, ok := hostFault(viewstate.Fault{
 		Kind:     health.KindConversationAbandoned,
 		Detail:   "the recorded conversation had no transcript; the session came up fresh",
 		Evidence: map[string]string{"vendor_session_id": "sess-abc"},
@@ -1090,7 +1093,7 @@ func TestAnAbandonedConversationReachesTheHostView(t *testing.T) {
 // and for what handle.
 func TestARefusedWatchOpenReachesTheHostViewWithItsHandle(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(wsm.Fault{
+	got, ok := hostFault(viewstate.Fault{
 		Kind:     health.KindWatchOpenRefused,
 		Evidence: map[string]string{"operation": "watch_agent", "handle": "sub-1"},
 	})
@@ -1108,7 +1111,7 @@ func TestARefusedWatchOpenReachesTheHostViewWithItsHandle(t *testing.T) {
 // so the host stream is one of the two surfaces that can spell it at all.
 func TestAnExpiredAdoptionWindowReachesTheHostViewWithItsWindow(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(wsm.Fault{
+	got, ok := hostFault(viewstate.Fault{
 		Kind:     health.KindAdoptionWindowExpired,
 		Evidence: map[string]string{"adoption_window": "30s"},
 	})
@@ -1124,7 +1127,7 @@ func TestAnExpiredAdoptionWindowReachesTheHostViewWithItsWindow(t *testing.T) {
 // declared is withheld too: the renderer never puts an unset oneof on the wire.
 func TestAnUnknownFaultKindIsWithheldFromTheHostView(t *testing.T) {
 	// Arrange. Act.
-	got, ok := hostFault(wsm.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
+	got, ok := hostFault(viewstate.Fault{Kind: "something_nobody_landed", Detail: "the evidence"})
 
 	// Assert.
 	if ok || got != nil {
@@ -1142,7 +1145,7 @@ func TestPublishHostWorkspaceSurvivesAWorkspaceThatOwnsNoLogSink(t *testing.T) {
 	h := newHarness(t, func(d *Deps) {
 		d.Log = &fakeSurfaces{global: log, workspaceErr: errors.New("the workspace owns no sink")}
 	})
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 	h.Facts.facts[testWorkspaceID] = liveFacts()
 	surface := h.Server.(*server)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1171,7 +1174,7 @@ func TestPublishHostWorkspaceSurvivesAWorkspaceThatOwnsNoLogSink(t *testing.T) {
 // a terminal that named nothing from one whose answer resolved to no row.
 func TestAnUnresolvedFinalAnswerReachesTheHostView(t *testing.T) {
 	// Arrange, Act.
-	got, ok := hostFault(wsm.Fault{
+	got, ok := hostFault(viewstate.Fault{
 		Kind: health.KindFinalAnswerUnresolved,
 		Evidence: map[string]string{
 			"turn": "turn-7", "unit": "msg_01:0", "why": "stalled",
@@ -1239,8 +1242,8 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 	tests := []struct {
 		name   string
 		held   bool
-		holder wsm.LeaseHolder
-		policy wsm.LeasePolicy
+		holder sessionstate.LeaseHolder
+		policy sessionstate.LeasePolicy
 		want   func(*zettelv1.HostSessionLive) bool
 	}{
 		{
@@ -1249,37 +1252,37 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 		},
 		{
 			name: "a merge holding work is open",
-			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyHold,
+			held: true, holder: sessionstate.HolderMerge, policy: sessionstate.PolicyHold,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetOpen() != nil },
 		},
 		{
 			name: "a merge refusing work is merging",
-			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyRefuse,
+			held: true, holder: sessionstate.HolderMerge, policy: sessionstate.PolicyRefuse,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetMerging() != nil },
 		},
 		{
 			name: "a merge lease an older build parked is merging",
-			held: true, holder: wsm.HolderMerge, policy: wsm.PolicyParked,
+			held: true, holder: sessionstate.HolderMerge, policy: sessionstate.PolicyParked,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetMerging() != nil },
 		},
 		{
 			name: "a restart is restarting",
-			held: true, holder: wsm.HolderRestart, policy: wsm.PolicyHold,
+			held: true, holder: sessionstate.HolderRestart, policy: sessionstate.PolicyHold,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetRestarting() != nil },
 		},
 		{
 			name: "a drain is draining",
-			held: true, holder: wsm.HolderDrain, policy: wsm.PolicyHold,
+			held: true, holder: sessionstate.HolderDrain, policy: sessionstate.PolicyHold,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 		{
 			name: "a hibernation is draining",
-			held: true, holder: wsm.HolderHibernate, policy: wsm.PolicyHold,
+			held: true, holder: sessionstate.HolderHibernate, policy: sessionstate.PolicyHold,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 		{
 			name: "a finish is draining",
-			held: true, holder: wsm.HolderFinish, policy: wsm.PolicyRefuse,
+			held: true, holder: sessionstate.HolderFinish, policy: sessionstate.PolicyRefuse,
 			want: func(l *zettelv1.HostSessionLive) bool { return l.GetDraining() != nil },
 		},
 	}
@@ -1288,10 +1291,10 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
+			h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID}}
 			h.Facts.facts[testWorkspaceID] = liveFacts()
 			if test.held {
-				h.DB.leases = map[ids.WorkspaceID]wsm.Lease{testWorkspaceID: {
+				h.DB.leases = map[ids.WorkspaceID]sessionstate.Lease{testWorkspaceID: {
 					Workspace: testWorkspaceID, Holder: test.holder, Policy: test.policy,
 				}}
 			}
@@ -1309,7 +1312,7 @@ func TestTheComposerGateFollowsTheOccupancyLeaseWithNothingParked(t *testing.T) 
 
 func TestHostFaultCarriesTheVendorRetryEvidence(t *testing.T) {
 	// Arrange
-	f := wsm.Fault{Kind: health.KindVendorStartRetrying, Evidence: map[string]string{
+	f := viewstate.Fault{Kind: health.KindVendorStartRetrying, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "2", health.EvidenceCause: "stream ended before ready",
 		health.EvidenceFailingSinceMs: "1700000000000",
 	}}
@@ -1326,7 +1329,7 @@ func TestHostFaultCarriesTheVendorRetryEvidence(t *testing.T) {
 
 func TestHostFaultCarriesTheVendorRejectionCause(t *testing.T) {
 	// Arrange
-	f := wsm.Fault{Kind: health.KindVendorStartRejected, Evidence: map[string]string{health.EvidenceCause: "model missing"}}
+	f := viewstate.Fault{Kind: health.KindVendorStartRejected, Evidence: map[string]string{health.EvidenceCause: "model missing"}}
 
 	// Act
 	got, _ := hostFault(f)
@@ -1339,7 +1342,7 @@ func TestHostFaultCarriesTheVendorRejectionCause(t *testing.T) {
 
 func TestHostFaultCarriesTheVendorFailedLastCause(t *testing.T) {
 	// Arrange
-	f := wsm.Fault{Kind: health.KindVendorStartFailed, Evidence: map[string]string{
+	f := viewstate.Fault{Kind: health.KindVendorStartFailed, Evidence: map[string]string{
 		health.EvidenceFailedAttempts: "40", health.EvidenceCause: "liveness timeout",
 		health.EvidenceFailingSinceMs: "1700000000000",
 	}}
@@ -1357,7 +1360,7 @@ func TestHostFaultCarriesTheVendorFailedLastCause(t *testing.T) {
 func TestHostFaultCarriesTheUndeliveredKeepalivesCauseAndDue(t *testing.T) {
 	// Arrange
 	due := time.UnixMilli(1_700_000_000_000)
-	f := wsm.Fault{Kind: health.KindKeepaliveUndelivered, Evidence: health.KeepaliveUndeliveredEvidence("the shim could not be asked", due)}
+	f := viewstate.Fault{Kind: health.KindKeepaliveUndelivered, Evidence: health.KeepaliveUndeliveredEvidence("the shim could not be asked", due)}
 
 	// Act
 	got, _ := hostFault(f)
@@ -1577,7 +1580,7 @@ func TestLogHostStreamReadLeavesTheCallersFieldsAlone(t *testing.T) {
 // a missing record under a read of something else a live workspace owns, stay
 // ERROR.
 func TestHostViewForAWorkspaceForgottenMeanwhileIsRecordedAtInfo(t *testing.T) {
-	notFound := fmt.Errorf("wsm: workspace %s: %w", testWorkspaceID, wsm.ErrNotFound)
+	notFound := fmt.Errorf("wsm: workspace %s: %w", testWorkspaceID, statepkg.ErrNotFound)
 	tests := []struct {
 		name          string
 		reads         []error
@@ -1629,7 +1632,7 @@ func TestHostViewForAWorkspaceForgottenMeanwhileIsRecordedAtInfo(t *testing.T) {
 func TestAMissingRecordUnderAnotherHostReadStaysAnError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.DB.sessionErr = fmt.Errorf("session: %w", wsm.ErrNotFound)
+	h.DB.sessionErr = fmt.Errorf("session: %w", statepkg.ErrNotFound)
 	log := &recordingLogger{}
 
 	// Act.

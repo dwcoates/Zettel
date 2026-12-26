@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -20,7 +22,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // ONE STATUS, EVERY SURFACE (owner ruling, 2026-09-28). The footer strip, the
@@ -49,7 +50,7 @@ type surfaces struct {
 // workspace on both, and puts the footer's two client hops up: the roster
 // observes no client stream, so a hop down is a footer-only fact outside this
 // suite's walk.
-func newSurfaces(t *testing.T, session *wsm.Session) *surfaces {
+func newSurfaces(t *testing.T, session *sessionstate.Session) *surfaces {
 	t.Helper()
 	colors, err := vocab.LoadRenderColors(repoVocabDir)
 	if err != nil {
@@ -74,7 +75,7 @@ func newSurfaces(t *testing.T, session *wsm.Session) *surfaces {
 	f.SetParticipants(theWS, true, true)
 	reg := registry(workspace(string(theWS), "one"))
 	if session != nil {
-		reg.Sessions = []wsm.Session{*session}
+		reg.Sessions = []sessionstate.Session{*session}
 	}
 	r.SetRegistry(reg)
 	return &surfaces{footer: f, roster: r, logs: []*dlog.TestSurfaces{footerLogs, rosterLogs}, turn: ids.TurnID("turn-1")}
@@ -93,7 +94,7 @@ func (s *surfaces) startTurn() {
 
 // endTurn delivers the main agent's terminal to both, and the daemon's own
 // close to both, which is what raises a failed turn's fault on each.
-func (s *surfaces) endTurn(success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure, how wsm.TurnClose) {
+func (s *surfaces) endTurn(success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure, how promptstate.TurnClose) {
 	turn := s.turn
 	s.footer.OnAgentTerminal(theWS, agent("main"), &turn, success, failure)
 	s.roster.OnAgentTerminal(theWS, agent("main"), &turn, success, failure)
@@ -101,7 +102,7 @@ func (s *surfaces) endTurn(success *conversationv1.AgentSuccess, failure *conver
 }
 
 // closeTurn delivers the close the prompt queue's door recorded to both.
-func (s *surfaces) closeTurn(how wsm.TurnClose) {
+func (s *surfaces) closeTurn(how promptstate.TurnClose) {
 	s.footer.SetTurnEnded(theWS, how)
 	s.roster.SetTurnEnded(theWS, how)
 }
@@ -211,14 +212,14 @@ var turnCases = []turnCase{
 		s.startTurn()
 		s.endTurn(&conversationv1.AgentSuccess{
 			Outcome: &conversationv1.AgentSuccess_Completed{Completed: &conversationv1.AgentCompleted{}},
-		}, nil, wsm.CloseCompleted)
+		}, nil, promptstate.CloseCompleted)
 	}},
 	{name: "interrupted", apply: func(s *surfaces) {
 		s.startTurn()
 		s.endTurn(&conversationv1.AgentSuccess{
 			Outcome: &conversationv1.AgentSuccess_Interrupted{Interrupted: &conversationv1.AgentInterrupted{
 				Cause: &conversationv1.AgentInterrupted_ByUser{ByUser: &conversationv1.AgentInterruptedByUser{}}}},
-		}, nil, wsm.CloseKilled)
+		}, nil, promptstate.CloseKilled)
 	}},
 	{name: "vendor refused", apply: func(s *surfaces) {
 		s.startTurn()
@@ -226,13 +227,13 @@ var turnCases = []turnCase{
 			Failure: &conversationv1.AgentFailure_ApiRequestFailed{ApiRequestFailed: &conversationv1.ApiRequestFailed{
 				Kind: &conversationv1.ApiRequestFailed_AuthenticationFailed{
 					AuthenticationFailed: &conversationv1.ApiAuthenticationFailed{}}}},
-		}, wsm.CloseFailed)
+		}, promptstate.CloseFailed)
 	}},
 	{name: "vendor refused, then the session restarted", apply: func(s *surfaces) {
 		s.startTurn()
 		s.endTurn(nil, &conversationv1.AgentFailure{
 			Failure: &conversationv1.AgentFailure_ModelError{ModelError: &conversationv1.AgentModelError{}},
-		}, wsm.CloseFailed)
+		}, promptstate.CloseFailed)
 		started := &conversationv1.SessionStarted{VendorSessionId: "vendor-2"}
 		s.footer.OnSessionStarted(theWS, started)
 		s.roster.OnSessionStarted(theWS, started)
@@ -241,13 +242,13 @@ var turnCases = []turnCase{
 		s.startTurn()
 		s.endTurn(nil, &conversationv1.AgentFailure{
 			Failure: &conversationv1.AgentFailure_ExecutionError{ExecutionError: &conversationv1.AgentExecutionError{}},
-		}, wsm.CloseFailed)
+		}, promptstate.CloseFailed)
 	}},
 	{name: "an expected stop", apply: func(s *surfaces) {
 		s.startTurn()
 		s.endTurn(nil, &conversationv1.AgentFailure{
 			Failure: &conversationv1.AgentFailure_StopHookPrevented{StopHookPrevented: &conversationv1.AgentStoppedByStopHook{}},
-		}, wsm.CloseFailed)
+		}, promptstate.CloseFailed)
 	}},
 	{name: "the query died mid-turn", apply: func(s *surfaces) {
 		s.startTurn()
@@ -256,21 +257,21 @@ var turnCases = []turnCase{
 		}
 		s.footer.OnSessionUpdate(theWS, died)
 		s.roster.OnSessionUpdate(theWS, died)
-		s.closeTurn(wsm.CloseFailed)
+		s.closeTurn(promptstate.CloseFailed)
 	}},
 	{name: "the agent process died with the turn", apply: func(s *surfaces) {
 		s.startTurn()
-		s.closeTurn(wsm.CloseAgentDied)
+		s.closeTurn(promptstate.CloseAgentDied)
 	}},
 	{name: "a turn closed as orphaned", apply: func(s *surfaces) {
 		s.startTurn()
-		s.closeTurn(wsm.CloseOrphaned)
+		s.closeTurn(promptstate.CloseOrphaned)
 	}},
 	{name: "a turn the vendor ended, then the next turn", apply: func(s *surfaces) {
 		s.startTurn()
 		s.endTurn(nil, &conversationv1.AgentFailure{
 			Failure: &conversationv1.AgentFailure_MaxTurns{MaxTurns: &conversationv1.AgentMaxTurnsReached{}},
-		}, wsm.CloseFailed)
+		}, promptstate.CloseFailed)
 		s.startTurn()
 	}},
 	{name: "the allowance rejected", apply: func(s *surfaces) {
@@ -504,12 +505,12 @@ func TestTheFooterAndTheRosterAlwaysMakeTheSameCoarseClaim(t *testing.T) {
 			}
 			lc := caseNamed(t, "link", linkCases, func(c linkCase) string { return c.name }, row.link)
 			tc := caseNamed(t, "turn", turnCases, func(c turnCase) string { return c.name }, row.turn)
-			var session *wsm.Session
+			var session *sessionstate.Session
 			if lc.session || row.parked {
-				session = &wsm.Session{Workspace: theWS}
+				session = &sessionstate.Session{Workspace: theWS}
 			}
 			if row.parked {
-				session.Terminal = &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: epoch}
+				session.Terminal = &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, At: epoch}
 			}
 			s := newSurfaces(t, session)
 			lc.apply(s)
@@ -595,7 +596,7 @@ func TestTheFooterAndTheRosterAgreeWhereTheWalkNeverReaches(t *testing.T) {
 			work := kinds.CreatedSubagent(agent("main"), "work-1", "sub-1", "general-purpose", epoch.UnixMilli())
 			s.footer.OnDetachedWork(theWS, agent("main"), work)
 			s.roster.OnDetachedWork(theWS, agent("main"), work)
-			s.closeTurn(wsm.CloseCompleted)
+			s.closeTurn(promptstate.CloseCompleted)
 			s.roster.SetInteracted(theWS, afterTurnEnd)
 		}},
 		{name: "a self-scheduled wakeup where the footer reads idle", wantFooter: "waiting/wakeup", want: "ready", apply: func(t *testing.T, s *surfaces) {
@@ -616,7 +617,7 @@ func TestTheFooterAndTheRosterAgreeWhereTheWalkNeverReaches(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := newSurfaces(t, &wsm.Session{Workspace: theWS})
+			s := newSurfaces(t, &sessionstate.Session{Workspace: theWS})
 			s.link(shimclient.LinkConnected)
 
 			// Act

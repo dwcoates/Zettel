@@ -24,7 +24,9 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 )
 
@@ -234,11 +236,11 @@ func (s *sequence) Run(ctx context.Context) (Report, error) {
 		// A RETIRED REPOSITORY'S WORKSPACES ARE GONE with it, its open merge
 		// queue lead among them (the retire deleted every row of the
 		// repository), so none of them is brought up.
-		retired := map[wsm.RepoID]bool{}
+		retired := map[ids.RepoID]bool{}
 		for _, repo := range report.RetiredRepositories {
 			retired[repo] = true
 		}
-		clientless = slices.DeleteFunc(clientless, func(ws wsm.Workspace) bool { return retired[ws.Repo] })
+		clientless = slices.DeleteFunc(clientless, func(ws workspacestate.Workspace) bool { return retired[ws.Repo] })
 		up, left, facts, err := s.leaveNotUp(ctx, log, clientless)
 		if err != nil {
 			return Report{}, err
@@ -348,7 +350,7 @@ func (s lastBoot) sweepStaleSockets(log dlog.Logger, report *Report) {
 // such a row is an invariant violation a leaked close path left behind — it is
 // repaired through that same helper and stated at ERROR. Left alone, every
 // later handover transferred it (2026-09-27, 498b3b658c074bf4).
-func (s lastBoot) releaseClosedServing(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) releaseClosedServing(ctx context.Context, log dlog.Logger, workspaces []workspacestate.Workspace, report *Report) error {
 	const op = "daemon.boot.release_closed_serving"
 	for _, ws := range workspaces {
 		if !ws.Finished {
@@ -375,7 +377,7 @@ func (s lastBoot) releaseClosedServing(ctx context.Context, log dlog.Logger, wor
 		// The row is finished already, so its first finish's record stands and
 		// this finish only releases the serving ownership (wsm.MarkFinished);
 		// the record it would have written is never read.
-		if err := s.deps.DB.MarkFinished(ctx, ws.ID, wsm.Finish{At: s.now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}); err != nil {
+		if err := s.deps.DB.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: s.now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 			fields["error"] = err.Error()
 			log.Error(op, "could not release a closed workspace's serving ownership", fields)
 			return fmt.Errorf("boot: release the serving ownership of closed workspace %s: %w", ws.ID, err)
@@ -411,7 +413,7 @@ func (s lastBoot) releaseGoneServing(ctx context.Context, log dlog.Logger, repor
 		return nil
 	}
 	log.Info(op, "released the serving rows naming daemons that no longer run; this daemon claims each workspace it brings up or registers",
-		dlog.Merge(dlog.Context{"instance": string(s.deps.Instance)}, wsm.ReleasedServingContext(released)))
+		dlog.Merge(dlog.Context{"instance": string(s.deps.Instance)}, sessionstate.ReleasedServingContext(released)))
 	return nil
 }
 
@@ -436,7 +438,7 @@ func (s lastBoot) releaseGoneServing(ctx context.Context, log dlog.Logger, repor
 // reason an unreadable lock is never read as free: "could not tell" is not the
 // answer this step needs, and closing a workspace on it would tear down the
 // editor state of a workspace that is merely unreachable this instant.
-func (s lastBoot) closeMissingDirs(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) closeMissingDirs(ctx context.Context, log dlog.Logger, workspaces []workspacestate.Workspace, report *Report) error {
 	for i := range workspaces {
 		ws := &workspaces[i]
 		// A WORKSPACE THAT OWES ITS WORKTREE HAS NO DIRECTORY YET, and none is
@@ -497,7 +499,7 @@ func (s lastBoot) closeMissingDirs(ctx context.Context, log dlog.Logger, workspa
 // what the workspace is. The dial's outcome is filled in by the concurrent
 // pass and read by the sequential one that follows it.
 type survivor struct {
-	ws         wsm.Workspace
+	ws         workspacestate.Workspace
 	socketPath string
 	// inert marks a survivor reached through its LISTENING SOCKET while its
 	// workspace lock read FREE. The shim takes that lock at StartSession and
@@ -528,8 +530,8 @@ type survivor struct {
 // Everything that touches the report or the state root stays on this
 // goroutine and in workspace order, so the boot's outcome does not depend on
 // which dial answered first.
-func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) ([]wsm.Workspace, error) {
-	var clientless []wsm.Workspace
+func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []workspacestate.Workspace, report *Report) ([]workspacestate.Workspace, error) {
+	var clientless []workspacestate.Workspace
 	var survivors []*survivor
 	for _, ws := range workspaces {
 		if ws.Finished {
@@ -865,10 +867,10 @@ func (s lastBoot) settleSessionlessHolds(log dlog.Logger, report *Report) {
 // got a terminal in a workspace nothing is serving. An ADOPTED workspace is
 // deliberately absent: its turns are still running and the sessionwatcher the
 // adoption installed re-opens them.
-func (s lastBoot) closeOrphans(ctx context.Context, log dlog.Logger, clientless []wsm.Workspace, report *Report) error {
+func (s lastBoot) closeOrphans(ctx context.Context, log dlog.Logger, clientless []workspacestate.Workspace, report *Report) error {
 	at := s.now()
 	for _, ws := range clientless {
-		orphans, err := s.deps.Queue.CloseOrphans(ctx, ws.ID, at, wsm.ResumeCut)
+		orphans, err := s.deps.Queue.CloseOrphans(ctx, ws.ID, at, promptstate.ResumeCut)
 		if err != nil {
 			log.Error("daemon.boot.close_orphans", "a client-less workspace's orphaned turns could not be closed", dlog.Context{
 				"workspace_id": string(ws.ID),
@@ -889,7 +891,7 @@ func (s lastBoot) closeOrphans(ctx context.Context, log dlog.Logger, clientless 
 // in-flight merge resumes from the step its progress record names, under the
 // lease it already held (adopted by this process) and in the bubble it
 // already had; one that never took a step runs again from the queue.
-func (s lastBoot) recoverMerges(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace, report *Report) error {
+func (s lastBoot) recoverMerges(ctx context.Context, log dlog.Logger, workspaces []workspacestate.Workspace, report *Report) error {
 	inFlight, err := s.mergeLeases(ctx, log, workspaces)
 	if err != nil {
 		return err
@@ -968,7 +970,7 @@ func (s lastBoot) releaseOrphanLeases(ctx context.Context, log dlog.Logger, repo
 // orchestrator, which is what a merge in flight across a crash looks like.
 // They are read BEFORE the recovery runs, because the recovery is what
 // releases them.
-func (s *sequence) mergeLeases(ctx context.Context, log dlog.Logger, workspaces []wsm.Workspace) ([]ids.WorkspaceID, error) {
+func (s *sequence) mergeLeases(ctx context.Context, log dlog.Logger, workspaces []workspacestate.Workspace) ([]ids.WorkspaceID, error) {
 	var inFlight []ids.WorkspaceID
 	for _, ws := range workspaces {
 		lease, ok, err := s.deps.DB.Lease(ctx, ws.ID)
@@ -979,7 +981,7 @@ func (s *sequence) mergeLeases(ctx context.Context, log dlog.Logger, workspaces 
 			})
 			return nil, fmt.Errorf("boot: read the lease of %s: %w", ws.ID, err)
 		}
-		if ok && lease.Holder == wsm.HolderMerge {
+		if ok && lease.Holder == sessionstate.HolderMerge {
 			inFlight = append(inFlight, ws.ID)
 		}
 	}
@@ -1068,7 +1070,7 @@ var _ = []rollout.DispositionKind{
 // workspace's failed start does not fail the boot; `Fleet.Start` already
 // raises the workspace's own start-failed fault and states the dead link on
 // every surface, which is the same evidence a failed open leaves.
-func (s *sequence) BringUp(ctx context.Context, pending []wsm.Workspace) BringUpReport {
+func (s *sequence) BringUp(ctx context.Context, pending []workspacestate.Workspace) BringUpReport {
 	log := s.deps.Log.Global()
 	// THE STORE BEFORE ANY SHIM. A service that will not come back is stated
 	// at ERROR and the bring-up still goes on: each shim then raises its own
@@ -1159,7 +1161,7 @@ func (s *sequence) BringUp(ctx context.Context, pending []wsm.Workspace) BringUp
 // process that may bind the path at any instant is what a second shim must not
 // race. Such a workspace is neither adopted nor orphan-closed, no shim is
 // spawned onto it, the boot goes on and the daemon serves.
-func (s *sequence) awaitStartingSurvivor(ctx context.Context, log dlog.Logger, ws wsm.Workspace, socketPath string) (bool, string, bool) {
+func (s *sequence) awaitStartingSurvivor(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace, socketPath string) (bool, string, bool) {
 	if ws.SpawnedShim == nil {
 		return false, "", false
 	}
@@ -1209,7 +1211,7 @@ func (s *sequence) awaitStartingSurvivor(ctx context.Context, log dlog.Logger, w
 // daemon stopped. A session record that cannot be read stops the boot:
 // reading it as up would wake a parked shim, and reading it as parked would
 // leave a live one down.
-func (s *sequence) leaveNotUp(ctx context.Context, log dlog.Logger, pending []wsm.Workspace) (up, left []wsm.Workspace, facts map[wsm.WorkspaceID]bringup.WasUp, err error) {
+func (s *sequence) leaveNotUp(ctx context.Context, log dlog.Logger, pending []workspacestate.Workspace) (up, left []workspacestate.Workspace, facts map[ids.WorkspaceID]bringup.WasUp, err error) {
 	up, left, facts, err = bringup.OnlyWasUp(ctx, s.deps.DB, pending)
 	if err != nil {
 		log.Error("daemon.boot.run", "could not read the sessions to tell which shims were up; the boot stops", dlog.Context{

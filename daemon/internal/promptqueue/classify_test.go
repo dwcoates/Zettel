@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	learnv1 "zettel/proto/learn/v1"
 
@@ -18,14 +20,13 @@ import (
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // running installs a recorded running turn and tells the watcher about it, so
 // the classifier has both halves of the pair to judge.
 func running(t *testing.T, h *harness, turn, text string) {
 	t.Helper()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: idsTurn(turn), Workspace: theWorkspace, Text: text, StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -119,7 +120,7 @@ func TestAPromptHeldByAFailedClassifierDeliversAtTheTurnsEnd(t *testing.T) {
 	h.q.waitForClassifications()
 	// Act.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert.
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
 		t.Fatalf("started = %v, want the held prompt delivered at the turn's end", started)
@@ -185,7 +186,7 @@ func TestAContextCutVerdictIsLoggedAtInfo(t *testing.T) {
 // queue's own account — still reporting it in flight.
 func closeInStore(t *testing.T, h *harness, turn string) {
 	t.Helper()
-	if err := h.db.CloseTurn(context.Background(), idsTurn(turn), instant, wsm.CloseCompleted); err != nil {
+	if err := h.db.CloseTurn(context.Background(), idsTurn(turn), instant, promptstate.CloseCompleted); err != nil {
 		t.Fatalf("CloseTurn: %v", err)
 	}
 }
@@ -201,7 +202,7 @@ func TestJudgeStampsHoldForTurnEndOnAHoldingVerdict(t *testing.T) {
 	}
 	h.q.waitForClassifications()
 	// Assert
-	if got := h.db.hold("t1").Classification.Arm; got != wsm.ArmHoldForTurnEnd {
+	if got := h.db.hold("t1").Classification.Arm; got != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("arm = %s, want hold_for_turn_end", got.String())
 	}
 }
@@ -285,7 +286,7 @@ func TestJudgeHoldsForTurnEndOnEveryFailure(t *testing.T) {
 			}
 			h.q.waitForClassifications()
 			// Assert.
-			if got := h.db.hold("t1").Classification.Arm; got != wsm.ArmHoldForTurnEnd {
+			if got := h.db.hold("t1").Classification.Arm; got != promptstate.ArmHoldForTurnEnd {
 				t.Fatalf("arm = %s, want hold_for_turn_end", got.String())
 			}
 		})
@@ -328,7 +329,7 @@ func TestJudgeStampsUninterruptibleWhileAContextCutRuns(t *testing.T) {
 	h.q.waitForClassifications()
 	// Assert
 	held := h.db.hold("t1")
-	if held.Classification.Arm != wsm.ArmUninterruptibleTurn {
+	if held.Classification.Arm != promptstate.ArmUninterruptibleTurn {
 		t.Fatalf("arm = %s, want uninterruptible_turn", held.Classification.Arm.String())
 	}
 	if held.Classification.Command != conversationv1.SessionCommand_SESSION_COMMAND_CLEAR {
@@ -571,7 +572,7 @@ func TestACoalescedPromptIsDeliveredAsOneTurn(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "older" {
@@ -626,7 +627,7 @@ func TestARefusedInterruptReturnsThePromptToHeld(t *testing.T) {
 			release()
 			h.q.waitForClassifications()
 			// Assert.
-			if got := h.db.hold("t1").Classification.Arm; got != wsm.ArmHoldForTurnEnd {
+			if got := h.db.hold("t1").Classification.Arm; got != promptstate.ArmHoldForTurnEnd {
 				t.Fatalf("arm = %s, want hold_for_turn_end", got.String())
 			}
 		})
@@ -768,7 +769,7 @@ func TestAPromptWhoseInterruptWasRefusedDeliversAtTheTurnsEnd(t *testing.T) {
 	h.q.waitForClassifications()
 	// Act.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert.
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
 		t.Fatalf("started = %v, want the held prompt delivered at the turn's end", started)
@@ -792,7 +793,7 @@ func TestAFailedInterruptLeavesNoQueueJumpBehind(t *testing.T) {
 	h.q.waitForClassifications()
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "older" {
 		t.Fatalf("started = %v, want the older prompt: the jump was stripped", started)
@@ -816,11 +817,11 @@ func TestAHoldBehindAContextCutIsStampedUninterruptibleOnItsFirstPush(t *testing
 	}
 
 	// Assert.
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmUninterruptibleTurn {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmUninterruptibleTurn {
 		t.Fatalf("disposition classification = %+v, want the uninterruptible_turn verdict", got.Classification)
 	}
 	first := h.holds.pushes[0]
-	if len(first) != 1 || first[0].Classification.Arm != wsm.ArmUninterruptibleTurn {
+	if len(first) != 1 || first[0].Classification.Arm != promptstate.ArmUninterruptibleTurn {
 		t.Fatalf("first tray push = %+v, want uninterruptible_turn with no classifying ahead of it", first)
 	}
 }
@@ -951,7 +952,7 @@ func TestAnInterjectingVerdictSettlingUnderAContextCutIsStampedUninterruptible(t
 	verdictSettlesUnderACut(t, h, conversationv1.SessionCommand_SESSION_COMMAND_COMPACT)
 	// Assert
 	held := h.db.hold("t1")
-	if held.Classification.Arm != wsm.ArmUninterruptibleTurn ||
+	if held.Classification.Arm != promptstate.ArmUninterruptibleTurn ||
 		held.Classification.Command != conversationv1.SessionCommand_SESSION_COMMAND_COMPACT {
 		t.Fatalf("classification = %+v, want uninterruptible_turn naming /compact", held.Classification)
 	}
@@ -1035,7 +1036,7 @@ func TestASessionActPromptIsHeldForTheRunningTurnsEnd(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("classification = %+v, want hold_for_turn_end with no classifier", got.Classification)
 	}
 }
@@ -1114,7 +1115,7 @@ func TestANearMissOfASessionActIsClassifiedAsBefore(t *testing.T) {
 func deferredSubmission(turn ids.TurnID, text string) Submission {
 	sub := submission(turn, text)
 	sub.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_DEFERRED_PROMPT
-	sub.Delivery = wsm.DeliveryDeferred
+	sub.Delivery = promptstate.DeliveryDeferred
 	return sub
 }
 
@@ -1139,7 +1140,7 @@ func TestADeferredPromptBehindARunningTurnIsHeldForItsEndUnjudged(t *testing.T) 
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("disposition = %+v, want held for the running turn's end", got)
 	}
 	if n := askedCount(h); n != 0 {
@@ -1165,7 +1166,7 @@ func TestADeferredHoldRecordsItsDelivery(t *testing.T) {
 
 	// Assert
 	held, err := h.q.standingHold(context.Background(), theWorkspace, "t1")
-	if err != nil || held.Delivery != wsm.DeliveryDeferred {
+	if err != nil || held.Delivery != promptstate.DeliveryDeferred {
 		t.Fatalf("hold = (%+v, %v), want its deferred delivery stored", held, err)
 	}
 }
@@ -1191,7 +1192,7 @@ func TestADeferredPromptIsDeliveredAtOnceWhenNothingRuns(t *testing.T) {
 // nowSubmission composes one submission sent now.
 func nowSubmission(turn ids.TurnID, text string) Submission {
 	sub := submission(turn, text)
-	sub.Delivery = wsm.DeliveryNow
+	sub.Delivery = promptstate.DeliveryNow
 	return sub
 }
 
@@ -1256,7 +1257,7 @@ func TestAPromptSentNowIsDeliveredAtOnceWhenNothingRuns(t *testing.T) {
 func TestAPromptSentNowThatCannotGoYetWaitsMarkedSentNow(t *testing.T) {
 	// Arrange: a hibernated session holds every prompt until it comes up.
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 
 	// Act
 	_, err := h.q.Submit(context.Background(), nowSubmission("t1", "hello"))
@@ -1266,7 +1267,7 @@ func TestAPromptSentNowThatCannotGoYetWaitsMarkedSentNow(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 	held := h.db.hold("t1")
-	if held.SentNow == nil || held.Delivery != wsm.DeliveryNow {
+	if held.SentNow == nil || held.Delivery != promptstate.DeliveryNow {
 		t.Fatalf("hold = %+v, want it waiting marked sent now, its delivery stored", held)
 	}
 	if len(h.sender.started()) != 0 {
@@ -1341,7 +1342,7 @@ func TestAnEditedDeferredPromptIsNotJudged(t *testing.T) {
 		t.Fatalf("the judge was asked %d times, want never for an edited deferred prompt", n)
 	}
 	held, err := h.q.standingHold(context.Background(), theWorkspace, "t1")
-	if err != nil || held.Classification == nil || held.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if err != nil || held.Classification == nil || held.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("hold = (%+v, %v), want it still held for the turn's end", held, err)
 	}
 }
@@ -1357,7 +1358,7 @@ func TestTheJudgeRefusesADeferredPromptAtItsOwnCallSite(t *testing.T) {
 	verdict, route := h.q.verdictFor(context.Background(), underway{Submission: deferredSubmission("t1", "later")}, "running-turn", log)
 
 	// Assert
-	if route != classifier.RouteQueue || verdict.Arm != wsm.ArmHoldForTurnEnd || askedCount(h) != 0 {
+	if route != classifier.RouteQueue || verdict.Arm != promptstate.ArmHoldForTurnEnd || askedCount(h) != 0 {
 		t.Fatalf("verdictFor = (%+v, %s) after %d asks, want hold_for_turn_end and the model never asked", verdict, route, askedCount(h))
 	}
 }
@@ -1384,7 +1385,7 @@ func TestNeverJudgedAnswersEveryPromptTheModelIsNeverAsked(t *testing.T) {
 			if ok != tc.wantOK {
 				t.Fatalf("neverJudged ok = %v, want %v", ok, tc.wantOK)
 			}
-			if ok && (verdict.Arm != wsm.ArmHoldForTurnEnd || why == nil) {
+			if ok && (verdict.Arm != promptstate.ArmHoldForTurnEnd || why == nil) {
 				t.Fatalf("neverJudged = (%+v, why set %v), want hold_for_turn_end with its record", verdict, why != nil)
 			}
 		})
@@ -1466,7 +1467,7 @@ func TestAPromptHeldUnderAContextCutReportsOnlyItsPlace(t *testing.T) {
 }
 
 func TestQueuePlaceCountsTheStandingHoldsInOrder(t *testing.T) {
-	holds := []wsm.HeldPrompt{{Turn: "a"}, {Turn: "b"}, {Turn: "c"}}
+	holds := []promptstate.HeldPrompt{{Turn: "a"}, {Turn: "b"}, {Turn: "c"}}
 	tests := []struct {
 		name         string
 		turn         ids.TurnID
@@ -1582,7 +1583,7 @@ func TestARunningTurnThatEndedBeforeTheVerdictIsNoDisagreement(t *testing.T) {
 					gotError = true
 				}
 			}
-			if route != classifier.RouteQueue || verdict.Arm != wsm.ArmHoldForTurnEnd || gotError != tt.wantError || askedCount(h) != 0 {
+			if route != classifier.RouteQueue || verdict.Arm != promptstate.ArmHoldForTurnEnd || gotError != tt.wantError || askedCount(h) != 0 {
 				t.Fatalf("verdictFor = (%+v, %s), error records = %t, asks = %d; want hold_for_turn_end, error=%t, the model never asked",
 					verdict, route, gotError, askedCount(h), tt.wantError)
 			}
@@ -1599,7 +1600,7 @@ func TestAVerdictForAPromptRetiredWhileJudgedIsNotAnError(t *testing.T) {
 	}{
 		{
 			name:      "the prompt was retired while it was judged",
-			refusal:   fmt.Errorf("wsm: held prompt t1 retired as \"dropped\": %w", wsm.ErrHoldRetired),
+			refusal:   fmt.Errorf("wsm: held prompt t1 retired as \"dropped\": %w", promptstate.ErrHoldRetired),
 			wantLevel: "info",
 			wantMsg:   "the prompt was retired while it was judged; its verdict is not recorded",
 		},
@@ -1682,7 +1683,7 @@ func TestTheClassifiersLatencyIsRecordedOnEitherOutcome(t *testing.T) {
 // threadSubmission composes one thread question asked of node n1.
 func threadSubmission(turn ids.TurnID, text string) Submission {
 	sub := submission(turn, text)
-	sub.Ask = &wsm.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_Node{Node: &learnv1.NodeParentNode{
+	sub.Ask = &promptstate.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_Node{Node: &learnv1.NodeParentNode{
 		Node: &learnv1.NodeId{Id: "n1"}, Revision: &learnv1.RevisionNumber{Number: 1},
 	}}}}
 	return sub
@@ -1701,7 +1702,7 @@ func TestAThreadQuestionIsNeverClassified(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("disposition = %+v, want held for the running turn's end", got)
 	}
 	if n := askedCount(h); n != 0 {
@@ -1750,7 +1751,7 @@ func TestAnOrdinaryTurnRecordsNoQuestion(t *testing.T) {
 
 func TestAHoldReconstructsItsThreadAsk(t *testing.T) {
 	// Arrange
-	held := wsm.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: userSaid("q"), Origin: "PROMPT_ORIGIN_USER_SENT",
+	held := promptstate.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: userSaid("q"), Origin: "PROMPT_ORIGIN_USER_SENT",
 		Ask: threadSubmission("t1", "q").Ask}
 
 	// Act
@@ -1764,10 +1765,10 @@ func TestAHoldReconstructsItsThreadAsk(t *testing.T) {
 
 // trayArmsOf answers, in push order, every verdict arm the tray was pushed
 // for TURN, consecutive repeats collapsed.
-func trayArmsOf(h *harness, turn ids.TurnID) []wsm.ClassificationArm {
+func trayArmsOf(h *harness, turn ids.TurnID) []promptstate.ClassificationArm {
 	h.holds.mu.Lock()
 	defer h.holds.mu.Unlock()
-	var out []wsm.ClassificationArm
+	var out []promptstate.ClassificationArm
 	for _, push := range h.holds.pushes {
 		for _, held := range push {
 			if held.Turn != turn || held.Classification == nil {
@@ -1807,7 +1808,7 @@ func TestAJudgedPromptsTrayShowsClassifyingThenItsHold(t *testing.T) {
 			h.q.waitForClassifications()
 
 			// Assert
-			want := []wsm.ClassificationArm{wsm.ArmClassifying, wsm.ArmHoldForTurnEnd}
+			want := []promptstate.ClassificationArm{promptstate.ArmClassifying, promptstate.ArmHoldForTurnEnd}
 			if got := trayArmsOf(h, "t1"); !reflect.DeepEqual(got, want) {
 				t.Fatalf("tray arms for t1 = %v, want %v", got, want)
 			}
@@ -1825,7 +1826,7 @@ func TestAnInterruptVerdictForATurnThatEndedWhileItWasReachedSendsNoKill(t *test
 			name: "the turn's end delivered the prompt",
 			end: func(h *harness) {
 				h.watcher.idle()
-				h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+				h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			},
 		},
 		{
@@ -1884,10 +1885,10 @@ func TestAnInterjectionIsDrawnInterjectingAndDeliveredAtTheInterruptedTurnsEnd(t
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
-	if got := trayArmsOf(h, "t1"); len(got) == 0 || got[len(got)-1] != wsm.ArmInterject {
+	if got := trayArmsOf(h, "t1"); len(got) == 0 || got[len(got)-1] != promptstate.ArmInterject {
 		t.Fatalf("tray arms for t1 = %v, want it drawn interjecting", got)
 	}
 	if got := h.footer.interruptions(); len(got) == 0 || !got[0] {
@@ -1922,13 +1923,13 @@ func TestAFailedInterjectGoesAheadOfALaterPromptInFifoOrder(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	first := h.sender.started()
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "t2", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t2", promptstate.CloseCompleted)
 
 	// Assert
-	if got := h.db.hold("t2").Classification.Arm; got != wsm.ArmHoldForTurnEnd {
+	if got := h.db.hold("t2").Classification.Arm; got != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("t2 arm = %s, want hold_for_turn_end", got.String())
 	}
 	if got := h.footer.interruptions(); len(got) == 0 || got[len(got)-1] {
@@ -1990,7 +1991,7 @@ func TestLockFreshVerdictHoldsTheVerdictLockOnlyForAFreshVerdict(t *testing.T) {
 			log := dlog.NewTestSurfaces()
 
 			// Act
-			fresh := state.lockFreshVerdict("t1", tt.judged, wsm.Classification{Arm: wsm.ArmInterject}, log.Global())
+			fresh := state.lockFreshVerdict("t1", tt.judged, promptstate.Classification{Arm: promptstate.ArmInterject}, log.Global())
 
 			// Assert
 			released := state.verdicts.TryLock()
@@ -2127,7 +2128,7 @@ func TestAHeldPromptsLaterDeliveryIsNoStageOfItsSubmission(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if got := h.sender.started(); len(got) != 1 || got[0] != "t1" {

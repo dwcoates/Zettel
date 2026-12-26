@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // at is the instant MS milliseconds into the epoch.
@@ -47,22 +46,22 @@ func shapeOf(st *frontendv1.RosterRowDetailMergeStage) stageShape {
 func TestStagesOf(t *testing.T) {
 	tests := []struct {
 		name      string
-		intervals []wsm.TabInterval
+		intervals []sessionstate.TabInterval
 		want      []stageShape
 	}{
 		{
 			name:      "a live round is a live stage",
-			intervals: []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10)}},
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10)}},
 			want:      []stageShape{{label: "waiting", round: 1, state: "live", started: 10}},
 		},
 		{
 			name:      "a succeeded round is a succeeded stage",
-			intervals: []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"}},
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"}},
 			want:      []stageShape{{label: "waiting", round: 1, state: "succeeded", started: 10, ended: 20}},
 		},
 		{
 			name: "a failed, restarted or abandoned round is a failed stage",
-			intervals: []wsm.TabInterval{
+			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabCommitting, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "restarted"},
 				{Round: 2, Kind: TabCommitting, StartedAt: at(30), EndedAt: endedAt(40), Outcome: "failed"},
 				{Round: 1, Kind: TabDeploy, StartedAt: at(50), EndedAt: endedAt(60), Outcome: "abandoned"},
@@ -75,7 +74,7 @@ func TestStagesOf(t *testing.T) {
 		},
 		{
 			name: "a conflict resolution is part of one rebasing stage, live while it runs",
-			intervals: []wsm.TabInterval{
+			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabRebasing, StartedAt: at(10)},
 				{Round: 1, Kind: TabConflicts, StartedAt: at(15)},
 			},
@@ -83,7 +82,7 @@ func TestStagesOf(t *testing.T) {
 		},
 		{
 			name: "every tests and fixing round is one tests stage, settled as its latest round",
-			intervals: []wsm.TabInterval{
+			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabTests, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "failed"},
 				{Round: 1, Kind: TabFixes, StartedAt: at(20), EndedAt: endedAt(30), Outcome: "succeeded"},
 				{Round: 2, Kind: TabTests, StartedAt: at(30), EndedAt: endedAt(40), Outcome: "succeeded"},
@@ -92,7 +91,7 @@ func TestStagesOf(t *testing.T) {
 		},
 		{
 			name: "stages are drawn in the order each began, whatever the ledger's order",
-			intervals: []wsm.TabInterval{
+			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabCommitting, StartedAt: at(30)},
 				{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"},
 				{Round: 1, Kind: TabRebasing, StartedAt: at(20), EndedAt: endedAt(30), Outcome: "succeeded"},
@@ -105,7 +104,7 @@ func TestStagesOf(t *testing.T) {
 		},
 		{
 			name: "every deploy stage is drawn in its own words",
-			intervals: []wsm.TabInterval{
+			intervals: []sessionstate.TabInterval{
 				{Round: 1, Kind: TabPreDeploy, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "succeeded"},
 				{Round: 1, Kind: TabPostDeploy, StartedAt: at(30)},
 			},
@@ -147,17 +146,17 @@ func TestStagesOf(t *testing.T) {
 func TestStagesOfRefusesWhatTheLedgerHasNoBusinessHolding(t *testing.T) {
 	tests := []struct {
 		name      string
-		intervals []wsm.TabInterval
+		intervals []sessionstate.TabInterval
 		wantErr   string
 	}{
 		{
 			name:      "an unknown kind",
-			intervals: []wsm.TabInterval{{Round: 1, Kind: "rollout", StartedAt: at(10)}},
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: "rollout", StartedAt: at(10)}},
 			wantErr:   `kind "rollout"`,
 		},
 		{
 			name:      "an unknown outcome",
-			intervals: []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "vanished"}},
+			intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: at(10), EndedAt: endedAt(20), Outcome: "vanished"}},
 			wantErr:   `outcome "vanished"`,
 		},
 	}

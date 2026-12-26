@@ -8,7 +8,7 @@
 // footprint and the stall detector (stallbeat) the page process's recent
 // stalls. EVERY COUNT READS THE ONE FACT ITS METRIC READS, so the hover and
 // the metrics never disagree: a workspace is visible by its visibility
-// (wsm.Visibility, zettel_workspaces_visible), a shim is up by the
+// (visibilitystate.Visibility, zettel_workspaces_visible), a shim is up by the
 // sessions census (sessionwhy.Census, zettel_sessions_up), and a page is
 // loaded exactly while Emacs's web view holds it (pageheld.Table,
 // zettel_pages_loaded): visibility only makes a page eligible.
@@ -20,6 +20,7 @@ import (
 	"errors"
 	"time"
 
+	"zettel/daemon/internal/state/visibilitystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
@@ -27,7 +28,6 @@ import (
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
 )
 
 // Deps are the popups' sources, every one required.
@@ -45,7 +45,7 @@ type Deps struct {
 	// Running answers whether a workspace's shim runs.
 	Running func(ws ids.WorkspaceID) bool
 	// Visibility answers a workspace's visibility.
-	Visibility func(ws ids.WorkspaceID) wsm.Visibility
+	Visibility func(ws ids.WorkspaceID) visibilitystate.Visibility
 	// Census answers why each session this daemon holds up is up: its
 	// workspaces are the shims up.
 	Census sessionwhy.Census

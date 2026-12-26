@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -14,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/wsm"
 )
 
 func (s *requestLoggingServer) UpdateProductionCheck(
@@ -85,7 +86,7 @@ func (s *server) UpdateProductionCheck(
 }
 
 // dispatchedOf answers the children MADE, in order, as the dispatched arm.
-func dispatchedOf(made []wsm.Workspace) *zettelv1.ProductionCheckDispatched {
+func dispatchedOf(made []workspacestate.Workspace) *zettelv1.ProductionCheckDispatched {
 	out := &zettelv1.ProductionCheckDispatched{}
 	for _, child := range made {
 		out.Children = append(out.Children, child.Ref())
@@ -103,9 +104,9 @@ func productionDecisionOf(d *zettelv1.ProductionCheckDecision) merge.ProductionD
 func productionDispatchOf(summary string, children []*zettelv1.ProductionChild) merge.ProductionDecisionRequest {
 	out := merge.ProductionDecisionRequest{Summary: summary}
 	for _, child := range children {
-		kind := wsm.ProductionRemediation
+		kind := deploystate.ProductionRemediation
 		if child.GetInvestigation() != nil {
-			kind = wsm.ProductionInvestigation
+			kind = deploystate.ProductionInvestigation
 		}
 		req := merge.ProductionChildRequest{Name: child.GetName(), Kind: kind}
 		for _, f := range child.GetFindings() {

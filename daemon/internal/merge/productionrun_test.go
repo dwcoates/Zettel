@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/wsm"
 )
 
 // runTellings are the on-demand run briefs submitted to the lead.
@@ -158,10 +158,10 @@ func TestProductionRunSitesListEverySiteTheTallyKeeps(t *testing.T) {
 			fired := priorDeploy.Add(-time.Hour)
 			h.sites.answers[time.Time{}] = logsites.Answer{Sites: []logsites.Site{site("aaaaaaaaaaaa", "warn", fired)}}
 			if tc.fixedAfter {
-				if err := h.db.RecordApprovedProductionChildren(context.Background(), deployCheckKey(h), fired, []wsm.ProductionChild{{Workspace: "fixer", Kind: wsm.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
+				if err := h.db.RecordApprovedProductionChildren(context.Background(), deployCheckKey(h), fired, []deploystate.ProductionChild{{Workspace: "fixer", Kind: deploystate.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := h.db.EndProductionChild(context.Background(), "fixer", wsm.ProductionChildLanded, fired.Add(time.Minute)); err != nil {
+				if _, err := h.db.EndProductionChild(context.Background(), "fixer", deploystate.ProductionChildLanded, fired.Add(time.Minute)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -229,7 +229,7 @@ func TestAnApprovedDispatchIsRefusedWholeAndUndone(t *testing.T) {
 	}{
 		{name: "a workspace that is no repository lead", ws: "stranger", arm: ArmNotRepositoryLead, arrange: func(*testing.T, *harness) {}},
 		{name: "a site an open child owns refuses before anything is made", ws: "ws-fixer", arm: ArmSiteOwned, arrange: func(t *testing.T, h *harness) {
-			if err := h.db.RecordApprovedProductionChildren(context.Background(), deployCheckKey(h), deployStarted, []wsm.ProductionChild{{Workspace: "holder", Kind: wsm.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
+			if err := h.db.RecordApprovedProductionChildren(context.Background(), deployCheckKey(h), deployStarted, []deploystate.ProductionChild{{Workspace: "holder", Kind: deploystate.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -289,7 +289,7 @@ func TestLeaveOutFixedDropsOnlySitesFixedSinceTheyLastFired(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			sites := ProductionSites{New: []logsites.Site{site("aaaaaaaaaaaa", "warn", fired), site("bbbbbbbbbbbb", "warn", fired)}}
-			fixed := []wsm.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "fixer", LandedAt: tc.landed}}
+			fixed := []deploystate.FixedSite{{Site: "aaaaaaaaaaaa", Workspace: "fixer", LandedAt: tc.landed}}
 
 			// Act
 			got := leaveOutFixed(sites, fixed)
@@ -314,7 +314,7 @@ func TestRenderProductionSitesCountsTheSitesLeftOutAsFixed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			file := RenderProductionSites(ProductionSites{Fixed: tc.fixed}, wsm.ProductionCheck{Since: priorDeploy, Until: deployStarted})
+			file := RenderProductionSites(ProductionSites{Fixed: tc.fixed}, deploystate.ProductionCheck{Since: priorDeploy, Until: deployStarted})
 
 			// Assert
 			if got := strings.Contains(file, "Left out as fixed: 2 sites whose fix landed after they last fired."); got != tc.want {

@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/watcherpass"
-	"zettel/daemon/internal/wsm"
 )
 
 // The agent API's GitHub workflow-run follows: a workspace's subscription to
@@ -48,7 +48,7 @@ func (s *server) SubscribeGithubWorkflowRun(
 		return refuse(&zettelv1.SubscribeGithubWorkflowRunError{Cause: &zettelv1.SubscribeGithubWorkflowRunError_SubscriberFinished{SubscriberFinished: &zettelv1.SubscribeGithubWorkflowRunSubscriberFinished{}}},
 			"a closed workspace runs no agent to tell")
 	}
-	var key wsm.GithubWorkflowRunKey
+	var key linkstate.GithubWorkflowRunKey
 	switch run := req.Msg.GetRun().(type) {
 	case *zettelv1.SubscribeGithubWorkflowRunRequest_Url:
 		parsed, err := ghrefs.ParseRunURL(run.Url)
@@ -59,7 +59,7 @@ func (s *server) SubscribeGithubWorkflowRun(
 		}
 		key = parsed
 	case *zettelv1.SubscribeGithubWorkflowRunRequest_Named:
-		key = wsm.GithubWorkflowRunKey{Owner: run.Named.GetRepository().GetOwner(), Repo: run.Named.GetRepository().GetRepo(), RunID: run.Named.GetRunId()}
+		key = linkstate.GithubWorkflowRunKey{Owner: run.Named.GetRepository().GetOwner(), Repo: run.Named.GetRepository().GetRepo(), RunID: run.Named.GetRunId()}
 	case *zettelv1.SubscribeGithubWorkflowRunRequest_InSubscribersRepository:
 		owner, repo, remote, ok, err := ghrefs.OriginRepository(ctx, s.deps.Remotes, subscriber.Record.Dir)
 		if err != nil {
@@ -69,7 +69,7 @@ func (s *server) SubscribeGithubWorkflowRun(
 			return refuse(&zettelv1.SubscribeGithubWorkflowRunError{Cause: &zettelv1.SubscribeGithubWorkflowRunError_NotOnGithub{NotOnGithub: &zettelv1.SubscribeGithubWorkflowRunNotOnGithub{Origin: remote}}},
 				fmt.Sprintf("the repository's origin %q is not on github.com", remote))
 		}
-		key = wsm.GithubWorkflowRunKey{Owner: owner, Repo: repo, RunID: run.InSubscribersRepository.GetRunId()}
+		key = linkstate.GithubWorkflowRunKey{Owner: owner, Repo: repo, RunID: run.InSubscribersRepository.GetRunId()}
 	}
 	out, err := s.deps.Watcher.SubscribeGithubWorkflowRun(ctx, &watcherv1.SubscribeGithubWorkflowRunRequest{Subscriber: watcherWorkspace(subscriber.Record),
 		SubscriberLife: watcherLife(subscriber.Record),

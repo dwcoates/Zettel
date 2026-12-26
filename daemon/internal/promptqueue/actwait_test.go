@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // awaitedSwitch is the awaited model switch the tests submit, as the merge's
@@ -72,7 +72,7 @@ func TestAnAwaitedActHeldBehindARunningTurnAnswersOnlyOnceApplied(t *testing.T) 
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if err := <-answer; err != nil {
@@ -92,7 +92,7 @@ func TestAnAwaitedActWhoseApplicationFailsAnswersTheFailure(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if err := <-answer; err == nil || !strings.Contains(err.Error(), "the model is not served") {
@@ -156,7 +156,7 @@ func TestAnAwaitedActsWaitIsRecorded(t *testing.T) {
 		t.Fatalf("records = %v, want the wait recorded naming the held act", h.log.Records())
 	}
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	<-answer
 }
 
@@ -206,7 +206,7 @@ func TestAnAwaitedActTheShimsStandDownCutAnswersOnceTheNextSessionAppliesIt(t *t
 			cut: func(h *harness) {
 				h.sender.setModelErr = stoodDownUnderTheCall
 				h.watcher.idle()
-				h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+				h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			}},
 	}
 	for _, tt := range tests {
@@ -249,7 +249,7 @@ func TestAHeldPromptRetiredUnsentIsTold(t *testing.T) {
 		name   string
 		kind   string
 		err    error
-		retire func(h *harness, why wsm.Tombstone) error
+		retire func(h *harness, why promptstate.Tombstone) error
 		want   []string
 	}{
 		{name: "one dropped", kind: tombstoneDropped, want: told},
@@ -257,10 +257,10 @@ func TestAHeldPromptRetiredUnsentIsTold(t *testing.T) {
 		{name: "one superseded", kind: tombstoneSuperseded, want: told},
 		{name: "one delivered is not", kind: tombstoneDelivered},
 		{name: "one whose retirement was not written is not", kind: tombstoneDropped, err: fails},
-		{name: "several cleared at once are told once", kind: tombstoneCleared, want: told, retire: func(h *harness, why wsm.Tombstone) error {
+		{name: "several cleared at once are told once", kind: tombstoneCleared, want: told, retire: func(h *harness, why promptstate.Tombstone) error {
 			return h.q.retireHolds(context.Background(), theWorkspace, []ids.TurnID{"t1", "t2"}, why)
 		}},
-		{name: "several whose retirement was not written are not", kind: tombstoneRolledBack, err: fails, retire: func(h *harness, why wsm.Tombstone) error {
+		{name: "several whose retirement was not written are not", kind: tombstoneRolledBack, err: fails, retire: func(h *harness, why promptstate.Tombstone) error {
 			return h.q.retireHolds(context.Background(), theWorkspace, []ids.TurnID{"t1", "t2"}, why)
 		}},
 	}
@@ -273,13 +273,13 @@ func TestAHeldPromptRetiredUnsentIsTold(t *testing.T) {
 			h.db.tombstoneErr = tt.err
 			retire := tt.retire
 			if retire == nil {
-				retire = func(h *harness, why wsm.Tombstone) error {
+				retire = func(h *harness, why promptstate.Tombstone) error {
 					return h.q.retireHold(context.Background(), theWorkspace, "t1", why)
 				}
 			}
 
 			// Act
-			err := retire(h, wsm.Tombstone{Kind: tt.kind, At: instant})
+			err := retire(h, promptstate.Tombstone{Kind: tt.kind, At: instant})
 
 			// Assert
 			if !errors.Is(err, tt.err) {

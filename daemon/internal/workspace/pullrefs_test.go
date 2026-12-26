@@ -8,17 +8,17 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestBindPullTarget(t *testing.T) {
-	gitRecord := wsm.Workspace{ID: "w1", Repo: "repo-1", Dir: "/work/repos/explanation-engine-feature"}
+	gitRecord := workspacestate.Workspace{ID: "w1", Repo: "repo-1", Dir: "/work/repos/explanation-engine-feature"}
 	cases := []struct {
 		name      string
 		owners    pullrefs.Owners
 		origin    string
 		originErr error
-		record    wsm.Workspace
+		record    workspacestate.Workspace
 		want      *pullrefs.Target
 		wantLog   string
 		// wantUnowned is the account root the feed is told has no owner,
@@ -47,7 +47,7 @@ func TestBindPullTarget(t *testing.T) {
 			owners: pullrefs.Owners{}, origin: "git@gitlab.com:x/y.git", record: gitRecord,
 			wantLog: "the repository's origin is not on github.com; its references link nowhere"},
 		{name: "a thread links nowhere", owners: pullrefs.Owners{"/config": "ChessCom"},
-			record: wsm.Workspace{ID: "w1", Kind: wsm.WorkspaceKindThread, Dir: "/work/learn/thread"}},
+			record: workspacestate.Workspace{ID: "w1", Kind: workspacestate.WorkspaceKindThread, Dir: "/work/learn/thread"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestBindPullTarget(t *testing.T) {
 			for dir, owner := range tc.owners {
 				f.pullOwners[dir] = owner
 			}
-			f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: "/work/repos/explanation-engine"})
+			f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Dir: "/work/repos/explanation-engine"})
 			f.git.origins = map[string]string{"/work/repos/explanation-engine": tc.origin}
 			f.git.originErr = tc.originErr
 
@@ -98,7 +98,7 @@ func loggedPullTarget(f *fixture, message string) bool {
 func TestBindPullTargetFailsOnAnUnknownRepository(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	record := wsm.Workspace{ID: "w1", Repo: "repo-missing", Dir: "/work/repos/x"}
+	record := workspacestate.Workspace{ID: "w1", Repo: "repo-missing", Dir: "/work/repos/x"}
 
 	// Act.
 	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record)
@@ -117,7 +117,7 @@ func TestBindPullTargetFailsWhenTheRepositoriesCannotBeListed(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.db.listRepositoriesErr = errors.New("disk on fire")
-	record := wsm.Workspace{ID: "w1", Repo: "repo-1", Dir: "/work/repos/x"}
+	record := workspacestate.Workspace{ID: "w1", Repo: "repo-1", Dir: "/work/repos/x"}
 
 	// Act.
 	err := f.verbs.(*verbs).bindPullTarget(context.Background(), f.log.Global(), f.verbs.(*verbs).factsNow(nil), record)
@@ -151,7 +151,7 @@ func TestRegisterBindsThePullTarget(t *testing.T) {
 	f.pullOwners["/config"] = "ChessCom"
 
 	// Act.
-	record, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+	record, err := f.verbs.Register(context.Background(), worktreeDir(t), workspacestate.RegisterFacts{})
 
 	// Assert.
 	if err != nil {

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // BriefMergeRevert is the brief a reopened merged workspace is given when the
@@ -86,7 +86,7 @@ func (v *verbs) OpenToRevertMerge(ctx context.Context, ws ids.WorkspaceID, progr
 // the commit its merge landed: nothing moves a merged branch until it is
 // reopened. A branch that is gone leaves nothing to restore the worktree from
 // and nothing to name in the brief, so it refuses as the open itself would.
-func (v *verbs) landedCommit(ctx context.Context, log dlog.Logger, record wsm.Workspace) (string, error) {
+func (v *verbs) landedCommit(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) (string, error) {
 	if record.Branch == "" {
 		return "", refuseUnrestorable(log, "OpenWorkspace", record,
 			fmt.Sprintf("workspace %q recorded no branch, so its landed merge cannot be found", record.Name))

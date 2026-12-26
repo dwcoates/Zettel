@@ -5,12 +5,14 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE PAGE VERDICT IS THE PAGE HALF OF WORKSPACE RESOURCE ALLOCATION (owner
@@ -54,8 +56,8 @@ const PageFirstViewGrace = 15 * time.Minute
 // ShimIdleHold is how long an idle shim stays up after the later of its
 // workspace's last turn end and the user's last interaction with it: a turn
 // that ends at 0:00 and is viewed at 0:05 parks at 0:20 unless the user
-// interacts again (wsm.ShimIdleHold, the one statement).
-const ShimIdleHold = wsm.ShimIdleHold
+// interacts again (sessionstate.ShimIdleHold, the one statement).
+const ShimIdleHold = sessionstate.ShimIdleHold
 
 // PageAwayGrace is how long after the user switched away, or after it became
 // one, a one-shot or a synchronous merge keeps its page (owner ruling,
@@ -160,7 +162,7 @@ func pageVerdict(in pageInputs, now time.Time) (bool, time.Time) {
 }
 
 // shimHoldOf answers until when IN's resource allocation holds its idle shim
-// up AT NOW (wsm.ShimHold), the first rule that holds deciding:
+// up AT NOW (visibilitystate.ShimHold), the first rule that holds deciding:
 //   - a workspace that is not visible holds none;
 //   - the selection, a working workspace, a standing lead, a queue-bypass
 //     holder, a one-shot, and a synchronous merge not waiting in line (one
@@ -173,21 +175,21 @@ func pageVerdict(in pageInputs, now time.Time) (bool, time.Time) {
 //
 // The selection holds a RUNNING shim up; nothing here starts a parked one. A
 // session brought up for a turn not yet closed is held by the cache keeper
-// itself, from its own row (wsm.Session.Initializing).
-func shimHoldOf(in pageInputs, now time.Time) wsm.ShimHold {
+// itself, from its own row (sessionstate.Session.Initializing).
+func shimHoldOf(in pageInputs, now time.Time) visibilitystate.ShimHold {
 	switch {
 	case !in.visible:
-		return wsm.ShimHold{}
+		return visibilitystate.ShimHold{}
 	case in.selected, in.working, in.alwaysShown, in.oneShot, in.mergeActive:
-		return wsm.ShimHold{Indefinite: true}
+		return visibilitystate.ShimHold{Indefinite: true}
 	case in.awayUnloaded:
-		return wsm.ShimHold{}
+		return visibilitystate.ShimHold{}
 	}
 	idle := laterOf(in.turnEndedAt, in.interactedAt)
 	if idle == nil {
-		return wsm.ShimHold{}
+		return visibilitystate.ShimHold{}
 	}
-	return wsm.IdleHoldFrom(*idle, now)
+	return sessionstate.IdleHoldFrom(*idle, now)
 }
 
 // laterOf answers the later of A and B, either nil when unknown; nil when
@@ -393,7 +395,7 @@ func verdictRecorded(was, seen, loaded bool) bool {
 // changed since the last render, reported to the shim-hold sink off the lock.
 // The caller holds r.mu.
 func (r *resolver) resolveShimHolds(rc rowContext, arms map[ids.WorkspaceID]string, now time.Time) {
-	holds := make(map[ids.WorkspaceID]wsm.ShimHold, len(r.state.reg.Workspaces))
+	holds := make(map[ids.WorkspaceID]visibilitystate.ShimHold, len(r.state.reg.Workspaces))
 	for _, rec := range r.state.reg.Workspaces {
 		hold := shimHoldOf(r.pageInputsOf(rec, rc, arms[rec.ID]), now)
 		holds[rec.ID] = hold
@@ -420,7 +422,7 @@ func WithShimHoldSink(sink ShimHoldSink) Option {
 
 // ShimHold answers workspace WS's shim hold as the last render derived it. A
 // workspace no render has derived holds nothing: its idle shim parks.
-func (r *resolver) ShimHold(ws ids.WorkspaceID) wsm.ShimHold {
+func (r *resolver) ShimHold(ws ids.WorkspaceID) visibilitystate.ShimHold {
 	r.awaitApplied()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -432,7 +434,7 @@ const coldGateArm = "cold_gate"
 
 // pageInputsOf states REC's page inputs on ARM, its status arm this render.
 // The caller holds r.mu.
-func (r *resolver) pageInputsOf(rec wsm.Workspace, rc rowContext, arm string) pageInputs {
+func (r *resolver) pageInputsOf(rec workspacestate.Workspace, rc rowContext, arm string) pageInputs {
 	s := r.state.workspace(rec.ID)
 	ended := s.lastTurnEnd(rec.LastTurnEndedAt)
 	selected := rc.selected != nil && *rc.selected == rec.ID

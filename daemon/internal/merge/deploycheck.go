@@ -12,6 +12,10 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -23,7 +27,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DEPLOY CHECKS (repoconfig.v1.LifecycleConfig.deploy_checks; owner
@@ -121,7 +124,7 @@ type DeployProblem struct {
 	Evidence  []string
 	// RaceFindings are the queue race findings the problem is
 	// (racefindings.go), empty for a problem the deploy's logs show.
-	RaceFindings []wsm.RaceFindingRef `json:"race_findings,omitempty"`
+	RaceFindings []deploystate.RaceFindingRef `json:"race_findings,omitempty"`
 }
 
 // Decision is an intake's decision on the deploy its chain owes a check of
@@ -187,7 +190,7 @@ const (
 // assessment span when its intake was told and decided nothing else of it,
 // and its total. An end that lets the queue advance (all but a replacement)
 // ends M's chain too, and the remediation the chain dispatched last.
-func (o *orchestrator) observeDeployCheckEnd(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, outcome string, at time.Time) {
+func (o *orchestrator) observeDeployCheckEnd(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string, at time.Time) {
 	repository := o.repositoryName(ctx, repo)
 	// A DISPATCHED CHECK'S ASSESSMENT ENDED AT ITS DISPATCH, recorded then.
 	if m.PromptedAt != nil && !m.Dispatched {
@@ -211,7 +214,7 @@ func (o *orchestrator) observeDeployCheckEnd(ctx context.Context, repo wsm.RepoK
 // replacedOutcome is how a check a newer deploy replaced ended: dispatched
 // when the newer deploy is the fix dispatched for it, superseded when not,
 // including a dispatch the newer deploy carries on (wsm.OweDeployCheck).
-func replacedOutcome(m wsm.ReplacedDeployCheck) string {
+func replacedOutcome(m deploystate.ReplacedDeployCheck) string {
 	if m.Dispatched && !m.DispatchCarried {
 		return DeployCheckDispatched
 	}
@@ -269,7 +272,7 @@ func (o *orchestrator) queueIfChecked(op string, q registeredQueue, checks func(
 
 // checkedQueueOf answers the checked queue keyed REPO, false when its
 // repository checks its deploys no more.
-func (o *orchestrator) checkedQueueOf(ctx context.Context, repo wsm.RepoKey) (checkedQueue, bool, error) {
+func (o *orchestrator) checkedQueueOf(ctx context.Context, repo mergestate.RepoKey) (checkedQueue, bool, error) {
 	queues, err := o.checkedQueues(ctx, opDeployCheck)
 	if err != nil {
 		return checkedQueue{}, false, err
@@ -289,7 +292,7 @@ func (q registeredQueue) registered() registeredQueue { return q }
 
 // queueKeyed answers the queue of QUEUES keyed REPO, by sameQueue, and
 // whether one is. Every lookup of a listed queue by its key goes through it.
-func queueKeyed[Q listedQueue](queues []Q, repo wsm.RepoKey) (Q, bool) {
+func queueKeyed[Q listedQueue](queues []Q, repo mergestate.RepoKey) (Q, bool) {
 	for _, q := range queues {
 		if listed := q.registered(); sameQueue(listed.key, repo) {
 			return q, true
@@ -303,10 +306,10 @@ func queueKeyed[Q listedQueue](queues []Q, repo wsm.RepoKey) (Q, bool) {
 // in its canonical spelling (dirpath.Canonical), which a queue's registered
 // key may spell through a symlink. A key is always an absolute directory, so
 // one that cannot be canonicalized is a broken invariant.
-func sameQueue(a, b wsm.RepoKey) bool { return canonicalKey(a) == canonicalKey(b) }
+func sameQueue(a, b mergestate.RepoKey) bool { return canonicalKey(a) == canonicalKey(b) }
 
 // canonicalKey is KEY as the store spells it.
-func canonicalKey(key wsm.RepoKey) string {
+func canonicalKey(key mergestate.RepoKey) string {
 	out, err := dirpath.Canonical(string(key))
 	if err != nil {
 		panic(fmt.Sprintf("merge: the queue key %q is no absolute directory: %v", key, err))
@@ -362,7 +365,7 @@ func (o *orchestrator) OweDeployChecks(ctx context.Context, at time.Time) error 
 // (owner ruling, 2026-11-17: a failed build or rollout is checked as any
 // deploy is). A check a newer deploy replaced takes nothing. Each failure is
 // recorded at ERROR and answered; the check is told without its ending.
-func (o *orchestrator) NoteDeployEnding(ctx context.Context, at time.Time, ending wsm.DeployEnding) error {
+func (o *orchestrator) NoteDeployEnding(ctx context.Context, at time.Time, ending deploystate.DeployEnding) error {
 	// THE DEPLOY IS OVER WHETHER OR NOT ITS ENDING COULD BE RECORDED: a check
 	// whose ending was not is told without it, never held for it.
 	defer o.underWay.end(at)
@@ -407,8 +410,8 @@ func (o *orchestrator) NoteDeployEnding(ctx context.Context, at time.Time, endin
 // crashed daemon's successor owes it as a deploy of its own), so a crash
 // here is recorded at ERROR and panics. Each failure is recorded at ERROR
 // and answered; the check is told without its ending.
-func (o *orchestrator) NoteTakenOverDeployEnding(ctx context.Context, ending wsm.DeployEnding) error {
-	if ending == wsm.DaemonCrashed {
+func (o *orchestrator) NoteTakenOverDeployEnding(ctx context.Context, ending deploystate.DeployEnding) error {
+	if ending == deploystate.DaemonCrashed {
 		o.deps.Log.Global().Error(opDeployCheck, "a crash was taken over as a deploy's ending; a crash is never taken over", dlog.Context{"ending": string(ending)})
 		panic("merge: a crash was taken over as a deploy's ending")
 	}
@@ -638,7 +641,7 @@ func (o *orchestrator) releaseUnchecked(ctx context.Context, checked []checkedQu
 		o.deployCheckFailed(ctx, nil, logsite.Msg("could not list the repositories to release the checks no intake decides"), err)
 		return
 	}
-	on := make(map[wsm.RepoKey]bool, len(checked))
+	on := make(map[mergestate.RepoKey]bool, len(checked))
 	for _, q := range checked {
 		on[q.key] = true
 	}
@@ -698,8 +701,8 @@ func (o *orchestrator) releaseUnchecked(ctx context.Context, checked []checkedQu
 // hold on from the finish, which would hold the queue for nobody. One no
 // deploy covered yet holds on: its deploy is still to commit. A queue a
 // finish was ended in is republished and kicked.
-func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo wsm.RepoKey) error {
-	finishes, err := o.queueFinishesAt(ctx, repo, wsm.RemediationDeploying)
+func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo mergestate.RepoKey) error {
+	finishes, err := o.queueFinishesAt(ctx, repo, deploystate.RemediationDeploying)
 	if err != nil {
 		return err
 	}
@@ -729,7 +732,7 @@ func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo wsm.RepoKey
 // owes reports whether M, a repository's owed check or nil for none, is the
 // check of the deploy that began at OWED: none owed, or a newer deploy's, is
 // not.
-func owes(m *wsm.DeployCheck, owed time.Time) bool {
+func owes(m *deploystate.DeployCheck, owed time.Time) bool {
 	return m != nil && m.OwedAt.Equal(owed)
 }
 
@@ -737,7 +740,7 @@ func owes(m *wsm.DeployCheck, owed time.Time) bool {
 // its chain as OUTCOME when the release took: a released check is always its
 // chain's last. It answers whether it released it; one a newer deploy
 // replaced, or a decision released already, is not.
-func (o *orchestrator) releaseCheck(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, outcome string) (bool, error) {
+func (o *orchestrator) releaseCheck(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string) (bool, error) {
 	release, err := o.deps.DB.ReleaseDeployCheck(ctx, repo, m.OwedAt)
 	if err != nil || !release.Released {
 		return false, err
@@ -763,7 +766,7 @@ func (o *orchestrator) releaseCheck(ctx context.Context, repo wsm.RepoKey, m wsm
 // as OUTCOME and forgets what the chain's remediations landed: the next
 // deploy begins another chain, which the same lead takes in the session
 // it already runs.
-func (o *orchestrator) endChain(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, outcome string) {
+func (o *orchestrator) endChain(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string) {
 	o.observeDeployCheckEnd(ctx, repo, m, outcome, o.deps.Now())
 	fields := dlog.Context{"repo": string(repo), "outcome": outcome, "chain_started": m.ChainStartedAt.UTC().Format(time.RFC3339Nano)}
 	if _, err := o.deps.DB.EndRemediationFinishesOf(ctx, repo); err != nil {
@@ -778,21 +781,21 @@ func (o *orchestrator) endChain(ctx context.Context, repo wsm.RepoKey, m wsm.Dep
 // round from running (2026-11-14: a replaced round's claim on the queue
 // left a deploy's check untold for twenty minutes).
 type checkClaim struct {
-	role wsm.SpaceKind
-	repo wsm.RepoKey
+	role workspacestate.SpaceKind
+	repo mergestate.RepoKey
 	owed int64
 }
 
 // claimDeployCheck reports whether this caller runs the round of the check
 // REPO owes at OWED: none runs for it already.
-func (o *orchestrator) claimDeployCheck(repo wsm.RepoKey, owed time.Time) bool {
+func (o *orchestrator) claimDeployCheck(repo mergestate.RepoKey, owed time.Time) bool {
 	return o.claimRound(deployRole, repo, owed)
 }
 
 // claimRound reports whether this caller runs role R's round of the check of
 // REPO identified by OWED, claiming it when no round runs; releaseRound gives
 // the claim up.
-func (o *orchestrator) claimRound(r leadRole, repo wsm.RepoKey, owed time.Time) bool {
+func (o *orchestrator) claimRound(r leadRole, repo mergestate.RepoKey, owed time.Time) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	claim := checkClaim{role: r.role, repo: repo, owed: owed.UnixNano()}
@@ -804,7 +807,7 @@ func (o *orchestrator) claimRound(r leadRole, repo wsm.RepoKey, owed time.Time) 
 }
 
 // releaseRound gives up role R's claim on the round of REPO's check OWED.
-func (o *orchestrator) releaseRound(r leadRole, repo wsm.RepoKey, owed time.Time) {
+func (o *orchestrator) releaseRound(r leadRole, repo mergestate.RepoKey, owed time.Time) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	delete(o.checking, checkClaim{role: r.role, repo: repo, owed: owed.UnixNano()})
@@ -814,7 +817,7 @@ func (o *orchestrator) releaseRound(r leadRole, repo wsm.RepoKey, owed time.Time
 // awaits the turn it was told in; then settles a check that turn decided
 // nothing about (intakeTurnEnded). A check the lead dispatched a fix
 // for is watched instead (watchFixer): its fix's deploy owes the next.
-func (o *orchestrator) intakeRound(ctx context.Context, q checkedQueue, m wsm.DeployCheck) {
+func (o *orchestrator) intakeRound(ctx context.Context, q checkedQueue, m deploystate.DeployCheck) {
 	defer o.releaseRound(deployRole, q.key, m.OwedAt)
 	fields := dlog.Context{"repo": string(q.key), "deploy_started": m.OwedAt.UTC().Format(time.RFC3339Nano),
 		"chain_started": m.ChainStartedAt.UTC().Format(time.RFC3339Nano), "chain_redeploys": m.ChainRedeploys}
@@ -855,7 +858,7 @@ func (o *orchestrator) intakeRound(ctx context.Context, q checkedQueue, m wsm.De
 		return
 	}
 	fields["lead"] = string(ws)
-	var closed wsm.TurnClose
+	var closed promptstate.TurnClose
 	if !m.Prompted() {
 		// THE AWAIT'S ERROR IS THE ROUND'S err, never one scoped to this
 		// branch: a shadowed err dropped a failed await, and the round then
@@ -924,11 +927,11 @@ func (o *orchestrator) intakeRound(ctx context.Context, q checkedQueue, m wsm.De
 // reopened or shown now: the user is notified through it, and the next pass
 // tells it. With none recorded one is made first; one that cannot be made is
 // left owed, recorded at ERROR, and the next pass makes it again.
-func (o *orchestrator) roundFailed(ctx context.Context, q checkedQueue, m wsm.DeployCheck, what string, err error, fields dlog.Context) {
+func (o *orchestrator) roundFailed(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, what string, err error, fields dlog.Context) {
 	if o.deployCheckCut(ctx, fields, what, err) {
 		return
 	}
-	if _, recorded, rerr := o.deps.DB.LeadOf(ctx, wsm.SpaceMergeQueue, q.repository.ID); rerr == nil && recorded {
+	if _, recorded, rerr := o.deps.DB.LeadOf(ctx, workspacestate.SpaceMergeQueue, q.repository.ID); rerr == nil && recorded {
 		o.escalateNotRun(ctx, q, m, what, err, fields)
 		return
 	}
@@ -942,16 +945,16 @@ func (o *orchestrator) roundFailed(ctx context.Context, q checkedQueue, m wsm.De
 
 // escalateNotRun records roundFailed's failure at ERROR and escalates check M
 // of queue Q as one that could not run, WHAT failing with ERR.
-func (o *orchestrator) escalateNotRun(ctx context.Context, q checkedQueue, m wsm.DeployCheck, what string, err error, fields dlog.Context) {
+func (o *orchestrator) escalateNotRun(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, what string, err error, fields dlog.Context) {
 	o.deps.Log.Global().With(withField(fields, "error", err.Error())).Error(opDeployCheck, "{what}; the check is escalated to the user", dlog.Context{"what": what})
 	summary := fmt.Sprintf("the deploy check could not run: %s (%v); the queue waits for you", what, err)
-	o.holdBrief(ctx, q, m, escalationBrief{Summary: summary, NotRun: &checkNotRun{What: what, Cause: err.Error(), Told: m.Prompted()}}, wsm.CheckWindow{}, false, fields)
+	o.holdBrief(ctx, q, m, escalationBrief{Summary: summary, NotRun: &checkNotRun{What: what, Cause: err.Error(), Told: m.Prompted()}}, deploystate.CheckWindow{}, false, fields)
 }
 
 // releaseQuiet releases check M of queue Q, whose WINDOW holds no warning and
 // no error, without running the lead, and records where the check read
 // to so the next check's window starts there.
-func (o *orchestrator) releaseQuiet(ctx context.Context, q checkedQueue, m wsm.DeployCheck, window wsm.CheckWindow, fields dlog.Context) {
+func (o *orchestrator) releaseQuiet(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, window deploystate.CheckWindow, fields dlog.Context) {
 	fields = withField(withField(fields, "window_started", window.Start.UTC().Format(time.RFC3339Nano)), "window_through", window.Through.UTC().Format(time.RFC3339Nano))
 	if _, err := o.deps.DB.RecordDeployCheckWindow(ctx, q.key, m.OwedAt, window); err != nil {
 		o.roundFailed(ctx, q, m, "the quiet check's window could not be recorded as read", err, fields)
@@ -974,7 +977,7 @@ func (o *orchestrator) releaseQuiet(ctx context.Context, q checkedQueue, m wsm.D
 // finds the check decided: that is the decision's end, recorded at INFO. Any
 // other failure is the round's, WHAT failing (roundFailed): no round awaits
 // the turn now, so nothing would settle a turn that ends deciding nothing.
-func (o *orchestrator) awaitFailed(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context, what string, err error) {
+func (o *orchestrator) awaitFailed(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, fields dlog.Context, what string, err error) {
 	if now, readErr := o.deps.DB.DeployCheckOf(ctx, q.key); readErr == nil && (!owes(now, m.OwedAt) || now.Dispatched || now.Escalated()) {
 		o.deps.Log.Global().Info(opDeployCheck, "the intake's turn could not be awaited after its check was decided; the check is decided", withField(fields, "cause", err.Error()))
 		return
@@ -985,7 +988,7 @@ func (o *orchestrator) awaitFailed(ctx context.Context, q checkedQueue, m wsm.De
 // leadFor answers the merge queue lead check M is told to: readied
 // (readyLead) before its first telling; as it stands once M was told, since its turn on M is reattached and a refresh would move its
 // worktree under that turn.
-func (o *orchestrator) leadFor(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) (ids.WorkspaceID, error) {
+func (o *orchestrator) leadFor(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, fields dlog.Context) (ids.WorkspaceID, error) {
 	if m.Prompted() {
 		lead, err := o.leadOf(ctx, deployRole, q, fields)
 		if err != nil {
@@ -1009,9 +1012,9 @@ func (o *orchestrator) leadFor(ctx context.Context, q checkedQueue, m wsm.Deploy
 // to the check told once its brief is submitted, so a later failure of the
 // round says the lead was told (checkNotRun.Told). The intake's
 // context is never compacted: every deploy of its chain stays in it.
-func (o *orchestrator) tellIntake(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told *wsm.DeployCheck, brief string, window wsm.CheckWindow, fields dlog.Context) (ids.TurnID, error) {
+func (o *orchestrator) tellIntake(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told *deploystate.DeployCheck, brief string, window deploystate.CheckWindow, fields dlog.Context) (ids.TurnID, error) {
 	m := *told
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	at := o.deps.Now()
 	marked, err := o.deps.DB.MarkDeployCheckPrompted(ctx, q.key, m.OwedAt, at, turn)
 	if err != nil {
@@ -1065,7 +1068,7 @@ const (
 // check moved on, and nothing was submitted), and the step that failed with
 // its error, for the caller to record.
 func (o *orchestrator) submitMarkedTurn(ctx context.Context, ws ids.WorkspaceID, brief string, origin conversationv1.PromptOrigin, mark func(ids.TurnID) (bool, error)) (ids.TurnID, bool, turnFailure, error) {
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	marked, err := mark(turn)
 	if err != nil {
 		return turn, false, turnMarkFailed, err
@@ -1083,7 +1086,7 @@ func (o *orchestrator) submitMarkedTurn(ctx context.Context, ws ids.WorkspaceID,
 // it is running.
 func (o *orchestrator) submitCheckPrompt(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptapi.Disposition, error) {
 	disposition, err := o.deps.Queue.Submit(ctx, promptapi.Submission{
-		WS: ws, Turn: turn, Said: saidText(text), Origin: origin, Delivery: wsm.DeliveryDeferred,
+		WS: ws, Turn: turn, Said: saidText(text), Origin: origin, Delivery: promptstate.DeliveryDeferred,
 	})
 	if err == nil && disposition.RefusedArm != "" {
 		err = fmt.Errorf("merge: the prompt queue refused the deploy check's prompt: %s", disposition.RefusedArm)
@@ -1097,7 +1100,7 @@ func (o *orchestrator) submitCheckPrompt(ctx context.Context, ws ids.WorkspaceID
 // by a newer deploy is that deploy's round's; one released was decided; one
 // dispatched waits on its remediation. CLOSED is the close of the turn that
 // ended the work (Deps.AwaitTurnEnd), as productionTurnEnded's is.
-func (o *orchestrator) intakeTurnEnded(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told wsm.DeployCheck, closed wsm.TurnClose, fields dlog.Context) {
+func (o *orchestrator) intakeTurnEnded(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told deploystate.DeployCheck, closed promptstate.TurnClose, fields dlog.Context) {
 	m, err := o.deps.DB.DeployCheckOf(ctx, q.key)
 	if err != nil {
 		o.roundFailed(ctx, q, told, "could not read the check the merge queue lead's turn ended on", err, fields)
@@ -1124,7 +1127,7 @@ func (o *orchestrator) intakeTurnEnded(ctx context.Context, q checkedQueue, ws i
 	// they took the session over, so the daemon sends no resuming brief and
 	// escalates nothing into it; the check stays owed, the queue held, and
 	// the lead decides it in the turns the user drives.
-	if closed == wsm.CloseKilled {
+	if closed == promptstate.CloseKilled {
 		o.deps.Log.Global().Info(opDeployCheck, "the user interrupted the intake's turn; the check is left to the user's turns with the lead, and no brief is sent", fields)
 		return
 	}
@@ -1154,7 +1157,7 @@ var errDeployCheckStopped = errors.New("merge: this daemon is stopping; the chec
 const BriefDeployIntakeResumed = "deploy-intake-resumed"
 
 // resumeBrief is the prompt resuming check M's undecided intake.
-func (o *orchestrator) resumeBrief(m wsm.DeployCheck) (string, error) {
+func (o *orchestrator) resumeBrief(m deploystate.DeployCheck) (string, error) {
 	return o.deps.Briefs(BriefDeployIntakeResumed, map[string]string{
 		"deploy_started": m.OwedAt.UTC().Format(time.RFC3339),
 		"version":        deployCheckVersion(m),
@@ -1165,7 +1168,7 @@ func (o *orchestrator) resumeBrief(m wsm.DeployCheck) (string, error) {
 // deciding nothing, in a turn recorded on M before it is submitted, then
 // settles what that turn decided (intakeTurnEnded). A step that fails holds
 // the queue and is recorded: the next round reattaches the recorded turn.
-func (o *orchestrator) resumeIntake(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, m wsm.DeployCheck, fields dlog.Context) {
+func (o *orchestrator) resumeIntake(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, m deploystate.DeployCheck, fields dlog.Context) {
 	brief, err := o.resumeBrief(m)
 	if err != nil {
 		o.roundFailed(ctx, q, m, "the undecided lead's resuming brief could not be composed", err, fields)
@@ -1196,7 +1199,7 @@ func (o *orchestrator) resumeIntake(ctx context.Context, q checkedQueue, ws ids.
 }
 
 // deployCheckVersion is how the brief names M's build.
-func deployCheckVersion(m wsm.DeployCheck) string {
+func deployCheckVersion(m deploystate.DeployCheck) string {
 	if m.Version == "" {
 		return "the build its deploy installed"
 	}
@@ -1222,7 +1225,7 @@ func (o *orchestrator) DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID
 	}
 	defer leave()
 	ctx = life
-	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
+	repo, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read whether the workspace a decision came from is a merge queue lead", withField(fields, "error", err.Error()))
 		return err
@@ -1277,7 +1280,7 @@ func (o *orchestrator) DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID
 	// misspelled name would be taken on as nothing, and the real finding left
 	// open with no word to the lead.
 	if refs := raceRefs(d.Problems); len(refs) > 0 {
-		var unknown *wsm.UnknownRaceFindingError
+		var unknown *deploystate.UnknownRaceFindingError
 		switch err := o.deps.DB.CheckRaceFindings(ctx, q.key, refs); {
 		case errors.As(err, &unknown):
 			o.deps.Log.Global().Info(opDeployCheck, "refused a decision naming a race finding the repository does not hold", withField(fields, "finding", unknown.Ref.String()))
@@ -1367,7 +1370,7 @@ type checkRelease struct {
 // check; the record then says so and names the holder (held_by), and the
 // release a caller recorded (FIELDS' released) is named check_released, since
 // the queue was not released.
-func (o *orchestrator) releasedCheck(ctx context.Context, repo wsm.RepoKey, why checkRelease, fields dlog.Context) {
+func (o *orchestrator) releasedCheck(ctx context.Context, repo mergestate.RepoKey, why checkRelease, fields dlog.Context) {
 	hold, err := o.deployHoldOf(ctx, repo)
 	switch {
 	case err != nil:
@@ -1427,7 +1430,7 @@ type OwedDeployCheck struct {
 
 // owedDeployCheck is the deploy check REPO's queue waits on, nil while it owes
 // none or its repository checks its deploys no more.
-func (o *orchestrator) owedDeployCheck(ctx context.Context, repo wsm.RepoKey) (*OwedDeployCheck, error) {
+func (o *orchestrator) owedDeployCheck(ctx context.Context, repo mergestate.RepoKey) (*OwedDeployCheck, error) {
 	m, err := o.deps.DB.DeployCheckOf(ctx, repo)
 	if err != nil || m == nil {
 		return nil, err
@@ -1438,7 +1441,7 @@ func (o *orchestrator) owedDeployCheck(ctx context.Context, repo wsm.RepoKey) (*
 		// it, and the next sweep (releaseUnchecked) releases it.
 		return nil, err
 	}
-	lead, found, err := o.leadOfQueue(ctx, wsm.SpaceMergeQueue, repo)
+	lead, found, err := o.leadOfQueue(ctx, workspacestate.SpaceMergeQueue, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -1453,7 +1456,7 @@ func (o *orchestrator) owedDeployCheck(ctx context.Context, repo wsm.RepoKey) (*
 // as the queue's status reads it. Only a check still rolling out may have
 // no lead: every later stage is reached through it, so one with none
 // is a broken store.
-func owedFrom(repo ids.RepoID, m wsm.DeployCheck, lead ids.WorkspaceID) (*OwedDeployCheck, error) {
+func owedFrom(repo ids.RepoID, m deploystate.DeployCheck, lead ids.WorkspaceID) (*OwedDeployCheck, error) {
 	out := &OwedDeployCheck{Repository: repo, Lead: lead, InARow: m.ChainRedeploys}
 	switch {
 	case m.Escalated():
@@ -1473,18 +1476,18 @@ func owedFrom(repo ids.RepoID, m wsm.DeployCheck, lead ids.WorkspaceID) (*OwedDe
 
 // rosterDeployCheck is the deploy check REPO's queue waits on as the roster
 // draws it, beside the repository's name: nil while it owes none.
-func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) (*mergeapi.QueueDeployCheck, error) {
+func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo mergestate.RepoKey) (*mergeapi.QueueDeployCheck, error) {
 	// A DIRECT FINISH UNDER WAY IS DRAWN FIRST, owed check or none (an
 	// escalation's finish runs after its chain ended): its gate and landing
 	// test the fix, its deploy rolls out. A finish sent back to fix is drawn
 	// as its owed check draws it, and as FIXING with none owed.
-	finishes, err := o.queueFinishesAt(ctx, repo, wsm.RemediationGating, wsm.RemediationLanding, wsm.RemediationDeploying, wsm.RemediationFixing)
+	finishes, err := o.queueFinishesAt(ctx, repo, deploystate.RemediationGating, deploystate.RemediationLanding, deploystate.RemediationDeploying, deploystate.RemediationFixing)
 	if err != nil {
 		return nil, err
 	}
-	var fixing *wsm.RemediationFinish
+	var fixing *deploystate.RemediationFinish
 	for i, f := range finishes {
-		if f.Step != wsm.RemediationFixing {
+		if f.Step != deploystate.RemediationFixing {
 			return o.rosterFinish(ctx, repo, f)
 		}
 		if fixing == nil {
@@ -1518,15 +1521,15 @@ func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) 
 // rosterFinish is finish F under way in REPO's queue as the roster draws it:
 // its gate and landing test the fix; its deploy rolls out, selecting the
 // lead when a check is owed.
-func (o *orchestrator) rosterFinish(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
+func (o *orchestrator) rosterFinish(ctx context.Context, repo mergestate.RepoKey, f deploystate.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
 	q, ok, err := o.checkedQueueOf(ctx, repo)
 	if err != nil || !ok {
 		return nil, err
 	}
 	switch f.Step {
-	case wsm.RemediationGating, wsm.RemediationLanding:
+	case deploystate.RemediationGating, deploystate.RemediationLanding:
 		return &mergeapi.QueueDeployCheck{Repo: q.repository.ID, Stage: mergeapi.MediationTesting, Lead: f.Workspace}, nil
-	case wsm.RemediationDeploying:
+	case deploystate.RemediationDeploying:
 		owed, err := o.owedDeployCheck(ctx, repo)
 		if err != nil {
 			return nil, err
@@ -1544,7 +1547,7 @@ func (o *orchestrator) rosterFinish(ctx context.Context, repo wsm.RepoKey, f wsm
 // finish F, sent back to fix by its gate, holds it with no check owed: the
 // finish holds the queue (deployHold), so its reason is drawn as a check's
 // fixing is.
-func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
+func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo mergestate.RepoKey, f deploystate.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
 	q, ok, err := o.checkedQueueOf(ctx, repo)
 	if err != nil || !ok {
 		return nil, err
@@ -1554,7 +1557,7 @@ func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo wsm.RepoKey,
 
 // republishDeployCheck tells the roster and the queue's subscribers a change
 // of REPO's check.
-func (o *orchestrator) republishDeployCheck(ctx context.Context, repo wsm.RepoKey) {
+func (o *orchestrator) republishDeployCheck(ctx context.Context, repo mergestate.RepoKey) {
 	o.surfaceFinish(ctx, repo)
 	o.redrawQueue(ctx, repo)
 }
@@ -1564,7 +1567,7 @@ func (o *orchestrator) republishDeployCheck(ctx context.Context, repo wsm.RepoKe
 // now, holding no groups: the lead approved the deploy from its own
 // reading of it. The next check's window then starts here, at a log site
 // mark.
-func (o *orchestrator) recordUnreadWindow(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) error {
+func (o *orchestrator) recordUnreadWindow(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, fields dlog.Context) error {
 	since, err := o.windowStart(ctx, q.key, m)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read where the window of a check that could not run starts; the approval is not recorded and the queue stays held", withField(fields, "error", err.Error()))
@@ -1577,7 +1580,7 @@ func (o *orchestrator) recordUnreadWindow(ctx context.Context, q checkedQueue, m
 		o.deps.Log.Global().Error(opDeployCheck, "could not mark where the window of a check that could not run ends; the approval is not recorded and the queue stays held", withField(fields, "error", err.Error()))
 		return err
 	}
-	window := wsm.CheckWindow{Start: since, Through: through}
+	window := deploystate.CheckWindow{Start: since, Through: through}
 	fields = withField(withField(fields, "window_started", window.Start.UTC().Format(time.RFC3339Nano)), "window_through", window.Through.UTC().Format(time.RFC3339Nano))
 	if _, err := o.deps.DB.RecordDeployCheckWindow(ctx, q.key, m.OwedAt, window); err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the window of a check that could not run could not be recorded as read; the approval is not recorded and the queue stays held", withField(fields, "error", err.Error()))
@@ -1589,11 +1592,11 @@ func (o *orchestrator) recordUnreadWindow(ctx context.Context, q checkedQueue, m
 
 // toldWindow is the window the intake of REPO's owed check was told, empty
 // for one a previous build told, which recorded none.
-func (o *orchestrator) toldWindow(ctx context.Context, repo wsm.RepoKey, fields dlog.Context) (wsm.CheckWindow, error) {
+func (o *orchestrator) toldWindow(ctx context.Context, repo mergestate.RepoKey, fields dlog.Context) (deploystate.CheckWindow, error) {
 	window, found, err := o.deps.DB.DeployCheckWindowOf(ctx, repo)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read the window the intake was told", withField(fields, "error", err.Error()))
-		return wsm.CheckWindow{}, err
+		return deploystate.CheckWindow{}, err
 	}
 	if !found {
 		o.deps.Log.Global().Info(opDeployCheck, "the check was told by a previous build, which recorded no window; its decision is judged against none", fields)
@@ -1612,11 +1615,11 @@ func problemStatements(problems []DeployProblem) []string {
 
 // escalatedKeys is every group of WINDOW an escalation takes on: each the
 // lead has not taken on, or that came back after its fix.
-func escalatedKeys(window wsm.CheckWindow) []wsm.ProblemKey {
-	var out []wsm.ProblemKey
+func escalatedKeys(window deploystate.CheckWindow) []deploystate.ProblemKey {
+	var out []deploystate.ProblemKey
 	for _, g := range window.Groups {
-		if g.Class != wsm.WindowOwned {
-			out = append(out, wsm.ProblemKey{Operation: g.Operation, Message: g.Message})
+		if g.Class != deploystate.WindowOwned {
+			out = append(out, deploystate.ProblemKey{Operation: g.Operation, Message: g.Message})
 		}
 	}
 	return out
@@ -1625,9 +1628,9 @@ func escalatedKeys(window wsm.CheckWindow) []wsm.ProblemKey {
 // problemKeys is the group each of PROBLEMS quotes a record of: a record's
 // operation and message, read from its JSON line. Evidence that is no log
 // record (a test reuse line) names no group.
-func problemKeys(problems []DeployProblem) []wsm.ProblemKey {
-	seen := map[wsm.ProblemKey]bool{}
-	var out []wsm.ProblemKey
+func problemKeys(problems []DeployProblem) []deploystate.ProblemKey {
+	seen := map[deploystate.ProblemKey]bool{}
+	var out []deploystate.ProblemKey
 	for _, p := range problems {
 		for _, line := range p.Evidence {
 			var rec struct {
@@ -1637,7 +1640,7 @@ func problemKeys(problems []DeployProblem) []wsm.ProblemKey {
 			if json.Unmarshal([]byte(strings.TrimSpace(line)), &rec) != nil || rec.Operation == "" {
 				continue
 			}
-			k := wsm.ProblemKey{Operation: rec.Operation, Message: rec.Message}
+			k := deploystate.ProblemKey{Operation: rec.Operation, Message: rec.Message}
 			if !seen[k] {
 				seen[k] = true
 				out = append(out, k)
@@ -1652,10 +1655,10 @@ func problemKeys(problems []DeployProblem) []wsm.ProblemKey {
 // its findings, or UNSTATED when the problems state none. A write that
 // fails is recorded at ERROR: the decision stands, and the groups come back
 // untaken to the next check.
-func (o *orchestrator) takeOnProblems(ctx context.Context, repo wsm.RepoKey, problems []DeployProblem, also []wsm.ProblemKey, unstated string, fields dlog.Context) {
+func (o *orchestrator) takeOnProblems(ctx context.Context, repo mergestate.RepoKey, problems []DeployProblem, also []deploystate.ProblemKey, unstated string, fields dlog.Context) {
 	o.takeOnRaces(ctx, repo, problems, fields)
 	keys := problemKeys(problems)
-	seen := map[wsm.ProblemKey]bool{}
+	seen := map[deploystate.ProblemKey]bool{}
 	for _, k := range keys {
 		seen[k] = true
 	}
@@ -1684,9 +1687,9 @@ func (o *orchestrator) takeOnProblems(ctx context.Context, repo wsm.RepoKey, pro
 }
 
 // raceRefs is every race finding PROBLEMS name, each once, in order.
-func raceRefs(problems []DeployProblem) []wsm.RaceFindingRef {
-	seen := map[wsm.RaceFindingRef]bool{}
-	var out []wsm.RaceFindingRef
+func raceRefs(problems []DeployProblem) []deploystate.RaceFindingRef {
+	seen := map[deploystate.RaceFindingRef]bool{}
+	var out []deploystate.RaceFindingRef
 	for _, p := range problems {
 		for _, r := range p.RaceFindings {
 			if !seen[r] {
@@ -1702,7 +1705,7 @@ func raceRefs(problems []DeployProblem) []wsm.RaceFindingRef {
 // name in REPO: later checks list each as at work, and the fix's deploy
 // marks it fixed. A write that fails is recorded at ERROR: the decision
 // stands, and the findings come back open to the next check.
-func (o *orchestrator) takeOnRaces(ctx context.Context, repo wsm.RepoKey, problems []DeployProblem, fields dlog.Context) {
+func (o *orchestrator) takeOnRaces(ctx context.Context, repo mergestate.RepoKey, problems []DeployProblem, fields dlog.Context) {
 	refs := raceRefs(problems)
 	if len(refs) == 0 {
 		return
@@ -1717,7 +1720,7 @@ func (o *orchestrator) takeOnRaces(ctx context.Context, repo wsm.RepoKey, proble
 
 // closeRaces records every race finding PROBLEMS name in REPO as fixed by the
 // deploy check M is of. A write that fails is recorded at ERROR and answered.
-func (o *orchestrator) closeRaces(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, problems []DeployProblem, fields dlog.Context) error {
+func (o *orchestrator) closeRaces(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, problems []DeployProblem, fields dlog.Context) error {
 	refs := raceRefs(problems)
 	if len(refs) == 0 {
 		return nil
@@ -1732,7 +1735,7 @@ func (o *orchestrator) closeRaces(ctx context.Context, repo wsm.RepoKey, m wsm.D
 }
 
 // raceNames is REFS as one record field names them.
-func raceNames(refs []wsm.RaceFindingRef) string {
+func raceNames(refs []deploystate.RaceFindingRef) string {
 	names := make([]string, 0, len(refs))
 	for _, r := range refs {
 		names = append(names, r.String())
@@ -1741,7 +1744,7 @@ func raceNames(refs []wsm.RaceFindingRef) string {
 }
 
 // escalationBrief is what a check was escalated with, kept on the owed check
-// (wsm.DeployCheck.EscalationBrief) so a later pass can tell the lead and
+// (deploystate.DeployCheck.EscalationBrief) so a later pass can tell the lead and
 // the user when the first could not.
 type escalationBrief struct {
 	Summary  string          `json:"summary"`
@@ -1769,13 +1772,13 @@ type checkNotRun struct {
 // told (tellEscalation). SAID is whether the lead escalated in its own
 // turn. The hold ends only when the lead's own fix deploys
 // (wsm.OweDeployCheck) or the user releases it.
-func (o *orchestrator) holdEscalated(ctx context.Context, q checkedQueue, m wsm.DeployCheck, summary string, problems []DeployProblem, window wsm.CheckWindow, said bool, fields dlog.Context) {
+func (o *orchestrator) holdEscalated(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, summary string, problems []DeployProblem, window deploystate.CheckWindow, said bool, fields dlog.Context) {
 	o.holdBrief(ctx, q, m, escalationBrief{Summary: summary, Problems: problems}, window, said, fields)
 }
 
 // holdBrief is holdEscalated for a whole BRIEF, which may say the check
 // could not run (escalationBrief.NotRun).
-func (o *orchestrator) holdBrief(ctx context.Context, q checkedQueue, m wsm.DeployCheck, brief escalationBrief, window wsm.CheckWindow, said bool, fields dlog.Context) {
+func (o *orchestrator) holdBrief(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, brief escalationBrief, window deploystate.CheckWindow, said bool, fields dlog.Context) {
 	encoded, err := json.Marshal(brief)
 	if err != nil {
 		panic(fmt.Sprintf("merge: an escalation's brief of strings did not encode: %v", err))
@@ -1812,7 +1815,7 @@ func (o *orchestrator) holdBrief(ctx context.Context, q checkedQueue, m wsm.Depl
 // from the lead's own check), recorded at ERROR: a desktop notice names a
 // workspace (desktopnotify.Notifier.show), so none is posted.
 func (o *orchestrator) notifyHeld(ctx context.Context, q checkedQueue, summary string, fields dlog.Context) {
-	recorded, found, err := o.deps.DB.LeadOf(ctx, wsm.SpaceMergeQueue, q.repository.ID)
+	recorded, found, err := o.deps.DB.LeadOf(ctx, workspacestate.SpaceMergeQueue, q.repository.ID)
 	if err != nil {
 		o.deployCheckFailed(ctx, fields, logsite.Msg("could not read the merge queue lead to name the held check's notice; the user is not notified of it"), err)
 		return
@@ -1830,7 +1833,7 @@ func (o *orchestrator) notifyHeld(ctx context.Context, q checkedQueue, summary s
 // and records the check told. A telling that fails leaves the check
 // escalated and untold, holding the queue, and the next pass tells it again
 // (intakeRound).
-func (o *orchestrator) tellEscalation(ctx context.Context, q checkedQueue, m wsm.DeployCheck, brief escalationBrief, window wsm.CheckWindow, said bool, fields dlog.Context) {
+func (o *orchestrator) tellEscalation(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, brief escalationBrief, window deploystate.CheckWindow, said bool, fields dlog.Context) {
 	if _, err := o.escalate(ctx, q, m, brief, window, said, fields); err != nil {
 		// ESCALATE RECORDED WHY, at ERROR or, for a cut, at INFO: this
 		// records only that the check waits for the next pass.
@@ -1853,7 +1856,7 @@ func (o *orchestrator) tellEscalation(ctx context.Context, q checkedQueue, m wsm
 
 // remakeHeldEscalation tells the lead and the user of escalated check M
 // of queue Q, recorded untold, from the brief the check keeps.
-func (o *orchestrator) remakeHeldEscalation(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) {
+func (o *orchestrator) remakeHeldEscalation(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, fields dlog.Context) {
 	var brief escalationBrief
 	if err := json.Unmarshal([]byte(m.EscalationBrief), &brief); err != nil {
 		panic(fmt.Sprintf("merge: the escalated check of %s keeps a brief that does not decode: %v", q.key, err))
@@ -1868,13 +1871,13 @@ func (o *orchestrator) remakeHeldEscalation(ctx context.Context, q checkedQueue,
 
 // finishUnderWay answers the direct finish under way in REPO's queue:
 // gating, landing or deploying. Nil when none is.
-func (o *orchestrator) finishUnderWay(ctx context.Context, repo wsm.RepoKey) (*wsm.RemediationFinish, error) {
-	return o.queueFinishAt(ctx, repo, wsm.RemediationGating, wsm.RemediationLanding, wsm.RemediationDeploying)
+func (o *orchestrator) finishUnderWay(ctx context.Context, repo mergestate.RepoKey) (*deploystate.RemediationFinish, error) {
+	return o.queueFinishAt(ctx, repo, deploystate.RemediationGating, deploystate.RemediationLanding, deploystate.RemediationDeploying)
 }
 
 // queueFinishAt answers the first finish of REPO's queue standing at one of
 // STEPS (queueFinishesAt), nil when none does.
-func (o *orchestrator) queueFinishAt(ctx context.Context, repo wsm.RepoKey, steps ...wsm.RemediationStep) (*wsm.RemediationFinish, error) {
+func (o *orchestrator) queueFinishAt(ctx context.Context, repo mergestate.RepoKey, steps ...deploystate.RemediationStep) (*deploystate.RemediationFinish, error) {
 	finishes, err := o.queueFinishesAt(ctx, repo, steps...)
 	if err != nil || len(finishes) == 0 {
 		return nil, err
@@ -1884,12 +1887,12 @@ func (o *orchestrator) queueFinishAt(ctx context.Context, repo wsm.RepoKey, step
 
 // queueFinishesAt answers every finish of REPO's queue standing at one of
 // STEPS, in the store's order. A failed read is answered.
-func (o *orchestrator) queueFinishesAt(ctx context.Context, repo wsm.RepoKey, steps ...wsm.RemediationStep) ([]wsm.RemediationFinish, error) {
+func (o *orchestrator) queueFinishesAt(ctx context.Context, repo mergestate.RepoKey, steps ...deploystate.RemediationStep) ([]deploystate.RemediationFinish, error) {
 	finishes, err := o.deps.DB.RemediationFinishes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []wsm.RemediationFinish
+	var out []deploystate.RemediationFinish
 	for _, f := range finishes {
 		if sameQueue(f.Repo, repo) && slices.Contains(steps, f.Step) {
 			out = append(out, f)

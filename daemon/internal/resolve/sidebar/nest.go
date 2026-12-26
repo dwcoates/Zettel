@@ -3,7 +3,7 @@ package sidebar
 import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A ROW NESTS ONLY UNDER THE WORKSPACE IT MERGES INTO (owner ruling,
@@ -19,9 +19,9 @@ import (
 // the roots, each carrying its children in roster order.
 type forest struct {
 	// roots are the top-level workspaces, in roster order.
-	roots []wsm.Workspace
+	roots []workspacestate.Workspace
 	// children are each parent's children, in roster order, by parent id.
-	children map[ids.WorkspaceID][]wsm.Workspace
+	children map[ids.WorkspaceID][]workspacestate.Workspace
 }
 
 // nest builds the forest over exactly the workspaces given. Nesting is scoped
@@ -37,12 +37,12 @@ type forest struct {
 // as `row_workspace`, never the reserved `workspace_id`: a render runs on one
 // workspace's logger, and a record naming another workspace there would claim
 // to be that workspace's.
-func nest(in []wsm.Workspace, log dlog.Logger) forest {
+func nest(in []workspacestate.Workspace, log dlog.Logger) forest {
 	ordered := sortWorkspaces(in)
 
-	parent := wsm.ParentsIn(ordered)
+	parent := workspacestate.ParentsIn(ordered)
 
-	out := forest{children: map[ids.WorkspaceID][]wsm.Workspace{}}
+	out := forest{children: map[ids.WorkspaceID][]workspacestate.Workspace{}}
 	for _, ws := range ordered {
 		p, nested := parent[ws.ID]
 		switch {
@@ -50,7 +50,7 @@ func nest(in []wsm.Workspace, log dlog.Logger) forest {
 			log.Debug("daemon.sidebar.nest", "a workspace renders at the section's top level",
 				dlog.Context{"row_workspace": string(ws.ID), "recorded_parent": recordedParent(ws)})
 			out.roots = append(out.roots, ws)
-		case wsm.ParentChainCycles(ws.ID, parent):
+		case workspacestate.ParentChainCycles(ws.ID, parent):
 			log.Warn("daemon.sidebar.nest",
 				"a recorded parent chain cycles; the workspace renders at the top level rather than vanishing",
 				dlog.Context{"row_workspace": string(ws.ID), "recorded_parent": recordedParent(ws)})
@@ -66,6 +66,6 @@ func nest(in []wsm.Workspace, log dlog.Logger) forest {
 
 // recordedParent spells a workspace's recorded parent for the record, empty
 // when it has none.
-func recordedParent(ws wsm.Workspace) string {
+func recordedParent(ws workspacestate.Workspace) string {
 	return ids.Optional(ws.Parent)
 }

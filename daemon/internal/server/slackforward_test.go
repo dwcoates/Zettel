@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/linkstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +19,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // forwardedThread is the Slack message a forward hands its recipient.
@@ -86,7 +87,7 @@ func TestAForwardStoresTheThreadAsAReferenceLink(t *testing.T) {
 func TestAForwardOfAThreadAlreadyLinkedKeepsItsLabel(t *testing.T) {
 	// Arrange: the recipient was created for this very thread.
 	h, sentBy := forwardHarness(t, dlog.NewTestLogger())
-	h.DB.workspaceLinks = map[wsm.WorkspaceID][]wsm.WorkspaceLink{testWorkspaceID: {{URL: forwardedThread, Label: workspace.SlackOriginLabel}}}
+	h.DB.workspaceLinks = map[ids.WorkspaceID][]linkstate.WorkspaceLink{testWorkspaceID: {{URL: forwardedThread, Label: workspace.SlackOriginLabel}}}
 
 	// Act
 	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(slackForwardRequest(sentBy))); err != nil {

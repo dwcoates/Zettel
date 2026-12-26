@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // This file is A MERGE'S WAIT ON A REPAIR ANOTHER WORKSPACE MAKES.
@@ -77,7 +77,7 @@ func (o *orchestrator) servingChanged() {
 //
 // NOTHING BOUNDS THE FIXER'S ABSENCE HERE: a handover's own bounds end it, and
 // CTX, which the merge's own move and its end cancel, ends the wait.
-func (o *orchestrator) followFixer(ctx context.Context, of, fixer ids.WorkspaceID, fields dlog.Context, wait func(again bool) (wsm.TurnClose, error)) (wsm.TurnClose, error) {
+func (o *orchestrator) followFixer(ctx context.Context, of, fixer ids.WorkspaceID, fields dlog.Context, wait func(again bool) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	if fixer == of {
 		return wait(false)
 	}
@@ -93,7 +93,7 @@ func (o *orchestrator) followFixer(ctx context.Context, of, fixer ids.WorkspaceI
 			select {
 			case <-changed:
 			case <-ctx.Done():
-				return wsm.CloseFailed, context.Cause(ctx)
+				return promptstate.CloseFailed, context.Cause(ctx)
 			}
 		}
 		closed, err := wait(again)

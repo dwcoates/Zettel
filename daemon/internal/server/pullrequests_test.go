@@ -8,12 +8,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DAEMON IS THE WATCHER'S PASSTHROUGH for these rpcs: it validates the
@@ -37,7 +37,7 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 }
 
 var (
-	testPR    = wsm.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 8047}
+	testPR    = linkstate.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 8047}
 	testPRRef = &zettelv1.PullRequestRef{Owner: testPR.Owner, Repo: testPR.Repo, Number: testPR.Number}
 	allEvents = []zettelv1.PullRequestNoticeEvent{zettelv1.PullRequestNoticeEvent_PULL_REQUEST_NOTICE_EVENT_COMMENT}
 )

@@ -6,17 +6,18 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // fakeResultWriter records SetResult calls and answers err.
 type fakeResultWriter struct {
-	daemon wsm.InstanceID
-	calls  []*wsm.TurnResult
+	daemon ids.InstanceID
+	calls  []*promptstate.TurnResult
 	err    error
 }
 
-func (f *fakeResultWriter) SetResult(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, result *wsm.TurnResult) error {
+func (f *fakeResultWriter) SetResult(_ context.Context, _ ids.WorkspaceID, daemon ids.InstanceID, result *promptstate.TurnResult) error {
 	f.daemon = daemon
 	f.calls = append(f.calls, result)
 	return f.err
@@ -25,9 +26,9 @@ func (f *fakeResultWriter) SetResult(_ context.Context, _ wsm.WorkspaceID, daemo
 func TestRosterResultsWritesEachReportedResult(t *testing.T) {
 	tests := []struct {
 		name   string
-		result *wsm.TurnResult
+		result *promptstate.TurnResult
 	}{
-		{name: "a result", result: &wsm.TurnResult{End: wsm.TurnResultDone}},
+		{name: "a result", result: &promptstate.TurnResult{End: promptstate.TurnResultDone}},
 		{name: "a cleared result", result: nil},
 	}
 	for _, tt := range tests {
@@ -64,7 +65,7 @@ func TestRosterResultsRecordsAFailedWriteAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	err := rosterResults(db, "daemon-this", log)("ws-1", &wsm.TurnResult{End: wsm.TurnResultInterrupted})
+	err := rosterResults(db, "daemon-this", log)("ws-1", &promptstate.TurnResult{End: promptstate.TurnResultInterrupted})
 
 	// Assert.
 	if !errors.Is(err, db.err) {

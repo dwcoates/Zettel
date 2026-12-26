@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -804,7 +805,7 @@ func TestReportsForwarderReachesNothingBeforeTheService(t *testing.T) {
 	}{
 		{name: "a cover", call: func(f *reportsForwarder) error { return f.CoverLandings(context.Background()) }},
 		{name: "a handback", call: func(f *reportsForwarder) error {
-			return f.HandBack(context.Background(), "ws-1", wsm.Workspace{ID: "ws-1"}, merge.Ending{Kind: merge.EndingFailed})
+			return f.HandBack(context.Background(), "ws-1", workspacestate.Workspace{ID: "ws-1"}, merge.Ending{Kind: merge.EndingFailed})
 		}},
 	}
 	for _, tt := range tests {
@@ -842,7 +843,7 @@ func TestReportsForwarderHandsBackThroughTheBoundService(t *testing.T) {
 	f, _, logs := boundReports(t)
 
 	// Act
-	err := f.HandBack(context.Background(), "ws-1", wsm.Workspace{ID: "ws-1"},
+	err := f.HandBack(context.Background(), "ws-1", workspacestate.Workspace{ID: "ws-1"},
 		merge.Ending{Kind: merge.EndingAbandoned, Cause: merge.CauseUserDrop})
 
 	// Assert

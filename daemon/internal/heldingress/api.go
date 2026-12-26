@@ -36,7 +36,7 @@ import (
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 )
 
@@ -60,7 +60,7 @@ type Ingress interface {
 
 // WorkspaceByDirFunc resolves an entry's project directory to its
 // registered workspace. It is wsm.DB.WorkspaceByDir.
-type WorkspaceByDirFunc func(ctx context.Context, dir string) (wsm.Workspace, error)
+type WorkspaceByDirFunc func(ctx context.Context, dir string) (workspacestate.Workspace, error)
 
 // Deps are the ingress's collaborators.
 type Deps struct {

@@ -10,24 +10,24 @@ import (
 	"time"
 	"zettel/daemon/internal/dirpath"
 
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/wsm"
 )
 
 // servedLog writes one test log of the harness workspace's lease and answers
 // its token.
-func servedLog(t *testing.T, h *harness, lease wsm.LeaseID, round int) (string, string) {
+func servedLog(t *testing.T, h *harness, lease ids.LeaseID, round int) (string, string) {
 	t.Helper()
 	return servedLogOf(t, h, theWorkspace, lease, round)
 }
 
 // servedLogOf writes one test log of a lease in workspace RAN's ledger, the
 // workspace that ran the merge, and answers its token and path.
-func servedLogOf(t *testing.T, h *harness, ran ids.WorkspaceID, lease wsm.LeaseID, round int) (string, string) {
+func servedLogOf(t *testing.T, h *harness, ran ids.WorkspaceID, lease ids.LeaseID, round int) (string, string) {
 	t.Helper()
 	if err := h.db.OpenMergeLedger(context.Background(), ran, lease); err != nil {
 		t.Fatalf("OpenMergeLedger: %v", err)
@@ -236,7 +236,7 @@ func TestIsLog(t *testing.T) {
 
 func TestEveryLogTheQueueNamesLivesInLogsDirAndIsRetained(t *testing.T) {
 	h := newHarness(t)
-	r := &run{o: h.o, lease: wsm.Lease{ID: "00bfb96b635b498a"}}
+	r := &run{o: h.o, lease: sessionstate.Lease{ID: "00bfb96b635b498a"}}
 	tests := []struct {
 		name string
 		path string

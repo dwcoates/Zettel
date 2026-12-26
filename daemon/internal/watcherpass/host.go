@@ -8,6 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -22,7 +26,6 @@ import (
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -33,14 +36,14 @@ const opHost = "daemon.watcherpass.host"
 type HostVerbs interface {
 	PullRequestEnded(ctx context.Context, ws ids.WorkspaceID, merged bool) error
 	RepublishLinks(ctx context.Context, ws ids.WorkspaceID) error
-	CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error)
+	CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error)
 }
 
 // HostDB is the part of the state client the host service reads and writes.
 type HostDB interface {
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
-	ClaimServiceRequest(ctx context.Context, service, request string, ws wsm.WorkspaceID) (bool, error)
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
+	ClaimServiceRequest(ctx context.Context, service, request string, ws ids.WorkspaceID) (bool, error)
 }
 
 // DeploymentSink is told every owned pull request standing in a GitHub merge
@@ -132,12 +135,12 @@ func NoticeOrigin(kind *watcherv1.SubmitNoticeKind) (conversationv1.PromptOrigin
 
 // NoticeDelivery is how a notice asked to be delivered; an unset arm is a
 // malformed request.
-func NoticeDelivery(d *watcherv1.SubmitNoticeDelivery) (wsm.Delivery, bool) {
+func NoticeDelivery(d *watcherv1.SubmitNoticeDelivery) (promptstate.Delivery, bool) {
 	switch d.GetDelivery().(type) {
 	case *watcherv1.SubmitNoticeDelivery_Ordinary:
-		return wsm.DeliveryOrdinary, true
+		return promptstate.DeliveryOrdinary, true
 	case *watcherv1.SubmitNoticeDelivery_Deferred:
-		return wsm.DeliveryDeferred, true
+		return promptstate.DeliveryDeferred, true
 	}
 	return 0, false
 }
@@ -166,7 +169,7 @@ func (h *Host) SubmitNotice(ctx context.Context, req *connect.Request[watcherv1.
 	resp := &watcherv1.SubmitNoticeResponse{}
 	record, err := h.deps.DB.Workspace(ctx, ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		h.deps.Log.Info(opHost, "a Watcher notice names a workspace the registry does not hold; it is dropped", fields)
 		resp.Result = &watcherv1.SubmitNoticeResponse_Error{Error: &watcherv1.SubmitNoticeError{Cause: &watcherv1.SubmitNoticeError_UnknownWorkspace{UnknownWorkspace: &watcherv1.SubmitNoticeUnknownWorkspace{}}}}
 		return connect.NewResponse(resp), nil
@@ -233,9 +236,9 @@ func (h *Host) ReportPullRequestEnded(ctx context.Context, req *connect.Request[
 	pr := req.Msg.GetPullRequest()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "request": key, "merged": merged, "pull_request": fmt.Sprintf("%s/%s#%d", pr.GetOwner(), pr.GetRepo(), pr.GetNumber())}
 	ok := connect.NewResponse(&watcherv1.ReportPullRequestEndedResponse{Result: &watcherv1.ReportPullRequestEndedResponse_Success{Success: &watcherv1.ReportPullRequestEndedSuccess{}}})
-	fresh, err := h.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceWatcher, key, ws)
+	fresh, err := h.deps.DB.ClaimServiceRequest(ctx, linkstate.ServiceWatcher, key, ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		h.deps.Log.Info(opHost, "an ended pull request names a workspace the registry does not hold; nothing is told", fields)
 		return ok, nil
 	case err != nil:
@@ -268,7 +271,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	if err != nil {
 		return nil, h.fail(rpc, fields, err)
 	}
-	repository, found := wsm.RepositoryWithID(repositories, ids.RepoID(req.Msg.GetRepository().GetId()))
+	repository, found := workspacestate.RepositoryWithID(repositories, ids.RepoID(req.Msg.GetRepository().GetId()))
 	if !found {
 		h.deps.Log.Info(opHost, "a fired reaction's repository is not in the registry; no intake is made", fields)
 		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
@@ -289,7 +292,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	defer end()
 	defer context.AfterFunc(h.deps.Lifetime, end)()
 	record, err := h.deps.Verbs.CreateIntake(life, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
-		Values: req.Msg.GetValues(), Request: &wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: key}})
+		Values: req.Msg.GetValues(), Request: &linkstate.ServiceRequest{Service: linkstate.ServiceWatcher, ID: key}})
 	switch {
 	case workspace.IsInvalidName(err):
 		h.intakeAnswered(key)
@@ -334,7 +337,7 @@ func (h *Host) ReportLinksChanged(ctx context.Context, req *connect.Request[watc
 		id := ids.WorkspaceID(ws.GetId())
 		err := h.deps.Verbs.RepublishLinks(ctx, id)
 		switch {
-		case errors.Is(err, wsm.ErrNotFound):
+		case errors.Is(err, state.ErrNotFound):
 			// A workspace forgotten since the Watcher read its links draws
 			// nothing.
 			h.deps.Log.Debug(opHost, "a workspace whose links changed is no longer in the registry", dlog.Context{dlog.KeyWorkspaceID: string(id)})
@@ -352,7 +355,7 @@ func (h *Host) ReportGithubDeployments(ctx context.Context, req *connect.Request
 	for _, d := range req.Msg.GetDeployments() {
 		pr := d.GetPullRequest()
 		deployments = append(deployments, merge.GithubDeployment{Workspace: ids.WorkspaceID(d.GetOwner().GetId()),
-			PullRequest: wsm.PullRequestKey{Owner: pr.GetOwner(), Repo: pr.GetRepo(), Number: pr.GetNumber()},
+			PullRequest: linkstate.PullRequestKey{Owner: pr.GetOwner(), Repo: pr.GetRepo(), Number: pr.GetNumber()},
 			Place:       int(d.GetPlace()), Total: int(d.GetTotal()), QueuedAt: d.GetQueuedAt().AsTime()})
 	}
 	h.deps.Deployments.SetGithubDeployments(ctx, deployments)

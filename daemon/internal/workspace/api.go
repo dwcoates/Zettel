@@ -14,6 +14,11 @@ import (
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -76,7 +81,7 @@ type CreateSpec struct {
 	// FinishPlacement, set only on a one-shot, fixes where its finish joins
 	// the merge queue (zettel.v1.CreateWorkspaceOneShot.finish_placement);
 	// the zero value lets its finish name its own.
-	FinishPlacement wsm.FinishPlacement
+	FinishPlacement workspacestate.FinishPlacement
 	// FromOrigin cuts a workspace landing on the primary branch from origin's
 	// primary branch, fetched as the create runs, rather than from the local
 	// primary branch (zettel.v1.WorkspaceLandingTargetPrimary.from_origin).
@@ -86,7 +91,7 @@ type CreateSpec struct {
 	// (zettel.v1.WorkspaceLandingTarget), nil for its relationship's
 	// default: into Parent when Parent is of the create's repository, the
 	// primary branch otherwise.
-	Landing *wsm.LandingChoice
+	Landing *workspacestate.LandingChoice
 	// ContextWorkspace, set only on a one-shot, is the registered workspace
 	// the commission is about: the one-shot's first message opens with the
 	// one-shot context note naming it as the workspace the cited issue
@@ -106,10 +111,10 @@ type CreateSpec struct {
 	// from its landing target's tip.
 	SourceBranch string
 	// Effects are what a one-shot does once it lands beyond landing
-	// (wsm.LandingEffects), as its creator asked: nil for none, and set only
+	// (mergestate.LandingEffects), as its creator asked: nil for none, and set only
 	// on a one-shot. Its CleanupDir is resolved here, from SourceBranch, when
 	// CleanupSourceWorktree asks for one, and never supplied.
-	Effects *wsm.LandingEffects
+	Effects *mergestate.LandingEffects
 	// CleanupSourceWorktree asks that the worktree that has SourceBranch
 	// checked out as the create runs be removed once the one-shot lands
 	// (zettel.v1.CreateWorkspaceOneShot.cleanup_source_worktree). Set only
@@ -150,7 +155,7 @@ type CreateSpec struct {
 	ConsentedUngatedMode string
 	// DeployHooks are the deploy hooks the creation supplies, run by every deploy
 	// of the workspace in place of its repository's for the same stage.
-	DeployHooks wsm.DeployHooks
+	DeployHooks workspacestate.DeployHooks
 	// Name is the user-supplied workspace name. Empty derives the slug from
 	// the initial prompt by the naming rule.
 	Name string
@@ -170,7 +175,7 @@ type CreateSpec struct {
 	// SlackSubscribe subscribes the workspace to SlackThread in this mode at
 	// creation (zettel.v1.CreateWorkspaceSlackOrigin.subscribe), empty for
 	// none. It is set only beside SlackThread.
-	SlackSubscribe wsm.SlackThreadMode
+	SlackSubscribe linkstate.SlackThreadMode
 	// originator is who created the workspace (zettel.v1.WorkspaceOriginator),
 	// which decides which kind's hooks its stages run. REQUIRED, and settable
 	// only by NewCreateSpec: a builder cannot leave it unstated, and the zero
@@ -202,7 +207,7 @@ type CreateSpec struct {
 	PermissionMode string
 	// Priority is the roster priority recorded at creation, nil when unset.
 	// A child with none inherits its parent's.
-	Priority *wsm.Priority
+	Priority *workspacestate.Priority
 	// Progress receives the create's stage transitions as they happen, for a
 	// caller relaying them to a client. Nil for the legacy synchronous create,
 	// which emits nothing; the verb never assumes it is set.
@@ -214,13 +219,13 @@ type CreateSpec struct {
 	// with a fresh context.
 	Intake bool
 	// IntakeCard is the feed card an intake workspace is made for, recorded
-	// in the insert's own transaction (wsm.RegisterFacts.IntakeCard). Only
+	// in the insert's own transaction (workspacestate.RegisterFacts.IntakeCard). Only
 	// AskAboutCard sets it, beside Intake.
-	IntakeCard *wsm.IntakeCard
+	IntakeCard *workspacestate.IntakeCard
 	// Request is the service request an intake workspace is created for,
-	// recorded in the insert's own transaction (wsm.RegisterFacts.Request).
+	// recorded in the insert's own transaction (workspacestate.RegisterFacts.Request).
 	// Only an intake has one.
-	Request *wsm.ServiceRequest
+	Request *linkstate.ServiceRequest
 	// Backlogged makes the workspace BORN BACKLOGGED: its row is inserted backlogged, in
 	// the insert's own transaction (zettel.v1.CreateWorkspaceRequest.backlogged).
 	// Intake implies it.
@@ -282,7 +287,7 @@ type CreateProgress interface {
 	// workspace's turn ends (RequesterTurnWaitError).
 	WaitingForRequesterTurn(PendingCreateID)
 	// Created is a held create's workspace.
-	Created(wsm.Workspace)
+	Created(workspacestate.Workspace)
 	// Failed is a held create's failure.
 	Failed(error)
 	// OpID is the op the reporter answers, which a held create records so a
@@ -389,7 +394,7 @@ type Registered struct {
 	// Dir is the dir exactly as the caller named it.
 	Dir string
 	// Record is the registered workspace; zero when Err is set.
-	Record wsm.Workspace
+	Record workspacestate.Workspace
 	// Err is why the dir was not registered; nil when it was.
 	Err error
 }
@@ -398,7 +403,7 @@ type Registered struct {
 type Verbs interface {
 	// Register records a workspace Emacs announced. Idempotent by normalized
 	// dir.
-	Register(ctx context.Context, dir string, facts wsm.RegisterFacts) (wsm.Workspace, error)
+	Register(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, error)
 	// RegisterAll records every dir as Register would, one after another, and
 	// republishes the roster once after the last. It answers one Registered per
 	// dir, in order; each carries its own record or its own error.
@@ -505,7 +510,7 @@ type Verbs interface {
 	// close could not be written. Every outcome is recorded under op, the
 	// step that asked. One another daemon still serves, or a rename is moving,
 	// is left alone.
-	SettleMissingDirectory(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error)
+	SettleMissingDirectory(ctx context.Context, op string, ws workspacestate.Workspace, statErr error) (bool, error)
 	// SettleLeftDirectories settles what SettleMissingDirectory left alone,
 	// once no other daemon runs and every interrupted move is finished. Every
 	// failure is recorded there.
@@ -515,7 +520,7 @@ type Verbs interface {
 	// ONLY AFTER MATERIALIZATION. It is EnterCreate then RunCreate. A create
 	// whose naming call the network blocked answers *NetworkWaitError: it is
 	// held and completes once the network is restored.
-	Create(ctx context.Context, spec CreateSpec) (wsm.Workspace, error)
+	Create(ctx context.Context, spec CreateSpec) (workspacestate.Workspace, error)
 	// EnterCreate puts a create's request in the pending-create set, making
 	// the create or joining the identical one already pending
 	// (pendingcreates.go). The ticket says which.
@@ -525,7 +530,7 @@ type Verbs interface {
 	// a create may name.
 	CreationCatalog(ctx context.Context, repoDir string) (CreationCatalog, error)
 	// RunCreate runs the create a ticket names to its answer.
-	RunCreate(ctx context.Context, ticket *CreateTicket) (wsm.Workspace, error)
+	RunCreate(ctx context.Context, ticket *CreateTicket) (workspacestate.Workspace, error)
 	// RecoverQueuedCreates takes up every create a previous daemon held for
 	// the network. The daemon that writes the state calls it before it
 	// admits a create: an incumbent at boot, a successor at its takeover.
@@ -533,31 +538,31 @@ type Verbs interface {
 	// CreateThread makes a new learn chat thread named after its first
 	// question and brings its session up (thread.go); the caller submits the
 	// question.
-	CreateThread(ctx context.Context, question string) (wsm.Workspace, error)
+	CreateThread(ctx context.Context, question string) (workspacestate.Workspace, error)
 	// CreateLead makes the standing lead of ROLE of the repository at
-	// REPODIR's merge queue lead, named wsm.MergeQueueLeadName, on AGENT's model, unprompted and in remote control
+	// REPODIR's merge queue lead, named workspacestate.MergeQueueLeadName, on AGENT's model, unprompted and in remote control
 	// (deploychecks.go).
-	CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error)
+	CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error)
 	// SetAutoCompaction records whether WS's session compacts itself and
 	// switches a live session to it (autocompaction.go).
-	SetAutoCompaction(ctx context.Context, ws wsm.WorkspaceID, off bool) error
+	SetAutoCompaction(ctx context.Context, ws ids.WorkspaceID, off bool) error
 	// SetLeadAgent puts a standing lead on AGENT's model and effort
 	// before a brief (deploychecks.go).
 	SetLeadAgent(ctx context.Context, ws ids.WorkspaceID, agent *repoconfigv1.LeadAgent) error
 	// CreateProductionChild makes a child of repository lead MEDIATOR:
 	// a one-shot landing on the main branch at the front of the queue, on
 	// opus, named NAME and commissioned with PROMPT (productionchildren.go).
-	CreateProductionChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error)
+	CreateProductionChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (workspacestate.Workspace, error)
 	// CreateBatchMediator makes the mediator NAME of a batch of merge queue lead
 	// LEAD's: its child, unprompted, on CFG's model and effort. CloseBatchMediator
 	// closes one whose batch is done, interrupting nothing (batchmediators.go).
-	CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (wsm.Workspace, error)
+	CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error)
 	CloseBatchMediator(ctx context.Context, ws ids.WorkspaceID) error
 	// RequestCommandSupport composes the add-support brief from
 	// prompts/add-support-slash-command.md — LOUD when the brief is absent —
 	// and creates a support workspace through the ordinary standard form with
 	// that brief as its initial prompt.
-	RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (wsm.Workspace, error)
+	RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (workspacestate.Workspace, error)
 	// Open spawns a registered-but-closed workspace's session (spawn on mount
 	// semantics). progress receives the open's stages as it reaches them, for
 	// a caller relaying them to a client; nil reports nothing.
@@ -574,15 +579,15 @@ type Verbs interface {
 	// answer. It REQUIRES QUIET: no turn in flight,
 	// no live work, no queued merge. The refusal manifests in
 	// the footer, not only in the answer. CHILDREN is the family rule it
-	// applies: wsm.ChildrenHold refuses it over open children, and
-	// wsm.ChildrenDeparent de-parents them in the finish's own write.
-	Finish(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) error
+	// applies: workspacestate.ChildrenHold refuses it over open children, and
+	// workspacestate.ChildrenDeparent de-parents them in the finish's own write.
+	Finish(ctx context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) error
 	// FinishForced is Finish by the user over unfinished work
 	// (finish.go): the running turn is interrupted, live work ends with the
 	// session, the merges in the way leave their queues and the worktree goes
-	// with whatever it holds. A held lease, and under wsm.ChildrenHold the
+	// with whatever it holds. A held lease, and under workspacestate.ChildrenHold the
 	// family rule, still refuse it.
-	FinishForced(ctx context.Context, ws ids.WorkspaceID, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) error
+	FinishForced(ctx context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) error
 	// UndoCreation takes back a workspace the daemon created and must not
 	// keep: it is finished as abandoned, its worktree and branch destroyed,
 	// and it is purged at once (purge.go).
@@ -636,11 +641,11 @@ type Verbs interface {
 	// turn runs, and otherwise registers the standing finish request,
 	// answering true when the asking turn is all it waits on, and what else it
 	// waits on otherwise.
-	FinishSelf(ctx context.Context, ws ids.WorkspaceID, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) (bool, *FinishWaits, error)
+	FinishSelf(ctx context.Context, ws ids.WorkspaceID, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (bool, *FinishWaits, error)
 	// FinishStanding is a finish by BY as OUTCOME that stands when something
 	// that clears on its own blocks it (standingfinish.go), answering nil when
 	// it finished now and what the standing request waits on otherwise.
-	FinishStanding(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCause, outcome wsm.FinishOutcome, children wsm.ChildrenPolicy) (*FinishWaits, error)
+	FinishStanding(ctx context.Context, ws ids.WorkspaceID, by workspacestate.FinishCause, outcome workspacestate.FinishOutcome, children workspacestate.ChildrenPolicy) (*FinishWaits, error)
 	// ReconsiderFinishRequest judges WS's standing finish request again and
 	// finishes the workspace once nothing blocks it (StandingFinishes calls
 	// it).
@@ -654,7 +659,7 @@ type Verbs interface {
 	// ends (IntakeRetirements calls it); any other workspace is left alone.
 	RetireIntakeAtTurnEnd(ctx context.Context, ws ids.WorkspaceID) error
 	// TellOwnedPullRequestsMerged tells WS, once, that every pull request it
-	// owns has merged (wsm.OwnedPullRequestsMerged), and that finishing it is
+	// owns has merged (linkstate.OwnedPullRequestsMerged), and that finishing it is
 	// its own to do; nothing finishes it for its merged pull requests.
 	// PullRequestEnded calls it on each followed pull request's merge.
 	TellOwnedPullRequestsMerged(ctx context.Context, ws ids.WorkspaceID) error
@@ -664,7 +669,7 @@ type Verbs interface {
 	RepublishLinks(ctx context.Context, ws ids.WorkspaceID) error
 	// LinkFollowsOf asks the Watcher for the subscriptions WS's owned links
 	// draw their follow with (LinksView).
-	LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []wsm.WorkspaceLink) LinkFollows
+	LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []linkstate.WorkspaceLink) LinkFollows
 	// AddResponseLinks stores each of URLS, web links WS's settled RESPONSE
 	// named, as a reference link of WS unless WS already holds it, titled by
 	// the link titling call, which may retitle WS's other links in the same
@@ -735,22 +740,22 @@ type Verbs interface {
 	// started since is not viewed by it.
 	RecordLinkFollowed(ctx context.Context, ws ids.WorkspaceID, at time.Time) error
 	// SetPriority sets or clears the roster priority badge.
-	SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Priority) error
+	SetPriority(ctx context.Context, ws ids.WorkspaceID, p *workspacestate.Priority) error
 	// SetLink stores a link under its label and ownership, or relabels a
 	// stored one (zettel.v1.ChangeWorkspaceLinksSet), subscribing the
 	// workspace to an owned pull request, answering every link the workspace
 	// then holds and republishing the name's link menu.
-	SetLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string) ([]wsm.WorkspaceLink, error)
+	SetLink(ctx context.Context, ws ids.WorkspaceID, url, label string, owned bool, announces string) ([]linkstate.WorkspaceLink, error)
 	// RemoveLink removes one stored link, answering the rest.
-	RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) ([]wsm.WorkspaceLink, error)
+	RemoveLink(ctx context.Context, ws ids.WorkspaceID, url string) ([]linkstate.WorkspaceLink, error)
 	// ShowLinks names exactly the links the name's link menu shows, answering
 	// every link.
-	ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string) ([]wsm.WorkspaceLink, error)
+	ShowLinks(ctx context.Context, ws ids.WorkspaceID, urls []string) ([]linkstate.WorkspaceLink, error)
 	// RelabelLinks gives several stored links new labels in one write,
 	// keeping their ownership, placement and recency.
-	RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []wsm.LinkLabel) ([]wsm.WorkspaceLink, error)
+	RelabelLinks(ctx context.Context, ws ids.WorkspaceID, labels []linkstate.LinkLabel) ([]linkstate.WorkspaceLink, error)
 	// ClearLinks removes every stored link.
-	ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]wsm.WorkspaceLink, error)
+	ClearLinks(ctx context.Context, ws ids.WorkspaceID) ([]linkstate.WorkspaceLink, error)
 	// SetName renames the workspace (zettel.v1.SetWorkspaceName), totally:
 	// its branch and its worktree directory move with its name, at once when
 	// nothing serves its session and at its next freeness otherwise. It
@@ -778,7 +783,7 @@ type Verbs interface {
 	// SetSummary records the workspace's long and short summary of its task
 	// and draws it in the topbar (zettel.v1.SetWorkspaceSummary),
 	// answering the summary the workspace now has.
-	SetSummary(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) (wsm.WorkspaceSummary, error)
+	SetSummary(ctx context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) (workspacestate.WorkspaceSummary, error)
 	// SetActivity records the one sentence saying what the workspace's last
 	// turn did, which its status reads answer
 	// (zettel.v1.SetWorkspaceActivity), answering the activity the
@@ -797,12 +802,12 @@ type Verbs interface {
 	// the repository's main checkout), records parent as its roster parent,
 	// and republishes the roster. It tells the workspace's session NOTHING:
 	// internal/retarget, its only caller, pairs it with the notice.
-	SetParent(ctx context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error)
+	SetParent(ctx context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error)
 	// FileIntoSpace files a workspace into a space, or into a new subsection
 	// made with it, telling nobody (filing.go).
-	FileIntoSpace(ctx context.Context, ws ids.WorkspaceID, filing wsm.Filing) error
+	FileIntoSpace(ctx context.Context, ws ids.WorkspaceID, filing workspacestate.Filing) error
 	// RestoreParent undoes change unless a later retarget superseded it.
-	RestoreParent(ctx context.Context, change wsm.ParentChange) error
+	RestoreParent(ctx context.Context, change workspacestate.ParentChange) error
 	// Swap exchanges the places of workspaces ws and target in the registry
 	// order, every other workspace keeping its own.
 	Swap(ctx context.Context, ws, target ids.WorkspaceID) error
@@ -827,17 +832,17 @@ type Verbs interface {
 	FoldOpenSection(ctx context.Context, folded bool) error
 	// ShowSection records which of Open, Recently Merged and Backlog the
 	// section heading shows, and republishes the roster.
-	ShowSection(ctx context.Context, section wsm.ShownSection) error
+	ShowSection(ctx context.Context, section viewstate.ShownSection) error
 	// SizeSections records the heights of the band sections a drag of the
 	// rules between them changed, in one write, and republishes the roster.
-	SizeSections(ctx context.Context, changes []wsm.SectionHeightChange) error
+	SizeSections(ctx context.Context, changes []viewstate.SectionHeightChange) error
 	// CreateSubsection adds a named subsection at the bottom of a
 	// repository's section and republishes the roster (arrange.go).
-	CreateSubsection(ctx context.Context, repo ids.RepoID, name string) (wsm.Subsection, error)
+	CreateSubsection(ctx context.Context, repo ids.RepoID, name string) (workspacestate.Subsection, error)
 	// CreateAgentSubsection adds a subsection a workspace's agent creates,
 	// with the workspaces it gathers, and republishes the roster; it is
 	// deleted once it holds no open workspace.
-	CreateAgentSubsection(ctx context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (wsm.Subsection, error)
+	CreateAgentSubsection(ctx context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (workspacestate.Subsection, error)
 	// RenameSubsection relabels one subsection and republishes the roster.
 	RenameSubsection(ctx context.Context, id ids.SubsectionID, name string) error
 	// DeleteSubsection removes one subsection, its workspaces returning to
@@ -846,7 +851,7 @@ type Verbs interface {
 	// MoveSubsection moves one subsection among its repository's entries
 	// (before a subsection, before a root in no subsection, or last) and
 	// republishes the roster.
-	MoveSubsection(ctx context.Context, id ids.SubsectionID, to wsm.Anchor) error
+	MoveSubsection(ctx context.Context, id ids.SubsectionID, to viewstate.Anchor) error
 	// MoveRepository moves one repository before another (nil: last) and
 	// republishes the roster.
 	MoveRepository(ctx context.Context, id ids.RepoID, before *ids.RepoID) error
@@ -860,17 +865,17 @@ type Verbs interface {
 	// subsection of their repository (nil: none) as one block at an anchor
 	// (before a root there, before a subsection when into none, or last), and
 	// republishes the roster.
-	PlaceWorkspaces(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error
+	PlaceWorkspaces(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error
 	// PlaceWorkspacesByAgent is PlaceWorkspaces for an agent's request, which
-	// never moves a main workspace's family (wsm.ErrMainWorkspaceNotSortable).
-	PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error
+	// never moves a main workspace's family (workspacestate.ErrMainWorkspaceNotSortable).
+	PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error
 	// SidebarArrangement reads the repository grouping's arrangement, for an
 	// agent organizing it (GetSidebarArrangement).
 	SidebarArrangement(ctx context.Context) ([]sidebar.ArrangedRepository, error)
 	// CreateTask records a new task.
-	CreateTask(ctx context.Context, title string) (wsm.Task, error)
+	CreateTask(ctx context.Context, title string) (workspacestate.Task, error)
 	// UpdateTask retitles, completes or reopens a task.
-	UpdateTask(ctx context.Context, id ids.TaskID, change wsm.TaskChange) error
+	UpdateTask(ctx context.Context, id ids.TaskID, change workspacestate.TaskChange) error
 	// AssignTask assigns a workspace to a task, or unassigns it.
 	AssignTask(ctx context.Context, ws ids.WorkspaceID, task *ids.TaskID) error
 	// AnswerColdGate resolves a standing cold gate with the request's choice:
@@ -910,10 +915,10 @@ type Verbs interface {
 	// on the workspace (a toggle resolved from the mode read at that moment)
 	// and answers it, putting it in force on the live shim, or starting a shim
 	// for an on with none. A vendor refusal still leaves the mode recorded.
-	UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error)
+	UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error)
 	// UpdateTreeWrapColumns records the width the workspace's response trees
 	// wrap to (nil clears it) and states it to the topbar. A width outside
-	// the accepted range is a *wsm.TreeWrapRangeError and changes nothing.
+	// the accepted range is a *viewstate.TreeWrapRangeError and changes nothing.
 	UpdateTreeWrapColumns(ctx context.Context, ws ids.WorkspaceID, columns *uint32) error
 	// UpdateQueueBypassMode takes or releases the workspace's queue bypass
 	// mode and answers whether it holds the mode afterwards: the repository's
@@ -1002,13 +1007,13 @@ type Verbs interface {
 	// of it ends (intake.go). A spec whose Request already has an intake
 	// answers that one, finishing its hand-over first if an earlier try did
 	// not.
-	CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error)
+	CreateIntake(ctx context.Context, spec IntakeSpec) (workspacestate.Workspace, error)
 	// AskAboutCard hands QUESTION, a `?` question about CARD from its asker,
 	// to the workspace already addressing the card's questions, through SEND,
 	// or to an intake workspace created for it in the repository Zettel's
 	// own checkout is in, and answers the recipient (intake.go). KEY is the
 	// send's idempotency key: every try of one send reaches one workspace.
-	AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
+	AskAboutCard(ctx context.Context, card workspacestate.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
 	// BeginCardQuestion records that the prompt ASKER sent under KEY is a
 	// question about a card, before its key is claimed for the hand-off.
 	BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error
@@ -1039,7 +1044,7 @@ type Verbs interface {
 	BindSession(ctx context.Context, ws ids.WorkspaceID, vendorSessionID string, progress BindProgress) error
 	// Resolve turns a client's echoed WorkspaceRef into a workspace, keying on
 	// `id` and REFUSING a ref whose `dir` disagrees with the registry.
-	Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (wsm.Workspace, error)
+	Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (workspacestate.Workspace, error)
 }
 
 // HostRelay is the slice of the server the verbs use to push onto a
@@ -1084,7 +1089,7 @@ type Banners interface {
 // (internal/workspacenotice); its landing and its close reach them as
 // lifecycle edges (internal/wsedges). It never blocks.
 type DerivedReporter interface {
-	ReportCreated(ws wsm.Workspace)
+	ReportCreated(ws workspacestate.Workspace)
 }
 
 // Deps are the verbs' collaborators.
@@ -1315,7 +1320,7 @@ type Summaries interface {
 	StoredOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wssummary.Stored, error)
 	Draw(ws ids.WorkspaceID, drawn, stored wssummary.Stored)
 	// Set records the summary the workspace's agent set and draws it.
-	Set(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error
+	Set(ctx context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) error
 	// SetActivity records the activity the workspace's agent set.
 	SetActivity(ctx context.Context, ws ids.WorkspaceID, activity string) error
 	// OwedNote answers the note a prompt closes with while the workspace has
@@ -1608,7 +1613,7 @@ type Sessions interface {
 	// SetRemoteControl records the remote-control mode a change leaves on the
 	// workspace, states it to the topbar, and puts it in force on the live
 	// shim; no shim holding a session is the no_session refusal.
-	SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error)
+	SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error)
 	// RestateRemoteControl states the remote-control mode the store reads
 	// after a queue bypass TRANSITION to the topbar and puts it in force on
 	// the live shim, logging and answering a failure.
@@ -1775,7 +1780,7 @@ func New(deps Deps) (Verbs, error) {
 	if deps.Timers == nil {
 		deps.Timers = clock.System{}
 	}
-	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: wsm.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
+	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: ids.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
 		cardQuestionBound: cardQuestionBound,
 		naming:            newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
 }
@@ -1793,7 +1798,7 @@ type ThreadGraphs interface {
 }
 
 // SelectionHistory says what a select does to the durable selection history
-// (wsm.Workspace.LastSelectedAt, the roster row's last-selected instant).
+// (workspacestate.Workspace.LastSelectedAt, the roster row's last-selected instant).
 type SelectionHistory int
 
 const (
@@ -1808,12 +1813,12 @@ const (
 )
 
 // write is the store write the history asks for.
-func (h SelectionHistory) write() wsm.SelectionWrite {
+func (h SelectionHistory) write() viewstate.SelectionWrite {
 	switch h {
 	case RecordSelection:
-		return wsm.SelectRecording
+		return viewstate.SelectRecording
 	case KeepSelectionHistory:
-		return wsm.SelectKeepingHistory
+		return viewstate.SelectKeepingHistory
 	}
 	panic(fmt.Sprintf("workspace: unknown selection history %d", int(h)))
 }

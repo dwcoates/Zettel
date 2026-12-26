@@ -5,6 +5,11 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
@@ -14,7 +19,6 @@ import (
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/streamslot"
-	"zettel/daemon/internal/wsm"
 )
 
 // wsState is one workspace's live session accumulation — the half of a row the
@@ -112,7 +116,7 @@ type wsState struct {
 	// persisted is the result the durable record holds, as far as this
 	// resolver knows: what it seeded from, or last reported through the result
 	// sink. A render whose result differs reports it (resolver.row).
-	persisted *wsm.TurnResult
+	persisted *promptstate.TurnResult
 
 	// viewedArm is the VIEWED FACT: the status arm the user's interaction
 	// viewed the workspace on (SetInteracted), empty when the workspace is not
@@ -141,7 +145,7 @@ type wsState struct {
 	// space and when it was given it, nil while it holds none
 	// (noteQueueLabels); queueLabelSettled is whether it was seeded from the
 	// durable record (restoreQueueLabel).
-	queueLabel        *wsm.QueueLabel
+	queueLabel        *workspacestate.QueueLabel
 	queueLabelSettled bool
 	// leftAt is when the user last switched away from the workspace, nil
 	// until this roster saw them do so; leftFirstViewed reports that the visit
@@ -360,7 +364,7 @@ func (s *wsState) settleResult() {
 // THE SESSION'S OWN EVENTS OUTRANK THE RECORD: an adoption hears them before
 // the mirror lets go of the row, and a result recorded before them must not
 // undo what they decided.
-func (s *wsState) restoreResult(rec wsm.Workspace) bool {
+func (s *wsState) restoreResult(rec workspacestate.Workspace) bool {
 	if s.resultSettled || s.recordStale || sameResult(rec.Result, s.persisted) {
 		return false
 	}
@@ -384,7 +388,7 @@ func (s *wsState) restoreResult(rec wsm.Workspace) bool {
 // restoreViewed takes the viewed fact from the workspace's durable record unless
 // something here has decided it, so a daemon that did not see the user's interaction
 // draws the row as the one that did.
-func (s *wsState) restoreViewed(rec wsm.Workspace) {
+func (s *wsState) restoreViewed(rec workspacestate.Workspace) {
 	if s.viewedSettled || s.recordStale {
 		return
 	}
@@ -432,15 +436,15 @@ func (s *wsState) interactionDecides(ours bool) {
 
 // resultSnapshot is the durable spelling of the result standing now, nil when
 // none does.
-func (s *wsState) resultSnapshot() *wsm.TurnResult {
+func (s *wsState) resultSnapshot() *promptstate.TurnResult {
 	if s.result == resultNone {
 		return nil
 	}
-	return &wsm.TurnResult{End: wsm.TurnResultEnd(s.turnEndArm())}
+	return &promptstate.TurnResult{End: promptstate.TurnResultEnd(s.turnEndArm())}
 }
 
 // sameResult reports whether two durable results are the same.
-func sameResult(a, b *wsm.TurnResult) bool {
+func sameResult(a, b *promptstate.TurnResult) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -603,7 +607,7 @@ func (s *wsState) asyncLive() bool {
 // live reports whether a live session backs the workspace right now. It is
 // what makes a closed workspace `inactive` — no open perspective and nothing
 // running behind it.
-func (s *wsState) live(session *wsm.Session) bool {
+func (s *wsState) live(session *sessionstate.Session) bool {
 	// A PARKED session is live: the idle sweep stood the shim down and a
 	// prompt brings it back, so the workspace is not "nothing running behind
 	// it" in the sense `inactive` means.
@@ -635,8 +639,8 @@ type rosterState struct {
 	// visibility is every workspace's visibility as the last render derived
 	// it (resolveVisibility); visibilityKept is the value last handed to the
 	// visibility sink, or read from the registry, per workspace.
-	visibility     map[ids.WorkspaceID]wsm.Visibility
-	visibilityKept map[ids.WorkspaceID]wsm.Visibility
+	visibility     map[ids.WorkspaceID]visibilitystate.Visibility
+	visibilityKept map[ids.WorkspaceID]visibilitystate.Visibility
 	// drawnIfCovered is whether a fold covering each workspace would draw it
 	// anyway, as the last render derived it (resolveVisibility): the same
 	// derivation as visibility, asked as if a fold covered every open row
@@ -651,7 +655,7 @@ type rosterState struct {
 	page map[ids.WorkspaceID]bool
 	// shimHold is every workspace's shim hold as the last render derived it
 	// (resolveShimHolds).
-	shimHold map[ids.WorkspaceID]wsm.ShimHold
+	shimHold map[ids.WorkspaceID]visibilitystate.ShimHold
 	// regSeen reports whether any registry has been installed. Nothing
 	// publishes before one: the roster is a view OF the registry, and a roster
 	// built from live frames alone would name no workspaces.
@@ -676,7 +680,7 @@ type rosterState struct {
 	// queues are the repositories' merge queues as the roster draws them
 	// (SetMergeQueue). Each repository's queue is replaced WHOLE, so a merge
 	// that left the queue, or a pause that was lifted, can never linger.
-	queues map[wsm.RepoKey]mergeQueue
+	queues map[mergestate.RepoKey]mergeQueue
 	// github is the GitHub merge queues' share (Resolver.SetGithubQueue), in
 	// queue order.
 	github []GithubQueueEntry
@@ -748,7 +752,7 @@ type mergeQueue struct {
 	// (MergeQueue.Repository).
 	repository ids.RepoID
 	// pause is the queue's standing pause, nil while it runs.
-	pause *wsm.MergeQueuePause
+	pause *mergestate.MergeQueuePause
 	// deployCheck is the queue's hold for its deploy check, nil for none.
 	deployCheck *DeployCheckHold
 	// members are the workspaces with a row on the queue.
@@ -814,7 +818,7 @@ func newRosterState() *rosterState {
 		workspaces: map[ids.WorkspaceID]*wsState{},
 		divergence: map[ids.RepoID]repodivergence.Measure{},
 		gates:      map[ids.WorkspaceID]coldGate{},
-		queues:     map[wsm.RepoKey]mergeQueue{},
+		queues:     map[mergestate.RepoKey]mergeQueue{},
 		kept:       map[ids.WorkspaceID]*kept{},
 		restamped:  map[ids.WorkspaceID]struct{}{},
 	}
@@ -822,7 +826,7 @@ func newRosterState() *rosterState {
 
 // queueKeys are the keys of the repositories' merge queues, in the one order
 // every reader walks them in.
-func (r *rosterState) queueKeys() []wsm.RepoKey {
+func (r *rosterState) queueKeys() []mergestate.RepoKey {
 	return slices.Sorted(maps.Keys(r.queues))
 }
 
@@ -834,7 +838,7 @@ func (q mergeQueue) paused() bool { return q.pause != nil || q.deployCheck != ni
 // row of WS draws, and false when none does. The row draws its own merge
 // (OWNMERGE, ownMergeDrawn), which is on the queue WS has a row on. A row
 // drawing none draws no merge for a pause to change.
-func (r *rosterState) pausedMergeQueue(ws ids.WorkspaceID, ownMerge bool) (wsm.RepoKey, bool) {
+func (r *rosterState) pausedMergeQueue(ws ids.WorkspaceID, ownMerge bool) (mergestate.RepoKey, bool) {
 	q := r.rowQueues[ws]
 	if !ownMerge || !q.paused {
 		return "", false
@@ -853,6 +857,6 @@ func (r *rosterState) workspace(ws ids.WorkspaceID) *wsState {
 }
 
 // sessions indexes the registry's durable session records by workspace.
-func (r *rosterState) sessions() map[ids.WorkspaceID]*wsm.Session {
+func (r *rosterState) sessions() map[ids.WorkspaceID]*sessionstate.Session {
 	return r.index.sessions
 }

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestAPromptOpensWithTheTreeWrapNoteWhileAWidthIsSet(t *testing.T) {
@@ -51,7 +51,7 @@ func TestAPromptCarriesNoTreeWrapNoteUnlessAWidthIsSetAndTheOriginIsADirective(t
 			h.db.treeWrap = tc.columns
 
 			// Act
-			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, nil, wsm.DeliveryOrdinary, nil)
+			_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1", tc.origin, nil, promptstate.DeliveryOrdinary, nil)
 
 			// Assert
 			if err != nil {

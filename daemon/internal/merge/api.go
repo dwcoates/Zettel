@@ -40,6 +40,10 @@ import (
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -113,7 +117,7 @@ type Orchestrator interface {
 	// RecordDirectLanding records a landing land-direct.sh made on a
 	// repository's main branch, classified by the daemon's own state, and
 	// answers the path recorded (landings.go).
-	RecordDirectLanding(ctx context.Context, report DirectLanding) (wsm.LandingPath, error)
+	RecordDirectLanding(ctx context.Context, report DirectLanding) (mergestate.LandingPath, error)
 	// LandingAwaitsJudgment reports whether WS's landing on its repository's
 	// main branch is told by its deploy's end: the repository checks its
 	// deploys, and the landing is recorded (landingjudgment.go).
@@ -206,7 +210,7 @@ type Orchestrator interface {
 	PauseProductionForUser(ctx context.Context, ws ids.WorkspaceID) error
 	// ProductionPauseOfLead answers the pause of the repository WS leads,
 	// its queue key, and whether WS leads its repository.
-	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionPause, wsm.RepoKey, bool, error)
+	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (deploystate.ProductionPause, mergestate.RepoKey, bool, error)
 	// ResumeProduction resumes them; the first landing after it starts them
 	// again (zettel.v1.UpdateProductionPause.resume).
 	ResumeProduction(ctx context.Context, scope RepositoryScope) error
@@ -285,12 +289,12 @@ type Orchestrator interface {
 	// past the nearest waiting merge on that side. A move that moves nothing
 	// -- no waiting merge on that side, or a merge not waiting (running, or
 	// only requested) -- is refused with ArmMoveBlocked, naming why.
-	Move(ctx context.Context, ws ids.WorkspaceID, move wsm.MergeMove) error
+	Move(ctx context.Context, ws ids.WorkspaceID, move mergestate.MergeMove) error
 	// MoveTo moves WS's waiting merge directly to SIDE of ANCHOR's waiting
 	// merge on the same queue (UpdateMergeQueueMoveTo), answering whether it
 	// moved. A merge or an anchor not waiting is left where it is; an anchor
 	// with no merge on WS's queue is the no_such_queued_merge refusal.
-	MoveTo(ctx context.Context, ws, anchor ids.WorkspaceID, side wsm.MergeSide) (bool, error)
+	MoveTo(ctx context.Context, ws, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error)
 	// Place moves WS's waiting merge to PLACE among the merges waiting on its
 	// queue -- front, back, behind a merge in line named as the queue lists
 	// it, or a waiting index -- in one store transaction
@@ -417,19 +421,19 @@ type Orchestrator interface {
 	DeployTakenOver()
 	// NoteDeployEnding records how the deploy that began at AT ended on
 	// every check it owes, for the intake's brief (deploycheck.go).
-	NoteDeployEnding(ctx context.Context, at time.Time, ending wsm.DeployEnding) error
+	NoteDeployEnding(ctx context.Context, at time.Time, ending deploystate.DeployEnding) error
 	// NoteTakenOverDeployEnding records how the deploy this daemon took
 	// over ended on every check it owes, its start read from the check owed,
 	// and makes its production spans due (deploycheck.go).
-	NoteTakenOverDeployEnding(ctx context.Context, ending wsm.DeployEnding) error
+	NoteTakenOverDeployEnding(ctx context.Context, ending deploystate.DeployEnding) error
 	// FixerTurnEnded settles the check a fixer is dispatched for, or the finish
 	// it was sent back to fix, when a
 	// turn of WS, that fixer, ended (fixerwatch.go).
-	FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID)
+	FixerTurnEnded(ctx context.Context, ws ids.WorkspaceID)
 	// LeadTurnSpent meters the tokens a turn of WS spent when WS is a
 	// merge queue lead, by the phase of its run the turn ended in
 	// (leadmetrics.go).
-	LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend mergeapi.TurnSpent)
+	LeadTurnSpent(ctx context.Context, ws ids.WorkspaceID, spend mergeapi.TurnSpent)
 	// Check runs an intake round for every check owed, and takes up every
 	// remediation finish a restart cut: a deploy
 	// finished, or a successor took over.
@@ -442,11 +446,11 @@ type Orchestrator interface {
 	// was told (production.go): nothing to do, or the children it
 	// dispatches, made and recorded whole or not at all. It answers the
 	// children made, in the request's order.
-	DecideProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error)
+	DecideProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]workspacestate.Workspace, error)
 	// DispatchApprovedProduction is repository lead WS's dispatch of the
 	// children the user approved from an on-demand run, apart from any span
 	// and whatever the pause (production.go). It answers the children made.
-	DispatchApprovedProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error)
+	DispatchApprovedProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]workspacestate.Workspace, error)
 	// FoldProduction folds repository lead WS's open child FOLDED into
 	// its open child SURVIVING (production.go).
 	FoldProduction(ctx context.Context, ws, folded, surviving ids.WorkspaceID) error
@@ -455,7 +459,7 @@ type Orchestrator interface {
 	// withdraws the kind of OPERATION whose message holds MESSAGECONTAINS.
 	// A workspace that is no repository's merge queue lead is refused
 	// (ArmNotMergeQueueLead).
-	IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, kind wsm.IgnoredRecordKind) error
+	IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, kind deploystate.IgnoredRecordKind) error
 	UnignoreRecords(ctx context.Context, ws ids.WorkspaceID, operation, messageContains string) error
 	// ReleaseEscalation releases the hold a repository's escalation puts on
 	// its queue (remediationfinish.go); a remediation finish of the lead
@@ -470,7 +474,7 @@ type Orchestrator interface {
 	// starts (remediationfinish.go). The finish holds the queue from its
 	// record until its deploy owes the next check. It is refused while WS
 	// moves to another daemon (finishrun.go).
-	FinishRemediation(ctx context.Context, ws ids.WorkspaceID, version *wsm.VersionIncrement) error
+	FinishRemediation(ctx context.Context, ws ids.WorkspaceID, version *mergestate.VersionIncrement) error
 	// FollowStanding holds every queue still while this daemon may not
 	// advance it (a handover in flight, or a successor not up yet), and
 	// takes the queues on again when it may, until ctx ends.
@@ -557,7 +561,7 @@ type Request struct {
 	// Workspace is the requester.
 	Workspace ids.WorkspaceID
 	// Source is what the requester merges.
-	Source wsm.MergeSource
+	Source mergestate.MergeSource
 	// By says who asked, which decides whether the admission may displace the
 	// requester's turn in flight (see Requester).
 	By Requester
@@ -569,12 +573,12 @@ type Request struct {
 	// OneShot ANNOUNCES the requester a one-shot: its own branch merges in
 	// place once the requesting turn ends and the requester closes once it
 	// lands, and the request marks the requester a one-shot on its creation
-	// job (wsm.CreationJob.OneShot), the fact every surface draws a one-shot
+	// job (workspacestate.CreationJob.OneShot), the fact every surface draws a one-shot
 	// from. It is legal on an in-place own-branch source that does not keep
 	// the requester open, alone.
 	OneShot bool
 	// PlaceBehind names the merge, as the queue lists it (QueueMember.Name),
-	// this one is put in line directly behind (wsm.MergeSource.Behind); ""
+	// this one is put in line directly behind (mergestate.MergeSource.Behind); ""
 	// places it at the back or, with Source.Front, at the front. The named
 	// merge must stand in the requester's queue when it is asked.
 	PlaceBehind string
@@ -586,7 +590,7 @@ type Request struct {
 type HandBacks interface {
 	// HandBack reports how WS's own merge ended to WS's conversation. RECORD
 	// is WS's registry record.
-	HandBack(ctx context.Context, ws ids.WorkspaceID, record wsm.Workspace, outcome Ending) error
+	HandBack(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, outcome Ending) error
 }
 
 // Names resolves a merge's name as an agent may spell it: supplied, or with
@@ -958,7 +962,7 @@ type Deps struct {
 	// through the workspace's prompt queue. It answers how the compaction's
 	// turn closed once it has ended, and an error when it could not be
 	// submitted or waited for.
-	CompactForQueue func(ctx context.Context, ws ids.WorkspaceID, instructions string) (wsm.TurnClose, error)
+	CompactForQueue func(ctx context.Context, ws ids.WorkspaceID, instructions string) (promptstate.TurnClose, error)
 	// RestoreModel switches a workspace's session back to MODEL, the model
 	// it ran on before its merge entered the queue, through its prompt queue,
 	// ahead of every prompt queued after it (workspace.Verbs.RestoreModel).
@@ -972,7 +976,7 @@ type Deps struct {
 	// ParkQueued asks for the park of a workspace's session the moment its
 	// own branch's merge is put in line in REPO under LEDGER
 	// (drain.Controller.MergeQueuedDown; parkQueued). It returns at once.
-	ParkQueued func(ws ids.WorkspaceID, repo wsm.RepoKey, ledger wsm.LeaseID)
+	ParkQueued func(ws ids.WorkspaceID, repo mergestate.RepoKey, ledger ids.LeaseID)
 	// PauseAfterCapture is a TEST-ONLY seam: when set, a run blocks in it
 	// immediately after the displaced turn was captured, which is the one
 	// window a test cannot otherwise reach (the merge's own next submission,
@@ -1029,7 +1033,7 @@ type DeployCheckWorkspaces interface {
 	// CreateLead makes a repository's standing lead, in sight,
 	// unprompted, in remote control, on the model AGENT configures (the
 	// daemon's default when it names none).
-	CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error)
+	CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error)
 	// SetLeadAgent records a standing lead's model and picks its
 	// effort, which its session comes up at, and switches a live session to
 	// both; a shim absent, stood down or unreachable is no failure.
@@ -1061,7 +1065,7 @@ type DeployCheckWorkspaces interface {
 // Meter records the merge queue's metrics. Each call is an atomic add and
 // never blocks the merge. Every merge's, deploy check's and race finding's
 // call names its REPOSITORY, the registered repository's name
-// (wsm.Repository.Name, the `repository` label of zettel_workspaces), so
+// (workspacestate.Repository.Name, the `repository` label of zettel_workspaces), so
 // one repository's queue is told from another's.
 type Meter interface {
 	// ObserveMergeStep records how long a run spent on one step before it
@@ -1250,7 +1254,7 @@ type InterruptTurnOfFunc func(ctx context.Context, ws ids.WorkspaceID, turn ids.
 type InterruptTurnFunc func(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 
 // TurnWaiter blocks until one turn's work ends and reports how it ended.
-type TurnWaiter func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error)
+type TurnWaiter func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error)
 
 // Displaced is the turn a merge took the session away from: its id, and the
 // text it carried, kept so the resubmission does not depend on the turn's

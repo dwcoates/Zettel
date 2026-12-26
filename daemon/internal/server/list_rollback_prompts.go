@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
 )
 
 // ListRollbackPrompts answers the prompts a rollback can reach, newest first,
@@ -48,7 +48,7 @@ func (s *server) ListRollbackPrompts(
 		}
 		turn, err := s.deps.DB.Turn(ctx, ws, choice.Turn)
 		switch {
-		case errors.Is(err, wsm.ErrNotFound):
+		case errors.Is(err, state.ErrNotFound):
 			// A PROMPT THE WORKSPACE NEVER RECORDED SENDING (adopted from the
 			// vendor's transcript) has no send time to state.
 		case err != nil:

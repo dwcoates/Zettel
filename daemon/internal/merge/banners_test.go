@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // raisedBanner is one desktop banner a merge reported: its resolution's end
@@ -101,7 +101,7 @@ func TestAFailedMergeRaisesTheFailedBannerWithItsSummary(t *testing.T) {
 	h.emacsRepo()
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
 
 	// Act
@@ -301,7 +301,7 @@ func TestAMergesEndIsHandedBackBeforeItsResolvedBanner(t *testing.T) {
 				h.emacsRepo()
 				h.configurePromptHooks([]string{"before"}, nil)
 				h.briefs["before"] = nil
-				h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+				h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 				enqueue(t, h)
 			},
 			act: func(t *testing.T, h *harness) {

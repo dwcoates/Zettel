@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
 	"connectrpc.com/connect"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestWatcherStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
@@ -1614,7 +1614,7 @@ func TestSessionFactsNeverReopenAnEndedTurn(t *testing.T) {
 	// Arrange: a pure attach that has already seen turn-7 end.
 	h := newHarnessAttachingPurely(t)
 	h.w.mu.Lock()
-	h.w.rememberClosedTurnLocked("turn-7", wsm.CloseCompleted)
+	h.w.rememberClosedTurnLocked("turn-7", promptstate.CloseCompleted)
 	h.w.mu.Unlock()
 
 	// Act.
@@ -3083,7 +3083,7 @@ func TestTheTurnWaitingBehindAnAdoptedTurnEndsOnItsOwnTerminal(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-q" || ended.close != wsm.CloseCompleted {
+	if ended.turn == nil || *ended.turn != "turn-q" || ended.close != promptstate.CloseCompleted {
 		t.Fatalf("turn ended = (%v, %v), want turn-q completed", ended.turn, ended.close)
 	}
 	if turn := h.w.TurnInFlight(); turn != nil {
@@ -3179,7 +3179,7 @@ func TestAShimDeathEndsTheTurnItCut(t *testing.T) {
 			if !tt.wantCut {
 				return
 			}
-			if ended.turn == nil || *ended.turn != ids.TurnID(tt.turn) || ended.close != wsm.CloseAgentDied {
+			if ended.turn == nil || *ended.turn != ids.TurnID(tt.turn) || ended.close != promptstate.CloseAgentDied {
 				t.Fatalf("turn end = (%v, %v), want %s agent_died", ended.turn, ended.close, tt.turn)
 			}
 			if h.w.TurnInFlight() != nil {
@@ -3745,7 +3745,7 @@ func TestAJoinTheFactsNameIsEndedFoldedByItsFoldedPromptRow(t *testing.T) {
 
 	// Assert.
 	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
-	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFolded {
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != promptstate.CloseFolded {
 		t.Fatalf("turn ended = (%v, %v), want turn-2 folded", ended.turn, ended.close)
 	}
 	if h.hasRecord("info", "daemon.sessionwatcher.turn_folded_unheld") {
@@ -3921,7 +3921,7 @@ func TestATurnEndWaitsForAFlushHandingOverRestoredJoins(t *testing.T) {
 	}()
 	<-entered
 	h.w.mu.Lock()
-	h.w.pendingTurnEnds = append(h.w.pendingTurnEnds, endedTurn{turn: "turn-2", how: wsm.CloseFolded})
+	h.w.pendingTurnEnds = append(h.w.pendingTurnEnds, endedTurn{turn: "turn-2", how: promptstate.CloseFolded})
 	h.w.mu.Unlock()
 	ending := make(chan struct{})
 	go func() {

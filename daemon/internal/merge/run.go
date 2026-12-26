@@ -10,6 +10,10 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,7 +23,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is ONE MERGE, from admission to its method.
@@ -47,19 +50,19 @@ type run struct {
 	ws ids.WorkspaceID
 	// source is what the request asked to merge; subject is what it resolved
 	// to at admission.
-	source  wsm.MergeSource
+	source  mergestate.MergeSource
 	subject subject
 	// job is the requester's creation job: its deploy hooks. A requester with
 	// none (a registered checkout nothing created) supplies no hooks, and its
 	// repository's config decides.
-	job wsm.CreationJob
+	job workspacestate.CreationJob
 	// repo is the queue this merge was admitted from.
-	repo wsm.RepoKey
+	repo mergestate.RepoKey
 	// repoName is the name of the repository the queue belongs to, the
 	// repository label of the run's metrics (repositoryName).
 	repoName string
 	// lease is the occupancy lease held for the merge's whole duration.
-	lease wsm.Lease
+	lease sessionstate.Lease
 	// untaggable is why a run whose merge landed already may tag nothing: the
 	// target's lock was not free (holdLanded). The run's own goroutine alone uses
 	// it.
@@ -405,7 +408,7 @@ func (r *run) recordOpened(ctx context.Context, round tabRound) {
 	// cancellation cannot cut it: a cancel arriving between the check and the
 	// write (the daemon's drain, an abandon) stops the run's work, and an
 	// interval already begun is no work left to stop.
-	if err := r.recordInterval(context.WithoutCancel(ctx), wsm.TabInterval{
+	if err := r.recordInterval(context.WithoutCancel(ctx), sessionstate.TabInterval{
 		Round: round.n, Kind: round.kind, StartedAt: round.started,
 	}); err != nil {
 		r.tabRecordFailed(ctx, "daemon.merge.tab_open", logsite.Msg("could not record a tab interval"),
@@ -473,7 +476,7 @@ func (r *run) closeTab(ctx context.Context, round tabRound, outcome string) {
 	// round is already out of openRounds, so an end the run's cancellation
 	// cut here would leave the ledger's interval open with nothing left to
 	// close it.
-	if err := r.recordInterval(context.WithoutCancel(ctx), wsm.TabInterval{
+	if err := r.recordInterval(context.WithoutCancel(ctx), sessionstate.TabInterval{
 		Round: round.n, Kind: round.kind, StartedAt: round.started, EndedAt: &ended, Outcome: outcome,
 	}); err != nil {
 		r.tabRecordFailed(ctx, "daemon.merge.tab_close", logsite.Msg("could not record a tab interval's end; the round stays open"),
@@ -501,7 +504,7 @@ func (r *run) closeTab(ctx context.Context, round tabRound, outcome string) {
 // draws the front merge's stages from the ledger (ledgerStages). It is the
 // ONE writer of the ledger's intervals, so no stage change can reach the
 // ledger without reaching the roster.
-func (r *run) recordInterval(ctx context.Context, interval wsm.TabInterval) error {
+func (r *run) recordInterval(ctx context.Context, interval sessionstate.TabInterval) error {
 	if err := r.o.deps.DB.RecordTabInterval(ctx, r.lease.ID, interval); err != nil {
 		return err
 	}
@@ -558,7 +561,7 @@ func (r *run) address(key tabKey) {
 	}
 	ref := r.o.tabHome(r.ws, r.lease.ID, key)
 	if ref.WS == r.ws {
-		r.o.deps.Feed.SetOutputAddress(r.ws, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
+		r.o.deps.Feed.SetOutputAddress(r.ws, &promptstate.OutputAddress{Feed: ref.Feed, Parent: &ref})
 		return
 	}
 	// IN ITS BATCH'S BUBBLE only a test repair's turn draws, the mediator's own: a
@@ -572,7 +575,7 @@ func (r *run) address(key tabKey) {
 	r.mu.Lock()
 	r.addressed = ref.WS
 	r.mu.Unlock()
-	r.o.deps.Feed.SetOutputAddress(ref.WS, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
+	r.o.deps.Feed.SetOutputAddress(ref.WS, &promptstate.OutputAddress{Feed: ref.Feed, Parent: &ref})
 }
 
 // withdrawOutput withdraws the standing output address: no turn opened from
@@ -646,7 +649,7 @@ func (r *run) label() branchLine {
 // its place, which the pump would otherwise read as a merge stranded at its
 // admission and stop on (2026-12-14: a merge put back at its cold gate stopped
 // its repository's pump at ERROR on "context canceled").
-func (o *orchestrator) runAdmitted(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) error {
+func (o *orchestrator) runAdmitted(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) error {
 	r, err := o.start(ctx, repo, ws)
 	if r == nil {
 		return err
@@ -662,7 +665,7 @@ func (o *orchestrator) runAdmitted(ctx context.Context, repo wsm.RepoKey, ws ids
 // opens the ledger, captures the displaced turn when the user asked for the
 // merge, resolves what is merged, and runs the method the target selects. It
 // answers the run, nil when it failed before one existed.
-func (o *orchestrator) start(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (*run, error) {
+func (o *orchestrator) start(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (*run, error) {
 	const op = "daemon.merge.start"
 	o.mu.Lock()
 	doc, resuming := o.resumes[ws]
@@ -737,20 +740,20 @@ func (r *run) captureDisplaced(ctx context.Context) error {
 // and a speculative start share. The queue instant is the constructor's to
 // take, so no run publishes a merge counted from the epoch (checkQueuedAt): a
 // waiting member's rebase once built its run without one.
-func (o *orchestrator) newRun(ctx context.Context, cancel context.CancelCauseFunc, repo wsm.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
+func (o *orchestrator) newRun(ctx context.Context, cancel context.CancelCauseFunc, repo mergestate.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
 	return o.buildRun(ctx, cancel, repo, ws, queuedMS)
 }
 
 // newBackgroundRun builds a waiting member's rebase (rebasewaiting.go): a
 // run that never tests.
-func (o *orchestrator) newBackgroundRun(ctx context.Context, cancel context.CancelCauseFunc, repo wsm.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
+func (o *orchestrator) newBackgroundRun(ctx context.Context, cancel context.CancelCauseFunc, repo mergestate.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
 	r := o.buildRun(ctx, cancel, repo, ws, queuedMS)
 	r.background = true
 	return r
 }
 
 // buildRun is the run newRun and newBackgroundRun share.
-func (o *orchestrator) buildRun(ctx context.Context, cancel context.CancelCauseFunc, repo wsm.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
+func (o *orchestrator) buildRun(ctx context.Context, cancel context.CancelCauseFunc, repo mergestate.RepoKey, ws ids.WorkspaceID, queuedMS int64) *run {
 	return &run{
 		o: o, ws: ws, repo: repo, repoName: o.repositoryName(ctx, repo), queuedMS: queuedMS,
 		ctx: ctx, cancel: cancel, finished: make(chan struct{}), atBoundary: make(chan struct{}),
@@ -762,17 +765,17 @@ func (o *orchestrator) buildRun(ctx context.Context, cancel context.CancelCauseF
 
 // entryOf reads a queued merge's queue entry: what it lands, and when it was
 // queued.
-func (o *orchestrator) entryOf(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (wsm.MergeQueueEntry, error) {
+func (o *orchestrator) entryOf(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, error) {
 	entries, err := o.deps.DB.MergeQueue(ctx, repo)
 	if err != nil {
-		return wsm.MergeQueueEntry{}, err
+		return mergestate.MergeQueueEntry{}, err
 	}
 	for _, entry := range entries {
 		if entry.Workspace == ws {
 			return entry, nil
 		}
 	}
-	return wsm.MergeQueueEntry{}, fmt.Errorf("merge: no queue entry of %s stands in %s: %w", ws, repo, errNoQueueEntry)
+	return mergestate.MergeQueueEntry{}, fmt.Errorf("merge: no queue entry of %s stands in %s: %w", ws, repo, errNoQueueEntry)
 }
 
 // errNoQueueEntry is entryOf's answer for a workspace with no entry in the
@@ -1204,7 +1207,7 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 // which outlived the daemon: the round it drew in is drawn live again and the
 // run waits for that same turn's end.
 func (r *run) configuredPrompt(ctx context.Context, kind string, step mergeapi.MergeStep, i int, text, submitted string,
-	origin conversationv1.PromptOrigin, landed *outcomeDoc) (tabRound, wsm.TurnClose, error) {
+	origin conversationv1.PromptOrigin, landed *outcomeDoc) (tabRound, promptstate.TurnClose, error) {
 	defer r.setLandingAside()()
 	if res, ok := r.resumingAt(kind); ok {
 		if i < res.PromptIndex {
@@ -1218,11 +1221,11 @@ func (r *run) configuredPrompt(ctx context.Context, kind string, step mergeapi.M
 	}
 	round := r.openTab(ctx, kind)
 	r.drawPrompt(ctx, round, kind, step, text)
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	if err := r.checkpoint(ctx, kind, func(d *progressDoc) {
 		d.PromptIndex, d.Turn, d.Outcome = i, string(turn), landed
 	}); err != nil {
-		return round, wsm.CloseFailed, err
+		return round, promptstate.CloseFailed, err
 	}
 	close, err := r.runConfiguredPrompt(ctx, turn, submitted, origin)
 	return round, close, err
@@ -1232,9 +1235,9 @@ func (r *run) configuredPrompt(ctx context.Context, kind string, step mergeapi.M
 // configured prompt is what revives it -- then submits the prompt and waits
 // for its turn to end. THE ACTION IS THE PROMPT, NOT A PROMPT'S NAME: the
 // recorded text is submitted verbatim.
-func (r *run) runConfiguredPrompt(ctx context.Context, turn ids.TurnID, prompt string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
+func (r *run) runConfiguredPrompt(ctx context.Context, turn ids.TurnID, prompt string, origin conversationv1.PromptOrigin) (promptstate.TurnClose, error) {
 	if err := r.ensureSession(ctx); err != nil {
-		return wsm.CloseFailed, fmt.Errorf("merge: starting a session for a configured prompt: %w", err)
+		return promptstate.CloseFailed, fmt.Errorf("merge: starting a session for a configured prompt: %w", err)
 	}
 	return r.submit(ctx, turn, prompt, origin)
 }
@@ -1261,22 +1264,22 @@ func (o *orchestrator) ensureSession(ctx context.Context, ws ids.WorkspaceID) er
 //
 // THE TURN IS MINTED BY THE CALLER, which records it in the merge's progress
 // before submitting: a restart then reattaches to the same turn.
-func (r *run) submit(ctx context.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
+func (r *run) submit(ctx context.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptstate.TurnClose, error) {
 	return r.o.submit(ctx, r.ws, turn, text, origin)
 }
 
 // submit sends one merge prompt to WS's session as TURN and waits for that
 // turn to end.
-func (o *orchestrator) submit(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
+func (o *orchestrator) submit(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptstate.TurnClose, error) {
 	return o.submitThen(ctx, ws, turn, text, origin, nil)
 }
 
 // submitThen is submit, calling SUBMITTED (when not nil) once the queue took
 // the prompt: the hand-off is whole by then, so a suspension that follows
 // leaves the turn living on in the session.
-func (o *orchestrator) submitThen(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin, submitted func()) (wsm.TurnClose, error) {
+func (o *orchestrator) submitThen(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin, submitted func()) (promptstate.TurnClose, error) {
 	if err := o.handOff(ctx, ws, turn, text, origin); err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	if submitted != nil {
 		submitted()

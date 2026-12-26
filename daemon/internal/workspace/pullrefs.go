@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opPullTarget is the operation a workspace's pull request target is bound
@@ -19,7 +19,7 @@ const opPullTarget = "daemon.workspace.pull_target"
 // github.com, links nowhere; so does a repository on github.com whose account
 // has no owner, which the feed records as a configuration gap. A git workspace whose repository the
 // registry does not hold is an error.
-func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
+func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, facts viewFacts, record workspacestate.Workspace) error {
 	if record.IsThread() {
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
@@ -31,7 +31,7 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, facts viewF
 		})
 		return fmt.Errorf("bind the pull request target of %q: list the repositories: %w", record.ID, err)
 	}
-	repo, found := wsm.RepositoryWithID(repos, record.Repo)
+	repo, found := workspacestate.RepositoryWithID(repos, record.Repo)
 	if !found {
 		log.Error(opPullTarget, "the workspace's repository is not in the registry", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "repository": string(record.Repo),

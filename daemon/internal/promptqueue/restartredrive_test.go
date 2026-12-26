@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // sentOrigins answers every origin the fake shim was asked to start a turn with.
@@ -46,7 +46,7 @@ func TestATurnTheStandDownCutIsOwedAResumption(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	if got := h.db.owedCount(theWorkspace); got != 1 {
@@ -61,7 +61,7 @@ func TestAUserInterruptOwesNoResumption(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	if got := h.db.owedCount(theWorkspace); got != 0 {
@@ -77,7 +77,7 @@ func TestATurnThatEndedOnItsOwnDuringAStandDownOwesNoResumption(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if got := h.db.owedCount(theWorkspace); got != 0 {
@@ -98,7 +98,7 @@ func TestAStandDownDeliversNothingHeldBehindTheCutTurn(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	for _, turn := range h.sender.started() {
@@ -210,7 +210,7 @@ func cutByARestart(t *testing.T, h *harness, turn string) {
 	t.Helper()
 	h.standingDown.Store(true)
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, idsTurn(turn), wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, idsTurn(turn), promptstate.CloseKilled)
 	h.standingDown.Store(false)
 	h.q.ReleaseReconnectHolds(theWorkspace)
 }
@@ -242,7 +242,7 @@ func TestTheResumptionsOwnEndStartsNoOtherTurn(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, resumed[0], wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, resumed[0], promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || h.sender.attempts != 1 {
@@ -263,7 +263,7 @@ func TestADeferredPromptRunsAsItsOwnTurnAfterTheRestartsResumption(t *testing.T)
 
 	// Act: the resumption ends.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, atRelease[0], wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, atRelease[0], promptstate.CloseCompleted)
 
 	// Assert
 	if len(originsAtRelease) != 1 || originsAtRelease[0] != conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART {
@@ -540,8 +540,8 @@ func settleCall(settled chan struct{}) {
 // delivery the shim died under leaves it.
 func holdForReconnectAs(t *testing.T, h *harness, turn ids.TurnID) {
 	t.Helper()
-	kind := wsm.HoldReconnect
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{Turn: turn, Workspace: theWorkspace, Hold: &kind}); err != nil {
+	kind := promptstate.HoldReconnect
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{Turn: turn, Workspace: theWorkspace, Hold: &kind}); err != nil {
 		t.Fatalf("PutHeldPrompt: %v", err)
 	}
 }
@@ -625,14 +625,14 @@ func TestOnTurnEndedForADeathUnderTheTurnsOwnStartTurnOwesNoResumption(t *testin
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "cut-turn", wsm.CloseAgentDied)
+	h.q.OnTurnEnded(theWorkspace, "cut-turn", promptstate.CloseAgentDied)
 
 	// Assert
 	if got := h.db.owed[theWorkspace]["cut-turn"]; got {
 		t.Fatal("the cut turn was owed a resumption beside its held prompt")
 	}
-	if got := h.db.closedTurns["cut-turn"]; got != wsm.CloseKilled {
-		t.Fatalf("durable close = %s, want %s", got, wsm.CloseKilled)
+	if got := h.db.closedTurns["cut-turn"]; got != promptstate.CloseKilled {
+		t.Fatalf("durable close = %s, want %s", got, promptstate.CloseKilled)
 	}
 	for _, r := range h.log.Records() {
 		if r.Level == "info" && r.Operation == opResume && strings.Contains(r.Message, "held and delivered again as itself") {
@@ -657,14 +657,14 @@ func TestOnTurnEndedForADeathWhoseHoldCannotBeReadKeepsTheFailure(t *testing.T) 
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "cut-turn", wsm.CloseAgentDied)
+	h.q.OnTurnEnded(theWorkspace, "cut-turn", promptstate.CloseAgentDied)
 
 	// Assert
 	if got := h.db.owed[theWorkspace]["cut-turn"]; got {
 		t.Fatal("a turn whose hold could not be read was owed a resumption")
 	}
-	if got := h.db.closedTurns["cut-turn"]; got != wsm.CloseAgentDied {
-		t.Fatalf("durable close = %s, want its failure %s", got, wsm.CloseAgentDied)
+	if got := h.db.closedTurns["cut-turn"]; got != promptstate.CloseAgentDied {
+		t.Fatalf("durable close = %s, want its failure %s", got, promptstate.CloseAgentDied)
 	}
 	for _, r := range h.log.Records() {
 		if r.Level == "error" && r.Operation == opResume && r.Context["cause"] != nil &&

@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wssummary"
 )
 
@@ -31,23 +31,23 @@ const (
 // invalid_summary naming the part and the validator's reason, before
 // anything is written; the long summary is judged first. It answers the
 // summary the workspace now has.
-func (v *verbs) SetSummary(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) (wsm.WorkspaceSummary, error) {
+func (v *verbs) SetSummary(ctx context.Context, ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) (workspacestate.WorkspaceSummary, error) {
 	_, log, err := v.owned(ctx, rpcSetSummary, ws)
 	if err != nil {
-		return wsm.WorkspaceSummary{}, err
+		return workspacestate.WorkspaceSummary{}, err
 	}
 	if err := wssummary.ValidateLong(summary.Long); err != nil {
-		return wsm.WorkspaceSummary{}, refuseWith(log, rpcSetSummary, ArmInvalidSummary,
+		return workspacestate.WorkspaceSummary{}, refuseWith(log, rpcSetSummary, ArmInvalidSummary,
 			fmt.Sprintf("%q is not a long summary the title's hover shows: %v", summary.Long, err), false,
 			map[string]any{"part": summaryPartLong, "long_summary": summary.Long, "reason": err.Error()})
 	}
 	if err := wssummary.ValidateShort(summary.Short); err != nil {
-		return wsm.WorkspaceSummary{}, refuseWith(log, rpcSetSummary, ArmInvalidSummary,
+		return workspacestate.WorkspaceSummary{}, refuseWith(log, rpcSetSummary, ArmInvalidSummary,
 			fmt.Sprintf("%q is not a short summary the title line draws: %v", summary.Short, err), false,
 			map[string]any{"part": summaryPartShort, "short_summary": summary.Short, "reason": err.Error()})
 	}
 	if err := v.deps.Summaries.Set(ctx, ws, summary); err != nil {
-		return wsm.WorkspaceSummary{}, err
+		return workspacestate.WorkspaceSummary{}, err
 	}
 	log.Info(opSetSummary, "set the workspace summary", dlog.Context{"short_summary": summary.Short, "long_summary": summary.Long})
 	return summary, nil
@@ -87,7 +87,7 @@ func (v *verbs) SetActivity(ctx context.Context, ws ids.WorkspaceID, activity st
 // no summary stands, and the long part nil for a summary set before long
 // summaries existed. It is the ONE mapping every read that answers a summary
 // takes.
-func SummaryFields(summary *wsm.WorkspaceSummary) (short, long *string) {
+func SummaryFields(summary *workspacestate.WorkspaceSummary) (short, long *string) {
 	if summary == nil {
 		return nil, nil
 	}

@@ -6,8 +6,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/vendorspend"
-	"zettel/daemon/internal/wsm"
 )
 
 // The prompt cache's series (cachelapse.Telemetry).
@@ -97,7 +97,7 @@ func (s *Surface) ObserveColdGate(ws ids.WorkspaceID, outcome string, idle time.
 
 // ObserveKeepaliveRun implements cachelapse.Telemetry. The off surface
 // records nothing.
-func (s *Surface) ObserveKeepaliveRun(ws ids.WorkspaceID, run wsm.KeepaliveRun) {
+func (s *Surface) ObserveKeepaliveRun(ws ids.WorkspaceID, run sessionstate.KeepaliveRun) {
 	if s == nil {
 		return
 	}

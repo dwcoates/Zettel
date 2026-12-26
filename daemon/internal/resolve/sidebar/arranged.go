@@ -3,13 +3,13 @@ package sidebar
 import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // ArrangedRepository is one repository of the arrangement as an agent reads
 // it (zettel.v1.GetSidebarArrangement): its entries in walk order.
 type ArrangedRepository struct {
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	Entries    []ArrangedEntry
 }
 
@@ -22,13 +22,13 @@ type ArrangedEntry struct {
 
 // ArrangedSubsection is one subsection and its families.
 type ArrangedSubsection struct {
-	Subsection wsm.Subsection
+	Subsection workspacestate.Subsection
 	Workspaces []ArrangedWorkspace
 }
 
 // ArrangedWorkspace is one open workspace and its nested family.
 type ArrangedWorkspace struct {
-	Workspace wsm.Workspace
+	Workspace workspacestate.Workspace
 	Children  []ArrangedWorkspace
 }
 
@@ -38,14 +38,14 @@ type ArrangedWorkspace struct {
 // every workspace that is neither closed nor merged. A backlogged one keeps its place. A closed workspace is left out and
 // its open children take its place, as the sidebar hoists them.
 func Arranged(reg Registry, log dlog.Logger) []ArrangedRepository {
-	var listed []wsm.Workspace
+	var listed []workspacestate.Workspace
 	for _, ws := range reg.Workspaces {
 		// A SUBSECTION'S LEAD IS ITS SUBSECTION here (ArrangedSubsection),
 		// never an entry of its own: the arrangement names a subsection by
 		// its id, which is its lead's. THE MERGE QUEUE'S LEAD IS STRUCTURE
 		// LIKEWISE, its members standing under the parents they came from
 		// (their family edge).
-		if ws.MergedAt == nil && ws.Leads != wsm.SpaceSubsection && ws.Leads != wsm.SpaceOneShots && ws.Leads != wsm.SpaceMergeQueue {
+		if ws.MergedAt == nil && ws.Leads != workspacestate.SpaceSubsection && ws.Leads != workspacestate.SpaceOneShots && ws.Leads != workspacestate.SpaceMergeQueue {
 			listed = append(listed, ws)
 		}
 	}
@@ -72,10 +72,10 @@ func Arranged(reg Registry, log dlog.Logger) []ArrangedRepository {
 // families root by root, a closed workspace's open children in its place,
 // each workspace's children in drawn order: its own repository's, then its
 // blocks' (group, in ORDER).
-func families(run []wsm.Workspace, order blockOrder, log dlog.Logger) []ArrangedWorkspace {
+func families(run []workspacestate.Workspace, order blockOrder, log dlog.Logger) []ArrangedWorkspace {
 	tree := nest(run, log)
-	var list func(ws []wsm.Workspace) []ArrangedWorkspace
-	list = func(ws []wsm.Workspace) []ArrangedWorkspace {
+	var list func(ws []workspacestate.Workspace) []ArrangedWorkspace
+	list = func(ws []workspacestate.Workspace) []ArrangedWorkspace {
 		var out []ArrangedWorkspace
 		for _, w := range ws {
 			children := list(tree.children[w.ID])

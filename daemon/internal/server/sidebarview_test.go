@@ -7,12 +7,12 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 func foldChange(section *zettelv1.SidebarViewFoldSection) *zettelv1.UpdateSidebarViewRequest {
@@ -243,7 +243,7 @@ func TestUpdateSidebarViewHandsTheSectionSizesToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.UpdateSidebarViewRequest
-		want []wsm.SectionHeightChange
+		want []viewstate.SectionHeightChange
 	}{
 		{
 			name: "two bands sized in one request, in order",
@@ -251,15 +251,15 @@ func TestUpdateSidebarViewHandsTheSectionSizesToTheVerb(t *testing.T) {
 				&zettelv1.SidebarViewSectionSize{Section: sizeMerged(), Height: sizedLines(0)},
 				&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: sizedLines(9)},
 			),
-			want: []wsm.SectionHeightChange{
-				{Section: wsm.BandMerged, Height: wsm.SizedHeight(0)},
-				{Section: wsm.BandBacklog, Height: wsm.SizedHeight(9)},
+			want: []viewstate.SectionHeightChange{
+				{Section: viewstate.BandMerged, Height: viewstate.SizedHeight(0)},
+				{Section: viewstate.BandBacklog, Height: viewstate.SizedHeight(9)},
 			},
 		},
 		{
 			name: "a section fitted again",
 			req:  sizeChange(&zettelv1.SidebarViewSectionSize{Section: sizeBacklog(), Height: fittedHeight()}),
-			want: []wsm.SectionHeightChange{{Section: wsm.BandBacklog, Height: wsm.FittedHeight()}},
+			want: []viewstate.SectionHeightChange{{Section: viewstate.BandBacklog, Height: viewstate.FittedHeight()}},
 		},
 	}
 	for _, tt := range tests {

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const opRollback = "daemon.server.rollback"
@@ -375,7 +375,7 @@ func (s *server) planRollback(ctx context.Context, ws ids.WorkspaceID, log dlog.
 	first, err := s.deps.DB.Turn(ctx, ws, target.Turns[0])
 	since := first.StartedAt
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		// A PROMPT THE WORKSPACE NEVER RECORDED (one the vendor recorded first,
 		// adopted from its transcript) has no queue position: no held prompt
 		// was queued behind it, so none is dropped.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -140,12 +140,12 @@ type harness struct {
 	cutSeq int
 	// closes are the durable turn closes the resolver reads at a history page;
 	// closesErr fails that read.
-	closes    map[ids.TurnID]wsm.RecordedClose
+	closes    map[ids.TurnID]promptstate.RecordedClose
 	closesErr error
 	// addresses are the recorded output addresses of turns the resolver reads
 	// at a history page (an entry present with a nil value is a root turn);
 	// addressesErr fails that read.
-	addresses    map[ids.TurnID]*wsm.OutputAddress
+	addresses    map[ids.TurnID]*promptstate.OutputAddress
 	addressesErr error
 	// senders are the recorded senders of turns the resolver reads on a
 	// replay; sendersErr fails that read.
@@ -222,7 +222,7 @@ type durableStores struct {
 	responseLinks ResponseLinkSink
 	// openTurns are the turns still open as a restarted daemon finds them,
 	// read once by prime (Deps.OpenTurns); openTurnsErr fails that read.
-	openTurns    []wsm.Turn
+	openTurns    []promptstate.Turn
 	openTurnsErr error
 	// names are the registry's display names, answered from the harness's
 	// first prime on (Deps.WorkspaceName); nil answers none.
@@ -259,8 +259,8 @@ func newDurableHarness(t *testing.T, stores durableStores) *harness {
 		ResolveImage: func(block *conversationv1.ImageBlock) (string, string, error) {
 			return "https://host/img", "screenshot.png", nil
 		},
-		TurnCloses: func(_ context.Context, _ ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]wsm.RecordedClose, error) {
-			out := map[ids.TurnID]wsm.RecordedClose{}
+		TurnCloses: func(_ context.Context, _ ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]promptstate.RecordedClose, error) {
+			out := map[ids.TurnID]promptstate.RecordedClose{}
 			for _, turn := range turns {
 				if close, ok := h.closes[turn]; ok {
 					out[turn] = close
@@ -268,11 +268,11 @@ func newDurableHarness(t *testing.T, stores durableStores) *harness {
 			}
 			return out, h.closesErr
 		},
-		TurnAddresses: func(_ context.Context, _ ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+		TurnAddresses: func(_ context.Context, _ ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]*promptstate.OutputAddress, error) {
 			if h.addressesErr != nil {
 				return nil, h.addressesErr
 			}
-			out := map[ids.TurnID]*wsm.OutputAddress{}
+			out := map[ids.TurnID]*promptstate.OutputAddress{}
 			for _, turn := range turns {
 				if addr, ok := h.addresses[turn]; ok {
 					out[turn] = addr
@@ -295,7 +295,7 @@ func newDurableHarness(t *testing.T, stores durableStores) *harness {
 			}
 			return out, nil
 		},
-		OpenTurns: func(context.Context, ids.WorkspaceID) ([]wsm.Turn, error) {
+		OpenTurns: func(context.Context, ids.WorkspaceID) ([]promptstate.Turn, error) {
 			return stores.openTurns, stores.openTurnsErr
 		},
 		Now:            func() time.Time { return time.UnixMilli(h.nowMs) },
@@ -636,7 +636,7 @@ func TestNewWatchesTheResolverMutex(t *testing.T) {
 }
 
 // noAddresses is a Deps.TurnAddresses that has recorded no turn.
-func noAddresses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+func noAddresses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*promptstate.OutputAddress, error) {
 	return nil, nil
 }
 

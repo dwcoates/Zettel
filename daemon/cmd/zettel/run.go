@@ -35,6 +35,7 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/startsteps"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
@@ -442,7 +443,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		log.Error("daemon.cmd.life", "the host's boot instant could not be read; a death of this daemon with the host will be read as a crash", dlog.Context{
 			"state_dir": layout.Dir(), "error": err.Error()})
 	}
-	instance := wsm.NewInstanceID()
+	instance := ids.NewInstanceID()
 	life, err := daemonaddr.HoldLife(layout.DaemonAddr(), string(instance), hostBoot)
 	if err != nil {
 		log.Error("daemon.cmd.life", "this daemon's life lock could not be held", dlog.Context{
@@ -1529,7 +1530,7 @@ func bootModeFor(opts options) daemonaddr.BootMode {
 // shown workspace back, timed from started: the workspaces Emacs reopens
 // after an ordinary boot.
 func expectBootReconnects(ctx context.Context, db interface {
-	ListWorkspaces(context.Context) ([]wsm.Workspace, error)
+	ListWorkspaces(context.Context) ([]workspacestate.Workspace, error)
 }, reconnects *restarttiming.Reconnects, started time.Time) error {
 	workspaces, err := db.ListWorkspaces(ctx)
 	if err != nil {

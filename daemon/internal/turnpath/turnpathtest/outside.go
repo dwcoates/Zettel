@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -163,7 +167,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		StripSentinels: prompts.SentinelStripper(o.Log), ResolveImage: resolveImage,
 
 		TurnSpent: func(ws ids.WorkspaceID, spent footer.TurnSpent) { told.note("Deps.TurnSpent", ws, spent) },
-		KeepAccountUsage: func(usage wsm.AccountUsage) error {
+		KeepAccountUsage: func(usage accountstate.AccountUsage) error {
 			told.note("Deps.KeepAccountUsage", "", usage)
 			return nil
 		},
@@ -328,7 +332,7 @@ func (t quietTelemetry) CountViewRenderSkipped(view string) {
 type rosterWrites struct{ *Told }
 
 func (t rosterWrites) ResultSink() sidebar.ResultSink {
-	return func(ws ids.WorkspaceID, result *wsm.TurnResult) { t.note("RosterWrites.Result", ws, result) }
+	return func(ws ids.WorkspaceID, result *promptstate.TurnResult) { t.note("RosterWrites.Result", ws, result) }
 }
 
 func (t rosterWrites) ViewedSink() sidebar.ViewedSink {
@@ -340,11 +344,13 @@ func (t rosterWrites) StatusChangeSink() sidebar.StatusChangeSink {
 }
 
 func (t rosterWrites) QueueLabelSink() sidebar.QueueLabelSink {
-	return func(ws ids.WorkspaceID, label *wsm.QueueLabel) { t.note("RosterWrites.QueueLabel", ws, label) }
+	return func(ws ids.WorkspaceID, label *workspacestate.QueueLabel) {
+		t.note("RosterWrites.QueueLabel", ws, label)
+	}
 }
 
 func (t rosterWrites) VisibilitySink() sidebar.VisibilitySink {
-	return func(changes map[ids.WorkspaceID]wsm.Visibility) {
+	return func(changes map[ids.WorkspaceID]visibilitystate.Visibility) {
 		for ws, to := range changes {
 			t.note("RosterWrites.Visibility", ws, to)
 		}
@@ -353,11 +359,11 @@ func (t rosterWrites) VisibilitySink() sidebar.VisibilitySink {
 
 type visibilityTelemetry struct{ *Told }
 
-func (t visibilityTelemetry) SetVisibilityCounts(counts map[wsm.VisibilityReason]int) {
+func (t visibilityTelemetry) SetVisibilityCounts(counts map[visibilitystate.VisibilityReason]int) {
 	t.note("VisibilityTelemetry.SetVisibilityCounts", "", counts)
 }
 
-func (t visibilityTelemetry) CountVisibilityChange(_, to wsm.Visibility, _ wsm.VisibilityReason) {
+func (t visibilityTelemetry) CountVisibilityChange(_, to visibilitystate.Visibility, _ visibilitystate.VisibilityReason) {
 	t.note("VisibilityTelemetry.CountVisibilityChange", "", to)
 }
 
@@ -569,7 +575,7 @@ func (t cacheKeeper) SettingsVisitStarted(ws ids.WorkspaceID, at time.Time) {
 
 type turnBanners struct{ *Told }
 
-func (t turnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, _ wsm.TurnClose) {
+func (t turnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, _ promptstate.TurnClose) {
 	t.note("TurnBanners.OnTurnEnded", ws, turn)
 }
 

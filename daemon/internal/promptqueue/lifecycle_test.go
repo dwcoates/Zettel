@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
@@ -15,7 +19,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestOnTurnEndedStampsTheTurnsClose(t *testing.T) {
@@ -24,9 +27,9 @@ func TestOnTurnEndedStampsTheTurnsClose(t *testing.T) {
 	running(t, h, "running-turn", "the running work")
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 	// Assert
-	if got := h.db.closedTurns["running-turn"]; got != wsm.CloseFailed {
+	if got := h.db.closedTurns["running-turn"]; got != promptstate.CloseFailed {
 		t.Fatalf("close = %s, want failed", got.String())
 	}
 }
@@ -42,7 +45,7 @@ func TestOnTurnEndedWithNothingHeldIsRecordedAtInfo(t *testing.T) {
 	beforeRecords := len(h.log.Records())
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	for _, record := range h.log.Records()[beforeRecords:] {
 		if record.Level == "info" && record.Operation == "daemon.promptqueue.turn_ended" {
@@ -58,7 +61,7 @@ func TestOnTurnEndedClearsTheInterruptingStatus(t *testing.T) {
 	running(t, h, "running-turn", "the running work")
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 	// Assert
 	got := h.footer.interruptions()
 	if len(got) == 0 || got[len(got)-1] {
@@ -73,7 +76,7 @@ func TestOnTurnEndedDeliversTheNextHeldPrompt(t *testing.T) {
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
 		t.Fatalf("started = %v, want the held prompt", started)
@@ -99,7 +102,7 @@ func TestOnTurnEndedDeliversNothingAheadOfAStandingFinish(t *testing.T) {
 			*h.finishes = tt.finishes
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			// Assert
 			if started := h.sender.started(); len(started) != 0 {
 				t.Fatalf("started = %v, want the held prompt kept", started)
@@ -124,7 +127,7 @@ func TestOnTurnEndedDeliversTheOldestHoldFirst(t *testing.T) {
 	h.q.waitForClassifications()
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "older" {
 		t.Fatalf("started = %v, want the oldest hold first", started)
@@ -139,9 +142,9 @@ func TestATurnEndDrainsOnlyItsOwnWorkspace(t *testing.T) {
 	// answers idle, so nothing but the end's workspace keeps the hold back.
 	const other ids.WorkspaceID = "ws-2"
 	h := newHarness(t)
-	h.db.workspaces[other] = wsm.Workspace{ID: other, Dir: "/tmp/ws-2"}
+	h.db.workspaces[other] = workspacestate.Workspace{ID: other, Dir: "/tmp/ws-2"}
 	running(t, h, "running-turn", "the running work")
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: "other-turn", Workspace: other, Text: "other work", StartedAt: instant}); err != nil {
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: "other-turn", Workspace: other, Text: "other work", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
@@ -152,7 +155,7 @@ func TestATurnEndDrainsOnlyItsOwnWorkspace(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(other, "other-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(other, "other-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 0 {
@@ -170,13 +173,13 @@ func TestATurnEndDrainsOnlyItsOwnWorkspace(t *testing.T) {
 func TestOnTurnEndedLeavesAHoldADaemonConditionStillHolds(t *testing.T) {
 	// Arrange: a drain hold is not released by a turn ending.
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if len(h.sender.started()) != 0 {
 		t.Fatal("a prompt the drain still holds must not be delivered")
@@ -188,13 +191,13 @@ func TestOnLeaseChangedStampsANewHoldOnEveryStandingPrompt(t *testing.T) {
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	// Act
 	h.q.OnLeaseChanged(theWorkspace)
 	// Assert
 	held := h.db.hold("t1")
-	if held.Hold == nil || *held.Hold != wsm.HoldShutdown {
+	if held.Hold == nil || *held.Hold != promptstate.HoldShutdown {
 		t.Fatalf("hold = %+v, want a shutdown hold", held.Hold)
 	}
 }
@@ -202,8 +205,8 @@ func TestOnLeaseChangedStampsANewHoldOnEveryStandingPrompt(t *testing.T) {
 func TestOnLeaseChangedReleasesAHoldTheLeaseNoLongerProjects(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -219,8 +222,8 @@ func TestOnLeaseChangedReleasesAHoldTheLeaseNoLongerProjects(t *testing.T) {
 func TestOnLeaseChangedDeliversAReleasedHoldWhenNothingIsRunning(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -236,8 +239,8 @@ func TestOnLeaseChangedDeliversAReleasedHoldWhenNothingIsRunning(t *testing.T) {
 func TestOnLeaseChangedReleasesThePromptHeldBeforeACompactFirst(t *testing.T) {
 	// Arrange: a prompt the lease holds, then a /compact behind it.
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -255,7 +258,7 @@ func TestOnLeaseChangedReleasesThePromptHeldBeforeACompactFirst(t *testing.T) {
 func TestOnLeaseChangedReleasesAHeldActAtTheLeasesEnd(t *testing.T) {
 	// Arrange: a model change held behind a holding lease.
 	h := newHarness(t)
-	h.lease(wsm.HolderRestart, wsm.PolicyHold)
+	h.lease(sessionstate.HolderRestart, sessionstate.PolicyHold)
 	heldModelChange(t, h, "t-model", "opus")
 	h.q.OnLeaseChanged(theWorkspace)
 	h.clearLease()
@@ -272,7 +275,7 @@ func TestOnLeaseChangedReleasesAHeldActAtTheLeasesEnd(t *testing.T) {
 func TestOnLeaseChangedKeepsAHeldActWhileTheLeaseStands(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderRestart, wsm.PolicyHold)
+	h.lease(sessionstate.HolderRestart, sessionstate.PolicyHold)
 	heldModelChange(t, h, "t-model", "opus")
 
 	// Act
@@ -289,7 +292,7 @@ func TestOnLeaseChangedKeepsAHeldActWhileTheLeaseStands(t *testing.T) {
 func heldModelChange(t *testing.T, h *harness, turn ids.TurnID, model string) {
 	t.Helper()
 	sub := heldActSubmission(theWorkspace, Act{Kind: ActSetModel, Value: model, Turn: turn})
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: sub.Turn, Said: sub.Said, Origin: sub.Origin.String(),
 		QueuedAt: instant, Act: sub.Act,
 	}); err != nil {
@@ -300,8 +303,8 @@ func heldModelChange(t *testing.T, h *harness, turn ids.TurnID, model string) {
 func TestOnLeaseChangedHoldsBackWhileATurnStillRuns(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -318,8 +321,8 @@ func TestOnLeaseChangedHoldsBackWhileATurnStillRuns(t *testing.T) {
 func TestRestoreHoldsPublishesEveryStandingHoldPerWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -365,7 +368,7 @@ func TestRestoreHoldsIsAllOrNothing(t *testing.T) {
 func TestRestoreHoldsClosesTheOrphanedTurnsOfADeadSession(t *testing.T) {
 	// Arrange: a turn was in flight and the workspace has no session left.
 	h := newHarness(t)
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: "running-turn", Workspace: theWorkspace, Text: "work", StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -384,7 +387,7 @@ func TestRestoreHoldsClosesTheOrphanedTurnsOfADeadSession(t *testing.T) {
 func TestRestoreHoldsLeavesALiveSessionsTurnsToTheWatcher(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: "running-turn", Workspace: theWorkspace, Text: "work", StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -435,7 +438,7 @@ func TestOnTurnsEndedUnobservedClosesEachTurnAsOrphaned(t *testing.T) {
 	h.q.OnTurnsEndedUnobserved(theWorkspace, []ids.TurnID{"turn-1", "turn-2"})
 	// Assert
 	for _, turn := range []ids.TurnID{"turn-1", "turn-2"} {
-		if got, closed := h.db.closedTurns[turn]; !closed || got != wsm.CloseOrphaned {
+		if got, closed := h.db.closedTurns[turn]; !closed || got != promptstate.CloseOrphaned {
 			t.Fatalf("%s close = (%s, closed %v), want orphaned", turn, got.String(), closed)
 		}
 	}
@@ -490,7 +493,7 @@ func TestOnTurnsEndedUnobservedRecordsAFailedCloseAndClosesTheRest(t *testing.T)
 	if !failed {
 		t.Fatalf("records = %+v, want an error daemon.promptqueue.turn_ended for the failed close", h.log.Records())
 	}
-	if got := h.db.closedTurns["turn-2"]; got != wsm.CloseOrphaned {
+	if got := h.db.closedTurns["turn-2"]; got != promptstate.CloseOrphaned {
 		t.Fatalf("turn-2 close = %s, want orphaned despite turn-1's failure", got.String())
 	}
 }
@@ -653,7 +656,7 @@ func TestOnTurnHeldAtAttachRecordsAMissingRow(t *testing.T) {
 func TestOnTurnHeldAtAttachLeavesAnExistingRow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.turns["held-turn"] = &wsm.Turn{ID: "held-turn", Workspace: theWorkspace, Text: "as written"}
+	h.db.turns["held-turn"] = &promptstate.Turn{ID: "held-turn", Workspace: theWorkspace, Text: "as written"}
 	// Act
 	h.q.OnTurnHeldAtAttach(theWorkspace, sessionwatcher.AdoptedTurn{Turn: "held-turn"})
 	// Assert
@@ -707,7 +710,7 @@ func TestOnTurnEndedWhileAnotherTurnRunsDeliversNothing(t *testing.T) {
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
 	h.watcher.running("vendor-turn")
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "earlier-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "earlier-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 0 {
 		t.Fatalf("started = %v, want the held prompt to wait for the running turn", started)
@@ -722,7 +725,7 @@ func TestOnTurnEndedWhileAnotherTurnRunsLeavesTheRosterAlone(t *testing.T) {
 	running(t, h, "earlier-turn", "the earlier work")
 	h.watcher.running("vendor-turn")
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "earlier-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "earlier-turn", promptstate.CloseCompleted)
 	// Assert
 	if ends := h.sidebar.rosterEnds(); len(ends) != 0 {
 		t.Fatalf("roster ends = %v, want none while another turn runs", ends)
@@ -737,9 +740,9 @@ func TestOnTurnEndedWhileAnotherTurnRunsStillClosesItsRow(t *testing.T) {
 	running(t, h, "earlier-turn", "the earlier work")
 	h.watcher.running("vendor-turn")
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "earlier-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "earlier-turn", promptstate.CloseCompleted)
 	// Assert
-	if got, closed := h.db.closedTurns["earlier-turn"]; !closed || got != wsm.CloseCompleted {
+	if got, closed := h.db.closedTurns["earlier-turn"]; !closed || got != promptstate.CloseCompleted {
 		t.Fatalf("close = (%s, closed %v), want completed", got.String(), closed)
 	}
 }
@@ -754,14 +757,14 @@ func TestAPromptRacingAVendorStartedTurnStartsTheHeldPromptOnlyAtItsOwnEnd(t *te
 	running(t, h, "racing-turn", "the racing prompt")
 	h.q.OnTurnAdopted(theWorkspace, vendorStartedTurn)
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
-	h.q.OnTurnEnded(theWorkspace, "vendor-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "vendor-turn", promptstate.CloseCompleted)
 	startedAfterVendorEnd := h.sender.started()
 	rec, recorded := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTurnEnded,
 		Message: "the turn ended while another turn already runs; what is held waits for that one"})
 
 	// Act: the racing turn ends on its own terminal.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "racing-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "racing-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if len(startedAfterVendorEnd) != 0 {
@@ -784,9 +787,9 @@ func TestOnTurnEndedRaisesTheTurnsBanner(t *testing.T) {
 	running(t, h, "running-turn", "the running work")
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 	// Assert
-	want := bannerEnd{WS: theWorkspace, Turn: "running-turn", How: wsm.CloseFailed}
+	want := bannerEnd{WS: theWorkspace, Turn: "running-turn", How: promptstate.CloseFailed}
 	if got := h.banners.raised(); len(got) != 1 || got[0] != want {
 		t.Fatalf("banners = %+v, want [%+v]", got, want)
 	}
@@ -798,7 +801,7 @@ func TestOnTurnEndedWhileAnotherTurnRunsStillRaisesItsBanner(t *testing.T) {
 	running(t, h, "earlier-turn", "the earlier work")
 	h.watcher.running("vendor-turn")
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "earlier-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "earlier-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 1 || got[0].Turn != "earlier-turn" {
 		t.Fatalf("banners = %+v, want the earlier turn's", got)
@@ -809,7 +812,7 @@ func TestOnTurnEndedForAnUnresolvableWorkspaceStillRaisesItsBanner(t *testing.T)
 	// Arrange
 	h := newHarness(t)
 	// Act
-	h.q.OnTurnEnded("nowhere", "lost-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded("nowhere", "lost-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 1 || got[0].Turn != "lost-turn" {
 		t.Fatalf("banners = %+v, want the turn's banner", got)
@@ -819,7 +822,7 @@ func TestOnTurnEndedForAnUnresolvableWorkspaceStillRaisesItsBanner(t *testing.T)
 // runningFrom stands a turn of origin running in the workspace.
 func runningFrom(t *testing.T, h *harness, turn string, origin conversationv1.PromptOrigin) {
 	t.Helper()
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: idsTurn(turn), Workspace: theWorkspace, Text: "the work", Origin: origin.String(), StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -842,12 +845,12 @@ func TestOnTurnEndedRaisesNoBannerForAMergesOwnTurn(t *testing.T) {
 			runningFrom(t, h, "merge-turn", origin)
 			h.watcher.idle()
 			// Act
-			h.q.OnTurnEnded(theWorkspace, "merge-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "merge-turn", promptstate.CloseCompleted)
 			// Assert
 			if got := h.banners.raised(); len(got) != 0 {
 				t.Fatalf("banners = %+v, want none for a merge's own turn", got)
 			}
-			if got, closed := h.db.closedTurns["merge-turn"]; !closed || got != wsm.CloseCompleted {
+			if got, closed := h.db.closedTurns["merge-turn"]; !closed || got != promptstate.CloseCompleted {
 				t.Fatalf("close = (%s, closed %v), want the merge's turn closed all the same", got.String(), closed)
 			}
 			for _, r := range h.log.Records() {
@@ -867,7 +870,7 @@ func TestOnTurnEndedRaisesTheBannerForADisplacedTurnResumedAfterAMerge(t *testin
 	runningFrom(t, h, "resumed-turn", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME)
 	h.watcher.idle()
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "resumed-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "resumed-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 1 || got[0].Turn != "resumed-turn" {
 		t.Fatalf("banners = %+v, want the resumed turn's", got)
@@ -880,7 +883,7 @@ func TestOnTurnEndedRaisesTheBannerForATurnTheWorkspaceNeverRecorded(t *testing.
 	h.watcher.running("unrecorded-turn")
 	h.watcher.idle()
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "unrecorded-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "unrecorded-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 1 || got[0].Turn != "unrecorded-turn" {
 		t.Fatalf("banners = %+v, want the unrecorded turn's", got)
@@ -894,12 +897,12 @@ func TestOnTurnEndedRaisesNoBannerWhenTheTurnCannotBeRead(t *testing.T) {
 	h.watcher.idle()
 	h.db.turnErr = errors.New("the store is gone")
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 0 {
 		t.Fatalf("banners = %+v, want none for an unreadable turn", got)
 	}
-	if got, closed := h.db.closedTurns["running-turn"]; !closed || got != wsm.CloseCompleted {
+	if got, closed := h.db.closedTurns["running-turn"]; !closed || got != promptstate.CloseCompleted {
 		t.Fatalf("close = (%s, closed %v), want the turn closed all the same", got.String(), closed)
 	}
 	for _, r := range h.log.Records() {
@@ -919,7 +922,7 @@ func TestOnTurnEndedRaisesTheBannerAfterTheDoorClosedTheTurn(t *testing.T) {
 	h.banners.onEnded = func() { _, closedFirst = h.db.closedTurns["running-turn"] }
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if !closedFirst {
 		t.Fatal("the banner was raised before the door closed the turn")
@@ -931,13 +934,13 @@ func TestOnTurnEndedRaisesTheBannerAfterTheDoorClosedTheTurn(t *testing.T) {
 func TestOnTurnEndedTellsTheFooterTheTurnsClose(t *testing.T) {
 	cases := []struct {
 		name string
-		how  wsm.TurnClose
-		want wsm.TurnClose
+		how  promptstate.TurnClose
+		want promptstate.TurnClose
 	}{
-		{name: "a completion", how: wsm.CloseCompleted, want: wsm.CloseCompleted},
-		{name: "a failure", how: wsm.CloseFailed, want: wsm.CloseFailed},
+		{name: "a completion", how: promptstate.CloseCompleted, want: promptstate.CloseCompleted},
+		{name: "a failure", how: promptstate.CloseFailed, want: promptstate.CloseFailed},
 		// A shim's death cut the turn: it reads interrupted (resumeShimCrash).
-		{name: "the agent process dying", how: wsm.CloseAgentDied, want: wsm.CloseKilled},
+		{name: "the agent process dying", how: promptstate.CloseAgentDied, want: promptstate.CloseKilled},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -961,13 +964,13 @@ func TestOnTurnEndedForAShimDeath(t *testing.T) {
 	tests := []struct {
 		name      string
 		origin    conversationv1.PromptOrigin
-		wantClose wsm.TurnClose
+		wantClose promptstate.TurnClose
 		wantOwed  bool
 	}{
 		{name: "an ordinary turn ends interrupted and is owed its resumption",
-			origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, wantClose: wsm.CloseKilled, wantOwed: true},
+			origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT, wantClose: promptstate.CloseKilled, wantOwed: true},
 		{name: "a resumption that dies is not resumed again",
-			origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART, wantClose: wsm.CloseAgentDied, wantOwed: false},
+			origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART, wantClose: promptstate.CloseAgentDied, wantOwed: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -980,7 +983,7 @@ func TestOnTurnEndedForAShimDeath(t *testing.T) {
 			h.watcher.idle()
 
 			// Act
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseAgentDied)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseAgentDied)
 
 			// Assert
 			if got := h.db.closedTurns["running-turn"]; got != tc.wantClose {
@@ -1008,7 +1011,7 @@ func orphanRecordLevel(t *testing.T, h *harness) string {
 func TestRestoreHoldsRecordsAnOrphanTheStandDownOwedAtInfo(t *testing.T) {
 	// Arrange: the stand-down cut the turn before its terminal could arrive.
 	h := newHarness(t)
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: "running-turn", Workspace: theWorkspace, Text: "work", StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -1032,7 +1035,7 @@ func TestRestoreHoldsRecordsAnOrphanTheStandDownOwedAtInfo(t *testing.T) {
 func TestRestoreHoldsRecordsAnOrphanNobodyOwesAtWarn(t *testing.T) {
 	// Arrange: a turn whose submission was never accepted is owed nothing.
 	h := newHarness(t)
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: "running-turn", Workspace: theWorkspace, Text: "work", StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -1071,7 +1074,7 @@ func TestOnTurnEndedRaisesNoBannerForATurnADaemonNoticeCaused(t *testing.T) {
 			h.watcher.idle()
 
 			// Act
-			h.q.OnTurnEnded(theWorkspace, "notice-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "notice-turn", promptstate.CloseCompleted)
 
 			// Assert
 			if got := len(h.banners.raised()) > 0; got != tt.banner {
@@ -1093,12 +1096,12 @@ func TestOnTurnEndedRaisesNoBannerForTheTurnThatAskedForAMerge(t *testing.T) {
 	h.leases.requesting = map[ids.WorkspaceID]ids.TurnID{theWorkspace: "asking-turn"}
 	h.watcher.idle()
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "asking-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "asking-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 0 {
 		t.Fatalf("banners = %+v, want none for the turn that asked for a merge", got)
 	}
-	if got, closed := h.db.closedTurns["asking-turn"]; !closed || got != wsm.CloseCompleted {
+	if got, closed := h.db.closedTurns["asking-turn"]; !closed || got != promptstate.CloseCompleted {
 		t.Fatalf("close = (%s, closed %v), want the turn closed all the same", got.String(), closed)
 	}
 	for _, r := range h.log.Records() {
@@ -1117,7 +1120,7 @@ func TestOnTurnEndedStillRaisesItsBannerWhenAnotherTurnAskedForAMerge(t *testing
 	h.leases.requesting = map[ids.WorkspaceID]ids.TurnID{theWorkspace: "asking-turn"}
 	h.watcher.idle()
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "plain-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "plain-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := h.banners.raised(); len(got) != 1 || got[0].Turn != "plain-turn" {
 		t.Fatalf("banners = %+v, want the plain turn's", got)
@@ -1174,8 +1177,8 @@ func TestAdoptedOrigin(t *testing.T) {
 func heldBehind(h *harness, turn, judged ids.TurnID) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.held[turn] = &wsm.HeldPrompt{Turn: turn, Workspace: theWorkspace, Classification: &wsm.Classification{
-		Arm: wsm.ArmUninterruptibleTurn, Command: conversationv1.SessionCommand_SESSION_COMMAND_COMPACT, Turn: judged,
+	h.db.held[turn] = &promptstate.HeldPrompt{Turn: turn, Workspace: theWorkspace, Classification: &promptstate.Classification{
+		Arm: promptstate.ArmUninterruptibleTurn, Command: conversationv1.SessionCommand_SESSION_COMMAND_COMPACT, Turn: judged,
 	}}
 }
 
@@ -1245,7 +1248,7 @@ func heldMergeBriefUnderLease(t *testing.T, h *harness) {
 	t.Helper()
 	running(t, h, "running-turn", "the running work")
 	heldMergeBrief(t, h, "t-brief")
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 }
 
 func TestDeliverHeldDeliversTheMergesHeldBriefOnAnIdleWorkspace(t *testing.T) {
@@ -1295,7 +1298,7 @@ func TestOnLeaseChangedUnderAMergeLeaseDeliversOnlyTheMergesOwnEntry(t *testing.
 		name        string
 		origin      conversationv1.PromptOrigin
 		wantStarted []ids.TurnID
-		wantHold    *wsm.HoldKind
+		wantHold    *promptstate.HoldKind
 	}{
 		{
 			name:        "the merge's own brief",
@@ -1305,7 +1308,7 @@ func TestOnLeaseChangedUnderAMergeLeaseDeliversOnlyTheMergesOwnEntry(t *testing.
 		{
 			name:     "the user's prompt",
 			origin:   conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-			wantHold: kindPtr(wsm.HoldMerge),
+			wantHold: kindPtr(promptstate.HoldMerge),
 		},
 	}
 	for _, tc := range tests {
@@ -1313,13 +1316,13 @@ func TestOnLeaseChangedUnderAMergeLeaseDeliversOnlyTheMergesOwnEntry(t *testing.
 			// Arrange: a prompt another holder's lease held, then the merge's
 			// lease is what stands.
 			h := newHarness(t)
-			h.lease(wsm.HolderRestart, wsm.PolicyHold)
+			h.lease(sessionstate.HolderRestart, sessionstate.PolicyHold)
 			sub := submission("t1", "repair the tests")
 			sub.Origin = tc.origin
 			if _, err := h.q.Submit(context.Background(), sub); err != nil {
 				t.Fatalf("Submit: %v", err)
 			}
-			h.lease(wsm.HolderMerge, wsm.PolicyHold)
+			h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 
 			// Act
 			h.q.OnLeaseChanged(theWorkspace)

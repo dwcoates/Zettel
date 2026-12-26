@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/testcases"
-	"zettel/daemon/internal/wsm"
 )
 
 // landingBubblesOf answers every landing bubble WS's feed was drawn, in order.
@@ -336,9 +336,9 @@ func TestALandingIsHandedToItsDeployBeforeTheRolloutIsTold(t *testing.T) {
 }
 
 // landingWith begins ws-fixer's finish and draws GATE as its landing's attempt.
-func landingWith(t *testing.T, h *harness, outcome any) wsm.RemediationFinish {
+func landingWith(t *testing.T, h *harness, outcome any) deploystate.RemediationFinish {
 	t.Helper()
-	f, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted})
+	f, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,12 +384,12 @@ func TestEndStoppedFinishSettlesTheLandingOnlyOfTheFinishItEnds(t *testing.T) {
 			h := finishing(t)
 			ctx := context.Background()
 			landingWith(t, h, &frontendv1.FeedMergeTabSettled_Failed{Failed: &frontendv1.FeedMergeTabFailed{Summary: "2 suites failed"}})
-			if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", wsm.RemediationGating, aSendBack, deployStarted); err != nil || !moved {
+			if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", deploystate.RemediationGating, aSendBack, deployStarted); err != nil || !moved {
 				t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
 			}
 			judged := *finishOf(t, h)
 			if tt.again {
-				if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted.Add(time.Minute)}); err != nil {
+				if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted.Add(time.Minute)}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -411,7 +411,7 @@ func TestADeployThatBeginsSettlesTheLandingOfAFinishThatStays(t *testing.T) {
 	h := finishing(t)
 	ctx := context.Background()
 	landingWith(t, h, &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}})
-	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationDeploying, deployStarted); err != nil {
+	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", deploystate.RemediationGating, deploystate.RemediationDeploying, deployStarted); err != nil {
 		t.Fatal(err)
 	}
 	coverLandings(t, h)
@@ -436,7 +436,7 @@ func TestEndStaleLandingsSettlesOnlyABubbleNoFinishIsUnderWayFor(t *testing.T) {
 		{name: "its finish was ended after its gate passed", outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}, after: forgetFinish, want: "landed"},
 		{name: "its finish was ended while its gate ran", after: forgetFinish, want: "failed"},
 		{name: "its finish was deployed", outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}, after: func(t *testing.T, h *harness) {
-			if _, err := h.db.AdvanceRemediationFinish(context.Background(), "ws-fixer", wsm.RemediationGating, wsm.RemediationDeployed, deployStarted); err != nil {
+			if _, err := h.db.AdvanceRemediationFinish(context.Background(), "ws-fixer", deploystate.RemediationGating, deploystate.RemediationDeployed, deployStarted); err != nil {
 				t.Fatal(err)
 			}
 		}, want: "landed"},

@@ -9,16 +9,17 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // entryIn answers WS's entry in the harness's queue, failing the test when it
 // has none.
-func entryIn(t *testing.T, h *harness, ws ids.WorkspaceID) wsm.MergeQueueEntry {
+func entryIn(t *testing.T, h *harness, ws ids.WorkspaceID) mergestate.MergeQueueEntry {
 	t.Helper()
 	entries, err := h.db.MergeQueue(context.Background(), h.repoKey())
 	if err != nil {
@@ -30,7 +31,7 @@ func entryIn(t *testing.T, h *harness, ws ids.WorkspaceID) wsm.MergeQueueEntry {
 		}
 	}
 	t.Fatalf("no entry of %s in %+v", ws, entries)
-	return wsm.MergeQueueEntry{}
+	return mergestate.MergeQueueEntry{}
 }
 
 // queueOrderOf answers the workspaces of the harness's queue, in order.
@@ -64,7 +65,7 @@ func twoInLine(t *testing.T) *harness {
 
 func TestAdmissibleSkipsEveryMergeAtItsColdGate(t *testing.T) {
 	// Arrange
-	line := []wsm.MergeQueueEntry{
+	line := []mergestate.MergeQueueEntry{
 		{Workspace: "a", ColdGated: true, Position: 1},
 		{Workspace: "b", Position: 2},
 		{Workspace: "c", ColdGated: true, Position: 3},
@@ -85,9 +86,9 @@ func TestAdmissibleSkipsEveryMergeAtItsColdGate(t *testing.T) {
 
 func TestNextInLineSkipsAWaitingMergeAtItsColdGate(t *testing.T) {
 	// Arrange
-	entries := []wsm.MergeQueueEntry{
-		{Workspace: "a", State: wsm.MergeQueued, ColdGated: true},
-		{Workspace: "b", State: wsm.MergeQueued},
+	entries := []mergestate.MergeQueueEntry{
+		{Workspace: "a", State: mergestate.MergeQueued, ColdGated: true},
+		{Workspace: "b", State: mergestate.MergeQueued},
 	}
 
 	// Act
@@ -130,7 +131,7 @@ func TestTheQueueAdmitsTheMergeBehindAMergeAtItsColdGate(t *testing.T) {
 	if err != nil || !admitted || front != "ws-2" {
 		t.Fatalf("admitFront = %s, %v, %v; want ws-2 admitted past the merge at its cold gate", front, admitted, err)
 	}
-	if entryIn(t, h, theWorkspace).State != wsm.MergeQueued {
+	if entryIn(t, h, theWorkspace).State != mergestate.MergeQueued {
 		t.Fatal("the merge at its cold gate was admitted")
 	}
 }
@@ -289,7 +290,7 @@ func TestARunningMergeWhoseSessionParksAtItsColdGateGoesBackToItsPlace(t *testin
 		t.Fatalf("queue = %v, want the merge back at its own place", got)
 	}
 	entry := entryIn(t, c.h, theWorkspace)
-	if entry.State != wsm.MergeQueued || !entry.ColdGated {
+	if entry.State != mergestate.MergeQueued || !entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want waiting and marked", entry.State, entry.ColdGated)
 	}
 	newLedger, ok := c.h.o.leaseOf(theWorkspace)
@@ -335,7 +336,7 @@ func TestAColdGateRaisedOnAMergeHandedOnIsLeftToItsOwner(t *testing.T) {
 			tc.raise(h)
 
 			// Assert
-			if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
+			if entry := entryIn(t, h, theWorkspace); entry.State != mergestate.MergeQueued || entry.ColdGated {
 				t.Fatalf("entry = %s, cold gated %v; want the owner's entry untouched", entry.State, entry.ColdGated)
 			}
 			if len(h.gatesCompacted) != 0 {
@@ -378,7 +379,7 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 
 	// Assert
 	entry := entryIn(t, h, theWorkspace)
-	if entry.State != wsm.MergeQueued || !entry.ColdGated {
+	if entry.State != mergestate.MergeQueued || !entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want waiting and marked", entry.State, entry.ColdGated)
 	}
 	_, held, _ := h.db.Lease(context.Background(), theWorkspace)
@@ -490,14 +491,14 @@ func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStand
 		name       string
 		admitted   bool
 		passed     bool
-		wantState  wsm.MergeQueueState
+		wantState  mergestate.MergeQueueState
 		wantGated  bool
 		wantResume bool
 	}{
-		{name: "a merge worked on whose gate still stands goes back in line, marked", admitted: true, wantState: wsm.MergeQueued, wantGated: true},
-		{name: "a merge worked on whose gate the queue's own answer passed resumes where it stood", admitted: true, passed: true, wantState: wsm.MergeAdmitted, wantResume: true},
-		{name: "a waiting merge whose gate still stands is marked", wantState: wsm.MergeQueued, wantGated: true},
-		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true, wantState: wsm.MergeQueued},
+		{name: "a merge worked on whose gate still stands goes back in line, marked", admitted: true, wantState: mergestate.MergeQueued, wantGated: true},
+		{name: "a merge worked on whose gate the queue's own answer passed resumes where it stood", admitted: true, passed: true, wantState: mergestate.MergeAdmitted, wantResume: true},
+		{name: "a waiting merge whose gate still stands is marked", wantState: mergestate.MergeQueued, wantGated: true},
+		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true, wantState: mergestate.MergeQueued},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -547,7 +548,7 @@ func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
 	h.mu.Unlock()
 	h.o.ColdGateRaised(theWorkspace)
 	retired := false
-	h.o.onLineWait = func(wsm.RepoKey) {
+	h.o.onLineWait = func(mergestate.RepoKey) {
 		h.o.mu.Lock()
 		_, waits := h.o.abandonsAtTakeBack[theWorkspace]
 		h.o.mu.Unlock()
@@ -564,7 +565,7 @@ func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AdoptWorkspace: %v", err)
 	}
-	if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
+	if entry := entryIn(t, h, theWorkspace); entry.State != mergestate.MergeQueued || entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
 	}
 	if rec, ok := h.recordFor("info", "daemon.merge.drop_pending_resume"); !ok || rec.Context["gated"] != false {
@@ -660,7 +661,7 @@ func TestAGateRaisedOnAMergeOutOfLineOnItsRepairLeavesItThere(t *testing.T) {
 
 			// Assert
 			entry, found := c.entryOf(t, theWorkspace)
-			if !found || entry.State != wsm.MergeRemediating || entry.Slot != before.Slot || entry.ColdGated {
+			if !found || entry.State != mergestate.MergeRemediating || entry.Slot != before.Slot || entry.ColdGated {
 				t.Fatalf("entry = %+v (found %v), want it left out of line on its repair in the %s slot", entry, found, before.Slot)
 			}
 			c.h.o.mu.Lock()
@@ -711,7 +712,7 @@ func TestARequeueOfAMergeTakenBackThatCannotBeWrittenLeavesItToResume(t *testing
 	h.o.mu.Lock()
 	_, pending := h.o.resumes[theWorkspace]
 	h.o.mu.Unlock()
-	if !pending || entryIn(t, h, theWorkspace).State != wsm.MergeAdmitted {
+	if !pending || entryIn(t, h, theWorkspace).State != mergestate.MergeAdmitted {
 		t.Fatalf("pending %v, state %s; want the merge left to resume", pending, entryIn(t, h, theWorkspace).State)
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.drop_pending_resume"})
@@ -780,7 +781,7 @@ func TestATakenBackMarkedMergeWhoseGateStandsStaysMarked(t *testing.T) {
 	h := twoInLine(t)
 	h.o.ColdGateRaised(theWorkspace)
 	h.db.mu.Lock()
-	h.db.coldGates = map[ids.WorkspaceID]wsm.ColdGateRecord{theWorkspace: {VendorSessionID: "v-1"}}
+	h.db.coldGates = map[ids.WorkspaceID]sessionstate.ColdGateRecord{theWorkspace: {VendorSessionID: "v-1"}}
 	h.db.mu.Unlock()
 	fresh, err := newOrchestrator(h.deps())
 	if err != nil {
@@ -987,7 +988,7 @@ func TestACompactionOfAQueuedMergesGateIsAskedAgainWhenItsRecordIsRaisedAgain(t 
 	h := twoInLine(t)
 	h.o.ColdGateRaised(theWorkspace)
 	h.db.mu.Lock()
-	h.db.coldGates = map[ids.WorkspaceID]wsm.ColdGateRecord{theWorkspace: {VendorSessionID: "v-1"}}
+	h.db.coldGates = map[ids.WorkspaceID]sessionstate.ColdGateRecord{theWorkspace: {VendorSessionID: "v-1"}}
 	h.db.mu.Unlock()
 	fresh, err := newOrchestrator(h.deps())
 	if err != nil {

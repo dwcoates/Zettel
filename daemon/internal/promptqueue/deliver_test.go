@@ -12,6 +12,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -25,7 +28,6 @@ import (
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestDeliverRecordsTheTurnBeforeItReachesTheShim(t *testing.T) {
@@ -413,7 +415,7 @@ func TestDeliverSurfacesAFailedTurnRecord(t *testing.T) {
 	// Arrange: nothing may reach the shim when the durable origin cannot be
 	// written first — a delivered turn with no record loses its origin.
 	h := newHarness(t)
-	h.db.workspaces[theWorkspace] = wsm.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1"}
+	h.db.workspaces[theWorkspace] = workspacestate.Workspace{ID: theWorkspace, Dir: "/tmp/ws-1"}
 	h.q.deps.DB = &failingPutTurn{fakeDB: h.db}
 	// Act
 	_, err := h.q.Submit(context.Background(), submission("t1", "hello"))
@@ -429,7 +431,7 @@ func TestDeliverSurfacesAFailedTurnRecord(t *testing.T) {
 // failingPutTurn fails only the turn record, leaving every other read intact.
 type failingPutTurn struct{ *fakeDB }
 
-func (f *failingPutTurn) PutTurn(context.Context, wsm.Turn) error {
+func (f *failingPutTurn) PutTurn(context.Context, promptstate.Turn) error {
 	return errors.New("the database is read-only")
 }
 
@@ -447,7 +449,7 @@ func TestDeliveringAPromptRecordsTheWorkspacesWork(t *testing.T) {
 	}
 
 	// Assert
-	if h.db.works != 1 || h.db.workCause != wsm.WorkPromptDelivered {
+	if h.db.works != 1 || h.db.workCause != workspacestate.WorkPromptDelivered {
 		t.Fatalf("work stamps = %d of cause %q, want exactly one prompt delivery", h.db.works, h.db.workCause)
 	}
 }
@@ -600,7 +602,7 @@ func TestAHeldCompactIsDeliveredAsTheRunningSessionAct(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	cut, ok := h.q.runningCut(theWorkspace)
 	if !ok || cut.turn != "t1" || cut.command != conversationv1.SessionCommand_SESSION_COMMAND_COMPACT {
@@ -617,7 +619,7 @@ func TestAHeldCompactIsSentWithItsInstructions(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if got := saidText(h.sender.said[0]); got != "/compact keep the plan" {
 		t.Fatalf("text = %q, want the literal and its instructions", got)
@@ -633,7 +635,7 @@ func TestAHeldCompactIsRetiredFromTheTrayOnceDelivered(t *testing.T) {
 	}
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if tomb := h.db.retired("t1"); tomb == nil || tomb.Kind != tombstoneDelivered {
 		t.Fatalf("tombstone = %+v, want the hold retired as delivered", tomb)
@@ -737,7 +739,7 @@ func TestAPromptThatInterruptedTheTurnIsDeliveredWithTheInterruptionNote(t *test
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	if started, notes := h.sender.started(), h.sender.notes; len(started) != 1 || started[0] != "t1" || len(notes) != 1 || notes[0] != interruptionNote {
@@ -757,7 +759,7 @@ func TestAPromptThatWaitedForTheTurnIsDeliveredWithNoNote(t *testing.T) {
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if started, notes := h.sender.started(), h.sender.notes; len(started) != 1 || len(notes) != 0 {
@@ -849,7 +851,7 @@ func TestANoSessionRefusalHoldsThePromptForTheReconnect(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 	// Assert
-	if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
 	}
 }
@@ -868,7 +870,7 @@ func TestADeliveryTheShimDiedUnderHoldsThePromptForTheReconnect(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 	// Assert
-	if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
 	}
 }
@@ -889,7 +891,7 @@ func TestADeliveryTheDaemonStoodTheShimDownUnderHoldsThePrompt(t *testing.T) {
 
 	// Assert
 	t.Run("the prompt is held under the reconnect hold", func(t *testing.T) {
-		if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+		if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 			t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
 		}
 	})
@@ -930,7 +932,7 @@ func TestADeliveryRefusedForADeadVendorQueryHoldsThePrompt(t *testing.T) {
 
 	// Assert
 	t.Run("the prompt is held under the reconnect hold", func(t *testing.T) {
-		if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+		if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 			t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
 		}
 	})
@@ -1005,7 +1007,7 @@ func TestADeliveryNoWatchStoodToSeeHoldsThePromptForTheReconnect(t *testing.T) {
 	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
 
 	// Assert
-	if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
 		t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
 	}
 }
@@ -1079,7 +1081,7 @@ func TestANoSessionRefusalOfAHeldPromptKeepsItHeld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HeldPrompts: %v", err)
 	}
-	if len(standing) != 1 || standing[0].Tombstone != nil || standing[0].Hold == nil || *standing[0].Hold != wsm.HoldReconnect {
+	if len(standing) != 1 || standing[0].Tombstone != nil || standing[0].Hold == nil || *standing[0].Hold != promptstate.HoldReconnect {
 		t.Fatalf("standing = %+v, want t1 held under the reconnect hold", standing)
 	}
 }
@@ -1229,8 +1231,8 @@ func TestDeliverMirrorsAnAgentSentPromptUnderItsSender(t *testing.T) {
 func registerSender(h *harness, name, mode string) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.workspaces[theSender] = wsm.Workspace{ID: theSender, Name: name, Dir: "/tmp/ws-sender"}
-	h.db.sessions[theSender] = wsm.Session{Workspace: theSender, PermissionMode: mode}
+	h.db.workspaces[theSender] = workspacestate.Workspace{ID: theSender, Name: name, Dir: "/tmp/ws-sender"}
+	h.db.sessions[theSender] = sessionstate.Session{Workspace: theSender, PermissionMode: mode}
 }
 
 // TestDeliverDeclaresTheSender covers what the shim is told of an agent's
@@ -1263,7 +1265,7 @@ func TestDeliverDeclaresTheSender(t *testing.T) {
 			name: "a sender forgotten since it sent goes unnamed",
 			sub:  agentSubmission("t1", "hello"),
 			arrange: func(h *harness) {
-				h.db.sessions[theSender] = wsm.Session{Workspace: theSender, PermissionMode: "auto"}
+				h.db.sessions[theSender] = sessionstate.Session{Workspace: theSender, PermissionMode: "auto"}
 			},
 			want: &SentBy{Workspace: theSender, PermissionMode: "auto"},
 		},
@@ -1271,7 +1273,7 @@ func TestDeliverDeclaresTheSender(t *testing.T) {
 			name: "a sender with no session record declares no mode",
 			sub:  agentSubmission("t1", "hello"),
 			arrange: func(h *harness) {
-				h.db.workspaces[theSender] = wsm.Workspace{ID: theSender, Name: "parser-fix"}
+				h.db.workspaces[theSender] = workspacestate.Workspace{ID: theSender, Name: "parser-fix"}
 			},
 			want: &SentBy{Workspace: theSender, Name: "parser-fix"},
 		},
@@ -1366,7 +1368,7 @@ func recordedBehindRunning(t *testing.T) *harness {
 		}
 	}
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	return h
 }
 
@@ -1395,7 +1397,7 @@ func TestARecordedPromptsTurnRowClosesAsWithdrawn(t *testing.T) {
 	h := recordedBehindRunning(t)
 
 	// Assert
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseWithdrawn {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseWithdrawn {
 		t.Fatalf("t1's close = (%v, %v), want withdrawn: it never ran", how, ok)
 	}
 }
@@ -1422,7 +1424,7 @@ func TestCloseRecordedClosesTheTurnAsWithdrawnAndRecordsTheLostDeliveryAtError(t
 	// Assert
 	how, closed := h.db.closedTurn("t1")
 	record, logged := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opJoin, Message: "lost"})
-	if !closed || how != wsm.CloseWithdrawn || !logged || record.Context["turn"] != "t1" ||
+	if !closed || how != promptstate.CloseWithdrawn || !logged || record.Context["turn"] != "t1" ||
 		record.Context["invariant_violation"] != "a delivered prompt's hold is retired with its delivery" {
 		t.Fatalf("close = (%v, %v), record = (%+v, %v); want withdrawn and the lost delivery at ERROR", how, closed, record, logged)
 	}
@@ -1456,7 +1458,7 @@ func TestDeliverRecordsAnAgentPromptTheShimsStandDownCutAtInfo(t *testing.T) {
 // new entry is recorded under the reconnect hold, a standing one is
 // re-stamped to it, and a re-stamp the store refuses is answered and recorded.
 func TestHoldUntilReconnectHoldsTheEntryUnderTheReconnectHold(t *testing.T) {
-	stamped := wsm.HoldReconnect
+	stamped := promptstate.HoldReconnect
 	tests := []struct {
 		name     string
 		fromHold bool
@@ -1473,7 +1475,7 @@ func TestHoldUntilReconnectHoldsTheEntryUnderTheReconnectHold(t *testing.T) {
 			h := newHarness(t)
 			sub := underway{Submission: submission("t1", "hello")}
 			if tt.fromHold {
-				if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: sub.Said, QueuedAt: instant}); err != nil {
+				if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{Workspace: theWorkspace, Turn: "t1", Said: sub.Said, QueuedAt: instant}); err != nil {
 					t.Fatalf("PutHeldPrompt: %v", err)
 				}
 				sub.fromHold = true
@@ -1621,7 +1623,7 @@ func TestTheQueuesWorkForOtherPromptsIsNoStageOfTheSubmissions(t *testing.T) {
 			},
 			timed: func(h *harness) Submission {
 				sub := h.timedSubmission("t2", "now")
-				sub.Delivery = wsm.DeliveryNow
+				sub.Delivery = promptstate.DeliveryNow
 				return sub
 			},
 		},

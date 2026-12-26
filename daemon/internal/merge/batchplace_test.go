@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 func TestABatchIsTestedOnceLandsAtOnceAndDeploysOnce(t *testing.T) {
@@ -223,28 +223,28 @@ func TestABatchUnderTestIsClosedToMoreMerges(t *testing.T) {
 }
 
 func TestTakesOver(t *testing.T) {
-	batch := func(name string, repaired bool) wsm.QueueBatch {
-		return wsm.QueueBatch{Repaired: repaired, Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
+	batch := func(name string, repaired bool) mergestate.QueueBatch {
+		return mergestate.QueueBatch{Repaired: repaired, Members: []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
 	}
 	fresh, repaired, passed := batch("head", false), batch("head", true), batch("head", false)
-	passed.Passed = &wsm.BatchPass{}
-	line := func(state wsm.MergeQueueState) []wsm.MergeQueueEntry {
-		return []wsm.MergeQueueEntry{{Workspace: "ws-head"}, {Workspace: "ws-a", State: state}}
+	passed.Passed = &mergestate.BatchPass{}
+	line := func(state mergestate.MergeQueueState) []mergestate.MergeQueueEntry {
+		return []mergestate.MergeQueueEntry{{Workspace: "ws-head"}, {Workspace: "ws-a", State: state}}
 	}
 	tests := []struct {
 		name    string
-		mode    wsm.QueueBatching
-		entries []wsm.MergeQueueEntry
+		mode    mergestate.QueueBatching
+		entries []mergestate.MergeQueueEntry
 		want    int
 	}{
-		{name: "a fixed one takes it", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: 0},
-		{name: "behind one that gave way", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("b", false), batch("a", true)}}, entries: line(wsm.MergeQueued), want: 1},
-		{name: "one still repaired does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeRemediating), want: -1},
-		{name: "one that gave way does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", false)}}, entries: line(wsm.MergeQueued), want: -1},
-		{name: "one whose merges all left does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: nil, want: -1},
-		{name: "a repaired head never gives way", mode: wsm.QueueBatching{Batch: &repaired, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
-		{name: "a head whose tests passed never gives way", mode: wsm.QueueBatching{Batch: &passed, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
-		{name: "no batch at the head", mode: wsm.QueueBatching{Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
+		{name: "a fixed one takes it", mode: mergestate.QueueBatching{Batch: &fresh, Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: line(mergestate.MergeQueued), want: 0},
+		{name: "behind one that gave way", mode: mergestate.QueueBatching{Batch: &fresh, Repairing: []mergestate.QueueBatch{batch("b", false), batch("a", true)}}, entries: line(mergestate.MergeQueued), want: 1},
+		{name: "one still repaired does not", mode: mergestate.QueueBatching{Batch: &fresh, Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: line(mergestate.MergeRemediating), want: -1},
+		{name: "one that gave way does not", mode: mergestate.QueueBatching{Batch: &fresh, Repairing: []mergestate.QueueBatch{batch("a", false)}}, entries: line(mergestate.MergeQueued), want: -1},
+		{name: "one whose merges all left does not", mode: mergestate.QueueBatching{Batch: &fresh, Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: nil, want: -1},
+		{name: "a repaired head never gives way", mode: mergestate.QueueBatching{Batch: &repaired, Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: line(mergestate.MergeQueued), want: -1},
+		{name: "a head whose tests passed never gives way", mode: mergestate.QueueBatching{Batch: &passed, Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: line(mergestate.MergeQueued), want: -1},
+		{name: "no batch at the head", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{batch("a", true)}}, entries: line(mergestate.MergeQueued), want: -1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -388,7 +388,7 @@ func TestAPausedQueueHoldsItsBatchAndAResumeLandsIt(t *testing.T) {
 	b.round()
 	b.promote(t)
 	scope := RepositoryScope{ID: theRepository}
-	if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &wsm.MergeQueuePause{}); err != nil {
+	if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &mergestate.MergeQueuePause{}); err != nil {
 		t.Fatal(err)
 	}
 	b.settle(t)

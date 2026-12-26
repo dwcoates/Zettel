@@ -16,6 +16,9 @@ import (
 	"golang.org/x/text/message"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -68,7 +71,7 @@ type SocketProbeFunc func(socketPath string) (shimsocket.State, error)
 
 // recordedSession is a workspace's session as recorded.
 type recordedSession struct {
-	session wsm.Session
+	session sessionstate.Session
 	// recorded is whether the workspace has a session row at all.
 	recorded bool
 }
@@ -1146,7 +1149,7 @@ type source struct {
 	// Fork is the fork this bring-up owes: the conversation is made, as the
 	// vendor's fork of the parent's, on the spawned shim before it is resumed
 	// (forking.go). Nil for every bring-up but a fork's first.
-	Fork *wsm.PendingFork
+	Fork *sessionstate.PendingFork
 	// WorkspaceName is the workspace's name, which the session's system prompt
 	// states (shim.v1.StartSessionRequest.workspace_name).
 	WorkspaceName string
@@ -1156,7 +1159,7 @@ type source struct {
 // workspace's RECORD, as the record the bring-up started from reads: its
 // name. It is the one place a bring-up copies the record onto its source, so
 // no path can start a session missing it.
-func (src source) withRecord(record wsm.Workspace) source {
+func (src source) withRecord(record workspacestate.Workspace) source {
 	src.WorkspaceName = record.Name
 	return src
 }
@@ -1191,7 +1194,7 @@ func (src source) withRecord(record wsm.Workspace) source {
 // Either way the session comes up FRESH rather than resuming: a resume names
 // a conversation the shim rightly refuses as `unknown_session`, which left the
 // workspace with no client at all.
-func (f *Fleet) classifySource(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir string, session wsm.Session, exists bool) (source, error) {
+func (f *Fleet) classifySource(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir string, session sessionstate.Session, exists bool) (source, error) {
 	if !exists {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: !exists", dlog.Context{"function": "workspace", "condition": "!exists"})
 		// NO SESSION RECORD IS THE ONE BRANCH THAT MAY ADOPT. Owner ruling
@@ -1435,7 +1438,7 @@ func (f *Fleet) recordAdopted(ctx context.Context, log dlog.Logger, ws ids.Works
 // spoken and no vendor ever had reason to write a transcript file.
 //
 // IT ANSWERS TRUE ONLY ON PROOF. The turns table is keyed by workspace, not by
-// vendor conversation (wsm.Turn, internal/wsm/types.go), so a workspace that
+// vendor conversation (promptstate.Turn, internal/wsm/types.go), so a workspace that
 // ROTATED conversations reads as engaged even for a freshly minted id that
 // never took a turn. That is deliberate: the question the caller is really
 // asking is "may I be quiet about this", and everything short of proof —
@@ -1476,7 +1479,7 @@ func (f *Fleet) freshAnnounced(ctx context.Context, log dlog.Logger, ws ids.Work
 // re-classification of the SAME id must not stack a second copy of it.
 func (f *Fleet) noteConversationAbandoned(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, vendorSessionID string, cause error) {
 	workspace := ws
-	standing, err := f.deps.DB.OpenFaults(ctx, wsm.FaultScope{Workspace: &workspace, Kind: health.KindConversationAbandoned})
+	standing, err := f.deps.DB.OpenFaults(ctx, viewstate.FaultScope{Workspace: &workspace, Kind: health.KindConversationAbandoned})
 	if err != nil {
 		log.Error(opBringUp, "could not read the standing abandoned-conversation faults", dlog.Context{"cause": err.Error()})
 		return
@@ -1489,7 +1492,7 @@ func (f *Fleet) noteConversationAbandoned(ctx context.Context, log dlog.Logger, 
 			return
 		}
 	}
-	if _, err := f.deps.DB.OpenFault(ctx, wsm.Fault{
+	if _, err := f.deps.DB.OpenFault(ctx, viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindConversationAbandoned,
 		Detail:    "the recorded conversation had no transcript; the session came up fresh",
@@ -1625,7 +1628,7 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 		return f.refuseDisabled(ws, record.Dir)
 	}
 	// NO SESSION STARTS IN A WORKSPACE THAT OWES ITS WORKTREE
-	// (wsm.Workspace.WorktreeOwed): its directory is not made yet, so the
+	// (workspacestate.Workspace.WorktreeOwed): its directory is not made yet, so the
 	// start awaits it, bounded, and fails when it could not be made.
 	if record.WorktreeOwed() {
 		if err := f.deps.OwedWorktrees.Await(ctx, ws); err != nil {
@@ -1738,7 +1741,7 @@ func (f *Fleet) noteStartEnded(ws ids.WorkspaceID, err error) {
 
 // startUp is start's body, under the start gate, with the bring-up marker
 // raised.
-func (f *Fleet) startUp(ctx context.Context, ws ids.WorkspaceID, record wsm.Workspace, log dlog.Logger, rebind bool) error {
+func (f *Fleet) startUp(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, log dlog.Logger, rebind bool) error {
 	began := f.now()
 	settled := context.WithoutCancel(ctx) // see start
 	// A SELECTED TRANSCRIPT IS A DIFFERENT CONVERSATION: the watcher this
@@ -1798,8 +1801,8 @@ func (f *Fleet) timedStart(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	record wsm.Workspace,
-	session wsm.Session,
+	record workspacestate.Workspace,
+	session sessionstate.Session,
 	src source,
 	timing sessionTiming,
 	began time.Time,
@@ -1840,7 +1843,7 @@ func (f *Fleet) timedStart(
 	// session and Emacs correlates fault windows against exactly this.
 	hostSessionID := session.HostSessionID
 	if hostSessionID == "" || src.Fresh {
-		hostSessionID = wsm.NewHostSessionID()
+		hostSessionID = ids.NewHostSessionID()
 		log.Debug(opBringUp, "minted the session's host identity", dlog.Context{
 			"host_session_id": hostSessionID, "fresh": src.Fresh,
 		})
@@ -2019,7 +2022,7 @@ func (f *Fleet) sessionUp(
 	ws ids.WorkspaceID,
 	client shimclient.Client,
 	started *conversationv1.SessionStarted,
-	previous wsm.Session,
+	previous sessionstate.Session,
 	configDir, hostSessionID string,
 ) error {
 	// A SESSION UP STANDS ON NO GATE: a recorded one is retired, so no later
@@ -2100,7 +2103,7 @@ func (f *Fleet) ResumeCold(ctx context.Context, ws ids.WorkspaceID, resume ColdR
 	began := f.now()
 	// THE CAUSE RIDES THE BRING-UP ITSELF, not only its count: the session's
 	// record says it came up for the work the answer resumes
-	// (recordFacts, wsm.Session.WorkBroughtUpAt), so nothing parks it before
+	// (recordFacts, sessionstate.Session.WorkBroughtUpAt), so nothing parks it before
 	// that work's turn closes.
 	ctx = shimlife.WithStart(ctx, shimlife.StartColdGateAnswer)
 	err := f.resumeCold(ctx, ws, resume)
@@ -2151,7 +2154,7 @@ func (f *Fleet) resumeCold(ctx context.Context, ws ids.WorkspaceID, resume ColdR
 // cold start performs. It is the body both an answered cold gate (resumeCold)
 // and (until 2026-12-19) a remote-control session's automatic compaction
 // ran.
-func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, session *live, record wsm.Workspace, previous wsm.Session, resume ColdResume) error {
+func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, session *live, record workspacestate.Workspace, previous sessionstate.Session, resume ColdResume) error {
 	// THE PARK'S HOST IDENTITY IS KEPT. The remediated re-open resumes the same
 	// conversation the refused attempt named, so it is the same session and
 	// Emacs correlates its fault windows against exactly this id.
@@ -2160,7 +2163,7 @@ func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.Works
 		hostSessionID = previous.HostSessionID
 	}
 	if hostSessionID == "" {
-		hostSessionID = wsm.NewHostSessionID()
+		hostSessionID = ids.NewHostSessionID()
 	}
 	log = stampSession(log, hostSessionID)
 
@@ -2808,7 +2811,7 @@ func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir,
 // `start_failed`, which is the sentence the user needs.
 func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, cause error) {
 	workspace := ws
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindShimStartFailed,
 		Detail:    "the workspace's shim would not come up",
@@ -2860,7 +2863,7 @@ func (f *Fleet) noteSessionRefused(ctx context.Context, log dlog.Logger, ws ids.
 		return
 	}
 	workspace := ws
-	fault := wsm.Fault{
+	fault := viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindResumeFailed,
 		Detail:    "the shim refused to start this workspace's session",
@@ -2892,7 +2895,7 @@ func (f *Fleet) portAcrossAccounts(
 	ctx context.Context,
 	log dlog.Logger,
 	dir string,
-	session wsm.Session,
+	session sessionstate.Session,
 	routed string,
 	src source,
 ) error {
@@ -3025,12 +3028,12 @@ func (f *Fleet) sessionProfile(ctx context.Context, log dlog.Logger, ws ids.Work
 // itself unless RECORD's auto-compaction is off. The one builder every agent
 // profile is composed with, so a session's start and its parked conversation's
 // keep-alive agree on the system prompt and the tools the cache is keyed on.
-func agentProfile(record wsm.Workspace, standing *shimv1.SessionProfileAgentStanding, bypassing bool, tools *shimv1.SessionProfileAgentTools) *shimv1.SessionProfile {
+func agentProfile(record workspacestate.Workspace, standing *shimv1.SessionProfileAgentStanding, bypassing bool, tools *shimv1.SessionProfileAgentTools) *shimv1.SessionProfile {
 	landing := &shimv1.SessionProfileAgentLanding{Landing: &shimv1.SessionProfileAgentLanding_ThroughQueue{ThroughQueue: &shimv1.SessionProfileAgentLandingThroughQueue{}}}
 	switch {
 	case bypassing:
 		landing = &shimv1.SessionProfileAgentLanding{Landing: &shimv1.SessionProfileAgentLanding_BypassingQueue{BypassingQueue: &shimv1.SessionProfileAgentLandingBypassingQueue{}}}
-	case record.Leads != wsm.LeadsNothing:
+	case record.Leads != workspacestate.LeadsNothing:
 		landing = &shimv1.SessionProfileAgentLanding{Landing: &shimv1.SessionProfileAgentLanding_Lead{Lead: &shimv1.SessionProfileAgentLandingLead{}}}
 	}
 	profile := agentProfileLanding(standing, landing, tools)
@@ -3093,18 +3096,18 @@ func (f *Fleet) ParkedKeepalive(ctx context.Context, ws ids.WorkspaceID) (*shimv
 // agentStanding is how an agent's workspace stands within its repository, as
 // the session's system prompt states it last (shim.v1.SessionProfileAgent):
 // its repository's main workspace, or a linked worktree.
-func (f *Fleet) agentStanding(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record wsm.Workspace) (*shimv1.SessionProfileAgentStanding, error) {
+func (f *Fleet) agentStanding(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record workspacestate.Workspace) (*shimv1.SessionProfileAgentStanding, error) {
 	lead := &shimv1.SessionProfileAgentLead{}
 	switch record.Leads {
-	case wsm.LeadsNothing:
+	case workspacestate.LeadsNothing:
 		return &shimv1.SessionProfileAgentStanding{Kind: &shimv1.SessionProfileAgentStanding_LinkedWorkspace{LinkedWorkspace: &shimv1.SessionProfileAgentLinkedWorkspace{}}}, nil
-	case wsm.SpaceRepository:
+	case workspacestate.SpaceRepository:
 		lead.Space = &shimv1.SessionProfileAgentLead_Repository{Repository: &shimv1.SessionProfileAgentLeadRepository{}}
-	case wsm.SpaceMergeQueue:
+	case workspacestate.SpaceMergeQueue:
 		lead.Space = &shimv1.SessionProfileAgentLead_MergeQueue{MergeQueue: &shimv1.SessionProfileAgentLeadMergeQueue{}}
-	case wsm.SpaceSubsection:
+	case workspacestate.SpaceSubsection:
 		lead.Space = &shimv1.SessionProfileAgentLead_Subsection{Subsection: &shimv1.SessionProfileAgentLeadSubsection{}}
-	case wsm.SpaceOneShots:
+	case workspacestate.SpaceOneShots:
 		lead.Space = &shimv1.SessionProfileAgentLead_OneShots{OneShots: &shimv1.SessionProfileAgentLeadOneShots{}}
 	default:
 		err := fmt.Errorf("the workspace leads a %q space, which no session standing names", record.Leads)
@@ -3174,7 +3177,7 @@ const summarizeExpected = 95 * time.Second
 // effort picked for the workspace, and its remote control when that is on. It is the one
 // builder of a StartSession, so a start, a gate's answer and a remote-control
 // workspace's compaction resume exactly the same conversation.
-func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, src source, session wsm.Session, configDir string) (*shimv1.StartSessionRequest, error) {
+func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, src source, session sessionstate.Session, configDir string) (*shimv1.StartSessionRequest, error) {
 	req := &shimv1.StartSessionRequest{WorkspaceName: src.WorkspaceName}
 	if src.Fresh {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: src.Fresh", dlog.Context{"function": "workspace", "condition": "src.Fresh"})
@@ -3257,7 +3260,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 // LABELED (startLabel) with the shim's verdict on whether asking again can
 // help; startSession owns what follows from it. ATTEMPT is told of the summaries
 // it asks for and of the StartSession it sends.
-func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
 	settled := context.WithoutCancel(ctx) // see start
 	req, err := f.startSessionRequest(settled, log, ws, src, session, configDir)
 	if err != nil {
@@ -3377,7 +3380,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 				}
 			}
 			f.raiseColdGate(ws, src.VendorSessionID, cold, configDir, RaiseJudged)
-			f.recordGate(ctx, log, ws, wsm.ColdGateRecord{VendorSessionID: src.VendorSessionID, Cold: cold, ConfigDir: configDir})
+			f.recordGate(ctx, log, ws, sessionstate.ColdGateRecord{VendorSessionID: src.VendorSessionID, Cold: cold, ConfigDir: configDir})
 			// AN ANSWER, NOT A FAILURE -- as this function's own doc says. The
 			// gate is a designed product state: the shim states the cost of
 			// resuming a large context, `raiseColdGate` publishes it to the
@@ -3764,13 +3767,13 @@ func (f *Fleet) recordBook(ctx context.Context, log dlog.Logger, ws ids.Workspac
 // recordFacts persists the session facts that outlive one shim process: the
 // vendor identity, the config dir it was spawned under, and the model and mode
 // in force. A START IS NO WORK: the workspace's idle clock
-// (wsm.Workspace.LastWorkAt) is not the session row's, so a keep-alive's
+// (workspacestate.Workspace.LastWorkAt) is not the session row's, so a keep-alive's
 // restore, a deploy's start or a takeover recorded here never moves when the
 // session parks. The shim pid and the shim's build are LOGGED rather than persisted,
 // because both belong to the process rather than to the session.
-func (f *Fleet) recordFacts(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, previous wsm.Session, started *conversationv1.SessionStarted, configDir, hostSessionID string, pid int) error {
+func (f *Fleet) recordFacts(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, previous sessionstate.Session, started *conversationv1.SessionStarted, configDir, hostSessionID string, pid int) error {
 	now := f.now()
-	next := wsm.Session{
+	next := sessionstate.Session{
 		Workspace:       ws,
 		HostSessionID:   hostSessionID,
 		VendorSessionID: started.GetVendorSessionId(),
@@ -3791,14 +3794,14 @@ func (f *Fleet) recordFacts(ctx context.Context, log dlog.Logger, ws ids.Workspa
 	}
 	// A BRING-UP FOR WORK IS RECORDED AS ONE, so the cache keeper never parks
 	// the session before the turn it came up for has closed
-	// (wsm.Session.Initializing); any other bring-up's record clears it.
+	// (sessionstate.Session.Initializing); any other bring-up's record clears it.
 	if cause.ForWork() {
 		next.WorkBroughtUpAt = &now
 	}
 	// A SESSION THAT NEVER STOOD DOWN IS STILL THE ONE THE USER BROUGHT UP. A
 	// deploy, a takeover or an account switch that replaces its shim records
 	// this row afresh, and the hold the bring-up is owed runs on from when it
-	// was asked for (wsm.Session.BringUpHold, which ends it by itself).
+	// was asked for (sessionstate.Session.BringUpHold, which ends it by itself).
 	switch {
 	case cause.UserStarted():
 		next.UserBroughtUpAt = &now
@@ -4040,7 +4043,7 @@ func (f *Fleet) RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws i
 // recordDeath records the death of CLIENT's shim, which its watcher saw go
 // with nothing stopping it, unless a newer session holds the workspace.
 func (f *Fleet) recordDeath(ws ids.WorkspaceID, client shimclient.Client) {
-	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, wsm.TerminalParked,
+	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, sessionstate.TerminalParked,
 		"shim_died: the shim exited with nothing stopping it", func(s *live) bool { return s.client == client })
 }
 
@@ -4301,7 +4304,7 @@ func (f *Fleet) retireReaped(ws ids.WorkspaceID) {
 	if session.client.StandingDown() {
 		detail = "stood_down: the shim left after the stand-down this daemon asked for"
 	}
-	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, wsm.TerminalParked, detail, nil)
+	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, sessionstate.TerminalParked, detail, nil)
 	f.publishHost(ws)
 }
 

@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
-	"zettel/daemon/internal/wsm"
 )
 
 // projectedCold is the gate a shim projected for vendor-1, with no model.
@@ -118,7 +118,7 @@ func TestAProjectedGateIsNotRaisedWithNoConversationToResume(t *testing.T) {
 		{name: "no session recorded", arrange: func(f *fleetFixture) ids.WorkspaceID { return f.workspace("w1").ID }},
 		{name: "a session with no conversation", arrange: func(f *fleetFixture) ids.WorkspaceID {
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID}
 			return ws.ID
 		}},
 	}
@@ -179,8 +179,8 @@ func TestAProjectedGateWhoseReadsFailIsRefusedAndLogged(t *testing.T) {
 
 // projectedPayment is the payment for the read projectedCold names on
 // vendor-1, priced for MODEL.
-func projectedPayment(model string) wsm.ColdReadPayment {
-	return wsm.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: projectedCold().GetLastRequestAtMs(), Model: model, PaidAt: fixedNow}
+func projectedPayment(model string) sessionstate.ColdReadPayment {
+	return sessionstate.ColdReadPayment{VendorSessionID: "vendor-1", LastRequestAtMs: projectedCold().GetLastRequestAtMs(), Model: model, PaidAt: fixedNow}
 }
 
 func TestAProjectedGateIsNotRaisedForTheReadTheUserPaidFor(t *testing.T) {

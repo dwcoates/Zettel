@@ -10,10 +10,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
-var ownBranch = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+var ownBranch = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
 
 func TestAnAgentsRequestIsRecordedButNotInLineWhileItsTurnRuns(t *testing.T) {
 	// Arrange: the requesting turn is in flight.
@@ -26,7 +29,7 @@ func TestAnAgentsRequestIsRecordedButNotInLineWhileItsTurnRuns(t *testing.T) {
 	}
 
 	// Assert.
-	if state, ok := h.entryState(); !ok || state != wsm.MergeRequested {
+	if state, ok := h.entryState(); !ok || state != mergestate.MergeRequested {
 		t.Fatalf("queue entry = (%v, %v), want a durable request", state, ok)
 	}
 }
@@ -65,7 +68,7 @@ func TestAnAgentsRequestIsPutInLineOnceItsTurnEnds(t *testing.T) {
 	h.runWait(t)
 
 	// Assert.
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 	if len(h.awaitedTurns) != 1 || h.awaitedTurns[0] != "turn-asking" {
@@ -87,7 +90,7 @@ func TestAnAgentsRequestWithNoTurnInFlightIsPutInLineWithoutWaiting(t *testing.T
 	h.runWait(t)
 
 	// Assert.
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued", state)
 	}
 	if len(h.awaitedTurns) != 0 {
@@ -106,7 +109,7 @@ func TestAUsersRequestIsPutInLineAtOnce(t *testing.T) {
 	}
 
 	// Assert.
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("queue entry state = %v, want queued at once", state)
 	}
 }
@@ -117,7 +120,7 @@ func TestARequestRecordsItsSource(t *testing.T) {
 	h.git.mu.Lock()
 	h.git.branches[h.sourceD] = "checked-out"
 	h.git.mu.Unlock()
-	source := wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true}
+	source := mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true}
 	// The request is recorded with the branch checked out in its worktree.
 	recorded := source
 	recorded.Branch = "checked-out"
@@ -163,7 +166,7 @@ func TestWithCheckedOutBranchRecordsTheBranchOfTheNamedWorkspace(t *testing.T) {
 	h.registerOther(otherWorkspace, "ws-two", "other-branch")
 
 	// Act.
-	got, err := h.o.withCheckedOutBranch(context.Background(), theWorkspace, otherWorkspace, wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: otherWorkspace})
+	got, err := h.o.withCheckedOutBranch(context.Background(), theWorkspace, otherWorkspace, mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: otherWorkspace})
 
 	// Assert.
 	if err != nil || got.Branch != "other-branch" {
@@ -193,7 +196,7 @@ func TestWithCheckedOutBranchRefusesAWorkspaceWithNoGeometry(t *testing.T) {
 func TestEveryWorkspaceSourceRecordsTheBranchCheckedOut(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 	}{
 		{name: "own branch", source: ownBranch},
 	}
@@ -225,10 +228,10 @@ func TestARequestIsRefusedWhenItsSourceCannotBeMerged(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *harness)
-		source  wsm.MergeSource
+		source  mergestate.MergeSource
 		arm     string
 	}{
-		{name: "a branch that does not exist", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "no-such"}, arm: ArmUnknownBranch},
+		{name: "a branch that does not exist", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "no-such"}, arm: ArmUnknownBranch},
 		{name: "an own branch with no recorded geometry", arrange: func(h *harness) {
 			h.db.mu.Lock()
 			delete(h.db.jobs, theWorkspace)
@@ -241,7 +244,7 @@ func TestARequestIsRefusedWhenItsSourceCannotBeMerged(t *testing.T) {
 		}, source: ownBranch, arm: ArmNoBranchCheckedOut},
 		{name: "a deleted session", arrange: func(h *harness) {
 			h.db.mu.Lock()
-			h.db.sessions[theWorkspace] = wsm.Session{Workspace: theWorkspace, Terminal: &wsm.SessionTerminal{Kind: "deleted"}}
+			h.db.sessions[theWorkspace] = sessionstate.Session{Workspace: theWorkspace, Terminal: &sessionstate.SessionTerminal{Kind: "deleted"}}
 			h.db.mu.Unlock()
 		}, source: ownBranch, arm: ArmSessionDeleted},
 	}
@@ -277,7 +280,7 @@ func TestABranchThatExistsIsRequested(t *testing.T) {
 	h.git.refs["refs/heads/agent-1/fix"] = "abc"
 
 	// Act.
-	err := h.request(t, wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "agent-1/fix"}, RequestedByAgent)
+	err := h.request(t, mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "agent-1/fix"}, RequestedByAgent)
 
 	// Assert.
 	if err != nil {
@@ -381,7 +384,7 @@ func TestAWithdrawnWaitPutsNothingInLine(t *testing.T) {
 	h.o.waitThenQueue(wait)
 
 	// Assert.
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("queue entry state = %v, want the request still recorded and not in line", state)
 	}
 }
@@ -393,7 +396,7 @@ func TestAWaitThatFailsWithdrawsTheRequestOffTheQueueAndSaysSo(t *testing.T) {
 	if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
-	h.o.deps.AwaitTurnEnd = func(context.Context, wsm.WorkspaceID, wsm.TurnID) (wsm.TurnClose, error) {
+	h.o.deps.AwaitTurnEnd = func(context.Context, ids.WorkspaceID, ids.TurnID) (promptstate.TurnClose, error) {
 		return 0, errors.New("no live session")
 	}
 
@@ -554,16 +557,16 @@ func TestARequestThatWouldCloseAParentWithOpenChildrenIsRefusedBeforeItFlushes(t
 	// Arrange.
 	h := newHarness(t)
 	h.inFlight = "turn-asking"
-	h.db.openChildrenErr = &wsm.HasOpenChildrenError{
-		Parent:   wsm.FamilyRef{ID: theWorkspace, Dir: "/w/parent"},
-		Children: []wsm.FamilyRef{{ID: "ws-child", Dir: "/w/child"}},
+	h.db.openChildrenErr = &workspacestate.HasOpenChildrenError{
+		Parent:   workspacestate.FamilyRef{ID: theWorkspace, Dir: "/w/parent"},
+		Children: []workspacestate.FamilyRef{{ID: "ws-child", Dir: "/w/child"}},
 	}
 
 	// Act.
 	err := h.request(t, ownBranch, RequestedByAgent)
 
 	// Assert.
-	if !wsm.IsFamilyRefusal(err) {
+	if !workspacestate.IsFamilyRefusal(err) {
 		t.Fatalf("Enqueue = %v, want the family refusal", err)
 	}
 	if got := h.queue.flushes(); len(got) != 0 {
@@ -755,7 +758,7 @@ func TestMemberNamedAnswersTheMergeInLineANameNames(t *testing.T) {
 	tests := []struct {
 		name      string
 		asked     string
-		want      wsm.WorkspaceID
+		want      ids.WorkspaceID
 		wantFound bool
 	}{
 		{name: "the running merge", asked: "one", want: "ws-1", wantFound: true},
@@ -853,12 +856,12 @@ func TestAUsersSyncMergeAsksForTheParkAtOnceUnderTheTurnInFlight(t *testing.T) {
 func TestParkQueuedAsksOnlyForAnOwnBranchMerge(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 		want   int
 	}{
-		{name: "an own-branch merge", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, want: 1},
-		{name: "another workspace's merge", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace}},
-		{name: "a named branch's merge", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "feature"}},
+		{name: "an own-branch merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, want: 1},
+		{name: "another workspace's merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace}},
+		{name: "a named branch's merge", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "feature"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -877,17 +880,17 @@ func TestParkQueuedAsksOnlyForAnOwnBranchMerge(t *testing.T) {
 }
 
 // A ONE-SHOT ITS CREATOR ASKED TO PROFILE PROFILES ITS OWN GATE
-// (wsm.LandingEffects.ProfileGate), whether or not its finish asked again.
+// (mergestate.LandingEffects.ProfileGate), whether or not its finish asked again.
 func TestAOneShotsProfileGateEffectProfilesItsOwnMerge(t *testing.T) {
 	tests := []struct {
 		name    string
-		effects *wsm.LandingEffects
+		effects *mergestate.LandingEffects
 		asked   bool
 		want    bool
 	}{
-		{name: "an effect its finish does not repeat", effects: &wsm.LandingEffects{ProfileGate: true}, want: true},
-		{name: "an effect its finish repeats", effects: &wsm.LandingEffects{ProfileGate: true}, asked: true, want: true},
-		{name: "effects that do not profile", effects: &wsm.LandingEffects{CompactRequester: true}},
+		{name: "an effect its finish does not repeat", effects: &mergestate.LandingEffects{ProfileGate: true}, want: true},
+		{name: "an effect its finish repeats", effects: &mergestate.LandingEffects{ProfileGate: true}, asked: true, want: true},
+		{name: "effects that do not profile", effects: &mergestate.LandingEffects{CompactRequester: true}},
 		{name: "no effects, and a finish that asks", asked: true, want: true},
 		{name: "no effects, and a finish that does not ask"},
 	}
@@ -895,10 +898,10 @@ func TestAOneShotsProfileGateEffectProfilesItsOwnMerge(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			setRecord(h, theWorkspace, func(ws *wsm.Workspace) { ws.Effects = tt.effects })
+			setRecord(h, theWorkspace, func(ws *workspacestate.Workspace) { ws.Effects = tt.effects })
 
 			// Act
-			err := h.request(t, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, ProfileGate: tt.asked}, RequestedByUser)
+			err := h.request(t, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, ProfileGate: tt.asked}, RequestedByUser)
 
 			// Assert
 			if err != nil {
@@ -913,8 +916,8 @@ func TestAOneShotsProfileGateEffectProfilesItsOwnMerge(t *testing.T) {
 }
 
 // finishedTarget is the refusal of a landing into a finished workspace.
-func finishedTarget() *wsm.ParentNotOpenError {
-	return &wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "ws-parent", Dir: "/w/parent", Name: "parent"}, State: wsm.ParentFinished}
+func finishedTarget() *workspacestate.ParentNotOpenError {
+	return &workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "ws-parent", Dir: "/w/parent", Name: "parent"}, State: workspacestate.ParentFinished}
 }
 
 func TestARequestLandingIntoAFinishedWorkspaceIsRefusedBeforeItFlushes(t *testing.T) {
@@ -927,8 +930,8 @@ func TestARequestLandingIntoAFinishedWorkspaceIsRefusedBeforeItFlushes(t *testin
 	err := h.request(t, ownBranch, RequestedByAgent)
 
 	// Assert.
-	var refused *wsm.ParentNotOpenError
-	if !errors.As(err, &refused) || refused.State != wsm.ParentFinished {
+	var refused *workspacestate.ParentNotOpenError
+	if !errors.As(err, &refused) || refused.State != workspacestate.ParentFinished {
 		t.Fatalf("Enqueue = %v, want the finished-target refusal", err)
 	}
 	if got := h.queue.flushes(); len(got) != 0 {
@@ -955,7 +958,7 @@ func TestARequestTheStoreRefusesForAFinishedTargetAnswersThatRefusal(t *testing.
 	err := h.request(t, ownBranch, RequestedByUser)
 
 	// Assert.
-	var refused *wsm.ParentNotOpenError
+	var refused *workspacestate.ParentNotOpenError
 	if !errors.As(err, &refused) {
 		t.Fatalf("Enqueue = %v, want the finished-target refusal", err)
 	}

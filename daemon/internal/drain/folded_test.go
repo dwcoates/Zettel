@@ -10,6 +10,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -291,7 +294,7 @@ func (h *harness) inCollapsedSubsection(t *testing.T, ws ids.WorkspaceID) {
 	if err != nil {
 		t.Fatalf("CreateSubsection: %v", err)
 	}
-	if err := h.db.PlaceWorkspaces(ctx, []ids.WorkspaceID{ws}, &sub.ID, wsm.AtEnd{}); err != nil {
+	if err := h.db.PlaceWorkspaces(ctx, []ids.WorkspaceID{ws}, &sub.ID, viewstate.AtEnd{}); err != nil {
 		t.Fatalf("PlaceWorkspaces: %v", err)
 	}
 	if err := h.db.SetSubsectionFolded(ctx, sub.ID, true); err != nil {
@@ -305,21 +308,21 @@ type resumeFailingDB struct {
 	list, arrangement, sessions error
 }
 
-func (d resumeFailingDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d resumeFailingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if d.list != nil {
 		return nil, d.list
 	}
 	return d.DB.ListWorkspaces(ctx)
 }
 
-func (d resumeFailingDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
+func (d resumeFailingDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, error) {
 	if d.arrangement != nil {
-		return wsm.Arrangement{}, d.arrangement
+		return viewstate.Arrangement{}, d.arrangement
 	}
 	return d.DB.ReadArrangement(ctx)
 }
 
-func (d resumeFailingDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (d resumeFailingDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	if d.sessions != nil {
 		return nil, d.sessions
 	}
@@ -417,12 +420,12 @@ func TestResumeFoldedResumesNothingForASessionAFoldDoesNotWithhold(t *testing.T)
 func TestResumeFoldedResumesNothingForAFoldedWorkspaceOfTopPriority(t *testing.T) {
 	tests := []struct {
 		name     string
-		priority wsm.Priority
+		priority workspacestate.Priority
 		resumed  int
 	}{
-		{name: "P0.5", priority: wsm.PriorityP05, resumed: 0},
-		{name: "P1", priority: wsm.PriorityP1, resumed: 0},
-		{name: "P2", priority: wsm.PriorityP2, resumed: 1},
+		{name: "P0.5", priority: workspacestate.PriorityP05, resumed: 0},
+		{name: "P1", priority: workspacestate.PriorityP1, resumed: 0},
+		{name: "P2", priority: workspacestate.PriorityP2, resumed: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

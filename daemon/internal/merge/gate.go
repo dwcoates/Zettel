@@ -311,7 +311,7 @@ func (r *run) gate(ctx context.Context, g *gateRun) (verdict gateVerdict, err er
 	// ends for the queue's race findings (observeGateRaces).
 	argv := gateArgv(append([]string(nil), g.argv...), r.o.deps.TestMetricsRoot, g.log.events, &gateIdentity{Merge: string(r.lease.ID), Workspace: g.name, gateKinds: g.kinds})
 	argv = append(argv, start.flags()...)
-	// A GATE PROFILES ONLY WHEN ITS MERGE ASKED (wsm.MergeSource.ProfileGate):
+	// A GATE PROFILES ONLY WHEN ITS MERGE ASKED (mergestate.MergeSource.ProfileGate):
 	// every unit it runs writes its CPU profiles, and those of the production
 	// processes its tests start, into the profiles directory beside the run's
 	// log, which the run's output names (testrun.v1.TestRunRequest.profile).

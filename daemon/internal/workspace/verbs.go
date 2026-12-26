@@ -7,6 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,7 +24,6 @@ import (
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operation names this package's records carry, one per verb.
@@ -96,7 +100,7 @@ type verbs struct {
 	// installedRevision is the revision of the registry the roster holds
 	// (sidebar.Registry.Revision); guarded by selection.
 	installedRevision int64
-	// mintSelection mints each select's id (wsm.NewSelectionID).
+	// mintSelection mints each select's id (ids.NewSelectionID).
 	mintSelection func() string
 	// naming is the process ready to name the workspace the user is typing a
 	// create prompt for (namingready.go), nil in a build with no headless calls.
@@ -151,10 +155,10 @@ type verbs struct {
 	// intakeCards make the questions about one card run one after the other, so
 	// none judges, or is handed to, an intake another is still making
 	// (intake.go AskAboutCard). Taken before intakeHandoffs.
-	intakeCards keyedmutex.Set[wsm.IntakeCard]
+	intakeCards keyedmutex.Set[workspacestate.IntakeCard]
 	// intakeRequests do the same for the tries of one request made for no card,
 	// a Watcher's (intake.go CreateIntake).
-	intakeRequests keyedmutex.Set[wsm.ServiceRequest]
+	intakeRequests keyedmutex.Set[linkstate.ServiceRequest]
 }
 
 // load resolves one workspace's durable record and its own logger. A REGISTERED
@@ -163,11 +167,11 @@ type verbs struct {
 // with the workspace named on them, and the verb still runs. Failing the verb
 // on its own logging turned every per-workspace rpc on such a workspace into an
 // internal error in place of the verb's own answer.
-func (v *verbs) record(ctx context.Context, rpc string, ws ids.WorkspaceID) (wsm.Workspace, dlog.Logger, error) {
+func (v *verbs) record(ctx context.Context, rpc string, ws ids.WorkspaceID) (workspacestate.Workspace, dlog.Logger, error) {
 	global := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		return wsm.Workspace{}, nil, refuse(global, rpc, ArmUnknownWorkspace,
+		return workspacestate.Workspace{}, nil, refuse(global, rpc, ArmUnknownWorkspace,
 			fmt.Sprintf("no workspace %q is registered", ws), true)
 	}
 	log := v.deps.Log.WorkspaceOrCentral(record.Dir)
@@ -177,28 +181,28 @@ func (v *verbs) record(ctx context.Context, rpc string, ws ids.WorkspaceID) (wsm
 // owned resolves a workspace AND refuses it when this daemon does not serve it.
 // Every per-workspace verb goes through here: acting on a workspace mid-handover
 // would race the daemon that owns it.
-func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (wsm.Workspace, dlog.Logger, error) {
+func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (workspacestate.Workspace, dlog.Logger, error) {
 	record, log, err := v.record(ctx, rpc, ws)
 	if err != nil {
-		return wsm.Workspace{}, nil, err
+		return workspacestate.Workspace{}, nil, err
 	}
 	standing, err := v.deps.Ownership.Standing(ctx, ws)
 	if err != nil {
 		log.Error(rpc, "could not determine the serving standing", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, nil, fmt.Errorf("workspace %q: serving standing: %w", ws, err)
+		return workspacestate.Workspace{}, nil, fmt.Errorf("workspace %q: serving standing: %w", ws, err)
 	}
 	switch standing {
 	case StandingOwned:
 		log.Debug(rpc, "this daemon serves the workspace", dlog.Context{"standing": "owned"})
 		return record, log, nil
 	case StandingTransferringAway:
-		return wsm.Workspace{}, nil, refuse(log, rpc, ArmTransferringAway,
+		return workspacestate.Workspace{}, nil, refuse(log, rpc, ArmTransferringAway,
 			fmt.Sprintf("workspace %q has been handed to a successor daemon", ws), false)
 	case StandingNotYetAdopted:
-		return wsm.Workspace{}, nil, refuse(log, rpc, ArmNotYetAdopted,
+		return workspacestate.Workspace{}, nil, refuse(log, rpc, ArmNotYetAdopted,
 			fmt.Sprintf("workspace %q has not been adopted by this daemon yet", ws), false)
 	default:
-		return wsm.Workspace{}, nil, fmt.Errorf("workspace %q: unknown serving standing %d", ws, standing)
+		return workspacestate.Workspace{}, nil, fmt.Errorf("workspace %q: unknown serving standing %d", ws, standing)
 	}
 }
 
@@ -325,11 +329,11 @@ func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation str
 
 // registryParts is what the store holds of the roster's registry, of one state.
 type registryParts struct {
-	arrangement wsm.Arrangement
-	tasks       []wsm.Task
-	sessions    []wsm.Session
+	arrangement viewstate.Arrangement
+	tasks       []workspacestate.Task
+	sessions    []sessionstate.Session
 	current     *ids.WorkspaceID
-	view        wsm.SidebarView
+	view        viewstate.SidebarView
 }
 
 // readRegistryParts is readRegistry's read, inside its one state.
@@ -405,8 +409,8 @@ func daemonSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.
 // verbs queue into a session they have just opened is composed here, so none
 // of them can interrupt the work it lands beside.
 func deferredBrief(ws ids.WorkspaceID, text string, origin conversationv1.PromptOrigin) promptqueue.Submission {
-	submission := daemonSubmission(ws, wsm.NewTurnID(), SaidText(text), origin)
-	submission.Delivery = wsm.DeliveryDeferred
+	submission := daemonSubmission(ws, ids.NewTurnID(), SaidText(text), origin)
+	submission.Delivery = promptstate.DeliveryDeferred
 	return submission
 }
 

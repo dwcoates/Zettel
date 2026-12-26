@@ -20,15 +20,17 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 const op = "daemon.subagentmaker.find"
 
 // Deps are the finder's reads.
 type Deps struct {
-	Workspaces func(ctx context.Context) ([]wsm.Workspace, error)
-	Session    func(ctx context.Context, id wsm.WorkspaceID) (wsm.Session, bool, error)
+	Workspaces func(ctx context.Context) ([]workspacestate.Workspace, error)
+	Session    func(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error)
 	Transcript func(ctx context.Context, workspaceDir, vendorSessionID string) (account.Transcript, error)
 	// Stat reports whether a path exists (os.Stat in production).
 	Stat func(path string) (fs.FileInfo, error)
@@ -52,26 +54,26 @@ func TranscriptFile(sidecarDir, agentID string) string {
 // Find answers the workspace of repository REPO that spawned subagent
 // AGENTID, ErrNotFound when none did, and an error recorded at ERROR when the
 // registry, a session or the disk cannot be read, or two workspaces claim it.
-func (f *Finder) Find(ctx context.Context, repo wsm.RepoID, agentID string) (wsm.Workspace, error) {
+func (f *Finder) Find(ctx context.Context, repo ids.RepoID, agentID string) (workspacestate.Workspace, error) {
 	fields := dlog.Context{"repo": string(repo), "agent_id": agentID}
 	if agentID == "" || strings.ContainsAny(agentID, `/\`) {
 		err := fmt.Errorf("subagentmaker: %q is no subagent id", agentID)
 		f.deps.Log.Error(op, "refused a subagent id that cannot name a transcript file", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	workspaces, err := f.deps.Workspaces(ctx)
 	if err != nil {
 		f.deps.Log.Error(op, "could not read the registry to find a subagent's maker", dlog.WithCause(fields, err))
-		return wsm.Workspace{}, fmt.Errorf("subagentmaker: read the registry: %w", err)
+		return workspacestate.Workspace{}, fmt.Errorf("subagentmaker: read the registry: %w", err)
 	}
-	var found []wsm.Workspace
+	var found []workspacestate.Workspace
 	for _, ws := range workspaces {
 		if ws.Repo != repo {
 			continue
 		}
 		holds, err := f.holds(ctx, ws, agentID, fields)
 		if err != nil {
-			return wsm.Workspace{}, err
+			return workspacestate.Workspace{}, err
 		}
 		if holds {
 			found = append(found, ws)
@@ -80,7 +82,7 @@ func (f *Finder) Find(ctx context.Context, repo wsm.RepoID, agentID string) (wsm
 	switch len(found) {
 	case 0:
 		f.deps.Log.Info(op, "no workspace's session of the repository holds the subagent", fields)
-		return wsm.Workspace{}, ErrNotFound
+		return workspacestate.Workspace{}, ErrNotFound
 	case 1:
 		f.deps.Log.Debug(op, "found the workspace that spawned the subagent", withWS(fields, found[0]))
 		return found[0], nil
@@ -91,12 +93,12 @@ func (f *Finder) Find(ctx context.Context, repo wsm.RepoID, agentID string) (wsm
 	}
 	err = fmt.Errorf("subagentmaker: subagent %s is filed under %d workspaces' sessions: %s", agentID, len(found), strings.Join(names, ", "))
 	f.deps.Log.Error(op, "a subagent is filed under more than one session", dlog.WithCause(fields, err))
-	return wsm.Workspace{}, err
+	return workspacestate.Workspace{}, err
 }
 
 // holds reports whether WS's session files subagent AGENTID. A workspace with
 // no session, or whose transcript is not on disk, holds nothing.
-func (f *Finder) holds(ctx context.Context, ws wsm.Workspace, agentID string, fields dlog.Context) (bool, error) {
+func (f *Finder) holds(ctx context.Context, ws workspacestate.Workspace, agentID string, fields dlog.Context) (bool, error) {
 	session, ok, err := f.deps.Session(ctx, ws.ID)
 	if err != nil {
 		f.deps.Log.Error(op, "could not read a workspace's session to find a subagent's maker", dlog.WithCause(withWS(fields, ws), err))
@@ -128,7 +130,7 @@ func (f *Finder) holds(ctx context.Context, ws wsm.Workspace, agentID string, fi
 	return true, nil
 }
 
-func withWS(fields dlog.Context, ws wsm.Workspace) dlog.Context {
+func withWS(fields dlog.Context, ws workspacestate.Workspace) dlog.Context {
 	out := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir}
 	for k, v := range fields {
 		out[k] = v

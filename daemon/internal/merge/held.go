@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // A MERGE IS HELD exactly while a resume record waits for it: from the
@@ -26,7 +26,7 @@ const opHold = "daemon.merge.hold"
 //
 // THE HOLD IS REDRAWN AT ONCE: the roster's republish of REPO's queue draws
 // its stages and its bubble from it (publishRosterQueue).
-func (o *orchestrator) holdRound(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, held bool) {
+func (o *orchestrator) holdRound(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, held bool) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "held": held}
 	var at *time.Time
 	if held {

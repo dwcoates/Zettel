@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	learnv1 "zettel/proto/learn/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // textBlock is one text block.
@@ -81,13 +81,13 @@ func TestContextCut(t *testing.T) {
 func TestSessionAct(t *testing.T) {
 	tests := []struct {
 		name string
-		hold wsm.HeldPrompt
+		hold promptstate.HeldPrompt
 		want bool
 	}{
-		{name: "a held model change is an act", hold: wsm.HeldPrompt{Said: said(textBlock("model")), Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}}, want: true},
-		{name: "a held /compact is an act", hold: wsm.HeldPrompt{Said: said(textBlock("/compact"))}, want: true},
-		{name: "an ordinary prompt is not", hold: wsm.HeldPrompt{Said: said(textBlock("fix the test"))}, want: false},
-		{name: "a bubble-addressed /clear is not", hold: wsm.HeldPrompt{Said: said(textBlock("/clear")), Target: &feedid.Ref{}}, want: false},
+		{name: "a held model change is an act", hold: promptstate.HeldPrompt{Said: said(textBlock("model")), Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}}, want: true},
+		{name: "a held /compact is an act", hold: promptstate.HeldPrompt{Said: said(textBlock("/compact"))}, want: true},
+		{name: "an ordinary prompt is not", hold: promptstate.HeldPrompt{Said: said(textBlock("fix the test"))}, want: false},
+		{name: "a bubble-addressed /clear is not", hold: promptstate.HeldPrompt{Said: said(textBlock("/clear")), Target: &feedid.Ref{}}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,13 +103,13 @@ func TestSessionAct(t *testing.T) {
 }
 
 // prompt is an ordinary held prompt under TURN.
-func prompt(turn ids.TurnID) wsm.HeldPrompt {
-	return wsm.HeldPrompt{Turn: turn, Said: said(textBlock("words of " + string(turn)))}
+func prompt(turn ids.TurnID) promptstate.HeldPrompt {
+	return promptstate.HeldPrompt{Turn: turn, Said: said(textBlock("words of " + string(turn)))}
 }
 
 // notice answers H as a daemon notice: the brief asking a
 // workspace to file itself into a subsection.
-func notice(h wsm.HeldPrompt) wsm.HeldPrompt {
+func notice(h promptstate.HeldPrompt) promptstate.HeldPrompt {
 	h.Origin = "PROMPT_ORIGIN_SUBSECTION_PLACEMENT"
 	return h
 }
@@ -117,13 +117,13 @@ func notice(h wsm.HeldPrompt) wsm.HeldPrompt {
 func TestSeen(t *testing.T) {
 	tests := []struct {
 		name string
-		hold wsm.HeldPrompt
+		hold promptstate.HeldPrompt
 		want bool
 	}{
-		{name: "the user's prompt is seen", hold: wsm.HeldPrompt{Origin: "PROMPT_ORIGIN_USER_SENT"}, want: true},
+		{name: "the user's prompt is seen", hold: promptstate.HeldPrompt{Origin: "PROMPT_ORIGIN_USER_SENT"}, want: true},
 		{name: "an agent's prompt is seen", hold: sentBy(prompt("a"), "ws-sender"), want: true},
 		{name: "a subsection placement brief is not", hold: notice(prompt("a")), want: false},
-		{name: "a workspace notice is not", hold: wsm.HeldPrompt{Origin: "PROMPT_ORIGIN_WORKSPACE_NOTICE"}, want: false},
+		{name: "a workspace notice is not", hold: promptstate.HeldPrompt{Origin: "PROMPT_ORIGIN_WORKSPACE_NOTICE"}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,14 +139,14 @@ func TestSeen(t *testing.T) {
 
 func TestDrawn(t *testing.T) {
 	retired := prompt("a")
-	retired.Tombstone = &wsm.Tombstone{Kind: "dropped"}
+	retired.Tombstone = &promptstate.Tombstone{Kind: "dropped"}
 	tests := []struct {
 		name string
-		hold wsm.HeldPrompt
+		hold promptstate.HeldPrompt
 		want bool
 	}{
 		{name: "the user's standing prompt is drawn", hold: prompt("a"), want: true},
-		{name: "a notice drawn nowhere is not", hold: wsm.HeldPrompt{Origin: "PROMPT_ORIGIN_DERIVED_WORKSPACE_NOTICE"}, want: false},
+		{name: "a notice drawn nowhere is not", hold: promptstate.HeldPrompt{Origin: "PROMPT_ORIGIN_DERIVED_WORKSPACE_NOTICE"}, want: false},
 		{name: "a retired hold is not", hold: retired, want: false},
 	}
 	for _, tt := range tests {
@@ -162,11 +162,11 @@ func TestDrawn(t *testing.T) {
 }
 
 func TestAhead(t *testing.T) {
-	standing := []wsm.HeldPrompt{prompt("a"), prompt("b"), prompt("c")}
-	withNotices := []wsm.HeldPrompt{notice(prompt("u0")), prompt("a"), notice(prompt("u1")), prompt("b"), notice(prompt("u2"))}
+	standing := []promptstate.HeldPrompt{prompt("a"), prompt("b"), prompt("c")}
+	withNotices := []promptstate.HeldPrompt{notice(prompt("u0")), prompt("a"), notice(prompt("u1")), prompt("b"), notice(prompt("u2"))}
 	tests := []struct {
 		name     string
-		standing []wsm.HeldPrompt
+		standing []promptstate.HeldPrompt
 		turn     ids.TurnID
 		want     ids.TurnID
 		wantSeen bool
@@ -192,19 +192,19 @@ func TestAhead(t *testing.T) {
 }
 
 // threadPrompt is a held chat thread question.
-func threadPrompt(turn ids.TurnID) wsm.HeldPrompt {
+func threadPrompt(turn ids.TurnID) promptstate.HeldPrompt {
 	held := prompt(turn)
-	held.Ask = &wsm.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
+	held.Ask = &promptstate.ThreadAsk{Parent: &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}}
 	return held
 }
 
 func TestFoldable(t *testing.T) {
-	act := wsm.HeldPrompt{Turn: "act", Said: said(textBlock("model")), Act: &wsm.HeldAct{Kind: wsm.ActPermissionMode, Value: "plan"}}
-	cut := wsm.HeldPrompt{Turn: "cut", Said: said(textBlock("/compact"))}
+	act := promptstate.HeldPrompt{Turn: "act", Said: said(textBlock("model")), Act: &promptstate.HeldAct{Kind: promptstate.ActPermissionMode, Value: "plan"}}
+	cut := promptstate.HeldPrompt{Turn: "cut", Said: said(textBlock("/compact"))}
 	tests := []struct {
 		name    string
-		folded  wsm.HeldPrompt
-		ahead   wsm.HeldPrompt
+		folded  promptstate.HeldPrompt
+		ahead   promptstate.HeldPrompt
 		editing ids.TurnID
 		want    error
 	}{
@@ -244,10 +244,10 @@ func quoteBlock() *conversationv1.UserContentBlock {
 }
 
 func TestSameAuthor(t *testing.T) {
-	sender, other := wsm.WorkspaceID("ws-sender"), wsm.WorkspaceID("ws-other")
+	sender, other := ids.WorkspaceID("ws-sender"), ids.WorkspaceID("ws-other")
 	tests := []struct {
 		name string
-		a, b *wsm.WorkspaceID
+		a, b *ids.WorkspaceID
 		want bool
 	}{
 		{name: "no workspace sent either", want: true},
@@ -270,7 +270,7 @@ func TestSameAuthor(t *testing.T) {
 }
 
 // sentBy answers H as a prompt the workspace SENDER's agent sent.
-func sentBy(h wsm.HeldPrompt, sender wsm.WorkspaceID) wsm.HeldPrompt {
+func sentBy(h promptstate.HeldPrompt, sender ids.WorkspaceID) promptstate.HeldPrompt {
 	h.Origin = "PROMPT_ORIGIN_AGENT_SENT"
 	h.SentBy = &sender
 	return h

@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/buildreport"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // failInstall makes the fresh daemon uninstallable: its live directory is
@@ -31,7 +31,7 @@ func failInstall(t *testing.T, h *harness) {
 func deployFault(t *testing.T, h *harness, step string) ids.FaultID {
 	t.Helper()
 	failure := health.DeployFailure{Step: step, BuildStep: "webapp", Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, Detail: "earlier"}
-	return h.faults.seed(t, wsm.Fault{Kind: health.KindDeployFailed, Evidence: failure.Evidence()})
+	return h.faults.seed(t, viewstate.Fault{Kind: health.KindDeployFailed, Evidence: failure.Evidence()})
 }
 
 // standingSteps names the step of every standing `deploy_failed` fault.
@@ -264,7 +264,7 @@ func TestABootingDaemonClosesEveryDeployFaultAnEarlierOneLeft(t *testing.T) {
 	h := newHarness(t)
 	build := deployFault(t, h, health.DeployStepBuild)
 	install := deployFault(t, h, health.DeployStepInstall)
-	other := h.faults.seed(t, wsm.Fault{Kind: health.KindPromptsDirMissing})
+	other := h.faults.seed(t, viewstate.Fault{Kind: health.KindPromptsDirMissing})
 
 	// Act
 	h.d.CloseEarlierFailures(context.Background())
@@ -295,7 +295,7 @@ func TestABootingDaemonClosesEveryFaultWhoseLifetimeEndsAtABoot(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			id := h.faults.seed(t, wsm.Fault{Kind: tt.kind})
+			id := h.faults.seed(t, viewstate.Fault{Kind: tt.kind})
 
 			// Act
 			h.d.CloseEarlierFailures(context.Background())
@@ -312,7 +312,7 @@ func TestAWorkspaceScopedDeployFaultIsNotTheDeploys(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := ids.WorkspaceID("ws-a")
-	id := h.faults.seed(t, wsm.Fault{Kind: health.KindDeployFailed, Workspace: &ws,
+	id := h.faults.seed(t, viewstate.Fault{Kind: health.KindDeployFailed, Workspace: &ws,
 		Evidence: health.DeployFailure{Step: health.DeployStepBuild}.Evidence()})
 
 	// Act
@@ -397,7 +397,7 @@ func TestAFailedStepsFaultSaysWhatBecameOfTheInstall(t *testing.T) {
 
 // standingOfStep answers the one standing `deploy_failed` fault of step, or
 // of any step but notStep when step is empty.
-func standingOfStep(t *testing.T, h *harness, step, notStep string) (wsm.Fault, bool) {
+func standingOfStep(t *testing.T, h *harness, step, notStep string) (viewstate.Fault, bool) {
 	t.Helper()
 	for _, f := range h.faults.standing(t) {
 		got := health.DeployFailureOf(f).Step
@@ -405,7 +405,7 @@ func standingOfStep(t *testing.T, h *harness, step, notStep string) (wsm.Fault, 
 			return f, true
 		}
 	}
-	return wsm.Fault{}, false
+	return viewstate.Fault{}, false
 }
 
 func TestARollbackThatFailsOpensItsOwnFault(t *testing.T) {

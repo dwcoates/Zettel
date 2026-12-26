@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // A JOIN A PREDECESSOR DAEMON SENT IS RESTORED FROM THE SESSION'S FACTS
@@ -26,8 +26,8 @@ const foldedNotMine = "a turn closed as folded that was not the prompt joining t
 func restoredHeldJoin(t *testing.T, h *harness) {
 	t.Helper()
 	running(t, h, "running-turn", "the running work")
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t1", Said: userSaid("also cover the edge case")})
-	if err := h.db.TombstoneHeldPrompt(context.Background(), "t1", wsm.Tombstone{Kind: tombstoneDelivered, At: instant}); err != nil {
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t1", Said: userSaid("also cover the edge case")})
+	if err := h.db.TombstoneHeldPrompt(context.Background(), "t1", promptstate.Tombstone{Kind: tombstoneDelivered, At: instant}); err != nil {
 		t.Fatalf("TombstoneHeldPrompt: %v", err)
 	}
 	h.q.OnJoiningRestored(theWorkspace, "t1", "running-turn")
@@ -38,7 +38,7 @@ func restoredHeldJoin(t *testing.T, h *harness) {
 func restoredArrivalJoin(t *testing.T, h *harness) {
 	t.Helper()
 	running(t, h, "running-turn", "the running work")
-	if err := h.db.PutTurn(context.Background(), wsm.Turn{
+	if err := h.db.PutTurn(context.Background(), promptstate.Turn{
 		ID: "t1", Workspace: theWorkspace, Text: "the merge landed",
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE.String(), StartedAt: instant,
 	}); err != nil {
@@ -51,7 +51,7 @@ func restoredArrivalJoin(t *testing.T, h *harness) {
 func foldThenFail(h *harness) {
 	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseFailed)
 }
 
 func TestARestoredJoinIsRecordedAtInfo(t *testing.T) {
@@ -134,7 +134,7 @@ func TestARestoredJoinThatStandsRunsAsItsOwnTurn(t *testing.T) {
 	h.watcher.running("t1")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	r, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opJoin,
@@ -223,7 +223,7 @@ func TestAnUnreadRestoredJoinFoldsWithoutAnInvariantRecord(t *testing.T) {
 	if logged(h.log.Records(), dlog.LevelError, opJoin, foldedNotMine) {
 		t.Fatalf("records = %+v, want the fold met as the restored join's", h.log.Records())
 	}
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseFolded {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseFolded {
 		t.Fatalf("close = (%s, %v), want folded", how, ok)
 	}
 }

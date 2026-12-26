@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE COLD GATE IS RAISED THE MOMENT THE CACHE LAPSES (owner ruling,
@@ -127,7 +127,7 @@ func (k *Keeper) raiseGate(ctx context.Context, ws ids.WorkspaceID, now time.Tim
 	}
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) || leaving(ctx, log, opGate, "reading a workspace whose projected cold gate came due", err) {
+		if errors.Is(err, state.ErrNotFound) || leaving(ctx, log, opGate, "reading a workspace whose projected cold gate came due", err) {
 			return
 		}
 		log.Error(opGate, "could not read a workspace whose projected cold gate came due; its gate is not raised until it is projected again",

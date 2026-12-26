@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The brief names the one-shot decoration reads from the prompts directory AT
@@ -145,6 +145,6 @@ func (v *verbs) repositoryRegisteredAt(ctx context.Context, repoDir string) (boo
 	if err != nil {
 		return false, fmt.Errorf("read the repository registry: %w", err)
 	}
-	_, found := wsm.RepositoryAt(repositories, repoDir)
+	_, found := workspacestate.RepositoryAt(repositories, repoDir)
 	return found, nil
 }

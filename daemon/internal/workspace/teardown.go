@@ -9,7 +9,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -64,7 +67,7 @@ func (v *verbs) BeginKill(ctx context.Context, ws ids.WorkspaceID) (Teardown, er
 // terminal recorded, naming DETAIL (the verb that ended it). It finishes
 // nothing: a kill leaves the workspace open, and a finish records itself after
 // it.
-func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, detail string) (wsm.OrphanReport, error) {
+func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, detail string) (promptstate.OrphanReport, error) {
 	killUnanswered := logsite.Msg("the forced KillSession did not answer")
 	if shim, live := v.deps.Shim(ws); live {
 		// THE LATCH IS ARMED BEFORE THE ASK, and therefore before the
@@ -94,7 +97,7 @@ func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.Workspac
 
 	if err := v.deps.Sessions.Stop(shimlife.WithStandDown(ctx, shimlife.StandDownKill), ws, true); err != nil {
 		log.Error(opKill, "could not stop the shim process", dlog.Context{"cause": err.Error()})
-		return wsm.OrphanReport{}, fmt.Errorf("kill %q: stop the shim: %w", ws, err)
+		return promptstate.OrphanReport{}, fmt.Errorf("kill %q: stop the shim: %w", ws, err)
 	}
 
 	// THE BOOKKEEPING OUTLIVES ITS CALLER: a kill is often asked by the very
@@ -106,12 +109,12 @@ func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.Workspac
 	// cannot cancel. The store bounds each of them itself.
 	ctx = context.WithoutCancel(ctx)
 	at := v.now()
-	report, err := v.deps.Queue.CloseOrphans(ctx, ws, at, wsm.LeaveCut)
+	report, err := v.deps.Queue.CloseOrphans(ctx, ws, at, promptstate.LeaveCut)
 	if err != nil {
 		log.Error(opKill, "could not close the orphaned turns", dlog.Context{"cause": err.Error()})
-		return wsm.OrphanReport{}, fmt.Errorf("kill %q: close orphans: %w", ws, err)
+		return promptstate.OrphanReport{}, fmt.Errorf("kill %q: close orphans: %w", ws, err)
 	}
-	if err := v.deps.DB.SetSessionTerminal(ctx, ws, wsm.SessionTerminal{
+	if err := v.deps.DB.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{
 		Kind:   "killed",
 		Detail: detail,
 		At:     at,
@@ -122,11 +125,11 @@ func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.Workspac
 		// is benign, and the rest of the teardown below still runs so the
 		// workspace is actually gone. Every OTHER terminal-recording failure --
 		// a real error for a session that DOES exist -- still fails the kill.
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			log.Debug(opKill, "no session to record a terminal for", dlog.Context{"cause": err.Error()})
 		} else {
 			log.Error(opKill, "could not record the session terminal", dlog.Context{"cause": err.Error()})
-			return wsm.OrphanReport{}, fmt.Errorf("kill %q: record the terminal: %w", ws, err)
+			return promptstate.OrphanReport{}, fmt.Errorf("kill %q: record the terminal: %w", ws, err)
 		}
 	}
 	return report, nil
@@ -138,9 +141,9 @@ func (v *verbs) endSession(ctx context.Context, log dlog.Logger, ws ids.Workspac
 // (UndoCreation) and an intake workspace's retirement, each after the
 // workspace is finished. A failure is recorded at ERROR under OP and returned,
 // and the record is kept, so a retry picks up where this one stopped.
-func (v *verbs) destroyStorage(ctx context.Context, log dlog.Logger, op string, record wsm.Workspace) error {
+func (v *verbs) destroyStorage(ctx context.Context, log dlog.Logger, op string, record workspacestate.Workspace) error {
 	switch record.Kind {
-	case wsm.WorkspaceKindRepository:
+	case workspacestate.WorkspaceKindRepository:
 		repo, err := v.repoDirOf(ctx, record)
 		if err != nil {
 			log.Error(op, "could not resolve the repository to destroy the worktree from", dlog.Context{"cause": err.Error()})
@@ -153,7 +156,7 @@ func (v *verbs) destroyStorage(ctx context.Context, log dlog.Logger, op string, 
 			return fmt.Errorf("destroy %q: %w", record.ID, err)
 		}
 		return nil
-	case wsm.WorkspaceKindThread:
+	case workspacestate.WorkspaceKindThread:
 		return v.destroyThread(ctx, log, op, record)
 	default:
 		panic(fmt.Sprintf("workspace: destroy of %q, whose kind %q this build does not know", record.ID, record.Kind))
@@ -164,7 +167,7 @@ func (v *verbs) destroyStorage(ctx context.Context, log dlog.Logger, op string, 
 // GOES FIRST: it is the thread's only copy of its conversation's shape, and a
 // directory without its graph is the state a retry can finish from, never the
 // reverse.
-func (v *verbs) destroyThread(ctx context.Context, log dlog.Logger, op string, record wsm.Workspace) error {
+func (v *verbs) destroyThread(ctx context.Context, log dlog.Logger, op string, record workspacestate.Workspace) error {
 	if err := v.deps.Threads.Delete(ctx, record.ID); err != nil {
 		log.Error(op, "could not delete the thread's graph", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("destroy the thread %q: delete its graph: %w", record.ID, err)
@@ -178,12 +181,12 @@ func (v *verbs) destroyThread(ctx context.Context, log dlog.Logger, op string, r
 
 // repoDirOf answers the repository directory a workspace belongs to, from the
 // registry rather than from the worktree's own path.
-func (v *verbs) repoDirOf(ctx context.Context, record wsm.Workspace) (string, error) {
+func (v *verbs) repoDirOf(ctx context.Context, record workspacestate.Workspace) (string, error) {
 	repositories, err := v.deps.DB.ListRepositories(ctx)
 	if err != nil {
 		return "", fmt.Errorf("list the repositories: %w", err)
 	}
-	if repo, found := wsm.RepositoryWithID(repositories, record.Repo); found {
+	if repo, found := workspacestate.RepositoryWithID(repositories, record.Repo); found {
 		return repo.Dir, nil
 	}
 	return "", fmt.Errorf("repository %q is not registered", record.Repo)

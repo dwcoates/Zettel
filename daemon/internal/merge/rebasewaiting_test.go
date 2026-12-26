@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // waitingWorld is a queue of the head, the merge behind it (ws-b), which
@@ -41,7 +42,7 @@ func newWaitingWorld(t *testing.T, waiting ...ids.WorkspaceID) *waitingWorld {
 }
 
 // entryOf reads WS's queue entry.
-func (w *waitingWorld) entryOf(t *testing.T, ws ids.WorkspaceID) wsm.MergeQueueEntry {
+func (w *waitingWorld) entryOf(t *testing.T, ws ids.WorkspaceID) mergestate.MergeQueueEntry {
 	t.Helper()
 	stored, err := w.h.db.MergeQueue(context.Background(), w.h.repoKey())
 	if err != nil {
@@ -53,7 +54,7 @@ func (w *waitingWorld) entryOf(t *testing.T, ws ids.WorkspaceID) wsm.MergeQueueE
 		}
 	}
 	t.Fatalf("%s has no queue entry", ws)
-	return wsm.MergeQueueEntry{}
+	return mergestate.MergeQueueEntry{}
 }
 
 // land lets the head's gate pass, while the merge behind it still waits in
@@ -70,7 +71,7 @@ func (w *waitingWorld) land(t *testing.T) {
 // build that still rebased waiting merges recorded one.
 func (w *waitingWorld) strand(t *testing.T, ws ids.WorkspaceID) {
 	t.Helper()
-	if _, err := w.h.db.StepAsideMerge(context.Background(), w.h.repoKey(), ws, wsm.MergeAsideWaitingConflicts); err != nil {
+	if _, err := w.h.db.StepAsideMerge(context.Background(), w.h.repoKey(), ws, mergestate.MergeAsideWaitingConflicts); err != nil {
 		t.Fatalf("StepAsideMerge: %v", err)
 	}
 	w.h.o.registerRemediation(ws, &remediation{repo: w.h.repoKey(), waiting: true})
@@ -96,7 +97,7 @@ func TestALandingLeavesEveryWaitingMergeOnItsBase(t *testing.T) {
 		if got := w.git.tree("b-" + string(ws)); got != want {
 			t.Errorf("%s holds %s after the landing, want its base kept (%s)", ws, got, want)
 		}
-		if entry := w.entryOf(t, ws); entry.State != wsm.MergeQueued || entry.Aside != wsm.MergeAsideNone {
+		if entry := w.entryOf(t, ws); entry.State != mergestate.MergeQueued || entry.Aside != mergestate.MergeAsideNone {
 			t.Errorf("%s = %+v, want it still waiting in line", ws, entry)
 		}
 	}
@@ -122,7 +123,7 @@ func TestTheResolvingSlotsHolderResolvesInItsSessionAndReturnsToTheLine(t *testi
 		t.Fatal(err)
 	}
 	line := inLine(stored)
-	if len(line) != 2 || line[0].Workspace != "ws-c" || line[0].State != wsm.MergeQueued || line[0].Aside != wsm.MergeAsideNone {
+	if len(line) != 2 || line[0].Workspace != "ws-c" || line[0].State != mergestate.MergeQueued || line[0].Aside != mergestate.MergeAsideNone {
 		t.Fatalf("queue = %+v, want C back in line waiting, at the first waiting place", stored)
 	}
 	if w.h.o.isRemediatingLocked("ws-c") {
@@ -150,7 +151,7 @@ func TestABusyResolvingSlotHolderReturnsToTheLineAndSaysSo(t *testing.T) {
 	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
 
 	// Assert
-	if got := w.entryOf(t, "ws-c"); got.State != wsm.MergeQueued || got.Aside != wsm.MergeAsideNone {
+	if got := w.entryOf(t, "ws-c"); got.State != mergestate.MergeQueued || got.Aside != mergestate.MergeAsideNone {
 		t.Fatalf("C = %+v, want it back in line waiting", got)
 	}
 	if !w.recorded("info", "daemon.merge.rebase_waiting", "has a busy workspace; it returns to the line") {
@@ -165,7 +166,7 @@ func TestAResolvingSlotHolderWithAnotherRunReturnsToTheLineWithoutThatRunsLease(
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
 	w.strand(t, "ws-c")
-	other, err := w.h.db.AcquireLease(context.Background(), "ws-c", wsm.HolderMerge, wsm.PolicyHold)
+	other, err := w.h.db.AcquireLease(context.Background(), "ws-c", sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -179,7 +180,7 @@ func TestAResolvingSlotHolderWithAnotherRunReturnsToTheLineWithoutThatRunsLease(
 	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
 
 	// Assert
-	if got := w.entryOf(t, "ws-c"); got.State != wsm.MergeQueued || got.Aside != wsm.MergeAsideNone {
+	if got := w.entryOf(t, "ws-c"); got.State != mergestate.MergeQueued || got.Aside != mergestate.MergeAsideNone {
 		t.Fatalf("C = %+v, want it back in line waiting", got)
 	}
 	if !w.recorded("info", "daemon.merge.rebase_waiting", "has another run in this daemon; it returns to the line") {
@@ -251,7 +252,7 @@ func TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn(t *testing.T)
 	if got := w.entryOf(t, "ws-c").Resolved; got == nil || got.Turn != turn {
 		t.Fatalf("resolved = %+v, want the rebase its turn %s works on recorded", got, turn)
 	}
-	if got := w.entryOf(t, "ws-c").Slot; got != wsm.MergeSlotResolvingConflicts {
+	if got := w.entryOf(t, "ws-c").Slot; got != mergestate.MergeSlotResolvingConflicts {
 		t.Fatalf("C = %s after the exit, want it still holding the slot for the next boot", got)
 	}
 	w.h.db.mu.Lock()
@@ -340,7 +341,7 @@ func TestAResolvingSlotHolderThisDaemonNoLongerServesTakesNothing(t *testing.T) 
 	if got := w.prompts("ws-c", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 0 {
 		t.Fatalf("C's session got %d conflict prompts here, want none", got)
 	}
-	if got := w.entryOf(t, "ws-c"); got.Slot != wsm.MergeSlotResolvingConflicts {
+	if got := w.entryOf(t, "ws-c"); got.Slot != mergestate.MergeSlotResolvingConflicts {
 		t.Fatalf("C = %+v, want it still holding the slot for the daemon that serves it", got)
 	}
 	if !w.recorded("info", "daemon.merge.rebase_waiting", "belongs to a workspace this daemon no longer serves") {
@@ -476,7 +477,7 @@ func TestAbortStandingRebase(t *testing.T) {
 				enqueue(t, h)
 			}
 			if tt.carries {
-				h.db.carryResolved(t, h.repoKey(), theWorkspace, &wsm.ResolvedRebase{Tip: "tip-1", BranchHead: "head-1", Turn: "turn-1"})
+				h.db.carryResolved(t, h.repoKey(), theWorkspace, &mergestate.ResolvedRebase{Tip: "tip-1", BranchHead: "head-1", Turn: "turn-1"})
 			}
 			h.db.mu.Lock()
 			h.db.queueReadErr = tt.queueErr
@@ -506,12 +507,12 @@ func TestAbortStandingRebase(t *testing.T) {
 }
 
 func TestDecideStandingRebase(t *testing.T) {
-	resolved := &wsm.ResolvedRebase{Tip: "tip-1", BranchHead: "head-1", Turn: "turn-1"}
+	resolved := &mergestate.ResolvedRebase{Tip: "tip-1", BranchHead: "head-1", Turn: "turn-1"}
 	tests := []struct {
 		name     string
 		standing bool
 		finished bool
-		resolved *wsm.ResolvedRebase
+		resolved *mergestate.ResolvedRebase
 		tip      string
 		want     standingVerdict
 	}{
@@ -538,7 +539,7 @@ func TestDecideStandingRebase(t *testing.T) {
 
 // settleWorld is a run of the harness's queued merge whose worktree is /wt,
 // its entry carrying RESOLVED.
-func settleWorld(t *testing.T, resolved *wsm.ResolvedRebase) (*harness, *run) {
+func settleWorld(t *testing.T, resolved *mergestate.ResolvedRebase) (*harness, *run) {
 	t.Helper()
 	h := newHarness(t)
 	enqueue(t, h)
@@ -549,7 +550,7 @@ func settleWorld(t *testing.T, resolved *wsm.ResolvedRebase) (*harness, *run) {
 }
 
 // resolvedOf answers what the harness's entry records as resolved.
-func resolvedOf(t *testing.T, h *harness) *wsm.ResolvedRebase {
+func resolvedOf(t *testing.T, h *harness) *mergestate.ResolvedRebase {
 	t.Helper()
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
@@ -557,14 +558,14 @@ func resolvedOf(t *testing.T, h *harness) *wsm.ResolvedRebase {
 }
 
 func TestSettleStandingRebase(t *testing.T) {
-	resolvedOn := func(tip string) *wsm.ResolvedRebase {
-		return &wsm.ResolvedRebase{Tip: tip, BranchHead: "head-1", Turn: "turn-1"}
+	resolvedOn := func(tip string) *mergestate.ResolvedRebase {
+		return &mergestate.ResolvedRebase{Tip: tip, BranchHead: "head-1", Turn: "turn-1"}
 	}
 	tests := []struct {
 		name         string
 		standing     bool
 		finished     bool
-		resolved     *wsm.ResolvedRebase
+		resolved     *mergestate.ResolvedRebase
 		wantContinue bool
 		wantAbort    bool
 		wantKept     bool
@@ -619,7 +620,7 @@ func TestSettleStandingRebase(t *testing.T) {
 
 func TestSettleStandingRebaseFailures(t *testing.T) {
 	failure := errors.New("broke")
-	resolved := &wsm.ResolvedRebase{Tip: "tip-0", BranchHead: "head-1", Turn: "turn-1"}
+	resolved := &mergestate.ResolvedRebase{Tip: "tip-0", BranchHead: "head-1", Turn: "turn-1"}
 	tests := []struct {
 		name string
 		// carries is whether the entry records a resolved rebase, and
@@ -642,7 +643,7 @@ func TestSettleStandingRebaseFailures(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			var carried *wsm.ResolvedRebase
+			var carried *mergestate.ResolvedRebase
 			if tc.carries {
 				carried = resolved
 			}
@@ -681,7 +682,7 @@ func TestAResolvingMergeContinuesAndKeepsTheRebaseItsOwnRepairResolvedOnceTheTar
 	dir, resolvedOn := w.dirs["ws-c"], w.git.ref("master")
 	original := w.git.ref("b-ws-c")
 	w.git.standResolved(dir, resolvedOn)
-	w.h.db.carryResolved(t, w.h.repoKey(), "ws-c", &wsm.ResolvedRebase{Tip: resolvedOn, BranchHead: original, Turn: "turn-c"})
+	w.h.db.carryResolved(t, w.h.repoKey(), "ws-c", &mergestate.ResolvedRebase{Tip: resolvedOn, BranchHead: original, Turn: "turn-c"})
 
 	w.land(t)
 	w.strand(t, "ws-c")

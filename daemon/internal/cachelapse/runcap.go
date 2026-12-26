@@ -6,8 +6,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/vendorspend"
-	"zettel/daemon/internal/wsm"
 )
 
 // A KEEP-ALIVE RUN STOPS AT ITS BREAK-EVEN (owner request, 2026-11-11). A
@@ -21,7 +22,7 @@ import (
 // and e2e-scenario-consolidation and webhost-page-boot-silent each spent about
 // 40 keep-alives on a ~370k context.
 //
-// The run is counted on the workspace's row (wsm.Workspace.KeepaliveRunBeats),
+// The run is counted on the workspace's row (workspacestate.Workspace.KeepaliveRunBeats),
 // so a daemon restart, frequent as they are, never starts it over; a turn's
 // close ends it. A capped workspace's cache is marked cold (coldmark.go), so
 // the cold gate greets the user's return. A WORKSPACE WITH A MERGE QUEUED IS
@@ -43,7 +44,7 @@ const KeepaliveRunCap = (CacheWritePriceTenths - CacheReadPriceTenths + CacheRea
 // runCapped answers whether RECORD's keep-alive run has reached its
 // break-even, and marks the cache it keeps cold the first time it finds it
 // so. QUEUED exempts a workspace with a merge queued.
-func (k *Keeper) runCapped(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record wsm.Workspace, queued bool) (string, bool) {
+func (k *Keeper) runCapped(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record workspacestate.Workspace, queued bool) (string, bool) {
 	beats := record.KeepaliveRunBeats
 	if beats < k.deps.RunCap || queued {
 		return "", false
@@ -58,6 +59,6 @@ func (k *Keeper) runCapped(ctx context.Context, log dlog.Logger, ws ids.Workspac
 		// run still owes no keep-alive, and the next reconcile marks again.
 		_ = k.markCold(ctx, ws, why)
 	}
-	k.endRun(ctx, log, ws, wsm.RunEndingCap)
+	k.endRun(ctx, log, ws, sessionstate.RunEndingCap)
 	return why, true
 }

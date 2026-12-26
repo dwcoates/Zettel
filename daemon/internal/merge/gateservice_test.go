@@ -12,8 +12,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/testsclient"
-	"zettel/daemon/internal/wsm"
 
 	"zettel/testrun/gatephases"
 	"zettel/testrun/gatesuites"
@@ -286,7 +286,7 @@ func hostPauseCause(t *testing.T, c *chain) string {
 	c.h.db.mu.Lock()
 	defer c.h.db.mu.Unlock()
 	pause := c.h.db.pauses[c.h.repoKey()]
-	if pause == nil || pause.By.Kind != wsm.MergeQueuePauserHost {
+	if pause == nil || pause.By.Kind != mergestate.MergeQueuePauserHost {
 		t.Fatalf("pause = %+v, want the host's", pause)
 	}
 	return pause.By.Cause

@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -58,7 +64,7 @@ type fakeDB struct {
 	// and workErr what every RecordWork answers.
 	works      int
 	workCtxErr error
-	workCause  wsm.WorkCause
+	workCause  workspacestate.WorkCause
 	workErr    error
 
 	// owedCalls is every debt OweResumption was asked to record, claimed or
@@ -66,12 +72,12 @@ type fakeDB struct {
 	owedCalls []ids.TurnID
 	oweErr    error
 
-	workspaces map[ids.WorkspaceID]wsm.Workspace
-	leases     map[ids.WorkspaceID]wsm.Lease
-	held       map[ids.TurnID]*wsm.HeldPrompt
+	workspaces map[ids.WorkspaceID]workspacestate.Workspace
+	leases     map[ids.WorkspaceID]sessionstate.Lease
+	held       map[ids.TurnID]*promptstate.HeldPrompt
 	// waits are the arrival waits, by turn; waitOrder the order they arrived
 	// in. putWaitErr fails PutArrivalWait, and waitsErr every wait read.
-	waits      map[ids.TurnID]*wsm.ArrivalWait
+	waits      map[ids.TurnID]*promptstate.ArrivalWait
 	waitOrder  []ids.TurnID
 	putWaitErr error
 	waitsErr   error
@@ -84,13 +90,13 @@ type fakeDB struct {
 	// sentNowErr fails SetHeldPromptSentNow.
 	sentNowErr error
 	order      []ids.TurnID
-	turns      map[ids.TurnID]*wsm.Turn
+	turns      map[ids.TurnID]*promptstate.Turn
 	// owed is the resumptions a stand-down owes, by workspace.
 	owed     map[ids.WorkspaceID]map[ids.TurnID]bool
-	schedule *wsm.DrainSchedule
+	schedule *deploystate.DrainSchedule
 
 	// closedTurns records every CloseTurn, and orphaned every CloseOrphans.
-	closedTurns map[ids.TurnID]wsm.TurnClose
+	closedTurns map[ids.TurnID]promptstate.TurnClose
 	orphaned    []ids.WorkspaceID
 
 	// putHeldErr and tombstoneErr fail their write when set.
@@ -120,7 +126,7 @@ type fakeDB struct {
 	resumedAs      []ids.TurnID
 	// successions is every move recorded, in order, and successionErr fails
 	// RecordTurnSuccession.
-	successions   []wsm.TurnSuccession
+	successions   []promptstate.TurnSuccession
 	successionErr error
 	// byTurnErr fails the one-hold read an edit resolves its prompt through,
 	// and replaceErr fails an edit's content replacement.
@@ -140,7 +146,7 @@ type fakeDB struct {
 	workspaceErrLate  error
 	// sessions is each workspace's recorded session, and sessionErr fails
 	// every session read when set.
-	sessions   map[ids.WorkspaceID]wsm.Session
+	sessions   map[ids.WorkspaceID]sessionstate.Session
 	sessionErr error
 	// holdErr fails every hold restamp (UpdateHeldPromptHold).
 	holdErr error
@@ -152,30 +158,30 @@ type fakeDB struct {
 // requireMergeLease stands for wsm.bindMergeHold's refusal: a merge hold is
 // written only while the workspace's merge lease stands. The caller holds the
 // lock.
-func (d *fakeDB) requireMergeLease(ws ids.WorkspaceID, kind *wsm.HoldKind) error {
-	if kind == nil || *kind != wsm.HoldMerge {
+func (d *fakeDB) requireMergeLease(ws ids.WorkspaceID, kind *promptstate.HoldKind) error {
+	if kind == nil || *kind != promptstate.HoldMerge {
 		return nil
 	}
-	if lease, ok := d.leases[ws]; ok && lease.Holder == wsm.HolderMerge {
+	if lease, ok := d.leases[ws]; ok && lease.Holder == sessionstate.HolderMerge {
 		return nil
 	}
-	return fmt.Errorf("a merge hold on %s: %w", ws, wsm.ErrMergeLeaseGone)
+	return fmt.Errorf("a merge hold on %s: %w", ws, mergestate.ErrMergeLeaseGone)
 }
 
 func newFakeDB() *fakeDB {
 	return &fakeDB{
-		workspaces:  map[ids.WorkspaceID]wsm.Workspace{theWorkspace: {ID: theWorkspace, Dir: "/tmp/ws-1"}},
-		leases:      map[ids.WorkspaceID]wsm.Lease{},
-		held:        map[ids.TurnID]*wsm.HeldPrompt{},
-		waits:       map[ids.TurnID]*wsm.ArrivalWait{},
-		turns:       map[ids.TurnID]*wsm.Turn{},
-		closedTurns: map[ids.TurnID]wsm.TurnClose{},
-		sessions:    map[ids.WorkspaceID]wsm.Session{},
+		workspaces:  map[ids.WorkspaceID]workspacestate.Workspace{theWorkspace: {ID: theWorkspace, Dir: "/tmp/ws-1"}},
+		leases:      map[ids.WorkspaceID]sessionstate.Lease{},
+		held:        map[ids.TurnID]*promptstate.HeldPrompt{},
+		waits:       map[ids.TurnID]*promptstate.ArrivalWait{},
+		turns:       map[ids.TurnID]*promptstate.Turn{},
+		closedTurns: map[ids.TurnID]promptstate.TurnClose{},
+		sessions:    map[ids.WorkspaceID]sessionstate.Session{},
 	}
 }
 
 // RecordWork records the work stamp every delivery writes.
-func (d *fakeDB) RecordWork(ctx context.Context, _ ids.WorkspaceID, _ time.Time, cause wsm.WorkCause) error {
+func (d *fakeDB) RecordWork(ctx context.Context, _ ids.WorkspaceID, _ time.Time, cause workspacestate.WorkCause) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.works++
@@ -184,67 +190,67 @@ func (d *fakeDB) RecordWork(ctx context.Context, _ ids.WorkspaceID, _ time.Time,
 	return d.workErr
 }
 
-func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.workspaceReads++
 	if d.workspaceErrAfter > 0 && d.workspaceReads > d.workspaceErrAfter {
-		return wsm.Workspace{}, d.workspaceErrLate
+		return workspacestate.Workspace{}, d.workspaceErrLate
 	}
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
 	if err := d.workspaceErrFor[id]; err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	record, ok := d.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, fmt.Errorf("wsm: workspace %s: %w", id, wsm.ErrNotFound)
+		return workspacestate.Workspace{}, fmt.Errorf("wsm: workspace %s: %w", id, state.ErrNotFound)
 	}
 	return record, nil
 }
 
 // Session answers a workspace's recorded session, as wsm does.
-func (d *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+func (d *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.sessionErr != nil {
-		return wsm.Session{}, false, d.sessionErr
+		return sessionstate.Session{}, false, d.sessionErr
 	}
 	session, ok := d.sessions[id]
 	return session, ok, nil
 }
 
-func (d *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (d *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	out := make([]wsm.Workspace, 0, len(d.workspaces))
+	out := make([]workspacestate.Workspace, 0, len(d.workspaces))
 	for _, w := range d.workspaces {
 		out = append(out, w)
 	}
 	return out, nil
 }
 
-func (d *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (d *fakeDB) Lease(_ context.Context, id ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if d.leaseHook != nil {
 		d.leaseHook()
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.leaseErr != nil {
-		return wsm.Lease{}, false, d.leaseErr
+		return sessionstate.Lease{}, false, d.leaseErr
 	}
 	lease, ok := d.leases[id]
 	return lease, ok, nil
 }
 
-func (d *fakeDB) DrainSchedule(context.Context) (*wsm.DrainSchedule, error) {
+func (d *fakeDB) DrainSchedule(context.Context) (*deploystate.DrainSchedule, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.schedule, nil
 }
 
-func (d *fakeDB) PutHeldPrompt(_ context.Context, h wsm.HeldPrompt) error {
+func (d *fakeDB) PutHeldPrompt(_ context.Context, h promptstate.HeldPrompt) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.putHeldErr != nil {
@@ -252,7 +258,7 @@ func (d *fakeDB) PutHeldPrompt(_ context.Context, h wsm.HeldPrompt) error {
 	}
 	// AS THE REAL STORE: a prompt delivered on arrival is never held.
 	if promptorigin.DeliveredOnArrivalNamed(h.Origin) {
-		return wsm.ErrHeldOnArrival
+		return promptstate.ErrHeldOnArrival
 	}
 	if d.beforeHoldWrite != nil {
 		d.beforeHoldWrite(d)
@@ -274,7 +280,7 @@ func (d *fakeDB) PutHeldPrompt(_ context.Context, h wsm.HeldPrompt) error {
 	return nil
 }
 
-func (d *fakeDB) UpdateHeldPromptClassification(_ context.Context, turn ids.TurnID, c wsm.Classification) error {
+func (d *fakeDB) UpdateHeldPromptClassification(_ context.Context, turn ids.TurnID, c promptstate.Classification) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.classificationErr != nil {
@@ -287,7 +293,7 @@ func (d *fakeDB) UpdateHeldPromptClassification(_ context.Context, turn ids.Turn
 	// A RETIRED HOLD TAKES NO VERDICT, as the store's requireStandingHold
 	// refuses it.
 	if h.Tombstone != nil {
-		return fmt.Errorf("held prompt %s is tombstoned: %w", turn, wsm.ErrHoldRetired)
+		return fmt.Errorf("held prompt %s is tombstoned: %w", turn, promptstate.ErrHoldRetired)
 	}
 	copied := c
 	h.Classification = &copied
@@ -314,7 +320,7 @@ func (d *fakeDB) RetireVerdictsJudgedAgainst(_ context.Context, ws ids.Workspace
 
 // SetHeldPromptSentNow records or clears a hold's "Send now", refusing a
 // retired hold as the store does; sentNowErr fails it.
-func (d *fakeDB) SetHeldPromptSentNow(_ context.Context, turn ids.TurnID, mark *wsm.SentNow) error {
+func (d *fakeDB) SetHeldPromptSentNow(_ context.Context, turn ids.TurnID, mark *promptstate.SentNow) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.sentNowErr != nil {
@@ -325,7 +331,7 @@ func (d *fakeDB) SetHeldPromptSentNow(_ context.Context, turn ids.TurnID, mark *
 		return errors.New("no such hold")
 	}
 	if h.Tombstone != nil {
-		return wsm.ErrHoldRetired
+		return promptstate.ErrHoldRetired
 	}
 	if mark == nil {
 		h.SentNow = nil
@@ -336,7 +342,7 @@ func (d *fakeDB) SetHeldPromptSentNow(_ context.Context, turn ids.TurnID, mark *
 	return nil
 }
 
-func (d *fakeDB) UpdateHeldPromptHold(_ context.Context, turn ids.TurnID, kind *wsm.HoldKind, scheduleID string) error {
+func (d *fakeDB) UpdateHeldPromptHold(_ context.Context, turn ids.TurnID, kind *promptstate.HoldKind, scheduleID string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	h, ok := d.held[turn]
@@ -356,7 +362,7 @@ func (d *fakeDB) UpdateHeldPromptHold(_ context.Context, turn ids.TurnID, kind *
 	return nil
 }
 
-func (d *fakeDB) TombstoneHeldPrompt(_ context.Context, turn ids.TurnID, why wsm.Tombstone) error {
+func (d *fakeDB) TombstoneHeldPrompt(_ context.Context, turn ids.TurnID, why promptstate.Tombstone) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.tombstoneErr != nil {
@@ -372,7 +378,7 @@ func (d *fakeDB) TombstoneHeldPrompt(_ context.Context, turn ids.TurnID, why wsm
 }
 
 // TombstoneHeldPrompts retires several holds all or nothing, as the store does.
-func (d *fakeDB) TombstoneHeldPrompts(_ context.Context, turns []ids.TurnID, why wsm.Tombstone) error {
+func (d *fakeDB) TombstoneHeldPrompts(_ context.Context, turns []ids.TurnID, why promptstate.Tombstone) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.tombstoneErr != nil {
@@ -391,15 +397,15 @@ func (d *fakeDB) TombstoneHeldPrompts(_ context.Context, turns []ids.TurnID, why
 }
 
 // HeldPromptByTurn answers one hold, retired or not.
-func (d *fakeDB) HeldPromptByTurn(_ context.Context, turn ids.TurnID) (wsm.HeldPrompt, bool, error) {
+func (d *fakeDB) HeldPromptByTurn(_ context.Context, turn ids.TurnID) (promptstate.HeldPrompt, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.byTurnErr != nil {
-		return wsm.HeldPrompt{}, false, d.byTurnErr
+		return promptstate.HeldPrompt{}, false, d.byTurnErr
 	}
 	h, ok := d.held[turn]
 	if !ok {
-		return wsm.HeldPrompt{}, false, nil
+		return promptstate.HeldPrompt{}, false, nil
 	}
 	return *h, true, nil
 }
@@ -423,7 +429,7 @@ func (d *fakeDB) ReplaceHeldPromptSaid(_ context.Context, turn ids.TurnID, said 
 
 // CoalesceHeldPrompts folds FROM into INTO atomically, as the store does:
 // coalesceErr fails it whole, and nothing is written.
-func (d *fakeDB) CoalesceHeldPrompts(_ context.Context, c wsm.Coalescence) error {
+func (d *fakeDB) CoalesceHeldPrompts(_ context.Context, c promptstate.Coalescence) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.coalescences++
@@ -446,7 +452,7 @@ func (d *fakeDB) CoalesceHeldPrompts(_ context.Context, c wsm.Coalescence) error
 }
 
 // retired answers one turn's tombstone, which HeldPrompts hides.
-func (d *fakeDB) retired(turn ids.TurnID) *wsm.Tombstone {
+func (d *fakeDB) retired(turn ids.TurnID) *promptstate.Tombstone {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if h, ok := d.held[turn]; ok {
@@ -455,13 +461,13 @@ func (d *fakeDB) retired(turn ids.TurnID) *wsm.Tombstone {
 	return nil
 }
 
-func (d *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]wsm.HeldPrompt, error) {
+func (d *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]promptstate.HeldPrompt, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.heldErr != nil {
 		return nil, d.heldErr
 	}
-	out := []wsm.HeldPrompt{}
+	out := []promptstate.HeldPrompt{}
 	for _, turn := range d.order {
 		h := d.held[turn]
 		if h != nil && h.Workspace == id && h.Tombstone == nil {
@@ -471,13 +477,13 @@ func (d *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]wsm.HeldP
 	return out, nil
 }
 
-func (d *fakeDB) AllHeldPrompts(context.Context) ([]wsm.HeldPrompt, error) {
+func (d *fakeDB) AllHeldPrompts(context.Context) ([]promptstate.HeldPrompt, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.allHeldErr != nil {
 		return nil, d.allHeldErr
 	}
-	out := []wsm.HeldPrompt{}
+	out := []promptstate.HeldPrompt{}
 	for _, turn := range d.order {
 		if h := d.held[turn]; h != nil && h.Tombstone == nil {
 			out = append(out, *h)
@@ -486,7 +492,7 @@ func (d *fakeDB) AllHeldPrompts(context.Context) ([]wsm.HeldPrompt, error) {
 	return out, nil
 }
 
-func (d *fakeDB) PutTurn(_ context.Context, t wsm.Turn) error {
+func (d *fakeDB) PutTurn(_ context.Context, t promptstate.Turn) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.putTurnErr != nil {
@@ -497,15 +503,15 @@ func (d *fakeDB) PutTurn(_ context.Context, t wsm.Turn) error {
 	return nil
 }
 
-func (d *fakeDB) Turn(_ context.Context, id ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error) {
+func (d *fakeDB) Turn(_ context.Context, id ids.WorkspaceID, turn ids.TurnID) (promptstate.Turn, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.turnErr != nil {
-		return wsm.Turn{}, d.turnErr
+		return promptstate.Turn{}, d.turnErr
 	}
 	t, ok := d.turns[turn]
 	if !ok || t.Workspace != id {
-		return wsm.Turn{}, fmt.Errorf("fake turn %s of %s: %w", turn, id, wsm.ErrNotFound)
+		return promptstate.Turn{}, fmt.Errorf("fake turn %s of %s: %w", turn, id, state.ErrNotFound)
 	}
 	return *t, nil
 }
@@ -529,7 +535,7 @@ func (d *fakeDB) OweResumption(_ context.Context, ws ids.WorkspaceID, turn ids.T
 }
 
 // RecordTurnSuccession records one move.
-func (d *fakeDB) RecordTurnSuccession(_ context.Context, m wsm.TurnSuccession) error {
+func (d *fakeDB) RecordTurnSuccession(_ context.Context, m promptstate.TurnSuccession) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.successionErr != nil {
@@ -540,10 +546,10 @@ func (d *fakeDB) RecordTurnSuccession(_ context.Context, m wsm.TurnSuccession) e
 }
 
 // recordedSuccessions answers every move recorded, in order.
-func (d *fakeDB) recordedSuccessions() []wsm.TurnSuccession {
+func (d *fakeDB) recordedSuccessions() []promptstate.TurnSuccession {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]wsm.TurnSuccession(nil), d.successions...)
+	return append([]promptstate.TurnSuccession(nil), d.successions...)
 }
 
 // ClaimResumptions takes every debt ws is owed.
@@ -584,7 +590,7 @@ func (d *fakeDB) owedCount(ws ids.WorkspaceID) int {
 	return len(d.owed[ws])
 }
 
-func (d *fakeDB) CloseTurn(_ context.Context, turn ids.TurnID, _ time.Time, how wsm.TurnClose) error {
+func (d *fakeDB) CloseTurn(_ context.Context, turn ids.TurnID, _ time.Time, how promptstate.TurnClose) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.closeTurnErrs[turn]; err != nil {
@@ -597,13 +603,13 @@ func (d *fakeDB) CloseTurn(_ context.Context, turn ids.TurnID, _ time.Time, how 
 	return nil
 }
 
-func (d *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, error) {
+func (d *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]promptstate.Turn, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.openTurnsErr != nil {
 		return nil, d.openTurnsErr
 	}
-	out := []wsm.Turn{}
+	out := []promptstate.Turn{}
 	for _, t := range d.turns {
 		if t.Workspace == id && t.Close == nil {
 			out = append(out, *t)
@@ -612,24 +618,24 @@ func (d *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, e
 	return out, nil
 }
 
-func (d *fakeDB) CloseOrphans(_ context.Context, id ids.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (d *fakeDB) CloseOrphans(_ context.Context, id ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.orphansErr != nil {
-		return wsm.OrphanReport{}, d.orphansErr
+		return promptstate.OrphanReport{}, d.orphansErr
 	}
 	d.orphaned = append(d.orphaned, id)
-	report := wsm.OrphanReport{At: at, How: map[ids.TurnID]wsm.TurnClose{}}
+	report := promptstate.OrphanReport{At: at, How: map[ids.TurnID]promptstate.TurnClose{}}
 	for _, t := range d.turns {
 		if t.Workspace == id && t.Close == nil {
-			how := wsm.CloseKilled
+			how := promptstate.CloseKilled
 			if d.unaccepted[t.ID] {
-				how = wsm.CloseOrphaned
+				how = promptstate.CloseOrphaned
 			}
 			t.Close = &how
 			report.Turns = append(report.Turns, t.ID)
 			report.How[t.ID] = how
-			if cut == wsm.ResumeCut && !d.unaccepted[t.ID] {
+			if cut == promptstate.ResumeCut && !d.unaccepted[t.ID] {
 				if d.owed == nil {
 					d.owed = map[ids.WorkspaceID]map[ids.TurnID]bool{}
 				}
@@ -645,37 +651,37 @@ func (d *fakeDB) CloseOrphans(_ context.Context, id ids.WorkspaceID, at time.Tim
 
 // ClaimDisplacedTurn takes a marked turn, closing it as orphaned when it is
 // still open, as the store's one transaction does.
-func (d *fakeDB) ClaimDisplacedTurn(_ context.Context, turn, _ ids.TurnID, _ time.Time) (wsm.DisplacedClaim, error) {
+func (d *fakeDB) ClaimDisplacedTurn(_ context.Context, turn, _ ids.TurnID, _ time.Time) (promptstate.DisplacedClaim, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.claimErr != nil {
-		return wsm.DisplacedClaim{}, d.claimErr
+		return promptstate.DisplacedClaim{}, d.claimErr
 	}
 	t, ok := d.turns[turn]
 	if !ok || !t.Displaced {
-		return wsm.DisplacedClaim{}, nil
+		return promptstate.DisplacedClaim{}, nil
 	}
 	t.Displaced = false
-	claim := wsm.DisplacedClaim{Claimed: true, Closed: t.Close == nil}
+	claim := promptstate.DisplacedClaim{Claimed: true, Closed: t.Close == nil}
 	if claim.Closed {
-		how := wsm.CloseOrphaned
+		how := promptstate.CloseOrphaned
 		t.Close = &how
 	}
 	return claim, nil
 }
 
 // hold reads back one recorded hold.
-func (d *fakeDB) hold(turn ids.TurnID) wsm.HeldPrompt {
+func (d *fakeDB) hold(turn ids.TurnID) promptstate.HeldPrompt {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if h, ok := d.held[turn]; ok {
 		return *h
 	}
-	return wsm.HeldPrompt{}
+	return promptstate.HeldPrompt{}
 }
 
 // closedTurn reads back how a turn was closed, if it was.
-func (d *fakeDB) closedTurn(turn ids.TurnID) (wsm.TurnClose, bool) {
+func (d *fakeDB) closedTurn(turn ids.TurnID) (promptstate.TurnClose, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	how, ok := d.closedTurns[turn]
@@ -683,12 +689,12 @@ func (d *fakeDB) closedTurn(turn ids.TurnID) (wsm.TurnClose, bool) {
 }
 
 // startedTurn reads back one recorded turn.
-func (d *fakeDB) startedTurn(turn ids.TurnID) (wsm.Turn, bool) {
+func (d *fakeDB) startedTurn(turn ids.TurnID) (promptstate.Turn, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t, ok := d.turns[turn]
 	if !ok {
-		return wsm.Turn{}, false
+		return promptstate.Turn{}, false
 	}
 	return *t, true
 }
@@ -1262,10 +1268,10 @@ type fakeTurnBanners struct {
 type bannerEnd struct {
 	WS   ids.WorkspaceID
 	Turn ids.TurnID
-	How  wsm.TurnClose
+	How  promptstate.TurnClose
 }
 
-func (b *fakeTurnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how wsm.TurnClose) {
+func (b *fakeTurnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.ended = append(b.ended, bannerEnd{ws, turn, how})
@@ -1335,7 +1341,7 @@ func (f *fakeFeed) DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse)
 // closedTell is one OnTurnClosed the door made.
 type closedTell struct {
 	turn ids.TurnID
-	how  wsm.TurnClose
+	how  promptstate.TurnClose
 }
 
 // OnPromptRetired records a mirrored prompt row taken back down.
@@ -1368,7 +1374,7 @@ func (f *fakeFeed) retiredPrompts() []ids.TurnID {
 }
 
 // OnTurnClosed records the door telling the feed a turn closed.
-func (f *fakeFeed) OnTurnClosed(_ ids.WorkspaceID, turn ids.TurnID, close wsm.RecordedClose) {
+func (f *fakeFeed) OnTurnClosed(_ ids.WorkspaceID, turn ids.TurnID, close promptstate.RecordedClose) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.closed = append(f.closed, closedTell{turn: turn, how: close.How})
@@ -1598,7 +1604,7 @@ type fakeFooter struct {
 	// with standVendorBlock, empty when none stands.
 	vendorBlock string
 	// ends are the turn closes the footer was told, in order.
-	ends []wsm.TurnClose
+	ends []promptstate.TurnClose
 	// acks counts the turn acks the footer was told.
 	acks int
 }
@@ -1618,17 +1624,17 @@ func (f *fakeFooter) turnAcks() int {
 }
 
 // SetTurnEnded records the turn close the footer was told.
-func (f *fakeFooter) SetTurnEnded(_ ids.WorkspaceID, how wsm.TurnClose) {
+func (f *fakeFooter) SetTurnEnded(_ ids.WorkspaceID, how promptstate.TurnClose) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ends = append(f.ends, how)
 }
 
 // turnEnds answers the turn closes the footer was told.
-func (f *fakeFooter) turnEnds() []wsm.TurnClose {
+func (f *fakeFooter) turnEnds() []promptstate.TurnClose {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]wsm.TurnClose(nil), f.ends...)
+	return append([]promptstate.TurnClose(nil), f.ends...)
 }
 
 // VendorBlock answers the block the test stood with standVendorBlock.
@@ -1705,7 +1711,7 @@ func (f *fakeFooter) interruptions() []bool {
 type fakeHolds struct {
 	holds.Sink
 	mu     sync.Mutex
-	pushes [][]wsm.HeldPrompt
+	pushes [][]promptstate.HeldPrompt
 	// folds records the fold every push made, in push order: the zero Fold
 	// for a SetHeldPrompts push, which folded nothing.
 	folds []holds.Fold
@@ -1743,7 +1749,7 @@ func (h *fakeHolds) editingMarks() []ids.TurnID {
 	return append([]ids.TurnID(nil), h.editing...)
 }
 
-func (h *fakeHolds) SetHeldPrompts(_ ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool) {
+func (h *fakeHolds) SetHeldPrompts(_ ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.atColdGate = append(h.atColdGate, atColdGate)
@@ -1752,7 +1758,7 @@ func (h *fakeHolds) SetHeldPrompts(_ ids.WorkspaceID, held []wsm.HeldPrompt, atC
 }
 
 // FoldHeldPrompts records the push as SetHeldPrompts does, and the fold it made.
-func (h *fakeHolds) FoldHeldPrompts(_ ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, fold holds.Fold) {
+func (h *fakeHolds) FoldHeldPrompts(_ ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool, fold holds.Fold) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.atColdGate = append(h.atColdGate, atColdGate)
@@ -1782,7 +1788,7 @@ func (h *fakeHolds) pushedFolds() []holds.Fold {
 	return out
 }
 
-func (h *fakeHolds) last() []wsm.HeldPrompt {
+func (h *fakeHolds) last() []promptstate.HeldPrompt {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.pushes) == 0 {
@@ -2206,10 +2212,10 @@ func (h *harness) beginCut(turn ids.TurnID, command conversationv1.SessionComman
 }
 
 // lease installs an occupancy lease with a policy.
-func (h *harness) lease(holder wsm.LeaseHolder, policy wsm.LeasePolicy) {
+func (h *harness) lease(holder sessionstate.LeaseHolder, policy sessionstate.LeasePolicy) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.leases[theWorkspace] = wsm.Lease{
+	h.db.leases[theWorkspace] = sessionstate.Lease{
 		ID: "lease-1", Workspace: theWorkspace, Holder: holder, Policy: policy, AcquiredAt: instant,
 	}
 }
@@ -2337,14 +2343,14 @@ func (l *fakeLeases) told() []ids.WorkspaceID {
 
 // PutArrivalWait records a wait, as the real store's upsert: a wait recorded
 // again takes its new reason and keeps its place.
-func (d *fakeDB) PutArrivalWait(_ context.Context, w wsm.ArrivalWait) error {
+func (d *fakeDB) PutArrivalWait(_ context.Context, w promptstate.ArrivalWait) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.putWaitErr != nil {
 		return d.putWaitErr
 	}
 	if !promptorigin.DeliveredOnArrivalNamed(w.Origin) {
-		return wsm.ErrNotDeliveredOnArrival
+		return promptstate.ErrNotDeliveredOnArrival
 	}
 	if prior, ok := d.waits[w.Turn]; ok {
 		prior.Reason, prior.Why = w.Reason, w.Why
@@ -2368,13 +2374,13 @@ func (d *fakeDB) DeleteArrivalWait(_ context.Context, turn ids.TurnID) (bool, er
 }
 
 // ArrivalWaits answers one workspace's waits in the order they arrived.
-func (d *fakeDB) ArrivalWaits(_ context.Context, ws ids.WorkspaceID) ([]wsm.ArrivalWait, error) {
+func (d *fakeDB) ArrivalWaits(_ context.Context, ws ids.WorkspaceID) ([]promptstate.ArrivalWait, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.waitsErr != nil {
 		return nil, d.waitsErr
 	}
-	var out []wsm.ArrivalWait
+	var out []promptstate.ArrivalWait
 	for _, turn := range d.waitOrder {
 		if w, ok := d.waits[turn]; ok && (ws == "" || w.Workspace == ws) {
 			out = append(out, *w)
@@ -2384,12 +2390,12 @@ func (d *fakeDB) ArrivalWaits(_ context.Context, ws ids.WorkspaceID) ([]wsm.Arri
 }
 
 // AllArrivalWaits answers every workspace's waits in the order they arrived.
-func (d *fakeDB) AllArrivalWaits(ctx context.Context) ([]wsm.ArrivalWait, error) {
+func (d *fakeDB) AllArrivalWaits(ctx context.Context) ([]promptstate.ArrivalWait, error) {
 	return d.ArrivalWaits(ctx, "")
 }
 
 // arrivalWaits answers the waits standing on theWorkspace.
-func (d *fakeDB) arrivalWaits(t *testing.T) []wsm.ArrivalWait {
+func (d *fakeDB) arrivalWaits(t *testing.T) []promptstate.ArrivalWait {
 	t.Helper()
 	waits, err := d.ArrivalWaits(context.Background(), theWorkspace)
 	if err != nil {

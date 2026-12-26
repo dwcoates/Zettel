@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	learnv1 "zettel/proto/learn/v1"
 	"zettel/proto/learn/v1/learnv1connect"
 
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/wsm"
 )
 
 // EnvSocket overrides the learn socket's default path, so a test harness can
@@ -53,7 +53,7 @@ type Client interface {
 	// node, idempotent by turn, answering the node. ABBREVIATION is the
 	// question's abbreviation when one was minted before the answer ended,
 	// nil otherwise.
-	RecordExchange(ctx context.Context, thread ids.WorkspaceID, turn ids.TurnID, question wsm.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error)
+	RecordExchange(ctx context.Context, thread ids.WorkspaceID, turn ids.TurnID, question promptstate.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error)
 	// SetQuestionAbbreviation sets a recorded node's question abbreviation,
 	// answering the node as it now stands.
 	SetQuestionAbbreviation(ctx context.Context, node *learnv1.NodeId, abbreviation string) (*learnv1.Node, error)
@@ -81,7 +81,7 @@ func New(socketPath string) Client {
 // NewWith answers a client over an existing learn.v1 client (tests).
 func NewWith(rpc learnv1connect.LearnClient) Client { return &client{rpc: rpc} }
 
-func (c *client) RecordExchange(ctx context.Context, thread ids.WorkspaceID, turn ids.TurnID, question wsm.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error) {
+func (c *client) RecordExchange(ctx context.Context, thread ids.WorkspaceID, turn ids.TurnID, question promptstate.ThreadQuestion, abbreviation *string, answer string) (*learnv1.Node, error) {
 	const rpc = "RecordExchange"
 	resp, err := c.rpc.RecordExchange(ctx, connect.NewRequest(&learnv1.RecordExchangeRequest{
 		Thread:         &learnv1.ThreadId{Id: string(thread)},

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/linkstate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/wsm"
 )
 
 // creationThread is the Slack message an emoji-ack create is dispatched for.
@@ -100,7 +100,7 @@ func TestACreateSubscribedToItsThreadIsSubscribed(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	spec := standardSpec(t, f)
-	spec.SlackThread, spec.SlackSubscribe = creationThread, wsm.SlackThreadModeRespond
+	spec.SlackThread, spec.SlackSubscribe = creationThread, linkstate.SlackThreadModeRespond
 
 	// Act
 	record, err := f.verbs.Create(context.Background(), spec)
@@ -134,7 +134,7 @@ func TestACreateWhoseSubscriptionSlackRefusesFails(t *testing.T) {
 	f := newFixture(t)
 	f.follows.slackErr = errors.New("gns: Invalid or expired JWT")
 	spec := standardSpec(t, f)
-	spec.SlackThread, spec.SlackSubscribe = creationThread, wsm.SlackThreadModeRespond
+	spec.SlackThread, spec.SlackSubscribe = creationThread, linkstate.SlackThreadModeRespond
 
 	// Act
 	_, err := f.verbs.Create(context.Background(), spec)
@@ -157,7 +157,7 @@ func TestACreateSpecWithNoOriginatorIsRefused(t *testing.T) {
 	}{
 		{name: "no originator", edit: func(s *CreateSpec) { s.originator = 0 }, want: "names no originator"},
 		{name: "emoji-ack with no Slack message", edit: func(s *CreateSpec) { s.originator = lifecycleconfig.OriginatorEmojiAck }, want: "names the Slack message"},
-		{name: "a subscription with no Slack message", edit: func(s *CreateSpec) { s.SlackSubscribe = wsm.SlackThreadModeRespond }, want: "a subscription at creation names the Slack thread"},
+		{name: "a subscription with no Slack message", edit: func(s *CreateSpec) { s.SlackSubscribe = linkstate.SlackThreadModeRespond }, want: "a subscription at creation names the Slack thread"},
 		{name: "a subscription in no mode", edit: func(s *CreateSpec) { s.SlackThread, s.SlackSubscribe = creationThread, "shout" }, want: "a subscription at creation names the Slack thread"},
 	}
 	for _, tt := range tests {

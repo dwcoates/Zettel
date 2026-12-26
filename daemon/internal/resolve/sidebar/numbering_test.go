@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/protohelpers/rosterwalk"
 
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // openRowsAndNumbers answers the Open section's rows top to bottom, as the
@@ -41,13 +41,13 @@ func numberingRegistry() sidebar.Registry {
 	reopened.MergedAt = at(0)
 	closed := placed(workspace("x", "closed"), 4)
 	closed.Finished = true
-	folded := wsm.Repository{ID: "repo-3", Dir: "/repos/three", Name: "gamma", DefaultBranch: "main", Folded: true, Place: 3}
+	folded := workspacestate.Repository{ID: "repo-3", Dir: "/repos/three", Name: "gamma", DefaultBranch: "main", Folded: true, Place: 3}
 	c1 := placed(workspace("c1", "c1"), 8)
 	c1.Repo = folded.ID
 	reg := registry(placed(workspace("a1", "a1"), 3), b1, in(placed(workspace("a2", "a2"), 5), later), parent, kid,
 		placed(backloggedWorkspace("h", "h"), 7), c1, reopened, closed)
 	reg.Repositories = append(reg.Repositories, otherRepo, folded)
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 	return reg
 }
 

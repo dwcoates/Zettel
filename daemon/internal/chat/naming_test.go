@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // A THREAD'S NAME: its first question's abbreviation, applied off the lock in
@@ -94,7 +94,7 @@ func TestTheNameArrivesBeforeTheAnswer(t *testing.T) {
 func TestAHeldShortFirstQuestionNamesTheThread(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.turns.held = []wsm.HeldPrompt{heldAsk("What are quarks?", "")}
+	f.turns.held = []promptstate.HeldPrompt{heldAsk("What are quarks?", "")}
 
 	// Act
 	f.open()
@@ -171,9 +171,9 @@ func TestAFailedNameIsRecorded(t *testing.T) {
 
 // heldAsk is a held thread question saying TEXT, asked of PARENT ("" for the
 // thread's start).
-func heldAsk(text, parent string) wsm.HeldPrompt {
-	return wsm.HeldPrompt{
-		Turn: "turn-h", Ask: &wsm.ThreadAsk{Parent: parentNode(parent, "")},
+func heldAsk(text, parent string) promptstate.HeldPrompt {
+	return promptstate.HeldPrompt{
+		Turn: "turn-h", Ask: &promptstate.ThreadAsk{Parent: parentNode(parent, "")},
 		Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{
 			{Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: text}}},
 		}}},

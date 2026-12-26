@@ -10,14 +10,15 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // directHead is the main branch's head a direct landing reports.
 const directHead = "d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7"
 
 // landingsOf reads every landing recorded on KEY.
-func landingsOf(t *testing.T, h *harness, key wsm.RepoKey) []wsm.MergeLanding {
+func landingsOf(t *testing.T, h *harness, key mergestate.RepoKey) []mergestate.MergeLanding {
 	t.Helper()
 	landings, _, err := h.db.checks().MergeLandingsIn(context.Background(), key, time.Unix(0, 0), time.Now().Add(24*time.Hour))
 	if err != nil {
@@ -37,17 +38,17 @@ func landingRecord(h *harness, head string) (dlog.Record, bool) {
 	return dlog.Record{}, false
 }
 
-// landingSites is how each landing path is made, one per wsm.LandingPaths
+// landingSites is how each landing path is made, one per mergestate.LandingPaths
 // entry: TestEveryLandingPathWritesItsRecord asserts every path has one, so
 // a new path cannot land without its record.
-var landingSites = map[wsm.LandingPath]struct {
+var landingSites = map[mergestate.LandingPath]struct {
 	// land makes a landing by this path and answers the repository and head
 	// it landed.
-	land func(t *testing.T) (*harness, wsm.RepoKey, string)
+	land func(t *testing.T) (*harness, mergestate.RepoKey, string)
 	// workspace is the workspace the record names.
 	workspace ids.WorkspaceID
 }{
-	wsm.LandingThroughQueue: {workspace: theWorkspace, land: func(t *testing.T) (*harness, wsm.RepoKey, string) {
+	mergestate.LandingThroughQueue: {workspace: theWorkspace, land: func(t *testing.T) (*harness, mergestate.RepoKey, string) {
 		h := newHarness(t)
 		h.emacsRepo()
 		h.landsCleanly("abc123def4567")
@@ -58,14 +59,14 @@ var landingSites = map[wsm.LandingPath]struct {
 		}
 		return h, h.repoKey(), "abc123def4567"
 	}},
-	wsm.LandingMergeQueueLead: {workspace: "ws-fixer", land: func(t *testing.T) (*harness, wsm.RepoKey, string) {
+	mergestate.LandingMergeQueueLead: {workspace: "ws-fixer", land: func(t *testing.T) (*harness, mergestate.RepoKey, string) {
 		h := finishing(t)
 		if err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch); err != nil {
 			t.Fatalf("FinishRemediation: %v", err)
 		}
 		return h, deployCheckKey(h), tipAfter
 	}},
-	wsm.LandingQueueBypass: {workspace: theWorkspace, land: func(t *testing.T) (*harness, wsm.RepoKey, string) {
+	mergestate.LandingQueueBypass: {workspace: theWorkspace, land: func(t *testing.T) (*harness, mergestate.RepoKey, string) {
 		h := directLanding(t)
 		h.db.mu.Lock()
 		h.db.bypassHolders = map[ids.WorkspaceID]ids.RepoID{theWorkspace: theRepository}
@@ -73,7 +74,7 @@ var landingSites = map[wsm.LandingPath]struct {
 		reportDirect(t, h, theWorkspace, "feature")
 		return h, scopedKey(h), directHead
 	}},
-	wsm.LandingDirect: {workspace: theWorkspace, land: func(t *testing.T) (*harness, wsm.RepoKey, string) {
+	mergestate.LandingDirect: {workspace: theWorkspace, land: func(t *testing.T) (*harness, mergestate.RepoKey, string) {
 		h := directLanding(t)
 		reportDirect(t, h, theWorkspace, "feature")
 		return h, scopedKey(h), directHead
@@ -89,7 +90,7 @@ func directLanding(t *testing.T) *harness {
 }
 
 // reportDirect reports land-direct.sh's landing of BRANCH by CALLER.
-func reportDirect(t *testing.T, h *harness, caller ids.WorkspaceID, branch string) wsm.LandingPath {
+func reportDirect(t *testing.T, h *harness, caller ids.WorkspaceID, branch string) mergestate.LandingPath {
 	t.Helper()
 	path, err := h.o.RecordDirectLanding(context.Background(), DirectLanding{
 		Repository: RepositoryScope{ID: theRepository}, Branch: branch, Head: directHead, Caller: caller})
@@ -100,7 +101,7 @@ func reportDirect(t *testing.T, h *harness, caller ids.WorkspaceID, branch strin
 }
 
 func TestEveryLandingPathWritesItsRecord(t *testing.T) {
-	for _, path := range wsm.LandingPaths {
+	for _, path := range mergestate.LandingPaths {
 		t.Run(string(path), func(t *testing.T) {
 			// Arrange
 			site, ok := landingSites[path]
@@ -129,12 +130,12 @@ func TestADirectLandingIsClassifiedByTheDaemonsState(t *testing.T) {
 		arrange       func(h *harness)
 		caller        ids.WorkspaceID
 		branch        string
-		wantPath      wsm.LandingPath
+		wantPath      mergestate.LandingPath
 		wantWorkspace ids.WorkspaceID
 	}{
 		{name: "the lead's branch is the lead's landing whoever ran it", caller: "ws-main", branch: "feature",
 			arrange: func(h *harness) {
-				h.register("ws-fixer", wsm.MergeQueueLeadName)
+				h.register("ws-fixer", workspacestate.MergeQueueLeadName)
 				withLead(t, h)
 				h.db.mu.Lock()
 				record := h.db.workspaces["ws-fixer"]
@@ -143,15 +144,15 @@ func TestADirectLandingIsClassifiedByTheDaemonsState(t *testing.T) {
 				h.db.mu.Unlock()
 				h.register("ws-main", "main")
 			},
-			wantPath: wsm.LandingMergeQueueLead, wantWorkspace: "ws-fixer"},
+			wantPath: mergestate.LandingMergeQueueLead, wantWorkspace: "ws-fixer"},
 		{name: "a holder of another repository's bypass lands directly", caller: theWorkspace, branch: "feature",
 			arrange: func(h *harness) {
 				h.db.bypassHolders = map[ids.WorkspaceID]ids.RepoID{theWorkspace: "repo-other"}
 			},
-			wantPath: wsm.LandingDirect, wantWorkspace: theWorkspace},
+			wantPath: mergestate.LandingDirect, wantWorkspace: theWorkspace},
 		{name: "a landing no workspace ran is direct and names none", branch: "feature",
 			arrange:  func(h *harness) {},
-			wantPath: wsm.LandingDirect},
+			wantPath: mergestate.LandingDirect},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -186,7 +187,7 @@ func TestAFailedLandingRecordIsAnsweredAndLogged(t *testing.T) {
 	}
 	found := false
 	for _, r := range h.logs.Records() {
-		found = found || (r.Level == "error" && r.Operation == opRecordLanding && r.Context["head"] == directHead && r.Context["path"] == string(wsm.LandingDirect))
+		found = found || (r.Level == "error" && r.Operation == opRecordLanding && r.Context["head"] == directHead && r.Context["path"] == string(mergestate.LandingDirect))
 	}
 	if !found {
 		t.Fatalf("no ERROR %s naming the landing in %+v", opRecordLanding, h.logs.Records())
@@ -215,12 +216,12 @@ func TestLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 	h := directLanding(t)
 	key := scopedKey(h)
 	at := func(s int64) time.Time { return time.Unix(s, 0).UTC() }
-	for _, l := range []wsm.MergeLanding{
-		{Repo: key, Head: "q1", Path: wsm.LandingThroughQueue, Branch: "a", LandedAt: at(100)},
-		{Repo: key, Head: "b1", Path: wsm.LandingQueueBypass, Branch: "b", LandedAt: at(110)},
-		{Repo: key, Head: "q2", Path: wsm.LandingThroughQueue, Branch: "c", LandedAt: at(120)},
-		{Repo: key, Head: "m1", Path: wsm.LandingMergeQueueLead, Branch: "d", LandedAt: at(130)},
-		{Repo: key, Head: "q3", Path: wsm.LandingThroughQueue, Branch: "e", LandedAt: at(200)},
+	for _, l := range []mergestate.MergeLanding{
+		{Repo: key, Head: "q1", Path: mergestate.LandingThroughQueue, Branch: "a", LandedAt: at(100)},
+		{Repo: key, Head: "b1", Path: mergestate.LandingQueueBypass, Branch: "b", LandedAt: at(110)},
+		{Repo: key, Head: "q2", Path: mergestate.LandingThroughQueue, Branch: "c", LandedAt: at(120)},
+		{Repo: key, Head: "m1", Path: mergestate.LandingMergeQueueLead, Branch: "d", LandedAt: at(130)},
+		{Repo: key, Head: "q3", Path: mergestate.LandingThroughQueue, Branch: "e", LandedAt: at(200)},
 	} {
 		if _, err := h.db.checks().RecordMergeLanding(context.Background(), l); err != nil {
 			t.Fatal(err)
@@ -231,7 +232,7 @@ func TestLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 	window, err := h.o.Landings(context.Background(), RepositoryScope{ID: theRepository}, at(100), at(130))
 
 	// Assert
-	heads := func(ls []wsm.MergeLanding) []string {
+	heads := func(ls []mergestate.MergeLanding) []string {
 		var out []string
 		for _, l := range ls {
 			out = append(out, l.Head)
@@ -252,7 +253,7 @@ func TestAQueueLandingRecordsItsVersionAndHowLongItTook(t *testing.T) {
 	h.git.tagsMerged = []string{"0.4.7"}
 
 	// Act
-	if err := landWithVersion(t, h, &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}); err != nil {
+	if err := landWithVersion(t, h, &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}); err != nil {
 		t.Fatalf("the merge failed: %v", err)
 	}
 

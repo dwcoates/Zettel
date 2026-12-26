@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -226,7 +227,7 @@ func FaultFooterCell(kind string, daemonScope bool) (FaultCell, bool) {
 
 // cellOf is FaultFooterCell for a recorded fault: its evidence decides the way
 // out its cause names.
-func cellOf(f wsm.Fault) (FaultCell, bool) {
+func cellOf(f viewstate.Fault) (FaultCell, bool) {
 	cell, ok := FaultFooterCell(f.Kind, f.Workspace == nil)
 	if SignInCures(f) {
 		cell.Cause = vendorRefusedSignInCause
@@ -243,7 +244,7 @@ func cellOf(f wsm.Fault) (FaultCell, bool) {
 // `deploy_failed` keeps DeployFailedDetail, which names the step it failed at.
 // Every other kind says what its `cause` or `detail` evidence says, and falls
 // back to the record's own prose.
-func FaultLineDetail(f wsm.Fault) string {
+func FaultLineDetail(f viewstate.Fault) string {
 	switch f.Kind {
 	case KindShimStartFailed:
 		return StartFailedDetail(f)
@@ -267,7 +268,7 @@ func FaultLineDetail(f wsm.Fault) string {
 // daemon-scoped. The line is the fault's own
 // detail under the kind's name, so the two surfaces cannot say different
 // things about one failure.
-func FaultLoudLine(f wsm.Fault, daemonScope bool) string {
+func FaultLoudLine(f viewstate.Fault, daemonScope bool) string {
 	if !daemonScope || f.Kind != KindDeployFailed {
 		return ""
 	}
@@ -292,7 +293,7 @@ type FaultLine struct {
 	Loud string
 	// Record is the fault as it was recorded, for a surface that renders
 	// more of it than the line (Emacs's typed fault).
-	Record wsm.Fault
+	Record viewstate.Fault
 }
 
 // FaultSink is told about every fault the daemon opens and closes. It is the
@@ -333,7 +334,7 @@ func ObserveFaults(db wsm.DB, sink FaultSink, log dlog.Surfaces) wsm.DB {
 }
 
 // OpenFault records the fault and tells the sink where it lands.
-func (o *observedDB) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error) {
+func (o *observedDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	id, err := o.DB.OpenFault(ctx, f)
 	if err != nil {
 		return id, err

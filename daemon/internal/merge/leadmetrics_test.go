@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // aTurnSpend is a lead turn's spend, each kind its own figure.
@@ -41,7 +41,7 @@ func spentIn(phase string) []string {
 // an escalation when ESCALATION is set.
 func beginFinish(t *testing.T, h *harness, escalation bool) {
 	t.Helper()
-	if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted, ServesEscalation: escalation}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted, ServesEscalation: escalation}); err != nil {
 		t.Fatalf("BeginRemediationFinish: %v", err)
 	}
 }
@@ -441,12 +441,12 @@ func TestATurnSpendAnswersEveryKindAndPanicsOnAnyOther(t *testing.T) {
 func TestAFinishsPhaseAndRunEndFollowWhatItServes(t *testing.T) {
 	tests := []struct {
 		name      string
-		f         wsm.RemediationFinish
+		f         deploystate.RemediationFinish
 		wantPhase string
 		wantEnd   string
 	}{
 		{name: "a dispatched fix", wantPhase: LeadPhaseFixing, wantEnd: LeadRunFinishedRemediation},
-		{name: "an escalation", f: wsm.RemediationFinish{ServesEscalation: true}, wantPhase: LeadPhaseEscalation, wantEnd: LeadRunFinishedEscalation},
+		{name: "an escalation", f: deploystate.RemediationFinish{ServesEscalation: true}, wantPhase: LeadPhaseEscalation, wantEnd: LeadRunFinishedEscalation},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

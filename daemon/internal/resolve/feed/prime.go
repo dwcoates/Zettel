@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A WORKSPACE IS PRIMED BEFORE THE MUTEX IS TAKEN FOR IT (storework.go). The
@@ -65,7 +65,7 @@ type primedBirth struct {
 	turnSets      map[string]primedTurnSet
 	// openTurns are the workspace's turns open when it was primed, as the
 	// prompt queue recorded them; openTurnsErr is that read's failure.
-	openTurns    []wsm.Turn
+	openTurns    []promptstate.Turn
 	openTurnsErr error
 }
 

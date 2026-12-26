@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -432,7 +436,7 @@ func TestHandoverHandsOverALiveSessionWhoseRowNamesAnotherInstance(t *testing.T)
 func subsectionLeadLiveSession(t *testing.T, h *harness) ids.WorkspaceID {
 	t.Helper()
 	repoDir := t.TempDir()
-	main, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, wsm.RegisterFacts{
+	main, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, workspacestate.RegisterFacts{
 		Name: filepath.Base(repoDir), Branch: "master", ParentBranch: "master", RepoDir: repoDir,
 	})
 	if err != nil {
@@ -662,7 +666,7 @@ func TestAnExpiredAdoptionWindowRecordsTheWorkspacesOwnFault(t *testing.T) {
 
 	// Act
 	expireAdoption(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 
 	// Assert
 	if err != nil {
@@ -1021,7 +1025,7 @@ func TestReleaseServingReleasesTheFactsOfARowItNoLongerHolds(t *testing.T) {
 	tests := []struct {
 		name string
 		// successor is the instance holding the row, none when empty.
-		successor wsm.InstanceID
+		successor ids.InstanceID
 		flushErr  error
 		wantMoved bool
 		// wantFlushed is whether the roster's writes were waited for, which only
@@ -1187,7 +1191,7 @@ type releaseFailingDB struct {
 	fail *atomic.Bool
 }
 
-func (d releaseFailingDB) ReleaseServing(ctx context.Context, ws wsm.WorkspaceID, instance wsm.InstanceID) error {
+func (d releaseFailingDB) ReleaseServing(ctx context.Context, ws ids.WorkspaceID, instance ids.InstanceID) error {
 	if d.fail.Load() {
 		return errFake
 	}
@@ -1210,7 +1214,7 @@ func TestAnAdoptionThatLandedRecordsNoFault(t *testing.T) {
 	}
 	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 
 	// Assert
 	if err != nil {
@@ -1317,11 +1321,11 @@ func TestAnAdoptionCommittedAsTheWindowFirstLooksStillEndsIt(t *testing.T) {
 // look. The read still answers what it found before the commit.
 type adoptDuringLookDB struct {
 	wsm.DB
-	successor wsm.InstanceID
+	successor ids.InstanceID
 	adopted   atomic.Bool
 }
 
-func (d *adoptDuringLookDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d *adoptDuringLookDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	owner, err := d.DB.Serving(ctx, ws)
 	if err != nil || owner != nil || d.adopted.Load() {
 		return owner, err
@@ -1348,7 +1352,7 @@ type servingProbeDB struct {
 	looks chan struct{}
 }
 
-func (d *servingProbeDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d *servingProbeDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	owner, err := d.DB.Serving(ctx, ws)
 	if d.armed.Load() {
 		select {
@@ -1569,7 +1573,7 @@ func TestTheManifestNamesAWorkspaceWithNoShimAsNoSession(t *testing.T) {
 			tc.arrange(t, h, ws)
 
 			// Act
-			m := h.c.manifest(context.Background(), "127.0.0.1:1", []wsm.Workspace{{ID: ws, Dir: dir}},
+			m := h.c.manifest(context.Background(), "127.0.0.1:1", []workspacestate.Workspace{{ID: ws, Dir: dir}},
 				map[ids.WorkspaceID]Participants{})
 
 			// Assert
@@ -1592,7 +1596,7 @@ func TestTheManifestNamesAWorkspaceWithALiveShimAsPreserve(t *testing.T) {
 	ws, dir := h.workspace(t)
 
 	// Act
-	m := h.c.manifest(context.Background(), "127.0.0.1:1", []wsm.Workspace{{ID: ws, Dir: dir}},
+	m := h.c.manifest(context.Background(), "127.0.0.1:1", []workspacestate.Workspace{{ID: ws, Dir: dir}},
 		map[ids.WorkspaceID]Participants{})
 
 	// Assert
@@ -1732,7 +1736,7 @@ func TestHandoverNeverTransfersAClosedWorkspace(t *testing.T) {
 			ws, _ := workspace(t)
 			shim := h.fleet.live[ws]
 			if tt.close {
-				if err := h.db.MarkFinished(ctx, ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+				if err := h.db.MarkFinished(ctx, ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 					t.Fatalf("MarkFinished: %v", err)
 				}
 				// The stale record: a closed row a leaked path left served.
@@ -1886,7 +1890,7 @@ type listFailingDB struct {
 	fail *atomic.Bool
 }
 
-func (d listFailingDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d listFailingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if d.fail.Load() {
 		return nil, errFake
 	}
@@ -2221,7 +2225,7 @@ func TestATransferWhoseMergeWillNotSuspendIsTakenBack(t *testing.T) {
 // markLanded finishes WS as its landing does, which frees its serving row too.
 func markLanded(t *testing.T, db wsm.DB, ws ids.WorkspaceID) {
 	t.Helper()
-	if err := db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+	if err := db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeLanded}); err != nil {
 		t.Errorf("MarkFinished: %v", err)
 	}
 }
@@ -2248,7 +2252,7 @@ type staleRowDB struct {
 	onRelease func()
 }
 
-func (d *staleRowDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d *staleRowDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	record, err := d.DB.Workspace(ctx, ws)
 	if err != nil {
 		return nil, err
@@ -2256,11 +2260,11 @@ func (d *staleRowDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.Inst
 	if !record.Finished || d.released.Load() {
 		return d.DB.Serving(ctx, ws)
 	}
-	self := wsm.InstanceID(selfInstance)
+	self := ids.InstanceID(selfInstance)
 	return &self, nil
 }
 
-func (d *staleRowDB) ReleaseServing(ctx context.Context, ws wsm.WorkspaceID, instance wsm.InstanceID) error {
+func (d *staleRowDB) ReleaseServing(ctx context.Context, ws ids.WorkspaceID, instance ids.InstanceID) error {
 	if d.fail.Load() {
 		return errFake
 	}
@@ -2490,7 +2494,7 @@ type servingFailingDB struct {
 	fail *atomic.Bool
 }
 
-func (d servingFailingDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d servingFailingDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	if d.fail.CompareAndSwap(true, false) {
 		return nil, errFake
 	}
@@ -2807,7 +2811,7 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
 				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {
 				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
 			}
@@ -2873,16 +2877,16 @@ type failingDB struct {
 	failRelease, failRead *atomic.Bool
 }
 
-func (d failingDB) ReleaseLease(ctx context.Context, lease wsm.LeaseID) error {
+func (d failingDB) ReleaseLease(ctx context.Context, lease ids.LeaseID) error {
 	if d.failRelease.Load() {
 		return errFake
 	}
 	return d.DB.ReleaseLease(ctx, lease)
 }
 
-func (d failingDB) Workspace(ctx context.Context, ws wsm.WorkspaceID) (wsm.Workspace, error) {
+func (d failingDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.failRead.CompareAndSwap(true, false) {
-		return wsm.Workspace{}, errFake
+		return workspacestate.Workspace{}, errFake
 	}
 	return d.DB.Workspace(ctx, ws)
 }
@@ -3300,12 +3304,12 @@ type manifestSessionsDB struct {
 	err          error
 }
 
-func (d manifestSessionsDB) Session(ctx context.Context, ws ids.WorkspaceID) (wsm.Session, bool, error) {
+func (d manifestSessionsDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	*d.single++
 	return d.DB.Session(ctx, ws)
 }
 
-func (d manifestSessionsDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (d manifestSessionsDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	*d.bulk++
 	if d.err != nil {
 		return nil, d.err
@@ -3321,10 +3325,10 @@ func TestTheManifestReadsEverySessionAtOnce(t *testing.T) {
 	var single, bulk int
 	h := newHarness(t)
 	h.c.deps.DB = manifestSessionsDB{DB: h.c.deps.DB, single: &single, bulk: &bulk}
-	var workspaces []wsm.Workspace
+	var workspaces []workspacestate.Workspace
 	for range 3 {
 		ws, dir := h.workspace(t)
-		workspaces = append(workspaces, wsm.Workspace{ID: ws, Dir: dir})
+		workspaces = append(workspaces, workspacestate.Workspace{ID: ws, Dir: dir})
 	}
 
 	// Act
@@ -3349,10 +3353,10 @@ func TestAManifestWhoseSessionReadFailsRecordsItOnce(t *testing.T) {
 	var single, bulk int
 	h := newHarness(t)
 	h.c.deps.DB = manifestSessionsDB{DB: h.c.deps.DB, single: &single, bulk: &bulk, err: errFake}
-	var workspaces []wsm.Workspace
+	var workspaces []workspacestate.Workspace
 	for range 2 {
 		ws, dir := h.workspace(t)
-		workspaces = append(workspaces, wsm.Workspace{ID: ws, Dir: dir})
+		workspaces = append(workspaces, workspacestate.Workspace{ID: ws, Dir: dir})
 	}
 
 	// Act
@@ -3398,7 +3402,7 @@ func TestATakeBackCycleEndsInASurrenderAfterItsLastOffer(t *testing.T) {
 
 	// Assert
 	awaitExit(t, h)
-	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -3482,7 +3486,7 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 			}
 
 			// Act
-			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+			kept := h.c.surrender(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 			// Assert
 			if kept != tt.kept {
@@ -3498,7 +3502,7 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 			if _, stoodDown := h.fleet.InertAdoptionsAndStandDowns(); (len(stoodDown) == 1) != tt.stoodDown {
 				t.Fatalf("stood down %v, want stood down %v", stoodDown, tt.stoodDown)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || (len(faults) == 1) != tt.fault {
 				t.Fatalf("OpenFaults = (%+v, %v), want one %v", faults, err, tt.fault)
 			}
@@ -3516,7 +3520,7 @@ func TestASurrenderKeptWithoutItsMergesSaysSo(t *testing.T) {
 	h.merges.suspendErr, h.merges.adoptErr = errFake, errFake
 
 	// Act
-	kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+	kept := h.c.surrender(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	// Assert
 	if !kept || !loggedError(h.log, opTransfer, "the taken-back workspace's merges could not be taken back") {
@@ -3535,7 +3539,7 @@ func TestOpenAdoptionFaultRecordsTheWorkspacesFault(t *testing.T) {
 	h.c.openAdoptionFault(context.Background(), ws, opHandover, "the detail", map[string]string{"k": "v"}, dlog.Context{})
 
 	// Assert
-	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+	faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 	if err != nil {
 		t.Fatalf("OpenFaults: %v", err)
 	}
@@ -3593,18 +3597,18 @@ func TestATakenBackWorkspaceIsOfferedAgainAtDispatchQuiet(t *testing.T) {
 // notVisible persists WS as not visible, as the roster does for a row a fold
 // keeps out of sight.
 func notVisible(t *testing.T, h *harness, ws ids.WorkspaceID) {
-	persistVisibility(t, h, ws, wsm.NotVisible)
+	persistVisibility(t, h, ws, visibilitystate.NotVisible)
 }
 
 func TestFoldedRows(t *testing.T) {
 	tests := []struct {
 		name       string
-		visibility wsm.Visibility
+		visibility visibilitystate.Visibility
 		want       bool
 	}{
-		{name: "a workspace persisted not visible is folded", visibility: wsm.NotVisible, want: true},
-		{name: "a workspace persisted visible is unfolded", visibility: wsm.UnselectedVisible, want: false},
-		{name: "the persisted selection is unfolded", visibility: wsm.Selected, want: false},
+		{name: "a workspace persisted not visible is folded", visibility: visibilitystate.NotVisible, want: true},
+		{name: "a workspace persisted visible is unfolded", visibility: visibilitystate.UnselectedVisible, want: false},
+		{name: "the persisted selection is unfolded", visibility: visibilitystate.Selected, want: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3618,7 +3622,7 @@ func TestFoldedRows(t *testing.T) {
 			}
 
 			// Act
-			got := foldedRows([]wsm.Workspace{record})
+			got := foldedRows([]workspacestate.Workspace{record})
 
 			// Assert
 			if got[ws] != tc.want {
@@ -3629,7 +3633,7 @@ func TestFoldedRows(t *testing.T) {
 }
 
 func TestUnfoldedFirst(t *testing.T) {
-	a, b, c, d := wsm.Workspace{ID: "a"}, wsm.Workspace{ID: "b"}, wsm.Workspace{ID: "c"}, wsm.Workspace{ID: "d"}
+	a, b, c, d := workspacestate.Workspace{ID: "a"}, workspacestate.Workspace{ID: "b"}, workspacestate.Workspace{ID: "c"}, workspacestate.Workspace{ID: "d"}
 	tests := []struct {
 		name   string
 		folded map[ids.WorkspaceID]bool
@@ -3642,7 +3646,7 @@ func TestUnfoldedFirst(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := unfoldedFirst([]wsm.Workspace{a, b, c, d}, tc.folded)
+			got := unfoldedFirst([]workspacestate.Workspace{a, b, c, d}, tc.folded)
 
 			// Assert
 			var names []ids.WorkspaceID
@@ -3919,7 +3923,7 @@ type announced struct {
 func newestIs(newest string, a *announced) func(d *Deps) {
 	return func(d *Deps) {
 		d.NewestDaemon = func() (string, error) { return newest, nil }
-		d.AnnounceHanded = func(ctx context.Context, address string, ws wsm.Workspace, outgoing ids.InstanceID, expected Participants) error {
+		d.AnnounceHanded = func(ctx context.Context, address string, ws workspacestate.Workspace, outgoing ids.InstanceID, expected Participants) error {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.moves = append(a.moves, fmt.Sprintf("%s->%s by %s", ws.ID, address, outgoing))
@@ -4096,7 +4100,7 @@ func TestTheManifestNamesTheViewedWorkspaceAndTheWorkInFlight(t *testing.T) {
 	h.freeness.SetFree(viewed, true)
 	h.freeness.SetFree(busy, false)
 	h.freeness.SetFree(idle, true)
-	workspaces := []wsm.Workspace{
+	workspaces := []workspacestate.Workspace{
 		{ID: viewed, Dir: viewedDir, Current: true}, {ID: busy, Dir: busyDir}, {ID: idle, Dir: idleDir},
 	}
 
@@ -4118,7 +4122,7 @@ func TestTheHandoverMovesTheViewedWorkspaceFirstThenTheWorkInFlight(t *testing.T
 	idle, busy, viewed := ids.WorkspaceID("idle"), ids.WorkspaceID("busy"), ids.WorkspaceID("viewed")
 	h.freeness.SetFree(idle, true)
 	h.freeness.SetFree(viewed, true)
-	listed := []wsm.Workspace{{ID: idle}, {ID: busy}, {ID: viewed, Current: true}}
+	listed := []workspacestate.Workspace{{ID: idle}, {ID: busy}, {ID: viewed, Current: true}}
 
 	// Act
 	ordered := h.c.adoptionOrdered(listed)
@@ -4191,7 +4195,7 @@ func TestAWorkspaceThatFinishesAfterItWasHandedOver(t *testing.T) {
 				t.Fatalf("adoptions = %v, want no dial of a finished workspace's shim", got)
 			}
 			// NOTHING OF IT FAILED: nobody was to serve it.
-			if faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired}); err != nil || len(faults) != 0 {
+			if faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired}); err != nil || len(faults) != 0 {
 				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
 			}
 			if errs := levelRecords(records(h.log, opAdoption), "error"); len(errs) != 0 {
@@ -4249,7 +4253,7 @@ func TestATakeBackWhoseClaimFails(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{DB: d.DB, err: errFake} })
 			ws, _ := h.workspace(t)
-			hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+			hold, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 			if err != nil {
 				t.Fatalf("AcquireLease: %v", err)
 			}
@@ -4307,7 +4311,7 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 			if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
 				t.Fatalf("ClaimServing: %v", err)
 			}
-			hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+			hold, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 			if err != nil {
 				t.Fatalf("AcquireLease: %v", err)
 			}
@@ -4556,7 +4560,7 @@ func TestAMovedWorkspacesTransferThatCannotEndIsOfferedAgain(t *testing.T) {
 			tt.fail(h, ws)
 
 			// Act
-			err := h.c.endMoved(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{}, "127.0.0.1:7788", "", nil, dlog.Context{})
+			err := h.c.endMoved(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir}, &handoverPlan{}, "127.0.0.1:7788", "", nil, dlog.Context{})
 
 			// Assert
 			if !errors.Is(err, errFake) || !errors.Is(err, errServedWhole) {
@@ -4576,7 +4580,7 @@ func TestAFinishedWorkspaceReopenedOnTheSuccessorKeepsItsShim(t *testing.T) {
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
 	shim := h.fleet.live[ws]
-	hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+	hold, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -4584,7 +4588,7 @@ func TestAFinishedWorkspaceReopenedOnTheSuccessorKeepsItsShim(t *testing.T) {
 	plan := &handoverPlan{}
 
 	// Act
-	err = h.c.endFinished(context.Background(), wsm.Workspace{ID: ws, Dir: dir, Finished: true}, plan, "127.0.0.1:7788", hold.ID, dlog.Context{})
+	err = h.c.endFinished(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir, Finished: true}, plan, "127.0.0.1:7788", hold.ID, dlog.Context{})
 
 	// Assert
 	if err != nil {
@@ -4612,7 +4616,7 @@ func TestAFinishedWorkspaceWhoseServingCannotBeReadIsTakenBack(t *testing.T) {
 	fail.Store(true)
 
 	// Act
-	err := h.c.endFinished(context.Background(), wsm.Workspace{ID: ws, Dir: dir, Finished: true}, &handoverPlan{}, "127.0.0.1:7788", "", dlog.Context{})
+	err := h.c.endFinished(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir, Finished: true}, &handoverPlan{}, "127.0.0.1:7788", "", dlog.Context{})
 
 	// Assert
 	if !errors.Is(err, errFake) || !errors.Is(err, errServedWhole) {
@@ -4709,7 +4713,7 @@ func TestTheExitStopsNoShimAnotherDaemonServes(t *testing.T) {
 			tt.arrange(t, h, ws, fail)
 
 			// Act
-			h.c.standDownTheUntransferred(context.Background(), []wsm.Workspace{{ID: ws, Dir: dir}})
+			h.c.standDownTheUntransferred(context.Background(), []workspacestate.Workspace{{ID: ws, Dir: dir}})
 
 			// Assert
 			if got := len(shim.ForceKills()); got != tt.wantKills || shim.Detached() != tt.wantDetached {
@@ -4747,7 +4751,7 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 			fail.Store(tt.unread)
 
 			// Act
-			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{})
+			kept := h.c.surrender(context.Background(), workspacestate.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{})
 
 			// Assert
 			if kept != tt.kept || shim.Detached() != tt.detached || len(shim.ForceKills()) != 0 {
@@ -4760,7 +4764,7 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 			if got := h.releases(); !slices.Equal(got, released) {
 				t.Fatalf("released = %q, want %q", got, released)
 			}
-			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			faults, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {
 				t.Fatalf("adoption faults = (%v, %v), want none", faults, err)
 			}
@@ -4794,6 +4798,6 @@ func TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown(t *testing.T)
 // finishedClaimDB refuses every unconditional claim as a finished workspace's.
 type finishedClaimDB struct{ wsm.DB }
 
-func (finishedClaimDB) ClaimServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) error {
-	return fmt.Errorf("wsm: %w", wsm.ErrFinished)
+func (finishedClaimDB) ClaimServing(context.Context, ids.WorkspaceID, ids.InstanceID) error {
+	return fmt.Errorf("wsm: %w", workspacestate.ErrFinished)
 }

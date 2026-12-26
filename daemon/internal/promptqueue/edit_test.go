@@ -7,12 +7,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/wsm"
 )
 
 // editorUp is the probe of a workspace whose editor's host stream stands.
@@ -31,7 +31,7 @@ func queuedBehind(t *testing.T, h *harness, turns ...string) {
 // turnEnds ends the running turn, as the watcher reports it.
 func turnEnds(h *harness) {
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 }
 
 // beginEdit claims TURN, failing the test on a refusal.
@@ -266,7 +266,7 @@ func TestCommitEditReclassifiesTheNewContent(t *testing.T) {
 	if last := questions[len(questions)-1]; last[1] != "the edited words" {
 		t.Fatalf("the judge was last asked about %q, want the edited words", last[1])
 	}
-	if c := h.db.hold("t1").Classification; c == nil || c.Arm != wsm.ArmHoldForTurnEnd {
+	if c := h.db.hold("t1").Classification; c == nil || c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("classification = %+v, want the new verdict", c)
 	}
 }

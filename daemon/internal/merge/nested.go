@@ -8,13 +8,14 @@ import (
 	"strconv"
 
 	"zettel/daemon/internal/mergeapi"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the bubble's four PARENT tabs (frontend.v1.FeedMergeTab): the
@@ -218,7 +219,7 @@ func (r *run) replaying(ctx context.Context, commits int, branch, targetBranch, 
 	line := &replayingLine{Commits: commits, Branch: branch, TargetBranch: targetBranch, TargetDir: dir, Tip: tip}
 	record, err := r.o.deps.DB.WorkspaceByDir(ctx, dir)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, statepkg.ErrNotFound):
 		// The target's checkout is no workspace: the target is drawn as text.
 	case err != nil:
 		return rebaseLine{}, fmt.Errorf("merge: reading the workspace registered on the target's checkout %s: %w", dir, err)
@@ -243,7 +244,7 @@ func (l rebaseLine) drawn() *frontendv1.FeedMergeRebaseLine {
 	p := l.Replaying
 	target := &frontendv1.FeedMergeRebaseTarget{Branch: p.TargetBranch, RepositoryDir: p.TargetDir}
 	if p.TargetWorkspace != nil {
-		target.Workspace = wsm.FamilyRef{ID: p.TargetWorkspace.ID, Dir: p.TargetWorkspace.Dir}.Ref()
+		target.Workspace = workspacestate.FamilyRef{ID: p.TargetWorkspace.ID, Dir: p.TargetWorkspace.Dir}.Ref()
 	}
 	return &frontendv1.FeedMergeRebaseLine{Line: &frontendv1.FeedMergeRebaseLine_Replaying{Replaying: &frontendv1.FeedMergeRebaseReplaying{
 		Commits: uint32(p.Commits), Branch: p.Branch, Target: target, Tip: p.Tip, TipShortSha: short(p.Tip),
@@ -701,7 +702,7 @@ func (r *run) publishRunOutput(round tabRound, st tabState, output *frontendv1.F
 // OUTPUT THAT COULD NOT BE STORED IS AN ERROR, and the run keeps it inline too:
 // no row promises output the daemon cannot give, and none loses what it has.
 func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRunOutput) {
-	painted := wsm.PaintedMergeTestsRunOutput(output)
+	painted := mergeapi.PaintedMergeTestsRunOutput(output)
 	if painted == nil || r.exiting() {
 		return
 	}
@@ -716,7 +717,7 @@ func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRu
 			dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "row": row, "suites": len(painted.GetSuites())}, err))
 	}
 	if stored {
-		wsm.StripMergeTestsRunOutput(output)
+		mergeapi.StripMergeTestsRunOutput(output)
 	}
 }
 
