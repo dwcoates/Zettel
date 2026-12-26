@@ -20,7 +20,7 @@ import {
   readLiveChain,
   readLiveConversation,
   readLiveEnd,
-  readTranscriptChain,
+  readNewestChain,
   RESUME_DROPS_TURN_REFUSAL_PREFIX,
   vendorCutRefusal,
   type ChainRecord,
@@ -59,12 +59,12 @@ const droppingMarker = (uuid: string, parentUuid: string, ...dropped: string[]):
 
 /** The chain the file holds, or a thrown failure naming why it holds none. */
 function chainOf(file: string, head?: string): TranscriptChain {
-  const read = readTranscriptChain(file, head);
+  const read = createTranscriptIndex(file).read(head);
   if (read.kind !== "ok") throw new Error(`no chain: ${read.kind}`);
   return read.transcript;
 }
 
-const uuids = (chain: TranscriptChain): string[] => chain.chain.map((record) => record.uuid);
+const uuids = (chain: Pick<TranscriptChain, "chain">): string[] => chain.chain.map((record) => record.uuid);
 
 describe("vendorCutRefusal", () => {
   it("answers the resume-drops-turn guard's refusal from its prefix on", () => {
@@ -117,10 +117,10 @@ describe("joinsChain", () => {
   });
 });
 
-describe("readTranscriptChain", () => {
+describe("a transcript's chain", () => {
   it("answers no_transcript when the vendor wrote none", () => {
     // Arrange, Act.
-    const read = readTranscriptChain(path.join(os.tmpdir(), "shim-rollback-absent", "none.jsonl"));
+    const read = createTranscriptIndex(path.join(os.tmpdir(), "shim-rollback-absent", "none.jsonl")).read();
 
     // Assert.
     expect(read.kind).toBe("no_transcript");
@@ -247,7 +247,7 @@ describe("readTranscriptChain", () => {
     const file = transcript([user("p1", "missing")]);
 
     // Act.
-    const read = readTranscriptChain(file);
+    const read = createTranscriptIndex(file).read();
 
     // Assert.
     expect(read.kind).toBe("unreadable");
@@ -258,7 +258,7 @@ describe("readTranscriptChain", () => {
     const file = transcript([user("p0", "a0"), assistant("a0", "p0")]);
 
     // Act.
-    const read = readTranscriptChain(file);
+    const read = createTranscriptIndex(file).read();
 
     // Assert.
     expect(read.kind).toBe("unreadable");
@@ -1135,7 +1135,7 @@ describe("what a read keeps of each record", () => {
   ];
 
   it.each([
-    { reader: "a one-shot read keeps the whole record", read: (file: string) => readTranscriptChain(file), want: answerContent },
+    { reader: "a read asked once keeps the whole record", read: (file: string) => readNewestChain(file), want: answerContent },
     {
       reader: "an index keeps only the chain's slice",
       read: (file: string) => createTranscriptIndex(file).read(),
@@ -1152,7 +1152,7 @@ describe("what a read keeps of each record", () => {
     const got = read(file);
 
     // Assert.
-    expect(got.kind === "ok" ? got.transcript.byUuid.get("a0")?.message?.content : got.kind).toEqual(want);
+    expect(got.kind === "ok" ? got.transcript.chain.at(-1)?.message?.content : got.kind).toEqual(want);
   });
 });
 
@@ -1314,7 +1314,7 @@ describe("createTranscriptIndex holds", () => {
   });
 });
 
-describe("readLiveEnd, against the chain of the whole transcript", () => {
+describe("a read from the transcript's end, against the index of the whole of it", () => {
   const boundary = { type: "system", subtype: "compact_boundary", uuid: "b", parentUuid: null };
   it.each<[string, (Record<string, unknown> | string)[], string[]]>([
     ["nothing rolled back is on the chain", [user("p1", null), assistant("a1", "p1")], ["other"]],
@@ -1338,11 +1338,15 @@ describe("readLiveEnd, against the chain of the whole transcript", () => {
     const prompts = new Set(rolledBack);
 
     // Act.
-    const read = readLiveEnd(file, prompts);
+    const end = readLiveEnd(file, prompts);
+    const live = readLiveConversation(file, prompts);
 
     // Assert.
     const whole = readLiveChain(createTranscriptIndex(file), prompts);
-    expect(read).toEqual(whole.kind === "ok" ? { kind: "ok", end: whole.end } : whole);
+    expect(end).toEqual(whole.kind === "ok" ? { kind: "ok", end: whole.end } : whole);
+    expect(live.kind === "ok" ? [uuids(live.transcript), live.end] : live).toEqual(
+      whole.kind === "ok" ? [uuids(whole.transcript), whole.end] : whole,
+    );
   });
 
   it("answers no_transcript when the vendor wrote none", () => {

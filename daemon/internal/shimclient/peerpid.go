@@ -12,9 +12,8 @@ import (
 // is a child, so its pid is `cmd.Process.Pid' and the kernel keeps it reserved
 // until the reap. A shim this daemon ADOPTED — a handover's transferred
 // process, a crash boot's survivor — is nobody's child here, and the daemon
-// never learned a pid for it at all: the shim protocol carries none, and the
-// kernel locks it holds are held by `shim-lock' children rather than by the
-// shim itself. The peer credential is what remains, and it is better than a
+// never learned a pid for it at all: the shim protocol carries none, and a
+// kernel file lock does not say who holds it. The peer credential is what remains, and it is better than a
 // number the shim could have reported: it names the process on the other end
 // of THIS connection, so it cannot be a stale or recycled pid, and it cannot
 // be claimed by a process that is not actually serving the socket.

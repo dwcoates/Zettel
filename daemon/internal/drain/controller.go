@@ -304,13 +304,13 @@ func (c *controller) Current(ctx context.Context) (*wsm.DrainSchedule, error) {
 //
 // THE PROCESS TREE GOES WITH THE DAEMON. Every shim is spawned into a process
 // GROUP OF ITS OWN so that a BOUNCE can hand it to a successor that adopts it
-// (boot step "adopt"), and each of them holds two `shim-lock` children on the
-// workspace's kernel claims. `now` has no successor — its announcement carries
+// (boot step "adopt"), and each of them holds the workspace's kernel locks.
+// `now` has no successor — its announcement carries
 // no address, which every client reads as a plain bounce — so a shim left
 // standing here is nothing's to adopt: it holds the workspace lock that would
 // refuse the next session, and its ~95 MiB stays resident for as long as the
-// machine is up. Measured over one 24-scenario Emacs e2e run: 24 leaked shims
-// and 48 leaked `shim-lock` holders, all of them downstream of this call.
+// machine is up. Measured over one 24-scenario Emacs e2e run: 24 leaked
+// shims, all of them downstream of this call.
 //
 // A REGISTERED SESSION AND AN IN-FLIGHT SPAWN GO DOWN SEPARATELY, in that
 // order. standEverySessionDown walks the workspaces the STATE knows and stands

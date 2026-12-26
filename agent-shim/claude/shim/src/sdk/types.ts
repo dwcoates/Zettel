@@ -243,6 +243,8 @@ export interface QueryLike extends AsyncIterable<SdkMessage> {
   supportedModels(): Promise<ModelInfoLike[]>;
   /** The slash commands this session can invoke, settings and skills included. */
   supportedCommands(): Promise<SlashCommandLike[]>;
+  /** Load the skills and commands again from disk; answers the ones now loaded. */
+  reloadSkills(): Promise<{ skills: SlashCommandLike[] }>;
   /** The subagent definitions this session can spawn. */
   supportedAgents(): Promise<AgentInfoLike[]>;
   /** Every configured MCP server and its health. */

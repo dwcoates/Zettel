@@ -37,15 +37,16 @@
  * where a resume starts (`StartSessionResume.rolled_back_turns`) and where the
  * next rollback is planned, so the two can never disagree.
  *
- * Pure apart from the one read in {@link readTranscriptChain}. The mocked vendor
- * (`src/fake/`) reads its own files through the same reader, so both sides of
- * an offline test agree on what the chain is.
+ * Pure apart from its two reads of a transcript: {@link createTranscriptIndex}
+ * for a session that asks again, and {@link readNewestChain} for a question
+ * asked once. The mocked vendor (`src/fake/`) reads its own files through the
+ * second, so both sides of an offline test agree on what the chain is.
  */
-import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, statSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { promptText, userRecordText, type PromptRecord } from "../convert/transcript-prompt.js";
 import { isKeepalivePrompt } from "./keepalive.js";
-import { readLinesFromEnd } from "./transcript-lines.js";
+import { readCompleteLines, readLinesFromEnd } from "./transcript-lines.js";
 import { anyLineStates } from "./transcript-search.js";
 
 const LOGGER = bindLog("shim.engine.rollback", { component: "shim-engine-rollback", operation: "shim.engine.rollback" });
@@ -132,20 +133,6 @@ export type ChainRead =
   /** The transcript exists and could not be read, or its chain is broken. */
   | { readonly kind: "unreadable"; readonly detail: string };
 
-/**
- * The live chain of the transcript at `file`, walked from `head` — or, when no
- * head is named, from the last chained main-thread record, which is the head
- * the vendor itself resumes from.
- *
- * A LINE THAT DOES NOT PARSE IS SKIPPED, as every transcript reader here skips
- * one: a live process appends to the file, so the last line can be torn. The
- * walk ends at the newest compaction's boundary. A CYCLE, or a named head the file does not hold, is a broken chain and answers
- * `unreadable`: the cut would be planned on a conversation that does not exist.
- */
-export function readTranscriptChain(file: string, head?: string): ChainRead {
-  return createTranscriptIndex(file, wholeRecord).read(head);
-}
-
 /** A parsed record as it stands: what a one-shot read holds only briefly. */
 function wholeRecord(record: Partial<ChainRecord>): ChainRecord {
   return record as ChainRecord;
@@ -175,11 +162,10 @@ function wholeRecord(record: Partial<ChainRecord>): ChainRecord {
  * written, so it is parsed for this read alone (a whole read would parse it
  * too) and read again, whole, once its newline lands.
  *
- * WHAT IT HOLDS is what `project` keeps of each record: by default the slice
- * the chain and the cut read ({@link chainRecordOf}), since a kept tool result
- * or answer's text would hold the whole conversation in the shim's memory. A
- * one-shot read ({@link readTranscriptChain}) keeps whole records: the mocked
- * vendor reads an answer's tool calls off them.
+ * WHAT IT HOLDS of each record is the slice the chain and the cut read
+ * ({@link chainRecordOf}), since a kept tool result or answer's text would hold
+ * the whole conversation in the shim's memory. A read asked once
+ * ({@link readNewestChain}) keeps whole records.
  *
  * THE MAPS ONLY GROW. A read adds to the map an earlier read answered, and a
  * restart replaces it with a new one, so a chain a caller holds stays the one
@@ -283,20 +269,18 @@ function identifiedRecord(raw: string): (Partial<ChainRecord> & { readonly uuid:
   return typeof uuid === "string" && uuid !== "" ? (record as Partial<ChainRecord> & { readonly uuid: string }) : undefined;
 }
 
-/** Parse the complete lines of TEXT into INTO, each record as PROJECT keeps it. */
-function ingest(text: string, into: Ingested, project: (record: Partial<ChainRecord>) => ChainRecord): void {
-  for (const raw of text.split("\n")) {
-    const record = identifiedRecord(raw);
-    if (record === undefined) continue;
-    into.byUuid.set(record.uuid, project(record));
-    // ONLY A RECORD THAT JOINS THE CHAIN CAN END IT: one that names its
-    // parent, null for the conversation's first. The vendor's fork closes the
-    // file with a `custom-title` line that carries a uuid and no parent, and
-    // taken as the newest record it made the whole conversation that one
-    // line: the cold gate's compaction of a fresh merge workspace's fork found
-    // "nothing to summarize" (2026-11-22 18:19:38, merge-progress-exit-race-fix).
-    if (canHeadChain(record)) into.last = record.uuid;
-  }
+/** Parse one line into INTO, each record as PROJECT keeps it. */
+function ingest(raw: string, into: Ingested, project: (record: Partial<ChainRecord>) => ChainRecord): void {
+  const record = identifiedRecord(raw);
+  if (record === undefined) return;
+  into.byUuid.set(record.uuid, project(record));
+  // ONLY A RECORD THAT JOINS THE CHAIN CAN END IT: one that names its
+  // parent, null for the conversation's first. The vendor's fork closes the
+  // file with a `custom-title` line that carries a uuid and no parent, and
+  // taken as the newest record it made the whole conversation that one
+  // line: the cold gate's compaction of a fresh merge workspace's fork found
+  // "nothing to summarize" (2026-11-22 18:19:38, merge-progress-exit-race-fix).
+  if (canHeadChain(record)) into.last = record.uuid;
 }
 
 /** Whether RECORD can be the conversation's newest: a main-thread record that joins the chain. */
@@ -355,6 +339,9 @@ export function createTranscriptIndex(
       }
       return { kind: "read", value: act(fd, stat.size) };
     } catch (err) {
+      // A READ THAT FAILED PART WAY TOOK IN RECORDS NO OFFSET COVERS. They are
+      // forgotten with the rest, since the file may not hold them next time.
+      forget();
       return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
     } finally {
       closeSync(fd);
@@ -368,19 +355,11 @@ export function createTranscriptIndex(
    */
   const takeIn = (limit: number): FileRead<{ readonly tail: string; readonly more: boolean }> =>
     onFile((fd, size) => {
-      const gained = size - offset;
-      for (let length = Math.min(limit, gained); ; length = Math.min(length * 2, gained)) {
-        const grown = Buffer.alloc(length);
-        const got = readSync(fd, grown, 0, length, offset);
-        const bytes = grown.subarray(0, got);
-        const newline = bytes.lastIndexOf(0x0a);
-        if (newline < 0 && length < gained) continue;
-        if (newline >= 0) {
-          ingest(bytes.toString("utf8", 0, newline), taken, project);
-          offset += newline + 1;
-        }
-        return { tail: bytes.toString("utf8", newline + 1), more: length < gained };
-      }
+      if (size === offset) return { tail: "", more: false };
+      const into = taken;
+      const { end, tail, readTo } = readCompleteLines(fd, offset, (line) => ingest(line, into, project), limit);
+      offset = end;
+      return { tail, more: readTo < size };
     });
 
   /** Take in the whole file, slice by slice. */
@@ -732,11 +711,17 @@ export function liveEnd(transcript: Pick<TranscriptChain, "chain">, rolledBackPr
   return { kind: "cut", promptUuid: earliest.uuid, forkPoint };
 }
 
+/** A read of the chain that ended without one: no transcript, or one that could not be read. */
+type NoChain = Exclude<ChainRead, { readonly kind: "ok" }>;
+
 /** The live conversation: the transcript's chain ended by {@link liveEnd}. */
-export type LiveChainRead =
-  | { readonly kind: "ok"; readonly transcript: TranscriptChain; readonly end: LiveEnd }
-  | { readonly kind: "no_transcript" }
-  | { readonly kind: "unreadable"; readonly detail: string };
+export type LiveChainRead = { readonly kind: "ok"; readonly transcript: TranscriptChain; readonly end: LiveEnd } | NoChain;
+
+/**
+ * A chain read from the file's end ({@link readNewestChain}): only the records
+ * back to its first one were read, so it answers no question about any other.
+ */
+export type NewestChain = Pick<TranscriptChain, "chain" | "walked">;
 
 /**
  * The live conversation at `file`, after the rollbacks whose prompts are
@@ -745,8 +730,12 @@ export type LiveChainRead =
  * (engine/conversation-text.ts), which the chain's slices do not keep. A
  * one-shot read, never cached, so no conversation stays in memory after it.
  */
-export function readLiveConversation(file: string, rolledBackPromptUuids: ReadonlySet<string>): LiveChainRead {
-  return readLiveChain(createTranscriptIndex(file, wholeRecord), rolledBackPromptUuids);
+export function readLiveConversation(
+  file: string,
+  rolledBackPromptUuids: ReadonlySet<string>,
+): { readonly kind: "ok"; readonly transcript: NewestChain; readonly end: LiveEnd } | NoChain {
+  const read = readNewestChain(file);
+  return read.kind === "ok" ? endLiveChain(file, read.transcript, rolledBackPromptUuids) : read;
 }
 
 /**
@@ -756,50 +745,68 @@ export function readLiveConversation(file: string, rolledBackPromptUuids: Readon
  * conversation empty: its chain is read as holding nothing.
  */
 export function readLiveChain(index: TranscriptIndex, rolledBackPromptUuids: ReadonlySet<string>): LiveChainRead {
-  const file = index.file;
   const read = index.read();
-  if (read.kind !== "ok") return read;
-  const end = liveEnd(read.transcript, rolledBackPromptUuids);
+  return read.kind === "ok" ? endLiveChain(index.file, read.transcript, rolledBackPromptUuids) : read;
+}
+
+/** TRANSCRIPT's chain ended by {@link liveEnd}, and where it ended. */
+function endLiveChain<T extends NewestChain>(
+  file: string,
+  transcript: T,
+  rolledBackPromptUuids: ReadonlySet<string>,
+): { readonly kind: "ok"; readonly transcript: T; readonly end: LiveEnd } {
+  const end = liveEnd(transcript, rolledBackPromptUuids);
   switch (end.kind) {
     case "whole":
-      return { kind: "ok", transcript: read.transcript, end };
+      return { kind: "ok", transcript, end };
     case "empty":
       LOGGER.debug(
         { file, prompt_uuid: end.promptUuid },
         "the conversation is empty: a rolled-back prompt opens the transcript's chain",
       );
-      return { kind: "ok", transcript: { ...read.transcript, chain: [] }, end };
+      return { kind: "ok", transcript: { ...transcript, chain: [] }, end };
     case "cut": {
-      const chain = read.transcript.chain;
+      const chain = transcript.chain;
       const at = chain.findIndex((entry) => entry.uuid === end.forkPoint);
       LOGGER.debug(
         { file, prompt_uuid: end.promptUuid, fork_point: end.forkPoint },
         "the conversation ends before a rolled-back prompt still at the transcript's tail",
       );
-      return { kind: "ok", transcript: { ...read.transcript, chain: chain.slice(0, at + 1) }, end };
+      return { kind: "ok", transcript: { ...transcript, chain: chain.slice(0, at + 1) }, end };
     }
   }
 }
 
 /** Where the live conversation ends, or why that cannot be said. */
-export type LiveEndRead =
-  | { readonly kind: "ok"; readonly end: LiveEnd }
-  | { readonly kind: "no_transcript" }
-  | { readonly kind: "unreadable"; readonly detail: string };
+export type LiveEndRead = { readonly kind: "ok"; readonly end: LiveEnd } | NoChain;
 
 /**
  * Where the live conversation at `file` ends, as {@link readLiveChain} says
- * it, read from the file's END: a start needs the end alone, and its chain
- * reaches back only to the newest compaction, so the records before that are
- * never parsed. Nothing is kept: the index a rollback plans on
+ * it, read from the file's end. Nothing is kept: the index a rollback plans on
  * ({@link createTranscriptIndex}) is a session's, read once one runs.
+ */
+export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<string>): LiveEndRead {
+  const read = readNewestChain(file, chainRecordOf);
+  return read.kind === "ok" ? { kind: "ok", end: liveEnd(read.transcript, rolledBackPromptUuids) } : read;
+}
+
+/**
+ * The chain from the newest record of the transcript at `file`, each record as
+ * PROJECT keeps it (whole, unless told otherwise), read from the file's END: a
+ * chain reaches back only to the newest compaction, so the records before that
+ * are never read. Holding a 202 MB file's records to walk the last of them took
+ * a shim to 852 MB (measured 2026-12-23). A conversation that never compacted
+ * is live whole, and every record of it is held.
  *
  * THE SAME CHAIN AS A WHOLE READ. Read newest first, the first record met
  * under a uuid is the one that replaces every earlier one, so a parent already
  * met is final, and one not met yet is read for. A chain that names a record
  * the file does not hold reads to the file's start and is broken there.
  */
-export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<string>): LiveEndRead {
+export function readNewestChain(
+  file: string,
+  project: (record: Partial<ChainRecord>) => ChainRecord = wholeRecord,
+): { readonly kind: "ok"; readonly transcript: NewestChain } | NoChain {
   const byUuid = new Map<string, ChainRecord>();
   const walked = new Set<string>();
   let head: string | undefined;
@@ -808,7 +815,7 @@ export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<str
     readLinesFromEnd(file, (raw) => {
       const record = identifiedRecord(raw);
       if (record === undefined) return false;
-      if (!byUuid.has(record.uuid)) byUuid.set(record.uuid, chainRecordOf(record));
+      if (!byUuid.has(record.uuid)) byUuid.set(record.uuid, project(record));
       if (head === undefined && canHeadChain(record)) head = wanted = record.uuid;
       while (wanted !== undefined) {
         const next = byUuid.get(wanted);
@@ -823,11 +830,10 @@ export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<str
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "no_transcript" };
     const detail = err instanceof Error ? err.message : String(err);
-    LOGGER.error({ file, cause: detail }, "the vendor transcript could not be read back to where its conversation ends");
+    LOGGER.error({ file, cause: detail }, "the vendor transcript could not be read back to where its conversation starts");
     return { kind: "unreadable", detail };
   }
-  const read = walkChain(file, byUuid, head);
-  return read.kind === "ok" ? { kind: "ok", end: liveEnd(read.transcript, rolledBackPromptUuids) } : read;
+  return walkChain(file, byUuid, head);
 }
 
 /**

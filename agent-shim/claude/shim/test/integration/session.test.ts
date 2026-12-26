@@ -2293,18 +2293,18 @@ describe("a skill installed mid-session", () => {
     if (shim === undefined || context.task.result?.state !== "fail") return;
     const records = shim.log
       .records()
-      .filter((r) => r.operation === "shim.engine.skill_watch" || r.message.includes("skill set changed"));
+      .filter((r) => r.operation === "shim.engine.skill_watch" || r.operation === "shim.engine.skill_reload");
     process.stderr.write(
       `${context.task.name}: the shim's skill-watch records (${records.length}):\n${records.map((r) => JSON.stringify(r)).join("\n")}\n`,
     );
   });
 
-  /** Read the watch until a skills-changed statement arrives, answering its paths. */
-  async function awaitSkillsChanged(watch: ReturnType<typeof watchSession>): Promise<string[]> {
+  /** Read the watch until a command catalog lists NAME, answering its description. */
+  async function awaitListed(watch: ReturnType<typeof watchSession>, name: string): Promise<string | undefined> {
     for (;;) {
-      const frame = await watch.next();
-      const update = sessionUpdate(frame);
-      if (update.update.case === "skillsChanged") return update.update.value.paths;
+      const { update } = sessionUpdate(await watch.next());
+      const listed = update.case === "commandCatalog" ? update.value.commands.find((entry) => entry.name === name) : undefined;
+      if (listed !== undefined) return listed.description;
     }
   }
 
@@ -2318,7 +2318,7 @@ describe("a skill installed mid-session", () => {
 
   /**
    * The "skills" group's session, its account skills directory made before
-   * the session started: a skill installed here is stated on every watch, so
+   * the session started: a skill installed here joins its catalog, so
    * these cases keep it off the canonical session.
    */
   function skillsSession(): Promise<ShimHandle> {
@@ -2331,27 +2331,25 @@ describe("a skill installed mid-session", () => {
     return skillsShim;
   }
 
-  test("into the account's skills directory is stated as a stale skill set", async () => {
+  test("into the account's skills directory joins the running session's catalog", async () => {
     const shim = await skillsSession();
     shimOfTest = shim;
     const watch = watchSession(shim);
 
     installSkill(join(shim.dirs.configDir, "skills"), "zettel-workspaces");
 
-    const paths = await awaitSkillsChanged(watch);
-    expect(paths.some((changed) => changed.includes("zettel-workspaces"))).toBe(true);
+    expect(await awaitListed(watch, "zettel-workspaces")).toBe("the zettel-workspaces skill");
     watch.close();
   });
 
-  test("into a worktree skills directory that did not exist at the start is stated too", async () => {
+  test("into a worktree skills directory that did not exist at the start joins it too", async () => {
     const shim = await skillsSession();
     shimOfTest = shim;
     const watch = watchSession(shim);
 
     installSkill(join(shim.dirs.workspace, ".claude", "skills"), "repo-skill");
 
-    const paths = await awaitSkillsChanged(watch);
-    expect(paths.length).toBeGreaterThan(0);
+    expect(await awaitListed(watch, "repo-skill")).toBe("the repo-skill skill");
     watch.close();
   });
 });

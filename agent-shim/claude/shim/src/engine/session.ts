@@ -181,7 +181,7 @@ import { compactionIdField, compactionTracker, fastModeUpdate } from "../convert
 import { SerialProbe } from "./serial-probe.js";
 import { InFlight, type InFlightOutcome } from "./in-flight.js";
 import { planUsageUpdate } from "../convert/plan-usage.js";
-import { backupPath, backupTranscript } from "./backup.js";
+import { backupPath, createTranscriptBackups } from "./backup.js";
 import {
   appendCompactionLines,
   compactionLines,
@@ -199,7 +199,6 @@ import {
   cacheRequestOf,
   judgeCold,
   readColdFacts,
-  readTranscriptFacts,
   sessionCacheLapse,
   sessionCold,
   underColdGateFloor,
@@ -283,6 +282,7 @@ import {
   vendorErrorRetryUpdate,
   type RateLimitReading,
 } from "./vendor-error-retry.js";
+import { SkillReload, type SkillReloadOutcome } from "./skill-reload.js";
 import { REAL_SKILL_WATCH_FS, SkillSetWatch, skillDirsOf, type SkillWatchFs } from "./skill-watch.js";
 import { networkReach, type NetworkReach } from "./network-reach.js";
 import {
@@ -419,6 +419,8 @@ const UNSPAWNABLE_ERRNOS: ReadonlySet<string> = new Set(["ENOENT", "EACCES"]);
 /** A session query's vendor child, as its spawner reported it. */
 interface VendorChild {
   spawned: boolean;
+  /** Its end was reported: set ahead of the SDK hearing of it, so before any call the end rejects. */
+  exited: boolean;
   /** What lets the child go, when it is held outside this shim. */
   held?: HeldChildControl;
   readonly ended: Settleable<VendorEnd>;
@@ -753,6 +755,9 @@ export const INIT_TIMEOUT_MS = 45_000;
  * doubling meets {@link INIT_TIMEOUT_MS}.
  */
 export const LIVE_SIGNAL_TIMEOUT_MS = 25_000;
+
+/** The healthy worst case that bound stands on, the p99 above, which a record of it names. */
+const LIVE_SIGNAL_EXPECTED_MS = 10_600;
 
 /**
  * The liveness bound a start gives the vendor after MISSES starts in a row the
@@ -1130,9 +1135,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   });
 
   /**
-   * The vendor's skill set gone stale on disk, once the watch first saw a
-   * change, and never withdrawn: only a new vendor process loads the current
-   * set, and the daemon answers the statement by replacing this shim.
+   * The vendor's skill set gone stale where nothing here can cure it: the watch
+   * broke, or the vendor refused to load its skills again. Never withdrawn:
+   * only a new shim arms a new watch over a new vendor process, and the daemon
+   * answers the statement by replacing this one.
    */
   let skillsStale: conversationv1.SessionSkillsChanged | undefined;
   /**
@@ -1141,27 +1147,73 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * loaded its skills is then always seen, and one before is in what it
    * loaded, so no change can fall between the two.
    */
-  const skillWatch = new SkillSetWatch(
-    skillDirsOf(deps.env.configDir, deps.env.cwd),
-    deps.skillWatchFs ?? REAL_SKILL_WATCH_FS,
-    (changed) => noteSkillsChanged(changed),
-  );
+  const skillWatchFs = deps.skillWatchFs ?? REAL_SKILL_WATCH_FS;
+  const skillWatch = new SkillSetWatch(skillDirsOf(deps.env.configDir, deps.env.cwd), skillWatchFs, {
+    changed: (at) => skillReload.noteChange(at),
+    broken: (at) => stateSkillsStale([at], "the watch on them broke"),
+  });
+  /** Loads a changed skill set into the running vendor (engine/skill-reload.ts). */
+  const skillReload = new SkillReload({
+    after: (ms, fn) => skillWatchFs.after(ms, fn),
+    reload: reloadSkills,
+    refused: (paths) => stateSkillsStale(paths, "the vendor did not load them again"),
+  });
 
   /**
-   * A change on a skills directory the vendor loads from: the first one makes
-   * the set stale and states it; a later one only adds to the record, since
-   * the replacement owed is already asked for.
+   * Ask the running vendor to load its skills again, then restate the catalog
+   * they make.
+   *
+   * THE BOUND IS A START'S, not a reload's 7 to 99ms: a query that replaced
+   * another is asked as soon as it opens, so the answer may wait for its child
+   * to boot (LIVE_SIGNAL_TIMEOUT_MS says how long that takes).
    */
-  function noteSkillsChanged(changed: string): void {
-    const context = { changed, vendor_session_id: identity?.vendorSessionId ?? "" };
+  async function reloadSkills(): Promise<SkillReloadOutcome> {
+    // NOTHING IS ASKED OF A CHILD BEING HANDED OVER: the state it goes with is
+    // written, and the next shim finds what it has not loaded. The wait is on
+    // the hand-over's outcome, never on `served`, which rejects once the
+    // session is let go.
+    await detach.settled;
+    if (detach.detached) return { kind: "no_query" };
+    const active = query;
+    if (!started || active === undefined) return { kind: "no_query" };
+    // READ BEFORE THE ASK, so what it says was loaded is never newer than what was.
+    const standing = skillWatch.standing();
+    const boundMs = deps.liveSignalTimeoutMs ?? LIVE_SIGNAL_TIMEOUT_MS;
+    let skills: number;
+    try {
+      const answer = await withinBound(active.reloadSkills(), boundMs, "reloadSkills");
+      skills = answer.skills.length;
+    } catch (err) {
+      // A QUERY THAT ENDED REFUSED NOTHING, whoever ended it: the session's own
+      // close, or the child's exit, which its own path records.
+      if (closedBySession(active) || childOf.get(active)?.exited === true) return { kind: "no_query" };
+      const cause = err instanceof Error ? err.message : String(err);
+      return { kind: "refused", detail: err instanceof BoundExceededError ? { cause, bound_ms: boundMs, expected_ms: LIVE_SIGNAL_EXPECTED_MS } : { cause } };
+    }
+    skillWatch.noteLoaded(standing);
+    // NOT AWAITED, EITHER OF THEM: a read the vendor never answers must not
+    // hold the next reload. The context reading names each skill's file, which
+    // the catalog joins.
+    void pushCommandCatalog();
+    void pushContextUsage();
+    return { kind: "reloaded", skills };
+  }
+
+  /**
+   * The running vendor cannot be brought to the skills on disk, for CAUSE: the
+   * first time states it, and a later one only adds to the record, since the
+   * replacement owed is already asked for.
+   */
+  function stateSkillsStale(paths: readonly string[], cause: string): void {
+    const context = { changed: paths, cause, vendor_session_id: identity?.vendorSessionId ?? "" };
     if (skillsStale !== undefined) {
-      LOGGER.debug(context, "another change to the vendor's skills; the replacement is already owed");
+      LOGGER.debug(context, "the vendor's skills are stale again; the replacement is already owed");
       return;
     }
-    skillsStale = create(conversationv1.SessionSkillsChangedSchema, { paths: [changed] });
+    skillsStale = create(conversationv1.SessionSkillsChangedSchema, { paths: [...paths] });
     LOGGER.info(
       context,
-      "the vendor's skill set changed on disk; the vendor loaded its skills at its start, so the session is owed a new vendor process at its next idle point",
+      "the running vendor cannot be brought to the skills on disk; the session is owed a new shim at its next idle point",
     );
     pushes.push(create(conversationv1.SessionUpdateSchema, { update: { case: "skillsChanged", value: skillsStale } }));
   }
@@ -2724,9 +2776,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     await pushModelCatalog();
     // THE COMMAND CATALOG IS RE-READ WITH THE REST; an unchanged one pushes
     // nothing. A skill installed mid-session does NOT reach it this way: the
-    // vendor loads its skills once, at its start (measured 2026-10-23), so
-    // that change arrives through the skill watch and a new vendor process
-    // (`skillWatch`, SessionSkillsChanged).
+    // vendor lists the skills it last loaded, and it loads them again only when
+    // the skill watch has it asked (`skillReload`), which re-reads this too.
     await pushCommandCatalog();
     // The level the vendor sends can move under a turn (a vendor-side model
     // fallback), so it is re-read with the rest.
@@ -3991,6 +4042,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }
     }
   }
+
+  const backupTranscript = createTranscriptBackups();
 
   /** Repair a conversation's transcript, and its backup with it, before the vendor reads it. */
   function repairConversation(vendorSessionId: string): RepairedConversation | undefined {
@@ -6297,7 +6350,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const queue = new PromptQueue();
     const controller = new AbortController();
     const sessionKind = sessionProfile().kind;
-    const child: VendorChild = { spawned: false, ended: settleable<VendorEnd>() };
+    const child: VendorChild = { spawned: false, exited: false, ended: settleable<VendorEnd>() };
     const created = await openQuery({
       profile: sessionProfile(),
       // EVERY AGENT SESSION'S QUERY ECHOES ITS USER MESSAGES, so Remote
@@ -6315,6 +6368,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         child.spawned = true;
       },
       onChildExit: (exit) => {
+        child.exited = true;
         noteVendorExit(exit);
         if (child.held !== undefined) childRecord.forget(child.held.ref);
         child.ended.resolve(exit);
@@ -6349,6 +6403,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const park: LoopPark = { at: "vendor", message: "", sinceMs: deps.nowMs() };
     loopPark = park;
     loop = runLoop(created, park, released.signal);
+    if (started) skillReload.opened();
     // THE BRIDGE IN FORCE IS PUT BACK ON EVERY NEW VENDOR PROCESS, re-binding
     // the same claude.ai session (engine/remote-control.ts). Not awaited: the
     // bridge is the vendor's own connection, and nothing the query does next
@@ -7143,6 +7198,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     timeline.ended("context_cuts");
     started = true;
+    skillReload.opened();
     // THE CATALOG IS ALREADY IN HAND: `proveLive` pulled it, because that pull
     // IS the round-trip the start settled on. Pulling it a second time here
     // would spend a control call to learn what the opening already knows.
@@ -8776,9 +8832,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     // A MODEL SWITCH IS A COLD CACHE — the cache is per model — so the refusal
     // is immediate and above the caller's own threshold, not a warning after.
-    const facts = readTranscriptFacts(
-      transcriptPath(deps.env.configDir, deps.env.cwd, identity.vendorSessionId),
-    );
+    const facts = readColdFacts(transcriptPath(deps.env.configDir, deps.env.cwd, identity.vendorSessionId));
     if (
       facts !== undefined &&
       model.name !== effectiveModel &&
@@ -9810,6 +9864,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // teardown ends the process, and the exit releases every watch in under
     // 20ms, so the teardown only stops the watch reporting (skill-watch.ts).
     skillWatch.abandon();
+    skillReload.abandon();
     pushes.standDown();
     await releaseClaims();
   }
@@ -10342,6 +10397,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   async function letGo(): Promise<void> {
     standingDown = true;
+    // BEFORE ANYTHING IS AWAITED: the skills are the next shim's to watch and load.
+    skillWatch.abandon();
+    skillReload.abandon();
     const active = query;
     query = undefined;
     prompts = undefined;
@@ -10351,7 +10409,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // EVERY TAIL IS SERVED THROUGH WHAT THIS SHIM WROTE, then ends: the reader
     // opens it again on the next shim from there.
     await concludeWatchers();
-    skillWatch.abandon();
     pushes.standDown();
     await releaseClaims();
   }
@@ -10422,6 +10479,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       await new Promise((resolve) => setImmediate(resolve));
       const withdrawn = gate.rejoined("the vendor put every ask it still waits on to this shim");
       started = true;
+      skillReload.opened();
       LOGGER.info(
         {
           vendor_session_id: carry.identity.vendorSessionId,

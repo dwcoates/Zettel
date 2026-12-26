@@ -14,8 +14,8 @@
 # visible instead of leaving it to be rediscovered during a debugging session.
 #
 # Systems reported: daemon, shim, webapp, shim-store, shim-claude-sidecar, learn, zettel-tests, zettel-wifi, zettel-watcher, zettel-login, zettel-chessboard, zettel-newsdigest, zettel-resources,
-# shim-lock, and on macOS launcher (Zettel.app, installed in ~/Applications). shim-lock has no long-lived process — it lives exactly as long as
-# the claim it holds — so it reports staleness only, never a running build. So
+# shim-lock, and on macOS launcher (Zettel.app, installed in ~/Applications). shim-lock has no long-lived process — it takes
+# a claim and exits — so it reports staleness only, never a running build. So
 # does vendor-holder: each one lives as long as its vendor child, on the build
 # that child was started under, which no deploy replaces.
 #

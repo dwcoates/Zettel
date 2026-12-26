@@ -2,20 +2,20 @@
  * engine/skill-watch.ts — the watch on the directories the vendor loads its
  * skills from.
  *
- * THE VENDOR LOADS ITS SKILLS ONCE, AT ITS PROCESS'S START (measured
- * 2026-10-23, claude-agent-sdk 0.3.280: a skill written into the account's or
+ * THE VENDOR DOES NOT WATCH THEM ITSELF (measured 2026-10-23 and 2026-12-24,
+ * claude-agent-sdk 0.3.280 and 0.3.354: a skill written into the account's or
  * the worktree's skills directory after the start is not listed by
  * `supportedCommands()` 2s or 10s later). So a skill installed, changed or
- * removed mid-session reaches the catalog only through a new vendor process,
- * and this watch is what tells the session that one is owed
- * (`conversation.v1.SessionSkillsChanged`).
+ * removed mid-session reaches the session only when the vendor is asked to load
+ * its skills again (engine/skill-reload.ts), and this watch is what tells the
+ * session to ask.
  *
  * WHAT COUNTS AS A CHANGE is what the catalog is made of: an entry of a skills
  * directory appearing or going (a skill installed, removed or relinked), and a
  * skill's own `SKILL.md`, whose frontmatter names and describes it. Any other
  * file inside a skill's directory does not count: some skills keep state there
- * (notes, last-update stamps), and a session must not be replaced every time a
- * skill writes its own state.
+ * (notes, last-update stamps), and a session must not load its skills again every
+ * time a skill writes its own state.
  *
  * KERNEL-DRIVEN, NEVER A POLL. Every directory is watched with the platform's
  * own notification (`fs.watch`), non-recursively, and a skill reached through a
@@ -36,12 +36,14 @@
  * the gap is found by comparing the skills as they stood when the watch armed
  * with how they stand once it is live, and reported as a change.
  *
- * A WATCH THAT FAILS IS A CHANGE. A broken watch may have missed one, and the
- * replacement a change costs is cheap next to a session that silently never
- * learns its skills, so the failure is recorded at ERROR and reported as a
- * change. It is not re-armed here: the change gets this shim replaced, and the
- * replacement arms a watch of its own, where a re-arm loop on a failure that
- * persists (no descriptors left) would spin.
+ * A WATCH THAT FAILS IS REPORTED BROKEN. It may have missed a change and will
+ * miss the next, which loading the skills again does not cure, and a
+ * replacement shim is cheap next to a session that silently never learns its
+ * skills. So the failure is recorded at ERROR and the session states its set
+ * stale (`conversation.v1.SessionSkillsChanged`). It is not re-armed here: the
+ * statement gets this shim replaced, and the replacement arms a watch of its
+ * own, where a re-arm loop on a failure that persists (no descriptors left)
+ * would spin.
  *
  * THE TEARDOWN ABANDONS THE WATCH, IT DOES NOT CLOSE IT (measured 2026-11-23,
  * node 24.2 on macOS at a load average of 9). Each `FSWatcher.close()` of a
@@ -134,7 +136,7 @@ const LIVE_EXPECTED_MS = 3_542;
  * written, so the shim's event loop was running and the platform stream was
  * late). The bound is three times the worst completed measurement,
  * LIVE_EXPECTED_MS, rounded down to the hundred. Past it, the watch is
- * recorded at ERROR and reported as a change, as a failed watch is.
+ * recorded at ERROR and reported broken, as a failed watch is.
  */
 export const LIVE_BOUND_MS = 10_600;
 
@@ -201,11 +203,15 @@ export function skillDirsOf(configDir: string, cwd: string): string[] {
   return [path.join(configDir, "skills"), path.join(cwd, ".claude", "skills")];
 }
 
-/**
- * The watch on every skills directory in ROOTS. ON_CHANGE is called with the
- * path whose change it saw, once per event; the caller decides what a change
- * means.
- */
+/** What a watch tells its session, once per event; the session decides what each means. */
+export interface SkillWatchListener {
+  /** The skills at this path changed. */
+  readonly changed: (at: string) => void;
+  /** The watch on this path no longer sees changes, and may have missed one. */
+  readonly broken: (at: string) => void;
+}
+
+/** The watch on every skills directory in ROOTS. */
 export class SkillSetWatch {
   private readonly roots: RootWatch[];
   private started = false;
@@ -213,17 +219,19 @@ export class SkillSetWatch {
   private endProbe: (() => void) | undefined;
   private abandoned = false;
   /**
-   * The skills the watch compares against once it is live, until it has: as it
-   * found them, or as the shim before this one left them ({@link adopt}).
+   * The skills as the vendor last loaded them, or older, never newer: as they
+   * stood when the watch armed (before the vendor started), when the vendor
+   * was last asked to load them ({@link noteLoaded}), or as the shim before
+   * this one handed them on ({@link adopt}).
    */
-  private baseline: readonly Inventory[] | undefined;
+  private loaded: readonly Inventory[] | undefined;
 
   constructor(
     roots: readonly string[],
     private readonly fsys: SkillWatchFs,
-    private readonly onChange: (changed: string) => void,
+    private readonly listener: SkillWatchListener,
   ) {
-    this.roots = roots.map((root) => new RootWatch(root, fsys, onChange));
+    this.roots = roots.map((root) => new RootWatch(root, fsys, listener));
   }
 
   /** Arm every watch, then prove it live (`awaitLive`). A second call does nothing. */
@@ -231,26 +239,39 @@ export class SkillSetWatch {
     if (this.started) return;
     this.started = true;
     for (const root of this.roots) root.arm();
-    this.baseline ??= this.roots.map((root) => root.inventory());
-    this.awaitLive(this.baseline);
+    this.loaded ??= this.standing();
+    this.awaitLive();
+  }
+
+  /** The skills as they stand on disk now. */
+  standing(): readonly Inventory[] {
+    return this.roots.map((root) => root.inventory());
+  }
+
+  /** The vendor loaded its skills again: at least AS they stood just before it was asked. */
+  noteLoaded(as: readonly Inventory[]): void {
+    this.loaded = as;
   }
 
   /**
    * The skills the next shim compares against, which a detaching shim hands
-   * over (engine/carry.ts): as they stand, or, from a watch not yet live, its
-   * own baseline, since a change since then is one nobody has reported.
+   * over (engine/carry.ts): AS THE VENDOR LAST LOADED THEM, never as they
+   * stand. A change whose event has not arrived yet, or whose reload has not
+   * run, would otherwise be in what the next shim compares with and never seen
+   * again, over a vendor process that still holds the old skill.
    */
   carry(): readonly Inventory[] {
-    return this.baseline ?? this.roots.map((root) => root.inventory());
+    if (this.loaded === undefined) throw new Error("skill watch: a watch that never started was asked for its state");
+    return this.loaded;
   }
 
   /**
-   * Compare against the skills as the shim before this one left them, once the
-   * watch is live: a skill that changed while no shim watched is then reported
-   * as any other change is. Called before {@link start}.
+   * Compare against the skills the vendor taken over has loaded, once the watch
+   * is live: every one that differs is then reported as any other change is.
+   * Called before {@link start}.
    */
   adopt(carried: readonly Inventory[]): void {
-    this.baseline = carried;
+    this.loaded = carried;
   }
 
   /**
@@ -267,13 +288,13 @@ export class SkillSetWatch {
   }
 
   /**
-   * THE WATCH IS LIVE ONCE THE PROBE IS SEEN (see the file header). BEFORE is
-   * every root's inventory as it stood when the watch armed; once live, each
-   * root whose inventory moved is re-armed and its changes reported. Past
+   * THE WATCH IS LIVE ONCE THE PROBE IS SEEN (see the file header). Once live,
+   * each root that differs from what the vendor loaded is re-armed and its
+   * changes reported. Past
    * LIVE_BOUND_MS, or when the probe cannot run at all, every root is reported
-   * as a change, as a failed watch is.
+   * broken, as a failed watch is.
    */
-  private awaitLive(before: readonly Inventory[]): void {
+  private awaitLive(): void {
     const startedAt = this.fsys.now();
     let probe: ProbeDir;
     try {
@@ -296,7 +317,6 @@ export class SkillSetWatch {
     const settle = (): void => {
       if (this.endProbe === undefined) return;
       this.endProbe = undefined;
-      this.baseline = undefined;
       for (const stop of stops) stop();
       probe.remove();
     };
@@ -311,7 +331,7 @@ export class SkillSetWatch {
             { live_ms: Math.round(this.fsys.now() - startedAt), probes },
             "the watch on the vendor's skills is live",
           );
-          this.catchUp(before);
+          this.catchUp(this.carry());
         },
         (err) => {
           if (this.endProbe === undefined) return;
@@ -335,36 +355,36 @@ export class SkillSetWatch {
           probes,
           roots: this.roots.map((root) => root.root),
         },
-        "the watch on the vendor's skills did not come live within its bound; reporting every skills directory as a change, which gets the shim replaced",
+        "the watch on the vendor's skills did not come live within its bound; reporting every skills directory's watch broken, which gets the shim replaced",
       );
-      for (const root of this.roots) this.onChange(root.root);
+      for (const root of this.roots) this.listener.broken(root.root);
     }));
     stops.push(this.fsys.every(PROBE_EVERY_MS, write));
     write();
   }
 
-  /** Report what changed between BEFORE and now, root by root, re-arming each root that moved. */
-  private catchUp(before: readonly Inventory[]): void {
+  /** Report what changed between LOADED and now, root by root, re-arming each root that moved. */
+  private catchUp(loaded: readonly Inventory[]): void {
     this.roots.forEach((root, i) => {
-      const changed = changedPaths(before[i] ?? new Map(), root.inventory());
+      const changed = changedPaths(loaded[i] ?? new Map(), root.inventory());
       if (changed.length === 0) return;
       LOGGER.info(
         { skills_dir: root.root, changed },
-        "the vendor's skills changed while the watch was coming live; re-arming and reporting it",
+        "the skills on disk are not the ones the vendor loaded, found as the watch came live; re-arming and reporting it",
       );
       root.arm();
-      for (const at of changed) this.onChange(at);
+      for (const at of changed) this.listener.changed(at);
     });
   }
 
-  /** The probe could not run while it was WHEN: recorded at ERROR, and every root reported as a change. */
+  /** The probe could not run while it was WHEN: recorded at ERROR, and every root reported broken. */
   private probeFailed(when: string, err: unknown): void {
     this.endProbe = undefined;
     LOGGER.error(
       { when, cause: err instanceof Error ? err.message : String(err), roots: this.roots.map((root) => root.root) },
-      "the watch on the vendor's skills could not prove itself live; reporting every skills directory as a change, which gets the shim replaced",
+      "the watch on the vendor's skills could not prove itself live; reporting every skills directory's watch broken, which gets the shim replaced",
     );
-    for (const root of this.roots) this.onChange(root.root);
+    for (const root of this.roots) this.listener.broken(root.root);
   }
 }
 
@@ -413,7 +433,7 @@ class RootWatch {
   constructor(
     readonly root: string,
     private readonly fsys: SkillWatchFs,
-    private readonly onChange: (changed: string) => void,
+    private readonly listener: SkillWatchListener,
   ) {}
 
   /** Watch the skills directory, or the nearest ancestor it would appear under. */
@@ -464,18 +484,18 @@ class RootWatch {
   private onAppeared(): void {
     if (this.closed) return;
     this.arm();
-    if (this.fsys.entries(this.root) !== undefined) this.onChange(this.root);
+    if (this.fsys.entries(this.root) !== undefined) this.listener.changed(this.root);
   }
 
   private onRootEvent(name: string | null): void {
     if (this.closed) return;
     if (this.fsys.entries(this.root) === undefined) {
       // THE DIRECTORY ITSELF WENT: every skill it held went with it.
-      this.onChange(this.root);
+      this.listener.changed(this.root);
       this.arm();
       return;
     }
-    this.onChange(name === null ? this.root : path.join(this.root, name));
+    this.listener.changed(name === null ? this.root : path.join(this.root, name));
     this.rescan();
   }
 
@@ -496,7 +516,7 @@ class RootWatch {
       if (this.skills.has(entry)) continue;
       const watch = this.watch(target, (name) => {
         if (this.closed) return;
-        if (name === null || name === SKILL_FILE) this.onChange(path.join(target, SKILL_FILE));
+        if (name === null || name === SKILL_FILE) this.listener.changed(path.join(target, SKILL_FILE));
       });
       if (watch !== undefined) this.skills.set(entry, { target, watch });
     }
@@ -509,16 +529,16 @@ class RootWatch {
 
   /**
    * Watch DIR. A directory that cannot be watched, at the start or later, is
-   * a change the watch may have missed: recorded at ERROR and reported.
+   * a change the watch may have missed: recorded at ERROR and reported broken.
    */
   private watch(dir: string, onEvent: (name: string | null) => void): DirWatch | undefined {
     const failed = (err: Error, when: string): void => {
       if (this.closed) return;
       LOGGER.error(
         { skills_dir: this.root, watched: dir, when, cause: err.message },
-        "a watch on the vendor's skills failed; reporting it as a change, which gets the shim replaced",
+        "a watch on the vendor's skills failed; reporting it broken, which gets the shim replaced",
       );
-      this.onChange(dir);
+      this.listener.broken(dir);
     };
     // EVERY EVENT IS RECORDED AS IT ARRIVES, before it is judged, so the log
     // tells a change the platform never reported from one that was reported

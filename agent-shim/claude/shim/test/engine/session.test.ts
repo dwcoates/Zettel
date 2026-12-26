@@ -74,6 +74,7 @@ import type { ForkVendorSession } from "../../src/engine/fork-session.js";
 import { ManualScheduler, RecordingFold, RecordingPersistence, ScriptedProbe, ownedBy, ownedBySession, ScriptedQuery, emitSummary, errorResultMessage, hookResponse, initMessage, resultMessage, unexpectedInference, unexpectedVendorFork } from "./fakes.js";
 import { DENIED_WITHOUT_REASON } from "../../src/engine/deny-result.js";
 import { projectDir, transcriptPath } from "../../src/engine/vendor-paths.js";
+import { SETTLE_MS } from "../../src/engine/skill-reload.js";
 import { FakeSkillWatchFs } from "./skill-watch-fake.js";
 import type { SkillWatchFs } from "../../src/engine/skill-watch.js";
 import { agentProfile } from "../service/requests.js";
@@ -750,6 +751,51 @@ async function started(h: Harness): Promise<shimv1.StartSessionResponse> {
   const sessionId = freshSessionId(first.spec);
   first.query.emit(initMessage({ sessionId }));
   return pending;
+}
+
+/** A started session with three turns on disk, rolled back to turn-1 so its query is replaced. */
+async function rolledBack(
+  options: Parameters<typeof harness>[0] = {},
+  bridge?: shimv1.SetSessionRemoteControlRequest,
+  arrange?: (h: Harness) => Promise<void>,
+): Promise<Harness> {
+  /** A user prompt record of `turn`, chained under `parent`. */
+  const promptLine = (turn: string, parent: string | null): Record<string, unknown> => ({
+    type: "user",
+    uuid: promptVendorUuid(turn),
+    parentUuid: parent,
+    message: { role: "user", content: `prompt of ${turn}` },
+  });
+  const answerLine = (uuid: string, parent: string): Record<string, unknown> => ({
+    type: "assistant",
+    uuid,
+    parentUuid: parent,
+    message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
+  });
+  const h = harness(options);
+  await started(h);
+  await arrange?.(h);
+  writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
+    promptLine("turn-0", null),
+    answerLine("a0", promptVendorUuid("turn-0")),
+    promptLine("turn-1", "a0"),
+    answerLine("a1", promptVendorUuid("turn-1")),
+  ]);
+  if (bridge !== undefined) await h.engine.setSessionRemoteControl(bridge);
+  const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
+  try {
+    const response = await h.engine.rollBackSession(rollBackSessionRequestFor("turn-1", ["turn-1"]));
+    if (response.result.case !== "success") throw new Error("the rollback was refused");
+    for (;;) {
+      const next = await stream.next();
+      if (next.done === true) throw new Error("the session's pushes ended before the rollback settled");
+      if (next.value.update.case === "rollbackSettled") break;
+    }
+  } finally {
+    await stream.return?.();
+  }
+  await drainTurns();
+  return h;
 }
 
 /** The refusal locks.ts raises when this shim's own lock holder would not spawn. */
@@ -21009,11 +21055,11 @@ describe("the slash-command catalog", () => {
 /**
  * THE VENDOR'S SKILL SET, watched on disk.
  *
- * WHAT THIS GUARDS: the vendor loads its skills once, at its start, so a skill
- * installed mid-session reaches the catalog only through a new vendor process.
- * The engine watches the directories the vendor loads from and states the set
- * stale (SessionSkillsChanged) at the first change, as a level a late watch is
- * caught up on, so the daemon replaces the shim at its next idle point.
+ * WHAT THIS GUARDS: the vendor loads its skills at its start and when asked, so
+ * a skill changed mid-session reaches the catalog by the engine having the
+ * running vendor load them again. Only a watch that broke, or a vendor that
+ * refused, states the set stale (SessionSkillsChanged), as a level a late watch
+ * is caught up on, so the daemon replaces the shim at its next idle point.
  */
 describe("the vendor's skill set", () => {
   /** Every skills-changed statement the engine pushed, as path lists. */
@@ -21023,79 +21069,268 @@ describe("the vendor's skill set", () => {
     );
   }
 
+  /** Every catalog the engine pushed, as command names, in push order. */
+  function statedCatalogs(spy: PushSpy): string[][] {
+    return pushedOfArm(spy, "commandCatalog").map((update) =>
+      update.update.case === "commandCatalog" ? update.update.value.commands.map((entry) => entry.name) : [],
+    );
+  }
+
+  const command = (name: string): SlashCommandLike => ({ name, description: "", argumentHint: "" });
+
   /** A harness whose account root holds a skills directory, and that directory's path. */
-  function withSkills(): { h: Harness; fsys: FakeSkillWatchFs; skills: string } {
+  function withSkills(onQueryCreated?: (query: ScriptedQuery, index: number) => void): { h: Harness; fsys: FakeSkillWatchFs; skills: string } {
     const fsys = new FakeSkillWatchFs();
-    const h = harness({ skillWatchFs: fsys });
+    const h = harness({ skillWatchFs: fsys, ...(onQueryCreated === undefined ? {} : { onQueryCreated: (query, _spec, index) => onQueryCreated(query, index) }) });
     const skills = `${h.configDir}/skills`;
     fsys.mkdir(skills);
     return { h, fsys, skills };
   }
 
-  it("states nothing while the skills are unchanged", async () => {
+  /** Change the skill NAME on disk and let its burst settle, and the reload it starts run. */
+  async function change(fsys: FakeSkillWatchFs, skills: string, name: string | null): Promise<void> {
+    fsys.fire(skills, name);
+    fsys.tick(SETTLE_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const reloadsOf = (h: Harness, query = 0): number =>
+    (h.queries[query]?.query.calls ?? []).filter((call) => call === "reloadSkills").length;
+
+  it("asks for no reload while the skills are unchanged", async () => {
     // Arrange.
-    const { h } = withSkills();
-    const pushed = vi.spyOn(h.engine.pushes, "push");
+    const { h, fsys } = withSkills();
 
     // Act.
     await started(h);
+    fsys.tick(SETTLE_MS);
 
     // Assert.
-    expect(statedStale(pushed)).toEqual([]);
+    expect(reloadsOf(h)).toBe(0);
   });
 
-  it("states the set stale when a skill is installed mid-session", async () => {
+  it("has the running vendor load a skill installed mid-session, and states the catalog it makes", async () => {
     // Arrange.
-    const { h, fsys, skills } = withSkills();
-    const pushed = vi.spyOn(h.engine.pushes, "push");
-    await started(h);
-
-    // Act.
-    fsys.mkdir(`${skills}/zettel-workspaces`);
-    fsys.fire(skills, "zettel-workspaces");
-
-    // Assert.
-    expect(statedStale(pushed)).toEqual([[`${skills}/zettel-workspaces`]]);
-  });
-
-  it("records the change at INFO, naming what changed", async () => {
-    // Arrange.
-    const { h, fsys, skills } = withSkills();
-    await started(h);
-
-    // Act.
-    const records = logRecordsDuring(() => fsys.fire(skills, "new-skill"));
-
-    // Assert.
-    expect(
-      records.some(
-        (record) =>
-          record.level === "info" &&
-          record.message.includes("the vendor's skill set changed on disk") &&
-          record.context["changed"] === `${skills}/new-skill`,
-      ),
-    ).toBe(true);
-  });
-
-  it("states it once however many changes follow", async () => {
-    // Arrange.
-    const { h, fsys, skills } = withSkills();
+    const { h, fsys, skills } = withSkills((query) => {
+      query.commands = [command("compact")];
+      query.onReloadSkills = () => {
+        query.commands = [command("compact"), command("new-skill")];
+      };
+    });
     const pushed = vi.spyOn(h.engine.pushes, "push");
     await started(h);
 
     // Act.
-    fsys.fire(skills, "one");
-    fsys.fire(skills, "two");
+    await change(fsys, skills, "new-skill");
 
     // Assert.
-    expect(statedStale(pushed)).toEqual([[`${skills}/one`]]);
+    expect([statedCatalogs(pushed).at(-1), statedStale(pushed), h.queries.length]).toEqual([["compact", "new-skill"], [], 1]);
   });
 
-  it("catches a watch opened after the change up on the stale set", async () => {
+  it("reads the context again after a reload, for the new skills' files", async () => {
     // Arrange.
     const { h, fsys, skills } = withSkills();
     await started(h);
-    fsys.fire(skills, "late-skill");
+    const reads = (): number => (h.queries[0]?.query.calls ?? []).filter((call) => call === "getContextUsage").length;
+    const before = reads();
+
+    // Act.
+    await change(fsys, skills, "new-skill");
+
+    // Assert.
+    expect(reads() - before).toBe(1);
+  });
+
+  it("loads the skills midway through a turn, which goes on", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills();
+    await started(h);
+    await h.engine.startTurn(
+      create(shimv1.StartTurnRequestSchema, {
+        turn: create(conversationv1.TurnIdSchema, { value: "turn-1" }),
+        said: textSaid("go"),
+        origin: conversationv1.PromptOrigin.USER_SENT,
+      }),
+    );
+
+    // Act.
+    await change(fsys, skills, "new-skill");
+
+    // Assert.
+    expect([reloadsOf(h), h.queries[0]?.query.calls.includes("interrupt")]).toEqual([1, false]);
+  });
+
+  it("loads a skill that changed while the session was still opening, once it has", async () => {
+    // Arrange: the vendor has not answered yet, so the start stands open.
+    const { h, fsys, skills } = withSkills((query) => query.holdModels());
+    const pending = h.engine.startSession(freshRequest());
+    const first = await untilQuery(h, 0);
+    await change(fsys, skills, "early-skill");
+    const opening = reloadsOf(h);
+
+    // Act.
+    first.query.releaseModels();
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+    fsys.tick(SETTLE_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // Assert.
+    expect([opening, reloadsOf(h)]).toEqual([0, 1]);
+  });
+
+  it("holds nothing for a catalog read the vendor never answers: the next change is loaded", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => {
+        query.supportedCommands = () => new Promise(() => undefined);
+      };
+    });
+    await started(h);
+    await change(fsys, skills, "one");
+
+    // Act.
+    await change(fsys, skills, "two");
+
+    // Assert.
+    expect(reloadsOf(h)).toBe(2);
+  });
+
+  it("calls a vendor that exited under the reload no refusal", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => {
+        h.queries[0]?.spec.onChildExit?.({ code: 1, signal: null });
+        throw new Error("Claude Code process exited with code 1");
+      };
+    });
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+    const mark = logSinkMark();
+
+    // Act.
+    await change(fsys, skills, "new-skill");
+
+    // Assert.
+    const refusals = logRecordsSince(mark).filter((r) => r.level === "error" && r["operation"] === "shim.engine.skill_reload");
+    expect([reloadsOf(h), statedStale(pushed), refusals]).toEqual([1, [], []]);
+  });
+
+  it("asks the query that replaces the one a reload was asked of, and restates its catalog", async () => {
+    // Arrange: a session whose reload hangs until its query is closed under it.
+    const fsys = new FakeSkillWatchFs();
+    let pushed: PushSpy | undefined;
+
+    // Act: a rollback replaces the query while the call is in flight.
+    const h = await rolledBack(
+      {
+        skillWatchFs: fsys,
+        onQueryCreated: (query, _spec, index) => {
+          query.commands = [command(index === 0 ? "old" : "new")];
+          if (index > 0) return;
+          query.onReloadSkills = () =>
+            new Promise((_resolve, reject) => {
+              const close = query.close.bind(query);
+              query.close = () => {
+                close();
+                reject(new Error("Query closed before response received"));
+              };
+            });
+        },
+      },
+      undefined,
+      async (session) => {
+        pushed = vi.spyOn(session.engine.pushes, "push");
+        const skills = `${session.configDir}/skills`;
+        fsys.mkdir(`${skills}/new-skill`);
+        await change(fsys, "/", null);
+      },
+    );
+    fsys.tick(SETTLE_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // Assert.
+    if (pushed === undefined) throw new Error("the session was never arranged");
+    expect([reloadsOf(h), reloadsOf(h, 1), statedCatalogs(pushed).at(-1), statedStale(pushed)]).toEqual([1, 1, ["new"], []]);
+  });
+
+  it("states the set stale when the vendor refuses the reload", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => Promise.reject(new Error("unknown control request"));
+    });
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+
+    // Act.
+    await change(fsys, skills, "new-skill");
+
+    // Assert.
+    expect(statedStale(pushed)).toEqual([[`${skills}/new-skill`]]);
+  });
+
+  it("states the set stale when the vendor does not answer the reload within its bound", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => new Promise(() => undefined);
+    });
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await change(fsys, skills, "new-skill");
+      const before = statedStale(pushed);
+
+      // Act.
+      await vi.advanceTimersByTimeAsync(LIVE_SIGNAL_TIMEOUT_MS);
+
+      // Assert.
+      expect([before, statedStale(pushed)]).toEqual([[], [[`${skills}/new-skill`]]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("states the set stale when the watch on it breaks, recorded at INFO with the path and the cause", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills();
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+
+    // Act.
+    const records = logRecordsDuring(() => {
+      for (const watch of fsys.watches.get(skills) ?? []) watch.onError(new Error("watch broke"));
+    });
+
+    // Assert.
+    const record = records.find((r) => r.message.includes("owed a new shim"));
+    expect([statedStale(pushed), record?.level, record?.context["changed"], record?.context["cause"]]).toEqual([
+      [[skills]],
+      "info",
+      [skills],
+      "the watch on them broke",
+    ]);
+  });
+
+  it("states it once however many watches break", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills();
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+    const watches = fsys.watches.get(skills) ?? [];
+
+    // Act.
+    for (const cause of ["one", "two"]) for (const watch of watches) watch.onError(new Error(cause));
+
+    // Assert.
+    expect(statedStale(pushed)).toEqual([[skills]]);
+  });
+
+  it("catches a watch opened after the statement up on the stale set", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills();
+    await started(h);
+    for (const watch of fsys.watches.get(skills) ?? []) watch.onError(new Error("watch broke"));
 
     // Act.
     const iterator = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
@@ -21158,19 +21393,18 @@ describe("the vendor's skill set", () => {
     expect(fsys.closes).toBe(closes);
   });
 
-  it("states nothing for a change after KillSession tears the session down", async () => {
+  it("asks for no reload after KillSession tears the session down, though a change was waiting", async () => {
     // Arrange.
     const { h, fsys, skills } = withSkills();
     await started(h);
-    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
-    const pushed = vi.spyOn(h.engine.pushes, "push");
+    fsys.fire(skills, "waiting");
 
     // Act.
-    fsys.mkdir(`${skills}/after-teardown`);
-    fsys.fire(skills, "after-teardown");
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+    await change(fsys, skills, "after-teardown");
 
     // Assert.
-    expect(statedStale(pushed)).toEqual([]);
+    expect(reloadsOf(h)).toBe(0);
   });
 });
 
@@ -23193,52 +23427,6 @@ describe("SetSessionRemoteControl", () => {
   });
 
   describe("on every vendor process the session opens afterwards", () => {
-    /** A user prompt record of `turn`, chained under `parent`. */
-    const promptLine = (turn: string, parent: string | null): Record<string, unknown> => ({
-      type: "user",
-      uuid: promptVendorUuid(turn),
-      parentUuid: parent,
-      message: { role: "user", content: `prompt of ${turn}` },
-    });
-    const answerLine = (uuid: string, parent: string): Record<string, unknown> => ({
-      type: "assistant",
-      uuid,
-      parentUuid: parent,
-      message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
-    });
-
-    /** A started session with three turns on disk, rolled back to turn-1 so its query is replaced. */
-    async function rolledBack(
-      options: Parameters<typeof harness>[0] = {},
-      bridge?: shimv1.SetSessionRemoteControlRequest,
-      arrange?: (h: Harness) => Promise<void>,
-    ): Promise<Harness> {
-      const h = harness(options);
-      await started(h);
-      await arrange?.(h);
-      writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
-        promptLine("turn-0", null),
-        answerLine("a0", promptVendorUuid("turn-0")),
-        promptLine("turn-1", "a0"),
-        answerLine("a1", promptVendorUuid("turn-1")),
-      ]);
-      if (bridge !== undefined) await h.engine.setSessionRemoteControl(bridge);
-      const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
-      try {
-        const response = await h.engine.rollBackSession(rollBackSessionRequestFor("turn-1", ["turn-1"]));
-        if (response.result.case !== "success") throw new Error("the rollback was refused");
-        for (;;) {
-          const next = await stream.next();
-          if (next.done === true) throw new Error("the session's pushes ended before the rollback settled");
-          if (next.value.update.case === "rollbackSettled") break;
-        }
-      } finally {
-        await stream.return?.();
-      }
-      await drainTurns();
-      return h;
-    }
-
     it("puts the bridge back on the replacement query, re-binding the latest bridge session, kept on exit", async () => {
       // Arrange, Act
       const h = await rolledBack({}, remoteControlRequest({ reattachBridgeSessionId: "session_prev" }));
@@ -24358,19 +24546,93 @@ describe("handing the session to another shim", () => {
 
     it("keeps a prompt that arrives while it lets go, and serves it when the detach fails", async () => {
       const h = await holding();
+      const { flushing, flushed } = heldInFlush(h);
+      const refused = refusal(h);
+      await flushing;
+      const prompt = startDuring(h, "turn-1");
+      expect(await settledSoon(prompt)).toBe(false);
+      flushed(1);
+      expect((await refused).cause).toBe("handoffFailed");
+      expect((await prompt).result.case).toBe("success");
+    });
+
+    /** H's detach, held in its flush: `flushing` settles once it is there, and `flushed` lets it go on. */
+    function heldInFlush(h: Harness): { flushing: Promise<void>; flushed: (lostRows: number) => void } {
       const flushed = settleable<{ lostRows: number }>();
       const flushing = settleable<void>();
       h.persistence.flush = () => {
         flushing.resolve();
         return flushed.promise;
       };
-      const refused = refusal(h);
-      await flushing.promise;
-      const prompt = startDuring(h, "turn-1");
-      expect(await settledSoon(prompt)).toBe(false);
-      flushed.resolve({ lostRows: 1 });
-      expect((await refused).cause).toBe("handoffFailed");
-      expect((await prompt).result.case).toBe("success");
+      return { flushing: flushing.promise, flushed: (lostRows) => flushed.resolve({ lostRows }) };
+    }
+
+    const reloadsOf = (h: Harness): number => (h.queries[0]?.query.calls ?? []).filter((call) => call === "reloadSkills").length;
+
+    /** A session whose skill changed just now, so its reload falls due SETTLE_MS from here. */
+    async function skillJustChanged(): Promise<{ h: Harness; fsys: FakeSkillWatchFs }> {
+      const fsys = new FakeSkillWatchFs();
+      const h = harness({ holdVendorChild: true, drainPrompts: [], skillWatchFs: fsys });
+      const skills = `${h.configDir}/skills`;
+      fsys.mkdir(skills);
+      await started(h);
+      fsys.mkdir(`${skills}/new-skill`);
+      fsys.fire(skills, "new-skill");
+      return { h, fsys };
+    }
+
+    it.each([
+      { name: "asks nothing of the child it let go when a reload fell due meanwhile", lostRows: 0, want: { result: "success", reloads: 0 } },
+      { name: "asks the child it took back for the reload that fell due meanwhile", lostRows: 1, want: { result: "failure", reloads: 1 } },
+    ])("$name", async ({ lostRows, want }) => {
+      // Arrange: the state is copied and the hand-over stands in its flush.
+      const { h, fsys } = await skillJustChanged();
+      const { flushing, flushed } = heldInFlush(h);
+      const mark = logSinkMark();
+      const detached = h.engine.detachSession(detachRequest());
+      await flushing;
+
+      // Act.
+      fsys.tick(SETTLE_MS);
+      await drainTurns();
+      const askedMeanwhile = reloadsOf(h);
+      flushed(lostRows);
+      const response = await detached;
+      await drainTurns();
+
+      // Assert.
+      expect([askedMeanwhile, response.result.case, reloadsOf(h)]).toEqual([0, want.result, want.reloads]);
+      // The reload settled with a record: one that rejects leaves none, and ends the process.
+      const settled = logRecordsSince(mark).map((record) => record.message);
+      expect(settled).toContain(
+        want.reloads === 0
+          ? "no started query stood to load the changed skills; the next one to open is asked"
+          : "the vendor loaded its skills again; the running session has the ones on disk",
+      );
+    });
+
+    it("has given up a reload still waiting before it waits on anything itself", async () => {
+      // Arrange: the reload falls due as the session is let go.
+      const { h, fsys } = await skillJustChanged();
+      const { query } = await untilQuery(h, 0);
+      const close = query.close.bind(query);
+      const mark = logSinkMark();
+      let due = false;
+      query.close = () => {
+        due = true;
+        fsys.tick(SETTLE_MS);
+        close();
+      };
+
+      // Act.
+      await letGoOf(h);
+      await drainTurns();
+
+      // Assert: the timer was cancelled, so no reload ran, not even one that found no query.
+      expect([due, reloadsOf(h)]).toEqual([true, 0]);
+      expect(logRecordsSince(mark).map((record) => record.message)).not.toContain(
+        "no started query stood to load the changed skills; the next one to open is asked",
+      );
     });
 
     it("forgets a child that ended by itself", async () => {
@@ -24531,6 +24793,34 @@ describe("handing the session to another shim", () => {
       await next.engine.startSession(attachRequest(await letGoOf(first)));
       await drainTurns();
       expect(next.queries[0]?.query.remoteControlCalls).toEqual([]);
+    });
+
+    it.each([
+      { name: "has the child load the skills whose change the first had not", loaded: false, want: [0, 1] },
+      { name: "leaves the child the skills the first had it load", loaded: true, want: [1, 0] },
+    ])("$name", async ({ loaded, want }) => {
+      // Arrange: ONE DISK for both, so only what was loaded tells them apart.
+      const fsys = new FakeSkillWatchFs();
+      const first = harness({ holdVendorChild: true, drainPrompts: [], skillWatchFs: fsys });
+      const skills = `${first.configDir}/skills`;
+      fsys.mkdir(skills);
+      await started(first);
+      fsys.mkdir(`${skills}/new-skill`);
+      if (loaded) {
+        fsys.fire(skills, "new-skill");
+        fsys.tick(SETTLE_MS);
+        await drainTurns();
+      }
+      const next = successorOf(first, { skillWatchFs: fsys });
+
+      // Act.
+      await next.engine.startSession(attachRequest(await letGoOf(first)));
+      fsys.tick(SETTLE_MS);
+      await drainTurns();
+
+      // Assert.
+      const reloads = (h: Harness): number => (h.queries[0]?.query.calls ?? []).filter((call) => call === "reloadSkills").length;
+      expect([reloads(first), reloads(next)]).toEqual(want);
     });
 
     it("can itself be let go", async () => {

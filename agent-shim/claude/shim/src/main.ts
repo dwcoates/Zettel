@@ -1050,8 +1050,8 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
       claude_config_dir: environment.claudeConfigDir,
       lock_dir: lockDir(),
       lock_dir_overridden: (process.env[LOCK_DIR_ENV] ?? "") !== "",
-      // WHICH HOLDER WILL TAKE THE CLAIM. The kernel lock lives in a child
-      // process (agent-shim/shim-lock), and a shim pointed at a binary that is
+      // WHICH HELPER WILL TAKE THE CLAIM. A child process takes the kernel
+      // lock (agent-shim/shim-lock), and a shim pointed at a binary that is
       // not there refuses every session — so the path is stated at startup,
       // where it is readable before the first StartSession rather than only in
       // the failure.

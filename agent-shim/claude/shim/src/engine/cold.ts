@@ -29,7 +29,6 @@
  *     in the corpus (7,310 of each across the sampled transcripts).
  *   - the model: that line's `message.model`.
  */
-import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { SYNTHETIC_MODEL } from "../model.js";
@@ -40,7 +39,7 @@ import {
   promptText,
   type PromptRecord,
 } from "../convert/transcript-prompt.js";
-import { readLinesFromEnd, warnUnparsableLines } from "./transcript-lines.js";
+import { readLinesFromEnd, readLinesFromStart, warnUnparsableLines } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.cold", { component: "shim-engine-cold", operation: "shim.engine.cold" });
 
@@ -379,16 +378,6 @@ export function readColdFacts(file: string): ColdFacts | undefined {
  * cache from the line before it.
  */
 export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
-  let contents: string;
-  try {
-    contents = readFileSync(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      LOGGER.debug({ file }, "no transcript for this vendor session id");
-      return undefined;
-    }
-    throw err;
-  }
   let contextTokens = 0;
   let cachedTokens = 0;
   let sawUsage = false;
@@ -399,34 +388,42 @@ export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
   let prompts = 0;
   let clearedAtMs: number | undefined;
   let skipped = 0;
-  for (const raw of contents.split("\n")) {
-    const line = raw.trim();
-    if (line === "") continue;
-    const record = parsedRecord(line);
-    if (record === undefined) {
-      skipped++;
-      continue;
+  try {
+    readLinesFromStart(file, (raw) => {
+      const line = raw.trim();
+      if (line === "") return;
+      const record = parsedRecord(line);
+      if (record === undefined) {
+        skipped++;
+        return;
+      }
+      // The boundary is LAST-WRITER-WINS in file order: a compaction after a
+      // clear means the conversation is no longer resuming empty.
+      if (isCompactBoundary(record)) {
+        clearedAtMs = undefined;
+      } else if (isClearEnvelope(record)) {
+        clearedAtMs = recordAtMs(record) ?? 0;
+      }
+      const prompt = promptText(record);
+      if (prompt !== undefined) {
+        prompts++;
+        opening ??= prompt.slice(0, TRANSCRIPT_OPENING_MAX_CHARS);
+      }
+      const stated = requestStatedBy(record);
+      if (stated === undefined) return;
+      sawUsage = true;
+      contextTokens = stated.contextTokens;
+      cachedTokens = stated.cachedTokens;
+      lastRequestAtMs = stated.atMs ?? lastRequestAtMs;
+      cacheTtlMs = stated.ttlMs ?? cacheTtlMs;
+      lastModel = stated.model ?? lastModel;
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      LOGGER.debug({ file }, "no transcript for this vendor session id");
+      return undefined;
     }
-    // The boundary is LAST-WRITER-WINS in file order: a compaction after a
-    // clear means the conversation is no longer resuming empty.
-    if (isCompactBoundary(record)) {
-      clearedAtMs = undefined;
-    } else if (isClearEnvelope(record)) {
-      clearedAtMs = recordAtMs(record) ?? 0;
-    }
-    const prompt = promptText(record);
-    if (prompt !== undefined) {
-      prompts++;
-      opening ??= prompt.slice(0, TRANSCRIPT_OPENING_MAX_CHARS);
-    }
-    const stated = requestStatedBy(record);
-    if (stated === undefined) continue;
-    sawUsage = true;
-    contextTokens = stated.contextTokens;
-    cachedTokens = stated.cachedTokens;
-    lastRequestAtMs = stated.atMs ?? lastRequestAtMs;
-    cacheTtlMs = stated.ttlMs ?? cacheTtlMs;
-    lastModel = stated.model ?? lastModel;
+    throw err;
   }
   warnUnparsableLines(LOGGER, file, skipped, "reading the cold-gate facts");
   const facts: TranscriptFacts = {

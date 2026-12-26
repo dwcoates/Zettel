@@ -198,7 +198,8 @@ export class SessionPushes {
   // exists, and a consumer that attached later would otherwise offer no
   // completions until the catalog next changed.
   //
-  // `skillsChanged` is the vendor's skill set gone stale on disk, a LEVEL the
+  // `skillsChanged` is a skill set the shim could not have the running vendor
+  // load again, or a watch on the skills that broke: a LEVEL the
   // daemon answers by replacing this shim at its next idle point: a daemon that
   // attaches after it was stated (a handover's successor) must still learn it,
   // or the replacement it owes is lost with the daemon that heard it.

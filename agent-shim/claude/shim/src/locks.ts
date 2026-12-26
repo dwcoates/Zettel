@@ -61,18 +61,25 @@
  * Linux the shim refused to start ANY session and every Linux deployment was
  * dead in the water.
  *
- * So the claim is a CHILD PROCESS: `shim-lock <path>` (agent-shim/shim-lock)
- * takes the flock, writes one `locked` line, and holds it until its stdin
- * reaches EOF. This process keeps the write end of that pipe, so both
- * properties survive intact: the lock is a real kernel flock on the path the
- * daemon probes, and when THIS process dies however it dies the kernel closes
- * the pipe, the holder reads EOF and exits, and the lock goes with it. One
+ * So a child process TAKES the lock and this process HOLDS it. A flock belongs
+ * to the open file description, which a descriptor handed to a child shares:
+ * this process opens the lock file, runs `shim-lock --inherited <path>`
+ * (agent-shim/shim-lock) with that descriptor as its descriptor 3, and the
+ * lock the helper takes is still held, on this process's own descriptor, once
+ * the helper has exited. Both properties survive intact: the lock is a real
+ * kernel flock on the path the daemon probes, and when THIS process dies
+ * however it dies the kernel closes the descriptor and drops the lock. One
  * code path on both platforms; nothing here is conditioned on the platform any
  * more.
+ *
+ * NO CHILD MAY INHERIT THE DESCRIPTOR, or the lock would outlive this process
+ * for as long as that child ran. Node opens every file close-on-exec and hands
+ * a child only the descriptors its `stdio` names, so none does; the vendor
+ * holder, which outlives a shim by design, is the child that would.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { bindLog } from "./log.js";
 import { inZettelHome } from "../../../logging/ts/home.js";
@@ -91,12 +98,11 @@ const LOGGER = bindLog("shim.locks", { component: COMPONENT, operation: "shim.se
  */
 const HELD_EXIT_CODE = 3;
 
-/** The one line `shim-lock` writes to stdout, and only once it holds the lock. */
+/** The one line `shim-lock` writes to stdout, and only once the lock is held. */
 const READY_LINE = "locked";
 
 /**
- * How long a spawned holder has to answer `locked` (or exit) before the claim
- * is refused.
+ * How long a spawned holder has to answer and exit before the claim is refused.
  *
  * `shim-lock` takes `LOCK_EX|LOCK_NB`, so it never waits on the kernel: a
  * healthy answer is one exec plus one flock. Measured spawn-to-`locked` on the
@@ -198,15 +204,15 @@ export function workspaceLockPath(cwd: string): string {
  * `conversation.v1.LockHolderFailure.how` carries.
  */
 export type LockHolderHow =
-  /** It could not be spawned at all; the OS said why. */
+  /** It, or the lock file it is spawned with, could not be opened; the OS said why. */
   | { readonly kind: "spawnFailed"; readonly osError: string }
-  /** It exited with a code other than {@link HELD_EXIT_CODE} before holding the lock. */
+  /** It exited without taking the lock, with a code other than {@link HELD_EXIT_CODE}. */
   | { readonly kind: "exited"; readonly code: number; readonly stderr: string }
   /** A signal killed it before it held the lock. */
   | { readonly kind: "signaled"; readonly signal: string; readonly stderr: string }
   /** Its first line was not {@link READY_LINE}; it was killed. */
   | { readonly kind: "misanswered"; readonly line: string }
-  /** It neither answered nor exited inside {@link HOLDER_ANSWER_TIMEOUT_MS}; it was killed. */
+  /** It had not exited inside {@link HOLDER_ANSWER_TIMEOUT_MS}; it was killed. */
   | { readonly kind: "silent"; readonly timeoutMs: number };
 
 /**
@@ -268,10 +274,9 @@ function stderrSuffix(stderr: string): string {
 }
 
 /**
- * The teardown half of a claim: drop the lock and wait for the holder to be
- * gone. Awaiting matters — a caller that re-acquires immediately (the daemon
- * retiring a shim and starting its replacement) must not race the holder's
- * exit.
+ * The teardown half of a claim: drop the lock. It is gone when this returns,
+ * so a caller that re-acquires at once (the daemon retiring a shim and starting
+ * its replacement) finds it free.
  */
 export type LockRelease = () => void | Promise<void>;
 
@@ -318,8 +323,9 @@ export function acquireWorkspaceLock(cwd: string): Promise<LockRelease> {
 /**
  * One kernel-enforced claim, which is the whole of both locks' mechanism.
  *
- * Resolves once `shim-lock` has announced it HOLDS the flock, never merely
- * once it has been spawned.
+ * Resolves once `shim-lock` has announced the flock AND EXITED: while it runs
+ * it shares the open file, and a release in that moment would not free the
+ * lock.
  */
 function acquireExclusiveLock(claim: {
   kind: string;
@@ -329,16 +335,20 @@ function acquireExclusiveLock(claim: {
 }): Promise<LockRelease> {
   LOGGER.debug({ ...claim.context, platform: process.platform }, "acquiring exclusive shim {kind} lock", { kind: claim.kind });
   const file = claim.file;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
   const binary = lockBinaryPath();
 
-  let child: ChildProcessWithoutNullStreams;
+  let fd: number;
   try {
-    // stdin is a PIPE and stays open for the claim's whole life: it is the
-    // channel whose EOF releases the lock, and the kernel closes it for us when
-    // this process dies however it dies.
-    child = spawn(binary, [file], { stdio: ["pipe", "pipe", "pipe"] });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fd = fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_CREAT, 0o600);
   } catch (err) {
+    return Promise.reject(holderFailed(claim, binary, file, spawnFailed(err, "its lock file could not be opened: ")));
+  }
+  let child: ChildProcess;
+  try {
+    child = spawn(binary, ["--inherited", file], { stdio: ["ignore", "pipe", "pipe", fd] });
+  } catch (err) {
+    fs.closeSync(fd);
     return Promise.reject(holderFailed(claim, binary, file, spawnFailed(err)));
   }
 
@@ -354,32 +364,20 @@ function acquireExclusiveLock(claim: {
       clearTimeout(answerDeadline);
       act();
     };
-
-    // A HOLDER THAT NEITHER ANSWERS NOR EXITS is refused, and killed so it
-    // cannot take the lock after this claim has already been refused.
-    const answerDeadline = setTimeout(() => {
+    /** Refuse the claim, giving up the open file and with it any lock on it. */
+    const refuse = (err: Error): void => {
       settle(() => {
-        child.kill("SIGKILL");
-        reject(holderFailed(claim, binary, file, { kind: "silent", timeoutMs: HOLDER_ANSWER_TIMEOUT_MS }));
+        fs.closeSync(fd);
+        reject(err);
       });
-    }, HOLDER_ANSWER_TIMEOUT_MS);
+    };
 
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    // A write to a holder that has already died raises EPIPE on this stream.
-    // It is recorded rather than thrown: the holder being gone IS the release
-    // this process was asking for, and an unhandled 'error' event would take
-    // the shim down over a lock it no longer needs.
-    child.stdin.on("error", (err: Error) => {
-      // warn: a defect because the lock holder disappeared while the shim kept running.
-      LOGGER.warn(
-        { ...claim.context, lock_path: file, cause: err.message },
-        "the {kind} lock holder's stdin failed; the holder is gone and so is the lock", { kind: claim.kind },
-      );
-    });
+    // A HOLDER THAT NEVER EXITS is refused, and killed so it cannot take the
+    // lock after this claim has already been refused.
+    const answerDeadline = setTimeout(() => {
+      child.kill("SIGKILL");
+      refuse(holderFailed(claim, binary, file, { kind: "silent", timeoutMs: HOLDER_ANSWER_TIMEOUT_MS }));
+    }, HOLDER_ANSWER_TIMEOUT_MS);
 
     // Before the claim settles, an 'error' event is Node reporting that the
     // holder could not be SPAWNED (ENOENT, EACCES): the asynchronous twin of
@@ -395,40 +393,47 @@ function acquireExclusiveLock(claim: {
         );
         return;
       }
-      settle(() => reject(holderFailed(claim, binary, file, spawnFailed(err))));
+      refuse(holderFailed(claim, binary, file, spawnFailed(err)));
+    });
+
+    // A SPAWN THAT RAN OUT OF DESCRIPTORS LEAVES NO PIPES to read. Its `error`
+    // event is still to come, and the listener above refuses the claim on it.
+    const { stdout: out, stderr: diagnostics } = child;
+    if (!out || !diagnostics) return;
+    out.setEncoding("utf8");
+    diagnostics.setEncoding("utf8");
+    diagnostics.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+
+    /** The first line the holder wrote, once it wrote a whole one. */
+    const answer = (): string | undefined =>
+      stdout.includes("\n") ? stdout.slice(0, stdout.indexOf("\n")).trim() : undefined;
+
+    out.on("data", (chunk: string) => {
+      stdout += chunk;
+      const line = answer();
+      if (settled || line === undefined || line === READY_LINE) return;
+      child.kill("SIGKILL");
+      refuse(holderFailed(claim, binary, file, { kind: "misanswered", line }));
     });
 
     // THE HOLDER'S OWN DIAGNOSTICS, folded into this component's records rather
     // than left on a pipe nobody drains. A held lock's reason is on stderr, and
     // it is what makes a refusal readable.
-    const exited = new Promise<void>((exit) => {
-      child.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
-        settle(() => reject(holderClosed(claim, binary, file, code, signal, stderr.trim())));
-        exit();
-      });
-    });
-
-    child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-      if (!stdout.includes("\n")) return;
-      const line = stdout.slice(0, stdout.indexOf("\n")).trim();
-      if (line !== READY_LINE) {
-        settle(() => {
-          child.kill("SIGKILL");
-          reject(holderFailed(claim, binary, file, { kind: "misanswered", line }));
-        });
+    child.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
+      if (settled) return;
+      if (code !== 0 || answer() !== READY_LINE) {
+        refuse(holderClosed(claim, binary, file, code, signal, stderr.trim()));
         return;
       }
       settle(() => {
         LOGGER.debug(claim.context, "holding {kind} lock {file}", { kind: claim.kind, file });
         let released = false;
-        resolve(async () => {
+        resolve(() => {
           if (released) return;
           released = true;
-          // Closing stdin is the release; awaiting the exit is what makes the
-          // lock provably gone by the time this resolves.
-          child.stdin.end();
-          await exited;
+          fs.closeSync(fd);
           LOGGER.debug(
             { ...claim.context, lock_path: file, holder_stderr: stderr.trim() },
             "released exclusive shim {kind} lock", { kind: claim.kind },
@@ -440,7 +445,7 @@ function acquireExclusiveLock(claim: {
 }
 
 /**
- * What a holder's exit before `locked` means.
+ * What a holder's exit without `locked` means.
  *
  * Exit {@link HELD_EXIT_CODE} is a genuine owner ({@link LockHeldError}); any
  * other code, or a signal, is the holder failing. Node reports exactly one of
@@ -471,9 +476,9 @@ function holderClosed(
   );
 }
 
-/** A spawn failure's operating-system account. */
-function spawnFailed(err: unknown): LockHolderHow {
-  return { kind: "spawnFailed", osError: err instanceof Error ? err.message : String(err) };
+/** A spawn failure's operating-system account, after WHAT failed when that was not the binary itself. */
+function spawnFailed(err: unknown, what = ""): LockHolderHow {
+  return { kind: "spawnFailed", osError: `${what}${err instanceof Error ? err.message : String(err)}` };
 }
 
 /**

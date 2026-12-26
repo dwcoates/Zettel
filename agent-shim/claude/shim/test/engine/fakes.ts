@@ -257,6 +257,13 @@ export class ScriptedQuery implements QueryLike {
   supportedCommands(): Promise<SlashCommandLike[]> {
     return Promise.resolve(this.commands);
   }
+  /** What `reloadSkills()` does before it answers: a test changes `commands` here, or throws. */
+  onReloadSkills: () => void | Promise<void> = () => undefined;
+  async reloadSkills(): Promise<{ skills: SlashCommandLike[] }> {
+    this.calls.push("reloadSkills");
+    await this.onReloadSkills();
+    return { skills: this.commands };
+  }
   supportedAgents(): Promise<AgentInfoLike[]> {
     return Promise.resolve([]);
   }

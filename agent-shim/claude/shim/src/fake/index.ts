@@ -91,6 +91,7 @@ import type {
   ToolResultOptions,
 } from "./scenario.js";
 import { fakeRewindFiles, judgeTruncatingResume } from "./rollback.js";
+import { skillsOnDisk } from "./skills.js";
 import { FAKE_CLI_VERSION, FAKE_REASONING_SIGNATURE, VendorFiles } from "./vendor-files.js";
 
 /**
@@ -698,6 +699,9 @@ export function createFakeQuery(
       : new Promise((_, reject) =>
           setImmediate(() => reject(new Error(`the mocked vendor exited at boot: ${exitedAtBoot}`))),
         );
+
+  /** The commands the session lists: the fixed catalog, then the skills last loaded again. */
+  let commands: SlashCommandLike[] = FAKE_COMMANDS;
 
   // The session uuid every message currently reports. MUTABLE because the
   // vendor mutates it: a `/clear` retires the transcript identity mid-stream
@@ -2292,7 +2296,14 @@ export function createFakeQuery(
     },
 
     supportedModels: (): Promise<ModelInfoLike[]> => control(() => FAKE_MODELS),
-    supportedCommands: (): Promise<SlashCommandLike[]> => control(() => FAKE_COMMANDS),
+    supportedCommands: (): Promise<SlashCommandLike[]> => control(() => commands),
+    reloadSkills: (): Promise<{ skills: SlashCommandLike[] }> =>
+      control(() => {
+        const skills = skillsOnDisk(configDir, cwd);
+        commands = [...FAKE_COMMANDS, ...skills];
+        emit({ type: "system", subtype: "commands_changed", commands, session_id: sessionUuid });
+        return { skills };
+      }),
     supportedAgents: (): Promise<AgentInfoLike[]> => control(() => FAKE_AGENTS),
     mcpServerStatus: async (): Promise<McpServerStatusLike[]> =>
       mcpArm === "all" ? FAKE_MCP_SERVERS : FAKE_MCP_SERVERS_HEALTHY,

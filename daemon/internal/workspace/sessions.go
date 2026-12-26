@@ -2493,9 +2493,10 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		return client, pathInert, nil
 	}
 	// A HELD LOCK WITH NOTHING LISTENING IS, FIRST, AN OWNER GOING AWAY. A
-	// shim that has just died leaves its socket behind before its lock holder
-	// (shim-lock, a child that releases on its stdin's EOF) has finished
-	// exiting: for that window the lock reads held over a stale socket. A
+	// shim that has just died leaves its socket behind before the kernel has
+	// closed the open files its locks are on (or, for a shim of an earlier
+	// build, before the shim-lock child holding them has finished exiting):
+	// for that window the lock reads held over a stale socket. A
 	// revival that refused in it -- two ERRORs, "the lock's owner is
 	// unreachable" -- refused a workspace about to be free (seen under load,
 	// 2026-10-03). So the bring-up waits, bounded, for the lock to go; one

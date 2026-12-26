@@ -36,7 +36,7 @@
 #   5. sidecar — Go, built with `go build` ->
 #               $ZETTEL_HOME/bin/shim-claude-sidecar
 #   6. lock    — Go, built with `go build` ->
-#               $ZETTEL_HOME/bin/shim-lock. The shim spawns it to hold
+#               $ZETTEL_HOME/bin/shim-lock. The shim spawns it to take
 #               each kernel claim, because Node cannot take a flock, so a shim
 #               without it refuses every session — which is why `lock` is in
 #               the DEFAULT target set and store/sidecar are not.

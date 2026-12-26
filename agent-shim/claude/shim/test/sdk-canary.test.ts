@@ -226,6 +226,7 @@ const QUERY_METHODS: ReadonlyArray<readonly [string, string]> = [
   ["applyFlagSettings", "Promise<void>"],
   ["supportedModels", "Promise<ModelInfo[]>"],
   ["supportedCommands", "Promise<SlashCommand[]>"],
+  ["reloadSkills", "Promise<SDKControlReloadSkillsResponse>"],
   ["supportedAgents", "Promise<AgentInfo[]>"],
   ["mcpServerStatus", "Promise<McpServerStatus[]>"],
   ["getContextUsage", "Promise<SDKControlGetContextUsageResponse>"],

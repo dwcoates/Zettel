@@ -13,7 +13,6 @@ import {
   openerPlace,
   resolveUpTo,
   type ForkVendorSession,
-  remapForkedCompactBoundaries,
   repairForkedTranscript,
 } from "../../src/engine/fork-session.js";
 import { createAgentIdentityStore } from "../../src/engine/identity.js";
@@ -510,13 +509,20 @@ function forkedText(metadata: unknown): string {
   ].join("\n");
 }
 
-describe("remapForkedCompactBoundaries", () => {
-  it("points a boundary's preserved segment and messages at the forked records", () => {
-    // Arrange
-    const text = forkedText({ preservedSegment: { headUuid: "a1", tailUuid: "u2" }, preservedMessages: ["a1", "u2"] });
+describe("repairForkedTranscript", () => {
+  /** A fork holding TEXT, repaired: what it holds then, and the count answered. */
+  function repaired(text: string): { text: string; remapped: number } {
+    const file = writeTranscript(testTempDir("fork-repair-"), CHILD_DIR, "forked", []);
+    writeFileSync(file, text);
+    const remapped = repairForkedTranscript(file);
+    // Nothing is left staged beside it.
+    expect(readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
+    return { text: readFileSync(file, "utf8"), remapped };
+  }
 
+  it("points a boundary's preserved segment and messages at the forked records", () => {
     // Act
-    const out = remapForkedCompactBoundaries(text);
+    const out = repaired(forkedText({ preservedSegment: { headUuid: "a1", tailUuid: "u2" }, preservedMessages: ["a1", "u2"] }));
 
     // Assert
     const boundary = JSON.parse(out.text.split("\n")[2]) as { compactMetadata: unknown };
@@ -524,73 +530,30 @@ describe("remapForkedCompactBoundaries", () => {
     expect(out.remapped).toBe(4);
   });
 
-  it("leaves every other line's bytes as they were", () => {
-    // Arrange
-    const text = forkedText({ preservedSegment: { headUuid: "a1" } });
+  it("leaves every other line's bytes as they were, around two boundaries and after them", () => {
+    // Arrange: spacing no writer of ours makes, text of several bytes a letter, and an unterminated end.
+    const boundary = forkedText({ preservedSegment: { headUuid: "a1" } }).split("\n")[2];
+    const [first, second] = forkedText({}).split("\n");
+    const text = ['{ "type" : "é" }', boundary, first, "", boundary, second, '{"type":"ü"}'].join("\n");
 
     // Act
-    const out = remapForkedCompactBoundaries(text);
+    const out = repaired(text);
 
     // Assert
-    expect(out.text.split("\n").slice(0, 2)).toEqual(text.split("\n").slice(0, 2));
-    expect(out.text.endsWith("\n")).toBe(true);
+    const mapped = boundary.replace('"headUuid":"a1"', '"headUuid":"f-a1"');
+    expect(out).toEqual({ text: ['{ "type" : "é" }', mapped, first, "", mapped, second, '{"type":"ü"}'].join("\n"), remapped: 2 });
   });
 
-  it("leaves a reference that names no forked record", () => {
-    // Arrange
-    const text = forkedText({ preservedSegment: { headUuid: "gone" }, trigger: "auto" });
-
-    // Act
-    const out = remapForkedCompactBoundaries(text);
-
-    // Assert
-    expect(out).toEqual({ text, remapped: 0 });
-  });
-
-  it("changes nothing in a transcript with no boundary", () => {
-    // Arrange
-    const text = `${JSON.stringify({ type: "user", uuid: "f-a1", forkedFrom: { sessionId: PARENT_ID, messageUuid: "a1" } })}\n`;
-
-    // Act
-    const out = remapForkedCompactBoundaries(text);
-
-    // Assert
-    expect(out).toEqual({ text, remapped: 0 });
+  it.each([
+    ["a reference names no forked record", forkedText({ preservedSegment: { headUuid: "gone" }, trigger: "auto" })],
+    ["a line states null", `null\n${forkedText({ trigger: "auto" })}`],
+    ["it holds no boundary", `${JSON.stringify({ type: "user", uuid: "f-a1", forkedFrom: { sessionId: PARENT_ID, messageUuid: "a1" } })}\n`],
+  ])("changes nothing when %s", (_name, text) => {
+    expect(repaired(text)).toEqual({ text, remapped: 0 });
   });
 
   it("refuses a transcript line that is not JSON, the vendor's own output gone wrong", () => {
-    // Act / Assert
-    expect(() => remapForkedCompactBoundaries("{not json\n")).toThrow();
-  });
-});
-
-describe("repairForkedTranscript", () => {
-  it("rewrites the file with the boundary remapped", () => {
-    // Arrange
-    const file = writeTranscript(testTempDir("fork-repair-"), CHILD_DIR, "forked", []);
-    writeFileSync(file, forkedText({ preservedSegment: { headUuid: "a1" } }));
-
-    // Act
-    const remapped = repairForkedTranscript(file);
-
-    // Assert
-    expect(remapped).toBe(1);
-    expect(readFileSync(file, "utf8")).toContain('"headUuid":"f-a1"');
-    expect(readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
-  });
-
-  it("leaves the file untouched when nothing needs remapping", () => {
-    // Arrange
-    const file = writeTranscript(testTempDir("fork-repair-"), CHILD_DIR, "forked", []);
-    const text = forkedText({ trigger: "auto" });
-    writeFileSync(file, text);
-
-    // Act
-    const remapped = repairForkedTranscript(file);
-
-    // Assert
-    expect(remapped).toBe(0);
-    expect(readFileSync(file, "utf8")).toBe(text);
+    expect(() => repaired("{not json\n")).toThrow(SyntaxError);
   });
 });
 

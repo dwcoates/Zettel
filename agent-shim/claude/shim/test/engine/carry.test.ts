@@ -248,6 +248,8 @@ const OWNERS: readonly Owner[] = [
       titleTail: "a cache over the transcript, read again from its start",
       transcriptIndex: "a cache over the transcript, read again from its start",
       readLiveEnd: "a cache over the transcript, read again from its start",
+      backupTranscript: "a cache over the transcript's backup, whose first step compares the whole copy",
+      skillReload: "skillWatch hands on the skills as last loaded, so the next shim finds and loads every difference",
       OWNED_ARMS: "constant",
       childRecord: "the file's, not this process's",
       detach: "the hand-off itself",

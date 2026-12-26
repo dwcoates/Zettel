@@ -20,6 +20,22 @@
  * at the cost of one transcript instead of many. The one change the shim itself
  * makes to existing bytes carries the backup with it (`transcript-rewrite.ts`).
  *
+ * THE WHOLE COPY IS COMPARED ONCE, THEN ONLY ITS END. A shim's first backup
+ * of a conversation compares every byte the copy already holds. While both
+ * files stay the ones it compared and the copy has only what the shim appended,
+ * a later backup compares the copy from {@link END_BYTES} before its end, or
+ * from where the last backup began appending when that is earlier, so every
+ * appended byte is compared once after it was written. A line removed, added or
+ * cut anywhere before that place moves every byte after it, so the ends differ
+ * and the whole is compared to name where. Two changes are seen only when the
+ * whole is next compared (the next shim's first backup, or after a rotation, a
+ * failure or a divergence): one that keeps every later byte in its place, in
+ * the transcript or in the copy, and one that moves an end which repeats itself
+ * exactly at that distance, which complete lines never do, since each carries
+ * its own uuid. The copy keeps its good bytes through both. Comparing the whole
+ * at each of 1,788 turn ends read 46 GB in a day to append 1.2 (measured
+ * 2026-12-24); comparing it once per shim and then the end reads 15.
+ *
  * A FAILED BACKUP NEVER FAILS A TURN. It is recorded at `warn` and the turn
  * ends normally: refusing to conclude a turn because a copy could not be made
  * would trade the conversation for the copy of it.
@@ -38,6 +54,9 @@ const LOGGER = bindLog("shim.engine.backup", { component: "shim-engine-backup", 
 
 /** How many bytes one append step reads at a time. */
 const CHUNK_BYTES = 1 << 20;
+
+/** The least of a copy already compared that each backup compares again, up to its end. */
+const END_BYTES = 1 << 20;
 
 /** The directory this workspace's transcript backups live in. */
 export function backupDir(stateDir: string, workspaceKey: string): string {
@@ -65,19 +84,50 @@ export type MirrorOutcome =
    */
   | { readonly kind: "diverged"; readonly at: number; readonly transcriptBytes: number; readonly backupBytes: number };
 
-/** Mirror the transcript and record the outcome; never throws. */
-export function backupTranscript(options: {
+/** One file, however it is named. */
+interface FileIdentity {
+  readonly dev: number;
+  readonly ino: number;
+}
+
+/**
+ * The two files one shim last found in step, how much the copy held then, and
+ * where the bytes that step appended begin, which nothing has compared yet.
+ */
+interface InStep {
+  readonly transcript: FileIdentity;
+  readonly backup: FileIdentity;
+  readonly appendedFrom: number;
+  readonly bytes: number;
+}
+
+/** What a shim remembers of its last mirror step, which {@link mirrorTranscript} keeps. */
+export interface MirrorMemory {
+  inStep?: InStep | undefined;
+}
+
+/** What one backup is of, and where it goes. */
+export interface TranscriptBackup {
   readonly transcript: string;
   readonly stateDir: string;
   readonly workspaceKey: string;
   readonly vendorSessionId: string;
-}): void {
+}
+
+/** A session's backups, which remember what the last one compared. */
+export function createTranscriptBackups(): (backup: TranscriptBackup) => void {
+  const memory: MirrorMemory = {};
+  return (backup) => backupTranscript(backup, memory);
+}
+
+/** Mirror the transcript and record the outcome; never throws. */
+function backupTranscript(options: TranscriptBackup, memory: MirrorMemory): void {
   const directory = backupDir(options.stateDir, options.workspaceKey);
   const target = backupPath(options.stateDir, options.workspaceKey, options.vendorSessionId);
   let outcome: MirrorOutcome;
   try {
     mkdirSync(directory, { recursive: true });
-    outcome = mirrorTranscript(options.transcript, target);
+    outcome = mirrorTranscript(options.transcript, target, memory);
   } catch (err) {
     // THERE IS NOTHING TO COPY IS NOT A FAILED COPY. A vendor session id whose
     // transcript file was never written — the id a session ROTATES AWAY FROM at
@@ -139,18 +189,31 @@ export function backupTranscript(options: {
  *
  * An interrupted append leaves `target` a shorter prefix of `source`, which the
  * next call simply extends.
+ *
+ * `memory` is what the caller's last step found, by which this one compares
+ * only the end of the copy: what the last step appended, and never less than
+ * {@link END_BYTES}.
  */
-export function mirrorTranscript(source: string, target: string): MirrorOutcome {
+export function mirrorTranscript(source: string, target: string, memory: MirrorMemory = {}): MirrorOutcome {
+  const last = memory.inStep;
+  // Forgotten until this step ends in step, whichever way it ends otherwise.
+  memory.inStep = undefined;
   const from = openSync(source, "r");
   try {
     const to = openSync(target, "a+");
     try {
-      const transcriptBytes = fstatSync(from).size;
-      const backupBytes = fstatSync(to).size;
+      const transcript = fstatSync(from);
+      const backup = fstatSync(to);
+      const transcriptBytes = transcript.size;
+      const backupBytes = backup.size;
       if (transcriptBytes < backupBytes) {
         return { kind: "diverged", at: transcriptBytes, transcriptBytes, backupBytes };
       }
-      const at = firstDifference(from, to, backupBytes);
+      const compared =
+        last !== undefined && last.bytes === backupBytes && sameFile(last.transcript, transcript) && sameFile(last.backup, backup);
+      const endInStep =
+        compared && firstDifference(from, to, backupBytes, Math.max(0, Math.min(last.appendedFrom, backupBytes - END_BYTES))) < 0;
+      const at = endInStep ? -1 : firstDifference(from, to, backupBytes);
       if (at >= 0) return { kind: "diverged", at, transcriptBytes, backupBytes };
       const theirs = Buffer.allocUnsafe(CHUNK_BYTES);
       for (let at = backupBytes; at < transcriptBytes; at += CHUNK_BYTES) {
@@ -158,6 +221,7 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
         readExactly(from, theirs, length, at);
         appendFileSync(to, theirs.subarray(0, length));
       }
+      memory.inStep = { transcript: identityOf(transcript), backup: identityOf(backup), appendedFrom: backupBytes, bytes: transcriptBytes };
       return { kind: "mirrored", appended: transcriptBytes - backupBytes, bytes: transcriptBytes };
     } finally {
       closeSync(to);
@@ -165,6 +229,14 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
   } finally {
     closeSync(from);
   }
+}
+
+function identityOf({ dev, ino }: FileIdentity): FileIdentity {
+  return { dev, ino };
+}
+
+function sameFile(a: FileIdentity, b: FileIdentity): boolean {
+  return a.dev === b.dev && a.ino === b.ino;
 }
 
 /** Whether a copy failed only because the transcript it names does not exist. */

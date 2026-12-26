@@ -39,12 +39,13 @@
  * transcript.
  */
 import { randomUUID } from "node:crypto";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { compactionIdField } from "../convert/session-updates.js";
 import { conversationv1 } from "../proto.js";
 import type { NormalizedApiUsage } from "../api-usage.js";
+import { readLinesFromEnd } from "./transcript-lines.js";
 import type { VendorStartRetry } from "../service/failures.js";
 
 const LOGGER = bindLog("shim.engine.compaction", { component: "shim-engine-compaction", operation: "shim.engine.compaction" });
@@ -131,9 +132,12 @@ interface TranscriptAmbient {
   readonly lastUuid?: string;
 }
 
+/** The fields {@link readAmbient} reads off the records. */
+const AMBIENT_FIELDS = ["sessionId", "cwd", "version", "gitBranch", "userType", "entrypoint", "slug", "uuid"] as const;
+
 /**
  * Read the ambient fields off the transcript, each from the LAST line to state
- * it.
+ * it: read from the file's end, back to the line that states the last one owed.
  *
  * The LAST value, not the first: `gitBranch` and `slug` change over a
  * conversation's life, and the records this writer appends belong at its end.
@@ -155,37 +159,30 @@ interface TranscriptAmbient {
  * all seven.
  */
 export function readAmbient(file: string): TranscriptAmbient {
-  const contents = readFileSync(file, "utf8");
-  let ambient: TranscriptAmbient = { sessionId: "" };
-  for (const raw of contents.split("\n")) {
+  const newest: Partial<Record<(typeof AMBIENT_FIELDS)[number], string>> = {};
+  let owed: number = AMBIENT_FIELDS.length;
+  readLinesFromEnd(file, (raw) => {
     const line = raw.trim();
-    if (line === "") continue;
+    if (line === "") return false;
     let record: Record<string, unknown>;
     try {
       record = JSON.parse(line) as Record<string, unknown>;
     } catch {
-      continue;
+      return false;
     }
-    const pick = (key: string): string | undefined =>
-      typeof record[key] === "string" ? (record[key]) : undefined;
-    // MERGED ONTO WHAT IS ALREADY KNOWN. A line that does not state a field
-    // says nothing about it; only a line that DOES may change it.
-    ambient = {
-      ...ambient,
-      sessionId: pick("sessionId") ?? ambient.sessionId,
-      ...(pick("cwd") === undefined ? {} : { cwd: pick("cwd") }),
-      ...(pick("version") === undefined ? {} : { version: pick("version") }),
-      ...(pick("gitBranch") === undefined ? {} : { gitBranch: pick("gitBranch") }),
-      ...(pick("userType") === undefined ? {} : { userType: pick("userType") }),
-      ...(pick("entrypoint") === undefined ? {} : { entrypoint: pick("entrypoint") }),
-      ...(pick("slug") === undefined ? {} : { slug: pick("slug") }),
-      // THE LAST RECORD THAT IS A CHAIN NODE, which is the last one carrying a
-      // `uuid`. The bookkeeping lines have none, and the boundary's
-      // `logicalParentUuid` has to name a record the loader can find.
-      ...(pick("uuid") === undefined ? {} : { lastUuid: pick("uuid") }),
-    };
-  }
-  return ambient;
+    for (const field of AMBIENT_FIELDS) {
+      const stated = record[field];
+      if (newest[field] !== undefined || typeof stated !== "string") continue;
+      newest[field] = stated;
+      owed--;
+    }
+    return owed === 0;
+  });
+  // THE LAST RECORD THAT IS A CHAIN NODE is the last one carrying a `uuid`. The
+  // bookkeeping lines have none, and the boundary's `logicalParentUuid` has to
+  // name a record the loader can find.
+  const { sessionId = "", uuid, ...stated } = newest;
+  return { sessionId, ...stated, ...(uuid === undefined ? {} : { lastUuid: uuid }) };
 }
 
 /** Everything the two written lines need that the transcript does not state. */
