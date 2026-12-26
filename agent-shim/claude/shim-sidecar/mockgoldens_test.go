@@ -876,15 +876,26 @@ func requireContextCutPageLine(t *testing.T, scenario string, entries []*storev1
 }
 
 // requireAPIErrorPageLine: a `system/api_error` record is MID-TURN EVIDENCE and
-// lands as its own page line.
+// lands as its own page line, never as its agent's end: the book it is in holds
+// no frame that ends an agent.
 func requireAPIErrorPageLine(t *testing.T, scenario string, entries []*storev1.StoreEntry) {
 	t.Helper()
+	books := map[string]bool{}
 	for _, line := range mockPageLinesOf(entries) {
 		if mockFrameOf(line).GetUpdate().GetApiError() != nil {
-			return
+			books[line.GetPageAgentId().GetValue()] = true
 		}
 	}
-	t.Errorf("%s: no AgentUpdate.api_error page line was produced", scenario)
+	if len(books) == 0 {
+		t.Errorf("%s: no AgentUpdate.api_error page line was produced", scenario)
+	}
+	for book := range books {
+		for _, line := range mockLinesForBook(entries, book) {
+			if frame := mockFrameOf(line); frame.GetUpdate() == nil {
+				t.Errorf("%s: book %s holds an ending frame %v, and an API error ends nothing", scenario, book, frame)
+			}
+		}
+	}
 }
 
 // requireSubagentBook: a subagent's constituents form ITS OWN book, keyed by

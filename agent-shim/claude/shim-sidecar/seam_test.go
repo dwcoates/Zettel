@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	storev1 "zettel/proto/store/v1"
@@ -452,32 +453,145 @@ func TestTranscriptFactPlumbingSharesOneShape(t *testing.T) {
 	}
 }
 
-func TestAWorkflowJournalIsReadByTheJournalHandlerAsDeclaredResidue(t *testing.T) {
-	// Arrange: a live session's workflow journal, one record of each type the
-	// captured journal carries.
-	h := newHarness(t, &fakeStore{})
-	h.transcript(t, "sess-live", promptLine)
-	journal := filepath.Join(h.rootA, "projects", "proj", "sess-live", "subagents", "workflows", "wf_0001", "journal.jsonl")
-	h.write(t, journal, `{"type":"started","key":"v2:k","agentId":"a1"}`+"\n"+
-		`{"type":"result","key":"v2:k","agentId":"a1","result":{}}`+"\n")
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
+// A workflow run is not ingested yet, so its files are read whole and nothing of
+// them is served: each record is named as what it is, and never as an unknown
+// or an unreadable one.
+func TestAWorkflowRunsFilesAreDeclaredResidue(t *testing.T) {
+	tests := []struct {
+		name     string
+		file     string
+		recorded string
+		want     []string
+	}{
+		{
+			name: "its journal", file: "journal.jsonl", recorded: "journals/complete-journal.jsonl",
+			want: []string{"vendor_specific/workflow_journal/result", "vendor_specific/workflow_journal/started"},
+		},
+		{
+			name: "an agent's transcript", file: "agent-" + corpusSubagentFile + ".jsonl", recorded: "sidechain/agent-" + corpusSubagentFile + ".jsonl",
+			want: []string{"vendor_specific/workflow/agent_transcript"},
+		},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a live session's run. A transcript without its meta is
+			// held, whatever directory it is in.
+			h := newHarness(t, &fakeStore{})
+			h.transcript(t, "sess-live", promptLine)
+			run := filepath.Join(h.rootA, "projects", "proj", "sess-live", "subagents", "workflows", "wf_0001")
+			h.write(t, filepath.Join(run, "agent-"+corpusSubagentFile+".meta.json"), corpusText(t, "sidechain/agent-"+corpusSubagentFile+".meta.json"))
+			file := filepath.Join(run, tc.file)
+			h.write(t, file, corpusText(t, tc.recorded))
 
-	// Act.
-	h.sc.producing(h.readAll)
+			// Act.
+			h.begin(t)
 
-	// Assert: each record withheld under its declared journal kind, which
-	// only the journal handler names.
-	seen := map[string]bool{}
-	for _, rec := range h.ops(t, "residue-drop") {
-		if reason, ok := rec.Context["reason"].(string); ok {
-			seen[reason] = true
+			// Assert: read to its end, with nothing served.
+			file = normalized(file)
+			cursors := h.store.cursorsFor(file)
+			if len(cursors) == 0 || cursors[len(cursors)-1].GetOffset() != fileSizeOf(t, file) {
+				t.Fatalf("the file's cursors = %v, want the last at its end", cursors)
+			}
+			var shapes []string
+			for i, batch := range h.store.writes {
+				if batch.GetCursorAdvance().GetPath() != file {
+					continue
+				}
+				if lines := mockPageLinesOf(batch.GetEntries()); len(lines) != 0 {
+					t.Errorf("the file wrote %d page line(s), want none", len(lines))
+				}
+				for _, shape := range h.store.shapes[i] {
+					shapes = append(shapes, shape.GetKind())
+				}
+			}
+
+			// Assert: the log and the store were told the same kinds.
+			if got := sortedUnique(shapes); !slices.Equal(got, tc.want) {
+				t.Errorf("the shapes sent are of %v, want %v", got, tc.want)
+			}
+			if got := sortedUnique(h.withheldFrom(t, identityOf(t, file))); !slices.Equal(got, tc.want) {
+				t.Errorf("the log withheld %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// withheldFrom answers the label of every record the log says was withheld from
+// one file.
+func (h *harness) withheldFrom(t *testing.T, fileID string) []string {
+	t.Helper()
+	var out []string
+	for _, rec := range h.opsAt(t, "residue-drop", "debug") {
+		if ctxString(t, rec, "file_id") == fileID {
+			out = append(out, ctxString(t, rec, "reason"))
 		}
 	}
-	for _, want := range []string{"vendor_specific/workflow_journal/started", "vendor_specific/workflow_journal/result"} {
-		if !seen[want] {
-			t.Fatalf("residue withheld = %v, want %q", seen, want)
+	return out
+}
+
+func sortedUnique(in []string) []string {
+	out := slices.Clone(in)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// A diagnostics report names no call: it is about the last change the file
+// recorded, which may have been read on an earlier poll.
+func TestADiagnosticsReportJoinsTheChangeReadOnAnEarlierPoll(t *testing.T) {
+	// Arrange: a Write call and its result, read.
+	const session, call = "sess-diagnostics", "toolu_write_0001"
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, session, linesOf(t,
+		h.callRecord(t, session, "Write", call, corpusRecords(t, "tool-inputs/file_write.jsonl")[0]["input"]),
+		corpusRecords(t, "tool-results/write.jsonl")[0].in(session, h.workspace).block(t, "tool_result", map[string]any{"tool_use_id": call}),
+	)...)
+	h.begin(t)
+
+	// Act.
+	h.growRecords(t, path, corpusRecords(t, "attachments/diagnostics.jsonl")[0].in(session, h.workspace))
+	h.readAll()
+
+	// Assert: the change's own unit carries the findings.
+	units := entriesKeyed(h.store.entries(), "activity:"+call)
+	if len(units) == 0 {
+		t.Fatalf("the change was not written: %v", upsertKeys(h.store.entries()))
+	}
+	files := mockActivityOf(units[len(units)-1].GetAgentUpdate().GetServeableFrame()).GetWrite().GetDiagnostics().GetFiles()
+	if len(files) == 0 || files[0].GetPath() == "" || len(files[0].GetDiagnostics()) == 0 {
+		t.Errorf("the change's unit reports %v, want the file and its findings", files)
+	}
+}
+
+// What the reader cannot serve is withheld, never dropped in silence: the log
+// names each record's kind and its file, and the store is sent its shape.
+func TestEachKindOfResidueIsNamedAgainstItsFile(t *testing.T) {
+	// Arrange: a served line, then one line of each kind. No change precedes
+	// the diagnostics, so they are about nothing the reader can name.
+	const session = "sess-residue"
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, session, append(linesOf(t,
+		h.capturedRecords(t, session)[capturedThinkingLine],
+		corpusRecords(t, "transcript-lines/system-local_command.jsonl")[0].in(session, h.workspace),
+		corpusRecords(t, "attachments/diagnostics.jsonl")[0].in(session, h.workspace),
+	), `{"type":"assistant","uuid":"cut-short",`)...)
+
+	// Act.
+	h.begin(t)
+
+	// Assert.
+	want := []string{"unparsed", "vendor_specific/attachment/diagnostics", "vendor_specific/system/local_command"}
+	if got := sortedUnique(h.withheldFrom(t, identityOf(t, path))); !slices.Equal(got, want) {
+		t.Errorf("the log withheld %v from the file, want %v", got, want)
+	}
+	if got := sortedUnique(h.store.shapeKinds()); !slices.Equal(got, want) {
+		t.Errorf("the shapes sent are of %v, want %v", got, want)
+	}
+	if got := unitsIn(h.store.entries(), session); !slices.Equal(got, []string{capturedThinking1}) {
+		t.Errorf("the book holds %v, want only the served line's unit", got)
+	}
+	for _, rec := range h.ops(t, "residue-drop") {
+		if key, named := rec.Context["upsert_key"]; named {
+			t.Errorf("the withheld %v names the row %v, which was never written", rec.Context["reason"], key)
 		}
 	}
 }

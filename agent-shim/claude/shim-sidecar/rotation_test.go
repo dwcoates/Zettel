@@ -116,12 +116,17 @@ func TestTheLinkAdmitsTheRotationOnTheNextTick(t *testing.T) {
 	store := &fakeStore{}
 	h := newHarness(t, store)
 	recordedSibling(t, h)
-	path := h.inactiveTranscript(t, bookRotated, caveatLine, clearLine, localLine)
+	path := h.inactiveTranscript(t, bookRotated,
+		append([]string{caveatLine, clearLine, localLine}, linesOf(t, h.capturedRecords(t, bookRotated)...)...)...)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
 	h.lookEverywhere()
 	h.readAll()
+	dormant := h.requireOnce(t, "watch-dormant", "debug")
+	if got := ctxString(t, dormant, "vendor_session_id"); got != bookRotated {
+		t.Errorf("the unread rotation's vendor_session_id = %q, want %q", got, bookRotated)
+	}
 
 	// Act: the shim writes its link, and no rescan runs before the next tick.
 	h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
@@ -141,6 +146,15 @@ func TestTheLinkAdmitsTheRotationOnTheNextTick(t *testing.T) {
 	}
 	if n := writesUnderBook(store, bookOriginal); n == 0 {
 		t.Error("nothing of the admitted transcript reached the original's book")
+	}
+	unit := entriesKeyed(store.entries(), "activity:"+capturedBash1)
+	if len(unit) == 0 {
+		t.Fatalf("the admitted transcript's call was not written: %v", upsertKeys(store.entries()))
+	}
+	for _, line := range mockPageLinesOf(store.entries()) {
+		if got := line.GetPageAgentId().GetValue(); got != bookOriginal {
+			t.Errorf("a page line landed in book %q, want the original's %q: %v", got, bookOriginal, line)
+		}
 	}
 }
 

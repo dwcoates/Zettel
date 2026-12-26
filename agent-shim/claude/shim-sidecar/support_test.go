@@ -71,6 +71,9 @@ type fakeStore struct {
 	// illegal shape: writeKindless.
 	writeInvalidField string
 	writeKindless     bool
+	// refusePath, when set, narrows writeFail to the batches whose cursor names
+	// this file, so one file's refusal can be told from the others' success.
+	refusePath string
 	// writes is every batch sent, and refused which of them this fake did not
 	// take; accepted answers the rest.
 	writes  []*storev1.EntryBatch
@@ -256,7 +259,8 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	if f.onWrite != nil {
 		f.onWrite()
 	}
-	if f.writeWedged || f.writeFail != "" {
+	refuse := f.writeFail != "" && (f.refusePath == "" || f.refusePath == request.Msg.GetBatch().GetCursorAdvance().GetPath())
+	if f.writeWedged || refuse {
 		if f.refused == nil {
 			f.refused = map[*storev1.EntryBatch]bool{}
 		}
@@ -265,7 +269,7 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	if f.writeWedged {
 		return nil, f.wedge(ctx)
 	}
-	if f.writeFail != "" {
+	if refuse {
 		failure := &storev1.WriteBatchFailure{Detail: f.writeFail}
 		switch {
 		case f.writeKindless:
@@ -317,6 +321,12 @@ type harness struct {
 	socket   string
 	// level is the log threshold every sidecar the harness builds runs at.
 	level sharedlogging.Level
+	// moreRoots are the accounts every sidecar the harness builds reads beside
+	// rootA.
+	moreRoots []string
+	// logContext is what every record of a sidecar the harness builds carries
+	// before its own keys.
+	logContext logging.Context
 	// paths is the kernel's side of the running sidecar's watches: the last set
 	// it opened, or the one it will. opened counts them, and openFails, while
 	// set, is the kernel refusing to make one.
@@ -375,6 +385,7 @@ func newHarnessAtLevel(t testing.TB, store *fakeStore, level sharedlogging.Level
 		h.serve(t, store)
 	}
 	h.level = level
+	h.logContext = logging.Context{Component: "sidecar-test"}
 	h.sc = h.buildSidecar()
 	t.Cleanup(func() {
 		for key := range h.held {
@@ -400,12 +411,12 @@ func (h *harness) drivesRPCs(t *testing.T) *clocktest.Fake {
 // clock, logging into a fresh capture that becomes h.logs.
 func (h *harness) buildSidecar() *sidecar {
 	h.logs = &repeatstest.Capture{}
-	log := logging.NewAtLevel(io.Discard, h.logs, h.level).With(logging.Context{Component: "sidecar-test"})
+	log := logging.NewAtLevel(io.Discard, h.logs, h.level).With(h.logContext)
 	sc := newSidecar(Options{
 		StoreSocket:    h.socket,
 		StateDir:       h.state,
 		LockDir:        h.lockDir,
-		ConfigRoots:    []string{h.rootA},
+		ConfigRoots:    append([]string{h.rootA}, h.moreRoots...),
 		SpoolRoot:      h.spool,
 		RescanInterval: 30 * time.Second,
 	}, log)

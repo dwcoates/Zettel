@@ -5,6 +5,7 @@ package main
 // on a budget of its own, retiring every row a record no longer converts to.
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -215,6 +216,22 @@ func TestAHealRetiresTheNotificationsPrompt(t *testing.T) {
 	}
 }
 
+// The other tests here call healStep themselves; this one is why anything runs.
+func TestTheLoopReDerivesAnOlderConversionsTranscript(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", healNotificationLine, healTypedLine)
+	h.store.cursors = append(h.store.cursors, preVersioning(t, path, fileSizeOf(t, path)))
+
+	// Act.
+	h.begin(t)
+
+	// Assert.
+	if keys := retiredKeysWritten(h.store); !slices.Contains(keys, convert.PromptKey("heal-n1")) {
+		t.Fatalf("the loop retired %v, want the notification's prompt row retired", keys)
+	}
+}
+
 func TestAHealRetiresAtTheCurrentConversion(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
@@ -233,7 +250,7 @@ func TestAHealRetiresAtTheCurrentConversion(t *testing.T) {
 	}
 }
 
-func TestAHealNeverRetiresAPromptItStillConvertsTo(t *testing.T) {
+func TestAHealWritesAPromptItStillConvertsToUnderItsOwnKey(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
 	healingTranscript(t, h, "sess-heal", healNotificationLine, healTypedLine)
@@ -241,9 +258,14 @@ func TestAHealNeverRetiresAPromptItStillConvertsTo(t *testing.T) {
 	// Act.
 	h.sc.healStep()
 
-	// Assert.
-	if keys := retiredKeysWritten(h.store); slices.Contains(keys, convert.PromptKey("heal-p1")) {
-		t.Fatalf("retired %v, want the typed prompt's row left standing", keys)
+	// Assert: written again at the current conversion, and never retired.
+	key := convert.PromptKey("heal-p1")
+	written := entriesKeyed(h.store.entries(), key)
+	if len(written) != 1 || written[0].GetConversionVersion() != convert.ConversionVersion {
+		t.Errorf("%s was written as %v, want once at conversion %d", key, written, convert.ConversionVersion)
+	}
+	if keys := retiredKeysWritten(h.store); slices.Contains(keys, key) {
+		t.Errorf("retired %v, want the typed prompt's row left standing", keys)
 	}
 }
 
@@ -332,9 +354,38 @@ func TestAHealedTranscriptOwesNothingOnTheNextBoot(t *testing.T) {
 	// Act.
 	got := healOwed(tail.KindSessionTranscript, stored)
 
-	// Assert: a second run re-derives nothing.
+	// Assert.
 	if got != nil {
 		t.Fatalf("the committed cursor %v still owes %+v", stored, got)
+	}
+}
+
+func TestANextBootReDerivesNothingAHealFinished(t *testing.T) {
+	// Arrange.
+	// The next process knows a file's workspace only from the file itself.
+	h := newHarness(t, &fakeStore{})
+	placed := strings.Replace(healTypedLine, `{"type":"user",`, fmt.Sprintf(`{"type":"user","cwd":%q,`, h.workspace), 1)
+	path := healingTranscript(t, h, "sess-heal", healNotificationLine, placed)
+	h.sc.healStep()
+	healed := len(retiredKeysWritten(h.store))
+
+	// Act: the next process, which goes on reading the same file.
+	h.restart(t)
+	h.begin(t)
+	if h.sc.watchers[path] == nil {
+		t.Fatalf("the next process does not read %s; the log held %v", path, operationLevels(h.records(t)))
+	}
+	h.sc.healStep()
+	h.grow(t, path, promptLine+"\n")
+	h.readAll()
+
+	// Assert.
+	h.requireNone(t, "conversion-heal", "")
+	if keys := retiredKeysWritten(h.store); healed == 0 || len(keys) != healed {
+		t.Errorf("retired %v, want only the %d the finished heal retired", keys, healed)
+	}
+	if cursors := h.store.cursorsFor(path); cursors[len(cursors)-1].GetOffset() != fileSizeOf(t, path) {
+		t.Errorf("the next boot's cursors = %v, want it to have read on to the end", cursors)
 	}
 }
 

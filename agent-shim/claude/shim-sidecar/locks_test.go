@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"zettel/shim-claude-sidecar/internal/livelock"
 )
@@ -94,6 +95,57 @@ func TestASessionsEndIsTakenUpOnceItsLockIsReported(t *testing.T) {
 	if _, draining := h.sc.draining["sess-1"]; !draining {
 		t.Fatal("the ended session does not drain")
 	}
+}
+
+// kernelReportBound is one wait's failure bound on the kernel's own report of a
+// file: the bound kernelevent's tests hold the same reports to.
+const kernelReportBound = 5 * time.Second
+
+// TestTheKernelReportsASessionsStartAndEnd is the two subjects above over the
+// kernel's real path set, which production opens: a claim that sets its lock
+// file's times, as shim-lock's does, and the close that lets the lock go.
+func TestTheKernelReportsASessionsStartAndEnd(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	h.sc.paths.open = openPathWatch
+	t.Cleanup(h.sc.paths.close)
+	key := h.closedWorkspace(t, "sess-back")
+	h.freeLock(t, key)
+	h.inactiveTranscript(t, "sess-back", typed(1))
+	h.begin(t)
+	requireTaken(t, h.store)
+	// untilReported takes a turn for each report until what it brings is so. The
+	// clock moves by a look each time, never as far as the rescan.
+	untilReported := func(what string, so func() bool) {
+		t.Helper()
+		rescan := h.sc.nextRescan
+		for !so() {
+			select {
+			case <-h.sc.paths.ready():
+			case <-time.After(kernelReportBound):
+				t.Fatalf("the kernel did not report %s within %s", what, kernelReportBound)
+			}
+			h.sc.turn()
+			h.advance(lookInterval)
+			h.settle(t)
+			if h.sc.nextRescan != rescan {
+				t.Fatalf("a rescan ran before %s was reported, so this proves nothing", what)
+			}
+		}
+	}
+
+	// Act and Assert: the session claims its lock, and its transcript is read.
+	h.hold(t, key)
+	now := time.Now()
+	if err := os.Chtimes(h.lockPath("sess-back"), now, now); err != nil {
+		t.Fatalf("setting the lock file's times: %v", err)
+	}
+	untilReported("the claim", func() bool { return len(h.store.accepted()) > 0 })
+	requireTaken(t, h.store, "line-1")
+
+	// Act and Assert: it lets the lock go, and its conversation drains.
+	h.release(t, key)
+	untilReported("the end", func() bool { _, draining := h.sc.draining["sess-back"]; return draining })
 }
 
 func TestAReportAsksAboutTheOneLockItNames(t *testing.T) {
