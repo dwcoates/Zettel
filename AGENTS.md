@@ -2087,7 +2087,9 @@ like an improvement still needs that conversation. Code:
   `.zettel-merge-failing-tests` at the root of the merging worktree. The
   file is kept out of commits through the repository's `info/exclude`. A failed
   unit whose tests cannot be named is said so, pointing at its block in the
-  archive. The fixing brief carries the same list inline and names the file;
+  archive. A Go unit cut short (killed for hanging, crashed, panicked or timed
+  out) also names each test it was running when it ended, marked as cut off, and
+  any unit cut short is said so, since its remaining tests did not run. The fixing brief carries the same list inline and names the file;
   the merge's progress record holds the list too, so a fixing attempt resumed
   or prompted again is handed the same one. That path asks no tree for its
   roster, since its branch is not yet rebased and may be older than the daemon.
@@ -2116,8 +2118,8 @@ like an improvement still needs that conversation. Code:
   as the repository's race finding (`daemon/internal/merge/racefindings.go`),
   one per test, and every open one is put to the merge queue lead's next check,
   which dispatches its fix. A fixing attempt that commits nothing while every
-  test its gate failed is such a finding runs the suites again on the same
-  head; any other failure keeps the rule above.
+  test its gate failed is such a finding, and no unit of it was cut short, runs
+  the suites again on the same head; any other failure keeps the rule above.
 - **A repair its agent cannot finish is given up, never left broken** (owner
   ruling, 2026-11-17). From a conflict resolution or a fixing attempt, the
   merge's own agent runs `zettel.v1.UpdateMergeQueueRequest.give_up`

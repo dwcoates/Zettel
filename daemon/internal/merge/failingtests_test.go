@@ -11,8 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zettel/testrun/gatesuites"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	testrunv1 "zettel/proto/testrun/v1"
 
@@ -1039,6 +1041,198 @@ func TestReadFailingTestsGathersAPackagesFailuresAcrossItsChunks(t *testing.T) {
 	// Assert.
 	if len(s.groups) != 1 || !strings.HasSuffix(s.groups[0].command(testWorktree), "=TestA,TestZ'") {
 		t.Fatalf("groups = %+v, want one command naming both chunks' failures", s.groups)
+	}
+}
+
+// killedLine is the runner's line ending the output of UNIT, which it killed.
+func killedLine(unit string) string {
+	return "[zettel-tests] 2026-12-26T09:41:05.911-05:00 unit " + unit + " was KILLED: it hung: past its time limit of 1m33s. A unit that legitimately got slower is re-measured with -remeasure."
+}
+
+func TestReadFailingTestsNamesWhatAGoUnitCutShortWasRunning(t *testing.T) {
+	const unit = "daemon:internal/merge#00"
+	cut := func(names ...string) []string {
+		for i, n := range names {
+			names[i] = n + cutOffMark
+		}
+		return names
+	}
+	tests := []struct {
+		name         string
+		lines        []string
+		wantShown    []string
+		wantRun      string // the names the command runs
+		wantCutShort bool
+		wantUnnamed  bool
+	}{
+		{name: "a named failure and a hung test",
+			lines:     []string{"=== RUN   TestA", "--- FAIL: TestA (0.00s)", "=== RUN   TestB", "--- PASS: TestB (0.00s)", "=== RUN   TestHung", "SIGQUIT: quit", killedLine(unit)},
+			wantShown: append([]string{"TestA"}, cut("TestHung")...), wantRun: "TestA,TestHung", wantCutShort: true},
+		{name: "a hang alone",
+			lines:     []string{"=== RUN   TestB", "--- PASS: TestB (0.00s)", "=== RUN   TestHung", killedLine(unit)},
+			wantShown: cut("TestHung"), wantRun: "TestHung", wantCutShort: true},
+		{name: "a panic in the test, which go settles as failed",
+			lines:     []string{"=== RUN   TestA", "--- FAIL: TestA (0.00s)", "panic: boom [recovered]", "goroutine 7 [running]:"},
+			wantShown: []string{"TestA"}, wantRun: "TestA", wantCutShort: true},
+		{name: "a panic mid-test on another goroutine, which go settles nothing for",
+			lines:     []string{"=== RUN   TestA", "panic: boom", "goroutine 9 [running]:"},
+			wantShown: cut("TestA"), wantRun: "TestA", wantCutShort: true},
+		{name: "go's own timeout",
+			lines:     []string{"=== RUN   TestA", "panic: test timed out after 10m0s", "running tests:", "\tTestA (10m0s)"},
+			wantShown: cut("TestA"), wantRun: "TestA", wantCutShort: true},
+		{name: "an unfinished subtest, listed with its parent and run alone",
+			lines:     []string{"=== RUN   TestA", "=== RUN   TestA/one", "=== RUN   TestA/two", killedLine(unit)},
+			wantShown: cut("TestA", "TestA/two"), wantRun: "TestA/two", wantCutShort: true},
+		{name: "a nested subtest whose parent's sibling started is settled with it",
+			lines:     []string{"=== RUN   TestA", "=== RUN   TestA/one", "=== RUN   TestA/one/x", "=== RUN   TestA/two", killedLine(unit)},
+			wantShown: cut("TestA", "TestA/two"), wantRun: "TestA/two", wantCutShort: true},
+		{name: "a parallel test still paused was not running",
+			lines:     []string{"=== RUN   TestP", "=== PAUSE TestP", "=== RUN   TestQ", "=== PAUSE TestQ", "=== CONT  TestQ", killedLine(unit)},
+			wantShown: cut("TestQ"), wantRun: "TestQ", wantCutShort: true},
+		{name: "every parallel test that went on was running",
+			lines:     []string{"=== RUN   TestP", "=== PAUSE TestP", "=== RUN   TestQ", "=== PAUSE TestQ", "=== CONT  TestP", "=== CONT  TestQ", killedLine(unit)},
+			wantShown: cut("TestP", "TestQ"), wantRun: "TestP,TestQ", wantCutShort: true},
+		{name: "a verdict after output with no newline settles its test",
+			lines:     []string{"=== RUN   TestP", "=== PAUSE TestP", "=== CONT  TestP", "no newline--- PASS: TestP (0.00s)", "=== RUN   TestHung", killedLine(unit)},
+			wantShown: cut("TestHung"), wantRun: "TestHung", wantCutShort: true},
+		{name: "a unit killed with no test running stays unnamed",
+			lines: []string{"=== RUN   TestB", "--- PASS: TestB (0.00s)", killedLine(unit)}, wantUnnamed: true},
+		{name: "a finished unit is only its failures",
+			lines:     []string{"=== RUN   TestA", "--- FAIL: TestA (0.01s)", "=== RUN   TestGlued", "x--- PASS: TestGlued (0.00s) y", "FAIL"},
+			wantShown: []string{"TestA"}, wantRun: "TestA"},
+		{name: "a finished unit that prints another unit's kill is only its failures",
+			lines:     []string{"=== RUN   TestA", killedLine("hang"), "--- FAIL: TestA (0.01s)", "FAIL"},
+			wantShown: []string{"TestA"}, wantRun: "TestA"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			s := suiteOf(t, readFailing(t, failedUnit(unit, "daemon", tt.lines...), testWorktree), "daemon")
+
+			// Assert
+			var shown []string
+			command := ""
+			for _, g := range s.groups {
+				shown = append(shown, g.shown...)
+				command = g.command(testWorktree)
+			}
+			if !slices.Equal(shown, tt.wantShown) || (tt.wantRun != "" && !strings.HasSuffix(command, "="+tt.wantRun+"'")) {
+				t.Fatalf("shown %q, command %q; want %q, running %s", shown, command, tt.wantShown, tt.wantRun)
+			}
+			if got := slices.Equal(s.cutShort, []string{unit}); got != tt.wantCutShort {
+				t.Fatalf("cut short = %q, want %v", s.cutShort, tt.wantCutShort)
+			}
+			if got := slices.Equal(s.unnamed, []string{unit}); got != tt.wantUnnamed {
+				t.Fatalf("unnamed = %q, want %v", s.unnamed, tt.wantUnnamed)
+			}
+		})
+	}
+}
+
+func TestAKilledUnitOfAnotherKindIsCutShortToo(t *testing.T) {
+	// Arrange.
+	out := failedUnit("webapp#00", "webapp", " FAIL  test/link.test.ts > links > opens a file", killedLine("webapp#00"))
+
+	// Act.
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
+
+	// Assert.
+	if len(s.groups) != 1 || !slices.Equal(s.cutShort, []string{"webapp#00"}) {
+		t.Fatalf("suite = %+v, want its named failure and the unit cut short", s)
+	}
+}
+
+func TestACutOffTestIsRecordedForTheRerun(t *testing.T) {
+	// Arrange.
+	const unit = "daemon:internal/merge#00"
+	out := failedUnit(unit, "daemon", "--- FAIL: TestA (0.00s)", "=== RUN   TestHung", killedLine(unit))
+
+	// Act.
+	got := readFailing(t, out, caseWorktree(t)).cases()
+
+	// Assert.
+	want := []*testrunv1.TestSelection{testcases.GoPackage("daemon/internal/merge", []string{"TestA"}), testcases.GoPackage("daemon/internal/merge", []string{"TestHung"})}
+	if !slices.EqualFunc(got, want, func(a, b *testrunv1.TestSelection) bool { return testcases.Key(a) == testcases.Key(b) }) {
+		t.Fatalf("cases = %v, want %v", got, want)
+	}
+}
+
+func TestRenderSaysAUnitWasCutShort(t *testing.T) {
+	// Arrange.
+	const unit = "daemon:internal/merge#00"
+	found := readFailing(t, failedUnit(unit, "daemon", "--- FAIL: TestA (0.00s)", "=== RUN   TestHung", killedLine(unit)), testWorktree)
+
+	// Act.
+	text := found.render(gateFailingIntro, "/logs/x.log")
+
+	// Assert.
+	for _, want := range []string{
+		"\n- TestA\n- TestHung (cut off: it was running when its unit ended, and has no verdict)\n",
+		"\ncut short: " + unit + " was killed, crashed, panicked or timed out before it finished, so its remaining tests did not run",
+		"never a race, even when its tests named here pass on a rerun",
+		"grep -n 'daemon:internal/merge#00' /logs/x.log",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("text = %q, want %q", text, want)
+		}
+	}
+}
+
+// THE RACE READING: every test the gate's events name failed passed on its
+// inputs, so only the archive says whether the unit's failure was theirs.
+func TestAUnitCutShortIsNeverOnlyRaces(t *testing.T) {
+	const id = "daemon:x#00" // unit's
+	finished := failedUnit(id, "daemon", "=== RUN   TestRacy", "--- FAIL: TestRacy (0.00s)", "FAIL")
+	hung := failedUnit(id, "daemon", "--- FAIL: TestRacy (0.00s)", "=== RUN   TestHung", killedLine(id))
+	tests := []struct {
+		name     string
+		archive  string
+		noFile   bool
+		want     bool
+		wantErr  bool
+		wantLogs int
+	}{
+		{name: "a unit that finished", archive: finished, want: true},
+		{name: "a unit that hung", archive: hung, wantLogs: 1},
+		{name: "a unit that panicked", archive: failedUnit(id, "daemon", "=== RUN   TestRacy", "--- FAIL: TestRacy (0.00s)", "panic: boom [recovered]"), wantLogs: 1},
+		{name: "a unit that finished after an earlier gate's hung", archive: hung + finished, want: true},
+		{name: "an archive that cannot be read", noFile: true, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			r := failingTestsRun(t, h)
+			events := writeEvents(t, unit("daemon", "d1", "boom", "!TestRacy"))
+			r.failedArchive = strings.TrimSuffix(events, "-events.log") + ".log"
+			if !tt.noFile {
+				if err := os.WriteFile(r.failedArchive, []byte(tt.archive), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// The gate's named failure is found a race by the repair's rerun.
+			name, err := h.o.workspaceName(context.Background(), opRaceFinding, r.ws)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.o.observeGateRaces(context.Background(), r.repo, name, events, r.failedArchive, time.Unix(1, 0))
+			if err := h.o.promoteRaces(context.Background(), r.repo, []deploystate.TestPass{{Ref: racyRef, InputsDigest: "d1"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := r.racesOnly(context.Background())
+
+			// Assert
+			if got != tt.want || (err != nil) != tt.wantErr {
+				t.Fatalf("racesOnly = (%v, %v), want %v and an error %v", got, err, tt.want, tt.wantErr)
+			}
+			logged := h.recordsFor("info", opRaceFinding, "the failed gate had units cut short before their tests ended, which no race explains")
+			if len(logged) != tt.wantLogs {
+				t.Fatalf("records %+v, want %d", logged, tt.wantLogs)
+			}
+		})
 	}
 }
 

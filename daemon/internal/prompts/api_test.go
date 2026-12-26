@@ -601,6 +601,27 @@ func TestTheFixingAttemptBriefHandsAFailingTestThatCannotRunAloneToAnInvestigati
 	}
 }
 
+func TestTheFixingAttemptBriefSaysAUnitCutShortIsNeverARace(t *testing.T) {
+	// Arrange.
+	want := []string{
+		"`cut short`",
+		"its remaining tests never ran",
+		"no race even when every test named of it passes on your rerun",
+		"`cut off`",
+	}
+
+	// Act.
+	got, err := Load(repoPromptsDir, "merge-test-failure-resolve")
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if phrase, missing := unsaid(got.Body, want); missing {
+		t.Fatalf("merge-test-failure-resolve does not say %q", phrase)
+	}
+}
+
 func TestTheFixingAttemptBriefSaysAnUnnamedUnitIsNeverARace(t *testing.T) {
 	// Arrange.
 	want := []string{
