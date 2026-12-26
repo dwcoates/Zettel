@@ -700,13 +700,12 @@ type sidecarOptions struct {
 	// records under, passed as --state-dir. A zero value is not passed at all,
 	// so the sidecar resolves its production default and no subject that is not
 	// about identity is affected.
-	StateDir     string
-	ConfigRoots  []string
-	SpoolRoot    string
-	LogPath      string
-	PollInterval time.Duration
-	RescanEvery  time.Duration
-	ExtraEnv     []string
+	StateDir    string
+	ConfigRoots []string
+	SpoolRoot   string
+	LogPath     string
+	RescanEvery time.Duration
+	ExtraEnv    []string
 
 	// The LOST policy's windows and the unclaimed-spool hold. A zero field is
 	// not passed at all, so the sidecar keeps its production default and every
@@ -727,13 +726,12 @@ type sidecarOptions struct {
 func defaultSidecarOptions(t *testing.T, storeSocket string, tree *vendorTree) sidecarOptions {
 	t.Helper()
 	return sidecarOptions{
-		StateDir:     tree.live.state,
-		StoreSocket:  storeSocket,
-		ConfigRoots:  []string{tree.Root},
-		SpoolRoot:    tree.SpoolRoot,
-		LogPath:      filepath.Join(t.TempDir(), "sidecar.log"),
-		PollInterval: 50 * time.Millisecond,
-		RescanEvery:  200 * time.Millisecond,
+		StateDir:    tree.live.state,
+		StoreSocket: storeSocket,
+		ConfigRoots: []string{tree.Root},
+		SpoolRoot:   tree.SpoolRoot,
+		LogPath:     filepath.Join(t.TempDir(), "sidecar.log"),
+		RescanEvery: 200 * time.Millisecond,
 		// The unclaimed-spool hold defaults to 60s in production, which is the
 		// whole budget of this suite: a subject that is not ABOUT the hold would
 		// simply time out inside it. Subjects that ARE about the hold set their
@@ -852,7 +850,6 @@ func startSidecar(t *testing.T, opts sidecarOptions) *sidecarProc {
 		"--config-roots", strings.Join(opts.ConfigRoots, ","),
 		"--spool-root", opts.SpoolRoot,
 		"--log", opts.LogPath,
-		"--poll-interval", opts.PollInterval.String(),
 		"--rescan-interval", opts.RescanEvery.String(),
 	}
 	if opts.StateDir != "" {
@@ -1139,6 +1136,9 @@ type fakeStore struct {
 
 	batchC chan *storev1.WriteBatchRequest
 	callC  chan string
+	// taken is closed, and replaced, each time the fake has taken a batch,
+	// whatever it answers: the signal awaitTaken waits on.
+	taken chan struct{}
 
 	srv     *http.Server
 	ln      net.Listener
@@ -1177,6 +1177,7 @@ func serveFakeStore(socket string) (*fakeStore, error) {
 		httpClient:  hc,
 		batchC:      make(chan *storev1.WriteBatchRequest, 4096),
 		callC:       make(chan string, 4096),
+		taken:       make(chan struct{}),
 		bashRows:    map[string][]*storev1.StoreAgentBash{},
 		bashWaiters: map[string][]chan *storev1.StoreAgentBash{},
 	}
@@ -1337,33 +1338,27 @@ func (f *fakeStore) awaitBookLines(ctx context.Context, t *testing.T, agent stri
 // awaitBookUnits waits until agent's book holds a line for every unit named.
 func (f *fakeStore) awaitBookUnits(ctx context.Context, t *testing.T, agent string, want ...string) []*storev1.StorePageLine {
 	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		lines := f.Book(agent)
-		held := map[string]bool{}
+	var lines []*storev1.StorePageLine
+	held := map[string]bool{}
+	if !f.awaitTaken(ctx, func() bool {
+		lines = f.Book(agent)
+		held = map[string]bool{}
 		for _, line := range lines {
 			if a := activityOf(line); a != nil {
 				held[a.GetActivityId().GetValue()] = true
 			}
 		}
-		missing := false
 		for _, id := range want {
 			if !held[id] {
-				missing = true
-				break
+				return false
 			}
 		}
-		if !missing {
-			return lines
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("book %s never held every unit %v within the deadline; it holds %v",
-				agent, want, sortedStrings(keysOf(held)))
-		case <-tick.C:
-		}
+		return true
+	}) {
+		t.Fatalf("book %s never held every unit %v within the deadline; it holds %v: %v",
+			agent, want, sortedStrings(keysOf(held)), context.Cause(ctx))
 	}
+	return lines
 }
 
 // FailWrites makes the next n WriteBatch calls answer the failure arm. Nothing
@@ -1535,6 +1530,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 	f.mu.Lock()
 	f.calls = append(f.calls, "WriteBatch")
 	f.batches = append(f.batches, recorded)
+	f.signalTaken()
 	fail := f.writeFailures > 0
 	detail := f.writeDetail
 	if fail {
@@ -1594,6 +1590,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 	f.recordBashRows(recorded)
 	f.recordCursorAdvance(recorded)
 	f.recordShellRunClaims(recorded)
+	f.signalTaken()
 	gate := f.gate
 	f.mu.Unlock()
 	// The batch is DURABLE here and only the ANSWER is withheld, so a subject
@@ -1614,7 +1611,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 // things the sidecar does back to back — append a summary after a boundary was
 // held but before its forced redelivery, or stop the process while a cursor is
 // still parked. The way that used to be arranged was to stretch the sidecar's
-// poll interval (500ms here, 5s in the restart subject) so the second event was
+// redelivery out (500ms here, 5s in the restart subject) so the second event was
 // far enough away for the test to win the race. That is a race the test usually
 // wins, not a race it cannot lose, and it made the hold subjects the slowest in
 // the package.
@@ -1624,7 +1621,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 // success, so a store that has not answered is a cycle that has not moved on.
 // Holding the answer to the batch that states the hold therefore freezes the
 // sidecar at exactly the instant the subject needs, for as long as it needs,
-// at whatever poll interval production uses.
+// at production's own pace.
 type writeGate struct {
 	match    func(*storev1.WriteBatchRequest) bool
 	reached  chan struct{} // closed when a matching batch is inside the gate
@@ -1918,6 +1915,47 @@ func (f *fakeStore) signalCall(name string) {
 	select {
 	case f.callC <- name:
 	default:
+	}
+}
+
+// signalTaken wakes every awaitTaken. The caller holds mu, and has already
+// recorded what the signal is for.
+func (f *fakeStore) signalTaken() {
+	close(f.taken)
+	f.taken = make(chan struct{})
+}
+
+// awaitTaken waits until HOLDS answers true, asking again each time the fake
+// has taken a batch, and answers whether it did before CTX ended.
+//
+// THE SIGNAL IS TAKEN BEFORE THE QUESTION IS ASKED, so a batch recorded between
+// the two is asked about again and never slept through.
+func (f *fakeStore) awaitTaken(ctx context.Context, holds func() bool) bool {
+	for {
+		f.mu.Lock()
+		taken := f.taken
+		f.mu.Unlock()
+		if holds() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-taken:
+		}
+	}
+}
+
+// awaitStoredCursor waits until the fake answers a cursor for path at or past
+// offset to a client that asks over its socket, as awaitCursorAtLeast does, and
+// asks only when a batch was taken.
+func (f *fakeStore) awaitStoredCursor(ctx context.Context, t *testing.T, path string, offset int64) {
+	t.Helper()
+	if !f.awaitTaken(ctx, func() bool {
+		cs := cursorByPath(ctx, t, f.Client, path)
+		return cs != nil && cs.GetOffset() >= offset
+	}) {
+		t.Fatalf("cursor for %s never reached offset %d within the deadline: %v", path, offset, context.Cause(ctx))
 	}
 }
 
@@ -2644,18 +2682,12 @@ func compactSummaryLine(t *testing.T, session, cwd, uuid, parent, summary string
 // observe.
 func awaitCursorInBatches(ctx context.Context, t *testing.T, f *fakeStore, path string, offset int64) {
 	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		if cs := latestCursorFor(f.AckedBatches(), path); cs != nil && cs.GetOffset() >= offset {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			cs := latestCursorFor(f.AckedBatches(), path)
-			t.Fatalf("the sidecar never durably advanced its cursor for %s to %d (last: %v) within the deadline", path, offset, cs)
-		case <-tick.C:
-		}
+	var last *storev1.CursorState
+	if !f.awaitTaken(ctx, func() bool {
+		last = latestCursorFor(f.AckedBatches(), path)
+		return last != nil && last.GetOffset() >= offset
+	}) {
+		t.Fatalf("the sidecar never durably advanced its cursor for %s to %d (last: %v) within the deadline: %v", path, offset, last, context.Cause(ctx))
 	}
 }
 

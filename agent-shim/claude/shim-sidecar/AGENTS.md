@@ -111,7 +111,6 @@ it, and AN EXPLICIT FLAG ALWAYS BEATS THE ENV.
 | `--spool-root` | — | `/tmp` |
 | `--state-dir` | `ZETTEL_STATE_DIR` | `$ZETTEL_HOME/state` |
 | `--log` | — | `$ZETTEL_HOME/log/shim-claude-sidecar.log` |
-| `--poll-interval` | — | `1s` |
 | `--rescan-interval` | — | `30s` |
 | `--pprof` | `ZETTEL_SIDECAR_PPROF_ADDR` | OFF |
 | `--stale-grace` | `ZETTEL_STALE_GRACE` | `30s` |
@@ -182,13 +181,13 @@ sidecar reads nothing, loudly.
 It is structural rather than a retry around a special case:
 
 - `cursors` is nil unless a cycle recovered it, and only `beginCycle` sets it;
-- `rescan` is the ONLY place a tailer is ever built, and it asserts that;
+- `watchTargets` is the ONLY place a tailer is ever built, and it asserts that;
 - suspension DROPS every tailer with the cursors, so a resumed cycle rebuilds
   each one from the position THIS cycle's store handed it — never from a
   remembered one;
-- after construction a tailer advances only through `Commit`, which the poll
-  loop calls only on a durable `WriteBatch` success;
-- every periodic action runs through `producing`, so nothing polls, sweeps or
+- after construction a tailer advances only through `Commit`, which a read
+  calls only on a durable `WriteBatch` success;
+- every step of a turn runs through `producing`, so nothing reads, sweeps or
   rescans while production is suspended.
 
 Boot ordering is therefore irrelevant by construction: a store that starts late
@@ -217,13 +216,24 @@ get wrong.
 - "COLD" means exactly one thing: a REACHED store that genuinely holds no
   cursor for a file. That is the backfill path and it reads from offset 0
   honestly.
+- AN OUTAGE ENDS WHEN THE STORE IS PROVEN TO TAKE RECORDS (`recovered`): it
+  accepted a write, or, if no write had failed, a turn came to rest
+  (`noteAtRest`). After a failed write rest proves nothing, for what was refused
+  may be offered again only later (a re-derivation's next step, a held record's
+  delivery, the next LOST sweep). A cursor read that succeeds proves nothing: a
+  store whose disk is full answers every read and refuses every write, and
+  ending the outage there had the loop convert and offer the same batch for ever
+  with no wait between. So a write refused in a cycle that opened inside an
+  outage climbs that outage's ladder (`climb`), exactly as a failed cursor read
+  does, and only the first refusal after a proven store is retried at once.
 - Recovery is a jittered ladder (250ms doubling to a 10s ceiling, held
   forever, no attempt budget), and the schedule is a DEADLINE THE LOOP
   COMPARES AGAINST, never a timer someone must re-arm: a lost re-arm silences
   recovery with no state left saying one was owed, and that is exactly what a
   production store bounce once produced.
 - One WARNING opens a suspension, one normal record closes it
-  (`production suspended` / `production resumed`), and each retry is verbose.
+  (`production suspended` / `production resumed`). The levels of the retries
+  between them are "Logging"'s.
 
 ### The refusal KIND decides what happens (ruling R-S2)
 
@@ -368,13 +378,15 @@ RE-DERIVED (`heal.go`, `internal/convert/version.go`).
   LOWER version, so naming a still-valid or stream-owned row is a no-op there;
   a retired row leaves every page and reaches every standing watch on the
   `retired` arm, which the shim relays and the daemon's feed removes.
-- **A HEAL NEVER HOLDS A LIVE FILE BACK.** The poll pass skips a healing
-  watcher; `healStep` runs after it on half a poll slice (`healBudgetFraction`),
-  one file at a time, active conversations first, at least one bounded batch
-  per tick. A dormant transcript that owes a heal is admitted to the watched
-  set for it (`owesHeal`, asked through `healDebt`, which reads no file's identity
-  in a pass whose recovered cursors owe nothing), is never drained while it is
-  owed, and drops back to dormant once it has finished and drained. The cycle's cursor index follows
+- **A HEAL NEVER HOLDS A LIVE FILE BACK.** `readChanged` skips a healing
+  watcher; `healStep` runs after it on half a read slice (`healBudget`),
+  one file at a time, active conversations first, at least one bounded batch a
+  step, and rests between two steps `healSpacing` times as long as a step took.
+  A dormant transcript that owes a heal is admitted to the watched set for it
+  (`owesHeal`, asked through `healDebt`, which reads no file's identity in a pass
+  whose recovered cursors owe nothing), is never drained while it is owed, and
+  drops back to dormant once it has finished and drained. The cycle's cursor
+  index follows
   every durable advance, so a file re-admitted later in the cycle does not
   start a heal it already did.
 - **IT IS STATED PER FILE.** One INFO `conversion-heal` when a heal begins or
@@ -386,10 +398,14 @@ RE-DERIVED (`heal.go`, `internal/convert/version.go`).
 
 A record can be UNSETTLED at the end of a batch: its meaning depends on the
 line after it (today: the compaction boundary and its following summary, written
-~1ms apart, so a ~1s poll lands between them). A handler may HOLD the trailing
+~1ms apart, so a read the kernel prompted lands between them nearly always). A handler may HOLD the trailing
 frame; the cursor then advances SHORT of what was read, to the held frame's
 offset, so a restart re-reads it too.
 
+- THE REDELIVERY WAITS FOR A RECORD, OR FOR ONE SECOND. The file is read again
+  when a complete record follows the held one (`tail.Tailer.HoldStands`), or
+  `lookInterval` after it was held. A change that brought no complete record
+  does not use the redelivery up.
 - BOUNDED TO ONE REDELIVERY. The second delivery sets `Context.HoldForced` and
   the handler MUST convert on whatever evidence it has; a hold that survives
   the forced delivery is refused (WARNING) and the cursor advances past the
@@ -423,9 +439,9 @@ policy tracks.
   terminal again (ruling R-S2) unless its spool is owed a read again. An
   activation watches its spool again.
 - A watched file SHORTER than its cursor, or replaced under its name, has not
-  drained: its next poll reads it from its start. A parked file is never polled,
+  drained: its next read takes it from its start. A parked file is never read,
   so neither keeps it.
-- A CONVERSATION IS RETIRED ONLY ON A POLL TICK (`retireDrained`), never inside a
+- A CONVERSATION IS RETIRED ONLY BY A LOOK (`retireDrained`), never inside a
   rescan: the first rescan after a store outage starts with no watcher, so
   nothing yet says its files are owed nothing. One whose dropped file has moved
   since, or cannot be read about, is kept for one more full scan.
@@ -453,21 +469,15 @@ session id per line. Write it under a `.tmp` name and rename it into place.
 (`--config-roots`, default `~/.claude,~/.claude-chesscom`): the second
 account's transcripts are invisible otherwise.
 
-### Two discovery paths, and neither one is fsnotify
-
-There is no fsnotify watcher and no per-file kqueue: this process holds NO
-descriptor open for a file it is not reading, because thousands of held
-descriptors is what the file-table exhaustion of 2026-09-13 was made of (38
-ENFILE meta reads in one afternoon). Discovery polls.
+### Two discovery paths
 
 - `Scan` (`RescanInterval`, 30s) is the FULL enumeration and the backstop. It
   answers every file of every shape under every root, refreshes the holds and
-  the meta re-checks, and is the authority: whatever the probe misses is found
-  here.
-- `ScanChanged` (`PollInterval`, 1s, `change.go`) is the ACCELERATOR. It stats
-  the directories the scan enumerates and re-enumerates (one `ReadDir`) only
-  those whose mtime MOVED, so a NEW file is watched within one poll instead of
-  one rescan.
+  the meta re-checks, and is the authority: whatever the kernel did not say is
+  found here.
+- `ScanChanged` (`change.go`) finds a file AS IT IS MADE. The kernel watches the
+  directories the scan enumerates ("The loop", below) and names the ones that
+  changed; only those are enumerated again, one `ReadDir` each.
 
 A SCAN COSTS WHAT CHANGED, NOT WHAT IS THERE (`tree.go`, 2026-12-24). It keeps
 every directory's listing and lists a directory again only when its stamp moved.
@@ -496,7 +506,7 @@ every directory's listing and lists a directory again only when its stamp moved.
   counts them (`disktest.Watched`) instead of timing them. The globs live on in
   `tree_test.go` as the oracle of what a scan answers.
 
-WHY THE PROBE EXISTS. Discovery ran only on the rescan tick, so a transcript the
+WHY THE SECOND PATH EXISTS. Discovery ran only on the rescan, so a transcript the
 vendor wrote one instant after a scan waited out the whole 30s before a byte of
 it was read. Realtest 9, sweep rt-run36: a fresh workspace's first turn concluded
 at 23:22:44, the vendor wrote `projects/<slug>/e37f7527-….jsonl` at 23:22:44, and
@@ -505,27 +515,23 @@ drawn the prompt, the turn end and the final-answer mark — only the ANSWER TEX
 which nothing but this process reads, was thirty seconds late.
 
 - IT IS NOT A NARROWER SCAN. Nothing was removed from what discovery looks at:
-  narrowing it "only serves to obfuscate inefficiency" (owner's standing rule),
-  and a shorter blanket rescan would stat the whole tree sixty times a minute.
-  The probe asks the DIRECTORY, not the files — a new file moves the mtime of the
-  directory it lands in, so one stat answers for everything under it at once.
-- THE COST IS MEASURED, not asserted. On the owner's machine (2 config roots, 102
-  project directories, 2928 targets, a spool root of /private/tmp with 23539
-  children) the candidate set was 189 directories and an idle probe cost
-  0.22–0.32ms. The full `Scan` of a tree of 9,426 targets with nothing changed
-  costs 13–26ms (2026-12-24).
+  narrowing it "only serves to obfuscate inefficiency" (owner's standing rule).
+  The DIRECTORY is watched, not the files that may come: a new file changes the
+  directory it lands in, so one watch answers for everything under it.
+- THE FULL `Scan` of a tree of 9,426 targets with nothing changed costs
+  13–26ms (2026-12-24).
+- ONLY WHAT IS NEW IN A NAMED DIRECTORY IS CLASSIFIED. Classifying resolves
+  symlinks and reads a meta file. Doing it again for every file cost 0.58s of
+  CPU over 21 changed directories (2026-12-24).
+- A HOLD FOUND AT ONCE IS NOT STATED AT ONCE. The vendor writes a subagent's
+  transcript and its meta file one after the other, and the enumeration lands
+  between them. The hold is stated only when it still stands a second later.
 - THE SPOOL ROOT IS DELIBERATELY NOT A CANDIDATE. In production it is
-  /private/tmp, whose mtime moves whenever anything on the box writes a temp
-  file; probing it would re-crawl 23539 entries on most ticks, which is the
-  blanket rescan this design exists to avoid, once a second. Every directory
-  BELOW a spool tree the scan has already seen is a candidate, so a new
-  `<task>.output` in a known `tasks/` directory is found on the next poll; a
-  brand-new spool TREE waits for the next `Scan`, exactly as it did before.
-- THE PROBE IS ALLOWED TO MISS, and `Scan` is why that is safe: a write inside
-  the microseconds between a scan's listing and its stat, a filesystem whose mtime
-  granularity swallowed a write, a directory nothing discoverable has ever been
-  put in. Each of those costs what it cost before the probe existed — one rescan
-  interval — and never more.
+  /private/tmp, which changes whenever anything on the box writes a temp file, so
+  watching it would re-crawl 23539 entries most seconds. Every directory BELOW a
+  spool tree the scan has already seen is a candidate, so a new `<task>.output` in
+  a known `tasks/` directory is found at once; a brand-new spool TREE waits for
+  the next `Scan`.
 - A VANISHED DIRECTORY IS AN ORDINARY END. Session directories, workflow
   directories and task spools are deleted constantly; a candidate that is gone
   is dropped from the set and states NOTHING. A directory that is real and
@@ -534,16 +540,12 @@ which nothing but this process reads, was thirty seconds late.
   (`discover-change`), repeats verbose, exactly like the `discover-meta` holds.
 - ITS RECORDS: one `discover-change` INFO when a directory change actually led to
   a newly WATCHED file (naming the directory and the count, written by the cycle,
-  which is what knows), and one `discover-change` DEBUG per tick otherwise
-  (candidates stat'd / changed / re-enumerated). A 1Hz probe contributes nothing
-  to a normal-verbosity log.
+  which is what knows), and one `discover-change` DEBUG per enumeration otherwise.
 - BOTH PATHS BUILD TAILERS THROUGH ONE FUNCTION. `cycle.go`'s
   `watchTargets` is the only place a tailer is ever built and it asserts the
-  store-unreachable invariant; `rescan` and `discoverChanged` are its only two
-  callers. The cycle header used to say "rescan is the only thing that builds a
-  tailer" — the probe EXTENDED that contract explicitly rather than routing
-  around it, and is bound by every clause of it (including abandoning the rest of
-  the pass when the store cannot answer for a file's cursor).
+  store-unreachable invariant, and every caller is bound by every clause of it
+  (including abandoning the rest of the work when the store cannot answer for a
+  file's cursor).
 
 Four kinds of file, all written by the vendor's agent binary:
 
@@ -695,7 +697,7 @@ lands in another run's card.
   RESCAN ALONE COUNTS THEM: its end states one INFO `hold-spool-summary` with how
   many spools were first held since the last one (`repeat_count`) and how many of
   those are still unclaimed, and nothing when none was. An orderly shutdown
-  states a count no rescan has. A poll tick states none, because a background
+  states a count no rescan has. A discovery states none, because a background
   task's spool nearly always appears by itself: of 15,548 first holds from
   2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were alone in their second. It is
   its own operation so the startup catch-up, which levels `hold-spool`, leaves
@@ -818,14 +820,12 @@ INFO records and rolled the 64 MB durable log five times over.
 - ONLY INFO IS LEVELED. A WARN or an ERROR raised during the walk is a real
   conclusion and keeps its level. An operation the window does not name is
   untouched — this is a named list, never a blanket quieting of the boot.
-- THE WINDOW CLOSES ON THE FIRST DRAINED POLL PASS. `pollAll` latches
-  `drainedPass` only where it falls out of its loop having walked EVERY watcher;
-  an abandoned pass (a store outage, a shutdown) has not drained the corpus, so
-  the window stays open. Both latches are process-lifetime: a later store bounce
+- THE WINDOW CLOSES WHEN EVERY WATCHED FILE HAS BEEN READ TO ITS END ONCE.
+  `noteReadSet` latches `drainedPass` only when no watcher is still on its first
+  read; a store outage or a shutdown leaves some, so the window stays open. Both latches are process-lifetime: a later store bounce
   must not reopen a window whose summaries were already stated.
-- A PASS IS NOT A TICK. The walk is sliced (see "A poll pass yields the tick"),
-  so `drainedPass` is about the PASS: it latches when the last of the roster the
-  pass enrolled has been polled, across however many ticks that took.
+- THE WALK TAKES MANY TURNS ("The loop"), so the latch is about the FILES and
+  never about one turn.
 - THE CLOSE STATES ITSELF. `EndCatchup` writes one INFO `catchup-summary` per
   operation that demoted anything (`reason` names the operation, `repeat_count`
   the total; an operation that demoted nothing states nothing), and `cycle.go`
@@ -836,33 +836,52 @@ INFO records and rolled the 64 MB durable log five times over.
   DEBUG, so a subject that asserts the per-item detail reads the log with
   `ZETTEL_LOG_LEVEL=debug`.
 
-## A poll pass yields the tick to discovery
+## The loop: a file is read because it changed
 
-`pollAll` used to walk the whole watched set to completion inside one tick. On a
-restart's corpus walk that tick lasted MINUTES, and nothing else on the poll
-timer ran while it did: not `discoverChanged`, so no new transcript was found,
-and not the first poll of a file that had just been found. Realtest 9, sweep
-rt-run37: the boot walk ran 23:44:21–23:46:45, a fresh workspace's turn concluded
-at 23:46:41 inside it, and its answer rows reached the store at ~23:47:44.
+`loop.go`, `watches.go`. Until 2026-12-24 every watched file was polled once a
+second, and the median line waited 0.52s for its turn
+(`docs/optimization/WAITS-SIDECAR.md`).
 
-- ONE PASS, MANY SLICES. A pass polls watchers in a stable order for at most
-  `PollInterval / 2` and resumes at the next pending watcher on the following
-  tick. The bound is DERIVED, never configured: a fraction of an interval the
-  operator already chose cannot be misset against it.
-- THE FIRST WATCHER OF A TICK IS ALWAYS POLLED, whatever the bound says. A slice
-  that expired before any work was done would be a pass that never advances.
-- A FILE DISCOVERED MID-PASS IS ENROLLED AT THE HEAD, which is the whole point:
-  behind a boot walk's thousands of watchers it would wait out the very minutes
-  the change probe exists to save.
-- THE PASS OWNS "EVERY WATCHER, EXACTLY ONCE". `pollPass.seen` is the roster it
-  enrolled and `pending` what is left of it, so a resumed pass neither re-walks
-  what it did nor skips what it has not — which is what `drainedPass`, and so
-  the catch-up window's close, stands on.
-- A SUSPENSION RETIRES THE PASS with the tailers it was walking, so an abandoned
-  pass can never close the catch-up window. `rekeyRotations` and the
-  abandon-the-pass arms are unchanged.
-- IT STATES NOTHING NEW AT INFO. The spent slice is one DEBUG record naming how
-  many watchers it walked and how many remain.
+- THE KERNEL SAYS WHICH PATHS CHANGED (`zettel/logging/kernelevent.PathSet`:
+  kqueue on macOS, inotify on linux). The set holds every watched file, every
+  candidate directory, the shim's identity-record directories, and every file or
+  meta file something is waiting on.
+- EVERY PATH THE LOOP WANTS IS EITHER REPORTED OR LOOKED AT ONCE A SECOND. A
+  path the kernel refuses (a host out of descriptors, a file not there yet) is
+  asked for again at every look and read whatever the answer. So is a directory
+  whose enumeration failed, though its watch stands. A refusal ends nothing. It
+  is `path-watch` ERROR once per path, verbose while it lasts, and INFO when it
+  is over. The identity-record directories that cannot be listed are stated the
+  same way, as `identity-refresh`.
+- WATCH FIRST, THEN READ. A path is registered before it is looked at, so a write
+  between the two is reported.
+- THE NEXT TURN'S INSTANT IS WORKED OUT FROM STATE, AFRESH, EVERY TIME
+  (`untilNext`). NEVER schedule an event for later: put the instant in the state
+  and let `untilNext` read it, so no re-arm can be lost.
+- THE LOOK (`lookInterval`, 1s) is for what raises no event: whether a workspace's
+  lock is held (a resumed session's shim writes no file that would say so),
+  backfill requests, refused paths, and holds found at once.
+- A BURST DOES NOT FLOOD THE STORE. A quiet file's first change is read at once.
+  After a write that file is read again no sooner than `writeSpacing` times as long
+  as the write took, and never later than a second, its reports paused until then.
+  So one file takes at most a fifth of the store's time while writes take under
+  250 ms, and a slow write holds the next line back no longer than the poll did.
+- WHAT JUST CHANGED IS READ BEFORE WHAT WAS NEVER READ. A boot's walk over the
+  corpus takes minutes. It goes on a batch at a time while reports wait, newest
+  discovery first, and `readSlice` at a time when none do. Realtest 9, sweep
+  rt-run37, is what the walk cost when it held everything back: a turn concluded
+  at 23:46:41 and its answer reached the store at ~23:47:44.
+- THE RESCAN TELLS ON THE EVENTS. It reads every file the kernel is trusted for
+  once more. Whatever it finds that no report comes for by the next look is a
+  `path-watch` WARN naming the path, which is then watched anew. That record means
+  the kernel or this loop lost a change: investigate it, never demote it.
+- THE RESCAN HOLDS THE LOOP while it enumerates, so a line written then waits for
+  it. Between its steps (`watchChunk` targets) the changed files are read
+  (`readReported`).
+- THE COST IS ONE DESCRIPTOR A PATH on macOS, about 700 on the owner's machine.
+  The gauge is `zettel_sidecar_watched_paths`. Only active workspaces' files are
+  watched (`active.go`): on 2026-09-13 a watch on every discovered file was refused
+  because thousands of held descriptors had exhausted the host's file table.
 
 ## Shutdown is bounded
 
@@ -1266,8 +1285,8 @@ harness grants any level a test asks for the full window.
     every single record.
   - EVERY ENTRY CARRIES THE INSTANT ITS ROSTER WAS DELIVERED, and an entry older
     than `workspaceRefFreshness` is re-read before it is used again. The bound is
-    the sidecar's own poll interval: a ref may be at most one poll pass behind
-    the roster, the same granularity everything else about a pickup is read at.
+    the sidecar's own `lookInterval`: a ref may be at most one look behind the
+    roster, as is everything else the kernel does not report.
   - A DIFFERENT DAEMON ADDRESS DROPS THE WHOLE MAP. Ids are minted per daemon and
     mean nothing across a handover.
   - A `no longer registered` REFUSAL IS THE ONLY PUSH THIS CACHE WILL EVER GET,
@@ -1446,13 +1465,13 @@ Per-site exception, deliberately NOT tightened by this pass:
   correctness margin.
 - `rpcTimeout` (`cycle.go`, 30s), `dialTimeout`
   (`internal/storeclient/client.go`, 5s), `UnownedSpoolWindow` (`held.go`,
-  60s default), `DefaultPollInterval`/`DefaultRescanInterval` (`main.go`),
+  60s default), `lookInterval` (`loop.go`), `DefaultRescanInterval` (`main.go`),
   `DefaultGrace` (`internal/stale/stale.go`, 30s) and `recoverBackoffMin` /
   `recoverBackoffMax` (`cycle.go`, 250ms / 10s) are production runtime
   defaults, not test-only harness bounds, and are out of scope: they govern
   the cycle's real behavior, and tests exercise them through the injected
   clock (`sidecar.now`/`sidecar.jitter`/`sidecar.bootTimeMs`) or explicit
-  per-test overrides (`--poll-interval`, `--rescan-interval`,
+  per-test overrides (`--rescan-interval`,
   `--unowned-spool-window`, `--recover-backoff-min`, `--recover-backoff-max`),
   never by waiting them out.
 
@@ -1492,7 +1511,7 @@ its own sidecar and store processes, and the only package-level state is
   proxy) withholds the ANSWER to one chosen batch. A batch is written
   synchronously inside the cycle and the cursor advances only on a durable
   success, so a store that has not answered is a cycle that has not moved on.
-  That is what the hold subjects use instead of a 500ms (or 5s) poll interval.
+  That is what the hold subjects use instead of a stretched redelivery.
   Release the gate inside the subject: a process frozen in a withheld write
   leaves `shutdownSettle` (250ms) after SIGTERM, not at once, so a subject that
   must end one where it stands has `sidecarProc.Kill`.
@@ -1583,24 +1602,25 @@ the suite rather than quietly shrinking what the feed can show.
   (`identity-refresh`); a record file that cannot be read keeps what was last read
   from it. The link `Resolve`'s fallback glob finds enters by `Reread` too, so its
   removal is seen like any other's.
-- RESOLUTION IS AN IN-MEMORY LOOKUP ON THE POLL PATH, and one directory question
-  stands behind it. `rekeyRotations` resolves EVERY WATCHER ON EVERY TICK, and
+- RESOLUTION IS AN IN-MEMORY LOOKUP ON THE READ PATH, and one directory question
+  stands behind it. `rekeyRotations` resolves EVERY WATCHER BEFORE EVERY READ, and
   `Resolve` used to glob `<state>/shim/*/vendor-id/<id>.json` for every id in
   neither map — ~2900 globs a second on the owner's machine, ~1100 of them for
   cold runs that never resolve. A 10s `sample` of the live sidecar (pid 96084)
   found it holding 76–101% of a core inside `filepath.Glob` under `Resolve`, with
   poll ticks running seconds long. The index now remembers the ids it looked for
   and did not find, and `Index.RecheckLinks` — one stat per workspace, asked ONCE
-  per tick by `rekeyRotations` — drops those misses when a link directory's stamp
-  moved. It takes its own look although `RefreshIfMoved` took one earlier in the
-  tick: it runs right before the transcripts are read, and a row converted under a
-  book the disk already contradicted is never written again. Same shape as the discovery change
-  probe, and for the same reason: a link file lands INSIDE
+  per read by `rekeyRotations`, and only while a file's book is still owed by a
+  link (`awaitsLink`) — drops those misses when a link directory's stamp moved. It
+  takes its own look although `RefreshIfMoved` took one within the second: it runs
+  right before the transcripts are read, and a row converted under a book the disk
+  already contradicted is never written again. Same shape as discovery's, and for
+  the same reason: a link file lands INSIDE
   `shim/<key>/vendor-id/`, so one stat answers for every id under it. `Refresh`
   clears the misses outright and is the backstop for a write the stamps missed.
-- THE BOOK IS RE-RESOLVED BY EVERY POLL AND EVERY RESCAN (`cycle.go`'s
-  `rekeyRotations`, called from `pollAll` and `rescan`), because discovery order
-  is not causal order: a link that lands after the transcript was first seen
+- THE BOOK IS RE-RESOLVED BEFORE EVERY READ AND BY EVERY RESCAN (`cycle.go`'s
+  `rekeyRotations`, called from `readChanged`, `moveHolds` and `rescan`), because
+  discovery order is not causal order: a link that lands after the transcript was first seen
   moves the watched file's book, and UN-PARKS it when the refusal that parked it
   was that very book move — the one refusal that stops being true. Nothing is
   duplicated, because `write_id` and `upsert_key` are digested from a file
@@ -1615,7 +1635,8 @@ the suite rather than quietly shrinking what the feed can show.
   transcript that no record names, that OPENS WITH A CLEAR (or has not yet
   written the user record that says), in a project directory where another
   transcript IS named by a shim record, is not read at all: stated once at INFO
-  (`rotation-hold`), re-examined on every poll after `rekeyRotations`, and read
+  (`rotation-hold`), re-examined when it or the shim's records change and at
+  every look (`moveHolds`), after `rekeyRotations`, and read
   from its start the moment the link lands. Evidence only, no timer. A
   conversation the shim never recorded keeps R9's own-id default; a clear run
   outside the shim in a directory a shim conversation shares stays held.
@@ -2128,8 +2149,8 @@ Every batch is one store transaction, so a batch sized by the file was a write
 sized by the file (one held the store 163s on 2026-09-23). `internal/tail`
 bounds each Poll at `MaxBatchBytes` (1 MiB) and `MaxBatchFrames` (128); the
 cursor stops at the first frame past the bound. A bounded batch reports
-`PollResult.More` (never for a batch holding a frame) and `pollAll` re-polls
-that file at the head of the pass, inside the same slice deadline. Each bounded
+`PollResult.More` (never for a batch holding a frame) and `readChanged` reads
+that file again, inside the same slice deadline. Each bounded
 batch supersedes the run's one tail row, so a long spool costs one bounded row
 per batch and the store never holds more than the tail.
 
@@ -2208,3 +2229,4 @@ and its commit (or the open item). Test-performance lessons also go into the
 - Two integration tests booted a full sidecar with no ZETTEL_LOCK_DIR and overwrote the live sidecar's build report, so every boot read the live sidecar as stale and restarted it; a test's sidecar reports into its own run directory (496a17d14).
 - A rescan cost the whole tree's size (2026-12-24, about 8,540 targets, a host with a full vnode table): seven globs a pass took 453-687 ms of CPU, 1.2-4.6 s of wall and up to 20.1 MB of disk reads, during which no transcript was read. Asking whether each dormant transcript owed a re-derivation added 24-219 ms of CPU and up to 1.3 s. Re-reading every identity record cost 17-24 ms, on every rescan and every tick that found a change, and its two fingerprints 2.0-4.8 ms on every other tick. Keeping each listing and record under its directory's stamp brought the unchanged scan to 13-26 ms of CPU and no disk read, over 9,426 targets, the re-derivation question to a walk of the cursors in memory, the identity refresh to 0.6-1.2 ms and a tick's two looks to 0.8-1.5 ms.
 - A file dropped as drained was admitted again by every lock change, identity change and rescan while its conversation kept draining, and dropped again on the next tick without being read: 163,217 admissions and 247,727 drops in the day before 2026-12-24, 195,875 `spool-claim` records for 710 spools (190 MB, each also a ClientLog call), and about 13,000 repeated `identity-resolve` records. The drop is now remembered (`active.go` `owedAgain`). Newly held spools are counted in at most one record per rescan instead of one record each, 10,024 a day.
+- Polling every watched file once a second made the median line wait 0.52s and the p90 line 0.99s for its read (2026-12-23, 41 pickups on the live sidecar), and every answer's text with it. The kernel now says which path changed ("The loop"). A watch on every DISCOVERED file is still refused: that is what exhausted the file table on 2026-09-13.

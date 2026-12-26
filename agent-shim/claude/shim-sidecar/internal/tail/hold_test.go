@@ -323,3 +323,84 @@ func TestAHeldBoundedBatchReportsNoMore(t *testing.T) {
 		t.Fatal("a batch holding a frame reported more; its re-poll would force the hold")
 	}
 }
+
+// TestHoldStandsUntilACompleteRecordFollowsTheHeldOne pins what may use up a
+// held frame's one forced redelivery: a complete record after it, or a file that
+// is not the one it was read from, and nothing less.
+func TestHoldStandsUntilACompleteRecordFollowsTheHeldOne(t *testing.T) {
+	const content = `{"a":1}` + "\n" + `{"b":2}` + "\n"
+	tests := []struct {
+		name   string
+		start  string
+		hold   func([]Frame) (int64, bool)
+		change func(t *testing.T, path string)
+		want   bool
+	}{
+		{name: "nothing was written", start: content, hold: holdLast, change: func(*testing.T, string) {}, want: true},
+		{
+			name: "the next record is half written", start: content, hold: holdLast,
+			change: func(t *testing.T, path string) { appendFile(t, path, `{"c":`) }, want: true,
+		},
+		{
+			name: "the record half written at the hold is still not finished", start: content + `{"c":`, hold: holdLast,
+			change: func(t *testing.T, path string) { appendFile(t, path, `3`) }, want: true,
+		},
+		{
+			name: "the record half written at the hold is finished", start: content + `{"c":`, hold: holdLast,
+			change: func(t *testing.T, path string) { appendFile(t, path, "3}\n") },
+		},
+		{
+			name: "a record followed it", start: content, hold: holdLast,
+			change: func(t *testing.T, path string) { appendFile(t, path, `{"c":3}`+"\n") },
+		},
+		{
+			name: "the file was cut short", start: content, hold: holdLast,
+			change: func(t *testing.T, path string) {
+				if err := os.Truncate(path, 3); err != nil {
+					t.Fatalf("truncate: %v", err)
+				}
+			},
+		},
+		{
+			name: "the file was replaced", start: content, hold: holdLast,
+			change: func(t *testing.T, path string) {
+				writeFile(t, path+".new", content)
+				if err := os.Rename(path+".new", path); err != nil {
+					t.Fatalf("rename: %v", err)
+				}
+			},
+		},
+		{
+			name: "the file is gone", start: content, hold: holdLast,
+			change: func(t *testing.T, path string) {
+				if err := os.Remove(path); err != nil {
+					t.Fatalf("remove: %v", err)
+				}
+			},
+		},
+		{
+			name: "nothing is held", start: content, hold: func([]Frame) (int64, bool) { return 0, false },
+			change: func(*testing.T, string) {},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			tr, _, _, path := newHoldTailer(t, tt.start, tt.hold)
+			r, err := tr.Poll()
+			if err != nil {
+				t.Fatalf("poll: %v", err)
+			}
+			tr.Commit(r)
+			tt.change(t, path)
+
+			// Act.
+			got := tr.HoldStands()
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("HoldStands() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

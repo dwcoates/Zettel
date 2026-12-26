@@ -19,7 +19,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/intakegate"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
@@ -28,6 +28,7 @@ import (
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/logging/shortage"
 )
 
 // The operation names this package's records carry.
@@ -177,7 +178,7 @@ func (i *ingress) Run(ctx context.Context) error {
 	log := i.deps.Log.Global().With(dlog.Context{"dir": i.deps.Dir})
 	// The directory's parent is followed too: its change is the directory
 	// being made, which is never done here (see Sweep).
-	changes, stop := kernelevent.Follow(ctx, log, filepath.Dir(i.deps.Dir), i.deps.Dir)
+	changes, stop := pathfollow.Follow(ctx, log, filepath.Dir(i.deps.Dir), i.deps.Dir)
 	defer stop()
 	fleet, ackFleet := i.deps.FleetChanges(ctx)
 	// sweptFleet ends the count of the fleet change that woke the last sweep.
@@ -576,7 +577,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		// it between the glob and the read.
 		log.Debug(opIngest, "the entry was gone before it was read", nil)
 		return nil
-	case hostshortage.Is(err):
+	case shortage.Is(err):
 		return fmt.Errorf("read the held-prompt entry %q: %w", path, err)
 	case err != nil:
 		log.Error(opIngest, "could not read a held-prompt entry; it stays for the next sweep", dlog.Context{"cause": err.Error()})

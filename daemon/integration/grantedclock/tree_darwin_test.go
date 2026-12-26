@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/kernelevent"
 )
 
 func TestRusageInfoIsTheKernelsV4Layout(t *testing.T) {

@@ -102,6 +102,7 @@ func (s *sidecar) TaskSpawned(taskID, toolUseID, ownerAgentID, outputPath string
 	// A SHELL FROM BEFORE THIS BOOT WHOSE SPOOL IS GONE can be concluded by
 	// nothing that reads files (preboot.go).
 	s.holdPreBoot(taskID, toolUseID, ownerAgentID, normalizedOutput, backgrounded, launch)
+	s.offerSpool(taskID, normalizedOutput)
 }
 
 // TaskStopped implements Observer for the sidecar.
@@ -542,7 +543,9 @@ type shellNotice struct {
 //
 // IT IS REMEMBERED, NOT APPLIED, while the spool is being read: bytes the
 // vendor wrote before notifying may still be past the cursor, and a terminator
-// among them is the evidence that wins. pollOnce applies it at the spool's end.
+// among them is the evidence that wins. pollOnce applies it at the spool's end,
+// and the spool is read once more for it: it may have been read to its end
+// already, and a run that is over writes nothing that would be reported.
 func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 	if taskID == "" {
 		s.log.With(logging.Context{Operation: "shell-concluded", Level: "error"}).
@@ -553,6 +556,9 @@ func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 	s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
 		Log("the shell run's task notification was recorded (status={status}); its terminal is written once its spool is read to its end", logging.Values{"status": status})
 	s.applyNotifiedUnread(taskID)
+	if path, watched := s.spoolForTask(taskID); watched {
+		s.watchers[path].changed = true
+	}
 }
 
 // applyNotified writes a notified shell run's terminal once its WATCHED spool
@@ -563,6 +569,10 @@ func (s *sidecar) applyNotified(taskID, path string) {
 		return
 	}
 	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID, Path: path})
+	if s.watchers[path] == nil {
+		bound.LogVerbose("the store refused the terminal of this run's stop, and its spool went with the cycle; the notification is applied when the spool is read again", nil)
+		return
+	}
 	if !s.tracking(path) {
 		// The spool's terminator (or a stop, or a LOST conclusion) already
 		// ended the run: that is its one terminal, and the notification's
@@ -608,7 +618,7 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 	if output := s.owners.outputFor(taskID); output != "" {
 		_, err := os.Stat(output)
 		if err == nil {
-			bound.With(logging.Context{Path: output}).LogVerbose("the notified run's spool exists and is claimed on the next rescan; its terminal is written at the spool's end", nil)
+			bound.With(logging.Context{Path: output}).LogVerbose("the notified run's spool exists and is claimed on the next turn; its terminal is written at the spool's end", nil)
 			return
 		}
 		if !errors.Is(err, fs.ErrNotExist) {

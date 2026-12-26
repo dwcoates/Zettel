@@ -112,7 +112,7 @@ type Index struct {
 
 	// unlinked remembers the ids the fallback glob looked for and did not find
 	// SINCE THE LAST REFRESH, so a miss costs one glob per refresh rather than
-	// one per poll tick.
+	// one per read.
 	//
 	// THE MISS USED TO BE RE-CHECKED EVERY TIME, and that was a defensible
 	// reading of a cost that turned out to be wrong. "No record names this id"
@@ -125,7 +125,7 @@ type Index struct {
 	//
 	// THE CACHE IS BOUNDED BY THE ONE EVENT THAT CAN FALSIFY IT: a link file
 	// appearing. `RecheckLinks` asks the DIRECTORIES whether that has happened —
-	// one stat per workspace, a constant per tick rather than one glob per
+	// one stat per workspace, a constant per read rather than one glob per
 	// watcher — and clears the map when it has; `Refresh` clears it outright. A
 	// positive answer the fallback glob finds is still cached exactly as before,
 	// and a miss is still re-globbed the moment anything writes a link.
@@ -194,8 +194,8 @@ func (i *Index) Refresh() {
 //
 // THE NEGATIVE CACHE GOES ONLY IF A LINK CAN HAVE APPEARED. A miss is falsified
 // by exactly one event, a link file landing, and that moves its `vendor-id`
-// directory's stamp. This runs on every poll tick whose change probe found
-// anything, and an active session creates files nearly every tick; clearing
+// directory's stamp. This ran on every poll tick that found a changed
+// directory, and an active session creates files nearly every second; clearing
 // the misses on each one sent every watcher back to a per-id glob over every
 // shim directory, which held 74% of the sidecar's CPU (2026-09-24 profile,
 // 2085 watchers, 132 shim directories).
@@ -218,8 +218,8 @@ func (i *Index) dropMisses() {
 }
 
 // RefreshIfMoved is RefreshKeepingMisses for the ACTIVE-WORKSPACE PROBE, which
-// runs on every poll tick, and reports whether any record appeared, changed or
-// went since it last did.
+// runs once a second and after every Reread the kernel prompted, and reports
+// whether any record appeared, changed or went since it last did.
 func (i *Index) RefreshIfMoved() bool {
 	if i.stateDir == "" {
 		return false
@@ -252,9 +252,8 @@ func (i *Index) Workspaces() map[string]string {
 // miss path is one glob over every workspace's link directory per unrecorded
 // id per refresh — the very per-id glob that held most of a core before the
 // negative cache existed. The gate does not need it: the active-workspace probe
-// refreshes the index on the tick a record directory moves and then re-offers
-// every file it gated out, so an answer that is one tick behind the disk is
-// corrected on the next tick.
+// refreshes the index as a record directory changes and then re-offers every
+// file it gated out, so an answer that is behind the disk is corrected then.
 func (i *Index) Lookup(vendorSessionID string) Resolution {
 	if linked, ok := i.links[vendorSessionID]; ok {
 		return linked
@@ -268,14 +267,14 @@ func (i *Index) Lookup(vendorSessionID string) Resolution {
 // Resolve answers which book a transcript carrying vendorSessionID writes to.
 //
 // A MISS IS RE-CHECKED ON DISK ONCE PER REFRESH. The index is refreshed at every
-// rescan and on every poll tick where the change probe found something, and a
+// rescan, once a second and as the kernel reports a record directory, and a
 // rotation's link file can land between two refreshes — in the exact window
 // where the rotated transcript is first discovered. A lookup of the known path
 // (the shim's own "resolve any transcript to its book with one stat instead of a
 // scan") closes that window.
 //
-// IT IS AN IN-MEMORY LOOKUP ON THE POLL PATH, which is what `unlinked` buys.
-// `rekeyRotations` calls this for EVERY WATCHER ON EVERY TICK; re-globbing each
+// IT IS AN IN-MEMORY LOOKUP ON THE READ PATH, which is what `unlinked` buys.
+// `rekeyRotations` calls this for EVERY WATCHER BEFORE EVERY READ; re-globbing each
 // miss made a steady-state sidecar spend a whole core on filepath.Glob for ids
 // that were never going to resolve. A miss now costs one glob per refresh, and
 // the refresh is the only event that can make yesterday's miss wrong.
@@ -311,24 +310,24 @@ func (i *Index) Resolve(vendorSessionID string) Resolution {
 }
 
 // RecheckLinks drops the remembered misses IF the shim's link directories have
-// changed since the last look, and is the poll path's whole answer to "has a
+// changed since the last look, and is the read path's whole answer to "has a
 // rotation happened since I last looked".
 //
 // IT ASKS THE DIRECTORY, NOT THE FILES — the same shape the discovery change
 // probe already uses, and for the same reason. A link file lands INSIDE
 // `<state>/shim/<key>/vendor-id/`, so creating one moves that directory's stamp;
 // one stat per workspace therefore answers for every id at once. That is a
-// constant per poll tick, against the ~2900 per-watcher globs a second that
+// constant per read, against the ~2900 per-watcher globs a second that
 // re-checking each miss cost.
 //
-// IT TAKES ITS OWN LOOK although RefreshIfMoved took one earlier in the same
-// tick, because it runs right before the transcripts are read: a link that
+// IT TAKES ITS OWN LOOK although RefreshIfMoved took one within the
+// second, because it runs right before the transcripts are read: a link that
 // landed in between would otherwise be missed by that read, whose rows are
 // written once and stay under the wrong book. It costs half a look, since the
 // links are all it asks about.
 //
 // IT IS WHY THE NEGATIVE CACHE DOES NOT COST A GUARANTEE. "The link that appears
-// mid-tail moves the book on the very next poll" is a rule about a rotation
+// mid-tail moves the book before the very next read" is a rule about a rotation
 // while a transcript is being read, and this is the event that rule turns on —
 // not the rescan cadence, which would have delayed it by a whole rescan.
 func (i *Index) RecheckLinks() {

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"time"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
 )
 
 // A RESTART OF THE TEST SERVICE TAKES EVERY MERGE GATE'S RUN OFF IT FIRST,
@@ -87,7 +87,7 @@ func (r *Restarter) awaitTestsAnswer(ctx context.Context, before int, fields dlo
 	}
 	// THE WATCH IS TAKEN BEFORE THE FIRST LOOK, so a socket bound in between
 	// is already reported.
-	changed, stopWatching := kernelevent.Follow(ctx, r.Log, filepath.Dir(r.TestsSocket))
+	changed, stopWatching := pathfollow.Follow(ctx, r.Log, filepath.Dir(r.TestsSocket))
 	defer stopWatching()
 	bound := r.Clock.After(testsAnswerBound)
 	last := errors.New("its socket is not there")

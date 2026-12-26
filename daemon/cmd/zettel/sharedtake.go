@@ -9,11 +9,11 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"zettel/logging/shortage"
 	"zettel/logging/sockethold"
 
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/server"
 	"zettel/logging/clock"
@@ -119,7 +119,7 @@ func (s *sharedTake) take() error {
 	returned, err := subscribe(ctx, s.holder, holderDaemonSocket)
 	cancel()
 	if err != nil {
-		if !hostshortage.Is(err) {
+		if !shortage.Is(err) {
 			s.log.Error("daemon.cmd.holder", "the holder's stream of handed-back connections could not be opened", dlog.Context{
 				"holder": s.holder, "bound_ms": sockethold.TakeBound.Milliseconds(), "error": err.Error()})
 		}

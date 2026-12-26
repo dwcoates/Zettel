@@ -222,7 +222,7 @@ type walk struct {
 	// look is the instant before the pass's first stat.
 	look time.Time
 	// register makes the directories holding a file of this resolved path
-	// candidates of the change probe (change.go).
+	// candidates the kernel is asked to report (change.go).
 	register func(path string)
 	found    [shapeCount][]found
 }
@@ -256,6 +256,7 @@ func (w *walk) visit(node *dirNode, remembered bool) {
 		remembered = !readable
 	}
 	if remembered {
+		w.d.unread[node.path] = true
 		w.d.keepScanFailure(node.path)
 		for _, file := range node.files {
 			w.found[file.shape] = append(w.found[file.shape], found{file: file, remembered: true})

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/kernelevent"
 )
 
 // The harness waits on process exits through the daemon's own kernel-event

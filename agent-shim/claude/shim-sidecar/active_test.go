@@ -19,13 +19,13 @@ import (
 //
 // A workspace is active while its shim holds the workspace lock; the harness
 // holds a REAL flock for a session it activates (support_test.go), and releasing
-// it is what a shim's death looks like. One poll tick is discoverChanged (which
-// asks which workspaces are active first) followed by pollAll.
+// it is what a shim's death looks like.
 
-// tick runs one poll tick exactly as Run does.
+// tick looks at everything once and reads every watched file, for a subject that
+// is not about what made either happen (loop_test.go is).
 func (h *harness) tick() {
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	h.lookEverywhere()
+	h.readAll()
 }
 
 // closedWorkspace records session as a workspace's conversation whose shim is
@@ -219,7 +219,7 @@ func TestActivationCatchesUpFromTheCursor(t *testing.T) {
 
 	// Act: the workspace's shim starts.
 	h.hold(t, key)
-	h.sc.discoverChanged()
+	h.lookEverywhere()
 
 	// Assert: the position came from the store (rewound to the last turn start
 	// below it, as every restored cursor is), never from zero.
@@ -794,13 +794,13 @@ func corpus(tb testing.TB, total, active int, level sharedlogging.Level) *harnes
 	if err := h.sc.beginCycle(); err != nil {
 		tb.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	return h
 }
 
 // TestThePollWalksOnlyActiveFiles is the cost claim, counted rather than timed:
-// a tick polls the active workspaces' files and nothing else, however large
-// the corpus beside them is.
+// the active workspaces' files are read and nothing else, however large the
+// corpus beside them is.
 func TestThePollWalksOnlyActiveFiles(t *testing.T) {
 	// Arrange: 200 transcripts, 5 of them live.
 	h := corpus(t, 200, 5, sharedlogging.LevelDebug)
@@ -808,10 +808,10 @@ func TestThePollWalksOnlyActiveFiles(t *testing.T) {
 	// Act.
 	h.tick()
 
-	// Assert: a drained pass states the set it walked, and an unchanged set
-	// is stated once.
+	// Assert: the set is stated once every file of it was read to its end, and
+	// an unchanged set is stated once.
 	passes := h.ops(t, "poll-pass")
-	if len(passes) != 1 || !strings.Contains(passes[0].Message, "walked 5 file(s)") {
+	if len(passes) != 1 || !strings.Contains(passes[0].Message, "5 file(s) are read") {
 		t.Fatalf("pass records = %v, want one naming the 5 live files", passes)
 	}
 	for i := 0; i < 5; i++ {
@@ -821,8 +821,8 @@ func TestThePollWalksOnlyActiveFiles(t *testing.T) {
 	}
 }
 
-// BenchmarkPollTick measures one poll tick over a synthetic corpus. The
-// per-tick cost tracks the ACTIVE file count and not the corpus size: compare
+// BenchmarkPollTick measures one look and one read of everything over a
+// synthetic corpus. The cost tracks the ACTIVE file count and not the corpus size: compare
 // total=2000/active=20 with total=20/active=20 (about equal) and with
 // total=2000/active=2000 (the pre-ruling shape, where every file was watched).
 func BenchmarkPollTick(b *testing.B) {
@@ -881,7 +881,7 @@ func TestAPassWhoseSetChangedIsRecordedAgain(t *testing.T) {
 
 	// Assert.
 	passes := h.ops(t, "poll-pass")
-	if len(passes) != 2 || !strings.Contains(passes[1].Message, "walked 6 file(s)") ||
+	if len(passes) != 2 || !strings.Contains(passes[1].Message, "6 file(s) are read") ||
 		!strings.Contains(passes[1].Message, "sess-late") {
 		t.Fatalf("pass records = %v, want a second naming the 6 files with sess-late", passes)
 	}
@@ -1283,7 +1283,7 @@ func TestAnUnreadableDrainedFileKeepsItsConversationForOneScanOnly(t *testing.T)
 	spool := drainedSpoolBesideAnOpenRun(t, h)
 	h.sc.rescan()
 	h.spoolFile(t, "b1", "still running\nEXIT=0\n")
-	h.sc.pollAll()
+	h.readAll()
 	dir := filepath.Dir(spool)
 	for path := range h.sc.watchers {
 		if filepath.Dir(path) == dir {

@@ -968,7 +968,6 @@ func startSidecar(t testing.TB, bin string, opts sidecarOpts) *Sidecar {
 		"--spool-root", opts.SpoolRoot,
 		"--state-dir", opts.StateDir,
 		"--log", opts.LogPath,
-		"--poll-interval", "50ms",
 		"--rescan-interval", "200ms",
 		// The unclaimed-spool hold defaults to 60s in production, which is the
 		// whole budget of this suite: a subject that is not ABOUT the hold

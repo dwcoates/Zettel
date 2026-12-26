@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/buildreport"
 	"zettel/logging/logsite"
 
@@ -18,8 +19,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/logging/kernelevent"
 )
 
 // The labels of the services a deploy restarts: each is the launchd label,
@@ -1101,7 +1102,7 @@ func (r *Restarter) awaitStoreSocket(ctx context.Context, fields dlog.Context) e
 	// THE WATCH IS TAKEN BEFORE THE FIRST LOOK, so a socket bound or a byte
 	// written in between is already reported: the socket's directory (the
 	// socket bound), the log's directory (the log made) and the log itself.
-	changed, stopWatching := kernelevent.Follow(ctx, r.Log, filepath.Dir(r.StoreSocket), filepath.Dir(r.StoreLog), r.StoreLog)
+	changed, stopWatching := pathfollow.Follow(ctx, r.Log, filepath.Dir(r.StoreSocket), filepath.Dir(r.StoreLog), r.StoreLog)
 	defer stopWatching()
 	if socketExists(r.StoreSocket) {
 		return served()

@@ -465,7 +465,7 @@ func TestAWorkflowJournalIsReadByTheJournalHandlerAsDeclaredResidue(t *testing.T
 	}
 
 	// Act.
-	h.sc.producing(h.sc.pollAll)
+	h.sc.producing(h.readAll)
 
 	// Assert: each record withheld under its declared journal kind, which
 	// only the journal handler names.

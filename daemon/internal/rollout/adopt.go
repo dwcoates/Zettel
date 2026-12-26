@@ -8,7 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/logsite"
+	"zettel/logging/shortage"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/backoff"
@@ -21,7 +23,6 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
@@ -86,7 +87,7 @@ func (c *controller) Join(ctx context.Context) error {
 	// ahead of this read, and adopt it off this call.
 	carries, stopCarries := c.handoverChanges(lifetime)
 	found, err := c.joinFromManifest(ctx)
-	if hostshortage.Is(err) {
+	if shortage.Is(err) {
 		// NOT FOUND YET, as far as this read can tell: awaitManifest, below,
 		// reads it again.
 		c.log.Error(opJoin, "the host is short of open files, which refused the intent manifest's first read; the wait for it reads it again",
@@ -126,7 +127,7 @@ func (c *controller) Join(ctx context.Context) error {
 // root's change is the intent directory being made.
 func (c *controller) handoverChanges(ctx context.Context) (<-chan error, func()) {
 	intent := filepath.Dir(c.deps.IntentManifest)
-	return kernelevent.Merge(ctx, kernelevent.FollowPaths(c.log, filepath.Dir(intent), intent, c.carryDir()), c.deps.DB.Changes)
+	return pathfollow.Merge(ctx, pathfollow.FollowPaths(c.log, filepath.Dir(intent), intent, c.carryDir()), c.deps.DB.Changes)
 }
 
 // awaitManifest waits for the intent manifest until it lands or the daemon
@@ -137,7 +138,7 @@ func (c *controller) awaitManifest(ctx context.Context) {
 	retry := hostshortage.NewRetry(c.deps.Clock, c.log, opJoin, "the intent manifest's read")
 	for {
 		found, err := c.joinFromManifest(ctx)
-		if hostshortage.Is(err) {
+		if shortage.Is(err) {
 			if retry.Wait(ctx, err) != nil {
 				return
 			}
@@ -172,7 +173,7 @@ func (c *controller) awaitManifest(ctx context.Context) {
 func (c *controller) joinFromManifest(ctx context.Context) (bool, error) {
 	m, found, err := c.readManifest(c.deps.IntentManifest)
 	if err != nil {
-		if !hostshortage.Is(err) {
+		if !shortage.Is(err) {
 			c.log.Error(opJoin, "could not read the intent manifest",
 				dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
 		}
@@ -2344,7 +2345,7 @@ func (c *controller) writeDaemonAddrOnce(ctx context.Context, fields dlog.Contex
 	if err := hostshortage.Do(waits, c.deps.Clock, c.log, opAdopt, "the write of daemon.addr", func() error {
 		return c.deps.WriteDaemonAddr(ctx)
 	}); err != nil {
-		if hostshortage.Is(err) && waits.Err() != nil {
+		if shortage.Is(err) && waits.Err() != nil {
 			// THE SHUTDOWN ENDED THE RETRY, which recorded every refusal.
 			c.log.Debug(opAdopt, "the daemon's lifetime ended while a host shortage still refused daemon.addr; it is not written", dlog.WithCause(fields, err))
 			return false, nil

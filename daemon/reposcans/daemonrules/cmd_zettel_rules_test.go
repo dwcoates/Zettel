@@ -525,7 +525,7 @@ func TestEveryRepeatedFlagIsTheSharedType(t *testing.T) {
 
 // TestOnlyFollowRootPathsBuildsTheRootWatchsSource pins that the refusal
 // cannot be stepped around: this package follows paths only through
-// followRootPaths, whose one kernelevent.FollowPaths call is the only follow
+// followRootPaths, whose one pathfollow.FollowPaths call is the only follow
 // in its production sources.
 func TestOnlyFollowRootPathsBuildsTheRootWatchsSource(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
@@ -537,7 +537,7 @@ func TestOnlyFollowRootPathsBuildsTheRootWatchsSource(t *testing.T) {
 		for _, decl := range f.Decls {
 			fn, _ := decl.(*ast.FuncDecl)
 			ast.Inspect(decl, func(n ast.Node) bool {
-				if sourcescan.IsSelector(n, "kernelevent", "Follow") || sourcescan.IsSelector(n, "kernelevent", "FollowPaths") {
+				if sourcescan.IsSelector(n, "pathfollow", "Follow") || sourcescan.IsSelector(n, "pathfollow", "FollowPaths") {
 					owner := ""
 					if fn != nil {
 						owner = fn.Name.Name
@@ -551,7 +551,7 @@ func TestOnlyFollowRootPathsBuildsTheRootWatchsSource(t *testing.T) {
 
 	// Assert
 	if want := []string{"followRootPaths@rootwatch.go"}; !slices.Equal(sites, want) {
-		t.Fatalf("kernelevent follows at %v, want only %v", sites, want)
+		t.Fatalf("path follows at %v, want only %v", sites, want)
 	}
 }
 

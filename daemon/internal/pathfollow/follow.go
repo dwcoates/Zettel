@@ -1,8 +1,11 @@
-package kernelevent
+// Package pathfollow is a kernelevent.Follower as a channel, for a daemon loop
+// that selects on changes beside its other events. The follow's goroutine is a
+// standing one (inflight), and a shortage it meets is recorded on the caller's
+// logger.
+package pathfollow
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -10,29 +13,16 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/logging/kernelevent"
 )
 
 // opFollow is the operation a follow's own records carry.
 const opFollow = "daemon.kernelevent.follow"
 
-// ErrNothingToWatch is Follow's error once none of its paths exists.
-var ErrNothingToWatch = errors.New("kernelevent: none of the followed paths exists")
-
-// ErrUnwatchable is Watch.Add's error for a path the kernel cannot watch
-// itself, a unix socket on Darwin. Its directory reports it made or removed,
-// so a Follower skips it as it skips a missing path.
-var ErrUnwatchable = errors.New("kernelevent: the kernel cannot watch this kind of file")
-
-// ErrLinkReplaced is Watch.Add's error for a symlink renamed over while the
-// kernel resolved it, which Darwin refuses EINVAL. Its directory reports the
-// rename, so a Follower skips it as it skips a missing path, and watches the
-// new link at the change.
-var ErrLinkReplaced = errors.New("kernelevent: the symlink was replaced while it was opened")
-
 // Follow reports changes under PATHS on the channel it answers, until ctx
 // ends or the stop it answers is called: nil once per change (changes that
 // land before the reader takes one are coalesced into it), or an error once,
-// after which nothing more is sent. It is a Follower, whose doc says what is
+// after which nothing more is sent. It is a kernelevent.Follower, whose doc says what is
 // watched and when: a path made, removed or replaced later (a log rotated, a
 // database's -wal file recreated, a directory made) is watched as soon as it
 // exists, given its directory is followed too, and a plain write to a file
@@ -49,13 +39,13 @@ var ErrLinkReplaced = errors.New("kernelevent: the symlink was replaced while it
 //
 // The stop returns only once the watch has ended.
 func Follow(ctx context.Context, log dlog.Logger, paths ...string) (<-chan error, func()) {
-	return follow(ctx, clock.System{}, log, NewFollower, paths)
+	return follow(ctx, clock.System{}, log, kernelevent.NewFollower, paths)
 }
 
 // follow is Follow on CLK, opening its follower through OPEN.
-func follow(ctx context.Context, clk clock.Clock, log dlog.Logger, open func(*hostshortage.Retry, ...string) (*Follower, error), paths []string) (<-chan error, func()) {
+func follow(ctx context.Context, clk clock.Clock, log dlog.Logger, open func(kernelevent.Retry, ...string) (*kernelevent.Follower, error), paths []string) (<-chan error, func()) {
 	if log == nil {
-		panic(fmt.Sprintf("kernelevent: invariant violated: the follow of %v was given no logger to record a shortage on", paths))
+		panic(fmt.Sprintf("pathfollow: invariant violated: the follow of %v was given no logger to record a shortage on", paths))
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	out := make(chan error, 1)

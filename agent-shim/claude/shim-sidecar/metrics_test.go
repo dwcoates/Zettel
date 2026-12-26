@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,6 +68,85 @@ func TestOpenMetricsSurface(t *testing.T) {
 				t.Fatalf("records = %+v, want a metrics %s record containing %q", decodeSidecarPprofRecords(t, durable), tt.wantLevel, tt.wantText)
 			}
 		})
+	}
+}
+
+// scrape reads an open surface as the metrics store does.
+func scrape(t *testing.T, surface *metrics.Server) string {
+	t.Helper()
+	response, err := http.Get("http://" + surface.Addr() + "/metrics")
+	if err != nil {
+		t.Fatalf("scraping the surface: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("reading the scrape: %v", err)
+	}
+	return string(body)
+}
+
+func TestTheSurfaceServesHowManyPathsTheKernelWatches(t *testing.T) {
+	// Arrange.
+	logf, _ := sidecarPprofLogger()
+	surface, err := openMetricsSurface(t.TempDir(), logf)
+	if err != nil {
+		t.Fatalf("openMetricsSurface: %v", err)
+	}
+	t.Cleanup(func() { closeMetricsSurface(surface, logf) })
+	w := newWatchHarness(t)
+	if err := registerWatchMetrics(surface, w.watches, logf); err != nil {
+		t.Fatalf("registerWatchMetrics: %v", err)
+	}
+
+	// Act.
+	w.watches.keep(wanted(w.file(t, "a"), w.file(t, "b"), filepath.Join(w.dir, "absent")))
+	got := scrape(t, surface)
+
+	// Assert: only what the kernel took is counted.
+	if want := "\nzettel_sidecar_watched_paths 2\n"; !strings.Contains(got, want) {
+		t.Fatalf("the scrape holds no %q", want)
+	}
+}
+
+func TestAWatchGaugeThatCannotBeRegisteredIsABootError(t *testing.T) {
+	// Arrange: the name is taken.
+	logf, durable := sidecarPprofLogger()
+	surface, err := openMetricsSurface(t.TempDir(), logf)
+	if err != nil {
+		t.Fatalf("openMetricsSurface: %v", err)
+	}
+	t.Cleanup(func() { closeMetricsSurface(surface, logf) })
+	paths := newWatchHarness(t).watches
+	if err := registerWatchMetrics(surface, paths, logf); err != nil {
+		t.Fatalf("registerWatchMetrics: %v", err)
+	}
+
+	// Act.
+	err = registerWatchMetrics(surface, paths, logf)
+
+	// Assert.
+	if err == nil {
+		t.Fatal("a second gauge of the same name was registered")
+	}
+	for _, r := range decodeSidecarPprofRecords(t, durable) {
+		if r.Operation == "metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register zettel_sidecar_watched_paths") {
+			return
+		}
+	}
+	t.Fatalf("records = %+v, want the failure on record", decodeSidecarPprofRecords(t, durable))
+}
+
+func TestTheOffSurfaceServesNoWatchGauge(t *testing.T) {
+	// Arrange.
+	logf, _ := sidecarPprofLogger()
+
+	// Act.
+	err := registerWatchMetrics(nil, newWatchHarness(t).watches, logf)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("registerWatchMetrics(nil) = %v, want nothing to do", err)
 	}
 }
 

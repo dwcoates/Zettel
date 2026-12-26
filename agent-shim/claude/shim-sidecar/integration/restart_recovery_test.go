@@ -35,7 +35,7 @@ func TestARestartLeavesNoGapAndNoRepeat(t *testing.T) {
 	for _, line := range captured.Lines[:cut] {
 		g.AppendLine(line)
 	}
-	awaitCursorAtLeast(ctx, t, store.Client, g.Path(), 1)
+	store.awaitStoredCursor(ctx, t, g.Path(), 1)
 	first.Stop()
 
 	for _, line := range captured.Lines[cut:] {

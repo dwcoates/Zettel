@@ -451,7 +451,7 @@ func TestAHealReadsAnActiveConversationsFileFirst(t *testing.T) {
 }
 
 func TestAHealStopsWhenItsBudgetIsSpent(t *testing.T) {
-	// Arrange: every reading of the clock moves it a whole poll interval, so
+	// Arrange: every reading of the clock moves it a whole second, so
 	// the budget is spent by the first batch.
 	h := newHarness(t, &fakeStore{})
 	healingTranscript(t, h, "sess-heal", manyTurns()...)

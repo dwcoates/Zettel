@@ -27,7 +27,7 @@ import (
 //
 // They run against the fake store's write gate, which stops the sidecar INSIDE
 // the write for exactly as long as the subject needs, so neither of them races
-// a poll interval or a signal: the batch is provably in flight when the SIGTERM
+// a read or a signal: the batch is provably in flight when the SIGTERM
 // lands, or provably answered before it does.
 // ---------------------------------------------------------------------------
 

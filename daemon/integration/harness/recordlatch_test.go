@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/logging"
+	"zettel/logging/kernelevent"
 )
 
 // awaitLatched waits for a record latch's context to end and answers why.

@@ -42,10 +42,10 @@ const requestTimeout = 2 * time.Second
 // diagnostics — every one of them addressed to a workspace the daemon had
 // dropped eight minutes earlier, refused, and written unattributed. Nothing
 // pushes that change here, so the freshness bound is what makes the staleness
-// window finite. It is the sidecar's default poll interval (main.go's
-// DefaultPollInterval, which this package cannot import): a ref may be at most
-// one poll pass behind the roster, which is the same granularity every other
-// fact this process attributes a pickup with is already read at.
+// window finite. It is the interval at which the sidecar looks at what
+// raises no event (loop.go's lookInterval, which this package cannot import):
+// a ref may be at most one look behind the roster, as is everything else the
+// kernel does not report.
 const workspaceRefFreshness = time.Second
 
 // readinessTimeout bounds the loopback connect that decides whether the daemon

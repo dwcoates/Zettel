@@ -1,4 +1,4 @@
-package kernelevent
+package pathfollow
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 
 // ErrFollowFailed is Await's error when the change report itself failed,
 // never the condition it was waiting for.
-var ErrFollowFailed = errors.New("kernelevent: following the paths failed")
+var ErrFollowFailed = errors.New("pathfollow: following the paths failed")
 
 // Await returns nil once READY answers true. It asks at once, then again
 // after every change the kernel reports under PATHS (Follow), so it misses no

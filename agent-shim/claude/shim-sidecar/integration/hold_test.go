@@ -17,13 +17,13 @@ import (
 // of what was read — to the held frame's offset — so the next scan, and a
 // restart, both read it again. The hold is bounded to ONE redelivery.
 
-// holdOptions gives a hold subject the PRODUCTION poll interval and the
+// holdOptions gives a hold subject the PRODUCTION redelivery and the
 // interlock that makes it usable.
 //
 // THE HOLD IS BOUNDED TO ONE REDELIVERY, so a subject that must act between the
 // first delivery and the second — append a summary, or read the store while the
-// boundary is still held — is acting inside one poll interval. This used to be
-// arranged by stretching the interval to 500ms (and to 5s in the restart
+// boundary is still held — is acting inside one redelivery. This used to be
+// arranged by stretching that wait to 500ms (and to 5s in the restart
 // subject) so the second event was far enough away that the test usually won;
 // that is a race the subject wins rather than one it cannot lose, and it made
 // this family the slowest in the package.
@@ -32,7 +32,7 @@ import (
 // synchronously inside the cycle and the cursor advances only on a durable
 // success, so a store that has not answered is a cycle that has not moved on.
 // Each subject below arms a writeGate on the batch that PARKS the cursor and
-// does its work while the producer is stopped inside that write. The interval
+// does its work while the producer is stopped inside that write. The wait
 // is then irrelevant to correctness, so it is production's.
 func holdOptions(t *testing.T, storeSocket string, tree *vendorTree) sidecarOptions {
 	t.Helper()

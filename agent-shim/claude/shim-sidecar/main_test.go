@@ -64,7 +64,6 @@ func TestPollAndRescanDefaults(t *testing.T) {
 		got  time.Duration
 		want time.Duration
 	}{
-		{name: "poll", got: DefaultPollInterval, want: time.Second},
 		{name: "rescan", got: DefaultRescanInterval, want: 30 * time.Second},
 	}
 	for _, tc := range tests {

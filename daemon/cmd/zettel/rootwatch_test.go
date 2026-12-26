@@ -13,8 +13,8 @@ import (
 
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/recordlock/locktest"
+	"zettel/logging/kernelevent"
 )
 
 // fakeChanges is the watch's change source in the test's hands: each send

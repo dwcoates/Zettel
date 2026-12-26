@@ -3,16 +3,14 @@
 // tail Target: file kind, identity, codec, and the companion meta file a kind
 // requires.
 //
-// THERE ARE TWO DISCOVERY PATHS AND NEITHER IS FSNOTIFY — the sidecar polls
-// rather than watches, and holds no descriptor open for any file it has not
-// read:
+// THERE ARE TWO DISCOVERY PATHS:
 //
 //   - Scan is the full enumeration, run on RescanInterval. It is the backstop
 //     and the authority: everything is found here eventually. It keeps each
 //     directory's listing and lists again only what moved (tree.go).
-//   - ScanChanged (change.go) is the accelerator, run on PollInterval. It stats
-//     the directories Scan enumerated and re-enumerates only those whose mtime
-//     moved, so a NEW file is discovered within one poll instead of one rescan.
+//   - ScanChanged (change.go) enumerates the directories its caller says
+//     changed, which the kernel reports for every directory Scan enumerated, so
+//     a NEW file is discovered as it is made and not at the next rescan.
 //
 // FOUR KINDS OF FILE, all written by the vendor's agent binary:
 //
@@ -169,6 +167,11 @@ type hold struct {
 	reason  string
 	since   time.Time
 	repeats int
+	// unstated says the hold was found by a look at a file the kernel had just
+	// reported, and has not been stated yet; stated is the hold it replaced,
+	// when that one was (change.go, "A HOLD FOUND AT ONCE").
+	unstated bool
+	stated   *hold
 }
 
 // Discoverer holds the configured roots and performs discovery.
@@ -200,15 +203,17 @@ type Discoverer struct {
 	summaryInterval time.Duration
 	lastSummary     time.Time
 
-	// probed is the change probe's candidate directory set: every directory the
-	// globs enumerate, valued by the mtime the probe last ENUMERATED it at. One
-	// stat per entry per poll answers "is there anything new under here" for
-	// every file under it at once, which is how a new transcript is found within
-	// one poll rather than one rescan (change.go).
+	// probed is the candidate directory set: every directory the globs
+	// enumerate, valued by the mtime it was last ENUMERATED at (change.go).
 	probed map[string]time.Time
+	// listed is the entries of each enumerated directory that are classified
+	// already, so an enumeration classifies only what is new in it.
+	listed map[string]map[string]bool
+	// looking says the file being classified is one the kernel just reported.
+	looking bool
 	// probeFailures remembers the last failure stated for a candidate directory,
 	// so a directory the process cannot read states its condition once rather
-	// than once per poll forever.
+	// than at every look.
 	probeFailures map[string]string
 
 	// statedUnclassifiable remembers which spools have already had their
@@ -231,6 +236,9 @@ type Discoverer struct {
 	projects     []*dirNode
 	spools       *dirNode
 	scanFailures map[string]scanFailure
+	// unread are the directories the last scan could not read, and those under
+	// them: it answered each one's last listing.
+	unread map[string]bool
 	// pass counts the full scans. metas is every meta file as last parsed, and
 	// spawnCalls every spawning call read out of a parent transcript, each kept
 	// while the files it was read from stand unchanged.
@@ -268,6 +276,7 @@ func New(configRoots []string, spoolRoot string, log *logging.Bound) *Discoverer
 		summaryInterval: DefaultHoldSummaryInterval,
 
 		probed:        map[string]time.Time{},
+		listed:        map[string]map[string]bool{},
 		probeFailures: map[string]string{},
 
 		statedUnclassifiable: map[string]bool{},
@@ -276,6 +285,7 @@ func New(configRoots []string, spoolRoot string, log *logging.Bound) *Discoverer
 		projects:     projects,
 		spools:       &dirNode{},
 		scanFailures: map[string]scanFailure{},
+		unread:       map[string]bool{},
 		metas:        map[string]*kept[Meta]{},
 		spawnCalls:   map[string]*kept[string]{},
 
@@ -304,6 +314,7 @@ func (d *Discoverer) Scan() []Target {
 	d.log.With(logging.Context{Operation: "discover-scan"}).
 		LogVerbose("scan start config_roots={config_roots_length} spool_root=\"{spool_root}\"", logging.Values{"config_roots_length": len(d.configRoots), "spool_root": d.spoolRoot})
 	d.pass++
+	d.unread = map[string]bool{}
 	look := d.now()
 	out := make([]Target, 0, d.lastTargets)
 	seen := make(map[string]bool, d.lastTargets)
@@ -323,8 +334,8 @@ func (d *Discoverer) Scan() []Target {
 		projects := filepath.Join(root, "projects")
 		// THE ROOT ITSELF IS A PROBE CANDIDATE (change.go) because a workspace
 		// that has never run gets a project directory that does not exist yet:
-		// the root's mtime moves when the vendor creates it, the probe lists it
-		// on the spot, and its first transcript is found on the next poll.
+		// the kernel reports the root when the vendor creates it, the root is
+		// enumerated on the spot, and its first transcript is found as it is made.
 		d.registerDir(projects)
 		w := &walk{d: d, look: look, register: func(path string) {
 			d.registerAncestors(filepath.Dir(path), projects)
@@ -347,6 +358,22 @@ func (d *Discoverer) Scan() []Target {
 	d.reportHolds()
 	d.log.With(logging.Context{Operation: "discover-scan"}).LogVerbose("scan complete targets={out_length}", logging.Values{"out_length": len(out)})
 	return out
+}
+
+// Unread reports whether the last Scan could not read a directory that path lies
+// under, so what it answered of path, or did not, is what it knew before.
+func (d *Discoverer) Unread(path string) bool {
+	if len(d.unread) == 0 {
+		return false
+	}
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if d.unread[dir] {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 // answer is one found file's target, and false for one that has none or whose
@@ -589,7 +616,16 @@ func (d *Discoverer) holdTranscript(target Target, reason, level string, message
 		Operation: "discover-meta", Path: target.Path, TaskID: target.VendorAgentID, Reason: reason,
 	})
 	existing, held := d.holds[target.Path]
+	if d.looking {
+		d.holdUnstated(target.Path, reason, bound)
+		return target
+	}
+	if held && existing.unstated {
+		// Only now is it stated, against what was last stated for this file.
+		existing, held = existing.stated, existing.stated != nil
+	}
 	if held && existing.reason == reason {
+		d.holds[target.Path] = existing
 		existing.repeats++
 		bound.With(logging.Context{Repeat: logging.Repeat(existing.repeats)}).
 			LogVerbose("transcript still held for the same reason since {since}", logging.Values{"since": existing.since.Format(time.RFC3339)})
@@ -615,10 +651,16 @@ func (d *Discoverer) releaseTranscript(target Target, message logsite.Message, v
 		return
 	}
 	delete(d.holds, target.Path)
-	d.log.With(logging.Context{
+	d.noteReleased(target.Path)
+	bound := d.log.With(logging.Context{
 		Operation: "discover-meta", Path: target.Path, AgentID: target.AgentID,
 		Reason: existing.reason, Repeat: logging.Repeat(existing.repeats),
-	}).LogMessage(message, values)
+	})
+	if existing.unstated && existing.stated == nil {
+		bound.LogVerboseMessage(message, values)
+		return
+	}
+	bound.LogMessage(message, values)
 }
 
 // reportHolds states the STANDING hold set periodically, so a set that never

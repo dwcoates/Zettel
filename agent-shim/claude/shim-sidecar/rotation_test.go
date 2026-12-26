@@ -63,8 +63,8 @@ func TestARotatedTranscriptSeenBeforeItsLinkIsNotRead(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	h.lookEverywhere()
+	h.readAll()
 
 	// Assert.
 	if _, watched := h.sc.watchers[path]; watched {
@@ -120,13 +120,13 @@ func TestTheLinkAdmitsTheRotationOnTheNextTick(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	h.lookEverywhere()
+	h.readAll()
 
 	// Act: the shim writes its link, and no rescan runs before the next tick.
 	h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	h.lookEverywhere()
+	h.readAll()
 
 	// Assert.
 	w, watched := h.sc.watchers[path]

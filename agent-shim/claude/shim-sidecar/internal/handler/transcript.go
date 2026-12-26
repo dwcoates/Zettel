@@ -110,9 +110,9 @@ func convertFrames(conv *convert.Converter, log *logging.Bound, frames []tail.Fr
 // converting the boundary without one.
 //
 // IT IS ONE, and the hold is bounded to exactly one redelivery by ruling. The two
-// lines are written about a millisecond apart against a poll interval three
-// orders of magnitude longer, so a single further scan is already an enormous
-// margin over the gap being covered. Every additional scan of holding only delays
+// lines are written about a millisecond apart, and the redelivery comes when a
+// record follows the boundary or a whole second after it, so a single further
+// scan is already an enormous margin over the gap being covered. Every additional scan of holding only delays
 // the cut for the sessions that genuinely stop at a boundary.
 const maxHoldDeliveries = 1
 

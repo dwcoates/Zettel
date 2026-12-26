@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/atomicfile"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // nextBound is one wait's failure bound in these tests: the kernel's report
@@ -87,7 +87,7 @@ func TestMarkSleepsThroughAChangeThatIsNotTheAdvertisements(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	changes, stop := kernelevent.Follow(ctx, dlog.NewTestLogger(), dir)
+	changes, stop := pathfollow.Follow(ctx, dlog.NewTestLogger(), dir)
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- next(ctx) }()
@@ -130,7 +130,7 @@ func TestMarksWaitNamesADirectoryItCannotFollow(t *testing.T) {
 	err = next(context.Background())
 
 	// Assert
-	if !errors.Is(err, kernelevent.ErrFollowFailed) {
+	if !errors.Is(err, pathfollow.ErrFollowFailed) {
 		t.Fatalf("next = %v, want ErrFollowFailed", err)
 	}
 }

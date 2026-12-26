@@ -47,7 +47,7 @@ func TestSuspendedCycleReadsNothing(t *testing.T) {
 
 	// Act.
 	h.sc.attempt()
-	h.sc.producing(h.sc.pollAll)
+	h.sc.producing(h.readAll)
 
 	// Assert.
 	if len(h.sc.watchers) != 0 {
@@ -237,7 +237,7 @@ func TestWriteFailureSuspendsProduction(t *testing.T) {
 	store.writeFail = "transaction rolled back"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if h.sc.cursors != nil {
@@ -257,7 +257,7 @@ func TestWriteFailureLeavesTheCursorUnchanged(t *testing.T) {
 	store.writeFail = "transaction rolled back"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: nothing was committed, so the reader must re-read the same bytes.
 	if got := tailer.Offset(); got != 0 {
@@ -270,7 +270,6 @@ func TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck(t *testing.T)
 	store := &fakeStore{writeWedged: true, entered: make(chan struct{})}
 	h := newHarness(t, store)
 	path := h.transcript(t, "sess-1", promptLine)
-	h.sc.options.PollInterval = time.Millisecond
 	rpcClock := h.drivesRPCs(t)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
@@ -312,10 +311,10 @@ func TestNothingStartsOnceTheShutdownHasBegun(t *testing.T) {
 		suspended bool
 		act       func(s *sidecar)
 	}{
-		{name: "a poll", act: func(s *sidecar) { s.producing(s.pollAll) }},
+		{name: "a poll", act: func(s *sidecar) { s.producing(func() { s.readChanged(true) }) }},
 		{name: "a rescan", act: func(s *sidecar) { s.producing(s.rescan) }},
 		{name: "a recovery attempt that is due", suspended: true, act: func(s *sidecar) { s.attemptDue() }},
-		{name: "a write already past those gates", act: func(s *sidecar) { s.pollAll() }},
+		{name: "a write already past those gates", act: func(s *sidecar) { s.readChanged(true) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -379,7 +378,7 @@ func TestWriteFailureAbandonsTheRestOfThePass(t *testing.T) {
 	store.writeCalls = 0
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: reading the second file would mean reading with nowhere to put it.
 	if store.writeCalls != 1 {
@@ -396,7 +395,7 @@ func TestSuccessfulWriteCommitsTheCursor(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if got := h.sc.watchers[path].tailer.Offset(); got != int64(len(promptLine)+1) {
@@ -414,7 +413,7 @@ func TestWriteCarriesTheCursorAdvance(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: the position must become durable in the same transaction.
 	if len(store.writes) != 1 || store.writes[0].GetCursorAdvance() == nil {
@@ -434,7 +433,7 @@ func TestASubagentTranscriptsBatchCarriesItsLocator(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	for _, batch := range store.writes {
@@ -460,7 +459,7 @@ func TestAMainTranscriptsBatchCarriesNoLocator(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if len(store.writes) != 1 || len(store.writes[0].GetAgentLocators()) != 0 {
@@ -720,13 +719,11 @@ func TestARunningCycleDoesNotReattempt(t *testing.T) {
 func TestResumeReportsTheOutage(t *testing.T) {
 	// Arrange: one failed attempt, then a reachable store.
 	h := newHarness(t, &fakeStore{})
-	h.sc.attempts = 2
+	h.sc.attempts, h.sc.outageOpen = 2, true
 	h.sc.suspendedSince = h.clock.Add(-5 * time.Second)
 
 	// Act.
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
+	h.begin(t)
 
 	// Assert: the outage window is closed by its own operation, naming the store
 	// it waited on and how many attempts it took.
@@ -761,7 +758,7 @@ func TestNoHeartbeatPathRemains(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	// The retired path would be its OWN operation and its own rpc, so both
@@ -865,7 +862,7 @@ func TestAVanishedFileKeepsItsTailerSoItsTerminalCanBeSpelled(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: the handler is the only converter that can spell this run's
 	// terminal, so it must outlive the file.
@@ -887,11 +884,34 @@ func TestAVanishedFileIsStatedOnce(t *testing.T) {
 	}
 
 	// Act: the poll loop keeps running while the grace window decides.
-	h.sc.pollAll()
-	h.sc.pollAll()
+	h.readAll()
+	h.readAll()
 
 	// Assert.
 	h.requireOnce(t, "file-vanished", "warn")
+}
+
+func TestAFileWhoseDirectoryIsAFileNowHasVanished(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "hello\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Dir(spool)); err != nil {
+		t.Fatalf("removing the spool's directory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Dir(spool), nil, 0o644); err != nil {
+		t.Fatalf("writing a file in its place: %v", err)
+	}
+
+	// Act.
+	h.readAll()
+
+	// Assert: it starts its grace, and is no read failure.
+	h.requireOnce(t, "file-vanished", "warn")
+	h.requireNone(t, "poll", "error")
 }
 
 func TestAFirstCycleThatNeverBeganStatesTheOutage(t *testing.T) {
@@ -926,18 +946,15 @@ func TestRepeatedFailedAttemptsRestateNothing(t *testing.T) {
 
 func TestASecondOutageIsStatedAgain(t *testing.T) {
 	// Arrange. "Stated once" is per OUTAGE, not per process: a store that dies,
-	// recovers and dies again is two outages and owes two records.
+	// recovers and dies again is two outages and owes two records. It has
+	// recovered once a turn comes to rest on it.
 	store := &fakeStore{}
 	h := newHarness(t, store)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
+	h.begin(t)
 
 	// Act.
 	h.sc.suspend("first outage", nil)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("second beginCycle: %v", err)
-	}
+	h.settle(t)
 	h.sc.suspend("second outage", nil)
 
 	// Assert.
@@ -975,7 +992,7 @@ func TestASpoolThatReadItsOwnExitMarkerIsNoLongerTracked(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if h.sc.tracker.Open(spool) {
@@ -996,7 +1013,7 @@ func TestARunIsSettledOnlyOnceItsTerminalIsDurable(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if !h.sc.tracker.Open(spool) {
@@ -1014,7 +1031,7 @@ func TestASettledRunIsNeverConcludedLost(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Act: long past any silence window.
 	h.advance(24 * time.Hour)
@@ -1042,7 +1059,7 @@ func TestAnInvalidRequestParksOnlyTheOffendingFile(t *testing.T) {
 	store.writeInvalidField = "batch.entries[0].upsert_key"
 
 	// Act: one pass in which both files offer a batch.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: production is NOT suspended, and the other file was still read.
 	if h.sc.cursors == nil {
@@ -1071,12 +1088,12 @@ func TestAParkedFileIsNeverReadAgain(t *testing.T) {
 	}
 	store.writeFail = "entry 0 carries no upsert_key"
 	store.writeInvalidField = "batch.entries[0].upsert_key"
-	h.sc.pollAll()
+	h.readAll()
 	refusedAt := store.writeCalls
 
 	// Act: two further passes over the same unchanged bytes.
-	h.sc.pollAll()
-	h.sc.pollAll()
+	h.readAll()
+	h.readAll()
 
 	// Assert.
 	if store.writeCalls != refusedAt {
@@ -1097,7 +1114,7 @@ func TestParkingSurvivesAStoreOutage(t *testing.T) {
 	}
 	store.writeFail = "entry 0 carries no upsert_key"
 	store.writeInvalidField = "batch.entries[0].upsert_key"
-	h.sc.pollAll()
+	h.readAll()
 	store.writeFail, store.writeInvalidField = "", ""
 
 	// Act: an outage, then a full recovery.
@@ -1106,7 +1123,7 @@ func TestParkingSurvivesAStoreOutage(t *testing.T) {
 		t.Fatalf("beginCycle after the outage: %v", err)
 	}
 	before := store.writeCalls
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if !h.sc.parked[path] {
@@ -1131,7 +1148,7 @@ func TestTheProducerDefectIsStatedWithTheStoresOwnField(t *testing.T) {
 	store.writeInvalidField = "batch.entries[0].upsert_key"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: exactly one record, carrying the arm, the field and the whole
 	// refused batch's write ids on dedicated keys.
@@ -1162,7 +1179,7 @@ func TestAStorageFailureStillSuspendsProduction(t *testing.T) {
 	store.writeFail = "database is locked"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if h.sc.cursors != nil {
@@ -1189,7 +1206,7 @@ func TestAKindLessFailureIsStatedAsAContractViolationAndSuspends(t *testing.T) {
 	store.writeKindless = true
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if h.sc.parked[path] {
@@ -1347,10 +1364,38 @@ func TestRecoveryStatesExactlyOneRecord(t *testing.T) {
 
 	// Act.
 	h.advance(time.Minute)
-	h.sc.attemptDue()
+	h.settle(t)
 
 	// Assert.
 	h.requireOnce(t, "production-resumed", "info")
+}
+
+// TestARescanTheStoreFailsLeavesTheBootSweepOwed: the sweep runs once per
+// process, and its conclusions have to reach a store.
+func TestARescanTheStoreFailsLeavesTheBootSweepOwed(t *testing.T) {
+	// Arrange: the store answers its cursors, and not the claim of a held spool.
+	store := &fakeStore{claimsFail: "database is locked"}
+	h := newHarness(t, store)
+	h.sc.unclaimedShells["b1held"] = h.spoolFile(t, "b1held", "partial\n")
+
+	// Act.
+	err := h.sc.beginCycle()
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("beginCycle: %v; the suspension already armed the next attempt", err)
+	}
+	if h.sc.cursors != nil {
+		t.Fatal("a claim read the store failed left production running")
+	}
+	if h.sc.bootSwept {
+		t.Fatal("the boot sweep ran with no store to conclude to")
+	}
+	store.claimsFail = ""
+	h.settle(t)
+	if !h.sc.bootSwept {
+		t.Fatal("the boot sweep did not run once the store answered")
+	}
 }
 
 // TestAParkedFilesDefectNamesTheRefusalSite asserts the refusal's SITE rides
@@ -1368,7 +1413,7 @@ func TestAParkedFilesDefectNamesTheRefusalSite(t *testing.T) {
 	store.writeInvalidField = "batch.entries[0].upsert_key"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	rec := h.requireOnce(t, "producer-defect", "error")
@@ -1561,7 +1606,6 @@ func TestSignalUnwedgesTheCycleFromAnInFlightWrite(t *testing.T) {
 			entered := store.entered
 			h := newHarness(t, store)
 			h.transcript(t, "sess-1", promptLine)
-			h.sc.options.PollInterval = time.Millisecond
 			rpcClock := h.drivesRPCs(t)
 			if err := h.sc.beginCycle(); err != nil {
 				t.Fatalf("beginCycle: %v", err)
@@ -1621,7 +1665,7 @@ func TestTheFirstProducerDefectRecordCountsItself(t *testing.T) {
 	store.writeInvalidField = "batch.entries[0].upsert_key"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	rec := h.requireOnce(t, "producer-defect", "error")
@@ -1779,7 +1823,7 @@ func TestASteadyStateBookConflictSkipWarns(t *testing.T) {
 // The startup catch-up window's boundary.
 // ---------------------------------------------------------------------------
 
-// A poll pass that walked every watcher to completion IS the boot walk: the
+// Reading every watched file to its end IS the boot walk: the
 // corpus discovered by the cycle's first rescan has been picked up and
 // converted, so the window may close.
 func TestACompletedPollPassLatchesTheDrainedPass(t *testing.T) {
@@ -1792,7 +1836,7 @@ func TestACompletedPollPassLatchesTheDrainedPass(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if !h.sc.drainedPass {
@@ -1813,7 +1857,7 @@ func TestAnAbandonedPollPassDoesNotLatchTheDrainedPass(t *testing.T) {
 	store.writeFail = "transaction rolled back"
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if h.sc.drainedPass {
@@ -1919,7 +1963,7 @@ func readAndDropACatchupCorpus(t *testing.T, lines ...string) *harness {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	h.sc.drainedPass = true
 	h.sc.endCatchupOnFirstDrainedPass()
 	return h
@@ -1990,6 +2034,7 @@ func TestTreeRemovedAnswersOnlyForADefinitelyAbsentDirectory(t *testing.T) {
 		{name: "the directory is gone too", path: filepath.Join(root, "removed", "b1.output"), want: true},
 		{name: "the directory stands", path: filepath.Join(standing, "b1.output"), want: false},
 		{name: "the directory is a file, so it is present and unusable", path: filepath.Join(root, "notadir"), want: false},
+		{name: "the directory above it is a file now", path: filepath.Join(root, "notadir", "tasks", "b1.output"), want: true},
 	}
 	if err := os.WriteFile(filepath.Join(root, "notadir"), nil, 0o644); err != nil {
 		t.Fatalf("writing the not-a-directory fixture: %v", err)
@@ -2022,7 +2067,7 @@ func TestAFileThatWentWithItsWholeTreeIsStatedWithoutWarning(t *testing.T) {
 	}
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	h.requireNone(t, "file-vanished", "warn")
@@ -2471,7 +2516,7 @@ func TestAVanishedFileIsWarnedAboutOnlyWhenSomethingWasOutstanding(t *testing.T)
 		name       string
 		content    string
 		removeTree bool
-		// spent makes every poll pass yield after one batch, as a pass whose
+		// spent makes every turn yield after one batch, as a turn whose
 		// slice ran out does, so a file longer than one batch is left mid-tail.
 		spent      bool
 		wantReason string // "" = the record keeps its warning
@@ -2487,8 +2532,8 @@ func TestAVanishedFileIsWarnedAboutOnlyWhenSomethingWasOutstanding(t *testing.T)
 			wantReason: reasonFullyRead,
 		},
 		{
-			// One poll reads at most tail.MaxBatchBytes, and a pass whose slice
-			// is spent yields before re-reading the rest, so a longer spool
+			// One poll reads at most tail.MaxBatchBytes, and a turn whose slice
+			// is spent ends before re-reading the rest, so a longer spool
 			// leaves the tailer mid-tail: the last size it saw is past
 			// everything it committed, and those bytes went with the file.
 			name:    "bytes past the committed offset could have existed",
@@ -2507,15 +2552,15 @@ func TestAVanishedFileIsWarnedAboutOnlyWhenSomethingWasOutstanding(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a claimed spool, read once, and then removed.
 			h := newHarness(t, &fakeStore{})
-			if tc.spent {
-				h.sc.options.PollInterval = time.Nanosecond
-			}
 			spool := h.spoolFile(t, "b1", tc.content)
 			h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
 			if err := h.sc.beginCycle(); err != nil {
 				t.Fatalf("beginCycle: %v", err)
 			}
-			h.sc.pollAll()
+			if tc.spent {
+				h.sc.now = tickingClock(h.clock, readSlice)
+			}
+			h.readAll()
 			target := spool
 			if tc.removeTree {
 				target = filepath.Dir(spool)
@@ -2525,7 +2570,7 @@ func TestAVanishedFileIsWarnedAboutOnlyWhenSomethingWasOutstanding(t *testing.T)
 			}
 
 			// Act.
-			h.sc.pollAll()
+			h.readAll()
 
 			// Assert.
 			if tc.wantReason == "" {
@@ -2573,8 +2618,8 @@ func bumpProjectDir(t *testing.T, dir string) {
 }
 
 // TestTheChangeProbeWatchesANewTranscriptBeforeAnyRescan pins the whole point of
-// the per-poll probe: the file the vendor wrote one instant after the last scan
-// is read on the NEXT POLL, not thirty seconds later at the next rescan. That
+// the change probe: the file the vendor wrote one instant after the last scan
+// is read on the NEXT TURN, not thirty seconds later at the next rescan. That
 // thirty seconds is what realtest 9 measured — the answer text of a fresh
 // workspace's first turn reaching the store a full rescan after the turn ended.
 func TestTheChangeProbeWatchesANewTranscriptBeforeAnyRescan(t *testing.T) {
@@ -2589,9 +2634,9 @@ func TestTheChangeProbeWatchesANewTranscriptBeforeAnyRescan(t *testing.T) {
 	path := h.transcript(t, "sess-1", promptLine, assistantLine)
 	bumpProjectDir(t, projects)
 
-	// Act: one poll tick — the probe, then the read. No rescan runs.
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	// Act: one turn — the probe, then the read. No rescan runs.
+	h.lookEverywhere()
+	h.readAll()
 
 	// Assert: the file is watched and its first records are already durable.
 	if _, watched := h.sc.watchers[path]; !watched {
@@ -2616,7 +2661,7 @@ func TestTheChangeProbeStatesWhatItStartedWatching(t *testing.T) {
 	bumpProjectDir(t, projects)
 
 	// Act.
-	h.sc.discoverChanged()
+	h.lookEverywhere()
 
 	// Assert: the record names the directory the new file turned up IN, which is
 	// the project directory the probe enumerated on the spot.
@@ -2642,7 +2687,7 @@ func TestAnIdleChangeProbeStatesNothing(t *testing.T) {
 	*h.logs = nil
 
 	// Act.
-	h.sc.discoverChanged()
+	h.lookEverywhere()
 
 	// Assert.
 	for _, rec := range h.records(t) {
@@ -2750,7 +2795,7 @@ func TestTheBootRewindStatesWhatTheWalkReRead(t *testing.T) {
 	}
 
 	// Act: the boot walk drains, which is the edge the summary is stated at.
-	h.sc.pollAll()
+	h.readAll()
 	h.sc.endCatchupOnFirstDrainedPass()
 
 	// Assert.
@@ -2772,12 +2817,23 @@ func tickingClock(start time.Time, step time.Duration) func() time.Time {
 	}
 }
 
-// TestAPollPassYieldsTheTickAtItsSliceBound pins the slice. A pass over the
-// whole corpus is minutes of reading on a restart, and while it ran nothing else
-// on the poll timer did — not the change probe, so no new transcript was found,
-// and not a newly discovered file's first read. A pass that yields keeps both on
-// their own one-second clock however large the corpus is.
-func TestAPollPassYieldsTheTickAtItsSliceBound(t *testing.T) {
+// neverRead counts the watched files not read to their end since they were
+// watched.
+func neverRead(h *harness) int {
+	n := 0
+	for _, w := range h.sc.watchers {
+		if w.first {
+			n++
+		}
+	}
+	return n
+}
+
+// TestTheWalkEndsItsTurnAtItsSliceBound pins the slice. Reading the whole corpus
+// is minutes on a restart, and while it ran nothing else did: no new transcript
+// was found, and no newly discovered file had its first read. A walk that ends
+// its turn lets both happen however large the corpus is.
+func TestTheWalkEndsItsTurnAtItsSliceBound(t *testing.T) {
 	// Arrange: more watchers than one slice can walk, and a clock that spends
 	// 300ms of the 500ms slice on every reading.
 	store := &fakeStore{}
@@ -2790,23 +2846,23 @@ func TestAPollPassYieldsTheTickAtItsSliceBound(t *testing.T) {
 	}
 	h.sc.now = tickingClock(h.clock, 300*time.Millisecond)
 
-	// Act: one tick.
-	h.sc.pollAll()
+	// Act: one turn.
+	h.readTurn()
 
-	// Assert: the tick stopped short and the pass kept its place.
-	if h.sc.pass == nil || len(h.sc.pass.pending) == 0 {
-		t.Fatalf("one tick walked all %d watchers; the slice did not bound the pass", len(h.sc.watchers))
+	// Assert: the turn stopped short and what it did not reach is still owed.
+	if neverRead(h) == 0 {
+		t.Fatalf("one turn read all %d watchers; the slice did not bound the walk", len(h.sc.watchers))
 	}
 	if h.sc.drainedPass {
-		t.Fatal("a pass that stopped at its slice bound was latched as drained")
+		t.Fatal("a walk that stopped at its slice bound was latched as drained")
 	}
 }
 
-// TestASlicedPassResumesUntilEveryWatcherIsWalked pins what the slice must NOT
-// cost: `drainedPass` is a statement about a whole pass, and the startup
+// TestASlicedWalkGoesOnUntilEveryWatcherIsRead pins what the slice must NOT
+// cost: `drainedPass` is a statement about every watched file, and the startup
 // catch-up window closes off it. Across slices it must fire once, when the last
-// watcher has been polled, and each watcher must be walked exactly once.
-func TestASlicedPassResumesUntilEveryWatcherIsWalked(t *testing.T) {
+// watcher has been read, and each watcher must be walked exactly once.
+func TestASlicedWalkGoesOnUntilEveryWatcherIsRead(t *testing.T) {
 	// Arrange.
 	store := &fakeStore{}
 	h := newHarness(t, store)
@@ -2819,30 +2875,31 @@ func TestASlicedPassResumesUntilEveryWatcherIsWalked(t *testing.T) {
 	}
 	h.sc.now = tickingClock(h.clock, 300*time.Millisecond)
 
-	// Act: tick until the pass drains, bounded well above the slices it needs.
+	// Act: take turns until the walk drains, bounded well above the slices it
+	// needs.
 	ticks := 0
 	for ; ticks < 20 && !h.sc.drainedPass; ticks++ {
-		h.sc.pollAll()
+		h.readTurn()
 		h.sc.endCatchupOnFirstDrainedPass()
 	}
 
 	// Assert.
 	if !h.sc.drainedPass {
-		t.Fatalf("the pass never drained across %d ticks", ticks)
+		t.Fatalf("the walk never drained across %d turns", ticks)
 	}
 	if ticks < 2 {
-		t.Fatalf("the pass drained in %d tick(s); the slice bound was never reached, so nothing about resuming was exercised", ticks)
+		t.Fatalf("the walk drained in %d turn(s); the slice bound was never reached, so nothing about resuming was exercised", ticks)
 	}
 	walked := map[string]int{}
 	for _, rec := range h.ops(t, "tail-pickup") {
 		walked[ctxString(t, rec, "path")]++
 	}
 	if len(walked) != len(sessions) {
-		t.Fatalf("%d of %d watchers were walked across the pass: %v", len(walked), len(sessions), walked)
+		t.Fatalf("%d of %d watchers were read across the walk: %v", len(walked), len(sessions), walked)
 	}
 	for path, count := range walked {
 		if count != 1 {
-			t.Fatalf("%s was polled %d times in one pass, want exactly once", path, count)
+			t.Fatalf("%s was picked up %d times in one walk, want exactly once", path, count)
 		}
 	}
 	h.requireOnce(t, "catchup-end", "info")
@@ -2865,18 +2922,18 @@ func TestANewTranscriptIsReadWhileTheCorpusIsStillBeingWalked(t *testing.T) {
 		t.Fatalf("beginCycle: %v", err)
 	}
 	h.sc.now = tickingClock(h.clock, 300*time.Millisecond)
-	h.sc.pollAll()
+	h.readTurn()
 	if h.sc.drainedPass {
-		t.Fatal("the corpus drained in one tick; the subject needs a walk still in progress")
+		t.Fatal("the corpus drained in one turn; the subject needs a walk still in progress")
 	}
 
 	// Act: the vendor writes a new transcript into a known project directory,
-	// and two ordinary poll ticks run — probe, then read.
+	// and two ordinary turns run: discovery, then the reading.
 	fresh := h.transcript(t, "sess-fresh", promptLine, assistantLine)
 	bumpProjectDir(t, projects)
-	for tick := 0; tick < 2; tick++ {
-		h.sc.discoverChanged()
-		h.sc.pollAll()
+	for turn := 0; turn < 2; turn++ {
+		h.lookEverywhere()
+		h.readTurn()
 	}
 
 	// Assert: it was discovered and its records are durable, with the boot walk
@@ -2891,14 +2948,17 @@ func TestANewTranscriptIsReadWhileTheCorpusIsStillBeingWalked(t *testing.T) {
 		}
 	}
 	if !picked {
-		t.Fatal("the new transcript's records did not reach the store within two poll ticks of it appearing")
+		t.Fatal("the new transcript's records did not reach the store within two turns of it appearing")
+	}
+	if neverRead(h) == 0 {
+		t.Fatal("the walk was over too, so nothing says the new transcript went before it")
 	}
 }
 
 // --- bounded writes -----------------------------------------------------------
 
 // boundedSpool arranges a claimed shell spool longer than two batches and
-// drives one poll tick over it, answering the store and the spool's content.
+// reads it in one turn, answering the store and the spool's content.
 func boundedSpool(t *testing.T) (*fakeStore, string) {
 	t.Helper()
 	store := &fakeStore{}
@@ -2909,7 +2969,7 @@ func boundedSpool(t *testing.T) (*fakeStore, string) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	return store, content
 }
 
@@ -2978,33 +3038,34 @@ func TestAClaimedSpoolsLastTailIsTheFilesRenderedTail(t *testing.T) {
 	}
 }
 
-func TestABoundedBatchIsReadAgainOnTheSameTick(t *testing.T) {
-	// Arrange, Act: one pollAll.
+func TestABoundedBatchIsReadAgainOnTheSameTurn(t *testing.T) {
+	// Arrange, Act: one turn.
 	store, content := boundedSpool(t)
 
-	// Assert: the pass re-read the file until it was drained, rather than
-	// leaving the rest for later ticks.
+	// Assert: the turn re-read the file until it was drained, rather than
+	// leaving the rest for later ones.
 	last := store.writes[len(store.writes)-1].GetCursorAdvance().GetOffset()
 	if last != int64(len(content)) {
-		t.Fatalf("one tick committed the cursor to %d, want the file's end %d", last, len(content))
+		t.Fatalf("one turn committed the cursor to %d, want the file's end %d", last, len(content))
 	}
 }
 
-func TestASpentSliceYieldsABoundedFileToTheNextTick(t *testing.T) {
-	// Arrange: every pass yields after one batch.
+func TestASpentSliceLeavesTheRestOfAFileToTheNextTurn(t *testing.T) {
+	// Arrange: every turn's slice is spent by one batch.
 	store := &fakeStore{}
 	h := newHarness(t, store)
-	h.sc.options.PollInterval = time.Nanosecond
 	h.spoolFile(t, "b1", strings.Repeat("x", 2*tail.MaxBatchBytes))
 	h.sc.TaskSpawned("b1", "call-1", "agent-1", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
 
-	// Act.
-	h.sc.pollAll()
+	h.sc.now = tickingClock(h.clock, readSlice)
 
-	// Assert: one bounded write, and the rest waits for the next tick.
+	// Act.
+	h.readTurn()
+
+	// Assert: one bounded write, and the rest waits for the next turn.
 	if len(store.writes) != 1 {
 		t.Fatalf("a spent slice still made %d write(s), want 1", len(store.writes))
 	}
@@ -3169,17 +3230,16 @@ func TestACursorFromANewerConversionIsStated(t *testing.T) {
 	h.requireOnce(t, "conversion-heal", "info")
 }
 
-func TestAPassWhoseRosterOutnumbersTheWatchersEnrollsWithoutPanicking(t *testing.T) {
-	// Arrange: a pass that enrolled two files, both since dropped as drained.
+func TestAFileDroppedSinceItsTurnListedItIsPassedOver(t *testing.T) {
+	// Arrange: a turn listed two files, and one's batch had the other dropped.
 	h := newHarness(t, &fakeStore{})
-	h.sc.pass = &pollPass{seen: map[string]bool{"/gone/a.jsonl": true, "/gone/b.jsonl": true}}
 
 	// Act.
-	h.sc.enrollWatchers()
+	more, abandon := h.sc.readFile("/gone/a.jsonl")
 
 	// Assert.
-	if got := len(h.sc.pass.pending); got != 0 {
-		t.Fatalf("pending = %d, want none", got)
+	if more || abandon {
+		t.Fatalf("readFile = more %v, abandon %v, want the file passed over", more, abandon)
 	}
 }
 

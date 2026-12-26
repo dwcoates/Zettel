@@ -122,6 +122,32 @@ func TestARunTheStoreCannotAnswerForIsNotTrackedAndIsAskedAgain(t *testing.T) {
 	}
 }
 
+func TestATrackedRunThatEndedOnRecordDuringAnOutageIsSettled(t *testing.T) {
+	// Arrange: a run is tracked when the store goes away, and its shim ends it.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	spool := h.spoolFile(t, "b1meanwhile", "work\n")
+	h.sc.TaskSpawned("b1meanwhile", "toolu_meanwhile", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
+	beginOrFail(t, h)
+	if !h.sc.tracker.Open(spool) {
+		t.Fatal("the run is not tracked")
+	}
+	h.sc.suspend("test", nil)
+	store.settled = map[string]int64{"toolu_meanwhile": 42}
+
+	// Act.
+	beginOrFail(t, h)
+
+	// Assert.
+	if h.sc.tracking(spool) || !h.sc.tracker.Settled(spool) {
+		t.Fatalf("tracking=%t settled=%t, want the run settled and untracked", h.sc.tracking(spool), h.sc.tracker.Settled(spool))
+	}
+	rec := h.requireOnce(t, "run-settled", "info")
+	if got := ctxString(t, rec, "activity_id"); got != "toolu_meanwhile" {
+		t.Fatalf("activity_id = %q, want toolu_meanwhile", got)
+	}
+}
+
 func TestARunSettledInThisProcessIsNotQueuedAgain(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
@@ -207,7 +233,7 @@ func TestAConclusionTheStoreHoldsEndedMintsNoLostAndSettles(t *testing.T) {
 	spool := h.spoolFile(t, "b1other", "work\n")
 	h.sc.TaskSpawned("b1other", "toolu_other", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	beginOrFail(t, h)
-	h.sc.pollAll()
+	h.readAll()
 	store.settled = map[string]int64{"toolu_other": 77}
 
 	// Act.
@@ -231,7 +257,7 @@ func TestAConclusionTheStoreCannotAnswerForMintsNothingAndSuspends(t *testing.T)
 	spool := h.spoolFile(t, "b1blind", "work\n")
 	h.sc.TaskSpawned("b1blind", "toolu_blind", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	beginOrFail(t, h)
-	h.sc.pollAll()
+	h.readAll()
 	store.settlementsFail = "database is locked"
 
 	// Act.
@@ -259,7 +285,7 @@ func TestAConclusionWhoseLostWriteFailedIsNotSettled(t *testing.T) {
 	spool := h.spoolFile(t, "b1unwritten", "work\n")
 	h.sc.TaskSpawned("b1unwritten", "toolu_unwritten", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	beginOrFail(t, h)
-	h.sc.pollAll()
+	h.readAll()
 	store.writeFail = "disk is gone"
 
 	// Act.
@@ -279,7 +305,7 @@ func TestAConclusionWhoseLostIsDurableIsSettled(t *testing.T) {
 	spool := h.spoolFile(t, "b1written", "work\n")
 	h.sc.TaskSpawned("b1written", "toolu_written", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	beginOrFail(t, h)
-	h.sc.pollAll()
+	h.readAll()
 
 	// Act.
 	h.advance(24 * time.Hour)
@@ -310,13 +336,13 @@ func TestAFreshSidecarNeverTracksOrLosesARunThatSettledBeforeIt(t *testing.T) {
 		{
 			name: "a shell run that read its own EXIT marker", taskID: "b1exited", run: "toolu_exited",
 			spool:  "work\nEXIT=0\n",
-			settle: func(h *harness) { h.sc.pollAll() },
+			settle: func(h *harness) { h.readAll() },
 		},
 		{
 			name: "a backgrounded agent its transcript's notification concluded", taskID: "a1notified", run: "toolu_notified",
 			spool: "work\n", agent: "agent-1", bg: true,
 			settle: func(h *harness) {
-				h.sc.pollAll()
+				h.readAll()
 				h.sc.TaskConcluded("a1notified")
 				// The transcript's conversion of that notification is the
 				// spawn's durable settle; the record holds the run as ended.
@@ -327,7 +353,7 @@ func TestAFreshSidecarNeverTracksOrLosesARunThatSettledBeforeIt(t *testing.T) {
 			name: "a shell run a person stopped", taskID: "b1stopped", run: "toolu_stopped",
 			spool: "partial work\n",
 			settle: func(h *harness) {
-				h.sc.pollAll()
+				h.readAll()
 				h.sc.TaskStopped("b1stopped")
 			},
 		},
@@ -351,7 +377,7 @@ func TestAFreshSidecarNeverTracksOrLosesARunThatSettledBeforeIt(t *testing.T) {
 			h.restart(t)
 			h.sc.TaskSpawned(test.taskID, test.run, test.agent, spool, test.bg, "/workspace", "workspace-id", "session-1", noLaunch)
 			beginOrFail(t, h)
-			h.sc.pollAll()
+			h.readAll()
 			h.advance(24 * time.Hour)
 			h.sc.sweep()
 

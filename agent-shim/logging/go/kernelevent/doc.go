@@ -10,4 +10,9 @@
 // A registration is taken BEFORE the caller's own check, so an event that
 // lands between the check and the wait is still pending on the queue and
 // wakes the wait at once (Follow).
+//
+// THREE SHAPES OF WAIT ON FILES. Follow re-runs a caller's check on each change
+// of one path; a Follower blocks on a set of paths fixed when it is made; a
+// PathSet watches a set that grows and shrinks while it is waited on, and says
+// which of its paths changed.
 package kernelevent

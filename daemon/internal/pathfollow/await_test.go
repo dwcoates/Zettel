@@ -1,4 +1,4 @@
-package kernelevent
+package pathfollow
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/kernelevent"
 )
 
 func TestAwaitAsksAtOnceAndFollowsNothingMore(t *testing.T) {
@@ -81,7 +82,7 @@ func TestAwaitNamesPathsItCannotFollow(t *testing.T) {
 	err := Await(context.Background(), dlog.NewTestLogger(), func() (bool, error) { return false, nil }, gone)
 
 	// Assert
-	if !errors.Is(err, ErrFollowFailed) || !errors.Is(err, ErrNothingToWatch) {
-		t.Fatalf("Await = %v, want ErrFollowFailed naming ErrNothingToWatch", err)
+	if !errors.Is(err, ErrFollowFailed) || !errors.Is(err, kernelevent.ErrNothingToWatch) {
+		t.Fatalf("Await = %v, want ErrFollowFailed naming kernelevent.ErrNothingToWatch", err)
 	}
 }

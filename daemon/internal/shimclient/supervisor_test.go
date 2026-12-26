@@ -18,7 +18,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/kernelevent"
 )
 
 // TestSpawnArgvIsTheContractVerbatim asserts the shim's argv is exactly the

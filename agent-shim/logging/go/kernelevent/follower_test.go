@@ -8,16 +8,22 @@ import (
 	"slices"
 	"syscall"
 	"testing"
-
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/logging/clock"
 )
+
+// noRetry fails a test whose watch no shortage should refuse.
+type noRetry struct{ t *testing.T }
+
+func (r noRetry) Wait(_ context.Context, err error) error {
+	r.t.Errorf("a shortage refused the watch: %v", err)
+	return err
+}
+
+func (noRetry) Recovered() {}
 
 // newFollower follows paths for the test.
 func newFollower(t *testing.T, paths ...string) *Follower {
 	t.Helper()
-	f, err := NewFollower(testRetry(), paths...)
+	f, err := NewFollower(noRetry{t}, paths...)
 	if err != nil {
 		t.Fatalf("NewFollower(%v): %v", paths, err)
 	}
@@ -250,16 +256,18 @@ func symlink(t *testing.T, target, link string) {
 	}
 }
 
-// testRetry is a follower's retry on the system clock, for a test whose
-// subject is no shortage.
-func testRetry() *hostshortage.Retry {
-	return hostshortage.NewRetry(clock.System{}, dlog.NewTestLogger(), opFollow, "the test's watch")
-}
+// atOnceRetry lets every refused try go at once.
+type atOnceRetry struct{}
+
+func (atOnceRetry) Wait(context.Context, error) error { return nil }
+
+func (atOnceRetry) Recovered() {}
 
 func TestFollowerOutlivesAShortageAsItsPathsAreSet(t *testing.T) {
 	// Arrange: the lookup of the newly followed path is refused once.
 	dir, other := t.TempDir(), t.TempDir()
 	f := newFollower(t, dir)
+	f.retry = atOnceRetry{}
 	lookup, refusals := f.lookup, 0
 	f.lookup = func(path string, held *Registration) (*Registration, error) {
 		if refusals == 0 {

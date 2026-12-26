@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // standing is what daemon.addr held at one moment, comparable with what it
@@ -62,7 +62,7 @@ func Mark(addrPath string, log dlog.Logger) (next func(ctx context.Context) erro
 		return nil, err
 	}
 	return func(ctx context.Context) error {
-		err := kernelevent.Await(ctx, log, func() (bool, error) {
+		err := pathfollow.Await(ctx, log, func() (bool, error) {
 			now, err := readStanding(addrPath)
 			return err == nil && now != marked, err
 		}, filepath.Dir(addrPath), addrPath)

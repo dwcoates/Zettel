@@ -89,7 +89,7 @@ func TestAnAgedUnownedSpoolWritesNothingToTheStore(t *testing.T) {
 
 	// Act.
 	h.write(t, spool, "hello\nmore\n")
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: not a residue row, and not a cursor either.
 	if store.writeCalls != 0 {

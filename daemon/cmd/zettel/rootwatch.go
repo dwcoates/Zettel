@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // A DAEMON WHOSE STATE ROOT IS DELETED MUST NOTICE. Nothing a booted daemon
@@ -48,7 +48,7 @@ type rootWatch struct {
 	// verify is daemonaddr.Claim.Verify.
 	verify func() error
 	// changes follows what verify reads (rootWatchPaths).
-	changes kernelevent.Source
+	changes pathfollow.Source
 	log     dlog.Logger
 	// standDown ends the serving lifetime with the loss as its cause.
 	standDown func(cause error)
@@ -63,11 +63,11 @@ func rootWatchPaths(root, addrPath string) []string {
 }
 
 // followRootPaths is THE ONE constructor of the root watch's change source
-// (kernelevent.FollowPaths over PATHS). It PANICS, an invariant violation,
+// (pathfollow.FollowPaths over PATHS). It PANICS, an invariant violation,
 // when any of PATHS is a lock file of daemon INSTANCE on the state root of
 // ADDRPATH, or has a lock file's name: following one would drop this
 // daemon's record lock on it the first time the watch's descriptor closed.
-func followRootPaths(log dlog.Logger, addrPath, instance string, paths ...string) kernelevent.Source {
+func followRootPaths(log dlog.Logger, addrPath, instance string, paths ...string) pathfollow.Source {
 	locks := daemonaddr.LockFiles(addrPath, instance)
 	for _, path := range paths {
 		clean := filepath.Clean(path)
@@ -80,7 +80,7 @@ func followRootPaths(log dlog.Logger, addrPath, instance string, paths ...string
 			panic(fmt.Sprintf("zettel: invariant violated: the state-root watch was asked to follow %q, named as a %s lock; closing the watch's descriptor would drop a record lock on it", path, kind))
 		}
 	}
-	return kernelevent.FollowPaths(log, paths...)
+	return pathfollow.FollowPaths(log, paths...)
 }
 
 // run verifies once the watch is taken, then at every change it reports,

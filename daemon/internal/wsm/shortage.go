@@ -1,8 +1,8 @@
 package wsm
 
 import (
-	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/logging/shortage"
 )
 
 // RefusedByShortage reports whether a state operation failed because the host
@@ -13,5 +13,5 @@ import (
 // codes (a directory, a dangling symlink) name lasting causes and are not.
 func RefusedByShortage(err error) bool {
 	code, ok := sqlrows.ResultCode(err)
-	return hostshortage.Is(err) || ok && code == sqlrows.CantOpen
+	return shortage.Is(err) || ok && code == sqlrows.CantOpen
 }

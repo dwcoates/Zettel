@@ -68,7 +68,9 @@ type fakeStore struct {
 	writeInvalidField string
 	writeKindless     bool
 	writes            []*storev1.EntryBatch
-	writeCalls        int
+	// onWrite runs as each batch is taken, before it is answered.
+	onWrite    func()
+	writeCalls int
 
 	// writeWedged makes WriteBatch hang until the CALL's context is cancelled,
 	// which is what a store that accepted the connection and then stopped
@@ -234,6 +236,9 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	f.writeCalls++
 	f.writes = append(f.writes, request.Msg.GetBatch())
 	f.shapes = append(f.shapes, request.Msg.GetShapes())
+	if f.onWrite != nil {
+		f.onWrite()
+	}
 	if f.writeWedged {
 		if f.entered != nil {
 			close(f.entered)
@@ -301,6 +306,12 @@ type harness struct {
 	socket   string
 	// level is the log threshold every sidecar the harness builds runs at.
 	level sharedlogging.Level
+	// paths is the kernel's side of the running sidecar's watches: the last set
+	// it opened, or the one it will. opened counts them, and openFails, while
+	// set, is the kernel refusing to make one.
+	paths     *fakePaths
+	opened    int
+	openFails error
 }
 
 func shortSocket(t testing.TB) string {
@@ -370,7 +381,7 @@ func newHarnessAtLevel(t testing.TB, store *fakeStore, level sharedlogging.Level
 func (h *harness) drivesRPCs(t *testing.T) *clocktest.Fake {
 	t.Helper()
 	fake := clocktest.NewFake(t, h.clock)
-	h.sc.rpcClock = fake
+	h.sc.timers = fake
 	return fake
 }
 
@@ -386,13 +397,156 @@ func (h *harness) buildSidecar() *sidecar {
 		LockDir:        h.lockDir,
 		ConfigRoots:    []string{h.rootA},
 		SpoolRoot:      h.spool,
-		PollInterval:   time.Second,
 		RescanInterval: 30 * time.Second,
 	}, log)
 	sc.now = func() time.Time { return h.clock }
 	sc.jitter = func(d time.Duration) time.Duration { return d }
 	sc.bootTimeMs = func() int64 { return 0 }
+	h.paths = newFakePaths()
+	h.opened = 0
+	sc.paths.open = func() (pathWatch, error) {
+		if h.openFails != nil {
+			return nil, h.openFails
+		}
+		if h.opened++; h.opened > 1 {
+			h.paths = newFakePaths()
+		}
+		return h.paths, nil
+	}
 	return sc
+}
+
+// fakePaths is a kernel path set a test hands the changes to. It answers what
+// the kernel would of a path that is not there, and records what is watched.
+type fakePaths struct {
+	// refuse is the kernel's refusal of a path, pauseFails of a pause.
+	refuse     map[string]error
+	pauseFails error
+	// onAdd runs as a path is registered, before Add answers.
+	onAdd func(path string)
+
+	watching map[string]bool // reported; false while paused
+	added    []string        // every Add the kernel took, in order
+	changes  map[string]error
+	failure  error // the set's own, answered by the next Take
+	ready    chan struct{}
+	closed   bool
+}
+
+var _ pathWatch = (*fakePaths)(nil)
+
+func newFakePaths() *fakePaths {
+	return &fakePaths{
+		refuse: map[string]error{}, watching: map[string]bool{},
+		changes: map[string]error{}, ready: make(chan struct{}, 1),
+	}
+}
+
+func (f *fakePaths) Add(path string) error {
+	if err := f.refuse[path]; err != nil {
+		delete(f.watching, path)
+		return err
+	}
+	if _, err := os.Stat(path); err != nil {
+		delete(f.watching, path)
+		return err
+	}
+	f.watching[path] = true
+	f.added = append(f.added, path)
+	if f.onAdd != nil {
+		f.onAdd(path)
+	}
+	return nil
+}
+
+func (f *fakePaths) Pause(path string) error {
+	if f.pauseFails != nil {
+		return f.pauseFails
+	}
+	f.watching[path] = false
+	return nil
+}
+
+func (f *fakePaths) Remove(path string) {
+	delete(f.watching, path)
+	delete(f.changes, path)
+}
+
+func (f *fakePaths) Ready() <-chan struct{} { return f.ready }
+
+func (f *fakePaths) Take() (map[string]error, error) {
+	changes, failure := f.changes, f.failure
+	f.changes, f.failure = map[string]error{}, nil
+	return changes, failure
+}
+
+func (f *fakePaths) Close() { f.closed = true }
+
+func (f *fakePaths) signal() {
+	select {
+	case f.ready <- struct{}{}:
+	default:
+	}
+}
+
+// report is the kernel saying that paths changed. Only a path it was asked
+// about can be reported, so a sidecar that is not watching one fails here.
+func (h *harness) report(t testing.TB, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if !h.paths.watching[path] {
+			t.Fatalf("the kernel cannot report %s: it was not asked to, or is paused", path)
+		}
+		h.paths.changes[path] = nil
+	}
+	h.paths.signal()
+}
+
+// gaveUp is the kernel saying that it no longer watches path, and why.
+func (h *harness) gaveUp(path string, why error) {
+	delete(h.paths.watching, path)
+	h.paths.changes[path] = why
+	h.paths.signal()
+}
+
+// readTurn is one turn's reading: what changed, then what was never read to its
+// end, for one slice of time.
+func (h *harness) readTurn() {
+	h.sc.readChanged(true)
+	h.sc.producing(h.sc.noteReadSet)
+}
+
+// readAll reads every watched file as if the kernel had reported all of them,
+// and delivers what each holds: the state of a subject that is not about when a
+// file is read.
+func (h *harness) readAll() {
+	h.sc.holdsMoved = true
+	h.sc.producing(h.sc.moveHolds)
+	h.sc.watchPaths()
+	for _, w := range h.sc.watchers {
+		w.changed, w.reported, w.notBefore = true, true, time.Time{}
+		if !w.redeliverAt.IsZero() {
+			w.redeliverAt = h.sc.now()
+		}
+	}
+	h.readTurn()
+}
+
+// lookEverywhere is one look at everything that says what is to be read: the
+// identity records, the locks and every candidate directory, each by its mtime.
+func (h *harness) lookEverywhere() {
+	h.sc.batch++
+	h.sc.refreshActive(h.sc.now())
+	h.sc.producing(func() {
+		for _, dir := range h.sc.disc.Dirs() {
+			if _, reported := h.sc.dirs[dir]; !reported {
+				h.sc.dirs[dir] = false
+			}
+		}
+		h.sc.dirsNotBefore = time.Time{}
+		h.sc.discoverChanged()
+	})
+	h.sc.producing(h.sc.offerPaths)
 }
 
 // restart replaces the harness's sidecar with a FRESH PROCESS over the same
@@ -401,6 +555,13 @@ func (h *harness) buildSidecar() *sidecar {
 // GetSidecarCursors would; the new process's records are captured afresh.
 func (h *harness) restart(t testing.TB) {
 	t.Helper()
+	h.rememberCursors()
+	h.sc = h.buildSidecar()
+}
+
+// rememberCursors has the store answer every cursor it was handed so far, as the
+// real one's GetSidecarCursors would.
+func (h *harness) rememberCursors() {
 	cursors := map[string]*storev1.CursorState{}
 	for _, batch := range h.store.writes {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
@@ -411,7 +572,6 @@ func (h *harness) restart(t testing.TB) {
 	for _, cursor := range cursors {
 		h.store.cursors = append(h.store.cursors, cursor)
 	}
-	h.sc = h.buildSidecar()
 }
 
 // workspaceKeyOf is the fixture's workspace key for a session: eight hex digits,

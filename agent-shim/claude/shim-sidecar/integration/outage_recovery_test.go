@@ -36,9 +36,13 @@ func TestRecoveryClosesTheOutageWithExactlyOneInfoRecord(t *testing.T) {
 		return r.Operation == "production-suspended" && r.Level == "warn"
 	})
 	fake := startFakeStoreAt(t, socket)
-	// The whole file becoming durable is the signal that production has resumed
-	// and settled; the recovery record is written before it.
+	// The whole file becoming durable is the signal that production has settled,
+	// and the store's first accepted write is what ends the outage: its record
+	// follows the store's answer.
 	awaitCursorInBatches(ctx, t, fake, g.Path(), g.Offset())
+	awaitLog(ctx, t, opts.LogPath, "the recovery record", func(r logRecord) bool {
+		return r.Operation == "production-resumed"
+	})
 
 	// Assert: the closing record is stated once, at info, and nowhere else.
 	records := readLog(t, opts.LogPath)

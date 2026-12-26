@@ -1064,7 +1064,7 @@ func TestTheIncumbentDoesNotExitBeforeTheSuccessorDrainsTheHandedHold(t *testing
 }
 
 // TestAnAdoptionCommittedAsTheWindowFirstLooksStillEndsIt pins the order the
-// adoption window follows kernelevent.Follow's contract in: it subscribes to
+// adoption window follows pathfollow.Follow's contract in: it subscribes to
 // the shared state's changes BEFORE its first look. Looking first, a successor
 // whose claim and drain committed between that look and the subscription was
 // never seen, so the window held the incumbent's exit for its whole length

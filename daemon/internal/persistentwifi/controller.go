@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/logsite"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
 	"zettel/logging/clock"
@@ -41,7 +41,7 @@ type Deps struct {
 	NetworkChanged func() <-chan struct{}
 	// PowerChanges signals the power settings changing (Config.PowerChanges):
 	// the mode is re-read on it. REQUIRED.
-	PowerChanges kernelevent.Source
+	PowerChanges pathfollow.Source
 	// Exists answers whether an optional tool is installed; nil is a stat of
 	// a regular file.
 	Exists func(path string) bool
@@ -87,7 +87,7 @@ type Controller struct {
 	host        Host
 	clock       clock.Source
 	network     func() <-chan struct{}
-	power       kernelevent.Source
+	power       pathfollow.Source
 	onChange    func(*persistentwifiv1.PersistentWifiState)
 	log         dlog.Logger
 	lidWatch    LidWatcher
