@@ -47,7 +47,7 @@ import type { FooterView } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import type { TopbarView } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import type { RosterPush } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { ListMergedWorkspacesResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
-import { WorkspaceMentionTargetsSchema, type WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import type { FeedHeld } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import type { DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import {
@@ -169,6 +169,7 @@ import {
   type LoginTerminalOutput,
   type WatchLoginTerminalRequest,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
+import { mentionTargets } from "../feed/mention-targets.js";
 import { wholeWire } from "../roster-wire.js";
 import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 import type { WatchHostWorkspaceResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
@@ -801,7 +802,7 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const footers = new Map<string, FooterView>();
   const topbars = new Map<string, TopbarView>();
   const helds = new Map<string, FeedHeld>();
-  let mentions = create(WorkspaceMentionTargetsSchema);
+  let mentions = mentionTargets();
   const hosts = new Map<string, WatchHostWorkspaceResponse>();
   const pages = new Map<string, FeedPage>();
   const nextPages = new Map<string, FeedPage>();
