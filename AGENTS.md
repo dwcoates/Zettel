@@ -625,7 +625,9 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     - The governor's role still reads the CPU each second and journals it, and
       each run says how steady the use was (`core use, every run's tests
       together`): the budget, the cores used, and the share of the time under
-      half the budget, over its planning, its tests and its recording. A run of
+      half the budget, over its planning, its tests and its recording. A read
+      journaled by a run of code older than the budget states none, so it is held
+      to the one in force as the journal is read. A run of
       two phases (`--first`) says so for each phase, and the spans overlap.
     - A run of two phases plans its second while its first's units run. The
       planning's listings wait in the same line, each in a place of its own, and
@@ -806,7 +808,17 @@ alone, and never on the measurement alone: a reader decides each removal (see
   at most, though a Stryker run is one process for its whole length. A process
   may use at most `proc.WideProcs` (4) cores, a build's own. A measurement
   offers to govern the host's tests as a test run does, and says at its end how
-  long its processes waited. Only the reading of the host's load holds no seat.
+  long its processes waited, and the cores they used against what they were
+  charged. Only the reading of the host's load holds no seat.
+  - OF THE CORE BUDGET EACH HOLDS WHAT ITS KIND USES: the CPU over the wall time
+    of the measurement's own processes of that kind (its program, what that was
+    told to do, and the cores it may use) that have ended, one that timed out
+    included. That is never more than the cores it may use nor less than
+    `sched.MinCores`, and all it may use until three have ended. Its width in
+    core seats, by which it is held while the governor is on, does not change.
+    A default vitest measurement is charged its whole width throughout: it is
+    three traced runs and one of Stryker, a kind of its own. A process killed at
+    its time limit counts for less than it used when children of it still ran.
 - What the measure cannot see, so the reader of a removal must:
   - races and ordering: no fault reorders two events;
   - a scenario of several steps: each fault breaks one site, which a smaller

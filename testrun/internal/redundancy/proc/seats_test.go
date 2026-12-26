@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,6 +116,133 @@ func TestSeatsThatWillNotGoBackAreAnError(t *testing.T) {
 	}
 }
 
+// ran is one process of a measurement: what it runs, on how many cores, and how
+// it ends.
+type ran struct {
+	path  string
+	args  []string
+	procs int
+	res   Result
+	err   error
+}
+
+// usedFor is a test's process on two cores that used cpu seconds of CPU in wall.
+func usedFor(cpu, wall float64) ran {
+	seconds := func(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+	return ran{path: "/bin/shop.test", args: []string{"-test.v"}, procs: 2, res: Result{CPU: seconds(cpu), Wall: seconds(wall)}}
+}
+
+// of is p run as another program, told args, on procs cores.
+func (p ran) of(procs int, path string, args ...string) ran {
+	p.path, p.args, p.procs = path, args, procs
+	return p
+}
+
+// A PROCESS IS CHARGED WHAT ITS KIND USED, never the width it may use while
+// nothing uses it.
+func TestAProcessIsChargedWhatTheEndedOnesOfItsKindUsed(t *testing.T) {
+	timedOut, cut := usedFor(20, 10), usedFor(0, 1000)
+	timedOut.res.TimedOut = true
+	cut.err = errors.New("its output cannot be read")
+	cases := []struct {
+		name string
+		runs []ran
+		// want is each run's width and cores.
+		want []string
+	}{
+		{"the first ones at their procs, the next at what those used", []ran{usedFor(1, 2), usedFor(1, 2), usedFor(1, 2), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 0.5"}},
+		{"each counts for as long as it ran", []ran{usedFor(1, 1), usedFor(1, 1), usedFor(1, 2), usedFor(1, 1)}, []string{"1 2", "1 2", "1 2", "1 0.75"}},
+		{"never more than its procs", []ran{usedFor(9, 2), usedFor(9, 2), usedFor(9, 2), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 2"}},
+		{"never less than the budget's least", []ran{usedFor(0.1, 100), usedFor(0.1, 100), usedFor(0.1, 100), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 0.25"}},
+		{"one ended at its time limit counts", []ran{usedFor(5, 45), usedFor(5, 45), timedOut, usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 0.3"}},
+		{"one that could not be run to its end does not", []ran{usedFor(1, 2), usedFor(1, 2), cut, usedFor(1, 2), usedFor(1, 2)}, []string{"1 2", "1 2", "1 2", "1 2", "1 0.5"}},
+		{"a build is not averaged with a test", []ran{
+			usedFor(1, 2), usedFor(1, 2), usedFor(1, 2),
+			usedFor(6, 2).of(4, "go", "test"), usedFor(6, 2).of(4, "go", "test"), usedFor(6, 2).of(4, "go", "test"),
+			usedFor(6, 2).of(4, "go", "test"), usedFor(1, 2),
+		}, []string{"1 2", "1 2", "1 2", "2 4", "2 4", "2 4", "2 3", "1 0.5"}},
+		{"one program on another width is another kind", []ran{
+			usedFor(1, 2).of(2, "go", "test"), usedFor(1, 2).of(2, "go", "test"), usedFor(1, 2).of(2, "go", "test"), usedFor(1, 2).of(4, "go", "test"),
+		}, []string{"1 2", "1 2", "1 2", "2 4"}},
+		{"one program told to do other work is another kind", []ran{
+			usedFor(1, 2).of(2, "npx", "vitest", "run"), usedFor(1, 2).of(2, "npx", "vitest", "run"), usedFor(1, 2).of(2, "npx", "vitest", "run"),
+			usedFor(1, 2).of(2, "npx", "stryker", "run"),
+		}, []string{"1 2", "1 2", "1 2", "1 2"}},
+		{"what flags alone tell a program is no other kind", []ran{
+			usedFor(1, 2).of(2, "shop.test", "-test.run=^A$"), usedFor(1, 2).of(2, "shop.test", "-test.run=^B$"), usedFor(1, 2).of(2, "shop.test"),
+			usedFor(1, 2).of(2, "shop.test", "-test.run=^C$"),
+		}, []string{"1 2", "1 2", "1 2", "1 0.5"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var got []string
+			s := seatsOf(func(_ string, width int, uses float64) (func() error, error) {
+				got = append(got, fmt.Sprintf("%d %.4g", width, uses))
+				return func() error { return nil }, nil
+			})
+			var next ran
+			c := &Counter{Name: "x", Procs: 1, Seats: s, Exec: func(context.Context, Cmd) (Result, error) { return next.res, next.err }}
+
+			// Act
+			for _, next = range tc.runs {
+				if _, err := c.RunWide(context.Background(), Cmd{Path: next.path, Args: next.args}, next.procs); !errors.Is(err, next.err) {
+					t.Fatal(err)
+				}
+			}
+
+			// Assert
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("held %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// PROCESSES THAT RUN AT ONCE each hold what had ended when they asked.
+func TestProcessesThatRunAtOnceAreEachChargedByWhatHadEnded(t *testing.T) {
+	// Arrange: no process of a round ends before all of it runs.
+	const round = 8
+	var mu sync.Mutex
+	var held []float64
+	s := seatsOf(func(_ string, _ int, uses float64) (func() error, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		held = append(held, uses)
+		return func() error { return nil }, nil
+	})
+	var running *sync.WaitGroup
+	c := &Counter{Name: "x", Procs: 2, Seats: s, Exec: func(context.Context, Cmd) (Result, error) {
+		running.Done()
+		running.Wait()
+		return Result{CPU: time.Second, Wall: 2 * time.Second}, nil
+	}}
+
+	// Act
+	for range 2 {
+		running = &sync.WaitGroup{}
+		running.Add(round)
+		errs := make(chan error, round)
+		for range round {
+			go func() {
+				_, err := c.Run(context.Background(), Cmd{Path: "p"})
+				errs <- err
+			}()
+		}
+		for range round {
+			if err := <-errs; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// Assert
+	want := append(slices.Repeat([]float64{2}, round), slices.Repeat([]float64{0.5}, round)...)
+	if !slices.Equal(held, want) {
+		t.Fatalf("held %v, want %v", held, want)
+	}
+}
+
 // AN INTERRUPT ENDS A WAIT FOR SEATS, and seats that come after go back.
 func TestAnInterruptEndsAWaitForSeats(t *testing.T) {
 	// Arrange
@@ -162,28 +290,42 @@ func TestAProcessThatOnlyAsksHoldsNoSeat(t *testing.T) {
 	}
 }
 
-func TestSeatsSayHowLongTheyWereWaitedFor(t *testing.T) {
-	// Arrange: each of two waits takes three seconds.
-	now, log := time.Unix(0, 0), &keptLog{}
-	s := seatsOf(nil)
-	s.Log, s.Now = log, func() time.Time { return now }
-	s.Hold = func(string, int, float64) (func() error, error) {
-		now = now.Add(3 * time.Second)
-		return func() error { return nil }, nil
+func TestSeatsSayWhatTheirProcessesWaitedAndUsed(t *testing.T) {
+	cases := []struct {
+		name string
+		res  Result
+		want string
+	}{
+		{"what they used against what they were charged", Result{CPU: time.Second, Wall: 2 * time.Second},
+			"redundancy: 4 processes held core seats, having waited 12s for them between them; the 4 that ended used 0.50 cores each on average, for which the core budget charges 1.62"},
+		{"none whose use is known", Result{},
+			"redundancy: 4 processes held core seats, having waited 12s for them between them; no use of them is known"},
 	}
-	c := &Counter{Name: "x", Procs: 2, Seats: s, Exec: func(context.Context, Cmd) (Result, error) { return Result{}, nil }}
-	for range 2 {
-		if _, err := c.Run(context.Background(), Cmd{Path: "p"}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: each of four waits takes three seconds, and the fourth
+			// process is charged what the first three used.
+			now, log := time.Unix(0, 0), &keptLog{}
+			s := seatsOf(func(string, int, float64) (func() error, error) {
+				now = now.Add(3 * time.Second)
+				return func() error { return nil }, nil
+			})
+			s.Log, s.Now = log, func() time.Time { return now }
+			c := &Counter{Name: "x", Procs: 2, Seats: s, Exec: func(context.Context, Cmd) (Result, error) { return tc.res, nil }}
+			for range 4 {
+				if _, err := c.Run(context.Background(), Cmd{Path: "p"}); err != nil {
+					t.Fatal(err)
+				}
+			}
 
-	// Act
-	s.Say()
+			// Act
+			s.Say()
 
-	// Assert
-	if want := "redundancy: 2 processes held core seats, having waited 6s for them between them"; !slices.Equal(log.lines, []string{want}) {
-		t.Fatalf("log %q, want %q", log.lines, want)
+			// Assert
+			if !slices.Equal(log.lines, []string{tc.want}) {
+				t.Fatalf("log %q, want %q", log.lines, tc.want)
+			}
+		})
 	}
 }
 
