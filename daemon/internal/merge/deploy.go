@@ -95,7 +95,7 @@ type deployTarget struct {
 // its kind, which picks its hook lists, and its originating Slack thread.
 type hookOwner struct {
 	// kind is who created the workspace.
-	kind lifecycleconfig.Originator
+	kind mergeapi.Originator
 	// slackThread is the link of the Slack message the workspace was created
 	// for, empty when none.
 	slackThread string
@@ -106,7 +106,7 @@ type hookOwner struct {
 // before originators were recorded) is a user_or_workspace workspace: only a
 // create states emoji_ack.
 func (o *orchestrator) hookOwnerOf(ctx context.Context, ws ids.WorkspaceID) (hookOwner, error) {
-	owner := hookOwner{kind: lifecycleconfig.OriginatorUserOrWorkspace}
+	owner := hookOwner{kind: mergeapi.OriginatorUserOrWorkspace}
 	spelled, found, err := o.deps.DB.WorkspaceOriginator(ctx, ws)
 	if err != nil {
 		return hookOwner{}, fmt.Errorf("merge: reading who created %s: %w", ws, err)

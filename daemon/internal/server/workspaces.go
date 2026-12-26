@@ -2239,11 +2239,11 @@ func (s *server) resolveField(
 }
 
 // originatorOf is the kind a create's validated originator names.
-func originatorOf(originator *zettelv1.WorkspaceOriginator) workspaceapi.Originator {
+func originatorOf(originator *zettelv1.WorkspaceOriginator) mergeapi.Originator {
 	if originator.GetEmojiAck() != nil {
-		return workspaceapi.OriginatorEmojiAck
+		return mergeapi.OriginatorEmojiAck
 	}
-	return workspaceapi.OriginatorUserOrWorkspace
+	return mergeapi.OriginatorUserOrWorkspace
 }
 
 // createPlacementOf is the request's placement as the create verb carries it,

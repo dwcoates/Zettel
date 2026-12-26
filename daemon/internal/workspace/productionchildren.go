@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -23,7 +23,7 @@ const productionChildModel = "opus"
 // productionChildSpec is the create of a child of MEDIATOR in the repository
 // at REPODIR, named NAME and commissioned with PROMPT.
 func productionChildSpec(repoDir string, lead ids.WorkspaceID, name, prompt string) CreateSpec {
-	spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+	spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
 	spec.RepoDir, spec.Name, spec.InitialPrompt = repoDir, name, prompt
 	spec.OneShot, spec.FinishPlacement = true, workspacestate.FinishPlacementFront
 	spec.Parent, spec.Requester = &lead, &lead

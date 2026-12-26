@@ -11,6 +11,7 @@ import (
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/shimlife"
 )
@@ -829,7 +829,7 @@ func TestACreateNamedForAStandingWorkspaceIsRefused(t *testing.T) {
 			repo := mainWorktree(t, f)
 
 			// Act
-			_, err := f.verbs.Create(context.Background(), madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repo, Name: tt.supplied}))
+			_, err := f.verbs.Create(context.Background(), madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: repo, Name: tt.supplied}))
 
 			// Assert: refused typed, recorded, and nothing claimed or built.
 			refusal, ok := AsRefusal(err)

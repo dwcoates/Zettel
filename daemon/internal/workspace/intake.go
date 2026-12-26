@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/logging/clock"
 )
 
@@ -72,7 +72,7 @@ func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (workspacesta
 	}
 	// AN INTAKE WORKSPACE IS NO EMOJI-ACK WORKSPACE, even one made for an
 	// ack: the kind belongs to the workspace that does the work.
-	create := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+	create := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
 	create.RepoDir, create.InitialPrompt, create.Name, create.Model = spec.RepoDir, prompt, spec.Name, spec.Model
 	create.Intake, create.IntakeCard, create.Request = true, spec.Card, spec.Request
 	created, err := v.Create(ctx, create)

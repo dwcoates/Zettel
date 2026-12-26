@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -57,7 +57,7 @@ func (s createRun) registerPlacement() *workspacestate.RegisterPlacement {
 // agent, or sits wherever its owner does.
 func (s createRun) userOneShot() bool {
 	return s.OneShot && s.Requester == nil && s.Parent == nil &&
-		s.Originator() == lifecycleconfig.OriginatorUserOrWorkspace
+		s.Originator() == mergeapi.OriginatorUserOrWorkspace
 }
 
 // validatePlacement refuses a placement the create's own shape cannot carry,

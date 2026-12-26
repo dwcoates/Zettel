@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/workspacesteps"
@@ -447,7 +447,7 @@ func TestAnIdenticalRequestJoinsTheCreateInFlight(t *testing.T) {
 }
 
 func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
-	base := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix the login bug"})
+	base := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix the login bug"})
 	p1 := workspacestate.PriorityP1
 	tests := []struct {
 		name       string
@@ -501,7 +501,7 @@ func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 	// Arrange
 	p2 := workspacestate.PriorityP2
-	spec := madeBy(lifecycleconfig.OriginatorEmojiAck, CreateSpec{
+	spec := madeBy(mergeapi.OriginatorEmojiAck, CreateSpec{
 		SlackThread: "https://w.slack.com/archives/C1/p1730000000123456", SlackSubscribe: linkstate.SlackThreadModeInteract,
 		RepoDir: "/r", InitialPrompt: "fix it", OneShot: true, FromOrigin: true, Landing: &workspacestate.LandingChoice{},
 		ContextWorkspace: ptr(ids.WorkspaceID("ctx")), Parent: ptr(ids.WorkspaceID("owner")),
@@ -531,7 +531,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 
 func TestAHeldRequestKeepsItsReasonToStayOpen(t *testing.T) {
 	// Arrange
-	spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", StaysOpen: "coordinates the rollout"})
+	spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", StaysOpen: "coordinates the rollout"})
 
 	// Act
 	encoded, err := encodeHeldSpec(spec)
@@ -559,7 +559,7 @@ func TestAHeldRequestKeepsItsLandingTarget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Landing: tt.landing})
+			spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Landing: tt.landing})
 
 			// Act
 			encoded, err := encodeHeldSpec(spec)
@@ -670,7 +670,7 @@ func TestAHeldRequestFromBeforeOriginatorsResumesAsAUserOrWorkspaceCreate(t *tes
 	spec, err := decodeHeldSpec(encoded)
 
 	// Assert
-	if err != nil || spec.Originator() != lifecycleconfig.OriginatorUserOrWorkspace {
+	if err != nil || spec.Originator() != mergeapi.OriginatorUserOrWorkspace {
 		t.Fatalf("decodeHeldSpec = %+v, %v; want a user_or_workspace create", spec, err)
 	}
 }
@@ -689,7 +689,7 @@ func TestAHeldRequestFromBeforeTheOwnerNoticeRetiredResumes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	want := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Parent: ptr(ids.WorkspaceID("owner"))})
+	want := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it", Parent: ptr(ids.WorkspaceID("owner"))})
 	if createKey(decoded) != createKey(want) {
 		t.Fatalf("decoded %+v, want %+v", decoded, want)
 	}
@@ -1000,7 +1000,7 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{
+			spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{
 				RepoDir: "/r", InitialPrompt: "fix it",
 				Requester: ptr(ids.WorkspaceID("asker")), Backlogged: tt.backlogged, Placement: tt.placement,
 			})
@@ -1028,7 +1028,7 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 
 func TestCreateKeyDistinguishesBackloggedEveryEffortAndEveryPlacement(t *testing.T) {
 	base := func() CreateSpec {
-		return madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it"})
+		return madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r", InitialPrompt: "fix it"})
 	}
 	variants := map[string]func(*CreateSpec){
 		"plain":        func(*CreateSpec) {},
@@ -1070,7 +1070,7 @@ func TestAHeldRequestKeepsItsImages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := NewCreateSpec(lifecycleconfig.OriginatorUserOrWorkspace)
+			spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
 			spec.RepoDir, spec.InitialPrompt, spec.InitialImages = "/r", "fix it", tt.images
 
 			// Act
@@ -1354,7 +1354,7 @@ func TestATicketNamingNoPendingCreatePanics(t *testing.T) {
 // transcript resumes forking the same file, under a key no other create shares.
 func TestAHeldRequestKeepsItsTranscriptFork(t *testing.T) {
 	// Arrange
-	spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r",
+	spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: "/r",
 		ForkTranscript: "/accounts/personal/projects/-w/vendor-old.jsonl"})
 
 	// Act

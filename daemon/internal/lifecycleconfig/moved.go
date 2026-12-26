@@ -1,14 +1,14 @@
 package lifecycleconfig
 
 import (
-	"zettel/daemon/internal/workspaceapi"
+	"zettel/daemon/internal/mergeapi"
 )
 
 type (
-	Originator = workspaceapi.Originator
+	Originator = mergeapi.Originator
 )
 
 const (
-	OriginatorEmojiAck        = workspaceapi.OriginatorEmojiAck
-	OriginatorUserOrWorkspace = workspaceapi.OriginatorUserOrWorkspace
+	OriginatorEmojiAck        = mergeapi.OriginatorEmojiAck
+	OriginatorUserOrWorkspace = mergeapi.OriginatorUserOrWorkspace
 )

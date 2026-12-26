@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -68,7 +69,7 @@ func registerLead(f *fixture) {
 
 // madeBy is SPEC as ORIGINATOR's: NewCreateSpec is the one way to state an
 // originator, so every other field of SPEC is set on what it answers.
-func madeBy(originator lifecycleconfig.Originator, spec CreateSpec) CreateSpec {
+func madeBy(originator mergeapi.Originator, spec CreateSpec) CreateSpec {
 	made := NewCreateSpec(originator)
 	from, to := reflect.ValueOf(spec), reflect.ValueOf(&made).Elem()
 	for i := range from.NumField() {
@@ -83,7 +84,7 @@ func madeBy(originator lifecycleconfig.Originator, spec CreateSpec) CreateSpec {
 // worktree.
 func standardSpec(t *testing.T, f *fixture) CreateSpec {
 	t.Helper()
-	return madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), InitialPrompt: "fix the login bug"})
+	return madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), InitialPrompt: "fix the login bug"})
 }
 
 // oneShotBriefs arranges the two briefs the one-shot decoration reads.
@@ -563,7 +564,7 @@ func TestCreateSubmitsTheInitialPromptOnlyAfterTheSessionIsUp(t *testing.T) {
 func TestCreateWithoutAPromptSubmitsNothing(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+	spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 
 	// Act.
 	if _, err := f.verbs.Create(context.Background(), spec); err != nil {
@@ -1201,7 +1202,7 @@ func TestCreateReportsItsStageSequencePerForm(t *testing.T) {
 			name: "named without an initial prompt",
 			arrange: func(t *testing.T) (*fixture, CreateSpec) {
 				f := newFixture(t)
-				return f, madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+				return f, madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 			},
 			want: []CreateStage{CreateStageCreatingWorktree, CreateStageStartingSession},
 		},
@@ -1209,7 +1210,7 @@ func TestCreateReportsItsStageSequencePerForm(t *testing.T) {
 			name: "unnamed without an initial prompt",
 			arrange: func(t *testing.T) (*fixture, CreateSpec) {
 				f := newFixture(t)
-				return f, madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f)})
+				return f, madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f)})
 			},
 			want: []CreateStage{CreateStageCreatingWorktree, CreateStageStartingSession},
 		},
@@ -3306,7 +3307,7 @@ func TestCreateStartsAShimOnlyForAPrompt(t *testing.T) {
 		wantStarted bool
 	}{
 		{name: "no initial prompt starts nothing", spec: func(t *testing.T, f *fixture) CreateSpec {
-			return madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
+			return madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{RepoDir: mainWorktree(t, f), Name: "promptless"})
 		}},
 		{name: "an initial prompt starts the session", spec: standardSpec, wantStarted: true},
 	}

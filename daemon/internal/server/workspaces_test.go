@@ -4078,10 +4078,10 @@ func TestCreateWorkspaceMapsTheOriginatorToTheSpec(t *testing.T) {
 	tests := []struct {
 		name       string
 		originator *zettelv1.WorkspaceOriginator
-		want       workspaceapi.Originator
+		want       mergeapi.Originator
 	}{
-		{name: "the emoji-ack system", originator: emojiAckOriginator(), want: workspaceapi.OriginatorEmojiAck},
-		{name: "the user or a workspace", originator: userOrWorkspaceOriginator(), want: workspaceapi.OriginatorUserOrWorkspace},
+		{name: "the emoji-ack system", originator: emojiAckOriginator(), want: mergeapi.OriginatorEmojiAck},
+		{name: "the user or a workspace", originator: userOrWorkspaceOriginator(), want: mergeapi.OriginatorUserOrWorkspace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/sqlrows"
 )
 
@@ -2702,7 +2702,7 @@ func TestARegisteredWorkspaceIsEmojiAckExactlyWhenTheEmojiAckSystemCreatedIt(t *
 
 func TestTheStoredEmojiAckSpellingIsTheLifecycleConfigs(t *testing.T) {
 	// Arrange
-	want := lifecycleconfig.OriginatorEmojiAck.String()
+	want := mergeapi.OriginatorEmojiAck.String()
 
 	// Act
 	got := OriginatorEmojiAck

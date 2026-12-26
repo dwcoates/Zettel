@@ -2,7 +2,6 @@ package wsm
 
 import (
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/accountstate"
@@ -748,7 +747,7 @@ var (
 	ErrMergeAheadReturned      = mergestate.ErrMergeAheadReturned
 	NewSummaryID               = ids.NewSummaryID
 	OperationUses              = filestate.OperationUses
-	PaintedMergeTestsRunOutput = mergeapi.PaintedMergeTestsRunOutput
+	PaintedMergeTestsRunOutput = mergestate.PaintedMergeTestsRunOutput
 	RefusedByShortage          = sqlrows.RefusedByShortage
-	StripMergeTestsRunOutput   = mergeapi.StripMergeTestsRunOutput
+	StripMergeTestsRunOutput   = mergestate.StripMergeTestsRunOutput
 )
