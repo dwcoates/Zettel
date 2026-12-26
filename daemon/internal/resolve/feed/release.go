@@ -167,7 +167,7 @@ func (r *resolver) isReleased(ws ids.WorkspaceID) bool {
 // releasedLogger is a released WS's logger: the central sink, since the
 // workspace's own log is the serving daemon's.
 func (r *resolver) releasedLogger(ws ids.WorkspaceID) dlog.Logger {
-	return r.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	return r.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 }
 
 // frameState is stateOf for a session frame, whose refusal is a defect.

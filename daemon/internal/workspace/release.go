@@ -41,9 +41,9 @@ func (f *Fleet) ReleaseWorkspace(ws ids.WorkspaceID) {
 	if watcher != nil {
 		if err := watcher.Close(); err != nil {
 			f.deps.Log.Global().Error(op, "the released workspace's watcher did not close cleanly; it is dropped",
-				dlog.Context{"workspace": string(ws), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		}
 	}
 	f.deps.Log.Global().Info(op, "released a workspace another daemon serves for good",
-		dlog.Context{"workspace": string(ws), "watched": watcher != nil})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "watched": watcher != nil})
 }

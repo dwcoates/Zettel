@@ -16,6 +16,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/chat"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
@@ -168,7 +169,7 @@ func TestReleaseWorkspaceDropsWhatTheServerHolds(t *testing.T) {
 				t.Fatalf("held after the release = %q, want %q", got, tc.want)
 			}
 			rec := recordOf(t, log, "INFO", "daemon.server.release_workspace", "released a workspace another daemon serves for good")
-			if rec.Context["workspace"] != string(testWorkspaceID) {
+			if rec.Context[dlog.KeyWorkspaceID] != string(testWorkspaceID) {
 				t.Fatalf("record = %+v, want the workspace named", rec.Context)
 			}
 		})
@@ -511,6 +512,7 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			return resp.Msg.GetError().GetTransferringAway(), nil
 		}},
 		{"the prompts a rollback reaches", func(h *harness) (any, error) {
+			h.Topbar.contextWindow = 200_000
 			resp, err := h.Client.ListRollbackPrompts(ctx, connect.NewRequest(&zettelv1.ListRollbackPromptsRequest{Workspace: ref()}))
 			if err != nil {
 				return nil, err
@@ -680,7 +682,7 @@ func TestAStepOfATransferAfterTheReleaseIsRecorded(t *testing.T) {
 
 			// Assert.
 			rec := recordOf(t, log, "ERROR", tc.op, "a step of a workspace's transfer came after the workspace was released; it changed nothing")
-			if rec.Context["workspace"] != string(testWorkspaceID) || rec.Context["invariant_violation"] == nil {
+			if rec.Context[dlog.KeyWorkspaceID] != string(testWorkspaceID) || rec.Context["invariant_violation"] == nil {
 				t.Fatalf("record = %+v, want the workspace and the invariant it breaks", rec.Context)
 			}
 			if held := heldFor(h.Server.(*server), testWorkspaceID); held != nil {

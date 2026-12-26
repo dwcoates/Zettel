@@ -57,13 +57,7 @@ func holdInFleet(f *Fleet, ws ids.WorkspaceID, watcher sessionwatcher.Watcher) {
 
 // recordsOf answers LOG's records of OP saying MESSAGE at LEVEL.
 func recordsOf(log *dlog.TestLogger, level, op, message string) []dlog.Record {
-	var found []dlog.Record
-	for _, rec := range log.Records() {
-		if rec.Level == level && rec.Operation == op && rec.Message == message {
-			found = append(found, rec)
-		}
-	}
-	return found
+	return dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: level, Operation: op, Message: message})
 }
 
 func TestReleaseWorkspaceDropsWhatTheFleetHolds(t *testing.T) {
@@ -134,7 +128,7 @@ func TestAWatcherThatDoesNotCloseIsDroppedAndRecorded(t *testing.T) {
 
 	// Assert.
 	recs := recordsOf(f.log.logger, "error", opFleetRelease, "the released workspace's watcher did not close cleanly; it is dropped")
-	if len(recs) != 1 || recs[0].Context["workspace"] != "w1" || recs[0].Context["cause"] != "a stream did not end" {
+	if len(recs) != 1 || recs[0].Context[dlog.KeyWorkspaceID] != "w1" || recs[0].Context["cause"] != "a stream did not end" {
 		t.Fatalf("records = %+v, want the one failed close with its workspace and cause", recs)
 	}
 	if held := fleetHolds(f.fleet, "w1"); held != nil {
