@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -237,6 +238,38 @@ func TestPutDurableFeedRowSplitsARunThatCarriesItsOutputInline(t *testing.T) {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 	requireSplit(t, s, ws.ID, "run-1", "FAIL a")
+}
+
+// TestPrepareRow covers what a row is before it is stored: the caller's row as
+// it was given, with a split beside it only when it carries output inline.
+func TestPrepareRow(t *testing.T) {
+	tests := []struct {
+		name      string
+		row       DurableFeedRow
+		wantSplit bool
+		wantErr   bool
+	}{
+		{name: "a run with its output inline is split", row: inlineRunRow("ws-1", "run-1", "2.a", "FAIL a"), wantSplit: true},
+		{name: "a row with no output is not", row: durableRow("ws-1", "row-1", "2.a", "x")},
+		{name: "a row that could not be drawn again is refused", row: durableRow("ws-1", "row-1", "", "x"), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := prepareRow(tt.row)
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("prepareRow error = %v, want one: %v", err, tt.wantErr)
+			}
+			if (got.split != nil) != tt.wantSplit {
+				t.Fatalf("split = %v, want one: %v", got.split, tt.wantSplit)
+			}
+			if !tt.wantErr && !reflect.DeepEqual(got.DurableFeedRow, tt.row) {
+				t.Fatalf("the prepared row is %+v, want the row as given, %+v", got.DurableFeedRow, tt.row)
+			}
+		})
+	}
 }
 
 func TestPutDurableFeedRowThatIsRefusedStoresNoOutput(t *testing.T) {
