@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/shimclient"
 )
 
 // repoPromptsDir is the checkout's own briefs.
@@ -86,7 +85,7 @@ func (f *fakeStatus) facts() []bool {
 
 // fakeShim answers ReviseResponse through ANSWER, recording every request.
 type fakeShim struct {
-	shimclient.Client
+	Shim
 	mu       sync.Mutex
 	requests []*shimv1.ReviseResponseRequest
 	answer   func(*shimv1.ReviseResponseRequest) (*shimv1.ReviseResponseResponse, error)
@@ -121,7 +120,7 @@ func (s *fakeShim) asked() []*shimv1.ReviseResponseRequest {
 // fakeShims is the fleet: SHIM, or no live session when it is nil.
 type fakeShims struct{ shim *fakeShim }
 
-func (f fakeShims) Client(ids.WorkspaceID) (shimclient.Client, bool) {
+func (f fakeShims) Client(ids.WorkspaceID) (Shim, bool) {
 	if f.shim == nil {
 		return nil, false
 	}

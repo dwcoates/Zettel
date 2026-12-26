@@ -1,5 +1,5 @@
 // Package watchtest is an in-memory shim client for tests of the daemon's
-// session watcher (shimclient.Client), with the streams it serves and the
+// session watcher (sessionwatcher.Client), with the streams it serves and the
 // gates that hold an open.
 //
 // IT IS A PACKAGE, NOT A _test FILE, because two kinds of test drive the real
@@ -24,7 +24,6 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/proflabel"
-	"zettel/daemon/internal/shimclient"
 )
 
 // waitDeadline bounds every wait the fake makes on its test's behalf.
@@ -74,7 +73,7 @@ func NewStream[T any]() *Stream[T] {
 	}
 }
 
-// Recv implements shimclient.Stream.
+// Recv implements sessionwatcher.Stream.
 func (s *Stream[T]) Recv() (T, error) {
 	var zero T
 	// THE READER RETURNS HERE ONLY ONCE IT HAS ROUTED THE LAST FRAME and
@@ -97,7 +96,7 @@ func (s *Stream[T]) Recv() (T, error) {
 	}
 }
 
-// Close implements shimclient.Stream.
+// Close implements sessionwatcher.Stream.
 func (s *Stream[T]) Close() {
 	s.Once.Do(func() {
 		if s.BlockClose != nil {
@@ -175,7 +174,14 @@ type BashOpen struct {
 	Stream *Stream[*conversationv1.AgentBash]
 }
 
-// Client is a shimclient.Client whose watches are channel-backed streams
+// frames is a stream as the watcher is handed one: sessionwatcher.Stream,
+// written out because this package may not import the one it serves.
+type frames[T any] = interface {
+	Recv() (T, error)
+	Close()
+}
+
+// Client is a sessionwatcher.Client whose watches are channel-backed streams
 // the test drives. Only the three watch verbs and Connectivity are exercised;
 // every other verb belongs to callers this package is not.
 type Client struct {
@@ -341,7 +347,7 @@ func NewClient() *Client {
 	return c
 }
 
-func (c *Client) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.WatchSessionResponse], error) {
+func (c *Client) WatchSession(ctx context.Context) (frames[*shimv1.WatchSessionResponse], error) {
 	if err := c.TakeGate(&c.SessionGate).Hold(ctx); err != nil {
 		return nil, err
 	}
@@ -354,7 +360,7 @@ func (c *Client) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.Wa
 	return stream, nil
 }
 
-func (c *Client) WatchAgent(ctx context.Context, req *shimv1.WatchAgentRequest) (shimclient.Stream[*shimv1.WatchAgentResponse], error) {
+func (c *Client) WatchAgent(ctx context.Context, req *shimv1.WatchAgentRequest) (frames[*shimv1.WatchAgentResponse], error) {
 	if err := c.TakeGate(&c.AgentGate).Hold(ctx); err != nil {
 		return nil, err
 	}
@@ -386,7 +392,7 @@ func (c *Client) SetBashErr(err error) {
 	c.BashErr = err
 }
 
-func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWorkId) (shimclient.Stream[*conversationv1.AgentBash], error) {
+func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWorkId) (frames[*conversationv1.AgentBash], error) {
 	if err := c.TakeGate(&c.BashGate).Hold(ctx); err != nil {
 		return nil, err
 	}

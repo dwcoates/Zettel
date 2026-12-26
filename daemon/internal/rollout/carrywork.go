@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -60,7 +59,7 @@ const (
 // over it, to fresh. LIVE is that refusal, which a session that stays is
 // answered with, marked by whether asking again can help. A lost session leaves
 // fresh ended; an error beside it says nothing may be resumed in its place.
-func (c *controller) carryWork(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, old, fresh shimclient.Client, live *StandDownLiveError, fields dlog.Context) (carried, error) {
+func (c *controller) carryWork(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, old, fresh ShimClient, live *StandDownLiveError, fields dlog.Context) (carried, error) {
 	began := c.deps.Clock.Now()
 	shape, ok := c.carryShape(ctx, ws, fresh, fields)
 	if !ok {
@@ -118,7 +117,7 @@ func (c *controller) carryWork(ctx context.Context, ws ids.WorkspaceID, reason R
 // carryShape asks fresh which shape of session state it reads, and answers
 // false when the session cannot move to it: a hold on the workspace's side, or
 // a shim that carries nothing.
-func (c *controller) carryShape(ctx context.Context, ws ids.WorkspaceID, fresh shimclient.Client, fields dlog.Context) (*shimv1.CarryShape, bool) {
+func (c *controller) carryShape(ctx context.Context, ws ids.WorkspaceID, fresh ShimClient, fields dlog.Context) (*shimv1.CarryShape, bool) {
 	why, err := c.deps.Shims.CarryHeldBack(ctx, ws)
 	if err != nil {
 		c.log.Error(opRelaunch, "could not judge whether the running session may move; the replacement waits for its work to end", dlog.WithCause(fields, err))
@@ -147,7 +146,7 @@ func (c *controller) carryShape(ctx context.Context, ws ids.WorkspaceID, fresh s
 // refusal is answered as LIVE, busy when asking again can help. A call that
 // failed answers neither: the shim may have let the session go with its answer
 // lost, so it is treated as gone.
-func (c *controller) detach(ctx context.Context, old shimclient.Client, shape *shimv1.CarryShape, live *StandDownLiveError, fields dlog.Context) (*shimv1.DetachedSession, error) {
+func (c *controller) detach(ctx context.Context, old ShimClient, shape *shimv1.CarryShape, live *StandDownLiveError, fields dlog.Context) (*shimv1.DetachedSession, error) {
 	callCtx, endCall := clock.System{}.WithTimeout(ctx, detachCallBound)
 	defer endCall()
 	answer, err := old.DetachSession(callCtx, &shimv1.DetachSessionRequest{Successor: shape})
@@ -205,7 +204,7 @@ func detachRefusal(failure *shimv1.DetachSessionFailure) string {
 // outlives the window: it holds the session's locks, so nothing can serve the
 // session until it is gone. The kill ends nothing in a session the shim let go,
 // because the vendor child is not its child; one it never let go ends with it.
-func (c *controller) awaitLeft(ctx context.Context, old shimclient.Client, ws ids.WorkspaceID, reason RelaunchReason, fields dlog.Context) error {
+func (c *controller) awaitLeft(ctx context.Context, old ShimClient, ws ids.WorkspaceID, reason RelaunchReason, fields dlog.Context) error {
 	exited := old.Exited()
 	select {
 	case info := <-exited:
@@ -220,7 +219,7 @@ func (c *controller) awaitLeft(ctx context.Context, old shimclient.Client, ws id
 
 // loseCarry gives a let-go session up, for WHY: its watcher is told its work
 // ended, and fresh, which may hold part of the session, is ended.
-func (c *controller) loseCarry(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, fresh shimclient.Client, why string, fields dlog.Context) {
+func (c *controller) loseCarry(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, fresh ShimClient, why string, fields dlog.Context) {
 	c.deps.Shims.Lost(ws, why)
 	if _, reaped := fresh.Reaped(); reaped {
 		return

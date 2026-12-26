@@ -46,7 +46,6 @@ import (
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
@@ -137,7 +136,7 @@ func awaitWorkspaceLockFree(log dlog.Logger) AwaitLockFunc {
 // WatcherStarter opens one workspace's watch fleet against its shim client,
 // telling the daemon's own sinks what it sees and the fleet its EDGES beside
 // them. cmd/zettel hands the fleet sessionwatcher.Start behind it.
-type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionapi.WatchStart, edges WatchEdges, log dlog.Logger) (Watcher, error)
+type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client ShimClient, session sessionapi.WatchStart, edges WatchEdges, log dlog.Logger) (Watcher, error)
 
 // ShimBundle is the installed shim bundle a spawn runs: buildid.ShimBundle.
 type ShimBundle interface {
@@ -190,7 +189,7 @@ type FleetDeps struct {
 	// conversation's transcript, which is what the resume guard checks.
 	Accounts account.Resolver
 	// Supervisor spawns and adopts shim processes.
-	Supervisor shimclient.Supervisor
+	Supervisor Supervisor
 	// LinkStated states a workspace's link on every session view (the footer,
 	// the topbar and the roster), where no watcher is open to state it.
 	// REQUIRED.
@@ -368,7 +367,7 @@ type Lifecycles interface {
 // live is one workspace's live session: the client, its watcher, and the facts
 // the verbs read back.
 type live struct {
-	client  shimclient.Client
+	client  ShimClient
 	watcher Watcher
 	// freshStart reports a shim brought up for a FRESH conversation with no
 	// session started on it yet. The book it persisted names the conversation
@@ -1395,14 +1394,14 @@ func (f *Fleet) newestAdoptable(ctx context.Context, log dlog.Logger, dir string
 // noteReap records that a shim this daemon held for the workspace is gone, at
 // the instant its death was concluded. A client not yet reaped records
 // nothing: its writes may not be over.
-func (f *Fleet) noteReap(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) noteReap(ws ids.WorkspaceID, c ShimClient) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.noteReapLocked(ws, c)
 }
 
 // noteReapLocked is noteReap with the fleet's lock already held.
-func (f *Fleet) noteReapLocked(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) noteReapLocked(ws ids.WorkspaceID, c ShimClient) {
 	info, reaped := c.Reaped()
 	if !reaped {
 		return
@@ -2031,7 +2030,7 @@ func (f *Fleet) sessionUp(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	client shimclient.Client,
+	client ShimClient,
 	started *conversationv1.SessionStarted,
 	previous sessionstate.Session,
 	configDir, hostSessionID string,
@@ -2239,7 +2238,7 @@ func (f *Fleet) relayCompactionPhases(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	client shimclient.Client,
+	client ShimClient,
 	onPhase func(*conversationv1.SessionCompactionProgress),
 ) func() {
 	if onPhase == nil {
@@ -2303,7 +2302,7 @@ var errSessionAlreadyRunning = errors.New("workspace: the shim already runs its 
 // records it running, and a shim not yet watched has its watches opened,
 // attach-only, exactly as an adoption's are. It is a session up, not a failed
 // start.
-func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client) error {
+func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient) error {
 	if !f.noteSessionRunningOn(ws, client) {
 		return fmt.Errorf("start session for %q: %w", ws, ErrShimTaken)
 	}
@@ -2330,7 +2329,7 @@ func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.
 
 // noteSessionRunningOn records that CLIENT's shim runs a session, when the
 // workspace's entry still holds CLIENT, and answers whether it does.
-func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client shimclient.Client) bool {
+func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client ShimClient) bool {
 	f.mu.Lock()
 	session, ok := f.sessions[ws]
 	if !ok || session.client != client {
@@ -2353,7 +2352,7 @@ func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client shimclient.Clien
 // recorded the moment it exists, so a handover sees it and a failed start
 // leaves it held rather than untracked. An ADOPTED shim's entry is the
 // caller's to write: it already runs its session.
-func (f *Fleet) reuseOrBringUp(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) reuseOrBringUp(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	if held, ok := f.idleHeld(ws); ok {
 		if held.runs(configDir) {
 			log.Info(opBringUp, "a shim is held with no session; starting the session on it", dlog.Context{
@@ -2442,7 +2441,7 @@ func (e *bringUpFailure) Unwrap() error { return e.error }
 
 // bringUpNoting answers the shim a start starts its session on
 // (bringUpClient), and notes a failure as the workspace's own fault.
-func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	client, path, err := f.bringUpClient(ctx, log, ws, dir, udsPath, configDir, hostSessionID, src)
 	var failure *bringUpFailure
 	if errors.As(err, &failure) {
@@ -2457,7 +2456,7 @@ func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.Works
 // exists to prevent. It draws nothing on any view: a failure that is the
 // workspace's own fault is answered as a *bringUpFailure, for its caller to
 // note.
-func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	// A DEPARTING DAEMON BRINGS NOTHING UP, and it says so BEFORE it probes or
 	// spawns. The supervisor already refuses the spawn -- that is the latch's
 	// backstop and it stays -- but reaching the refusal that way costs a
@@ -2726,7 +2725,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			log.Error(opBringUp, "the installed shim bundle's build is unresolvable; no shim is spawned", dlog.Context{"cause": err.Error()})
 			return nil, pathNone, &bringUpFailure{cause: err, error: refuse(log, "OpenWorkspace", ArmSpawnFailed, err.Error(), false)}
 		}
-		client, err := f.spawnRecorded(ctx, log, ws, shimclient.Spec{
+		client, err := f.spawnRecorded(ctx, log, ws, ShimSpec{
 			WorkspaceID:     ws,
 			WorkspaceDir:    dir,
 			UDSPath:         udsPath,
@@ -3287,7 +3286,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 // LABELED (startLabel) with the shim's verdict on whether asking again can
 // help; startSession owns what follows from it. ATTEMPT is told of the summaries
 // it asks for and of the StartSession it sends.
-func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, src source, session sessionstate.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
 	settled := context.WithoutCancel(ctx) // see start
 	req, err := f.startSessionRequest(settled, log, ws, src, session, configDir)
 	if err != nil {
@@ -4069,7 +4068,7 @@ func (f *Fleet) RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws i
 
 // recordDeath records the death of CLIENT's shim, which its watcher saw go
 // with nothing stopping it, unless a newer session holds the workspace.
-func (f *Fleet) recordDeath(ws ids.WorkspaceID, client shimclient.Client) {
+func (f *Fleet) recordDeath(ws ids.WorkspaceID, client ShimClient) {
 	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, sessionstate.TerminalParked,
 		"shim_died: the shim exited with nothing stopping it", func(s *live) bool { return s.client == client })
 }
@@ -4453,7 +4452,7 @@ func (f *Fleet) restate(ws ids.WorkspaceID, session *live) error {
 }
 
 // holds reports whether the workspace's entry still holds CLIENT.
-func (f *Fleet) holds(ws ids.WorkspaceID, client shimclient.Client) bool {
+func (f *Fleet) holds(ws ids.WorkspaceID, client ShimClient) bool {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	session, ok := f.sessions[ws]
@@ -4471,7 +4470,7 @@ func (f *Fleet) holds(ws ids.WorkspaceID, client shimclient.Client) bool {
 // one function (the cold start's bring-up and the cold gate's re-open), so
 // the cold gate's abandoned arm (ErrShimTaken) reads the same event
 // however the handover interleaved with the call.
-func (f *Fleet) shimTakenFrom(ws ids.WorkspaceID, client shimclient.Client, err error) error {
+func (f *Fleet) shimTakenFrom(ws ids.WorkspaceID, client ShimClient, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -4501,7 +4500,7 @@ func (f *Fleet) noteSessionStarted(ws ids.WorkspaceID) {
 // markSessionAbsent records that the workspace's installed client, when it is
 // C, is KNOWN to hold no session. A workspace holding another client is left
 // alone: the fact is about one shim.
-func (f *Fleet) markSessionAbsent(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) markSessionAbsent(ws ids.WorkspaceID, c ShimClient) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if session, ok := f.sessions[ws]; ok && session.client == c {
@@ -4620,7 +4619,7 @@ func permissionModeName(mode *conversationv1.AgentPermissionMode) string {
 
 // shimAdapter narrows a shim client down to the verbs' Shim surface, which is
 // what keeps every verb testable against a fake instead of a whole process.
-type shimAdapter struct{ client shimclient.Client }
+type shimAdapter struct{ client ShimClient }
 
 func (a *shimAdapter) KillTurn(ctx context.Context, turn ids.TurnID, force bool, commandedBy *conversationv1.AgentInterruptedByUser) error {
 	return killTurn(ctx, a.client, turn, force, commandedBy)
@@ -4750,7 +4749,7 @@ func (f *Fleet) adoptBounded(
 	log dlog.Logger,
 	ws ids.WorkspaceID,
 	dir, udsPath, why string,
-) (shimclient.Client, error) {
+) (ShimClient, error) {
 	fields := dlog.Context{"socket": udsPath, "reason": why, "bound_ms": f.adoptBound.Milliseconds()}
 	log.Info(opBringUp, "adopting an already-running shim under the adoption bound", fields)
 

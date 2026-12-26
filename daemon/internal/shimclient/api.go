@@ -317,7 +317,11 @@ type Client interface {
 // Stream is one server stream. Recv returns io.EOF only on a producer-side
 // end; the CONSUMER decides whether that is a transport failure, because only
 // the consumer knows whether the stream should still be open.
-type Stream[T any] interface {
+//
+// It is an ALIAS of what it holds, so a package that may not name this one
+// declares the same two methods and this package's client answers them
+// (daemon/AGENTS.md, "The daemon's components and their boundaries").
+type Stream[T any] = interface {
 	// Recv blocks for the next frame.
 	Recv() (T, error)
 	// Close ends the stream from this side.

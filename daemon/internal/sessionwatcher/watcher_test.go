@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestWatcherStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
@@ -3393,7 +3392,7 @@ func TestAStaleWatchOpenIsNeverInstalled(t *testing.T) {
 				defer h.w.mu.Unlock()
 				s := h.w.shells["w-1"]
 				installed, ok := s.stream.(*ticketedStream[*conversationv1.AgentBash])
-				if !ok || installed.Stream != shimclient.Stream[*conversationv1.AgentBash](fresh) {
+				if !ok || installed.Stream != Stream[*conversationv1.AgentBash](fresh) {
 					t.Fatalf("installed shell stream = %v, want the re-open's own", s.stream)
 				}
 			},

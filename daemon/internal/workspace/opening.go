@@ -8,7 +8,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimclient"
 )
 
 // HISTORY IS REPLAYED ONLY WHEN A WORKSPACE IS OPENED OR A TRANSCRIPT IS
@@ -109,7 +108,7 @@ func (f *Fleet) forgetPointers(ws ids.WorkspaceID) {
 // Its context is DETACHED from the caller's: the watch fleet outlives the verb
 // that brought the session up, and every stream it opens -- now and on every
 // redial -- is opened against this context.
-func (f *Fleet) startWatcher(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, session sessionapi.WatchStart) (Watcher, error) {
+func (f *Fleet) startWatcher(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, session sessionapi.WatchStart) (Watcher, error) {
 	opening := f.openingFor(ws)
 	session.Opening = opening
 	// THE SHIM'S OWN WORD THAT A SESSION RUNS is recorded on the entry: a

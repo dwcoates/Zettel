@@ -46,7 +46,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -838,7 +837,7 @@ type Freeness interface {
 type ShimFleet interface {
 	// Client answers the workspace's current shim client, false when none is
 	// up.
-	Client(ws ids.WorkspaceID) (shimclient.Client, bool)
+	Client(ws ids.WorkspaceID) (ShimClient, bool)
 	// RecordEndedUnlessHeld records the end of the workspace's session, as
 	// KIND with DETAIL, unless the fleet holds a session for it, the check
 	// and the write one step under the lock that orders every terminal write
@@ -847,9 +846,9 @@ type ShimFleet interface {
 	// Prelaunch brings up a NEW shim for the workspace on a fresh socket,
 	// INERT BY CONSTRUCTION: connected but with no session started, so it
 	// coexists with the old one indefinitely.
-	Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error)
+	Prelaunch(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error)
 	// Install makes c the workspace's shim client, retiring whatever was there.
-	Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) error
+	Install(ctx context.Context, ws ids.WorkspaceID, c ShimClient) error
 	// HoldStarts holds the workspace's starts off until the answered release
 	// is called: a start asked meanwhile waits, then finds the session the
 	// holder brought up. The relaunch holds it from the stand-down through
@@ -878,13 +877,13 @@ type ShimFleet interface {
 	// the workspace's shim, its watcher and every wait on it kept. An error
 	// leaves the fleet as it was and c the caller's to end; ErrTakenAway says
 	// a stop took the session meanwhile, and c is ended.
-	TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error
+	TakeUp(ctx context.Context, ws ids.WorkspaceID, c ShimClient, detached *shimv1.DetachedSession) error
 	// Lost tells the session's watcher that no shim took the let-go session
 	// up, for REASON: its work ended, as a dead shim's does.
 	Lost(ws ids.WorkspaceID, reason string)
 	// Adopt dials the workspace's ALREADY RUNNING shim without spawning — the
 	// successor's half of a transfer, and a crash boot's surviving process.
-	Adopt(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error)
+	Adopt(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error)
 	// StandDown ends the workspace's session and stops its shim, THROUGH THE
 	// FLEET rather than through the client. The fleet is what tells the
 	// session watcher first, and a watcher that has not been told reads this
@@ -905,7 +904,7 @@ type ShimFleet interface {
 	ReclaimedFinished(ws ids.WorkspaceID)
 	// Resume runs StartSession(resume) on c. A cold context is an ANSWER, not
 	// an error: it comes back on Resumed.Cold for the ordinary cold gate.
-	Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (Resumed, error)
+	Resume(ctx context.Context, ws ids.WorkspaceID, c ShimClient) (Resumed, error)
 	// AwaitFacts blocks until the adopted watcher has taken up the session
 	// facts the shim re-announced, or ctx ends: a mid-work adoption lets no
 	// held prompt go before it knows the turn in flight.
@@ -922,7 +921,7 @@ type ShimFleet interface {
 	ResumeWatchesFrom(ws ids.WorkspaceID, from sessionapi.Pointers)
 	// AdoptParked dials a running shim parked at its cold gate, holds it with
 	// no watcher, and raises the carried gate on this daemon.
-	AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error)
+	AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (ShimClient, error)
 	// StandDownInert adopts and stands down, under the workspace's start
 	// gate, the inert survivor of a workspace this daemon serves with no shim
 	// -- a process listening whose lock reads free -- answering its pid and

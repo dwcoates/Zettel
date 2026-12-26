@@ -64,7 +64,7 @@ func TestStartCarriesTheStandingDownSentinelWhileTheDaemonIsStandingDown(t *test
 
 	// Assert.
 	if !errors.Is(err, shimapi.ErrStandingDown) {
-		t.Fatalf("Start error = %v, want it to carry shimclient.ErrStandingDown", err)
+		t.Fatalf("Start error = %v, want it to carry shimapi.ErrStandingDown", err)
 	}
 }
 

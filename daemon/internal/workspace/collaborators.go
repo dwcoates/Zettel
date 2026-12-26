@@ -2,7 +2,10 @@ package workspace
 
 import (
 	"context"
+	"os"
 	"time"
+
+	shimv1 "zettel/proto/shim/v1"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -18,7 +21,7 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -695,11 +698,221 @@ type Watcher interface {
 	// session LetGo let go. Every watch opens on it, catching up from the
 	// newest pointer it was served, as after a broken link. A watcher closed
 	// meanwhile answers ErrWatcherClosed.
-	TakeUp(client shimclient.Client) error
+	TakeUp(client ShimClient) error
 	// Lost records that the session LetGo let go could not be taken over, so
 	// its work ended with the shim: the session departs as one whose shim died
 	// on its own, and the turn in flight ends as cut.
 	Lost(reason string)
 	// Close tears down every watch this workspace owns.
 	Close() error
+}
+
+// ShimClient is one shim connection. Every verb is mutex-guarded by the internal
+// occupancy guard; lease POLICY is this package's, not the client's. It lists
+// what this package calls itself: what it hands a client to asks for the rest
+// of what it needs of one.
+type ShimClient interface {
+	shimclientSender
+	shimclientEffort
+	shimclientRemoteControl
+	sessionRollBacker
+	peerDeliveryResolver
+	vendorTaskResolver
+	// StartSession starts or resumes the session. Session facts travel only
+	// here.
+	StartSession(ctx context.Context, req *shimv1.StartSessionRequest) (*shimv1.StartSessionResponse, error)
+	// SummarizeConversation summarizes a conversation of the workspace before
+	// StartSession: compacts the one the start resumes, or summarizes another
+	// for the daemon to carry into it. Its own call, so the start's bound
+	// never covers a summarizer.
+	SummarizeConversation(ctx context.Context, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationResponse, error)
+	// WatchSession opens the session frame stream. Its first diagnostics push
+	// is the readiness signal, healthy or not. The FRAME is handed on whole:
+	// a frame is either a SessionUpdate or the landing-7 re-announcement of
+	// the session's own SessionStarted, and the consumer tells them apart.
+	WatchSession(ctx context.Context) (Stream[*shimv1.WatchSessionResponse], error)
+	// SetSessionAutoCompaction turns the session's own compaction of a full
+	// context on or off, from now on.
+	SetSessionAutoCompaction(ctx context.Context, req *shimv1.SetSessionAutoCompactionRequest) (*shimv1.SetSessionAutoCompactionResponse, error)
+	// Hibernate stands the session down for the idle sweep. It is NOT used by
+	// the relaunch engine, which kills gracefully instead.
+	Hibernate(ctx context.Context, req *shimv1.HibernateRequest) (*shimv1.HibernateResponse, error)
+	// SendKeepalive asks the session for one keep-alive now. The daemon drives
+	// every keep-alive through it; the shim runs no cadence of its own.
+	SendKeepalive(ctx context.Context, req *shimv1.SendKeepaliveRequest) (*shimv1.SendKeepaliveResponse, error)
+	// RetryVendorErrorNow asks the session for its scheduled vendor-error
+	// retry at once (the user pressed RET in an empty composer).
+	RetryVendorErrorNow(ctx context.Context, req *shimv1.RetryVendorErrorNowRequest) (*shimv1.RetryVendorErrorNowResponse, error)
+	// NetworkChanged tells the shim this machine's network changed, so
+	// whatever waits on the API is probed now (netwatch).
+	NetworkChanged(ctx context.Context, req *shimv1.NetworkChangedRequest) (*shimv1.NetworkChangedResponse, error)
+	// KillSession ends the session, gracefully unless forced.
+	KillSession(ctx context.Context, req *shimv1.KillSessionRequest) (*shimv1.KillSessionResponse, error)
+	// UpdateAgent delivers an answer, a consent, a prompt or a stop to an
+	// agent.
+	UpdateAgent(ctx context.Context, req *shimv1.UpdateAgentRequest) (*shimv1.UpdateAgentResponse, error)
+	// StopBash stops one detached shell.
+	StopBash(ctx context.Context, req *shimv1.StopBashRequest) (*shimv1.StopBashResponse, error)
+	// ReadTranscripts lists every vendor conversation filed under the shim's
+	// own working directory, read from the transcripts' own lines. It starts
+	// no query and makes no model call.
+	ReadTranscripts(ctx context.Context, req *shimv1.ReadTranscriptsRequest) (*shimv1.ReadTranscriptsResponse, error)
+	// GetForkPoint asks a PARENT's shim where a fork of its conversation would
+	// end if taken now, and how the parent's stored rows are bounded to it.
+	GetForkPoint(ctx context.Context, req *shimv1.GetForkPointRequest) (*shimv1.GetForkPointResponse, error)
+	// ForkSession makes a CHILD's shim's conversation a vendor fork of its
+	// parent's, before any session starts on it.
+	ForkSession(ctx context.Context, req *shimv1.ForkSessionRequest) (*shimv1.ForkSessionResponse, error)
+	// Occupy takes the in-memory occupancy guard that backs WSM's lease row,
+	// returning the release function. It refuses while another holder has it.
+	Occupy(holder string) (release func(), err error)
+	// Reaped answers the decoded exit WITHOUT consuming Exited, whose channel
+	// carries exactly one value and is therefore owned by a single waiter. A
+	// second party that needs the exit code as EVIDENCE — the watcher raising
+	// the session's shim_died fault — reads it here instead of racing that
+	// waiter for the value.
+	Reaped() (shimapi.ExitInfo, bool)
+	// StandingDown answers whether a KillSession or a DetachSession has been
+	// asked of this shim.
+	//
+	// IT IS THE ONE PLACE THE DAEMON'S OWN TEARDOWN IS RECORDED, and every
+	// route to ending a session -- `Fleet.KillSession`, the verbs' kill and
+	// nuke, the rollout's stand-down, the drain's sweep -- reaches the shim
+	// through `KillSession` above, which latches it before the verb goes. A
+	// consumer that reads it therefore cannot be bypassed by a caller that
+	// forgot to announce the teardown out of band; a caller that forgot is
+	// exactly how a deliberate stand-down came to be recorded as a transport
+	// fault.
+	//
+	// The latch is one-way once ordered: a shim that ended its session is
+	// never asked to un-end it, and a revival is a new process with a new
+	// client. A KillSession or DetachSession the shim REFUSED leaves the latch as it was.
+	StandingDown() bool
+	// StandDown ARMS the latch for a teardown this daemon is ordering, and
+	// answers whether it was armed.
+	//
+	// It exists because the ask does not always reach the shim: a
+	// `KillSession` that never answers is escalated to a process stop by the
+	// daemon itself, and the escalation is the ordered teardown. Arming it
+	// here, BEFORE the escalation, is what lets the exit watcher, the redialer
+	// and the adopted-death witness read that departure as ordinary rather
+	// than as a shim that died on its own.
+	//
+	// A DETACHED CLIENT ARMS NOTHING and answers false: that process belongs
+	// to the successor daemon, so this daemon is ordering no teardown of it.
+	// The latch is one-way, so arming an already-armed client is a no-op.
+	StandDown() bool
+	// Kill stops the process, recording who asked and why. ctx bounds the
+	// call's WAITS -- the SIGTERM grace and the wait for the exit decode --
+	// and never the reap itself, which runs on the client's own goroutine. A
+	// ctx that ends inside the grace ESCALATES to the SIGKILL rather than
+	// leaving a signalled process standing, and says so in its error.
+	Kill(ctx context.Context, attr shimapi.KillAttribution) error
+	// Detach stops supervising while LEAVING THE PROCESS RUNNING — the
+	// handover's per-workspace transfer.
+	Detach()
+	// PID is the supervised process's pid.
+	PID() int
+}
+
+// Supervisor brings shim processes up and adopts surviving ones.
+type Supervisor interface {
+	// Spawn starts a shim, dials it, and returns once WatchSession is
+	// connected and the shim has pushed its first diagnostics arm. An
+	// UNHEALTHY arm is an ANSWER and completes the bring-up; its faults reach
+	// the workspace health path through the watcher the caller then attaches.
+	// A dead process ends bring-up at once with its exit decoding and stderr
+	// ring, never a timeout.
+	Spawn(ctx context.Context, spec ShimSpec) (ShimClient, error)
+	// Adopt dials a shim that is already running — a crash boot's surviving
+	// process, or a handover's transferred one — and supervises it without
+	// spawning. In-flight work survives; a surviving shim is never
+	// killed-and-restarted. The workspace dir is required because every
+	// record an adopted client writes is workspace-bound (a global write would
+	// be the invariant violation) and because the adopted-death witness is
+	// keyed on the workspace's kernel lock.
+	Adopt(ctx context.Context, ws ids.WorkspaceID, workspaceDir string, udsPath string) (ShimClient, error)
+	// SpawnedFor answers whether this supervisor still owns a shim it
+	// STARTED for that workspace, with its pid. The bring-up's adoption path
+	// reads it before it adopts: a shim this daemon spawned and still
+	// supervises must never become a SECOND client of the same process.
+	SpawnedFor(ws ids.WorkspaceID) (int, bool)
+	// StandingDown answers the latch. A bring-up reads it before it spawns:
+	// a daemon that is leaving must not start a process nothing will be left
+	// to stop.
+	StandingDown() bool
+}
+
+// Stream is one server stream of a shim (shimclient.Stream, an alias of the
+// same two methods, which is how a connection's streams are this package's
+// too). Recv returns io.EOF only on a producer-side end.
+type Stream[T any] = interface {
+	// Recv blocks for the next frame.
+	Recv() (T, error)
+	// Close ends the stream from this side.
+	Close()
+}
+
+// ShimSpec is everything a spawn needs. It is shimclient.Spec field for field,
+// which cmd/zettel converts it to, so the two cannot differ and still build.
+type ShimSpec struct {
+	// WorkspaceID identifies the workspace the shim serves.
+	WorkspaceID ids.WorkspaceID
+	// WorkspaceDir is the spawned process's cwd.
+	WorkspaceDir string
+	// UDSPath is the --listen socket.
+	UDSPath string
+	// StoreSocket is the --store-socket path.
+	StoreSocket string
+	// ConfigDir is CLAUDE_CONFIG_DIR: the account root.
+	ConfigDir string
+	// ShimBuildSHA is SHIM_BUILD_SHA.
+	ShimBuildSHA string
+	// NodeBin is the node binary.
+	NodeBin string
+	// MainJS is agent-shim/claude/shim/dist/main.js.
+	MainJS string
+	// Fake adds --fake. The spawn is ALSO forced fake when ForbidVendor is
+	// set or when this daemon's own contracts forbid vendor calls: under the
+	// guard a real-vendor shim is not something the daemon may start, and
+	// forcing the fake is how a guarded run still creates and forks
+	// workspaces instead of being refused (see `fakeMode`).
+	Fake bool
+	// LogSink is the already-open shim log sink passed as fd 3. It is NEVER a
+	// pipe to the daemon's stderr.
+	LogSink *os.File
+	// LogWarningsSink is the already-open warnings twin of LogSink, passed
+	// as fd 6: where the shim writes its warn and error records.
+	LogWarningsSink *os.File
+	// ForbidVendor sets ZETTEL_FORBID_VENDOR_CALLS=1 (tests). It also
+	// forces the spawn into fake mode, because a child told the vendor is
+	// forbidden must not be asked to reach it.
+	ForbidVendor bool
+	// StateDir is ZETTEL_STATE_DIR for the child: the ONE state root the
+	// daemon, Emacs and the skills must all resolve. Empty inherits this
+	// daemon's own, which is correct only when the daemon took its own from
+	// the environment rather than from -state-dir.
+	StateDir string
+	// SessionID is ZETTEL_SESSION_ID, the host session identity, for LOG
+	// CORRELATION only; session facts still travel exclusively in
+	// StartSession. Empty omits it.
+	SessionID string
+	// Spawned is called with the child's identity (its pid and kernel start
+	// stamp, startingshim.Identify) the INSTANT the fork returns,
+	// synchronously, before the bring-up this Spawn then blocks on.
+	//
+	// IT IS THE ONLY MOMENT THAT WILL DO. Spawn does not return at the fork:
+	// it returns once the shim has bound its socket, dialed and pushed its
+	// first diagnostics -- ~110ms of Node startup on a healthy box -- and a
+	// daemon killed inside that window leaves a shim that holds no lock, is
+	// bound to nothing and is recorded nowhere. Its successor then reads "lock
+	// free, socket absent", spawns a second shim onto the one session socket,
+	// and that shim refuses the bind and dies. The callback is where the pid
+	// is made DURABLE (wsm.SetSpawnedShim) so the successor can tell a
+	// starting shim from no shim at all, and the stamp is what tells it that
+	// shim from whatever process the kernel hands the pid to after it exits.
+	//
+	// It must not block on anything but a local write: the supervisor calls it
+	// on the spawn's own goroutine, between the fork and the bring-up.
+	Spawned func(spawn ids.ProcessIdentity)
 }

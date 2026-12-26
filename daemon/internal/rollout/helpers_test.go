@@ -38,7 +38,6 @@ import (
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -319,11 +318,11 @@ func (f *fakeFreeness) SetFree(ws ids.WorkspaceID, free bool) {
 	f.free[ws] = free
 }
 
-// fakeShim is a shimclient.Client the test drives. Everything the relaunch
+// fakeShim is a ShimClient the test drives. Everything the relaunch
 // engine touches is here; the embedded interface makes the rest panic loudly if
 // anything reaches for it.
 type fakeShim struct {
-	shimclient.Client
+	ShimClient
 
 	pid int
 
@@ -685,7 +684,7 @@ func (f *fakeFleet) Lost(_ ids.WorkspaceID, reason string) {
 
 // TakeUp makes c the workspace's client, as the fleet does, unless it is
 // scripted to fail.
-func (f *fakeFleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error {
+func (f *fakeFleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c ShimClient, detached *shimv1.DetachedSession) error {
 	f.order.record("take_up")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -769,7 +768,7 @@ func (f *fakeFleet) ColdGateStanding(ws ids.WorkspaceID) (*conversationv1.Sessio
 }
 
 // AdoptParked records the parked adoption and holds the dialed shim live.
-func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error) {
+func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (ShimClient, error) {
 	f.order.record("adopt_parked")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -865,7 +864,7 @@ func (f *fakeFleet) RecordEndedUnlessHeld(ctx context.Context, _ dlog.Logger, ws
 	return f.db.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{Kind: kind, Detail: detail, At: at})
 }
 
-func (f *fakeFleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
+func (f *fakeFleet) Client(ws ids.WorkspaceID) (ShimClient, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, ok := f.live[ws]
@@ -875,7 +874,7 @@ func (f *fakeFleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
 	return c, true
 }
 
-func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	f.order.record("prelaunch")
 	if f.onPrelaunch != nil {
 		f.onPrelaunch(ws)
@@ -893,7 +892,7 @@ func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (shimclient
 	return c, nil
 }
 
-func (f *fakeFleet) Install(_ context.Context, ws ids.WorkspaceID, c shimclient.Client) error {
+func (f *fakeFleet) Install(_ context.Context, ws ids.WorkspaceID, c ShimClient) error {
 	f.order.record("install")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -929,7 +928,7 @@ func (f *fakeFleet) TryHoldStarts(ws ids.WorkspaceID) (func(), bool) {
 	return f.HoldStarts(ws), true
 }
 
-func (f *fakeFleet) Adopt(_ context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *fakeFleet) Adopt(_ context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	f.order.record("adopt")
 	if f.onAdopt != nil {
 		f.onAdopt(ws)
@@ -1002,7 +1001,7 @@ func (f *fakeFleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	return shim.Kill(ctx, shimapi.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
 }
 
-func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) (Resumed, error) {
+func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ ShimClient) (Resumed, error) {
 	f.order.record("resume")
 	if f.onResume != nil {
 		f.onResume()

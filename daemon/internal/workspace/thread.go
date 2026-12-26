@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
 	"zettel/daemon/internal/shimlife"
 
 	"zettel/daemon/internal/chat"

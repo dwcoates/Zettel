@@ -8,11 +8,10 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/cachelapse"
-	"zettel/daemon/internal/shimclient"
 )
 
 type fakeBeatTransport struct {
-	shimclient.Client
+	ShimClient
 
 	req  *shimv1.SendKeepaliveRequest
 	resp *shimv1.SendKeepaliveResponse

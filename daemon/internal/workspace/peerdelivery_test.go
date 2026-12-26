@@ -9,8 +9,6 @@ import (
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
-
-	"zettel/daemon/internal/shimclient"
 )
 
 // fakePeerDeliveryResolver answers one scripted ResolvePeerDelivery and records
@@ -179,7 +177,7 @@ func TestThroughShimAnswersWhatTheReadAnswered(t *testing.T) {
 	ws := heldWithoutSession(t, f)
 
 	// Act.
-	got, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "answer", nil })
+	got, err := throughShim(f.fleet, ws, func(ShimClient) (string, error) { return "answer", nil })
 
 	// Assert.
 	if err != nil || got != "answer" {
@@ -193,7 +191,7 @@ func TestThroughShimCutShortByAnOrderedStandDownIsNoSource(t *testing.T) {
 	ws := heldWithoutSession(t, f)
 
 	// Act.
-	_, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "", standDownErr })
+	_, err := throughShim(f.fleet, ws, func(ShimClient) (string, error) { return "", standDownErr })
 
 	// Assert.
 	if !errors.Is(err, viewapi.ErrNoHistorySource) || !errors.Is(err, shimapi.ErrStandDownOrdered) {
@@ -208,7 +206,7 @@ func TestThroughShimOfAnyOtherFailureStaysAFailure(t *testing.T) {
 	cause := errors.New("connection refused")
 
 	// Act.
-	_, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "", cause })
+	_, err := throughShim(f.fleet, ws, func(ShimClient) (string, error) { return "", cause })
 
 	// Assert.
 	if !errors.Is(err, cause) || errors.Is(err, viewapi.ErrNoHistorySource) {
@@ -223,7 +221,7 @@ func TestThroughShimWithNoShimAsksNothing(t *testing.T) {
 	asked := false
 
 	// Act.
-	_, err := throughShim(f.fleet, ws.ID, func(shimclient.Client) (string, error) { asked = true; return "", nil })
+	_, err := throughShim(f.fleet, ws.ID, func(ShimClient) (string, error) { asked = true; return "", nil })
 
 	// Assert.
 	if asked || !errors.Is(err, viewapi.ErrNoHistorySource) {

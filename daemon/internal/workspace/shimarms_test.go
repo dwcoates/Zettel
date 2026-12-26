@@ -12,7 +12,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestUpdateAgentArmNamesEveryLandedKind(t *testing.T) {
@@ -557,7 +556,7 @@ const stoodDownFailureDetail = "Query closed before response received"
 
 // fakeStopBashTransport answers StopBash with a scripted response.
 type fakeStopBashTransport struct {
-	shimclient.Client
+	ShimClient
 	resp *shimv1.StopBashResponse
 }
 

@@ -41,7 +41,7 @@ const (
 )
 
 // standingDowner is the slice of a shim client that says whether this daemon
-// is standing it down (shimclient.Client.StandingDown).
+// is standing it down (ShimClient.StandingDown).
 type standingDowner interface {
 	StandingDown() bool
 }

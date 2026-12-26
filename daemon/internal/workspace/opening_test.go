@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimclient"
 )
 
 // openingPointer is the main-watch pointer the retired watcher in these
@@ -282,7 +281,7 @@ func TestAShimThatDiesRecordsItsSessionsEnd(t *testing.T) {
 			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			var client shimclient.Client = f.client
+			var client ShimClient = f.client
 			watched := &watchedShim{}
 			watched.Store(&client)
 			edges := f.fleet.watchEdges(watched)

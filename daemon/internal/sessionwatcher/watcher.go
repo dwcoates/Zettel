@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -42,7 +41,7 @@ type agentWatch struct {
 	// nil for the main agent's watch. It is what the live-work set reports.
 	work *conversationv1.DetachedWorkId
 	// stream is the open stream, nil between a teardown and its re-open.
-	stream shimclient.Stream[*shimv1.WatchAgentResponse]
+	stream Stream[*shimv1.WatchAgentResponse]
 	// done marks a watch REAPED at its terminal, so its goroutine reads the
 	// end of its own stream as the reaping rather than a transport failure.
 	done bool
@@ -68,7 +67,7 @@ type agentWatch struct {
 // shellWatch is one open WatchBash stream for one detached shell.
 type shellWatch struct {
 	work   *conversationv1.DetachedWorkId
-	stream shimclient.Stream[*conversationv1.AgentBash]
+	stream Stream[*conversationv1.AgentBash]
 	// done marks a watch REAPED at its terminal, as on agentWatch.
 	done bool
 	// reopens counts how many times this shell's stream ended before the
@@ -134,7 +133,7 @@ type watcher struct {
 	// client is the shim this fleet watches (shim, watch). TakeUp replaces it
 	// when a new shim takes the running session over; every other watcher
 	// keeps the one it started with.
-	client atomic.Pointer[shimclient.Client]
+	client atomic.Pointer[Client]
 	sinks  Sinks
 	log    dlog.Logger
 	// clock stamps the waits a turn's watchers record (await.go).
@@ -418,7 +417,7 @@ type watcher struct {
 	// one writer, and its retirement is for good.
 	heldByLevel map[string]struct{}
 
-	sessionStream shimclient.Stream[*shimv1.WatchSessionResponse]
+	sessionStream Stream[*shimv1.WatchSessionResponse]
 	// sessionOpening is the session watch's open in flight, as on agentWatch.
 	sessionOpening *openTicket
 	// started records that the session facts have been taken up, from
@@ -582,7 +581,7 @@ func (k detachedKind) String() string {
 
 // start builds the fleet, opens every watch the session's opening level calls
 // for, and begins consuming the client's connectivity.
-func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session Session, sinks Sinks, log dlog.Logger) (Watcher, error) {
+func start(ctx context.Context, ws ids.WorkspaceID, client Client, session Session, sinks Sinks, log dlog.Logger) (Watcher, error) {
 	if client == nil {
 		return nil, errors.New("sessionwatcher: nil shim client")
 	}
@@ -1558,7 +1557,7 @@ func (w *watcher) publishLiveWorkLocked() {
 // publishes it, and re-opens the fleet when a broken link comes back. A client
 // whose session was handed on says nothing about this session any more: its
 // reader ends at its next edge.
-func (w *watcher) runLink(client shimclient.Client) {
+func (w *watcher) runLink(client Client) {
 	for state := range client.Connectivity() {
 		w.mu.Lock()
 		if w.closed || w.letGo || w.shim() != client {
@@ -2009,7 +2008,7 @@ func (w *watcher) inFlightLocked(t *openTicket) bool {
 // ticketedStream is an installed stream whose Close also ends the context its
 // open ran under, so a stream's open context never outlives the stream.
 type ticketedStream[T any] struct {
-	shimclient.Stream[T]
+	Stream[T]
 	cancel context.CancelFunc
 }
 
@@ -2041,7 +2040,7 @@ func (w *watcher) discardOpenLocked(stream, key string, t *openTicket, err error
 
 // discardStream closes a stale open's stream and ends its context. It runs OFF
 // mu: a real stream's Close drains its response body until the server ends it.
-func discardStream[T any](t *openTicket, stream shimclient.Stream[T]) {
+func discardStream[T any](t *openTicket, stream Stream[T]) {
 	t.cancel()
 	if stream != nil {
 		stream.Close()
@@ -2470,7 +2469,7 @@ func watchKey(id *conversationv1.AgentId) string {
 // runSession consumes the session's standing stream. openedAt is the ledger's
 // admission count when this watch's open was decided: the most its
 // re-announcement can speak for.
-func (w *watcher) runSession(gen, openedAt uint64, stream shimclient.Stream[*shimv1.WatchSessionResponse]) {
+func (w *watcher) runSession(gen, openedAt uint64, stream Stream[*shimv1.WatchSessionResponse]) {
 	for {
 		frame, err := stream.Recv()
 		if err != nil {
@@ -2937,7 +2936,7 @@ func (w *watcher) adoptLiveWorkLocked(started *conversationv1.SessionStarted) {
 }
 
 // runAgent consumes one agent's stream.
-func (w *watcher) runAgent(gen uint64, a *agentWatch, stream shimclient.Stream[*shimv1.WatchAgentResponse]) {
+func (w *watcher) runAgent(gen uint64, a *agentWatch, stream Stream[*shimv1.WatchAgentResponse]) {
 	for {
 		resp, err := stream.Recv()
 		if err != nil {
@@ -2956,7 +2955,7 @@ func (w *watcher) runAgent(gen uint64, a *agentWatch, stream shimclient.Stream[*
 }
 
 // runShell consumes one detached shell's stream.
-func (w *watcher) runShell(gen uint64, s *shellWatch, stream shimclient.Stream[*conversationv1.AgentBash]) {
+func (w *watcher) runShell(gen uint64, s *shellWatch, stream Stream[*conversationv1.AgentBash]) {
 	for {
 		bash, err := stream.Recv()
 		if err != nil {

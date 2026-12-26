@@ -31,7 +31,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/state/sessionstate"
@@ -215,7 +214,7 @@ type Deps struct {
 	// Instance is this daemon's instance.
 	Instance ids.InstanceID
 	// Supervisor adopts the surviving shims.
-	Supervisor shimclient.Supervisor
+	Supervisor Supervisor
 	// Queue restores the held prompts.
 	Queue Queue
 	// Merge recovers in-flight merges.
@@ -387,7 +386,7 @@ type ProbeFunc func(runDir, workspaceDir string) (shimapi.State, error)
 type SocketProbeFunc func(socketPath string) (shimsocket.State, error)
 
 // AdoptFunc installs a client adopted from a surviving shim.
-type AdoptFunc func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client) error
+type AdoptFunc func(ctx context.Context, ws ids.WorkspaceID, client ShimClient) error
 
 // StartFunc brings ONE workspace's session up. workspace.Fleet.Start
 // satisfies it, which is exactly what OpenWorkspace calls.

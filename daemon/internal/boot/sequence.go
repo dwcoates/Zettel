@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/state/promptstate"
@@ -511,7 +510,7 @@ type survivor struct {
 	// spawning over a listener is what loses turns — but it carries no session,
 	// so the bounce accounting has nothing to judge for it.
 	inert   bool
-	client  shimclient.Client
+	client  ShimClient
 	err     error
 	overran bool
 }

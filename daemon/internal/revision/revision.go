@@ -53,7 +53,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -77,7 +76,7 @@ const (
 type Shims interface {
 	// Client answers the workspace's shim client, and false when it has no
 	// live session.
-	Client(ws ids.WorkspaceID) (shimclient.Client, bool)
+	Client(ws ids.WorkspaceID) (Shim, bool)
 }
 
 // Feed is the feed's side of a revision: which responses can be revised, and

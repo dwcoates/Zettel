@@ -462,7 +462,12 @@
     ],
     "internal/sessionwatcher": [
       "cmd/zettel",
-      "internal/sessionwatcher/watchtest",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/shimclient": [
+      "cmd/zettel",
+      "integration",
       "internal/turnpath",
       "internal/turnpath/turnpathtest"
     ],

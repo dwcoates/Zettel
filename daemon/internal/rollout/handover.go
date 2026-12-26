@@ -2267,7 +2267,7 @@ func (c *controller) detachUntransferred(ws ids.WorkspaceID, fields dlog.Context
 // hold its session's end forever, and no transfer after it, takeover or exit
 // would run. The bound contains the shim's teardown and the kill behind it
 // (shimapi.DefaultStandBound), and a bound that runs out still sends the SIGKILL
-// (shimclient.Client.Kill).
+// (ShimClient.Kill).
 func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	if _, live := c.deps.Shims.Client(ws); !live {
 		return false, nil
@@ -2331,7 +2331,7 @@ func (c *controller) manifest(ctx context.Context, successor string, workspaces 
 }
 
 // livePID answers the pid of the shim the fleet holds for WS, and whether one
-// is held and not dying (shimclient.Client.Died reads the process's own state).
+// is held and not dying (ShimClient.Died reads the process's own state).
 func (c *controller) livePID(ws ids.WorkspaceID) (int, bool) {
 	client, held := c.deps.Shims.Client(ws)
 	if !held {

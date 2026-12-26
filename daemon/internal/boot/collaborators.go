@@ -109,3 +109,22 @@ type Rollout interface {
 	// prompts' verdicts re-judged and the carried shim replacements asked for.
 	FinishCarries(ctx context.Context)
 }
+
+// ShimClient is an adopted shim's connection. The sequence reads which process
+// it is and hands it on.
+type ShimClient interface {
+	// PID is the supervised process's pid.
+	PID() int
+}
+
+// Supervisor adopts the shims that outlived the last daemon.
+type Supervisor interface {
+	// Adopt dials a shim that is already running — a crash boot's surviving
+	// process, or a handover's transferred one — and supervises it without
+	// spawning. In-flight work survives; a surviving shim is never
+	// killed-and-restarted. The workspace dir is required because every
+	// record an adopted client writes is workspace-bound (a global write would
+	// be the invariant violation) and because the adopted-death witness is
+	// keyed on the workspace's kernel lock.
+	Adopt(ctx context.Context, ws ids.WorkspaceID, workspaceDir string, udsPath string) (ShimClient, error)
+}

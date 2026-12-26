@@ -8,8 +8,6 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
-
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestWatchSessionUpdatesHandsOverEachUpdate(t *testing.T) {
@@ -86,7 +84,7 @@ type streamKeepingClient struct {
 	stream *fakeSessionStream
 }
 
-func (c *streamKeepingClient) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.WatchSessionResponse], error) {
+func (c *streamKeepingClient) WatchSession(ctx context.Context) (Stream[*shimv1.WatchSessionResponse], error) {
 	stream, err := c.fakeClient.WatchSession(ctx)
 	if err != nil {
 		return nil, err

@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE VENDOR-START RETRY RUN (docs/protobuf-design/vendor-start-resilience.md,
@@ -223,7 +222,7 @@ func (f *Fleet) CancelVendorStart(ctx context.Context, ws ids.WorkspaceID) bool 
 // writes (yieldSlotWhileSummarizing); the release here ends the hold wherever
 // it stands, so an attempt that fails, is cancelled or loses its shim in the
 // middle of a summary leaks nothing.
-func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, src source, session sessionstate.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
 	for {
 		// TAKEN BEFORE THE ATTEMPT, so a reconnect that lands while the
 		// attempt is out still cuts the wait after it short.

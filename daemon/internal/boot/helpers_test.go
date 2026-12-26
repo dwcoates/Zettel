@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wsm"
@@ -39,7 +38,7 @@ var instant = time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
 // boot that spawned a shim would have killed and restarted a conversation the
 // whole sequence exists to preserve, so a call to it fails the test.
 type fakeSupervisor struct {
-	shimclient.Supervisor
+	Supervisor
 	mu sync.Mutex
 	// adopted records every workspace Adopt was called for, in order.
 	adopted []ids.WorkspaceID
@@ -56,7 +55,7 @@ type fakeSupervisor struct {
 	standingDown bool
 }
 
-func (s *fakeSupervisor) Adopt(ctx context.Context, ws ids.WorkspaceID, _, udsPath string) (shimclient.Client, error) {
+func (s *fakeSupervisor) Adopt(ctx context.Context, ws ids.WorkspaceID, _, udsPath string) (ShimClient, error) {
 	s.mu.Lock()
 	s.adopted = append(s.adopted, ws)
 	s.dialed = append(s.dialed, udsPath)
@@ -80,7 +79,7 @@ const adoptedShimPID = 4242
 // sequence reads nothing else off an adopted client, and a verb it does not
 // call has no honest fake.
 type fakeShimClient struct {
-	shimclient.Client
+	ShimClient
 	pid int
 }
 
@@ -587,7 +586,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 			}
 			return state, nil
 		},
-		Adopted: func(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) error {
+		Adopted: func(_ context.Context, ws ids.WorkspaceID, _ ShimClient) error {
 			h.installed = append(h.installed, ws)
 			return nil
 		},

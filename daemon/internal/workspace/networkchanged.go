@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hoststall"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -89,7 +88,7 @@ func (f *Fleet) NetworkChanged(ctx context.Context) {
 // own: recorded at ERROR when the shim had the bound's length of the host's
 // time, and at INFO as the host's stall when the host stalled for so much of
 // the bound that it did not (HostStalls).
-func (f *Fleet) tellNetworkChanged(ctx context.Context, log dlog.Logger, client shimclient.Client) {
+func (f *Fleet) tellNetworkChanged(ctx context.Context, log dlog.Logger, client ShimClient) {
 	began := f.deps.HostStalls.Mark()
 	bounded, cancel := clock.System{}.WithTimeout(ctx, f.networkBound)
 	defer cancel()
@@ -130,10 +129,10 @@ func (f *Fleet) tellNetworkChanged(ctx context.Context, log dlog.Logger, client 
 }
 
 // heldClients answers every shim client the fleet holds that is not reaped.
-func (f *Fleet) heldClients() map[ids.WorkspaceID]shimclient.Client {
+func (f *Fleet) heldClients() map[ids.WorkspaceID]ShimClient {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	held := make(map[ids.WorkspaceID]shimclient.Client, len(f.sessions))
+	held := make(map[ids.WorkspaceID]ShimClient, len(f.sessions))
 	for ws, session := range f.sessions {
 		if !session.held() {
 			continue

@@ -11,7 +11,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE FEED'S PEER DELIVERY SOURCE (feed.PeerDeliverySource): which sessions
@@ -30,7 +29,7 @@ type peerDeliveryResolver interface {
 // DELIVERYID. A workspace with no shim answers viewapi.ErrNoHistorySource, exactly
 // as a history read does.
 func (f *Fleet) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (viewapi.PeerDeliveryEnds, error) {
-	return throughShim(f, ws, func(client shimclient.Client) (viewapi.PeerDeliveryEnds, error) {
+	return throughShim(f, ws, func(client ShimClient) (viewapi.PeerDeliveryEnds, error) {
 		return resolvePeerDelivery(ctx, client, deliveryID)
 	})
 }
@@ -39,7 +38,7 @@ func (f *Fleet) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, del
 // lookup the feed asks through a workspace. A workspace with no shim answers
 // viewapi.ErrNoHistorySource, and a read a stand-down this daemon ordered cut
 // short answers the same, recorded at INFO, exactly as a history read does.
-func throughShim[T any](f *Fleet, ws ids.WorkspaceID, read func(shimclient.Client) (T, error)) (T, error) {
+func throughShim[T any](f *Fleet, ws ids.WorkspaceID, read func(ShimClient) (T, error)) (T, error) {
 	var none T
 	client, ok := f.Client(ws)
 	if !ok {

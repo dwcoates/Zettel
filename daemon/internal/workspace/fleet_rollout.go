@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 )
@@ -48,7 +47,7 @@ const opFleetRollout = "daemon.workspace.fleet_rollout"
 // call answered `unavailable`, and the workspace stayed dead with the prompt
 // held as an outage. The sidebar's dead arm and this answer must not disagree
 // about which shim serves a workspace.
-func (f *Fleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
+func (f *Fleet) Client(ws ids.WorkspaceID) (ShimClient, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	session, ok := f.sessions[ws]
@@ -147,7 +146,7 @@ func (f *Fleet) AwaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 		f.mu.RLock()
 		session, ok := f.sessions[ws]
 		var watcher Watcher
-		var client shimclient.Client
+		var client ShimClient
 		if ok {
 			watcher, client = session.watcher, session.client
 		}
@@ -461,7 +460,7 @@ func (f *Fleet) oweCutTurn(ctx context.Context, ws ids.WorkspaceID) {
 // on it, so it coexists with the running one indefinitely. Nothing about the
 // workspace's current session is touched here — that is what makes a failed
 // prelaunch cost nothing.
-func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: prelaunch %q: %w", ws, err)
@@ -490,7 +489,7 @@ func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.C
 		return nil, fmt.Errorf("workspace: prelaunch %q: %w", ws, err)
 	}
 	defer release()
-	client, err := f.spawnRecorded(ctx, log, ws, shimclient.Spec{
+	client, err := f.spawnRecorded(ctx, log, ws, ShimSpec{
 		WorkspaceID:  ws,
 		WorkspaceDir: record.Dir,
 		UDSPath:      uds,
@@ -617,7 +616,7 @@ var ErrInstallDeadShim = errors.New("the shim to install has already exited")
 // The OLD PROCESS IS NOT KILLED HERE: the relaunch engine stood it down and
 // passed the reap gate before calling, and the handover deliberately leaves it
 // running. Only this daemon's watches on it are closed.
-func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) error {
+func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c ShimClient) error {
 	if c == nil {
 		return fmt.Errorf("workspace: install a shim for %q: no client", ws)
 	}
@@ -780,7 +779,7 @@ func (f *Fleet) retireTerminal(ctx context.Context, ws ids.WorkspaceID) error {
 // so the resume guard, the lock probe and the watcher opening are the same on
 // both halves of a handover; the probe finds the transferred shim's lock still
 // held, which is what selects the adopt path rather than a spawn.
-func (f *Fleet) Adopt(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *Fleet) Adopt(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	if client, ok := f.Client(ws); ok {
 		return client, nil
 	}
@@ -852,7 +851,7 @@ func (f *Fleet) NoteAdoptedSession(ws ids.WorkspaceID) {
 // for ONE decision only — whether there is a conversation here at all — because
 // a workspace with no session record has nothing to watch. Every FACT about the
 // session comes from the shim's re-announcement on the watch itself.
-func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, openAtAttach []sessionapi.OpenTurn) error {
+func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c ShimClient, openAtAttach []sessionapi.OpenTurn) error {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("workspace: install a shim for %q: %w", ws, err)
@@ -906,7 +905,7 @@ func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimcl
 // watches against it. It is GREEDY BY DESIGN: the resume is attempted at once
 // rather than gated on a freshness guess, because a fast swap stays warm and
 // the cold arm is the answer when it does not.
-func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (deployapi.Resumed, error) {
+func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c ShimClient) (deployapi.Resumed, error) {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return deployapi.Resumed{}, fmt.Errorf("workspace: resume %q: %w", ws, err)
@@ -1160,7 +1159,7 @@ func (f *Fleet) askForcedEnd(ctx context.Context, ws ids.WorkspaceID) {
 // and an armed latch or a told watcher would then read the next real fault on
 // a live session as this daemon's own stand-down. The client latches the
 // stand-down itself while the call is in flight and once the shim accepts it
-// or its answer is lost (shimclient.Client.KillSession), so the streams the
+// or its answer is lost (ShimClient.KillSession), so the streams the
 // shim ends as it tears down still read as ordered; Stop below arms the rest.
 //
 // NO RESUMPTION IS OWED: an unforced kill the shim accepts ended no turn.
@@ -1375,7 +1374,7 @@ func (f *Fleet) AtColdGate(ws ids.WorkspaceID) bool {
 // it took any lock -- so there is nothing to watch: the client is held exactly
 // as the park holds it, with no watcher, and the gate is raised again from the
 // carried facts, so the user's answer re-opens through this daemon.
-func (f *Fleet) AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error) {
+func (f *Fleet) AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (ShimClient, error) {
 	if cold == nil {
 		return nil, fmt.Errorf("workspace: adopt the parked shim of %q: no cold facts", ws)
 	}
@@ -1522,7 +1521,7 @@ func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int,
 // dialListener dials the shim listening on RECORD's socket, WHY naming whose
 // it is, answering its socket too. No client is answered when none listens; a
 // socket that cannot be probed is an error, never read as absent.
-func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, why string) (shimclient.Client, string, error) {
+func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, why string) (ShimClient, string, error) {
 	socketPath, socket, socketErr := shimsocket.NewestLive(f.socketProbe, f.deps.SocketPath(record.ID))
 	switch socket {
 	case shimsocket.StateLive:
@@ -1541,7 +1540,7 @@ func (f *Fleet) dialListener(ctx context.Context, log dlog.Logger, record worksp
 // adoptInert holds WS's inert survivor, StandDownInert's adoption, answering
 // false, holding nothing, when no listener is there. It runs under the
 // workspace's start gate, with no client held.
-func (f *Fleet) adoptInert(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, bool, error) {
+func (f *Fleet) adoptInert(ctx context.Context, ws ids.WorkspaceID) (ShimClient, bool, error) {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return nil, false, fmt.Errorf("workspace: adopt the inert survivor of %q: %w", ws, err)

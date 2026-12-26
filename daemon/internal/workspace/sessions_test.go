@@ -41,13 +41,12 @@ import (
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
-// fakeClient is a shimclient.Client whose StartSession answer the test
+// fakeClient is a ShimClient whose StartSession answer the test
 // arranges.
 type fakeClient struct {
 	// hibernateErr is what Hibernate answers in place of its response.
@@ -64,7 +63,7 @@ type fakeClient struct {
 	networkResponse *shimv1.NetworkChangedResponse
 	networkErr      error
 	networkCalled   chan<- struct{}
-	shimclient.Client
+	ShimClient
 
 	// efforts is every SetSessionEffort asked; effortResponse and effortErr
 	// script the answer (a nil response confirms the level asked for).
@@ -332,7 +331,7 @@ func (c *fakeClient) pushFrames(ctx context.Context, frames []*shimv1.WatchSessi
 }
 
 // WatchSession opens the fake's session frame stream.
-func (c *fakeClient) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.WatchSessionResponse], error) {
+func (c *fakeClient) WatchSession(ctx context.Context) (Stream[*shimv1.WatchSessionResponse], error) {
 	if c.watchSessionErr != nil {
 		return nil, c.watchSessionErr
 	}
@@ -505,7 +504,7 @@ type fakeSupervisor struct {
 	standingDown bool
 
 	client *fakeClient
-	spawns []shimclient.Spec
+	spawns []ShimSpec
 	adopts []string
 	// spawned is the live spawn registry the real supervisor keeps: every
 	// process it started and still owns, by workspace, entered at the spawn
@@ -533,7 +532,7 @@ type fakeSupervisor struct {
 	spawnAttempts int
 }
 
-func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimclient.Client, error) {
+func (s *fakeSupervisor) Spawn(_ context.Context, spec ShimSpec) (ShimClient, error) {
 	s.spawnAttempts++
 	if s.onSpawn != nil {
 		s.onSpawn()
@@ -578,7 +577,7 @@ func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimcli
 	return s.client, nil
 }
 
-func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string, uds string) (shimclient.Client, error) {
+func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string, uds string) (ShimClient, error) {
 	s.adoptDeadline, s.adoptHadDeadline = ctx.Deadline()
 	if s.onAdopt != nil {
 		s.onAdopt()
@@ -648,7 +647,7 @@ func (w *fakeWatcher) LetGo() { w.moves = append(w.moves, "let_go") }
 
 func (w *fakeWatcher) Lost(reason string) { w.moves = append(w.moves, "lost: "+reason) }
 
-func (w *fakeWatcher) TakeUp(c shimclient.Client) error {
+func (w *fakeWatcher) TakeUp(c ShimClient) error {
 	w.moves = append(w.moves, fmt.Sprintf("take_up: %d", c.PID()))
 	return w.takeUpErr
 }
@@ -1120,7 +1119,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.socketState, f.socketErr
 		},
-		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionapi.WatchStart, edges WatchEdges, _ dlog.Logger) (Watcher, error) {
+		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ ShimClient, session sessionapi.WatchStart, edges WatchEdges, _ dlog.Logger) (Watcher, error) {
 			if f.onStartWatcher != nil {
 				f.onStartWatcher()
 			}
@@ -3276,7 +3275,7 @@ func TestStartRevivesAWorkspaceWhoseShimWasReaped(t *testing.T) {
 	if !live {
 		t.Fatal("the revived workspace has no live client; every prompt would answer no_session")
 	}
-	if client != shimclient.Client(fresh) {
+	if client != ShimClient(fresh) {
 		t.Fatalf("Client() = %v, want the freshly spawned shim", client)
 	}
 	if !f.watcher.closed {
@@ -6309,7 +6308,7 @@ func TestRecordEndedUnlessHeldRecordsOnlyForAWorkspaceTheFleetDoesNotHold(t *tes
 
 // fakeUpdateAgentTransport answers UpdateAgent with a scripted response.
 type fakeUpdateAgentTransport struct {
-	shimclient.Client
+	ShimClient
 	// standingDown is what StandingDown answers: this daemon standing the fake down.
 	standingDown bool
 	resp         *shimv1.UpdateAgentResponse
@@ -6376,7 +6375,7 @@ func TestShimAdapterUpdateAgentCarriesTheShimsRefusal(t *testing.T) {
 // recordingShimTransport keeps the requests an adapter sends and answers each
 // with a success.
 type recordingShimTransport struct {
-	shimclient.Client
+	ShimClient
 	sent []proto.Message
 }
 

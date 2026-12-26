@@ -25,7 +25,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 )
@@ -1283,7 +1282,7 @@ func TestResumeOpensItsWatchesOnAContextItsCallerCannotCancel(t *testing.T) {
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var opened context.Context
-	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ shimclient.Client, _ sessionapi.WatchStart, _ WatchEdges, _ dlog.Logger) (Watcher, error) {
+	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ ShimClient, _ sessionapi.WatchStart, _ WatchEdges, _ dlog.Logger) (Watcher, error) {
 		opened = ctx
 		return &fakeWatcher{}, nil
 	}

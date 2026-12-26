@@ -14,7 +14,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // TestRollBackNoSessionRefuses covers the gate that stops a rollback cold
@@ -271,11 +270,11 @@ func hasRecord(f *fixture, level, operation string) bool {
 	return ok
 }
 
-// fakeRollBackTransport is the narrow shimclient.Client surface a shimAdapter
+// fakeRollBackTransport is the narrow ShimClient surface a shimAdapter
 // test drives directly: only RollBackSession is scripted, and every other
 // call panics through the embedded nil interface, which no test here reaches.
 type fakeRollBackTransport struct {
-	shimclient.Client
+	ShimClient
 	// standingDown is what StandingDown answers: this daemon standing the fake down.
 	standingDown bool
 

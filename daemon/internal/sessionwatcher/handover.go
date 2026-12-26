@@ -4,7 +4,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/shimclient"
 )
 
 // A RUNNING SESSION MOVES BETWEEN SHIMS UNDER ONE WATCHER. A stale shim is
@@ -15,7 +14,7 @@ import (
 // again, and every standing wait on a turn's end would have been failed.
 
 // shim is the shim this fleet watches now.
-func (w *watcher) shim() shimclient.Client { return *w.client.Load() }
+func (w *watcher) shim() Client { return *w.client.Load() }
 
 // LetGo implements Watcher.
 func (w *watcher) LetGo() {
@@ -30,7 +29,7 @@ func (w *watcher) LetGo() {
 }
 
 // TakeUp implements Watcher.
-func (w *watcher) TakeUp(client shimclient.Client) error {
+func (w *watcher) TakeUp(client Client) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {

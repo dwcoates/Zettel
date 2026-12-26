@@ -119,18 +119,41 @@ func TestALinkTheFleetStatesReachesTheFooterTheTopbarAndTheRoster(t *testing.T) 
 	}
 }
 
-// heldWatcher is a session's watcher, as the fleet holds it.
-type heldWatcher struct{ sessionwatcher.Watcher }
+// heldWatcher is a session's watcher, recording the connection it followed its
+// session onto.
+type heldWatcher struct {
+	sessionwatcher.Watcher
+	onto sessionwatcher.Client
+}
+
+func (w *heldWatcher) TakeUp(client sessionwatcher.Client) error {
+	w.onto = client
+	return nil
+}
 
 func TestTheQueueAsksTheWatcherTheFleetHolds(t *testing.T) {
 	// Arrange.
 	held := &heldWatcher{}
 
 	// Act.
-	asked := queueWatcher(held)
+	asked := queueWatcher(fleetWatcher{held})
 
-	// Assert.
+	// Assert: the very watcher a departure names, which the queue compares.
 	if asked != promptqueue.Watcher(held) {
 		t.Fatalf("queueWatcher = %v, want the watcher the fleet holds", asked)
+	}
+}
+
+func TestTheFleetsWatcherFollowsItsSessionOntoTheNextConnection(t *testing.T) {
+	// Arrange.
+	held := &heldWatcher{}
+	next := &recordingConnection{}
+
+	// Act.
+	err := fleetWatcher{held}.TakeUp(next)
+
+	// Assert.
+	if err != nil || held.onto != sessionwatcher.Client(next) {
+		t.Fatalf("TakeUp = %v onto %v, want the next connection", err, held.onto)
 	}
 }

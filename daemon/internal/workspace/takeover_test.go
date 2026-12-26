@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimclient"
 )
 
 // moving is a served workspace and the shim its session is to move to.
@@ -43,7 +42,7 @@ func moveRecorded(f *fleetFixture, level, says string) bool {
 var letGoSession = &shimv1.DetachedSession{CarryPath: "/carry/w1.bin"}
 
 // served answers the shim the fleet holds for ws.
-func served(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) shimclient.Client {
+func served(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) ShimClient {
 	t.Helper()
 	c, ok := f.fleet.Client(ws)
 	if !ok {
@@ -84,7 +83,7 @@ func TestTakeUpKeepsTheWatcherAndServesTheNextShim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TakeUp: %v", err)
 	}
-	if got := served(t, f, ws.ID); got != shimclient.Client(next) {
+	if got := served(t, f, ws.ID); got != ShimClient(next) {
 		t.Fatalf("the fleet serves %v, want the next shim", got)
 	}
 	if len(f.openings) != watchers || f.watcher.closed || !slices.Equal(f.watcher.moves, []string{"take_up: 5151"}) {
@@ -150,7 +149,7 @@ func TestAFailedTakeUpLeavesTheFleetAsItWas(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, deployapi.ErrTakenAway) {
 				t.Fatalf("TakeUp = %v, want %q", err, tt.want)
 			}
-			if got := served(t, f, ws.ID); got != shimclient.Client(f.client) || len(f.watcher.moves) != 0 {
+			if got := served(t, f, ws.ID); got != ShimClient(f.client) || len(f.watcher.moves) != 0 {
 				t.Fatalf("the fleet serves %v, watcher told %v; want both untouched", got, f.watcher.moves)
 			}
 		})
@@ -207,7 +206,7 @@ func TestATakeUpWhoseWatcherClosedStillServesTheNextShim(t *testing.T) {
 	err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 	// Assert
-	if err != nil || served(t, f, ws.ID) != shimclient.Client(next) {
+	if err != nil || served(t, f, ws.ID) != ShimClient(next) {
 		t.Fatalf("TakeUp = %v, want the next shim held for the stop to end", err)
 	}
 	if !moveRecorded(f, dlog.LevelInfo, "watcher closed as the session moved") {

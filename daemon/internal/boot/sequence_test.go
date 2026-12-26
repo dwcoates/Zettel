@@ -30,7 +30,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -220,7 +219,7 @@ func TestAFailedAdoptionFailsTheBoot(t *testing.T) {
 func TestAFailedInstallFailsTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(d *Deps, _ *harness) {
-		d.Adopted = func(context.Context, ids.WorkspaceID, shimclient.Client) error { return errBoom }
+		d.Adopted = func(context.Context, ids.WorkspaceID, ShimClient) error { return errBoom }
 	})
 	h.register(t, t.TempDir(), shimapi.StateHeld)
 

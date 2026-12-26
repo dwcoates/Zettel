@@ -12,6 +12,7 @@ package sessionwatcher
 import (
 	"context"
 	"time"
+
 	"zettel/logging/clock"
 
 	"zettel/daemon/internal/shimapi"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/proflabel"
-	"zettel/daemon/internal/shimclient"
 )
 
 // LinkState is the daemon-to-shim hop of connectivity truth, as the watcher
@@ -614,7 +614,7 @@ type Watcher interface {
 	// ShimGone reports whether the watched shim is gone: departed, OR reaped
 	// with the dead-link edge that records its departure still on its way.
 	// The shim client marks itself reaped BEFORE it publishes that edge, so a
-	// caller that saw no client (shimclient.Client.Reaped) reads the same
+	// caller that saw no client (Client.Reaped) reads the same
 	// fact here and never falls in the gap between the two.
 	ShimGone() bool
 	// Connected reports whether the daemon-to-shim link is serving.
@@ -789,7 +789,7 @@ type Watcher interface {
 	// session LetGo let go. Every watch opens on it, catching up from the
 	// newest pointer it was served, as after a broken link. A watcher closed
 	// meanwhile answers ErrWatcherClosed.
-	TakeUp(client shimclient.Client) error
+	TakeUp(client Client) error
 	// Lost records that the session LetGo let go could not be taken over, so
 	// its work ended with the shim: the session departs as one whose shim died
 	// on its own, and the turn in flight ends as cut.
@@ -801,7 +801,7 @@ type Watcher interface {
 // Start builds and starts one workspace's watcher against its shim client.
 // Every goroutine the watcher runs is labeled by its workspace
 // (internal/proflabel), so a CPU profile splits by workspace.
-func Start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session Session, sinks Sinks, log dlog.Logger) (w Watcher, err error) {
+func Start(ctx context.Context, ws ids.WorkspaceID, client Client, session Session, sinks Sinks, log dlog.Logger) (w Watcher, err error) {
 	proflabel.Do(ctx, ws, func(ctx context.Context) { w, err = start(ctx, ws, client, session, sinks, log) })
 	return w, err
 }

@@ -9,7 +9,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE FEED'S VENDOR TASK SOURCE (feed.VendorTaskSource): which agent of a
@@ -26,7 +25,7 @@ type vendorTaskResolver interface {
 // names. A workspace with no shim answers viewapi.ErrNoHistorySource, exactly as a
 // history read does.
 func (f *Fleet) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (viewapi.VendorTaskAgent, error) {
-	return throughShim(f, ws, func(client shimclient.Client) (viewapi.VendorTaskAgent, error) {
+	return throughShim(f, ws, func(client ShimClient) (viewapi.VendorTaskAgent, error) {
 		return resolveVendorTask(ctx, client, session, vendorTaskID)
 	})
 }

@@ -12,7 +12,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -43,7 +42,7 @@ func asksForSummary(req *shimv1.StartSessionRequest, carried *promptstate.OwedSt
 // marked as the compaction (compactionFailure), so the vendor-start run's
 // retry and fault rules apply unchanged; every retry of the start asks for
 // its summaries again.
-func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) (string, error) {
+func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) (string, error) {
 	resume := req.GetResume()
 	compact := resume.GetColdRemediation().GetCompact()
 	// THE FOOTER LEARNS WHETHER THIS START COMPACTS BEFORE THE SHIM IS ASKED,
@@ -92,7 +91,7 @@ func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws id
 // summarize sends ONE SummarizeConversation, bounded by the fleet's
 // summarizeBound, and answers its success or the labeled error its failure
 // is.
-func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationSuccess, error) {
+func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationSuccess, error) {
 	req.SummaryId = ids.NewSummaryID()
 	fields := summarizeFields(req)
 	log.Info(opSummarize, "asking the shim for the summary before the start", fields)
@@ -193,7 +192,7 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 //
 // A SUMMARY THAT CANNOT BE WATCHED KEEPS ITS SLOT, as does one whose shim says
 // nothing: the starts behind it wait as long as it takes, and nothing fails.
-func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, summaryID string) func() {
+func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, summaryID string) func() {
 	stop, err := watchSessionUpdates(ctx, client, func(update *conversationv1.SessionUpdate) {
 		if update.GetSummarizerRunning().GetSummaryId() != summaryID || !f.startSlots.StepAside(ws) {
 			return

@@ -11,7 +11,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -107,7 +106,7 @@ func (f *Fleet) Lost(ws ids.WorkspaceID, reason string) {
 // the turn, the live work and every wait standing on it. An error leaves the
 // fleet as it was, and C is the caller's to end; deployapi.ErrTakenAway says that
 // a stop took the session meanwhile and C is ended.
-func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error {
+func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c ShimClient, detached *shimv1.DetachedSession) error {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("workspace: take up %q's session: %w", ws, err)
@@ -172,4 +171,4 @@ func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 
 // watchedShim is the shim a workspace's watcher watches now, which its sinks
 // name a departure or a session statement by. TakeUp moves it with the watcher.
-type watchedShim = atomic.Pointer[shimclient.Client]
+type watchedShim = atomic.Pointer[ShimClient]

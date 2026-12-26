@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -225,7 +224,7 @@ func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(
 // restart-pending hold (taken once per bounce, into *lease), the stand-down
 // and reap of `old`, the install and the resume. It answers the installed
 // shim and the resume's outcome.
-func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, old shimclient.Client, hasOld bool, lease **sessionstate.Lease, mergeHeld *bool, fields dlog.Context) (shimclient.Client, Resumed, error) {
+func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, old ShimClient, hasOld bool, lease **sessionstate.Lease, mergeHeld *bool, fields dlog.Context) (ShimClient, Resumed, error) {
 	// NO OTHER START REACHES THE WORKSPACE FROM THE PRELAUNCH TO THE RESUME.
 	// Once the old shim is down and the replacement is installed, the fleet
 	// holds a shim with no session, and any start -- an announcement reviving
@@ -277,7 +276,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	//
 	// A MOVE PRELAUNCHES AFTER ITS STAND-DOWN (movesFirst): a shim is spawned
 	// in the workspace's directory, which the move is about to change.
-	var fresh shimclient.Client
+	var fresh ShimClient
 	if !reason.MovesFirst() {
 		if fresh, err = c.prelaunch(ctx, ws, reason, fields); err != nil {
 			return nil, Resumed{}, err
@@ -499,7 +498,7 @@ var errMovedUnserved = errors.New("rollout: the moved workspace had no shim to r
 
 // prelaunch brings up the inert replacement shim of WS (ShimFleet.Prelaunch)
 // in the directory the workspace has now, timing the step.
-func (c *controller) prelaunch(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, fields dlog.Context) (shimclient.Client, error) {
+func (c *controller) prelaunch(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, fields dlog.Context) (ShimClient, error) {
 	began := c.deps.Clock.Now()
 	fresh, err := c.deps.Shims.Prelaunch(ctx, ws)
 	if err != nil {
@@ -516,7 +515,7 @@ func (c *controller) prelaunch(ctx context.Context, ws ids.WorkspaceID, reason R
 //
 // It records what already happened, so it runs to its end though the daemon is
 // leaving: the next daemon adopts the shim by the pid written here.
-func (c *controller) settleRelaunch(ctx context.Context, ws ids.WorkspaceID, fresh shimclient.Client, resumed Resumed, fields dlog.Context) error {
+func (c *controller) settleRelaunch(ctx context.Context, ws ids.WorkspaceID, fresh ShimClient, resumed Resumed, fields dlog.Context) error {
 	ctx = context.WithoutCancel(ctx)
 	if resumed.Cold != nil {
 		// THE ORDINARY COLD GATE. A fast swap stays warm because the context
@@ -550,7 +549,7 @@ func (c *controller) settleRelaunch(ctx context.Context, ws ids.WorkspaceID, fre
 
 // replacementAlive answers an error when the prelaunched replacement has
 // already exited, recording it at ERROR with `when`.
-func (c *controller) replacementAlive(fresh shimclient.Client, ws ids.WorkspaceID, when string, fields dlog.Context) error {
+func (c *controller) replacementAlive(fresh ShimClient, ws ids.WorkspaceID, when string, fields dlog.Context) error {
 	info, dead := fresh.Reaped()
 	if !dead {
 		return nil
@@ -564,7 +563,7 @@ func (c *controller) replacementAlive(fresh shimclient.Client, ws ids.WorkspaceI
 // retirePrelaunch stops an inert prelaunched shim a failed or deferred bounce
 // will never install, so it does not leave an orphan process holding a socket.
 // It holds no session and no lock, so the kill costs nothing.
-func (c *controller) retirePrelaunch(ctx context.Context, fresh shimclient.Client, reason RelaunchReason, fields dlog.Context) {
+func (c *controller) retirePrelaunch(ctx context.Context, fresh ShimClient, reason RelaunchReason, fields dlog.Context) {
 	if fresh == nil {
 		// A MOVE PRELAUNCHES NOTHING BEFORE ITS STAND-DOWN (movesFirst), so
 		// a move that stops before then has no prelaunch to retire.
@@ -669,7 +668,7 @@ var ErrStandDownUnanswered = fmt.Errorf("rollout: the shim did not answer the un
 // window is a hung shim, not live work: it is force-killed and logged LOUDLY,
 // and the stream-only residue of the window is lost, which is accepted rather
 // than an invariant.
-func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws ids.WorkspaceID, reason RelaunchReason, force bool, fields dlog.Context) error {
+func (c *controller) standDown(ctx context.Context, old ShimClient, ws ids.WorkspaceID, reason RelaunchReason, force bool, fields dlog.Context) error {
 	exited := old.Exited()
 	if !force {
 		c.deps.Shims.StandDownAsked(ws)
@@ -763,7 +762,7 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 // killAndReap force-kills the old shim and waits for the reap gate: the
 // kernel's exit event, so at most one vendor binary ever touches the
 // session's transcript.
-func (c *controller) killAndReap(ctx context.Context, old shimclient.Client, exited <-chan shimapi.ExitInfo, ws ids.WorkspaceID, reason RelaunchReason, why string, fields dlog.Context) error {
+func (c *controller) killAndReap(ctx context.Context, old ShimClient, exited <-chan shimapi.ExitInfo, ws ids.WorkspaceID, reason RelaunchReason, why string, fields dlog.Context) error {
 	if err := old.Kill(ctx, shimapi.KillAttribution{
 		Actor:  "rollout.relaunch",
 		Reason: fmt.Sprintf("%s during a %s relaunch", why, reason),

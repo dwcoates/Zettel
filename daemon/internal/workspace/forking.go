@@ -20,7 +20,6 @@ import (
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimclient"
 )
 
 // A FORK IS MADE AT ITS FIRST BRING-UP (docs/protobuf-design/fork-lineage.md).
@@ -100,7 +99,7 @@ type madeFork struct {
 
 // makeFork makes WS's pending fork through CLIENT (the child's held shim) and
 // records it, answering the vendor session id the bring-up resumes.
-func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
+func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent": string(pending.Parent)})
 	if pending.Own() {
 		return f.makeOwnFork(ctx, log, ws, client, pending)
@@ -202,7 +201,7 @@ func (f *Fleet) forkRolledBack(ctx context.Context, log dlog.Logger, ws ids.Work
 // is filed under, which the create read from the file. What was rolled back in
 // it no record here says, so a file whose end a rollback dropped, with nothing
 // sent since, is forked with that end.
-func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
+func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent_vendor_session_id": pending.ParentVendorSessionID})
 	settled := context.WithoutCancel(ctx) // see start
 	dir, root, err := f.ownForkLocation(settled, log, ws, pending)
@@ -476,7 +475,7 @@ func (f *Fleet) forkPointHere(ctx context.Context, log dlog.Logger, parent ids.W
 
 // shimForkPoint answers where the shim behind CLIENT says a fork of its
 // conversation ends.
-func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Client) (*conversationv1.ForkCut, error) {
+func shimForkPoint(ctx context.Context, log dlog.Logger, client ShimClient) (*conversationv1.ForkCut, error) {
 	resp, err := client.GetForkPoint(ctx, &shimv1.GetForkPointRequest{})
 	if err != nil {
 		if cut := startCut(ctx, log, "the parent shim's fork point", err); cut != nil {
@@ -631,7 +630,7 @@ func (f *Fleet) LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent 
 // by, because the record trails it; the record stands in where the point has
 // none (conversation.v1.ForkCut.rolled_back). The rows left out are those either
 // names: the parent's feed draws neither.
-func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client, ws, parent ids.WorkspaceID, source forkSource, point *conversationv1.ForkCut) (madeFork, error) {
+func forkThrough(ctx context.Context, log dlog.Logger, client ShimClient, ws, parent ids.WorkspaceID, source forkSource, point *conversationv1.ForkCut) (madeFork, error) {
 	rolledBack := turnIDs(source.rolledBack)
 	if stated := point.GetRolledBack(); stated != nil {
 		rolledBack = stated.GetTurns()

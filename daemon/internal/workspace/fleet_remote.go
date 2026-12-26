@@ -9,7 +9,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // opRemoteLifecycle is the operation the fleet's acts for the remote lifecycle
@@ -29,7 +28,7 @@ const opRemoteLifecycle = "daemon.workspace.remote_lifecycle"
 // payInPlaceOfGate answers a cold refusal of the remote-control workspace WS
 // by starting again with the pay remediation, the one a cold gate's pay answer
 // sends.
-func (f *Fleet) payInPlaceOfGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, attempt *attemptTiming, cold *conversationv1.SessionCold) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) payInPlaceOfGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, src source, session sessionstate.Session, configDir string, attempt *attemptTiming, cold *conversationv1.SessionCold) (*conversationv1.SessionStarted, error) {
 	fields := dlog.Context{"vendor_session_id": src.VendorSessionID, "context_tokens": cold.GetContextTokens()}
 	if src.ColdRemediation != nil {
 		// A RESUME THAT ALREADY CARRIES A REMEDIATION WAS REFUSED COLD DESPITE

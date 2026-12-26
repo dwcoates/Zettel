@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
 	"zettel/daemon/internal/lifecycleconfig"
 
 	"zettel/daemon/internal/chessboardrpc"
@@ -31,6 +32,7 @@ import (
 
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/workspace"
