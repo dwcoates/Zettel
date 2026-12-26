@@ -19,8 +19,10 @@ import (
 // workspace from the daemon's state file and the run from GitHub, and hands
 // its notice back to the daemon, which starts a turn on the workspace's shim.
 //
-// NOTHING WAITS FOR A POLL: the run is already finished when it is asked
-// about, and such a follow wakes the Watcher's own delivery.
+// The run is already finished when it is asked about, so the follow wakes the
+// Watcher's own delivery and nothing waits for its next poll. That it wakes is
+// internal/watcherserver's to prove: without it the poll would still tell the
+// run here, only later.
 //
 // THE DAEMON IS ITS OWN: the suite's shared one keeps its state in memory,
 // which another process cannot attach.
