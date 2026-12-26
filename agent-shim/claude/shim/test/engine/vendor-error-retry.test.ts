@@ -2601,6 +2601,38 @@ describe("networkFaultOpened", () => {
     expect([h.scheduler.pendingTimeout()?.delayMs, h.retry.awaitingNetwork()]).toEqual([76 * MINUTE, false]);
   });
 
+  it("cancels the busy beat of a retry whose network fault resolved and opened again", async () => {
+    // Arrange: the latch fired into a busy main agent.
+    const h = harness();
+    await failedTurnEnds(h, "turn-1", UNREACHABLE);
+    h.faultStanding = false;
+    h.delivery = { kind: "busy", detail: "a keep-alive is running" };
+    h.retry.networkFaultResolved();
+    await settle();
+    const askedAgainIn = h.scheduler.pendingTimeout()?.delayMs;
+    h.faultStanding = true;
+
+    // Act
+    h.retry.networkFaultOpened();
+
+    // Assert
+    expect([askedAgainIn, h.scheduler.pendingTimeout(), h.retry.awaitingNetwork()]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, undefined, true]);
+  });
+
+  it("cancels the busy beat of a retry owed since the vendor answered another turn", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.answered("vendor-turn");
+    h.faultStanding = true;
+
+    // Act
+    h.retry.networkFaultOpened();
+
+    // Assert
+    expect([h.scheduler.pendingTimeout(), h.retry.awaitingNetwork()]).toEqual([undefined, true]);
+  });
+
   it("does nothing while the latest retry runs as a turn", async () => {
     // Arrange
     const h = harness();
@@ -2626,6 +2658,127 @@ describe("networkFaultOpened", () => {
 
     // Assert
     expect(h.retry.awaitingNetwork()).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A retry due, or being delivered, while the network fault stands
+// ---------------------------------------------------------------------------
+
+describe("a retry under a standing network fault", () => {
+  const WITHHELD: ShimPromptDelivery = { kind: "unavailable", detail: "the prompt was withdrawn while its delivery waited" };
+  const NOT_SENT = "the network fault opened before the retry's prompt was submitted; the retry was not sent";
+
+  /** A chain whose retry was being delivered when the network fault opened: its delivery, left to the test, and whether the prompt was owed before and after. */
+  async function faultDuringDelivery(): Promise<{ h: Harness; owed: boolean[]; land: (delivery: ShimPromptDelivery | Error) => Promise<void> }> {
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    const { land } = heldDelivery(h);
+    await fire(h);
+    const before = h.stillOwed();
+    h.faultStanding = true;
+    h.retry.networkFaultOpened();
+    return { h, owed: [before, h.stillOwed()], land };
+  }
+
+  it("is not sent when its usage window's reset comes, and waits for the network", async () => {
+    // Arrange
+    const h = harness();
+    h.reading = usage({ five_hour: { utilization: 100, resetsAtMs: START + 76 * MINUTE } });
+    await failedTurnEnds(h, "turn-1", BLOCKING_LIMIT);
+    h.faultStanding = true;
+
+    // Act
+    await fire(h);
+
+    // Assert
+    expect([h.prompts, h.retry.awaitingNetwork()]).toEqual([[], true]);
+  });
+
+  it("is not to be submitted once the fault opened while its delivery waited", async () => {
+    // Act
+    const { owed } = await faultDuringDelivery();
+
+    // Assert
+    expect(owed).toEqual([true, false]);
+  });
+
+  it("waits for the network once its delivery withheld the prompt, and abandons nothing", async () => {
+    // Arrange
+    const { h, land } = await faultDuringDelivery();
+
+    // Act
+    await land(WITHHELD);
+
+    // Assert
+    expect({ latched: h.retry.awaitingNetwork(), timer: h.scheduler.pendingTimeout(), stated: h.states.at(-1) }).toEqual({
+      latched: true,
+      timer: undefined,
+      stated: { awaitingNetwork: true, attempt: 1, status: "API Error" },
+    });
+  });
+
+  it("asks again shortly when the fault that withheld the prompt resolved before the delivery returned", async () => {
+    // Arrange
+    const { h, land } = await faultDuringDelivery();
+    h.faultStanding = false;
+
+    // Act
+    await land(WITHHELD);
+
+    // Assert
+    expect([h.retry.awaitingNetwork(), h.scheduler.pendingTimeout()?.delayMs]).toEqual([false, VENDOR_ERROR_RETRY_BUSY_MS]);
+  });
+
+  it("records at INFO that the prompt was not sent", async () => {
+    // Arrange
+    const { land } = await faultDuringDelivery();
+    const before = logSinkMark();
+
+    // Act
+    await land(WITHHELD);
+
+    // Assert
+    expect(recordsSaying(logRecordsSince(before), NOT_SENT).map(({ level, context }) => [level, context["attempt"]])).toEqual([["info", 1]]);
+  });
+
+  it("waits for the network instead of asking a busy main agent again", async () => {
+    // Arrange
+    const { h, land } = await faultDuringDelivery();
+
+    // Act
+    await land({ kind: "busy", detail: "a keep-alive is running" });
+
+    // Assert
+    expect([h.retry.awaitingNetwork(), h.scheduler.pendingTimeout()]).toEqual([true, undefined]);
+  });
+
+  it("waits for the network once the vendor refused the prompt submitted in its place", async () => {
+    // Arrange
+    const { h, land } = await faultDuringDelivery();
+    const submission = submitting(h, "turn-2");
+    await land(WITHHELD);
+
+    // Act
+    await submission.refuse();
+
+    // Assert
+    expect([h.retry.standing(), h.retry.awaitingNetwork()]).toEqual([true, true]);
+  });
+
+  it("is submitted all the same when the user asked for it", async () => {
+    // Arrange
+    const h = harness();
+    h.faultStanding = true;
+    await failedTurnEnds(h, "turn-1", UNREACHABLE);
+    heldDelivery(h);
+
+    // Act
+    void h.retry.retryNow();
+    await settle();
+
+    // Assert
+    expect([h.prompts.length, h.stillOwed()]).toEqual([1, true]);
   });
 });
 

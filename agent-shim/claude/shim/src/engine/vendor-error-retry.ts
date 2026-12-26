@@ -58,7 +58,17 @@
  *   against no window: the fault has none, and the vendor-error window
  *   restarts at the next failure that reached the API. A retry already
  *   waiting out its interval when the fault opens moves onto the latch too
- *   ({@link VendorErrorRetry.networkFaultOpened}).
+ *   ({@link VendorErrorRetry.networkFaultOpened}), and so does one asking again
+ *   for a busy main agent, whatever it waited for before.
+ * - THE FAULT IS READ WHERE THE PROMPT IS HANDED OVER, NOT ONLY WHERE THE RETRY
+ *   IS DECIDED (2026-12-26). A fault can resolve and open again, or open while a
+ *   delivery waits for the send slot, and a retry decided before it was then
+ *   sent into it and cost a turn. So a retry that comes due under a standing
+ *   fault waits on the latch, and a delivery asks once more in the same step
+ *   that submits its prompt. A usage-limit retry keeps its instant while the
+ *   fault comes and goes, and is held to this only once that instant comes. The
+ *   user's own ask ({@link VendorErrorRetry.retryNow}) is sent regardless: they
+ *   may know better than the probe.
  * - A PROMPT SUBMITTED DURING THE WAIT TAKES THE SESSION (as below), and is
  *   sent at once: the daemon holds no prompt behind a retry Zettel owns
  *   (daemon resolve/footer/vendorblock.go). It fails the same way while the
@@ -312,6 +322,15 @@ type Mode =
   | { readonly kind: "usage_limit"; readonly window: ExhaustedWindow; readonly untilMs: number }
   /** When the session's network fault resolves: no timer, no window. */
   | { readonly kind: "network" };
+
+/** What set a retry going. */
+type Trigger =
+  /** Its instant, or the busy beat, came. */
+  | "due"
+  /** The network fault resolved. */
+  | "network"
+  /** The user asked for it. */
+  | "asked";
 
 /** What a chain's next retry waits for. */
 type Due =
@@ -737,7 +756,7 @@ export class VendorErrorRetry {
     this.cancelTimer();
     this.latched = false;
     LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "a retry was asked for now; Zettel makes it at once");
-    return this.retry(chain);
+    return this.retry(chain, "asked");
   }
 
   /**
@@ -762,27 +781,24 @@ export class VendorErrorRetry {
     }
     this.cancelTimer();
     LOGGER.info({ chain: chain.id, attempt: chain.retries + 1 }, "the API is reachable again; Zettel makes the scheduled retry at once");
-    void this.retry(chain);
+    void this.retry(chain, "network");
   }
 
   /**
-   * The session's network fault OPENED. A vendor-error retry waiting out its
-   * interval moves onto the latch: its timer would fire one retry into the
-   * outage, which could only fail unreachable and then wait on the latch
-   * anyway, and while it ran the workspace read as a running turn instead of
-   * its network fault. The retry is made when the fault resolves. A
-   * usage-limit retry keeps its instant, since what it waits for is the
-   * allowance's reset, and a retry already running as a turn, or one already
-   * on the latch, has no timer to move.
+   * The session's network fault OPENED. A retry on a timer moves onto the
+   * latch, whether it waits out its interval or asks again for a busy main
+   * agent: its timer would fire one retry into the outage, which could only
+   * fail unreachable and then wait on the latch anyway, and while it ran the
+   * workspace read as a running turn instead of its network fault. The retry is
+   * made when the fault resolves. A usage-limit retry keeps its instant, since
+   * what it waits for is the allowance's reset, and a retry already running as
+   * a turn, or one already on the latch, has no timer to move.
    */
   networkFaultOpened(): void {
     const chain = this.chain;
     if (this.stopped || chain === undefined || this.timer === undefined) return;
-    if (chain.mode?.kind !== "vendor_error") {
-      LOGGER.debug(
-        { chain: chain.id, mode: chain.mode?.kind ?? "" },
-        "the network fault opened; a retry not on the vendor-error cadence keeps its instant",
-      );
+    if (chain.mode?.kind === "usage_limit") {
+      LOGGER.debug({ chain: chain.id }, "the network fault opened; a usage-limit retry keeps its instant");
       return;
     }
     this.latch(chain);
@@ -815,7 +831,7 @@ export class VendorErrorRetry {
       { chain: chain.id, attempt: chain.retries + 1, how },
       "the network fault resolved; Zettel makes the retry that waited for the network",
     );
-    void this.retry(chain);
+    void this.retry(chain, "network");
     return true;
   }
 
@@ -990,7 +1006,7 @@ export class VendorErrorRetry {
     }
     const handle = this.deps.scheduler.setTimeout(() => {
       this.timer = undefined;
-      void this.retry(chain);
+      void this.retry(chain, "due");
     }, delayMs);
     this.timer = { handle, atMs };
     return atMs;
@@ -1016,15 +1032,25 @@ export class VendorErrorRetry {
     this.deps.state(this.pending);
   }
 
-  private async retry(chain: Chain): Promise<RetryNowOutcome> {
+  /**
+   * CHAIN's retry could not be made now: it waits for the network while the
+   * fault stands, and otherwise asks again on the busy beat.
+   */
+  private askAgain(chain: Chain): void {
+    if (this.deps.network.faultStands()) this.latch(chain);
+    else this.schedule(chain, VENDOR_ERROR_RETRY_BUSY_MS);
+  }
+
+  /** Make CHAIN's next retry, set going by TRIGGER. */
+  private async retry(chain: Chain, trigger: Trigger): Promise<RetryNowOutcome> {
     if (this.chain !== chain) return { kind: "nothing_scheduled" };
     // ONE DELIVERY AT A TIME: the one awaited decides what comes next.
     if (chain.delivering) return { kind: "busy", detail: "the retry is already being delivered" };
     // NO RETRY IS MADE INTO AN OUTAGE: it waits on the latch, stated as every
     // other retry that waits for the network is.
-    if (chain.answered && this.deps.network.faultStands()) {
+    if ((chain.answered || trigger === "due") && this.deps.network.faultStands()) {
       this.latch(chain);
-      LOGGER.info({ chain: chain.id }, "the network fault stands; the owed retry waits for it to resolve");
+      LOGGER.info({ chain: chain.id, trigger }, "the network fault stands; the owed retry waits for it to resolve");
       return { kind: "busy", detail: "the network fault stands" };
     }
     this.latched = false;
@@ -1034,9 +1060,16 @@ export class VendorErrorRetry {
     // 2026-10-21).
     this.stateAttempt(chain);
     let delivery: ShimPromptDelivery;
+    // WHETHER THE FAULT WITHHELD THE PROMPT at the point of submission.
+    const network = { withheld: false };
+    const stillOwed = (): boolean => {
+      if (this.chain !== chain) return false;
+      network.withheld = trigger !== "asked" && this.deps.network.faultStands();
+      return !network.withheld;
+    };
     chain.delivering = true;
     try {
-      delivery = await this.deps.deliver(vendorErrorRetryPrompt(attempt), () => this.chain === chain);
+      delivery = await this.deps.deliver(vendorErrorRetryPrompt(attempt), stillOwed);
     } catch (err) {
       const cause = err instanceof Error ? err.message : String(err);
       if (this.chain !== chain) return { kind: "ended", detail: cause };
@@ -1071,9 +1104,14 @@ export class VendorErrorRetry {
         LOGGER.debug({ chain: chain.id, attempt, detail: delivery.detail }, "the main agent is busy; the retry asks again shortly");
         // A TURN THAT FAILED WHILE THE DELIVERY WAS AWAITED already decided
         // when the retry is made.
-        if (this.dueOf(chain) === undefined) this.schedule(chain, VENDOR_ERROR_RETRY_BUSY_MS);
+        if (this.dueOf(chain) === undefined) this.askAgain(chain);
         return { kind: "busy", detail: delivery.detail };
       case "unavailable":
+        if (network.withheld) {
+          LOGGER.info({ chain: chain.id, attempt }, "the network fault opened before the retry's prompt was submitted; the retry was not sent");
+          if (this.dueOf(chain) === undefined) this.askAgain(chain);
+          return { kind: "busy", detail: "the network fault stands" };
+        }
         {
           const why = LOGGER.message("the session cannot take the retry prompt; the failed turn keeps its failure");
           this.endDelivery(chain, delivery.detail, () =>
