@@ -3503,7 +3503,8 @@ func (x *RosterOpenRowSpaceOneShotsCount) GetHidden() uint32 {
 // as standard rows (RosterRow.queue carries each merge's standing); its
 // header carries what is the queue's own:
 //
-//	╭─ ⇅ Merge queue (4)  last merge 3m ago ───────────╮  header: glyph · name · last merge
+//	╭─ ⇅ Merge queue (4) ──────────────────────────────╮  header: glyph · name
+//	│            last merge 3m ago - 2 today           │  last merge, centered
 //	│   ● deploy-check-flake                    1m 40s │  the lead's own workspace
 //	│   ● ledger-sync-retry  testing            4m 12s │  members, standard rows
 //	╰──────────────────────────────────────────────────╯
@@ -3530,8 +3531,8 @@ type RosterOpenRowSpaceMergeQueue struct {
 	// (6)"), folded or not: how many workspaces under the space have a folded
 	// tab (RosterOpenRowSpaceMergeQueueCount.hidden). Always set.
 	Count *RosterOpenRowSpaceMergeQueueCount `protobuf:"bytes,6,opt,name=count,proto3" json:"count,omitempty"`
-	// WHEN THE REPOSITORY'S LAST MERGE LANDED, drawn after the header's name as
-	// "last merge D ago - N today", folded or not, in the name's own ink in a
+	// WHEN THE REPOSITORY'S LAST MERGE LANDED, drawn centered on its own line
+	// under the header's name as "last merge D ago - N today", folded or not, in the name's own ink in a
 	// smaller, regular weight. UNSET while no merge of the repository ever landed.
 	LastMerge *RosterOpenRowSpaceMergeQueueLastMerge `protobuf:"bytes,7,opt,name=last_merge,json=lastMerge,proto3,oneof" json:"last_merge,omitempty"`
 	// WHAT THE QUEUE'S LAST DEPLOY IS AT, drawn right after the header's name in

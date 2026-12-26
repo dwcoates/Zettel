@@ -1894,7 +1894,8 @@ export const RosterOpenRowSpaceOneShotsCountSchema: GenMessage<RosterOpenRowSpac
  * as standard rows (RosterRow.queue carries each merge's standing); its
  * header carries what is the queue's own:
  *
- *   ╭─ ⇅ Merge queue (4)  last merge 3m ago ───────────╮  header: glyph · name · last merge
+ *   ╭─ ⇅ Merge queue (4) ──────────────────────────────╮  header: glyph · name
+ *   │            last merge 3m ago - 2 today           │  last merge, centered
  *   │   ● deploy-check-flake                    1m 40s │  the lead's own workspace
  *   │   ● ledger-sync-retry  testing            4m 12s │  members, standard rows
  *   ╰──────────────────────────────────────────────────╯
@@ -1956,8 +1957,8 @@ export type RosterOpenRowSpaceMergeQueue = Message<"frontend.v1.RosterOpenRowSpa
   count?: RosterOpenRowSpaceMergeQueueCount | undefined;
 
   /**
-   * WHEN THE REPOSITORY'S LAST MERGE LANDED, drawn after the header's name as
-   * "last merge D ago - N today", folded or not, in the name's own ink in a
+   * WHEN THE REPOSITORY'S LAST MERGE LANDED, drawn centered on its own line
+   * under the header's name as "last merge D ago - N today", folded or not, in the name's own ink in a
    * smaller, regular weight. UNSET while no merge of the repository ever landed.
    *
    * @generated from field: optional frontend.v1.RosterOpenRowSpaceMergeQueueLastMerge last_merge = 7;
