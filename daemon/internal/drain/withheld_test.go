@@ -20,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // backlogged registers one workspace with a live, free session, and hides it.
@@ -642,7 +641,7 @@ func TestAWithheldStandDownWhoseQueuesCannotBeReadIsDropped(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.backlogged(t)
-	h.c.deps.DB = sweepReadErrDB{DB: h.c.deps.DB, read: "queues", err: errors.New("database is locked")}
+	h.c.deps.DB = sweepReadErrDB{State: h.c.deps.DB, read: "queues", err: errors.New("database is locked")}
 
 	// Act
 	h.c.StandDownWithheld(ws, WithheldCacheLapse)
@@ -722,7 +721,7 @@ func TestAWithheldStandDownStatesItsHold(t *testing.T) {
 
 // readCountingDB counts the arrangement and merge-queue reads made through it.
 type readCountingDB struct {
-	wsm.DB
+	State
 	mu                   sync.Mutex
 	arrangements, queues int
 }
@@ -731,14 +730,14 @@ func (d *readCountingDB) ReadArrangement(ctx context.Context) (viewstate.Arrange
 	d.mu.Lock()
 	d.arrangements++
 	d.mu.Unlock()
-	return d.DB.ReadArrangement(ctx)
+	return d.State.ReadArrangement(ctx)
 }
 
 func (d *readCountingDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	d.mu.Lock()
 	d.queues++
 	d.mu.Unlock()
-	return d.DB.AllMergeQueues(ctx)
+	return d.State.AllMergeQueues(ctx)
 }
 
 // counts answers the arrangement and merge-queue reads made so far.
@@ -778,7 +777,7 @@ func TestAWithheldStandDownReadsNoArrangementAndTheQueuesOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			reads := &readCountingDB{}
-			h := newHarness(t, func(d *Deps) { reads.DB = d.DB; d.DB = reads })
+			h := newHarness(t, func(d *Deps) { reads.State = d.DB; d.DB = reads })
 			ws := tt.withhold(t, h)
 
 			// Act
@@ -830,7 +829,7 @@ func TestAWithheldStandDownsReadIsLevelledByItsCause(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			ws := h.backlogged(t)
-			h.c.deps.DB = sweepReadErrDB{DB: h.c.deps.DB, read: tt.read, err: tt.err}
+			h.c.deps.DB = sweepReadErrDB{State: h.c.deps.DB, read: tt.read, err: tt.err}
 
 			// Act
 			h.c.StandDownWithheld(ws, WithheldCacheLapse)

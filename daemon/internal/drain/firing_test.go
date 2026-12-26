@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // waitBound bounds each wait on the loop's goroutine. Every step it bounds
@@ -348,26 +347,26 @@ func TestNewRefusesWithoutAnEldersGoneAnswer(t *testing.T) {
 
 // shortOnceDB refuses the first read of one kind with ENFILE, once armed.
 type shortOnceDB struct {
-	wsm.DB
+	State
 	schedule, list *atomic.Bool
 }
 
-func newShortOnceDB(db wsm.DB) shortOnceDB {
-	return shortOnceDB{DB: db, schedule: &atomic.Bool{}, list: &atomic.Bool{}}
+func newShortOnceDB(db State) shortOnceDB {
+	return shortOnceDB{State: db, schedule: &atomic.Bool{}, list: &atomic.Bool{}}
 }
 
 func (d shortOnceDB) DrainSchedule(ctx context.Context) (*deploystate.DrainSchedule, error) {
 	if d.schedule.Swap(false) {
 		return nil, syscall.ENFILE
 	}
-	return d.DB.DrainSchedule(ctx)
+	return d.State.DrainSchedule(ctx)
 }
 
 func (d shortOnceDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if d.list.Swap(false) {
 		return nil, syscall.ENFILE
 	}
-	return d.DB.ListWorkspaces(ctx)
+	return d.State.ListWorkspaces(ctx)
 }
 
 // A SHORTAGE ON THE WAY TO A FIRE COSTS IT A BACKOFF, NEVER THE DRAIN LOOP.

@@ -994,9 +994,10 @@ func (noSession) KeepAlive(context.Context, ids.WorkspaceID) (*shimv1.SendKeepal
 	panic("drain: a test's remote lifecycle sent a keep-alive")
 }
 
-// testLifecycles is the lifecycle registry over DB, the real in-memory store.
-func testLifecycles(db wsm.DB, log dlog.Logger) *lifecycle.Registry {
-	return lifecycle.NewRegistry(db,
+// testLifecycles is the lifecycle registry over STANDINGS: the harness's real
+// in-memory store, or a reader of it that fails.
+func testLifecycles(standings lifecycle.Standings, log dlog.Logger) *lifecycle.Registry {
+	return lifecycle.NewRegistry(standings,
 		func(ws ids.WorkspaceID) *ordinary.Lifecycle { return ordinary.New(ws, noGates{}) },
 		func(ws ids.WorkspaceID) *remote.Lifecycle { return remote.New(ws, noSession{}, log) },
 		log)
@@ -1009,10 +1010,10 @@ func testLifecycles(db wsm.DB, log dlog.Logger) *lifecycle.Registry {
 // The controller treats such a lead as it treats any listed workspace; it is
 // the tests' counts that it would shift. A subsection's lead, which a test
 // makes on purpose, stays listed.
-type withoutBuiltInLeads struct{ wsm.DB }
+type withoutBuiltInLeads struct{ State }
 
 func (d withoutBuiltInLeads) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
-	all, err := d.DB.ListWorkspaces(ctx)
+	all, err := d.State.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}

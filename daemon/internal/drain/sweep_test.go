@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSweepHibernatesAnIdleFreeSession(t *testing.T) {
@@ -1358,7 +1357,7 @@ func TestSweepStillRecordsAGenuineDirectiveFailureAtError(t *testing.T) {
 // scheduleErrDB fails every schedule read with one error, leaving the rest of
 // the store exactly as it is.
 type scheduleErrDB struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -1383,7 +1382,7 @@ func TestRunLevelsTheScheduleReadByWhetherTheLoopWasCancelled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t, func(d *Deps) { d.DB = scheduleErrDB{DB: d.DB, err: tt.readErr} })
+			h := newHarness(t, func(d *Deps) { d.DB = scheduleErrDB{State: d.DB, err: tt.readErr} })
 
 			// Act
 			err := h.c.Run(context.Background())
@@ -1553,7 +1552,7 @@ func TestSweepParksAQueuedSessionIdlePastTwiceTheCutoff(t *testing.T) {
 // sweepReadErrDB fails one of the sweep's reads with one error, leaving the
 // rest of the store exactly as it is.
 type sweepReadErrDB struct {
-	wsm.DB
+	State
 	read string
 	err  error
 }
@@ -1562,42 +1561,42 @@ func (d sweepReadErrDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Wo
 	if d.read == "list" {
 		return nil, d.err
 	}
-	return d.DB.ListWorkspaces(ctx)
+	return d.State.ListWorkspaces(ctx)
 }
 
 func (d sweepReadErrDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	if d.read == "queues" {
 		return nil, d.err
 	}
-	return d.DB.AllMergeQueues(ctx)
+	return d.State.AllMergeQueues(ctx)
 }
 
 func (d sweepReadErrDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.read == "workspace" {
 		return workspacestate.Workspace{}, d.err
 	}
-	return d.DB.Workspace(ctx, ws)
+	return d.State.Workspace(ctx, ws)
 }
 
 func (d sweepReadErrDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if d.read == "session" {
 		return sessionstate.Session{}, false, d.err
 	}
-	return d.DB.Session(ctx, ws)
+	return d.State.Session(ctx, ws)
 }
 
 func (d sweepReadErrDB) MergeQueue(ctx context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	if d.read == "queue" {
 		return nil, d.err
 	}
-	return d.DB.MergeQueue(ctx, repo)
+	return d.State.MergeQueue(ctx, repo)
 }
 
 func (d sweepReadErrDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	if d.read == "sessions" {
 		return nil, d.err
 	}
-	return d.DB.Sessions(ctx)
+	return d.State.Sessions(ctx)
 }
 
 // TestSweepLevelsEachReadByWhetherTheLoopWasCancelled pins the level of every
@@ -1622,7 +1621,7 @@ func TestSweepLevelsEachReadByWhetherTheLoopWasCancelled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t, func(d *Deps) { d.DB = sweepReadErrDB{DB: d.DB, read: tt.read, err: tt.readErr} })
+			h := newHarness(t, func(d *Deps) { d.DB = sweepReadErrDB{State: d.DB, read: tt.read, err: tt.readErr} })
 			h.workspace(t, instant.Add(-2*time.Hour))
 
 			// Act
@@ -1647,18 +1646,18 @@ func TestSweepLevelsEachReadByWhetherTheLoopWasCancelled(t *testing.T) {
 
 // sweepReadCountDB counts the sweep's session reads, single and bulk.
 type sweepReadCountDB struct {
-	wsm.DB
+	State
 	single, bulk *int
 }
 
 func (d sweepReadCountDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	*d.single++
-	return d.DB.Session(ctx, ws)
+	return d.State.Session(ctx, ws)
 }
 
 func (d sweepReadCountDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	*d.bulk++
-	return d.DB.Sessions(ctx)
+	return d.State.Sessions(ctx)
 }
 
 // TestSweepReadsEverySessionAtOnce pins the sweep onto the shared bulk index:
@@ -1667,7 +1666,7 @@ func (d sweepReadCountDB) Sessions(ctx context.Context) ([]sessionstate.Session,
 func TestSweepReadsEverySessionAtOnce(t *testing.T) {
 	// Arrange
 	var single, bulk int
-	h := newHarness(t, func(d *Deps) { d.DB = sweepReadCountDB{DB: d.DB, single: &single, bulk: &bulk} })
+	h := newHarness(t, func(d *Deps) { d.DB = sweepReadCountDB{State: d.DB, single: &single, bulk: &bulk} })
 	for range 3 {
 		h.workspace(t, instant.Add(-2*time.Hour))
 	}
@@ -1762,19 +1761,12 @@ func TestEveryTriggerLeavesTheOnePark(t *testing.T) {
 	}
 }
 
-// remoteControlFailingDB fails every remote-control read, and the standing the
-// lifecycle registry derives from it.
-type remoteControlFailingDB struct {
-	wsm.DB
-	err error
-}
+// failingStandings fails the standing the lifecycle registry derives a
+// workspace's remote-control mode from.
+type failingStandings struct{ err error }
 
-func (d remoteControlFailingDB) Standing(context.Context, ids.WorkspaceID) (sessionstate.Standing, error) {
-	return nil, d.err
-}
-
-func (d remoteControlFailingDB) RemoteControl(context.Context, ids.WorkspaceID) (sessionstate.RemoteControl, error) {
-	return sessionstate.RemoteControl{}, d.err
+func (f failingStandings) Standing(context.Context, ids.WorkspaceID) (sessionstate.Standing, error) {
+	return nil, f.err
 }
 
 // standDownPath is one trigger of the one park, asked for WS.
@@ -1996,8 +1988,7 @@ func TestAnUnreadableRemoteControlModeStandsNothingDown(t *testing.T) {
 		t.Run(path.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
-				d.DB = remoteControlFailingDB{DB: d.DB, err: errFake}
-				d.Lifecycles = testLifecycles(d.DB, d.Log.Global())
+				d.Lifecycles = testLifecycles(failingStandings{err: errFake}, d.Log.Global())
 			})
 			ws := h.sectionable(t, instant)
 			path.withhold(t, h, ws)
@@ -2027,8 +2018,7 @@ func TestARemoteControlModeReadCutByTheExitStandsNothingDownAndRecordsNoError(t 
 		t.Run(path.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
-				d.DB = remoteControlFailingDB{DB: d.DB, err: context.Canceled}
-				d.Lifecycles = testLifecycles(d.DB, d.Log.Global())
+				d.Lifecycles = testLifecycles(failingStandings{err: context.Canceled}, d.Log.Global())
 			})
 			ws := h.sectionable(t, instant)
 			path.withhold(t, h, ws)
@@ -2216,12 +2206,12 @@ func TestNewRefusesWithoutTheLifecycleRegistry(t *testing.T) {
 // cancelAfterParkDB cancels the park's context once its last write lands:
 // the sweep pass or the daemon leaving the moment the park returns.
 type cancelAfterParkDB struct {
-	wsm.DB
+	State
 	cancel context.CancelFunc
 }
 
 func (d cancelAfterParkDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *ids.ProcessIdentity) error {
-	err := d.DB.SetSpawnedShim(ctx, ws, spawn)
+	err := d.State.SetSpawnedShim(ctx, ws, spawn)
 	d.cancel()
 	return err
 }
@@ -2233,7 +2223,7 @@ func TestAParkObservesItsIdleTimeThoughItsCallerHasLeft(t *testing.T) {
 	defer cancel()
 	h := newHarness(t, func(d *Deps) {
 		d.Parks = parks
-		d.DB = cancelAfterParkDB{DB: d.DB, cancel: cancel}
+		d.DB = cancelAfterParkDB{State: d.DB, cancel: cancel}
 		d.Detach = func(_ ids.WorkspaceID, run func(context.Context)) { run(ctx) }
 	})
 	ws := h.workspace(t, instant)
@@ -2261,7 +2251,7 @@ func TestAParkObservesItsIdleTimeThoughItsCallerHasLeft(t *testing.T) {
 // sweep's operation.
 func TestRunEndsWhenTheSweepAfterItsWaitFails(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = resumeFailingDB{DB: d.DB, list: errFake} })
+	h := newHarness(t, func(d *Deps) { d.DB = resumeFailingDB{State: d.DB, list: errFake} })
 	done := make(chan error, 1)
 
 	// Act
@@ -2316,7 +2306,7 @@ func TestRunTakesTheNextSweepAfterAShortageRefusedOne(t *testing.T) {
 
 // forgottenDB answers a workspace forgotten during its park: its session and
 // its lease are gone with it.
-type forgottenDB struct{ wsm.DB }
+type forgottenDB struct{ State }
 
 func (d forgottenDB) SetShimPID(context.Context, ids.WorkspaceID, *int) error {
 	return state.ErrNotFound
@@ -2330,7 +2320,7 @@ func (d forgottenDB) ReleaseLease(context.Context, ids.LeaseID) error {
 // errors: the shim pid's clear (SetShimPID), then the spawn pid's
 // (SetSpawnedShim). A nil error lets the write land.
 type parkWriteFailingDB struct {
-	wsm.DB
+	State
 	shimPID, spawned error
 }
 
@@ -2338,14 +2328,14 @@ func (d parkWriteFailingDB) SetShimPID(ctx context.Context, ws ids.WorkspaceID, 
 	if d.shimPID != nil {
 		return d.shimPID
 	}
-	return d.DB.SetShimPID(ctx, ws, pid)
+	return d.State.SetShimPID(ctx, ws, pid)
 }
 
 func (d parkWriteFailingDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *ids.ProcessIdentity) error {
 	if d.spawned != nil {
 		return d.spawned
 	}
-	return d.DB.SetSpawnedShim(ctx, ws, spawn)
+	return d.State.SetSpawnedShim(ctx, ws, spawn)
 }
 
 // EVERY RECORD WRITE OF A PARK CLASSIFIES A NOT-FOUND ALIKE: a forget landing
@@ -2356,25 +2346,25 @@ func TestAParksRecordWritesClassifyAForgottenWorkspaceAlike(t *testing.T) {
 	const forgotten = "the workspace was forgotten during its park; nothing is left to record"
 	tests := []struct {
 		name      string
-		db        func(wsm.DB) wsm.DB
+		db        func(State) State
 		wantError string
 	}{
 		{
 			name: "the shim pid's clear finds the workspace forgotten",
-			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, shimPID: state.ErrNotFound} },
+			db:   func(db State) State { return parkWriteFailingDB{State: db, shimPID: state.ErrNotFound} },
 		},
 		{
 			name:      "the shim pid's clear fails otherwise",
-			db:        func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, shimPID: errFake} },
+			db:        func(db State) State { return parkWriteFailingDB{State: db, shimPID: errFake} },
 			wantError: "could not clear the parked session's shim pid",
 		},
 		{
 			name: "the forget lands between the two writes",
-			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, spawned: state.ErrNotFound} },
+			db:   func(db State) State { return parkWriteFailingDB{State: db, spawned: state.ErrNotFound} },
 		},
 		{
 			name:      "the spawn pid's clear fails otherwise",
-			db:        func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, spawned: errFake} },
+			db:        func(db State) State { return parkWriteFailingDB{State: db, spawned: errFake} },
 			wantError: "could not clear the parked workspace's recorded spawn pid",
 		},
 	}
@@ -2420,7 +2410,7 @@ func TestAParksRecordWritesClassifyAForgottenWorkspaceAlike(t *testing.T) {
 // went with it, so nothing is recorded at ERROR or WARN.
 func TestAWorkspaceForgottenDuringItsParkRecordsNoError(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = forgottenDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = forgottenDB{State: d.DB} })
 	h.workspace(t, instant.Add(-2*time.Hour))
 
 	// Act

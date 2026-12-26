@@ -32,7 +32,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/wsm"
 )
 
 // Controller is the drain and idle-sweep surface.
@@ -150,7 +149,7 @@ type Controller interface {
 // Deps are the controller's collaborators.
 type Deps struct {
 	// DB holds the schedule and the last-engagement facts.
-	DB wsm.DB
+	DB State
 	// Why mirrors the drain's last unfinished word on each session's
 	// stand-down (held back busy, kept because shown), for the sessions-up
 	// gauge (zettel_sessions_up). It only measures: nil mirrors nothing.

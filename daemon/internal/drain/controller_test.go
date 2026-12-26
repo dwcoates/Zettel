@@ -17,7 +17,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestSchedulePersistsTheScheduleInForce(t *testing.T) {
@@ -1683,7 +1682,7 @@ func TestFireStatesAnotherHoldersLeaseAtInfo(t *testing.T) {
 
 // failingAcquireDB is a state client whose every lease acquisition fails for a
 // reason that is not arbitration.
-type failingAcquireDB struct{ wsm.DB }
+type failingAcquireDB struct{ State }
 
 func (failingAcquireDB) AcquireLease(context.Context, ids.WorkspaceID, sessionstate.LeaseHolder, sessionstate.LeasePolicy) (sessionstate.Lease, error) {
 	return sessionstate.Lease{}, errFake
@@ -1693,7 +1692,7 @@ func (failingAcquireDB) AcquireLease(context.Context, ids.WorkspaceID, sessionst
 // for any reason but another holder is a real failure, and stays loud.
 func TestFireRecordsAFailedAcquisitionAtError(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = failingAcquireDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = failingAcquireDB{State: d.DB} })
 	h.workspace(t, instant)
 	schedule := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 
@@ -1803,7 +1802,7 @@ func TestReadFailedLevelsByTheCause(t *testing.T) {
 }
 
 // failingClearDB is a store that cannot clear the schedule in force.
-type failingClearDB struct{ wsm.DB }
+type failingClearDB struct{ State }
 
 func (failingClearDB) ClearDrainSchedule(context.Context) error { return errFake }
 
@@ -1818,7 +1817,7 @@ func TestEndSpentScheduleClearsOnlyTheScheduleTheExitIsFor(t *testing.T) {
 		fire      bool
 		exitErr   error
 		since     *deploystate.DrainSchedule
-		db        func(wsm.DB) wsm.DB
+		db        func(State) State
 		wantInDB  *deploystate.DrainSchedule
 		wantLevel string
 	}{
@@ -1826,7 +1825,7 @@ func TestEndSpentScheduleClearsOnlyTheScheduleTheExitIsFor(t *testing.T) {
 		{name: "a schedule not fired stands", wantInDB: &spent, wantLevel: "debug"},
 		{name: "a schedule put in force since stands", fire: true, since: &later, wantInDB: &later, wantLevel: "debug"},
 		{name: "a schedule whose exit could not start stands", fire: true, exitErr: errFake, wantInDB: &spent, wantLevel: "debug"},
-		{name: "a clear that fails is an error", fire: true, db: func(db wsm.DB) wsm.DB { return failingClearDB{db} }, wantInDB: &spent, wantLevel: "error"},
+		{name: "a clear that fails is an error", fire: true, db: func(db State) State { return failingClearDB{db} }, wantInDB: &spent, wantLevel: "error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
