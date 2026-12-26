@@ -1,0 +1,62 @@
+# What else leaves internal/wsm before every package names the rows' own
+# packages, for daemon/reposcans/movedecls -spec: the plain values that alone
+# still tied a package to the store.
+#
+# Left with the store, which each of them runs on or reads: SessionsByWorkspace
+# and StateAlone (a statement), LayoutVersion and ChainKind (the list of layout
+# steps), SlotsOf (the derivation every queue write stamps), the reading of a
+# stored feed row, and what only the composition names.
+internal/wsm	QueueBatching	internal/state/mergestate
+internal/wsm	QueueBatch	internal/state/mergestate
+internal/wsm	BatchMember	internal/state/mergestate
+internal/wsm	LeftOut	internal/state/mergestate
+internal/wsm	RebasePlan	internal/state/mergestate
+internal/wsm	BatchTold	internal/state/mergestate
+internal/wsm	BatchBase	internal/state/mergestate
+internal/wsm	RebasedMerge	internal/state/mergestate
+internal/wsm	MediatorMaking	internal/state/mergestate
+internal/wsm	BatchPass	internal/state/mergestate
+internal/wsm	BatchRequest	internal/state/mergestate
+internal/wsm	BatchEnded	internal/state/mergestate
+internal/wsm	rebasedKept	internal/state/mergestate
+internal/wsm	TestNoteRebasedForgetsTheOldestNothingWasLeftOutFor	internal/state/mergestate
+internal/wsm	ErrMergeAheadReturned	internal/state/mergestate
+internal/wsm	MergeLeftAheadDidNotLand	internal/state/mergestate
+internal/wsm	NamedMerges	internal/state/mergestate
+internal/wsm	OperationKind	internal/state/filestate
+internal/wsm	OperationRead	internal/state/filestate
+internal/wsm	OperationWrite	internal/state/filestate
+internal/wsm	ConnectionRole	internal/state/filestate
+internal/wsm	ConnectionReader	internal/state/filestate
+internal/wsm	ConnectionWriter	internal/state/filestate
+internal/wsm	OperationUse	internal/state/filestate
+internal/wsm	OperationUses	internal/state/filestate
+internal/wsm	FileSpace	internal/state/filestate
+internal/wsm	FreeSpaceKept	internal/state/filestate
+internal/wsm	LogBytesKept	internal/state/filestate
+internal/wsm	CompactionBound	internal/state/filestate
+internal/wsm	StoredRowMoves	internal/state/filestate
+internal/wsm	StoredRowsMoving	internal/state/filestate
+internal/wsm	StoredRowsMoved	internal/state/filestate
+internal/wsm	StoredRowMoveFailed	internal/state/filestate
+internal/wsm	MigrationKind	internal/state/filestate
+internal/wsm	migrationUnmarked	internal/state/filestate	MigrationUnmarked
+internal/wsm	MigrationAdditive	internal/state/filestate
+internal/wsm	MigrationBreaking	internal/state/filestate
+internal/wsm	MigrationContract	internal/state/filestate
+internal/wsm	MigrationConstraint	internal/state/filestate
+internal/wsm	MigrationKind.deferred	-	Deferred
+internal/wsm	FileSpace.fields	-	Fields
+internal/wsm	Registry	internal/state/workspacestate
+internal/wsm	RegistryStamp	internal/state/workspacestate
+internal/wsm	OthersMark	internal/state/workspacestate
+internal/wsm	CardAddressees	internal/state/workspacestate
+internal/wsm	ServiceCardIntake	internal/state/linkstate
+internal/wsm	ServiceCardQuestion	internal/state/linkstate
+internal/wsm	ServiceCardQuestionBegun	internal/state/linkstate
+internal/wsm	ServiceCreateFailureReported	internal/state/linkstate
+internal/wsm	ServingClaim	internal/state/sessionstate
+internal/wsm	PaintedMergeTestsRunOutput	internal/mergeapi
+internal/wsm	StripMergeTestsRunOutput	internal/mergeapi
+internal/wsm	RefusedByShortage	internal/sqlrows
+internal/wsm	NewSummaryID	internal/ids
