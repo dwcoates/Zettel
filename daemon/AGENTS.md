@@ -3620,18 +3620,17 @@ a daemon that gives a workspace up first waits for its own
 the newest publishes no roster (`newestInteracted`). The module-root
 AGENTS.md section "The viewed mode" owns the cross-surface invariant.
 
-## A merge queue member's timer counts its label
+## A merge's status is one record
 
-Owner ruling, 2026-12-25 (`internal/resolve/sidebar/queuelabel.go`): while a
-row draws a word of active work in its merge queue's space ("testing", "fixing
-tests"), its when-column counts from when the workspace was last given that
-word; with no such word it counts the merge's whole time in the queue.
+Owner ruling, 2026-12-26 (`docs/developer/merge-record.md`): where a merge
+stands is one append-only history (`internal/mergerecord`), written only by
+`internal/merge` and projected once. The footer, the sidebar row and the merge
+bubble's head carry that `frontend.v1.MergeRecord` and word nothing of their
+own; `reposcans/daemonrules/internal_mergerecord_rules_test.go` holds it.
 
-- `noteQueueLabels` stamps the word when the drawn one changes, and hands it to
-  the queue label sink (`rosterQueueLabels`, `wsm.SetQueueLabel`, layout 269),
-  so a restart counts on from the same instant.
-- A workspace in no queue keeps its label: a daemon renders before it is told
-  any queue. The label goes when the workspace next stands in a queue without one.
+- A row carrying a live record counts from when its current step began
+  (`mergerecord.CurrentStepStartedMS`).
+- In a batch, only the mediator's row carries the record.
 
 ## THE LIVE-SHIM INVARIANT: a workspace whose shim is live carries NO terminal session record
 

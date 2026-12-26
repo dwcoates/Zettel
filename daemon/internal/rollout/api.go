@@ -443,7 +443,7 @@ type Deps struct {
 	// pass starts nothing for once the pass decided so. Required.
 	FactsSettled func(ws ids.WorkspaceID)
 	// FlushRoster returns once every fact the roster derived of a workspace
-	// (its last result, viewed fact, status change, queue label and visibility)
+	// (its last result, viewed fact, status change and visibility)
 	// up to the call is in the store. It runs before this daemon gives the workspace's
 	// serving row up (giveUpServing), so the daemon that takes it reads all of
 	// it and none arrives behind the first write of its own. Required.
