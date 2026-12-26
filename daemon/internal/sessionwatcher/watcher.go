@@ -662,7 +662,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	if main := session.Opening.from.Main; !main.empty() {
+	if main := session.Opening.from.Main; !main.Empty() {
 		w.known[mainWatchKey] = main
 	}
 	for id, held := range session.Opening.from.Agents {
@@ -2135,7 +2135,7 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 	held := w.known[watchKey(a.id)]
 	req := watchRequest(a.id, held, w.agentExpectedLocked(a))
 	a.markStated, a.beganAt = req.GetUpdatedSince() != nil, w.beganAt[watchKey(a.id)]
-	if held.resumes() && !a.markStated {
+	if held.Resumes() && !a.markStated {
 		// THE FALLBACK, AND WHAT IT COSTS: a pointer alone brings what was
 		// first written since, never what was updated.
 		w.log.Info("daemon.sessionwatcher.reopened_without_mark", "a watch opens from its pointer with no write mark held; an entry updated while no watch stood may be missed", dlog.Context{
@@ -2174,7 +2174,7 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 // nothing here re-asks on a timer for rows that are already on their way.
 func watchRequest(target *conversationv1.AgentId, held Held, expected bool) *shimv1.WatchAgentRequest {
 	req := &shimv1.WatchAgentRequest{Target: target, Expected: expected, PlacesFragments: true}
-	if held.resumes() {
+	if held.Resumes() {
 		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held.Pointer}
 		req.UpdatedSince = held.Mark
 		return req

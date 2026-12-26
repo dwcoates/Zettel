@@ -153,6 +153,12 @@ func (c *countedDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error)
 	return c.held.ListWorkspaces(ctx)
 }
 
+// InOneRead runs FN, whose reads are each counted where they are made: it asks
+// the store for nothing of its own.
+func (c *countedDB) InOneRead(ctx context.Context, fn func(context.Context) error) error {
+	return c.held.InOneRead(ctx, fn)
+}
+
 func (c *countedDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
 	c.reads["ReadArrangement"]++
 	return c.held.ReadArrangement(ctx)

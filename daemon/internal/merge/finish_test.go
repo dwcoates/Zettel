@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -82,7 +82,7 @@ func TestTheDeployIsNotInLineWhileItsFinishPromptRuns(t *testing.T) {
 		t.Fatalf("Enqueue: %v", err)
 	}
 	var stateWhileRunning wsm.MergeQueueState
-	h.queue.onSubmit = func(promptqueue.Submission) { stateWhileRunning, _ = h.entryState() }
+	h.queue.onSubmit = func(promptapi.Submission) { stateWhileRunning, _ = h.entryState() }
 
 	// Act
 	h.runWait(t)
@@ -307,13 +307,13 @@ func TestAFinishPromptIsDrawnAsTheFinishingStepOnItsText(t *testing.T) {
 		t.Fatalf("Enqueue: %v", err)
 	}
 	var whileRunning MergeFacts
-	h.queue.onSubmit = func(promptqueue.Submission) { whileRunning, _ = h.o.Facts(theWorkspace) }
+	h.queue.onSubmit = func(promptapi.Submission) { whileRunning, _ = h.o.Facts(theWorkspace) }
 
 	// Act
 	h.runWait(t)
 
 	// Assert
-	if whileRunning.State != StateMerging || whileRunning.Step != footer.StepFinishing || whileRunning.QueuedAt.IsZero() {
+	if whileRunning.State != StateMerging || whileRunning.Step != mergeapi.StepFinishing || whileRunning.QueuedAt.IsZero() {
 		t.Fatalf("facts while the finish prompt ran = %+v, want merging on the finishing step with its queue instant", whileRunning)
 	}
 	if got := whileRunning.Line.GetFinishing().GetPrompt().GetText(); got != "open the pull request" {
@@ -339,7 +339,7 @@ func TestAFinishScriptIsDrawnAsTheFinishingStepOnItsPath(t *testing.T) {
 	<-done
 
 	// Assert
-	if whileRunning.Step != footer.StepFinishing || whileRunning.Line.GetFinishing().GetScript().GetPath() != finishScript {
+	if whileRunning.Step != mergeapi.StepFinishing || whileRunning.Line.GetFinishing().GetScript().GetPath() != finishScript {
 		t.Fatalf("facts while the finish script ran = %+v, want the finishing step on the script's path", whileRunning)
 	}
 }
@@ -356,7 +356,7 @@ func TestAFinishStageThatSucceedsLeavesTheDeployDrawnInLine(t *testing.T) {
 	h.runWait(t)
 
 	// Assert
-	if facts, _ := h.o.Facts(theWorkspace); facts.Step == footer.StepFinishing {
+	if facts, _ := h.o.Facts(theWorkspace); facts.Step == mergeapi.StepFinishing {
 		t.Fatalf("facts = %+v, want the finishing step replaced once the deploy is in line", facts)
 	}
 }
@@ -392,7 +392,7 @@ func TestAFinishingStepIsToldToNoQueueSubscriber(t *testing.T) {
 
 	// Assert
 	for _, change := range h.events.reported() {
-		if change.Kind == QueueChangeStepped && change.Subject.Step == footer.StepFinishing {
+		if change.Kind == QueueChangeStepped && change.Subject.Step == mergeapi.StepFinishing {
 			t.Fatalf("changes = %v, want no finishing step reported", h.events.kinds())
 		}
 	}

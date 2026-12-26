@@ -203,6 +203,26 @@ def replay(commits: list[Commit], packages: dict[str, Package], moves: dict[tupl
             yield production, tests
 
 
+def cut(packages: dict[str, Package], spec: str) -> None:
+    """Drops the imports a layout still to be made would not have.
+
+    SPEC is `packages:prefixes`, both separated by commas: each of the packages
+    loses every direct import that reaches a package under one of the prefixes.
+    """
+    names, _, prefixes = spec.partition(":")
+    under = tuple(prefixes.split(","))
+    if not prefixes or (unknown := [name for name in names.split(",") if name not in packages]):
+        sys.exit(f"--cut {spec}: want packages:prefixes" + (f", and no package is named {', '.join(unknown)}" if prefixes else ""))
+    for name in names.split(","):
+        package = packages[name]
+        reaching = {
+            d for d in (package.imports | package.test_imports) & packages.keys()
+            if d != name and any(p.startswith(under) and p != name for p in closure({d}, packages))
+        }
+        package.imports -= reaching
+        package.test_imports -= reaching
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--since", default="4 weeks", help="how far back to replay, as git log takes it")
@@ -210,9 +230,15 @@ def main() -> None:
     parser.add_argument("--window", default="30d", help="the metrics window the CPU is averaged over")
     parser.add_argument("--moves", type=Path, default=HERE / "moves.tsv")
     parser.add_argument("--without-cpu", action="store_true", help="count packages alone, asking the metrics store nothing")
+    parser.add_argument("--cut", action="append", default=[], metavar="PACKAGES:PREFIXES",
+                        help="replay as if these packages imported nothing that reaches a package under these prefixes")
+    parser.add_argument("--costliest", type=int, default=0, metavar="N",
+                        help="name the N packages whose unit tests cost the most CPU a commit")
     args = parser.parse_args()
 
     packages = read_packages("")
+    for spec in args.cut:
+        cut(packages, spec)
     tested = {name for name, package in packages.items() if package.tested}
     reads = {name: closure({name} | (packages[name].test_imports & packages.keys()), packages) for name in tested}
     daemon = closure({name for name in packages if name.startswith(("cmd/", INTEGRATION))}, packages)
@@ -230,6 +256,12 @@ def main() -> None:
         unseen = sorted(name for name in tested if name not in cpu)
         if unseen:
             print(f"  no CPU recorded for: {', '.join(unseen)}")
+    if args.costliest:
+        rate = {name: sum(name in names for names in affected) / len(affected) for name in tested}
+        print("\nThe costliest unit tests: CPU-seconds a run, how often a commit reruns them, the two multiplied:")
+        for name in sorted(tested, key=lambda name: -cpu.get(name, 0) * rate[name])[: args.costliest]:
+            print(f"  {name:32} {cpu.get(name, 0):6.1f}   {100 * rate[name]:3.0f}%   {cpu.get(name, 0) * rate[name]:5.1f}")
+        print()
     whole = sum(bool(production & daemon) or INTEGRATION in tests for production, tests in commits)
     print(f"the whole-daemon integration suite reruns on {100 * whole / len(commits):.0f}% of them")
 

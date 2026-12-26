@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
 // runTellings are the on-demand run briefs submitted to the lead.
-func runTellings(h *harness) []promptqueue.Submission {
+func runTellings(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", BriefProductionRun+" ")
 }
 

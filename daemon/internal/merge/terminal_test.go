@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 )
@@ -444,7 +444,7 @@ func TestTheDisplacedTurnGoesBackBeforeTheMergeLeavesItsLine(t *testing.T) {
 	h.gatePasses("daemon")
 	enqueue(t, h)
 	var entryStood []bool
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME {
 			return
 		}

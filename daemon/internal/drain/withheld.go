@@ -51,7 +51,7 @@ type WithheldTrigger int
 const (
 	// WithheldCollapse: a fold's delay ended (StandDownFolded): a collapsed
 	// repository section or subsection, or a parent's folded children. The
-	// attempt's record names the fold it read (sidebar.Fold).
+	// attempt's record names the fold it read (sidebarapi.Fold).
 	WithheldCollapse WithheldTrigger = iota + 1
 	// WithheldCacheLapse: a backlogged or closed workspace's cache lapsed
 	// (cachelapse.Keeper.lapse).

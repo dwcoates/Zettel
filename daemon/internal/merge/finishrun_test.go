@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -754,7 +754,7 @@ func TestAFinishMadeAgainWhileTheRunThatSentItBackEndsIsGated(t *testing.T) {
 	h.git.ancestry[tipAfter+">HEAD"] = true
 	h.git.mu.Unlock()
 	var again error
-	h.queue.onSubmit = func(promptqueue.Submission) {
+	h.queue.onSubmit = func(promptapi.Submission) {
 		again = h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
 	}
 
@@ -965,7 +965,7 @@ func TestASendBackThatFailsAsItsWorkspaceMovesIsLeftToTheNextDaemon(t *testing.T
 	h.queue.err = errors.New("the prompt queue is closed")
 	began, release := make(chan struct{}), make(chan struct{})
 	var first sync.Once
-	h.queue.onSubmit = func(promptqueue.Submission) { first.Do(func() { close(began); <-release }) }
+	h.queue.onSubmit = func(promptapi.Submission) { first.Do(func() { close(began); <-release }) }
 	done := finishAsync(h)
 	receiveWithin(t, began, "the brief")
 

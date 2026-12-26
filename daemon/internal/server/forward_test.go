@@ -486,15 +486,19 @@ func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
 	cases := []struct {
 		name     string
 		standing workspace.Standing
+		// row is the daemon the workspace's serving row names, none while it
+		// stands released.
+		row      string
 		namedErr error
 		want     string
 		wantErr  bool
 	}{
-		{name: "a workspace this daemon serves is served here", standing: workspace.StandingOwned},
-		{name: "a workspace an older daemon still serves goes there", standing: workspace.StandingNotYetAdopted, want: "127.0.0.1:8"},
+		{name: "a workspace this daemon serves is served here", standing: workspace.StandingOwned, row: "127.0.0.1:8"},
+		{name: "a workspace an older daemon still serves goes there", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", want: "127.0.0.1:8"},
 		{name: "a workspace handed on goes to the successor", standing: workspace.StandingTransferringAway, want: "127.0.0.1:9"},
-		{name: "a name that names none is answered here", standing: workspace.StandingNotYetAdopted, namedErr: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}},
-		{name: "a name that cannot be resolved is a failure", standing: workspace.StandingNotYetAdopted, namedErr: errors.New("the store is gone"), wantErr: true},
+		{name: "a workspace handed on past the successor goes to the daemon its row names", standing: workspace.StandingTransferringAway, row: "127.0.0.1:7", want: "127.0.0.1:7"},
+		{name: "a name that names none is answered here", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}},
+		{name: "a name that cannot be resolved is a failure", standing: workspace.StandingNotYetAdopted, row: "127.0.0.1:8", namedErr: errors.New("the store is gone"), wantErr: true},
 	}
 	for rpc, msg := range requests {
 		for _, tc := range cases {
@@ -505,7 +509,7 @@ func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
 					d.Log = &fakeSurfaces{global: log}
 					d.Ownership = &fakeOwnership{standing: tc.standing}
 					d.SuccessorAddress = func() string { return "127.0.0.1:9" }
-					d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "127.0.0.1:8", true, nil }
+					d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return tc.row, tc.row != "", nil }
 				})
 				h.Merge.named, h.Merge.namedErr = map[string]ids.WorkspaceID{"fix": testWorkspaceID}, tc.namedErr
 

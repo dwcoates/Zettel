@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
 )
 
@@ -202,7 +202,7 @@ func (o *orchestrator) leadNotServed(fields dlog.Context, standing ServingStandi
 // round awaiting its turn was recorded at ERROR). A watcher closed while this
 // daemon serves is no handover's, and stays an error.
 func (o *orchestrator) cutByHandover(err error) bool {
-	if !errors.Is(err, sessionwatcher.ErrWatcherClosed) || o.deps.Standing.ServesQueue() {
+	if !errors.Is(err, sessionapi.ErrWatcherClosed) || o.deps.Standing.ServesQueue() {
 		return false
 	}
 	l := &o.deployCheckLife

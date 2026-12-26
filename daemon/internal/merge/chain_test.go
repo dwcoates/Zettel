@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/gitclient"
@@ -665,7 +665,7 @@ func newChain(t *testing.T) *chain {
 	c.git.branch("feature", "a1")
 	// THE FIXING AGENT COMMITS ITS FIX, as a patch "fix" on the branch of the
 	// merge it repairs.
-	h.queue.fixing = func(sub promptqueue.Submission) { c.git.commitOn(chainBranch(sub.WS), "fix") }
+	h.queue.fixing = func(sub promptapi.Submission) { c.git.commitOn(chainBranch(sub.WS), "fix") }
 	return c
 }
 

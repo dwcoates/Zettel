@@ -502,7 +502,7 @@ func TestTheDoorGuard(t *testing.T) {
 func TestTurnsAreHandedOverAndRetiredThroughOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Arrange
-	owners := map[string]string{"OnTurnOpened": "handOver", "tombstoneDelivered": "retireDelivered"}
+	owners := map[string]string{"OnTurnOpened": "handOver", "tombstoneDelivered": "retireDelivered", "TombstoneDelivered": "retireDelivered"}
 	entries, err := repofiles.ReadDir(".")
 	if err != nil {
 		t.Fatalf("read the package: %v", err)

@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // permissionEdge is a consent ask's edge: open, or decided.
@@ -141,7 +141,7 @@ func (f *fakeFeed) tabStates(kind string) []string {
 // askDuringTurn opens a permission while the merge's ORIGIN turn runs, and
 // decides it again when decide is set.
 func askDuringTurn(h *harness, origin conversationv1.PromptOrigin, decide bool) {
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != origin {
 			return
 		}

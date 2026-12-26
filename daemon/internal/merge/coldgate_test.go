@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -1458,7 +1458,7 @@ func standAtColdGate(h *harness, ws ids.WorkspaceID) {
 	}
 	h.mu.Unlock()
 	h.queue.mu.Lock()
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		h.mu.Lock()
 		gated := h.coldGated[sub.WS]
 		h.mu.Unlock()
@@ -1466,7 +1466,7 @@ func standAtColdGate(h *harness, ws ids.WorkspaceID) {
 		defer h.queue.mu.Unlock()
 		h.queue.err = nil
 		if gated {
-			h.queue.err = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 574,592 context tokens"}
+			h.queue.err = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 574,592 context tokens"}
 		}
 	}
 	h.queue.mu.Unlock()
@@ -1481,7 +1481,7 @@ func compacted(h *harness) []ids.WorkspaceID {
 }
 
 // submitted answers every submission the harness's prompt queue took.
-func submitted(h *harness) []promptqueue.Submission {
+func submitted(h *harness) []promptapi.Submission {
 	h.queue.mu.Lock()
 	defer h.queue.mu.Unlock()
 	return slices.Clone(h.queue.submissions)

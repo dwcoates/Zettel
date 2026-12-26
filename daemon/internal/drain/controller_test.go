@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -1371,7 +1371,7 @@ func TestNewRefusesWithoutARevivalAnswer(t *testing.T) {
 		Spawns:    newFakeSpawns(),
 		Merges:    &fakeMerges{},
 		Freeness:  newFakeFreeness(),
-		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) { return wsm.UnselectedVisible, nil },
+		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
 		Announcer: &fakeAnnouncer{},
 		Exit:      func(context.Context) error { return nil },
 		Log:       dlog.NewTestSurfaces(),
@@ -1419,7 +1419,7 @@ func TestNewRefusesWithoutADeliveryAnswer(t *testing.T) {
 		Spawns:    newFakeSpawns(),
 		Merges:    &fakeMerges{},
 		Freeness:  newFakeFreeness(),
-		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) { return wsm.UnselectedVisible, nil },
+		Standing:  func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
 		Reviving:  newFakeReviving().Reviving,
 		Announcer: &fakeAnnouncer{},
 		Exit:      func(context.Context) error { return nil },
@@ -1440,7 +1440,7 @@ func TestNewRefusesAMissingBounceAnswer(t *testing.T) {
 		Spawns:     newFakeSpawns(),
 		Merges:     &fakeMerges{},
 		Freeness:   newFakeFreeness(),
-		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) { return wsm.UnselectedVisible, nil },
+		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },
 		Announcer:  &fakeAnnouncer{},
@@ -1462,7 +1462,7 @@ func TestNewRefusesAMissingKeepaliveHold(t *testing.T) {
 		Spawns:     newFakeSpawns(),
 		Merges:     &fakeMerges{},
 		Freeness:   newFakeFreeness(),
-		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) { return wsm.UnselectedVisible, nil },
+		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) { return wsm.UnselectedVisible, nil },
 		Reviving:   newFakeReviving().Reviving,
 		Delivering: func(ids.WorkspaceID) bool { return false },
 		Bouncing:   func(ids.WorkspaceID) bool { return false },

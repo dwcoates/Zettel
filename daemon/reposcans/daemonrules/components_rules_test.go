@@ -41,10 +41,37 @@ type componentMap struct {
 	// Closed names, for each package whose importers are limited, every
 	// package that may import it.
 	Closed map[string][]string `json:"closed"`
+	// Apart names packages that may not reach others, however far down.
+	Apart []apartRule `json:"apart"`
 	// Contracts are the packages components meet through: the types,
 	// constants and interfaces one offers the others. A contract imports only
 	// the foundation and other contracts, and does no I/O.
 	Contracts []string `json:"contracts"`
+}
+
+// apartRule keeps packages from linking others, themselves or through anything
+// they import, since a change to whatever a test links reruns the test.
+type apartRule struct {
+	// Packages are the ones held.
+	Packages []string `json:"packages"`
+	// From is what none of them may reach: a package, or every package below a
+	// path that ends in a slash.
+	From []string `json:"from"`
+	// Except are packages of From they may reach all the same. What such a
+	// package imports is still held.
+	Except []string `json:"except"`
+}
+
+// covers reports whether the rule keeps its packages from PKG, its exceptions
+// left aside.
+func (r apartRule) covers(pkg string) bool {
+	return slices.ContainsFunc(r.From, func(from string) bool { return coveredBy(from, pkg) })
+}
+
+// coveredBy reports whether PKG is FROM, or lies below it when FROM ends in a
+// slash.
+func coveredBy(from, pkg string) bool {
+	return pkg == from || strings.HasSuffix(from, "/") && strings.HasPrefix(pkg, from)
 }
 
 // ioPackages are the standard packages that reach outside the process. A
@@ -52,9 +79,20 @@ type componentMap struct {
 // and a store's statements would slip past the scans of the store's package.
 var ioPackages = []string{"database/sql", "io/fs", "net", "net/http", "os", "os/exec", "syscall"}
 
-// packageImports is the daemon packages each daemon package imports, its test
-// files' imports included: a test's import reruns the package just the same.
+// packageImports is the daemon packages each daemon package imports.
 type packageImports map[string][]string
+
+// moduleImports is what the daemon's packages import.
+type moduleImports struct {
+	// all counts test files' imports too: a test's import reruns the package
+	// just the same.
+	all packageImports
+	// production leaves them out, since a package's tests are linked by nothing
+	// that imports it.
+	production packageImports
+	// io is what reaches outside the process.
+	io packageIO
+}
 
 // reachesOutside reports whether an import of PATH reaches outside the process:
 // one of ioPackages, or the generated Connect code of any service, which also
@@ -132,6 +170,69 @@ func componentViolations(m componentMap, imports packageImports) []string {
 	return found
 }
 
+// apartViolations answers every way IMPORTS breaks MAP's apart rules: a held
+// package that reaches one it is kept from, with the imports that lead there,
+// and a rule that names a package, a path or an exception nothing answers to.
+func apartViolations(m componentMap, imports moduleImports) []string {
+	var found []string
+	for _, rule := range m.Apart {
+		if len(rule.Packages) == 0 || len(rule.From) == 0 {
+			found = append(found, fmt.Sprintf("an apart rule holds nothing, since it names no package or none to keep it from: packages %q, from %q", rule.Packages, rule.From))
+		}
+		for _, from := range rule.From {
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(imports.all)), func(pkg string) bool { return coveredBy(from, pkg) }) {
+				found = append(found, fmt.Sprintf("%s, which %s may not reach, is no package any more: remove it from the map", from, strings.Join(rule.Packages, " and ")))
+			}
+		}
+		excepted := map[string]bool{}
+		for _, held := range rule.Packages {
+			if _, exists := imports.all[held]; !exists {
+				found = append(found, fmt.Sprintf("%s, which the map keeps apart, is no package any more: remove it from the map", held))
+				continue
+			}
+			chains := importChains(held, imports)
+			for _, reached := range slices.Sorted(maps.Keys(chains)) {
+				switch {
+				case reached == held || !rule.covers(reached):
+				case slices.Contains(rule.Except, reached):
+					excepted[reached] = true
+				default:
+					found = append(found, fmt.Sprintf("%s reaches %s (%s): take the values it needs from the component's contract package, and what it calls through an interface it declares itself", held, reached, strings.Join(chains[reached], " imports ")))
+				}
+			}
+		}
+		for _, except := range rule.Except {
+			if !excepted[except] {
+				found = append(found, fmt.Sprintf("%s is an exception %s no longer needs: remove it from the map", except, strings.Join(rule.Packages, " or ")))
+			}
+		}
+	}
+	return found
+}
+
+// importChains is every daemon package HELD's test binary links, each with the
+// shortest way there: HELD's own imports, its tests' included, then what those
+// import in production.
+func importChains(held string, imports moduleImports) map[string][]string {
+	chains := map[string][]string{held: {held}}
+	follow := func(from string, imported []string) []string {
+		var fresh []string
+		for _, pkg := range imported {
+			if _, seen := chains[pkg]; !seen {
+				chains[pkg] = append(slices.Clone(chains[from]), pkg)
+				fresh = append(fresh, pkg)
+			}
+		}
+		return fresh
+	}
+	waiting := follow(held, imports.all[held])
+	for len(waiting) > 0 {
+		next := waiting[0]
+		waiting = append(waiting[1:], follow(next, imports.production[next])...)
+	}
+	return chains
+}
+
 // readComponentMap reads the map under ROOT, refusing a field it does not
 // know, so a misspelled one fails rather than holds nothing.
 func readComponentMap(root string) (componentMap, error) {
@@ -150,8 +251,8 @@ func readComponentMap(root string) (componentMap, error) {
 
 // readPackageImports reads the imports of every daemon package under ROOT
 // but reposcans, which is a module of its own.
-func readPackageImports(root string) (packageImports, packageIO, error) {
-	imports, io := packageImports{}, packageIO{}
+func readPackageImports(root string) (moduleImports, error) {
+	imports := moduleImports{all: packageImports{}, production: packageImports{}, io: packageIO{}}
 	fset := token.NewFileSet()
 	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -175,8 +276,9 @@ func readPackageImports(root string) (packageImports, packageIO, error) {
 			return err
 		}
 		pkg := filepath.ToSlash(filepath.Dir(rel))
-		if _, seen := imports[pkg]; !seen {
-			imports[pkg] = nil
+		isTest := strings.HasSuffix(path, "_test.go")
+		if _, seen := imports.all[pkg]; !seen {
+			imports.all[pkg] = nil
 		}
 		for _, spec := range file.Imports {
 			imported, err := strconv.Unquote(spec.Path.Value)
@@ -184,16 +286,26 @@ func readPackageImports(root string) (packageImports, packageIO, error) {
 				return err
 			}
 			inside, ours := strings.CutPrefix(imported, daemonImportRoot)
-			if ours && !slices.Contains(imports[pkg], inside) {
-				imports[pkg] = append(imports[pkg], inside)
+			if ours {
+				addImport(imports.all, pkg, inside)
 			}
-			if !strings.HasSuffix(path, "_test.go") && reachesOutside(imported) && !slices.Contains(io[pkg], imported) {
-				io[pkg] = append(io[pkg], imported)
+			if ours && !isTest {
+				addImport(imports.production, pkg, inside)
+			}
+			if !isTest && reachesOutside(imported) {
+				addImport(imports.io, pkg, imported)
 			}
 		}
 		return nil
 	})
-	return imports, io, err
+	return imports, err
+}
+
+// addImport records in TO that PKG imports IMPORTED, once.
+func addImport[M ~map[string][]string](to M, pkg, imported string) {
+	if !slices.Contains(to[pkg], imported) {
+		to[pkg] = append(to[pkg], imported)
+	}
 }
 
 // TestTheDaemonsComponentBoundariesHold is the gate over the real module.
@@ -204,17 +316,17 @@ func TestTheDaemonsComponentBoundariesHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports, io, err := readPackageImports(root)
+	imports, err := readPackageImports(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	violations := append(componentViolations(m, imports), contractViolations(m, imports, io)...)
+	violations := slices.Concat(componentViolations(m, imports.all), contractViolations(m, imports.all, imports.io), apartViolations(m, imports))
 
 	// Assert
-	if len(m.Components[foundationComponent].Packages) == 0 || len(m.Closed) == 0 || len(m.Contracts) == 0 {
-		t.Fatal("the component map names no foundation, no closed package or no contract, so the rule holds nothing")
+	if len(m.Components[foundationComponent].Packages) == 0 || len(m.Closed) == 0 || len(m.Contracts) == 0 || len(m.Apart) == 0 {
+		t.Fatal("the component map names no foundation, no closed package, no contract or no package kept apart, so the rule holds nothing")
 	}
 	if len(violations) > 0 {
 		t.Fatalf("the daemon's component boundaries (daemon/components.json) are broken:\n%s", strings.Join(violations, "\n"))
@@ -301,14 +413,7 @@ func TestComponentViolations(t *testing.T) {
 			got := componentViolations(m, tc.imports)
 
 			// Assert
-			if len(got) != len(tc.want) {
-				t.Fatalf("got %d violations %q, want %d", len(got), got, len(tc.want))
-			}
-			for i, want := range tc.want {
-				if !strings.HasPrefix(got[i], want) {
-					t.Errorf("violation %d is %q, want it to start with %q", i, got[i], want)
-				}
-			}
+			assertViolations(t, got, tc.want)
 		})
 	}
 }
@@ -373,15 +478,127 @@ func TestContractViolations(t *testing.T) {
 			got := contractViolations(m, tc.imports, tc.io)
 
 			// Assert
-			if len(got) != len(tc.want) {
-				t.Fatalf("got %d violations %q, want %d", len(got), got, len(tc.want))
-			}
-			for i, want := range tc.want {
-				if !strings.HasPrefix(got[i], want) {
-					t.Errorf("violation %d is %q, want it to start with %q", i, got[i], want)
-				}
-			}
+			assertViolations(t, got, tc.want)
 		})
+	}
+}
+
+// TestApartViolations drives the apart rule over fixture maps.
+func TestApartViolations(t *testing.T) {
+	t.Run("a rule that names no package, or none to keep it from, fails", func(t *testing.T) {
+		// Arrange
+		m := componentMap{Apart: []apartRule{{From: []string{"queue"}}, {Packages: []string{"merge"}}}}
+		imports := moduleImports{all: packageImports{"queue": nil, "merge": nil}}
+
+		// Act
+		got := apartViolations(m, imports)
+
+		// Assert
+		assertViolations(t, got, []string{"an apart rule holds nothing", "an apart rule holds nothing"})
+	})
+	var m componentMap
+	if err := json.Unmarshal([]byte(`{"apart": [
+		{"packages": ["merge"], "from": ["views/", "queue"]},
+		{"packages": ["rollout"], "from": ["views/"], "except": ["views/ladder"]}
+	]}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	// base passes: the merge reaches no view, and the rollout only the one
+	// view it may.
+	base := func() moduleImports {
+		production := packageImports{"rollout": {"views/ladder"}, "views/ladder": {"ids"}, "views/feed": {"ids"}, "queue": {"views/feed"}, "merge": {"ids"}, "ids": nil}
+		return moduleImports{all: maps.Clone(production), production: production}
+	}
+	cases := []struct {
+		name   string
+		change func(moduleImports)
+		want   []string
+	}{
+		{name: "a package that reaches none of them passes", change: func(moduleImports) {}},
+		{
+			name: "a view importing the held package passes",
+			change: func(i moduleImports) {
+				i.all["views/feed"] = []string{"merge"}
+				i.production["views/feed"] = []string{"merge"}
+			},
+		},
+		{
+			name:   "a dependency's test import passes: nobody's binary links it",
+			change: func(i moduleImports) { i.all["ids"] = []string{"queue"} },
+		},
+		{
+			name:   "a path that only starts like a held one passes",
+			change: func(i moduleImports) { i.all["merge"] = []string{"queueapi"}; i.all["queueapi"] = nil },
+		},
+		{
+			name: "an import of its own fails",
+			change: func(i moduleImports) {
+				i.all["merge"] = []string{"views/feed"}
+				i.production["merge"] = []string{"views/feed"}
+			},
+			want: []string{"merge reaches views/feed (merge imports views/feed)"},
+		},
+		{
+			name:   "its tests' import fails",
+			change: func(i moduleImports) { i.all["merge"] = []string{"ids", "views/feed"} },
+			want:   []string{"merge reaches views/feed (merge imports views/feed)"},
+		},
+		{
+			name: "an import further down fails, and says the way there",
+			change: func(i moduleImports) {
+				i.all["merge"] = []string{"drain"}
+				i.all["drain"] = []string{"queue"}
+				i.production["drain"] = []string{"queue"}
+			},
+			want: []string{"merge reaches queue (merge imports drain imports queue)", "merge reaches views/feed (merge imports drain imports queue imports views/feed)"},
+		},
+		{
+			name:   "what an exception imports is still held",
+			change: func(i moduleImports) { i.production["views/ladder"] = []string{"views/feed"} },
+			want:   []string{"rollout reaches views/feed (rollout imports views/ladder imports views/feed)"},
+		},
+		{
+			name:   "an exception nothing needs fails",
+			change: func(i moduleImports) { i.all["rollout"] = nil },
+			want:   []string{"views/ladder is an exception rollout no longer needs"},
+		},
+		{
+			name:   "a held package that is gone fails",
+			change: func(i moduleImports) { delete(i.all, "merge") },
+			want:   []string{"merge, which the map keeps apart, is no package any more"},
+		},
+		{
+			name:   "a package to be kept from that is gone fails",
+			change: func(i moduleImports) { delete(i.all, "queue") },
+			want:   []string{"queue, which merge may not reach, is no package any more"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			imports := base()
+			tc.change(imports)
+
+			// Act
+			got := apartViolations(m, imports)
+
+			// Assert
+			assertViolations(t, got, tc.want)
+		})
+	}
+}
+
+// assertViolations fails unless GOT is one violation for each of WANT, in
+// order, each starting with it.
+func assertViolations(t *testing.T, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("got %d violations %q, want %d", len(got), got, len(want))
+	}
+	for i, start := range want {
+		if !strings.HasPrefix(got[i], start) {
+			t.Errorf("violation %d is %q, want it to start with %q", i, got[i], start)
+		}
 	}
 }
 
@@ -433,22 +650,25 @@ func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 	write("internal/a/testdata/broken.go", "not go")
 
 	// Act
-	got, io, err := readPackageImports(root)
+	got, err := readPackageImports(root)
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := packageImports{"internal/a": {"internal/b", "internal/c"}, "internal/b": nil}
-	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
-		t.Fatalf("got %v, want %v", got, want)
+	if !maps.EqualFunc(got.all, want, slices.Equal[[]string]) {
+		t.Fatalf("got %v, want %v", got.all, want)
 	}
-	if want := (packageIO{"internal/a": {"os", "zettel/proto/zettel/v1/zettelv1connect"}}); !maps.EqualFunc(io, want, slices.Equal[[]string]) {
-		t.Fatalf("got I/O %v, want %v: a test file's import is not the package's", io, want)
+	if want := (packageImports{"internal/a": {"internal/b"}}); !maps.EqualFunc(got.production, want, slices.Equal[[]string]) {
+		t.Fatalf("got production imports %v, want %v: a test file's import is not the package's", got.production, want)
+	}
+	if want := (packageIO{"internal/a": {"os", "zettel/proto/zettel/v1/zettelv1connect"}}); !maps.EqualFunc(got.io, want, slices.Equal[[]string]) {
+		t.Fatalf("got I/O %v, want %v: a test file's import is not the package's", got.io, want)
 	}
 
 	write("internal/b/bad.go", "not go")
-	if _, _, err := readPackageImports(root); err == nil {
+	if _, err := readPackageImports(root); err == nil {
 		t.Fatal("a source that does not parse was passed over")
 	}
 }

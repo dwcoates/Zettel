@@ -109,6 +109,54 @@ Rules of the design:
 
 ## 4. The order
 
+**Measured again on 2026-12-26, with the row types split out of `internal/wsm`.**
+Three packages now cost 70% of the unit-test CPU a commit reruns, because
+integration tests moved down into them. Of 390 commits, `internal/merge` (85
+CPU-seconds a run) reruns on 305, and 174 of those edit nothing in it: they edit
+the views and the prompt queue, which it links for plain values. So the order is
+now by CPU, not by who imports the store:
+
+| Step | Mean unit CPU a commit | Test packages, 90th percentile |
+| --- | --- | --- |
+| Before a | 182 | 87 |
+| a. Merge, deploy and rollout link no view, prompt queue or drain. Done, see below | 158 | 87 |
+| b. Every package names the rows' own packages, not `wsm.X` | 181 | 74 |
+| c. Tests that open the store leave the packages, and none names `wsm.DB` | 172 | 69 |
+| a, b and c together | 142 | 69 |
+
+The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
+packages that lead). a comes first. b edits 918 files, so it goes component by
+component when a component's own work is made, never at once. After a, what leads
+is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
+rerun for their own edits: those need each package split, which is step 4.
+
+**Step a is done (2026-12-26).** Both layouts replayed over the same 390 commits,
+one after the other, so on the same measured costs:
+
+| | Before | After |
+| --- | --- | --- |
+| Mean unit CPU-seconds a commit | 184.1 | 163.2 |
+| Median unit CPU-seconds a commit | 172 | 133 |
+| Median test packages a commit | 39 | 34 |
+| Commits that rerun `internal/merge` | 78% | 58% |
+| Of them, those that edit nothing in it | 174 of 305 | 97 of 228 |
+| Commits that rerun `internal/deploy` | 66% | 51% |
+| Commits that rerun `internal/rollout` | 61% | 44% |
+
+What they shared is now in `internal/mergeapi`, `internal/promptapi`,
+`internal/sessionapi` and `internal/sidebarapi` (`merge-contracts.tsv`), and
+`apart` in `daemon/components.json` keeps it so. The store leads what still
+reruns `internal/merge`, which is steps b and c. Two ties were left, because
+cutting them saves almost nothing:
+
+- `internal/rollout` and `internal/rostermirror` import `internal/resolve/ladder`:
+  0.3 CPU-seconds a commit. It imports `internal/wsm`, for a row type, and the
+  protos alone, so no other view comes in through it.
+- `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
+  folds the tab bar: 0.4 CPU-seconds a commit.
+
+The steps as first planned, whose content still holds:
+
 1. **State contracts.** Rows by group, and narrow interfaces at every consumer.
    This lands first, because every other suite's narrowness depends on it.
 2. **Component contracts**, in independent landings, dearest first by what

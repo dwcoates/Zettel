@@ -42,7 +42,7 @@ func (q *queue) ComposerEdited(ws ids.WorkspaceID) {
 // One that came before it leaves the next real edit unheeded: a prompt typed
 // loses one keystroke of the process's head start, and one pasted whole and
 // sent has no process ready, so it is judged by one started for it.
-func (q *queue) noteComposerSent(sub Submission) {
+func (q *queue) noteComposerSent(sub underway) {
 	if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT {
 		return
 	}

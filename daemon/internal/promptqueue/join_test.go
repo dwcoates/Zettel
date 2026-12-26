@@ -198,7 +198,7 @@ func TestASecondJoinWhileOneWaitsWaitsItsTurn(t *testing.T) {
 	}
 
 	// Act
-	h.q.settle(context.Background(), sub, "running-turn", h.q.contentEpoch(theWorkspace, "t2"), wsm.Classification{
+	h.q.settle(context.Background(), underway{Submission: sub}, "running-turn", h.q.contentEpoch(theWorkspace, "t2"), wsm.Classification{
 		Arm: wsm.ArmAfterToolCall, Reason: "it adds", At: instant,
 	}, classifier.RouteAfterToolCall, dlog.NewTestLogger())
 

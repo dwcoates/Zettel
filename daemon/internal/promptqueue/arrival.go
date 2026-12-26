@@ -40,13 +40,13 @@ const opArrival = "daemon.promptqueue.arrival"
 // an origin delivered on arrival, to the session's turn (a bubble-addressed
 // prompt goes to its agent whatever the turn, and a session act is not a
 // prompt).
-func deliveredOnArrival(sub Submission) bool {
+func deliveredOnArrival(sub underway) bool {
 	return promptorigin.DeliveredOnArrival(sub.Origin) && sub.Target == nil && sub.Act == nil
 }
 
 // arriveLocked delivers SUB, a prompt delivered on arrival, or records the
 // named wait that keeps it. The caller holds the delivery lock (d).
-func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub Submission, log dlog.Logger) (Disposition, error) {
+func (q *queue) arriveLocked(ctx context.Context, d *delivery, sub underway, log dlog.Logger) (Disposition, error) {
 	lease, leased, err := q.deps.DB.Lease(ctx, sub.WS)
 	if err != nil {
 		log.Error(opArrival, "could not read the occupancy lease", dlog.Context{"cause": err.Error()})
@@ -182,7 +182,7 @@ func arrivalWaitOfLeaseHold(kind wsm.HoldKind) (wsm.ArrivalWaitReason, string) {
 // running turn that takes no join (one the vendor started, or one that is
 // stopping) keeps it waiting for that turn's end. The
 // caller holds the delivery lock (d).
-func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub Submission, running ids.TurnID, sender Sender, watcher Watcher, log dlog.Logger) (Disposition, error) {
+func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub underway, running ids.TurnID, sender Sender, watcher Watcher, log dlog.Logger) (Disposition, error) {
 	log = log.With(dlog.Context{"running_turn": string(running)})
 	// A STOPPING TURN TAKES NO JOIN (stopping.go): the prompt waits for its
 	// end and runs next.
@@ -218,7 +218,7 @@ func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub Submissi
 // awaitArrival records SUB's named wait, REASON, in words WHY, and answers it.
 // A prompt already waiting is recorded again under its new reason, keeping its
 // place.
-func (q *queue) awaitArrival(ctx context.Context, sub Submission, reason wsm.ArrivalWaitReason, why string, log dlog.Logger) (Disposition, error) {
+func (q *queue) awaitArrival(ctx context.Context, sub underway, reason wsm.ArrivalWaitReason, why string, log dlog.Logger) (Disposition, error) {
 	fields := dlog.Context{"turn": string(sub.Turn), "reason": reason.String(), "why": why, "already_waiting": sub.fromWait}
 	if err := q.deps.DB.PutArrivalWait(ctx, wsm.ArrivalWait{
 		Workspace: sub.WS, Turn: sub.Turn, Said: sub.Said, Origin: sub.Origin.String(), SentBy: sub.SentBy,
@@ -233,7 +233,7 @@ func (q *queue) awaitArrival(ctx context.Context, sub Submission, reason wsm.Arr
 
 // endArrivalWait deletes SUB's wait once it was delivered, WHY saying how. A
 // prompt that never waited has none.
-func (q *queue) endArrivalWait(ctx context.Context, sub Submission, why string, log dlog.Logger) {
+func (q *queue) endArrivalWait(ctx context.Context, sub underway, why string, log dlog.Logger) {
 	fields := dlog.Context{"turn": string(sub.Turn), "how": why}
 	q.forgetGatePass(sub.WS, sub.Turn)
 	if !sub.fromWait {
@@ -258,7 +258,7 @@ func (q *queue) endArrivalWait(ctx context.Context, sub Submission, why string, 
 // drop is no delivery, no hold and no refusal, so it answers no disposition. A
 // drop the store refuses leaves the wait standing, recorded at ERROR, for the
 // next event to drive.
-func (q *queue) dropArrivalWait(ctx context.Context, sub Submission, why string, log dlog.Logger) error {
+func (q *queue) dropArrivalWait(ctx context.Context, sub underway, why string, log dlog.Logger) error {
 	fields := dlog.Context{"turn": string(sub.Turn), "why": why}
 	q.forgetGatePass(sub.WS, sub.Turn)
 	stood, err := q.deps.DB.DeleteArrivalWait(ctx, sub.Turn)
@@ -279,11 +279,11 @@ func (q *queue) dropArrivalWait(ctx context.Context, sub Submission, why string,
 // waitedSubmission is the submission wait W stands for. A DRIVEN WAIT HAS HAD
 // ITS WAIT: whatever it waited on has ended, so it is delivered at once,
 // joining whatever turn runs.
-func waitedSubmission(w wsm.ArrivalWait) Submission {
-	return Submission{
+func waitedSubmission(w wsm.ArrivalWait) underway {
+	return underway{fromWait: true, gatePassSpent: w.GatePassSpent, Submission: Submission{
 		WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy,
-		Delivery: wsm.DeliveryOrdinary, fromWait: true, gatePassSpent: w.GatePassSpent,
-	}
+		Delivery: wsm.DeliveryOrdinary,
+	}}
 }
 
 // withdrawArrivalLocked ends TURN's arrival wait on WS because a stop landed

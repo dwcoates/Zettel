@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -221,7 +221,7 @@ func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, field
 // idling).
 func (o *orchestrator) drawFinishing(ws ids.WorkspaceID, ft finishTarget, hook *frontendv1.FooterMergeStepHook) {
 	o.publish(ft.repo, ws, MergeFacts{
-		State: StateMerging, Step: footer.StepFinishing, QueuedAt: ft.queuedAt, LineAt: o.deps.Now(),
+		State: StateMerging, Step: mergeapi.StepFinishing, QueuedAt: ft.queuedAt, LineAt: o.deps.Now(),
 		Line: &frontendv1.FooterStatusActivityMergeStep{Step: &frontendv1.FooterStatusActivityMergeStep_Finishing{Finishing: hook}},
 	})
 }

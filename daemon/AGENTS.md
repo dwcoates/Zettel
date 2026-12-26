@@ -409,6 +409,17 @@ already stand:
   component that names it is rebuilt and retested for. The state database's row
   types are contracts (`internal/state/...`); the statements that read and write
   them stay in `internal/wsm`. A new row type goes in the package of its group.
+  What a merge tells the views is `internal/mergeapi`, a prompt and what became
+  of it `internal/promptapi`, how far a session was served `internal/sessionapi`,
+  and a fold of the tab bar `internal/sidebarapi`.
+- **A package kept apart from others reaches none of them, however far down**
+  (`apart`). A test reruns when anything it links changes, so `internal/merge`,
+  `internal/deploy` and `internal/rollout` link no view, prompt queue, session
+  watcher or drain, and their tests' own imports count. Take a value from its
+  contract, declare what you call as an interface of your own, and put a test
+  that needs the real other package beside that package or in the integration
+  suite. An exception is a tie that costs too little to cut, and it leaves the
+  map once nothing needs it.
 - **A package that is renamed or removed leaves the map in the same change.** A
   new package joins it when it belongs to the foundation or to a component's
   boundary; until then the rules do not concern it.
@@ -2513,7 +2524,7 @@ Design record `docs/protobuf-design/vendor-start-resilience.md`.
 - **RESTART HAS ONE MODE.** `RestartWorkspace` ends the vendor-start run, force-
   ends the turn bounded by `DefaultRestartStopBound` (2s; an overrun is ERROR
   and the restart proceeds), and asks for a FORCED bounce, whose stand-down
-  KillSession is bounded by `drain.DefaultStandBound`; a shim that answers
+  KillSession is bounded by `shimclient.DefaultStandBound`; a shim that answers
   `no_session` or never answers a forced stand-down is killed at once. A
   resume a restart cancelled relaunches over the shim it installed
   (`rollout.ErrResumeRestarted`). The account switch keeps an unforced bounce.
@@ -4050,7 +4061,7 @@ every inner one with room left over for what follows it. Two bounds that
 happen to carry the same number are two different promises colliding: the
 outer can never observe what the inner does, so it gives up at the exact
 instant the inner one acted and reports the thing it was still doing as
-leaked. `drain.DefaultStandBound` and `shimclient.defaultKillGrace` were both
+leaked. `shimclient.DefaultStandBound` and `shimclient.defaultKillGrace` were both
 5s, set independently, and that is exactly the defect they produced on the
 GRACEFUL path -- the idle sweep's `KillSession(..., false)`.
 
@@ -4058,7 +4069,7 @@ The graceful stand-down's nesting, outermost first:
 
 | bound | value | contains | derivation |
 | --- | --- | --- | --- |
-| `drain.DefaultStandBound` | 7s | the whole `KillSession(..., false)`: the shim's own teardown inside the rpc, then the process stop | `shimTeardownWorstCase` (5s: five 1s shim stages, the vendor's interrupt and stops among them) + `shimclient.GracefulKillBound` (1.5s) + `standBoundMargin` (0.5s). A SUM of what it contains, never a round number chosen next to them |
+| `shimclient.DefaultStandBound` | 7s | the whole `KillSession(..., false)`: the shim's own teardown inside the rpc, then the process stop | `shimTeardownWorstCase` (5s: five 1s shim stages, the vendor's interrupt and stops among them) + `shimclient.GracefulKillBound` (1.5s) + `standBoundMargin` (0.5s). A SUM of what it contains, never a round number chosen next to them |
 | `shimclient.GracefulKillBound` | 1.5s | one graceful `Client.Kill`, end to end | `DefaultKillGrace` + `EscalationBound` |
 | `shimclient.DefaultKillGrace` | 1250ms | the shim's SIGTERM stand-down before the SIGKILL | the shim's own single-stage last resort (`WATCHER_CONCLUSION_BUDGET_MS`, 1s) + 250ms. MEASURED: a healthy shim leaves on SIGTERM in 4.24ms p50 / 6.69ms max (real Node shim, 20 spawns) and 0.61ms p50 / 0.71ms max (the integration fake, 30 spawns), so this is ~187x the observed worst case |
 | `shimclient.EscalationBound` | 250ms | the SIGKILL and the exit decode after it | measured sub-millisecond on every kill in the package suite; two orders of magnitude of headroom |

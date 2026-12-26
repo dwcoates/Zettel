@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // This file is a running merge's FOOTER FACTS: the step it is on (the merging
@@ -23,7 +22,7 @@ import (
 // merge tests panel, applies the step's own facts, and publishes them. A
 // changed step is told to every merge waiting behind this one, whose
 // "enqueued" line names it.
-func (r *run) setStep(ctx context.Context, step footer.MergeStep, apply func(*footer.MergeFacts)) {
+func (r *run) setStep(ctx context.Context, step mergeapi.MergeStep, apply func(*mergeapi.MergeFacts)) {
 	if r.exiting() {
 		return
 	}
@@ -31,7 +30,7 @@ func (r *run) setStep(ctx context.Context, step footer.MergeStep, apply func(*fo
 	r.mu.Lock()
 	left, leftAt := r.facts.Step, r.stepAt
 	changed := left != step
-	facts := footer.MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(r.queuedMS), Step: step, LineAt: now}
+	facts := mergeapi.MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(r.queuedMS), Step: step, LineAt: now}
 	if apply != nil {
 		apply(&facts)
 	}
@@ -44,7 +43,7 @@ func (r *run) setStep(ctx context.Context, step footer.MergeStep, apply func(*fo
 		r.timeStep(left, leftAt, now)
 	}
 	r.publishFacts(facts)
-	if changed && step != footer.StepEnqueued {
+	if changed && step != mergeapi.StepEnqueued {
 		r.o.redrawQueue(ctx, r.repo)
 	}
 }
@@ -52,14 +51,14 @@ func (r *run) setStep(ctx context.Context, step footer.MergeStep, apply func(*fo
 // timeStep records how long the run spent on step, which it left at now. A
 // step with no start (the run's first, or one a resumed run never saw begin)
 // is not timed.
-func (r *run) timeStep(step footer.MergeStep, began, now time.Time) {
+func (r *run) timeStep(step mergeapi.MergeStep, began, now time.Time) {
 	if step == "" || began.IsZero() {
 		return
 	}
 	// THE DEPLOYING STEP IS MEASURED ONCE, AT THE TEARDOWN: to the check's
 	// verdict when its deploy is checked, to the step's end otherwise
 	// (deployingstage.go).
-	if step == footer.StepDeploying {
+	if step == mergeapi.StepDeploying {
 		r.mu.Lock()
 		r.deploying = deployingSpan{began: began, left: now}
 		r.mu.Unlock()
@@ -71,7 +70,7 @@ func (r *run) timeStep(step footer.MergeStep, began, now time.Time) {
 // updateFacts changes the standing step's facts in place -- a rebase's
 // progress, a suite's edge -- and publishes them. The step, and so the waiting
 // merges' "enqueued" line, is unchanged.
-func (r *run) updateFacts(apply func(*footer.MergeFacts)) {
+func (r *run) updateFacts(apply func(*mergeapi.MergeFacts)) {
 	if r.exiting() {
 		return
 	}
@@ -88,7 +87,7 @@ func (r *run) updateFacts(apply func(*footer.MergeFacts)) {
 }
 
 // publishFacts publishes the run's facts for its step.
-func (r *run) publishFacts(facts footer.MergeFacts) {
+func (r *run) publishFacts(facts mergeapi.MergeFacts) {
 	r.o.publish(r.repo, r.ws, facts)
 }
 
@@ -164,7 +163,7 @@ func commitLine(sha, subject string) string {
 }
 
 // currentStep is the step the merge stands on, for a record.
-func (r *run) currentStep() footer.MergeStep {
+func (r *run) currentStep() mergeapi.MergeStep {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.facts.Step

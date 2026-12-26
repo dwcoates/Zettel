@@ -33,7 +33,7 @@ import (
 // before it -- the turn record, the mirrored row, the submitting phase, the
 // watcher's opening record -- is the claim the turn stands on while the lock
 // is free: a prompt submitted meanwhile is held behind this turn.
-func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender Sender, watcher Watcher, log dlog.Logger) (Disposition, error) {
+func (q *queue) deliver(ctx context.Context, d *delivery, sub underway, sender Sender, watcher Watcher, log dlog.Logger) (Disposition, error) {
 	// A HELD ACT IS APPLIED, NOT STARTED: it opens no turn, so the pop that
 	// delivered it goes on to the entry behind it.
 	if sub.Act != nil {
@@ -166,7 +166,7 @@ func (q *queue) closeRecorded(ctx context.Context, ws ids.WorkspaceID, turn ids.
 // acceptOpenedTurn is the handover a successful StartTurn owes: the
 // submitting window closes, the main agent is named, and the accepted turn is
 // handed to the watcher that will see it end.
-func (q *queue) acceptOpenedTurn(ctx context.Context, sub Submission, success *shimv1.StartTurnSuccess, watcher Watcher, log dlog.Logger) {
+func (q *queue) acceptOpenedTurn(ctx context.Context, sub underway, success *shimv1.StartTurnSuccess, watcher Watcher, log dlog.Logger) {
 	// The shim TOOK the turn: the `submitting` window is over.
 	q.ackTurn(sub.WS)
 	handOver(sub.WS, success, watcher)
@@ -189,7 +189,7 @@ func handOver(ws ids.WorkspaceID, success *shimv1.StartTurnSuccess, watcher Watc
 // retireOpenedTurn drops the submitting turn a StartTurn opened but the shim
 // then refused: the watcher's opening record is retired and the footer and
 // roster clear the submitting phase.
-func (q *queue) retireOpenedTurn(sub Submission, watcher Watcher) {
+func (q *queue) retireOpenedTurn(sub underway, watcher Watcher) {
 	watcher.OnTurnOpenFailed(sub.WS, sub.Turn)
 	q.deps.Footer.SetTurn(sub.WS, nil)
 	q.deps.Sidebar.SetTurn(sub.WS, nil)
@@ -197,7 +197,7 @@ func (q *queue) retireOpenedTurn(sub Submission, watcher Watcher) {
 
 // deliverToAgent sends a bubble composer's prompt to the addressed agent, with
 // the delivery lock released for the call (call.go).
-func (q *queue) deliverToAgent(ctx context.Context, d *delivery, sub Submission, sender Sender, log dlog.Logger) (Disposition, error) {
+func (q *queue) deliverToAgent(ctx context.Context, d *delivery, sub underway, sender Sender, log dlog.Logger) (Disposition, error) {
 	agent := sub.Target.Feed.Agent
 	if agent == nil && sub.Target.Row.Sub != "" {
 		// A subagent BUBBLE row addresses its own sub-feed: the created agent
@@ -346,7 +346,7 @@ func (q *queue) recordWork(ctx context.Context, ws ids.WorkspaceID, log dlog.Log
 // mirrorAccepted draws an accepted prompt's user_prompt row. The sentinel
 // spans are STRIPPED from the drawn text; the full text stays on the record and
 // on what the shim received.
-func (q *queue) mirrorAccepted(sub Submission) {
+func (q *queue) mirrorAccepted(sub underway) {
 	ws, turn, said, origin := sub.WS, sub.Turn, sub.Said, sub.Origin
 	if feed.PromptRowHidden(origin) {
 		return
@@ -391,7 +391,7 @@ const interruptionNote = "The work you were doing was interrupted to deliver thi
 
 // startTurn opens SUB's turn: with the interruption note when the prompt
 // interrupted the running turn, as an ordinary start otherwise.
-func (q *queue) startTurn(ctx context.Context, sender Sender, sub Submission, log dlog.Logger) (*shimv1.StartTurnSuccess, error) {
+func (q *queue) startTurn(ctx context.Context, sender Sender, sub underway, log dlog.Logger) (*shimv1.StartTurnSuccess, error) {
 	sentBy, err := q.sentByOf(ctx, sub, log)
 	if err != nil {
 		return nil, err
@@ -418,7 +418,7 @@ func noSessionTook(cause error) bool {
 // `no_session`): the row mirrored on acceptance is taken back down, and the
 // prompt waits under the reconnect hold -- its standing hold re-stamped, or a
 // new one recorded -- for the session's coming up to deliver it.
-func (q *queue) holdForReconnect(ctx context.Context, sub Submission, cause error, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdForReconnect(ctx context.Context, sub underway, cause error, log dlog.Logger) (Disposition, error) {
 	q.retractAccepted(sub.WS, sub.Turn)
 	why := logsite.Msg("the shim holds no session; the prompt is held until the session reconnects")
 	switch {
@@ -445,7 +445,7 @@ func (q *queue) holdForReconnect(ctx context.Context, sub Submission, cause erro
 // the standing one SUB was delivered from re-stamped (sub.fromHold). It is
 // the one shape a prompt and a session act take when the shim could not take
 // them (holdForReconnect, holdActForReconnect).
-func (q *queue) holdUntilReconnect(ctx context.Context, sub Submission, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdUntilReconnect(ctx context.Context, sub underway, log dlog.Logger) (Disposition, error) {
 	if !sub.fromHold {
 		return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
 	}
@@ -482,7 +482,7 @@ func (q *queue) setTurn(ws ids.WorkspaceID, turn *footer.TurnStarted) {
 // threadQuestionOf is a thread question's record on its turn: the words the
 // user typed, as they stand at delivery (an edit while held is already in
 // them), and where they asked them from. Nil for every other submission.
-func threadQuestionOf(sub Submission) *wsm.ThreadQuestion {
+func threadQuestionOf(sub underway) *wsm.ThreadQuestion {
 	if sub.Ask == nil {
 		return nil
 	}

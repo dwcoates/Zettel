@@ -88,36 +88,45 @@ func TestWriteAdvancedInstantMovesOnlyForwardAndRefusesAnUnknownWorkspace(t *tes
 		{name: "an earlier write leaves it", known: true, writes: []time.Time{later, earlier}, want: later},
 		{name: "an unknown workspace is refused", writes: []time.Time{earlier}, wantErr: ErrNotFound},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			ctx := context.Background()
-			s, _ := testStore(t)
-			id := WorkspaceID("absent")
-			if tt.known {
-				id = testWorkspace(t, s).ID
-			}
-
-			// Act
-			var err error
-			for _, at := range tt.writes {
-				err = s.writeAdvancedInstant(ctx, "test.advance", nil, "last_interacted_at", id, at)
-			}
-
-			// Assert
-			if tt.wantErr != nil {
-				if !errors.Is(err, tt.wantErr) {
-					t.Fatalf("writeAdvancedInstant = %v, want %v", err, tt.wantErr)
+	writers := []struct {
+		name string
+		by   factWriter
+	}{
+		{name: "by any daemon", by: anyDaemon},
+		{name: "by the serving daemon", by: servingDaemon("daemon-this")},
+	}
+	for _, writer := range writers {
+		for _, tt := range tests {
+			t.Run(writer.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange
+				ctx := context.Background()
+				s, _ := testStore(t)
+				id := WorkspaceID("absent")
+				if tt.known {
+					id = testWorkspace(t, s).ID
 				}
-				return
-			}
-			got, rerr := s.Workspace(ctx, id)
-			if err != nil || rerr != nil {
-				t.Fatalf("write = %v, read = %v", err, rerr)
-			}
-			if got.InteractedAt == nil || !got.InteractedAt.Equal(tt.want) {
-				t.Fatalf("instant = %v, want %v", got.InteractedAt, tt.want)
-			}
-		})
+
+				// Act
+				var err error
+				for _, at := range tt.writes {
+					err = s.writeAdvancedInstant(ctx, "test.advance", nil, writer.by, "last_interacted_at", id, at)
+				}
+
+				// Assert
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Fatalf("writeAdvancedInstant = %v, want %v", err, tt.wantErr)
+					}
+					return
+				}
+				got, rerr := s.Workspace(ctx, id)
+				if err != nil || rerr != nil {
+					t.Fatalf("write = %v, read = %v", err, rerr)
+				}
+				if got.InteractedAt == nil || !got.InteractedAt.Equal(tt.want) {
+					t.Fatalf("instant = %v, want %v", got.InteractedAt, tt.want)
+				}
+			})
+		}
 	}
 }

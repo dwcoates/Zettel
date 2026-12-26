@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -974,7 +974,7 @@ func TestASealThatCannotBeCarriedGivesBackWhatItTook(t *testing.T) {
 			}},
 		{name: "its watch pointers will not encode", want: "could not encode the watch pointers for the carry; the seal is put back",
 			arrange: func(_ *testing.T, h *harness, ws ids.WorkspaceID) {
-				h.fleet.watchPointers[ws] = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: &conversationv1.HistoryPointer{Value: notText}}}
+				h.fleet.watchPointers[ws] = sessionapi.Pointers{Main: sessionapi.Held{Pointer: &conversationv1.HistoryPointer{Value: notText}}}
 			}},
 		{name: "its carry cannot be written",
 			arrange: func(t *testing.T, h *harness, _ ids.WorkspaceID) {
@@ -1828,9 +1828,9 @@ func TestAFreshBootStatesACarriedColdGateItCouldNotRaise(t *testing.T) {
 }
 
 // carriedPointers are the incumbent's watch pointers in these scenarios.
-var carriedPointers = sessionwatcher.Pointers{
-	Main:   sessionwatcher.Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main-41"}},
-	Agents: map[string]sessionwatcher.Held{"agent-a": {Pointer: &conversationv1.HistoryPointer{Value: "ptr-agent-a-7"}}},
+var carriedPointers = sessionapi.Pointers{
+	Main:   sessionapi.Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main-41"}},
+	Agents: map[string]sessionapi.Held{"agent-a": {Pointer: &conversationv1.HistoryPointer{Value: "ptr-agent-a-7"}}},
 }
 
 func TestASealCarriesTheIncumbentsWatchPointers(t *testing.T) {
@@ -1854,8 +1854,8 @@ func TestASealCarriesTheIncumbentsWatchPointers(t *testing.T) {
 }
 
 // heldAt is one watch's pointer and mark, each empty for one not held.
-func heldAt(pointer, mark string) sessionwatcher.Held {
-	held := sessionwatcher.Held{}
+func heldAt(pointer, mark string) sessionapi.Held {
+	held := sessionapi.Held{}
 	if pointer != "" {
 		held.Pointer = &conversationv1.HistoryPointer{Value: pointer}
 	}
@@ -1869,9 +1869,9 @@ func heldAt(pointer, mark string) sessionwatcher.Held {
 // daemons that both know marks, through the bytes it crosses as.
 func TestACarryBringsEveryWatchsPointerAndMark(t *testing.T) {
 	// Arrange.
-	from := sessionwatcher.Pointers{
+	from := sessionapi.Pointers{
 		Main: heldAt("ptr-main", "mark-main"),
-		Agents: map[string]sessionwatcher.Held{
+		Agents: map[string]sessionapi.Held{
 			"both": heldAt("ptr-both", "mark-both"), "pointer-only": heldAt("ptr-only", ""), "mark-only": heldAt("", "mark-only"),
 		},
 	}
@@ -1905,7 +1905,7 @@ func TestACarryBringsEveryWatchsPointerAndMark(t *testing.T) {
 }
 
 // requireHeld fails unless GOT holds what WANT does.
-func requireHeld(t *testing.T, watch string, got, want sessionwatcher.Held) {
+func requireHeld(t *testing.T, watch string, got, want sessionapi.Held) {
 	t.Helper()
 	if !proto.Equal(got.Pointer, want.Pointer) || !proto.Equal(got.Mark, want.Mark) {
 		t.Fatalf("%s holds (%v, %v), want (%v, %v)", watch, got.Pointer, got.Mark, want.Pointer, want.Mark)
@@ -1937,8 +1937,8 @@ func TestACarryOfAnOlderDaemonHoldsPointersAlone(t *testing.T) {
 // build without marks: its two fields hold what they always did.
 func TestACarryIsReadByAnOlderDaemonAsItAlwaysWas(t *testing.T) {
 	// Arrange.
-	carried, err := carryPointers(sessionwatcher.Pointers{
-		Main: heldAt("ptr-main", "mark-main"), Agents: map[string]sessionwatcher.Held{"a": heldAt("ptr-a", "mark-a"), "b": heldAt("", "mark-b")},
+	carried, err := carryPointers(sessionapi.Pointers{
+		Main: heldAt("ptr-main", "mark-main"), Agents: map[string]sessionapi.Held{"a": heldAt("ptr-a", "mark-a"), "b": heldAt("", "mark-b")},
 	})
 	if err != nil {
 		t.Fatalf("carryPointers: %v", err)

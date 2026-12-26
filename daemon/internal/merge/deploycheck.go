@@ -10,6 +10,8 @@ import (
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -21,8 +23,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -1081,8 +1081,8 @@ func (o *orchestrator) submitMarkedTurn(ctx context.Context, ws ids.WorkspaceID,
 
 // submitCheckPrompt puts TEXT in WS's prompt queue as TURN, behind any turn
 // it is running.
-func (o *orchestrator) submitCheckPrompt(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptqueue.Disposition, error) {
-	disposition, err := o.deps.Queue.Submit(ctx, promptqueue.Submission{
+func (o *orchestrator) submitCheckPrompt(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptapi.Disposition, error) {
+	disposition, err := o.deps.Queue.Submit(ctx, promptapi.Submission{
 		WS: ws, Turn: turn, Said: saidText(text), Origin: origin, Delivery: wsm.DeliveryDeferred,
 	})
 	if err == nil && disposition.RefusedArm != "" {
@@ -1473,7 +1473,7 @@ func owedFrom(repo ids.RepoID, m wsm.DeployCheck, lead ids.WorkspaceID) (*OwedDe
 
 // rosterDeployCheck is the deploy check REPO's queue waits on as the roster
 // draws it, beside the repository's name: nil while it owes none.
-func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) (*sidebar.QueueDeployCheck, error) {
+func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) (*mergeapi.QueueDeployCheck, error) {
 	// A DIRECT FINISH UNDER WAY IS DRAWN FIRST, owed check or none (an
 	// escalation's finish runs after its chain ended): its gate and landing
 	// test the fix, its deploy rolls out. A finish sent back to fix is drawn
@@ -1501,16 +1501,16 @@ func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) 
 		}
 		return o.rosterFixingUnowed(ctx, repo, *fixing)
 	}
-	out := &sidebar.QueueDeployCheck{Repo: owed.Repository, Lead: owed.Lead}
+	out := &mergeapi.QueueDeployCheck{Repo: owed.Repository, Lead: owed.Lead}
 	switch owed.Stage {
 	case CheckEscalated:
-		out.Stage = sidebar.MediationEscalated
+		out.Stage = mergeapi.MediationEscalated
 	case CheckRollingOut:
-		out.Stage = sidebar.MediationWaiting
+		out.Stage = mergeapi.MediationWaiting
 	case CheckAssessing:
-		out.Stage = sidebar.MediationChecking
+		out.Stage = mergeapi.MediationChecking
 	case CheckFixing:
-		out.Stage = sidebar.MediationFixing
+		out.Stage = mergeapi.MediationFixing
 	}
 	return out, nil
 }
@@ -1518,20 +1518,20 @@ func (o *orchestrator) rosterDeployCheck(ctx context.Context, repo wsm.RepoKey) 
 // rosterFinish is finish F under way in REPO's queue as the roster draws it:
 // its gate and landing test the fix; its deploy rolls out, selecting the
 // lead when a check is owed.
-func (o *orchestrator) rosterFinish(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*sidebar.QueueDeployCheck, error) {
+func (o *orchestrator) rosterFinish(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
 	q, ok, err := o.checkedQueueOf(ctx, repo)
 	if err != nil || !ok {
 		return nil, err
 	}
 	switch f.Step {
 	case wsm.RemediationGating, wsm.RemediationLanding:
-		return &sidebar.QueueDeployCheck{Repo: q.repository.ID, Stage: sidebar.MediationTesting, Lead: f.Workspace}, nil
+		return &mergeapi.QueueDeployCheck{Repo: q.repository.ID, Stage: mergeapi.MediationTesting, Lead: f.Workspace}, nil
 	case wsm.RemediationDeploying:
 		owed, err := o.owedDeployCheck(ctx, repo)
 		if err != nil {
 			return nil, err
 		}
-		out := &sidebar.QueueDeployCheck{Repo: q.repository.ID, Stage: sidebar.MediationWaiting}
+		out := &mergeapi.QueueDeployCheck{Repo: q.repository.ID, Stage: mergeapi.MediationWaiting}
 		if owed != nil {
 			out.Lead = owed.Lead
 		}
@@ -1544,12 +1544,12 @@ func (o *orchestrator) rosterFinish(ctx context.Context, repo wsm.RepoKey, f wsm
 // finish F, sent back to fix by its gate, holds it with no check owed: the
 // finish holds the queue (deployHold), so its reason is drawn as a check's
 // fixing is.
-func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*sidebar.QueueDeployCheck, error) {
+func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo wsm.RepoKey, f wsm.RemediationFinish) (*mergeapi.QueueDeployCheck, error) {
 	q, ok, err := o.checkedQueueOf(ctx, repo)
 	if err != nil || !ok {
 		return nil, err
 	}
-	return &sidebar.QueueDeployCheck{Repo: q.repository.ID, Stage: sidebar.MediationFixing, Lead: f.Workspace}, nil
+	return &mergeapi.QueueDeployCheck{Repo: q.repository.ID, Stage: mergeapi.MediationFixing, Lead: f.Workspace}, nil
 }
 
 // republishDeployCheck tells the roster and the queue's subscribers a change

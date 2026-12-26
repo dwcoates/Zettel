@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/registryfollow"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // twoDaemons is one state file held by two daemons, as a handover's is: the
@@ -34,12 +35,7 @@ type twoDaemons struct {
 // openHandle opens one daemon's handle on the state file at PATH.
 func openHandle(t *testing.T, path string) wsm.DB {
 	t.Helper()
-	db, err := wsm.Open(context.Background(), path, wsm.WithUnsyncedWrites(), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-	return db
+	return wsmtest.OpenFile(t, path, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 }
 
 // newTwoDaemons is the two daemons with the workspace registered, before the

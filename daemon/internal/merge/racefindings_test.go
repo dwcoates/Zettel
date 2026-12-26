@@ -13,11 +13,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -207,7 +207,7 @@ func TestAGateFailureThatPassesInTheRepairsRerunIsARaceAndTheSuitesRunAgain(t *t
 		{Output: "[zettel-tests] daemon: passed in 3s\n"},
 	}
 	h.git.fixesCommitNothing = true
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
 			h.o.promoteRaces(context.Background(), h.repoKey(), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}}, nil)
 		}

@@ -13,6 +13,7 @@ import (
 
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 )
@@ -1452,7 +1452,7 @@ func (o *orchestrator) republishQueue(ctx context.Context, repo wsm.RepoKey) (re
 		// not counted, so 1 means next and there is never a 0.
 		place++
 		o.standInLine(sight, repo, entry.Workspace, MergeFacts{
-			State: StateQueued, QueuedAt: entry.EnqueuedAt, Step: footer.StepEnqueued, QueuePlace: place, QueueWaiting: waiting,
+			State: StateQueued, QueuedAt: entry.EnqueuedAt, Step: mergeapi.StepEnqueued, QueuePlace: place, QueueWaiting: waiting,
 			Line: ahead, LineAt: aheadAt,
 		}, &did)
 	}

@@ -280,7 +280,7 @@ func TestVerdictForAStoppingTurnNeverAsksTheModel(t *testing.T) {
 	h.judge.verdict = afterToolCall
 
 	// Act
-	c, route := h.q.verdictFor(context.Background(), submission("t1", "also cover the edge case"), "running-turn", queueLog(t, h))
+	c, route := h.q.verdictFor(context.Background(), underway{Submission: submission("t1", "also cover the edge case")}, "running-turn", queueLog(t, h))
 
 	// Assert
 	if route != classifier.RouteQueue || c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != stoppingReason {
@@ -296,7 +296,7 @@ func TestAnInterruptRegisteredBeforeTheKillWasConfirmedIsNotSentAgain(t *testing
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
 	log := queueLog(t, h)
-	sub := submission("t1", "stop and do this instead")
+	sub := underway{Submission: submission("t1", "stop and do this instead")}
 	if !h.q.registerInterjection(context.Background(), sub, "running-turn", log) {
 		t.Fatal("registerInterjection refused, want it registered")
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/scriptrunner"
 )
 
@@ -450,7 +450,7 @@ func holdCases(t *testing.T) []holdCase {
 			in, out := queue.hold(theWorkspace, "open the pull request")
 			return in, out, &queue.holds, turnKey(theWorkspace, "open the pull request")
 		}, func() {
-			_, _ = queue.Submit(context.Background(), promptqueue.Submission{WS: theWorkspace, Said: saidText("open the pull request")})
+			_, _ = queue.Submit(context.Background(), promptapi.Submission{WS: theWorkspace, Said: saidText("open the pull request")})
 		}},
 	}
 }

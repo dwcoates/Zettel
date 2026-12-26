@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -19,18 +19,18 @@ import (
 // finishSurface is a finish under way as the surfaces draw it: its step, and
 // the queue it lands in, so a queue's restatement touches only its own.
 type finishSurface struct {
-	step footer.MergeStep
+	step mergeapi.MergeStep
 	repo string
 }
 
 // finishStep is the merging step finish F under way is drawn at, and false
 // for a finish at no step under way.
-func finishStep(f wsm.RemediationFinish) (footer.MergeStep, bool) {
+func finishStep(f wsm.RemediationFinish) (mergeapi.MergeStep, bool) {
 	switch f.Step {
 	case wsm.RemediationGating, wsm.RemediationLanding:
-		return footer.StepTestingFix, true
+		return mergeapi.StepTestingFix, true
 	case wsm.RemediationDeploying:
-		return footer.StepDeployingFix, true
+		return mergeapi.StepDeployingFix, true
 	}
 	return "", false
 }

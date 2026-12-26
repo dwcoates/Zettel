@@ -8,8 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -45,7 +44,7 @@ type GithubDeployment struct {
 
 // githubFacts are the merge facts a GitHub standing draws.
 func githubFacts(d GithubDeployment) MergeFacts {
-	return MergeFacts{State: StateMerging, Step: footer.StepGithubMergeQueue, QueuedAt: d.QueuedAt, GithubPlace: d.Place, GithubTotal: d.Total}
+	return MergeFacts{State: StateMerging, Step: mergeapi.StepGithubMergeQueue, QueuedAt: d.QueuedAt, GithubPlace: d.Place, GithubTotal: d.Total}
 }
 
 // byWorkspace keys DEPLOYMENTS by their owner, each owner at the pull request
@@ -97,12 +96,12 @@ func (o *orchestrator) SetGithubDeployments(ctx context.Context, deployments []G
 }
 
 // githubQueue is the roster's GitHub share of STANDING, in queue order.
-func githubQueue(standing map[ids.WorkspaceID]GithubDeployment) []sidebar.GithubQueueEntry {
-	out := make([]sidebar.GithubQueueEntry, 0, len(standing))
+func githubQueue(standing map[ids.WorkspaceID]GithubDeployment) []mergeapi.GithubQueueEntry {
+	out := make([]mergeapi.GithubQueueEntry, 0, len(standing))
 	for _, d := range standing {
-		out = append(out, sidebar.GithubQueueEntry{Workspace: d.Workspace, Place: d.Place, Total: d.Total})
+		out = append(out, mergeapi.GithubQueueEntry{Workspace: d.Workspace, Place: d.Place, Total: d.Total})
 	}
-	slices.SortFunc(out, func(a, b sidebar.GithubQueueEntry) int {
+	slices.SortFunc(out, func(a, b mergeapi.GithubQueueEntry) int {
 		if a.Place != b.Place {
 			return a.Place - b.Place
 		}

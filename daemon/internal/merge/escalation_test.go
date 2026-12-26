@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -29,7 +29,7 @@ func (h *harness) bannerRaisedFor(kind string, ws ids.WorkspaceID) bool {
 
 // escalationBriefs is every escalation brief the harness submitted to the
 // merge queue lead.
-func escalationBriefs(h *harness) []promptqueue.Submission {
+func escalationBriefs(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", BriefDeployEscalation+" ")
 }
 
@@ -81,7 +81,7 @@ func TestEveryEscalationPutsTheDeployBeforeTheUserInTheLead(t *testing.T) {
 			if got := heldEscalation(t, h); got != "ws-fixer" {
 				t.Fatalf("the check waits on escalation %q, want the lead", got)
 			}
-			if !slices.Contains(h.checks.resumed, "ws-fixer") || !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+			if !slices.Contains(h.checks.resumed, "ws-fixer") || !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 				t.Fatalf("resumed %v; want the lead shown and the user notified with a click opening it", h.checks.resumed)
 			}
 			subs := escalationBriefs(h)
@@ -149,7 +149,7 @@ func TestAnEscalationThatCannotReachTheLeadStillNotifiesTheUser(t *testing.T) {
 			if !ok || record.Context["summary"] != "yours" || record.Context["error"] == nil {
 				t.Fatalf("records = %v, want %q at ERROR with the summary and its cause", h.logs.Records(), tt.message)
 			}
-			if !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+			if !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 				t.Fatal("the user was not notified of the escalated check")
 			}
 		})
@@ -375,7 +375,7 @@ func TestAnEscalationThatCouldNotBeToldIsToldByTheNextPass(t *testing.T) {
 	}
 	// THE USER WAS NOTIFIED AS THE ESCALATION WAS RECORDED, and the pass's
 	// telling notifies no one a second time.
-	if n := bannersOf(h, desktopnotify.KindDeployChecked); n != 1 {
+	if n := bannersOf(h, mergeapi.KindDeployChecked); n != 1 {
 		t.Fatalf("raised %d escalation notices, want the one raised as it was recorded", n)
 	}
 }
@@ -500,7 +500,7 @@ func assertBriefFailureEscalated(t *testing.T, h *harness, what, cause string) {
 	if brief := owedCheck(t, h).EscalationBrief; !strings.Contains(brief, "the deploy check could not run: "+what) || !strings.Contains(brief, cause) {
 		t.Fatalf("the escalation says %q, want it to name %q and its cause %q", brief, what, cause)
 	}
-	if !h.bannerRaised(desktopnotify.KindDeployChecked) {
+	if !h.bannerRaised(mergeapi.KindDeployChecked) {
 		t.Fatal("the user was not told the check could not run")
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: what + "; the check is escalated to the user"})
@@ -684,7 +684,7 @@ func TestACheckThatCouldNotRunIsToldToTheLeadAsItStands(t *testing.T) {
 			if len(notRun) != 1 || !strings.Contains(submittedText(notRun[0]), what) || !strings.Contains(submittedText(notRun[0]), cause) {
 				t.Fatalf("the lead was sent %v, want one brief that the check could not run naming %q and %q", h.queue.submissions, what, cause)
 			}
-			if !slices.Contains(h.checks.resumed, "ws-fixer") || !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+			if !slices.Contains(h.checks.resumed, "ws-fixer") || !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 				t.Fatalf("resumed %v; want the lead shown and the user notified with a click opening it", h.checks.resumed)
 			}
 			if len(h.checks.refreshed) != 0 || len(h.checks.efforts) != 0 {
@@ -708,7 +708,7 @@ func TestAnEscalationWithNoLeadRecordedNotifiesNoOneAndIsAnError(t *testing.T) {
 	h.o.holdEscalated(context.Background(), queueOf(t, h), *owedCheck(t, h), "yours", nil, wsm.CheckWindow{}, false, dlog.Context{"repo": string(deployCheckKey(h))})
 
 	// Assert
-	if h.bannerRaised(desktopnotify.KindDeployChecked) {
+	if h.bannerRaised(mergeapi.KindDeployChecked) {
 		t.Fatal("a notice was raised with no lead recorded to name it")
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck,
@@ -793,7 +793,7 @@ func TestAnEscalationThatCannotBeRecordedStillNotifiesTheUser(t *testing.T) {
 	if !ok || record.Context["error"] != "database is locked" {
 		t.Fatalf("records = %v, want the failed write at ERROR with its cause", h.logs.Records())
 	}
-	if !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+	if !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 		t.Fatal("the user was not notified of the held check")
 	}
 	if b := h.banners.seen(); !strings.Contains(fmt.Sprint(b), "could not be escalated (database is locked)") {

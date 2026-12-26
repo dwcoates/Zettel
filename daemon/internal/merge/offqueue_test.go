@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -402,7 +402,7 @@ func TestTheSidebarIsToldTheMergesOffTheQueue(t *testing.T) {
 	}
 
 	// Assert: the merge under its own workspace.
-	want := []sidebar.OffQueueEntry{{Workspace: theWorkspace}}
+	want := []mergeapi.OffQueueEntry{{Workspace: theWorkspace}}
 	if got := h.sidebar.offQueueTold(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("sidebar told %+v, want %+v", got, want)
 	}

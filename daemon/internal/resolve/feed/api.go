@@ -150,14 +150,14 @@ type Resolver interface {
 	// The fleet states it at every bring-up (lineage.go).
 	NoteLineage(ws ids.WorkspaceID, segments []LineageSegment)
 
-	// SetOutputAddress installs the address a lease holder wants the turns
-	// IT starts drawn at; nil withdraws it. It redirects no other turn and
-	// moves no row: the prompt queue records it on a turn the holder starts,
-	// and only that turn draws there (turnaddress.go).
 	// RefreshChessBoards re-publishes every drawn board of the named sessions,
 	// whose board state changed (chessboardrpc.Boards.Run drives it).
 	RefreshChessBoards(sessions []chessboardrpc.Session)
 
+	// SetOutputAddress installs the address a lease holder wants the turns
+	// IT starts drawn at; nil withdraws it. It redirects no other turn and
+	// moves no row: the prompt queue records it on a turn the holder starts,
+	// and only that turn draws there (turnaddress.go).
 	SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.OutputAddress)
 	// SetPullTarget installs the GitHub repository a workspace's
 	// `#<number>` references link into, nil for none: every prose and prompt

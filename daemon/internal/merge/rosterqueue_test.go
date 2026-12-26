@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -657,11 +657,11 @@ func TestTheRosterQueueIsPausedByItsDeployCheckWhileTheCheckOrAFinishHoldsIt(t *
 		name   string
 		owe    bool
 		finish wsm.RemediationStep
-		want   *sidebar.DeployCheckHold
+		want   *mergeapi.DeployCheckHold
 	}{
 		{name: "a queue nothing holds is not held for its deploy check"},
-		{name: "an owed check holds it since its chain began", owe: true, want: &sidebar.DeployCheckHold{Since: epochPause}},
-		{name: "a finish standing with no check owed holds it since its first finish", finish: wsm.RemediationGating, want: &sidebar.DeployCheckHold{Since: epochPause}},
+		{name: "an owed check holds it since its chain began", owe: true, want: &mergeapi.DeployCheckHold{Since: epochPause}},
+		{name: "a finish standing with no check owed holds it since its first finish", finish: wsm.RemediationGating, want: &mergeapi.DeployCheckHold{Since: epochPause}},
 		{name: "a finish deployed holds nothing itself", finish: wsm.RemediationDeployed},
 	}
 	for _, tt := range tests {
@@ -835,12 +835,12 @@ func TestALandingLeavingItsLineDuringAPublishIsNeverToldAsBothDeployingAndAdmitt
 func TestRosterRepairOf(t *testing.T) {
 	tests := []struct {
 		repair QueueRepair
-		want   sidebar.QueueRepair
+		want   mergeapi.QueueRepair
 	}{
-		{repair: RepairNone, want: sidebar.QueueRepairNone},
-		{repair: RepairFixingTests, want: sidebar.QueueRepairFixingTests},
-		{repair: RepairResolvingConflicts, want: sidebar.QueueRepairResolvingConflicts},
-		{repair: RepairAwaitingFixingTests, want: sidebar.QueueRepairWaiting},
+		{repair: RepairNone, want: mergeapi.QueueRepairNone},
+		{repair: RepairFixingTests, want: mergeapi.QueueRepairFixingTests},
+		{repair: RepairResolvingConflicts, want: mergeapi.QueueRepairResolvingConflicts},
+		{repair: RepairAwaitingFixingTests, want: mergeapi.QueueRepairWaiting},
 	}
 	for _, tt := range tests {
 		t.Run(tt.repair.String(), func(t *testing.T) {
@@ -861,15 +861,15 @@ func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
 		name         string
 		change       func(m *wsm.QueueBatching)
 		slot         wsm.MergeSlot
-		want         sidebar.BatchStep
+		want         mergeapi.BatchStep
 		wantMediator ids.WorkspaceID
 	}{
-		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: sidebar.BatchRunning, wantMediator: "ws-mediator"},
-		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: sidebar.BatchFixingTests, wantMediator: "ws-mediator"},
-		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: sidebar.BatchWaiting, wantMediator: "ws-mediator"},
+		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: mergeapi.BatchRunning, wantMediator: "ws-mediator"},
+		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: mergeapi.BatchFixingTests, wantMediator: "ws-mediator"},
+		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: mergeapi.BatchWaiting, wantMediator: "ws-mediator"},
 		{name: "landed, drawn in line", change: func(m *wsm.QueueBatching) {
 			m.Landed = []wsm.QueueBatch{{LandedHead: "abc", Mediator: alpha.Mediator, Members: alpha.Members}}
-		}, want: sidebar.BatchLanded},
+		}, want: mergeapi.BatchLanded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -889,14 +889,14 @@ func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
 				t.Fatal(err)
 			}
 			queue := b.h.sidebar.queueOf(scopedKey(b.h))
-			drawn, mediators := map[ids.WorkspaceID]sidebar.BatchStep{}, map[ids.WorkspaceID]ids.WorkspaceID{}
+			drawn, mediators := map[ids.WorkspaceID]mergeapi.BatchStep{}, map[ids.WorkspaceID]ids.WorkspaceID{}
 			for _, e := range append(slices.Clone(queue.Line), queue.Remediating...) {
 				drawn[e.Workspace], mediators[e.Workspace] = e.Batch, e.Mediator
 			}
 			if mediators["ws-alpha"] != tt.wantMediator || mediators["ws-beta"] != "" {
 				t.Errorf("mediators %v, want %q for alpha and none for beta", mediators, tt.wantMediator)
 			}
-			if len(drawn) != 2 || drawn["ws-alpha"] != tt.want || drawn["ws-beta"] != sidebar.BatchNone {
+			if len(drawn) != 2 || drawn["ws-alpha"] != tt.want || drawn["ws-beta"] != mergeapi.BatchNone {
 				t.Fatalf("drawn %v, want alpha at step %d and beta in no batch", drawn, tt.want)
 			}
 		})

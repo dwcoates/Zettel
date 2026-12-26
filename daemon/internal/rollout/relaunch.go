@@ -675,7 +675,7 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 	// stand-down rpc forever, and an unbounded call never reaches the window
 	// or the SIGKILL behind it -- the restart that exists for a stuck
 	// workspace would then be stuck itself. The bound contains the shim's own
-	// teardown worst case (drain.DefaultStandBound).
+	// teardown worst case (shimclient.DefaultStandBound).
 	callCtx, endCall := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
 	answer, err := old.KillSession(callCtx, &shimv1.KillSessionRequest{Force: force})
 	endCall()

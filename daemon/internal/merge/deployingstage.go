@@ -5,14 +5,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -60,7 +59,7 @@ func (o *orchestrator) observeDeploying(repository string, span deployingSpan) {
 	if span.began.IsZero() {
 		return
 	}
-	o.deps.Meter.ObserveMergeStep(repository, string(footer.StepDeploying), span.left.Sub(span.began))
+	o.deps.Meter.ObserveMergeStep(repository, string(mergeapi.StepDeploying), span.left.Sub(span.began))
 }
 
 // deployingExit is how a run's teardown settles its deploying step as the
@@ -252,7 +251,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 func (o *orchestrator) closeDeploying(ctx context.Context, m wsm.DeployingMerge, outcome string) {
 	took := o.deps.Now().Sub(m.DeployingSince)
 	if m.Timed {
-		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(footer.StepDeploying), took)
+		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergeapi.StepDeploying), took)
 	}
 	o.deps.Log.Global().Info("daemon.merge.deploying", "the landed merge's deploying stage ended with its deploy's check", dlog.Context{
 		"repo": string(m.Repo), dlog.KeyWorkspaceID: string(m.Workspace), "name": m.Name, "outcome": outcome, "timed": m.Timed, "seconds": took.Seconds()})
@@ -261,12 +260,12 @@ func (o *orchestrator) closeDeploying(ctx context.Context, m wsm.DeployingMerge,
 // deployingMember is M as the queue's status lists it: running, on its
 // deploying step.
 func deployingMember(m wsm.DeployingMerge) QueueMember {
-	return QueueMember{Workspace: m.Workspace, Name: m.Name, Branch: m.Branch, Started: true, Step: footer.StepDeploying}
+	return QueueMember{Workspace: m.Workspace, Name: m.Name, Branch: m.Branch, Started: true, Step: mergeapi.StepDeploying}
 }
 
 // rosterDeploying is M as the roster's queue draws it: its head, being worked
 // on, its stages read from its ledger with its deploy stage live.
-func (o *orchestrator) rosterDeploying(ctx context.Context, m wsm.DeployingMerge) (*sidebar.QueueEntry, error) {
+func (o *orchestrator) rosterDeploying(ctx context.Context, m wsm.DeployingMerge) (*mergeapi.QueueEntry, error) {
 	ledgers, err := o.deps.DB.MergeLedger(ctx, m.Workspace)
 	if err != nil {
 		return nil, err
@@ -281,7 +280,7 @@ func (o *orchestrator) rosterDeploying(ctx context.Context, m wsm.DeployingMerge
 	if err != nil {
 		return nil, err
 	}
-	out := &sidebar.QueueEntry{
+	out := &mergeapi.QueueEntry{
 		Workspace: m.Workspace,
 		Admitted:  true,
 		Stages:    stages,

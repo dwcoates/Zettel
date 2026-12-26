@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -152,7 +152,7 @@ func (r *run) resumeRun(ctx context.Context) error {
 }
 
 // factsNow is the run's standing footer facts.
-func (r *run) factsNow() footer.MergeFacts {
+func (r *run) factsNow() mergeapi.MergeFacts {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.facts
@@ -195,7 +195,7 @@ const (
 	// submitted on its way there.
 	turnUnderWay
 	// turnRetired is a turn whose prompt left the queue without going to the
-	// session (promptqueue.RetiredUnsent): it never runs under its own id.
+	// session (promptapi.RetiredUnsent): it never runs under its own id.
 	turnRetired
 )
 
@@ -313,7 +313,7 @@ func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields
 		}
 		return turnUnderWay, 0, nil
 	}
-	if found && promptqueue.RetiredUnsent(held) {
+	if found && promptapi.RetiredUnsent(held) {
 		o.log(ctx, ws).Info(op, "the merge's turn left the prompt queue without going to the session", withField(fields, "retired", held.Tombstone.Kind))
 		return turnRetired, 0, nil
 	}
@@ -377,6 +377,6 @@ func (r *run) contradiction(ctx context.Context, what string) *outcome {
 	summary := "the merge could not resume after the restart: " + what
 	r.o.log(ctx, r.ws).Error("daemon.merge.resume", "the tree contradicts the merge's progress record; the merge fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(), "contradiction": what})
-	out := failedIn(footer.FailedOther, summary)
+	out := failedIn(mergeapi.FailedOther, summary)
 	return &out
 }

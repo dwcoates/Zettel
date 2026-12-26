@@ -494,63 +494,6 @@ func familyFold(node openNode, fold *Fold) *Fold {
 	}
 }
 
-// FoldedBy is which collapse folds a tab off the tab bar.
-type FoldedBy int
-
-const (
-	// FoldedByRepository: the tab's repository section is collapsed.
-	FoldedByRepository FoldedBy = iota + 1
-	// FoldedBySubsection: the named subsection the tab sits in is collapsed.
-	FoldedBySubsection
-	// FoldedByParent: an ancestor's children are folded (SetChildrenFolded).
-	FoldedByParent
-)
-
-// String names the collapse for a record.
-func (b FoldedBy) String() string {
-	switch b {
-	case FoldedByRepository:
-		return "repository"
-	case FoldedBySubsection:
-		return "subsection"
-	case FoldedByParent:
-		return "parent"
-	default:
-		return fmt.Sprintf("FoldedBy(%d)", int(b))
-	}
-}
-
-// Fold names the collapse that folds a tab off the tab bar, so a record of
-// what the fold did can say which section, subsection or parent it was.
-type Fold struct {
-	By FoldedBy
-	// Repository is the collapsed repository's name, or the one the
-	// collapsed subsection sits in.
-	Repository string
-	// Subsection is the collapsed subsection's name.
-	Subsection string
-	// Parent is the workspace whose children are folded, and ParentName its
-	// name.
-	Parent     ids.WorkspaceID
-	ParentName string
-}
-
-// Fields is the fold as a record's context.
-func (f Fold) Fields() dlog.Context {
-	fields := dlog.Context{"fold": f.By.String()}
-	switch f.By {
-	case FoldedByRepository:
-		fields["fold_repository"] = f.Repository
-	case FoldedBySubsection:
-		fields["fold_repository"], fields["fold_subsection"] = f.Repository, f.Subsection
-	case FoldedByParent:
-		fields["fold_parent"], fields["fold_parent_name"] = string(f.Parent), f.ParentName
-	default:
-		panic(fmt.Sprintf("sidebar: Fold.Fields of a fold that names no collapse: %d", int(f.By)))
-	}
-	return fields
-}
-
 // Tab is one tab of the editor's tab bar: an open workspace, and whether a
 // fold keeps it from being drawn.
 type Tab struct {
@@ -592,8 +535,8 @@ func tabsOf(spaces []openNode) []Tab {
 // with the collapse that folds it, from TABS (Tabs): a tab drawn in spite of
 // its fold (a top-priority one, wsm.Workspace.Withheld) is folded by nothing.
 // It is the one reading of the tab bar's folds, for the roster's own render
-// (Resolver.Standing) and for a boot's read of the stored arrangement
-// (bringup.Folds) alike.
+// (Resolver.Standing) and for a read of the stored arrangement
+// (ArrangementFolds) alike.
 func CollapsedFolds(tabs []Tab) map[ids.WorkspaceID]Fold {
 	out := map[ids.WorkspaceID]Fold{}
 	for _, tab := range tabs {
@@ -606,6 +549,17 @@ func CollapsedFolds(tabs []Tab) map[ids.WorkspaceID]Fold {
 		out[tab.Workspace.ID] = *tab.Fold
 	}
 	return out
+}
+
+// ArrangementFolds answers CollapsedFolds of the tab bar ARRANGEMENT draws: the
+// rule a reader of the stored folds is handed (bringup.FoldRule).
+func ArrangementFolds(arrangement wsm.Arrangement, log dlog.Logger) map[ids.WorkspaceID]Fold {
+	return CollapsedFolds(Tabs(Registry{
+		Workspaces:       arrangement.RosterWorkspaces(),
+		Repositories:     arrangement.Repositories,
+		Subsections:      arrangement.Subsections,
+		RepositoryBlocks: arrangement.RepositoryBlocks,
+	}, log))
 }
 
 // tabNumberer hands out tab numbers in the Open section's walk: 1, 2, ... to

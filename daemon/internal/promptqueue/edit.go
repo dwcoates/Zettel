@@ -408,7 +408,7 @@ func (q *queue) resume(ctx context.Context, d *delivery, log dlog.Logger, op str
 // but arrived while an edit stands: it is queued after the edited prompt, so
 // it is withheld with it. Its verdict is stated rather than left unjudged, so
 // the tray says why it waits.
-func (q *queue) holdBehindEdit(ctx context.Context, sub Submission, claim Edit, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdBehindEdit(ctx context.Context, sub underway, claim Edit, log dlog.Logger) (Disposition, error) {
 	log.Info(opHold, "an edit stands ahead of the submission; it is held behind the edited prompt",
 		dlog.Context{"editing_turn": string(claim.Turn), "edit": claim.ID})
 	disposition, err := q.hold(ctx, sub, "", nil, log)

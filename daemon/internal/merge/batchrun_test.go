@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/wsm"
 )
@@ -61,13 +61,13 @@ func batching(t *testing.T, names ...string) *batched {
 	for _, name := range names {
 		b.waits(t, name)
 	}
-	h.queue.fixing = func(sub promptqueue.Submission) {
+	h.queue.fixing = func(sub promptapi.Submission) {
 		if !b.repairer(sub.WS) {
 			t.Errorf("%s was handed failing tests, want the batch's mediator alone", sub.WS)
 		}
 		b.git.commitOn(b.repairs, "fix")
 	}
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		// A MERGE'S OWN WORKSPACE answers its conflicts, and nothing else here.
 		if sub.WS != "ws-fixer" && !b.repairer(sub.WS) && sub.Origin.String() != conflictRepairOrigin {
 			return

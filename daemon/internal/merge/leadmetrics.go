@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -144,7 +144,7 @@ func leadOwedCompactionOutcome(owed bool, err error) string {
 }
 
 // spentOf is SPEND's tokens of KIND, one of LeadTokenKinds.
-func spentOf(spend footer.TurnSpent, kind string) uint64 {
+func spentOf(spend mergeapi.TurnSpent, kind string) uint64 {
 	switch kind {
 	case LeadTokensFreshInput:
 		return spend.FreshInput
@@ -203,7 +203,7 @@ func finishRunEnd(f wsm.RemediationFinish) string {
 // spent, by the phase of its run the turn ended in, when WS is a deploy
 // lead. Any other workspace's turn is no lead's. A read that fails leaves
 // the turn unmetered, recorded at the level its cause earns (recordFailed).
-func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend footer.TurnSpent) {
+func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend mergeapi.TurnSpent) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(spend.Turn)}
 	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
 	if err != nil {

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -594,9 +594,9 @@ func TestResumeShortOfLanding(t *testing.T) {
 func TestTheRosterDrawsABatchThatIsReadyAsWaiting(t *testing.T) {
 	for _, ready := range []bool{false, true} {
 		// Arrange
-		want := sidebar.BatchRunning
+		want := mergeapi.BatchRunning
 		if ready {
-			want = sidebar.BatchWaiting
+			want = mergeapi.BatchWaiting
 		}
 		mode := wsm.QueueBatching{Batch: &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-a"}}}}
 

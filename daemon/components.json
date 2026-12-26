@@ -1,5 +1,5 @@
 {
-  "about": "The daemon's packages by component, the packages only the named ones may import, and the contract packages components meet through. daemon/AGENTS.md, \"The daemon's components and their boundaries\", says how to change it.",
+  "about": "The daemon's packages by component, the packages only the named ones may import, the packages that may not reach others however far down, and the contract packages components meet through. daemon/AGENTS.md, \"The daemon's components and their boundaries\", says how to change it.",
   "components": {
     "main": {
       "about": "The daemon's command, which composes the rest.",
@@ -108,6 +108,7 @@
         "internal/rostermirror",
         "internal/rostermirror/rostermirrortest",
         "internal/scenariogolden",
+        "internal/sidebarapi",
         "internal/slackrefs",
         "internal/tokenusage",
         "internal/viewquiet",
@@ -122,6 +123,7 @@
         "internal/heldingress",
         "internal/heldsubmit",
         "internal/holdfold",
+        "internal/promptapi",
         "internal/promptorigin",
         "internal/promptqueue",
         "internal/promptroute",
@@ -145,6 +147,7 @@
         "internal/lifecycle/ordinary",
         "internal/lifecycle/remote",
         "internal/ratelimittest",
+        "internal/sessionapi",
         "internal/sessionlock",
         "internal/sessionwatcher",
         "internal/sessionwatcher/watchtest",
@@ -168,6 +171,7 @@
         "internal/lifecycleconfig",
         "internal/mainsync",
         "internal/merge",
+        "internal/mergeapi",
         "internal/mergenotice",
         "internal/queuesummary",
         "internal/repodivergence",
@@ -310,6 +314,7 @@
         "internal/pathfollow",
         "internal/proccpu",
         "internal/procgroup",
+        "internal/promptstage",
         "internal/protoarm",
         "internal/publish",
         "internal/ratewindow",
@@ -401,7 +406,39 @@
       "cmd/zettel"
     ]
   },
+  "apart": [
+    {
+      "packages": [
+        "internal/merge"
+      ],
+      "from": [
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/sessionwatcher",
+        "internal/drain"
+      ]
+    },
+    {
+      "packages": [
+        "internal/deploy",
+        "internal/rollout"
+      ],
+      "from": [
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/sessionwatcher",
+        "internal/drain"
+      ],
+      "except": [
+        "internal/resolve/ladder"
+      ]
+    }
+  ],
   "contracts": [
+    "internal/mergeapi",
+    "internal/promptapi",
+    "internal/sessionapi",
+    "internal/sidebarapi",
     "internal/state",
     "internal/state/accountstate",
     "internal/state/deploystate",

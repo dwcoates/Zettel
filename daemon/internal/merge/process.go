@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shorthash"
 	"zettel/daemon/internal/wsm"
 )
@@ -422,7 +422,7 @@ func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, firs
 		if !clean {
 			why := fmt.Sprintf("the worktree %s still has uncommitted changes after %d prompts to commit them, so %s cannot be rebased", r.subject.dir, MaxCommitPrompts, r.subject.branch)
 			r.o.log(ctx, r.ws).Info(op, "the worktree stayed dirty after the last prompt to commit; the merge fails", withField(fields, "why", why))
-			out := failedIn(footer.FailedConflicts, why)
+			out := failedIn(mergeapi.FailedConflicts, why)
 			return &out, nil
 		}
 		attempt = func() (*outcome, error) { return r.rebaseOnce(ctx, tip, targetBranch) }
@@ -516,7 +516,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		r.rebasing.reachCommit(len(commits), now)
 		r.rebasing.Lines = append(r.rebasing.Lines, textLine(fmt.Sprintf("%s is already on %s's tip; nothing to replay", branch, targetBranch)))
 		r.rebasing.Span.settle(now, "")
-		r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) { f.Replayed, f.Total = p.done, len(commits) })
+		r.setStep(ctx, mergeapi.StepRebasing, func(f *mergeapi.MergeFacts) { f.Replayed, f.Total = p.done, len(commits) })
 		r.publishReplay()
 		r.closeTab(ctx, p.round, "succeeded")
 		return nil, nil
@@ -529,7 +529,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	if err != nil {
 		return nil, err
 	}
-	r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) {
+	r.setStep(ctx, mergeapi.StepRebasing, func(f *mergeapi.MergeFacts) {
 		f.Total = len(commits)
 		f.Line = rebaseCommandLine(replayCommand)
 	})
@@ -910,7 +910,7 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 		p.done = len(onTip)
 		r.o.log(ctx, r.ws).Info(op, "the rebase goes on where git stopped it", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "worktree": dir, "replayed": p.done, "total": len(p.commits), "conflicted": len(files)})
-		r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) {
+		r.setStep(ctx, mergeapi.StepRebasing, func(f *mergeapi.MergeFacts) {
 			f.Replayed, f.Total = p.done, len(p.commits)
 			f.Line = rebaseCommandLine(pickLine(p.commits[p.done]))
 		})
@@ -985,14 +985,14 @@ func (r *run) replayed(ctx context.Context, p *replay, done bool) {
 	if done {
 		r.rebasing.reachCommit(len(p.commits), now)
 		r.rebasing.Span.settle(now, "")
-		r.updateFacts(func(f *footer.MergeFacts) { f.Replayed, f.Line = p.done, nil })
+		r.updateFacts(func(f *mergeapi.MergeFacts) { f.Replayed, f.Line = p.done, nil })
 		r.publishReplay()
 		r.closeTab(ctx, p.round, "succeeded")
 		return
 	}
 	r.rebasing.reachCommit(p.done, now)
 	next := p.commits[p.done]
-	r.updateFacts(func(f *footer.MergeFacts) { f.Replayed, f.Line = p.done, rebaseCommandLine(pickLine(next)) })
+	r.updateFacts(func(f *mergeapi.MergeFacts) { f.Replayed, f.Line = p.done, rebaseCommandLine(pickLine(next)) })
 	r.publishRebasing(false)
 	r.publishCommit(i, false)
 	r.publishCommit(p.done, false)
@@ -1013,14 +1013,14 @@ func (r *run) replayedTogether(p *replay) {
 
 // drawRebaseCommand draws TEXT as the rebase command running now.
 func (r *run) drawRebaseCommand(text string) {
-	r.updateFacts(func(f *footer.MergeFacts) { f.Line = rebaseCommandLine(text) })
+	r.updateFacts(func(f *mergeapi.MergeFacts) { f.Line = rebaseCommandLine(text) })
 }
 
 // rebaseFailed settles the rebasing tab and the footer's line on a rebase
 // command that failed outright, with its first error line.
 func (r *run) rebaseFailed(ctx context.Context, p *replay, err error) {
 	line := failureLine(err)
-	r.updateFacts(func(f *footer.MergeFacts) { f.Line = rebaseFailureLine() })
+	r.updateFacts(func(f *mergeapi.MergeFacts) { f.Line = rebaseFailureLine() })
 	const summary = "the rebase failed"
 	now := r.o.nowMS()
 	if len(p.commits) > 0 {
@@ -1190,7 +1190,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		}
 		switch {
 		case verdict.broken != "":
-			out := failedIn(footer.FailedOther, verdict.broken)
+			out := failedIn(mergeapi.FailedOther, verdict.broken)
 			return "", &out, nil
 		case verdict.result.Passed:
 			if incompatible != nil {
@@ -1273,7 +1273,7 @@ func (r *run) branchConfigUnreadable(ctx context.Context, head string) (*outcome
 	}
 	r.o.log(ctx, r.ws).Warn(op, "the rebased branch's lifecycle config cannot be read by this daemon; the merge fails before its gate", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "dir": r.subject.dir, "head": head, "error": err.Error()})
-	out := failedIn(footer.FailedOther, why)
+	out := failedIn(mergeapi.FailedOther, why)
 	return &out, nil
 }
 
@@ -1285,7 +1285,7 @@ func (r *run) fixesCommittedNothing(ctx context.Context, head string) outcome {
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt committed nothing; the merge fails without running the suite again", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "head": head, "branch": r.subject.branch})
 	r.settleTesting(summary)
-	return failedIn(footer.FailedTests, summary)
+	return failedIn(mergeapi.FailedTests, summary)
 }
 
 // fixesExhausted fails a merge whose last fixing attempt left suites failing:
@@ -1299,7 +1299,7 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the last fixing attempt left suites failing; the merge fails", fields)
 	r.settleTesting(summary)
-	return failedIn(footer.FailedTests, summary)
+	return failedIn(mergeapi.FailedTests, summary)
 }
 
 // fixThen hands one failing run to the requester's session, which repairs the
@@ -1559,7 +1559,7 @@ func (r *run) fixGaveUp(ctx context.Context, round tabRound, n, attempt int, why
 	r.closeTab(ctx, round, "failed")
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt gave up; the merge fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "why": why})
-	out := failedIn(footer.FailedTests, why)
+	out := failedIn(mergeapi.FailedTests, why)
 	return &out
 }
 
@@ -1698,7 +1698,7 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 	}
 	if refused != "" {
 		settle(refused)
-		return failedIn(footer.FailedOther, refused), false, nil
+		return failedIn(mergeapi.FailedOther, refused), false, nil
 	}
 	// AN ABANDONED MERGE NEVER MOVES THE TARGET, whatever its steps managed to
 	// finish before the abandon reached them.
@@ -1732,7 +1732,7 @@ func mergeMessage(targetBranch, branch string) string {
 // drawCommitting draws ROUND as making the merge commit MESSAGE, and answers what
 // settles it: by the failure it is told, or as done for none.
 func (r *run) drawCommitting(ctx context.Context, round tabRound, message string) (settle func(failure string)) {
-	r.setStep(ctx, footer.StepCommitting, func(f *footer.MergeFacts) { f.Line = committingLine(message) })
+	r.setStep(ctx, mergeapi.StepCommitting, func(f *mergeapi.MergeFacts) { f.Line = committingLine(message) })
 	r.upsert(round, committingTab(round.live(), message))
 	return func(failure string) {
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), failure), message))

@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -344,10 +344,10 @@ func toRoundDoc(t tabRound) roundDoc {
 
 // footerFacts is the record's facts as the footer draws them, counted from
 // when the recorded merge was queued.
-func (d progressDoc) footerFacts(at time.Time) footer.MergeFacts {
+func (d progressDoc) footerFacts(at time.Time) mergeapi.MergeFacts {
 	f := d.Facts
-	return footer.MergeFacts{
-		State: StateMerging, QueuedAt: time.UnixMilli(d.QueuedMS), Step: footer.MergeStep(f.Step), LineAt: at,
+	return mergeapi.MergeFacts{
+		State: StateMerging, QueuedAt: time.UnixMilli(d.QueuedMS), Step: mergeapi.MergeStep(f.Step), LineAt: at,
 		Replayed: f.Replayed, Total: f.Total, Attempt: f.Attempt, MaxAttempts: f.MaxAttempts,
 	}
 }

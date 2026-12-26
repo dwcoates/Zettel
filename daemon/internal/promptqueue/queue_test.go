@@ -617,7 +617,7 @@ func TestDrainEndsTheQueuesLifetimeWithTheExitsCause(t *testing.T) {
 func TestAnUntimedSubmissionKeepsEverythingButItsStages(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	sub := h.timedSubmission("t1", "hello")
+	sub := underway{Submission: h.timedSubmission("t1", "hello")}
 
 	// Act
 	got := sub.untimed()

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/shorthash"
 	"zettel/daemon/internal/wsm"
@@ -234,15 +234,15 @@ func (r *run) deployHook() *repoconfigv1.Hook {
 // tab's label spell it.
 type stageOf struct {
 	kind   string
-	step   footer.MergeStep
+	step   mergeapi.MergeStep
 	origin conversationv1.PromptOrigin
 	stage  lifecycleconfig.Stage
 }
 
 var (
-	stagePreDeploy  = stageOf{kind: TabPreDeploy, step: footer.StepPreDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, stage: lifecycleconfig.StagePreDeploy}
-	stageDeploy     = stageOf{kind: TabDeploy, step: footer.StepDeploying, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, stage: lifecycleconfig.StageDeploy}
-	stagePostDeploy = stageOf{kind: TabPostDeploy, step: footer.StepPostDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, stage: lifecycleconfig.StagePostDeploy}
+	stagePreDeploy  = stageOf{kind: TabPreDeploy, step: mergeapi.StepPreDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, stage: lifecycleconfig.StagePreDeploy}
+	stageDeploy     = stageOf{kind: TabDeploy, step: mergeapi.StepDeploying, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, stage: lifecycleconfig.StageDeploy}
+	stagePostDeploy = stageOf{kind: TabPostDeploy, step: mergeapi.StepPostDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, stage: lifecycleconfig.StagePostDeploy}
 )
 
 // preDeploy runs the pre-deploy stage's hooks, in order. A failed hook fails
@@ -254,7 +254,7 @@ func (r *run) preDeploy(ctx context.Context) (outcome, bool, error) {
 			return outcome{}, false, err
 		}
 		if failure != "" {
-			return failedIn(footer.FailedHook, failure), true, nil
+			return failedIn(mergeapi.FailedHook, failure), true, nil
 		}
 	}
 	return outcome{}, false, nil
@@ -316,7 +316,7 @@ func (r *run) postDeploy(ctx context.Context, out outcome) (outcome, error) {
 // landedButFailed is a deploy whose local merge landed and whose later hook
 // failed: it fails in the area "hook", and keeps what it landed.
 func landedButFailed(out outcome, failure string) outcome {
-	out.failed, out.area = failure, footer.FailedHook
+	out.failed, out.area = failure, mergeapi.FailedHook
 	if out.landed != "" {
 		out.failed = fmt.Sprintf("it landed as commit %s, but %s", shortSHA(out.landed), failure)
 	}
@@ -486,7 +486,7 @@ func (r *run) runScriptHook(ctx context.Context, stage stageOf, i int, script *r
 	}
 	round := r.openTab(ctx, stage.kind)
 	view := scriptView{path: script.GetPath(), logPath: r.hookLogPath(stage, round)}
-	r.setStep(ctx, stage.step, func(f *footer.MergeFacts) { f.Line = scriptLine(stage, script.GetPath()) })
+	r.setStep(ctx, stage.step, func(f *mergeapi.MergeFacts) { f.Line = scriptLine(stage, script.GetPath()) })
 	r.upsert(round, hookScriptTab(round.live(), view))
 	if err := r.checkpoint(ctx, stage.kind, func(d *progressDoc) { d.PromptIndex, d.Turn = i, "" }); err != nil {
 		return "", err

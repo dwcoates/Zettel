@@ -9,15 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -142,7 +141,7 @@ func told(t *testing.T, h *harness, owed time.Time, turn ids.TurnID) {
 // decide has the intake decide D as its brief is delivered.
 func decideInTurn(t *testing.T, h *harness, d Decision) {
 	t.Helper()
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION && sub.WS == "ws-fixer" {
 			if err := h.o.DecideDeployCheck(context.Background(), sub.WS, d); err != nil {
 				t.Errorf("DecideDeployCheck: %v", err)
@@ -154,8 +153,8 @@ func decideInTurn(t *testing.T, h *harness, d Decision) {
 // submissionsTo is every prompt the harness submitted to WS whose text
 // opens with PREFIX, the brief's name, in order; an empty PREFIX takes
 // every one.
-func submissionsTo(h *harness, ws ids.WorkspaceID, prefix string) []promptqueue.Submission {
-	var out []promptqueue.Submission
+func submissionsTo(h *harness, ws ids.WorkspaceID, prefix string) []promptapi.Submission {
+	var out []promptapi.Submission
 	for _, sub := range h.queue.submissions {
 		if sub.WS == ws && strings.HasPrefix(submittedText(sub), prefix) {
 			out = append(out, sub)
@@ -165,13 +164,13 @@ func submissionsTo(h *harness, ws ids.WorkspaceID, prefix string) []promptqueue.
 }
 
 // intakeSubmissions is every prompt the harness submitted to the intake.
-func intakeSubmissions(h *harness) []promptqueue.Submission {
+func intakeSubmissions(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", "")
 }
 
 // intakeTellings is every brief telling the intake of a deploy, the
 // resuming briefs of its undecided turns left out.
-func intakeTellings(h *harness) []promptqueue.Submission {
+func intakeTellings(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", BriefDeployIntake+" ")
 }
 
@@ -320,7 +319,7 @@ func TestATurnThatDecidesNothingTwiceEscalatesAndHoldsTheQueue(t *testing.T) {
 	if heldEscalation(t, h) != "ws-fixer" {
 		t.Fatalf("check %+v, want the undecided check held by an escalation", owedCheck(t, h))
 	}
-	if !h.bannerRaised(desktopnotify.KindDeployChecked) {
+	if !h.bannerRaised(mergeapi.KindDeployChecked) {
 		t.Fatal("the user was not told the intake decided nothing")
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck,
@@ -365,8 +364,8 @@ func TestATurnThatDispatchedKeepsTheQueueHeld(t *testing.T) {
 	if m == nil || !m.Dispatched {
 		t.Fatalf("check %+v, want it dispatched and still owed", m)
 	}
-	if h.bannerRaised(desktopnotify.KindDeployChecked) || len(h.checks.closed) != 0 {
-		t.Fatalf("banner %v, closed %v; want neither while the fix is at work", h.bannerRaised(desktopnotify.KindDeployChecked), h.checks.closed)
+	if h.bannerRaised(mergeapi.KindDeployChecked) || len(h.checks.closed) != 0 {
+		t.Fatalf("banner %v, closed %v; want neither while the fix is at work", h.bannerRaised(mergeapi.KindDeployChecked), h.checks.closed)
 	}
 }
 
@@ -436,7 +435,7 @@ func assertRoundFailureEscalated(t *testing.T, h *harness, what, cause string) {
 	if brief := owedCheck(t, h).EscalationBrief; !strings.Contains(brief, "the deploy check could not run: "+what) || !strings.Contains(brief, cause) {
 		t.Fatalf("the escalation says %q, want it to name %q and its cause %q", brief, what, cause)
 	}
-	if !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+	if !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 		t.Fatal("the user was not told the check could not run")
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: what + "; the check is escalated to the user"})
@@ -550,8 +549,8 @@ func TestDecideDeployCheck(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || (owedCheck(t, h) != nil) != tt.wantHeld || h.bannerRaised(desktopnotify.KindDeployChecked) != tt.wantBanner {
-				t.Fatalf("DecideDeployCheck = %v, owed %+v, banner %v; want held %v, banner %v", err, owedCheck(t, h), h.bannerRaised(desktopnotify.KindDeployChecked), tt.wantHeld, tt.wantBanner)
+			if err != nil || (owedCheck(t, h) != nil) != tt.wantHeld || h.bannerRaised(mergeapi.KindDeployChecked) != tt.wantBanner {
+				t.Fatalf("DecideDeployCheck = %v, owed %+v, banner %v; want held %v, banner %v", err, owedCheck(t, h), h.bannerRaised(mergeapi.KindDeployChecked), tt.wantHeld, tt.wantBanner)
 			}
 			if tt.wantHeld && heldEscalation(t, h) != "ws-fixer" {
 				t.Fatalf("check %+v, want it held by the escalation", owedCheck(t, h))
@@ -584,20 +583,20 @@ func TestTheRosterDrawsWhereTheCheckStands(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(t *testing.T, h *harness)
-		want    *sidebar.QueueDeployCheck
+		want    *mergeapi.QueueDeployCheck
 	}{
 		{name: "a queue owing nothing draws nothing"},
 		{name: "a repository's first deploy rolling out has no lead to select", arrange: func(t *testing.T, h *harness) { owe(t, h) },
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationWaiting}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationWaiting}},
 		{name: "a later deploy rolling out selects the lead", arrange: func(t *testing.T, h *harness) {
 			owe(t, h)
 			withLead(t, h)
-		}, want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationWaiting, Lead: "ws-fixer"}},
+		}, want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationWaiting, Lead: "ws-fixer"}},
 		{name: "an assessed deploy selects the lead", arrange: func(t *testing.T, h *harness) {
 			owe(t, h)
 			withLead(t, h)
 			told(t, h, deployStarted, "turn-1")
-		}, want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationChecking, Lead: "ws-fixer"}},
+		}, want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationChecking, Lead: "ws-fixer"}},
 		{name: "a dispatched deploy selects the lead", arrange: func(t *testing.T, h *harness) {
 			owe(t, h)
 			withLead(t, h)
@@ -605,7 +604,7 @@ func TestTheRosterDrawsWhereTheCheckStands(t *testing.T) {
 			if _, err := h.db.DispatchDeployCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, aFixerTurn); err != nil {
 				t.Fatal(err)
 			}
-		}, want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationFixing, Lead: "ws-fixer"}},
+		}, want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationFixing, Lead: "ws-fixer"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -846,7 +845,7 @@ func TestEveryCheckEndIsTimedOnceByHowItEnded(t *testing.T) {
 			// Arrange
 			h := checked(t)
 			owe(t, h)
-			h.queue.onSubmit = func(sub promptqueue.Submission) {
+			h.queue.onSubmit = func(sub promptapi.Submission) {
 				if sub.Origin == brief && sub.WS == "ws-fixer" && tt.inTurn != nil {
 					tt.inTurn(t, h, sub.WS)
 				}
@@ -887,7 +886,7 @@ func TestAChainOfRemediationsIsRecordedWhenTheQueueAdvances(t *testing.T) {
 	owe(t, h)
 	brief := conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION
 	rounds := 0
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != brief || sub.WS != "ws-fixer" {
 			return
 		}
@@ -1013,7 +1012,7 @@ func TestAnIntakeWhoseEffortCannotBeSetIsToldTheCheckCouldNotRun(t *testing.T) {
 }
 
 // resumingBriefs is every resuming brief the harness submitted to the intake.
-func resumingBriefs(h *harness) []promptqueue.Submission {
+func resumingBriefs(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", BriefDeployIntakeResumed)
 }
 
@@ -1034,7 +1033,7 @@ func TestAnUndecidedIntakeIsResumedOnceBeforeTheQueueIsLetThrough(t *testing.T) 
 			h := checked(t)
 			owe(t, h)
 			if tt.decide {
-				h.queue.onSubmit = func(sub promptqueue.Submission) {
+				h.queue.onSubmit = func(sub promptapi.Submission) {
 					if sub.WS == "ws-fixer" && strings.HasPrefix(submittedText(sub), BriefDeployIntakeResumed) {
 						if err := h.o.DecideDeployCheck(context.Background(), sub.WS, Decision{Kind: DeployCheckApprove, Summary: "nothing new"}); err != nil {
 							t.Errorf("DecideDeployCheck: %v", err)
@@ -1085,7 +1084,7 @@ func TestAnUndecidedIntakeThatCannotBeResumedEscalatesTheCheck(t *testing.T) {
 			}},
 		{name: "a resuming brief that cannot be submitted", what: "the undecided merge queue lead's resuming brief could not be submitted", cause: "queue closed",
 			arrange: func(h *harness) {
-				h.queue.onSubmit = func(sub promptqueue.Submission) {
+				h.queue.onSubmit = func(sub promptapi.Submission) {
 					if !strings.HasPrefix(submittedText(sub), BriefDeployIntakeResumed) {
 						return
 					}
@@ -1093,7 +1092,7 @@ func TestAnUndecidedIntakeThatCannotBeResumedEscalatesTheCheck(t *testing.T) {
 					// was refused, so the escalation's brief is taken.
 					h.queue.mu.Lock()
 					h.queue.err = errors.New("queue closed")
-					h.queue.onSubmit = func(promptqueue.Submission) {
+					h.queue.onSubmit = func(promptapi.Submission) {
 						h.queue.mu.Lock()
 						h.queue.err = nil
 						h.queue.mu.Unlock()
@@ -1154,7 +1153,7 @@ func TestAResumingBriefThatCannotBeComposedEscalatesTheCheck(t *testing.T) {
 			if brief := owedCheck(t, h).EscalationBrief; !strings.Contains(brief, "the deploy check could not run: "+what) {
 				t.Fatalf("the escalation says %q, want it to name the brief that could not be composed", brief)
 			}
-			if !h.bannerRaised(desktopnotify.KindDeployChecked) {
+			if !h.bannerRaised(mergeapi.KindDeployChecked) {
 				t.Fatal("the user was not told the check could not run")
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck, Message: what + "; the check is escalated to the user"}); !ok {
@@ -1190,7 +1189,7 @@ func TestABriefCutByTheDaemonsExitIsNotEscalated(t *testing.T) {
 	if m := owedCheck(t, h); m == nil || m.Escalated() {
 		t.Fatalf("check %+v, want it still owed and not escalated", m)
 	}
-	if h.bannerRaised(desktopnotify.KindDeployChecked) {
+	if h.bannerRaised(mergeapi.KindDeployChecked) {
 		t.Fatal("the user was told of a round the daemon's exit cut")
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck,
@@ -1238,7 +1237,7 @@ func TestSubmissionsToTakesOnlyTheNamedWorkspacesPromptsOfTheNamedBrief(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := checked(t)
-			for _, sub := range []promptqueue.Submission{
+			for _, sub := range []promptapi.Submission{
 				{WS: "ws-a", Turn: "t1", Said: saidText("brief-a one")},
 				{WS: "ws-b", Turn: "t2", Said: saidText("brief-b two")},
 				{WS: "ws-a", Turn: "t3", Said: saidText("brief-b three")},
@@ -1539,13 +1538,13 @@ func TestARoundFailureWithNoLeadToEscalateToLeavesTheCheckOwed(t *testing.T) {
 func onBriefThenNext(h *harness, prefix string, run, then func()) {
 	h.queue.mu.Lock()
 	defer h.queue.mu.Unlock()
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if !strings.HasPrefix(submittedText(sub), prefix) {
 			return
 		}
 		run()
 		h.queue.mu.Lock()
-		h.queue.onSubmit = func(promptqueue.Submission) { then() }
+		h.queue.onSubmit = func(promptapi.Submission) { then() }
 		h.queue.mu.Unlock()
 	}
 }
@@ -1651,7 +1650,7 @@ func TestARoundFailureTheDaemonsExitCutIsNotEscalated(t *testing.T) {
 	if m := owedCheck(t, h); m == nil || m.Escalated() {
 		t.Fatalf("check %+v, want it still owed and not escalated", m)
 	}
-	if h.bannerRaised(desktopnotify.KindDeployChecked) || len(submissionsTo(h, "ws-fixer", BriefDeployCheckNotRun+" ")) != 0 {
+	if h.bannerRaised(mergeapi.KindDeployChecked) || len(submissionsTo(h, "ws-fixer", BriefDeployCheckNotRun+" ")) != 0 {
 		t.Fatal("the user or the lead was told of a round the daemon's exit cut")
 	}
 	if records := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck}); len(records) != 0 {
@@ -1681,7 +1680,7 @@ func TestARoundFailureWithARecordedLeadThatCannotBeReopenedNotifiesTheUser(t *te
 	if got := heldEscalation(t, h); got != "" {
 		t.Fatalf("the escalation was told to %q, want it untold for the next pass", got)
 	}
-	if !h.bannerRaisedFor(desktopnotify.KindDeployChecked, "ws-fixer") {
+	if !h.bannerRaisedFor(mergeapi.KindDeployChecked, "ws-fixer") {
 		t.Fatal("the user was not notified through the recorded lead")
 	}
 	const what = "the merge queue lead could not be found, made or readied for the check"
@@ -1909,10 +1908,10 @@ func TestTheRosterLabelOfAQueueWhoseLeadWasSentBackToFix(t *testing.T) {
 	tests := []struct {
 		name      string
 		readErr   error
-		wantStage sidebar.MediationStage
+		wantStage mergeapi.MediationStage
 		wantErr   bool
 	}{
-		{name: "a finish sent back to fix with no check owed is labelled fixing", wantStage: sidebar.MediationFixing},
+		{name: "a finish sent back to fix with no check owed is labelled fixing", wantStage: mergeapi.MediationFixing},
 		{name: "finishes that cannot be read are answered", readErr: errors.New("database is locked"), wantErr: true},
 	}
 	for _, tt := range tests {

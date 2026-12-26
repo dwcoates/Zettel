@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -260,10 +260,10 @@ func TestTheRosterIsToldTheMergeRemediatingOutOfLine(t *testing.T) {
 	if len(queue.Remediating) != 1 || queue.Remediating[0].Workspace != theWorkspace {
 		t.Fatalf("remediating = %+v, want the failed head", queue.Remediating)
 	}
-	if got := queue.Remediating[0].Repair; got != sidebar.QueueRepairFixingTests {
+	if got := queue.Remediating[0].Repair; got != mergeapi.QueueRepairFixingTests {
 		t.Fatalf("repair = %d, want the merge told as fixing its tests", got)
 	}
-	if slices.ContainsFunc(queue.Line, func(e sidebar.QueueEntry) bool { return e.Workspace == theWorkspace }) {
+	if slices.ContainsFunc(queue.Line, func(e mergeapi.QueueEntry) bool { return e.Workspace == theWorkspace }) {
 		t.Fatalf("line = %+v, want the remediating merge out of it", queue.Line)
 	}
 }
@@ -733,7 +733,7 @@ func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
 func (c *chain) keepMergeTurns() {
 	c.h.queue.mu.Lock()
 	defer c.h.queue.mu.Unlock()
-	c.h.queue.onSubmit = func(sub promptqueue.Submission) {
+	c.h.queue.onSubmit = func(sub promptapi.Submission) {
 		c.h.db.mu.Lock()
 		c.h.db.turns[sub.WS] = append(c.h.db.turns[sub.WS], wsm.Turn{ID: sub.Turn, Workspace: sub.WS})
 		c.h.db.mu.Unlock()
@@ -772,7 +772,7 @@ func conflictAsideScenarioWith(t *testing.T, arrange func(*chain)) *chain {
 	var once sync.Once
 	c.h.queue.mu.Lock()
 	keep := c.h.queue.onSubmit
-	c.h.queue.onSubmit = func(sub promptqueue.Submission) {
+	c.h.queue.onSubmit = func(sub promptapi.Submission) {
 		keep(sub)
 		once.Do(func() {
 			c.h.o.mu.Lock()
@@ -842,7 +842,7 @@ func TestAConflictingHeadKeepsTheHeadWhileItResolves(t *testing.T) {
 	var behind string
 	c.h.queue.mu.Lock()
 	keep := c.h.queue.onSubmit
-	c.h.queue.onSubmit = func(sub promptqueue.Submission) {
+	c.h.queue.onSubmit = func(sub promptapi.Submission) {
 		keep(sub)
 		line, behind = c.lineOrder(t), c.git.tree("b-ws-b")
 	}

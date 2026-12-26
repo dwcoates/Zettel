@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -138,7 +138,7 @@ type QueueMember struct {
 	Front bool
 	// Step is a started merge's step, empty while it waits and before its
 	// first step is published.
-	Step footer.MergeStep
+	Step mergeapi.MergeStep
 	// Repair is the repair slot a merge out of line holds or awaits, the
 	// store's stamped slot as every surface draws it; RepairNone for every
 	// merge in line.
@@ -267,7 +267,7 @@ type queueEvents struct {
 	requeued map[ids.WorkspaceID]bool
 	// steps is the step each merge running here last published, present
 	// only while its facts say it is merging.
-	steps map[ids.WorkspaceID]footer.MergeStep
+	steps map[ids.WorkspaceID]mergeapi.MergeStep
 	// seq is the Seq of the last change this daemon made (QueueChange.Seq):
 	// every change and every subscription takes its place in one order
 	// under this lock, so a subscription is told exactly the changes made
@@ -284,7 +284,7 @@ func (e *queueEvents) stamp(change *QueueChange) {
 
 // newQueueEvents builds the empty event state.
 func newQueueEvents() *queueEvents {
-	return &queueEvents{requeued: map[ids.WorkspaceID]bool{}, steps: map[ids.WorkspaceID]footer.MergeStep{}}
+	return &queueEvents{requeued: map[ids.WorkspaceID]bool{}, steps: map[ids.WorkspaceID]mergeapi.MergeStep{}}
 }
 
 // queueEventsDB is the orchestrator's DB, with every write that changes a
@@ -681,7 +681,7 @@ func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo wsm.RepoKey, hadFacts 
 	prev, had := o.events.steps[ws]
 	// A FINISHING DEPLOY IS NOT IN LINE YET (finish.go): its step is no
 	// queue's change, so it is reported to no subscriber.
-	if facts.State != StateMerging || facts.Step == footer.StepFinishing {
+	if facts.State != StateMerging || facts.Step == mergeapi.StepFinishing {
 		delete(o.events.steps, ws)
 		o.events.mu.Unlock()
 		return

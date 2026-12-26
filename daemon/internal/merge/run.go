@@ -8,6 +8,8 @@ import (
 	"time"
 	"zettel/daemon/internal/lifecycleconfig"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -16,8 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 )
@@ -250,7 +250,7 @@ type run struct {
 	// by roundKey, so an abandon closes exactly those and nothing twice.
 	openRounds map[string]tabRound
 	// facts are this merge's standing facts, the footer's and the roster's.
-	facts footer.MergeFacts
+	facts mergeapi.MergeFacts
 	// stepAt is when the current step began, which the merges waiting behind
 	// this one date their "enqueued" line by.
 	stepAt time.Time
@@ -831,7 +831,7 @@ func (r *run) admit(ctx context.Context) error {
 	// THE MERGE HOLDS THE WORKSPACE BUT HAS NOT STARTED: purple, still
 	// `merge_queued` on the roster, until the workspace falls free (owner
 	// rulings, 2026-10-08 and 2026-10-13). The lease above already holds every prompt.
-	r.setStep(ctx, footer.StepAwaitingFree, nil)
+	r.setStep(ctx, mergeapi.StepAwaitingFree, nil)
 	// THE FIRST RECORD IS WRITTEN BEFORE ANY STEP ACTS: from here on a
 	// restart resumes this merge rather than starting it again. It follows
 	// the step's facts, so a resume draws the footer on the step it names.
@@ -954,7 +954,7 @@ func (r *run) awaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 		}
 		awaitedName = name
 	}
-	r.setStep(ctx, footer.StepAwaitingFree, func(f *footer.MergeFacts) {
+	r.setStep(ctx, mergeapi.StepAwaitingFree, func(f *mergeapi.MergeFacts) {
 		if ws != r.ws {
 			f.AwaitOther = ws
 			f.AwaitOtherName = awaitedName
@@ -1038,7 +1038,7 @@ func (r *run) end(ctx context.Context, err error) {
 	// the merge's (2026-11-17 16:22: pr-merged-notice-not-close-merge, cold
 	// at 839,928 tokens, recorded as a merge fault at ERROR). The merge fails
 	// at INFO, naming the gate, and is requeued once the gate is answered.
-	var gated *promptqueue.ColdGateRefusal
+	var gated *promptapi.ColdGateRefusal
 	if errors.As(err, &gated) {
 		r.coldGated(settle, gated)
 		return
@@ -1049,14 +1049,14 @@ func (r *run) end(ctx context.Context, err error) {
 // coldGated ends a run whose workspace's session refused its prompt at the
 // cold gate: a failed merge in the area "other", recorded at INFO, whose
 // summary tells the user to answer the gate and requeue.
-func (r *run) coldGated(ctx context.Context, gated *promptqueue.ColdGateRefusal) {
+func (r *run) coldGated(ctx context.Context, gated *promptapi.ColdGateRefusal) {
 	r.enterTerminal(terminalOwedFailed)
 	defer r.leaveTerminal()
 	summary := "the workspace is parked at its cold gate (" + gated.Detail + "); answer the gate, then requeue the merge"
 	r.o.log(ctx, r.ws).Info("daemon.merge.cold_gated", "a merge needed the workspace's session, which is parked at its cold gate; it fails for the user to answer the gate", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "detail": gated.Detail})
-	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
-		r.failedTerminal(ctx, summary, footer.FailedOther)
+	r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, func() []ids.WorkspaceID {
+		r.failedTerminal(ctx, summary, mergeapi.FailedOther)
 		return nil
 	})
 }
@@ -1074,7 +1074,7 @@ type outcome struct {
 	// failed is the failure's one-line account, empty on success; area is
 	// where it failed.
 	failed string
-	area   footer.MergeFailedArea
+	area   mergeapi.MergeFailedArea
 	// abandoned is the cause a RUNNING merge was taken out for, empty unless
 	// it was.
 	abandoned AbandonCause
@@ -1090,7 +1090,7 @@ type outcome struct {
 }
 
 // failedIn is the outcome of a merge that gave up in one area.
-func failedIn(area footer.MergeFailedArea, summary string) outcome {
+func failedIn(area mergeapi.MergeFailedArea, summary string) outcome {
 	return outcome{failed: summary, area: area}
 }
 
@@ -1203,7 +1203,7 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 // A RESUME AT THIS PROMPT REATTACHES TO ITS TURN. The turn lives in the shim,
 // which outlived the daemon: the round it drew in is drawn live again and the
 // run waits for that same turn's end.
-func (r *run) configuredPrompt(ctx context.Context, kind string, step footer.MergeStep, i int, text, submitted string,
+func (r *run) configuredPrompt(ctx context.Context, kind string, step mergeapi.MergeStep, i int, text, submitted string,
 	origin conversationv1.PromptOrigin, landed *outcomeDoc) (tabRound, wsm.TurnClose, error) {
 	defer r.setLandingAside()()
 	if res, ok := r.resumingAt(kind); ok {
@@ -1321,10 +1321,10 @@ func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids
 	if err := o.passColdGate(ctx, ws, turn, origin); err != nil {
 		return err
 	}
-	disposition, err := o.deps.Queue.Submit(context.WithoutCancel(ctx), promptqueue.Submission{
+	disposition, err := o.deps.Queue.Submit(context.WithoutCancel(ctx), promptapi.Submission{
 		WS: ws, Turn: turn, Said: saidText(text), Origin: origin,
 	})
-	if errors.Is(err, promptqueue.ErrColdGate) && origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION {
+	if errors.Is(err, promptapi.ErrColdGate) && origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION {
 		o.log(ctx, ws).Error(opColdGate, "a merge turn was refused by its workspace's cold gate after the gate was passed; the invariant that no merge turn meets a standing gate is broken, and the turn fails", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "origin": origin.String(), "error": err.Error()})
 		return fmt.Errorf("merge: invariant violated: the merge turn %s was refused by the cold gate of %s after the gate was passed: %w", turn, ws, err)
@@ -1339,7 +1339,7 @@ func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids
 }
 
 // drawPrompt stands a configured prompt's round live, in its own tab.
-func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step footer.MergeStep, text string) {
+func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step mergeapi.MergeStep, text string) {
 	r.drawLive(ctx, round, step, promptLine(kind, text), nil, roundTabKey(kind, round.n), func(bool) {
 		r.upsert(round, hookPromptTab(round.live()))
 	})
@@ -1354,19 +1354,19 @@ func (r *run) drawPrompt(ctx context.Context, round tabRound, kind string, step 
 // A CONFLICT RESOLUTION OR FIXING ROUND IS KEPT so a change of the session's
 // asks redraws it, and is drawn waiting on the user while one is open: the
 // same steps, and the same asks, the footer's "waiting on user" reads.
-func (r *run) drawLive(ctx context.Context, round tabRound, step footer.MergeStep,
-	line *frontendv1.FooterStatusActivityMergeStep, apply func(*footer.MergeFacts), at tabKey, publish func(waiting bool)) {
+func (r *run) drawLive(ctx context.Context, round tabRound, step mergeapi.MergeStep,
+	line *frontendv1.FooterStatusActivityMergeStep, apply func(*mergeapi.MergeFacts), at tabKey, publish func(waiting bool)) {
 	r.address(at)
 	r.mu.Lock()
 	r.agenticAt = &agenticRow{key: at, round: round}
 	r.mu.Unlock()
-	r.setStep(ctx, step, func(f *footer.MergeFacts) {
+	r.setStep(ctx, step, func(f *mergeapi.MergeFacts) {
 		if apply != nil {
 			apply(f)
 		}
 		f.Line = line
 	})
-	if step != footer.StepConflictResolution && step != footer.StepFixing {
+	if step != mergeapi.StepConflictResolution && step != mergeapi.StepFixing {
 		publish(false)
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -103,6 +104,73 @@ func TestRosterWrite(t *testing.T) {
 			if tt.wantError && (record.Message != "could not keep the test value durable" ||
 				record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["value"] != 7) {
 				t.Fatalf("record = %+v, want the message, the workspace, the cause and the change's fields", record)
+			}
+		})
+	}
+}
+
+func TestRosterWriteTogether(t *testing.T) {
+	full := errors.New("disk full")
+	both := map[ids.WorkspaceID]int{"ws-1": 1, "ws-2": 2}
+	tests := []struct {
+		name    string
+		changes map[ids.WorkspaceID]int
+		err     error
+		// oneErr is what a write of ws-2 by itself answers.
+		oneErr       error
+		wantTogether int
+		wantAlone    map[ids.WorkspaceID]int
+		wantFailed   map[ids.WorkspaceID]error
+		wantErrors   int
+	}{
+		{name: "no change writes nothing"},
+		{name: "a change alone is written by itself", changes: map[ids.WorkspaceID]int{"ws-1": 1}, wantAlone: map[ids.WorkspaceID]int{"ws-1": 1}},
+		{name: "several are written together", changes: both, wantTogether: 1},
+		{name: "one another daemon serves fails nothing", changes: both, err: errors.Join(&wsm.ServingError{Workspace: "ws-2"}), wantTogether: 1},
+		{name: "a forgotten one has each written by itself", changes: both, err: wsm.ErrNotFound, wantTogether: 1, wantAlone: both},
+		{name: "one that then fails by itself is answered", changes: both, err: wsm.ErrNotFound, oneErr: full, wantTogether: 1, wantAlone: both, wantFailed: map[ids.WorkspaceID]error{"ws-2": full}},
+		{name: "a failed write is every workspace's, recorded once", changes: both, err: full, wantTogether: 1, wantFailed: map[ids.WorkspaceID]error{"ws-1": full, "ws-2": full}, wantErrors: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			together, alone := 0, map[ids.WorkspaceID]int{}
+			sink := rosterWriteTogether(log, "daemon.cmd.test_write", logsite.Msg("could not keep the test values durable"),
+				func(_ context.Context, changes map[ids.WorkspaceID]int) error {
+					together++
+					if !maps.Equal(changes, tt.changes) {
+						t.Errorf("written together = %v, want %v", changes, tt.changes)
+					}
+					return tt.err
+				},
+				func(ws ids.WorkspaceID, v int) error {
+					alone[ws] = v
+					if ws == "ws-2" {
+						return tt.oneErr
+					}
+					return nil
+				})
+
+			// Act
+			failed := sink(tt.changes)
+
+			// Assert
+			if together != tt.wantTogether || !maps.Equal(alone, tt.wantAlone) {
+				t.Fatalf("written together %d times and alone %v, want %d and %v", together, alone, tt.wantTogether, tt.wantAlone)
+			}
+			if !maps.Equal(failed, tt.wantFailed) {
+				t.Fatalf("failed = %v, want %v", failed, tt.wantFailed)
+			}
+			records := log.Records()
+			if len(records) != tt.wantErrors {
+				t.Fatalf("records = %+v, want %d", records, tt.wantErrors)
+			}
+			for _, record := range records {
+				if record.Level != dlog.LevelError || record.Operation != "daemon.cmd.test_write" || record.Message != "could not keep the test values durable" ||
+					record.Context["cause"] != "disk full" || !reflect.DeepEqual(record.Context["workspaces"], []ids.WorkspaceID{"ws-1", "ws-2"}) {
+					t.Fatalf("record = %+v, want the message, the workspaces and the cause at ERROR", record)
+				}
 			}
 		})
 	}

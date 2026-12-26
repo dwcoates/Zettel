@@ -2,7 +2,6 @@ package wsm
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -54,15 +53,12 @@ func (s *store) SetStatusChangedAt(ctx context.Context, id WorkspaceID, daemon I
 		return nil
 	}
 	s.mu.RUnlock()
-	return s.writeServed(ctx, op, fields, daemon, []WorkspaceID{id}, advanceStatusChange(at))
+	return s.writeStatusChangedAt(ctx, op, fields, daemon, id, at)
 }
 
-// advanceStatusChange is the instant's one write, to AT.
-func advanceStatusChange(at time.Time) func(context.Context, *sql.Tx, WorkspaceID) error {
-	return func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
-		_, err := advanceInstant(ctx, tx, "status_changed_at", id, at)
-		return err
-	}
+// writeStatusChangedAt is the instant's one write, made as DAEMON's.
+func (s *store) writeStatusChangedAt(ctx context.Context, op string, fields dlog.Context, daemon InstanceID, id WorkspaceID, at time.Time) error {
+	return s.writeAdvancedInstant(ctx, op, fields, servingDaemon(daemon), "status_changed_at", id, at)
 }
 
 // holdStatusChangeLocked keeps at as id's latest held instant. The caller
@@ -91,7 +87,7 @@ func (s *store) writeHeldStatusChangesLocked(ctx context.Context) {
 	s.heldMu.Unlock()
 	for id, at := range held {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "status_changed_at": at, "held": true}
-		if err := s.writeServed(ctx, op, fields, "", []WorkspaceID{id}, advanceStatusChange(at)); err == nil {
+		if err := s.writeStatusChangedAt(ctx, op, fields, "", id, at); err == nil {
 			s.log.Debug(op, "wrote the status change instant held while this handle was read-only", fields)
 		}
 	}

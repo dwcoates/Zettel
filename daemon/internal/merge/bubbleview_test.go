@@ -5,12 +5,12 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -177,7 +177,7 @@ func TestAQueueThatHoldsItsMergesPublishesTheirStepsHeld(t *testing.T) {
 	h.o.mu.Lock()
 	h.o.ledgerOf[theWorkspace] = "lease-footer"
 	h.o.mu.Unlock()
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: footer.StepTesting, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergeapi.StepTesting, QueuedAt: h.clock()})
 	h.db.mu.Lock()
 	h.db.paused[h.repoKey()] = true
 	h.db.mu.Unlock()
@@ -434,9 +434,9 @@ func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
 
 func TestAHeldQueueSparesAMergeGotReadyToLand(t *testing.T) {
 	tests := []struct {
-		step footer.MergeStep
+		step mergeapi.MergeStep
 		want bool
-	}{{footer.StepRebasing, false}, {footer.StepConflictResolution, false}, {footer.StepTesting, false}, {footer.StepFixing, false}, {footer.StepCommitting, true}}
+	}{{mergeapi.StepRebasing, false}, {mergeapi.StepConflictResolution, false}, {mergeapi.StepTesting, false}, {mergeapi.StepFixing, false}, {mergeapi.StepCommitting, true}}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
 			// Arrange

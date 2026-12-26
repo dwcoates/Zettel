@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -216,7 +216,7 @@ func (r *run) resolved(ctx context.Context, p *replay, round tabRound, fields dl
 	r.o.log(ctx, r.ws).Info(opConflicts, "the repairing session finished the rebase", fields)
 	r.conflictAttempts, r.handedOver, r.handedFrom = 0, false, 0
 	p.round = r.openTab(ctx, TabRebasing)
-	r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) { f.Replayed, f.Total = p.done, len(p.commits) })
+	r.setStep(ctx, mergeapi.StepRebasing, func(f *mergeapi.MergeFacts) { f.Replayed, f.Total = p.done, len(p.commits) })
 	return r.checkpoint(ctx, TabRebasing, func(d *progressDoc) {
 		d.Replayed, d.ConflictFiles, d.ConflictLeft, d.Turn = p.done, nil, "", ""
 	})
@@ -246,7 +246,7 @@ func (r *run) resolutionGaveUp(ctx context.Context, p *replay, round tabRound, l
 	r.publishReplay()
 	r.closeTab(ctx, round, "failed")
 	r.o.log(ctx, r.ws).Info(opConflicts, "the conflict resolution never finished the rebase; the merge fails", withField(fields, "after", after))
-	out := failedIn(footer.FailedConflicts, summary)
+	out := failedIn(mergeapi.FailedConflicts, summary)
 	return &out, nil
 }
 
@@ -490,7 +490,7 @@ func (r *run) advance(p *replay, at int) {
 	from := p.done
 	p.done = at
 	r.mu.Unlock()
-	r.updateFacts(func(f *footer.MergeFacts) { f.Replayed = at })
+	r.updateFacts(func(f *mergeapi.MergeFacts) { f.Replayed = at })
 	r.publishRebasing(false)
 	for i := from; i <= at; i++ {
 		r.publishCommit(i, false)

@@ -90,7 +90,7 @@ func (c *controller) ResumeFolded(ctx context.Context) {
 			logsite.Msg("the workspaces' list for the folds' stand-downs ended with this daemon's context; none is resumed"), nil, err)
 		return
 	}
-	folded, err := bringup.Folds(ctx, c.deps.DB, log)
+	folded, err := bringup.Folds(ctx, c.deps.DB, c.deps.Folds, log)
 	if err != nil {
 		readFailed(log, opFolded, logsite.Msg("could not read the folds to resume their stand-downs; none is resumed"),
 			logsite.Msg("the folds' read for the folds' stand-downs ended with this daemon's context; none is resumed"), nil, err)

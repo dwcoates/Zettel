@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -27,7 +27,7 @@ func statusHarness(t *testing.T) *harness {
 	h.db.mu.Unlock()
 	holdMerges(h, theWorkspace, otherWorkspace)
 	h.o.events.mu.Lock()
-	h.o.events.steps[theWorkspace] = footer.StepTesting
+	h.o.events.steps[theWorkspace] = mergeapi.StepTesting
 	h.o.events.mu.Unlock()
 	return h
 }
@@ -57,7 +57,7 @@ func TestStatusAnswersEachQueueWithItsMembersAndSteps(t *testing.T) {
 			}
 			members := got[0].Queue.Members
 			want := []QueueMember{
-				{Workspace: theWorkspace, Name: members[0].Name, Branch: "agent/one", Mode: MergeModeOneShot, Started: true, Step: footer.StepTesting},
+				{Workspace: theWorkspace, Name: members[0].Name, Branch: "agent/one", Mode: MergeModeOneShot, Started: true, Step: mergeapi.StepTesting},
 				{Workspace: otherWorkspace, Name: members[1].Name, Branch: "agent/two", Mode: members[1].Mode, Front: true},
 			}
 			if !reflect.DeepEqual(members, want) {
