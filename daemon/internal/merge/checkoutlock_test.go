@@ -242,7 +242,7 @@ func TestAQueuedMergeHoldsTheCheckoutToItsTag(t *testing.T) {
 			landing(h, 1)
 			h.git.tagsMerged = []string{"0.4.7"}
 			entered, release := h.git.hold(call)
-			if err := h.request(t, withVersion(aPatch()), RequestedByUser); err != nil {
+			if err := h.request(t, withVersion(aSaidLine()), RequestedByUser); err != nil {
 				t.Fatalf("Enqueue: %v", err)
 			}
 			done := admitAsync(h, context.Background())
@@ -369,7 +369,7 @@ func TestAMergeResumedAfterItsFastForwardHasLandedWhateverHoldsTheCheckout(t *te
 	h := newHarness(t)
 	interruptedAt(t, h, atCommit)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()][0].Source.Version = aPatch()
+	h.db.queues[h.repoKey()][0].Source.Version = aSaidLine()
 	h.db.mu.Unlock()
 	h.git.refs["HEAD"] = mergeSHA
 	h.git.tagsMerged = []string{"0.4.7"}

@@ -802,9 +802,6 @@ func validateMergeWorkspaceVersionIncrement(field string, v *zettelv1.MergeWorks
 	if v == nil {
 		return nil
 	}
-	if v.GetIncrement() == nil {
-		return invalid(field+".increment", "an increment arm (minor or patch) is required")
-	}
 	if err := versionIncrement(v).Validate(); err != nil {
 		return invalid(field+".changelog_line", err.Error())
 	}
@@ -2357,7 +2354,7 @@ func validateOpenInEditorRequest(req *zettelv1.OpenInEditorRequest) *connect.Err
 
 // validateFinishWorkspaceRequest is FinishWorkspaceRequest's base function:
 // the workspace's ref, its requester and its outcome, which is required; for
-// a landing, its placement when it names one and its version increment. Only
+// a landing, its placement when it names one and what it says of the version. Only
 // a landing through the queue needs a placement, and only the workspace's
 // recorded role says whether it lands directly, so the requirement is the
 // queue branch's (validateQueuedFinishPlacement).

@@ -5216,7 +5216,9 @@ func TestWorkspaceFinishedRefusesAMisusedFlag(t *testing.T) {
 	}{
 		{name: "an unknown -outcome", args: []string{"peer", "-outcome", "closed"}, stderr: `-outcome is landed, delivered or abandoned, not "closed"`},
 		{name: "-placement with delivered", args: []string{"peer", "-outcome", "delivered", "-placement", "back"}, stderr: "a delivered finish takes none"},
-		{name: "-version-part with delivered", args: []string{"peer", "-outcome", "delivered", "-version-part", "minor"}, stderr: "a delivered finish takes none"},
+		{name: "-version-part, which is gone", args: []string{"peer", "-placement", "back", "-version-part", "minor", "-changelog-line", "x"}, stderr: "the daemon now decides the increment itself"},
+		{name: "-version-part named empty", args: []string{"peer", "-placement", "back", "-version-part", ""}, stderr: "the daemon now decides the increment itself"},
+		{name: "-major with delivered", args: []string{"peer", "-outcome", "delivered", "-major"}, stderr: "a delivered finish takes none"},
 		{name: "-changelog-line with abandoned", args: []string{"peer", "-outcome", "abandoned", "-changelog-line", "x"}, stderr: "an abandoned finish takes none"},
 		{name: "-profile-gate with abandoned", args: []string{"peer", "-outcome", "abandoned", "-profile-gate"}, stderr: "an abandoned finish takes none"},
 		{name: "-cancel with -outcome", args: []string{"peer", "-cancel", "-outcome", "delivered"}, stderr: "-cancel withdraws a standing finish"},
@@ -5707,5 +5709,76 @@ func TestDisableAndEnableAskEveryNamedWorkspace(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWorkspaceFinishedSendsItsChangelogLineAndTheMajorAskedFor(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		major bool
+		line  string
+	}{
+		{name: "a changelog line", args: []string{"-changelog-line", "Fix it"}, line: "Fix it"},
+		{name: "a major", args: []string{"-changelog-line", "Zettel 1.0", "-major"}, major: true, line: "Zettel 1.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(workspaceNoun, append([]string{"finished", "peer", "-placement", "back"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			said := only[*zettelv1.FinishWorkspaceRequest](t, f).GetLand().GetVersionIncrement()
+			if said.GetChangelogLine() != tt.line || (said.GetMajor() != nil) != tt.major {
+				t.Fatalf("version increment = %v, want line %q and major %v", said, tt.line, tt.major)
+			}
+		})
+	}
+}
+
+func TestNextVersionAnswersByTheDaemonsRule(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		stdin string
+		want  string
+	}{
+		{name: "a proto changed", args: []string{"-previous", "0.4.7"}, stdin: "daemon/x.go\nproto/a.proto\n", want: "0.5.0\n"},
+		{name: "no proto", args: []string{"-previous", "0.4.7"}, stdin: "daemon/x.go\n", want: "0.4.8\n"},
+		{name: "a major asked for", args: []string{"-previous", "0.4.7", "-major"}, stdin: "daemon/x.go\n", want: "1.0.0\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+			f.stdin = tt.stdin
+
+			// Act
+			code := f.run(mergeQueueNoun, append([]string{"next-version"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess || f.out.String() != tt.want || len(f.dialed) != 0 {
+				t.Fatalf("exit %d, out %q, stderr %q, dialed %v; want %q with no daemon dialed", code, f.out.String(), f.errOut.String(), f.dialed, tt.want)
+			}
+		})
+	}
+}
+
+func TestNextVersionRefusesAPreviousThatIsNoVersion(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+
+	// Act
+	code := f.run(mergeQueueNoun, "next-version", "-previous", "v1.0.0")
+
+	// Assert
+	if code != exitFailure || !strings.Contains(f.errOut.String(), "-previous is a MAJOR.MINOR.PATCH version") {
+		t.Fatalf("exit %d, stderr %q; want a usage failure", code, f.errOut.String())
 	}
 }

@@ -2,8 +2,9 @@ package mergeapi
 
 // This file is a deploy's VERSION INCREMENT
 // (zettel.v1.MergeWorkspaceVersionIncrement): the check that a request
-// carries one exactly where it must, and the annotated version tag the
-// landing creates (docs/protobuf-design/merge-version-increment.md).
+// carries its changelog line exactly where it must, and the annotated version
+// tag the landing creates (docs/protobuf-design/merge-version-increment.md).
+// The landing decides which part moves (semver.PartFor).
 //
 // THE VERSION IS COMPUTED WHEN THE MERGE LANDS, from the highest version tag
 // reachable from the tip it lands on, so merges reordered in the queue still
@@ -17,9 +18,9 @@ package mergeapi
 // The version refusals' arms (zettel.v1.FinishWorkspaceError).
 const (
 	// ArmVersionIncrementRequired is an agent's deploy onto a versioned
-	// repository's main branch that carries no increment.
+	// repository's main branch that gives no changelog line.
 	ArmVersionIncrementRequired = "version_increment_required"
-	// ArmVersionIncrementUnexpected is an increment on a deploy that may not
+	// ArmVersionIncrementUnexpected is a line or major on a deploy that may not
 	// carry one. Its `reason` field names why.
 	ArmVersionIncrementUnexpected = "version_increment_unexpected"
 )

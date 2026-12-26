@@ -264,9 +264,9 @@ type MergeSource struct {
 	// failed merge's records and sentences give its anchor. Set exactly when
 	// Behind is, and only on a request.
 	BehindName string
-	// Version is how the merge moves Zettel's version once it lands
-	// (zettel.v1.MergeWorkspaceRequest.version_increment), nil when it
-	// moves none.
+	// Version is what the request said about Zettel's version
+	// (zettel.v1.FinishWorkspaceLand.version_increment), nil when it said
+	// nothing. A landing is versioned or not by where it lands, never by this.
 	Version *VersionIncrement
 	// ProfileGate profiles the merge's test gate
 	// (zettel.v1.FinishWorkspaceRequest.profile_gate, or a one-shot's own,

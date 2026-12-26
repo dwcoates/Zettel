@@ -243,12 +243,13 @@ func (*FinishWorkspaceRequest_Abandoned) isFinishWorkspaceRequest_Outcome() {}
 // A finish that lands the workspace's work through its repository's deploy.
 type FinishWorkspaceLand struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// How this deploy moves its repository's version, and its changelog line;
-	// see merge_version_increment.proto for which deploys must, may, and must
-	// not carry one. Applied when the local merge LANDS: the queue reads the
-	// highest `MAJOR.MINOR.PATCH` tag reachable from the target's tip as it was
-	// before the landing, so deploys reordered in the queue still produce
-	// consecutive versions.
+	// This deploy's changelog line, and whether the human asked for a major
+	// version; see merge_version_increment.proto for which deploys must, may,
+	// and must not carry one. Applied when the local merge LANDS: the queue
+	// decides the increment from what the landing changes and reads the highest
+	// `MAJOR.MINOR.PATCH` tag reachable from the target's tip as it was before
+	// the landing, so deploys reordered in the queue still produce consecutive
+	// versions.
 	VersionIncrement *MergeWorkspaceVersionIncrement `protobuf:"bytes,1,opt,name=version_increment,json=versionIncrement,proto3,oneof" json:"version_increment,omitempty"`
 	// Where the deploy joins its queue. A one-shot created with a placement
 	// for its finish (CreateWorkspaceOneShot.finish_placement) joins there:

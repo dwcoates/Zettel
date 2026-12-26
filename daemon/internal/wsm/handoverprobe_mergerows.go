@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"zettel/daemon/internal/semver"
 )
 
 // corpusMergeRows writes one row of every shape of the merge queue and its
@@ -21,7 +19,7 @@ var corpusMergeRows = []corpusStep{
 		}
 		return db.RequestMerge(ctx, c.queue, ws.ID, MergeSource{
 			Kind: MergeSourceOwnBranch, KeepOpen: true, Branch: ws.Branch, ProfileGate: true,
-			Version: &VersionIncrement{Part: semver.Patch, ChangelogLine: "the handover probe's merge rows"},
+			Version: &VersionIncrement{ChangelogLine: "the handover probe's merge rows"},
 		}, time.Now())
 	}},
 	{"a requested merge of another workspace's branch", func(ctx context.Context, db DB, c *corpus) error {

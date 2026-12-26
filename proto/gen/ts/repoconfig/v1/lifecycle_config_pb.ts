@@ -590,12 +590,12 @@ export type DeployLocalMerge = Message<"repoconfig.v1.DeployLocalMerge"> & {
   tests?: DeployLocalMergeTests | undefined;
 
   /**
-   * Present when the repository versions its landings: a landing in the
-   * repository's MAIN worktree carries a `minor` or `patch` increment, which an
-   * agent's request must state (zettel.v1.MergeWorkspaceVersionIncrement)
-   * and the landing tags as the next `MAJOR.MINOR.PATCH`. A landing elsewhere
-   * (a child into its parent's worktree) never carries one. UNSET when the
-   * repository is not versioned, and no request may carry an increment.
+   * Present when the repository versions its landings: every landing in the
+   * repository's MAIN worktree is tagged the next `MAJOR.MINOR.PATCH`, and an
+   * agent's request gives its changelog line
+   * (zettel.v1.MergeWorkspaceVersionIncrement). A landing elsewhere (a child
+   * into its parent's worktree) is never tagged. UNSET when the repository is
+   * not versioned, and no request may give a changelog line or a major.
    *
    * @generated from field: optional repoconfig.v1.DeployVersionTag version_tag = 2;
    */
@@ -694,7 +694,8 @@ export const DeployTestsUntestedSchema: GenMessage<DeployTestsUntested> = /*@__P
 
 /**
  * The repository versions its landings. No fields: which increment a landing
- * carries is the request's to state.
+ * moves is decided by the daemon from what it changes
+ * (zettel.v1.MergeWorkspaceVersionIncrement).
  *
  * @generated from message repoconfig.v1.DeployVersionTag
  */

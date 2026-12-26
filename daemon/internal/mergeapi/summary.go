@@ -30,8 +30,7 @@ type SummaryEntry struct {
 	WaitsOnName string
 	// ActiveSince is when its active stretch began, zero while it waits.
 	ActiveSince time.Time
-	// Version is how it moves the version once it lands, nil when it moves
-	// none.
+	// Version is what its request said about the version, nil for nothing.
 	Version *mergestate.VersionIncrement
 }
 
@@ -44,8 +43,8 @@ type SummaryActive struct {
 	// FailingSuites and ConflictFiles are what the repairs were for.
 	FailingSuites []string
 	ConflictFiles []string
-	// NextVersion is the tag the merge will create, "" when it moves none or
-	// the repository's tags could not be read (VersionErr says which).
+	// NextVersion is the tag the merge will create by the branch as it stands,
+	// "" when it is tagged none or it could not be told (VersionErr).
 	NextVersion string
 	// VersionErr is why NextVersion could not be told, nil otherwise.
 	VersionErr error

@@ -10802,8 +10802,7 @@ export const FeedChildStandingMergingMergingSchema: GenMessage<FeedChildStanding
 export type FeedChildStandingMerged = Message<"frontend.v1.FeedChildStandingMerged"> & {
   /**
    * The Zettel version the landing produced. PRESENT once a landing onto
-   * Zettel's own master that carried a version increment has its version
-   * tag; UNSET on every other landing.
+   * Zettel's own master has its version tag; UNSET on every other landing.
    *
    * @generated from field: optional frontend.v1.FeedChildVersion version = 1;
    */
@@ -10863,7 +10862,8 @@ export const FeedChildStandingRemovedSchema: GenMessage<FeedChildStandingRemoved
 export type FeedChildVersion = Message<"frontend.v1.FeedChildVersion"> & {
   /**
    * Everything before the incremented number, its separator included
-   * ("0.591."). Never empty.
+   * ("0.591."). Empty only after a major increment, which moves the first
+   * number.
    *
    * @generated from field: frontend.v1.FeedChildVersionLeading leading = 1;
    */
@@ -11208,8 +11208,7 @@ export type FeedMergeHead = Message<"frontend.v1.FeedMergeHead"> & {
 
   /**
    * The Zettel version this merge landed as. PRESENT once a merge onto
-   * Zettel's own master that carried a version increment has landed and
-   * its version tag exists, and from then on for the bubble's whole life,
+   * Zettel's own master has landed and its version tag exists, and from then on for the bubble's whole life,
    * folded or not; UNSET on every other merge, and while the merge runs.
    *
    * @generated from field: optional frontend.v1.FeedMergeVersion version = 6;
@@ -11282,7 +11281,8 @@ export const FeedMergeSharedBubbleSchema: GenMessage<FeedMergeSharedBubble> = /*
 export type FeedMergeVersion = Message<"frontend.v1.FeedMergeVersion"> & {
   /**
    * Everything before the incremented number, its separator included
-   * ("0."). Never empty: MAJOR always precedes the number a merge moves.
+   * ("0."). Empty only after a major increment, which moves the first
+   * number.
    *
    * @generated from field: frontend.v1.FeedMergeVersionLeading leading = 1;
    */

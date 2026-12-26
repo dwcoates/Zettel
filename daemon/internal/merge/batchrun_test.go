@@ -11,7 +11,6 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -115,7 +114,7 @@ func (b *batched) waits(t *testing.T, name string) {
 		t.Fatalf("Enqueue %s: %v", name, err)
 	}
 	b.entry(name, func(e *mergestate.MergeQueueEntry) {
-		e.Source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "adds " + name + "."}
+		e.Source.Version = &mergestate.VersionIncrement{ChangelogLine: "adds " + name + "."}
 	})
 }
 
@@ -388,5 +387,26 @@ func TestADropOfAMergeNoBatchHoldsIsRefused(t *testing.T) {
 	wantBatchRefusal(t, err, BatchRefusal{Merges: []RefusedBatchMerge{{Name: "betta", Why: "no batch holds a merge under this name", Closest: []string{"beta"}}}})
 	if got := b.line(); len(got) != 2 {
 		t.Fatalf("queue %v, want nothing taken off it", got)
+	}
+}
+
+func TestEachMergeOfABatchTakesTheIncrementOfItsOwnChanges(t *testing.T) {
+	// Arrange: beta alone brings a proto.
+	b := batching(t, "alpha", "beta")
+	b.git.branch("beta", "beta.proto")
+	b.chooses(t, "alpha beta")
+	b.round()
+	b.promote(t)
+
+	// Act
+	err := receiveWithin(t, admitAsync(b.h, context.Background()), "the batch's pass")
+	b.settle(t)
+
+	// Assert
+	head := b.git.ref("master")
+	first := b.git.commits[head].parents[0]
+	want := []string{"0.4.8@" + first + ": adds alpha.", "0.5.0@" + head + ": adds beta."}
+	if err != nil || !slices.Equal(b.git.createdTags, want) {
+		t.Fatalf("tags %v (%v), want %v", b.git.createdTags, err, want)
 	}
 }

@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/testcases"
 )
 
@@ -32,8 +31,8 @@ const (
 	tipAfter  = "2222222222222222222222222222222222222222"
 )
 
-// aRemediationPatch is a remediation finish's version increment.
-var aRemediationPatch = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "fix the reaper"}
+// aRemediationPatch is what a remediation finish says about the version.
+var aRemediationPatch = &mergestate.VersionIncrement{ChangelogLine: "fix the reaper"}
 
 // finishing is a checked harness whose chain's intake dispatched a fix to
 // remediation workspace "ws-fixer", whose branch "feature" holds the main
@@ -117,10 +116,10 @@ func TestARemediationFinishGatesLandsDirectlyAndDeploys(t *testing.T) {
 		t.Fatalf("finish %+v, want it deploying having landed %s", f, tipAfter)
 	}
 	// The landing lands the commit its gate passed on, without a second
-	// suite: land-direct.sh --gated-at COMMIT REPO PART LINE BRANCH.
+	// suite: land-direct.sh --gated-at COMMIT REPO LINE BRANCH.
 	if len(h.runner.argv) != 1 || len(h.hooks.runs) != 1 || h.hooks.runs[0].argv[2] != "--gated-at" || h.hooks.runs[0].argv[3] == "" ||
-		h.hooks.runs[0].argv[5] != "patch" || h.hooks.runs[0].argv[6] != "fix the reaper" {
-		t.Fatalf("gate runs %v, landing runs %+v; want one full gate and one direct landing of a patch at its gated commit", h.runner.argv, h.hooks.runs)
+		h.hooks.runs[0].argv[5] != "fix the reaper" {
+		t.Fatalf("gate runs %v, landing runs %+v; want one full gate and one direct landing of its line at its gated commit", h.runner.argv, h.hooks.runs)
 	}
 	h.db.mu.Lock()
 	closed, closure, merged := h.db.closed["ws-fixer"], h.db.closures["ws-fixer"], !h.db.mergedAt["ws-fixer"].IsZero()

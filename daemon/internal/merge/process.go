@@ -1770,7 +1770,7 @@ func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (ou
 	if err != nil {
 		return outcome{}, err
 	}
-	version, err := r.tagVersion(ctx, r.source.Version, commit, base)
+	version, err := r.tagVersion(ctx, r.source.Version, r.subject.branch, commit, base)
 	if err != nil {
 		return outcome{}, err
 	}

@@ -15,26 +15,59 @@ import (
 	"strings"
 )
 
-// Part is the version number a merge moves. MAJOR is not a Part: it moves
-// only by a human tagging master by hand, so the queue has no way to ask for
-// it.
+// Part is the version number a merge moves.
 type Part int
 
 const (
-	// Minor is a new capability or a changed behavior, breaking or not: MINOR
-	// goes up by one and PATCH resets to zero.
+	// Minor is a landing that changes the protos: MINOR goes up by one and
+	// PATCH resets to zero.
 	Minor Part = iota + 1
-	// Patch is a fix or internal change: PATCH goes up by one.
+	// Patch is every other landing: PATCH goes up by one.
 	Patch
+	// Major is what the human asked for by name: MAJOR goes up by one and
+	// MINOR and PATCH reset to zero.
+	Major
 )
 
-// String names the part for the log record and the command file.
+// PartFor is THE ONE RULE OF WHICH PART A LANDING MOVES, over the paths the
+// landing itself changes: MAJOR when the request asked for it (major), else
+// MINOR when any of them is a `.proto` file (added, changed, removed, or
+// either side of a rename, so the paths are listed without rename detection),
+// else PATCH. Generated bindings are no `.proto` file and count for nothing.
+// Every place that moves or forecasts a version asks it.
+func PartFor(paths []string, major bool) Part {
+	if major {
+		return Major
+	}
+	for _, path := range paths {
+		if strings.HasSuffix(path, ".proto") {
+			return Minor
+		}
+	}
+	return Patch
+}
+
+// MovedPart is the part that made v: Next zeroes every number below the one
+// it moves, so it is the last number of v that is not zero.
+func (v Version) MovedPart() Part {
+	switch {
+	case v.Patch != 0:
+		return Patch
+	case v.Minor != 0:
+		return Minor
+	}
+	return Major
+}
+
+// String names the part for the log record and the landed version's record.
 func (p Part) String() string {
 	switch p {
 	case Minor:
 		return "minor"
 	case Patch:
 		return "patch"
+	case Major:
+		return "major"
 	}
 	return fmt.Sprintf("Part(%d)", int(p))
 }
@@ -46,12 +79,14 @@ func ParsePart(s string) (Part, error) {
 		return Minor, nil
 	case "patch":
 		return Patch, nil
+	case "major":
+		return Major, nil
 	}
-	return 0, fmt.Errorf("semver: %q is not a version part (minor or patch)", s)
+	return 0, fmt.Errorf("semver: %q is not a version part (major, minor or patch)", s)
 }
 
 // Valid reports whether p is one of the declared parts.
-func (p Part) Valid() bool { return p == Minor || p == Patch }
+func (p Part) Valid() bool { return p == Minor || p == Patch || p == Major }
 
 // Version is one `MAJOR.MINOR.PATCH`.
 type Version struct {
@@ -123,6 +158,8 @@ func Highest(tags []string) (Version, bool) {
 // caller, and panics: every part reaching here was validated where it entered.
 func (v Version) Next(part Part) Version {
 	switch part {
+	case Major:
+		return Version{Major: v.Major + 1}
 	case Minor:
 		return Version{Major: v.Major, Minor: v.Minor + 1}
 	case Patch:
@@ -136,6 +173,8 @@ func (v Version) Next(part Part) Version {
 // The three concatenate to the version's tag.
 func (v Version) Split(part Part) (leading, incremented, trailing string) {
 	switch part {
+	case Major:
+		return "", strconv.Itoa(v.Major), fmt.Sprintf(".%d.%d", v.Minor, v.Patch)
 	case Minor:
 		return fmt.Sprintf("%d.", v.Major), strconv.Itoa(v.Minor), fmt.Sprintf(".%d", v.Patch)
 	case Patch:

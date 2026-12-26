@@ -9,7 +9,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -253,14 +252,14 @@ func TestAQueueLandingRecordsItsVersionAndHowLongItTook(t *testing.T) {
 	h.git.tagsMerged = []string{"0.4.7"}
 
 	// Act
-	if err := landWithVersion(t, h, &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}); err != nil {
+	if err := landWithVersion(t, h, &mergestate.VersionIncrement{ChangelogLine: "Merges record a version"}); err != nil {
 		t.Fatalf("the merge failed: %v", err)
 	}
 
 	// Assert
 	landings := landingsOf(t, h, h.repoKey())
-	if len(landings) != 1 || landings[0].Version != "0.5.0" {
-		t.Fatalf("landings %+v; want one recording the version 0.5.0 it tagged", landings)
+	if len(landings) != 1 || landings[0].Version != "0.4.8" {
+		t.Fatalf("landings %+v; want one recording the version 0.4.8 it tagged", landings)
 	}
 	if landings[0].Duration <= 0 {
 		t.Fatalf("duration = %s; want the time from the enqueue to the landing", landings[0].Duration)

@@ -474,7 +474,7 @@ func (m waitingMerge) lineage() string {
 func (m waitingMerge) member() mergestate.BatchMember {
 	out := mergestate.BatchMember{Workspace: m.entry.Workspace, Name: m.name, Branch: m.branch, EnqueuedAt: m.entry.EnqueuedAt}
 	if v := m.entry.Source.Version; v != nil {
-		out.Part, out.ChangelogLine = v.Part.String(), v.ChangelogLine
+		out.Major, out.ChangelogLine = v.Major, v.ChangelogLine
 	}
 	return out
 }

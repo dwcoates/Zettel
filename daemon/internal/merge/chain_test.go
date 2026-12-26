@@ -281,6 +281,26 @@ func (g *chainGit) TagsAt(ctx context.Context, dir, commit string) ([]string, er
 	return out, err
 }
 
+// ChangedPaths answers a merge commit's own diff (C^1..C, what its version is
+// decided from) with the patches it brought, each a path; every other range is
+// the fake's.
+func (g *chainGit) ChangedPaths(ctx context.Context, dir, rangeSpec string) ([]string, error) {
+	from, commit, ok := strings.Cut(rangeSpec, "^1..")
+	if !ok || from != commit {
+		return g.fakeGit.ChangedPaths(ctx, dir, rangeSpec)
+	}
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	made := g.commits[commit]
+	var paths []string
+	for patch := range made.tree {
+		if !g.commits[made.parents[0]].tree[patch] {
+			paths = append(paths, patch)
+		}
+	}
+	return paths, nil
+}
+
 func (g *chainGit) CreateAnnotatedTag(ctx context.Context, dir, name, commit, message string) error {
 	g.cmu.Lock()
 	_, taken := g.tags[name]

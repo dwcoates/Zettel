@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 )
@@ -37,21 +37,49 @@ func setEntry(h *harness, ws ids.WorkspaceID, change func(*mergestate.MergeQueue
 	}
 }
 
+// running records the active merge's progress, DOC's facts changed by CHANGE,
+// as its admission leaves it: its branch landing in the main checkout.
+func running(t *testing.T, h *harness, change func(*progressDoc)) {
+	t.Helper()
+	doc := progressDoc{Version: progressVersion, Repo: string(h.repoKey()), Step: TabTests,
+		Subject: subjectDoc{Branch: "agent/one", TargetDir: h.repoRoot}, Active: roundDoc{Kind: TabTests, N: 1}}
+	if change != nil {
+		change(&doc)
+	}
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.db.mu.Lock()
+	defer h.db.mu.Unlock()
+	h.db.progress[theWorkspace] = mergestate.MergeProgress{Workspace: theWorkspace, Document: encoded}
+}
+
+// versionedStatus is statusHarness in a versioned repository whose active
+// merge is running and whose branch changes CHANGED.
+func versionedStatus(t *testing.T, changed ...string) *harness {
+	t.Helper()
+	h := statusHarness(t)
+	h.emacsRepo()
+	running(t, h, nil)
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	h.git.tagsMerged = []string{"1.2.3", "1.10.0", "not-a-version"}
+	h.git.changedIn = map[string][][]string{"master...agent/one": {changed}}
+	return h
+}
+
 func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 	// Arrange
-	h := statusHarness(t)
+	h := versionedStatus(t, "proto/src/a.proto")
 	at := time.Unix(1_700_000_000, 0)
 	setEntry(h, theWorkspace, func(e *mergestate.MergeQueueEntry) {
 		e.Clock = mergestate.MergeClock{Phase: mergestate.MergeClockActive, Since: at}
-		e.Source.Version = &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "x"}
+		e.Source.Version = &mergestate.VersionIncrement{ChangelogLine: "x"}
 	})
 	setEntry(h, otherWorkspace, func(e *mergestate.MergeQueueEntry) {
 		e.ColdGated, e.WaitsOn, e.WaitsOnName, e.EnqueuedAt = true, theWorkspace, "ws-one", at
 	})
-	h.git.mu.Lock()
-	h.git.tagsMerged = []string{"1.2.3", "1.10.0", "not-a-version"}
-	h.git.mu.Unlock()
-
 	// Act
 	got := summaryOf(t, h)
 
@@ -60,7 +88,7 @@ func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 		t.Fatalf("entries = %+v; want the two merges in line", got.Entries)
 	}
 	head, waiting := got.Entries[0], got.Entries[1]
-	if !head.ActiveSince.Equal(at) || head.Version == nil || head.Version.Part != semver.Minor {
+	if !head.ActiveSince.Equal(at) || head.Version == nil || head.Version.ChangelogLine != "x" {
 		t.Fatalf("head = %+v; want its active stretch and its version increment", head)
 	}
 	if !waiting.ColdGated || waiting.WaitsOnName != "ws-one" || !waiting.EnqueuedAt.Equal(at) || !waiting.Member.Front || !waiting.ActiveSince.IsZero() {
@@ -113,23 +141,88 @@ func TestSummaryTellsTheRepairsOfTheActiveMerge(t *testing.T) {
 	}
 }
 
-func TestSummaryTellsNoVersionForAMergeThatMovesNone(t *testing.T) {
-	// Arrange
-	h := statusHarness(t)
-
-	// Act
-	got := summaryOf(t, h)
-
-	// Assert
-	if got.Active == nil || got.Active.NextVersion != "" || got.Active.VersionErr != nil {
-		t.Fatalf("active = %+v; want no version and no error for a merge with no increment", got.Active)
+func TestSummaryForecastsTheVersionTheLandingWillTag(t *testing.T) {
+	tests := []struct {
+		name    string
+		said    *mergestate.VersionIncrement
+		changed []string
+		want    string
+	}{
+		{name: "a proto changed", changed: []string{"proto/src/a.proto"}, want: "0.5.0"},
+		{name: "no proto", changed: []string{"daemon/x.go"}, want: "0.4.8"},
+		{name: "a major asked for", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
 	}
-	h.git.mu.Lock()
-	defer h.git.mu.Unlock()
-	for _, call := range h.git.calls {
-		if call == "tags_merged" {
-			t.Fatalf("git calls = %v; the repository's tags were read for a merge that moves no version", h.git.calls)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one merge forecast, and the same changes landed.
+			queued := versionedStatus(t, tt.changed...)
+			queued.git.mu.Lock()
+			queued.git.tagsMerged = []string{"0.4.7"}
+			queued.git.mu.Unlock()
+			setEntry(queued, theWorkspace, func(e *mergestate.MergeQueueEntry) { e.Source.Version = tt.said })
+			landing := newHarness(t)
+			landing.git.tagsMerged = []string{"0.4.7"}
+			landing.landingChanges(tt.changed...)
+			said := tt.said
+			if said == nil {
+				said = aSaidLine()
+			}
+
+			// Act
+			forecast := summaryOf(t, queued).Active
+			err := landWithVersion(t, landing, said)
+
+			// Assert
+			if err != nil || forecast == nil || forecast.NextVersion != tt.want {
+				t.Fatalf("forecast %+v, landing %v; want %s forecast", forecast, err, tt.want)
+			}
+			if want := tt.want + "@" + theMergeCommit + ": " + said.ChangelogLine; len(landing.git.createdTags) != 1 || landing.git.createdTags[0] != want {
+				t.Fatalf("tags created = %q, want the forecast %q", landing.git.createdTags, want)
+			}
+		})
+	}
+}
+
+func TestSummaryTellsNoVersionForAMergeThatIsTaggedNone(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T) *harness
+	}{
+		{name: "an unversioned repository", arrange: func(t *testing.T) *harness {
+			h := statusHarness(t)
+			running(t, h, nil)
+			return h
+		}},
+		{name: "a child landing into its parent's worktree", arrange: func(t *testing.T) *harness {
+			h := versionedStatus(t)
+			running(t, h, func(d *progressDoc) { d.Subject.TargetDir = t.TempDir() })
+			return h
+		}},
+		{name: "a merge that has landed already", arrange: func(t *testing.T) *harness {
+			h := versionedStatus(t)
+			running(t, h, func(d *progressDoc) { d.Outcome = &outcomeDoc{Landed: "abc", Target: "master"} })
+			return h
+		}},
+		{name: "a merge with no record yet", arrange: statusHarness},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := tt.arrange(t)
+
+			// Act
+			got := summaryOf(t, h)
+
+			// Assert
+			if got.Active == nil || got.Active.NextVersion != "" || got.Active.VersionErr != nil {
+				t.Fatalf("active = %+v; want no version and no error", got.Active)
+			}
+			h.git.mu.Lock()
+			defer h.git.mu.Unlock()
+			if slices.Contains(h.git.calls, "tags_merged") {
+				t.Fatalf("git calls = %v; the repository's tags were read for a merge that is tagged none", h.git.calls)
+			}
+		})
 	}
 }
 
@@ -138,19 +231,19 @@ func TestSummaryTellsAVersionThatCouldNotBeReadAndLogsIt(t *testing.T) {
 		name    string
 		tags    []string
 		tagsErr error
+		diffErr error
 	}{
 		{name: "the tags cannot be read", tagsErr: errors.New("git is gone")},
 		{name: "no version tag is reachable", tags: []string{"nightly"}},
+		{name: "what the branch changes cannot be read", tags: []string{"0.4.7"}, diffErr: errors.New("git is gone")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			h := statusHarness(t)
-			setEntry(h, theWorkspace, func(e *mergestate.MergeQueueEntry) {
-				e.Source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "x"}
-			})
+			h := versionedStatus(t)
 			h.git.mu.Lock()
 			h.git.tagsMerged, h.git.tagsMergedErr = tc.tags, tc.tagsErr
+			h.git.changedIn, h.git.changedErr = nil, tc.diffErr
 			h.git.mu.Unlock()
 
 			// Act

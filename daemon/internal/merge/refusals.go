@@ -35,7 +35,7 @@ func refuse(arm string, ws ids.WorkspaceID, format string, args ...any) *Refusal
 // logRefusal records a typed refusal answered to its caller, at INFO. THE
 // CALLER ACTS ON THE ARM, so a refusal is an outcome of the request and not a
 // condition to remediate: recorded at WARN, an agent retrying with
-// `-version-part`, or picking another merge name, put a warning in the logs
+// `-changelog-line`, or picking another merge name, put a warning in the logs
 // for every ordinary answer (2026-10-25). An invariant a request breaks is
 // not a refusal, and stays an ERROR at its site.
 func logRefusal(log dlog.Logger, op string, message logsite.Message, fields dlog.Context, refusal error) {
