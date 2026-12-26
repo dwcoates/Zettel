@@ -318,6 +318,8 @@ What is left, not done:
   a day at 10 landings a week.
 - **`proto`** runs on nearly every contract change, which it must. It took 49 CPU-s
   in the gate that compiled its generator, and 8.5 in one that did not have to.
+- `launcher` and `proto` together cost 6 CPU-s a gate in the afternoon of 2026-12-26,
+  from 25 (`scoreboard/script-suites.md` says how that is counted).
 
 #### The Swift suites: `swift-build-reuse`
 
@@ -500,15 +502,15 @@ The ranked list, largest saving first. Items 1 to 4 are done.
    itself keep a real one, and one whole conversation runs through the real
    bundle. One named run of all 11 files on the finished change cost 25.8 CPU-s
    over five processes (2026-12-23), against 49 to 59 for the unit in the day's
-   gates. The figure from the gate that lands it is still to come.
+   gates. In the gates of 2026-12-26 from 10:26 to 16:51: 34 by the units' means.
 2. **Units: a process and a module graph per file.** vitest gave each of the 205
    files its own. They now share one per worker (`isolate: false`). The leaks this
    exposed are closed at their source: `test/worker-hygiene.ts` hands every file
    the environment, the clock, the globals and the log sink as the worker started
    them, and `test/fake/turn-gate.test.ts` no longer mocks `node:fs`. One named
    run of every file on the finished change cost 44 CPU-s (2026-12-23, load 25 to
-   47). The figure to compare with the baseline is still to come, from the gate
-   that lands the change and the ones after it.
+   47). In the gates of 2026-12-26 from 10:26 to 16:51: 34 by the units' means,
+   against the baseline's 74.
 3. **Units: a process per batch.** In that run 13 processes cost 44 CPU-s, and
    only about 13 s of it was inside tests. With one module graph per process a
    larger batch costs nothing more, so a batch holds up to 256 files and areas under

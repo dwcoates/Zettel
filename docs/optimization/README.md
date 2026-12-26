@@ -1,10 +1,10 @@
 # Zettel Optimization: the overview
 
-Read this first. The program began on 2026-12-23 to make Zettel's tests much cheaper
-and its running code faster. This page is as of 2026-12-26, 12:30. Results in full are
-under `scoreboard/`, one file for each area; the plan and the owner's rulings are in
-`PLAN.md`. When to read and to update this page is root `AGENTS.md`, "Performance
-lessons".
+Read this first. The program began on 2026-12-23 to make Zettel's tests much cheaper and
+its running code faster. This page is as of 2026-12-26, 12:30, and area 8 as of 16:51.
+Results in full are under `scoreboard/`, one file for each area; the plan and the
+owner's rulings are in `PLAN.md`. When to read and to update this page is root
+`AGENTS.md`, "Performance lessons".
 
 ## The whole result
 
@@ -71,9 +71,10 @@ judged on 2026-12-26, 7 were met, 39 were not, and 14 were too early to say.
    23.0 to 11.7%. About 332 is estimated with the tier moves, so it is missed narrowly.
    `scoreboard/reuse.md`, `DEPENDENCY-BLOAT.md`
 8. **Script suites.** Goal: 70% off the Elisp, TypeScript and shell suites. Their files
-   share processes, browsers and fixtures. CPU-s a run by 2026-12-26 06:05: webapp 40 to
-   23, WebKit 15.6 to 3.6, `build-frontend` 82 to 49. The webapp's rules rose, 15 to 22,
-   before their last landing. The whole area: not measured. `SCRIPT-SUITES.md`
+   share processes, browsers and fixtures. CPU-s a gate, three days to 12-24 against the
+   afternoon of 12-26: all of it 412 to 147, down 64%, so missed on this reading. Elisp 93
+   to 20, webapp 63 to 41, shim 80 to 18, shell 104 to 35. Part is area 7's.
+   `scoreboard/script-suites.md`, `SCRIPT-SUITES.md`
 9. **Production performance.** Goal: a faster, lighter product, by 14 teams. Beside the
    table above: page stalls fell from 15.1 to 0.7 per 1,000 feed updates, and a landing's
    work outside its tests from 100 to 41 s a branch, partly by batching. `PRODUCTION-PERFORMANCE.md`,
