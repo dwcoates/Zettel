@@ -2251,7 +2251,7 @@ func TestReportStoppedShowsWhatTheUnitPrinted(t *testing.T) {
 	r.reportStopped(s, completion{id: "u", err: errors.New("wait refused"), output: bytes.NewBufferString("step 3")})
 
 	// Assert
-	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n[zettel-tests] unit u (s) was stopped with the run, so it has no verdict\n"; !strings.Contains(out.String(), want) {
+	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n[zettel-tests] unit u (s) was stopped with the run, so it has no verdict\n"; !strings.Contains(runline.Unstamped(out.String()), want) {
 		t.Fatalf("log = %q, want %q", out, want)
 	}
 	if want := "ERROR: unit u (s) could not be waited on as the run was stopped: wait refused"; !strings.Contains(errOut.String(), want) {

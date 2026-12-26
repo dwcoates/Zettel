@@ -653,7 +653,7 @@ func TestEachPhaseIsPlannedOnWhatHoldsTheTestsThen(t *testing.T) {
 	code := p.run(t, phasedArgs...)
 
 	// Assert
-	before, after, _ := strings.Cut(p.out.String(), passedLine)
+	before, after, _ := strings.Cut(runline.Unstamped(p.out.String()), passedLine)
 	if code != 0 || !strings.Contains(before, "plan: 1 units on 4 core slots") || !strings.Contains(after, "plan: 2 units on 12.0 cores") {
 		t.Fatalf("exit = %d, stdout:\n%s\nwant the first phase planned on the seats and the second on the budget", code, p.out)
 	}
