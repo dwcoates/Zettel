@@ -66,7 +66,7 @@ func ScriptedGitHub(t testing.TB, dir string, answers GitHubAnswers) {
 // its PATH, and its Slack features off whatever the host says.
 func watcherEnv(d *Daemon, home, ghDir string) []string {
 	env := []string{"ZETTEL_STATE_DIR=" + d.StateDir, "ZETTEL_LOCK_DIR=" + d.LockDir}
-	env = append(env, debugLogEnv()...)
+	env = append(env, DebugLogEnv()...)
 	return append(env,
 		"HOME="+home,
 		"PATH="+ghDir+string(os.PathListSeparator)+os.Getenv("PATH"),

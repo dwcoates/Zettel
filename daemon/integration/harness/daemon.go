@@ -962,7 +962,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"HOME="+root,
 		"PATH="+fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
-	env = append(env, debugLogEnv()...)
+	env = append(env, DebugLogEnv()...)
 	if d.Launcher != nil {
 		env = append(env, "ZETTEL_LAUNCHER_SOCKET="+d.Launcher.Socket)
 	}
@@ -2676,12 +2676,12 @@ func (r *peersByRoot) others(d *Daemon) []*Daemon {
 	return out
 }
 
-// debugLogEnv is the log level every process the harness starts runs at. The
+// DebugLogEnv is the log level every process the harness starts runs at. The
 // integration suite asserts debug request and transition records.
 // Production's empty setting is info; the suite states debug explicitly, and,
 // debug being a window rather than a standing level
 // (proto/vocab/log-level-window.json), for the longest window there is.
-func debugLogEnv() []string {
+func DebugLogEnv() []string {
 	return []string{
 		"ZETTEL_LOG_LEVEL=debug",
 		fmt.Sprintf("ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()),
