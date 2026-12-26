@@ -52,13 +52,14 @@ const (
 	Fetching Step = "fetching_origin"
 	// Worktree is the worktree made, taken ready made, or restored.
 	Worktree Step = "worktree"
-	// Registration is a create's workspace registered, its origin and its spawn
-	// facts recorded.
+	// Registration is a create's workspace registered and admitted, its origin
+	// and its spawn facts recorded.
 	Registration Step = "registration"
 	// CreationScripts is the repository's creation scripts run, when it has any.
 	CreationScripts Step = "creation_scripts"
-	// Session is a create's session started. A create that starts none has no
-	// such step.
+	// Session is a create's session started: what is left of it once the work
+	// its shim was spawned beside is done. A create that starts none has no such
+	// step.
 	Session Step = "session"
 	// Prompt is a create's first prompt composed and submitted, when it has one.
 	Prompt Step = "prompt"
@@ -68,7 +69,8 @@ const (
 	Reopening Step = "reopening"
 	// Staleness is an open's check of its shim's build.
 	Staleness Step = "staleness"
-	// Republish is the roster drawn again with the workspace on it.
+	// Republish is the roster drawn with the workspace on it: a create draws it
+	// before the session starts.
 	Republish Step = "republish"
 	// Undoing is a failed create's worktree, branch and records removed.
 	Undoing Step = "undoing"

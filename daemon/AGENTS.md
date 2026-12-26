@@ -689,6 +689,36 @@ concluded its own shim for the workspace gone (`Fleet.noteReap`, stamped from
 `shimclient.ExitInfo.At` on a stop, a relaunch's install, or a death found at
 the next bring-up). A never-engaged workspace still comes up fresh quietly.
 
+### A create spawns its shim beside its own work
+
+A shim needs the workspace's row, directory and spawn facts, and nothing else a
+create makes. So `verbs.create` writes the row (`registerRow`) and the facts, then
+spawns the shim (`Sessions.SpawnAhead`) while it admits the workspace,
+publishes the roster and composes the first prompt. The order that holds:
+
+- **The row stands before anything names it**, and the roster carries the
+  workspace before its session starts: the sidebar refuses a fact pushed for a
+  workspace it does not hold. `SpawnAhead` therefore draws NOTHING, a failure
+  included (`bringUpClient`), and stopping a shim no `Start` took up draws
+  nothing either (`teardown`); only `Start` draws. A publish that fails fails
+  the create.
+- **A start that came first is left alone.** The row stands, so a prompt can
+  start the session before the create asks for its shim; `SpawnAhead` then
+  spawns none.
+- **Creation scripts finish before any shim exists**, so a repository that has
+  one spawns none ahead.
+- **A create that fails ends its spawn and waits for it before it undoes
+  itself** (`shimAhead.abandon`), so no shim outlives the workspace. A panic of
+  the spawn is the create's own.
+- `Start` takes the held shim with the session identity it was stamped with
+  (`startIdentity`), and is timed from the spawn's beginning (`session_start`'s
+  `shim` phase is the spawn's own time). A spawn its create ended counts as no
+  start.
+
+**Whole roster publishes run one at a time** (`rosterPublishes`): the ones that
+wait are served together by one registry read begun after they all asked, so
+workspaces created together do not queue behind each other's reads.
+
 ### Only visible workspaces run; the editor opens them with OpenTabs
 
 There is no startup run on a new Emacs's WatchDaemon stream any more: the
@@ -760,7 +790,7 @@ ending row, live and on replay.
 | `ZETTEL_FAKE` | contract | the whole stack's fake mode: shims spawn with `--fake` and the classifier is scripted. `--fake` overrides it; the flag can only turn it ON |
 | `ZETTEL_FORBID_VENDOR_CALLS` | contract | every REAL vendor exec site refuses (classifier, login pty with the default binary, which the Login service runs and guards itself). A SHIM SPAWN IS NOT REFUSED: the shim is our own process and has a fake mode, so the guard FORCES `--fake` on every spawn instead (`shimclient.fakeMode`) and a guarded daemon still creates, forks and prompts workspaces against the scripted SDK |
 | `ZETTEL_OWNED=1` | contract | propagated into every shim so vendor hooks recognize our processes |
-| (shim spawn env) | contract | the daemon's OWN environment passed through, with CLAUDE_CONFIG_DIR, ZETTEL_OWNED, ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_SESSION_ID (the HostSessionId, log correlation only), ZETTEL_WORKSPACE_DIR (the workspace `here` names from a nested foreign worktree), MallocSpaceEfficient (the shim's own, which it takes off its environment) set/overridden; the store socket rides argv — never a curated allowlist |
+| (shim spawn env) | contract | the daemon's OWN environment passed through, with CLAUDE_CONFIG_DIR, ZETTEL_OWNED, ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_SESSION_ID (the HostSessionId, log correlation only), ZETTEL_WORKSPACE_DIR (the workspace `here` names from a nested foreign worktree), MallocSpaceEfficient and NODE_COMPILE_CACHE (`.compile-cache` beside the shim's bundle; both the shim's own, which it takes off its environment) set/overridden; the store socket rides argv — never a curated allowlist |
 | `ZETTEL_STORE_SOCKET` | contract | the store socket (a flag beats it) |
 | `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is finished as `daemon-<pid>.cpu.pprof` when the daemon stops, or at a SIGWINCH, which the harness sends before it kills the daemon's group and waits on the finished file (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started`, then `exit_stopped` or `exit_taken`). Until then it is `daemon-<pid>.cpu.pprof.unfinished`. Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. An auxiliary service started with it does the same as `zettel-<service>-<pid>.cpu.pprof` (`servicemain.Service.ProfileLife`). A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |

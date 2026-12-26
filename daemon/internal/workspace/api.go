@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"time"
+
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/state/linkstate"
@@ -1560,6 +1561,10 @@ type ServedColdGateCompact struct {
 type Sessions interface {
 	// Start brings a workspace's session up, spawning and starting it.
 	Start(ctx context.Context, ws ids.WorkspaceID) error
+	// SpawnAhead spawns the shim of a workspace being created, and holds it
+	// with no session on it, before the workspace is drawn anywhere: the Start
+	// that follows starts the session on it (Fleet.SpawnAhead).
+	SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error
 	// StartRebound brings a workspace's session up after a
 	// BindWorkspaceSession has pointed it at a DIFFERENT conversation, and
 	// says so on the resume. It is the ONE start that does: the shim's book
@@ -1782,6 +1787,7 @@ func New(deps Deps) (Verbs, error) {
 	}
 	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: ids.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
 		cardQuestionBound: cardQuestionBound,
+		publishes:         newRosterPublishes(),
 		naming:            newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
 }
 

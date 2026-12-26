@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
@@ -32,7 +31,10 @@ var ErrAdoptOwnSpawn = errors.New("workspace: the shim to adopt is one this daem
 // and the supervisor's registry is what tells "a survivor of some previous
 // daemon" from "the process we are already holding" (the one-shim-two-clients
 // regression, 2026-09-13, shim pid 48170).
-func (f *Fleet) refuseAdoptingOurOwnSpawn(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, socketPath, why string) error {
+//
+// The refusal is the workspace's own fault, which its caller notes
+// (bringUpFailure).
+func (f *Fleet) refuseAdoptingOurOwnSpawn(log dlog.Logger, ws ids.WorkspaceID, socketPath, why string) error {
 	pid, ours := f.deps.Supervisor.SpawnedFor(ws)
 	if !ours {
 		return nil
@@ -41,8 +43,7 @@ func (f *Fleet) refuseAdoptingOurOwnSpawn(ctx context.Context, log dlog.Logger, 
 	log.Error(opBringUp, "refused to adopt a shim this daemon's own supervisor spawned", dlog.Context{
 		"shim_pid": pid, "socket": socketPath, "reason": why,
 	})
-	f.noteStartFailed(ctx, log, ws, err)
-	return err
+	return &bringUpFailure{cause: err, error: err}
 }
 
 // ErrShimTaken is a start whose shim was taken from it while it ran: a

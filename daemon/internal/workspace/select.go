@@ -216,7 +216,7 @@ func (v *verbs) FollowStoredRegistry(ctx context.Context, stored int64) (int64, 
 		log.Debug(opFollowRegistry, "the roster already holds the stored registry", dlog.Context{"stored_revision": stored, "installed_revision": held})
 		return held, nil
 	}
-	revision, err := v.installRegistry(ctx, log, opFollowRegistry, func(reg sidebar.Registry) {
+	installed, err := v.installRegistry(ctx, log, opFollowRegistry, func(reg sidebar.Registry) {
 		shown, ok := v.deps.Sidebar.Selected()
 		// A REGISTRY THAT STORES NO SELECTION LEAVES THE ROSTER'S STANDING.
 		if reg.Current == nil || (ok && shown == *reg.Current) {
@@ -248,7 +248,7 @@ func (v *verbs) FollowStoredRegistry(ctx context.Context, stored int64) (int64, 
 		// what it had until the next commit tries again.
 		return 0, fmt.Errorf("follow the stored registry: %w", err)
 	}
-	return revision, nil
+	return installed.Revision, nil
 }
 
 // rosterRevision is the revision of the registry the roster holds.

@@ -621,6 +621,11 @@ interface Reader {
    * absence there would serve an empty opening page over a book with history.
    */
   noteAgentMinted(agentValue: string): void;
+  /**
+   * Whether this shim minted `agentValue` and no row of its book has landed, so
+   * the store provably holds nothing of it and answering needs no ask.
+   */
+  bookUnwritten(agentValue: string): boolean;
 }
 
 /** What a reader needs to exist. */
@@ -2375,6 +2380,10 @@ export function createReader(options: ReaderOptions): Reader {
         { agent: agentValue },
         "this shim minted the agent id; its book exists only once the first write under it lands",
       );
+    },
+
+    bookUnwritten(agentValue) {
+      return booksMinted.has(agentValue);
     },
   };
 }

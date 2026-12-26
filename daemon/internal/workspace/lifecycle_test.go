@@ -297,8 +297,8 @@ func TestAFailedCreationScriptUndoesTheCreate(t *testing.T) {
 	if len(f.git.nuked) != 1 {
 		t.Fatalf("nuked = %+v, want the half-made workspace undone", f.git.nuked)
 	}
-	if len(f.fleet.started) != 0 || len(f.queue.submissions) != 0 {
-		t.Fatalf("sessions %v, submissions %+v; want no session and no prompt for an undone create", f.fleet.started, f.queue.submissions)
+	if len(f.fleet.aheads) != 0 || len(f.fleet.started) != 0 || len(f.queue.submissions) != 0 {
+		t.Fatalf("shims %v, sessions %v, submissions %+v; want no shim, no session and no prompt for an undone create", f.fleet.aheads, f.fleet.started, f.queue.submissions)
 	}
 	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opCreate, Message: "a creation script hook failed; the create is undone"})
 	if !ok || record.Context["script"] != "bin/setup.sh" || record.Context["failure"] != "it exited 2" {
@@ -363,5 +363,25 @@ func TestACreationPromptNamingTheThreadOfAWorkspaceWithNoneFailsTheCreate(t *tes
 	}
 	if len(f.git.nuked) != 1 || len(f.queue.submissions) != 0 {
 		t.Fatalf("nuked %+v, submissions %+v; want the create undone and nothing sent", f.git.nuked, f.queue.submissions)
+	}
+}
+
+func TestACreationStageSaysWhetherItHasScripts(t *testing.T) {
+	tests := []struct {
+		name  string
+		hooks []*repoconfigv1.Hook
+		want  bool
+	}{
+		{name: "no hooks"},
+		{name: "a prompt alone", hooks: []*repoconfigv1.Hook{lifecycleconfig.PromptHook("read NOTES.md first")}},
+		{name: "a script after a prompt", hooks: []*repoconfigv1.Hook{lifecycleconfig.PromptHook("read NOTES.md first"), lifecycleconfig.ScriptHook("bin/setup.sh", 30)}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act / Assert.
+			if got := (creationStage{hooks: tt.hooks}).hasScripts(); got != tt.want {
+				t.Fatalf("hasScripts = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }

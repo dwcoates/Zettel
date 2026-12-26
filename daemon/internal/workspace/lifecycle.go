@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"zettel/daemon/internal/state/workspacestate"
@@ -180,6 +181,11 @@ func creationPrompts(log dlog.Logger, spec CreateSpec, stage creationStage) (str
 		texts = append(texts, text)
 	}
 	return strings.Join(texts, "\n\n"), nil
+}
+
+// hasScripts reports whether the stage carries any script hook.
+func (s creationStage) hasScripts() bool {
+	return slices.ContainsFunc(s.hooks, func(hook *repoconfigv1.Hook) bool { return hook.GetScript() != nil })
 }
 
 // hasCreationPrompts reports whether the stage carries any prompt hook.

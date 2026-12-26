@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"zettel/daemon/internal/bringup"
@@ -27,6 +28,13 @@ type sessionTiming struct {
 // times the p99 of a session start's total over the 7 days to 2026-11-20
 // (32s).
 const sessionWindowBound = 90 * time.Second
+
+// openStartWindow opens the resource window over WS's shim for one session
+// start, and answers its close, which only the first call makes.
+func (f *Fleet) openStartWindow(ws ids.WorkspaceID) func() {
+	return sync.OnceFunc(f.deps.Windows.OpenWindow(restarttiming.SessionStart, string(restarttiming.SessionTotal), sessionWindowBound,
+		restarttiming.Watched{Process: restarttiming.ProcessShim, Workspace: ws}))
+}
 
 // timing answers the timing of ws's start of KIND.
 func (f *Fleet) timing(ws ids.WorkspaceID, kind restarttiming.SessionKind) sessionTiming {

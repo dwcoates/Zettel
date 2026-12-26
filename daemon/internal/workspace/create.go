@@ -476,8 +476,8 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 			return
 		}
 		spec.steps.Enter(workspacesteps.Undoing)
-		// A PANIC CAN CUT A REGISTRATION AFTER ITS ROW IS WRITTEN (the roster's
-		// republish inside Register), before `made` is set: the registry,
+		// A PANIC CAN CUT A REGISTRATION AFTER ITS ROW IS WRITTEN (registerRow
+		// settles the row it wrote), before `made` is set: the registry,
 		// not `made`, then says whether the workspace was registered, so the
 		// undo nukes the row rather than leaving it naming a worktree it
 		// destroyed.
@@ -500,7 +500,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	// the moment git is done.
 	spec.steps.Enter(workspacesteps.Registration)
 	reportCreateStage(spec, CreateStageStartingSession)
-	record, err := v.Register(ctx, worktreeDir, workspacestate.RegisterFacts{
+	entered, err := v.registerRow(ctx, worktreeDir, workspacestate.RegisterFacts{
 		Name:          branch,
 		Branch:        branch,
 		ParentBranch:  parentBranch,
@@ -535,28 +535,12 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 		}
 		return workspacestate.Workspace{}, fmt.Errorf("create %q: register: %w", branch, err)
 	}
+	record := entered.record
 	made = &record
 	if record.ID != workspaceID {
 		panic(fmt.Sprintf("workspace: create %q registered as %s, not the creation job's id %s", branch, record.ID, workspaceID))
 	}
-
-	log, err := v.deps.Log.Workspace(record.Dir)
-	if err != nil {
-		global.Error(opCreate, "could not resolve the workspace log sink", dlog.Context{"cause": err.Error()})
-		return workspacestate.Workspace{}, fmt.Errorf("create %q: resolve log sink: %w", branch, err)
-	}
-	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.originator.String()})
-
-	// WHO CREATED IT, AND FOR WHICH SLACK MESSAGE, are recorded before any
-	// hook runs: every later stage's hooks read them (lifecycle.go).
-	if err := v.recordOrigin(ctx, log, record, spec); err != nil {
-		return workspacestate.Workspace{}, err
-	}
-	// THE CREATION STAGE'S SCRIPTS RUN NOW, before any session comes up, so
-	// a failed one undoes a create that started nothing.
-	if err := v.runCreationScripts(ctx, log, record, spec, creation); err != nil {
-		return workspacestate.Workspace{}, err
-	}
+	log := entered.log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.originator.String()})
 
 	// The spawn facts the fleet reads at bring-up. The model and permission
 	// mode are recorded HERE, before any session exists, because
@@ -613,30 +597,85 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 	// 2026-10-28): its first prompt brings it up. A fork starts at once, its
 	// fork made while the parent's context is the one it was asked of, and an
 	// initial prompt needs its session.
-	switch {
-	case spec.forks() || strings.TrimSpace(spec.InitialPrompt) != "":
-		cause := shimlife.StartCreate
-		if spec.forks() {
-			cause = shimlife.StartFork
-		}
+	starts := spec.forks() || strings.TrimSpace(spec.InitialPrompt) != ""
+	startCause := shimlife.StartCreate
+	if spec.forks() {
+		startCause = shimlife.StartFork
+	}
+
+	// THE SHIM IS SPAWNED NOW, BESIDE WHAT NEEDS NO SHIM (spawnahead.go): the
+	// row stands and names it, and its spawn facts are recorded. A create that
+	// fails while it spawns ends the spawn and waits for it here, before the
+	// undo above, which then stops whatever shim is held.
+	//
+	// A REPOSITORY WITH CREATION SCRIPTS SPAWNS NONE AHEAD: its scripts finish
+	// before any session's process exists, so a failed one undoes a create that
+	// started nothing.
+	var ahead *shimAhead
+	if starts && !creation.hasScripts() {
+		ahead = v.spawnShimAhead(shimlife.WithStart(ctx, startCause), record.ID)
+		defer func() {
+			if err != nil {
+				err = ahead.abandon(err)
+			}
+		}()
+		defer trapCreatePanic(&err)
+	}
+
+	if err := v.admit(ctx, entered.log, record, entered.created); err != nil {
+		return workspacestate.Workspace{}, fmt.Errorf("create %q: register: %w", branch, err)
+	}
+	// WHO CREATED IT, AND FOR WHICH SLACK MESSAGE, are recorded before any
+	// hook runs: every later stage's hooks read them (lifecycle.go).
+	if err := v.recordOrigin(ctx, log, record, spec); err != nil {
+		return workspacestate.Workspace{}, err
+	}
+	// THE ROSTER IS PUBLISHED ONCE, here: everything it draws of a new
+	// workspace stands by now, and a session's facts are drawn only for a
+	// workspace it carries, so it is published before the session starts, and
+	// a publish that fails fails the create.
+	spec.steps.Enter(workspacesteps.Republish)
+	if err := v.publishRoster(ctx, log, opCreate); err != nil {
+		return workspacestate.Workspace{}, fmt.Errorf("create %q: draw it on the roster: %w", branch, err)
+	}
+
+	// THE CREATION STAGE'S SCRIPTS RUN NOW, before any session comes up, so
+	// a failed one undoes a create that started nothing.
+	if err := v.runCreationScripts(ctx, log, record, spec, creation); err != nil {
+		return workspacestate.Workspace{}, err
+	}
+
+	message, err := v.composeInitialPrompt(ctx, log, record, spec, policy, creation)
+	if err != nil {
+		return workspacestate.Workspace{}, err
+	}
+
+	if starts {
 		spec.steps.Enter(workspacesteps.Session)
-		if err := v.deps.Sessions.Start(shimlife.WithStart(ctx, cause), record.ID); err != nil {
+		if ahead != nil {
+			if err := ahead.await(); err != nil {
+				log.Error(opCreate, "the session's shim did not come up", dlog.Context{"cause": err.Error()})
+				return workspacestate.Workspace{}, fmt.Errorf("create %q: spawn the session's shim: %w", branch, err)
+			}
+		}
+		if err := v.deps.Sessions.Start(shimlife.WithStart(ctx, startCause), record.ID); err != nil {
 			log.Error(opCreate, "the session did not come up", dlog.Context{"cause": err.Error()})
 			return workspacestate.Workspace{}, fmt.Errorf("create %q: start the session: %w", branch, err)
 		}
-	default:
+	} else {
 		log.Info(opCreate, "created a workspace with no initial prompt; its first prompt starts its session", nil)
 	}
 
-	if err := v.submitInitialPrompt(ctx, log, record, spec, policy, creation); err != nil {
-		return workspacestate.Workspace{}, err
+	if message != "" {
+		spec.steps.Enter(workspacesteps.Prompt)
+		if err := v.submitInitialPrompt(ctx, log, record, spec, message); err != nil {
+			return workspacestate.Workspace{}, err
+		}
 	}
 
 	log.Info(opCreate, "created the workspace", dlog.Context{
 		"branch": branch, "dir": record.Dir, "one_shot": spec.OneShot, "stays_open": spec.StaysOpen,
 	})
-	spec.steps.Enter(workspacesteps.Republish)
-	v.republishRegistry(ctx, log, opCreate)
 	v.deps.Derived.ReportCreated(record)
 	return record, nil
 }
@@ -1342,12 +1381,15 @@ func filesItself(parent *ids.WorkspaceID) bool {
 	return parent == nil
 }
 
-// submitInitialPrompt sends the workspace's first message down the ONE delivery
-// path, with origin WORKSPACE_CREATED. A root's prompt is followed by the
-// subsection placement note when its repository has subsections. A one-shot
-// prompt is DECORATED last: the autonomous preamble, the composed message,
-// and the repository's completion directive.
-func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, policy prompts.Source, creation creationStage) error {
+// composeInitialPrompt composes the workspace's first message, "" when the
+// create has none. A root's prompt is followed by the subsection placement
+// note when its repository has subsections. A one-shot prompt is DECORATED
+// last: the autonomous preamble, the composed message, and the repository's
+// completion directive.
+//
+// IT NEEDS NO SESSION, so the create composes while its shim spawns, and only
+// the submission waits for the session (submitInitialPrompt).
+func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, policy prompts.Source, creation creationStage) (string, error) {
 	if strings.TrimSpace(spec.InitialPrompt) == "" {
 		if creation.hasCreationPrompts() {
 			log.Info(opCreate, "created without an initial prompt; the creation stage's prompt hooks have no prompt to join, and are not run", nil)
@@ -1360,37 +1402,37 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 		if spec.filesItself() {
 			if err := v.deps.DB.OwePlacementNote(ctx, record.ID, v.now()); err != nil {
 				log.Error(opSubsectionPlacement, "could not record the placement note a prompt-less workspace's first prompt owes", dlog.Context{"cause": err.Error()})
-				return fmt.Errorf("create %q: owe the placement note: %w", record.Name, err)
+				return "", fmt.Errorf("create %q: owe the placement note: %w", record.Name, err)
 			}
 			log.Debug(opSubsectionPlacement, "created without a first message; the placement note is owed to the workspace's first prompt", nil)
 		}
-		return nil
+		return "", nil
 	}
 	spec.steps.Enter(workspacesteps.Prompt)
 	text := spec.InitialPrompt
 	if spec.forkedElsewhere() {
 		decorated, err := v.decorateForkedElsewhere(ctx, log, text, *spec.ForkFrom, spec.Parent, spec.RepoDir)
 		if err != nil {
-			return refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
+			return "", refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
 		}
 		text = decorated
 	}
 	if spec.ContextWorkspace != nil {
 		decorated, err := v.decorateOneShotContext(ctx, log, text, *spec.ContextWorkspace, spec.ContextSelection)
 		if err != nil {
-			return refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
+			return "", refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
 		}
 		text = decorated
 	}
 	if spec.filesItself() {
 		owed, err := v.placementOwed(ctx, log, record)
 		if err != nil {
-			return fmt.Errorf("create %q: %w", record.Name, err)
+			return "", fmt.Errorf("create %q: %w", record.Name, err)
 		}
 		if owed {
 			decorated, err := v.decorateSubsectionPlacement(log, text, record)
 			if err != nil {
-				return refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
+				return "", refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
 			}
 			text = decorated
 		}
@@ -1399,7 +1441,7 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 	// for one (wssummary).
 	note, owed, err := v.deps.Summaries.OwedNote(ctx, record.ID)
 	if err != nil {
-		return fmt.Errorf("create %q: %w", record.Name, err)
+		return "", fmt.Errorf("create %q: %w", record.Name, err)
 	}
 	if owed {
 		text += note
@@ -1409,7 +1451,7 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 	// so they cost no turn of their own (lifecycle.go).
 	prompts, err := creationPrompts(log, spec, creation)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if prompts != "" {
 		text = text + "\n\n" + prompts
@@ -1418,11 +1460,17 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 		decorated, err := v.decorateOneShot(text, policy)
 		if err != nil {
 			log.Error(opCreate, "could not compose the one-shot prompt", dlog.Context{"cause": err.Error()})
-			return refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
+			return "", refuse(log, "CreateWorkspace", ArmBriefMissing, err.Error(), false)
 		}
 		text = decorated
 	}
+	return text, nil
+}
 
+// submitInitialPrompt sends TEXT, the workspace's first message
+// (composeInitialPrompt), down the ONE delivery path, with origin
+// WORKSPACE_CREATED.
+func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, text string) error {
 	said := feed.SaidTextWithImages(text, spec.InitialImages)
 	if spec.Request != nil {
 		return v.submitRequestedPrompt(ctx, log, record, *spec.Request, said)

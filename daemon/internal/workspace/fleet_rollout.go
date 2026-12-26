@@ -672,8 +672,9 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 	// An INSTALL rotates the process, never the session: the adopted client
 	// serves the identity the retired one did.
 	carried := ""
+	var ahead *aheadSpawn
 	if previous != nil {
-		carried = previous.hostSessionID
+		carried, ahead = previous.hostSessionID, previous.ahead
 	}
 	// A NEWLY INSTALLED CLIENT HAS NO SESSION YET. `Install` rotates the
 	// process, and the two things that follow it differ: the relaunch engine
@@ -696,6 +697,7 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 		delete(f.coldGates, ws)
 	}
 	f.mu.Unlock()
+	ahead.end()
 	f.logTransition(ws, "session_live", previous != nil, true,
 		dlog.Context{"shim_pid": c.PID(), "retired": previous != nil, "gate_answer_in_flight": answering})
 	if gateStood && !answering {
@@ -1247,14 +1249,16 @@ func (f *Fleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	f.movedLocked()
 	session, ok := f.sessions[ws]
 	var watcher sessionwatcher.Watcher
+	var ahead *aheadSpawn
 	if ok {
-		watcher = session.watcher
+		watcher, ahead = session.watcher, session.ahead
 		session.watcher = nil
 	}
 	f.mu.Unlock()
 	if !ok {
 		return false, nil
 	}
+	ahead.end()
 	// The close runs OFF the lock: it joins the watcher's in-flight sink
 	// dispatch, and those sinks read the fleet.
 	if watcher != nil {

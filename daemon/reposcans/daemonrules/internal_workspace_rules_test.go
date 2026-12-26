@@ -860,17 +860,17 @@ func TestEveryRegistrationAdmitsThroughAdmit(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange / Act: the one admission, and every site that admits a row.
 	sites := 0
-	for _, file := range []string{"register.go", "thread.go"} {
+	for _, file := range []string{"register.go", "thread.go", "create.go"} {
 		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		sites += strings.Count(string(src), "v.admit(ctx, log, record, ")
+		sites += strings.Count(string(src), "v.admit(ctx, ")
 	}
 
 	// Assert
-	if sites != 2 {
-		t.Fatalf("admit is called at %d sites, want registerRow's and CreateThread's", sites)
+	if sites != 3 {
+		t.Fatalf("admit is called at %d sites, want registerAdmitted's, CreateThread's and create's", sites)
 	}
 }
 

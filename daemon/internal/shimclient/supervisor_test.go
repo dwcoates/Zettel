@@ -97,6 +97,7 @@ func TestSpawnSetsTheContractedEnvironment(t *testing.T) {
 		EnvSessionID:              spec.SessionID,
 		EnvWorkspaceDir:           spec.WorkspaceDir,
 		EnvMallocSpaceEfficient:   "1",
+		EnvNodeCompileCache:       filepath.Join(filepath.Dir(spec.MainJS), ".compile-cache"),
 		envc.EnvForbidVendorCalls: "1",
 	}
 	for name, value := range want {
@@ -162,6 +163,7 @@ func TestSpawnOverridesInheritedContractedValue(t *testing.T) {
 	}{
 		{name: "account root", env: EnvConfigDir, want: func(s Spec) string { return s.ConfigDir }},
 		{name: "workspace dir", env: EnvWorkspaceDir, want: func(s Spec) string { return s.WorkspaceDir }},
+		{name: "compile cache", env: EnvNodeCompileCache, want: func(s Spec) string { return compileCacheDir(s.MainJS) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
