@@ -498,14 +498,16 @@ ROWS are one list's own row type (`RosterOpenRow', `RosterBacklogRow',
 `:row' and, for the lists that nest, its family
 (`zettel-workspace-roster-row-kin').
 Each entry is `(:row ROW :label LABEL :section SECTION :collapsed C
-:untabbed U :tab TAB :space SPACE)'.
+:untabbed U :hidden H :tab TAB :space SPACE)'.
 SECTION names which list the row sits in -- `:repository' (the Open
 section), `:backlog', `:merged' or `:finished' -- so a reader that treats them
 differently asks the walk rather than re-deriving membership from a row's
 own fields.  COLLAPSED is called with each list row and answers whether its
 workspace is folded off the bar's drawing, numbering and navigation.
 UNTABBED is whether an open row is a space's header whose lead takes no tab
-(`zettel-workspace-roster--open-row-untabbed-p'), nil in the other lists.  TAB
+(`zettel-workspace-roster--open-row-untabbed-p'), nil in the other lists.
+HIDDEN is whether a fold keeps the sidebar from drawing an open row
+(`zettel-workspace-roster--open-row-hidden-p'), nil in the other lists.  TAB
 is an
 open row's own tab, nil in the other lists.  SPACE is the space an open
 row's workspace leads (`frontend.v1.RosterOpenRow.space'), nil for every
@@ -516,6 +518,7 @@ states."
     (push (list :row (plist-get wrapped :row) :label label :section section
                 :collapsed (funcall collapsed wrapped)
                 :untabbed (and (eq section :repository) (zettel-workspace-roster--open-row-untabbed-p wrapped))
+                :hidden (and (eq section :repository) (zettel-workspace-roster--open-row-hidden-p wrapped))
                 :tab (plist-get wrapped :tab)
                 :space (plist-get wrapped :space))
           (car acc))
@@ -637,6 +640,13 @@ walk afresh, four walks a push and more in the hooks (2026-12-23).  They
 describe the view OBJECT they name and no other.  A push that changes rows
 of the held view replaces each entry\='s `:row' in place
 \(`zettel-workspace-roster--apply-rows'), so they stay that view\='s walk.")
+
+(defun zettel-workspace-roster--open-row-hidden-p (open)
+  "Return non-nil when a fold keeps the sidebar from drawing open row OPEN.
+THE DAEMON DECIDES IT (`frontend.v1.RosterOpenRow.fold_cover'), and it is
+not the tab\='s fold: a workspace whose merge waits in a queue takes no tab
+\(`:folded') under no fold at all, and the sidebar draws its row."
+  (eq (plist-get (plist-get (plist-get open :fold-cover) :cover) :arm) :hidden))
 
 (defun zettel-workspace-roster-walk (roster)
   "Return ROSTER's rows in tab order, as `zettel-workspace-roster--walk-rows'
@@ -937,7 +947,8 @@ The derivation `zettel-workspace-roster-open-entries' documents, walked afresh."
                       :ref (zettel-workspace-roster-row-ref row)
                       :row row
                       :folded (plist-get entry :collapsed)
-                      :untabbed (plist-get entry :untabbed))))
+                      :untabbed (plist-get entry :untabbed)
+                      :hidden (plist-get entry :hidden))))
             (seq-filter (lambda (entry) (eq (plist-get entry :section) :repository))
                         walked))))
 
@@ -989,21 +1000,22 @@ changes it."
 
 ;; THE DRAWN ROWS: the one list every walk over the sidebar reads.
 
-(defun zettel-workspace-roster-drawn-rows (&optional roster with-folded)
+(defun zettel-workspace-roster-drawn-rows (&optional roster with-hidden)
   "Return the rows the sidebar draws in the shown section, in drawn order.
 Each is a plist `(:name NAME :ref REF :row ROW)'.  ROSTER defaults to
-`zettel-workspace-roster-view'.  WITH-FOLDED non-nil keeps the rows a collapsed
-space folds away: not drawn, but the places a walk standing on one steps
-from.  A space\='s lead that takes no tab is drawn, so it is a stop of the
-walk (M-{ and M-} select a repository\='s or section\='s header like any
-row).  THE ONE LIST the cycle chords walk
-\(`zettel-workspace--workspace-cycle'), derived from the roster the daemon pushes
-and never from the tabs this editor holds: a row the editor holds no tab for
-is drawn, and so is here.
+`zettel-workspace-roster-view'.  WITH-HIDDEN non-nil keeps the rows a fold
+hides: not drawn, but the places a walk standing on one steps from.  A
+space\='s lead that takes no tab is drawn, so it is a stop of the walk (M-{
+and M-} select a repository\='s or section\='s header like any row), and so
+is a row drawn with no tab, such as a merge waiting in its queue.  THE ONE
+LIST the cycle chords walk (`zettel-workspace--workspace-cycle'), derived
+from the roster the daemon pushes and never from the tabs this editor holds:
+a row the editor holds no tab for is drawn, and so is here.
 
 The shown section (`zettel-workspace-roster-shown-section') decides:
- - `:open' (and no section yet): every Open row but those a collapsed
-   space folds away, space leads included, in walk order.
+ - `:open' (and no section yet): every Open row but those a fold hides from
+   the sidebar (`zettel-workspace-roster--open-row-hidden-p'), space leads
+   included, in walk order.
  - `:backlog': the Backlog\='s rows, in walk order.
  - `:recently-merged': none.  The roster pushes a merged row as a bare
    ref with no name (`zettel-workspace-roster--section-key-targets'), and a
@@ -1011,9 +1023,9 @@ The shown section (`zettel-workspace-roster-shown-section') decides:
   (let ((roster (or roster zettel-workspace-roster-view)))
     (pcase (zettel-workspace-roster-shown-section roster)
       ((or :open 'nil)
-       (if with-folded
+       (if with-hidden
            (zettel-workspace-roster-open-entries roster)
-         (seq-remove (lambda (entry) (plist-get entry :folded))
+         (seq-remove (lambda (entry) (plist-get entry :hidden))
                      (zettel-workspace-roster-open-entries roster))))
       (:backlog
        (let* ((walked (zettel-workspace-roster-walk roster))
@@ -2176,6 +2188,12 @@ caller asks `zettel-workspace-roster-drawn-tab-order' whether it is drawn."
   "Return ROSTER's selected workspace id, or nil when there is none."
   (plist-get (plist-get (plist-get roster :current) :workspace) :id))
 
+(defun zettel-workspace-roster--served-current-id ()
+  "Return the `current' id of the view the standing stream served, or nil.
+Nil too when that view selects nothing."
+  (and (zettel-workspace-roster--held-revision)
+       (zettel-workspace-roster--current-id zettel-workspace-roster-view)))
+
 (defun zettel-workspace-roster-selection ()
   "Return the one selection, as the workspace verbs act on it.
 THE DAEMON'S SELECTION IS THE ONE SELECTION, and a verb acting on \"the
@@ -2190,14 +2208,22 @@ own.  The answer is a plist:
     is the selected tab\='s name, nil while its tab is not open yet.
   - `(:arm :none :shown SHOWN)': no view the standing stream served names a
     selection (no daemon yet, or it selects nothing)."
-  (let* ((id (and (zettel-workspace-roster--held-revision)
-                  (zettel-workspace-roster--current-id zettel-workspace-roster-view)))
+  (let* ((id (zettel-workspace-roster--served-current-id))
          (name (and id (zettel-workspace--ws-by-ref-id id)))
          (shown (zettel-workspace--ws-current-name)))
     (cond
      ((null id) (list :arm :none :shown shown))
      ((and name (equal name shown)) (list :arm :settled :ws name))
      (t (list :arm :settling :selected name :shown shown)))))
+
+(defun zettel-workspace-roster-selected-id ()
+  "Return the id of the workspace the sidebar\='s selection stands on, or nil.
+The pending request\='s while one is unanswered, else the standing roster\='s
+`current'.  It names a workspace whose tab is not open yet, which neither the
+frame nor a tab name can: the selection of a tabless row is answered before
+its tab opens and the frame follows."
+  (or (plist-get (zettel-workspace-host-pending-selection-ref) :id)
+      (zettel-workspace-roster--served-current-id)))
 
 (defun zettel-workspace-roster-selected-workspace ()
   "Return the settled selection's workspace name, or nil.

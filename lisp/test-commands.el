@@ -1583,9 +1583,9 @@ the daemon gives them but are not drawn yet, held for their open."
           (zettel-workspace-test-commands--daemon-numbers ,tabs ,hidden)))
      (cl-letf (((symbol-function 'zettel-workspace-roster-tab-order) (lambda () ,tabs))
                ((symbol-function 'zettel-workspace-roster-drawn-rows)
-                (lambda (&optional _roster with-folded)
+                (lambda (&optional _roster with-hidden)
                   (mapcar (lambda (name) (list :name name))
-                          (if with-folded
+                          (if with-hidden
                               ,tabs
                             (cl-remove-if (lambda (name) (member name ,hidden)) ,tabs)))))
                ((symbol-function 'zettel-workspace-roster-drawn-tab-order)
@@ -4463,6 +4463,20 @@ no tab."
         (zettel-workspace-switch-right)))
     (should (equal (caar by-ref) '(:id "id-mid")))
     (should (zerop zettel-workspace-test-commands--ring-reads))))
+
+(ert-deftest zettel-workspace-test-commands-cycle-steps-from-a-selection-with-no-tab-yet ()
+  "A second M-} moves on while the first one's tab has not opened."
+  (zettel-workspace-test-commands--with-drawn-rows '("a" "queued-1" "queued-2" "z") "a"
+    (cl-letf (((symbol-function 'zettel-workspace-roster-selected-id) (lambda () "id-queued-1")))
+      (zettel-workspace-switch-right))
+    (should (equal by-ref '(((:id "id-queued-2") cycle "queued-2"))))))
+
+(ert-deftest zettel-workspace-test-commands-cycle-starts-at-the-shown-tab-off-the-ring ()
+  "A selection the ring does not hold leaves the step to start at the shown tab."
+  (zettel-workspace-test-commands--with-drawn-rows '("a" "mid" "b") "a"
+    (cl-letf (((symbol-function 'zettel-workspace-roster-selected-id) (lambda () "id-elsewhere")))
+      (zettel-workspace-switch-right))
+    (should (equal by-ref '(((:id "id-mid") cycle "mid"))))))
 
 (provide 'test-commands)
 

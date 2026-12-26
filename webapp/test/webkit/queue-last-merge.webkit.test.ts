@@ -8,8 +8,9 @@
  * draws the header in the shape space-header.ts and queue-space.ts draw it, in
  * real headless WebKit over the real stylesheet, and measures the boxes.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One queue header: its box's classes and what it draws beside the name. */
@@ -82,7 +83,7 @@ describe("the merge queue header's last merge, in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     // The rail is a fifth of the window (styles.css), so this draws it 280px wide.
     page = await browser.newPage({ viewport: { width: 1400, height: 300 } });
     await page.setContent(`<!doctype html><html><head></head><body><nav id="ws-sidebar"></nav></body></html>`);
