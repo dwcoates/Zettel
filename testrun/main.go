@@ -57,6 +57,7 @@ import (
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/redundancy/request"
 	"zettel/testrun/internal/redundancy/vitestmeasure"
+	"zettel/testrun/internal/redundancy/vitestmeasure/validate"
 	"zettel/testrun/internal/reuse"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
@@ -790,10 +791,10 @@ func redundancyRunnerCmd(argv []string) int {
 	return runner.Finish(redundancyCmd(ctx, log, argv), gone, func() error { return nil })
 }
 
-// redundancyCmd is `testrun redundancy go|vitest|report|prune`, ended with parent.
+// redundancyCmd is `testrun redundancy go|vitest|validate|report|prune`, ended with parent.
 func redundancyCmd(parent context.Context, log *run.Log, argv []string) int {
 	if len(argv) == 0 {
-		log.Errorf("usage: testrun redundancy go|vitest|report|prune ... | --request FILE --repo DIR")
+		log.Errorf("usage: testrun redundancy go|vitest|validate|report|prune ... | --request FILE --repo DIR")
 		return 2
 	}
 	if argv[0] == "--request" {
@@ -822,6 +823,10 @@ func redundancyCmd(parent context.Context, log *run.Log, argv []string) int {
 		ctx, stop := proc.Interrupted(parent)
 		defer stop()
 		return measured(ctx, log, func(seats *proc.Seats) int { return vitestmeasure.Command(ctx, log, argv[1:], proc.OSExec, seats) })
+	case "validate":
+		ctx, stop := proc.Interrupted(parent)
+		defer stop()
+		return measured(ctx, log, func(seats *proc.Seats) int { return validate.Command(ctx, log, argv[1:], proc.OSExec, seats) })
 	case "report":
 		return redundancy.ReportCommand(log, argv[1:], os.Stdout)
 	case "prune":

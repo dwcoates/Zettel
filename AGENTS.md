@@ -844,8 +844,10 @@ alone, and never on the measurement alone: a reader decides each removal (see
     without one kind of fault and counting what that choice loses.
 - `vitest -package webapp -tests test/sidebar/row.test.ts -mutate 'src/**/*.ts,src/**/*.tsx' -out DIR`
   measures one npm package's vitest cases the same way, with the same report, against the faults
-  of the sources its globs name. NOT YET VALIDATED: remove no test on it until
-  its verdicts are held to vitest's own.
+  of the sources its globs name. VALIDATED 2026-12-25 against vitest itself:
+  `src/highlight.ts` with `test/highlight.test.ts` and `test/markdown.test.ts`,
+  206 tests of node and jsdom under 137 faults, no difference. The measurement
+  took 137 s of CPU and called 37 tests removable, the oracle took 304 s.
   - Its faults are a schema too (`internal/redundancy/vitestmeasure/js/schema.mjs`).
     A vite plugin rewrites each module as it is served, so no source is written.
   - A few long-lived vitest processes (`-jobs`, for each config and environment its own) serve
@@ -864,6 +866,12 @@ alone, and never on the measurement alone: a reader decides each removal (see
     finds is proved in such processes too. Every other proof may be made in one
     that served before. A test that proves a fault must also pass under a fault
     it does not reach, in both kinds of process.
+  - `redundancy validate`, with the same flags, holds such a measurement to
+    vitest itself, each fault in fresh processes that run whole files, then
+    the kept tests alone, and names every fault the two judge differently. From
+    `testrun/`:
+    `../bin/background.sh go run . redundancy validate -package ../webapp -tests ... -mutate ... -out DIR`.
+    Run it again after any change to `internal/redundancy/vitestmeasure`.
   - A fault that only several tests together catch is each one's to answer for.
     Where their time splits them over two runs, neither sees it.
   - A test that starts a node of its own is kept unmeasured, since that node's

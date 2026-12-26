@@ -956,6 +956,8 @@ var shimUnitInputs = func() map[string][]string {
 		// It starts a worker of the redundancy measurement over a package of its
 		// own, whose vitest reads the measurement's scripts and that package.
 		"test/integration/redundancy-worker.test.ts": {"testrun/internal/redundancy/vitestmeasure/js/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
+		// It asks the oracle the measurement is held to, over the same package.
+		"test/integration/redundancy-oracle.test.ts": {"testrun/internal/redundancy/vitestmeasure/js/", "testrun/internal/redundancy/vitestmeasure/validate/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
 		// The measurement's plugin hashes every script it stands beside.
 		"test/redundancy/plugin.test.mjs": {"testrun/internal/redundancy/vitestmeasure/js/"},
 		"test/store/stub-client.test.ts":  {shim + "test/store/"},
