@@ -2,7 +2,7 @@ package deployapi
 
 import (
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 )
 
 // Intent is what the outgoing daemon MEANT to happen to one session. It is half
@@ -62,7 +62,7 @@ type Disposition struct {
 	// Intent is what the outgoing daemon meant.
 	Intent Intent
 	// Lock is what the kernel lock said.
-	Lock sessionlock.State
+	Lock shimapi.State
 	// Kind is the disposition the two together name.
 	Kind DispositionKind
 }
@@ -92,7 +92,7 @@ type UnadoptedSession struct {
 	Workspace ids.WorkspaceID
 	// Lock is what the kernel lock said: HELD or UNKNOWN, never FREE (a free
 	// lock is no session).
-	Lock sessionlock.State
+	Lock shimapi.State
 }
 
 // Survivors is what a boot found of the sessions the last daemon left: the

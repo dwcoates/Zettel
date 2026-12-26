@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 
@@ -27,7 +28,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/workspace"
 )
 
 // fakeHostDB answers the registry from its fields.
@@ -103,7 +103,7 @@ type fakeVerbs struct {
 	endedErr    error
 	republished []ids.WorkspaceID
 	republish   error
-	intakes     []workspace.IntakeSpec
+	intakes     []workspaceapi.IntakeSpec
 	intakeErr   error
 	// onIntake, when set, runs as an intake is made, under its context.
 	onIntake func(ctx context.Context)
@@ -119,7 +119,7 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 	return v.republish
 }
 
-func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
+func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspaceapi.IntakeSpec) (workspacestate.Workspace, error) {
 	if v.onIntake != nil {
 		v.onIntake(ctx)
 	}
@@ -560,7 +560,7 @@ func TestTheWatcherReadsTheLifecycleConfigWhereTheDaemonParsesIt(t *testing.T) {
 func TestCreateIntakeOfAnInvalidNameIsRefusedForGood(t *testing.T) {
 	// Arrange
 	r := newHostRig(t)
-	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspace.Refusal{Arm: workspace.ArmInvalidName, Reason: "no slug"})
+	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspaceapi.Refusal{Arm: workspaceapi.ArmInvalidName, Reason: "no slug"})
 
 	// Act
 	resp, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))

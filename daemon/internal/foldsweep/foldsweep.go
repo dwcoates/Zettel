@@ -23,7 +23,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 // IdleAfter is how long a section's members go without a prompt from the
@@ -36,7 +36,7 @@ const IdleAfter = 6 * time.Hour
 const OpenedGrace = time.Hour
 
 // RequesterRPC is the name every fold the sweep makes carries as its
-// requester (workspace.FoldRequester.RPC).
+// requester (workspaceapi.FoldRequester.RPC).
 const RequesterRPC = "DeployFoldSweep"
 
 const opSweep = "daemon.foldsweep.sweep"
@@ -51,7 +51,7 @@ type DB interface {
 // collapse reaches, naming the space's lead, so a swept fold hides tabs and
 // stands sessions down exactly as the user's would.
 type Folder interface {
-	FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool, requester workspace.FoldRequester) error
+	FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool, requester workspaceapi.FoldRequester) error
 }
 
 // Deps are the sweeper's collaborators. All are required except Now, which is
@@ -146,7 +146,7 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 // with what its fold covers (viewstate.SpaceFoldOf). A repository's lead is found by
 // its record; one with none is a broken store, recorded and left unswept.
 func (s *Sweeper) candidates(ctx context.Context, arr viewstate.Arrangement) []candidate {
-	requester := workspace.FoldRequester{RPC: RequesterRPC}
+	requester := workspaceapi.FoldRequester{RPC: RequesterRPC}
 	led := map[ids.RepoID]bool{}
 	for _, ws := range arr.Workspaces {
 		if ws.LeadsRepository() {

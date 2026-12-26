@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -316,7 +316,7 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 			r.prompts.refusals = []error{fmt.Errorf("submit: %w: not_yet_adopted", promptroute.ErrServedElsewhere)}
 		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 		{name: "the reopening is refused on the serving standing", arrange: func(r *rig) {
-			r.store.main.Finished, r.openErr = true, &workspace.Refusal{Arm: workspace.ArmTransferringAway}
+			r.store.main.Finished, r.openErr = true, &workspaceapi.Refusal{Arm: workspaceapi.ArmTransferringAway}
 		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 	}
 	for _, tt := range tests {

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/logsite"
 )
 
@@ -36,7 +36,7 @@ const opHost = "daemon.watcherpass.host"
 type HostVerbs interface {
 	PullRequestEnded(ctx context.Context, ws ids.WorkspaceID, merged bool) error
 	RepublishLinks(ctx context.Context, ws ids.WorkspaceID) error
-	CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error)
+	CreateIntake(ctx context.Context, spec workspaceapi.IntakeSpec) (workspacestate.Workspace, error)
 }
 
 // HostDB is the part of the state client the host service reads and writes.
@@ -180,7 +180,7 @@ func (h *Host) SubmitNotice(ctx context.Context, req *connect.Request[watcherv1.
 		resp.Result = &watcherv1.SubmitNoticeResponse_Error{Error: &watcherv1.SubmitNoticeError{Cause: &watcherv1.SubmitNoticeError_WorkspaceFinished{WorkspaceFinished: &watcherv1.SubmitNoticeWorkspaceFinished{}}}}
 		return connect.NewResponse(resp), nil
 	}
-	outcome, err := h.deps.Prompts.Submit(ctx, ws, workspace.SaidText(req.Msg.GetText()), key, origin, nil, delivery, nil)
+	outcome, err := h.deps.Prompts.Submit(ctx, ws, workspaceapi.SaidText(req.Msg.GetText()), key, origin, nil, delivery, nil)
 	if err != nil {
 		return nil, h.fail(rpc, fields, fmt.Errorf("submit the notice: %w", err))
 	}
@@ -291,15 +291,15 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	life, end := context.WithCancel(context.WithoutCancel(admitted))
 	defer end()
 	defer context.AfterFunc(h.deps.Lifetime, end)()
-	record, err := h.deps.Verbs.CreateIntake(life, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
+	record, err := h.deps.Verbs.CreateIntake(life, workspaceapi.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
 		Values: req.Msg.GetValues(), Request: &linkstate.ServiceRequest{Service: linkstate.ServiceWatcher, ID: key}})
 	switch {
-	case workspace.IsInvalidName(err):
+	case workspaceapi.IsInvalidName(err):
 		h.intakeAnswered(key)
 		h.deps.Log.Info(opHost, "a fired reaction's intake asks for a name no workspace can have; no intake is made", dlog.WithCause(fields, err))
 		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
 			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: err.Error()}}}}}), nil
-	case err != nil && workspace.HandedOver(err):
+	case err != nil && workspaceapi.HandedOver(err):
 		h.deps.Log.Info(opHost, "this daemon stood down before a fired reaction's intake was made; the Watcher asks again", dlog.WithCause(fields, err))
 		return nil, watcherrpc.StandingDown(err)
 	case err != nil && h.stillFailing(key):

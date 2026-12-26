@@ -60,6 +60,7 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -72,7 +73,6 @@ import (
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -353,7 +353,7 @@ func servedElsewhere(err error) (daemon string, putOff bool) {
 	if errors.As(err, &own) {
 		return own.daemon, true
 	}
-	_, refused := workspace.StandingRefusal(err)
+	_, refused := workspaceapi.StandingRefusal(err)
 	return movingAway, refused || errors.Is(err, bounce.ErrMovedAway) || errors.Is(err, promptroute.ErrServedElsewhere)
 }
 

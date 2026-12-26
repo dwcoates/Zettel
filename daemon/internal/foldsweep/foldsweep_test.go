@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
-	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/workspaceapi"
 )
 
 var now = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
@@ -34,11 +34,11 @@ func (d *fakeDB) ListUserAttention(context.Context) ([]viewstate.UserAttention, 
 // fakeFolder records each fold as "space:lead" and fails the ones in failing.
 type fakeFolder struct {
 	folds     []string
-	requester []workspace.FoldRequester
+	requester []workspaceapi.FoldRequester
 	failing   map[string]error
 }
 
-func (f *fakeFolder) FoldSpace(_ context.Context, lead ids.WorkspaceID, folded bool, r workspace.FoldRequester) error {
+func (f *fakeFolder) FoldSpace(_ context.Context, lead ids.WorkspaceID, folded bool, r workspaceapi.FoldRequester) error {
 	if !folded {
 		panic("the sweep never expands")
 	}
