@@ -24,6 +24,9 @@ const HooksOnlyDeploy = "pre_deploy: {}\n"
 // root, of the deploy hook ZettelDeploy names.
 const DeployLandingScript = "bin/deploy-landing.sh"
 
+// ZettelSeedVersion is the version tag DeploysAsZettel seeds.
+const ZettelSeedVersion = "0.0.1"
+
 // ZettelDeploy is Zettel's own deploy, as its repository commits it:
 // the local merge, tested and version-tagged, then a deploy hook that asks
 // the daemon to roll out what landed on main.
@@ -54,9 +57,13 @@ func (r *Repo) WriteDeployConfig(body string) {
 // copied in verbatim: the front door it execs is linked to the daemon binary
 // under test, and the hook inherits the daemon's ZETTEL_STATE_DIR and the
 // deploy's environment, so it calls back the daemon exactly as in production.
+//
+// ZettelDeploy versions its landings, so a repository holding no tag is given
+// ZettelSeedVersion: every landing on main increments a tag it can reach.
 func (r *Repo) DeploysAsZettel() {
 	r.t.Helper()
 	r.WriteDeployConfig(ZettelDeploy)
+	r.seedVersion()
 	source := filepath.Join(RepoRoot(r.t), DeployLandingScript)
 	script, err := os.ReadFile(source)
 	if err != nil {
@@ -65,6 +72,14 @@ func (r *Repo) DeploysAsZettel() {
 	writeExecutable(r.t, filepath.Join(r.Dir, DeployLandingScript), string(script))
 	if err := linkFrontDoor(filepath.Join(r.Dir, frontDoorOf(r.t, string(script))), DaemonBinary(r.t)); err != nil {
 		r.t.Fatalf("harness: %v", err)
+	}
+}
+
+// seedVersion gives a repository holding no tag ZettelSeedVersion.
+func (r *Repo) seedVersion() {
+	r.t.Helper()
+	if len(r.Tags()) == 0 {
+		r.Tag(ZettelSeedVersion)
 	}
 }
 

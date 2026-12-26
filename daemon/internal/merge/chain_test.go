@@ -672,12 +672,14 @@ type chain struct {
 }
 
 // newChain builds a harness of several merges over the modelled repository,
-// with the harness's merge (ws-1, branch feature) carrying patch a1.
+// with the harness's merge (ws-1, branch feature) carrying patch a1. The
+// repository holds the version tag every landing on its main branch increments.
 func newChain(t *testing.T) *chain {
 	t.Helper()
 	h := newHarness(t)
 	h.emacsRepo()
 	h.git.changed = []string{"daemon/x.go"}
+	h.git.tagsMerged = []string{"0.4.7"}
 	c := &chain{h: h, git: newChainGit(h.git), runner: newChainRunner(),
 		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan mergestate.RepoKey, 1),
 		dirs: map[ids.WorkspaceID]string{theWorkspace: h.sourceD}, branches: map[ids.WorkspaceID]string{theWorkspace: "feature"}}

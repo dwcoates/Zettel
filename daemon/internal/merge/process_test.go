@@ -1123,9 +1123,11 @@ func TestAConflictResolutionMayChangeTheMergePackage(t *testing.T) {
 // --- the shim that resolves a merge is the workspace agent's own ----------
 
 // landing arranges the harness's Emacs-repo merge to land: n commits to
-// replay, a clean merge commit, and a passing gate.
+// replay, a clean merge commit, a passing gate, and the version tag every
+// landing on a versioned main branch increments.
 func landing(h *harness, n int) {
 	h.emacsRepo()
+	h.git.tagsMerged = []string{"0.4.7"}
 	h.git.between = commits(n)
 	h.landsCleanly("merge0000commit")
 	h.git.changed = []string{"daemon/x.go"}

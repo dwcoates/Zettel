@@ -1,9 +1,11 @@
 package harness
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,6 +41,34 @@ func TestZettelDeployStatesZettelsPipeline(t *testing.T) {
 	if cfg.GetPreDeploy().GetLocalMerge().GetVersionTag() == nil || cfg.GetDeploy().GetUserOrWorkspace().GetRunsFor().GetMain() == nil ||
 		cfg.GetDeploy().GetUserOrWorkspace().GetHook().GetScript().GetPath() != DeployLandingScript {
 		t.Fatalf("config = %v, want a tagged local merge and the deploy script for main", cfg)
+	}
+}
+
+func TestAVersionTagIsSeededOnlyWhenTheRepositoryHoldsNone(t *testing.T) {
+	tests := []struct {
+		name string
+		tags []string
+		want []string
+	}{
+		{name: "an untagged repository is seeded", want: []string{ZettelSeedVersion}},
+		{name: "a tagged repository keeps its own", tags: []string{"1.2.3"}, want: []string{"1.2.3"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			repo := NewRepo(t)
+			for _, tag := range tt.tags {
+				repo.Tag(tag)
+			}
+
+			// Act
+			repo.seedVersion()
+
+			// Assert
+			if got := slices.Sorted(maps.Keys(repo.Tags())); !slices.Equal(got, tt.want) {
+				t.Fatalf("tags = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
