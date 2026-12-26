@@ -442,7 +442,7 @@ func TestAGatesStartIsRecordedWithItsSelection(t *testing.T) {
 
 	// Assert.
 	got := gateRecord(t, h, "the merge's test gate started")
-	if got["suites"] != "requirements-manifests-harness,daemon,repo-scans,e2e-kit,e2e" {
+	if got["suites"] != "requirements-manifests-harness,daemon,resources,watcher,repo-scans,e2e-kit,e2e" {
 		t.Fatalf("start = %v, want the daemon's selection", got)
 	}
 }
