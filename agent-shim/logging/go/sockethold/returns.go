@@ -442,7 +442,7 @@ func (r *returns) serveStream(ctx context.Context, name string, s *stream, read 
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("read the accept stream of %q: %w", name, err)
+			return fmt.Errorf("read the accept stream of %q: %w", name, clientGone(err))
 		}
 	}
 }

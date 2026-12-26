@@ -69,6 +69,22 @@ func (v Verb) prefix() string { return string(v) + " " }
 // socket of that name.
 var ErrRefused = errors.New("sockethold: the holder refused the request")
 
+// ErrClientGone marks a Grant whose client closed its end before the exchange
+// was over: it closed without writing a byte of a request, or was gone when the
+// holder answered. The holder refused it nothing. A client's process that ends
+// at any instruction leaves exactly this, so the record's reader, who knows
+// whether that process was meant to end, decides whether it is a fault.
+var ErrClientGone = errors.New("sockethold: the client left before its request was answered")
+
+// clientGone marks ERR, a failed exchange with a client, with ErrClientGone
+// when ERR says the client's end is closed.
+func clientGone(err error) error {
+	if errors.Is(err, io.EOF) || peerGone(err) {
+		return fmt.Errorf("%w: %w", ErrClientGone, err)
+	}
+	return err
+}
+
 // Take asks the holder serving CONTROL for the listening socket NAME and
 // answers it as a listener. CTX bounds the whole exchange; the caller names
 // the bound (a holder whose control socket launchd owns queues the connect
@@ -249,7 +265,7 @@ func answer(ctx context.Context, conn *net.UnixConn, sockets map[string]*os.File
 	switch {
 	case line == "":
 		if _, err := conn.Write([]byte{StatusOK}); err != nil {
-			return Grant{Probe: true, Verb: VerbProbe, Err: fmt.Errorf("answer the probe: %w", err)}
+			return Grant{Probe: true, Verb: VerbProbe, Err: fmt.Errorf("answer the probe: %w", clientGone(err))}
 		}
 		return Grant{Probe: true, Verb: VerbProbe}
 	case strings.HasPrefix(line, VerbReturn.prefix()):
@@ -266,7 +282,7 @@ func answer(ctx context.Context, conn *net.UnixConn, sockets map[string]*os.File
 		}
 		g.Delivered = held.put(name, carried)
 		if _, err := conn.Write([]byte{StatusOK}); err != nil {
-			g.Err = fmt.Errorf("answer the return: %w", err)
+			g.Err = fmt.Errorf("answer the return: %w", clientGone(err))
 		}
 		return g
 	case strings.HasPrefix(line, VerbAccept.prefix()):
@@ -287,7 +303,7 @@ func answer(ctx context.Context, conn *net.UnixConn, sockets map[string]*os.File
 		return refuse(Grant{Name: line, Verb: VerbTake}, fmt.Sprintf("this holder holds no socket named %q", line))
 	}
 	if _, _, err := conn.WriteMsgUnix([]byte{StatusOK}, syscall.UnixRights(int(file.Fd())), nil); err != nil {
-		return Grant{Name: line, Verb: VerbTake, Err: fmt.Errorf("send the socket: %w", err)}
+		return Grant{Name: line, Verb: VerbTake, Err: fmt.Errorf("send the socket: %w", clientGone(err))}
 	}
 	return Grant{Name: line, Verb: VerbTake}
 }
@@ -316,11 +332,17 @@ func readRequest(conn *net.UnixConn) (string, []byte, []int, error) {
 		if i := bytes.IndexByte(line, '\n'); i >= 0 {
 			return string(line[:i]), line[i+1:], fds, nil
 		}
+		// A REQUEST CUT SHORT IS A BREACH, never a client that left: every
+		// client writes its request in one write, so an end after part of a
+		// line is no client of this package.
+		if len(line) > 0 && (n == 0 || err != nil) {
+			return "", nil, fds, fmt.Errorf("the request ended after %q, before its line did: %w", line, io.ErrUnexpectedEOF)
+		}
 		if err != nil {
-			return "", nil, fds, err
+			return "", nil, fds, clientGone(err)
 		}
 		if n == 0 {
-			return "", nil, fds, io.ErrUnexpectedEOF
+			return "", nil, fds, clientGone(io.EOF)
 		}
 	}
 }
