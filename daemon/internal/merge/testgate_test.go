@@ -3,6 +3,7 @@ package merge
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -729,5 +730,28 @@ func TestStampedUnitLinesAreCountedAndAttributed(t *testing.T) {
 	}
 	if want := strings.Join(lines[:8], "\n"); sections["daemon"] != want {
 		t.Fatalf("daemon's section = %q, want %q", sections["daemon"], want)
+	}
+}
+
+func TestStampedSuiteReuseAndUnitNoteLinesNameTheirSuite(t *testing.T) {
+	tests := []struct {
+		name   string
+		reader *regexp.Regexp
+		line   string
+	}{
+		{name: "a suite's reuse line", reader: suiteReuseLine, line: stamped("daemon: reuse: 4 units, 1 reused, 3 run (3 inputs changed)")},
+		{name: "a unit's run line", reader: suiteReuseLine, line: stamped("daemon: unit d1 runs: inputs changed")},
+		{name: "a note of a unit outside its block", reader: unitNote, line: stamped("ERROR: unit d1 (daemon) could not start: no such file")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			m := tt.reader.FindStringSubmatch(tt.line)
+
+			// Assert
+			if m == nil || m[1] != "daemon" {
+				t.Fatalf("%q read as %q, want the suite daemon", tt.line, m)
+			}
+		})
 	}
 }
