@@ -30,8 +30,9 @@ it, share its setup or tune its waits.
    (`TestRosterBringUpWalkIsMonotoneFromAColdSubmit`).
 3. The order of the daemon's shutdown as one list with a test, agreed with
    `daemon-decomposition`.
-4. The two variables of `daemon/internal/cachelapse` that no harness sets any
-   more, `ZETTEL_TEST_KEEPALIVE_INTERVAL` and `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`,
+4. The three variables of `daemon/internal/cachelapse` that no harness sets any
+   more, `ZETTEL_TEST_KEEPALIVE_INTERVAL`, `ZETTEL_TEST_KEEPALIVE_RUN_CAP` and
+   `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`,
    and `ZETTEL_HOLDOUT_WARN_EVERY` of `daemon/cmd/zettel/graph.go`, which no
    harness sets either. Removing one removes its refusal of a malformed value.
 5. The CPU of the tests that stay, measured in the gates, and the scoreboard.

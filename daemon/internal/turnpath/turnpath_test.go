@@ -373,12 +373,12 @@ func TestANetworkFaultStandsOnEverySurfaceUntilItCloses(t *testing.T) {
 	if got := d.Told.Count("Network.FaultOpened", ws.ID); got != 1 {
 		t.Fatalf("the network was told of %d opened fault(s), want one", got)
 	}
-	feedTook := func() int {
+	feedSaid := func(message string) int {
 		return len(dlog.FilterRecords(d.Log.Records(), dlog.RecordQuery{Match: func(r dlog.Record) bool {
-			return r.Message == "the feed took a standing network fault"
+			return r.Message == message
 		}}))
 	}
-	if got := feedTook(); got != 1 {
+	if got := feedSaid("the feed took a standing network fault"); got != 1 {
 		t.Fatalf("the feed took %d network fault(s), want one", got)
 	}
 
@@ -391,6 +391,9 @@ func TestANetworkFaultStandsOnEverySurfaceUntilItCloses(t *testing.T) {
 	}
 	if got := d.Told.Count("Network.FaultClosed", ws.ID); got != 1 {
 		t.Fatalf("the network was told of %d closed fault(s), want one", got)
+	}
+	if got := feedSaid("the connection came back and no connection-failed card was drawn; nothing was retired"); got != 1 {
+		t.Fatalf("the feed heard the network fault close %d time(s), want once", got)
 	}
 }
 
