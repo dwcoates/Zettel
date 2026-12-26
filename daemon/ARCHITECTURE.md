@@ -569,8 +569,9 @@ are moved in the background once none can (`internal/wsm/alone.go`,
 (`wsm.bindMergeHold`). Briefs are read
 from `prompts/` at use time (`merge-conflict-resolve.md`,
 `merge-test-failure-resolve.md`). A merge always runs in the workspace that
-asked for it, and its bubble lives in that workspace's feed; a landing child
-lands an existing branch while its parent stays open (see "children" below). Post-merge worktree removal after terminal
+asked for it, and its bubble lives in that workspace's feed; a branch no
+workspace can land by finishing is landed by a landing child while its parent
+stays open (see "children" below). Post-merge worktree removal after terminal
 publication. A user-requested merge captures the displaced user turn durably
 and resubmits it exactly once at lease release; an agent-requested one waits
 for the turn instead. A landing on the daemon's own checkout tells the deploy

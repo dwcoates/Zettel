@@ -1946,8 +1946,8 @@ gate governor are gone.
 API's nouns. Like every agent API command it is ONE rpc, prints the answer
 as protojson, decides nothing and never runs git. Asking for a merge is not
 this noun's: `zettel workspace finished` lands a workspace's own branch
-and a landing child (`zettel workspace create -source-branch BRANCH -one-shot`) a
-named branch.
+and a landing child (`zettel workspace create -source-branch BRANCH -one-shot`)
+rescues a named branch no workspace can land that way.
 
 - `status [-repository here|DIR]` reads `GetMergeQueueStatus`, every queue
   when unset.
@@ -4060,8 +4060,8 @@ daemon's own.
 ## A landing child lands a branch while its parent stays open (`internal/workspace`, `internal/merge`, `internal/workspacesubs`)
 
 `workspace create ... -source-branch BRANCH -one-shot` is the one way a workspace
-lands a branch it does not stand on. When to make one is
-`metaprompt-merge-queue.md`'s rule, which keeps it for exceptional cases. The new workspace's own branch is cut with
+lands a branch it does not stand on. When agents may use it is
+`/zettel-merge-queue`'s (a rescue, or the user's ask). The new workspace's own branch is cut with
 `git worktree add -b` at BRANCH's tip when the create runs
 (`CreateSpec.SourceBranch`), so what lands is fixed then. It is an ordinary
 one-shot child: never hidden, no request record, no name reservation beyond a
