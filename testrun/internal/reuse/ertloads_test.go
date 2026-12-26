@@ -79,6 +79,36 @@ func TestERTFileLoadsFollowsEveryNamedFileThatExistsAndIsNotYetLoaded(t *testing
 	}
 }
 
+func TestERTFileLoadsReadsAFileNameHoweverItsDirectoryIsSpelled(t *testing.T) {
+	tests := []struct {
+		name, body string
+		want       []string
+	}{
+		{"a bare name", `(load "data.el")`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
+		{"a name under the suite's directory", `(load (expand-file-name "lisp/data.el" root))`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
+		{"a name through the parent directory", `(load (expand-file-name "../lisp/data.el" dir))`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
+		{"a name the suite's directory does not hold", `(load "../emacs/other.el")`, []string{"m/lisp/test-a.el"}},
+		{"a sentence that ends in a path", `(message "see lisp/data.el")`, []string{"m/lisp/test-a.el"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{"m/lisp/test-a.el": tt.body, "m/lisp/data.el": "", "m/emacs/other.el": ""})
+
+			// Act
+			got, err := ERTFileLoads(root, "m/lisp", "test-a.el", nil)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("ERTFileLoads = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestERTGoTextsNamesTheGeneratedFilesThatExist(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, map[string]string{

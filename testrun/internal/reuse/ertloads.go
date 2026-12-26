@@ -18,8 +18,14 @@ import (
 //
 // THE SCAN MUST MISS NOTHING, since a miss need not fail: a file runs confined
 // to what it and its batch-mates read together, so a read the scan missed is
-// refused only when no batch-mate declares it. The rules in
-// lisp/test-rules-suites.el hold every test file to the spellings read here.
+// refused only when no batch-mate has it. What the roster declares for a file is
+// never a batch-mate's, since such a file runs alone (suites.ertRunsAlone). What
+// a batch-mate can still hide is only what this scan finds for it: a lisp file or
+// a generated Go file it names, or, where it names ertDaemonHelpers, the
+// directories the fake daemon is built from, generated ones among them. The rules
+// in lisp/test-rules-suites.el hold the helpers and the generated .pb.go files to
+// the spellings read here; no rule finds another lisp file named without its
+// ".el" or put together from parts.
 
 // ertHelpers is the file every ERT unit loads before its own
 // (testrun/ert/driver.el).
@@ -32,8 +38,10 @@ const ertDaemonHelpers = "test-integration-helpers.el"
 // loadModulePattern finds loader.el's `(zettel-workspace--load-module "NAME")`.
 var loadModulePattern = regexp.MustCompile(`\(zettel-workspace--load-module\s+"([^"]+)"\)`)
 
-// elFileLiteral finds a quoted lisp file name.
-var elFileLiteral = regexp.MustCompile(`"([A-Za-z0-9_.-]+\.el)"`)
+// elFileLiteral finds a quoted lisp file name, whatever directory it is spelled
+// under ("lisp/x.el", "../lisp/x.el"). One of another directory whose name a file
+// of the suite's shares is taken too: an input too many, never one too few.
+var elFileLiteral = regexp.MustCompile(`"(?:[^"\s]*/)?([A-Za-z0-9_.-]+\.el)"`)
 
 // goBindingLiteral finds a quoted generated Go file, spelled under
 // ertGoBindings as the reader in test-helpers.el takes it
