@@ -2789,8 +2789,8 @@ func TestTheMergeDrainFindsTheStateClientOpen(t *testing.T) {
 // daemon that served: what a drained merge still submits goes through the
 // prompt queue, whose work the exit ends right after.
 func TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined(t *testing.T) {
-	// Arrange: a daemon whose serving ends at once and whose drains record
-	// their order.
+	// Arrange: a daemon whose serving ends at once, its lifetime with it so
+	// no loop is waited for, and whose drains record their order.
 	th := servingHooks(&answeringSequence{})
 	var order []string
 	join := func(name string) func(time.Duration) bool {
@@ -2799,14 +2799,19 @@ func TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined(t *testing.T) {
 			return true
 		}
 	}
-	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+	var leave func()
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		leave = func() { p.Exit(standDownOrderly) }
 		return &graph{
 			StandDownDisabled: noneDisabled,
 			DrainMerges:       func(context.Context) { order = append(order, "merges") },
 			DrainLandings:     join("landings"), DrainStarts: join("starts"), DrainQueue: join("queue"),
 		}, nil
 	}
-	th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error { return nil }
+	th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error {
+		leave()
+		return nil
+	}
 
 	// Act
 	err := runHooksIn(t, shortRoot(t), th.hooks)
