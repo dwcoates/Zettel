@@ -216,12 +216,22 @@ func batchBegun(batch mergestate.QueueBatch, entries []mergestate.MergeQueueEntr
 // bubble into the other. CTX's end is read under that lock and before the move, so a
 // cut redraw writes no tab and the next one still finds the merge to move.
 func (o *orchestrator) drawBubbleIn(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
+	// A MERGE THAT MOVED to another bubble stands in another record, which the
+	// surfaces are told of once the heads are unlocked.
+	moved := false
+	defer func() {
+		if moved {
+			o.surface(ws)
+		}
+	}()
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
 	if ctx.Err() != nil {
 		return
 	}
+	before := o.bubbleTabs.batchOf(lease)
 	from, left := o.bubbleTabs.drawIn(ws, lease, batch)
+	moved = (before == nil) != (batch == nil) || (before != nil && before.ws() != batch.ws())
 	settled := 0
 	for _, t := range left {
 		tab := proto.Clone(t.tab).(*frontendv1.FeedMergeTab)

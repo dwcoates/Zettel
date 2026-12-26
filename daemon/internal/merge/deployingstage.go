@@ -94,6 +94,8 @@ func (r *run) deployingExitOf(ctx context.Context, out outcome) deployingExit {
 	if err != nil {
 		r.o.log(ctx, r.ws).Error(op, "could not read the landed merge to draw it deploying until its check ends; its deploying step is measured to its run's end", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID), "error": err.Error()})
+		// No check will end this landing's record, so it ends with the run.
+		r.o.recordDeployEnded(ctx, r.ws)
 		return exit
 	}
 	exit.merge = &m
@@ -252,6 +254,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 // closeDeploying measures M's deploying step, when its record is timed, to
 // now, its check having ended OUTCOME.
 func (o *orchestrator) closeDeploying(ctx context.Context, m deploystate.DeployingMerge, outcome string) {
+	o.recordDeployEnded(ctx, m.Workspace)
 	took := o.deps.Now().Sub(m.DeployingSince)
 	if m.Timed {
 		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergefacts.StepDeploying), took)

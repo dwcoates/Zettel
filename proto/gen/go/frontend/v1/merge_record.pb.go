@@ -117,8 +117,11 @@ type MergeRecord struct {
 	// already under way when its record was first written): what the record
 	// cannot show is said here rather than invented.
 	HistoryMissing *MergeHistoryMissing `protobuf:"bytes,11,opt,name=history_missing,json=historyMissing,proto3,oneof" json:"history_missing,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// PRESENT on a batch's record: the batch's mediator, which is no member and
+	// is the one sidebar row that shows the batch's status.
+	Mediator      *MergeWorkspace `protobuf:"bytes,12,opt,name=mediator,proto3,oneof" json:"mediator,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MergeRecord) Reset() {
@@ -239,6 +242,13 @@ func (x *MergeRecord) GetQueuedAtMs() int64 {
 func (x *MergeRecord) GetHistoryMissing() *MergeHistoryMissing {
 	if x != nil {
 		return x.HistoryMissing
+	}
+	return nil
+}
+
+func (x *MergeRecord) GetMediator() *MergeWorkspace {
+	if x != nil {
+		return x.Mediator
 	}
 	return nil
 }
@@ -1890,7 +1900,7 @@ const file_frontend_v1_merge_record_proto_rawDesc = "" +
 	"\n" +
 	"\x1efrontend/v1/merge_record.proto\x12\vfrontend.v1\x1a\x1cworkspace/v1/workspace.proto\"\x1a\n" +
 	"\bMergeRef\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xe6\x04\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xb1\x05\n" +
 	"\vMergeRecord\x12+\n" +
 	"\x05merge\x18\x01 \x01(\v2\x15.frontend.v1.MergeRefR\x05merge\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x122\n" +
@@ -1904,10 +1914,12 @@ const file_frontend_v1_merge_record_proto_rawDesc = "" +
 	"\fqueued_at_ms\x18\n" +
 	" \x01(\x03R\n" +
 	"queuedAtMs\x12N\n" +
-	"\x0fhistory_missing\x18\v \x01(\v2 .frontend.v1.MergeHistoryMissingH\x01R\x0ehistoryMissing\x88\x01\x01B\n" +
+	"\x0fhistory_missing\x18\v \x01(\v2 .frontend.v1.MergeHistoryMissingH\x01R\x0ehistoryMissing\x88\x01\x01\x12<\n" +
+	"\bmediator\x18\f \x01(\v2\x1b.frontend.v1.MergeWorkspaceH\x02R\bmediator\x88\x01\x01B\n" +
 	"\n" +
 	"\bstandingB\x12\n" +
-	"\x10_history_missing\"?\n" +
+	"\x10_history_missingB\v\n" +
+	"\t_mediator\"?\n" +
 	"\x13MergeHistoryMissing\x12(\n" +
 	"\x10recorded_from_ms\x18\x01 \x01(\x03R\x0erecordedFromMs\"H\n" +
 	"\vMergeMember\x129\n" +
@@ -2047,39 +2059,40 @@ var file_frontend_v1_merge_record_proto_depIdxs = []int32{
 	9,  // 6: frontend.v1.MergeRecord.failed:type_name -> frontend.v1.MergeStandingFailed
 	10, // 7: frontend.v1.MergeRecord.abandoned:type_name -> frontend.v1.MergeStandingAbandoned
 	2,  // 8: frontend.v1.MergeRecord.history_missing:type_name -> frontend.v1.MergeHistoryMissing
-	4,  // 9: frontend.v1.MergeMember.workspace:type_name -> frontend.v1.MergeWorkspace
-	32, // 10: frontend.v1.MergeWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
-	7,  // 11: frontend.v1.MergeStandingLive.paused:type_name -> frontend.v1.MergePaused
-	12, // 12: frontend.v1.MergeTab.waiting:type_name -> frontend.v1.MergeTabWaiting
-	13, // 13: frontend.v1.MergeTab.updating:type_name -> frontend.v1.MergeTabUpdating
-	14, // 14: frontend.v1.MergeTab.testing:type_name -> frontend.v1.MergeTabTesting
-	15, // 15: frontend.v1.MergeTab.landing:type_name -> frontend.v1.MergeTabLanding
-	5,  // 16: frontend.v1.MergeTab.word:type_name -> frontend.v1.MergeWord
-	20, // 17: frontend.v1.MergeTab.steps:type_name -> frontend.v1.MergeStep
-	16, // 18: frontend.v1.MergeTab.span:type_name -> frontend.v1.MergeSpan
-	17, // 19: frontend.v1.MergeSpan.live:type_name -> frontend.v1.MergeSpanLive
-	18, // 20: frontend.v1.MergeSpan.passed:type_name -> frontend.v1.MergeSpanPassed
-	19, // 21: frontend.v1.MergeSpan.failed:type_name -> frontend.v1.MergeSpanFailed
-	5,  // 22: frontend.v1.MergeStep.word:type_name -> frontend.v1.MergeWord
-	21, // 23: frontend.v1.MergeStep.waiting:type_name -> frontend.v1.MergeStepWaiting
-	22, // 24: frontend.v1.MergeStep.finishing:type_name -> frontend.v1.MergeStepFinishing
-	23, // 25: frontend.v1.MergeStep.github_queue:type_name -> frontend.v1.MergeStepGithubQueue
-	24, // 26: frontend.v1.MergeStep.pre_deploy:type_name -> frontend.v1.MergeStepPreDeploy
-	25, // 27: frontend.v1.MergeStep.rebasing:type_name -> frontend.v1.MergeStepRebasing
-	26, // 28: frontend.v1.MergeStep.resolving_conflicts:type_name -> frontend.v1.MergeStepResolvingConflicts
-	27, // 29: frontend.v1.MergeStep.test_run:type_name -> frontend.v1.MergeStepTestRun
-	28, // 30: frontend.v1.MergeStep.fixing:type_name -> frontend.v1.MergeStepFixing
-	29, // 31: frontend.v1.MergeStep.committing:type_name -> frontend.v1.MergeStepCommitting
-	30, // 32: frontend.v1.MergeStep.deploying:type_name -> frontend.v1.MergeStepDeploying
-	31, // 33: frontend.v1.MergeStep.post_deploy:type_name -> frontend.v1.MergeStepPostDeploy
-	16, // 34: frontend.v1.MergeStep.span:type_name -> frontend.v1.MergeSpan
-	4,  // 35: frontend.v1.MergeStep.workspace:type_name -> frontend.v1.MergeWorkspace
-	5,  // 36: frontend.v1.MergeStep.label:type_name -> frontend.v1.MergeWord
-	37, // [37:37] is the sub-list for method output_type
-	37, // [37:37] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	4,  // 9: frontend.v1.MergeRecord.mediator:type_name -> frontend.v1.MergeWorkspace
+	4,  // 10: frontend.v1.MergeMember.workspace:type_name -> frontend.v1.MergeWorkspace
+	32, // 11: frontend.v1.MergeWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
+	7,  // 12: frontend.v1.MergeStandingLive.paused:type_name -> frontend.v1.MergePaused
+	12, // 13: frontend.v1.MergeTab.waiting:type_name -> frontend.v1.MergeTabWaiting
+	13, // 14: frontend.v1.MergeTab.updating:type_name -> frontend.v1.MergeTabUpdating
+	14, // 15: frontend.v1.MergeTab.testing:type_name -> frontend.v1.MergeTabTesting
+	15, // 16: frontend.v1.MergeTab.landing:type_name -> frontend.v1.MergeTabLanding
+	5,  // 17: frontend.v1.MergeTab.word:type_name -> frontend.v1.MergeWord
+	20, // 18: frontend.v1.MergeTab.steps:type_name -> frontend.v1.MergeStep
+	16, // 19: frontend.v1.MergeTab.span:type_name -> frontend.v1.MergeSpan
+	17, // 20: frontend.v1.MergeSpan.live:type_name -> frontend.v1.MergeSpanLive
+	18, // 21: frontend.v1.MergeSpan.passed:type_name -> frontend.v1.MergeSpanPassed
+	19, // 22: frontend.v1.MergeSpan.failed:type_name -> frontend.v1.MergeSpanFailed
+	5,  // 23: frontend.v1.MergeStep.word:type_name -> frontend.v1.MergeWord
+	21, // 24: frontend.v1.MergeStep.waiting:type_name -> frontend.v1.MergeStepWaiting
+	22, // 25: frontend.v1.MergeStep.finishing:type_name -> frontend.v1.MergeStepFinishing
+	23, // 26: frontend.v1.MergeStep.github_queue:type_name -> frontend.v1.MergeStepGithubQueue
+	24, // 27: frontend.v1.MergeStep.pre_deploy:type_name -> frontend.v1.MergeStepPreDeploy
+	25, // 28: frontend.v1.MergeStep.rebasing:type_name -> frontend.v1.MergeStepRebasing
+	26, // 29: frontend.v1.MergeStep.resolving_conflicts:type_name -> frontend.v1.MergeStepResolvingConflicts
+	27, // 30: frontend.v1.MergeStep.test_run:type_name -> frontend.v1.MergeStepTestRun
+	28, // 31: frontend.v1.MergeStep.fixing:type_name -> frontend.v1.MergeStepFixing
+	29, // 32: frontend.v1.MergeStep.committing:type_name -> frontend.v1.MergeStepCommitting
+	30, // 33: frontend.v1.MergeStep.deploying:type_name -> frontend.v1.MergeStepDeploying
+	31, // 34: frontend.v1.MergeStep.post_deploy:type_name -> frontend.v1.MergeStepPostDeploy
+	16, // 35: frontend.v1.MergeStep.span:type_name -> frontend.v1.MergeSpan
+	4,  // 36: frontend.v1.MergeStep.workspace:type_name -> frontend.v1.MergeWorkspace
+	5,  // 37: frontend.v1.MergeStep.label:type_name -> frontend.v1.MergeWord
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_frontend_v1_merge_record_proto_init() }

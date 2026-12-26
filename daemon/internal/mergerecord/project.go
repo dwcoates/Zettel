@@ -27,6 +27,10 @@ func Project(id string, h History) *frontendv1.MergeRecord {
 		}
 	}
 
+	if s.mediator != nil {
+		record.Mediator = workspaceOf(*s.mediator)
+	}
+
 	spans := spansOf(h)
 	for _, span := range spans {
 		spec := specOf(span.step)

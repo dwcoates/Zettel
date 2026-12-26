@@ -164,6 +164,8 @@ type orchestrator struct {
 	repoNames repositoryNames
 
 	mu sync.Mutex
+	// records is the writer of every merge's record (record.go).
+	records *recorder
 	// facts is every workspace's last published merge facts, which is what
 	// Facts answers from without re-deriving anything.
 	facts map[ids.WorkspaceID]MergeFacts
@@ -466,6 +468,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 	}
 	o := &orchestrator{
 		startedAt:          deps.Now(),
+		records:            newRecorder(),
 		deps:               deps,
 		openHookLog:        func(path string) (io.WriteCloser, error) { return createLog(path) },
 		lockDir:            filepath.Join(deps.StateDir, "merge-locks"),

@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -463,6 +464,16 @@ func (r *run) closeTab(ctx context.Context, round tabRound, outcome sessionstate
 	// continues in.
 	if r.exiting() {
 		return
+	}
+	// THE TEST RUN'S OUTCOME IS THE RECORD'S before the record leaves the
+	// step (record.go).
+	if round.kind == TabTests {
+		switch outcome {
+		case sessionstate.TabOutcomeSucceeded:
+			r.o.recordOutcome(ctx, r.ws, mergerecord.OutcomePassed)
+		case sessionstate.TabOutcomeFailed:
+			r.o.recordOutcome(ctx, r.ws, mergerecord.OutcomeFailed)
+		}
 	}
 	ended := r.o.deps.Now()
 	// A CLOSED ROUND IS NO LONGER LIVE, so no ask redraws it: an abandon

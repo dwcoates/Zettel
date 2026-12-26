@@ -106,8 +106,8 @@ type Member struct {
 	QueuedMS int64 `json:"queued_ms"`
 }
 
-// Event is one append to a history. Exactly one of Member, Step, Outcome,
-// Held and End is set.
+// Event is one append to a history. Exactly one of Member, Mediator, Step,
+// Outcome, Held and End is set.
 type Event struct {
 	// Seq numbers the events of one record from one, with no gaps: the last is
 	// the record's revision.
@@ -116,6 +116,8 @@ type Event struct {
 
 	// Member joins a merge to the record.
 	Member *Member `json:"member,omitempty"`
+	// Mediator names a batch's mediator, which is no member.
+	Mediator *Member `json:"mediator,omitempty"`
 	// Step begins a step, ending the one before it. Owner is the workspace
 	// the step is one's alone, empty when it covers the whole record.
 	Step  Step   `json:"step,omitempty"`
@@ -137,6 +139,7 @@ type History []Event
 // state is what a history stands at, folded from its events.
 type state struct {
 	members []Member
+	mediator *Member
 	current Step
 	owner   string
 	outcome Outcome
@@ -151,6 +154,8 @@ func (h History) state() state {
 		switch {
 		case e.Member != nil:
 			s.members = append(s.members, *e.Member)
+		case e.Mediator != nil:
+			s.mediator = e.Mediator
 		case e.Step != "":
 			s.current, s.owner, s.outcome = e.Step, e.Owner, ""
 			s.lastAt = e.AtMS
@@ -210,6 +215,20 @@ func (h History) Join(m Member, at int64) (Event, bool) {
 	}
 	e := h.next(at)
 	e.Member = &m
+	return e, true
+}
+
+// Mediator is the batch's mediator, nil for a single merge.
+func (h History) Mediator() *Member { return h.state().mediator }
+
+// Mediate is the event naming M the batch's mediator, false when the record
+// names one or has ended.
+func (h History) Mediate(m Member, at int64) (Event, bool) {
+	if h.Ended() || h.Mediator() != nil {
+		return Event{}, false
+	}
+	e := h.next(at)
+	e.Mediator = &m
 	return e, true
 }
 

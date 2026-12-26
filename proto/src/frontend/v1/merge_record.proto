@@ -65,6 +65,10 @@ message MergeRecord {
   // already under way when its record was first written): what the record
   // cannot show is said here rather than invented.
   optional MergeHistoryMissing history_missing = 11;
+
+  // PRESENT on a batch's record: the batch's mediator, which is no member and
+  // is the one sidebar row that shows the batch's status.
+  optional MergeWorkspace mediator = 12;
 }
 
 // What a record lacks.

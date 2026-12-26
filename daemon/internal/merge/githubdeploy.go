@@ -110,6 +110,8 @@ func (o *orchestrator) surfaceFacts(ws ids.WorkspaceID) MergeFacts {
 func (o *orchestrator) surface(ws ids.WorkspaceID) {
 	defer o.surfacing.Lock(ws)()
 	facts := o.surfaceFacts(ws)
+	// RECORDED BEFORE ANY SURFACE IS TOLD (record.go).
+	facts.Record = o.recordFacts(context.Background(), ws, facts)
 	o.footerSetMerge(ws, facts)
 	o.deps.Sidebar.SetMerge(ws, facts)
 }

@@ -126,10 +126,10 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 		landed := landedHead{success: r.success(endedMS, out), version: headVersion(out.version)}
 		r.head(landed)
 		r.landBatchHead(ctx, landed)
-		r.concluded(MergeFacts{State: StateMerged})
+		deploy := r.landingDeploy(ctx, out)
+		r.concluded(MergeFacts{State: StateMerged, DeployPending: deploy == LandingDeployOwed && r.target.cfg.GetDeployChecks() != nil})
 		finished := r.stampClosed(ctx, log, op, landedCount(out))
 		r.recordQueueLanding(ctx, out)
-		deploy := r.landingDeploy(ctx, out)
 		if deploy == LandingDeployOwed {
 			r.recordUndeployed(ctx, log, out)
 		}

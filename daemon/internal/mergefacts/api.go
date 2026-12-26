@@ -60,6 +60,13 @@ type MergeFacts struct {
 	// Line is the step's own activity line, nil when none stands. The
 	// orchestrator composes it; its arm is the step it narrates.
 	Line *frontendv1.FooterStatusActivityMergeStep
+	// Record is the merge's one record as projected when these facts were
+	// handed to the surfaces (internal/mergerecord), nil when the workspace
+	// has none. Every status a surface draws is read from it.
+	Record *frontendv1.MergeRecord
+	// DeployPending marks a landing whose deploy has not ended: the record
+	// stays on deploying until it does.
+	DeployPending bool
 	// LineAt is when Line began standing.
 	LineAt time.Time
 	// Detail is the evidence a failed or landed merge carries.
