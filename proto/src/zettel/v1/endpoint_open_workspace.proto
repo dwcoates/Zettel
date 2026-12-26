@@ -52,6 +52,8 @@ message OpenWorkspaceSuccess {}
 // Arms derived from the daemon's refusal sites (landing 4, 2026-08-29).
 // Validation failures (unset field, UNSPECIFIED enum, blank string) are Connect InvalidArgument, never an arm.
 message OpenWorkspaceError {
+  reserved 5;
+  reserved "session_deleted";
   oneof cause {
     // The workspace id is not in the daemon's registry.
     OpenWorkspaceUnknownWorkspace unknown_workspace = 1;
@@ -61,8 +63,6 @@ message OpenWorkspaceError {
     OpenWorkspaceTransferringAway transferring_away = 3;
     // A joining daemon has not finished adopting this workspace yet.
     OpenWorkspaceNotYetAdopted not_yet_adopted = 4;
-    // The workspace's session has been deleted and cannot be reopened.
-    OpenWorkspaceSessionDeleted session_deleted = 5;
     // The vendor transcript to resume from is nowhere on disk.
     OpenWorkspaceTranscriptMissing transcript_missing = 6;
     // Spawning the session's shim failed.
@@ -156,7 +156,6 @@ message OpenWorkspaceNotYetAdopted {
   // waits for the adoption.
   optional string address = 1;
 }
-message OpenWorkspaceSessionDeleted {}
 message OpenWorkspaceTranscriptMissing {
   // The vendor session whose transcript is missing.
   string vendor_session_id = 1;

@@ -940,7 +940,7 @@ func TestTheHibernationRepublishFollowsTheTerminalRecord(t *testing.T) {
 			terminalsAtPublish = append(terminalsAtPublish, "")
 			return nil
 		}
-		terminalsAtPublish = append(terminalsAtPublish, session.Terminal.Kind)
+		terminalsAtPublish = append(terminalsAtPublish, string(session.Terminal.Kind))
 		return nil
 	}
 	ws = h.workspace(t, instant.Add(-2*time.Hour))
@@ -951,7 +951,7 @@ func TestTheHibernationRepublishFollowsTheTerminalRecord(t *testing.T) {
 	}
 
 	// Assert
-	if len(terminalsAtPublish) != 1 || terminalsAtPublish[0] != sessionstate.TerminalParked {
+	if len(terminalsAtPublish) != 1 || terminalsAtPublish[0] != string(sessionstate.TerminalParked) {
 		t.Fatalf("session terminals seen at the republish = %q, want one %q: the republish must follow the record",
 			terminalsAtPublish, sessionstate.TerminalParked)
 	}
@@ -1044,7 +1044,7 @@ func TestTheSweepsParkTellsTheSessionScopedViewsAfterTheTerminalRecord(t *testin
 			terminalsAtPark = append(terminalsAtPark, "")
 			return
 		}
-		terminalsAtPark = append(terminalsAtPark, session.Terminal.Kind)
+		terminalsAtPark = append(terminalsAtPark, string(session.Terminal.Kind))
 	}
 	ws = h.workspace(t, instant.Add(-2*time.Hour))
 
@@ -1061,7 +1061,7 @@ func TestTheSweepsParkTellsTheSessionScopedViewsAfterTheTerminalRecord(t *testin
 	if len(parked) != 1 || !parked[0] {
 		t.Fatalf("SetParked calls = %v, want the one park raised once for the one stand-down", parked)
 	}
-	if terminalsAtPark[0] != sessionstate.TerminalParked {
+	if terminalsAtPark[0] != string(sessionstate.TerminalParked) {
 		t.Fatalf("session terminal seen at the park = %q, want %q: the views must be told after the record",
 			terminalsAtPark[0], sessionstate.TerminalParked)
 	}

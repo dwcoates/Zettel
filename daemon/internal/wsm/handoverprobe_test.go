@@ -177,7 +177,7 @@ type terminalRecorder struct {
 }
 
 func (r *terminalRecorder) SetSessionTerminal(ctx context.Context, id WorkspaceID, terminal SessionTerminal) error {
-	r.written = append(r.written, terminal.Kind)
+	r.written = append(r.written, string(terminal.Kind))
 	return r.DB.SetSessionTerminal(ctx, id, terminal)
 }
 
@@ -188,7 +188,7 @@ func TestTheCorpusWritesOnlyKnownSessionTerminalKinds(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	recorder := &terminalRecorder{DB: s}
-	known := map[string]bool{"killed": true, TerminalParked: true}
+	known := map[string]bool{"killed": true, string(TerminalParked): true}
 
 	// Act
 	if err := SeedCorpus(context.Background(), recorder, t.TempDir(), "corpus"); err != nil {

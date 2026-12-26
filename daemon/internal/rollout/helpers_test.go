@@ -846,7 +846,7 @@ func (f *fakeFleet) FactsAwaited() []ids.WorkspaceID {
 
 // RecordEndedUnlessHeld records the end on the harness's store unless the
 // fake holds a live client for WS, as the fleet does.
-func (f *fakeFleet) RecordEndedUnlessHeld(ctx context.Context, _ dlog.Logger, ws ids.WorkspaceID, kind, detail string) error {
+func (f *fakeFleet) RecordEndedUnlessHeld(ctx context.Context, _ dlog.Logger, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string) error {
 	f.mu.Lock()
 	_, held := f.live[ws]
 	err := f.terminalErr

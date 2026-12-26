@@ -7,9 +7,9 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// ErrSessionDeleted is returned when a session whose terminal is "deleted" is
-// asked to come back. A deleted session REFUSES resurrection.
-var ErrSessionDeleted = errors.New("wsm: session was deleted and refuses resurrection")
+// ErrUnknownTerminalKind is returned when a session terminal of a kind outside
+// the closed set (TerminalKind) is written or read.
+var ErrUnknownTerminalKind = errors.New("wsm: unknown session terminal kind")
 
 // ErrRemoteControlOn is returned by ParkSession for a workspace whose remote
 // control is on: such a workspace needs a live shim for claude.ai to reach it,

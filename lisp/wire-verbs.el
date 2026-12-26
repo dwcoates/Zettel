@@ -1092,11 +1092,6 @@ A joining daemon has not adopted this workspace yet; A is the daemon
 serving it meanwhile, nil when none does."
   (zettel-workspace-wire-decode-not-yet-adopted "OpenWorkspaceNotYetAdopted" json))
 
-(defun zettel-workspace-wire-decode-open-workspace-session-deleted (json)
-  "Decode OpenWorkspaceSessionDeleted from JSON.  Empty: The workspace's
-session has been deleted and cannot be reopened."
-  (zettel-workspace-wire-verbs--decode-empty "OpenWorkspaceSessionDeleted" json))
-
 (defun zettel-workspace-wire-decode-open-workspace-transcript-missing (json)
   "Decode OpenWorkspaceTranscriptMissing from JSON into a plist (`:vendor-
 session-id' `:searched-paths').
@@ -1170,10 +1165,6 @@ never an ownership conflict."
   "Decode OpenWorkspaceError's `not_yet_adopted' cause arm from JSON."
   (zettel-workspace-wire-decode-open-workspace-not-yet-adopted json))
 
-(defun zettel-workspace-wire-decode-open-workspace-error-session-deleted (json)
-  "Decode OpenWorkspaceError's `session_deleted' cause arm from JSON."
-  (zettel-workspace-wire-decode-open-workspace-session-deleted json))
-
 (defun zettel-workspace-wire-decode-open-workspace-error-transcript-missing (json)
   "Decode OpenWorkspaceError's `transcript_missing' cause arm from JSON."
   (zettel-workspace-wire-decode-open-workspace-transcript-missing json))
@@ -1212,7 +1203,7 @@ finished workspace is being purged, so it cannot be reopened."
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((message "OpenWorkspaceError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted sessionDeleted transcriptMissing spawnFailed vendorStartFailed lockHolderUnavailable worktreeUnrestorable notMerged briefMissing parentNotOpen purging))
+    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted transcriptMissing spawnFailed vendorStartFailed lockHolderUnavailable worktreeUnrestorable notMerged briefMissing parentNotOpen purging))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -1220,7 +1211,6 @@ arm this codec does not know is refused as an unknown field."
          (list 'workspaceRefMismatch :workspace-ref-mismatch #'zettel-workspace-wire-decode-open-workspace-error-workspace-ref-mismatch)
          (list 'transferringAway :transferring-away #'zettel-workspace-wire-decode-open-workspace-error-transferring-away)
          (list 'notYetAdopted :not-yet-adopted #'zettel-workspace-wire-decode-open-workspace-error-not-yet-adopted)
-         (list 'sessionDeleted :session-deleted #'zettel-workspace-wire-decode-open-workspace-error-session-deleted)
          (list 'transcriptMissing :transcript-missing #'zettel-workspace-wire-decode-open-workspace-error-transcript-missing)
          (list 'spawnFailed :spawn-failed #'zettel-workspace-wire-decode-open-workspace-error-spawn-failed)
          (list 'vendorStartFailed :vendor-start-failed #'zettel-workspace-wire-decode-open-workspace-error-vendor-start-failed)
@@ -1847,11 +1837,6 @@ serving it meanwhile, nil when none does."
 layout facts for this workspace to deploy with."
   (zettel-workspace-wire-verbs--decode-empty "FinishWorkspaceNoLayoutFacts" json))
 
-(defun zettel-workspace-wire-decode-finish-workspace-session-deleted (json)
-  "Decode FinishWorkspaceSessionDeleted from JSON.  Empty: The workspace's
-session has been deleted."
-  (zettel-workspace-wire-verbs--decode-empty "FinishWorkspaceSessionDeleted" json))
-
 (defun zettel-workspace-wire-decode-finish-workspace-already-queued (json)
   "Decode FinishWorkspaceAlreadyQueued from JSON.  Empty: This workspace's
 deploy is already in the queue."
@@ -1970,7 +1955,7 @@ and the other one the finish named.  Nothing was recorded."
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((message "FinishWorkspaceError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted noLayoutFacts sessionDeleted alreadyQueued alreadyDeploying versionIncrementRequired versionIncrementUnexpected requesterMayNotLand noBranchCheckedOut hasOpenChildren noDeployConfig deployConfigInvalid placementBehindNotInLine mergeOffQueue placementConflictsWithStored blocked repositoryLead uncommittedChanges parentNotOpen))
+    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted noLayoutFacts alreadyQueued alreadyDeploying versionIncrementRequired versionIncrementUnexpected requesterMayNotLand noBranchCheckedOut hasOpenChildren noDeployConfig deployConfigInvalid placementBehindNotInLine mergeOffQueue placementConflictsWithStored blocked repositoryLead uncommittedChanges parentNotOpen))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -1979,7 +1964,6 @@ arm this codec does not know is refused as an unknown field."
                  (list 'transferringAway :transferring-away #'zettel-workspace-wire-decode-finish-workspace-transferring-away)
                  (list 'notYetAdopted :not-yet-adopted #'zettel-workspace-wire-decode-finish-workspace-not-yet-adopted)
                  (list 'noLayoutFacts :no-layout-facts #'zettel-workspace-wire-decode-finish-workspace-no-layout-facts)
-                 (list 'sessionDeleted :session-deleted #'zettel-workspace-wire-decode-finish-workspace-session-deleted)
                  (list 'alreadyQueued :already-queued #'zettel-workspace-wire-decode-finish-workspace-already-queued)
                  (list 'alreadyDeploying :already-deploying #'zettel-workspace-wire-decode-finish-workspace-already-deploying)
                  (list 'versionIncrementRequired :version-increment-required #'zettel-workspace-wire-decode-finish-workspace-version-increment-required)

@@ -269,6 +269,8 @@ message FinishWorkspaceSuccessStands {
 }
 
 message FinishWorkspaceError {
+  reserved 6;
+  reserved "session_deleted";
   // Tag 12 (`owner_lands`) is RETIRED with FinishWorkspaceOwnerLands: every
   // workspace may finish itself, so no child is refused its own finish.
   // Tag 20 (`rule_checks_failed`) is RETIRED (owner ruling, 2026-12-01): a
@@ -293,8 +295,6 @@ message FinishWorkspaceError {
     // and never infers them. Restating where it lands
     // (SetWorkspaceParentRequest.landing_target) records them.
     FinishWorkspaceNoLayoutFacts no_layout_facts = 5;
-    // The workspace's session has been deleted.
-    FinishWorkspaceSessionDeleted session_deleted = 6;
     // This workspace's deploy is already in the queue.
     FinishWorkspaceAlreadyQueued already_queued = 7;
     // This workspace's deploy is already in flight.
@@ -399,8 +399,6 @@ message FinishWorkspaceNotYetAdopted {
 }
 // No layout facts are recorded for the workspace. Empty.
 message FinishWorkspaceNoLayoutFacts {}
-// The workspace's session is deleted. Empty.
-message FinishWorkspaceSessionDeleted {}
 // A deploy of this workspace is already waiting in the queue. Empty.
 message FinishWorkspaceAlreadyQueued {}
 // A deploy of this workspace is already running. Empty.

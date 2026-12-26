@@ -518,6 +518,10 @@ var migrations = []migration{
 	// IT IS ADDITIVE: a nullable column the previous build never names
 	// (footerpanel.go).
 	{To: 277, Name: "footer_panel", Kind: MigrationAdditive, DDL: footerPanelDDL},
+	// 278 turns every session ended "deleted" into one ended "killed". It only
+	// repairs stored rows: no build writes the kind, and the previous build
+	// reads "killed" as it always has, so it runs at the join.
+	{To: 278, Name: "deleted_terminal", Kind: MigrationAdditive, DDL: deletedTerminalDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

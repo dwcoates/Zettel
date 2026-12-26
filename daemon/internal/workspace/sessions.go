@@ -1182,7 +1182,6 @@ func (src source) withRecord(record workspacestate.Workspace) source {
 // transcript-aware rather than a test of the recorded id alone:
 //
 //   - no session record, or an empty vendor id: FRESH;
-//   - a DELETED session: refused outright rather than resurrected;
 //   - a vendor id whose transcript is found: RESUME;
 //   - a vendor id whose transcript is MISSING: FRESH, at a loudness that
 //     depends on whether anything was lost (below).
@@ -1212,14 +1211,10 @@ func (f *Fleet) classifySource(ctx context.Context, log dlog.Logger, ws ids.Work
 		// interactive vendor CLI, say — should be CONTINUED rather than left
 		// behind for an empty new session. This is confined to the no-record
 		// branch on purpose: every branch below has a recorded id whose fate is
-		// already settled (resume it, refuse a deleted one, or come up fresh
+		// already settled (resume it, or come up fresh
 		// for a lost transcript), and re-opening that decision here would change
 		// behavior the owner asked to leave exactly as it is.
 		return f.adoptOrFresh(ctx, log, ws, dir), nil
-	}
-	if session.Terminal != nil && session.Terminal.Kind == "deleted" {
-		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: session.Terminal != nil && session.Terminal.Kind == \"deleted\"", dlog.Context{"function": "workspace", "condition": "session.Terminal != nil && session.Terminal.Kind == \"deleted\""})
-		return source{}, fmt.Errorf("the session was deleted: %s", session.Terminal.Detail)
 	}
 	if session.VendorSessionID == "" {
 		// A FORK NOT MADE YET is no fresh conversation: it continues its
@@ -1780,7 +1775,7 @@ func (f *Fleet) startUp(ctx context.Context, ws ids.WorkspaceID, record workspac
 
 	src, err := f.classifySource(settled, log, ws, record.Dir, session, exists)
 	if err != nil {
-		return refuse(log, "OpenWorkspace", ArmSessionDeleted, err.Error(), false)
+		return fmt.Errorf("start session for %q: %w", ws, err)
 	}
 	// THE FEED IS TOLD WHERE A FORK'S PAST IS READ FROM at every bring-up, so a
 	// restarted daemon pages a fork's inherited past as the first one did.
@@ -4054,7 +4049,7 @@ func (f *Fleet) ReconcileLiveTerminal(ctx context.Context, log dlog.Logger, oper
 // terminalMu. ENDED reports whether a session the map still holds is the one
 // that ended (a death the fleet has not retired yet); nil means the ended
 // session has already left the map.
-func (f *Fleet) recordEnded(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind, detail string, ended func(*live) bool) error {
+func (f *Fleet) recordEnded(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string, ended func(*live) bool) error {
 	f.terminalMu.Lock()
 	defer f.terminalMu.Unlock()
 	f.mu.RLock()
@@ -4072,7 +4067,7 @@ func (f *Fleet) recordEnded(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // RecordEndedUnlessHeld records the end of WS's session for a caller outside
 // the fleet (a takeover repairing a record that read running), unless the
 // fleet holds a session for WS (recordEnded).
-func (f *Fleet) RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind, detail string) error {
+func (f *Fleet) RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string) error {
 	return f.recordEnded(ctx, log, ws, kind, detail, func(*live) bool { return false })
 }
 

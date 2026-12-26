@@ -352,7 +352,7 @@ type DB interface {
 	// Sessions loads every workspace's session in one read, ordered by
 	// workspace.
 	Sessions(ctx context.Context) ([]Session, error)
-	// SetSessionTerminal records a session's death with its cause. A deleted
+	// SetSessionTerminal records a session's death with its cause. A kind
 	// session refuses resurrection.
 	SetSessionTerminal(ctx context.Context, id WorkspaceID, t SessionTerminal) error
 	// ParkSession records that a workspace's session was parked: the ONE

@@ -27,9 +27,6 @@ const (
 	// geometry. Geometry is recorded at creation and NEVER inferred later, so
 	// its absence means this workspace can never be merged.
 	ArmNoLayoutFacts = "no_layout_facts"
-	// ArmSessionDeleted refuses a workspace whose session is deleted. A deleted
-	// session refuses resurrection, so the configured prompts could never run.
-	ArmSessionDeleted = "session_deleted"
 	// ArmAlreadyQueued refuses a second enqueue of a merge that is already
 	// waiting: a merge is queued once.
 	ArmAlreadyQueued = "already_queued"

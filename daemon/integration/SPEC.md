@@ -351,8 +351,7 @@ these are unit tests now, each named in the row of the test that stood here in
 - A REFUSED HIBERNATE DEFERS THE STAND-DOWN: both a transport failure and a
   typed `turn_in_flight` refusal leave `KillSession` uncalled.
 - SPAWN-ON-MOUNT REVIVAL: `OpenWorkspace` on a parked row sends
-  `StartSession(resume)`; on a terminally deleted record it answers
-  `session_deleted`.
+  `StartSession(resume)`.
 - COLD-GATE AND INTERRUPT ARMS: `no_cold_gate` on a resolved gate, `no_session`
   on a shim reporting none, and `shim_refused{detail}` for a refused
   `KillTurn`.

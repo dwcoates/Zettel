@@ -945,7 +945,7 @@ describe("an error with no cause", () => {
     const t = target({
       openWorkspace: () =>
         create(OpenWorkspaceResponseSchema, {
-          result: { case: "error", value: { cause: { case: "sessionDeleted", value: {} } } },
+          result: { case: "error", value: { cause: { case: "purging", value: {} } } },
         }),
     });
     const button = createControl();
@@ -1366,14 +1366,14 @@ describe("the open control, refused", () => {
     const t = target({
       openWorkspace: () =>
         create(OpenWorkspaceResponseSchema, {
-          result: { case: "error", value: { cause: { case: "sessionDeleted", value: {} } } },
+          result: { case: "error", value: { cause: { case: "purging", value: {} } } },
         }),
     });
     const menu = drawRowMenu(t);
     const button = menu.querySelector("[data-verb='open']") as HTMLElement;
     await click(button);
     expect(button.nextElementSibling?.textContent).toBe(
-      "this workspace's session has been deleted",
+      "this workspace is being purged and cannot be reopened",
     );
   });
 });

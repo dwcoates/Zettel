@@ -15,7 +15,6 @@ func TestTheParkedTerminalStepRewritesBothOldParks(t *testing.T) {
 		{name: "the idle sweep's park becomes the one park", kind: "hibernated", wantKind: "parked", wantDetail: "idle past the 24h0m0s cutoff"},
 		{name: "the keep-alive cycle's park becomes the one park", kind: "keepalive_cycle", wantKind: "parked", wantDetail: "stood down between keep-alives"},
 		{name: "a death is left as it is", kind: "killed", wantKind: "killed", wantDetail: "KillWorkspace"},
-		{name: "a deletion is left as it is", kind: "deleted", wantKind: "deleted", wantDetail: "DeleteWorkspace"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

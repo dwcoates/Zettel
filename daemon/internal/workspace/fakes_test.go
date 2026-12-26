@@ -2213,14 +2213,10 @@ func (d *fakeDB) RetireParkInRemoteControl(ctx context.Context, id ids.Workspace
 	return true, nil
 }
 
-// ClearSessionTerminal retires the fake's terminal record, refusing a deleted
-// session exactly as the store does.
+// ClearSessionTerminal retires the fake's terminal record.
 func (d *fakeDB) ClearSessionTerminal(_ context.Context, id ids.WorkspaceID) error {
 	if d.clearTerminalErr != nil {
 		return d.clearTerminalErr
-	}
-	if t, ok := d.terminals[id]; ok && t.Kind == "deleted" {
-		return fmt.Errorf("fake: workspace %s: %w", id, sessionstate.ErrSessionDeleted)
 	}
 	delete(d.terminals, id)
 	if session, ok := d.sessions[id]; ok {

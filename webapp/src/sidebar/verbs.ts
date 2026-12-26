@@ -657,8 +657,6 @@ export function runOpenWorkspace(control: HTMLElement, sc: SidebarContext, reque
 /** OpenWorkspace's own arms: the ways bringing one back up can fail. */
 export function openWorkspaceRefusal(cause: CauseOf<OpenWorkspaceError>): string {
   switch (cause.case) {
-    case "sessionDeleted":
-      return "this workspace's session has been deleted";
     case "transcriptMissing":
       // THE PATHS THEMSELVES, not a count of them: the reader's next act is to
       // go look in one, and "3 searched path(s)" tells them nothing they can
@@ -775,8 +773,6 @@ export function finishWorkspaceRefusal(
   switch (cause.case) {
     case "noLayoutFacts":
       return "the daemon has no layout facts for this workspace to deploy from";
-    case "sessionDeleted":
-      return "this workspace's session has been deleted";
     case "alreadyQueued":
       return "this workspace is already in the queue";
     case "alreadyDeploying":

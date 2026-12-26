@@ -255,6 +255,7 @@ type (
 	ThreadAsk                       = promptstate.ThreadAsk
 	ThreadQuestion                  = promptstate.ThreadQuestion
 	Titled                          = linkstate.Titled
+	TerminalKind                    = sessionstate.TerminalKind
 	Tombstone                       = promptstate.Tombstone
 	TreeWrapRangeError              = viewstate.TreeWrapRangeError
 	Turn                            = promptstate.Turn
@@ -528,6 +529,7 @@ const (
 	SuccessionResubmitted        = promptstate.SuccessionResubmitted
 	SuccessionResumed            = promptstate.SuccessionResumed
 	TabOutcomeRestarted          = mergestate.TabOutcomeRestarted
+	TerminalKilled               = sessionstate.TerminalKilled
 	TerminalParked               = sessionstate.TerminalParked
 	TurnResultDone               = promptstate.TurnResultDone
 	TurnResultFailed             = promptstate.TurnResultFailed
@@ -621,7 +623,7 @@ var (
 	ErrRepositoryLeadInSubsection = workspacestate.ErrRepositoryLeadInSubsection
 	ErrRepositoryLeadStaysOpen    = workspacestate.ErrRepositoryLeadStaysOpen
 	ErrRowsBeforeSubsections      = viewstate.ErrRowsBeforeSubsections
-	ErrSessionDeleted             = sessionstate.ErrSessionDeleted
+	ErrUnknownTerminalKind        = sessionstate.ErrUnknownTerminalKind
 	ErrSessionIdentityMissing     = sessionstate.ErrSessionIdentityMissing
 	ErrSubscriberClosed           = noticestate.ErrSubscriberClosed
 	ErrThreadNameTaken            = workspacestate.ErrThreadNameTaken

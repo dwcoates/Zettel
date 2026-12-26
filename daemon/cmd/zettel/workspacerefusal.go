@@ -46,8 +46,6 @@ func describeFinishRefusal(ws string, e *zettelv1.FinishWorkspaceError) (string,
 		return sayNotYetAdopted(ws, "finish it again"), nil
 	case *zettelv1.FinishWorkspaceError_NoLayoutFacts:
 		return fmt.Sprintf("%s records no merge geometry, so nothing says where it lands; "+restateLanding+", then finish it again", ws, ws), nil
-	case *zettelv1.FinishWorkspaceError_SessionDeleted:
-		return fmt.Sprintf("%s's session has been deleted", ws), nil
 	case *zettelv1.FinishWorkspaceError_AlreadyQueued:
 		return fmt.Sprintf("%s's deploy is already waiting in the queue", ws), nil
 	case *zettelv1.FinishWorkspaceError_AlreadyDeploying:

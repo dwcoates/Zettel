@@ -24,8 +24,6 @@ func describeOpenRefusal(ws string, e *zettelv1.OpenWorkspaceError) (string, err
 		return sayHandedOver(ws, r.TransferringAway.GetAddress(), "open it again"), nil
 	case *zettelv1.OpenWorkspaceError_NotYetAdopted:
 		return sayNotYetAdopted(ws, "open it again"), nil
-	case *zettelv1.OpenWorkspaceError_SessionDeleted:
-		return fmt.Sprintf("%s's session has been deleted and cannot be reopened", ws), nil
 	case *zettelv1.OpenWorkspaceError_TranscriptMissing:
 		t := r.TranscriptMissing
 		return fmt.Sprintf("%s's vendor transcript %s is nowhere on disk (searched %s)", ws, t.GetVendorSessionId(), strings.Join(t.GetSearchedPaths(), ", ")), nil

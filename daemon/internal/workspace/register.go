@@ -623,12 +623,6 @@ func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo work
 	return true, nil
 }
 
-// The session terminal registration reads beside a park. `deleted` refuses
-// resurrection outright; a park (sessionstate.Session.Parked) is a stand-down the
-// daemon performed ON PURPOSE and a look, a prompt or a keep-alive is what
-// revives it, so neither is revived by an announcement.
-const terminalDeleted = "deleted"
-
 // reviveRecordedConversation brings a KNOWN workspace's recorded conversation
 // back up when Emacs announces it again.
 //

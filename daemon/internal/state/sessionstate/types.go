@@ -58,17 +58,28 @@ type Session struct {
 	// against the kernel lock the shim holds; nothing else in the daemon reads
 	// it, and it is cleared whenever a session stands down.
 	ShimPID *int
-	// Terminal is the session's death, nil while it lives. A deleted session
-	// REFUSES resurrection.
+	// Terminal is the session's death, nil while it lives.
 	Terminal *SessionTerminal
 }
+
+// TerminalKind is how a session ended. THE SET IS CLOSED: the state database
+// refuses to write a kind outside it and fails loudly on reading one
+// (ErrUnknownTerminalKind).
+type TerminalKind string
+
+// TerminalKilled is a session the daemon killed. The next open or prompt
+// brings its conversation back.
+const TerminalKilled TerminalKind = "killed"
+
+// Valid reports whether the kind is one of the declared ones.
+func (k TerminalKind) Valid() bool { return k == TerminalKilled || k == TerminalParked }
 
 // TerminalParked is THE ONE session terminal a stand-down on purpose records
 // (owner ruling, 2026-11-09): a session stood down while idle, whatever stood
 // it down -- the keep-alive cycle between beats, the idle sweep past its
 // cutoff, a withheld workspace's stand-down, or the switch away from a
-// settings pick. It is REHYDRATABLE -- unlike "deleted", which refuses
-// resurrection -- because the next prompt, settings pick or keep-alive
+// settings pick. It is REHYDRATABLE
+// because the next prompt, settings pick or keep-alive
 // restore brings the session back from the transcript the stand-down left.
 //
 // WHAT STOOD IT DOWN IS EVIDENCE, NOT STATE. The terminal's Detail names the
@@ -83,7 +94,7 @@ type Session struct {
 // parked workspace down, and the open and select verbs and the cache keeper
 // read it to know a workspace they must bring back. One authority, on the
 // type that carries it.
-const TerminalParked = "parked"
+const TerminalParked TerminalKind = "parked"
 
 // ShimIdleHold is how long an idle shim stays up after the later of its
 // workspace's last turn end and the user's last interaction with it, and
@@ -225,8 +236,8 @@ func (p Park) String() string {
 
 // SessionTerminal is a session's death with its cause.
 type SessionTerminal struct {
-	// Kind names the terminal ("deleted", "killed", "shim_died", "superseded").
-	Kind string
+	// Kind names the terminal.
+	Kind TerminalKind
 	// Detail is the cause, kept as evidence.
 	Detail string
 	// At is when the session died.

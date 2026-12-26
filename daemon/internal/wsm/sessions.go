@@ -52,19 +52,27 @@ func scanSession(row interface{ Scan(...any) error }) (Session, error) {
 	switch {
 	case !kind.Valid && !at.Valid && !detail.Valid:
 	case kind.Valid && at.Valid && detail.Valid:
-		s.Terminal = &SessionTerminal{Kind: kind.String, Detail: detail.String, At: sqlrows.FromNanos(at.Int64)}
+		ended := TerminalKind(kind.String)
+		if err := checkTerminalKind(s.Workspace, ended); err != nil {
+			return Session{}, &DecodeError{Table: "sessions", Row: string(s.Workspace), Field: "terminal_kind", Err: err}
+		}
+		s.Terminal = &SessionTerminal{Kind: ended, Detail: detail.String, At: sqlrows.FromNanos(at.Int64)}
 	default:
 		return Session{}, &DecodeError{Table: "sessions", Row: string(s.Workspace), Field: "terminal", Err: errors.New("a session terminal is stored whole or not at all")}
 	}
 	return s, nil
 }
 
-// terminalDeleted is the terminal kind that refuses resurrection.
-const terminalDeleted = "deleted"
+// checkTerminalKind refuses a terminal kind outside the closed set, at every
+// write of one and every read.
+func checkTerminalKind(id WorkspaceID, kind TerminalKind) error {
+	if !kind.Valid() {
+		return fmt.Errorf("wsm: workspace %s: terminal kind %q: %w", id, kind, ErrUnknownTerminalKind)
+	}
+	return nil
+}
 
-// PutSession records a workspace's session binding and spawn identity. A
-// workspace whose session was DELETED refuses a new binding: resurrection is
-// unrepresentable, not merely discouraged.
+// PutSession records a workspace's session binding and spawn identity.
 //
 // A ROW WITH NO HOST SESSION IDENTITY IS REFUSED AT THE WRITE. Every session
 // row is composed into the host view, and the view is WITHHELD when the row
@@ -193,9 +201,6 @@ func putSessionTx(ctx context.Context, tx *sql.Tx, sess Session) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if kind.Valid && kind.String == terminalDeleted {
-		return fmt.Errorf("wsm: workspace %s: %w", sess.Workspace, ErrSessionDeleted)
-	}
 	var (
 		tKind, tDetail any
 		tAt            any
@@ -205,10 +210,13 @@ func putSessionTx(ctx context.Context, tx *sql.Tx, sess Session) error {
 		user           any
 	)
 	if sess.Terminal != nil {
+		if err := checkTerminalKind(sess.Workspace, sess.Terminal.Kind); err != nil {
+			return err
+		}
 		// A park the stored row already holds, carried back unchanged by a write
 		// that re-reads the session (a bind over the stop that parked it), is no
 		// new park: only ParkSession records one.
-		carriedPark := kind.Valid && kind.String == TerminalParked && storedAt.Valid &&
+		carriedPark := kind.Valid && TerminalKind(kind.String) == TerminalParked && storedAt.Valid &&
 			storedAt.Int64 == sqlrows.Nanos(sess.Terminal.At) && storedDetail.String == sess.Terminal.Detail
 		if sess.Terminal.Kind == TerminalParked && !carriedPark {
 			return fmt.Errorf("wsm: workspace %s: %w", sess.Workspace, ErrParkOutsideParkSession)
@@ -325,8 +333,7 @@ func SessionsByWorkspace(ctx context.Context, db DB) (map[WorkspaceID]Session, e
 	return out, nil
 }
 
-// SetSessionTerminal records a session's death with its cause. A session
-// already deleted takes no further terminal — its cause of death is final.
+// SetSessionTerminal records a session's death with its cause.
 //
 // IT NEVER RECORDS A PARK (owner ruling, 2026-11-27): a park is written only by
 // ParkSession, the one entry that refuses a workspace whose remote control is
@@ -366,19 +373,10 @@ func (s *store) ParkSession(ctx context.Context, id WorkspaceID, detail string, 
 	})
 }
 
-// writeTerminal writes T as workspace ID's terminal inside TX, refusing a
-// deleted session its resurrection.
+// writeTerminal writes T as workspace ID's terminal inside TX.
 func writeTerminal(ctx context.Context, tx *sql.Tx, id WorkspaceID, t SessionTerminal) error {
-	var kind sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT terminal_kind FROM sessions WHERE workspace_id = ?`, id).Scan(&kind)
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("wsm: session for workspace %s: %w", id, ErrNotFound)
-	}
-	if err != nil {
+	if err := checkTerminalKind(id, t.Kind); err != nil {
 		return err
-	}
-	if kind.Valid && kind.String == terminalDeleted {
-		return fmt.Errorf("wsm: workspace %s: %w", id, ErrSessionDeleted)
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE sessions SET terminal_kind = ?, terminal_detail = ?, terminal_at = ? WHERE workspace_id = ?`,
 		t.Kind, t.Detail, sqlrows.Nanos(t.At), id)
@@ -401,30 +399,12 @@ func writeTerminal(ctx context.Context, tx *sql.Tx, id WorkspaceID, t SessionTer
 // the workspace carries no terminal afterwards. A workspace with no session row
 // at all already satisfies that, so it is not a refusal — there is no record to
 // retire, and the caller asked for none to stand.
-//
-// A DELETED SESSION IS NOT RESURRECTED. Deletion is final everywhere else a
-// terminal is written (PutSession, SetSessionTerminal), and retirement is no
-// exception: the refusal is ErrSessionDeleted and the row keeps its cause.
 func (s *store) ClearSessionTerminal(ctx context.Context, id WorkspaceID) error {
 	const op = "daemon.wsm.clear_session_terminal"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		var kind sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT terminal_kind FROM sessions WHERE workspace_id = ?`, id).Scan(&kind)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if kind.Valid && kind.String == terminalDeleted {
-			return fmt.Errorf("wsm: workspace %s: %w", id, ErrSessionDeleted)
-		}
-		res, err := tx.ExecContext(ctx, `UPDATE sessions SET terminal_kind = NULL, terminal_detail = NULL, terminal_at = NULL WHERE workspace_id = ?`, id)
-		if err != nil {
-			return err
-		}
-		return requireOneRow(res, fmt.Sprintf("wsm: session for workspace %s", id))
+		_, err := tx.ExecContext(ctx, `UPDATE sessions SET terminal_kind = NULL, terminal_detail = NULL, terminal_at = NULL WHERE workspace_id = ?`, id)
+		return err
 	})
 }
 

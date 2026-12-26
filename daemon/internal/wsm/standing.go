@@ -25,7 +25,12 @@ func (s *store) Standing(ctx context.Context, id WorkspaceID) (Standing, error) 
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		parked := kind.Valid && kind.String == TerminalParked
+		if kind.Valid {
+			if err := checkTerminalKind(id, TerminalKind(kind.String)); err != nil {
+				return &DecodeError{Table: "sessions", Row: string(id), Field: "terminal_kind", Err: err}
+			}
+		}
+		parked := kind.Valid && TerminalKind(kind.String) == TerminalParked
 		switch {
 		case parked && remote.On:
 			err := fmt.Errorf("wsm: workspace %s is parked with remote control on: %w", id, ErrRemoteControlOn)
