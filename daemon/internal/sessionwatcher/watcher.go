@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/transportcut"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -2422,7 +2423,7 @@ func (w *watcher) openRefusedLocked(operation, handle string, standing refusalSt
 	w.sinks.Lifecycle.OnWatchOpenRefused(w.ws, WatchOpenRefusal{
 		Operation: operation,
 		Handle:    handle,
-		Detail:    shimclient.Detail(err),
+		Detail:    transportcut.Detail(err),
 	})
 }
 

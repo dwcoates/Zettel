@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/transportcut"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // Interrupt stops what the target names.
@@ -279,7 +279,7 @@ func (v *verbs) interruptTurn(ctx context.Context, log dlog.Logger, ws ids.Works
 		// would not perform the kill, and which layer said so — a typed failure
 		// or the transport under it — is not something the caller can act on.
 		// The record is still made at ERROR, so nothing is quietly downgraded.
-		detail := shimclient.Detail(err)
+		detail := transportcut.Detail(err)
 		log.Error(opInterrupt, "the turn kill failed", dlog.Context{
 			"turn": string(*running.Turn), "force": confirm, "cause": err.Error(),
 		})
