@@ -1833,6 +1833,24 @@ func (w *watcher) refusal(t *testing.T) error {
 	}
 }
 
+// refusalUnserved is refusal for a watch that may be sent nothing: a frame fails
+// the test, where refusal would read on for as long as the watch stood.
+func (w *watcher) refusalUnserved(t *testing.T) error {
+	t.Helper()
+	select {
+	case err := <-w.errc:
+		return err
+	case stream := <-w.streamc:
+		// A standing stream is ended by the test's own cancel: closing it here
+		// would wait for an end the server never sends.
+		if stream.Receive() {
+			t.Fatalf("the watch was served %v, want it refused", stream.Msg())
+		}
+		defer testclose.OrFail(t, stream)
+		return stream.Err()
+	}
+}
+
 // TestWatchDeliversTheLinesABulkBatchCommittedBeforeItFailed pins the one
 // moment a split bulk batch's leading lines can reach a live watcher. Its
 // leading transactions made them durable; the retry will absorb them by
@@ -2256,8 +2274,9 @@ func TestWriteBatchHoldsTheCommitOrderUntilItsLinesArePublished(t *testing.T) {
 }
 
 func TestWatchTokenIsSingleUse(t *testing.T) {
-	// Arrange.
+	// Arrange. The book holds a line, so a watch the token opened is sent it.
 	store := newFakeStore()
+	store.since = []LineWritten{line("a1", "p1", 1)}
 	h := newHarness(t, store, 0)
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -2265,7 +2284,7 @@ func TestWatchTokenIsSingleUse(t *testing.T) {
 	startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. The same token, a second time.
-	err := startWatch(h, context.Background(), token).refusal(t)
+	err := startWatch(h, ctx, token).refusalUnserved(t)
 
 	// Assert.
 	if connect.CodeOf(err) != connect.CodeNotFound {
