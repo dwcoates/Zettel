@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -148,7 +148,7 @@ func TestAFailedTakeUpLeavesTheFleetAsItWas(t *testing.T) {
 			err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, rollout.ErrTakenAway) {
+			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, deployapi.ErrTakenAway) {
 				t.Fatalf("TakeUp = %v, want %q", err, tt.want)
 			}
 			if got := served(t, f, ws.ID); got != shimclient.Client(f.client) || len(f.watcher.moves) != 0 {
@@ -183,7 +183,7 @@ func TestASessionStoppedDuringItsMoveEndsTheNextShim(t *testing.T) {
 			err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 			// Assert
-			if !errors.Is(err, rollout.ErrTakenAway) || (tt.killErr != nil && !errors.Is(err, tt.killErr)) {
+			if !errors.Is(err, deployapi.ErrTakenAway) || (tt.killErr != nil && !errors.Is(err, tt.killErr)) {
 				t.Fatalf("TakeUp = %v, want the session taken away", err)
 			}
 			if _, held := f.fleet.Client(ws.ID); held {

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sidebarapi"
@@ -3531,7 +3532,7 @@ type fakeRollout struct {
 
 type rolloutCall struct {
 	WS     ids.WorkspaceID
-	Reason rollout.RelaunchReason
+	Reason deployapi.RelaunchReason
 	Force  bool
 	// EndsWork reports that the bounce was handed work to end once drained.
 	EndsWork bool
@@ -3539,7 +3540,7 @@ type rolloutCall struct {
 
 // BounceShim records the bounce and completes it on a goroutine of its own,
 // as the registry does: with relaunchErr as the bounce's outcome.
-func (r *fakeRollout) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason rollout.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
+func (r *fakeRollout) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason deployapi.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
 	r.mu.Lock()
 	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: reason, Force: force, EndsWork: endWork != nil})
 	if r.onBounceAsked != nil {
@@ -3590,11 +3591,11 @@ func (r *fakeRollout) fireRegistered(t *testing.T, err error) {
 
 // CheckStaleness records the mount's staleness check as a build-stale call,
 // failing with checkErr.
-func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (rollout.StaleCheck, error) {
+func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (deployapi.StaleCheck, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: rollout.ReasonBuildStale, Force: force})
-	return rollout.StaleCheck{}, r.checkErr
+	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: deployapi.ReasonBuildStale, Force: force})
+	return deployapi.StaleCheck{}, r.checkErr
 }
 
 func (r *fakeRollout) ReloadWebapp(_ context.Context, ws ids.WorkspaceID) error {

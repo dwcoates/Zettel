@@ -42,7 +42,6 @@ import (
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
@@ -887,7 +886,7 @@ type fleetFixture struct {
 	forkPeers fakeForkPeers
 	// probeSequence, when set, is answered by the lock probe in order before
 	// probeState; probes counts every probe.
-	probeSequence []sessionlock.State
+	probeSequence []shimapi.State
 	probes        int
 	// clock is the fleet's clock. Every wait asked of it is over at once unless a
 	// test says otherwise, so the retry window is crossed without any real wait.
@@ -955,7 +954,7 @@ type fleetFixture struct {
 	log        *fakeSurfaces
 	watcher    *fakeWatcher
 	links      *recordingLinkSink
-	probeState sessionlock.State
+	probeState shimapi.State
 	probeErr   error
 	// socketState and socketErr script the shim-socket listener probe, which
 	// decides adopt-versus-spawn beside the lock.
@@ -1067,7 +1066,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		log:          newFakeSurfaces(),
 		watcher:      &fakeWatcher{standDown: order},
 		links:        &recordingLinkSink{},
-		probeState:   sessionlock.StateFree,
+		probeState:   shimapi.StateFree,
 		clock:        clocktest.NewElapsing(t, fixedNow),
 		adoptBound:   adoptBound,
 
@@ -1134,7 +1133,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		ChatSystemPrompt: func() (string, error) {
 			return f.chatPrompt, f.chatPromptErr
 		},
-		Probe: func(string, string) (sessionlock.State, error) {
+		Probe: func(string, string) (shimapi.State, error) {
 			f.probes++
 			if len(f.probeSequence) > 0 {
 				next := f.probeSequence[0]
@@ -1143,12 +1142,12 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.probeState, f.probeErr
 		},
-		AwaitLockFree: func(context.Context, string, string) (sessionlock.State, error) {
+		AwaitLockFree: func(context.Context, string, string) (shimapi.State, error) {
 			f.lockWaits++
 			for len(f.probeSequence) > 0 {
 				next := f.probeSequence[0]
 				f.probeSequence = f.probeSequence[1:]
-				if next != sessionlock.StateHeld {
+				if next != shimapi.StateHeld {
 					return next, nil
 				}
 			}
@@ -1879,7 +1878,7 @@ func TestStartRefusesWhenTheLockProbeCouldNotTell(t *testing.T) {
 	// Arrange: "could not tell" is never read as free.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState, f.probeErr = sessionlock.StateUnknown, errors.New("permission denied")
+	f.probeState, f.probeErr = shimapi.StateUnknown, errors.New("permission denied")
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -2623,7 +2622,7 @@ func TestFleetProbeWorkspaceLockRecordsAnUnderivablePath(t *testing.T) {
 	state, err := probeWorkspaceLock(log)("", "")
 
 	// Assert.
-	if err == nil || state != sessionlock.StateUnknown {
+	if err == nil || state != shimapi.StateUnknown {
 		t.Fatalf("probe() = %v, %v, want StateUnknown and an error", state, err)
 	}
 	records := log.Records()
@@ -2650,7 +2649,7 @@ func TestStartSendsNoStartSessionToAnAdoptedShim(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.client.response = alreadyStartedResponse()
 
@@ -2672,7 +2671,7 @@ func TestStartRemembersTheAdoptedShimAsLive(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -2692,7 +2691,7 @@ func TestStartOpensTheAdoptedSessionsWatches(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -3380,7 +3379,7 @@ func TestStartBoundsAnAdoptionAtTheStatedBound(t *testing.T) {
 	f := newFleetFixtureBoundedAt(t, 30*time.Second)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -3409,7 +3408,7 @@ func TestStartNamesAnAdoptionThatSpentItsWholeBound(t *testing.T) {
 	f := newFleetFixtureBoundedAt(t, time.Millisecond)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 
@@ -3433,7 +3432,7 @@ func TestStartReportsACancelledAdoptionAsItsOwnCause(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 	ctx, cancel := context.WithCancel(context.Background())
@@ -4871,8 +4870,8 @@ func TestABringUpWaitsOutALockWhoseOwnerIsGoingAway(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			f.socketState = shimsocket.StateStale
-			f.probeSequence = []sessionlock.State{sessionlock.StateHeld, sessionlock.StateHeld, sessionlock.StateFree}
-			f.probeState = sessionlock.StateFree
+			f.probeSequence = []shimapi.State{shimapi.StateHeld, shimapi.StateHeld, shimapi.StateFree}
+			f.probeState = shimapi.StateFree
 
 			// Act.
 			err := f.fleet.Start(context.Background(), ws.ID)
@@ -4890,7 +4889,7 @@ func TestABringUpRefusesALockThatOutlastsTheBound(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.socketState = shimsocket.StateAbsent
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -5172,7 +5171,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			name: "a surviving shim adopted",
 			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
 				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.probeState = sessionlock.StateHeld
+				f.probeState = shimapi.StateHeld
 				f.socketState = shimsocket.StateLive
 				f.client.response = alreadyStartedResponse()
 			},
@@ -6675,7 +6674,7 @@ func TestAStartItsCallerLeftIsCutShortAtEachWait(t *testing.T) {
 			}},
 		{name: "a starting survivor", during: "a starting survivor's announcement",
 			arrange: func(t *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateFree, shimsocket.StateAbsent
+				f.probeState, f.socketState = shimapi.StateFree, shimsocket.StateAbsent
 				f.shimAlive = func(ids.ProcessIdentity) bool { leave(); return true }
 				ws := f.workspace("w1")
 				spawn := fakeSpawn(4242)
@@ -6686,22 +6685,22 @@ func TestAStartItsCallerLeftIsCutShortAtEachWait(t *testing.T) {
 			}},
 		{name: "an inert survivor", during: "an inert survivor's adoption",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateFree, shimsocket.StateLive
+				f.probeState, f.socketState = shimapi.StateFree, shimsocket.StateLive
 				f.supervisor.adoptBlocks, f.supervisor.onAdopt = true, leave
 				return f.workspace("w1").ID
 			}},
 		{name: "a surviving shim", during: "a surviving shim's adoption",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateLive
+				f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateLive
 				f.supervisor.adoptBlocks, f.supervisor.onAdopt = true, leave
 				return f.workspace("w1").ID
 			}},
 		{name: "the workspace lock", during: "the workspace lock's release",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateAbsent
-				f.fleet.awaitLock = func(ctx context.Context, _, _ string) (sessionlock.State, error) {
+				f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateAbsent
+				f.fleet.awaitLock = func(ctx context.Context, _, _ string) (shimapi.State, error) {
 					leave()
-					return sessionlock.StateHeld, ctx.Err()
+					return shimapi.StateHeld, ctx.Err()
 				}
 				return f.workspace("w1").ID
 			}},

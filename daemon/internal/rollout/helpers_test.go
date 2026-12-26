@@ -38,7 +38,6 @@ import (
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -1377,7 +1376,7 @@ type harness struct {
 	claimFree    chan struct{}
 	claimErr     error
 	exits        chan struct{}
-	lockStates   map[string]sessionlock.State
+	lockStates   map[string]shimapi.State
 	lockErr      map[string]error
 	shimBuild    string
 	shimBuildErr error
@@ -1477,14 +1476,14 @@ func (h *harness) Settled() []ids.WorkspaceID {
 
 // setLock arranges the lock of the workspace in DIR to read STATE to the
 // controller's probe. Every test arranges a lock through it (or lockOf).
-func (h *harness) setLock(dir string, state sessionlock.State) {
+func (h *harness) setLock(dir string, state shimapi.State) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lockStates[dir] = state
 }
 
 // lockOf arranges WS's lock to read STATE to the controller's probe.
-func lockOf(t *testing.T, h *harness, ws ids.WorkspaceID, state sessionlock.State) {
+func lockOf(t *testing.T, h *harness, ws ids.WorkspaceID, state shimapi.State) {
 	t.Helper()
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
@@ -1567,7 +1566,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		exits:          make(chan struct{}, 4),
 		servingSettled: make(chan struct{}, 16),
 		claimFree:      make(chan struct{}),
-		lockStates:     make(map[string]sessionlock.State),
+		lockStates:     make(map[string]shimapi.State),
 		lockErr:        make(map[string]error),
 		shimBuild:      "installed-build",
 		progress:       &fakeProgress{},
@@ -1669,7 +1668,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		Bounces:  h.registry,
 		Freeness: h.freeness,
 		Shims:    h.fleet,
-		LockProbe: func(dir string) (sessionlock.State, error) {
+		LockProbe: func(dir string) (shimapi.State, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return h.lockStates[dir], h.lockErr[dir]
@@ -1932,7 +1931,7 @@ func (h *harness) serveLive(t *testing.T, ws workspacestate.Workspace) {
 	// The registry NORMALIZES the dir (macOS resolves /var to /private/var), and
 	// the lock probe is called with the registry's spelling: keying the fake
 	// probe by anything else would silently answer "could not tell".
-	h.setLock(ws.Dir, sessionlock.StateHeld)
+	h.setLock(ws.Dir, shimapi.StateHeld)
 }
 
 // records returns every captured record whose operation matches.
@@ -2345,10 +2344,10 @@ func TestALockArrangedIsWhatTheProbeReads(t *testing.T) {
 		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID, dir string)
 	}{
 		{name: "by directory", arrange: func(_ *testing.T, h *harness, _ ids.WorkspaceID, dir string) {
-			h.setLock(dir, sessionlock.StateFree)
+			h.setLock(dir, shimapi.StateFree)
 		}},
 		{name: "by workspace", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ string) {
-			lockOf(t, h, ws, sessionlock.StateFree)
+			lockOf(t, h, ws, shimapi.StateFree)
 		}},
 	}
 	for _, tc := range cases {
@@ -2361,7 +2360,7 @@ func TestALockArrangedIsWhatTheProbeReads(t *testing.T) {
 			tc.arrange(t, h, ws, dir)
 
 			// Assert
-			if state, err := h.c.deps.LockProbe(dir); err != nil || state != sessionlock.StateFree {
+			if state, err := h.c.deps.LockProbe(dir); err != nil || state != shimapi.StateFree {
 				t.Fatalf("probe = %v, %v; want the arranged free lock", state, err)
 			}
 		})

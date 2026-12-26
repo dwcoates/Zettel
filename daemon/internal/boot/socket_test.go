@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -21,7 +21,7 @@ import (
 func TestAdoptsASurvivorTheLockDoesNotClaimButTheSocketReaches(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbes[h.deps.Layout.ShimSocket(string(ws.ID))] = shimsocket.StateLive
 
 	// Act.
@@ -42,7 +42,7 @@ func TestAdoptsASurvivorTheLockDoesNotClaimButTheSocketReaches(t *testing.T) {
 func TestASurvivorTheSocketReachesIsReportedAdoptedRatherThanClientless(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbes[h.deps.Layout.ShimSocket(string(ws.ID))] = shimsocket.StateLive
 
 	// Act.
@@ -63,7 +63,7 @@ func TestASurvivorTheSocketReachesIsReportedAdoptedRatherThanClientless(t *testi
 func TestASocketProbeThatCouldNotTellIsNeverReadAsFree(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbeErrs[h.deps.Layout.ShimSocket(string(ws.ID))] = errors.New("permission denied")
 
 	// Act.
@@ -86,7 +86,7 @@ func TestASocketProbeThatCouldNotTellIsNeverReadAsFree(t *testing.T) {
 func TestStaleSocketSwept(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	socket := h.deps.Layout.ShimSocket(string(ws.ID))
 	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil {
 		t.Fatalf("mkdir %q: %v", filepath.Dir(socket), err)
@@ -132,7 +132,7 @@ func TestStaleSocketSwept(t *testing.T) {
 func TestASurvivorTheSocketReachesIsReportedInert(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbes[h.deps.Layout.ShimSocket(string(ws.ID))] = shimsocket.StateLive
 
 	// Act.
@@ -153,7 +153,7 @@ func TestASurvivorTheSocketReachesIsReportedInert(t *testing.T) {
 func TestAnInertSurvivorIsNotAnAdoptedSession(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbes[h.deps.Layout.ShimSocket(string(ws.ID))] = shimsocket.StateLive
 
 	// Act.
@@ -174,7 +174,7 @@ func TestAnInertSurvivorIsNotAnAdoptedSession(t *testing.T) {
 func TestAnInertSurvivorIsNotWarnedAbout(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.socketProbes[h.deps.Layout.ShimSocket(string(ws.ID))] = shimsocket.StateLive
 
 	// Act.
@@ -195,7 +195,7 @@ func TestAnInertSurvivorIsNotWarnedAbout(t *testing.T) {
 func TestALockHeldSurvivorIsAnAdoptedSessionNamingItsPID(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -268,7 +268,7 @@ func TestTheBootSweepsTheStaleSocketsDeadShimsLeft(t *testing.T) {
 			return path
 		}},
 		{name: "an undetermined workspace's generations are kept", wantKept: true, arrange: func(t *testing.T, h *harness) string {
-			ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+			ws := h.register(t, t.TempDir(), shimapi.StateFree)
 			h.socketProbeErrs[h.deps.Layout.ShimSocket(string(ws.ID))] = errors.New("permission denied")
 			path := filepath.Join(h.deps.Layout.SockDir(), string(ws.ID)+".n1.sock")
 			h.socketProbes[path] = shimsocket.StateStale

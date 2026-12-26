@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 
@@ -24,7 +26,6 @@ import (
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/stateroot"
@@ -228,7 +229,7 @@ type fakeRollout struct {
 	boundNow         func() bool
 	boundAtReconcile bool
 	// dispositions is what Reconcile answers.
-	dispositions []rollout.Disposition
+	dispositions []deployapi.Disposition
 	reconcileErr error
 	joins        int
 	joinErr      error
@@ -238,8 +239,8 @@ type fakeRollout struct {
 	publishedAtJoin int
 	// adopted and unadopted are the survivor sets the boot handed Reconcile,
 	// which is what the no-manifest accounting keys on.
-	adopted   []rollout.AdoptedSession
-	unadopted []rollout.UnadoptedSession
+	adopted   []deployapi.AdoptedSession
+	unadopted []deployapi.UnadoptedSession
 	// onReconcile runs inside Reconcile, where the real controller records
 	// the bounce dispositions as faults.
 	onReconcile func()
@@ -272,11 +273,11 @@ func (r *fakeRollout) FinishCarries(context.Context) {
 	}
 }
 
-func (r *fakeRollout) Reconcile(_ context.Context, survivors rollout.Survivors) ([]rollout.Disposition, error) {
+func (r *fakeRollout) Reconcile(_ context.Context, survivors deployapi.Survivors) ([]deployapi.Disposition, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.adopted = append([]rollout.AdoptedSession(nil), survivors.Adopted...)
-	r.unadopted = append([]rollout.UnadoptedSession(nil), survivors.Unadopted...)
+	r.adopted = append([]deployapi.AdoptedSession(nil), survivors.Adopted...)
+	r.unadopted = append([]deployapi.UnadoptedSession(nil), survivors.Unadopted...)
 	if r.onReconcile != nil {
 		r.onReconcile()
 	}
@@ -286,7 +287,7 @@ func (r *fakeRollout) Reconcile(_ context.Context, survivors rollout.Survivors) 
 	if r.reconcileErr != nil {
 		return nil, r.reconcileErr
 	}
-	return append([]rollout.Disposition(nil), r.dispositions...), nil
+	return append([]deployapi.Disposition(nil), r.dispositions...), nil
 }
 
 func (r *fakeRollout) Join(context.Context) error {
@@ -397,7 +398,7 @@ type harness struct {
 	// sessionsAdopted records every adopted survivor stated to hold a session.
 	sessionsAdopted []ids.WorkspaceID
 	// probes is the scripted lock state per workspace directory.
-	probes map[string]sessionlock.State
+	probes map[string]shimapi.State
 	// probeErrs is the scripted probe error per workspace directory.
 	probeErrs map[string]error
 	// socketProbes is the scripted listener state per socket path. An unset
@@ -482,7 +483,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 		merge:      &fakeMerge{},
 		rollout:    &fakeRollout{},
 		log:        log,
-		probes:     map[string]sessionlock.State{},
+		probes:     map[string]shimapi.State{},
 		probeErrs:  map[string]error{},
 
 		socketProbes:    map[string]shimsocket.State{},
@@ -567,13 +568,13 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 		Rollout:    h.rollout,
 		RunDir:     filepath.Join(root, "run"),
 		Restarts:   h.restarts,
-		Probe: func(_, dir string) (sessionlock.State, error) {
+		Probe: func(_, dir string) (shimapi.State, error) {
 			if err, ok := h.probeErrs[dir]; ok {
-				return sessionlock.StateUnknown, err
+				return shimapi.StateUnknown, err
 			}
 			state, ok := h.probes[dir]
 			if !ok {
-				return sessionlock.StateFree, nil
+				return shimapi.StateFree, nil
 			}
 			return state, nil
 		},
@@ -625,7 +626,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 }
 
 // register puts one workspace in the registry and scripts its lock state.
-func (h *harness) register(t *testing.T, dir string, state sessionlock.State) workspacestate.Workspace {
+func (h *harness) register(t *testing.T, dir string, state shimapi.State) workspacestate.Workspace {
 	t.Helper()
 	ws := h.registerNeverStarted(t, dir, state)
 	// ITS SHIM WAS UP WHEN THE LAST DAEMON STOPPED: a session on record with
@@ -641,7 +642,7 @@ func (h *harness) register(t *testing.T, dir string, state sessionlock.State) wo
 
 // registerNeverStarted registers a workspace at DIR whose session never
 // started: no session is on record.
-func (h *harness) registerNeverStarted(t *testing.T, dir string, state sessionlock.State) workspacestate.Workspace {
+func (h *harness) registerNeverStarted(t *testing.T, dir string, state shimapi.State) workspacestate.Workspace {
 	t.Helper()
 	h.registerMain(t, h.repoDir)
 	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{Branch: "feature", ParentBranch: "master", RepoDir: h.repoDir, DefaultBranch: "master"})

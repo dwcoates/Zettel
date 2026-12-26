@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/sessionstate"
 )
 
@@ -71,7 +71,7 @@ func TestSelectAccountRestartsTheSession(t *testing.T) {
 
 	// Assert
 	f.rollout.awaitRelaunch(t)
-	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != rollout.ReasonRestartVerb {
+	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != deployapi.ReasonRestartVerb {
 		t.Fatalf("relaunches = %+v, want the switch to go through the restart verb's engine", got)
 	}
 }

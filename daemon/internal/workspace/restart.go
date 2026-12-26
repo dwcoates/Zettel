@@ -8,10 +8,10 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
@@ -214,7 +214,7 @@ func (v *verbs) bounceShim(ctx context.Context, log dlog.Logger, ws ids.Workspac
 	// THE BOUNCE RUNS ON A CONTEXT DETACHED FROM THE REQUEST: it outlives the
 	// rpc. Its completion is what the reload and the record below hang off.
 	detached := context.WithoutCancel(ctx)
-	decision, err := v.deps.Rollout.BounceShim(detached, ws, rollout.ReasonRestartVerb, force, endWork, func(err error) {
+	decision, err := v.deps.Rollout.BounceShim(detached, ws, deployapi.ReasonRestartVerb, force, endWork, func(err error) {
 		v.finishRestart(detached, log, ws, force, err)
 		if finished != nil {
 			finished(err)

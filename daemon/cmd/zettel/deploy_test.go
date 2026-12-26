@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/stateroot"
 	"zettel/logging/zettelhome"
 )
@@ -465,16 +465,16 @@ func TestADeployerIsNotBuiltWithoutARollout(t *testing.T) {
 // idleRollout is a rollout controller with nothing in flight.
 type idleRollout struct{}
 
-func (idleRollout) HandOver(context.Context, rollout.Ask) (rollout.HandoverAcceptance, error) {
-	return rollout.HandoverAcceptance{}, nil
+func (idleRollout) HandOver(context.Context, deployapi.Ask) (deployapi.HandoverAcceptance, error) {
+	return deployapi.HandoverAcceptance{}, nil
 }
 
-func (idleRollout) Restart(context.Context, rollout.Ask) (rollout.HandoverAcceptance, error) {
-	return rollout.HandoverAcceptance{}, nil
+func (idleRollout) Restart(context.Context, deployapi.Ask) (deployapi.HandoverAcceptance, error) {
+	return deployapi.HandoverAcceptance{}, nil
 }
 
-func (idleRollout) CheckStaleness(context.Context, ids.WorkspaceID, bool) (rollout.StaleCheck, error) {
-	return rollout.StaleCheck{}, nil
+func (idleRollout) CheckStaleness(context.Context, ids.WorkspaceID, bool) (deployapi.StaleCheck, error) {
+	return deployapi.StaleCheck{}, nil
 }
 
 func (idleRollout) Joining() bool { return false }

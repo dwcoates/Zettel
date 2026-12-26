@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -277,7 +277,7 @@ func TestATakeoverTakesOverWhatAnEarlierEndedDaemonServedBesideALiveElder(t *tes
 	h, _ := besideAnother(t, &leftDB{})
 	left, others := servedBy(t, h, "a-dead-instance"), servedBy(t, h, anotherElder)
 	sessionless := servedBy(t, h, "a-dead-instance")
-	lockOf(t, h, sessionless, sessionlock.StateFree)
+	lockOf(t, h, sessionless, shimapi.StateFree)
 
 	// Act
 	takeOver(h)

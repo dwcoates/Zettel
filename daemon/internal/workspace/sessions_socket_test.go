@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/viewstate"
@@ -26,7 +25,7 @@ func TestStartAdoptsASurvivorTheSocketReachesWhenTheLockReadsFree(t *testing.T) 
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -48,7 +47,7 @@ func TestStartRefusesWhenTheSocketProbeCouldNotTell(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState, f.socketErr = shimsocket.StateUndetermined, errors.New("permission denied")
 
 	// Act.
@@ -67,7 +66,7 @@ func TestStartAdoptsWhenTheLockIsHeldEvenIfTheSocketProbeCouldNotTell(t *testing
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState, f.socketErr = shimsocket.StateUndetermined, errors.New("permission denied")
 
 	// Act.
@@ -88,7 +87,7 @@ func TestStartSpawnsWhenNothingHoldsAndNothingListens(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateAbsent
 
 	// Act.
@@ -114,7 +113,7 @@ func TestStartStartsASessionOnTheInertSurvivorWhoseLockReadsFree(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -136,7 +135,7 @@ func TestStartDoesNotStartASecondSessionOnAShimHoldingTheLock(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -161,7 +160,7 @@ func TestStartRefusesAHeldLockWithNoListener(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateAbsent
 
 	// Act.
@@ -182,7 +181,7 @@ func TestStartRefusesAHeldLockWithOnlyAStaleSocket(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateStale
 
 	// Act.
@@ -201,7 +200,7 @@ func TestStartSpawnsNoSecondShimOverAHeldLockWithNoListener(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateAbsent
 
 	// Act.
@@ -221,7 +220,7 @@ func TestStartRaisesAFaultWhenTheLocksOwnerIsUnreachable(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateAbsent
 
 	// Act.
@@ -245,7 +244,7 @@ func TestStartRaisesAFaultWhenAnAdoptionFails(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 10*time.Millisecond)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 
@@ -269,7 +268,7 @@ func TestAnUnreachableLockOwnerStandsTheFootersBringUpFailureLine(t *testing.T) 
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateAbsent
 
 	// Act.
@@ -288,7 +287,7 @@ func TestAFailedAdoptionStandsTheFootersBringUpFailureLine(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 10*time.Millisecond)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 
@@ -317,7 +316,7 @@ func TestStartAdoptsTheNewestLiveSocketGeneration(t *testing.T) {
 	if err := os.WriteFile(generation, nil, 0o600); err != nil {
 		t.Fatalf("writing the generation's socket path: %v", err)
 	}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateAbsent
 	f.socketStates = map[string]shimsocket.State{generation: shimsocket.StateLive}
 
@@ -353,7 +352,7 @@ func TestAnInertSurvivorsAdoptionIsNotWarnedAbout(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -377,7 +376,7 @@ func TestAnInertSurvivorsAdoptionNamesTheShimPID(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateLive
 
 	// Act.

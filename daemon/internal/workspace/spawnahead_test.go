@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/sessionstate"
@@ -525,7 +525,7 @@ func TestASpawnAheadThatFindsAShimAlreadyListeningPanics(t *testing.T) {
 	// only now being created.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateLive
+	f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateLive
 	defer func() {
 		// Assert: the shim is held, so the create's undo finds it and stops it.
 		if r := recover(); r == nil || !strings.Contains(r.(string), "is being created") {

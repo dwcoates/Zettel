@@ -14,7 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/stateroot"
@@ -220,7 +220,7 @@ func (c *controller) reconcile(ctx context.Context, survivors Survivors, m Manif
 	out := make([]Disposition, 0, len(m.Sessions))
 	landed := true
 	for _, session := range m.Sessions {
-		state := sessionlock.StateUnknown
+		state := shimapi.StateUnknown
 		if c.deps.LockProbe != nil {
 			probed, err := c.deps.LockProbe(session.Dir)
 			if err != nil {
@@ -253,7 +253,7 @@ func (c *controller) reconcile(ctx context.Context, survivors Survivors, m Manif
 		// bounce_unknown the adoption's own healthy attach closed in the same
 		// boot.
 		if _, ok := adopted[session.Workspace]; ok && intent != IntentNoSession {
-			d.Lock, d.Kind = sessionlock.StateHeld, DispositionPreserved
+			d.Lock, d.Kind = shimapi.StateHeld, DispositionPreserved
 		}
 		out = append(out, d)
 		if gone, why := c.workspaceGone(ctx, session.Workspace); gone {
@@ -403,7 +403,7 @@ func (c *controller) reconcileWithoutManifest(ctx context.Context, survivors Sur
 		d := Disposition{
 			Workspace: session.Workspace,
 			Intent:    IntentUnattested,
-			Lock:      sessionlock.StateHeld,
+			Lock:      shimapi.StateHeld,
 			Kind:      DispositionPreserved,
 		}
 		out = append(out, d)
@@ -426,7 +426,7 @@ func (c *controller) reconcileWithoutManifest(ctx context.Context, survivors Sur
 }
 
 // disposition names what an intent and a lock state together mean.
-func disposition(intent Intent, state sessionlock.State) DispositionKind {
+func disposition(intent Intent, state shimapi.State) DispositionKind {
 	switch {
 	case intent == IntentNoSession:
 		// NOTHING WAS TO BE PRESERVED, so nothing failed to be. The lock is
@@ -434,13 +434,13 @@ func disposition(intent Intent, state sessionlock.State) DispositionKind {
 		// undetermined probe over a workspace with no process is not an
 		// unknown disposition.
 		return DispositionPreserved
-	case state == sessionlock.StateUnknown:
+	case state == shimapi.StateUnknown:
 		return DispositionUnknown
-	case intent == IntentPreserve && state == sessionlock.StateHeld:
+	case intent == IntentPreserve && state == shimapi.StateHeld:
 		return DispositionPreserved
-	case intent == IntentPreserve && state == sessionlock.StateFree:
+	case intent == IntentPreserve && state == shimapi.StateFree:
 		return DispositionDied
-	case intent == IntentStandDown && state == sessionlock.StateFree:
+	case intent == IntentStandDown && state == shimapi.StateFree:
 		return DispositionRolled
 	default:
 		return DispositionUnknown

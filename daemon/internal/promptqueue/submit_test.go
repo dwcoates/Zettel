@@ -20,7 +20,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/sessionwatcher"
@@ -172,7 +171,7 @@ func TestSubmitStampsTheDrainsScheduleOnTheDurableShutdownHold(t *testing.T) {
 	h := newHarness(t)
 	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
 	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
-	want := drain.ScheduleID(*h.db.schedule)
+	want := deploystate.ScheduleID(*h.db.schedule)
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "fix the flaky test")); err != nil {
 		t.Fatalf("Submit: %v", err)

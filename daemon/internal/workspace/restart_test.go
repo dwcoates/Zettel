@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimapi"
 )
 
@@ -27,7 +27,7 @@ func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
 
 	// Assert.
 	f.rollout.awaitRelaunch(t)
-	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != rollout.ReasonRestartVerb {
+	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != deployapi.ReasonRestartVerb {
 		t.Fatalf("relaunches = %+v, want one restart-verb relaunch", got)
 	}
 }
@@ -738,7 +738,7 @@ func TestARestartWhenIdleAsksForAnUnforcedBounce(t *testing.T) {
 	}
 
 	// Assert.
-	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Force || got[0].Reason != rollout.ReasonRestartVerb {
+	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Force || got[0].Reason != deployapi.ReasonRestartVerb {
 		t.Fatalf("relaunches = %+v, want one unforced restart-verb bounce", got)
 	}
 }

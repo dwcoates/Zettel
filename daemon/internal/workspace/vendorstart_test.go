@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/rollout"
 )
 
 func TestVendorRetryDelayFollowsTheOwnersSchedule(t *testing.T) {
@@ -409,7 +409,7 @@ func TestARestartCancelsTheRetryRun(t *testing.T) {
 
 	// Assert.
 	err := <-result
-	if !cancelled || !errors.Is(err, ErrVendorStartCancelled) || !errors.Is(err, rollout.ErrResumeRestarted) {
+	if !cancelled || !errors.Is(err, ErrVendorStartCancelled) || !errors.Is(err, deployapi.ErrResumeRestarted) {
 		t.Fatalf("cancelled = %v, Start = %v, want the run ended by the restart", cancelled, err)
 	}
 	if got := openKinds(f); got[health.KindVendorStartRetrying] != 0 {

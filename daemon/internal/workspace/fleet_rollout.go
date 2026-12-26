@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
@@ -129,7 +129,7 @@ func (f *Fleet) TurnMayRun(ws ids.WorkspaceID, dir string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("workspace: whether a turn may run in %q: probe its session lock: %w", ws, err)
 	}
-	return state != sessionlock.StateFree, nil
+	return state != shimapi.StateFree, nil
 }
 
 // AwaitFree blocks until the workspace is free, or until ctx ends. It waits on
@@ -909,20 +909,20 @@ func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimcl
 // watches against it. It is GREEDY BY DESIGN: the resume is attempted at once
 // rather than gated on a freshness guess, because a fast swap stays warm and
 // the cold arm is the answer when it does not.
-func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (rollout.Resumed, error) {
+func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (deployapi.Resumed, error) {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		return rollout.Resumed{}, fmt.Errorf("workspace: resume %q: %w", ws, err)
+		return deployapi.Resumed{}, fmt.Errorf("workspace: resume %q: %w", ws, err)
 	}
 	log, err := f.deps.Log.Workspace(record.Dir)
 	if err != nil {
-		return rollout.Resumed{}, fmt.Errorf("workspace: resume %q: resolve log sink: %w", ws, err)
+		return deployapi.Resumed{}, fmt.Errorf("workspace: resume %q: resolve log sink: %w", ws, err)
 	}
 	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	session, exists, err := f.deps.DB.Session(ctx, ws)
 	if err != nil {
-		return rollout.Resumed{}, fmt.Errorf("workspace: resume %q: read the session record: %w", ws, err)
+		return deployapi.Resumed{}, fmt.Errorf("workspace: resume %q: read the session record: %w", ws, err)
 	}
 	// THE SAME TRANSCRIPT-AWARE CLASSIFIER THE COLD BRING-UP USES. A bounce
 	// of a session that pre-minted a vendor id but never took a turn has no
@@ -932,7 +932,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	// the abandoned id recorded as a fault.
 	src, err := f.classifySource(ctx, log, ws, record.Dir, session, exists)
 	if err != nil {
-		return rollout.Resumed{}, fmt.Errorf("workspace: resume %q: %w", ws, err)
+		return deployapi.Resumed{}, fmt.Errorf("workspace: resume %q: %w", ws, err)
 	}
 
 	// THE BOUNCE IS ALSO HOW AN ACCOUNT SWITCH TAKES EFFECT (SelectAccount,
@@ -943,7 +943,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	configDir := spawnRootFor(f.deps.Accounts, record.Dir, session)
 	if session.ConfigDir != "" && session.ConfigDir != configDir {
 		if err := f.portAcrossAccounts(ctx, log, record.Dir, session, configDir, src); err != nil {
-			return rollout.Resumed{}, err
+			return deployapi.Resumed{}, err
 		}
 	}
 
@@ -957,7 +957,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	started, err := f.startSession(runCtx, log, ws, c, src, session, configDir, f.timing(ws, restarttiming.SessionRelaunch))
 	finishRun()
 	if err != nil {
-		return rollout.Resumed{}, err
+		return deployapi.Resumed{}, err
 	}
 	if started == nil {
 		// The shim answered cold. The client stays installed: the gate's
@@ -966,7 +966,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 		f.mu.RLock()
 		cold := f.lastCold[ws]
 		f.mu.RUnlock()
-		return rollout.Resumed{Cold: cold}, nil
+		return deployapi.Resumed{Cold: cold}, nil
 	}
 
 	// A resume keeps the session's host identity: the process rotated, the
@@ -1002,20 +1002,20 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 		log.Error(opFleetRollout, "could not re-open the session's watches after a resume", dlog.Context{
 			"cause": err.Error(),
 		})
-		return rollout.Resumed{}, errors.Join(fmt.Errorf("workspace: resume %q: start the watcher: %w", ws, err), factsErr)
+		return deployapi.Resumed{}, errors.Join(fmt.Errorf("workspace: resume %q: start the watcher: %w", ws, err), factsErr)
 	}
 	if err := f.hold(ctx, log, ws, &live{client: c, watcher: watcher, hostSessionID: hostSessionID, sessionStarted: true}); err != nil {
-		return rollout.Resumed{}, errors.Join(err, factsErr)
+		return deployapi.Resumed{}, errors.Join(err, factsErr)
 	}
 	if factsErr != nil {
-		return rollout.Resumed{}, factsErr
+		return deployapi.Resumed{}, factsErr
 	}
 	f.publishHost(ws)
 	log.Info(opFleetRollout, "the session is up on the new shim", dlog.Context{
 		"fresh": src.Fresh, "vendor_session_id": started.GetVendorSessionId(), "shim_pid": c.PID(),
 	})
 	f.deps.SessionsUp(ws)
-	return rollout.Resumed{}, nil
+	return deployapi.Resumed{}, nil
 }
 
 // resumedHostSessionID answers the host identity a resumed session is filed
@@ -1043,7 +1043,7 @@ func (f *Fleet) resumedHostSessionID(ws ids.WorkspaceID, recorded string) string
 func (f *Fleet) Hibernate(ctx context.Context, ws ids.WorkspaceID) (*shimv1.HibernateResponse, error) {
 	client, ok := f.Client(ws)
 	if !ok {
-		return nil, fmt.Errorf("workspace: hibernate %q: %w", ws, drain.ErrNoLiveSession)
+		return nil, fmt.Errorf("workspace: hibernate %q: %w", ws, deployapi.ErrNoLiveSession)
 	}
 	response, err := client.Hibernate(ctx, &shimv1.HibernateRequest{})
 	if err != nil {
@@ -1112,7 +1112,7 @@ func (f *Fleet) AnyStartUnderWay() bool {
 //
 // AN UNFORCED KILL THE SHIM REFUSED OVER LIVE WORK STOPS NOTHING. The shim is
 // the sole authority on stand-down, and its `live` refusal is an answer, not
-// silence: the shim serves on and the call answers drain.ErrSessionLive, as
+// silence: the shim serves on and the call answers deployapi.ErrSessionLive, as
 // the relaunch's unforced stand-down answers rollout.ErrStandDownLive. The
 // idle sweep stopped such a shim over a live detached item while the relaunch
 // path honored the same refusal in the same second (2026-11-28T01:39:15Z).
@@ -1175,7 +1175,7 @@ func (f *Fleet) killSessionUnforced(ctx context.Context, ws ids.WorkspaceID) err
 		if refusal, ok := AsShimRefusal(err); ok && refusal.Arm == ArmShimTurnLive {
 			f.logFor(ctx, ws).Info(opBringUp, "the shim refused the unforced session kill: work is live in it, so it keeps serving and nothing is stopped",
 				dlog.Context{dlog.KeyWorkspaceID: string(ws), "refusal": refusal.Arm, "detail": refusal.Detail})
-			return fmt.Errorf("workspace: kill session %q: %w: %w", ws, drain.ErrSessionLive, err)
+			return fmt.Errorf("workspace: kill session %q: %w: %w", ws, deployapi.ErrSessionLive, err)
 		}
 		if err != nil {
 			f.logKillDidNotAnswer(ctx, ws, false, true, err)
@@ -1695,6 +1695,6 @@ func (f *Fleet) RaiseColdGate(_ context.Context, ws ids.WorkspaceID, cold *conve
 // is rollout.LockProbeFunc and boot's probe in one behavior, so the two cannot
 // disagree about which lock a workspace's is or about what "could not tell"
 // means.
-func (f *Fleet) ProbeLock(workspaceDir string) (sessionlock.State, error) {
+func (f *Fleet) ProbeLock(workspaceDir string) (shimapi.State, error) {
 	return f.probe(f.deps.LockDir, workspaceDir)
 }

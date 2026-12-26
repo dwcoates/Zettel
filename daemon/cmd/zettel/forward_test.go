@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -1331,14 +1332,14 @@ type moveHolder struct {
 	held int
 }
 
-func (h *moveHolder) HoldMove(context.Context, ids.WorkspaceID) (rollout.HeldMove, error) {
+func (h *moveHolder) HoldMove(context.Context, ids.WorkspaceID) (deployapi.HeldMove, error) {
 	h.held++
-	return rollout.HeldMove{}, nil
+	return deployapi.HeldMove{}, nil
 }
 
-func (h *moveHolder) TryHoldMove(ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+func (h *moveHolder) TryHoldMove(ids.WorkspaceID) (deployapi.HeldMove, bool, error) {
 	h.held++
-	return rollout.HeldMove{}, true, nil
+	return deployapi.HeldMove{}, true, nil
 }
 
 // madeLeadVerbs is a workspace.Verbs whose live method is the owed worktrees'

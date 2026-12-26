@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -46,7 +46,7 @@ func (h *harness) registerUnderRepo(t *testing.T, dir, repoDir string) workspace
 	if err != nil {
 		t.Fatalf("RegisterWorkspace(%s): %v", dir, err)
 	}
-	h.probes[ws.Dir] = sessionlock.StateFree
+	h.probes[ws.Dir] = shimapi.StateFree
 	return ws
 }
 

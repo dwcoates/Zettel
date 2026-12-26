@@ -60,7 +60,7 @@ import (
 // the whole derive-and-probe step is one injection point, which is what lets a
 // test drive the spawn-versus-adopt decision without a real shim holding a real
 // flock.
-type ProbeFunc func(runDir, workspaceDir string) (sessionlock.State, error)
+type ProbeFunc func(runDir, workspaceDir string) (shimapi.State, error)
 
 // SocketProbeFunc probes ONE workspace's shim socket path for a listener. It
 // is a SECOND kernel fact beside the lock: the lock says a conversation is
@@ -106,12 +106,12 @@ func probeShimSocket(log dlog.Logger) SocketProbeFunc {
 // is never reported as free.
 func probeWorkspaceLock(log dlog.Logger) ProbeFunc {
 	log = log.With(dlog.Context{"component": "daemon.workspace.probe_workspace_lock"})
-	return func(runDir, workspaceDir string) (sessionlock.State, error) {
+	return func(runDir, workspaceDir string) (shimapi.State, error) {
 		path, err := sessionlock.WorkspaceLockPath(runDir, workspaceDir)
 		if err != nil {
 			log.Error("daemon.workspace.probe_workspace_lock", "could not derive the workspace lock path",
 				dlog.Context{"run_dir": runDir, "workspace_dir": workspaceDir, "error": err.Error()})
-			return sessionlock.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
+			return shimapi.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
 		}
 		return sessionlock.ProbeWithLog(log, path)
 	}
@@ -119,17 +119,17 @@ func probeWorkspaceLock(log dlog.Logger) ProbeFunc {
 
 // AwaitLockFunc waits for a workspace's lock to read free, until ctx ends,
 // answering StateHeld once ctx ends first.
-type AwaitLockFunc func(ctx context.Context, runDir, workspaceDir string) (sessionlock.State, error)
+type AwaitLockFunc func(ctx context.Context, runDir, workspaceDir string) (shimapi.State, error)
 
 // awaitWorkspaceLockFree is the production AwaitLockFunc.
 func awaitWorkspaceLockFree(log dlog.Logger) AwaitLockFunc {
 	log = log.With(dlog.Context{"component": "daemon.workspace.await_workspace_lock"})
-	return func(ctx context.Context, runDir, workspaceDir string) (sessionlock.State, error) {
+	return func(ctx context.Context, runDir, workspaceDir string) (shimapi.State, error) {
 		path, err := sessionlock.WorkspaceLockPath(runDir, workspaceDir)
 		if err != nil {
 			log.Error("daemon.workspace.await_workspace_lock", "could not derive the workspace lock path",
 				dlog.Context{"run_dir": runDir, "workspace_dir": workspaceDir, "error": err.Error()})
-			return sessionlock.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
+			return shimapi.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
 		}
 		return sessionlock.AwaitFree(ctx, path)
 	}
@@ -2577,14 +2577,14 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// followed a `vendor_start_failed` on the very shim being adopted, one
 	// bring-up earlier -- the designed recovery, working.
 	inert := false
-	if state == sessionlock.StateFree && socket == shimsocket.StateLive {
+	if state == shimapi.StateFree && socket == shimsocket.StateLive {
 		log.Info(opBringUp, "the workspace lock reads free but a shim is listening; attaching to the inert survivor and starting its session",
 			dlog.Context{"lock": lockPath, "socket": socketPath, "lock_state": state.String()})
 		inert = true
 	}
 	// A SOCKET THAT COULD NOT BE PROBED IS NEVER SPAWNED ONTO, for the same
 	// reason an unreadable lock is never read as free.
-	if state == sessionlock.StateFree && socket == shimsocket.StateUndetermined {
+	if state == shimapi.StateFree && socket == shimsocket.StateUndetermined {
 		log.Error(opBringUp, "the shim socket probe could not tell", dlog.Context{
 			"socket": socketPath, "cause": errText(socketErr),
 		})
@@ -2596,7 +2596,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// tens of milliseconds after the fork. The registry's recorded spawn pid
 	// is the only witness, and it is consulted BEFORE the spawn branch below
 	// concludes there is nothing here. See startingshim.
-	if !inert && state == sessionlock.StateFree {
+	if !inert && state == shimapi.StateFree {
 		announced, path, err := f.awaitStartingSurvivor(ctx, log, ws, udsPath)
 		if cut := startCut(ctx, log, "a starting survivor's announcement", err); cut != nil {
 			return nil, pathNone, fmt.Errorf("start session for %q: %w", ws, cut)
@@ -2631,12 +2631,12 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// unreachable" -- refused a workspace about to be free (seen under load,
 	// 2026-10-03). So the bring-up waits, bounded, for the lock to go; one
 	// that never goes is the unreachable owner below.
-	if state == sessionlock.StateHeld && (socket == shimsocket.StateAbsent || socket == shimsocket.StateStale) {
+	if state == shimapi.StateHeld && (socket == shimsocket.StateAbsent || socket == shimsocket.StateStale) {
 		state, err = f.awaitLockReleased(ctx, log, lockPath, dir)
 		if cut := startCut(ctx, log, "the workspace lock's release", err); cut != nil {
 			return nil, pathNone, fmt.Errorf("start session for %q: %w", ws, cut)
 		}
-		if state == sessionlock.StateFree {
+		if state == shimapi.StateFree {
 			socketPath, socket, socketErr = shimsocket.NewestLive(f.socketProbe, udsPath)
 			if socket == shimsocket.StateLive || socket == shimsocket.StateUndetermined {
 				// A LISTENER APPEARED while the lock went: the kernel facts
@@ -2650,7 +2650,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		}
 	}
 	switch state {
-	case sessionlock.StateHeld:
+	case shimapi.StateHeld:
 		// A HELD LOCK WITH NO LISTENER IS NOT AN ADOPTABLE SHIM. The lock is
 		// keyed by the workspace DIRECTORY and the socket by the workspace ID,
 		// so a shim left running for a registry row that has since been
@@ -2693,7 +2693,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			return nil, pathNone, &bringUpFailure{cause: err, error: fmt.Errorf("start session for %q: adopt: %w", ws, err)}
 		}
 		return client, pathAdopted, nil
-	case sessionlock.StateFree:
+	case shimapi.StateFree:
 		// THE CLASSIFIER ALREADY SETTLED FRESH-VERSUS-RESUME, transcript and
 		// all, before this probe ran: a resume reaching here names a
 		// transcript that was found, and a recorded conversation with none
@@ -2821,14 +2821,14 @@ const lockReleaseBound = 3 * time.Second
 // answering the state it ended on and the wait's error. The wait is the
 // kernel's (FleetDeps.AwaitLockFree): a blocking acquire the holder's release
 // or exit answers.
-func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir, dir string) (sessionlock.State, error) {
+func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir, dir string) (shimapi.State, error) {
 	log.Info(opBringUp, "the workspace lock is held with no shim listening; waiting for its owner to finish going away", dlog.Context{
 		"lock_dir": lockDir, "bound_ms": lockReleaseBound.Milliseconds(),
 	})
 	waitCtx, cancel := clock.System{}.WithTimeout(ctx, lockReleaseBound)
 	defer cancel()
 	state, err := f.awaitLock(waitCtx, lockDir, dir)
-	if state != sessionlock.StateHeld {
+	if state != shimapi.StateHeld {
 		log.Info(opBringUp, "the workspace lock's owner went away", dlog.Context{"lock_state": state.String(), "cause": errText(err)})
 	}
 	return state, err

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
@@ -22,9 +23,7 @@ import (
 
 	"fmt"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
@@ -194,15 +193,15 @@ func TestTurnMayRun(t *testing.T) {
 		}, want: true},
 		{name: "a watched session with live detached work alone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "no session and a free lock", arrange: func(*fleetFixture, ids.WorkspaceID) {}, want: false, wantProbes: 1},
 		{name: "a session no daemon has adopted", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "an adopted session not watched yet", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "a shim whose session never started", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client})
@@ -212,18 +211,18 @@ func TestTurnMayRun(t *testing.T) {
 		}, want: false, wantProbes: 1},
 		{name: "an adopted session watched before its facts are in", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{}})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "a session whose facts are in before its start is noted", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{factsIn: true}})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "a session whose shim is gone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: reaped, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
 		}, want: false, wantProbes: 1},
 		{name: "a session parked at its cold gate", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.coldGates[ws] = coldGate{}
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "a cold gate being answered", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.coldGates[ws] = coldGate{answering: true}
@@ -293,7 +292,7 @@ func TestTurnMayRunAnswersALockItCannotReadAsTheError(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState, f.probeErr = sessionlock.StateUnknown, errors.New("permission denied")
+	f.probeState, f.probeErr = shimapi.StateUnknown, errors.New("permission denied")
 
 	// Act
 	_, err := f.fleet.TurnMayRun(ws.ID, ws.Dir)
@@ -1152,7 +1151,7 @@ func TestKillSessionTellsTheWatcherBeforeItEndsTheSession(t *testing.T) {
 // the idle sweep sends after a hibernate ack. A `live` refusal is the shim's
 // answer that work is live in it: nothing is stopped, the session stays in
 // the fleet, nothing was armed before the ask, and the call answers
-// drain.ErrSessionLive. Every other answer is still followed by the stop.
+// deployapi.ErrSessionLive. Every other answer is still followed by the stop.
 func TestUnforcedKillSessionHonorsTheShimsLiveRefusal(t *testing.T) {
 	refusal := func(cause *shimv1.KillSessionFailure) *shimv1.KillSessionResponse {
 		return &shimv1.KillSessionResponse{Result: &shimv1.KillSessionResponse_Failure{Failure: cause}}
@@ -1204,7 +1203,7 @@ func TestUnforcedKillSessionHonorsTheShimsLiveRefusal(t *testing.T) {
 			err := f.fleet.KillSession(context.Background(), ws.ID, false)
 
 			// Assert.
-			if got := errors.Is(err, drain.ErrSessionLive); got != tt.wantLive {
+			if got := errors.Is(err, deployapi.ErrSessionLive); got != tt.wantLive {
 				t.Fatalf("KillSession error = %v, want ErrSessionLive %v", err, tt.wantLive)
 			}
 			if !tt.wantLive && err != nil {
@@ -1442,7 +1441,7 @@ func TestHibernateAnswersTheTypedNoLiveSessionState(t *testing.T) {
 	_, err := f.fleet.Hibernate(context.Background(), ws)
 
 	// Assert.
-	if !errors.Is(err, drain.ErrNoLiveSession) {
+	if !errors.Is(err, deployapi.ErrNoLiveSession) {
 		t.Fatalf("Hibernate on a workspace with no session = %v, want drain.ErrNoLiveSession", err)
 	}
 }

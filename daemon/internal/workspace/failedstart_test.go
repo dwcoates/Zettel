@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -36,7 +35,7 @@ func vendorStartFailed() *shimv1.StartSessionResponse {
 func arrangeFailedStart(t *testing.T) *fleetFixture {
 	t.Helper()
 	f := newFleetFixture(t)
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateAbsent
 	f.supervisor.onSpawn = func() { f.socketState = shimsocket.StateLive }
 	f.client.onKill = func() { f.socketState = shimsocket.StateAbsent }
@@ -181,10 +180,10 @@ func TestAShimIsHeldBeforeItsStartAnswers(t *testing.T) {
 func TestAForeignSurvivorIsStillAdopted(t *testing.T) {
 	tests := []struct {
 		name string
-		lock sessionlock.State
+		lock shimapi.State
 	}{
-		{name: "a survivor holding the workspace lock", lock: sessionlock.StateHeld},
-		{name: "an inert survivor holding no lock", lock: sessionlock.StateFree},
+		{name: "a survivor holding the workspace lock", lock: shimapi.StateHeld},
+		{name: "an inert survivor holding no lock", lock: shimapi.StateFree},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -214,10 +213,10 @@ func TestAForeignSurvivorIsStillAdopted(t *testing.T) {
 func TestTheBringUpRefusesToAdoptAShimItSpawnedItself(t *testing.T) {
 	tests := []struct {
 		name string
-		lock sessionlock.State
+		lock shimapi.State
 	}{
-		{name: "our own shim holding the workspace lock", lock: sessionlock.StateHeld},
-		{name: "our own inert shim holding no lock", lock: sessionlock.StateFree},
+		{name: "our own shim holding the workspace lock", lock: shimapi.StateHeld},
+		{name: "our own inert shim holding no lock", lock: shimapi.StateFree},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

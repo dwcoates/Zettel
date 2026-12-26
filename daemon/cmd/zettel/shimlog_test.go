@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -39,11 +39,11 @@ type fakeShimLogRelauncher struct {
 
 type shimLogRelaunchCall struct {
 	workspace ids.WorkspaceID
-	reason    rollout.RelaunchReason
+	reason    deployapi.RelaunchReason
 	force     bool
 }
 
-func (f *fakeShimLogRelauncher) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason rollout.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
+func (f *fakeShimLogRelauncher) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason deployapi.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, shimLogRelaunchCall{workspace: ws, reason: reason, force: force})
 	f.mu.Unlock()
@@ -108,8 +108,8 @@ func TestForceShimLogRollReportsEveryOutcome(t *testing.T) {
 			if len(calls) != tc.wantCalls {
 				t.Fatalf("bounce calls = %d, want %d", len(calls), tc.wantCalls)
 			}
-			if len(calls) == 1 && calls[0] != (shimLogRelaunchCall{workspace: ids.WorkspaceID("ws-1"), reason: rollout.ReasonShimLogCeiling}) {
-				t.Fatalf("bounce call = %+v, want workspace ws-1, reason %q, unforced", calls[0], rollout.ReasonShimLogCeiling)
+			if len(calls) == 1 && calls[0] != (shimLogRelaunchCall{workspace: ids.WorkspaceID("ws-1"), reason: deployapi.ReasonShimLogCeiling}) {
+				t.Fatalf("bounce call = %+v, want workspace ws-1, reason %q, unforced", calls[0], deployapi.ReasonShimLogCeiling)
 			}
 			records := log.Records()
 			if first := records[0]; first.Level != "debug" || first.Operation != shimLogRollOperation || first.Context["log_id"] != "log-1" {

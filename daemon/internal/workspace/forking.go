@@ -20,7 +20,6 @@ import (
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -522,14 +521,14 @@ func (f *Fleet) unconnectedForkPoint(ctx context.Context, log dlog.Logger, paren
 		return nil, fmt.Errorf("%w: read the parent %q: %w", ErrForkRefused, parent, err)
 	}
 	state, err := f.probe(f.deps.LockDir, record.Dir)
-	if err == nil && state == sessionlock.StateUnknown {
+	if err == nil && state == shimapi.StateUnknown {
 		err = errors.New("the probe could not tell whether the lock is held")
 	}
 	if err != nil {
 		log.Error(opBringUp, "could not tell whether a shim runs the fork's parent; no fork is made", dlog.Context{"parent_dir": record.Dir, "cause": err.Error()})
 		return nil, fmt.Errorf("%w: tell whether a shim runs the parent %q: %w", ErrForkRefused, parent, err)
 	}
-	if state == sessionlock.StateHeld {
+	if state == shimapi.StateHeld {
 		return nil, errForkParentUnconnected
 	}
 	log.Info(opBringUp, "no shim holds the fork's parent's lock; the whole transcript is forked", dlog.Context{"parent_dir": record.Dir})

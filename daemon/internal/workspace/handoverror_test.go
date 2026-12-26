@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/shimapi"
 )
@@ -22,7 +22,7 @@ func TestHandedOver(t *testing.T) {
 		{name: "a not_yet_adopted refusal", err: &Refusal{Arm: ArmNotYetAdopted}, want: true},
 		{name: "a bring-up this daemon did not serve", err: fmt.Errorf("start: %w", sessionapi.ErrNotServed), want: true},
 		{name: "a supervisor standing down", err: fmt.Errorf("start: %w", shimapi.ErrStandingDown), want: true},
-		{name: "a workspace not yet adopted", err: fmt.Errorf("own: %w", rollout.ErrNotYetAdopted), want: true},
+		{name: "a workspace not yet adopted", err: fmt.Errorf("own: %w", deployapi.ErrNotYetAdopted), want: true},
 		{name: "a workspace moved away", err: fmt.Errorf("bounce: %w", bounce.ErrMovedAway), want: true},
 		{name: "a daemon exiting", err: fmt.Errorf("git: %w", context.Canceled), want: true},
 		{name: "any other refusal", err: &Refusal{Arm: ArmUnknownRepository}, want: false},
@@ -55,7 +55,7 @@ func TestStandingRefusal(t *testing.T) {
 		{name: "a not_yet_adopted refusal", err: fmt.Errorf("refresh: %w", &Refusal{Arm: ArmNotYetAdopted}), wantStanding: StandingNotYetAdopted, wantRefused: true},
 		{name: "any other refusal", err: &Refusal{Arm: ArmUnknownWorkspace}, wantStanding: StandingOwned},
 		{name: "a daemon exiting", err: fmt.Errorf("git: %w", context.Canceled), wantStanding: StandingOwned},
-		{name: "a workspace not yet adopted that no verb refused", err: fmt.Errorf("own: %w", rollout.ErrNotYetAdopted), wantStanding: StandingOwned},
+		{name: "a workspace not yet adopted that no verb refused", err: fmt.Errorf("own: %w", deployapi.ErrNotYetAdopted), wantStanding: StandingOwned},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

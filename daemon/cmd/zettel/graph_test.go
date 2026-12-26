@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/readyworktrees"
+	"zettel/daemon/internal/shimapi"
 
 	"zettel/daemon/internal/slackchannels"
 
@@ -40,8 +41,8 @@ import (
 // which reads free is the evidence that stops the redial loop.
 func TestAdoptedDeathWitnessReportsAFreeLockAsDeath(t *testing.T) {
 	// Arrange.
-	witness := adoptedDeathWitness(func(string) (sessionlock.State, error) {
-		return sessionlock.StateFree, nil
+	witness := adoptedDeathWitness(func(string) (shimapi.State, error) {
+		return shimapi.StateFree, nil
 	})
 
 	// Act.
@@ -57,8 +58,8 @@ func TestAdoptedDeathWitnessReportsAFreeLockAsDeath(t *testing.T) {
 // holds is never read as a death.
 func TestAdoptedDeathWitnessReportsAHeldLockAsAlive(t *testing.T) {
 	// Arrange.
-	witness := adoptedDeathWitness(func(string) (sessionlock.State, error) {
-		return sessionlock.StateHeld, nil
+	witness := adoptedDeathWitness(func(string) (shimapi.State, error) {
+		return shimapi.StateHeld, nil
 	})
 
 	// Act.
@@ -75,8 +76,8 @@ func TestAdoptedDeathWitnessReportsAHeldLockAsAlive(t *testing.T) {
 // than swallowed into a "not free" answer.
 func TestAdoptedDeathWitnessSurfacesACouldNotTellProbe(t *testing.T) {
 	// Arrange.
-	witness := adoptedDeathWitness(func(string) (sessionlock.State, error) {
-		return sessionlock.StateUnknown, errors.New("permission denied")
+	witness := adoptedDeathWitness(func(string) (shimapi.State, error) {
+		return shimapi.StateUnknown, errors.New("permission denied")
 	})
 
 	// Act.

@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -334,7 +334,7 @@ func (c *controller) shimMayRunIn(ws ids.WorkspaceID, dir string, fields dlog.Co
 		c.log.Warn(opOwedMove, "the workspace lock probe could not tell whether a shim runs where a move was left part way", dlog.WithCause(fields, err))
 		return true
 	}
-	return state != sessionlock.StateFree
+	return state != shimapi.StateFree
 }
 
 // finishAsLast does what the last daemon owes once every adoption it started or

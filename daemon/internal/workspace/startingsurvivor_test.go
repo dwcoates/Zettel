@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -149,7 +149,7 @@ func TestABringUpWaitsForAShimAPredecessorSpawned(t *testing.T) {
 			// Arrange.
 			const recordedPID = 4242
 			f := newFleetFixtureBoundedAt(t, 200*time.Millisecond)
-			f.probeState = sessionlock.StateFree
+			f.probeState = shimapi.StateFree
 			f.socketState = shimsocket.StateAbsent
 			f.shimAlive = func(recorded ids.ProcessIdentity) bool {
 				if recorded != fakeSpawn(recordedPID) {
@@ -205,7 +205,7 @@ func TestABringUpWaitsForAShimAPredecessorSpawned(t *testing.T) {
 func TestAStartingShimThatNeverAnnouncedItselfIsRecordedAtError(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 200*time.Millisecond)
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateAbsent
 	f.shimAlive = func(ids.ProcessIdentity) bool { return true }
 	ws := f.workspace("w1")
@@ -238,7 +238,7 @@ func TestAStartingShimThatNeverAnnouncedItselfIsRecordedAtError(t *testing.T) {
 func TestAWaitedStartingShimStatesBothHalvesAtInfo(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 200*time.Millisecond)
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateAbsent
 	f.shimAlive = func(ids.ProcessIdentity) bool { return true }
 	probes := 0
@@ -284,7 +284,7 @@ func TestAWaitedStartingShimStatesBothHalvesAtInfo(t *testing.T) {
 func TestARecordedSpawnWhoseLivenessCannotBeReadLeavesTheWorkspaceUndetermined(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 200*time.Millisecond)
-	f.probeState = sessionlock.StateFree
+	f.probeState = shimapi.StateFree
 	f.socketState = shimsocket.StateAbsent
 	f.shimAliveErr = errors.New("sysctl refused")
 	ws := f.workspace("w1")

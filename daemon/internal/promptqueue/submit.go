@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -17,7 +18,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
@@ -347,7 +347,7 @@ func (q *queue) holdForLease(ctx context.Context, lease sessionstate.Lease, log 
 			log.Error(opHold, "a drain lease stands with no schedule in force", nil)
 			return 0, "", fmt.Errorf("a drain lease stands on %q with no schedule in force", lease.Workspace)
 		}
-		return promptstate.HoldShutdown, drain.ScheduleID(*schedule), nil
+		return promptstate.HoldShutdown, deploystate.ScheduleID(*schedule), nil
 	case sessionstate.HolderRestart:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderRestart", dlog.Context{"function": "queue", "branch": "case wsm.HolderRestart"})
 		return promptstate.HoldBuildRefresh, "", nil

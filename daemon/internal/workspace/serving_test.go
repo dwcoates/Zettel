@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
@@ -36,7 +36,7 @@ func TestEveryBringUpClaimsServingForThisDaemon(t *testing.T) {
 		{
 			name: "a bring-up that attaches to a surviving shim",
 			arrange: func(f *fleetFixture) {
-				f.probeState = sessionlock.StateHeld
+				f.probeState = shimapi.StateHeld
 				f.socketState = shimsocket.StateLive
 			},
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {

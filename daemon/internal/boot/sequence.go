@@ -14,13 +14,13 @@ import (
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
@@ -565,21 +565,21 @@ func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []works
 		// carried as INERT, so that neither the watches nor the bounce
 		// accounting treats it as a session that survived.
 		inert := false
-		if state == sessionlock.StateFree && socket == shimsocket.StateLive {
+		if state == shimapi.StateFree && socket == shimsocket.StateLive {
 			log.Info("daemon.boot.adopt", "a shim is listening with no session of its own; adopting the inert survivor",
 				dlog.Context{
 					"workspace_id": string(ws.ID),
 					"socket_path":  socketPath,
 					"lock_state":   state.String(),
 				})
-			state = sessionlock.StateHeld
+			state = shimapi.StateHeld
 			inert = true
 		}
 		// A SOCKET THAT COULD NOT BE PROBED IS NEVER SPAWNED OVER, for the
 		// same reason an unreadable lock is never read as free: the answer
 		// this daemon needs is "is anybody there", and "could not tell" is
 		// not it.
-		if state == sessionlock.StateFree && socket == shimsocket.StateUndetermined {
+		if state == shimapi.StateFree && socket == shimsocket.StateUndetermined {
 			context := dlog.Context{"workspace_id": string(ws.ID), "socket_path": socketPath}
 			if socketErr != nil {
 				context["error"] = socketErr.Error()
@@ -595,20 +595,20 @@ func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []works
 		// recorded spawn pid is the only witness that tells the two apart. It
 		// is consulted BEFORE the free branch clears the socket path and
 		// declares the workspace client-less. See startingshim.
-		if state == sessionlock.StateFree {
+		if state == shimapi.StateFree {
 			announced, path, undetermined := s.awaitStartingSurvivor(ctx, log, ws, socketPath)
 			switch {
 			case undetermined:
 				report.Undetermined = append(report.Undetermined, ws.ID)
 				continue
 			case announced:
-				socketPath, state, inert = path, sessionlock.StateHeld, true
+				socketPath, state, inert = path, shimapi.StateHeld, true
 			}
 		}
 		switch {
-		case state == sessionlock.StateHeld:
+		case state == shimapi.StateHeld:
 			survivors = append(survivors, &survivor{ws: ws, socketPath: socketPath, inert: inert})
-		case state == sessionlock.StateFree:
+		case state == shimapi.StateFree:
 			// NOTHING HOLDS AND NOTHING LISTENS, so a socket FILE left here is
 			// a dead shim's leavings — an AF_UNIX path is not reclaimed on
 			// process death the way a flock is — and the next spawn would
@@ -635,7 +635,7 @@ func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []works
 			}
 			log.Warn("daemon.boot.adopt", "the workspace lock probe could not tell; never read as free", context)
 			report.Undetermined = append(report.Undetermined, ws.ID)
-			report.UnadoptedSessions = append(report.UnadoptedSessions, rollout.UnadoptedSession{Workspace: ws.ID, Lock: state})
+			report.UnadoptedSessions = append(report.UnadoptedSessions, deployapi.UnadoptedSession{Workspace: ws.ID, Lock: state})
 		}
 	}
 
@@ -667,7 +667,7 @@ func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []works
 			// AN INERT SURVIVOR CARRIES NO SESSION (its lock read free), so
 			// only a lock-held one is a session nobody adopted.
 			if !sv.inert {
-				report.UnadoptedSessions = append(report.UnadoptedSessions, rollout.UnadoptedSession{Workspace: sv.ws.ID, Lock: sessionlock.StateHeld})
+				report.UnadoptedSessions = append(report.UnadoptedSessions, deployapi.UnadoptedSession{Workspace: sv.ws.ID, Lock: shimapi.StateHeld})
 			}
 			continue
 		}
@@ -721,7 +721,7 @@ func (s lastBoot) adopt(ctx context.Context, log dlog.Logger, workspaces []works
 		// told so, or every prompt to it would wait for a reconnect that has
 		// already happened.
 		s.deps.SessionAdopted(sv.ws.ID)
-		report.AdoptedSessions = append(report.AdoptedSessions, rollout.AdoptedSession{
+		report.AdoptedSessions = append(report.AdoptedSessions, deployapi.AdoptedSession{
 			Workspace: sv.ws.ID,
 			ShimPID:   sv.client.PID(),
 		})
@@ -754,7 +754,7 @@ func (s *sequence) dialSurvivors(ctx context.Context, survivors []*survivor) {
 // UNKNOWN are never collapsed, because WHICH sessions silently died is the
 // whole point. With no manifest, a session this boot adopted is logged alone.
 func (s lastBoot) reconcileManifest(ctx context.Context, log dlog.Logger, report *Report) error {
-	dispositions, err := s.deps.Rollout.Reconcile(ctx, rollout.Survivors{
+	dispositions, err := s.deps.Rollout.Reconcile(ctx, deployapi.Survivors{
 		Adopted:   report.AdoptedSessions,
 		Unadopted: report.UnadoptedSessions,
 	})
@@ -1021,11 +1021,11 @@ func (s *sequence) join(ctx context.Context, log dlog.Logger) error {
 // compile-time assertion that a rollout disposition's four kinds stay
 // distinguishable in the report: the report carries the values themselves
 // rather than a count, so nothing downstream can collapse them.
-var _ = []rollout.DispositionKind{
-	rollout.DispositionPreserved,
-	rollout.DispositionRolled,
-	rollout.DispositionDied,
-	rollout.DispositionUnknown,
+var _ = []deployapi.DispositionKind{
+	deployapi.DispositionPreserved,
+	deployapi.DispositionRolled,
+	deployapi.DispositionDied,
+	deployapi.DispositionUnknown,
 }
 
 // BringUp starts the session of every open, VISIBLE, client-less workspace

@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -174,7 +174,7 @@ func movedPartWay(t *testing.T, h *harness, db *leftDB) ids.WorkspaceID {
 	t.Helper()
 	ws := orphan(t, h)
 	releaseServing(t, h, ws)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
@@ -214,7 +214,7 @@ func TestAMoveLeftPartWayIsFinishedOnlyWhereNoShimRuns(t *testing.T) {
 			h.serveLive(t, record)
 		}},
 		{name: "a shim nothing serves holds the directory", arrange: func(t *testing.T, h *harness, _ *leftDB, ws ids.WorkspaceID) {
-			lockOf(t, h, ws, sessionlock.StateHeld)
+			lockOf(t, h, ws, shimapi.StateHeld)
 		}},
 		{name: "the directory's lock cannot be read", arrange: func(_ *testing.T, h *harness, db *leftDB, _ ids.WorkspaceID) {
 			h.mu.Lock()
@@ -223,7 +223,7 @@ func TestAMoveLeftPartWayIsFinishedOnlyWhereNoShimRuns(t *testing.T) {
 		}},
 		{name: "nothing can probe the lock", arrange: func(_ *testing.T, h *harness, _ *leftDB, _ ids.WorkspaceID) { h.c.deps.LockProbe = nil }},
 		{name: "the directory was moved already", arrange: func(t *testing.T, h *harness, db *leftDB, ws ids.WorkspaceID) {
-			lockOf(t, h, ws, sessionlock.StateHeld)
+			lockOf(t, h, ws, shimapi.StateHeld)
 			if err := os.RemoveAll(db.moves[0].From.Dir); err != nil {
 				t.Fatalf("RemoveAll: %v", err)
 			}
@@ -269,8 +269,8 @@ func TestAMoveLeftPartWayIsFinishedWithTheWorkspacesStartsHeld(t *testing.T) {
 			db := &leftDB{}
 			h := newLeft(t, db)
 			ws := movedPartWay(t, h, db)
-			lockOf(t, h, ws, sessionlock.StateHeld)
-			h.fleet.onHoldStarts = func(held ids.WorkspaceID) { lockOf(t, h, held, sessionlock.StateFree) }
+			lockOf(t, h, ws, shimapi.StateHeld)
+			h.fleet.onHoldStarts = func(held ids.WorkspaceID) { lockOf(t, h, held, shimapi.StateFree) }
 
 			// Act
 			finish(t, h, ws)
@@ -404,7 +404,7 @@ func TestAMoveAStartHeldOffStaysOwedUnderAShimThatRunsByThen(t *testing.T) {
 	endStart := heldByAStart(t, h)
 	settled := directoriesSettled(h)
 	h.c.finishInterruptedMoveOf(context.Background(), lastdaemontest.Ended(t, string(elderInstance)), ws, nil)
-	lockOf(t, h, ws, sessionlock.StateHeld)
+	lockOf(t, h, ws, shimapi.StateHeld)
 
 	// Act
 	endStart()

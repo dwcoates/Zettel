@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 )
@@ -46,13 +47,13 @@ func (o *ownership) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stand
 // two enumerations are deliberately separate — the packages do not share a
 // vocabulary — so the translation is exhaustive and an unrecognized value is a
 // refusal rather than a silent "owned".
-func translateStanding(ws ids.WorkspaceID, standing rollout.Standing) (Standing, error) {
+func translateStanding(ws ids.WorkspaceID, standing deployapi.Standing) (Standing, error) {
 	switch standing {
-	case rollout.StandingOwned:
+	case deployapi.StandingOwned:
 		return StandingOwned, nil
-	case rollout.StandingTransferringAway:
+	case deployapi.StandingTransferringAway:
 		return StandingTransferringAway, nil
-	case rollout.StandingNotYetAdopted:
+	case deployapi.StandingNotYetAdopted:
 		return StandingNotYetAdopted, nil
 	default:
 		return StandingOwned, fmt.Errorf("workspace: the rollout reported an unrecognized standing %d for %q", int(standing), ws)

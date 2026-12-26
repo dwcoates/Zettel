@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
@@ -70,14 +71,14 @@ type Report struct {
 	// whose workspace lock read HELD. They are what the bounce accounting
 	// judges, because they are the only adopted shims that had a session to
 	// lose.
-	AdoptedSessions []rollout.AdoptedSession
+	AdoptedSessions []deployapi.AdoptedSession
 	// UnadoptedSessions are the UNDETERMINED workspaces whose lock says a
 	// session may still be running — it read HELD and the survivor never
 	// answered within the adoption bound, or the lock probe could not tell.
 	// They are the sessions the bounce accounting cannot account for; an
 	// undetermined workspace whose lock read FREE carries no session and is
 	// not among them.
-	UnadoptedSessions []rollout.UnadoptedSession
+	UnadoptedSessions []deployapi.UnadoptedSession
 	// AdoptedInert are the adopted shims that carry NO session: reached
 	// through a live listening socket while their workspace lock read FREE.
 	// A shim takes that lock at StartSession, so a free lock behind a live
@@ -137,7 +138,7 @@ type Report struct {
 	SocketsSwept int
 	// Dispositions is the intent manifest's reconciliation, one record per
 	// session. PRESERVED, ROLLED, DIED and UNKNOWN are never collapsed.
-	Dispositions []rollout.Disposition
+	Dispositions []deployapi.Disposition
 	// OrphanLeases are the leases this boot RELEASED because the process that
 	// took them is gone: a previous daemon that died without the orderly close
 	// that releases what it holds. Each one is an invariant violation this
@@ -381,7 +382,7 @@ type Deps struct {
 // ProbeFunc probes ONE workspace's kernel lock, deriving the path from the run
 // directory and the worktree. It takes the two inputs rather than a path so
 // the whole derive-and-probe step is one injection point.
-type ProbeFunc func(runDir, workspaceDir string) (sessionlock.State, error)
+type ProbeFunc func(runDir, workspaceDir string) (shimapi.State, error)
 
 // SocketProbeFunc probes ONE workspace's shim socket path for a listener.
 type SocketProbeFunc func(socketPath string) (shimsocket.State, error)
@@ -400,12 +401,12 @@ type StartFunc func(ctx context.Context, ws ids.WorkspaceID) error
 // is never reported as free.
 func probeWorkspaceLock(log dlog.Logger) ProbeFunc {
 	log = log.With(dlog.Context{"component": "daemon.boot.probe_workspace_lock"})
-	return func(runDir, workspaceDir string) (sessionlock.State, error) {
+	return func(runDir, workspaceDir string) (shimapi.State, error) {
 		path, err := sessionlock.WorkspaceLockPath(runDir, workspaceDir)
 		if err != nil {
 			log.Error("daemon.boot.probe_workspace_lock", "could not derive the workspace lock path",
 				dlog.Context{"run_dir": runDir, "workspace_dir": workspaceDir, "error": err.Error()})
-			return sessionlock.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
+			return shimapi.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
 		}
 		return sessionlock.ProbeWithLog(log, path)
 	}

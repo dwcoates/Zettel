@@ -5,27 +5,27 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/deployapi"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 )
 
 func TestStandDownsFuncForwardsTheWorkspace(t *testing.T) {
 	// Arrange
 	var got ids.WorkspaceID
-	var trigger drain.WithheldTrigger
-	standDowns := standDownsFunc(func(ws ids.WorkspaceID, why drain.WithheldTrigger) { got, trigger = ws, why })
+	var trigger deployapi.WithheldTrigger
+	standDowns := standDownsFunc(func(ws ids.WorkspaceID, why deployapi.WithheldTrigger) { got, trigger = ws, why })
 
 	// Act
-	standDowns.StandDownWithheld("ws-1", drain.WithheldCacheLapse)
+	standDowns.StandDownWithheld("ws-1", deployapi.WithheldCacheLapse)
 
 	// Assert
 	if got != "ws-1" {
 		t.Fatalf("stood down %q, want ws-1", got)
 	}
-	if trigger != drain.WithheldCacheLapse {
+	if trigger != deployapi.WithheldCacheLapse {
 		t.Fatalf("trigger = %s, want cache_lapse", trigger)
 	}
 }

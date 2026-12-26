@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -51,7 +50,7 @@ func TestTheFleetReportsEveryBringUpStep(t *testing.T) {
 				Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 		}, want: []string{"waking", "serving", "resuming", "up"}},
 		{name: "an adopted survivor", arrange: func(f *fleetFixture) {
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 			f.socketState = shimsocket.StateLive
 		}, want: []string{"starting_session", "serving", "up"}},
 		{name: "a resume parked at its cold gate", arrange: func(f *fleetFixture) {

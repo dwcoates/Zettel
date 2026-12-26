@@ -46,7 +46,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
@@ -823,7 +822,7 @@ type ExitFunc func(ctx context.Context) error
 
 // LockProbeFunc probes one workspace's shim-held kernel lock. StateUnknown is
 // NEVER read as free.
-type LockProbeFunc func(workspaceDir string) (sessionlock.State, error)
+type LockProbeFunc func(workspaceDir string) (shimapi.State, error)
 
 // Freeness answers a workspace's freeness right now.
 type Freeness interface {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/buildreport"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 )
 
 // outcome answers one component's decision out of a result.
@@ -374,7 +374,7 @@ func TestAMovingDaemonLeavesTheElispReloadToItsSuccessor(t *testing.T) {
 	// Arrange: this daemon runs the OLD build, and an Emacs runs older elisp.
 	h := newHarness(t)
 	h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
-	h.rollout.acceptance = rollout.HandoverAcceptance{Workspaces: 1}
+	h.rollout.acceptance = deployapi.HandoverAcceptance{Workspaces: 1}
 	h.clients.emacs = []EmacsClient{{ID: "stale", Build: "older"}}
 
 	// Act
@@ -504,7 +504,7 @@ func TestAStaleDaemonIsHandedOverAndItsSuccessorTakesTheRest(t *testing.T) {
 			// Arrange: this daemon runs the OLD build.
 			h := newHarness(t)
 			h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
-			h.rollout.acceptance = rollout.HandoverAcceptance{Workspaces: 2, Busy: 1}
+			h.rollout.acceptance = deployapi.HandoverAcceptance{Workspaces: 2, Busy: 1}
 
 			// Act
 			result, err := h.d.Deploy(context.Background(), tc.force)
@@ -550,7 +550,7 @@ func TestAStaleDaemonAcrossALayoutChangeIsRestartedNotHandedOver(t *testing.T) {
 			h := newHarness(t)
 			h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
 			h.freshLayout = runningLayout + 1
-			h.rollout.acceptance = rollout.HandoverAcceptance{Workspaces: 2, Busy: 1}
+			h.rollout.acceptance = deployapi.HandoverAcceptance{Workspaces: 2, Busy: 1}
 
 			// Act
 			result, err := h.d.Deploy(context.Background(), tc.force)
@@ -728,13 +728,13 @@ func TestARefusedRestartIsTheDeploysAnswer(t *testing.T) {
 	h := newHarness(t)
 	h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
 	h.freshLayout = runningLayout + 1
-	h.rollout.restartErr = &rollout.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-a"}}
+	h.rollout.restartErr = &deployapi.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-a"}}
 
 	// Act
 	_, err := h.d.Deploy(context.Background(), false)
 
 	// Assert
-	var inFlight *rollout.ErrAlreadyRollingOut
+	var inFlight *deployapi.ErrAlreadyRollingOut
 	if !errors.As(err, &inFlight) {
 		t.Fatalf("Deploy = %v, want the restart's refusal", err)
 	}
@@ -747,13 +747,13 @@ func TestARefusedHandoverIsTheDeploysAnswer(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
-	h.rollout.handErr = &rollout.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-a"}}
+	h.rollout.handErr = &deployapi.ErrAlreadyRollingOut{WaitingOn: []ids.WorkspaceID{"ws-a"}}
 
 	// Act
 	_, err := h.d.Deploy(context.Background(), false)
 
 	// Assert
-	var inFlight *rollout.ErrAlreadyRollingOut
+	var inFlight *deployapi.ErrAlreadyRollingOut
 	if !errors.As(err, &inFlight) {
 		t.Fatalf("Deploy = %v, want the handover's refusal", err)
 	}
@@ -914,14 +914,14 @@ func TestADeployIsRefused(t *testing.T) {
 		{
 			name:    "by a successor still joining",
 			arrange: func(h *harness) { h.rollout.joining = true },
-			want:    func(err error) bool { return errors.Is(err, rollout.ErrJoining) },
+			want:    func(err error) bool { return errors.Is(err, deployapi.ErrJoining) },
 			wantLog: "refused a deploy asked of a successor still joining",
 		},
 		{
 			name:    "while a handover is in flight",
 			arrange: func(h *harness) { h.rollout.rolling = []ids.WorkspaceID{"ws-a"} },
 			want: func(err error) bool {
-				var inFlight *rollout.ErrAlreadyRollingOut
+				var inFlight *deployapi.ErrAlreadyRollingOut
 				return errors.As(err, &inFlight) && len(inFlight.WaitingOn) == 1
 			},
 			wantLog: "refused a deploy while a handover is in flight",
@@ -1308,13 +1308,13 @@ func TestADeployRefusedWhileJoiningLeavesTheLandingOwed(t *testing.T) {
 	h.rollout.joining = true
 
 	// Act: a refused deploy must not consume the landing.
-	if _, err := h.d.Deploy(context.Background(), false); !errors.Is(err, rollout.ErrJoining) {
+	if _, err := h.d.Deploy(context.Background(), false); !errors.Is(err, deployapi.ErrJoining) {
 		t.Fatalf("Deploy = %v, want ErrJoining", err)
 	}
 	h.d.mu.Lock()
 	h.d.landed = true
 	h.d.mu.Unlock()
-	if _, err := h.d.Deploy(context.Background(), false); !errors.Is(err, rollout.ErrJoining) {
+	if _, err := h.d.Deploy(context.Background(), false); !errors.Is(err, deployapi.ErrJoining) {
 		t.Fatalf("Deploy = %v, want ErrJoining", err)
 	}
 

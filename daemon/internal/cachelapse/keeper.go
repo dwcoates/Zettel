@@ -73,6 +73,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
@@ -86,7 +87,6 @@ import (
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
@@ -185,7 +185,7 @@ var ErrNoSession = errors.New("cachelapse: the shim holds no session")
 // StandDowns stands a withheld workspace's session down as the idle sweep
 // does, never under a turn (drain.Controller).
 type StandDowns interface {
-	StandDownWithheld(ws ids.WorkspaceID, trigger drain.WithheldTrigger)
+	StandDownWithheld(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger)
 }
 
 // Deps are the Keeper's collaborators. Every one is REQUIRED.
@@ -229,7 +229,7 @@ type Deps struct {
 	// CycleDown asks for WS's session to be stood down after the keep-alive
 	// asked at BEAT (drain.Controller.CycleDownThen), calling DONE, when
 	// given, once the stand-down settles: a keep-live run waits on it.
-	CycleDown func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome))
+	CycleDown func(ws ids.WorkspaceID, beat time.Time, done func(deployapi.CycleOutcome))
 	// ColdDown asks for WS's session to be parked the moment its cache is
 	// known cold at SINCE (drain.Controller.ColdDown): a cold cache owes no
 	// keep-alive, so the keep-alive cycle never parks it. ATGATE is a cold gate
@@ -352,7 +352,7 @@ type edge struct {
 	// run and stoodDown are a keep-live run and how its stand-down settled
 	// (edgeKeepLiveStoodDown).
 	run       *keepLiveRun
-	stoodDown drain.CycleOutcome
+	stoodDown deployapi.CycleOutcome
 	// sent is when an inherited keep-alive was sent (edgeKeepaliveInherited).
 	sent time.Time
 	// why names the edge for the records.
@@ -1020,7 +1020,7 @@ func (k *Keeper) lapse(ctx context.Context, ws ids.WorkspaceID, now time.Time) b
 	}
 	k.deps.Telemetry.CountLapse(ws, LapseStoodDown)
 	log.Info(opLapse, "the workspace's cache lapsed; its session is stood down", dlog.Merge(lapseFields(*record.CacheLapse), dlog.Context{"backlogged": record.InBacklog(), "closed": record.Finished}))
-	k.deps.StandDowns.StandDownWithheld(ws, drain.WithheldCacheLapse)
+	k.deps.StandDowns.StandDownWithheld(ws, deployapi.WithheldCacheLapse)
 	return true
 }
 

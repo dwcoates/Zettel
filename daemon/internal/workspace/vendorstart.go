@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -68,9 +68,9 @@ func vendorRetryDelay(failed uint32) time.Duration {
 
 // ErrVendorStartCancelled is the cause a vendor-start run ends with when a
 // restart cancels it (Fleet.CancelVendorStart). It wraps
-// rollout.ErrResumeRestarted, so a relaunch whose resume it ended stands its
+// deployapi.ErrResumeRestarted, so a relaunch whose resume it ended stands its
 // shim down and relaunches rather than failing.
-var ErrVendorStartCancelled = fmt.Errorf("workspace: the vendor-start retry run was ended by a restart: %w", rollout.ErrResumeRestarted)
+var ErrVendorStartCancelled = fmt.Errorf("workspace: the vendor-start retry run was ended by a restart: %w", deployapi.ErrResumeRestarted)
 
 // startLabel is the verdict a StartSession REFUSAL carries: whether asking
 // again can help, and whether it was the vendor that failed (rather than the

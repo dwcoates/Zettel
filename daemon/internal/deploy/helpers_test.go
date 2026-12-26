@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -27,7 +28,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/rollout"
 )
 
 // instant is the fixed instant every test's arithmetic starts from.
@@ -238,7 +238,7 @@ type fakeRollout struct {
 	rolling       []ids.WorkspaceID
 	handovers     []bool
 	// asks is every handover's and restart's ask, in order.
-	asks    []rollout.Ask
+	asks    []deployapi.Ask
 	handErr error
 	// onHandOver runs inside the handover, before it answers.
 	onHandOver func()
@@ -250,10 +250,10 @@ type fakeRollout struct {
 	// registered are the stale workspaces whose bounce the registry
 	// REGISTERS behind their work rather than taking now.
 	registered map[ids.WorkspaceID]bool
-	acceptance rollout.HandoverAcceptance
+	acceptance deployapi.HandoverAcceptance
 }
 
-func (r *fakeRollout) HandOver(_ context.Context, ask rollout.Ask) (rollout.HandoverAcceptance, error) {
+func (r *fakeRollout) HandOver(_ context.Context, ask deployapi.Ask) (deployapi.HandoverAcceptance, error) {
 	force := ask.Force
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -267,7 +267,7 @@ func (r *fakeRollout) HandOver(_ context.Context, ask rollout.Ask) (rollout.Hand
 	return acc, r.handErr
 }
 
-func (r *fakeRollout) Restart(_ context.Context, ask rollout.Ask) (rollout.HandoverAcceptance, error) {
+func (r *fakeRollout) Restart(_ context.Context, ask deployapi.Ask) (deployapi.HandoverAcceptance, error) {
 	force := ask.Force
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -278,18 +278,18 @@ func (r *fakeRollout) Restart(_ context.Context, ask rollout.Ask) (rollout.Hando
 	return acc, r.restartErr
 }
 
-func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (rollout.StaleCheck, error) {
+func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (deployapi.StaleCheck, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.checks = append(r.checks, force)
 	if err := r.checkErr[ws]; err != nil {
-		return rollout.StaleCheck{}, err
+		return deployapi.StaleCheck{}, err
 	}
 	if !r.stale[ws] {
-		return rollout.StaleCheck{Reported: "fresh", Installed: "fresh"}, nil
+		return deployapi.StaleCheck{Reported: "fresh", Installed: "fresh"}, nil
 	}
 	now := force || !r.registered[ws]
-	return rollout.StaleCheck{Stale: true, Reported: "old", Installed: "fresh", Bounce: bounce.Decision{Now: now, Forced: force}}, nil
+	return deployapi.StaleCheck{Stale: true, Reported: "old", Installed: "fresh", Bounce: bounce.Decision{Now: now, Forced: force}}, nil
 }
 
 func (r *fakeRollout) Joining() bool {

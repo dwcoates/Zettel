@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/worktreereap"
 )
@@ -205,7 +205,7 @@ func TestOpenRunsTheBuildStalenessCheck(t *testing.T) {
 	}
 
 	// Assert.
-	if len(f.rollout.relaunches) != 1 || f.rollout.relaunches[0].Reason != rollout.ReasonBuildStale {
+	if len(f.rollout.relaunches) != 1 || f.rollout.relaunches[0].Reason != deployapi.ReasonBuildStale {
 		t.Fatalf("relaunches = %+v, want one build-staleness bounce", f.rollout.relaunches)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 )
@@ -22,17 +22,17 @@ func TestTheReconciliationMatrixNamesEachDisposition(t *testing.T) {
 	cases := []struct {
 		name   string
 		intent Intent
-		lock   sessionlock.State
+		lock   shimapi.State
 		want   DispositionKind
 	}{
-		{"a session meant to survive whose lock is held", IntentPreserve, sessionlock.StateHeld, DispositionPreserved},
-		{"a session meant to survive whose lock is free", IntentPreserve, sessionlock.StateFree, DispositionDied},
-		{"a session meant to end whose lock is free", IntentStandDown, sessionlock.StateFree, DispositionRolled},
-		{"a session meant to end whose lock is held", IntentStandDown, sessionlock.StateHeld, DispositionUnknown},
-		{"a probe that could not tell about a preserved session", IntentPreserve, sessionlock.StateUnknown, DispositionUnknown},
-		{"a probe that could not tell about a stood-down session", IntentStandDown, sessionlock.StateUnknown, DispositionUnknown},
-		{"a workspace with no shim whose lock is free", IntentNoSession, sessionlock.StateFree, DispositionPreserved},
-		{"a workspace with no shim whose probe could not tell", IntentNoSession, sessionlock.StateUnknown, DispositionPreserved},
+		{"a session meant to survive whose lock is held", IntentPreserve, shimapi.StateHeld, DispositionPreserved},
+		{"a session meant to survive whose lock is free", IntentPreserve, shimapi.StateFree, DispositionDied},
+		{"a session meant to end whose lock is free", IntentStandDown, shimapi.StateFree, DispositionRolled},
+		{"a session meant to end whose lock is held", IntentStandDown, shimapi.StateHeld, DispositionUnknown},
+		{"a probe that could not tell about a preserved session", IntentPreserve, shimapi.StateUnknown, DispositionUnknown},
+		{"a probe that could not tell about a stood-down session", IntentStandDown, shimapi.StateUnknown, DispositionUnknown},
+		{"a workspace with no shim whose lock is free", IntentNoSession, shimapi.StateFree, DispositionPreserved},
+		{"a workspace with no shim whose probe could not tell", IntentNoSession, shimapi.StateUnknown, DispositionPreserved},
 	}
 
 	for _, tc := range cases {
@@ -50,14 +50,14 @@ func TestTheReconciliationMatrixNamesEachDisposition(t *testing.T) {
 
 // reconcileOne writes a one-session manifest with the given intent and lock
 // state, then reconciles it.
-func reconcileOne(t *testing.T, h *harness, intent Intent, lock sessionlock.State) (ids.WorkspaceID, []Disposition) {
+func reconcileOne(t *testing.T, h *harness, intent Intent, lock shimapi.State) (ids.WorkspaceID, []Disposition) {
 	t.Helper()
 	return reconcileOnePID(t, h, intent, lock, 4242)
 }
 
 // reconcileOnePID is reconcileOne with the manifest entry's shim pid chosen,
 // because a pid of zero is what "no process" means on the wire.
-func reconcileOnePID(t *testing.T, h *harness, intent Intent, lock sessionlock.State, pid int) (ids.WorkspaceID, []Disposition) {
+func reconcileOnePID(t *testing.T, h *harness, intent Intent, lock shimapi.State, pid int) (ids.WorkspaceID, []Disposition) {
 	t.Helper()
 	ws, dir := h.workspace(t)
 	h.setLock(dir, lock)
@@ -81,7 +81,7 @@ func TestReconcileAnswersOneDispositionPerSession(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, got := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	ws, got := reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 
 	// Assert
 	if len(got) != 1 || got[0].Workspace != ws || got[0].Kind != DispositionPreserved {
@@ -94,7 +94,7 @@ func TestAPreservedSessionsRecordIsAlreadyResolved(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	ws, _ := reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
@@ -111,7 +111,7 @@ func TestARolledSessionsRecordIsAlreadyResolved(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, _ := reconcileOne(t, h, IntentStandDown, sessionlock.StateFree)
+	ws, _ := reconcileOne(t, h, IntentStandDown, shimapi.StateFree)
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
@@ -148,7 +148,7 @@ func diedRecord(t *testing.T) viewstate.Fault {
 	h := newHarness(t)
 	recorder := &recordingDB{State: h.c.deps.DB}
 	h.c.deps.DB = recorder
-	reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
+	reconcileOne(t, h, IntentPreserve, shimapi.StateFree)
 	if len(recorder.opened) != 1 {
 		t.Fatalf("records opened = %d, want exactly one for the dead session", len(recorder.opened))
 	}
@@ -167,7 +167,7 @@ func TestASessionThatSilentlyDiedLeavesNoOpenFault(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
+	ws, _ := reconcileOne(t, h, IntentPreserve, shimapi.StateFree)
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceDied})
 
 	// Assert
@@ -194,7 +194,7 @@ func TestAnUndeterminableSessionLeavesAnOpenFault(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, _ := reconcileOne(t, h, IntentStandDown, sessionlock.StateHeld)
+	ws, _ := reconcileOne(t, h, IntentStandDown, shimapi.StateHeld)
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 
 	// Assert
@@ -254,14 +254,14 @@ func TestNoManifestAnswersEachSurvivorsDisposition(t *testing.T) {
 		{
 			name: "a lock-held session nobody adopted is unknown",
 			survivors: func(ws ids.WorkspaceID) Survivors {
-				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}
+				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateHeld}}}
 			},
 			want: DispositionUnknown,
 		},
 		{
 			name: "a session whose lock could not be read is unknown",
 			survivors: func(ws ids.WorkspaceID) Survivors {
-				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateUnknown}}}
+				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateUnknown}}}
 			},
 			want: DispositionUnknown,
 		},
@@ -302,7 +302,7 @@ func TestNoManifestLeavesAnOpenBounceUnknownOnlyForASessionNobodyAdopted(t *test
 		{
 			name: "a session nobody adopted stands open",
 			survivors: func(ws ids.WorkspaceID) Survivors {
-				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}
+				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateHeld}}}
 			},
 			wantOpen: 1,
 		},
@@ -346,7 +346,7 @@ func TestNoManifestRecordsItsSurvivorsAtTheirLevel(t *testing.T) {
 		{
 			name: "a survivor nobody adopted warns",
 			survivors: func(ws ids.WorkspaceID) Survivors {
-				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}
+				return Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateHeld}}}
 			},
 			wantWarn: 2,
 		},
@@ -434,7 +434,7 @@ func TestAnUndeterminedBounceStandsOncePerWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	survivors := Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}
+	survivors := Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateHeld}}}
 
 	// Act
 	for boot := range 3 {
@@ -467,7 +467,7 @@ func TestAnUndeterminedBounceIsRecordedWhenWhatStandsCannotBeRead(t *testing.T) 
 	h.c.deps.DB = unreadableFaultsDB{State: h.c.deps.DB}
 
 	// Act
-	if _, err := h.c.Reconcile(context.Background(), Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}); err != nil {
+	if _, err := h.c.Reconcile(context.Background(), Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: shimapi.StateHeld}}}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
 
@@ -504,7 +504,7 @@ func TestAManifestSessionThisBootAdoptedIsPreserved(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			ws, dir := h.workspace(t)
-			h.setLock(dir, sessionlock.StateHeld)
+			h.setLock(dir, shimapi.StateHeld)
 			if err := h.c.writeManifest(context.Background(), Manifest{
 				Daemon: previousInstance, WrittenAt: instant,
 				Sessions: []ManifestSession{{Workspace: ws, Dir: dir, ShimPID: 4242, Intent: IntentStandDown}},
@@ -557,7 +557,7 @@ func TestAPreservedDispositionKeepsTheGenericKind(t *testing.T) {
 	// Arrange, Act: an ordinary disposition is accounting, not a fault the
 	// host view renders, so it stays under the generic kind.
 	h := newHarness(t)
-	_, got := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	_, got := reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 
 	// Assert
 	if len(got) != 1 || got[0].Kind != DispositionPreserved {
@@ -641,7 +641,7 @@ func TestABounceDispositionIsDeferredWhileTheHandleIsReadOnly(t *testing.T) {
 	h.c.deps.DB = handle
 
 	// Act
-	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
+	ws, _ := reconcileOne(t, h, IntentPreserve, shimapi.StateFree)
 
 	// Assert: nothing was written, and the accounting is standing.
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
@@ -664,7 +664,7 @@ func TestTheDeferredBounceDispositionsAreWrittenAtThePromotion(t *testing.T) {
 	recorder := &recordingDB{State: h.c.deps.DB}
 	handle := &toggleReadOnlyDB{State: recorder, readOnly: true}
 	h.c.deps.DB = handle
-	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
+	ws, _ := reconcileOne(t, h, IntentPreserve, shimapi.StateFree)
 
 	// Act
 	if err := handle.Promote(context.Background()); err != nil {
@@ -686,7 +686,7 @@ func TestAHeadlessWorkspaceReconcilesSilently(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	ws, got := reconcileOnePID(t, h, IntentNoSession, sessionlock.StateFree, 0)
+	ws, got := reconcileOnePID(t, h, IntentNoSession, shimapi.StateFree, 0)
 	open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultBounceDisposition})
 
 	// Assert
@@ -710,7 +710,7 @@ func TestAManifestEntryWithNoPidIsNeverAnUnknownDisposition(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	_, got := reconcileOnePID(t, h, IntentPreserve, sessionlock.StateUnknown, 0)
+	_, got := reconcileOnePID(t, h, IntentPreserve, shimapi.StateUnknown, 0)
 
 	// Assert
 	if len(got) != 1 || got[0].Kind != DispositionPreserved {
@@ -744,7 +744,7 @@ func TestReconcileRetiresTheManifestOnceEveryDispositionIsRecorded(t *testing.T)
 	h := newHarness(t)
 
 	// Act
-	reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 
 	// Assert
 	if manifestExists(t, h) {
@@ -755,7 +755,7 @@ func TestReconcileRetiresTheManifestOnceEveryDispositionIsRecorded(t *testing.T)
 func TestASecondBootFindsNoManifestToAccountFor(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
+	reconcileOne(t, h, IntentPreserve, shimapi.StateFree)
 
 	// Act
 	got, err := h.c.Reconcile(context.Background(), Survivors{})
@@ -772,7 +772,7 @@ func TestAManifestWhoseAccountingWasDeferredIsKept(t *testing.T) {
 	h.c.deps.DB = &toggleReadOnlyDB{State: h.c.deps.DB, readOnly: true}
 
 	// Act
-	reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 
 	// Assert
 	if !manifestExists(t, h) {
@@ -785,7 +785,7 @@ func TestWritingTheDeferredDispositionsRetiresTheManifest(t *testing.T) {
 	h := newHarness(t)
 	handle := &toggleReadOnlyDB{State: h.c.deps.DB, readOnly: true}
 	h.c.deps.DB = handle
-	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	ws, _ := reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 	if err := handle.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
 	}
@@ -808,8 +808,8 @@ func reconcileTwoReadOnly(t *testing.T, h *harness) (first, second ids.Workspace
 	h.c.deps.DB = handle
 	first, firstDir := h.workspace(t)
 	second, secondDir := h.workspace(t)
-	h.setLock(firstDir, sessionlock.StateFree)
-	h.setLock(secondDir, sessionlock.StateFree)
+	h.setLock(firstDir, shimapi.StateFree)
+	h.setLock(secondDir, shimapi.StateFree)
 	if err := h.c.writeManifest(context.Background(), Manifest{
 		Daemon: previousInstance, WrittenAt: instant,
 		Sessions: []ManifestSession{
@@ -892,7 +892,7 @@ func TestAManifestWhoseRecordFailedIsKept(t *testing.T) {
 	h.c.deps.DB = refusingFaultsDB{State: h.c.deps.DB}
 
 	// Act
-	reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
+	reconcileOne(t, h, IntentPreserve, shimapi.StateHeld)
 
 	// Assert
 	if !manifestExists(t, h) {

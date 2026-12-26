@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergelogs"
 	"zettel/daemon/internal/promptapi"
@@ -433,10 +434,10 @@ type Verbs interface {
 	//
 	// A CALLER THAT ALSO HOLDS THE WORKSPACE'S STARTS TAKES THIS FIRST
 	// (holdDirGate).
-	HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error)
+	HoldMove(ctx context.Context, ws ids.WorkspaceID) (deployapi.HeldMove, error)
 	// TryHoldMove is HoldMove with no wait: false says something else holds
 	// the directory.
-	TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error)
+	TryHoldMove(ws ids.WorkspaceID) (deployapi.HeldMove, bool, error)
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// FinishMovingMoves finishes, at boot and before the registry is read,

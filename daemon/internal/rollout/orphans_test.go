@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -122,7 +122,7 @@ func TestTheTakeoverDialsNoShimForAFreeLock(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphan(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 
 	// Act
 	takeOver(h)
@@ -158,7 +158,7 @@ func TestTheTakeoverOfAFreeLock(t *testing.T) {
 					t.Fatalf("ParkSession: %v", err)
 				}
 			}
-			h.setLock(record.Dir, sessionlock.StateFree)
+			h.setLock(record.Dir, shimapi.StateFree)
 			h.fleet.mu.Lock()
 			h.fleet.listening[ws] = tt.listening
 			h.fleet.mu.Unlock()
@@ -200,7 +200,7 @@ func TestTheTakeoverDoesNotReadAnUnreadableLockAsHeld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
-	h.setLock(record.Dir, sessionlock.StateUnknown)
+	h.setLock(record.Dir, shimapi.StateUnknown)
 	h.mu.Lock()
 	h.lockErr[record.Dir] = errors.New("arranged: the lock could not be read")
 	h.mu.Unlock()
@@ -314,7 +314,7 @@ func TestTheTakeoverStartsNoSessionForAFreeLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
-	h.setLock(record.Dir, sessionlock.StateFree)
+	h.setLock(record.Dir, shimapi.StateFree)
 
 	// Act
 	takeOver(h)
@@ -336,7 +336,7 @@ func TestTheTakeoverStartsTheSessionOfAFreeLockAtAColdGate(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphan(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
@@ -380,7 +380,7 @@ func TestTheTakeoverStartsNoSessionForAClosedWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphanLinked(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestTheTakeoverLeavesAHandedOverWorkspaceToItsAdoption(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphan(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	h.c.mu.Lock()
 	if h.c.joining == nil {
 		h.c.joining = map[ids.WorkspaceID]bool{}
@@ -432,13 +432,13 @@ func TestTheTakeoverSettlesEachRowItDecidesOnce(t *testing.T) {
 	}{
 		{name: "a row at a cold gate after its start raised the gate", started: true, arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphan(t, h)
-			lockOf(t, h, ws, sessionlock.StateFree)
+			lockOf(t, h, ws, shimapi.StateFree)
 			h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 			return ws
 		}},
 		{name: "a row whose shim was not up at once", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphan(t, h)
-			lockOf(t, h, ws, sessionlock.StateFree)
+			lockOf(t, h, ws, shimapi.StateFree)
 			return ws
 		}},
 		{name: "a row whose orphaned shim is adopted", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
@@ -457,7 +457,7 @@ func TestTheTakeoverSettlesEachRowItDecidesOnce(t *testing.T) {
 		}},
 		{name: "a row whose lock could not be read", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphan(t, h)
-			lockOf(t, h, ws, sessionlock.StateUnknown)
+			lockOf(t, h, ws, shimapi.StateUnknown)
 			return ws
 		}},
 	}
@@ -489,7 +489,7 @@ func TestTheTakeoverSettlesNoHandedOverRow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := orphan(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	h.c.mu.Lock()
 	h.c.joining = map[ids.WorkspaceID]bool{ws: true}
 	h.c.owned = map[ids.WorkspaceID]bool{ws: true}
@@ -513,7 +513,7 @@ func TestATakeoverWithAnElderRunningSettlesNoRowUntilTheOrphanPassDecidesIt(t *t
 	release := make(chan struct{})
 	h := newHarness(t, withElder(t, release))
 	ws := orphan(t, h)
-	lockOf(t, h, ws, sessionlock.StateFree)
+	lockOf(t, h, ws, shimapi.StateFree)
 	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act: the takeover settles with the elder still running.
@@ -591,7 +591,7 @@ func TestARowTheOrphanPassWillNotDecideIsSettledOnTheEventThatSaysSo(t *testing.
 			// Its session is only ever started by the orphan pass: a shim left
 			// running would be recovered, and settled, at its daemon's end.
 			undecided := orphan(t, h)
-			lockOf(t, h, undecided, sessionlock.StateFree)
+			lockOf(t, h, undecided, shimapi.StateFree)
 			handed, _ := h.workspace(t)
 			h.c.mu.Lock()
 			h.c.joining = map[ids.WorkspaceID]bool{handed: true}

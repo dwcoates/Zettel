@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -30,7 +31,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/standdown"
 	"zettel/logging/clock"
 )
@@ -992,10 +992,10 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		case probeErr != nil:
 			c.log.Log(dlog.LevelWarn, opAdopt, probeUntold,
 				dlog.WithCause(fields, probeErr))
-		case state == sessionlock.StateFree:
+		case state == shimapi.StateFree:
 			c.log.Debug(opAdopt, "no shim holds this workspace's lock; adopting its facts with no session", fields)
 			dial = false
-		case state == sessionlock.StateUnknown:
+		case state == shimapi.StateUnknown:
 			// "Could not tell" is NEVER read as free, and it is never read as
 			// held either: it is said out loud.
 			c.log.Log(dlog.LevelWarn, opAdopt, probeUntold, fields)

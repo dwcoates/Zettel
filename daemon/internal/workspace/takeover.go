@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
@@ -105,7 +105,7 @@ func (f *Fleet) Lost(ws ids.WorkspaceID, reason string) {
 // TakeUp has C take the running session over that DETACHED names, and makes C
 // the workspace's shim in place of the one that let go. The watcher stays, with
 // the turn, the live work and every wait standing on it. An error leaves the
-// fleet as it was, and C is the caller's to end; rollout.ErrTakenAway says that
+// fleet as it was, and C is the caller's to end; deployapi.ErrTakenAway says that
 // a stop took the session meanwhile and C is ended.
 func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error {
 	record, err := f.deps.DB.Workspace(ctx, ws)
@@ -143,10 +143,10 @@ func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 			Actor: "workspace.take_over", Reason: "the workspace's session was stopped while it moved to this shim", Force: true,
 		}); err != nil {
 			log.Error(opTakeOver, "the session was stopped while it moved to a new shim, and that shim could not be stopped", dlog.Context{"shim_pid": c.PID(), "cause": err.Error()})
-			return fmt.Errorf("workspace: take up %q's session: stop the new shim: %w: %w", ws, rollout.ErrTakenAway, err)
+			return fmt.Errorf("workspace: take up %q's session: stop the new shim: %w: %w", ws, deployapi.ErrTakenAway, err)
 		}
 		log.Info(opTakeOver, "the session was stopped while it moved to a new shim; that shim is stopped too", dlog.Context{"shim_pid": c.PID()})
-		return fmt.Errorf("workspace: take up %q's session: %w", ws, rollout.ErrTakenAway)
+		return fmt.Errorf("workspace: take up %q's session: %w", ws, deployapi.ErrTakenAway)
 	}
 	f.noteReapLocked(ws, letGo.client)
 	f.sessions[ws] = &live{client: c, watcher: letGo.watcher, configDir: letGo.configDir, hostSessionID: letGo.hostSessionID, sessionStarted: true}
