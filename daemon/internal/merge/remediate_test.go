@@ -532,7 +532,7 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
 	// Arrange: the wait runs out while the merge still ends.
 	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+	h.outlived(letGoBound)
 	r, _ := stepAsideRun(t, h, mergestate.MergeRemediating)
 	h.db.mu.Lock()
 	h.db.queues[h.repoKey()][0].Aside = mergestate.MergeAsideWaitingConflicts

@@ -365,7 +365,7 @@ to every harness, fake and fixture a test uses, in every language.
   `clocktest.Fake` (`zettel/logging/clock/clocktest`: `Advance` moves it,
   `AwaitArmed` waits until the code under test has armed the wait, `NextAsked`
   answers a loop's waits one by one, `ElapseWhen` runs a whole schedule in no
-  time), vitest fake timers, ERT's stubbed `current-time`. No Go file writes a
+  time, `ExpireWhen` ends a context as it is made), vitest fake timers, ERT's stubbed `current-time`. No Go file writes a
   clock of its own, in tests or production
   (`TestNoOtherPackageWritesItsOwnClock`), and a test that only needs an
   instant passes a fixed one. A

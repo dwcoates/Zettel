@@ -56,7 +56,7 @@ func TestHoldMainCheckout(t *testing.T) {
 	}{
 		{name: "a checkout nobody writes is held at once", wait: time.Minute},
 		{name: "one being written is refused with no wait", held: true, want: errMainCheckoutHeld},
-		{name: "one written for the whole wait is refused", held: true, wait: time.Millisecond, want: errMainCheckoutHeld, wantWaited: true},
+		{name: "one written for the whole wait is refused", held: true, wait: mainCheckoutWait, want: errMainCheckoutHeld, wantWaited: true},
 		{name: "a wait its caller's work ended under answers why", held: true, ended: true, wait: time.Minute, want: gone, wantWaited: true},
 		{name: "a lock that cannot be opened is its error", broken: true, wait: time.Minute},
 	}
@@ -64,6 +64,7 @@ func TestHoldMainCheckout(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
+			h.outlived(mainCheckoutWait)
 			ctx, cancel := context.WithCancelCause(context.Background())
 			defer cancel(nil)
 			if tt.held {
@@ -151,7 +152,7 @@ func TestAQueuedMergeLandsOnlyUnderTheMainCheckoutsLock(t *testing.T) {
 		{name: "a checkout nobody writes is landed on", arrange: func(*testing.T, *harness) {}, lands: true},
 		{name: "one written for the whole wait fails the merge, landing nothing", arrange: func(t *testing.T, h *harness) {
 			writeCheckout(t, h, h.repoKey())
-			h.o.checkoutBound = time.Millisecond
+			h.outlived(mainCheckoutWait)
 		}},
 	}
 	for _, tt := range tests {
@@ -287,7 +288,7 @@ func TestAMergeLandedWithItsBatchConcludesWhateverHoldsTheCheckout(t *testing.T)
 			// Arrange: the batch's deploy runs between its landing and alpha's end.
 			b := batching(t, "alpha", "beta")
 			b.chooses(t, "alpha beta")
-			b.h.o.checkoutBound = time.Millisecond
+			b.h.outlived(mainCheckoutWait)
 			var once sync.Once
 			b.h.hooks.onRun = func([]string) {
 				once.Do(func() {
@@ -327,7 +328,7 @@ func TestAMergeResumedAtItsCommitWaitsForTheCheckoutsLock(t *testing.T) {
 	h.git.refs["HEAD"] = resumeTip
 	h.git.refs["feature"] = gatedHead
 	writeCheckout(t, h, h.repoKey())
-	h.o.checkoutBound = time.Millisecond
+	h.outlived(mainCheckoutWait)
 
 	// Act
 	resume(t, h)
@@ -353,7 +354,7 @@ func TestAMergeResumedAfterItsFastForwardHasLandedWhateverHoldsTheCheckout(t *te
 	h.git.refs["HEAD"] = mergeSHA
 	h.git.tagsMerged = []string{"0.4.7"}
 	writeCheckout(t, h, h.repoKey())
-	h.o.checkoutBound = time.Millisecond
+	h.outlived(mainCheckoutWait)
 
 	// Act
 	resume(t, h)
@@ -378,7 +379,7 @@ func TestHoldCheckout(t *testing.T) {
 		{name: "a checkout nobody writes is held until its release", arrange: func(*testing.T, *harness) {}, held: true},
 		{name: "one written for the whole wait is refused", want: errMainCheckoutHeld, arrange: func(t *testing.T, h *harness) {
 			writeCheckout(t, h, h.repoKey())
-			h.o.checkoutBound = time.Millisecond
+			h.outlived(mainCheckoutWait)
 		}},
 		{name: "a directory in no repository is its error", arrange: func(_ *testing.T, h *harness) {
 			h.git.commonDirErr = errors.New("not a repository")
@@ -450,7 +451,7 @@ func TestALeadsLandingWhoseWaitForTheCheckoutRunsOutIsSentBackNamingTheLock(t *t
 	// Arrange
 	h := finishing(t)
 	writeCheckout(t, h, deployCheckKey(h))
-	h.o.checkoutBound = time.Millisecond
+	h.outlived(mainCheckoutWait)
 
 	// Act
 	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)

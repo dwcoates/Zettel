@@ -46,6 +46,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // MergeFacts is what the footer and the sidebar read back. It aliases the
@@ -1020,6 +1021,10 @@ type Deps struct {
 	// Now is the clock. Injected so a ledger interval and a terminal stamp are
 	// assertable without a real one.
 	Now func() time.Time
+	// Waits is the clock every wait the orchestrator bounds ends on, and every
+	// step it puts off is scheduled on, so a test ends a bound by moving it. Nil
+	// is the machine's own.
+	Waits clock.Source
 	// Meter records the merge queue's metrics (runtimemetrics.Surface): how
 	// long each merge stage took, and the deploy deploy checks. REQUIRED.
 	Meter Meter

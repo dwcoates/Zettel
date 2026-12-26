@@ -664,6 +664,10 @@ type server struct {
 	// now is the clock, injected in tests so the transient-versus-defect
 	// escalation can be exercised without waiting real seconds.
 	now func() time.Time
+	// waits is the clock a handover's wait for the other daemons to stand the
+	// editor ends on (RelayEditors), injected in tests so its bound passes at
+	// once.
+	waits clock.Source
 
 	// selectionMu serializes every feed-selection change WITH its publication
 	// (setSelection), so the topic's order is the order the changes were made
@@ -969,6 +973,7 @@ func New(deps Deps) (Server, error) {
 		pagePresence:            make(map[string]int),
 		hostIdentityAwaited:     make(map[ids.WorkspaceID]time.Time),
 		now:                     time.Now,
+		waits:                   clock.System{},
 		selections:              make(map[ids.WorkspaceID]*selectionState),
 		rollbackPlans:           make(map[string]rollbackPlan),
 		selectionTopics:         make(map[ids.WorkspaceID]*publish.Topic[*selectionState]),

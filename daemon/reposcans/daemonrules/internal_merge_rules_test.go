@@ -979,18 +979,18 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	}
 	// These hold up no drain either: the merge queue lead's time to choose a
 	// batch, armed again once the lead is asked, a queue's drain asked again
-	// after a delay, the seam that delay is armed through, and an owed
-	// take-back's next try, which the exit stops. A landing's wait
+	// after a delay, the clock every wait is armed on given its default, and an
+	// owed take-back's next try, which the exit stops. A landing's wait
 	// for the main checkout's lock ends with its run's context, which a drain
 	// cuts, and its wait for the directory of a workspace it closes ends at its
 	// own bound or with that context. The last is the stop wait, whose one bound the git stop and the act a
 	// lead's finish carries share at the exit; each records what outlived it.
-	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "checkoutlock.go:holdMainCheckout", "orchestrator.go:newOrchestrator", "owedtakeback.go:oweTakeBack", "terminal.go:holdClosing", "terminal.go:newStopWait"}
+	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "checkoutlock.go:holdMainCheckout", "orchestrator.go:newOrchestrator", "orchestrator.go:newOrchestrator", "orchestrator.go:newOrchestrator", "owedtakeback.go:oweTakeBack", "terminal.go:holdClosing", "terminal.go:newStopWait"}
 	want := append(others, waits...)
 	slices.Sort(want)
 	slices.Sort(armed)
 	if !slices.Equal(armed, want) {
-		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, an owed take-back tried again, the main checkout's lock, a closing workspace's directory, the stop wait, and the six waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
+		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, the clock's default, an owed take-back tried again, the main checkout's lock, a closing workspace's directory, the stop wait, and the six waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
 	}
 }
 
@@ -998,19 +998,20 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 const drainStepCall = "drainStep(ctx, log, op, expired.C,"
 
 var (
-	// armsAWait is a use of the shared clock, or of the orchestrator's seam
-	// over it. No production code may wait on time any other way
+	// armsAWait is a use of the shared clock, or of the one the orchestrator is
+	// given (Deps.Waits). No production code may wait on time any other way
 	// (reposcans.TestOnlyTheClockWaitsOnTime).
-	armsAWait = regexp.MustCompile(`\bclock\.[A-Z]|\bscheduler\.AfterFunc\(`)
+	armsAWait = regexp.MustCompile(`\bclock\.[A-Z]|\.Waits\b`)
 	// timerChannel is a timer's or a ticker's channel.
 	timerChannel = regexp.MustCompile(`\.C\b`)
 )
 
-// armedWaits answers where FILE arms a wait (placesOf). The type of a timer
-// one function hands to another is named apart from any arming of it.
+// armedWaits answers where FILE arms a wait (placesOf). A reading of the clock,
+// its type, and the type of a timer one function hands to another are named
+// apart from any arming.
 func armedWaits(t *testing.T, file sourcescan.File) []string {
 	t.Helper()
-	return placesOf(t, file.Replaced("clock.Timer", "handedTimer").Replaced("clock.Callback", "handedCallback").Replaced("clock.Scheduler", "heldScheduler"), armsAWait)
+	return placesOf(t, file.Replaced("clock.Timer", "handedTimer").Replaced("clock.Callback", "handedCallback").Replaced("clock.Source", "heldSource").Replaced(".Waits.Now()", ".heldNow()"), armsAWait)
 }
 
 // boundsWaitedByHand answers where FILE uses a timer's channel (placesOf)
@@ -1064,9 +1065,14 @@ func TestTheDrainRuleSeesEveryWait(t *testing.T) {
 		{name: "a timer's channel handed to another helper",
 			body:   "func pause() {\n\tawaitSliced(done, expired.C)\n}",
 			byHand: []string{pause}},
-		{name: "a callback armed through the seam",
-			body:  "func pause() {\n\to.scheduler.AfterFunc(bound, func() { close(late) })\n}",
+		{name: "a callback armed on the orchestrator's clock",
+			body:  "func pause() {\n\to.deps.Waits.AfterFunc(bound, func() { close(late) })\n}",
 			armed: []string{pause}},
+		{name: "the orchestrator's clock kept in a variable",
+			body:  "func pause() {\n\twaits := o.deps.Waits\n\t<-waits.After(bound)\n}",
+			armed: []string{pause}},
+		{name: "a reading of the orchestrator's clock arms nothing",
+			body: "func within() time.Time {\n\treturn o.deps.Waits.Now().Add(bound)\n}"},
 		{name: "waits outside every declared function come after those inside one",
 			body:   "var early = func() {\n\t<-expired.C\n}\n\nfunc pause() {\n\t<-expired.C\n}",
 			byHand: []string{pause, outside}},

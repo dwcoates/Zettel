@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock/clocktest"
 )
 
 // ---- the two daemons of these tests ----
@@ -243,6 +244,9 @@ func TestOnlyADaemonThatStandsNoEditorWithinTheBoundIsRecorded(t *testing.T) {
 	// Arrange: daemons that settled, read after the one that hangs ran the
 	// bound out. Eight of them, since a select picks a ready case at random.
 	h, log := liveDaemon(t, "daemon-holder")
+	waits := clocktest.NewFake(t, time.Unix(0, 0))
+	waits.ExpireWhen(clocktest.WaitsOf(editorStandBound))
+	h.Server.(*server).waits = waits
 	relays := []*editorRelay{{target: "hangs:1", settled: make(chan struct{})}}
 	for i := range 8 {
 		relay := &editorRelay{target: fmt.Sprintf("stands:%d", i), settled: make(chan struct{})}

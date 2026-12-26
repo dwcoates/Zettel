@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"slices"
@@ -124,6 +125,11 @@ type Spec struct {
 	// ran out into (census.Env), which the runner reads into Result.Timers when
 	// the unit ends. "" for a unit that runs no Go tests.
 	Timers string
+	// UnitTier marks a chunk of unit tests: a Go package's whose tests run no
+	// program of ours, so every wait in them is one a test can end or move. One
+	// that passed though a wait of census.Limit or more ran out in it fails
+	// (census.Refuse).
+	UnitTier bool
 	// Widths are the wider ways the unit's go command may run on the core budget,
 	// the smallest budget first, each with the limits it is then held to. Env
 	// pins it for every other run. The suite says what each takes (sched.Wider's
@@ -673,8 +679,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		if judged.Passed && spec.CheckReads != nil {
 			err := spec.CheckReads()
 			if err != nil {
-				r.Log.Errorf("unit %s (%s) passed but its files' reads are refused: %v", c.id, spec.Suite, err)
-				fmt.Fprint(c.output, "\n"+r.Log.Text("unit %s: %v", c.id, err))
+				r.refusePass(c.id, spec.Suite, "its files' reads", err, c.output)
 			}
 			judged = judged.Reported(err)
 		}
@@ -695,6 +700,13 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			res.Timers = timers
 			for _, wait := range waitsRunOut(timers) {
 				r.Log.Infof("unit %s [%s] sat through %s", c.id, spec.Suite, wait)
+			}
+			if judged.Passed && spec.UnitTier {
+				err := census.Refuse(timers)
+				if err != nil {
+					r.refusePass(c.id, spec.Suite, "its waits", err, c.output)
+				}
+				judged = judged.Reported(err)
 			}
 		}
 		// A TEST THE RUNNER SKIPPED NEVER RAN: a vitest name that matched
@@ -1137,6 +1149,14 @@ const IdleCPUPerSecond = 0.002
 // short healthy units at 3 times peaks recorded at full priority, and kept it
 // at 5 once that clamp was dropped the same day.
 const BoundFactor = 5
+
+// refusePass says that a unit whose process passed failed all the same, because
+// WHAT it left behind is refused for ERR: in the run's log, and at the end of
+// the unit's own OUTPUT, where whoever reads the failed unit finds it.
+func (r *Runner) refusePass(id, suite, what string, err error, output io.Writer) {
+	r.Log.Errorf("unit %s (%s) passed but %s are refused: %v", id, suite, what, err)
+	fmt.Fprint(output, "\n"+r.Log.Text("unit %s: %v", id, err))
+}
 
 // tellEnded tells the run's observer, if it has one, that a unit ended.
 func (r *Runner) tellEnded(res Result, output []byte) {

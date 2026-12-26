@@ -74,7 +74,7 @@ func TestLandingEnvCountsItsGitSettings(t *testing.T) {
 func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	h.o.landBound = time.Millisecond
+	h.outlived(landDirectBound)
 	h.hooks.outputs["feature"] = "[land-direct] merged feature into master"
 	entered, release := h.hooks.hold("feature", "")
 	deploys := make(chan struct{})
@@ -92,7 +92,7 @@ func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing
 		t.Fatalf("finish %+v, checkout held %v; want it at its landing with the script running on", f, checkoutHeld(t, h, deployCheckKey(h)))
 	}
 	late, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: landingLateRecord})
-	if !ok || late.Context["bound"] != time.Millisecond.String() || late.Context[dlog.KeyWorkspaceID] != "ws-fixer" || late.Context["output"] != h.hooks.outputs["feature"] {
+	if !ok || late.Context["bound"] != landDirectBound.String() || late.Context[dlog.KeyWorkspaceID] != "ws-fixer" || late.Context["output"] != h.hooks.outputs["feature"] {
 		t.Fatalf("record %+v (found %v), want the bound and what the script wrote at ERROR", late, ok)
 	}
 	if len(h.briefNames) != 0 || logged(h, "error", stepFailedRecord) {
@@ -111,7 +111,7 @@ func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing
 	}
 
 	// Act: the script ends.
-	h.o.landBound = 0
+	h.outlived()
 	close(release)
 
 	// Assert
@@ -130,7 +130,7 @@ func TestALandingPastItsBoundIsLeftRunningAndItsEndRunsTheFinishAgain(t *testing
 func TestALandingLeftRunningWhoseWorkspaceMovedIsNotRunHere(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	h.o.landBound = time.Millisecond
+	h.outlived(landDirectBound)
 	_, release := h.hooks.hold("feature", "")
 	if err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch); err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
@@ -200,7 +200,7 @@ func TestALandingWhoseLogsOwnCopyCannotBeClosedStillLands(t *testing.T) {
 func TestALandingLeftRunningWhoseEndCannotBeReadSaysSo(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	h.o.landBound = time.Millisecond
+	h.outlived(landDirectBound)
 	h.hooks.endErrs = map[string]error{"feature": errors.New("wait: no child processes")}
 	_, release := h.hooks.hold("feature", "")
 	if err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch); err != nil {
@@ -258,15 +258,26 @@ func TestLandingOutput(t *testing.T) {
 	}
 }
 
-func TestLandingBoundIsTheScriptsOwnUnlessATestSetsIt(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
+func TestALandingWaitsForTheCheckoutAndThenForItsScript(t *testing.T) {
+	// Arrange: another writer holds the checkout, and the script does not end.
+	h := finishing(t)
+	other := writeCheckout(t, h, deployCheckKey(h))
+	_, release := h.hooks.hold("feature", "")
+	done := finishAsync(h)
 
-	// Assert
-	if got := h.o.landingBound(); got != landDirectBound {
-		t.Fatalf("landingBound = %s, want %s", got, landDirectBound)
+	// Act and assert: each wait in its turn, of its own bound.
+	h.waits.AwaitAsked(mainCheckoutWait)
+	other.LetGo()
+	h.waits.AwaitAsked(landDirectBound)
+	close(release)
+	if err := receiveWithin(t, done, "the finish"); err != nil {
+		t.Fatalf("FinishRemediation: %v", err)
 	}
-	if got := h.o.checkoutWait(); got != mainCheckoutWait {
-		t.Fatalf("checkoutWait = %s, want %s", got, mainCheckoutWait)
+}
+
+func TestLandingBounds(t *testing.T) {
+	// Assert
+	if landDirectBound != 16*time.Second || mainCheckoutWait != 16*time.Second {
+		t.Fatalf("a landing's bound is %s and the checkout's %s, want 16s each", landDirectBound, mainCheckoutWait)
 	}
 }

@@ -223,7 +223,7 @@ func TestADrainWhoseDeployCheckOutlivesItsBoundIsAnError(t *testing.T) {
 	// Arrange: a deploy check that never leaves, and a drain bound already
 	// spent.
 	h := newHarness(t)
-	h.o.drainBound = time.Nanosecond
+	h.outlived(TerminalDrainBound)
 	_, leave, _ := h.o.enterDeployCheck()
 	defer leave()
 

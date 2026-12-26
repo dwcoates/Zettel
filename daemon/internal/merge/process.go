@@ -1657,7 +1657,7 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 // holdTarget holds the lock of the merge's target checkout (checkoutlock.go),
 // answering what lets it go.
 func (r *run) holdTarget(ctx context.Context, targetBranch string) (func(), error) {
-	lock, err := r.o.holdMainCheckout(ctx, r.repo, r.o.checkoutWait())
+	lock, err := r.o.holdMainCheckout(ctx, r.repo, mainCheckoutWait)
 	if err != nil {
 		return nil, fmt.Errorf("merge: taking %s's checkout to land on it: %w", targetBranch, err)
 	}

@@ -468,7 +468,7 @@ func TestAFinishThatDoesNotLetGoRefusesTheTransfer(t *testing.T) {
 	// Arrange: a run that does not end once it is cut.
 	h := finishing(t)
 	standFinish(t, h, deployCheckKey(h), deploystate.RemediationGating, false)
-	h.o.drainBound = time.Millisecond
+	h.outlived(TerminalDrainBound)
 	h.o.mu.Lock()
 	ctx, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
 	h.o.mu.Unlock()
@@ -482,7 +482,7 @@ func TestAFinishThatDoesNotLetGoRefusesTheTransfer(t *testing.T) {
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opTransferSuspension,
 		Message: "the merge queue lead's finish did not let go before the transfer's bound; the transfer is refused"})
-	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != err.Error() || record.Context["bound"] != time.Millisecond.String() {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != err.Error() || record.Context["bound"] != TerminalDrainBound.String() {
 		t.Fatalf("record %+v (found %v), want the refusal at ERROR with its workspace, bound and error", record, ok)
 	}
 

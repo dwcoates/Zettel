@@ -37,7 +37,7 @@ func (h *harness) failProgressReads(err error) {
 // lastTimer answers the wait of the timer armed last.
 func (h *harness) lastTimer(t *testing.T) time.Duration {
 	t.Helper()
-	asked := h.scheduler.Asked()
+	asked := h.waits.Asked()
 	if len(asked) == 0 {
 		t.Fatal("no timer is armed")
 	}
@@ -47,10 +47,10 @@ func (h *harness) lastTimer(t *testing.T) time.Duration {
 // fire runs the timer armed for WAIT, due now or already stopped, and the step
 // it begins to their end.
 func (h *harness) fire(wait time.Duration) {
-	if slices.Contains(h.scheduler.Armed(), wait) {
-		h.scheduler.Advance(wait)
+	if slices.Contains(h.waits.Armed(), wait) {
+		h.waits.Advance(wait)
 	} else {
-		h.scheduler.RunStopped()
+		h.waits.RunStopped()
 	}
 	h.o.live.Wait()
 }
@@ -73,7 +73,7 @@ func TestAnOwedTakeBackIsTriedAgainUntilItFinishes(t *testing.T) {
 	if mark, away := h.o.markOf(theWorkspace); away || !h.o.holds(theWorkspace) {
 		t.Fatalf("marked %v by %q, held %v; want the merge taken up and no mark", away, mark, h.o.holds(theWorkspace))
 	}
-	if asked := h.scheduler.Asked(); len(asked) != 2 || len(h.scheduler.Armed()) != 0 {
+	if asked := h.waits.Asked(); len(asked) != 2 || len(h.waits.Armed()) != 0 {
 		t.Fatal("a finished take-back armed another try")
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the take-back of the workspace's merges did not finish; it is tried again once its wait ends",
@@ -264,9 +264,8 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
-			if tt.gone {
-				h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+			if !tt.gone {
+				h.outlived(letGoBound)
 			}
 			r := liveRun(t, h, theWorkspace)
 			h.o.mu.Lock()
@@ -293,6 +292,88 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 			}
 			if tt.record.text != "" && !loggedLike(h, tt.record) {
 				t.Fatalf("records = %+v, want %q", h.logs.Records(), tt.record.text)
+			}
+		})
+	}
+}
+
+// TestTheExitWaitsNoLongerForATakeBackThanForTheRunItWaitsFor covers a daemon
+// exiting while a take-back waits for a suspended run. The drain waits for the
+// take-back, as for any admission step, and for the same run in its own right,
+// under one bound: the take-back's own, six times as long, never reaches it.
+func TestTheExitWaitsNoLongerForATakeBackThanForTheRunItWaitsFor(t *testing.T) {
+	const op = "daemon.merge.drain"
+	tests := []struct {
+		name string
+		// takenBack has a take-back wait for the run as the exit begins, and
+		// letsGo the run let go once the exit cuts it.
+		takenBack, letsGo bool
+		// late is the ERROR of the drain, "" for none.
+		late string
+	}{
+		{name: "a run that lets go as it is cut ends both waits", takenBack: true, letsGo: true},
+		{name: "one that never lets go is given up at the drain's bound", takenBack: true, late: "an admission step outlived the drain's bound; the state client closes under it"},
+		{name: "as it is with no take-back waiting", late: "a suspended merge did not let go before the drain's bound; the state client closes under it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a pause took a run that has not let go.
+			h := newHarness(t)
+			seedQueue(h, h.repoKey(), true)
+			r := liveRun(t, h, theWorkspace)
+			h.o.mu.Lock()
+			h.o.takenAway[theWorkspace] = suspendPause
+			r.suspendLocked(suspendPause)
+			h.o.mu.Unlock()
+			letGo := func() {
+				h.o.mu.Lock()
+				delete(h.o.runsByWorkspace, theWorkspace)
+				h.o.mu.Unlock()
+				close(r.finished)
+			}
+			took := make(chan error, 1)
+			if tt.takenBack {
+				go func() { took <- h.o.AdoptWorkspace(context.Background(), theWorkspace) }()
+				h.waits.AwaitArmed(letGoBound)
+			}
+			began := h.waits.Now()
+
+			// Act
+			drained := drainAsync(h)
+			receiveWithin(t, r.ctx.Done(), "the run's cut")
+			if tt.letsGo {
+				letGo()
+			} else {
+				h.waits.AwaitArmed(TerminalDrainBound)
+				h.waits.Advance(TerminalDrainBound)
+			}
+			if err := receiveWithin(t, drained, "the drain"); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			want := TerminalDrainBound
+			if tt.letsGo {
+				want = 0
+			}
+			if waited := h.waits.Now().Sub(began); waited != want {
+				t.Fatalf("the drain took %s, want %s", waited, want)
+			}
+			late := h.recordsFor("error", op, tt.late)
+			if all := recordsAtLevel(h, "error"); len(all) != len(late) || (len(late) == 1) != (tt.late != "") {
+				t.Fatalf("errors = %+v, want %q alone", all, tt.late)
+			}
+			if !tt.letsGo {
+				letGo()
+			}
+			if !tt.takenBack {
+				return
+			}
+			if err := receiveWithin(t, took, "the take-back"); err != nil {
+				t.Fatalf("AdoptWorkspace = %v, want the run's end to end its wait", err)
+			}
+			if mark, away := h.o.markOf(theWorkspace); away {
+				t.Fatalf("still marked by %q, want the take-back finished", mark)
 			}
 		})
 	}

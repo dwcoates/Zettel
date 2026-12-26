@@ -262,6 +262,7 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 			sp.Timers = filepath.Join(p.Timers, unitTag(id)+".jsonl")
 			sp.Env = append(sp.Env, census.Env+"="+sp.Timers)
 		}
+		sp.UnitTier = len(p.Programs) == 0
 		sp.Display = QuietGoTestOutput
 		sp.Profiler = run.GoTestProfiler
 		// A CHUNK KILLED AT ITS BOUND SAYS WHERE IT HUNG. The binary answers

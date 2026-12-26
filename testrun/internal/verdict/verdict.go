@@ -8,9 +8,11 @@
 // unitproc, and one about what it must report in package unitout, which those
 // keys hold too.
 //
-// Two readers lie outside all three, because only a unit that imports their
+// Three readers lie outside all three, because only a unit that imports their
 // package writes what they read, and such a unit's key holds it already:
-// testenv's of the phases' CPU and of the log records. That covers a rule
+// testenv's of the phases' CPU and of the log records, and the timer census's
+// of the waits that ran out, with its rule of how long one may be
+// (census.Refuse). That covers a rule
 // about what was written, never one about a unit that wrote nothing, which
 // belongs in unitout.
 package verdict

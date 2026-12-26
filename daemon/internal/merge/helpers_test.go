@@ -4784,10 +4784,10 @@ type harness struct {
 	handover fakeHandoverCheck
 	// meter keeps every metric the orchestrator recorded.
 	meter *fakeMeter
-	// scheduler is the orchestrator's: a re-offer it armed runs once a test
-	// advances it.
-	scheduler *clocktest.Fake
-	t         *testing.T
+	// waits is what every orchestrator of the harness waits on: a bound ends,
+	// and a step it put off runs, once a test moves it.
+	waits *clocktest.Fake
+	t     *testing.T
 
 	// asks are the workspace sessions' open asks, as the watcher reports them.
 	asks *Asks
@@ -5366,6 +5366,7 @@ func newHarness(t *testing.T) *harness {
 		freeness: &fakeFreeness{},
 		meter:    &fakeMeter{},
 	}
+	h.waits = clocktest.NewFake(t, time.Unix(0, 0))
 	h.tests = newFakeTestService(t, h.runner)
 	h.selector = &fakeSelector{h: h}
 	h.admitted = newAdmissions()
@@ -5410,8 +5411,6 @@ func newHarness(t *testing.T) *harness {
 		t.Fatalf("building the orchestrator: %v", err)
 	}
 	h.o = o
-	h.scheduler = clocktest.NewFake(t, time.Unix(0, 0))
-	o.scheduler = h.scheduler
 	// NOTHING THE TEST OR ITS ORCHESTRATOR STARTED OUTLIVES IT: this ends
 	// every merge admitAsync still runs, then waits, bounded, for it and for
 	// every goroutine the orchestrator counted. Cleanups run last registered
@@ -5444,6 +5443,15 @@ func newHarness(t *testing.T) *harness {
 }
 
 // deps assembles the dependency set from the harness's fakes.
+// outlived has every wait of one of the lengths DS, a timer's and a context's
+// alike, be over as it is asked for: what the orchestrator waited for did not
+// come in time. No length holds every wait again.
+func (h *harness) outlived(ds ...time.Duration) {
+	ends := clocktest.WaitsOf(ds...)
+	h.waits.ElapseWhen(ends)
+	h.waits.ExpireWhen(ends)
+}
+
 func (h *harness) deps() Deps {
 	return Deps{
 		Meter:       h.meter,
@@ -5664,7 +5672,7 @@ func (h *harness) deps() Deps {
 			}
 			return h.logRecords(since, until)
 		},
-		Now: h.clock,
+		Now: h.clock, Waits: h.waits,
 		Log: h.logs,
 	}
 }

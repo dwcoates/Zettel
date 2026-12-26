@@ -587,7 +587,7 @@ func TestAFailedDrainArmsItsQueuesReofferAfterTheFirstWait(t *testing.T) {
 	h.failDrain()
 
 	// Assert
-	timers := h.scheduler.Asked()
+	timers := h.waits.Asked()
 	if len(timers) != 1 || timers[0] != DrainRetryFirst {
 		t.Fatalf("timers = %v, want one armed for %v", timers, DrainRetryFirst)
 	}
@@ -605,7 +605,7 @@ func TestAFailedDrainsReofferKicksItsQueueWhenItsWaitEnds(t *testing.T) {
 	h.failDrain()
 
 	// Act
-	h.scheduler.Advance(DrainRetryFirst)
+	h.waits.Advance(DrainRetryFirst)
 
 	// Assert
 	if !slices.Equal(kicked, []mergestate.RepoKey{h.repoKey()}) {
@@ -625,11 +625,11 @@ func TestEachFailedDrainInARowDoublesTheWaitAndReplacesTheArmedReoffer(t *testin
 	h.failDrain()
 
 	// Assert
-	timers := h.scheduler.Asked()
+	timers := h.waits.Asked()
 	if len(timers) != 2 || timers[1] != 2*DrainRetryFirst {
 		t.Fatalf("timers = %v, want a second armed for twice the first wait", timers)
 	}
-	if armed := h.scheduler.Armed(); !slices.Equal(armed, []time.Duration{2 * DrainRetryFirst}) {
+	if armed := h.waits.Armed(); !slices.Equal(armed, []time.Duration{2 * DrainRetryFirst}) {
 		t.Fatal("want the first re-offer stopped and the second armed")
 	}
 }
@@ -643,7 +643,7 @@ func TestAReplacedReofferThatFiresAnywayKicksNothing(t *testing.T) {
 	h.failDrain()
 
 	// Act
-	h.scheduler.RunStopped()
+	h.waits.RunStopped()
 
 	// Assert
 	if kicked != nil {
@@ -662,8 +662,8 @@ func TestADrainThatSucceedsDisarmsTheReofferAndTheNextFailureWaitsTheFirstWait(t
 
 	// Act
 	h.o.settleDrained(context.Background(), h.repoKey())
-	left := h.scheduler.Armed()
-	h.scheduler.RunStopped()
+	left := h.waits.Armed()
+	h.waits.RunStopped()
 	h.db.mu.Lock()
 	h.db.drainOwed[h.repoKey()] = true
 	h.db.mu.Unlock()
@@ -673,7 +673,7 @@ func TestADrainThatSucceedsDisarmsTheReofferAndTheNextFailureWaitsTheFirstWait(t
 	if !h.drainStillOwed() || len(left) != 0 || kicked != nil {
 		t.Fatalf("still armed %v, kicked %v; want the armed re-offer disarmed by the success", left, kicked)
 	}
-	if timers := h.scheduler.Asked(); len(timers) != 3 || timers[2] != DrainRetryFirst {
+	if timers := h.waits.Asked(); len(timers) != 3 || timers[2] != DrainRetryFirst {
 		t.Fatalf("timers = %v, want the next failure to wait the first wait again", timers)
 	}
 }
@@ -687,15 +687,16 @@ func TestTheDaemonsExitDisarmsEveryReofferAndArmsNoneAfter(t *testing.T) {
 
 	// Act
 	h.o.Drain(context.Background())
-	left := h.scheduler.Armed()
-	h.scheduler.RunStopped()
+	left := h.waits.Armed()
+	h.waits.RunStopped()
 	h.o.retryDrain(h.repoKey(), dlog.Context{"repo": string(h.repoKey())})
 
 	// Assert
 	if len(left) != 0 || kicked != nil {
 		t.Fatalf("still armed %v, kicked %v; want the exit to disarm the re-offer", left, kicked)
 	}
-	if timers := h.scheduler.Asked(); len(timers) != 1 {
+	// THE EXIT'S OWN WAITS are far shorter than any re-offer's.
+	if timers := slices.DeleteFunc(h.waits.Asked(), func(d time.Duration) bool { return d < DrainRetryFirst }); len(timers) != 1 {
 		t.Fatalf("timers = %v, want an exiting daemon to arm no re-offer", timers)
 	}
 	if !h.drainStillOwed() {
@@ -712,7 +713,7 @@ func TestAFailedDrainsReofferRunsTheDrainAgainOnThePump(t *testing.T) {
 	h.hooks.exits[h.drainScript(releaseScript)] = 0
 
 	// Act
-	h.scheduler.Advance(DrainRetryFirst)
+	h.waits.Advance(DrainRetryFirst)
 	select {
 	case <-liveGone(h.o):
 	case <-time.After(waitBound):

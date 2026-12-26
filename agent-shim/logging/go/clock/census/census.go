@@ -57,13 +57,14 @@ const (
 
 var kinds = map[Kind]bool{Timer: true, After: true, AfterFunc: true, Ticker: true, Timeout: true, Deadline: true}
 
-// Count is what fired at one site: how many times, and how long the waits
-// were together.
+// Count is what fired at one site: how many times, how long the waits were
+// together, and how long the longest of them was.
 type Count struct {
-	Kind   Kind
-	Site   string
-	Fires  int64
-	Waited time.Duration
+	Kind    Kind
+	Site    string
+	Fires   int64
+	Waited  time.Duration
+	Longest time.Duration
 }
 
 // site keys one line.
@@ -77,6 +78,31 @@ type entry struct {
 	offset int64
 	fires  int64
 	waited time.Duration
+	// lengths is how many waits of each length are counted, so that the longest
+	// is known again once a longer one is withdrawn. A site asks for few
+	// lengths, however often it fires.
+	lengths map[time.Duration]int64
+	// longest is the longest of them, 0 with none.
+	longest time.Duration
+}
+
+// add counts fires more waits of length d, or takes back as many when fires is
+// negative.
+func (e *entry) add(fires int64, d time.Duration) {
+	e.fires += fires
+	e.waited += time.Duration(fires) * d
+	e.lengths[d] += fires
+	if e.lengths[d] != 0 {
+		e.longest = max(e.longest, d)
+		return
+	}
+	delete(e.lengths, d)
+	if d == e.longest {
+		e.longest = 0
+		for left := range e.lengths {
+			e.longest = max(e.longest, left)
+		}
+	}
 }
 
 // Recorder writes one process's census.
@@ -124,16 +150,18 @@ func (r *Recorder) Close() error { return errors.Join(r.appends.Close(), r.updat
 
 // Add records that a wait of length d, armed at name, reached its end.
 func (r *Recorder) Add(kind Kind, name string, d time.Duration) error {
-	return r.count(kind, name, 1, max(d, 0))
+	return r.count(kind, name, 1, d)
 }
 
 // Withdraw takes back one Add of the same wait: it had been counted as it came
 // due, and then was stopped before anyone was told.
 func (r *Recorder) Withdraw(kind Kind, name string, d time.Duration) error {
-	return r.count(kind, name, -1, -max(d, 0))
+	return r.count(kind, name, -1, d)
 }
 
-func (r *Recorder) count(kind Kind, name string, fires int64, waited time.Duration) error {
+// count adds fires waits of length d; a length below none is none.
+func (r *Recorder) count(kind Kind, name string, fires int64, d time.Duration) error {
+	d = max(d, 0)
 	if !kinds[kind] {
 		return fmt.Errorf("census: %q is no kind of wait", kind)
 	}
@@ -142,11 +170,10 @@ func (r *Recorder) count(kind Kind, name string, fires int64, waited time.Durati
 	key := site{kind: kind, name: name}
 	e, known := r.entries[key]
 	if !known {
-		e = &entry{}
+		e = &entry{lengths: map[time.Duration]int64{}}
 	}
-	e.fires += fires
-	e.waited += waited
-	line, err := encode(key, *e)
+	e.add(fires, d)
+	line, err := encode(key, e)
 	if err != nil {
 		return err
 	}
@@ -172,24 +199,26 @@ func (r *Recorder) count(kind Kind, name string, fires int64, waited time.Durati
 
 // line is a site's line as the file holds it.
 type line struct {
-	Kind        Kind   `json:"kind"`
-	Site        string `json:"site"`
-	Fires       int64  `json:"fires"`
-	WaitedNanos int64  `json:"waited_ns"`
+	Kind         Kind   `json:"kind"`
+	Site         string `json:"site"`
+	Fires        int64  `json:"fires"`
+	WaitedNanos  int64  `json:"waited_ns"`
+	LongestNanos int64  `json:"longest_ns"`
 }
 
 // encode is a site's line. Its numbers are padded to the width of the widest
 // int64, so a line keeps its length as they grow and is rewritten in place.
-func encode(key site, e entry) ([]byte, error) {
+func encode(key site, e *entry) ([]byte, error) {
 	name, err := json.Marshal(key.name)
 	if err != nil {
 		return nil, fmt.Errorf("census: encode the site %q: %w", key.name, err)
 	}
-	return fmt.Appendf(nil, "{\"kind\":%q,\"site\":%s,\"fires\":%20d,\"waited_ns\":%20d}\n", string(key.kind), name, e.fires, int64(e.waited)), nil
+	return fmt.Appendf(nil, "{\"kind\":%q,\"site\":%s,\"fires\":%20d,\"waited_ns\":%20d,\"longest_ns\":%20d}\n",
+		string(key.kind), name, e.fires, int64(e.waited), int64(e.longest)), nil
 }
 
 // Read answers what every process that wrote the file at path counted, summed
-// by site, in the order of kind and site. A file nobody made, or one no timer
+// by site with the longest wait of any of them, in the order of kind and site. A file nobody made, or one no timer
 // fired into, answers nothing.
 func Read(path string) ([]Count, error) {
 	f, err := os.Open(path)
@@ -213,6 +242,7 @@ func Read(path string) ([]Count, error) {
 		}
 		sums[key].Fires += l.Fires
 		sums[key].Waited += time.Duration(l.WaitedNanos)
+		sums[key].Longest = max(sums[key].Longest, time.Duration(l.LongestNanos))
 	}
 	if err := scan.Err(); err != nil {
 		return nil, fmt.Errorf("census: read the timer census: %w", err)

@@ -73,7 +73,7 @@ other shared fakes. Since 2026-12-24 none does.
    the waits of a loop one by one, and `Asked` all of them so far. `AdvanceTo`
    moves to an instant. `ElapseWhen` lets the clock move itself past the waits a
    test names (`EveryWait`, `WaitsOf`), for code whose schedule is not the
-   subject. `RunStopped` runs a callback its code stopped too late. A context the fake
+   subject, and `ExpireWhen` does the same for the contexts it names. `RunStopped` runs a callback its code stopped too late. A context the fake
    made answers no deadline of its own from `Deadline()`, only its parent's: the
    callers that read it hand it to a socket or a header, where an instant of the
    fake's would act on the real clock.
@@ -105,11 +105,27 @@ other shared fakes. Since 2026-12-24 none does.
    every daemon, store and sidecar it starts, with no extra run. The series are
    `zettel_test_unit_timer_fires` and `zettel_test_unit_timer_seconds`, and the
    ranking recipe is in the `/zettel-metrics` catalog. Every run's log also lists,
-   per unit, each one-shot wait of 10 ms or more that ran out ("sat through"), so
-   whoever adds one sees it before the gate does. It counts the waits
+   per unit, each site whose longest one-shot wait that ran out was 10 ms or more
+   ("sat through"), so whoever adds one sees it before the gate does. It counts the waits
    PRODUCTION code armed: a harness's own polls take their tickers from `time`
    and are not in it. An `After` counts whether or not anyone still waited,
    since nobody can stop one, so its rows are an upper bound.
+6. **The rule of unit tests.** A passing unit of Go unit tests in which one
+   one-shot wait of 1 s or more ran out (a timer, a callback, a timeout or a
+   deadline; not a tick, and not an `After`) is a failed unit, in every run and
+   not only in the gate. The failure names the site and the length. A site is
+   judged by its LONGEST wait, so many short ones never add up to one. Unit
+   tests are those of a package whose tests run no program of ours
+   (`roster.Suite.Programs`), so an integration or end-to-end unit is not held to
+   it. The limit, the rule and the one list of the sites excused from it, each
+   with its reason, are in `agent-shim/logging/go/clock/census/limit.go`. The
+   list is empty, and `daemon/reposcans` `TestEveryExcusedWaitIsArmed` fails on
+   an entry whose function is gone or arms no wait any more. Measured 2026-12-26
+   over a week of runs, the waits that ran out at only three sites added up to
+   1 s or more in a unit of unit tests, and all three were gone before the rule
+   landed: the merge queue's wait
+   for a run it cut (12 s in one gate unit), the join of a daemon's background
+   loops (2 s), and the editor's relay across a handover (1.05 s).
 
 How a wait found by the census is removed, best first:
 
@@ -140,7 +156,8 @@ decided on the census's evidence.
 1. No unit test in any Go system has 0.15 s or more of waiting. From 51 tests to
    none, or a stated reason at the site.
 2. The census shows no one-shot timer of 10 ms or more firing in a passing
-   test, except sites declared with a reason.
+   test, except sites declared with a reason. From 1 s up, a unit test's is
+   refused (item 6 above).
 3. No poll of our own processes in Go test code. 37 tickers at the start, and 35
    sites on 2026-12-24 with sleeps and yields counted too. On 2026-12-26 the 7
    below are left, each with its reason beside it. 9 went by ending on an event

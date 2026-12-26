@@ -53,19 +53,23 @@ func TestReadAnswersWhatWasCounted(t *testing.T) {
 	}{
 		{name: "nothing fired"},
 		{name: "one fire", fires: []fire{{kind: Timer, site: "a", d: time.Second}},
-			want: []Count{{Timer, "a", 1, time.Second}}},
+			want: []Count{{Timer, "a", 1, time.Second, time.Second}}},
 		{name: "one site's fires are summed", fires: []fire{{kind: Timer, site: "a", d: time.Second}, {kind: Timer, site: "a", d: 2 * time.Second}},
-			want: []Count{{Timer, "a", 2, 3 * time.Second}}},
+			want: []Count{{Timer, "a", 2, 3 * time.Second, 2 * time.Second}}},
 		{name: "kinds and sites are kept apart, in order",
 			fires: []fire{{kind: Timeout, site: "a", d: 1}, {kind: Timer, site: "b", d: 2}, {kind: Timer, site: "a", d: 3}, {kind: Timeout, site: "a", d: 4}},
-			want:  []Count{{Timeout, "a", 2, 5}, {Timer, "a", 1, 3}, {Timer, "b", 1, 2}}},
+			want:  []Count{{Timeout, "a", 2, 5, 4}, {Timer, "a", 1, 3, 3}, {Timer, "b", 1, 2, 2}}},
 		{name: "a withdrawn fire is taken back", fires: []fire{{kind: Timer, site: "a", d: 5}, {kind: Timer, site: "a", d: 7}, {kind: Timer, site: "a", d: 5, withdraw: true}},
-			want: []Count{{Timer, "a", 1, 7}}},
+			want: []Count{{Timer, "a", 1, 7, 7}}},
+		{name: "the longest wait withdrawn leaves the next longest", fires: []fire{{kind: Timer, site: "a", d: 5}, {kind: Timer, site: "a", d: 7}, {kind: Timer, site: "a", d: 7, withdraw: true}},
+			want: []Count{{Timer, "a", 1, 5, 5}}},
+		{name: "one of two longest waits withdrawn leaves the other", fires: []fire{{kind: Timer, site: "a", d: 7}, {kind: Timer, site: "a", d: 7}, {kind: Timer, site: "a", d: 7, withdraw: true}},
+			want: []Count{{Timer, "a", 1, 7, 7}}},
 		{name: "a site left with no fire is left out", fires: []fire{{kind: Timer, site: "a", d: 5}, {kind: Timer, site: "a", d: 5, withdraw: true}}},
 		{name: "a wait already over when it was armed took no time", fires: []fire{{kind: Timer, site: "a", d: -time.Second}},
-			want: []Count{{Timer, "a", 1, 0}}},
+			want: []Count{{Timer, "a", 1, 0, 0}}},
 		{name: "a site is any string", fires: []fire{{kind: Ticker, site: "a.(*T).f\"\\\n[...]", d: 1}},
-			want: []Count{{Ticker, "a.(*T).f\"\\\n[...]", 1, 1}}},
+			want: []Count{{Ticker, "a.(*T).f\"\\\n[...]", 1, 1, 1}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,7 +102,7 @@ func TestProcessesShareOneFile(t *testing.T) {
 	got, err := Read(path)
 
 	// Assert
-	want := []Count{{Ticker, "b", 2, 22}, {Timer, "a", 4, 22}}
+	want := []Count{{Ticker, "b", 2, 22, 20}, {Timer, "a", 4, 22, 10}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("Read = %v, %v; want %v", got, err, want)
 	}

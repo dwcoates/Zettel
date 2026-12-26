@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptroute"
-	"zettel/logging/clock"
 )
 
 // THE EDITOR ACROSS A HANDOVER (docs/investigations/
@@ -374,7 +373,7 @@ func (s *server) RelayEditors() {
 	if len(relays) == 0 {
 		return
 	}
-	bound, cancel := clock.System{}.WithTimeout(s.life, editorStandBound)
+	bound, cancel := s.waits.WithTimeout(s.life, editorStandBound)
 	defer cancel()
 	for _, relay := range relays {
 		// ONE THAT SETTLED IS NEVER JUDGED BY THE BOUND, which another daemon's

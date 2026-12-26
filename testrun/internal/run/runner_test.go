@@ -1750,8 +1750,8 @@ func TestRunFailsAPassingUnitWhosePhaseCPUCannotBeRead(t *testing.T) {
 }
 
 func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
-	waited := census.Count{Kind: census.Timer, Site: "zettel/x.wait", Fires: 2, Waited: 3 * time.Second}
-	good := `{"kind":"timer","site":"zettel/x.wait","fires":2,"waited_ns":3000000000}` + "\n"
+	waited := census.Count{Kind: census.Timer, Site: "zettel/x.wait", Fires: 2, Waited: 3 * time.Second, Longest: 2 * time.Second}
+	good := `{"kind":"timer","site":"zettel/x.wait","fires":2,"waited_ns":3000000000,"longest_ns":2000000000}` + "\n"
 	bad := `{"kind":"other","site":"zettel/x.wait","fires":2,"waited_ns":1}` + "\n"
 	for _, tc := range []struct {
 		name    string
@@ -1793,9 +1793,62 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 			if logged != tc.logged {
 				t.Fatalf("log %q says the census was unreadable: %v, want %v", errOut.String(), logged, tc.logged)
 			}
-			told := strings.Contains(out.String()+errOut.String(), "unit daemon#00 [daemon] sat through 3s in 2 waits (timer) at zettel/x.wait")
+			told := strings.Contains(out.String()+errOut.String(), "unit daemon#00 [daemon] sat through 3s in 2 waits (timer, the longest 2s) at zettel/x.wait")
 			if told != (tc.want != nil) {
 				t.Fatalf("the log tells the wait: %v, want %v; log %q", told, tc.want != nil, out.String()+errOut.String())
+			}
+		})
+	}
+}
+
+func TestAPassingUnitOfUnitTestsMaySitThroughNoLongWait(t *testing.T) {
+	census := func(kind, longest string) string {
+		return `{"kind":"` + kind + `","site":"zettel/x.wait","fires":1,"waited_ns":` + longest + `,"longest_ns":` + longest + "}\n"
+	}
+	const said = "1.05s (timeout) at zettel/x.wait"
+	for _, tc := range []struct {
+		name     string
+		unitTier bool
+		body     string
+		exit     int
+		outcome  Outcome
+		// refused is whether the run says that the unit's waits are.
+		refused bool
+	}{
+		{name: "a long wait fails it", unitTier: true, body: census("timeout", "1050000000"), outcome: Failed, refused: true},
+		{name: "a short one does not", unitTier: true, body: census("timeout", "300000000"), outcome: Passed},
+		{name: "one no wait ran out in passes", unitTier: true, outcome: Passed},
+		{name: "a unit of any other tests may sit through one", body: census("timeout", "1050000000"), outcome: Passed},
+		{name: "a unit that failed is told nothing more", unitTier: true, body: census("timeout", "1050000000"), exit: 3, outcome: Failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "timers.jsonl")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := spec("daemon#00", "daemon")
+			s.Timers, s.UnitTier = path, tc.unitTier
+			r, out, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
+
+			// Act.
+			results, _, err := r.Run(context.Background(), []Spec{s})
+
+			// Assert.
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantExit := tc.exit
+			if tc.refused {
+				wantExit = 1
+			}
+			if results[0].Outcome != tc.outcome || results[0].Exit != wantExit {
+				t.Fatalf("outcome %v exit %d, want %v with %d", results[0].Outcome, results[0].Exit, tc.outcome, wantExit)
+			}
+			logged := strings.Contains(errOut.String(), "unit daemon#00 (daemon) passed but its waits are refused") && strings.Contains(errOut.String(), said)
+			shown := strings.Contains(out.String(), "unit daemon#00: a unit test may sit through no wait of 1s or more") && strings.Contains(out.String(), "docs/optimization/WAITS.md")
+			if logged != tc.refused || shown != tc.refused {
+				t.Fatalf("the refusal is logged %v and in the unit's output %v, want both %v; log %q, output %q", logged, shown, tc.refused, errOut.String(), out.String())
 			}
 		})
 	}

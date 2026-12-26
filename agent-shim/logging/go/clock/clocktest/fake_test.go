@@ -1078,6 +1078,98 @@ func TestFakeElapseWhenLeavesContextsTickersAndCallbacksStanding(t *testing.T) {
 	}
 }
 
+func TestFakeExpireWhenEndsTheContextsItIsToldTo(t *testing.T) {
+	cause := errors.New("the wait ran out")
+	makes := []struct {
+		name string
+		make func(*Fake, time.Duration) (context.Context, context.CancelFunc)
+		want error
+	}{
+		{"WithTimeout", func(c *Fake, d time.Duration) (context.Context, context.CancelFunc) {
+			return c.WithTimeout(context.Background(), d)
+		}, context.DeadlineExceeded},
+		{"WithTimeoutCause", func(c *Fake, d time.Duration) (context.Context, context.CancelFunc) {
+			return c.WithTimeoutCause(context.Background(), d, cause)
+		}, cause},
+		{"WithDeadline", func(c *Fake, d time.Duration) (context.Context, context.CancelFunc) {
+			return c.WithDeadline(context.Background(), c.Now().Add(d))
+		}, context.DeadlineExceeded},
+		{"WithDeadlineCause", func(c *Fake, d time.Duration) (context.Context, context.CancelFunc) {
+			return c.WithDeadlineCause(context.Background(), c.Now().Add(d), cause)
+		}, cause},
+	}
+	for _, m := range makes {
+		t.Run(m.name, func(t *testing.T) {
+			// Arrange.
+			c := NewFake(t, epoch)
+			c.ExpireWhen(WaitsOf(time.Second))
+
+			// Act.
+			over, cancelOver := m.make(c, time.Second)
+			defer cancelOver()
+			held, cancelHeld := m.make(c, time.Minute)
+			defer cancelHeld()
+
+			// Assert.
+			if !errors.Is(over.Err(), context.DeadlineExceeded) || !errors.Is(context.Cause(over), m.want) {
+				t.Fatalf("the expiring context ended on %v because of %v, want its deadline and %v", over.Err(), context.Cause(over), m.want)
+			}
+			if ended(held) || !c.Now().Equal(epoch.Add(time.Second)) {
+				t.Fatalf("the held context ended %v with the clock at %v, want it standing a second on", ended(held), c.Now())
+			}
+		})
+	}
+}
+
+func TestFakeExpireWhenLeavesEveryOtherWaitStanding(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.ExpireWhen(EveryWait)
+
+	// Act.
+	_, waited := received(c.After(time.Second))
+	_, ticked := received(c.NewTicker(time.Second).C)
+	c.AfterFunc(time.Second, func() { t.Error("the callback ran") })
+
+	// Assert.
+	if waited || ticked || !c.Now().Equal(epoch) {
+		t.Fatalf("waited %v, ticked %v, now %v; want all of it standing", waited, ticked, c.Now())
+	}
+}
+
+func TestFakeExpireWhenNilHoldsEveryContextAgain(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.ExpireWhen(EveryWait)
+
+	// Act.
+	c.ExpireWhen(nil)
+	ctx, cancel := c.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	// Assert.
+	if ended(ctx) || !c.Now().Equal(epoch) {
+		t.Fatalf("the context ended %v with the clock at %v, want it standing", ended(ctx), c.Now())
+	}
+}
+
+func TestFakeExpireWhenKeepsTheEndOfAParentThatEndedFirst(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.ExpireWhen(EveryWait)
+	parent, cancelParent := context.WithCancel(context.Background())
+	cancelParent()
+
+	// Act.
+	ctx, cancel := c.WithTimeout(parent, time.Second)
+	defer cancel()
+
+	// Assert.
+	if !errors.Is(ctx.Err(), context.Canceled) || !c.Now().Equal(epoch) {
+		t.Fatalf("the context ended on %v with the clock at %v, want its parent's end and no time passed", ctx.Err(), c.Now())
+	}
+}
+
 func TestFakeAwaitStoppedAwaitsACallbackStoppedOnAnotherGoroutine(t *testing.T) {
 	// Arrange.
 	c := NewFake(t, epoch)

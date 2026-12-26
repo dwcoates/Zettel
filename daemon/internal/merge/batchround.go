@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -306,7 +305,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	if mode.Request != nil && !mode.Request.Unanswered {
 		turn, asked = mode.Request.Turn, mode.Request.AskedAt
 	}
-	bounded, cancel := clock.System{}.WithTimeout(ctx, o.batchChoiceBound)
+	bounded, cancel := o.deps.Waits.WithTimeout(ctx, batchChoiceBound)
 	defer cancel()
 	var closed promptstate.TurnClose
 	if turn == "" {
@@ -314,7 +313,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 			return 0, false, err
 		}
 		cancel()
-		bounded, cancel = clock.System{}.WithTimeout(ctx, o.batchChoiceBound)
+		bounded, cancel = o.deps.Waits.WithTimeout(ctx, batchChoiceBound)
 		defer cancel()
 		closed, err = o.deps.AwaitTurnEnd(bounded, lead.ws, turn)
 	} else {

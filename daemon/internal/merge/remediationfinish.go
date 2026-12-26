@@ -1200,7 +1200,7 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f depl
 	// this one: the main checkout is read, and landed on, only once it ended. It
 	// moves the target meanwhile, so the wait for it is a landing too.
 	defer o.beginLanding()()
-	lock, err := o.holdMainCheckout(ctx, f.Repo, o.checkoutWait())
+	lock, err := o.holdMainCheckout(ctx, f.Repo, mainCheckoutWait)
 	if err != nil {
 		return err
 	}
