@@ -201,7 +201,7 @@ func newInProcess(t *testing.T) *inProcess {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	started := shimfacts.StartedSession("vendor-"+t.Name(), shimfacts.DefaultBuildSHA, shimfacts.DefaultModel)
-	w, err := sessionwatcher.Start(ctx, d.ws, d.client, sessionwatcher.Session{Started: started, Opening: sessionapi.WorkspaceOpened()},
+	w, err := sessionwatcher.Start(ctx, d.ws, d.client, sessionapi.WatchStart{Started: started, Opening: sessionapi.WorkspaceOpened()},
 		sessionwatcher.Sinks{
 			Feed: resolver, Footer: nopFooter{}, Topbar: nop{}, Sidebar: nop{}, Holds: nop{}, Lifecycle: nop{},
 			Commands: nop{}, CacheLapse: nop{}, RemoteControl: nop{}, Clock: clock.System{},

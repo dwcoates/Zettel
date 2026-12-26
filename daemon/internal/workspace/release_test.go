@@ -161,7 +161,7 @@ func TestAWatcherStartedAsItsWorkspaceIsReleasedIsNotKept(t *testing.T) {
 	f.fleet.ReleaseWorkspace(ws.ID)
 
 	// Act.
-	watcher, err := f.fleet.startWatcher(context.Background(), f.log.logger, ws.ID, f.client, sessionwatcher.Session{})
+	watcher, err := f.fleet.startWatcher(context.Background(), f.log.logger, ws.ID, f.client, sessionapi.WatchStart{})
 
 	// Assert.
 	if err != nil || watcher == nil {

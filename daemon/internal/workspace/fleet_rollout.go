@@ -873,7 +873,7 @@ func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimcl
 		return nil
 	}
 
-	watcher, err := f.startWatcher(ctx, log, ws, c, sessionwatcher.Session{OpenAtAttach: openAtAttach})
+	watcher, err := f.startWatcher(ctx, log, ws, c, sessionapi.WatchStart{OpenAtAttach: openAtAttach})
 	if err != nil {
 		log.Error(opFleetRollout, "could not open the adopted session's watches", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("workspace: install a shim for %q: start the watcher: %w", ws, err)
@@ -995,7 +995,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	// (realtest sweep 2026-09-12T15:23:03.338). Both other sites that open a
 	// fleet already detach the context for exactly this reason; this one did
 	// not.
-	watcher, err := f.startWatcher(ctx, log, ws, c, sessionwatcher.Session{Started: started})
+	watcher, err := f.startWatcher(ctx, log, ws, c, sessionapi.WatchStart{Started: started})
 	if err != nil {
 		log.Error(opFleetRollout, "could not re-open the session's watches after a resume", dlog.Context{
 			"cause": err.Error(),

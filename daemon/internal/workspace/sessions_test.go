@@ -1162,7 +1162,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.socketState, f.socketErr
 		},
-		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionwatcher.Session, sinks sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
+		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionapi.WatchStart, sinks sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
 			if f.onStartWatcher != nil {
 				f.onStartWatcher()
 			}

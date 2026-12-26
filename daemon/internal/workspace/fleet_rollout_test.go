@@ -1283,7 +1283,7 @@ func TestResumeOpensItsWatchesOnAContextItsCallerCannotCancel(t *testing.T) {
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var opened context.Context
-	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ shimclient.Client, _ sessionwatcher.Session, _ sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
+	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ shimclient.Client, _ sessionapi.WatchStart, _ sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
 		opened = ctx
 		return &fakeWatcher{}, nil
 	}

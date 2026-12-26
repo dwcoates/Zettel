@@ -136,7 +136,7 @@ func awaitWorkspaceLockFree(log dlog.Logger) AwaitLockFunc {
 }
 
 // WatcherStarter opens one workspace's watch fleet against its shim client.
-type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionwatcher.Session, sinks sessionwatcher.Sinks, log dlog.Logger) (sessionwatcher.Watcher, error)
+type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionapi.WatchStart, sinks sessionwatcher.Sinks, log dlog.Logger) (sessionwatcher.Watcher, error)
 
 // ShimBundle is the installed shim bundle a spawn runs: buildid.ShimBundle.
 type ShimBundle interface {
@@ -2072,7 +2072,7 @@ func (f *Fleet) sessionUp(
 	// is still returned, after the watch opens, so the session it started
 	// stays watched and usable.
 	factsErr := f.recordFacts(settled, log, ws, previous, started, configDir, hostSessionID, client.PID())
-	watcher, err := f.startWatcher(ctx, log, ws, client, sessionwatcher.Session{Started: started})
+	watcher, err := f.startWatcher(ctx, log, ws, client, sessionapi.WatchStart{Started: started})
 	if err != nil {
 		log.Error(opBringUp, "could not start the session watcher", dlog.Context{"cause": err.Error()})
 		return errors.Join(fmt.Errorf("start session for %q: start the watcher: %w", ws, err), factsErr)
