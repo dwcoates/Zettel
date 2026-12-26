@@ -68,9 +68,15 @@ func TestEveryCheckoutOfAWholeTreeIsWrittenByFourProcesses(t *testing.T) {
 			// Act.
 			err := tc.act(git)
 
-			// Assert.
-			if err != nil || !slices.Contains(fake.call(0).settings(), "checkout.workers=4") {
-				t.Fatalf("settings = %v, %v; want checkout.workers=4 on the command itself", fake.call(0).settings(), err)
+			// Assert. An add reads the repository first, so the checkout is
+			// found by what it runs, not by its place.
+			calls := fake.calls()
+			writes := slices.DeleteFunc(slices.Clone(calls), func(call gitCall) bool {
+				subject := call.subject()
+				return !hasPrefix(subject, []string{"worktree", "add"}) && !hasPrefix(subject, []string{"switch"})
+			})
+			if err != nil || len(writes) != 1 || !slices.Contains(writes[0].settings(), "checkout.workers=4") {
+				t.Fatalf("checkouts = %v of the calls %v, %v; want one, with checkout.workers=4 on the command itself", writes, subjects(calls), err)
 			}
 		})
 	}
