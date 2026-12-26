@@ -2362,7 +2362,11 @@ takes it at once (see "A restart is immediate, and a vendor start is retried").
   replacements the move overtook. It is written BEFORE the serving release, and
   the successor reads it only after that release.
 - **The successor installs, then drains.** It honors only the outgoing
-  daemon's carry (another daemon's is retired at ERROR), claims the row,
+  daemon's carry, or one that daemon died taking up (another daemon's is
+  retired at ERROR). It names itself the carry's taker
+  (`<ws>.taker.<instance>`) BEFORE it claims the row, which is how the daemon
+  after a dead one tells the two apart; a carry left that way is never refused,
+  because no incumbent is waiting to take the workspace back. It claims the row,
   dials the shim (`Fleet.AdoptParked` with the carried gate when one stood),
   awaits the re-announced session facts on a mid-work carry
   (`Fleet.AwaitFacts`, bounded by `Deps.FactsBound`), installs the queue memory

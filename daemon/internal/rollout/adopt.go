@@ -969,7 +969,11 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	if err != nil {
 		return err
 	}
-	if carried && carry.MidWork && dial {
+	// ONLY THE DAEMON THAT WROTE THE CARRY TAKES A REFUSED MOVE BACK. A carry
+	// left by a daemon that died taking it up has no such daemon behind the
+	// row, so its adoption is never refused: it completes here.
+	refusable := carried && carry.MidWork && carry.Daemon == outgoing
+	if refusable && dial {
 		if ok, why := midWorkCompatible(carry); !ok {
 			return c.refuseMidWork(ws, why, fields)
 		}
@@ -1012,6 +1016,15 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		}
 	}
 
+	// THE CARRY'S TAKER IS NAMED BEFORE THE CLAIM, so there is no moment at
+	// which this daemon could die owning the row and leave a carry the next
+	// daemon would take for a stale one (merge gate 2026-12-26,
+	// TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds).
+	if carried {
+		if err := c.markTaking(ws, fields); err != nil {
+			return err
+		}
+	}
 	// THE ROW IS CLAIMED BEFORE THE SHIM IS DIALED, through the one
 	// arbitration the incumbent's reclaim also goes through. An incumbent
 	// whose adoption window expired takes the workspace back by the same
@@ -1065,7 +1078,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		cancel()
 		factsFields := dlog.Merge(fields, dlog.Context{"facts_bound": c.deps.FactsBound.String(), "mid_work": carried && carry.MidWork})
 		switch {
-		case err != nil && carried && carry.MidWork:
+		case err != nil && refusable:
 			c.log.Info(opAdopt, "the adopted shim never re-announced its session facts; the mid-work adoption is refused",
 				dlog.WithCause(factsFields, err))
 			return c.refuseAdopted(ctx, ws, "the adopted shim never re-announced its session facts within "+c.deps.FactsBound.String(), fields)

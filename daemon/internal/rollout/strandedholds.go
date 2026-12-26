@@ -119,7 +119,16 @@ func (c *controller) holdIsAwaited(ws ids.WorkspaceID, hold ids.LeaseID, fields 
 			dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(hold)}), err))
 		return false
 	}
-	return found && carry.Workspace == ws && carry.Daemon == outgoing && (carry.Hold == nil || *carry.Hold == hold)
+	if !found {
+		return false
+	}
+	from, err := c.carryIsFrom(ws, carry, outgoing)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not read who was taking up the carry of an unfinished adoption; a hold left on its workspace is judged without it",
+			dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(hold)}), err))
+		return false
+	}
+	return from && (carry.Hold == nil || *carry.Hold == hold)
 }
 
 // releaseStrandedHold releases HOLD on WS when the state database judges it
