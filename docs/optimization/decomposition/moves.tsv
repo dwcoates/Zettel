@@ -1492,3 +1492,7 @@ internal/workspaceapi	OriginatorEmojiAck	internal/mergeapi
 internal/workspaceapi	OriginatorUserOrWorkspace	internal/mergeapi
 internal/viewapi	SaidText	internal/state/promptstate
 internal/viewapi	SaidTextWithImages	internal/state/promptstate
+internal/persistentwifi	ErrNoAction	internal/wifiapi
+internal/persistentwifi	ValidUpdate	internal/wifiapi
+internal/persistentwifi	ValidateUpdate	internal/wifiapi
+internal/wifitranslate	RequestToService	internal/networkapi

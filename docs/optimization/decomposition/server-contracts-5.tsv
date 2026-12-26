@@ -1,0 +1,7 @@
+# What the server's Wi-Fi handler calls, for daemon/reposcans/movedecls -spec.
+# The validator is the service's too, which imports no core proto, so it does not
+# share a package with the translation from zettel.v1.
+internal/persistentwifi	ErrNoAction	internal/wifiapi
+internal/persistentwifi	ValidUpdate	internal/wifiapi
+internal/persistentwifi	ValidateUpdate	internal/wifiapi
+internal/wifitranslate	RequestToService	internal/networkapi
