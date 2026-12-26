@@ -1742,6 +1742,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Git:             git,
 		Queue:           queue,
 		Feed:            feedResolver,
+		DecodeStoredRow: wsm.DecodeDurableFeedRow,
 		Landings:        landings,
 		Footer:          footerResolver,
 		Sidebar:         sidebarResolver,

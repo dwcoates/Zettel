@@ -525,7 +525,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 	// subscriptions' observer (subscriptions.go), beneath that: the report is
 	// made under the queue events' lock, and the roster's republish after it,
 	// outside it.
-	o.deps.DB = rosterQueueDB{DB: queueEventsDB{DB: deps.DB, o: o}, o: o}
+	o.deps.DB = rosterQueueDB{State: queueEventsDB{State: deps.DB, o: o}, o: o}
 	deps.Asks.bind(o.askChanged)
 	return o, nil
 }
@@ -554,6 +554,7 @@ func (d Deps) validate() error {
 		}
 	}
 	check(d.DB != nil, "DB")
+	check(d.DecodeStoredRow != nil, "DecodeStoredRow")
 	check(d.Meter != nil, "Meter")
 	check(d.Git != nil, "Git")
 	check(d.Queue != nil, "Queue")

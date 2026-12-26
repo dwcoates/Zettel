@@ -21,14 +21,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // tallyDB counts the store calls a redraw makes, by method. Its embedded
 // interface is nil, so a store method a redraw takes up without a tally here
 // panics rather than going uncounted.
 type tallyDB struct {
-	wsm.DB
+	State
 	inner *fakeDB
 	mu    sync.Mutex
 	calls map[string]int
@@ -150,7 +149,7 @@ func (d *tallyDB) WorkspaceDir(ctx context.Context, id ids.WorkspaceID) (string,
 // talliedStore counts every store call h's orchestrator makes from here on.
 func talliedStore(h *harness) *tallyDB {
 	d := &tallyDB{inner: h.db, calls: map[string]int{}, dirs: map[ids.WorkspaceID]bool{}}
-	h.o.deps.DB = rosterQueueDB{DB: d, o: h.o}
+	h.o.deps.DB = rosterQueueDB{State: d, o: h.o}
 	return d
 }
 

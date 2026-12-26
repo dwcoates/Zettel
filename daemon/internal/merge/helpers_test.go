@@ -116,7 +116,7 @@ type fakeDB struct {
 	// progressHistory is every progress record written, in order.
 	progressHistory []mergestate.MergeProgress
 
-	wsm.DB
+	State
 
 	// restoreModels are the models each workspace returns to when its merge
 	// ends without landing (HoldMergeRestoreModel).
@@ -5454,6 +5454,10 @@ func (h *harness) outlived(ds ...time.Duration) {
 
 func (h *harness) deps() Deps {
 	return Deps{
+		DecodeStoredRow: func(stored []byte) (*frontendv1.FeedRow, []byte, error) {
+			row := &frontendv1.FeedRow{}
+			return row, stored, proto.Unmarshal(stored, row)
+		},
 		Meter:       h.meter,
 		QueueEvents: h.events,
 		Judgments:   h.judged,

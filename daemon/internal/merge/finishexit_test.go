@@ -31,7 +31,7 @@ func drainAsync(h *harness) <-chan error {
 // what says it began and what lets it go on.
 func parkGatePass(h *harness) (entered <-chan struct{}, release func()) {
 	began, let := make(chan struct{}), make(chan struct{})
-	h.o.deps.DB = &parkedWrites{DB: h.o.deps.DB, passing: func() { close(began); <-let }}
+	h.o.deps.DB = &parkedWrites{State: h.o.deps.DB, passing: func() { close(began); <-let }}
 	return began, func() { close(let) }
 }
 
@@ -322,7 +322,7 @@ func TestASendBackCutAfterItsWriteIsBriefedOnceByTheNextDaemon(t *testing.T) {
 	h := finishing(t)
 	h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
 	began, let := make(chan struct{}), make(chan struct{})
-	h.o.deps.DB = &parkedWrites{DB: h.o.deps.DB, sendingBack: func() { close(began); <-let }}
+	h.o.deps.DB = &parkedWrites{State: h.o.deps.DB, sendingBack: func() { close(began); <-let }}
 	done := finishAsync(h)
 	receiveWithin(t, began, "the send-back's write")
 	drained := drainAsync(h)

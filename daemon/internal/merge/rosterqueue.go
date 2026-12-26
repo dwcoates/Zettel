@@ -16,7 +16,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file tells the roster each repository's merge queue as the sidebar
@@ -52,85 +51,85 @@ import (
 // wrapped: starting the head merge changes neither the rows nor the line,
 // and the row's own merge facts carry it to the roster.
 type rosterQueueDB struct {
-	wsm.DB
+	State
 	o *orchestrator
 }
 
 // RequestMerge records a request and republishes its repository's queue.
 func (d rosterQueueDB) RequestMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
-	return d.republished(ctx, repo, d.DB.RequestMerge(ctx, repo, id, source, at))
+	return d.republished(ctx, repo, d.State.RequestMerge(ctx, repo, id, source, at))
 }
 
 // RequestOneShotMerge records a one-shot request and republishes its
 // repository's queue.
 func (d rosterQueueDB) RequestOneShotMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, source mergestate.MergeSource, at time.Time) error {
-	return d.republished(ctx, repo, d.DB.RequestOneShotMerge(ctx, repo, id, source, at))
+	return d.republished(ctx, repo, d.State.RequestOneShotMerge(ctx, repo, id, source, at))
 }
 
 // RemoveMergeQueueEntry drops a row and republishes its repository's queue.
 func (d rosterQueueDB) RemoveMergeQueueEntry(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, cause string) error {
-	return d.republished(ctx, repo, d.DB.RemoveMergeQueueEntry(ctx, repo, id, cause))
+	return d.republished(ctx, repo, d.State.RemoveMergeQueueEntry(ctx, repo, id, cause))
 }
 
 // LeaveQueueDeploying drops a landing's row as it records it deploying, and
 // republishes its repository's queue.
 func (d rosterQueueDB) LeaveQueueDeploying(ctx context.Context, m deploystate.DeployingMerge, cause string) (*deploystate.DeployingMerge, error) {
-	replaced, err := d.DB.LeaveQueueDeploying(ctx, m, cause)
+	replaced, err := d.State.LeaveQueueDeploying(ctx, m, cause)
 	return replaced, d.republished(ctx, m.Repo, err)
 }
 
 // QueueMerge puts a requested merge in line and republishes its repository's
 // queue.
 func (d rosterQueueDB) QueueMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, ledger ids.LeaseID) (int, error) {
-	place, err := d.DB.QueueMerge(ctx, repo, id, ledger)
+	place, err := d.State.QueueMerge(ctx, repo, id, ledger)
 	return place, d.republished(ctx, repo, err)
 }
 
 // DropAdmittedMerge drops an admitted merge and republishes its repository's
 // queue.
 func (d rosterQueueDB) DropAdmittedMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, lease ids.LeaseID, cause string) error {
-	return d.republished(ctx, repo, d.DB.DropAdmittedMerge(ctx, repo, id, lease, cause))
+	return d.republished(ctx, repo, d.State.DropAdmittedMerge(ctx, repo, id, lease, cause))
 }
 
 // MoveMerge moves a waiting merge and republishes its repository's queue when
 // it moved.
 func (d rosterQueueDB) MoveMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, move mergestate.MergeMove) (mergestate.MergeMoveOutcome, error) {
-	outcome, err := d.DB.MoveMerge(ctx, repo, id, move)
+	outcome, err := d.State.MoveMerge(ctx, repo, id, move)
 	return outcome, d.republishedIf(ctx, repo, outcome.Moved(), err)
 }
 
 // MoveMergeTo moves a waiting merge to a place beside another and
 // republishes its repository's queue when it moved.
 func (d rosterQueueDB) MoveMergeTo(ctx context.Context, repo mergestate.RepoKey, id, anchor ids.WorkspaceID, side mergestate.MergeSide) (bool, error) {
-	moved, err := d.DB.MoveMergeTo(ctx, repo, id, anchor, side)
+	moved, err := d.State.MoveMergeTo(ctx, repo, id, anchor, side)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // PlaceMerge moves a waiting merge to a place in its queue and republishes
 // its repository's queue when it moved.
 func (d rosterQueueDB) PlaceMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID, place mergestate.MergePlace) (bool, error) {
-	moved, err := d.DB.PlaceMerge(ctx, repo, id, place)
+	moved, err := d.State.PlaceMerge(ctx, repo, id, place)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // PrioritizeMerge moves a waiting merge to the front of the waiting and
 // republishes its repository's queue when it moved.
 func (d rosterQueueDB) PrioritizeMerge(ctx context.Context, repo mergestate.RepoKey, id ids.WorkspaceID) (bool, error) {
-	moved, err := d.DB.PrioritizeMerge(ctx, repo, id)
+	moved, err := d.State.PrioritizeMerge(ctx, repo, id)
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
 // UpdateQueueBatching changes a queue's batching mode and republishes the queue,
 // whose merges in a batch draw the batch's step.
 func (d rosterQueueDB) UpdateQueueBatching(ctx context.Context, repo mergestate.RepoKey, at time.Time, change func(*mergestate.QueueBatching) error) (mergestate.QueueBatching, error) {
-	mode, err := d.DB.UpdateQueueBatching(ctx, repo, at, change)
+	mode, err := d.State.UpdateQueueBatching(ctx, repo, at, change)
 	return mode, d.republished(ctx, repo, err)
 }
 
 // SetMergeQueuePaused pauses or resumes a queue and republishes it, so the
 // roster's merge indicators follow the pause at once.
 func (d rosterQueueDB) SetMergeQueuePaused(ctx context.Context, repo mergestate.RepoKey, pause *mergestate.MergeQueuePause) error {
-	return d.republished(ctx, repo, d.DB.SetMergeQueuePaused(ctx, repo, pause))
+	return d.republished(ctx, repo, d.State.SetMergeQueuePaused(ctx, repo, pause))
 }
 
 // republished answers ERR, the error of a write to REPO's queue, and

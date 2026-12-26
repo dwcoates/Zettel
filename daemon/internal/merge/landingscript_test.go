@@ -154,7 +154,7 @@ func TestALandingWhoseLogCannotBeMadeRunsNoScript(t *testing.T) {
 	// its own there.
 	h := finishing(t)
 	logs := LogsDir(h.o.deps.StateDir)
-	h.o.deps.DB = &parkedWrites{DB: h.o.deps.DB, passing: func() {
+	h.o.deps.DB = &parkedWrites{State: h.o.deps.DB, passing: func() {
 		if err := os.RemoveAll(logs); err != nil {
 			t.Error(err)
 		}
