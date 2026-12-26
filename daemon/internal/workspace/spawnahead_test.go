@@ -152,7 +152,7 @@ func TestASpawnAheadLeavesAnEarlierStartAlone(t *testing.T) {
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp,
 				Message: "another start brought up the new workspace's shim first; none is spawned ahead"})
-			if !ok || record.Context["workspace"] != "w1" || record.Context["held"] != !tt.live {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" || record.Context["held"] != !tt.live {
 				t.Fatalf("records = %+v, want the earlier start named", f.log.logger.Records())
 			}
 		})
@@ -479,7 +479,7 @@ func TestASpawnAheadThatCannotReadItsFactsSaysSoAndSpawnsNothing(t *testing.T) {
 				t.Fatalf("SpawnAhead = %v after %d spawns, want the read's failure and none", err, f.supervisor.spawnAttempts)
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opBringUp, Message: tt.message})
-			if !ok || record.Context["workspace"] != "w1" || !strings.Contains(record.Context["cause"].(string), errFake.Error()) {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" || !strings.Contains(record.Context["cause"].(string), errFake.Error()) {
 				t.Fatalf("records = %+v, want the failure at error with its workspace and cause", f.log.logger.Records())
 			}
 		})
@@ -515,7 +515,7 @@ func TestASpawnAheadRecordsTheShimItHolds(t *testing.T) {
 
 	// Assert.
 	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp, Message: saidSpawnedAhead})
-	if !ok || record.Context["shim_pid"] != 4242 || record.Context["took_ms"] != int64(0) || record.Context["workspace"] != "w1" {
+	if !ok || record.Context["shim_pid"] != 4242 || record.Context["took_ms"] != int64(0) || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("records = %+v, want the held shim's pid and time", f.log.logger.Records())
 	}
 }

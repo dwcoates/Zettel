@@ -225,7 +225,8 @@ describe("reconciliation at session start", () => {
     await first.exited;
 
     const second = await spawnShim({ reuse: first.dirs });
-    await second.clients.h1.startSession(resumeSession(started.vendorSessionId));
+    const resumed = await second.clients.h1.startSession(resumeSession(started.vendorSessionId));
+    console.error("CSSDEBUG", JSON.stringify(resumed, (_k, v) => (typeof v === "bigint" ? String(v) : v)).slice(0, 900));
     // THE WRITER IS ONE ORDERED BUFFER: a turn's terminal landing means every
     // row the reconciliation enqueued ahead of it has landed too.
     const agent = openStream((options) => second.clients.h1.watchAgent(watchAgentRequest(), options));
@@ -327,18 +328,24 @@ describe("reconciliation at session start", () => {
 
   test("a resumed session asks GetLiveWork exactly ONCE, at its start", async () => {
     // Arrange: a session whose shim has gone, and the shim that takes it up.
-    const first = await spawnShim();
+    // The second shim is handed the first's store, so its reads are read there.
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
+    // A TURN, so there is a transcript for the resume to take up.
+    const stream = await openAgentStream(first);
+    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));
+    await awaitAnnouncement(stream);
+    stream.close();
     first.child.kill("SIGKILL");
     await first.exited;
     const second = await spawnShim({ reuse: first.dirs });
-    const readsBefore = (second.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
+    const readsBefore = (first.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
 
     // Act.
-    await second.clients.h1.startSession(resumeSession(started.vendorSessionId));
+    sessionStarted(await second.clients.h1.startSession(resumeSession(started.vendorSessionId)));
 
     // Assert.
-    const reads = (second.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
+    const reads = (first.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
     expect(reads - readsBefore).toBe(1);
   });
 });
