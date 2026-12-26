@@ -800,7 +800,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Created, listed and ",
-                "firstTextReceivedAtUnixMs": "1800000000014"
+                "firstTextReceivedAtUnixMs": "1800000000014",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -833,7 +834,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "deleted a cron job."
+                "newMarkdown": "deleted a cron job.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

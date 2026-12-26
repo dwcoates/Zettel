@@ -200,7 +200,7 @@ export function sourceOf(
  * appending four.
  */
 export function activityEntry(
-  context: FoldContext,
+  context: Pick<FoldContext, "turnId" | "keepalive">,
   origin: FrameOrigin,
   activity: conversationv1.AgentActivity,
 ): PersistEntry {

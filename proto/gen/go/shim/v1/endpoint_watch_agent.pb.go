@@ -59,9 +59,19 @@ type WatchAgentRequest struct {
 	// ever served by a shim older than this field. Ignored with any other
 	// opening. A MARK THE RECORD CANNOT BE FOLLOWED FROM IS NOT A REFUSED OPEN:
 	// the watch opens by `known_through` alone.
-	UpdatedSince  *v1.HistoryWriteMark `protobuf:"bytes,6,opt,name=updated_since,json=updatedSince,proto3,oneof" json:"updated_since,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdatedSince *v1.HistoryWriteMark `protobuf:"bytes,6,opt,name=updated_since,json=updatedSince,proto3,oneof" json:"updated_since,omitempty"`
+	// THE CALLER READS THE TEXT OF A START AND PLACES A FRAGMENT WHERE IT SAYS IT
+	// BEGINS (AgentResponseStart, AgentResponseUpdate and their thinking twins).
+	// While the last watch opened on this shim states it, the shim states where
+	// the fragments of each block that opens begin, and the record then says such
+	// a block's start again with its text.
+	//
+	// UNSET = a caller older than the field. It takes every start for an empty
+	// one and clears what it has drawn, so its blocks are streamed as they were
+	// before positions.
+	PlacesFragments bool `protobuf:"varint,7,opt,name=places_fragments,json=placesFragments,proto3" json:"places_fragments,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *WatchAgentRequest) Reset() {
@@ -138,6 +148,13 @@ func (x *WatchAgentRequest) GetUpdatedSince() *v1.HistoryWriteMark {
 		return x.UpdatedSince
 	}
 	return nil
+}
+
+func (x *WatchAgentRequest) GetPlacesFragments() bool {
+	if x != nil {
+		return x.PlacesFragments
+	}
+	return false
 }
 
 type isWatchAgentRequest_Opening interface {
@@ -424,13 +441,14 @@ var File_shim_v1_endpoint_watch_agent_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_watch_agent_proto_rawDesc = "" +
 	"\n" +
-	"\"shim/v1/endpoint_watch_agent.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x1dconversation/v1/history.proto\"\xf0\x02\n" +
+	"\"shim/v1/endpoint_watch_agent.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x1dconversation/v1/history.proto\"\x9b\x03\n" +
 	"\x11WatchAgentRequest\x125\n" +
 	"\x06target\x18\x01 \x01(\v2\x18.conversation.v1.AgentIdH\x01R\x06target\x88\x01\x01\x12F\n" +
 	"\rknown_through\x18\x03 \x01(\v2\x1f.conversation.v1.HistoryPointerH\x00R\fknownThrough\x12:\n" +
 	"\ttail_only\x18\x04 \x01(\v2\x1b.shim.v1.WatchAgentTailOnlyH\x00R\btailOnly\x12\x1a\n" +
 	"\bexpected\x18\x05 \x01(\bR\bexpected\x12K\n" +
-	"\rupdated_since\x18\x06 \x01(\v2!.conversation.v1.HistoryWriteMarkH\x02R\fupdatedSince\x88\x01\x01B\t\n" +
+	"\rupdated_since\x18\x06 \x01(\v2!.conversation.v1.HistoryWriteMarkH\x02R\fupdatedSince\x88\x01\x01\x12)\n" +
+	"\x10places_fragments\x18\a \x01(\bR\x0fplacesFragmentsB\t\n" +
 	"\aopeningB\t\n" +
 	"\a_targetB\x10\n" +
 	"\x0e_updated_sinceJ\x04\b\x02\x10\x03R\tpage_size\"\xa7\x03\n" +

@@ -24,9 +24,9 @@ import (
 // second, client-side half.
 //
 // THE PROSE FOLD, exactly as response.go's: the shim forwards each fragment as
-// the vendor emits it and accumulates nothing; the daemon accumulates and
-// re-pushes the whole row; the terminal frame restates the whole, so a missed
-// fragment self-corrects and a settled bubble is always right.
+// the vendor emits it; the daemon accumulates (blocktext.go) and re-pushes the
+// whole row; the terminal frame restates the whole, so a settled bubble is
+// always right.
 
 // drawThinking folds one reasoning block into its bubble.
 func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.AgentId, act *conversationv1.AgentActivity, thinking *conversationv1.AgentThinking) (*frontendv1.FeedRow, error) {
@@ -53,19 +53,28 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 		// THE ROW IS DEFERRED UNTIL THE BLOCK HAS CONTENT. A block opens on
 		// content_block_start before its shown-vs-withheld fate is known, so
 		// drawing here would open an empty bubble that a withheld block would
-		// then have to retire — the empty card that FLASHED in the feed. Instead
-		// the Start arm only initializes the fold and draws NOTHING; the first
-		// content-bearing Update (or a Success carrying the whole) is what first
-		// emits the row. A withheld block therefore draws nothing at all, with
-		// no retire required.
+		// then have to retire — the empty card that FLASHED in the feed. So an
+		// EMPTY Start draws NOTHING; the first content-bearing Update, a Start
+		// carrying the text so far, or a Success carrying the whole is what
+		// first emits the row. A withheld block therefore draws nothing at all,
+		// with no retire required.
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row decision: case *conversationv1.AgentThinking_Start", dlog.Context{"function": "drawThinking", "branch": "case *conversationv1.AgentThinking_Start"})
-		fold.markdown = ""
-		fold.settled = false
-		resetPacing(fold)
-		log.Debug("daemon.feed.thinking_deferred",
-			"a reasoning block opened; its bubble is deferred until it carries content",
-			dlog.Context{"unit": unit})
-		return nil, errNotARow
+		if fold.settled {
+			log.Debug("daemon.feed.thinking_start_after_settle",
+				"a reasoning block's start arrived after the block settled; the settled whole stands",
+				dlog.Context{"unit": unit})
+			return nil, errNotARow
+		}
+		fold.takeStart(state.Start.GetTextSoFar())
+		if fold.markdown == "" {
+			log.Debug("daemon.feed.thinking_deferred",
+				"a reasoning block opened; its bubble is deferred until it carries content",
+				dlog.Context{"unit": unit})
+			return nil, errNotARow
+		}
+		// The pace is the prose bubble's rule (response.go): none on text the
+		// reader met already there.
+		bubble.Result = r.arrivingBubble(s, fold, pace, hadContentBefore)
 	case *conversationv1.AgentThinking_Update:
 		if fold.settled {
 			// A fragment after the terminal cannot re-open a closed bubble; the
@@ -89,9 +98,11 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 				dlog.Context{"unit": unit})
 			return nil, errNotARow
 		}
-		fold.markdown += text.Text.GetNewText()
+		if !r.takeFragment(s, agent, unit, wsm.RevealKindThinking, fold, text.Text.BeginsAtByte, text.Text.GetNewText()) {
+			return nil, errNotARow
+		}
 		if text.Text.GetNewText() != "" {
-			r.observeFragment(fold, pace, text.Text.GetNewText())
+			r.observeFragment(fold, pace)
 		}
 		if fold.markdown == "" {
 			// A content-free delta (an empty fragment before any real text)
@@ -102,10 +113,7 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 				dlog.Context{"unit": unit})
 			return nil, errNotARow
 		}
-		bubble.Result = &frontendv1.FeedResponse_Update{Update: &frontendv1.FeedResponseUpdate{
-			Prose:      &frontendv1.FeedResponseProse{Prose: r.parsedProse(s, fold.markdown, prose.Arriving)},
-			RevealPace: r.revealPace(pace),
-		}}
+		bubble.Result = r.arrivingBubble(s, fold, pace, true)
 	case *conversationv1.AgentThinking_Success:
 		text, ok := state.Success.GetReasoning().(*conversationv1.AgentThinkingSuccess_Text)
 		if !ok {
@@ -120,7 +128,7 @@ func (r *resolver) drawThinking(s *wsState, at placement, agent *conversationv1.
 			return nil, errNotARow
 		}
 		// THE TERMINAL RESTATES THE WHOLE, replacing whatever the fold
-		// accumulated — which is what makes a lost fragment harmless.
+		// accumulated.
 		fold.markdown = text.Text.GetText()
 		fold.settled = true
 		r.settlePacing(s, fold, pace)

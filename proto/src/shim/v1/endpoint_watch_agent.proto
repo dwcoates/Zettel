@@ -57,6 +57,16 @@ message WatchAgentRequest {
   // opening. A MARK THE RECORD CANNOT BE FOLLOWED FROM IS NOT A REFUSED OPEN:
   // the watch opens by `known_through` alone.
   optional conversation.v1.HistoryWriteMark updated_since = 6;
+  // THE CALLER READS THE TEXT OF A START AND PLACES A FRAGMENT WHERE IT SAYS IT
+  // BEGINS (AgentResponseStart, AgentResponseUpdate and their thinking twins).
+  // While the last watch opened on this shim states it, the shim states where
+  // the fragments of each block that opens begin, and the record then says such
+  // a block's start again with its text.
+  //
+  // UNSET = a caller older than the field. It takes every start for an empty
+  // one and clears what it has drawn, so its blocks are streamed as they were
+  // before positions.
+  bool places_fragments = 7;
 }
 
 // A STANDING stream: the opening page, then one frame per entry as written —

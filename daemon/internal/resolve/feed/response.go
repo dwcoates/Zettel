@@ -14,11 +14,11 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// THE PROSE FOLD. The shim forwards each fragment as the vendor emits it and
-// accumulates nothing; the DAEMON accumulates and re-pushes the whole row, so
-// the client renders what arrives and accumulates nothing either. A missed
-// push self-corrects on the next one, and the terminal frame restates the
-// whole regardless — which is why a settled bubble is always right.
+// THE PROSE FOLD. The shim forwards each fragment as the vendor emits it; the
+// DAEMON accumulates (blocktext.go) and re-pushes the whole row, so the client
+// renders what arrives and accumulates nothing. A missed push self-corrects on
+// the next one, and the terminal frame restates the whole regardless — which is
+// why a settled bubble is always right.
 
 // drawResponse folds one response block into its bubble.
 func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.AgentId, act *conversationv1.AgentActivity, response *conversationv1.AgentResponse) (*frontendv1.FeedRow, error) {
@@ -53,8 +53,16 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 	// and a stall fault raised about this fold is retracted THE INSTANT the
 	// frame lands, before anything else is decided about it; the window is
 	// restarted at the foot of this function only if the fold is still open.
-	r.disarmAnswerStall(s, unit)
-	r.clearStalledAnswerFault(s, unit, "a response frame arrived")
+	//
+	// A START SERVED AGAIN IS NO SIGN OF LIFE: the store repeats it to every
+	// book that opens in the middle of a block, whether or not the vendor has
+	// said anything since. It leaves the window and the fault as they stand.
+	start := response.GetStart()
+	servedAgain := start != nil && (fold.settled || fold.holdsStart(start.GetMarkdownSoFar()))
+	if !servedAgain {
+		r.disarmAnswerStall(s, unit)
+		r.clearStalledAnswerFault(s, unit, "a response frame arrived")
+	}
 
 	// THE STAMP IS THE FRESH INPUT THIS BUBBLE'S AGENT ADDED SINCE ITS PREVIOUS
 	// BUBBLE LANDED (usage.go): growing while the bubble arrives, frozen once it
@@ -74,13 +82,23 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 	switch state := response.GetResult().(type) {
 	case *conversationv1.AgentResponse_Start:
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row decision: case *conversationv1.AgentResponse_Start", dlog.Context{"function": "drawResponse", "branch": "case *conversationv1.AgentResponse_Start"})
-		fold.markdown = ""
-		fold.settled = false
-		fold.notice = false
-		resetPacing(fold)
-		bubble.Result = &frontendv1.FeedResponse_Update{Update: &frontendv1.FeedResponseUpdate{
-			Prose: &frontendv1.FeedResponseProse{Prose: r.parsedProse(s, "", prose.Arriving)},
-		}}
+		if fold.settled {
+			// A START AFTER THE TERMINAL cannot re-open a closed bubble, exactly
+			// as a fragment cannot (below): the store serves an open block's
+			// start again, and the other plane may have closed it meanwhile.
+			log.Debug("daemon.feed.response_start_after_settle",
+				"a prose block's start arrived after the block settled; the settled whole stands",
+				dlog.Context{"unit": unit})
+			return nil, errNotARow
+		}
+		held := fold.markdown != ""
+		fold.takeStart(state.Start.GetMarkdownSoFar())
+		if r.settledElsewhere(s, fold, unit) {
+			return nil, errNotARow
+		}
+		// A BLOCK MET WITH ITS TEXT ALREADY THERE carries no pace, so the page
+		// draws that text whole: the reader was not here while it arrived.
+		bubble.Result = r.arrivingBubble(s, fold, pace, held)
 	case *conversationv1.AgentResponse_Update:
 		if fold.settled {
 			// A fragment after the terminal cannot re-open a closed bubble;
@@ -109,33 +127,19 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 				dlog.Context{"unit": unit})
 			return nil, errNotARow
 		}
-		fold.markdown += state.Update.GetNewMarkdown()
-		// THE SAME BLOCK'S SETTLED WHOLE MAY HAVE LANDED UNDER A DIFFERENT UNIT.
-		// When the two store planes disagree on this block's activity id, the
-		// settling whole can settle a SIBLING fold of this turn before this
-		// fold's own deltas arrive. This delta is then a fragment of an
-		// already-settled whole exactly as a same-unit fragment-after-settle is,
-		// so it draws nothing — and any partial row this fold already drew is
-		// retired, so the settled whole is the block's ONLY row.
-		if survivor, ok := r.settledWholeContaining(s, fold.turn, unit, fold.markdown); ok {
-			fold.settled = true
-			if fold.row != nil {
-				r.retire(s, fold.feed, fold.row.GetValue())
-				fold.row = nil
-			}
-			r.aliasAnswerRow(s, unit, survivor, fold.turn, "the settled whole landed under a sibling activity id")
-			log.Debug("daemon.feed.response_fragment_of_divergent_settle",
-				"a prose fragment matched a same-turn block already settled under a different activity id; the settled whole stands",
-				dlog.Context{"unit": unit, "turn": fold.turn})
+		if !r.takeFragment(s, agent, unit, wsm.RevealKindProse, fold, state.Update.BeginsAtByte, state.Update.GetNewMarkdown()) {
+			// The bubble stands as it was drawn, and the block is still open:
+			// the vendor spoke, so its silence is measured from here.
+			r.armAnswerStall(s, unit, fold.turn)
+			return nil, errNotARow
+		}
+		if r.settledElsewhere(s, fold, unit) {
 			return nil, errNotARow
 		}
 		if state.Update.GetNewMarkdown() != "" {
-			r.observeFragment(fold, pace, state.Update.GetNewMarkdown())
+			r.observeFragment(fold, pace)
 		}
-		bubble.Result = &frontendv1.FeedResponse_Update{Update: &frontendv1.FeedResponseUpdate{
-			Prose:      &frontendv1.FeedResponseProse{Prose: r.parsedProse(s, fold.markdown, prose.Arriving)},
-			RevealPace: r.revealPace(pace),
-		}}
+		bubble.Result = r.arrivingBubble(s, fold, pace, true)
 	case *conversationv1.AgentResponse_Success:
 		// THE TERMINAL RESTATES THE WHOLE. Whatever the fold accumulated is
 		// replaced outright, which is what makes a lost fragment harmless.
@@ -266,8 +270,9 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 	fold.row = id
 	// AN OPEN FOLD IS EXPECTED TO KEEP MOVING. Rearmed from THIS frame, so the
 	// window measures silence rather than the fold's whole lifetime; a settled
-	// fold is owed nothing more and stays disarmed.
-	if !fold.settled {
+	// fold is owed nothing more and stays disarmed, and a start served again
+	// leaves the window it found.
+	if !fold.settled && !servedAgain {
 		r.armAnswerStall(s, unit, fold.turn)
 	}
 	r.tellAnswerProse(s, at, fold)
@@ -374,6 +379,31 @@ func (r *resolver) settledWholeContaining(s *wsState, turn, unit, fragment strin
 		}
 	}
 	return nil, false
+}
+
+// settledElsewhere answers whether the text FOLD holds belongs to a block whose
+// SETTLED WHOLE ALREADY LANDED UNDER A DIFFERENT UNIT, and closes the fold when
+// it does. When the two store planes disagree on a block's activity id, the
+// settling whole can settle a SIBLING fold of this turn before this fold's own
+// text arrives. That text is then part of an already-settled whole exactly as a
+// same-unit fragment-after-settle is, so it draws nothing — and any partial row
+// this fold already drew is retired, so the settled whole is the block's ONLY
+// row.
+func (r *resolver) settledElsewhere(s *wsState, fold *proseState, unit string) bool {
+	survivor, ok := r.settledWholeContaining(s, fold.turn, unit, fold.markdown)
+	if !ok {
+		return false
+	}
+	fold.settled = true
+	if fold.row != nil {
+		r.retire(s, fold.feed, fold.row.GetValue())
+		fold.row = nil
+	}
+	r.aliasAnswerRow(s, unit, survivor, fold.turn, "the settled whole landed under a sibling activity id")
+	r.logger(s.id).Debug("daemon.feed.response_fragment_of_divergent_settle",
+		"a prose fragment matched a same-turn block already settled under a different activity id; the settled whole stands",
+		dlog.Context{"unit": unit, "turn": fold.turn})
+	return true
 }
 
 // stampSettled records the instant a fold reached its terminal state, ONCE.

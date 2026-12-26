@@ -15,6 +15,7 @@ import (
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
+	v1 "zettel/proto/conversation/v1"
 )
 
 const (
@@ -587,9 +588,23 @@ func (*WriteBatchResponse_Success) isWriteBatchResponse_Result() {}
 
 func (*WriteBatchResponse_Failure) isWriteBatchResponse_Result() {}
 
-// The batch is DURABLE — records and cursor advance committed (as one
-// transaction for an interactive write; as bounded transactions with the
-// cursor advance in the last for a bulk one, see WriteClassBulk). A replayed batch whose write_ids all landed before is this
+// EVERY ENTRY BUT A PLACED FRAGMENT IS DURABLE — records and cursor advance
+// committed (as one transaction for an interactive write; as bounded
+// transactions with the cursor advance in the last for a bulk one, see
+// WriteClassBulk).
+//
+// A FRAGMENT THAT SAYS WHERE IT BEGINS IS DELIVERED, NOT STORED: a response's
+// or a thinking block's text with `begins_at_byte` set. The store adds it to
+// the block's text, which it holds in memory, and hands it to the watchers of
+// its book, in the batch's order. It writes that text into the block's row, as
+// the row's start, once the block has been open for a while, at intervals
+// after, and before a planned exit. So a crash of the store loses at most the
+// text since the last of those writes, and `misplaced` is how the producer
+// learns of it. A withheld block's update is delivered and kept nowhere,
+// because the next one replaces it. A fragment stating no position is stored
+// as every other entry is.
+//
+// A replayed batch whose write_ids all landed before is this
 // same arm: absorption is success, and the producer can retire the batch
 // from its retry buffer either way. A batch its writer numbered is given the
 // answer WriterBatch states.
@@ -618,7 +633,17 @@ type WriteBatchSuccess struct {
 	// failure. Unset when the request stated none. A store older than this field
 	// also leaves it unset, so a caller that asked and finds it unset asks with
 	// OpenAgentSession.
-	Opened        *OpenAgentSessionResponse `protobuf:"bytes,3,opt,name=opened,proto3,oneof" json:"opened,omitempty"`
+	Opened *OpenAgentSessionResponse `protobuf:"bytes,3,opt,name=opened,proto3,oneof" json:"opened,omitempty"`
+	// Blocks whose fragment the store could not place, each named once: it begins
+	// somewhere other than the end of the text the store holds, and is not
+	// already covered by it. The fragment was neither kept nor delivered.
+	//
+	// THE PRODUCER ANSWERS EACH WITH A START CARRYING ALL THE BLOCK'S TEXT, which
+	// the store then holds and delivers, so no reader keeps a gap. A block the
+	// producer has already closed needs nothing: its terminal carries the whole
+	// text. It follows a crash of the store, or a write that was dropped; empty
+	// on the ordinary path.
+	Misplaced     []*WriteBatchMisplacedFragment `protobuf:"bytes,4,rep,name=misplaced,proto3" json:"misplaced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -674,6 +699,70 @@ func (x *WriteBatchSuccess) GetOpened() *OpenAgentSessionResponse {
 	return nil
 }
 
+func (x *WriteBatchSuccess) GetMisplaced() []*WriteBatchMisplacedFragment {
+	if x != nil {
+		return x.Misplaced
+	}
+	return nil
+}
+
+// One block whose fragment does not follow the text the store holds
+// (WriteBatchSuccess.misplaced).
+type WriteBatchMisplacedFragment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The block, as its frames name it.
+	Activity *v1.AgentActivityId `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	// The store's account of the two positions, for a human and for logs; never
+	// switched on.
+	Detail        string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteBatchMisplacedFragment) Reset() {
+	*x = WriteBatchMisplacedFragment{}
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteBatchMisplacedFragment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteBatchMisplacedFragment) ProtoMessage() {}
+
+func (x *WriteBatchMisplacedFragment) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteBatchMisplacedFragment.ProtoReflect.Descriptor instead.
+func (*WriteBatchMisplacedFragment) Descriptor() ([]byte, []int) {
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *WriteBatchMisplacedFragment) GetActivity() *v1.AgentActivityId {
+	if x != nil {
+		return x.Activity
+	}
+	return nil
+}
+
+func (x *WriteBatchMisplacedFragment) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 // One entry the store could not place (WriteBatchSuccess.unplaced): what the
 // producer needs to record the loss without re-deriving it.
 type WriteBatchUnplacedEntry struct {
@@ -688,7 +777,7 @@ type WriteBatchUnplacedEntry struct {
 
 func (x *WriteBatchUnplacedEntry) Reset() {
 	*x = WriteBatchUnplacedEntry{}
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[8]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +789,7 @@ func (x *WriteBatchUnplacedEntry) String() string {
 func (*WriteBatchUnplacedEntry) ProtoMessage() {}
 
 func (x *WriteBatchUnplacedEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[8]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +802,7 @@ func (x *WriteBatchUnplacedEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteBatchUnplacedEntry.ProtoReflect.Descriptor instead.
 func (*WriteBatchUnplacedEntry) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{8}
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WriteBatchUnplacedEntry) GetUpsertKey() string {
@@ -747,7 +836,7 @@ type WriteBatchSkippedEntry struct {
 
 func (x *WriteBatchSkippedEntry) Reset() {
 	*x = WriteBatchSkippedEntry{}
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[9]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -759,7 +848,7 @@ func (x *WriteBatchSkippedEntry) String() string {
 func (*WriteBatchSkippedEntry) ProtoMessage() {}
 
 func (x *WriteBatchSkippedEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[9]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -772,7 +861,7 @@ func (x *WriteBatchSkippedEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteBatchSkippedEntry.ProtoReflect.Descriptor instead.
 func (*WriteBatchSkippedEntry) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{9}
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WriteBatchSkippedEntry) GetUpsertKey() string {
@@ -822,7 +911,7 @@ type WriteBatchFailure struct {
 
 func (x *WriteBatchFailure) Reset() {
 	*x = WriteBatchFailure{}
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[10]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +923,7 @@ func (x *WriteBatchFailure) String() string {
 func (*WriteBatchFailure) ProtoMessage() {}
 
 func (x *WriteBatchFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[10]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +936,7 @@ func (x *WriteBatchFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteBatchFailure.ProtoReflect.Descriptor instead.
 func (*WriteBatchFailure) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{10}
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WriteBatchFailure) GetDetail() string {
@@ -913,7 +1002,7 @@ type WriteBatchInvalidRequest struct {
 
 func (x *WriteBatchInvalidRequest) Reset() {
 	*x = WriteBatchInvalidRequest{}
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[11]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -925,7 +1014,7 @@ func (x *WriteBatchInvalidRequest) String() string {
 func (*WriteBatchInvalidRequest) ProtoMessage() {}
 
 func (x *WriteBatchInvalidRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[11]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -938,7 +1027,7 @@ func (x *WriteBatchInvalidRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteBatchInvalidRequest.ProtoReflect.Descriptor instead.
 func (*WriteBatchInvalidRequest) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{11}
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WriteBatchInvalidRequest) GetField() string {
@@ -957,7 +1046,7 @@ type WriteBatchStorageFailure struct {
 
 func (x *WriteBatchStorageFailure) Reset() {
 	*x = WriteBatchStorageFailure{}
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[12]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -969,7 +1058,7 @@ func (x *WriteBatchStorageFailure) String() string {
 func (*WriteBatchStorageFailure) ProtoMessage() {}
 
 func (x *WriteBatchStorageFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[12]
+	mi := &file_store_v1_endpoint_write_batch_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -982,14 +1071,14 @@ func (x *WriteBatchStorageFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteBatchStorageFailure.ProtoReflect.Descriptor instead.
 func (*WriteBatchStorageFailure) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{12}
+	return file_store_v1_endpoint_write_batch_proto_rawDescGZIP(), []int{13}
 }
 
 var File_store_v1_endpoint_write_batch_proto protoreflect.FileDescriptor
 
 const file_store_v1_endpoint_write_batch_proto_rawDesc = "" +
 	"\n" +
-	"#store/v1/endpoint_write_batch.proto\x12\bstore.v1\x1a*store/v1/endpoint_open_agent_session.proto\x1a\x14store/v1/store.proto\"\xe9\x02\n" +
+	"#store/v1/endpoint_write_batch.proto\x12\bstore.v1\x1a$conversation/v1/agent_activity.proto\x1a*store/v1/endpoint_open_agent_session.proto\x1a\x14store/v1/store.proto\"\xe9\x02\n" +
 	"\x11WriteBatchRequest\x12\x1a\n" +
 	"\bproducer\x18\x01 \x01(\tR\bproducer\x12*\n" +
 	"\x05batch\x18\x02 \x01(\v2\x14.store.v1.EntryBatchR\x05batch\x122\n" +
@@ -1021,12 +1110,16 @@ const file_store_v1_endpoint_write_batch_proto_rawDesc = "" +
 	"\x12WriteBatchResponse\x127\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1b.store.v1.WriteBatchSuccessH\x00R\asuccess\x127\n" +
 	"\afailure\x18\x02 \x01(\v2\x1b.store.v1.WriteBatchFailureH\x00R\afailureB\b\n" +
-	"\x06result\"\xda\x01\n" +
+	"\x06result\"\x9f\x02\n" +
 	"\x11WriteBatchSuccess\x12:\n" +
 	"\askipped\x18\x01 \x03(\v2 .store.v1.WriteBatchSkippedEntryR\askipped\x12=\n" +
 	"\bunplaced\x18\x02 \x03(\v2!.store.v1.WriteBatchUnplacedEntryR\bunplaced\x12?\n" +
-	"\x06opened\x18\x03 \x01(\v2\".store.v1.OpenAgentSessionResponseH\x00R\x06opened\x88\x01\x01B\t\n" +
-	"\a_opened\"P\n" +
+	"\x06opened\x18\x03 \x01(\v2\".store.v1.OpenAgentSessionResponseH\x00R\x06opened\x88\x01\x01\x12C\n" +
+	"\tmisplaced\x18\x04 \x03(\v2%.store.v1.WriteBatchMisplacedFragmentR\tmisplacedB\t\n" +
+	"\a_opened\"s\n" +
+	"\x1bWriteBatchMisplacedFragment\x12<\n" +
+	"\bactivity\x18\x01 \x01(\v2 .conversation.v1.AgentActivityIdR\bactivity\x12\x16\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"P\n" +
 	"\x17WriteBatchUnplacedEntry\x12\x1d\n" +
 	"\n" +
 	"upsert_key\x18\x01 \x01(\tR\tupsertKey\x12\x16\n" +
@@ -1057,45 +1150,49 @@ func file_store_v1_endpoint_write_batch_proto_rawDescGZIP() []byte {
 	return file_store_v1_endpoint_write_batch_proto_rawDescData
 }
 
-var file_store_v1_endpoint_write_batch_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_store_v1_endpoint_write_batch_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_store_v1_endpoint_write_batch_proto_goTypes = []any{
-	(*WriteBatchRequest)(nil),        // 0: store.v1.WriteBatchRequest
-	(*WriterBatch)(nil),              // 1: store.v1.WriterBatch
-	(*WriteClass)(nil),               // 2: store.v1.WriteClass
-	(*WriteClassInteractive)(nil),    // 3: store.v1.WriteClassInteractive
-	(*WriteClassBulk)(nil),           // 4: store.v1.WriteClassBulk
-	(*ShapeObservation)(nil),         // 5: store.v1.ShapeObservation
-	(*WriteBatchResponse)(nil),       // 6: store.v1.WriteBatchResponse
-	(*WriteBatchSuccess)(nil),        // 7: store.v1.WriteBatchSuccess
-	(*WriteBatchUnplacedEntry)(nil),  // 8: store.v1.WriteBatchUnplacedEntry
-	(*WriteBatchSkippedEntry)(nil),   // 9: store.v1.WriteBatchSkippedEntry
-	(*WriteBatchFailure)(nil),        // 10: store.v1.WriteBatchFailure
-	(*WriteBatchInvalidRequest)(nil), // 11: store.v1.WriteBatchInvalidRequest
-	(*WriteBatchStorageFailure)(nil), // 12: store.v1.WriteBatchStorageFailure
-	(*EntryBatch)(nil),               // 13: store.v1.EntryBatch
-	(*OpenAgentSessionRequest)(nil),  // 14: store.v1.OpenAgentSessionRequest
-	(*OpenAgentSessionResponse)(nil), // 15: store.v1.OpenAgentSessionResponse
+	(*WriteBatchRequest)(nil),           // 0: store.v1.WriteBatchRequest
+	(*WriterBatch)(nil),                 // 1: store.v1.WriterBatch
+	(*WriteClass)(nil),                  // 2: store.v1.WriteClass
+	(*WriteClassInteractive)(nil),       // 3: store.v1.WriteClassInteractive
+	(*WriteClassBulk)(nil),              // 4: store.v1.WriteClassBulk
+	(*ShapeObservation)(nil),            // 5: store.v1.ShapeObservation
+	(*WriteBatchResponse)(nil),          // 6: store.v1.WriteBatchResponse
+	(*WriteBatchSuccess)(nil),           // 7: store.v1.WriteBatchSuccess
+	(*WriteBatchMisplacedFragment)(nil), // 8: store.v1.WriteBatchMisplacedFragment
+	(*WriteBatchUnplacedEntry)(nil),     // 9: store.v1.WriteBatchUnplacedEntry
+	(*WriteBatchSkippedEntry)(nil),      // 10: store.v1.WriteBatchSkippedEntry
+	(*WriteBatchFailure)(nil),           // 11: store.v1.WriteBatchFailure
+	(*WriteBatchInvalidRequest)(nil),    // 12: store.v1.WriteBatchInvalidRequest
+	(*WriteBatchStorageFailure)(nil),    // 13: store.v1.WriteBatchStorageFailure
+	(*EntryBatch)(nil),                  // 14: store.v1.EntryBatch
+	(*OpenAgentSessionRequest)(nil),     // 15: store.v1.OpenAgentSessionRequest
+	(*OpenAgentSessionResponse)(nil),    // 16: store.v1.OpenAgentSessionResponse
+	(*v1.AgentActivityId)(nil),          // 17: conversation.v1.AgentActivityId
 }
 var file_store_v1_endpoint_write_batch_proto_depIdxs = []int32{
-	13, // 0: store.v1.WriteBatchRequest.batch:type_name -> store.v1.EntryBatch
+	14, // 0: store.v1.WriteBatchRequest.batch:type_name -> store.v1.EntryBatch
 	5,  // 1: store.v1.WriteBatchRequest.shapes:type_name -> store.v1.ShapeObservation
 	2,  // 2: store.v1.WriteBatchRequest.write_class:type_name -> store.v1.WriteClass
 	1,  // 3: store.v1.WriteBatchRequest.writer_batch:type_name -> store.v1.WriterBatch
-	14, // 4: store.v1.WriteBatchRequest.then_open:type_name -> store.v1.OpenAgentSessionRequest
+	15, // 4: store.v1.WriteBatchRequest.then_open:type_name -> store.v1.OpenAgentSessionRequest
 	3,  // 5: store.v1.WriteClass.interactive:type_name -> store.v1.WriteClassInteractive
 	4,  // 6: store.v1.WriteClass.bulk:type_name -> store.v1.WriteClassBulk
 	7,  // 7: store.v1.WriteBatchResponse.success:type_name -> store.v1.WriteBatchSuccess
-	10, // 8: store.v1.WriteBatchResponse.failure:type_name -> store.v1.WriteBatchFailure
-	9,  // 9: store.v1.WriteBatchSuccess.skipped:type_name -> store.v1.WriteBatchSkippedEntry
-	8,  // 10: store.v1.WriteBatchSuccess.unplaced:type_name -> store.v1.WriteBatchUnplacedEntry
-	15, // 11: store.v1.WriteBatchSuccess.opened:type_name -> store.v1.OpenAgentSessionResponse
-	11, // 12: store.v1.WriteBatchFailure.invalid_request:type_name -> store.v1.WriteBatchInvalidRequest
-	12, // 13: store.v1.WriteBatchFailure.storage_failure:type_name -> store.v1.WriteBatchStorageFailure
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	11, // 8: store.v1.WriteBatchResponse.failure:type_name -> store.v1.WriteBatchFailure
+	10, // 9: store.v1.WriteBatchSuccess.skipped:type_name -> store.v1.WriteBatchSkippedEntry
+	9,  // 10: store.v1.WriteBatchSuccess.unplaced:type_name -> store.v1.WriteBatchUnplacedEntry
+	16, // 11: store.v1.WriteBatchSuccess.opened:type_name -> store.v1.OpenAgentSessionResponse
+	8,  // 12: store.v1.WriteBatchSuccess.misplaced:type_name -> store.v1.WriteBatchMisplacedFragment
+	17, // 13: store.v1.WriteBatchMisplacedFragment.activity:type_name -> conversation.v1.AgentActivityId
+	12, // 14: store.v1.WriteBatchFailure.invalid_request:type_name -> store.v1.WriteBatchInvalidRequest
+	13, // 15: store.v1.WriteBatchFailure.storage_failure:type_name -> store.v1.WriteBatchStorageFailure
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_write_batch_proto_init() }
@@ -1115,7 +1212,7 @@ func file_store_v1_endpoint_write_batch_proto_init() {
 		(*WriteBatchResponse_Failure)(nil),
 	}
 	file_store_v1_endpoint_write_batch_proto_msgTypes[7].OneofWrappers = []any{}
-	file_store_v1_endpoint_write_batch_proto_msgTypes[10].OneofWrappers = []any{
+	file_store_v1_endpoint_write_batch_proto_msgTypes[11].OneofWrappers = []any{
 		(*WriteBatchFailure_InvalidRequest)(nil),
 		(*WriteBatchFailure_StorageFailure)(nil),
 	}
@@ -1125,7 +1222,7 @@ func file_store_v1_endpoint_write_batch_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_store_v1_endpoint_write_batch_proto_rawDesc), len(file_store_v1_endpoint_write_batch_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

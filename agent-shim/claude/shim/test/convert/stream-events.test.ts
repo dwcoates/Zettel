@@ -20,6 +20,7 @@ import {
   responseEnvelope,
   responseModel,
   StreamBlocks,
+  type UnsettledUnit,
 } from "../../src/convert/stream-events.js";
 import { createCallRegistry } from "../../src/convert/tool-calls.js";
 import { TOOL_CONVERTERS } from "../../src/convert/tools/registry.js";
@@ -944,15 +945,23 @@ describe("a subagent block opened with no message_start on ITS stream", () => {
 // A stream's block state is dropped at the stream's end.
 // ---------------------------------------------------------------------------
 
+/** A prose unit of the main message whose block just opened. */
+function openedUnit(blockIndex: number): UnsettledUnit {
+  return {
+    activityId: create(conversationv1.AgentActivityIdSchema, { value: `${MAIN_ID}:${String(blockIndex)}` }),
+    kind: "response",
+    started: { agentId: MAIN_AGENT, vendorUuid: "u-opened", blockIndex, turn: undefined, keepalive: false },
+    text: "",
+    bytes: 0,
+    placed: true,
+  };
+}
+
 /** Streams whose main response reached message_stop with block 0 started and never settled. */
 function mainStoppedWithBlockZeroUnsettled(): StreamBlocks {
   const streams = new StreamBlocks();
   const state = streams.beginResponse(null, MAIN_ID);
-  state.unsettled.set(0, {
-    activityId: create(conversationv1.AgentActivityIdSchema, { value: `${MAIN_ID}:0` }),
-    kind: "response",
-    prose: "",
-  });
+  state.unsettled.set(0, openedUnit(0));
   streams.endResponse(null);
   return streams;
 }
@@ -1057,11 +1066,7 @@ describe("a stream's block state", () => {
     // Arrange.
     const streams = new StreamBlocks();
     const state = streams.beginResponse(null, MAIN_ID);
-    state.unsettled.set(1, {
-      activityId: create(conversationv1.AgentActivityIdSchema, { value: `${MAIN_ID}:1` }),
-      kind: "response",
-      prose: "",
-    });
+    state.unsettled.set(1, openedUnit(1));
 
     // Act.
     streams.settledBelow(null, 1);
@@ -1348,5 +1353,272 @@ describe("the instant the first response text was received", () => {
 
     // Assert
     expect([update?.newMarkdown, update?.firstTextReceivedAtUnixMs]).toEqual(["Hello", undefined]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Where a piece of streamed text begins, and a block said again whole.
+// ---------------------------------------------------------------------------
+
+/** What one kind of streamed block needs said about it, so every case below holds for both. */
+interface StreamedKind {
+  readonly name: "response" | "thinking";
+  readonly block: string;
+  readonly delta: (index: number, text: string) => Record<string, unknown>;
+  readonly settled: (text: string) => Record<string, unknown>;
+}
+
+const STREAMED_KINDS: readonly StreamedKind[] = [
+  { name: "response", block: "text", delta: textDelta, settled: (text) => ({ type: "text", text }) },
+  { name: "thinking", block: "thinking", delta: thinkingDelta, settled: (thinking) => ({ type: "thinking", thinking }) },
+];
+
+/** The words and the position each streamed piece among `entries` states, in order. */
+function piecesOf(entries: readonly PersistEntry[]): [string, bigint | undefined][] {
+  return entries.flatMap((entry): [string, bigint | undefined][] => {
+    const item = activityOf(entry)?.item;
+    if (item?.case === "response" && item.value.result.case === "update") {
+      return [[item.value.result.value.newMarkdown, item.value.result.value.beginsAtByte]];
+    }
+    if (item?.case === "thinking" && item.value.result.case === "update") {
+      const { reasoning } = item.value.result.value;
+      return reasoning.case === "text" ? [[reasoning.value.newText, reasoning.value.beginsAtByte]] : [];
+    }
+    return [];
+  });
+}
+
+/** The text a start row carries: undefined when it carries none, or is no start. */
+function startTextOf(entry: PersistEntry | undefined): string | undefined {
+  const item = entry === undefined ? undefined : activityOf(entry)?.item;
+  if (item?.case === "response" && item.value.result.case === "start") return item.value.result.value.markdownSoFar;
+  if (item?.case === "thinking" && item.value.result.case === "start") return item.value.result.value.textSoFar;
+  return undefined;
+}
+
+/** A fold given `messages`, and what it answers for the unit at `messageId`'s block 0. */
+function restatedAfter(messages: readonly SdkMessage[], messageId = MAIN_ID): PersistEntry | undefined {
+  const fold = createFold();
+  const context = foldContext();
+  for (const message of messages) fold.onSdkMessage(message, context);
+  return fold.restateStart(create(conversationv1.AgentActivityIdSchema, { value: `${messageId}:0` }));
+}
+
+describe.each(STREAMED_KINDS)("the pieces of a streamed $name block", ({ name, block, delta, settled }) => {
+  const opened = [eventOn(null, start(MAIN_ID), "u-start"), eventOn(null, blockStart(0, block), "u-b0")];
+
+  it("each begin at the byte the ones before them end at", () => {
+    // Arrange, Act.
+    const entries = foldAll([
+      ...opened,
+      eventOn(null, delta(0, "one "), "u-d0"),
+      eventOn(null, delta(0, "two "), "u-d1"),
+      eventOn(null, delta(0, "three"), "u-d2"),
+    ]);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["one ", 0n], ["two ", 4n], ["three", 8n]]);
+  });
+
+  it("are counted in UTF-8 bytes, not in the string's own units", () => {
+    // Arrange, Act: 2, 3 and 4 bytes, of 1, 1 and 2 string units.
+    const entries = foldAll([
+      ...opened,
+      eventOn(null, delta(0, "\u00e9"), "u-d0"),
+      eventOn(null, delta(0, "\u20ac"), "u-d1"),
+      eventOn(null, delta(0, "\u{1f600}"), "u-d2"),
+      eventOn(null, delta(0, "x"), "u-d3"),
+    ]);
+
+    // Assert.
+    expect(piecesOf(entries).map(([, at]) => at)).toEqual([0n, 2n, 5n, 9n]);
+  });
+
+  it("count a lone surrogate as the replacement character the wire carries", () => {
+    // Arrange, Act.
+    const entries = foldAll([
+      ...opened,
+      eventOn(null, delta(0, "\ud83d"), "u-d0"),
+      eventOn(null, delta(0, "x"), "u-d1"),
+    ]);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["\ufffd", 0n], ["x", 3n]]);
+  });
+
+  it.each([
+    { name: "none in a block that opened under a daemon that does not place them", before: false, after: true, want: [undefined, undefined] },
+    { name: "still in a block that opened under one that did", before: true, after: false, want: [0n, 4n] },
+  ])("say $name", ({ before, after, want }) => {
+    // Arrange: the daemon is replaced in the middle of the block.
+    const fold = createFold();
+    const under = (places: boolean, message: SdkMessage): readonly PersistEntry[] =>
+      fold.onSdkMessage(message, foldContext({ placesFragments: places })).entries;
+    for (const message of opened) under(before, message);
+
+    // Act.
+    const pieces = [
+      ...under(before, eventOn(null, delta(0, "one "), "u-d0")),
+      ...under(after, eventOn(null, delta(0, "two"), "u-d1")),
+    ];
+
+    // Assert.
+    expect(piecesOf(pieces)).toEqual([["one ", want[0]], ["two", want[1]]]);
+  });
+
+  it("count from zero again in the response's next block", () => {
+    // Arrange, Act.
+    const entries = foldAll([
+      ...opened,
+      eventOn(null, delta(0, "first"), "u-d0"),
+      lineOn(null, MAIN_ID, settled("first"), "u-a0"),
+      eventOn(null, blockStop(0), "u-s0"),
+      eventOn(null, blockStart(1, block), "u-b1"),
+      eventOn(null, delta(1, "second"), "u-d1"),
+    ]);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["first", 0n], ["second", 0n]]);
+  });
+
+  it("are counted per stream while a subagent's interleave", () => {
+    // Arrange, Act.
+    const entries = foldAll([
+      ...opened,
+      eventOn(SPAWN, start(SUB_ID), "u-s-start"),
+      eventOn(SPAWN, blockStart(0, block), "u-s-b0"),
+      eventOn(null, delta(0, "main"), "u-d0"),
+      eventOn(SPAWN, delta(0, "sub"), "u-s-d0"),
+      eventOn(null, delta(0, "!"), "u-d1"),
+      eventOn(SPAWN, delta(0, "?"), "u-s-d1"),
+    ]);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["main", 0n], ["sub", 0n], ["!", 4n], ["?", 3n]]);
+  });
+
+  it("state no position when the block's start was never seen", () => {
+    // Arrange, Act.
+    const entries = foldAll([eventOn(null, start(MAIN_ID), "u-start"), eventOn(null, delta(0, "late"), "u-d0")]);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["late", undefined]]);
+  });
+
+  it("follow a start that carries no text", () => {
+    // Arrange, Act.
+    const entries = foldAll(opened);
+
+    // Assert.
+    expect(entries.map((entry) => [entry.source.discriminator, startTextOf(entry)])).toEqual([
+      [`activity.${name}.start`, undefined],
+    ]);
+  });
+});
+
+describe.each(STREAMED_KINDS)("a $name block's start said again", ({ name, block, delta, settled }) => {
+  const streamed = [
+    eventOn(null, start(MAIN_ID), "u-start"),
+    eventOn(null, blockStart(0, block), "u-b0"),
+    eventOn(null, delta(0, "caf\u00e9 "), "u-d0"),
+    eventOn(null, delta(0, "noir"), "u-d1"),
+  ];
+
+  it("carries every word that arrived", () => {
+    // Arrange, Act.
+    const restated = restatedAfter(streamed);
+
+    // Assert.
+    expect(startTextOf(restated)).toBe("caf\u00e9 noir");
+  });
+
+  it("is filed where the block's first start was", () => {
+    // Arrange.
+    const [first] = foldAll(streamed);
+
+    // Act.
+    const restated = restatedAfter(streamed);
+
+    // Assert.
+    expect(restated).toMatchObject({
+      agentId: first?.agentId,
+      upsertKey: first?.upsertKey,
+      turn: first?.turn,
+      keepalive: first?.keepalive,
+    });
+  });
+
+  it("has a write id of its own, naming the bytes it carries", () => {
+    // Arrange, Act.
+    const restated = restatedAfter(streamed);
+
+    // Assert.
+    expect(restated?.source).toEqual({ vendorUuid: "u-b0", blockIndex: 0, discriminator: `activity.${name}.start@10` });
+  });
+
+  it("is filed in a subagent's book when a subagent streams it", () => {
+    // Arrange, Act.
+    const restated = restatedAfter(
+      [
+        eventOn(SPAWN, start(SUB_ID), "u-s-start"),
+        eventOn(SPAWN, blockStart(0, block), "u-s-b0"),
+        eventOn(SPAWN, delta(0, "sub"), "u-s-d0"),
+      ],
+      SUB_ID,
+    );
+
+    // Assert.
+    expect([restated?.agentId?.value, startTextOf(restated)]).toEqual([SPAWN, "sub"]);
+  });
+
+  it("is nothing once the block has closed", () => {
+    // Arrange, Act.
+    const restated = restatedAfter([...streamed, lineOn(null, MAIN_ID, settled("caf\u00e9 noir"), "u-a0")]);
+
+    // Assert.
+    expect(restated).toBeUndefined();
+  });
+
+  it("is nothing for a block nobody opened", () => {
+    // Arrange, Act.
+    const restated = restatedAfter(streamed, "msg_unknown");
+
+    // Assert.
+    expect(restated).toBeUndefined();
+  });
+
+  it("still answers for a block its message_stop left for the turn's end", () => {
+    // Arrange, Act.
+    const restated = restatedAfter([...streamed, eventOn(null, STOP, "u-stop")]);
+
+    // Assert.
+    expect(startTextOf(restated)).toBe("caf\u00e9 noir");
+  });
+
+  it("still answers for a block of a response a retry replaced", () => {
+    // Arrange, Act.
+    const restated = restatedAfter([
+      ...streamed,
+      eventOn(null, STOP, "u-stop"),
+      eventOn(null, start("msg_retry"), "u-retry"),
+    ]);
+
+    // Assert.
+    expect(startTextOf(restated)).toBe("caf\u00e9 noir");
+  });
+
+  it("goes on from the words the shim before this one gathered", () => {
+    // Arrange.
+    const before = createFold();
+    const context = foldContext();
+    for (const message of streamed) before.onSdkMessage(message, context);
+    const after = createFold();
+    after.adopt(before.carry());
+
+    // Act.
+    const { entries } = after.onSdkMessage(eventOn(null, delta(0, "!"), "u-d2"), context);
+
+    // Assert.
+    expect(piecesOf(entries)).toEqual([["!", 10n]]);
   });
 });

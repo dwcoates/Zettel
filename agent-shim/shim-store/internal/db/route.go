@@ -179,6 +179,11 @@ type routed struct {
 	// (placeUnownedLine), and nothing downstream of the placement ever sees it
 	// set.
 	ownerUnknown bool
+	// fragment is what a stream-plane frame of a response or a thinking block
+	// says, when it is delivered and never stored: a fragment that states where
+	// it begins, or a withheld block's estimate (openblocks.go). Nil for every
+	// entry that becomes a row.
+	fragment *blockFrame
 	// workflowNotImplemented marks an entry that carries workflow material this
 	// wave serves nothing for. It is a FLAG rather than a `kind`, because a
 	// workflow-kind DETACHED ANNOUNCEMENT is a page line like every other
@@ -485,7 +490,18 @@ func classifyAgentFrame(r routed, line *storev1.StorePageLine, frame *conversati
 	r.kind = frameLineKind(frame)
 	r.book = sql.NullString{String: book, Valid: true}
 	r.pageLine = line
+	r.fragment = unstoredFragment(r.plane, line)
 	return r, nil
+}
+
+// unstoredFragment is the frame of a line that is delivered and never stored,
+// or nil. The file plane streams nothing, so every line of it is a row.
+func unstoredFragment(plane int64, line *storev1.StorePageLine) *blockFrame {
+	frame, ok := lineBlockFrame(line)
+	if !ok || plane != planeStream || (frame.says != saysFragment && frame.says != saysWithheld) {
+		return nil
+	}
+	return &frame
 }
 
 // classifyUnownedLine is the base function for a page line written
@@ -511,6 +527,13 @@ func classifyUnownedLine(r routed, line *storev1.StorePageLine, index int) (rout
 	workflow, err := validateFrameResult(frame, index)
 	if err != nil {
 		return routed{}, err
+	}
+	// A STREAMED FRAGMENT KNOWS ITS BOOK. Its producer opened the block, in a
+	// book it named, a moment before; one that cannot say which is not
+	// streaming that block.
+	if unstoredFragment(r.plane, line) != nil {
+		return routed{}, invalidSitef(SiteFragmentOwnerUnknown, entryField(index, "agent_update.serveable_frame.owner_unknown"),
+			"entries[%d] (upsert_key=%q) is a streamed fragment and is owner_unknown — the producer of a fragment opened its block in a book it named", index, r.upsertKey)
 	}
 	r.workflowNotImplemented = r.workflowNotImplemented || workflow
 	r.kind = frameLineKind(frame)

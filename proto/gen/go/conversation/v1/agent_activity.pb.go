@@ -6736,8 +6736,9 @@ func (x *AgentTaskId) GetValue() string {
 // once it settles.
 type AgentThinking struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Where the reasoning stands. Expect exactly one start, then any number of
-	// updates, then exactly one terminal arm.
+	// Where the reasoning stands. Expect a start, then any number of updates,
+	// then exactly one terminal arm. A start may be served again at any time
+	// before the terminal, carrying the text that has arrived by then.
 	//
 	// Types that are valid to be assigned to Result:
 	//
@@ -6828,9 +6829,9 @@ type isAgentThinking_Result interface {
 }
 
 type AgentThinking_Start struct {
-	// This stream is now carrying this reasoning: the block has opened and
-	// nothing has arrived in it yet. A consumer opens the disclosure with its
-	// live indicator and no text.
+	// This stream is now carrying this reasoning. A consumer opens the
+	// disclosure with its live indicator and the text the start carries, if it
+	// carries any.
 	Start *AgentThinkingStart `protobuf:"bytes,1,opt,name=start,proto3,oneof"`
 }
 
@@ -6858,12 +6859,14 @@ func (*AgentThinking_Success) isAgentThinking_Result() {}
 
 func (*AgentThinking_Failure) isAgentThinking_Result() {}
 
-// A reasoning block this stream has begun carrying, with nothing in it yet.
-//
-// EMPTY ON PURPOSE, for the same reason the prose start is. No start instant
-// rides here: nothing draws a clock against reasoning.
+// A reasoning block this stream carries, with the text that has arrived in it.
+// Read exactly as AgentResponseStart is. No start instant rides here: nothing
+// draws a clock against reasoning.
 type AgentThinkingStart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The block's reasoning text from its beginning to now. UNSET when no text
+	// has arrived, which is all a withheld block ever says.
+	TextSoFar     *string `protobuf:"bytes,1,opt,name=text_so_far,json=textSoFar,proto3,oneof" json:"text_so_far,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6896,6 +6899,13 @@ func (x *AgentThinkingStart) ProtoReflect() protoreflect.Message {
 // Deprecated: Use AgentThinkingStart.ProtoReflect.Descriptor instead.
 func (*AgentThinkingStart) Descriptor() ([]byte, []int) {
 	return file_conversation_v1_agent_activity_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *AgentThinkingStart) GetTextSoFar() string {
+	if x != nil && x.TextSoFar != nil {
+		return *x.TextSoFar
+	}
+	return ""
 }
 
 // Reasoning is arriving. The consumer draws a live indicator; whether it can
@@ -7061,13 +7071,15 @@ func (x *AgentThinkingTokenEstimate) GetEstimatedTokensDelta() uint64 {
 	return 0
 }
 
-// One fragment of reasoning text, on the same terms as the prose update: the
-// producer accumulates nothing, the consumer concatenates, and the terminal
-// frame carries the whole text regardless.
+// One fragment of reasoning text, placed and recovered exactly as
+// AgentResponseUpdate is.
 type AgentThinkingTextDelta struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The text added since the previous frame; may split a word or line.
-	NewText       string `protobuf:"bytes,1,opt,name=new_text,json=newText,proto3" json:"new_text,omitempty"`
+	NewText string `protobuf:"bytes,1,opt,name=new_text,json=newText,proto3" json:"new_text,omitempty"`
+	// Where the fragment begins: the length in UTF-8 BYTES of the block's text
+	// before it. UNSET from a producer that does not state positions.
+	BeginsAtByte  *uint64 `protobuf:"varint,2,opt,name=begins_at_byte,json=beginsAtByte,proto3,oneof" json:"begins_at_byte,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7107,6 +7119,13 @@ func (x *AgentThinkingTextDelta) GetNewText() string {
 		return x.NewText
 	}
 	return ""
+}
+
+func (x *AgentThinkingTextDelta) GetBeginsAtByte() uint64 {
+	if x != nil && x.BeginsAtByte != nil {
+		return *x.BeginsAtByte
+	}
+	return 0
 }
 
 // Reasoning finished; the disclosure collapses.
@@ -7339,8 +7358,9 @@ func (*AgentThinkingWithheld) Descriptor() ([]byte, []int) {
 // the turn's own conclusion names it.
 type AgentResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Where this block of prose stands. Expect exactly one start, then any number
-	// of updates, then exactly one terminal arm.
+	// Where this block of prose stands. Expect a start, then any number of
+	// updates, then exactly one terminal arm. A start may be served again at any
+	// time before the terminal, carrying the prose that has arrived by then.
 	//
 	// Types that are valid to be assigned to Result:
 	//
@@ -7431,9 +7451,10 @@ type isAgentResponse_Result interface {
 }
 
 type AgentResponse_Start struct {
-	// This stream is now carrying this block: it has opened and no prose has
-	// arrived yet. A consumer draws the empty bubble, which is what makes the
-	// agent visibly begin answering before the first token lands.
+	// This stream is now carrying this block. A consumer draws the bubble with
+	// the prose the start carries. A start that carries none draws the empty
+	// bubble, which is what makes the agent visibly begin answering before the
+	// first token lands.
 	Start *AgentResponseStart `protobuf:"bytes,4,opt,name=start,proto3,oneof"`
 }
 
@@ -7463,13 +7484,19 @@ func (*AgentResponse_Success) isAgentResponse_Result() {}
 
 func (*AgentResponse_Failure) isAgentResponse_Result() {}
 
-// A prose block this stream has begun carrying, with nothing in it yet.
+// A prose block this stream carries, with the prose that has arrived in it.
 //
-// EMPTY ON PURPOSE: the update arm carries only what ARRIVED, so an
-// opened-but-silent block would otherwise be an update carrying an empty
-// fragment — a sentinel standing in for a state. The arm states it instead.
+// IT IS WHERE AN OPEN BLOCK STANDS, so it can be served at any time: to a
+// reader that opens the book in the middle of the block, and to every reader
+// when the store goes on with a block it had let go of. A reader holding less of the
+// block takes this text. A reader holding as much or more keeps its own, since
+// both are beginnings of one text and a start never shortens it. A start
+// served after the terminal arm says nothing: the block is over.
 type AgentResponseStart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The block's markdown from its beginning to now. UNSET when no prose has
+	// arrived: the block has opened and is silent.
+	MarkdownSoFar *string `protobuf:"bytes,1,opt,name=markdown_so_far,json=markdownSoFar,proto3,oneof" json:"markdown_so_far,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7504,17 +7531,31 @@ func (*AgentResponseStart) Descriptor() ([]byte, []int) {
 	return file_conversation_v1_agent_activity_proto_rawDescGZIP(), []int{96}
 }
 
+func (x *AgentResponseStart) GetMarkdownSoFar() string {
+	if x != nil && x.MarkdownSoFar != nil {
+		return *x.MarkdownSoFar
+	}
+	return ""
+}
+
 // Prose is arriving; the bubble is visibly building.
 //
 // A FRAGMENT, NEVER THE WHOLE TEXT. The producer forwards each fragment as
-// the vendor emits it and accumulates nothing; concatenation, coalescing and
-// pacing are the consumer's. A fragment lost in transit is not detected here
-// and is not recovered here: the terminal frame carries the whole text, so the
-// settled bubble is always right.
+// the vendor emits it; concatenation, coalescing and pacing are the
+// consumer's.
+//
+// A FRAGMENT IS PLACED BY WHERE IT BEGINS. One that begins where the reader's
+// text ends is added to it. One whose text the reader already holds changes
+// nothing. One that begins past the end says fragments are missing between,
+// which a store that places fragments never lets happen: the reader does not
+// add it, and its text stands until the block's next start or its terminal
+// frame. The terminal frame carries the whole text regardless, so the settled
+// bubble is always right.
 type AgentResponseUpdate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The markdown added since the previous frame. May begin or end mid-word,
-	// mid-line or mid-construct: a fragment has no structure of its own.
+	// mid-line or mid-construct: a fragment has no structure of its own. It
+	// never splits a character.
 	NewMarkdown string `protobuf:"bytes,1,opt,name=new_markdown,json=newMarkdown,proto3" json:"new_markdown,omitempty"`
 	// SET ON ONE FRAGMENT OF A PROMPT'S TURN: the first response text the vendor
 	// sent for it. The value is when the producer received that text, in the
@@ -7528,8 +7569,13 @@ type AgentResponseUpdate struct {
 	// nothing about the prose, and a consumer that ignores it draws the same
 	// bubble.
 	FirstTextReceivedAtUnixMs *int64 `protobuf:"varint,2,opt,name=first_text_received_at_unix_ms,json=firstTextReceivedAtUnixMs,proto3,oneof" json:"first_text_received_at_unix_ms,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// Where the fragment begins: the length of the block's markdown before it,
+	// in UTF-8 BYTES, never in characters or UTF-16 units. UNSET from a producer
+	// that does not state positions; the reader then adds the fragment to the end
+	// of what it holds.
+	BeginsAtByte  *uint64 `protobuf:"varint,3,opt,name=begins_at_byte,json=beginsAtByte,proto3,oneof" json:"begins_at_byte,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentResponseUpdate) Reset() {
@@ -7572,6 +7618,13 @@ func (x *AgentResponseUpdate) GetNewMarkdown() string {
 func (x *AgentResponseUpdate) GetFirstTextReceivedAtUnixMs() int64 {
 	if x != nil && x.FirstTextReceivedAtUnixMs != nil {
 		return *x.FirstTextReceivedAtUnixMs
+	}
+	return 0
+}
+
+func (x *AgentResponseUpdate) GetBeginsAtByte() uint64 {
+	if x != nil && x.BeginsAtByte != nil {
+		return *x.BeginsAtByte
 	}
 	return 0
 }
@@ -22273,8 +22326,10 @@ const file_conversation_v1_agent_activity_proto_rawDesc = "" +
 	"\x06update\x18\x02 \x01(\v2$.conversation.v1.AgentThinkingUpdateH\x00R\x06update\x12A\n" +
 	"\asuccess\x18\x03 \x01(\v2%.conversation.v1.AgentThinkingSuccessH\x00R\asuccess\x12A\n" +
 	"\afailure\x18\x04 \x01(\v2%.conversation.v1.AgentThinkingFailureH\x00R\afailureB\b\n" +
-	"\x06result\"\x14\n" +
-	"\x12AgentThinkingStart\"\x85\x02\n" +
+	"\x06result\"I\n" +
+	"\x12AgentThinkingStart\x12#\n" +
+	"\vtext_so_far\x18\x01 \x01(\tH\x00R\ttextSoFar\x88\x01\x01B\x0e\n" +
+	"\f_text_so_far\"\x85\x02\n" +
 	"\x13AgentThinkingUpdate\x12=\n" +
 	"\x04text\x18\x01 \x01(\v2'.conversation.v1.AgentThinkingTextDeltaH\x00R\x04text\x12D\n" +
 	"\bwithheld\x18\x02 \x01(\v2&.conversation.v1.AgentThinkingWithheldH\x00R\bwithheld\x12N\n" +
@@ -22284,9 +22339,11 @@ const file_conversation_v1_agent_activity_proto_rawDesc = "" +
 	"_estimated\"}\n" +
 	"\x1aAgentThinkingTokenEstimate\x12)\n" +
 	"\x10estimated_tokens\x18\x01 \x01(\x04R\x0festimatedTokens\x124\n" +
-	"\x16estimated_tokens_delta\x18\x02 \x01(\x04R\x14estimatedTokensDelta\"3\n" +
+	"\x16estimated_tokens_delta\x18\x02 \x01(\x04R\x14estimatedTokensDelta\"q\n" +
 	"\x16AgentThinkingTextDelta\x12\x19\n" +
-	"\bnew_text\x18\x01 \x01(\tR\anewText\"\xa3\x01\n" +
+	"\bnew_text\x18\x01 \x01(\tR\anewText\x12)\n" +
+	"\x0ebegins_at_byte\x18\x02 \x01(\x04H\x00R\fbeginsAtByte\x88\x01\x01B\x11\n" +
+	"\x0f_begins_at_byte\"\xa3\x01\n" +
 	"\x14AgentThinkingSuccess\x128\n" +
 	"\x04text\x18\x01 \x01(\v2\".conversation.v1.AgentThinkingTextH\x00R\x04text\x12D\n" +
 	"\bwithheld\x18\x02 \x01(\v2&.conversation.v1.AgentThinkingWithheldH\x00R\bwithheldB\v\n" +
@@ -22302,12 +22359,16 @@ const file_conversation_v1_agent_activity_proto_rawDesc = "" +
 	"\x06update\x18\x01 \x01(\v2$.conversation.v1.AgentResponseUpdateH\x00R\x06update\x12A\n" +
 	"\asuccess\x18\x02 \x01(\v2%.conversation.v1.AgentResponseSuccessH\x00R\asuccess\x12A\n" +
 	"\afailure\x18\x03 \x01(\v2%.conversation.v1.AgentResponseFailureH\x00R\afailureB\b\n" +
-	"\x06result\"\x14\n" +
-	"\x12AgentResponseStart\"\xa3\x01\n" +
+	"\x06result\"U\n" +
+	"\x12AgentResponseStart\x12+\n" +
+	"\x0fmarkdown_so_far\x18\x01 \x01(\tH\x00R\rmarkdownSoFar\x88\x01\x01B\x12\n" +
+	"\x10_markdown_so_far\"\xe1\x01\n" +
 	"\x13AgentResponseUpdate\x12!\n" +
 	"\fnew_markdown\x18\x01 \x01(\tR\vnewMarkdown\x12F\n" +
-	"\x1efirst_text_received_at_unix_ms\x18\x02 \x01(\x03H\x00R\x19firstTextReceivedAtUnixMs\x88\x01\x01B!\n" +
-	"\x1f_first_text_received_at_unix_ms\"\xe7\x02\n" +
+	"\x1efirst_text_received_at_unix_ms\x18\x02 \x01(\x03H\x00R\x19firstTextReceivedAtUnixMs\x88\x01\x01\x12)\n" +
+	"\x0ebegins_at_byte\x18\x03 \x01(\x04H\x01R\fbeginsAtByte\x88\x01\x01B!\n" +
+	"\x1f_first_text_received_at_unix_msB\x11\n" +
+	"\x0f_begins_at_byte\"\xe7\x02\n" +
 	"\x14AgentResponseSuccess\x129\n" +
 	"\x05prose\x18\x01 \x01(\v2#.conversation.v1.AgentResponseProseR\x05prose\x12H\n" +
 	"\n" +
@@ -24188,10 +24249,12 @@ func file_conversation_v1_agent_activity_proto_init() {
 		(*AgentThinking_Success)(nil),
 		(*AgentThinking_Failure)(nil),
 	}
+	file_conversation_v1_agent_activity_proto_msgTypes[87].OneofWrappers = []any{}
 	file_conversation_v1_agent_activity_proto_msgTypes[88].OneofWrappers = []any{
 		(*AgentThinkingUpdate_Text)(nil),
 		(*AgentThinkingUpdate_Withheld)(nil),
 	}
+	file_conversation_v1_agent_activity_proto_msgTypes[90].OneofWrappers = []any{}
 	file_conversation_v1_agent_activity_proto_msgTypes[91].OneofWrappers = []any{
 		(*AgentThinkingSuccess_Text)(nil),
 		(*AgentThinkingSuccess_Withheld)(nil),
@@ -24203,6 +24266,7 @@ func file_conversation_v1_agent_activity_proto_init() {
 		(*AgentResponse_Success)(nil),
 		(*AgentResponse_Failure)(nil),
 	}
+	file_conversation_v1_agent_activity_proto_msgTypes[96].OneofWrappers = []any{}
 	file_conversation_v1_agent_activity_proto_msgTypes[97].OneofWrappers = []any{}
 	file_conversation_v1_agent_activity_proto_msgTypes[98].OneofWrappers = []any{
 		(*AgentResponseSuccess_FromModel)(nil),

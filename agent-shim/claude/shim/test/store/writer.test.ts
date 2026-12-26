@@ -31,6 +31,10 @@ import {
   toStoreEntry as toPlacedStoreEntry,
   toWriteBatchRequest as toPlacedWriteBatchRequest,
 } from "../../src/store/writer.js";
+import { activityEntry, agentActivity } from "../../src/convert/entries.js";
+import { createFold } from "../../src/convert/fold.js";
+import type { SdkMessage } from "../../src/sdk/types.js";
+import { foldContext } from "../convert/fold-harness.js";
 import { startFakeStore, type FakeStore } from "../fakes/store-server.js";
 import { pageBookOf } from "../integration-support/store.js";
 import {
@@ -41,6 +45,7 @@ import {
   socketPathForTest,
   spawnEntry,
   terminalEntry,
+  unit,
   unownedEntry,
 } from "./persistence-fixtures.js";
 import { stubClient } from "./stub-client.js";
@@ -116,6 +121,7 @@ async function persistence(
     store: started,
     release: backoff.release,
     persistence: createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -477,7 +483,7 @@ describe("writeDurableThenRead", () => {
 
   /** A plane over a store whose every write answers ANSWER, on the clock NOW. */
   const answering = (answer: () => storev1.WriteBatchResponse, nowMs: () => number = () => 1_000): Persistence =>
-    createPersistence({ client: stubClient({ writeBatch: () => Promise.resolve(answer()) }), producer: PRODUCER, nowMs });
+    createPersistence({ restateStart: () => undefined, client: stubClient({ writeBatch: () => Promise.resolve(answer()) }), producer: PRODUCER, nowMs });
 
   /** A durable write whose open answered PAGE. */
   const landedWith = (page: storev1.AgentSessionPage | undefined): storev1.WriteBatchResponse =>
@@ -543,6 +549,7 @@ describe("writeDurableThenRead", () => {
     // Arrange: the store refuses any batch of two rows and takes each alone.
     const asked: [rows: number, open: boolean][] = [];
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: stubClient({
         writeBatch: (request) => {
           const rows = request.batch?.entries.length ?? 0;
@@ -665,6 +672,7 @@ describe("writeDurable's place in the buffer", () => {
       },
     };
     const plane = createPersistence({
+      restateStart: () => undefined,
       client,
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -1041,6 +1049,7 @@ describe("the producer's name", () => {
     const started = await startFakeStore(socketPathForTest("unnamed"));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       nowMs: () => 1_000,
       sleep: async () => undefined,
@@ -1059,6 +1068,7 @@ describe("the producer's name", () => {
     const started = await startFakeStore(socketPathForTest("named"));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       nowMs: () => 1_000,
       sleep: async () => undefined,
@@ -1112,6 +1122,7 @@ describe("clearProducer", () => {
     const started = await startFakeStore(socketPathForTest("clear-never-named"));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: undefined,
       nowMs: () => 1_000,
@@ -1184,6 +1195,7 @@ describe("the default backoff sleep", () => {
     const started = await startFakeStore(socketPathForTest("default-sleep"));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -1278,6 +1290,7 @@ describe("an entry whose kind has nothing servable in it", () => {
 /** A persistence over a hand-built client, with no wall-clock backoff at all. */
 function planeOver(overrides: Partial<StoreClient>): Persistence {
   return createPersistence({
+    restateStart: () => undefined,
     client: stubClient(overrides),
     producer: PRODUCER,
     nowMs: () => 1_000,
@@ -1415,6 +1428,7 @@ describe("a WriteBatch the store answers badly", () => {
     // Arrange.
     let calls = 0;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: stubClient({
         writeBatch: async () => {
           calls += 1;
@@ -1756,6 +1770,7 @@ function boundedPlane(
   nowMs: () => number = () => 1_000,
 ): Persistence {
   const plane = createPersistence({
+    restateStart: () => undefined,
     client,
     nowMs,
     sleep: schedule().sleep,
@@ -2418,6 +2433,7 @@ describe("a held batch past the retry schedule", () => {
       sixth = resolve;
     });
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: stubClient({ writeBatch: () => Promise.reject(new Error("the store is down")) }),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -2539,7 +2555,12 @@ describe("the conversation place a row is stamped with", () => {
     // timestamp, so this plane must state that place too (convert/place.ts).
     const fake = await startFakeStore(socketPathForTest("place-record"));
     store = fake;
-    const plane = createPersistence({ client: createStoreClient(fake.socketPath), producer: PRODUCER, nowMs: () => 9_000 });
+    const plane = createPersistence({
+      restateStart: () => undefined,
+      client: createStoreClient(fake.socketPath),
+      producer: PRODUCER,
+      nowMs: () => 9_000,
+    });
 
     // Act.
     plane.write([{ ...readEntry(BOOK, "unit-1", "/tmp/a"), recordPlace: { atMs: 1_234, ordinal: 2 } }]);
@@ -2557,6 +2578,7 @@ describe("the conversation place a row is stamped with", () => {
     const backoff = schedule();
     let now = 1_000;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(fake.socketPath),
       producer: PRODUCER,
       nowMs: () => now,
@@ -2722,3 +2744,365 @@ describe("a one-shot read of a book whose first row is still queued", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// A piece of streamed text the store could not join to its block
+// ---------------------------------------------------------------------------
+
+/** A response's row in {@link BOOK}: the piece at `beginsAtByte`, or the block's start with `soFar`. */
+function streamedEntry(
+  unitValue: string,
+  said: { readonly piece: string; readonly beginsAtByte: number } | { readonly soFar: string },
+): PersistEntry {
+  const activityId = unit(unitValue);
+  const response = create(conversationv1.AgentResponseSchema, {
+    result:
+      "soFar" in said
+        ? { case: "start", value: create(conversationv1.AgentResponseStartSchema, { markdownSoFar: said.soFar }) }
+        : {
+            case: "update",
+            value: create(conversationv1.AgentResponseUpdateSchema, {
+              newMarkdown: said.piece,
+              beginsAtByte: BigInt(said.beginsAtByte),
+            }),
+          },
+  });
+  return activityEntry(
+    { turnId: undefined, keepalive: false },
+    {
+      agentId: BOOK,
+      vendorUuid: `uuid-${unitValue}`,
+      discriminator: "soFar" in said ? "activity.response.start@said-again" : "activity.response.update",
+    },
+    agentActivity(activityId, { case: "response", value: response }),
+  );
+}
+
+/** One block as the store names it when a piece does not follow the text it holds. */
+function misplacedAt(unitValue: string | undefined): storev1.WriteBatchMisplacedFragment {
+  return create(storev1.WriteBatchMisplacedFragmentSchema, {
+    ...(unitValue === undefined ? {} : { activity: unit(unitValue) }),
+    detail: "begins at byte 9, the store holds 4",
+  });
+}
+
+/** The answer to a batch that landed, naming `misplaced`. */
+function landedNaming(...misplaced: storev1.WriteBatchMisplacedFragment[]): storev1.WriteBatchResponse {
+  return create(storev1.WriteBatchResponseSchema, {
+    result: { case: "success", value: create(storev1.WriteBatchSuccessSchema, { misplaced }) },
+  });
+}
+
+/**
+ * A plane whose store holds its first answer until `answerFirst`, answers every
+ * later batch with nothing to say, and keeps each batch's upsert keys. The
+ * fold's half is `restateStart`; `asked` is every block it was asked for.
+ */
+function misplacingPlane(restateStart: (activity: string) => PersistEntry | undefined): {
+  readonly plane: Persistence;
+  readonly answerFirst: (response: storev1.WriteBatchResponse) => void;
+  readonly batches: string[][];
+  readonly asked: string[];
+} {
+  const batches: string[][] = [];
+  const asked: string[] = [];
+  let answerFirst: (response: storev1.WriteBatchResponse) => void = () => undefined;
+  const first = new Promise<storev1.WriteBatchResponse>((resolve) => {
+    answerFirst = resolve;
+  });
+  const plane = createPersistence({
+    client: stubClient({
+      writeBatch: (request) => {
+        batches.push((request.batch?.entries ?? []).map((entry) => entry.upsertKey));
+        return batches.length === 1 ? first : Promise.resolve(landedNaming());
+      },
+    }),
+    producer: PRODUCER,
+    nowMs: () => 1_000,
+    sleep: () => Promise.resolve(),
+    restateStart: (activity) => {
+      asked.push(activity.value);
+      return restateStart(activity.value);
+    },
+  });
+  return { plane, answerFirst, batches, asked };
+}
+
+describe("a piece of streamed text the store could not join to its block", () => {
+  it("is answered with the block's start, ahead of every row still queued", async () => {
+    // Arrange: two rows are produced while the batch the store names is out.
+    const { plane, answerFirst, batches } = misplacingPlane(() => streamedEntry("block-a", { soFar: "all of it" }));
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+    plane.write([readEntry(BOOK, "unit-1", "/tmp/1"), readEntry(BOOK, "unit-2", "/tmp/2")]);
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("block-a")));
+    await plane.flush();
+
+    // Assert.
+    expect(batches).toEqual([["activity:block-a"], ["activity:block-a", "activity:unit-1", "activity:unit-2"]]);
+  });
+
+  it("is answered once when a batch resent row by row has several pieces of one block named", async () => {
+    // Arrange: the store refuses the batch whole, then names the block for each
+    // piece sent alone.
+    const batches: number[] = [];
+    let asked = 0;
+    const plane = createPersistence({
+      client: stubClient({
+        writeBatch: (request) => {
+          batches.push(request.batch?.entries.length ?? 0);
+          if (batches.length === 1) return Promise.resolve(malformed("entries[2] is malformed"));
+          return Promise.resolve(batches.length <= 4 ? landedNaming(misplacedAt("block-a")) : landedNaming());
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+      sleep: () => Promise.resolve(),
+      restateStart: () => {
+        asked += 1;
+        return streamedEntry("block-a", { soFar: "all of it" });
+      },
+    });
+
+    // Act.
+    plane.write([
+      streamedEntry("block-a", { piece: "all", beginsAtByte: 0 }),
+      streamedEntry("block-a", { piece: " of", beginsAtByte: 3 }),
+      streamedEntry("block-a", { piece: " it", beginsAtByte: 6 }),
+    ]);
+    await plane.flush();
+
+    // Assert: the refused batch, its three rows, and one start.
+    expect([batches, asked]).toEqual([[3, 1, 1, 1, 1], 1]);
+  });
+
+  it("is answered again when the store names the block in a later batch", async () => {
+    // Arrange: the store loses the text again after the start.
+    let sent = 0;
+    const plane = createPersistence({
+      client: stubClient({
+        writeBatch: () => {
+          sent += 1;
+          return Promise.resolve(sent <= 2 ? landedNaming(misplacedAt("block-a")) : landedNaming());
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+      sleep: () => Promise.resolve(),
+      restateStart: () => streamedEntry("block-a", { soFar: "all of it" }),
+    });
+
+    // Act.
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+    await plane.flush();
+
+    // Assert.
+    expect(sent).toBe(3);
+  });
+
+  it("asks the fold for the block the store named", async () => {
+    // Arrange.
+    const { plane, answerFirst, asked } = misplacingPlane(() => undefined);
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("block-a")));
+    await plane.flush();
+
+    // Assert.
+    expect(asked).toEqual(["block-a"]);
+  });
+
+  it("sends nothing for a block that has closed since", async () => {
+    // Arrange.
+    const { plane, answerFirst, batches } = misplacingPlane(() => undefined);
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("block-a")));
+    await plane.flush();
+
+    // Assert.
+    expect(batches).toEqual([["activity:block-a"]]);
+  });
+
+  it("answers every block one batch names, in the order it names them", async () => {
+    // Arrange: block-b has closed.
+    const { plane, answerFirst, batches } = misplacingPlane((activity) =>
+      activity === "block-b" ? undefined : streamedEntry(activity, { soFar: "all of it" }),
+    );
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("block-a"), misplacedAt("block-b"), misplacedAt("block-c")));
+    await plane.flush();
+
+    // Assert.
+    expect(batches[1]).toEqual(["activity:block-a", "activity:block-c"]);
+  });
+
+  it("records a block the store did not name at error, and still answers the rest", async () => {
+    // Arrange.
+    const { plane, answerFirst, batches } = misplacingPlane((activity) => streamedEntry(activity, { soFar: "all of it" }));
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+    const before = logSinkMark();
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt(undefined), misplacedAt("block-a")));
+    await plane.flush();
+
+    // Assert.
+    expect(logRecordsSince(before).filter((record) => record.level === "error").map((record) => record.message)).toEqual([
+      "the store could not join a piece of streamed text and named no block, so the block cannot be sent again",
+    ]);
+    expect(batches[1]).toEqual(["activity:block-a"]);
+  });
+
+  it.each([
+    [
+      "sent again",
+      (): PersistEntry | undefined => streamedEntry("block-a", { soFar: "all of it" }),
+      "the store could not join a piece of streamed text to the block it holds; sending the block's start again with all of its text",
+    ],
+    [
+      "the fold no longer holds",
+      (): PersistEntry | undefined => undefined,
+      "the store could not join a piece of streamed text to a block the converter no longer holds; nothing is sent again",
+    ],
+  ])("records a block %s at info, with the store's account", async (_name, restateStart, message) => {
+    // Arrange.
+    const { plane, answerFirst } = misplacingPlane(restateStart);
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+    const before = logSinkMark();
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("block-a")));
+    await plane.flush();
+
+    // Assert.
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message,
+        context: expect.objectContaining({
+          activity_id: "block-a",
+          detail: "begins at byte 9, the store holds 4",
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("counts the start among the rows the vendor stream is paused for", async () => {
+    // Arrange: a backlog bound one row wide, so the start alone holds the stream.
+    let held: () => void = () => undefined;
+    const second = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    let sent = 0;
+    let secondSent: () => void = () => undefined;
+    const secondIsOut = new Promise<void>((resolve) => {
+      secondSent = resolve;
+    });
+    const plane = createPersistence({
+      client: stubClient({
+        writeBatch: async () => {
+          sent += 1;
+          if (sent === 1) return landedNaming(misplacedAt("block-a"));
+          secondSent();
+          await second;
+          return landedNaming();
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+      sleep: () => Promise.resolve(),
+      batching: { ...DEFAULT_BATCH_POLICY, backlogHighWaterBytes: 200, backlogLowWaterBytes: 100 },
+      restateStart: () => streamedEntry("block-a", { soFar: "x".repeat(400) }),
+    });
+    plane.write([streamedEntry("block-a", { piece: "it", beginsAtByte: 7 })]);
+    await secondIsOut;
+
+    // Act.
+    let resumed = false;
+    const writable = plane.whenWritable().then(() => {
+      resumed = true;
+    });
+    await Promise.resolve();
+    const resumedWhileHeld = resumed;
+    held();
+    await writable;
+
+    // Assert.
+    expect([resumedWhileHeld, resumed]).toEqual([false, true]);
+  });
+
+  it("is made whole by the fold that streamed it, the pieces still queued included", async () => {
+    // Arrange: the fold and the writer as main.ts joins them. Two more pieces
+    // are folded while the first is out.
+    const fold = createFold();
+    const sent: conversationv1.AgentResponse[] = [];
+    let batches = 0;
+    let answerFirst: (response: storev1.WriteBatchResponse) => void = () => undefined;
+    const first = new Promise<storev1.WriteBatchResponse>((resolve) => {
+      answerFirst = resolve;
+    });
+    const plane = createPersistence({
+      client: stubClient({
+        writeBatch: (request) => {
+          batches += 1;
+          for (const entry of request.batch?.entries ?? []) sent.push(responseOf(entry));
+          return batches === 1 ? first : Promise.resolve(landedNaming());
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+      sleep: () => Promise.resolve(),
+      restateStart: (activityId) => fold.restateStart(activityId),
+    });
+    const context = foldContext();
+    const stream = (event: Record<string, unknown>, uuid: string): void => {
+      const message = { type: "stream_event", uuid, session_id: "session-1", parent_tool_use_id: null, event };
+      plane.write([...fold.onSdkMessage(message as unknown as SdkMessage, context).entries]);
+    };
+    const say = (text: string, uuid: string): void => {
+      stream({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }, uuid);
+    };
+    stream({ type: "message_start", message: { id: "msg_1" } }, "u-start");
+    stream({ type: "content_block_start", index: 0, content_block: { type: "text" } }, "u-b0");
+    say("one ", "u-d0");
+    say("two", "u-d1");
+
+    // Act.
+    answerFirst(landedNaming(misplacedAt("msg_1:0")));
+    await plane.flush();
+
+    // Assert: the empty start, then the whole text, then the pieces it covers.
+    expect(
+      sent.map(({ result }) =>
+        result.case === "start"
+          ? ["start", result.value.markdownSoFar]
+          : result.case === "update"
+            ? [result.value.newMarkdown, result.value.beginsAtByte]
+            : [result.case],
+      ),
+    ).toEqual([
+      ["start", undefined],
+      ["start", "one two"],
+      ["one ", 0n],
+      ["two", 4n],
+    ]);
+  });
+});
+
+/** The response a stored page line holds. */
+function responseOf(entry: storev1.StoreEntry): conversationv1.AgentResponse {
+  const update = entry.entry.value as storev1.StoreAgentUpdate;
+  const item = (update.agentInfo.value as storev1.StorePageLine).agentItem?.item;
+  const result = item?.case === "agentFrame" ? item.value.result : undefined;
+  const activity = result?.case === "update" ? result.value.update : undefined;
+  if (activity?.case !== "activity" || activity.value.item.case !== "response") {
+    throw new Error("this suite streams a response and nothing else");
+  }
+  return activity.value.item.value;
+}

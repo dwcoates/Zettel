@@ -496,7 +496,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The hook allo",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -529,7 +530,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "wed the read."
+                "newMarkdown": "wed the read.",
+                "beginsAtByte": "13"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

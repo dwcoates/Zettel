@@ -81,6 +81,11 @@ const (
 	StatementReadPage       = "read_page"
 	StatementLinesSince     = "lines_since"
 	StatementLiveWork       = "live_work"
+	// StatementOpenBlock is the read of where a streamed block's row stands, for
+	// a fragment of a block nobody holds in memory.
+	StatementOpenBlock = "open_block"
+	// StatementOpenText is the write of the open blocks' texts into their rows.
+	StatementOpenText = "open_text"
 	// StatementAgentByVendorTask is the lineage-scoped locator lookup.
 	StatementAgentByVendorTask = "agent_by_vendor_task"
 	// StatementAgentCommission is the read of an agent's recorded commission.
@@ -351,6 +356,14 @@ func (d *DB) observeQuery(statement, table string, fields logging.Fields, starte
 
 // WriteTimingOperation is the operation every per-write timing record carries.
 const WriteTimingOperation = "store.db.write-timing"
+
+// observeWriteTransaction is what every write transaction that touches one table
+// says as it ends: whether its statement family is over budget, and its queue
+// wait and execution time. FIELDS carry the wait (LockWait) and the class.
+func (d *DB) observeWriteTransaction(statement, table string, fields logging.Fields, started time.Time, rows int64, transaction int) {
+	d.observeQuery(statement, table, fields, started, rows)
+	d.traceWriteTiming(statement, fields, started, rows, transaction)
+}
 
 // traceWriteTiming records one write transaction's queue wait and execution
 // time, by class — EVERY write, not only a slow one.

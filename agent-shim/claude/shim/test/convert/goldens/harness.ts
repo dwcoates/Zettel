@@ -241,6 +241,7 @@ export function goldenContext(scenario: string, reportFault?: (kind: "converter_
     mainAgentId: MAIN_AGENT,
     turnId: create(conversationv1.TurnIdSchema, { value: `turn-${scenario}` }),
     keepalive: false,
+    placesFragments: true,
     nowMs: () => 1_000,
     pendingAsk: (toolUseId: string) => asks.get(toolUseId),
     // The golden harness replays a capture with no shim gate behind it, so no

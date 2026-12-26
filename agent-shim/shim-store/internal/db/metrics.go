@@ -17,7 +17,8 @@ import (
 // resolved here, when the DB is made, and kept in maps nothing writes again, so
 // a recording is atomic arithmetic on a value already in hand: no lookup under
 // a vector's lock, which a scrape also holds, and no I/O. The WAL frames come
-// from the WAL-index reading every writer's release already makes.
+// from the WAL-index reading every writer's release already makes, and the two
+// series of the open blocks are read at the scrape from what they already count.
 
 const (
 	writeQueueSecondsName     = "zettel_store_write_queue_seconds"
@@ -26,6 +27,8 @@ const (
 	walFramesTotalName        = "zettel_store_wal_frames_total"
 	checkpointSecondsName     = "zettel_store_checkpoint_seconds"
 	checkpointFramesTotalName = "zettel_store_checkpoint_frames_total"
+	fragmentsDeliveredName    = "zettel_store_fragments_delivered_total"
+	openTextBytesName         = "zettel_store_open_text_bytes"
 	rowWritten                = "written"
 	rowAbsorbed               = "absorbed"
 	rowRestamped              = "restamped"
@@ -47,12 +50,17 @@ var LatencyBuckets = []float64{0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.
 // writer, spelled as the timing record spells it, and its statement family.
 type writeKey struct{ class, statement string }
 
-// timedWrites is every kind of write transaction the store runs.
+// timedWrites is every kind of write transaction the store runs, and the one turn
+// with the writer that commits nothing: a batch of streamed fragments reading a
+// block back from its row (takeBackAndDeliver), in the class of its batch.
 var timedWrites = []writeKey{
+	{WriteInteractive.String(), StatementOpenBlock},
+	{WriteBulk.String(), StatementOpenBlock},
 	{WriteInteractive.String(), StatementWriteBatch},
 	{WriteBulk.String(), StatementWriteBatch},
 	{WriteBulk.String(), StatementLedgerSweep},
 	{WriteBulk.String(), StatementHookSweep},
+	{WriteBulk.String(), StatementOpenText},
 	{WriteBulk.String(), StatementSchemaBuild},
 }
 
@@ -76,7 +84,7 @@ type storeMetrics struct {
 	checkpointFrames map[CheckpointTrigger]prometheus.Counter
 }
 
-func newStoreMetrics() *storeMetrics {
+func newStoreMetrics(open *openBlocks) *storeMetrics {
 	queue := prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: writeQueueSecondsName, Buckets: LatencyBuckets,
 		Help: "How long each write transaction waited for the store's one writer, by write class and statement family."}, []string{"write_class", "statement"})
 	exec := prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: writeExecSecondsName, Buckets: LatencyBuckets,
@@ -89,9 +97,13 @@ func newStoreMetrics() *storeMetrics {
 		Help: "How long each checkpoint of the write-ahead log took, less its waits for the writer, by trigger and outcome."}, []string{"trigger", "outcome"})
 	checkpointFrames := prometheus.NewCounterVec(prometheus.CounterOpts{Name: checkpointFramesTotalName,
 		Help: "Write-ahead log frames the checkpoints copied into the database, by trigger."}, []string{"trigger"})
+	delivered := prometheus.NewCounterFunc(prometheus.CounterOpts{Name: fragmentsDeliveredName,
+		Help: "Streamed fragments handed to the watchers without being stored."}, func() float64 { fragments, _ := open.counts(); return float64(fragments) })
+	openText := prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: openTextBytesName,
+		Help: "Bytes of text the store holds in memory for the blocks still open."}, func() float64 { _, held := open.counts(); return float64(held) })
 
 	m := &storeMetrics{
-		collectors:       []prometheus.Collector{queue, exec, rows, walFrames, checkpoints, checkpointFrames},
+		collectors:       []prometheus.Collector{queue, exec, rows, walFrames, checkpoints, checkpointFrames, delivered, openText},
 		writes:           map[writeKey]writeSeries{},
 		rows:             map[string]prometheus.Counter{},
 		walFrames:        walFrames,

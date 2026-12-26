@@ -60,6 +60,16 @@
  *   - numbers rise in the order batches are sent. The drain delivers one batch
  *     at a time and never starts the next before the last is settled.
  *
+ * # Streamed text is resent as a whole block
+ *
+ * The store writes no row for a piece of streamed text: it hands the piece to
+ * whoever watches and joins it to the block's text in memory. A piece that does
+ * not follow what it holds is kept nowhere and named in the answer
+ * (`WriteBatchSuccess.misplaced`), and this writer answers with the block's
+ * start carrying all of its text ({@link PersistenceOptions.restateStart}), at
+ * the front of the buffer. A store that knows nothing of positions never names
+ * one, and stores every piece as the row it always was.
+ *
  * `write_id` is what absorbs a row across WRITERS: it is
  * `sha256(producer | source coordinates | discriminator)`, a function of the
  * frame's PROVENANCE, not of when it was sent, so a restarted shim that mints a
@@ -550,6 +560,8 @@ export function createPersistence(options: PersistenceOptions): Persistence {
   let queue: QueuedRow[] = [];
   /** The payload bytes {@link queue} holds. */
   let queuedBytes = 0;
+  /** The blocks whose whole text was queued again during the delivery in progress. */
+  const restatedInDelivery = new Set<string>();
   /** Set while the drain loop is running, so `write()` never starts a second. */
   let draining: Promise<void> | undefined;
   /** The row bound the NEXT batch is cut at; adapts to the time budget. */
@@ -705,6 +717,28 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     wake(waiters);
   };
 
+  /**
+   * One entry as the buffer holds it.
+   *
+   * THE ROW IS PLACED HERE, ONCE: the writer's door is where the shim first
+   * holds the fact, and the place rides the queued row through every retry
+   * rather than being re-read from the clock at each send. A row its vendor
+   * record placed keeps that place, which the file plane states for the same
+   * row (convert/place.ts); only a row no record placed reads the observation
+   * clock.
+   */
+  const queuedRow = (entry: PersistEntry): QueuedRow => ({
+    entry,
+    place:
+      entry.recordPlace === undefined
+        ? placeClock.next()
+        : create(conversationv1.ConversationPlaceSchema, {
+            atMs: BigInt(Math.trunc(entry.recordPlace.atMs)),
+            ordinal: entry.recordPlace.ordinal,
+          }),
+    bytes: payloadBytes(entry),
+  });
+
   /** Hold these rows at the tail of the buffer, in the order given, the last of them carrying THEN_OPEN. */
   const enqueue = (
     entries: readonly PersistEntry[],
@@ -712,29 +746,75 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     thenOpen?: storev1.OpenAgentSessionRequest,
   ): void => {
     for (const [index, entry] of entries.entries()) {
-      const bytes = payloadBytes(entry);
-      // THE ROW IS PLACED HERE, ONCE: the writer's door is where the shim
-      // first holds the fact, and the place rides the queued row through every
-      // retry rather than being re-read from the clock at each send. A row its
-      // vendor record placed keeps that place, which the file plane states for
-      // the same row (convert/place.ts); only a row no record placed reads the
-      // observation clock.
-      const place =
-        entry.recordPlace === undefined
-          ? placeClock.next()
-          : create(conversationv1.ConversationPlaceSchema, {
-              atMs: BigInt(Math.trunc(entry.recordPlace.atMs)),
-              ordinal: entry.recordPlace.ordinal,
-            });
+      const row = queuedRow(entry);
       queue.push({
-        entry,
-        place,
-        bytes,
+        ...row,
         ...(durable === undefined ? {} : { durable }),
         ...(thenOpen === undefined || index < entries.length - 1 ? {} : { thenOpen }),
       });
-      queuedBytes += bytes;
+      queuedBytes += row.bytes;
     }
+    noteBacklog();
+  };
+
+  /**
+   * Say again, whole, every open block the store could not join a piece of
+   * text to (`WriteBatchSuccess.misplaced`), ahead of everything still queued.
+   *
+   * THE STORE KEPT NOTHING OF THE PIECE. It writes no row for streamed text, so
+   * after it restarts it holds an open block's text only up to its last write
+   * of it, and the next piece does not follow. The block's start with all of
+   * its text puts the store and everyone who watches back in step.
+   *
+   * IT GOES FIRST. The text is read from the fold, which has already taken every
+   * piece still in the buffer, so those pieces are covered when they arrive.
+   * Behind them, each would be named misplaced again, and the block's terminal
+   * could land before its start.
+   *
+   * A BLOCK THE FOLD NO LONGER HOLDS IS NOT SAID AGAIN. One it closed has its
+   * terminal, with the whole text, in this batch or behind it in the buffer.
+   *
+   * ONCE FOR EACH DELIVERY. A batch resent row by row can have several pieces of
+   * one block named, and the start said for the first covers them all: they were
+   * folded before it, and it is sent only once this delivery is over.
+   */
+  const restateMisplaced = (misplaced: readonly storev1.WriteBatchMisplacedFragment[]): void => {
+    const rows: QueuedRow[] = [];
+    for (const fragment of misplaced) {
+      const { activity, detail } = fragment;
+      if (activity === undefined) {
+        LOGGER.error(
+          { detail },
+          "the store could not join a piece of streamed text and named no block, so the block cannot be sent again",
+        );
+        continue;
+      }
+      if (restatedInDelivery.has(activity.value)) {
+        LOGGER.debug(
+          { activity_id: activity.value, detail },
+          "the store could not join another piece of streamed text to a block whose whole text is already queued",
+        );
+        continue;
+      }
+      const start = options.restateStart(activity);
+      if (start === undefined) {
+        LOGGER.info(
+          { activity_id: activity.value, detail },
+          "the store could not join a piece of streamed text to a block the converter no longer holds; nothing is sent again",
+        );
+        continue;
+      }
+      const row = queuedRow(start);
+      LOGGER.info(
+        { activity_id: activity.value, detail, bytes: row.bytes },
+        "the store could not join a piece of streamed text to the block it holds; sending the block's start again with all of its text",
+      );
+      rows.push(row);
+      restatedInDelivery.add(activity.value);
+    }
+    if (rows.length === 0) return;
+    queue = [...rows, ...queue];
+    for (const row of rows) queuedBytes += row.bytes;
     noteBacklog();
   };
 
@@ -882,6 +962,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       reportSkipped(result.value.skipped);
       reportUnplaced(result.value.unplaced);
       if (asking !== undefined) asking.group.opened = result.value.opened;
+      restateMisplaced(result.value.misplaced);
       return null;
     }
     if (result.case === "failure") {
@@ -1122,6 +1203,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
   const drain = async (): Promise<void> => {
     while (queue.length > 0) {
       const batch = nextBatch();
+      restatedInDelivery.clear();
       await deliver(batch);
       const settled = new Set(batch);
       queue = queue.filter((row) => !settled.has(row));

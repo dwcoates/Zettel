@@ -35,7 +35,7 @@ func startCheckpoints(t *testing.T, d *DB, policy CheckpointPolicy) (*clocktest.
 	t.Helper()
 	idle := clocktest.NewFake(t, time.Unix(0, 0))
 	runs := make(chan checkpointRun, 64)
-	d.idleClock = idle
+	d.jobClock = idle
 	d.checkpointDone = func(result CheckpointResult, err error) { runs <- checkpointRun{result, err} }
 	jobCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -627,7 +627,7 @@ func TestTheJobRearmsTheIdleTriggerWhenAReaderCutACheckpointShort(t *testing.T) 
 func TestTheRealIdleTimerIsATimeTimer(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	timer := d.idleWaits().NewTimer(time.Hour)
+	timer := d.jobWaits().NewTimer(time.Hour)
 
 	// Act
 	stopped := timer.Stop()
@@ -641,7 +641,7 @@ func TestTheRealIdleTimerIsATimeTimer(t *testing.T) {
 func TestTheJobStopsWhenItsContextEnds(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	d.idleClock = clocktest.NewFake(t, time.Unix(0, 0))
+	d.jobClock = clocktest.NewFake(t, time.Unix(0, 0))
 	jobCtx, cancel := context.WithCancel(ctx())
 	done := make(chan struct{})
 	go func() {
@@ -954,7 +954,7 @@ func TestTheJobIsSilentAboutAPinThatEndsInsideThePolicy(t *testing.T) {
 // the log between the job's two looks.
 func TestARewritesCopyBetweenTwoChecksEndsAPin(t *testing.T) {
 	// Arrange
-	d, _, end := pinnedStore(t, &fakeClock{})
+	d, _, end := pinnedStore(t, clocktest.NewFake(t, time.Time{}))
 	first, err := d.Checkpoint(ctx(), TriggerIdle)
 	if err != nil {
 		t.Fatalf("Checkpoint: %v", err)

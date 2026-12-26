@@ -447,7 +447,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Listed the ",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -480,7 +481,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "artifacts."
+                "newMarkdown": "artifacts.",
+                "beginsAtByte": "11"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

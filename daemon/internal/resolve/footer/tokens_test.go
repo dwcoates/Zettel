@@ -472,6 +472,49 @@ func TestFirstTokenLatencyIsMeasuredFromTheResponseStart(t *testing.T) {
 	}
 }
 
+// TestAStartServedAgainDoesNotMoveTheWaitsBeginning covers a book opened again
+// between a response's start and its first token.
+func TestAStartServedAgainDoesNotMoveTheWaitsBeginning(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	h.r.SetTurn(testWS, &TurnStarted{At: instant})
+	h.r.OnActivity(testWS, mainAgent, responseFrame("unit-1", "start", nil))
+	h.clock.Advance(400 * time.Millisecond)
+
+	// Act
+	h.r.OnActivity(testWS, mainAgent, responseFrame("unit-1", "start", nil))
+	h.clock.Advance(12 * time.Millisecond)
+	h.r.OnActivity(testWS, mainAgent, responseFrame("unit-1", "update", nil))
+
+	// Assert
+	if got := h.view(t).GetExpanded().GetTokens().GetFirstToken().GetValue(); got != "412ms" {
+		t.Fatalf("first token = %q, want the latency from the response's first start", got)
+	}
+}
+
+// TestAStartWithTextBeginsNoWait covers a response met in the middle: its first
+// token came before this daemon was there to time it.
+func TestAStartWithTextBeginsNoWait(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	h.r.SetTurn(testWS, &TurnStarted{At: instant})
+	text := "hello"
+	started := responseFrame("unit-1", "start", nil)
+	started.GetResponse().GetStart().MarkdownSoFar = &text
+	h.r.OnActivity(testWS, mainAgent, started)
+	h.clock.Advance(412 * time.Millisecond)
+
+	// Act
+	h.r.OnActivity(testWS, mainAgent, responseFrame("unit-1", "update", nil))
+
+	// Assert
+	if h.view(t).GetExpanded().GetTokens().GetFirstToken().Value != nil {
+		t.Fatal("a latency was drawn for a response met with its text already there")
+	}
+}
+
 func TestFirstTokenLatencyIsUnsetBeforeTheFirstUpdate(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

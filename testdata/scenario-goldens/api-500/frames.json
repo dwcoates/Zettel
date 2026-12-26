@@ -209,7 +209,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The servic",
-                "firstTextReceivedAtUnixMs": "1800000000005"
+                "firstTextReceivedAtUnixMs": "1800000000005",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -242,7 +243,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "e raised."
+                "newMarkdown": "e raised.",
+                "beginsAtByte": "10"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

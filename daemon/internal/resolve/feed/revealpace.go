@@ -98,15 +98,15 @@ func (r *resolver) revealPace(src revealSource) *frontendv1.FeedResponseRevealPa
 	}
 }
 
-// observeFragment notes a measured block's first text-bearing fragment: the
-// moment its streaming starts and how much text that fragment brought, which
-// arrived at that moment and so is left out of the speed.
-func (r *resolver) observeFragment(fold *proseState, src revealSource, newText string) {
+// observeFragment notes a measured block's first text-bearing fragment, once
+// it is in the fold: the moment its streaming starts and how much text the
+// block holds then, which is left out of the speed.
+func (r *resolver) observeFragment(fold *proseState, src revealSource) {
 	if !src.measured || !fold.firstFragmentAt.IsZero() {
 		return
 	}
 	fold.firstFragmentAt = r.deps.Now()
-	fold.firstFragmentChars = utf8.RuneCountInString(newText)
+	fold.firstFragmentChars = utf8.RuneCountInString(fold.markdown)
 }
 
 // resetPacing forgets a block's streaming start, for a block that restarts or

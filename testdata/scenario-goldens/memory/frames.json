@@ -363,7 +363,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Read the inje",
-                "firstTextReceivedAtUnixMs": "1800000000007"
+                "firstTextReceivedAtUnixMs": "1800000000007",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -396,7 +397,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "cted memory."
+                "newMarkdown": "cted memory.",
+                "beginsAtByte": "13"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

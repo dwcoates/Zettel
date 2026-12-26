@@ -450,7 +450,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Scheduled t",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -483,7 +484,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "he wakeup."
+                "newMarkdown": "he wakeup.",
+                "beginsAtByte": "11"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

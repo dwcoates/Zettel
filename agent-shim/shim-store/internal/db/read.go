@@ -225,6 +225,8 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 		return OpenedPage{}, d.refuse(base, err)
 	}
 	started := d.mono()
+	// BEFORE THE SNAPSHOT, so a block that closes in between is closed in it.
+	texts := d.openTextsOf(agentID)
 
 	tx, release, err := d.beginRead(ctx)
 	if err != nil {
@@ -273,7 +275,7 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 			statement, args = pageWrittenAfterSQL, []any{agentID, kindPageLine, position}
 		}
 		var err error
-		lines, more, err = d.pageLines(ctx, tx, agentID, statement, args...)
+		lines, more, err = d.pageLines(ctx, tx, agentID, texts, statement, args...)
 		if err != nil {
 			return OpenedPage{}, d.refuse(base, err)
 		}
@@ -359,6 +361,8 @@ func (d *DB) ReadPage(ctx context.Context, agentID string, after *storev1.StoreI
 		return nil, d.refuse(base, err)
 	}
 	started := d.mono()
+	// BEFORE THE SNAPSHOT, so a block that closes in between is closed in it.
+	texts := d.openTextsOf(agentID)
 
 	tx, release, err := d.beginRead(ctx)
 	if err != nil {
@@ -376,7 +380,7 @@ func (d *DB) ReadPage(ctx context.Context, agentID string, after *storev1.StoreI
 	if err != nil {
 		return nil, d.refuse(base, err)
 	}
-	lines, more, err := d.pageLines(ctx, tx, agentID, pageBeforeSQL, agentID, kindPageLine, bound.atMs, bound.ordinal, position)
+	lines, more, err := d.pageLines(ctx, tx, agentID, texts, pageBeforeSQL, agentID, kindPageLine, bound.atMs, bound.ordinal, position)
 	if err != nil {
 		return nil, d.refuse(base, err)
 	}
@@ -408,6 +412,8 @@ func (d *DB) ReadPageThrough(ctx context.Context, agentID string, throughAtMs in
 			"through.at_ms is %d — a bound on conversation places is a positive instant", throughAtMs))
 	}
 	started := d.mono()
+	// BEFORE THE SNAPSHOT, so a block that closes in between is closed in it.
+	texts := d.openTextsOf(agentID)
 
 	tx, release, err := d.beginRead(ctx)
 	if err != nil {
@@ -419,7 +425,7 @@ func (d *DB) ReadPageThrough(ctx context.Context, agentID string, throughAtMs in
 	if err := d.agentIsKnown(ctx, tx, agentID); err != nil {
 		return nil, d.refuse(base, err)
 	}
-	lines, more, err := d.pageLines(ctx, tx, agentID, pageThroughSQL, agentID, kindPageLine, throughAtMs)
+	lines, more, err := d.pageLines(ctx, tx, agentID, texts, pageThroughSQL, agentID, kindPageLine, throughAtMs)
 	if err != nil {
 		return nil, d.refuse(base, err)
 	}
@@ -640,9 +646,12 @@ const (
 // `floor` when it did not. A count query beside the page could disagree with it
 // under a concurrent write; one query cannot.
 //
+// TEXTS is laid over the rows of blocks still open: their rows say less than the
+// store holds (openblocks.go).
+//
 // `kind = page_line` is the never-served index doing its work: a keep-alive or
 // a residue row carries no book at all, so no page can reach one.
-func (d *DB) pageLines(ctx context.Context, tx *sql.Tx, agentID string, statement string, args ...any) ([]*storev1.StoreLineAt, bool, error) {
+func (d *DB) pageLines(ctx context.Context, tx *sql.Tx, agentID string, texts openTexts, statement string, args ...any) ([]*storev1.StoreLineAt, bool, error) {
 	rows, err := tx.QueryContext(ctx, statement, append(args, PageSize+1)...)
 	if err != nil {
 		return nil, false, storagef(err, "reading a page of book %q", agentID)
@@ -670,6 +679,7 @@ func (d *DB) pageLines(ctx context.Context, tx *sql.Tx, agentID string, statemen
 		if err != nil {
 			return nil, false, err
 		}
+		texts.overlay(position, line)
 		lines = append(lines, line)
 	}
 	if err := rows.Err(); err != nil {

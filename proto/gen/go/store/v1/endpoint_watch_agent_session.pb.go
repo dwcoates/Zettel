@@ -74,6 +74,15 @@ func (x *WatchAgentSessionRequest) GetWatch() *AgentSessionToken {
 // each frame an item's whole latest state, beginning exactly after the
 // opening page's newest item. No terminal arm: the store concludes nothing,
 // and terminal facts ride the lines themselves.
+//
+// TWO FRAMES ARE NOT WRITES. A response or thinking block whose text the
+// store holds in memory as the stream begins is served as its start carrying
+// that text, before any live line, wherever its pointer lies in the book. The
+// store lets go of a quiet block's text once the row has it, and holds none
+// after a restart. When a fragment then makes it read the text back from the
+// row, the block's start comes just before that fragment, among the live lines. And a streamed fragment
+// that says where it begins is served as it arrives, though the store writes no
+// row for it (WriteBatchSuccess). Both carry the pointer of the block's row.
 type WatchAgentSessionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// THE ARM IS WHAT HAPPENED TO THE LINE.

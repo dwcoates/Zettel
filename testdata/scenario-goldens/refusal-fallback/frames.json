@@ -278,7 +278,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Here is the answer fro",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -311,7 +312,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "m the fallback model."
+                "newMarkdown": "m the fallback model.",
+                "beginsAtByte": "22"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

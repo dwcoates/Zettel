@@ -466,7 +466,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Dispatched the agent",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -499,7 +500,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " to the background."
+                "newMarkdown": " to the background.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -721,7 +723,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Sweep fi"
+                "newMarkdown": "Sweep fi",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -754,7 +757,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "nished."
+                "newMarkdown": "nished.",
+                "beginsAtByte": "8"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

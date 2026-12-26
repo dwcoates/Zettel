@@ -647,6 +647,40 @@ func TestLogProcessExitLogsThenRepanics(t *testing.T) {
 	}
 }
 
+func TestStoppingAJobEndsItAndWaitsForIt(t *testing.T) {
+	// Arrange
+	ended := false
+	stop := startJob(func(ctx context.Context) {
+		<-ctx.Done()
+		ended = true
+	})
+
+	// Act
+	stop()
+
+	// Assert: read without a lock, since stop returns only once the job has.
+	if !ended {
+		t.Fatal("stop returned before the job was done")
+	}
+}
+
+func TestAFlushOfTheOpenTextsIsBoundedAndSaysSo(t *testing.T) {
+	// Arrange
+	broken := errors.New("disk I/O error")
+	var bounded bool
+
+	// Act
+	err := flushOpenText(clock.System{}, func(ctx context.Context) error {
+		_, bounded = ctx.Deadline()
+		return broken
+	})
+
+	// Assert
+	if !bounded || !errors.Is(err, broken) || !strings.Contains(err.Error(), flushOpenTextTimeout.String()) {
+		t.Fatalf("flushOpenText = %v (bounded: %v), want the failure and the bound it ran under", err, bounded)
+	}
+}
+
 func TestJoinCloseLeavesACleanRunCleanWhenTheCloseSucceeds(t *testing.T) {
 	// Arrange.
 	var err error

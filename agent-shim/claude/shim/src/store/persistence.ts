@@ -743,6 +743,15 @@ export interface PersistenceOptions {
    * vendor session id. {@link Persistence.setProducer} supplies it then.
    */
   readonly producer?: string;
+  /**
+   * The start of a streamed block with every word of it so far, or undefined
+   * once the block has closed (convert/fold.ts `Fold.restateStart`).
+   *
+   * Asked when the store names a block a piece of text could not be joined to
+   * (`WriteBatchSuccess.misplaced`): the store kept nothing of the piece, and
+   * only the fold holds the text it belongs to.
+   */
+  readonly restateStart: (activityId: conversationv1.AgentActivityId) => PersistEntry | undefined;
   /** The retry schedule. Defaults to {@link DEFAULT_RETRY_POLICY}. */
   readonly retry?: PersistenceRetryPolicy;
   /** The batch and backlog bounds. Defaults to {@link DEFAULT_BATCH_POLICY}. */

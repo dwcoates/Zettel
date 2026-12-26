@@ -2604,6 +2604,27 @@ describe("the turn loop", () => {
     expect(h.fold.contexts.at(-1)?.turnId?.value).toBe("turn-1");
   });
 
+  it("tells the fold whether the daemon places fragments, as its last watch stated", async () => {
+    // Arrange: a session that has been watched by a new daemon, then by an old one.
+    const h = harness({});
+    await started(h);
+    await realPrompt(h, "turn-1");
+    const folded = h.fold.contexts.length;
+    const watched = async (placesFragments: boolean): Promise<void> => {
+      const call = new AbortController();
+      call.abort();
+      for await (const _ of h.engine.watchAgent(create(shimv1.WatchAgentRequestSchema, { placesFragments }), call.signal));
+      await h.engine.onSdkMessage(answering(h, resultMessage()));
+    };
+
+    // Act.
+    await watched(true);
+    await watched(false);
+
+    // Assert.
+    expect(h.fold.contexts.slice(folded).map((context) => context.placesFragments)).toEqual([true, false]);
+  });
+
   it("tells the fold when the prompt's first response text was received, on that fragment alone", async () => {
     // Arrange
     let now = 1_000_100;

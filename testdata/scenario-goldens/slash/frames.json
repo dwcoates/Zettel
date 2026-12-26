@@ -263,7 +263,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Answered the slash",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -296,7 +297,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " command locally."
+                "newMarkdown": " command locally.",
+                "beginsAtByte": "18"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

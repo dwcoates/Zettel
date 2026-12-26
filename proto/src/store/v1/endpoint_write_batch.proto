@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package store.v1;
 
+import "conversation/v1/agent_activity.proto";
 import "store/v1/endpoint_open_agent_session.proto";
 import "store/v1/store.proto";
 
@@ -166,9 +167,23 @@ message WriteBatchResponse {
   }
 }
 
-// The batch is DURABLE — records and cursor advance committed (as one
-// transaction for an interactive write; as bounded transactions with the
-// cursor advance in the last for a bulk one, see WriteClassBulk). A replayed batch whose write_ids all landed before is this
+// EVERY ENTRY BUT A PLACED FRAGMENT IS DURABLE — records and cursor advance
+// committed (as one transaction for an interactive write; as bounded
+// transactions with the cursor advance in the last for a bulk one, see
+// WriteClassBulk).
+//
+// A FRAGMENT THAT SAYS WHERE IT BEGINS IS DELIVERED, NOT STORED: a response's
+// or a thinking block's text with `begins_at_byte` set. The store adds it to
+// the block's text, which it holds in memory, and hands it to the watchers of
+// its book, in the batch's order. It writes that text into the block's row, as
+// the row's start, once the block has been open for a while, at intervals
+// after, and before a planned exit. So a crash of the store loses at most the
+// text since the last of those writes, and `misplaced` is how the producer
+// learns of it. A withheld block's update is delivered and kept nowhere,
+// because the next one replaces it. A fragment stating no position is stored
+// as every other entry is.
+//
+// A replayed batch whose write_ids all landed before is this
 // same arm: absorption is success, and the producer can retire the batch
 // from its retry buffer either way. A batch its writer numbered is given the
 // answer WriterBatch states.
@@ -197,6 +212,27 @@ message WriteBatchSuccess {
   // also leaves it unset, so a caller that asked and finds it unset asks with
   // OpenAgentSession.
   optional OpenAgentSessionResponse opened = 3;
+
+  // Blocks whose fragment the store could not place, each named once: it begins
+  // somewhere other than the end of the text the store holds, and is not
+  // already covered by it. The fragment was neither kept nor delivered.
+  //
+  // THE PRODUCER ANSWERS EACH WITH A START CARRYING ALL THE BLOCK'S TEXT, which
+  // the store then holds and delivers, so no reader keeps a gap. A block the
+  // producer has already closed needs nothing: its terminal carries the whole
+  // text. It follows a crash of the store, or a write that was dropped; empty
+  // on the ordinary path.
+  repeated WriteBatchMisplacedFragment misplaced = 4;
+}
+
+// One block whose fragment does not follow the text the store holds
+// (WriteBatchSuccess.misplaced).
+message WriteBatchMisplacedFragment {
+  // The block, as its frames name it.
+  conversation.v1.AgentActivityId activity = 1;
+  // The store's account of the two positions, for a human and for logs; never
+  // switched on.
+  string detail = 2;
 }
 
 // One entry the store could not place (WriteBatchSuccess.unplaced): what the

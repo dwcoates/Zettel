@@ -778,7 +778,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Polled the background ",
-                "firstTextReceivedAtUnixMs": "1800000000017"
+                "firstTextReceivedAtUnixMs": "1800000000017",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -811,7 +812,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "command to completion."
+                "newMarkdown": "command to completion.",
+                "beginsAtByte": "22"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

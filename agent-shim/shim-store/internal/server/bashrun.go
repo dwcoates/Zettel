@@ -176,15 +176,13 @@ func errBashStoreStopping() error {
 		"watch: the store is shutting down before the run's terminal; re-open to replay the run"))
 }
 
-// publishBashRows fans the committed run rows out and warns for every watcher
-// that could not keep up. It runs AFTER the commit: nothing is ever published
-// that is not already durable.
-func (s *Server) publishBashRows(log *logging.Logger, producer string, rows []BashRowWritten) {
+// reportPublishedBashRows records one publish of run rows and warns for every
+// watcher that could not keep up.
+func (s *Server) reportPublishedBashRows(log *logging.Logger, rows []BashRowWritten, overflowed []*sink[BashRowWritten]) {
 	if len(rows) == 0 {
 		return
 	}
-	overflowed := s.bashFan.publish(rows)
-	log.LogVerbose(logging.Fields{Operation: "store.fanout.publish-bash", Producer: producer},
+	log.LogVerbose(logging.Fields{Operation: "store.fanout.publish-bash"},
 		"published rows={rows} bash_watchers={bash_watchers}", logging.Values{"rows": len(rows), "bash_watchers": s.bashFan.subscribers()})
 	for _, sub := range overflowed {
 		log.Log(logging.Fields{Operation: "store.fanout.overflow", Level: "warn", TaskID: sub.key},

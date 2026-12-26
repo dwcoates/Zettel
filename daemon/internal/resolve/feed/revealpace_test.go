@@ -240,23 +240,99 @@ func TestABlockThatNeverStreamedIsNotMeasured(t *testing.T) {
 	}
 }
 
-func TestARestartedBlockMeasuresFromItsNewFirstFragment(t *testing.T) {
-	// Arrange: a block streams, restarts, and streams again.
+// TestAStartMidBlockAndTheMeasuredSpeed covers what a start served in the
+// middle of a block does to the block's measured arrival speed. The block's
+// first fragment arrives at 1s and its second at 9s, the start between them,
+// and the block settles at 10s with 80 characters after the second.
+func TestAStartMidBlockAndTheMeasuredSpeed(t *testing.T) {
+	tests := []struct {
+		name  string
+		soFar *string
+		// held is the text the fold holds after the start.
+		held string
+		want float64
+	}{
+		{name: "one that repeats the text measures on from the first fragment", held: "a", soFar: soFar("a"), want: 9},
+		{name: "an empty one measures on from the first fragment", held: "a", want: 9},
+		{name: "one that brings text measures from the fragment after it", held: "a" + chars(200), soFar: soFar("a" + chars(200)), want: 80},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, pacing := newPacedHarness(t)
+			h.deliverPrompt("turn-1", "hello")
+			h.fragmentAt("unit-1", "a", 1_000)
+			h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseStart{MarkdownSoFar: tt.soFar}, nil))
+			h.fragmentAt("unit-1", "b", 9_000)
+			h.nowMs = 10_000
+
+			// Act
+			h.settleProse("unit-1", tt.held+"b"+chars(80))
+
+			// Assert
+			want := []observedSpeed{{key: proseKey, charsPerSecond: tt.want}}
+			if !reflect.DeepEqual(pacing.observed, want) {
+				t.Fatalf("observed = %+v, want %+v", pacing.observed, want)
+			}
+		})
+	}
+}
+
+// TestABlockMetWithItsTextMeasuresOnlyWhatArrivesAfter covers a daemon that
+// opened the book in the middle of the block.
+func TestABlockMetWithItsTextMeasuresOnlyWhatArrivesAfter(t *testing.T) {
+	// Arrange
 	h, pacing := newPacedHarness(t)
 	h.deliverPrompt("turn-1", "hello")
+	h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar(chars(500))}, nil))
 	h.fragmentAt("unit-1", "a", 1_000)
-	h.resolver.OnActivity(testWorkspace, mainAgent(),
-		responseFrame("unit-1", &conversationv1.AgentResponseStart{}, nil), nil, nil)
-	h.fragmentAt("unit-1", "b", 9_000)
-	h.nowMs = 10_000
+	h.nowMs = 2_000
 
 	// Act
-	h.settleProse("unit-1", "b"+chars(80))
+	h.settleProse("unit-1", chars(500)+"a"+chars(80))
 
 	// Assert
 	want := []observedSpeed{{key: proseKey, charsPerSecond: 80}}
 	if !reflect.DeepEqual(pacing.observed, want) {
-		t.Fatalf("observed = %+v, want %+v measured from the restart", pacing.observed, want)
+		t.Fatalf("observed = %+v, want %+v, the start's text left out", pacing.observed, want)
+	}
+}
+
+// TestTheTextOfAStartCarriesAPaceOnlyOverTextHeld covers how the page draws a
+// start's text: whole when the reader met it already there, typed out when the
+// bubble already showed a part of it.
+func TestTheTextOfAStartCarriesAPaceOnlyOverTextHeld(t *testing.T) {
+	tests := []struct {
+		name string
+		held string
+		want bool
+	}{
+		{name: "into an empty block", want: false},
+		{name: "into a block already holding a part", held: "hel", want: true},
+	}
+	for _, kind := range streamedKinds {
+		for _, tt := range tests {
+			t.Run(kind.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange
+				h, _ := newPacedHarness(t)
+				h.deliverPrompt("turn-1", "hello")
+				if tt.held != "" {
+					h.deliver(kind.fragment("unit-1", at(0), tt.held))
+				}
+
+				// Act
+				h.deliver(kind.start("unit-1", soFar("hello")))
+
+				// Assert
+				rows := kind.rows(h)
+				if len(rows) != 1 || rows[0].GetUpdate() == nil {
+					t.Fatalf("bubbles = %+v, want one still arriving", rows)
+				}
+				if got := rows[0].GetUpdate().RevealPace != nil; got != tt.want {
+					t.Fatalf("carries a pace = %t, want %t", got, tt.want)
+				}
+			})
+		}
 	}
 }
 

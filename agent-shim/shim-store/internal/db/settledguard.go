@@ -24,6 +24,48 @@ import (
 // the late write's turn and place (as carryStoredStamps merged them), so every
 // reader sees the unit's lifecycle in order and the row ends concluded.
 
+// settleStart fits a block's start to the row it lands on, and reports true
+// when it must do nothing at all.
+//
+// A START THAT CARRIES TEXT IS A RESTATEMENT, never news of a block that has
+// begun, so over a closed row it is dropped rather than followed by the
+// conclusion again as an empty one is (concludedAfter): the reader would draw
+// the block open for a moment, with the text, and close it.
+//
+// A START NEVER SHORTENS THE ROW'S TEXT. Both texts are beginnings of one, so
+// the longer is the truer, and a start that says less takes the row's.
+func (d *DB) settleStart(fields logging.Fields, r *routed, prior *storedRow) (bool, error) {
+	if prior == nil || r.kind != kindPageLine || prior.kind != kindPageLine {
+		return false, nil
+	}
+	incoming, ok := lineBlockFrame(r.pageLine)
+	if !ok || incoming.says != saysStart {
+		return false, nil
+	}
+	stored, err := readStoredFrame(prior.frame)
+	if err != nil {
+		return false, storagef(err, "the stored frame of row %q cannot be decoded to read where its block stands", r.upsertKey)
+	}
+	standing, ok := lineBlockFrame(stored.GetAgentUpdate().GetServeableFrame())
+	switch {
+	case !ok:
+		return false, nil
+	case standing.says == saysClosed:
+		return incoming.text != "", nil
+	case standing.says != saysStart || len(standing.text) <= len(incoming.text):
+		return false, nil
+	}
+	setStartText(r.pageLine, standing.text)
+	frame, err := proto.Marshal(r.entry)
+	if err != nil {
+		return false, storagef(err, "re-serializing row %q with the text it holds", r.upsertKey)
+	}
+	r.frame = frame
+	d.log.LogVerbose(fields, "a start says less of its block than the row does; the row keeps its text start_bytes={start_bytes} row_bytes={row_bytes} entries_index={entries_index}",
+		logging.Values{"start_bytes": len(incoming.text), "row_bytes": len(standing.text), "entries_index": r.index})
+	return false, nil
+}
+
 // concludedAfter answers the stored conclusion to re-land after R, when R is a
 // page-line activity that neither concludes its unit nor follows its
 // conclusion and PRIOR, the row R supersedes, holds the unit concluded (or a

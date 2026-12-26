@@ -46,6 +46,8 @@ export const MAIN_AGENT = create(conversationv1.AgentIdSchema, { value: "main-ag
 /** What a test wants to vary about the engine's knowledge. */
 export interface ContextOverrides {
   readonly keepalive?: boolean;
+  /** Whether the daemon places fragments. Defaults to yes. */
+  readonly placesFragments?: boolean;
   /** The open turn; `null` folds with no turn open. Defaults to `turn-1`. */
   readonly turnId?: string | null;
   readonly nowMs?: number;
@@ -75,6 +77,7 @@ export function foldContext(overrides: ContextOverrides = {}): FoldContext {
       ? {}
       : { turnId: create(conversationv1.TurnIdSchema, { value: overrides.turnId ?? "turn-1" }) }),
     keepalive: overrides.keepalive ?? false,
+    placesFragments: overrides.placesFragments ?? true,
     nowMs: () => overrides.nowMs ?? 1_000,
     pendingAsk: overrides.pendingAsk ?? (() => undefined),
     deniedCall: overrides.deniedCall ?? (() => false),

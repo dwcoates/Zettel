@@ -491,7 +491,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The read was truncat",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -524,7 +525,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ed at the token cap."
+                "newMarkdown": "ed at the token cap.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

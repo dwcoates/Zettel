@@ -579,12 +579,14 @@ func TestAFailedTransactionLeavesTheWriterWhereItWas(t *testing.T) {
 }
 
 func TestAStoredAnswerThatCannotBeReadIsAStorageFailure(t *testing.T) {
-	// Arrange
+	// Arrange: a store that has come up since, which has the answer from the row
+	// alone.
 	d, s := newStore(t)
 	writeNumbered(t, d, "writer-1", 1, unitWrite("s-1", "said"))
 	if _, err := d.sql.Exec(`UPDATE batch_writer SET answer = x'ff'`); err != nil {
 		t.Fatalf("corrupting the answer: %v", err)
 	}
+	forgetMemory(d)
 
 	// Act
 	_, _, err := d.CommittedBatchAnswer(ctx(), writerNamed("writer-1", 1), errRefusedNow)

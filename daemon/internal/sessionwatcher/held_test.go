@@ -116,6 +116,9 @@ func TestAReopenStatesThePointerAndTheMarkTogether(t *testing.T) {
 			if got := open.Req.GetUpdatedSince().GetValue(); got != tt.wantMark {
 				t.Fatalf("updated_since = %q, want %q", got, tt.wantMark)
 			}
+			if !open.Req.GetPlacesFragments() {
+				t.Fatal("the open does not say that the feed places fragments")
+			}
 			if got := h.hasRecord("info", "daemon.sessionwatcher.reopened_without_mark"); got != tt.wantRecord {
 				t.Fatalf("recorded as opened without a mark = %v, want %v", got, tt.wantRecord)
 			}

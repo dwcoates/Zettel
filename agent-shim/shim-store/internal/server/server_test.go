@@ -187,14 +187,12 @@ func oneNormalRecord(t *testing.T, sink *syncBuffer) logRecord {
 type fakeStore struct {
 	mu sync.Mutex
 
+	// sink is where the server asked every write's lines to go.
+	sink DeliverySink
+
 	writeResult WriteResult
 	writeErr    error
 	writes      []string
-	// writeEntered is closed the first time WriteBatch is called, when non-nil,
-	// and writeRelease, when non-nil, holds that first call until the test
-	// closes it: a batch caught mid-commit.
-	writeEntered chan struct{}
-	writeRelease chan struct{}
 
 	opened  OpenedPage
 	openErr error
@@ -210,14 +208,19 @@ type fakeStore struct {
 	pageReadBy  string
 	throughAtMs int64
 
-	since    []LineWritten
-	sinceErr error
-	// sinceFrom is the write each LinesSince was asked to replay after.
+	// since is the replay FollowBook answers, openStarts the starts of the
+	// blocks open as the watch joined, and sinceErr its failure.
+	since      []LineWritten
+	openStarts []LineWritten
+	sinceErr   error
+	// sinceFrom is the write each FollowBook was asked to replay after.
 	sinceFrom []uint64
-	// sinceEntered is closed the first time LinesSince is called, which is the
-	// signal that the handler has already subscribed to the fan-out.
+	// sincePanics makes FollowBook panic once it has joined its watch.
+	sincePanics bool
+	// sinceEntered is closed the first time FollowBook has joined its watch to
+	// the fan-out.
 	sinceEntered chan struct{}
-	// sinceRelease, when non-nil, blocks LinesSince until the test closes it.
+	// sinceRelease, when non-nil, blocks FollowBook until the test closes it.
 	sinceRelease chan struct{}
 
 	// markErr fails WriteMark at every ordinal from markErrFrom on.
@@ -337,6 +340,15 @@ func newFakeStore() *fakeStore {
 	}
 }
 
+func (f *fakeStore) OnDelivery(sink DeliverySink) { f.sink = sink }
+
+// handOut gives lines and rows to the sink as a write does.
+func (f *fakeStore) handOut(ctx context.Context, delivery Delivery) {
+	if report := f.sink(ctx, delivery); report != nil {
+		report()
+	}
+}
+
 func (f *fakeStore) WriteBatch(ctx context.Context, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
 	f.mu.Lock()
 	f.writes = append(f.writes, producer)
@@ -345,15 +357,8 @@ func (f *fakeStore) WriteBatch(ctx context.Context, producer string, class Write
 	f.batches = append(f.batches, batch)
 	f.requestIDs = append(f.requestIDs, logging.RequestIDFrom(ctx))
 	result, err := f.writeResult, f.writeErr
-	entered, release := f.writeEntered, f.writeRelease
-	f.writeEntered, f.writeRelease = nil, nil
 	f.mu.Unlock()
-	if entered != nil {
-		close(entered)
-	}
-	if release != nil {
-		<-release
-	}
+	f.handOut(ctx, Delivery{Producer: producer, Lines: result.Lines, BashRows: result.BashRows, Committed: true})
 	return result, err
 }
 
@@ -416,9 +421,10 @@ func (f *fakeStore) WriteMark(_ context.Context, agentID string, seq uint64) (*s
 	return &storev1.StoreWriteMark{Value: fakeMark(agentID, seq)}, nil
 }
 
-func (f *fakeStore) LinesSince(_ context.Context, _ string, afterSeq uint64) ([]LineWritten, error) {
+func (f *fakeStore) FollowBook(_ context.Context, _ string, pinSeq, replayFrom uint64, join func()) (BookHandoff, error) {
+	join()
 	f.mu.Lock()
-	f.sinceFrom = append(f.sinceFrom, afterSeq)
+	f.sinceFrom = append(f.sinceFrom, replayFrom)
 	select {
 	case <-f.sinceEntered:
 	default:
@@ -429,7 +435,13 @@ func (f *fakeStore) LinesSince(_ context.Context, _ string, afterSeq uint64) ([]
 	if release != nil {
 		<-release
 	}
-	return f.since, f.sinceErr
+	if f.sincePanics {
+		panic("the fake store's FollowBook")
+	}
+	if f.sinceErr != nil {
+		return BookHandoff{}, f.sinceErr
+	}
+	return db.NewBookHandoff(pinSeq, f.since, f.openStarts), nil
 }
 
 func (f *fakeStore) BashRun(context.Context, string) (BashRunReplay, error) {
@@ -1007,29 +1019,94 @@ func TestWriteBatchThatFailsPerformsNoOpen(t *testing.T) {
 	}
 }
 
-func TestWriteBatchOpensOnceItsCommitOrderIsReleased(t *testing.T) {
-	// Arrange. An open that looks whether another batch could commit under it,
-	// and how many batches had been written by then.
+func TestWriteBatchOpensOnceTheBatchIsWrittenAndHandedOut(t *testing.T) {
+	// Arrange. An open that counts the batches written, and the lines a standing
+	// watch has been handed, by then.
 	store := newFakeStore()
+	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p1", 1)}}
 	h := newHarness(t, store, 0)
-	var free bool
-	var written int
+	sub := h.server.fan.subscribe("a1", "hash")
+	defer h.server.fan.unsubscribe(sub)
+	var written, handedOut int
 	store.onOpen = func() {
-		if free = h.server.commitOrder.TryLock(); free {
-			h.server.commitOrder.Unlock()
-		}
 		store.mu.Lock()
 		defer store.mu.Unlock()
-		written = len(store.writes)
+		written, handedOut = len(store.writes), len(sub.items)
 	}
 
 	// Act.
 	writeThenOpen(t, h, nil, catchUpPage())
 
 	// Assert.
-	if !free || written != 1 {
-		t.Fatalf("the open ran with the commit order free=%t after %d writes, want it free after the one write", free, written)
+	if written != 1 || handedOut != 1 {
+		t.Fatalf("the open ran after %d writes and %d lines handed out, want one of each", written, handedOut)
 	}
+}
+
+// TestAFragmentsPageIsReadForEachReply: a batch of fragments alone commits
+// nothing, so its answer is kept in memory for a resend. The page a reply carries
+// is that reply's own, and is never in what is kept.
+func TestAFragmentsPageIsReadForEachReply(t *testing.T) {
+	// Arrange: an open block with a row, on a real database.
+	t.Setenv(db.EnvTestUnsyncedWrites, "1")
+	dbLogs := &syncBuffer{}
+	dbLogs.failOnUnexpectedErrors(t)
+	store, err := db.Open(filepath.Join(t.TempDir(), "store.db"), logging.New(dbLogs, io.Discard, true))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { testclose.OrFail(t, store) })
+	h := newHarness(t, store, 0)
+	send := func(number uint64, writeID string, response *conversationv1.AgentResponse) *storev1.WriteBatchSuccess {
+		t.Helper()
+		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(&storev1.WriteBatchRequest{
+			WriteClass:  interactiveClass(),
+			Producer:    "claude-shim:s1",
+			Batch:       &storev1.EntryBatch{Entries: []*storev1.StoreEntry{responseBlockEntry(writeID, response)}},
+			WriterBatch: &storev1.WriterBatch{WriterId: "writer-1", Number: number},
+			ThenOpen:    &storev1.OpenAgentSessionRequest{Agent: agentID("a1"), PageOnly: true},
+		}))
+		if err != nil || res.Msg.GetSuccess() == nil {
+			t.Fatalf("WriteBatch %d = %v, %v; want success", number, res, err)
+		}
+		return res.Msg.GetSuccess()
+	}
+	begins := uint64(0)
+	start := &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{}}}
+	fragment := &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Update{Update: &conversationv1.AgentResponseUpdate{NewMarkdown: "Hello", BeginsAtByte: &begins}}}
+	send(1, "w-start", start)
+
+	// Act: the fragment, then the same batch again.
+	replies := []*storev1.WriteBatchSuccess{send(2, "w-fragment", fragment), send(2, "w-fragment", fragment)}
+
+	// Assert.
+	for i, reply := range replies {
+		lines := reply.GetOpened().GetSuccess().GetPage().GetLines()
+		if len(lines) != 1 {
+			t.Fatalf("reply %d opened %v, want the block's one line", i, reply.GetOpened())
+		}
+		text := lines[0].GetLine().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity().GetResponse().GetStart().GetMarkdownSoFar()
+		if text != "Hello" {
+			t.Errorf("reply %d's page holds %q, want the text said once", i, text)
+		}
+	}
+	answer, committed, err := store.CommittedBatchAnswer(context.Background(), &storev1.WriterBatch{WriterId: "writer-1", Number: 2}, errors.New("resent"))
+	if err != nil || !committed || answer.Answer().GetOpened() != nil {
+		t.Errorf("the answer kept for the batch = %v, %v, %v; want one with no page", answer.Answer(), committed, err)
+	}
+}
+
+// responseBlockEntry is one stream-plane write of agent a1's one response block.
+func responseBlockEntry(writeID string, response *conversationv1.AgentResponse) *storev1.StoreEntry {
+	entry := attributedEntry(writeID, "activity:block-1", "a1", "a1")
+	entry.GetAgentUpdate().GetServeableFrame().AgentItem = &storev1.StoreAgentItem{Item: &storev1.StoreAgentItem_AgentFrame{AgentFrame: &conversationv1.AgentFrame{
+		AgentId: agentID("a1"),
+		Result: &conversationv1.AgentFrame_Update{Update: &conversationv1.AgentUpdate{Update: &conversationv1.AgentUpdate_Activity{Activity: &conversationv1.AgentActivity{
+			ActivityId: &conversationv1.AgentActivityId{Value: "block-1"},
+			Item:       &conversationv1.AgentActivity_Response{Response: response},
+		}}}},
+	}}}
+	return entry
 }
 
 func TestWriteBatchsOpenIsRecordedAgainstTheWritesProcedureAndRequest(t *testing.T) {
@@ -1955,7 +2032,7 @@ func TestOpenAgentSessionServesAnEmptyBookAsALegalPage(t *testing.T) {
 // THE CALL ITSELF BLOCKS UNTIL THE SERVER WRITES RESPONSE HEADERS, which a
 // Connect server stream does on its first frame. A test that must observe a
 // STANDING watch — one that has subscribed but has nothing to deliver yet —
-// therefore cannot wait on the call; it waits on the fake store's LinesSince
+// therefore cannot wait on the call; it waits on the fake store's FollowBook
 // gate instead, which is entered strictly after the subscription.
 type watcher struct {
 	streamc chan *connect.ServerStreamForClient[storev1.WatchAgentSessionResponse]
@@ -2199,7 +2276,7 @@ func TestWatchNeverDeliversALineOfAnotherBook(t *testing.T) {
 }
 
 func TestWatchDeliversALineWrittenBetweenOpenAndWatchExactlyOnce(t *testing.T) {
-	// Arrange. The watch is held inside LinesSince — i.e. after it subscribed —
+	// Arrange. The watch is held inside FollowBook — i.e. after it subscribed —
 	// while the very line the replay is about to return is also published live.
 	// That overlap is what the handoff must collapse.
 	store := newFakeStore()
@@ -2435,48 +2512,179 @@ func TestWatchDropsEveryWriteTheCoalescedReplaySuperseded(t *testing.T) {
 	}
 }
 
-func TestWriteBatchHoldsTheCommitOrderUntilItsLinesArePublished(t *testing.T) {
-	// Arrange. A batch caught inside its commit.
+func TestWatchServesTheOpenBlocksAfterTheReplayAndBeforeTheLiveLines(t *testing.T) {
+	// Arrange. A line written since the page, a block open as the watch joins,
+	// and a fragment handed out while the watch is still being answered.
 	store := newFakeStore()
-	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p1", 1)}}
-	entered, release := make(chan struct{}), make(chan struct{})
-	store.writeEntered, store.writeRelease = entered, release
+	store.since = []LineWritten{line("a1", "p2", 2)}
+	open := line("a1", "p1", 1)
+	open.Unstored = true
+	store.openStarts = []LineWritten{open}
+	store.sinceRelease = make(chan struct{})
 	h := newHarness(t, store, 0)
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream := startWatch(h, ctx, token).open(t)
-	written := make(chan error, 1)
-	go func() {
-		_, err := h.client.WriteBatch(context.Background(), connect.NewRequest(&storev1.WriteBatchRequest{
-			WriteClass: interactiveClass(),
-			Producer:   "claude-shim:test",
-			Batch:      &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
-		}))
-		written <- err
-	}()
-	<-entered
+	w := startWatch(h, ctx, token)
+	<-store.sinceEntered
+	fragment := line("a1", "p1-fragment", 1)
+	fragment.Unstored = true
+	store.handOut(ctx, Delivery{Lines: []LineWritten{fragment}})
 
-	// Act. Whether a second producer's batch could commit now.
-	free := h.server.commitOrder.TryLock()
-	if free {
-		h.server.commitOrder.Unlock()
-	}
-	close(release)
+	// Act.
+	close(store.sinceRelease)
 
-	// Assert. The commit order is held across the commit, and the held
-	// batch's line is published before it is let go.
-	if free {
-		t.Fatal("the commit order was free while a batch was mid-commit, so a later batch could publish ahead of it")
+	// Assert.
+	stream := w.open(t)
+	for i, want := range []string{"p2", "p1", "p1-fragment"} {
+		if !stream.Receive() {
+			t.Fatalf("Receive %d = false, want %q: %v", i, want, stream.Err())
+		}
+		if got := stream.Msg().GetLine().GetAt().GetValue(); got != want {
+			t.Fatalf("frame %d is at %q, want %q", i, got, want)
+		}
 	}
+}
+
+// TestAFrameThatIsNoWriteStatesTheMarkAlreadyReached: an open block's start said
+// again, and a streamed fragment. So an unmarked frame means one thing to a
+// reader, that more of the replay follows.
+func TestAFrameThatIsNoWriteStatesTheMarkAlreadyReached(t *testing.T) {
+	unstored := func(pointer string) LineWritten {
+		l := line("a1", pointer, 1)
+		l.Unstored = true
+		return l
+	}
+	tests := []struct {
+		name   string
+		replay []LineWritten
+		live   []LineWritten
+		want   []string
+	}{
+		{
+			name: "with nothing to replay, the start states the mark the watch opened at",
+			want: []string{fakeMark("a1", 7)},
+		},
+		{
+			name:   "after a replay, the start states the replay's newest write, as its last line does",
+			replay: []LineWritten{line("a1", "p1", 9), line("a1", "p2", 8)},
+			want:   []string{"", fakeMark("a1", 9), fakeMark("a1", 9)},
+		},
+		{
+			name: "a fragment states the last line's own write",
+			live: []LineWritten{unstored("p0"), line("a1", "p1", 8), unstored("p0"), unstored("p0"), line("a1", "p2", 9), unstored("p0")},
+			want: []string{fakeMark("a1", 7), fakeMark("a1", 7), fakeMark("a1", 8), fakeMark("a1", 8), fakeMark("a1", 8), fakeMark("a1", 9), fakeMark("a1", 9)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.opened = OpenedPage{Page: &storev1.AgentSessionPage{}, PinSeq: 7}
+			store.since, store.openStarts = tt.replay, []LineWritten{unstored("p0")}
+			h := newHarness(t, store, 0)
+			token := openSession(t, h, "a1")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			stream := startWatch(h, ctx, token).open(t)
+
+			// Act.
+			store.handOut(ctx, Delivery{Lines: tt.live, Committed: true})
+			var got []string
+			for range tt.want {
+				if !stream.Receive() {
+					t.Fatalf("Receive = false after %q: %v", got, stream.Err())
+				}
+				got = append(got, stream.Msg().GetWrittenThrough().GetValue())
+			}
+
+			// Assert.
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("marks = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestAnOpenBlocksStartIsALineThoughItsRowIsOld: it says where the block stands
+// now, so it is never told as history.
+func TestAnOpenBlocksStartIsALineThoughItsRowIsOld(t *testing.T) {
+	// Arrange. The book held rows 1 to 3 at the open, the block's among them.
+	store := newFakeStore()
+	store.opened = OpenedPage{Page: &storev1.AgentSessionPage{}, PinSeq: 7, ReplayFrom: 4, RestatedThrough: 3}
+	open := placed(line("a1", "p1", 5), 1)
+	open.Unstored = true
+	store.openStarts = []LineWritten{open}
+	h := newHarness(t, store, 0)
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(openSince("m4")))
+	if err != nil || res.Msg.GetSuccess() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want success", res, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Act.
+	stream := startWatch(h, ctx, res.Msg.GetSuccess().GetWatch().GetValue()).open(t)
 	if !stream.Receive() {
-		t.Fatalf("Receive = false, want the held batch's line: %v", stream.Err())
+		t.Fatalf("Receive = false, want the block's start: %v", stream.Err())
 	}
+
+	// Assert.
 	if got := stream.Msg().GetLine().GetAt().GetValue(); got != "p1" {
-		t.Fatalf("pointer = %q, want %q", got, "p1")
+		t.Fatalf("frame = %v, want the block's start as a line", stream.Msg().GetFrame())
 	}
-	if err := <-written; err != nil {
-		t.Fatalf("WriteBatch: %v", err)
+}
+
+func TestAWatchThatPanicsAsItJoinsLeavesTheFanOut(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.sincePanics = true
+	h := newHarness(t, store, 0)
+	token := openSession(t, h, "a1")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Act.
+	err := startWatch(h, ctx, token).refusal(t)
+
+	// Assert. The call fails only after the handler has unwound.
+	if err == nil {
+		t.Fatal("the watch ended without an error")
+	}
+	if got := h.server.fan.subscribers(); got != 0 {
+		t.Fatalf("subscribers = %d, want the watch gone", got)
+	}
+}
+
+func TestOnlyACommitWakesWhoeverWaitsForOne(t *testing.T) {
+	tests := []struct {
+		name      string
+		committed bool
+	}{
+		{name: "a committed transaction", committed: true},
+		{name: "a batch of fragments alone", committed: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			h := newHarness(t, store, 0)
+			next := h.server.commits.next()
+
+			// Act.
+			store.handOut(context.Background(), Delivery{Committed: tt.committed})
+
+			// Assert. The signal fires inside the hand-out, so it has or has not.
+			woken := false
+			select {
+			case <-next:
+				woken = true
+			default:
+			}
+			if woken != tt.committed {
+				t.Fatalf("woken = %v, want %v", woken, tt.committed)
+			}
+		})
 	}
 }
 
@@ -2577,7 +2785,7 @@ func TestWatchRefusesATokenWithNoValue(t *testing.T) {
 }
 
 func TestWatchOverflowEndsTheStreamAndLogsAWarning(t *testing.T) {
-	// Arrange. A one-frame buffer, and the watch held inside LinesSince so it
+	// Arrange. A one-frame buffer, and the watch held inside FollowBook so it
 	// cannot drain while the writer publishes.
 	store := newFakeStore()
 	store.sinceRelease = make(chan struct{})
@@ -2607,6 +2815,9 @@ func TestWatchOverflowEndsTheStreamAndLogsAWarning(t *testing.T) {
 	}
 	if rec.Context["watch_token_hash"] != tokenHash(token) {
 		t.Errorf("watch_token_hash = %v, want the ended watch's %q", rec.Context["watch_token_hash"], tokenHash(token))
+	}
+	if rec.Context["rpc"] != storev1connect.ShimStoreWriteBatchProcedure || rec.Context["write_class"] != "interactive" {
+		t.Errorf("rpc = %v and write_class = %v, want the write whose lines overflowed it", rec.Context["rpc"], rec.Context["write_class"])
 	}
 	if !strings.Contains(rec.Message, "dropped=2") {
 		t.Errorf("message = %q, want the two of the three lines the one-frame buffer had no room for", rec.Message)

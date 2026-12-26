@@ -196,6 +196,41 @@ func TestTheSilencesEndIsRecordedWithItsCauseAndLength(t *testing.T) {
 	}
 }
 
+// TestAStartSaidAgainIsNoWordFromTheVendor: a watch opened again in a quiet block
+// is given the block's start with its text, and the vendor is as silent as before.
+func TestAStartSaidAgainIsNoWordFromTheVendor(t *testing.T) {
+	text := "hello"
+	for _, tt := range []struct {
+		name  string
+		start *conversationv1.AgentActivity
+	}{
+		{name: "prose", start: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{
+			Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{MarkdownSoFar: &text}}}}}},
+		{name: "reasoning", start: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Thinking{Thinking: &conversationv1.AgentThinking{
+			Result: &conversationv1.AgentThinking_Start{Start: &conversationv1.AgentThinkingStart{TextSoFar: &text}}}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the strip reads waiting.
+			h := newHarness(t)
+			inTurn(h)
+			h.r.OnActivity(testWS, mainAgent, itemFrame(t, "u-1", "read", "start"))
+			h.r.OnActivity(testWS, mainAgent, itemFrame(t, "u-1", "read", "success"))
+			h.clock.Advance(DefaultVendorSilence)
+			silenceLine(t, h)
+			tt.start.ActivityId = &conversationv1.AgentActivityId{Value: "unit-1"}
+
+			// Act
+			h.r.OnActivity(testWS, mainAgent, tt.start)
+
+			// Assert
+			silenceLine(t, h)
+			if ended := recordsOf(h.log.Records(), "daemon.footer.vendor_silence_ended"); len(ended) != 0 {
+				t.Fatalf("the silence was recorded as ended: %+v", ended)
+			}
+		})
+	}
+}
+
 func TestASilenceTheStripNeverDrewRecordsNoEnd(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

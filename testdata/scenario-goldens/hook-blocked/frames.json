@@ -571,7 +571,8 @@
             "response": {
               "update": {
                 "newMarkdown": "A hook block",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -604,7 +605,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ed the edit."
+                "newMarkdown": "ed the edit.",
+                "beginsAtByte": "12"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

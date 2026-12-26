@@ -377,8 +377,8 @@ func eachProductionFile(t *testing.T, visit func(rel string, file *ast.File)) {
 func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 	// Arrange
 	want := map[string]int{
-		"internal/db/storedframe.go: readStoredFrame": 1,
-		"internal/db/writerbatch.go: answeredBefore":  1,
+		"internal/db/storedframe.go: readStoredFrame":   1,
+		"internal/db/writerbatch.go: decodeBatchAnswer": 1,
 		// cursor_keepalive.lines, which is no entry's frame.
 		"internal/db/cursorkeepalive.go: servedCursorKeepalive": 1,
 		// detached_work.terminal, in the two messages it may hold. It is stored

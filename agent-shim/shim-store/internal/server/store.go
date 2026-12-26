@@ -38,6 +38,9 @@ type (
 	OpenedPage     = db.OpenedPage
 	Opening        = db.Opening
 	BashRunReplay  = db.BashRunReplay
+	Delivery       = db.Delivery
+	DeliverySink   = db.DeliverySink
+	BookHandoff    = db.BookHandoff
 	// WriteClass is which queue a write takes into the store's one writer.
 	WriteClass = db.WriteClass
 )
@@ -54,10 +57,11 @@ const (
 // sentinels below; the server maps the sentinel to a failure detail and logs it
 // exactly once.
 type Store interface {
-	// WriteBatch writes one batch in the stated class. ON FAILURE THE RESULT
-	// STILL CARRIES WHAT COMMITTED: a bulk batch is split into bounded
-	// transactions, and the lines its leading ones made durable must still be
-	// published to live watchers.
+	// OnDelivery sets where the lines every write hands out go, once, before the
+	// first write. What a batch committed, and the fragments it delivered, reach
+	// the sink from inside the write (db.DeliverySink).
+	OnDelivery(sink DeliverySink)
+	// WriteBatch writes one batch in the stated class.
 	WriteBatch(ctx context.Context, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error)
 	// WriteNumberedBatch is WriteBatch for a batch its writer numbered, which
 	// is interactive. A batch already committed applies nothing and its result
@@ -75,8 +79,9 @@ type Store interface {
 	// ReadPageThrough reads the newest lines placed at or before an instant,
 	// refusing a book the store holds no agent row for.
 	ReadPageThrough(ctx context.Context, agentID string, throughAtMs int64) (*storev1.ReadAgentPageSuccess, error)
-	// LinesSince is the watch replay: a book's lines written after an ordinal.
-	LinesSince(ctx context.Context, agentID string, afterSeq uint64) ([]LineWritten, error)
+	// FollowBook joins a watch to a book's live lines, through join, and answers
+	// what the watch must serve before them.
+	FollowBook(ctx context.Context, agentID string, pinSeq, replayFrom uint64, join func()) (BookHandoff, error)
 	// WriteMark mints the mark of one book at a write ordinal: what a cut watch
 	// is resumed by (db.Resume).
 	WriteMark(ctx context.Context, agentID string, seq uint64) (*storev1.StoreWriteMark, error)

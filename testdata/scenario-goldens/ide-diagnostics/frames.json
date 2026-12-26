@@ -521,7 +521,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The edit introduc",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -554,7 +555,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ed a type error."
+                "newMarkdown": "ed a type error.",
+                "beginsAtByte": "17"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

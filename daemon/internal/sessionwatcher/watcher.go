@@ -2166,11 +2166,14 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 // THE MARK GOES WITH THE POINTER, never alone: it brings what was updated at or
 // below the pointer while no watch stood, which the page cannot carry (Held).
 //
+// THE FEED PLACES FRAGMENTS and reads a start's text (resolve/feed/blocktext.go),
+// which the shim states positions for only while a watch says so.
+//
 // EXPECTED IS SAID ALOUD: an agent the daemon heard announced is opened with
 // `expected`, so the shim TAILS its empty book rather than refusing it, and
 // nothing here re-asks on a timer for rows that are already on their way.
 func watchRequest(target *conversationv1.AgentId, held Held, expected bool) *shimv1.WatchAgentRequest {
-	req := &shimv1.WatchAgentRequest{Target: target, Expected: expected}
+	req := &shimv1.WatchAgentRequest{Target: target, Expected: expected, PlacesFragments: true}
 	if held.resumes() {
 		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held.Pointer}
 		req.UpdatedSince = held.Mark
