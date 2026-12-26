@@ -14,9 +14,10 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// NO PARK CUTS A KEEP-ALIVE IN FLIGHT, WHOEVER ASKS FOR IT. The shim acks a
-// hibernate directive under its own keep-alive, so the daemon alone keeps the
-// two apart. Only the keeper's own stand-downs used to wait for the answer
+// NO PARK CUTS A KEEP-ALIVE IN FLIGHT, WHOEVER ASKS FOR IT. The shim refuses a
+// park, a bounce's stand-down and any other unforced one while a keep-alive it
+// sent is unanswered (the shim's UnansweredKeepalives); this keeps the daemon
+// from asking, and a keep-alive from going out to a shim being parked. Only the keeper's own stand-downs used to wait for the answer
 // (answer.go); the drain takes parks other owners ask for too (a queued
 // merge's, a fold's, the idle sweep's), and none of those knew of the
 // keep-alive. 2026-12-24 03:33:46: a handover's successor sent a keep-alive,

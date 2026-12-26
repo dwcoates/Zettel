@@ -5358,6 +5358,10 @@ func (x *SessionLiveWork) GetLiveWork() []*DetachedWorkId {
 //   - IDLE MEANS NOTHING RUNS AND NOTHING IS OWED: no turn running or queued, no
 //     background task running, no notification waiting to be delivered, and no
 //     scheduled wakeup or cron job pending. Anything else is busy.
+//   - A KEEP-ALIVE IS BUSY UNTIL IT IS ANSWERED. Its answer re-anchors the cache,
+//     so a session stood down before it lets the cache lapse. The shim states
+//     idle once it is answered or has failed, and at the latest when its own
+//     bound on the answer passes. It is still no turn, and no turn is named for it.
 //   - SCOPED TO ONE VENDOR PROCESS. A vendor process that has just started, and
 //     been sent nothing, is idle; the shim states idle when its vendor process
 //     ends or restarts.
@@ -5453,8 +5457,9 @@ type SessionVendorActivity_Idle struct {
 
 type SessionVendorActivity_Busy struct {
 	// A turn runs or is owed, background work runs, a notification waits to
-	// be delivered, an ask waits on the user, or a scheduled wakeup or cron
-	// job is pending. Standing the session down now ends or loses work.
+	// be delivered, an ask waits on the user, a scheduled wakeup or cron
+	// job is pending, or a keep-alive is unanswered. Standing the session down
+	// now ends or loses work.
 	Busy *SessionVendorActivityBusy `protobuf:"bytes,2,opt,name=busy,proto3,oneof"`
 }
 

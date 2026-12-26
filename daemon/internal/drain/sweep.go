@@ -413,8 +413,8 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	}
 
 	// A KEEP-ALIVE IN FLIGHT IS NEVER CUT, whichever owner asks for the park:
-	// the shim acks the directive under one, and the cache would then lapse at
-	// its old anchor (cachelapse flight.go). None goes out until the hold's
+	// cut, it would leave the cache to lapse at its old anchor (cachelapse
+	// flight.go). None goes out until the hold's
 	// release, once the shim is gone.
 	releaseKeepalives, sent, err := c.deps.HoldKeepalives(ctx, ws)
 	if err != nil {

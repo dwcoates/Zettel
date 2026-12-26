@@ -4992,8 +4992,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * PUSH THE ACTIVITY LEVEL when the served reading changed: on the vendor's
    * own state change, when a keep-alive goes out or is answered, when the
-   * keep-alive slot closes around it, and when the vendor process ends. The push table replays it to every watch
-   * that opens later and drops an unchanged one.
+   * keep-alive slot closes around it, and when the vendor process ends. The
+   * push table replays it to every watch that opens later and drops an
+   * unchanged one.
    */
   function refreshVendorActivity(why: string): void {
     const busy = servedVendorBusy();
@@ -9278,7 +9279,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const PARKED_BEAT_TOOL_REFUSAL = "a keep-alive takes no tools";
 
-  /** How many parked keep-alives are out: a Hibernate is refused while any is. */
+  /** How many parked keep-alives are out: the session is handed to no other shim while any is (detachBlocker). */
   let parkedBeatsInFlight = 0;
 
   async function sendParkedKeepalive(parked: shimv1.SendKeepaliveParked): Promise<shimv1.SendKeepaliveResponse> {
@@ -9337,16 +9338,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (!started || identity === undefined) {
       return hibernateRefused({ kind: "noSession" });
     }
-    // A keep-alive is not a turn in flight to the daemon (see servedOpenTurn);
-    // one not yet answered is refused below, as the vendor's activity.
+    // A keep-alive is not a turn in flight to the daemon (see servedOpenTurn).
+    // One not yet answered, a parked conversation's included, is refused below
+    // as the vendor's activity, and no longer than its bound.
     if (servedOpenTurn() !== undefined) {
-      return hibernateRefused({ kind: "turnInFlight" });
-    }
-    // NOR UNDER A PARKED CONVERSATION'S KEEP-ALIVE: its query is this
-    // process's child, and a stand-down now would cut the beat off before the
-    // vendor answers it, leaving the parked cache to lapse.
-    if (parkedBeatsInFlight > 0) {
-      LOGGER.info({ parked_beats_in_flight: parkedBeatsInFlight }, "refused Hibernate: a parked conversation's keep-alive is out");
       return hibernateRefused({ kind: "turnInFlight" });
     }
     // NOR OVER ANY OTHER LIVE WORK. The daemon stands an acked shim down with
@@ -9756,6 +9751,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * activity (servedVendorBusy): ending it mid-flight leaves the cache to
    * lapse, and the next prompt then pays a cold read of the whole
    * conversation. Once answered it holds nothing.
+   *
    * The vendor's own state is part of it: a background task that just ended
    * has its hand-back turn queued before any turn or live-work fact says so,
    * and a pending wakeup or cron job runs a turn on its own clock.

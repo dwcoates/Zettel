@@ -2143,39 +2143,88 @@ describe("StartSession, resume", () => {
     expect(h.queries[0]?.spec.permissionMode).toBe(want);
   });
 
-  it("refuses an unforced KillSession while a parked conversation's keep-alive is out, and not once it is answered", async () => {
-    // Arrange: the parked beat's own query, left unanswered until the test answers it.
-    let answer: (() => void) | undefined;
-    const h = harness({
-      nowMs: 1_000_100,
-      onQueryCreated: (query, _spec, index) => {
-        if (index !== 1) return;
-        answer = () => {
-          query.emit(initMessage({ model: "claude-opus-5" }));
-          query.emit(resultMessage());
-        };
-      },
+  describe("a parked conversation's keep-alive out", () => {
+    /** A started session with a parked conversation's beat sent, unanswered until `answer`. */
+    async function parkedBeatOut(): Promise<{ h: Harness; answer: () => Promise<void> }> {
+      let reply: (() => void) | undefined;
+      const h = harness({
+        nowMs: 1_000_100,
+        onQueryCreated: (query, _spec, index) => {
+          if (index !== 1) return;
+          reply = () => {
+            query.emit(initMessage({ model: "claude-opus-5" }));
+            query.emit(resultMessage());
+          };
+        },
+      });
+      writeTranscript(h.configDir, h.cwd, "parked-1", [
+        { type: "user", uuid: "u-0", parentUuid: null, message: { role: "user", content: "hi" } },
+        assistantLine({ parentUuid: "u-0", sessionId: "parked-1" }),
+      ]);
+      await started(h);
+      const beaten = h.engine.sendKeepalive(
+        create(shimv1.SendKeepaliveRequestSchema, {
+          parked: create(shimv1.SendKeepaliveParkedSchema, { vendorSessionId: "parked-1", profile: agentProfile() }),
+        }),
+      );
+      await untilQuery(h, 1);
+      return {
+        h,
+        answer: async () => {
+          reply?.();
+          await beaten;
+        },
+      };
+    }
+
+    it("refuses Hibernate as live", async () => {
+      // Arrange
+      const { h, answer } = await parkedBeatOut();
+
+      // Act
+      const response = await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
+
+      // Assert
+      expect(response.result.case === "error" ? response.result.value.kind.case : response.result.case).toBe("live");
+      await answer();
     });
-    writeTranscript(h.configDir, h.cwd, "parked-1", [
-      { type: "user", uuid: "u-0", parentUuid: null, message: { role: "user", content: "hi" } },
-      assistantLine({ parentUuid: "u-0", sessionId: "parked-1" }),
-    ]);
-    await started(h);
-    const beaten = h.engine.sendKeepalive(
-      create(shimv1.SendKeepaliveRequestSchema, {
-        parked: create(shimv1.SendKeepaliveParkedSchema, { vendorSessionId: "parked-1", profile: agentProfile() }),
-      }),
-    );
-    await untilQuery(h, 1);
 
-    // Act
-    const during = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
-    answer?.();
-    await beaten;
-    const after = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+    it("refuses an unforced KillSession", async () => {
+      // Arrange
+      const { h, answer } = await parkedBeatOut();
 
-    // Assert
-    expect([during.result.case, after.result.case]).toEqual(["failure", "success"]);
+      // Act
+      const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+      // Assert
+      expect(response.result.case).toBe("failure");
+      await answer();
+    });
+
+    it("acks Hibernate once it is answered", async () => {
+      // Arrange
+      const { h, answer } = await parkedBeatOut();
+      await answer();
+
+      // Act
+      const response = await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
+
+      // Assert
+      expect(response.result.case).toBe("success");
+    });
+
+    it("acks Hibernate once it went unanswered past its bound", async () => {
+      // Arrange
+      const { h, answer } = await parkedBeatOut();
+      h.answerScheduler.fireTimeout();
+
+      // Act
+      const response = await h.engine.hibernate(create(shimv1.HibernateRequestSchema, {}));
+
+      // Assert
+      expect(response.result.case).toBe("success");
+      await answer();
+    });
   });
 
   it("keeps a parked conversation warm in that conversation's mode, taking no tools", async () => {

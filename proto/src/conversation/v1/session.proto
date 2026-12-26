@@ -1228,7 +1228,8 @@ message SessionVendorActivity {
     SessionVendorActivityIdle idle = 1;
     // A turn runs or is owed, background work runs, a notification waits to
     // be delivered, an ask waits on the user, a scheduled wakeup or cron
-    // job is pending, or a keep-alive is unanswered. Standing the session down now ends or loses work.
+    // job is pending, or a keep-alive is unanswered. Standing the session down
+    // now ends or loses work.
     SessionVendorActivityBusy busy = 2;
   }
 }
