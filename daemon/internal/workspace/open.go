@@ -181,10 +181,11 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 
 	// A CLOSED ONE-SHOT REOPENED IS THE USER'S AGAIN: it no longer finishes
 	// unattended, so its mark goes. Cleared once the row is open, because a
-	// closed workspace's standing is not asked about.
+	// closed workspace's standing is not asked about. The publish below draws
+	// the row without it.
 	if record.Finished {
 		timed.Enter(workspacesteps.Reopening)
-		if err := v.TakeBackOneShot(ctx, ws, TakenBackByReopen, ""); err != nil {
+		if _, err := v.TakeBackOneShot(ctx, ws, TakenBackByReopen, ""); err != nil {
 			return fmt.Errorf("open %q: %w", ws, err)
 		}
 	}

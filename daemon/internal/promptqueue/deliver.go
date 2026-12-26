@@ -419,8 +419,19 @@ func noSessionTook(cause error) bool {
 // `no_session`): the row mirrored on acceptance is taken back down, and the
 // prompt waits under the reconnect hold -- its standing hold re-stamped, or a
 // new one recorded -- for the session's coming up to deliver it.
+//
+// THE TURN'S RECORD IS TAKEN BACK BEFORE THE HOLD IS WRITTEN, so an open record
+// is always a turn a session may be running. Left open under the hold, it was
+// closed as cut by the next daemon's boot when this one died meanwhile, and the
+// workspace was owed a "continue" beside the prompt itself. A daemon that dies
+// between the two leaves the prompt as its submitter or its standing hold has
+// it, never started.
 func (q *queue) holdForReconnect(ctx context.Context, sub underway, cause error, log dlog.Logger) (Disposition, error) {
 	q.retractAccepted(sub.WS, sub.Turn)
+	if err := q.deps.DB.TakeBackTurn(ctx, sub.WS, sub.Turn); err != nil {
+		log.Error(opDeliver, "could not take back the record of a turn no session took; it reads as running until the prompt runs or is retired",
+			dlog.Context{"turn": string(sub.Turn), "cause": err.Error()})
+	}
 	why := logsite.Msg("the shim holds no session; the prompt is held until the session reconnects")
 	switch {
 	case errors.Is(cause, ErrShimDied):

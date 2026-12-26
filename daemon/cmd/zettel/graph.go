@@ -2074,10 +2074,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// the workspace. Background work; its install is every whole registry's, so
 	// it never puts back what a select here left.
 	registryFollower, err := registryfollow.New(registryfollow.Deps{
-		Stamps:  p.DB,
-		Follow:  verbs.FollowStoredRegistry,
-		Changes: p.DB.Changes,
-		Log:     log,
+		Stamps:   p.DB,
+		Follow:   verbs.FollowStoredRegistry,
+		Followed: standingFinishes.ReconsiderAll,
+		Changes:  p.DB.Changes,
+		Log:      log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the registry follower: %w", err)

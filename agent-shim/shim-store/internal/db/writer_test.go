@@ -16,6 +16,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"zettel/logging/clock/clocktest"
+	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -505,6 +506,50 @@ func TestAcquireWriteRefusesAnUnsetClass(t *testing.T) {
 				t.Fatalf("the refused call took the slot: acquireWrite = %v", err)
 			}
 			probe()
+		})
+	}
+}
+
+func TestAWriteThatHoldsTheWriterLandsThoughItsCallerLeft(t *testing.T) {
+	// THE SHIM LIMITS HOW LONG IT WAITS FOR ONE WRITE and sends the batch again.
+	// A write dropped with its caller would be started over each time.
+	tests := []struct {
+		name  string
+		write func(d *DB, ctx context.Context, entry *storev1.StoreEntry) (WriteResult, error)
+	}{
+		{name: "a batch its writer numbered", write: func(d *DB, ctx context.Context, entry *storev1.StoreEntry) (WriteResult, error) {
+			return d.WriteNumberedBatch(ctx, "test-producer", writerNamed("writer-1", 1), batch(entry), nil)
+		}},
+		{name: "a batch nobody numbered", write: func(d *DB, ctx context.Context, entry *storev1.StoreEntry) (WriteResult, error) {
+			return d.WriteBatch(ctx, "test-producer", WriteInteractive, batch(entry), nil)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange: the caller leaves as the write, begun, reads its clock.
+			d, _ := newStore(t)
+			callCtx, leave := context.WithCancel(ctx())
+			defer leave()
+			read := d.now
+			d.now = func() int64 {
+				leave()
+				return read()
+			}
+			entry := func() *storev1.StoreEntry {
+				return pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose())))
+			}
+
+			// Act
+			first, firstErr := test.write(d, callCtx, entry())
+			again, againErr := test.write(d, ctx(), entry())
+
+			// Assert
+			if firstErr != nil || callCtx.Err() == nil || first.Written != 1 {
+				t.Fatalf("the write = %+v, %v with its caller's context %v; want it written though the caller left", first, firstErr, callCtx.Err())
+			}
+			if againErr != nil || again.Written != 0 {
+				t.Fatalf("the resend = %+v, %v; want it answered with nothing written again", again, againErr)
+			}
 		})
 	}
 }

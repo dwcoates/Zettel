@@ -483,6 +483,59 @@ func TestAHeldPromptOfThePersonsStepsInAsADirectOneDoes(t *testing.T) {
 	}
 }
 
+func TestAOneShotTakenBackIsDrawnOnceThePromptWasHandedOn(t *testing.T) {
+	// THE PUBLISH READS EVERY WORKSPACE, so the prompt's own row never waits on
+	// it; and every take-back is drawn, however the prompt fared.
+	broken := errors.New("the store is gone")
+	ways := []struct {
+		name string
+		send func(ctx context.Context, h *harness) error
+	}{
+		{name: "held", send: func(ctx context.Context, h *harness) error {
+			_, err := h.Server.SubmitHeld(ctx, heldPrompt(h, nil))
+			return err
+		}},
+		{name: "sent directly", send: func(ctx context.Context, h *harness) error {
+			_, err := h.Server.(*server).submitPrompt(ctx, connect.NewRequest(submitRequest()))
+			return err
+		}},
+	}
+	tests := []struct {
+		name    string
+		arrange func(h *harness, leave context.CancelFunc)
+		wantErr bool
+		// want is how many prompts had been handed on at each publish.
+		want []int
+	}{
+		{name: "the prompt went", arrange: func(*harness, context.CancelFunc) {}, want: []int{1}},
+		{name: "no mark was cleared", arrange: func(h *harness, _ context.CancelFunc) { h.Verbs.api.tookBack = false }},
+		{name: "the prompt failed", arrange: func(h *harness, _ context.CancelFunc) { h.Prompts.err = broken }, wantErr: true, want: []int{1}},
+		{name: "the withdrawal after it failed", arrange: func(h *harness, _ context.CancelFunc) { h.Verbs.api.withdrawErr = broken }, wantErr: true, want: []int{0}},
+		{name: "the caller went away", arrange: func(_ *harness, leave context.CancelFunc) { leave() }, want: []int{1}},
+	}
+	for _, way := range ways {
+		for _, tc := range tests {
+			t.Run(way.name+"/"+tc.name, func(t *testing.T) {
+				// Arrange
+				h := newHarness(t)
+				h.Verbs.api.prompts = h.Prompts
+				h.Verbs.api.tookBack = true
+				ctx, leave := context.WithCancel(context.Background())
+				defer leave()
+				tc.arrange(h, leave)
+
+				// Act
+				err := way.send(ctx, h)
+
+				// Assert
+				if (err != nil) != tc.wantErr || !reflect.DeepEqual(h.Verbs.api.rosterPublishes, tc.want) {
+					t.Fatalf("send = %v with publishes after %v prompts, want failure %v and %v", err, h.Verbs.api.rosterPublishes, tc.wantErr, tc.want)
+				}
+			})
+		}
+	}
+}
+
 func TestAPromptTriedBeforeStepsInNoMore(t *testing.T) {
 	// THE PERSON ASKED FOR A FINISH OR A ONE-SHOT since the first try, which a
 	// later try of the older prompt must not undo.

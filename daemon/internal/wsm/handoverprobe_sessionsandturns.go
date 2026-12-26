@@ -303,6 +303,14 @@ var corpusSessionsAndTurns = []corpusStep{
 				return err
 			}
 		}
+		// A turn no session took leaves no record.
+		if err := db.PutTurn(ctx, Turn{ID: stTurn(c, "never-taken"), Workspace: ws.ID, Text: "never taken",
+			Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String(), StartedAt: now}); err != nil {
+			return err
+		}
+		if err := db.TakeBackTurn(ctx, ws.ID, stTurn(c, "never-taken")); err != nil {
+			return err
+		}
 		if err := db.CloseTurn(ctx, stTurn(c, "cut-owed"), now, CloseKilled); err != nil {
 			return err
 		}

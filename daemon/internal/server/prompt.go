@@ -252,7 +252,11 @@ func (s *server) submitPrompt(
 	}
 	// An agent's prompt never steps in (promptorigin.UserSent).
 	if sentBy == nil && promptorigin.UserSent(req.Msg.GetOrigin()) {
-		if err := s.personStepsIn(ctx, subject, req.Msg.GetIdempotencyKey()); err != nil {
+		tookBack, err := s.personStepsIn(ctx, subject, req.Msg.GetIdempotencyKey())
+		if tookBack {
+			defer s.drawTakenBack(ctx)
+		}
+		if err != nil {
 			return nil, fail(subject.Log, rpc, err)
 		}
 	}

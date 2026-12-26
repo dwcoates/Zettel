@@ -29,7 +29,11 @@ import (
 //   - EVERY request on any workspace finishing or retargeted (wsedges): open
 //     descendants and workspaces landing into a workspace block its finish,
 //     and judging the few standing requests is safer than walking whose
-//     family the edge changed.
+//     family the edge changed;
+//   - EVERY request again when this daemon took a registry another daemon wrote
+//     (registryfollow.Deps.Followed): the edges above are raised in the daemon
+//     that made the change, so across a handover a child finishing there was
+//     heard by nobody serving its parent.
 //
 // It implements wsedges.Observer; every method only appends.
 type StandingFinishes struct {

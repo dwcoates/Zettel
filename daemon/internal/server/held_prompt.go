@@ -115,7 +115,11 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldsub
 		return heldsubmit.Answer{}, fmt.Errorf("submit the held prompt to %q: %w", subject.Record.ID, promptqueue.ErrWorkspaceDisabled)
 	}
 	if promptorigin.UserSent(p.Origin) {
-		if err := s.personStepsIn(ctx, subject, p.Key); err != nil {
+		tookBack, err := s.personStepsIn(ctx, subject, p.Key)
+		if tookBack {
+			defer s.drawTakenBack(ctx)
+		}
+		if err != nil {
 			return heldsubmit.Answer{}, err
 		}
 	}
@@ -138,21 +142,35 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldsub
 // asked for since is newer than the prompt. A revision claims its key without
 // stepping in too (handRevision), and a later try whose entry names the
 // highlighted words is a revision again.
-func (s *server) personStepsIn(ctx context.Context, subject resolved, key string) error {
+//
+// It answers whether it took a one-shot back, a failure to withdraw a finish
+// after it included: the caller then draws it (drawTakenBack).
+func (s *server) personStepsIn(ctx context.Context, subject resolved, key string) (tookBack bool, err error) {
 	ws := subject.Record.ID
 	tried, err := s.deps.DB.SubmissionClaimed(ctx, ws, key)
 	if err != nil {
 		subject.Log.Error(opStepIn, "could not read whether the person's prompt was tried before; it was not submitted", dlog.WithCause(dlog.Context{"idempotency_key": key}, err))
-		return fmt.Errorf("read whether the prompt sent to %s under %q was tried before: %w", ws, key, err)
+		return false, fmt.Errorf("read whether the prompt sent to %s under %q was tried before: %w", ws, key, err)
 	}
 	if tried {
-		return nil
+		return false, nil
 	}
-	if err := s.deps.Verbs.TakeBackOneShot(ctx, ws, workspace.TakenBackByUserPrompt, key); err != nil {
-		return err
+	tookBack, err = s.deps.Verbs.TakeBackOneShot(ctx, ws, workspace.TakenBackByUserPrompt, key)
+	if err != nil {
+		return tookBack, err
 	}
 	_, err = s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspace.WithdrawnByUserPrompt)
-	return err
+	return tookBack, err
+}
+
+// drawTakenBack publishes the roster for a one-shot the person's prompt took
+// back, so its row stops drawing the mark. IT RUNS ONCE THE PROMPT WAS HANDED
+// ON, however that ended: the publish reads every workspace, and the prompt's
+// row would wait on it (workspace.Verbs.TakeBackOneShot). The mark is cleared
+// already, so a caller that went away since does not stop the publish. A
+// publish that fails is recorded where it reads.
+func (s *server) drawTakenBack(ctx context.Context) {
+	_ = s.deps.Verbs.RepublishRoster(context.WithoutCancel(ctx), "one_shot_taken_back")
 }
 
 // submitHeldReply submits P quoting the bubble ROW.

@@ -165,9 +165,9 @@ The short steps, with the usual flushes, 40 to 80 of each:
   (`115aa6190f`) held them 1.4, 2.3, 2.9, 3.3 and 7.6 s at load 30 to 44; the disk is
   what varies. The limits found over an ordinary write are 10 s: Emacs's calls, the
   intake of held prompts and the Watcher's reports. The compaction's own bound is 20 s,
-  so one that took longer than 10 s would make a prompt late. Such a prompt also loses
-  what it referred to, and a card's question could arrive twice; both are true today of
-  any write that slow, and were passed to `perf-prompt-path`. No read waits.
+  so one that took longer than 10 s would make a prompt late. It keeps what it
+  referred to, and a card's question arrives once, since `held-prompt-references`
+  (2026-12-26). No read waits.
 - **The quiet moment.** No turn starting, no prompt being sent and no merge landing.
   While none comes it keeps waiting and logs that it does. It never forces one. The
   first plan asked for no merge at any step, which would seldom be true: a test gate

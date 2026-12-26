@@ -5,6 +5,7 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { mkdtempSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,7 +18,7 @@ function streamPlane(): storev1.Plane {
     plane: { case: "stream", value: create(storev1.PlaneStreamSchema, {}) },
   });
 }
-import { STORE_BASE_URL, createStoreClient } from "../../src/store/client.js";
+import { STORE_BASE_URL, WRITE_BATCH_BOUND_MS, createStoreClient } from "../../src/store/client.js";
 import { startFakeStore, type FakeStore } from "../fakes/store-server.js";
 
 const running: FakeStore[] = [];
@@ -30,6 +31,69 @@ async function fakeStore(): Promise<string> {
   running.push(await startFakeStore(sock));
   return sock;
 }
+
+/** A store that takes a request and never answers it; `headers` are what it was sent. */
+async function silentStore(): Promise<{ socketPath: string; headers: http.IncomingHttpHeaders[]; close: () => Promise<void> }> {
+  const socketPath = path.join(mkdtempSync(path.join(os.tmpdir(), "store-client-")), "store.sock");
+  const headers: http.IncomingHttpHeaders[] = [];
+  const server = http.createServer((request) => {
+    headers.push(request.headers);
+  });
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  return {
+    socketPath,
+    headers,
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+describe("the limit on one write", () => {
+  it("ends a write the store never answers, naming the limit and the time a write is expected to take", async () => {
+    // Arrange.
+    const silent = await silentStore();
+    const client = createStoreClient(silent.socketPath, 20);
+
+    // Act.
+    const failure = await client.writeBatch(create(storev1.WriteBatchRequestSchema, {})).catch((error: unknown) => error);
+    await silent.close();
+
+    // Assert.
+    expect((failure as Error).message).toBe(
+      "the store did not answer WriteBatch within 20 ms; its slowest healthy write took 4566 ms",
+    );
+  });
+
+  it("is a write's alone when nothing else is stated: the store hears twelve seconds", async () => {
+    // Arrange.
+    const silent = await silentStore();
+    const client = createStoreClient(silent.socketPath);
+
+    // Act: the store leaves once it has the request.
+    const failing = client.writeBatch(create(storev1.WriteBatchRequestSchema, {})).catch(() => undefined);
+    await expect.poll(() => silent.headers.length).toBe(1);
+    await silent.close();
+    await failing;
+
+    // Assert. The client states what is left of the limit as it sends.
+    const stated = Number(silent.headers[0]?.["connect-timeout-ms"]);
+    expect(stated).toBeGreaterThan(WRITE_BATCH_BOUND_MS / 2);
+    expect(stated).toBeLessThanOrEqual(WRITE_BATCH_BOUND_MS);
+  });
+
+  it("leaves every other failure as the transport stated it", async () => {
+    // Arrange: nothing listens.
+    const client = createStoreClient(path.join(mkdtempSync(path.join(os.tmpdir(), "store-client-")), "store.sock"));
+
+    // Act.
+    const failure = await client.writeBatch(create(storev1.WriteBatchRequestSchema, {})).catch((error: unknown) => error);
+
+    // Assert.
+    expect((failure as Error).message).toMatch(/ENOENT/);
+  });
+});
 
 describe("createStoreClient", () => {
   it("refuses to build without a socket path rather than dialing nowhere", () => {

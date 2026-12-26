@@ -23,7 +23,7 @@
  * The base URL is a placeholder: with `socketPath` set, the authority is never
  * resolved, and only the path of each request is used.
  */
-import { createClient, type Client } from "@connectrpc/connect";
+import { Code, ConnectError, createClient, type Client } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { bindLog } from "../log.js";
 import { storev1 } from "../proto.js";
@@ -37,6 +37,25 @@ const LOGGER = bindLog("shim.store.client", { component: "shim-store-client", op
  * a syntactically valid base URL to build request paths from.
  */
 export const STORE_BASE_URL = "http://store";
+
+/** The slowest healthy `write_batch` in the store's records; see {@link WRITE_BATCH_BOUND_MS}. */
+const SLOWEST_HEALTHY_WRITE_MS = 4_566;
+
+/**
+ * How long one WriteBatch may go unanswered, its wait for the store's one
+ * writer included.
+ *
+ * 2.6 TIMES THE SLOWEST HEALTHY WRITE on record: 4,566 ms for 64 rows on
+ * 2026-12-24, in the store's own slow-query records from 2026-12-19 to 26. In
+ * the last day of them, 3 writes of 179,769 took more than 2.5 seconds and none more
+ * than 5. The hour from 01:20 on 2026-12-24 is not counted: the disk stalled,
+ * writes and reads alike took up to 59 seconds, and that is what this is for.
+ *
+ * IT LOSES NOTHING. The writer holds the batch and sends it again under the same
+ * number. The store finishes a write it began whoever still waits, so a resend
+ * of one it committed is answered and applies nothing.
+ */
+export const WRITE_BATCH_BOUND_MS = 12_000;
 
 /**
  * The store, as the shim uses it: one method per store.v1 rpc.
@@ -104,7 +123,10 @@ export interface StoreClient {
   getPeerDelivery(request: storev1.GetPeerDeliveryRequest): Promise<storev1.GetPeerDeliveryResponse>;
   /** What kind of detached work one unit left as, and whether the record holds it as ended. */
   getDetachedWork(request: storev1.GetDetachedWorkRequest): Promise<storev1.GetDetachedWorkResponse>;
-  /** One batch, durable or nothing, cursor advance in the same transaction. */
+  /**
+   * One batch, durable or nothing, cursor advance in the same transaction.
+   * Throws once the store has not answered for {@link WRITE_BATCH_BOUND_MS}.
+   */
   writeBatch(request: storev1.WriteBatchRequest): Promise<storev1.WriteBatchResponse>;
 }
 
@@ -117,6 +139,27 @@ async function unaryRoundTrip<T>(rpc: string, act: () => Promise<T>): Promise<T>
   const response = await act();
   LOGGER.debug({ boundary: "completed" }, "completed store.v1.{rpc}", { rpc });
   return response;
+}
+
+/**
+ * Send one batch, and say what limit it ran into when the store did not answer
+ * within it. The writer records the failure (`openDegraded`), so the limit and
+ * the time a write is expected to take are in its message.
+ */
+async function writeWithin(
+  client: GeneratedStoreClient,
+  request: storev1.WriteBatchRequest,
+  boundMs: number,
+): Promise<storev1.WriteBatchResponse> {
+  try {
+    return await client.writeBatch(request, { timeoutMs: boundMs });
+  } catch (error) {
+    if (!(error instanceof ConnectError) || error.code !== Code.DeadlineExceeded) throw error;
+    throw new Error(
+      `the store did not answer WriteBatch within ${boundMs} ms; its slowest healthy write took ${SLOWEST_HEALTHY_WRITE_MS} ms`,
+      { cause: error },
+    );
+  }
 }
 
 /** Record both sides of one streaming store round-trip without owning its failures. */
@@ -147,9 +190,10 @@ function createStoreTransportClient(socketPath: string): GeneratedStoreClient {
  *
  * A thin adaptation of the generated client onto {@link StoreClient}: it drops
  * the call-options parameter nothing here passes, which is what makes the
- * interface implementable by a test fake.
+ * interface implementable by a test fake. `writeBoundMs` is a test's own limit
+ * on one write.
  */
-export function createStoreClient(socketPath: string): StoreClient {
+export function createStoreClient(socketPath: string, writeBoundMs: number = WRITE_BATCH_BOUND_MS): StoreClient {
   const client = createStoreTransportClient(socketPath);
   return {
     openAgentSession: (request) => unaryRoundTrip("OpenAgentSession", () => client.openAgentSession(request)),
@@ -165,6 +209,6 @@ export function createStoreClient(socketPath: string): StoreClient {
       unaryRoundTrip("AwaitAgentByVendorTask", () => client.awaitAgentByVendorTask(request, { timeoutMs })),
     getDetachedWork: (request) => unaryRoundTrip("GetDetachedWork", () => client.getDetachedWork(request)),
     getPeerDelivery: (request) => unaryRoundTrip("GetPeerDelivery", () => client.getPeerDelivery(request)),
-    writeBatch: (request) => unaryRoundTrip("WriteBatch", () => client.writeBatch(request)),
+    writeBatch: (request) => unaryRoundTrip("WriteBatch", () => writeWithin(client, request, writeBoundMs)),
   };
 }

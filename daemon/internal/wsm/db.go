@@ -519,6 +519,10 @@ type DB interface {
 	PutTurn(ctx context.Context, t Turn) error
 	// CloseTurn stamps a turn's close. Only the prompt queue's door calls it.
 	CloseTurn(ctx context.Context, turn TurnID, at time.Time, how TurnClose) error
+	// TakeBackTurn deletes the open record of a turn whose start no session
+	// took, so the prompt stands as one never started. A closed turn, or one
+	// with no record, is left as it is.
+	TakeBackTurn(ctx context.Context, id WorkspaceID, turn TurnID) error
 	// TurnCloses answers the recorded close of each named turn that has one;
 	// an open or unknown turn is absent. It is what a feed replay draws a
 	// turn's ending from when the turn's own terminal was never stored.

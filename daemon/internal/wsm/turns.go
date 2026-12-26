@@ -213,6 +213,18 @@ func (s *store) CloseTurn(ctx context.Context, turn TurnID, at time.Time, how Tu
 	})
 }
 
+// TakeBackTurn deletes the open record of a turn whose start no session took,
+// so the prompt, which is to run under the same turn later, stands as one never
+// started: a turn with an open record is one a session may be running, and
+// CloseOrphans owes each of those a "continue". A turn already closed, or
+// already without a record, is left as it is.
+func (s *store) TakeBackTurn(ctx context.Context, id WorkspaceID, turn TurnID) error {
+	return s.write(ctx, "daemon.wsm.take_back_turn", dlog.Context{dlog.KeyWorkspaceID: string(id), "turn": string(turn)}, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM turns WHERE id = ? AND workspace_id = ? AND closed_at IS NULL`, turn, id)
+		return err
+	})
+}
+
 // Turn answers one recorded turn of a workspace whole; ErrNotFound when the
 // workspace recorded no such turn.
 func (s *store) Turn(ctx context.Context, id WorkspaceID, turn TurnID) (Turn, error) {

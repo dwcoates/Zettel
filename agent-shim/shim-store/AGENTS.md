@@ -968,6 +968,11 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   transaction. Every transaction ends through `endTx`, which records a failed
   rollback at `error`, since a connection left inside its transaction keeps its
   snapshot. `TestEveryTransactionEndsThroughEndTx` holds every begin site to it.
+- **A WRITE THAT HOLDS THE WRITER RUNS TO ITS END.** `beginWrite` begins on
+  `context.WithoutCancel(ctx)` too, and a batch's statements run on it, so a caller
+  that leaves ends only its wait for the slot. The shim limits one `WriteBatch` to
+  12 seconds and sends the batch again (`claude/shim/src/store/client.ts`); the
+  resend is answered by its number, however long the first took.
 - **THE STORE'S OWN DESCRIPTORS ON `-shm` AND THE DATABASE FILE ARE NEVER CLOSED
   WHILE SQLITE HOLDS THE FILES.** SQLite locks both with POSIX fcntl locks, and
   closing any descriptor a process holds on a file drops every fcntl lock that
