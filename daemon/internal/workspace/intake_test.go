@@ -174,10 +174,10 @@ func TestAnIntakeCreateSpecThatContradictsItselfIsRefused(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f, repo := intakeFixture(t)
-			spec := CreateSpec{
-				originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: repo,
+			spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{
+				RepoDir:       repo,
 				InitialPrompt: "work it out", Name: "an-intake", Intake: true,
-			}
+			})
 			tt.arrange(&spec)
 
 			// Act

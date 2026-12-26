@@ -501,8 +501,8 @@ func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 	// Arrange
 	p2 := workspacestate.PriorityP2
-	spec := CreateSpec{
-		originator: lifecycleconfig.OriginatorEmojiAck, SlackThread: "https://w.slack.com/archives/C1/p1730000000123456", SlackSubscribe: linkstate.SlackThreadModeInteract,
+	spec := madeBy(lifecycleconfig.OriginatorEmojiAck, CreateSpec{
+		SlackThread: "https://w.slack.com/archives/C1/p1730000000123456", SlackSubscribe: linkstate.SlackThreadModeInteract,
 		RepoDir: "/r", InitialPrompt: "fix it", OneShot: true, FromOrigin: true, Landing: &workspacestate.LandingChoice{},
 		ContextWorkspace: ptr(ids.WorkspaceID("ctx")), Parent: ptr(ids.WorkspaceID("owner")),
 		ContextSelection: &ContextSelection{Kind: ContextSelectionBubble, Row: "row-1", Markdown: "the text"},
@@ -510,7 +510,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 		ConsentedUngatedMode: "bypassPermissions", Name: "n", Model: "opus", Effort: effortHigh,
 		PermissionMode: "bypassPermissions", Priority: &p2,
 		DeployHooks: workspacestate.DeployHooks{PreDeploy: []*repoconfigv1.Hook{{}}},
-	}
+	})
 
 	// Act
 	encoded, err := encodeHeldSpec(spec)
@@ -1000,10 +1000,10 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			spec := CreateSpec{
-				originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it",
+			spec := madeBy(lifecycleconfig.OriginatorUserOrWorkspace, CreateSpec{
+				RepoDir: "/r", InitialPrompt: "fix it",
 				Requester: ptr(ids.WorkspaceID("asker")), Backlogged: tt.backlogged, Placement: tt.placement,
-			}
+			})
 
 			// Act
 			encoded, err := encodeHeldSpec(spec)
