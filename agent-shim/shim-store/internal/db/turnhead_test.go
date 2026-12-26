@@ -340,7 +340,7 @@ func TestOpenRefusesToBuildTheTurnPromptIndexOverAFrameItCannotDecode(t *testing
 			t.Fatalf("damaging the frames: %v", err)
 		}
 	})
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -353,6 +353,7 @@ func TestOpenRefusesToBuildTheTurnPromptIndexOverAFrameItCannotDecode(t *testing
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("reopen error = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", "building the missing in-place tables failed")
 }
 
 func TestEachTurnHeadSaysWhetherStepsSitBetweenItAndThePage(t *testing.T) {
@@ -598,7 +599,7 @@ func TestOpenRefusesToBuildTheTurnLineIndexOverAFrameItCannotDecode(t *testing.T
 			t.Fatalf("damaging the frames: %v", err)
 		}
 	})
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -611,6 +612,7 @@ func TestOpenRefusesToBuildTheTurnLineIndexOverAFrameItCannotDecode(t *testing.T
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("reopen error = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", "building the missing in-place tables failed")
 }
 
 func TestOpenRefusesToBuildTheTurnLineIndexOverALineWithNoPlace(t *testing.T) {
@@ -620,7 +622,7 @@ func TestOpenRefusesToBuildTheTurnLineIndexOverALineWithNoPlace(t *testing.T) {
 			t.Fatalf("damaging the order index: %v", err)
 		}
 	})
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -633,6 +635,7 @@ func TestOpenRefusesToBuildTheTurnLineIndexOverALineWithNoPlace(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("reopen error = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", "building the missing in-place tables failed")
 }
 
 func TestTheTurnHeadsStatementSeeksTheTurnPromptIndex(t *testing.T) {

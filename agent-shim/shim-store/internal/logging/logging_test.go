@@ -64,6 +64,25 @@ func TestLogFormatsBoundAndRecordContext(t *testing.T) {
 	}
 }
 
+func TestEveryRecordNamesTheStoreAndItsProcess(t *testing.T) {
+	// Arrange: a logger exactly as the store builds it, its process id
+	// included.
+	var file, stderr bytes.Buffer
+	log := New(&file, &stderr, false)
+
+	// Act.
+	log.Log(Fields{Operation: "store.watch"}, "replay finished", nil)
+
+	// Assert.
+	var got record
+	if err := json.Unmarshal(file.Bytes(), &got); err != nil {
+		t.Fatalf("record is not JSON: %v: %q", err, file.String())
+	}
+	if got.Runtime != "store" || got.PID != os.Getpid() {
+		t.Fatalf("runtime = %q, pid = %d; want store and %d", got.Runtime, got.PID, os.Getpid())
+	}
+}
+
 func TestLogMarshalsCorrelationAndTerminalAttributionExactly(t *testing.T) {
 	var file, stderr bytes.Buffer
 	log := New(&file, &stderr, false).With(Fields{

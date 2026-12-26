@@ -10,13 +10,16 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	sqlite3 "modernc.org/sqlite/lib"
 	"modernc.org/sqlite/vfs"
 
+	"zettel/logging/repeats/repeatstest"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -42,16 +45,64 @@ func TestMain(m *testing.M) {
 // ---- harness ----
 
 // sink captures both logging destinations so a test can assert the record a
-// branch was required to emit.
+// branch was required to emit. An ERROR record no test expects fails the test
+// it was written in (newSink).
 type sink struct {
-	file   bytes.Buffer
+	file   logFile
 	stderr bytes.Buffer
+	// expectedErrors is a part of the message of every error record the test
+	// provokes on purpose.
+	expectedErrors []string
+}
+
+// logFile is the durable log a test reads. A repeated record is a line of its
+// own in it (repeatstest.Capture), so what is recorded twice reads as twice.
+type logFile struct {
+	repeatstest.Capture
+	// forgotten is how many lines Forget put behind the test: no assertion of
+	// it reads them again, and their error records still have to be expected.
+	forgotten int
+}
+
+// Forget puts every line so far behind the test.
+func (f *logFile) Forget() { f.forgotten = len(f.Lines()) }
+
+// String answers the lines written since Forget.
+func (f *logFile) String() string { return strings.Join(f.Lines()[f.forgotten:], "") }
+
+// expectError declares that the test provokes an error record mentioning
+// SUBSTRING. assertLogged at "error" declares the record it asserts.
+func (s *sink) expectError(substring string) {
+	s.expectedErrors = append(s.expectedErrors, substring)
+}
+
+// forget drops everything recorded so far, so a test asserts only what its own
+// act wrote.
+func (s *sink) forget() { s.file.Forget() }
+
+// assertNoUnexpectedError fails the test for every error record it did not
+// expect: a store that succeeds and still records an error is lying in one of
+// the two.
+func (s *sink) assertNoUnexpectedError(t *testing.T) {
+	t.Helper()
+	for _, record := range decodeRecords(t, strings.Join(s.file.Lines(), "")) {
+		message, _ := record["message"].(string)
+		if record["level"] == "error" && !slices.ContainsFunc(s.expectedErrors, func(part string) bool { return strings.Contains(message, part) }) {
+			t.Errorf("an error record nothing expected: %s", message)
+		}
+	}
 }
 
 func (s *sink) records(t *testing.T) []map[string]any {
 	t.Helper()
+	return decodeRecords(t, s.file.String())
+}
+
+// decodeRecords decodes the canonical JSONL a logger wrote.
+func decodeRecords(t *testing.T, log string) []map[string]any {
+	t.Helper()
 	var out []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(s.file.String()), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(log), "\n") {
 		if line == "" {
 			continue
 		}
@@ -67,12 +118,44 @@ func (s *sink) records(t *testing.T) []map[string]any {
 // assertLogged fails unless some record at `level` mentions `substring`.
 func (s *sink) assertLogged(t *testing.T, level, substring string) {
 	t.Helper()
+	if level == "error" {
+		s.expectError(substring)
+	}
 	for _, record := range s.records(t) {
 		if record["level"] == level && strings.Contains(record["message"].(string), substring) {
 			return
 		}
 	}
 	t.Fatalf("no %s record mentioning %q; log was:\n%s", level, substring, s.file.String())
+}
+
+// assertLoggedAt is assertLogged for a record whose operation is asserted too:
+// the name an operator's query finds it by.
+func (s *sink) assertLoggedAt(t *testing.T, operation, level, substring string) {
+	t.Helper()
+	s.assertLogged(t, level, substring)
+	for _, record := range s.records(t) {
+		if message, _ := record["message"].(string); record["level"] == level && strings.Contains(message, substring) && record["operation"] != operation {
+			t.Errorf("the record %q is of operation %v, want %s", message, record["operation"], operation)
+		}
+	}
+}
+
+// assertOnlyError fails unless the log holds exactly one error record and it
+// mentions every part.
+func (s *sink) assertOnlyError(t *testing.T, parts ...string) {
+	t.Helper()
+	said := recordsAtLevel(t, s, "error")
+	if len(said) != 1 {
+		t.Errorf("error records = %q, want exactly one", said)
+		return
+	}
+	s.expectError(said[0])
+	for _, part := range parts {
+		if !strings.Contains(said[0], part) {
+			t.Errorf("the error record = %q, want it to mention %q", said[0], part)
+		}
+	}
 }
 
 // recordsAtLevel returns every message logged at `level`, for an assertion
@@ -126,9 +209,12 @@ func (s *sink) assertContext(t *testing.T, key string, value any) {
 	t.Fatalf("no record with context %s=%v; log was:\n%s", key, value, s.file.String())
 }
 
+// newSink is a logger over a fresh sink, whose unexpected error records fail
+// the test once everything the test opened over it has closed.
 func newSink(t *testing.T) (*sink, *logging.Logger) {
 	t.Helper()
 	s := &sink{}
+	t.Cleanup(func() { s.assertNoUnexpectedError(t) })
 	return s, logging.New(&s.file, &s.stderr, true)
 }
 
@@ -237,6 +323,16 @@ func peerItem(agentID string) *storev1.StoreAgentItem {
 		Body:   "hi",
 		Id:     "u1",
 	}}}
+}
+
+// promptSaying is a prompt to an agent, of its own turn and in its own words.
+func promptSaying(agentID, turn, text string) *storev1.StoreAgentItem {
+	item := promptItem(agentID)
+	item.GetAgentPrompt().Id = &conversationv1.TurnId{Value: turn}
+	item.GetAgentPrompt().Said = &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
+		Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: text}},
+	}}}}
+	return item
 }
 
 func promptItem(agentID string) *storev1.StoreAgentItem {
@@ -563,9 +659,12 @@ func TestOpenRecordsASupersededSchemaVersionAtInfo(t *testing.T) {
 	defer second.Close() //nolint:errcheck // test teardown
 
 	// Assert
-	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
+	s.assertLoggedAt(t, "store.db.schema", "info", "the on-disk schema is a superseded version")
 	if warned := recordsAtLevel(t, s, "warn"); len(warned) != 0 {
 		t.Fatalf("a superseded schema logged %d warning(s), want none: %v", len(warned), warned)
+	}
+	if failed := recordsAtLevel(t, s, "error"); len(failed) != 0 {
+		t.Fatalf("a superseded schema logged %d error(s), want none: %v", len(failed), failed)
 	}
 }
 
@@ -649,7 +748,7 @@ func TestOpenReportsADatabaseCarryingNoSchemaStampAsAnError(t *testing.T) {
 	defer d.Close() //nolint:errcheck // test teardown
 
 	// Assert
-	s.assertLogged(t, "error", "was not created by this binary")
+	s.assertLoggedAt(t, "store.db.schema", "error", "was not created by this binary")
 }
 
 func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
@@ -670,7 +769,7 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	before := fileIdentity(t, path)
 
 	// Act
-	_, reopenLog := newSink(t)
+	s, reopenLog := newSink(t)
 	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
@@ -681,6 +780,104 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	if after := fileIdentity(t, path); after == before {
 		t.Fatalf("the superseded database file survived the nuke (identity %v unchanged), want it removed and recreated", after)
 	}
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
+}
+
+// TestOpenReplacesABulkyDatabaseOnASmallCPUBudget: a deploy waits on the store's
+// socket, which opens only after the database does. On 2026-09-09 the store met
+// an 11.5 GB events.db at a superseded version and spent minutes emptying it
+// with DROP TABLE, so the deploy gave up on it.
+//
+// THE BUDGET IS THE OPEN'S OWN CPU, never its wall clock, which measures the
+// host as much as the open.
+func TestOpenReplacesABulkyDatabaseOnASmallCPUBudget(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		version int
+		// aside is where the staged file is afterwards, empty when it is deleted.
+		aside       string
+		level, says string
+	}{
+		{name: "a superseded one is deleted", version: SchemaVersion - 1, level: "info", says: "the on-disk schema is a superseded version"},
+		{name: "a newer build's is set aside", version: SchemaVersion + 1, aside: asideAtTestNow, level: "error", says: "it is set aside as "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path, size := bulkyDatabase(t, tt.version)
+			before := fileIdentity(t, path)
+			s, log := newSink(t)
+			started := processCPU(t)
+
+			// Act
+			d, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+			spent := processCPU(t) - started
+
+			// Assert: the file was replaced rather than emptied, on little CPU.
+			if err != nil {
+				t.Fatalf("OpenWithOptions: %v", err)
+			}
+			defer d.Close() //nolint:errcheck // test teardown
+			if after := fileIdentity(t, path); after == before {
+				t.Fatalf("the open emptied the %d MiB database in place, want the file replaced", size>>20)
+			}
+			if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
+				t.Fatalf("entry rows = %d, want an empty store", got)
+			}
+			// One set aside is the staged file itself under another name, never a copy.
+			if tt.aside != "" && fileIdentity(t, path+tt.aside) != before {
+				t.Fatalf("the file at %q is not the staged one, want it given that name", path+tt.aside)
+			}
+			// The race detector's own work is no measure of the open's (see
+			// racedetector_on_test.go), so the budget alone is left out under it.
+			const budget = 500 * time.Millisecond
+			if !raceEnabled && spent > budget {
+				t.Fatalf("opening over a %d MiB database spent %v of CPU, want under %v", size>>20, spent, budget)
+			}
+			s.assertLogged(t, tt.level, tt.says)
+		})
+	}
+}
+
+// bulkyDatabase stages 64 MiB of rows at a schema version, under a table and an
+// index this binary never made.
+func bulkyDatabase(t *testing.T, version int) (path string, size int64) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "store.db")
+	staged, err := sql.Open("sqlite", "file:"+path+"?_pragma=synchronous(OFF)")
+	if err != nil {
+		t.Fatalf("staging a bulky database: %v", err)
+	}
+	if _, err := staged.Exec(fmt.Sprintf(`CREATE TABLE schema_meta (version INTEGER NOT NULL);
+	  INSERT INTO schema_meta(version) VALUES (%d);
+	  CREATE TABLE ancient_messages (session_id TEXT, seq INTEGER, payload BLOB);
+	  CREATE INDEX ancient_by_session ON ancient_messages(session_id, seq);
+	  WITH RECURSIVE n(seq) AS (SELECT 0 UNION ALL SELECT seq + 1 FROM n WHERE seq < 63)
+	  INSERT INTO ancient_messages SELECT 's' || seq, seq, zeroblob(1048576) FROM n;`, version)); err != nil {
+		t.Fatalf("staging a bulky schema: %v", err)
+	}
+	if err := staged.Close(); err != nil {
+		t.Fatalf("closing the staged database: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat the staged database: %v", err)
+	}
+	if info.Size() < 64<<20 {
+		t.Fatalf("staged %d bytes, want at least 64 MiB to discard", info.Size())
+	}
+	return path, info.Size()
+}
+
+// processCPU is the CPU this test process has used, user and system together.
+// No test of the package runs in parallel with another, so a difference of two
+// reads is what ran between them.
+func processCPU(t *testing.T) time.Duration {
+	t.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		t.Fatalf("getrusage: %v", err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
 }
 
 func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
@@ -705,7 +902,7 @@ func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
 	}
 
 	// Act
-	_, reopenLog := newSink(t)
+	s, reopenLog := newSink(t)
 	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
@@ -723,6 +920,7 @@ func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
 			t.Errorf("the nuke left the stale sibling %q behind", sibling)
 		}
 	}
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
 }
 
 // failFirstOpen makes Open's first attempt fail with err.
@@ -903,14 +1101,37 @@ func TestCompareTables(t *testing.T) {
 }
 
 func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
-	// Arrange
+	// Arrange: a row in every table a client reads back after a restart: a
+	// prompted agent, a spawned one still live, a live detached run and a
+	// concluded one, residue and its shape, a locator, a shell claim, and a
+	// cursor with its carry.
 	path := filepath.Join(t.TempDir(), "store.db")
 	_, log := newSink(t)
 	first, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	writeOK(t, first, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
+	seeded := batch(
+		stampedTurn(pageEntry("w1", "u1", "agent-1", promptItem("agent-1")), "turn-1"),
+		pageEntry("w2", "u2", "agent-1", frameItem(activityFrame("agent-1", "act-1", subagentStart("agent-2")))),
+		pageEntry("w3", "u3", "agent-1", frameItem(detachedFrame("agent-1", detachedBashRun("run-live", "act-live")))),
+		pageEntry("w4", "u4", "agent-1", frameItem(detachedFrame("agent-1", detachedBashRun("run-done", "act-done")))),
+		bashEntry("w5", "bash:act-done:terminal", "act-done", bashSuccess()),
+		unservedEntry("w6", "u6", &storev1.StoreUnservedItem{UnservedItem: &storev1.StoreUnservedItem_VendorSpecific{VendorSpecific: &storev1.StoreVendorSpecific{Kind: "hook", Raw: rawRecord("hook")}}}),
+	)
+	seeded.AgentLocators = []*storev1.AgentLocator{{VendorTaskId: "task-1", Agent: &conversationv1.AgentId{Value: "agent-2"}}}
+	seeded.CursorAdvance = &storev1.CursorState{FileId: "12:34", Path: "/t/a.jsonl", Offset: 42, Carry: []byte("half a li"), Conversion: currentConversion()}
+	seeded.ShellRunClaims = []*storev1.ShellRunClaim{runClaim("task-2", "act-live")}
+	shapes := []*storev1.ShapeObservation{observation("h1", "hook", "{a:string}", "{}", 1000)}
+	if _, err := first.WriteBatch(ctx(), "producer", WriteInteractive, seeded, shapes); err != nil {
+		t.Fatalf("seeding the database: %v", err)
+	}
+	before := storedRows(t, first)
+	for _, table := range []string{"agent", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "residue_shapes", "shell_run_claim", "turn_prompt", "vendor_task", "write_ledger"} {
+		if len(before[table]) == 0 {
+			t.Fatalf("the seeding left %q empty, so nothing here would notice it being emptied", table)
+		}
+	}
 	first.Close() //nolint:errcheck // reopened below
 
 	// Act
@@ -921,10 +1142,45 @@ func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
 	}
 	defer second.Close() //nolint:errcheck // test teardown
 
-	// Assert: the row survived, so nothing was discarded.
-	if got := scalar[int](t, second, `SELECT COUNT(*) FROM entry`); got != 1 {
-		t.Fatalf("entry rows = %d, want 1", got)
+	// Assert: every row of every table is exactly as the first life left it.
+	after := storedRows(t, second)
+	for _, table := range schemaTables {
+		if !slicesEqual(after[table], before[table]) {
+			t.Errorf("table %q = %v after the reopen, want %v", table, after[table], before[table])
+		}
 	}
+}
+
+// storedRows is every row of every table of the database, by table, each row
+// as one string holding every column.
+func storedRows(t *testing.T, d *DB) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, table := range schemaTables {
+		rows, err := d.sql.Query(`SELECT * FROM ` + table + ` ORDER BY rowid`)
+		if err != nil {
+			t.Fatalf("reading table %q: %v", table, err)
+		}
+		columns, err := rows.Columns()
+		if err != nil {
+			t.Fatalf("columns of %q: %v", table, err)
+		}
+		for rows.Next() {
+			values := make([]any, len(columns))
+			into := make([]any, len(columns))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			if err := rows.Scan(into...); err != nil {
+				t.Fatalf("scanning a row of %q: %v", table, err)
+			}
+			out[table] = append(out[table], fmt.Sprintf("%v", values))
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			t.Fatalf("reading the rows of %q: %v", table, err)
+		}
+	}
+	return out
 }
 
 func TestOpenLeavesTheFileOfAMatchingDatabaseInPlace(t *testing.T) {
@@ -1161,7 +1417,7 @@ func TestOpenRecordsAFailedLineageIndexBuildThroughItsLogger(t *testing.T) {
 func TestOpenReportsAFailedLineageIndexBuildAsAStorageFailure(t *testing.T) {
 	// Arrange
 	path := squattedIndexDatabase(t)
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1174,6 +1430,7 @@ func TestOpenReportsAFailedLineageIndexBuildAsAStorageFailure(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("err = %v, want ErrStorage", err)
 	}
+	s.assertLogged(t, "error", "building the missing lineage indexes in place failed")
 }
 
 func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
@@ -1181,7 +1438,7 @@ func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
 	// an index is an optimization — its failure must not discard the record.
 	path := squattedIndexDatabase(t)
 	before := fileIdentity(t, path)
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1194,6 +1451,7 @@ func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
 	if after := fileIdentity(t, path); after != before {
 		t.Fatalf("file identity = %v, want the database's own file %v left in place", after, before)
 	}
+	s.assertLogged(t, "error", "building the missing lineage indexes in place failed")
 }
 
 func TestOpenRefusesAMalformedSlowQueryThreshold(t *testing.T) {
@@ -1269,6 +1527,7 @@ func TestSettingAnUnreadableDatabaseAsideIsOneErrorRecordNamingTheCauseAndTheFil
 		t.Fatalf("OpenWithOptions = %v, want the file removed and recreated", err)
 	}
 	defer d.Close() //nolint:errcheck // test teardown
+	s.assertOnlyError(t, "it is set aside as ")
 	var errored []map[string]any
 	for _, record := range s.records(t) {
 		if record["operation"] == "store.db.schema" && record["level"] == "error" {
@@ -1495,9 +1754,7 @@ func TestAStartThatFailsForAnotherReasonThanTheFileChangesNothing(t *testing.T) 
 			if after := filesBeside(t, path); !maps.Equal(after, before) {
 				t.Error("the files are no longer what they were, byte for byte")
 			}
-			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "left as they are") || !strings.Contains(said[0], failure.Error()) {
-				t.Errorf("error records = %q, want one that names the cause", said)
-			}
+			s.assertOnlyError(t, "left as they are", failure.Error())
 		})
 	}
 }
@@ -1568,9 +1825,7 @@ func TestDamageIsBelievedOnlyWhenReadAndSaidAgain(t *testing.T) {
 			if len(after) != len(before) {
 				t.Errorf("%d files, want the %d there were: nothing is set aside", len(after), len(before))
 			}
-			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], tt.says) {
-				t.Errorf("error records = %q, want one saying %q", said, tt.says)
-			}
+			s.assertOnlyError(t, tt.says)
 			// What the first try said stays on record, whatever the second one does.
 			s.assertLogged(t, "info", damaged.Error())
 		})
@@ -1602,9 +1857,7 @@ func TestOpenRefusesASymbolicLinkToAFileItCannotRead(t *testing.T) {
 	if after := filesBeside(t, path); !maps.Equal(after, before) {
 		t.Error("the files are no longer what they were, byte for byte")
 	}
-	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "is not a regular file") {
-		t.Errorf("error records = %q, want one", said)
-	}
+	s.assertOnlyError(t, "is not a regular file")
 }
 
 // versionThatCannotBeRead replaces the version by a value longer than SQLite
@@ -1637,9 +1890,7 @@ func TestAStartThatCannotReadTheVersionChangesNothing(t *testing.T) {
 	if after := filesBeside(t, path); !maps.Equal(after, before) {
 		t.Error("the files are no longer what they were, byte for byte")
 	}
-	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "reading the schema's version") {
-		t.Errorf("error records = %q, want one that names the read", said)
-	}
+	s.assertOnlyError(t, "reading the schema's version")
 }
 
 func TestInspectSchemaTellsAStrangeVersionFromOneItCannotRead(t *testing.T) {
@@ -1683,7 +1934,7 @@ func TestOpenRefusesADirectoryAtTheDatabasePathAndLeavesItIntact(t *testing.T) {
 	if err := os.WriteFile(witness, []byte("do not delete me"), 0o600); err != nil {
 		t.Fatalf("stage the directory's contents: %v", err)
 	}
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1699,6 +1950,7 @@ func TestOpenRefusesADirectoryAtTheDatabasePathAndLeavesItIntact(t *testing.T) {
 	if _, statErr := os.Stat(witness); statErr != nil {
 		t.Fatalf("the directory's contents were removed: %v", statErr)
 	}
+	s.assertOnlyError(t, "left as they are, because nothing says")
 }
 
 func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
@@ -1711,7 +1963,7 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 			t.Fatalf("stage %q: %v", name, err)
 		}
 	}
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1728,6 +1980,36 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 	if data, readErr := os.ReadFile(path + "-shm"); readErr == nil && string(data) == "garbage" {
 		t.Fatal("the stale -shm survived the recreate")
 	}
+	s.assertOnlyError(t, "it is set aside as ")
+}
+
+// TestRemoveDatabaseFilesTakesTheWalSiblingsToo is about the removal alone:
+// over a whole open SQLite clears a stale WAL beside an empty database itself,
+// so what the store removed cannot be told from the outside.
+func TestRemoveDatabaseFilesTakesTheWalSiblingsToo(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	path := filepath.Join(dir, "store.db")
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.WriteFile(name, []byte("stale"), 0o600); err != nil {
+			t.Fatalf("stage %q: %v", name, err)
+		}
+	}
+
+	// Act
+	err := removeDatabaseFiles(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("removeDatabaseFiles: %v", err)
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("reading the directory: %v", err)
+	}
+	if len(left) != 0 {
+		t.Fatalf("left behind = %v, want the database and both its siblings removed", left)
+	}
 }
 
 func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
@@ -1743,7 +2025,7 @@ func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 		t.Fatalf("chmod: %v", err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1753,6 +2035,7 @@ func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 		d.Close() //nolint:errcheck // test teardown
 		t.Fatal("OpenWithOptions succeeded on a read-only directory holding a garbage file")
 	}
+	s.assertOnlyError(t, "so the store does not start")
 }
 
 func TestOpenStatesTheFailureToRecreateAfterTheSupersededFileIsGone(t *testing.T) {

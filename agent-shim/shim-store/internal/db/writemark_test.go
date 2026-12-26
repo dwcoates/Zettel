@@ -327,20 +327,25 @@ func TestAMarkOutlivesTheStoreProcessThatMintedIt(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "store.db")
 	before := openMarkFile(t, path)
-	oldest := promptLine(t, before, "w-first", "prompt:first")
+	updated := promptLine(t, before, "w-first", "prompt:first")
+	removed := promptLine(t, before, "w-second", "prompt:second")
 	seedBook(t, before, "agent-1", 2)
 	mark := markNow(t, before, "agent-1")
 	closeMarkFile(t, before)
 	after := openMarkFile(t, path)
 	defer closeMarkFile(t, after)
 	promptLine(t, after, "w-first-again", "prompt:first")
+	healBatch(t, after, 200, 2, nil, retirement("prompt:second", 2))
 
 	// Act
 	lines := resumed(t, after, "agent-1", mark)
 
 	// Assert
-	if len(lines) != 1 || lines[0].Line.GetAt().GetValue() != oldest {
-		t.Fatalf("lines = %v, want the one line %q updated since", lines, oldest)
+	if len(lines) != 2 || lines[0].Line.GetAt().GetValue() != updated || lines[1].Line.GetAt().GetValue() != removed {
+		t.Fatalf("lines = %v, want %q updated since and %q retired since", lines, updated, removed)
+	}
+	if lines[0].Retired || !lines[1].Retired {
+		t.Fatalf("retired = %v, %v; want the second alone", lines[0].Retired, lines[1].Retired)
 	}
 }
 

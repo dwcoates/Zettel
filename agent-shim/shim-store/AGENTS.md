@@ -18,7 +18,7 @@ through `storeread.v1` alone. That is held by construction, never by care:
   `server.ReadServer`, whose mux mounts `StoreRead` alone: a producer's verb
   sent there finds no such procedure
   (`TestTheReadOnlySocketServesNoProducerVerb`,
-  `integration/readonly_test.go`).
+  `internal/server/read_test.go`).
 - `ReadServer` holds `db.ReadOnly`, whose method set is pinned to the three
   page reads (`TestReadOnlyExposesOnlyPageReads`) and which reads on the
   `query_only` read pool, so SQLite itself refuses a write.
@@ -1483,23 +1483,25 @@ whole module end to end over a socket).
   cleanup.
 - Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1` from `TestMain`.
   Nothing here ever calls a vendor.
-- **`integration/` asserts on record KIND AND FIELD SET, never on detail prose.**
-  A refusal subject scopes to the operation that owns it (`recordsAtOperation`),
-  counts it (`assertExactlyOneNormalRecord`, or
-  `assertExactlyOneNormalRecordAtLevel` for a class recorded at neither `warn`
-  nor `error` — every error is logged exactly once by its owning layer, whatever
-  severity its class carries), and asserts the correlation keys the refusal is
-  looked up by (`refusal_site` AND `refusal_kind` together, `watch_token_hash`, `rpc`,
-  `write_id`, `task_id`) — `assertRefusalKeys` is the helper for the first pair. A level
-  filter alone is not an assertion: "some warn was logged" passes for a reclaimed
-  socket or a slow query as readily as for the thing under test.
-- **`assertNoDatabaseTouch` is scoped by `request_id` and needs `verbose: true`.**
-  It proves one refused request never opened a transaction, by finding no
-  statement trace carrying that request's id. It carries no per-window positive
-  control on purpose — a refusal is often the only call in its window — so the
-  control is the global one,
-  `TestAnAcceptedRequestDoesLeaveAStatementRecordCarryingItsId`, which fails the
-  moment the store stops leaving the mark the scan looks for.
+- **`integration/` holds only what needs a running store**: the process's life
+  (SIGTERM, a killed predecessor, a rival, a wedged boot) and the wiring from
+  the socket to the database and back. A refusal, a record, a page, a row or a
+  round trip is a unit test in `internal/server` or `internal/db`.
+  - Its cases share ONE canonical store (`canonicalStore`), each on a book or a
+    run named after its own test. A case starts its own (`startStore`) only when
+    its subject is the process's life or an option it boots with.
+  - No case that shares the canonical store may make it write an error record:
+    the suite fails on one when it stops the store (`endCanonicalStore`).
+  - How the harness runs a store and explains one that did not come up is
+    `internal/storeprocess`, unit-tested there.
+- **A refusal test asserts the record's KIND AND FIELD SET, never detail prose.**
+  It asserts the refusal's one record (`internal/server`'s `oneNormalRecord`:
+  every error is logged exactly once by its owning layer, whatever severity its
+  class carries) and the correlation keys the refusal is looked up by
+  (`refusal_site` AND `refusal_kind` together, `watch_token_hash`, `rpc`,
+  `write_id`, `task_id`).
+- **That a refused request never touched the database** is asserted on the fake
+  `Store`, which counts its calls (`TestAServerOriginRefusalNeverReachesTheStore`).
 - Store-side fixture keys reproduce the producers' real spellings exactly:
   `bash:<run>:start` / `bash:<run>:tail` / `bash:<run>:terminal`,
   `detached:<work id>` for an announcement,
@@ -1520,19 +1522,14 @@ whole module end to end over a socket).
   conversion layer between them.
 - **A LEVEL FILTER IS NOT AN ASSERTION.** `len(warnings) != 0` passes for a
   reclaimed socket or a slow query as readily as for the thing under test; narrow
-  to the `operation` and assert the context keys. Likewise
-  `assertNoDatabaseTouch` is scoped by `request_id` against the verbose statement
-  traces (start the store with `verbose: true` and send the header), and a
-  POSITIVE CONTROL subject fails if an accepted write ever stops leaving that
-  mark — without it the negative assertions rot back into vacuity, which is
-  exactly what they had done.
+  to the `operation` and assert the context keys.
 - Fixtures must build CONTRACT-VALID messages, or they test a refusal by
   accident: residue carries its `raw` record, a page line's envelope agrees with
   its frame, and a detached run's handle and unit id are DIFFERENT strings unless
   the subject is specifically about their converging.
-- The harness's `restart()` does NOT remove the socket, and a SIGKILL variant
-  leaves one behind on purpose: removing it masked the reclaim path entirely, so
-  no subject ever reached it.
+- The harness's `restartAfterKill` does NOT remove the socket the killed store
+  left behind: removing it would mask the reclaim path entirely, so no subject
+  would ever reach it.
 - Collect every failure in a run before fixing any of them; never fail fast.
 - Maintain at least 90% statement coverage. Until the measured store baseline
   reaches that target, never reduce it, report the gap explicitly, and add
@@ -1553,10 +1550,9 @@ a number that started failing.
 
 | Bound | Where | Old | New | Basis |
 | --- | --- | --- | --- | --- |
-| `readyTimeout` | `integration/helpers_test.go` | 30s | 2s | `integration` package healthy max 0.62s (the store binary is built once in `TestMain`; every boot lands under 100ms) |
-| `shutdownTimeout` | `integration/helpers_test.go` | 20s | 2s | same basis as `readyTimeout` |
-| `callTimeout` | `integration/helpers_test.go` | 30s | 2s | same basis as `readyTimeout` |
-| `streamTimeout` | `integration/helpers_test.go` | 30s | 2s | same basis as `readyTimeout` |
+| `shutdownTimeout` | `integration/helpers_test.go` | 20s | 2s | `integration` package healthy max 0.62s (the store binary is built once in `TestMain`; every boot lands under 100ms) |
+| `callTimeout` | `integration/helpers_test.go` | 30s | 2s | same basis as `shutdownTimeout` |
+| `streamTimeout` | `integration/helpers_test.go` | 30s | 2s | same basis as `shutdownTimeout` |
 | `openBound` | `internal/server/flush_test.go` | 10s | 1s | `internal/server` package healthy max 0.01s (in-process `httptest.Server` over a fake `Store`, no real I/O); floored above a literal 3x because the package's timings round to 0.00–0.01s and a sub-30ms bound would be fragile under `-race` scheduler/GC jitter |
 | inline shutdown bounds (x3) | `internal/server/server_test.go` | 5s, 10s, 5s | 1s each | same basis and floor as `openBound` |
 

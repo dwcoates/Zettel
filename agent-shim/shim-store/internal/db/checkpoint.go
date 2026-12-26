@@ -423,7 +423,7 @@ func (d *DB) readWALUnderWriter(ctx context.Context) (walIndex, time.Duration, e
 // abandoned, and anything else is a storage failure naming which reading it
 // was.
 func walReadingFailure(err error, format string, args ...any) error {
-	if isContextError(err) {
+	if IsContextError(err) {
 		return err
 	}
 	return storagef(err, format, args...)
@@ -496,7 +496,7 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 			d.checkpointDone(result, err)
 		}
 		if err != nil {
-			if isContextError(err) {
+			if IsContextError(err) {
 				return
 			}
 			arm()

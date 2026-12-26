@@ -124,7 +124,7 @@ func TestPeerDeliveryAnswersTheRootOfASubagentBook(t *testing.T) {
 
 func TestPeerDeliveryRefusesAnEndHeldByTwoSessions(t *testing.T) {
 	// Arrange: one delivery filed as received by two sessions breaks the index's invariant.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, deliveredLine("u1", "session-b", "m-1"))
 	writeOK(t, d, deliveredLine("u2", "session-c", "m-1"))
 
@@ -135,6 +135,7 @@ func TestPeerDeliveryRefusesAnEndHeldByTwoSessions(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("PeerDelivery = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", err.Error())
 }
 
 func TestPeerDeliveryRecordsTheAmbiguousEndAtError(t *testing.T) {

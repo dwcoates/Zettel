@@ -291,5 +291,5 @@ func (d *DB) endTx(tx *sql.Tx, fields logging.Fields) {
 	if err == nil || errors.Is(err, sql.ErrTxDone) {
 		return
 	}
-	d.refuse(fields, storagef(err, "ending the transaction")) //nolint:errcheck // recorded here; the caller has already returned
+	d.refuse(fields, rollbackFailure(err)) //nolint:errcheck // recorded here; the caller has already returned
 }

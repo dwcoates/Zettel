@@ -150,7 +150,7 @@ func (m *storeMetrics) observeCheckpoint(result CheckpointResult, err error, too
 	}
 	outcome := checkpointCopied
 	switch {
-	case isContextError(err):
+	case IsContextError(err):
 		outcome = checkpointCanceled
 	case err != nil:
 		outcome = checkpointFailed

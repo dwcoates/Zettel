@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,6 +116,44 @@ func TestStoreListenersFailTheBootWhenTheHolderCannotGrant(t *testing.T) {
 				t.Fatalf("records = %+v, want the failed take at ERROR", storeRecords(t, sink))
 			}
 		})
+	}
+}
+
+// TestTheHoldersSocketNamesAreTheManifests: the holder serves the sockets
+// under the names its requirement gives them, and the store asks for them by
+// its own constants, so the two spellings are held together here.
+func TestTheHoldersSocketNamesAreTheManifests(t *testing.T) {
+	// Arrange
+	raw, err := os.ReadFile("requirements.json")
+	if err != nil {
+		t.Fatalf("reading the store's requirements: %v", err)
+	}
+	var manifest struct {
+		Requirements []struct {
+			ID      string `json:"id"`
+			Sockets []struct {
+				Name string `json:"name"`
+			} `json:"sockets"`
+		} `json:"requirements"`
+	}
+
+	// Act
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("decoding the store's requirements: %v", err)
+	}
+	var names []string
+	for _, requirement := range manifest.Requirements {
+		if requirement.ID != "socket-holder-store" {
+			continue
+		}
+		for _, socket := range requirement.Sockets {
+			names = append(names, socket.Name)
+		}
+	}
+
+	// Assert
+	if want := []string{holderStoreSocket, holderReadSocket}; !slices.Equal(names, want) {
+		t.Fatalf("the manifest's holder serves %q, want the names the store takes %q", names, want)
 	}
 }
 

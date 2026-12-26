@@ -148,6 +148,13 @@ func TestEndOutcome(t *testing.T) {
 
 // ---- unary requests ----
 
+// interruptedStatement is the driver's error for a statement whose caller hung
+// up as it returned: SQLITE_INTERRUPT.
+type interruptedStatement struct{}
+
+func (interruptedStatement) Error() string { return "interrupted (9)" }
+func (interruptedStatement) Code() int     { return 9 }
+
 func TestAUnaryRequestIsTimedToItsAnswer(t *testing.T) {
 	tests := []struct {
 		name string
@@ -184,6 +191,19 @@ func TestAUnaryRequestIsTimedToItsAnswer(t *testing.T) {
 			ask: func(t *testing.T) map[string]metricstest.Sample {
 				store := newFakeStore()
 				store.cursorsErr = fmt.Errorf("%w: reading cursors: %w", db.ErrStorage, context.Canceled)
+				h := newHarness(t, store, 0)
+				h.server.rpcs.now = tickingClock()
+				if _, err := h.client.GetSidecarCursors(context.Background(), connect.NewRequest(&storev1.GetSidecarCursorsRequest{})); err != nil {
+					t.Fatalf("GetSidecarCursors: %v", err)
+				}
+				return metricstest.Gather(t, h.server.Metrics())
+			},
+		},
+		{
+			name: "a statement the driver interrupted for its caller", want: oneRequest("GetSidecarCursors", "canceled"),
+			ask: func(t *testing.T) map[string]metricstest.Sample {
+				store := newFakeStore()
+				store.cursorsErr = fmt.Errorf("%w: reading cursors: %w", db.ErrStorage, interruptedStatement{})
 				h := newHarness(t, store, 0)
 				h.server.rpcs.now = tickingClock()
 				if _, err := h.client.GetSidecarCursors(context.Background(), connect.NewRequest(&storev1.GetSidecarCursorsRequest{})); err != nil {

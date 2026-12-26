@@ -284,7 +284,7 @@ func (d *DB) pruneLedgerBatch(ctx context.Context, after string, transaction int
 	began := d.mono()
 	lockWait = began.Sub(started)
 	if err != nil {
-		if isContextError(err) {
+		if IsContextError(err) {
 			return sweptBatch{}, d.refuse(base, err)
 		}
 		return sweptBatch{}, d.refuse(base, storagef(err, "begin ledger sweep transaction"))
@@ -387,10 +387,10 @@ func (d *DB) SweepWriteLedger(ctx context.Context, interval time.Duration) {
 		// of them on the first pass, then only what was written since. A
 		// failure is recorded by the store at the failing statement; only a
 		// shutdown ends the sweeps early.
-		if _, err := d.SweepHookLines(ctx); err != nil && isContextError(err) {
+		if _, err := d.SweepHookLines(ctx); err != nil && IsContextError(err) {
 			return
 		}
-		if _, err := d.PruneWriteLedger(ctx); err != nil && isContextError(err) {
+		if _, err := d.PruneWriteLedger(ctx); err != nil && IsContextError(err) {
 			return
 		}
 		select {

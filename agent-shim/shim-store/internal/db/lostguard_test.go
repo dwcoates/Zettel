@@ -181,7 +181,7 @@ func TestALateStreamPlaneLostClosesARunAnnouncedAfterItEnded(t *testing.T) {
 
 func TestCloseOnHeldEndingReportsAStorageFailure(t *testing.T) {
 	// Arrange: a transaction already ended fails the lookup.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	tx, err := d.sql.Begin()
 	if err != nil {
 		t.Fatalf("begin: %v", err)
@@ -197,6 +197,7 @@ func TestCloseOnHeldEndingReportsAStorageFailure(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("err = %v, want ErrStorage", err)
 	}
+	s.assertOnlyError(t, "reading the detached work of origin unit", "toolu_sub")
 }
 
 func TestALateStreamPlaneLostOverARowThatCannotBeDecodedIsAStorageFailure(t *testing.T) {

@@ -170,7 +170,7 @@ func (d *DB) readHookCandidates(ctx context.Context, base logging.Fields, after 
 func (d *DB) dropHookLines(ctx context.Context, base logging.Fields, hooks []hookRow) (int64, error) {
 	tx, release, err := d.beginTimedBulkWrite(ctx, StatementHookSweep, base, int64(len(hooks)))
 	if err != nil {
-		if isContextError(err) {
+		if IsContextError(err) {
 			return 0, d.refuse(base, err)
 		}
 		return 0, d.refuse(base, storagef(err, "begin hook sweep transaction"))

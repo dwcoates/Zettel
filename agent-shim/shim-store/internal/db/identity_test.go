@@ -46,6 +46,9 @@ func TestWriteBatchSkipsAnUpsertThatMovesTheRowToAnotherBook(t *testing.T) {
 	// it cannot contextualize; the skip is still RETURNED in result.Skipped
 	// (asserted above) for the sidecar to summarize.
 	s.assertLogged(t, "debug", "the stored row is kept")
+	if _, err := d.OpenPage(ctx(), "agent-2", Repaint()); !errors.Is(err, ErrUnknownAgent) {
+		t.Fatalf("OpenPage of the book the entry named = %v, want ErrUnknownAgent: a skipped entry opens no book", err)
+	}
 }
 
 // TestABookConflictEntryDoesNotLoseItsLegitimateSiblings is the no-data-loss
@@ -164,6 +167,7 @@ func TestWriteBatchRefusesAPageLineWhoseBookDisagreesWithItsFrame(t *testing.T) 
 	if got := RefusalSite(err); got != SitePageBookMismatch {
 		t.Fatalf("site = %q (error: %v), want %q", got, err, SitePageBookMismatch)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.serveable_frame.page_agent_id")
 }
 
 func TestWriteBatchRefusesAPromptWhoseBookDisagreesWithItsRecipient(t *testing.T) {
@@ -223,6 +227,7 @@ func TestWriteBatchRefusesVendorSpecificResidueWithNoRawRecord(t *testing.T) {
 	if got := RefusalSite(err); got != SiteResidueRawUnset {
 		t.Fatalf("site = %q (error: %v), want %q", got, err, SiteResidueRawUnset)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.unserved_item.vendor_specific.raw")
 }
 
 func TestWriteBatchRefusesUnknownResidueWithNoRawRecord(t *testing.T) {
@@ -239,6 +244,7 @@ func TestWriteBatchRefusesUnknownResidueWithNoRawRecord(t *testing.T) {
 	if got := RefusalSite(err); got != SiteResidueRawUnset {
 		t.Fatalf("site = %q (error: %v), want %q", got, err, SiteResidueRawUnset)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.unserved_item.unknown.raw")
 }
 
 func TestWriteBatchRefusesUnparsedResidueWithEmptyRawBytes(t *testing.T) {
@@ -255,6 +261,7 @@ func TestWriteBatchRefusesUnparsedResidueWithEmptyRawBytes(t *testing.T) {
 	if got := RefusalSite(err); got != SiteResidueRawUnset {
 		t.Fatalf("site = %q (error: %v), want %q", got, err, SiteResidueRawUnset)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.unserved_item.unparsed.raw")
 }
 
 func TestAKeepaliveIsRefusedAsRetired(t *testing.T) {
@@ -269,6 +276,7 @@ func TestAKeepaliveIsRefusedAsRetired(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) || RefusalSite(err) != SiteKeepaliveRetired {
 		t.Fatalf("WriteBatch = %v (site %q), want ErrInvalid at %q", err, RefusalSite(err), SiteKeepaliveRetired)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.unserved_item.keepalive")
 }
 
 func TestARefusedKeepaliveWritesNoRow(t *testing.T) {
@@ -360,6 +368,7 @@ func TestEveryOtherKindChangeIsStillRefused(t *testing.T) {
 			if got := RefusalSite(err); got != SiteUpsertChangesIdentity {
 				t.Fatalf("site = %q (error: %v), want %q", got, err, SiteUpsertChangesIdentity)
 			}
+			assertRefusedField(t, err, "entries[0].agent_update")
 		})
 	}
 }

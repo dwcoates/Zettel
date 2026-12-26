@@ -14,7 +14,8 @@ package integration
 // What the store then does with those batches -- takes a retired line out of
 // every page, tells a standing watch on the `retired` arm, and restamps an
 // unchanged row in place without publishing it -- is the store's own, tested
-// in shim-store's suite (integration/heal_test.go, internal/db/write_test.go).
+// in shim-store's unit tests (internal/db/retire_test.go,
+// internal/db/write_test.go and internal/server/server_test.go).
 // Here the store is the fake, holding the pre-versioning cursor.
 
 import (

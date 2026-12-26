@@ -127,11 +127,8 @@ func TestUnsubscribeIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestPublishAbsorbsABurstOfTheWholeBuffer is the load-independent statement of
-// what the integration suite's default-buffer test claims: a burst up to the
-// buffer's capacity is absorbed, and no subscriber is ended. The integration
-// test can only observe this through a real store on a shared box; here the
-// claim is decided by the fan-out itself.
+// TestPublishAbsorbsABurstOfTheWholeBuffer: a burst up to the buffer's capacity
+// is absorbed, and no subscriber is ended.
 func TestPublishAbsorbsABurstOfTheWholeBuffer(t *testing.T) {
 	// Arrange.
 	const buffer = 4096
@@ -158,11 +155,9 @@ func TestPublishAbsorbsABurstOfTheWholeBuffer(t *testing.T) {
 }
 
 // TestTheDefaultBufferExceedsADaemonBounceBurst pins the shipped default above
-// the burst the integration suite declares absorbable, so shrinking the default
-// fails here rather than as a timing-shaped flake in an integration run.
+// the burst a watcher must absorb without being ended.
 func TestTheDefaultBufferExceedsADaemonBounceBurst(t *testing.T) {
-	// Arrange. 4096 is the burst the store's default-buffer integration test
-	// writes, itself SUBSTANTIALLY above the ~1k a daemon bounce can burst.
+	// Arrange. 4096 is SUBSTANTIALLY above the ~1k a daemon bounce can burst.
 	const declaredAbsorbableBurst = 4096
 
 	// Act.

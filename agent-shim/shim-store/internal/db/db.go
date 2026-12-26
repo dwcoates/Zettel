@@ -38,7 +38,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"modernc.org/sqlite"
+	_ "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 	"zettel/logging/logsite"
 	"zettel/shim-store/internal/logging"
@@ -559,16 +559,6 @@ var reopenAfterNuke = openAt
 // openFirst is openAt too, for Open's first attempt: a test cannot have a disk
 // fill up or a drive fail, nor wait out the bound on another process's lock.
 var openFirst = openAt
-
-// sqliteCode is the primary result code of the SQLite error in err, and false
-// when there is none.
-func sqliteCode(err error) (int, bool) {
-	var failed *sqlite.Error
-	if !errors.As(err, &failed) {
-		return 0, false
-	}
-	return failed.Code() & 0xff, true
-}
 
 // unreadableDatabase reports whether err is SQLite saying that the file is no
 // database, or a damaged one.

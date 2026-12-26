@@ -50,8 +50,8 @@ the spoken term would clash in code.
   refused request at info and never re-logs a storage failure.
 - **Tests.** Unit tests beside the code prove every graph rule and every
   response arm; `integration/` boots the real binary only for what needs the
-  process (the wire, a restart keeping the graph, SIGTERM, the singleton
-  socket). No other Zettel system runs in either tier.
+  process (the wire, a restart keeping the graph, SIGTERM). No other Zettel
+  system runs in either tier.
 
 Run the suites with:
 

@@ -43,9 +43,16 @@ func main() {
 	dbPath := flag.String("db", filepath.Join(home.Library(), "learn.db"), "graph database path")
 	logPath := flag.String("log", filepath.Join(home.Log(), "learn.log"), "log file path (size-capped, rotated)")
 	flag.Parse()
-	if err := run(*socketPath, *dbPath, *logPath); err != nil {
-		os.Exit(1)
+	os.Exit(exitStatus(run(*socketPath, *dbPath, *logPath)))
+}
+
+// exitStatus is the process's exit status for run's answer. run has already
+// recorded the failure.
+func exitStatus(err error) int {
+	if err != nil {
+		return 1
 	}
+	return 0
 }
 
 // run opens the log, reports the build, opens the graph and serves until a

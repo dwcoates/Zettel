@@ -63,28 +63,64 @@ const shutdownGrace = 5 * time.Second
 const pprofBootFailureGrace = 5 * time.Second
 
 func main() {
-	zettel, err := zettelhome.Resolve()
-	if err != nil {
-		reportFatal(bootstrapError{err}, os.Stderr)
+	opts, err := parseOptions(os.Args[1:], os.Getenv)
+	switch {
+	case isBootstrapError(err):
+		reportFatal(err, os.Stderr)
 		os.Exit(1)
-	}
-	socketPath := flag.String("socket", socketDefault(zettel), "UDS path to serve store.v1.ShimStore on; defaults to $"+server.EnvSocket+" when set")
-	dbPath := flag.String("db", filepath.Join(zettel.Store(), "events.db"), "SQLite database path")
-	logPath := flag.String("log", filepath.Join(zettel.Log(), "shim-store.log"), "log file path (size-capped, rotated into N generations)")
-	pprofAddr := flag.String("pprof", envStr(pprofEnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
-	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the store listens on an ephemeral loopback port and advertises it in targets/store.json under it. Empty = OFF; the launchd plist passes it")
-	watchBuffer := flag.Int("watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open")
-	holderPath := flag.String("holder", "", "the socket holder's control socket: the store takes both its listeners from it instead of binding them, so its sockets outlive every restart. Empty = the store binds its own sockets (a test harness's private store)")
-	readSocketPath := flag.String("read-socket", "", "UDS path to serve storeread.v1.StoreRead, the read-only face, on; empty = beside --socket (store.sock → store-read.sock), which is where the daemon dials it")
-	flag.Parse()
-	if *readSocketPath == "" {
-		*readSocketPath = storesocket.ReadPath(*socketPath)
+	case errors.Is(err, flag.ErrHelp):
+		os.Exit(0)
+	case err != nil:
+		// The flag set has already said what it refused, beside its usage.
+		os.Exit(2)
 	}
 
-	if err := run(*socketPath, *readSocketPath, *holderPath, *dbPath, *logPath, *pprofAddr, *metricsRoot, *watchBuffer); err != nil {
+	if err := run(opts.socket, opts.readSocket, opts.holder, opts.db, opts.log, opts.pprof, opts.metricsRoot, opts.watchBuffer); err != nil {
 		reportFatal(err, os.Stderr)
 		os.Exit(1)
 	}
+}
+
+// options are what one command line and one environment resolve to, a field
+// per flag.
+type options struct {
+	socket, readSocket, holder, db, log, pprof, metricsRoot string
+	watchBuffer                                             int
+}
+
+// parseOptions reads the store's flags from args, taking the defaults the
+// environment names from getenv. It is main's whole reading of the command
+// line and the environment, so which of the two wins is tested without a
+// process.
+//
+// AN EXPLICIT FLAG ALWAYS BEATS THE ENVIRONMENT, because a variable only ever
+// supplies a flag's default value.
+//
+// A home that cannot be resolved is a bootstrap error. A command line the flag
+// set refuses is returned after the flag set has written its complaint and the
+// usage to stderr, and -h is flag.ErrHelp.
+func parseOptions(args []string, getenv func(string) string) (options, error) {
+	zettel, err := zettelhome.ResolveWith(getenv)
+	if err != nil {
+		return options{}, bootstrapError{err}
+	}
+	var opts options
+	flags := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	flags.StringVar(&opts.socket, "socket", envStr(getenv, server.EnvSocket, zettel.Socket("store.sock")), "UDS path to serve store.v1.ShimStore on; defaults to $"+server.EnvSocket+" when set")
+	flags.StringVar(&opts.db, "db", filepath.Join(zettel.Store(), "events.db"), "SQLite database path")
+	flags.StringVar(&opts.log, "log", filepath.Join(zettel.Log(), "shim-store.log"), "log file path (size-capped, rotated into N generations)")
+	flags.StringVar(&opts.pprof, "pprof", envStr(getenv, pprofEnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
+	flags.StringVar(&opts.metricsRoot, "metrics-root", "", "ALWAYS-ON metrics surface root: the store listens on an ephemeral loopback port and advertises it in targets/store.json under it. Empty = OFF; the launchd plist passes it")
+	flags.IntVar(&opts.watchBuffer, "watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open")
+	flags.StringVar(&opts.holder, "holder", "", "the socket holder's control socket: the store takes both its listeners from it instead of binding them, so its sockets outlive every restart. Empty = the store binds its own sockets (a test harness's private store)")
+	flags.StringVar(&opts.readSocket, "read-socket", "", "UDS path to serve storeread.v1.StoreRead, the read-only face, on; empty = beside --socket (store.sock → store-read.sock), which is where the daemon dials it")
+	if err := flags.Parse(args); err != nil {
+		return options{}, err
+	}
+	if opts.readSocket == "" {
+		opts.readSocket = storesocket.ReadPath(opts.socket)
+	}
+	return opts, nil
 }
 
 // reportFatal writes only bootstrap failures because all post-bootstrap errors
@@ -120,6 +156,10 @@ func run(socketPath, readSocketPath, holderPath, dbPath, logPath, pprofAddr, met
 	reportBuild(log, defaultBuildReportDeps())
 	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, clock.System{}, log)
 }
+
+// bindListeners is storeListeners, reached through a variable so a test can
+// deliver a signal at the instant the sockets are bound.
+var bindListeners = storeListeners
 
 // runWithLogger owns errors that reach the process orchestration after logging
 // is available. db.Open and server.Listen retain their lower-layer ownership.
@@ -245,7 +285,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	// whatever it sends, which is how the daemon's relationship with the store
 	// stays read-only.
 	readLog := log.With(logging.Fields{Component: "read-server"})
-	ln, readLn, err := storeListeners(holderPath, socketPath, readSocketPath, log, readLog)
+	ln, readLn, err := bindListeners(holderPath, socketPath, readSocketPath, log, readLog)
 	if err != nil {
 		return err
 	}
@@ -373,22 +413,12 @@ func holdPprofForDiagnosis(surface *pprofsurface.Surface, clk clock.Source, log 
 	}
 }
 
-// socketDefault is the --socket flag's default: $ZETTEL_STORE_SOCKET when
-// it is set, else the path in Zettel's home.
-//
-// AN EXPLICIT FLAG STILL BEATS THE ENVIRONMENT, because this only ever supplies
-// flag.String's default value. The variable exists so a test harness can point
-// every participant at a private store without editing a command line.
-func socketDefault(home zettelhome.Home) string {
-	return envStr(server.EnvSocket, home.Socket("store.sock"))
-}
-
 // envStr returns the environment variable's value, or def when it is unset or
-// empty. It is what makes $ZETTEL_STORE_SOCKET the DEFAULT of --socket: an
-// explicit flag still beats it, because flag.String only uses this as its
-// default value.
-func envStr(name, def string) string {
-	if v := os.Getenv(name); v != "" {
+// empty. $ZETTEL_STORE_SOCKET is --socket's default through it, so a test
+// harness points every participant at a private store without editing a command
+// line.
+func envStr(getenv func(string) string, name, def string) string {
+	if v := getenv(name); v != "" {
 		return v
 	}
 	return def

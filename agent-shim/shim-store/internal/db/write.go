@@ -326,7 +326,7 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 		// dressing the wait's end as a storage failure would tell the producer
 		// to retry a batch its own caller has already abandoned — and would
 		// write an error record for a healthy store.
-		if isContextError(err) {
+		if IsContextError(err) {
 			return WriteResult{}, 0, d.refuse(base, err)
 		}
 		return WriteResult{}, 0, d.refuse(base, storagef(err, "begin write transaction"))
@@ -708,7 +708,7 @@ func (d *DB) refuse(fields logging.Fields, err error) error {
 	// RETURNED unchanged for the server to shape into its failure arm. An
 	// abandoned call that left no record at all would be indistinguishable
 	// from one that never arrived.
-	if isContextError(err) {
+	if IsContextError(err) {
 		fields.Level = "info"
 		d.log.Log(fields, "abandoned: the caller's context ended before the statement finished: {cause}", logging.Values{"cause": err.Error()})
 		return err

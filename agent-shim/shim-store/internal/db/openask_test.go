@@ -190,7 +190,7 @@ func TestLiveWorkRefusesAnAskIndexThatNamesAClosedRowOpen(t *testing.T) {
 
 func TestLiveWorkRefusesAnOpenAskWhoseFrameCannotBeDecoded(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, questionLine("q1", "agent-main", true))
 	if _, err := d.sql.ExecContext(ctx(), `UPDATE entry SET frame = x'ff' WHERE kind = ?`, kindPageLine); err != nil {
 		t.Fatalf("damaging the frames: %v", err)
@@ -203,6 +203,7 @@ func TestLiveWorkRefusesAnOpenAskWhoseFrameCannotBeDecoded(t *testing.T) {
 	if !errors.Is(err, ErrStorage) || !strings.Contains(err.Error(), "cannot be decoded") {
 		t.Fatalf("LiveWork error = %v, want the decode failure", err)
 	}
+	s.assertLogged(t, "error", err.Error())
 }
 
 // preAskLineDatabase writes an open and a settled ask into a store and drops
@@ -255,7 +256,7 @@ func TestOpenRefusesToBuildTheAskIndexOverAFrameItCannotDecode(t *testing.T) {
 			t.Fatalf("damaging the frames: %v", err)
 		}
 	})
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -268,4 +269,5 @@ func TestOpenRefusesToBuildTheAskIndexOverAFrameItCannotDecode(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("reopen error = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", "building the missing in-place tables failed")
 }

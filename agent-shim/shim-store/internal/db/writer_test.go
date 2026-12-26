@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"zettel/shim-store/internal/logging"
 )
@@ -36,6 +39,7 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 			// Arrange
 			d, s := newStore(t)
 			errs := make([]error, test.writers)
+			results := make([]WriteResult, test.writers)
 			start := make(chan struct{})
 			var wg sync.WaitGroup
 
@@ -48,7 +52,7 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 					<-start
 					entry := pageEntry(fmt.Sprintf("w%d", i), fmt.Sprintf("u%d", i), "agent-1",
 						frameItem(activityFrame("agent-1", fmt.Sprintf("act-%d", i), prose())))
-					_, errs[i] = d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil)
+					results[i], errs[i] = d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil)
 				}(i)
 			}
 			close(start)
@@ -62,6 +66,14 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 			}
 			if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != test.writers {
 				t.Fatalf("entry rows = %d, want %d", got, test.writers)
+			}
+			writerOf := map[string]int{}
+			for i, result := range results {
+				pointer := pointerOf(t, result)
+				if other, taken := writerOf[pointer]; taken {
+					t.Fatalf("writers %d and %d were both handed the pointer %q", other, i, pointer)
+				}
+				writerOf[pointer] = i
 			}
 			assertNoBusyRefusal(t, s)
 		})
@@ -278,7 +290,7 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 				clock.advance(wait)
 				close(queued)
 			}
-			s.file.Reset()
+			s.forget()
 
 			// Act
 			done := make(chan error, 1)
@@ -569,13 +581,13 @@ func TestEndTxAfterACommitWritesNoRecord(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("Commit: %v", err)
 	}
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
 
 	// Assert
-	if s.file.Len() != 0 {
+	if s.file.String() != "" {
 		t.Fatalf("endTx after a Commit wrote a record:\n%s", s.file.String())
 	}
 }
@@ -587,13 +599,13 @@ func TestEndTxOfAnOpenReadWritesNoRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beginRead: %v", err)
 	}
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
 
 	// Assert
-	if s.file.Len() != 0 {
+	if s.file.String() != "" {
 		t.Fatalf("a clean rollback wrote a record:\n%s", s.file.String())
 	}
 }
@@ -621,7 +633,7 @@ func TestEndTxRecordsAFailedRollbackAtError(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
 	tx := failedRollbackTx(t, d)
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.open-page", Table: "entry", BookAgentID: "book-1"})
@@ -636,12 +648,13 @@ func TestEndTxFailedRollbackRecordNamesTheCause(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
 	tx := failedRollbackTx(t, d)
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.open-page"})
 
 	// Assert
+	s.assertLogged(t, "error", "ending the transaction")
 	for _, record := range s.records(t) {
 		context, _ := record["context"].(map[string]any)
 		if cause, _ := context["error"].(string); strings.Contains(cause, "no transaction is active") {
@@ -649,6 +662,42 @@ func TestEndTxFailedRollbackRecordNamesTheCause(t *testing.T) {
 		}
 	}
 	t.Fatalf("no record carries the SQLite cause; log was:\n%s", s.file.String())
+}
+
+// interruptedRollback is a driver whose every rollback answers that it was
+// interrupted, which the real one cannot be made to do at a chosen moment.
+type interruptedRollback struct{}
+
+func (c interruptedRollback) Connect(context.Context) (driver.Conn, error) { return c, nil }
+func (c interruptedRollback) Driver() driver.Driver                        { return nil }
+func (c interruptedRollback) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("no statement is expected")
+}
+func (c interruptedRollback) Close() error              { return nil }
+func (c interruptedRollback) Begin() (driver.Tx, error) { return c, nil }
+func (c interruptedRollback) Commit() error             { return nil }
+func (c interruptedRollback) Rollback() error           { return driverError(sqlite3.SQLITE_INTERRUPT) }
+
+func TestEndTxRecordsAnInterruptedRollbackAtError(t *testing.T) {
+	// Arrange: an interrupted statement reads as its caller hanging up, but a
+	// rollback has no caller and its connection still holds the snapshot.
+	d, s := newStore(t)
+	pool := sql.OpenDB(interruptedRollback{})
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Errorf("closing the pool: %v", err)
+		}
+	})
+	tx, err := pool.Begin()
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+
+	// Act
+	d.endTx(tx, logging.Fields{Operation: "store.db.open-page"})
+
+	// Assert
+	s.assertLoggedAt(t, "store.db.open-page", "error", "ending the transaction")
 }
 
 // Every transaction this package opens is ended through endTx, so no site can

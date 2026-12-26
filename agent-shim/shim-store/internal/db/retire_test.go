@@ -217,6 +217,7 @@ func TestNoPageServesARetiredLine(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)
 	legacyPrompt(t, d, "prompt:u1")
+	neighbor := pointerOf(t, writeOK(t, d, pageEntry("w-neighbor", "u-neighbor", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose())))))
 	healBatch(t, d, 200, 2, nil, retirement("prompt:u1", 2))
 
 	// Act
@@ -226,8 +227,8 @@ func TestNoPageServesARetiredLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenPage: %v", err)
 	}
-	if n := len(opened.Page.GetLines()); n != 0 {
-		t.Fatalf("page lines = %d, want 0", n)
+	if got := pageValues(opened.Page); !slicesEqual(got, []string{neighbor}) {
+		t.Fatalf("page = %v, want only the line beside the retired one, %q", got, neighbor)
 	}
 }
 

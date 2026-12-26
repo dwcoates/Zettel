@@ -15,16 +15,16 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 | --- | --- | --- | --- |
 | daemon/integration | 275 | 32 | Moved: all five groups. Two more are in the tree and wait (item 2 below). |
 | e2e steps | 59 | 6 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
-| store | 185 | 10 | Published. |
+| store | 188 | 10 | Moved. |
 | sidecar | 134 | 4 | Published. |
-| learn | 3 | 1 | Published. |
+| learn | 3 | 1 | Moved. |
 
 In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
 it, share its setup or tune its waits.
 
 ## Once the first two joint landings are on master
 
-1. The store and the sidecar movers, from `audit-store-sidecar.tsv`.
+1. The sidecar movers, from `audit-store-sidecar.tsv`.
 2. The tests that wait for `internal/turnpath`: the vendor block hold
    (`TestAPromptDuringAUsageLimit...`) and the roster's bring-up walk
    (`TestRosterBringUpWalkIsMonotoneFromAColdSubmit`).

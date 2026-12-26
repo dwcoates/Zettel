@@ -114,6 +114,7 @@ func TestListenLeavesANonSocketAtThePathByteIdenticalAndSaysSoAtError(t *testing
 		t.Fatalf("stage file: %v", err)
 	}
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 
 	// Act.
 	ln, err := Listen(path, logging.New(sink, io.Discard, true))
@@ -181,6 +182,7 @@ func TestListenRecordsTheOccupiedSocketOnce(t *testing.T) {
 	}
 	defer testclose.OrFail(t, live)
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	log := logging.New(sink, io.Discard, true)
 
 	// Act.

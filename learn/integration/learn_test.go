@@ -6,7 +6,6 @@
 package integration
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -168,54 +167,14 @@ func TestServesTheGraphOverTheSocketAndKeepsItAcrossARestart(t *testing.T) {
 		t.Fatalf("GetThread after restart = %v, %v; want the node carried forward", thread, err)
 	}
 	second.stop(t)
-}
 
-func TestExitsCleanlyOnSIGTERMAndSaysSo(t *testing.T) {
-	// Arrange
-	p := start(t, filepath.Join(t.TempDir(), "learn.db"))
-
-	// Act
-	p.stop(t)
-
-	// Assert
-	lines := strings.Split(strings.TrimSpace(p.logText()), "\n")
-	last := lines[len(lines)-1]
-	if !strings.Contains(last, `"operation":"learn.exit"`) || !strings.Contains(last, "cleanly") {
+	// The exit it was asked for is orderly: its last record says so, and its
+	// socket is gone.
+	lines := strings.Split(strings.TrimSpace(second.logText()), "\n")
+	if last := lines[len(lines)-1]; !strings.Contains(last, `"operation":"learn.exit"`) || !strings.Contains(last, "cleanly") {
 		t.Errorf("last record = %q, want the clean exit", last)
 	}
-	if _, err := os.Stat(p.socket); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(second.socket); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the socket outlived the process: %v", err)
 	}
-}
-
-func TestRefusesASecondInstanceOnALiveSocket(t *testing.T) {
-	// Arrange
-	first := start(t, filepath.Join(t.TempDir(), "a.db"))
-	work := t.TempDir()
-	logPath := filepath.Join(work, "second.log")
-	cmd := exec.Command(binary, "--socket", first.socket, "--db", filepath.Join(work, "b.db"), "--log", logPath)
-	cmd.Env = append(os.Environ(), "ZETTEL_LOCK_DIR="+filepath.Join(work, "run"))
-
-	// Act
-	err := cmd.Run()
-
-	// Assert
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		t.Fatalf("second instance err = %v, want exit 1", err)
-	}
-	// The refusal is an error record, so it lands in the log's warnings file
-	// (proto/vocab/log-warnings-sink.json).
-	f, _ := os.Open(sharedlogging.WarningsPath(logPath))
-	defer f.Close()
-	found := false
-	for s := bufio.NewScanner(f); s.Scan(); {
-		if strings.Contains(s.Text(), `"step":"occupied"`) {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("the second instance did not log the occupied socket")
-	}
-	first.stop(t)
 }

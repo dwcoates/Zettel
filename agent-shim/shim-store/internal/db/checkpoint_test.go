@@ -420,6 +420,7 @@ func TestAFailedCheckpointIsLoggedAtErrorAndReturned(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("Checkpoint = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", "running the growth-triggered checkpoint")
 	records := checkpointRecords(t, s)
 	if len(records) != 1 || records[0]["level"] != "error" {
 		t.Fatalf("records = %v, want exactly one error record", records)
@@ -597,7 +598,7 @@ func TestTheJobRetriesAFailedIdleCheckpointAtTheNextIdle(t *testing.T) {
 
 func TestTheJobArmsTheIdleTriggerWhenTheWALCannotBeRead(t *testing.T) {
 	// Arrange
-	d, _ := newFileStore(t)
+	d, s := newFileStore(t)
 	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
 	<-timers.made
 	broken := openBytes(t, walIndexBytes(walIndexVersion, 1, 1, 0))
@@ -615,6 +616,7 @@ func TestTheJobArmsTheIdleTriggerWhenTheWALCannotBeRead(t *testing.T) {
 		t.Fatalf("a checkpoint ran on a reading that failed: %+v", run)
 	default:
 	}
+	s.assertLogged(t, "error", "reading the WAL-index header failed")
 }
 
 func TestTheJobRearmsTheIdleTriggerWhenAReaderCutACheckpointShort(t *testing.T) {

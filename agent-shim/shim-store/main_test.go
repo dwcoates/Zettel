@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -56,30 +60,124 @@ func hasOperation(records []storeLogRecord, operation string) bool {
 	return false
 }
 
-func TestSocketDefaultFallsBackToTheHome(t *testing.T) {
-	// Arrange.
-	t.Setenv(server.EnvSocket, "")
+func TestParseOptions(t *testing.T) {
+	// The defaults every case starts from: a home of its own, and nothing else
+	// in the environment.
+	defaults := options{
+		socket:      "/z/sock/store.sock",
+		readSocket:  "/z/sock/store-read.sock",
+		db:          "/z/store/events.db",
+		log:         "/z/log/shim-store.log",
+		watchBuffer: 8192,
+	}
+	with := func(change func(*options)) options {
+		opts := defaults
+		change(&opts)
+		return opts
+	}
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+		want options
+	}{
+		{name: "an empty command line takes the home's paths and the documented buffer", want: defaults},
+		{
+			name: "the environment names the socket when no flag does, and the read socket lies beside it",
+			env:  map[string]string{server.EnvSocket: "/private/store.sock"},
+			want: with(func(o *options) { o.socket, o.readSocket = "/private/store.sock", "/private/store-read.sock" }),
+		},
+		{
+			name: "an explicit socket flag beats the environment",
+			args: []string{"--socket", "/flag/store.sock"},
+			env:  map[string]string{server.EnvSocket: "/private/store.sock"},
+			want: with(func(o *options) { o.socket, o.readSocket = "/flag/store.sock", "/flag/store-read.sock" }),
+		},
+		{
+			name: "an explicit read socket is taken as it is",
+			args: []string{"--socket", "/flag/store.sock", "--read-socket", "/elsewhere/read.sock"},
+			want: with(func(o *options) { o.socket, o.readSocket = "/flag/store.sock", "/elsewhere/read.sock" }),
+		},
+		{
+			name: "the environment names the profiling surface when no flag does",
+			env:  map[string]string{pprofEnvAddr: "127.0.0.1:6061"},
+			want: with(func(o *options) { o.pprof = "127.0.0.1:6061" }),
+		},
+		{
+			name: "every other flag reaches its own option",
+			args: []string{"--db", "/d/e.db", "--log", "/l/s.log", "--pprof", "/p.sock", "--metrics-root", "/m", "--watch-buffer", "4", "--holder", "/h.sock"},
+			env:  map[string]string{pprofEnvAddr: "127.0.0.1:6061"},
+			want: with(func(o *options) {
+				o.db, o.log, o.pprof, o.metricsRoot, o.watchBuffer, o.holder = "/d/e.db", "/l/s.log", "/p.sock", "/m", 4, "/h.sock"
+			}),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			getenv := func(name string) string {
+				if name == zettelhome.Env {
+					return "/z"
+				}
+				return tt.env[name]
+			}
 
-	// Act.
-	got := socketDefault(zettelhome.At("/z"))
+			// Act.
+			got, err := parseOptions(tt.args, getenv)
 
-	// Assert.
-	if want := "/z/sock/store.sock"; got != want {
-		t.Fatalf("socketDefault = %q, want %q", got, want)
+			// Assert.
+			if err != nil {
+				t.Fatalf("parseOptions: %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("parseOptions = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestSocketDefaultPrefersTheEnvironment(t *testing.T) {
-	// Arrange. A test harness points every participant at a private store
-	// through this variable rather than editing command lines.
-	t.Setenv(server.EnvSocket, "/private/store.sock")
+func TestParseOptionsRefusesAHomeThatIsNoAbsolutePathAsABootstrapFailure(t *testing.T) {
+	// Arrange.
+	getenv := func(name string) string {
+		if name == zettelhome.Env {
+			return "relative"
+		}
+		return ""
+	}
 
 	// Act.
-	got := socketDefault(zettelhome.Home{})
+	_, err := parseOptions(nil, getenv)
 
-	// Assert.
-	if got != "/private/store.sock" {
-		t.Fatalf("socketDefault = %q, want the environment's value", got)
+	// Assert: main reports a bootstrap error itself, as no logger exists yet.
+	if !isBootstrapError(err) {
+		t.Fatalf("parseOptions error = %v, want a bootstrap error", err)
+	}
+}
+
+func TestParseOptionsReturnsACommandLineTheFlagSetRefuses(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		help bool
+	}{
+		{name: "an unknown flag", args: []string{"--no-such-flag"}},
+		{name: "a watch buffer that is no number", args: []string{"--watch-buffer", "many"}},
+		{name: "a request for help", args: []string{"-h"}, help: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			getenv := func(name string) string { return map[string]string{zettelhome.Env: "/z"}[name] }
+
+			// Act.
+			_, err := parseOptions(tt.args, getenv)
+
+			// Assert: main exits 0 for help and 2 for the rest, and none of
+			// them is reported as a failed bootstrap.
+			if err == nil || isBootstrapError(err) || errors.Is(err, flag.ErrHelp) != tt.help {
+				t.Fatalf("parseOptions error = %v, want the flag set's own refusal (help: %v)", err, tt.help)
+			}
+		})
 	}
 }
 
@@ -226,6 +324,99 @@ func TestRunWithLoggerClosesTheMetricsSurfaceBeforeTheDatabase(t *testing.T) {
 	}
 	if hasOperation(records, "store.metrics.peer-messages") {
 		t.Fatalf("records = %+v, want the surface's last push to count the messages before the database closed", records)
+	}
+}
+
+// servingLog is a log sink that says when a store writing to it first records
+// that it serves.
+type servingLog struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	once    sync.Once
+	serving chan struct{}
+}
+
+func (l *servingLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if bytes.Contains(p, []byte(`"operation":"store.serve"`)) {
+		l.once.Do(func() { close(l.serving) })
+	}
+	return l.buf.Write(p)
+}
+
+// storeRunHangGuard bounds a store run inside the test that never ends. The
+// run is a boot and a drain, measured at 0.62s at most under a gate's load
+// with the race detector on (integration's shutdownTimeout), and a gate has
+// stretched a process's wall clock about ninefold (its storeHangGuard, whose
+// value this is).
+const storeRunHangGuard = 12 * time.Second
+
+// TestASignalAsTheSocketsAreBoundIsAnswered: a caller that reaches the socket
+// may signal the store at once, so SIGTERM is handled before there is a socket
+// to reach. The signal is sent just before the sockets are bound, where a
+// handler installed after them would never see it.
+func TestASignalAsTheSocketsAreBoundIsAnswered(t *testing.T) {
+	// Arrange. This process's own hold on both signals: an unhandled one would
+	// end the test binary, and receiving one says it has been delivered.
+	delivered := make(chan os.Signal, 2)
+	signal.Notify(delivered, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(delivered)
+	send := func(sig syscall.Signal) error {
+		if err := syscall.Kill(os.Getpid(), sig); err != nil {
+			return err
+		}
+		<-delivered
+		return nil
+	}
+	bind := bindListeners
+	t.Cleanup(func() { bindListeners = bind })
+	bindListeners = func(holder, socket, readSocket string, log, readLog *logging.Logger) (net.Listener, net.Listener, error) {
+		if err := send(syscall.SIGTERM); err != nil {
+			return nil, nil, err
+		}
+		return bind(holder, socket, readSocket, log, readLog)
+	}
+	sink := &servingLog{serving: make(chan struct{})}
+	log := logging.New(sink, &bytes.Buffer{}, true)
+	socket, readSocket, database := shortSocketPath(t), shortSocketPath(t), filepath.Join(t.TempDir(), "events.db")
+	ended := make(chan error, 1)
+
+	// Act.
+	go func() {
+		ended <- runWithLogger(socket, readSocket, "", database, "", "", 0, clocktest.NewFake(t, time.Unix(0, 0)), log)
+	}()
+
+	// Assert. A store that missed the signal serves on, so one that serves is
+	// sent SIGINT: what ended it is then read from its own record.
+	guard := time.NewTimer(storeRunHangGuard)
+	defer guard.Stop()
+	var err error
+	select {
+	case err = <-ended:
+	case <-sink.serving:
+		if sendErr := send(syscall.SIGINT); sendErr != nil {
+			t.Fatalf("sending SIGINT: %v", sendErr)
+		}
+		select {
+		case err = <-ended:
+		case <-guard.C:
+			t.Fatalf("the store served on for %s through both signals", storeRunHangGuard)
+		}
+	case <-guard.C:
+		t.Fatalf("the store neither served nor ended within %s", storeRunHangGuard)
+	}
+	if err != nil {
+		t.Fatalf("runWithLogger = %v, want an orderly end", err)
+	}
+	var received []string
+	for _, rec := range storeRecords(t, &sink.buf) {
+		if rec.Operation == "store.shutdown" && strings.Contains(rec.Message, "received signal=") {
+			received = append(received, rec.Message)
+		}
+	}
+	if len(received) != 1 || !strings.Contains(received[0], "signal=terminated") {
+		t.Fatalf("signals the store recorded = %q, want only the SIGTERM sent as the sockets were bound", received)
 	}
 }
 
