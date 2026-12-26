@@ -35,7 +35,7 @@ func newPrivateAccept(t *testing.T) *server.SharedAccept {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := server.NewSharedAccept(private)
+	a := server.NewSharedAccept(private, dlog.NewTestLogger())
 	t.Cleanup(func() { a.Close() })
 	return a
 }

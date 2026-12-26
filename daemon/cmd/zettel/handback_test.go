@@ -82,7 +82,7 @@ func startDaemonOnHolder(t *testing.T, control, name string) *daemonOnHolder {
 		defer cc()
 		return sockethold.Return(c, control, "daemon", f)
 	}
-	accept := server.NewSharedAccept(private)
+	accept := server.NewSharedAccept(private, dlog.NewTestLogger())
 	if err := accept.AddShared(shared, returned, server.SharedOpts{HandBack: handBack, EndBound: exchangeBound, Log: log}); err != nil {
 		t.Fatalf("AddShared: %v", err)
 	}

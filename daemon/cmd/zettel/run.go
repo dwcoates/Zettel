@@ -445,7 +445,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		}
 	}
 
-	accept := server.NewSharedAccept(claim.Listener())
+	accept := server.NewSharedAccept(claim.Listener(), log)
 	// THE ACCEPT'S PUMPS ARE JOINED BEFORE THE LOG CLOSES. The pump of the
 	// holder's handed-back connections records its end ("daemon.server.returned")
 	// when its stream ends; a boot that returns before Serve (the graph step
@@ -884,7 +884,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		"joining": joining,
 	})
 	bootTimer.Reached(restarttiming.BootServing)
-	// THE ACCEPT LOOP IS WRAPPED, and its errors are the daemon's own. A
+	// THE ACCEPT LOOP'S ERRORS ARE THE DAEMON'S OWN. A
 	// listener that stops accepting while this process keeps running is a
 	// daemon that is listening and dead — the state Emacs cannot tell from a
 	// healthy one, because daemon.addr still names a bound port — so an accept
@@ -902,7 +902,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 			})
 		}
 	}
-	serveErr := h.Serve(serving, server.RetryAccept(accept, log), server.H2C(srv, log), serveExit{
+	serveErr := h.Serve(serving, accept, server.H2C(srv, log), serveExit{
 		OnShuttingDown: beginShutdown(claim, accept, withdrawal, log),
 		AwaitCreates:   built.AwaitCreates,
 		EndStreams:     endStreams,

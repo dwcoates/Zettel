@@ -21,6 +21,13 @@ import (
 // daemon's copy of it while the private listener keeps accepting: from then
 // on a connect to the shared address waits in the kernel's backlog for the
 // daemon that takes the claim next, and none reaches this one.
+//
+// EACH LISTENER RETRIES ITS OWN ACCEPTS (RetryAccept), beneath its pump. A
+// pump ends with the first failure it reads, so a retry above the two of them
+// had one listener fewer to retry: on 2026-12-23 the host ran out of file
+// descriptors for a moment, the one failed accept ended the shared address's
+// pump, and the daemon served its private address alone while every new
+// connect to the shared one waited in a backlog nothing read.
 type SharedAccept struct {
 	private net.Listener
 	shared  net.Listener
@@ -77,9 +84,10 @@ type acceptResult struct {
 	err  error
 }
 
-// NewSharedAccept serves PRIVATE; AddShared adds the shared listener once
-// this daemon holds the boot claim.
-func NewSharedAccept(private net.Listener) *SharedAccept {
+// NewSharedAccept serves PRIVATE, recording its failed accepts on LOG;
+// AddShared adds the shared listener once this daemon holds the boot claim.
+func NewSharedAccept(private net.Listener, log dlog.Logger) *SharedAccept {
+	private = RetryAccept(private, log)
 	l := &SharedAccept{private: private, conns: make(chan acceptResult), done: make(chan struct{})}
 	l.wg.Add(1)
 	// inflight: joined: Close waits for every pump.
@@ -125,6 +133,7 @@ func (l *SharedAccept) AddShared(shared net.Listener, returned Returned, opts Sh
 		l.mu.Unlock()
 		panic("server: SharedAccept was given a second shared listener")
 	}
+	shared = RetryAccept(shared, opts.Log)
 	l.shared = shared
 	l.returned = returned
 	l.returnedEnded = make(chan struct{})
@@ -172,7 +181,8 @@ func (l *SharedAccept) pumpReturned(returned Returned, ended chan<- struct{}, lo
 	}
 }
 
-// pump feeds IN's connections to Accept until IN fails. The shared
+// pump feeds IN's connections to Accept until IN fails for good: a failure a
+// later accept can succeed after never reaches it (RetryAccept). The shared
 // listener's failure after StopShared is its stop, not an error.
 func (l *SharedAccept) pump(in net.Listener, shared bool) {
 	defer l.wg.Done()
