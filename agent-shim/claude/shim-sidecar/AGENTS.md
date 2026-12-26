@@ -290,7 +290,8 @@ Every watch that RESTORES a cursor is rewound, once, before its first read:
 the in-progress turn — ONE bounded backward scan (`tail.DefaultRewindWindow`)
 ending at the committed offset, targeting the last user-prompt record within it.
 The scan reads from the cursor back, 64 KiB first and then as much again as it has
-read, and stops at that record, so a turn that began close by costs one piece.
+read, and stops at that record, so a turn that began close by costs one piece
+(`internal/backward`, which every backward read of a file's lines goes through).
 
 - WHY: the cursor is exactly-once for BYTES, but the converter's joins are
   in-memory. A tool result whose call was converted by an earlier converter has
@@ -1319,9 +1320,12 @@ harness grants any level a test asks for the full window.
   and derives `workspace_id` with the shared workspace digest. A SESSION CAN
   CHANGE DIRECTORY, so a transcript can record several cwds, and the vendor
   files it under the project folder of the cwd it is kept for: the attributed
-  cwd is the first one whose `VendorProjectSlug` equals the folder the file
+  cwd is the one whose `VendorProjectSlug` equals the folder the file
   lives in, wherever in the file it appears (a session begun in a worktree and
-  continued elsewhere is the second directory's, not the first's). When NO cwd
+  continued elsewhere is the second directory's, not the first's). It is looked
+  for in the first 64 KiB and then backward from the end, so a session that moved
+  is not read up to the move at every restart; only a transcript that names its
+  folder nowhere is read whole. When NO cwd
   encodes to the folder, the transcript's FIRST cwd is used and that is stated
   once per file at `info` (`resolve-transcript-workspace`, reason
   `first_cwd_fallback`); ingestion is never held back for it. A transcript

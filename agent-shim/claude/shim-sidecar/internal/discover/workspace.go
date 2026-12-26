@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/backward"
 	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
@@ -84,9 +85,23 @@ func splitPath(path string) []string {
 	return out
 }
 
-// transcriptCWD answers the first cwd in the transcript whose vendor encoding
-// is projectSlug, with matched true; failing that, the transcript's first cwd
-// with matched false. A transcript holding no cwd yet answers ErrNoCWDYet.
+// cwdPiece is how much of a transcript transcriptCWD reads at first from either
+// end.
+const cwdPiece = 64 << 10
+
+// transcriptCWD answers a cwd in the transcript whose vendor encoding is
+// projectSlug, with matched true; failing that, the transcript's first cwd with
+// matched false. A transcript holding no cwd yet answers ErrNoCWDYet.
+//
+// IT READS THE FIRST PIECE, AND THEN BACKWARD FROM THE END. Nearly every
+// transcript names its folder's directory in its first records. A session that
+// moved names it from the move on, so its last records do, however far into the
+// file the move lies: reading forward to it took 194 MB of one transcript after
+// every restart (2026-12-26). Only a transcript in which no cwd names the folder
+// is read whole.
+//
+// TWO DIRECTORIES CAN SHARE ONE ENCODING. Where the first piece names neither,
+// the one named last is answered, which is the one the session is kept for now.
 func transcriptCWD(path, projectSlug string) (cwd string, matched bool, err error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -97,34 +112,74 @@ func transcriptCWD(path, projectSlug string) (cwd string, matched bool, err erro
 			err = errors.Join(err, fmt.Errorf("close transcript %q after reading its cwd: %w", path, closeErr))
 		}
 	}()
+	info, err := file.Stat()
+	if err != nil {
+		return "", false, fmt.Errorf("measure transcript %q for workspace attribution: %w", path, err)
+	}
+	size := info.Size()
+	// inspect judges one record's cwd.
+	inspect := func(line []byte) (found string, ok bool, err error) {
+		found, ok, err = cwdToken(bytes.TrimSpace(line))
+		if err != nil {
+			return "", false, fmt.Errorf("transcript %q has an invalid absolute cwd: %w", path, err)
+		}
+		if !ok {
+			return "", false, nil
+		}
+		found = filepath.Clean(found)
+		matched = sharedlogging.VendorProjectSlug(found) == projectSlug
+		return found, true, nil
+	}
+
 	first := ""
-	reader := bufio.NewReader(readmeter.Reader(path, file))
+	reader := bufio.NewReader(readmeter.Reader(path, io.NewSectionReader(file, 0, min(size, cwdPiece))))
 	for {
 		line, readErr := reader.ReadBytes('\n')
-		line = bytes.TrimSpace(line)
-		if len(line) != 0 {
-			if found, ok, err := cwdToken(line); err != nil {
-				return "", false, fmt.Errorf("transcript %q has an invalid absolute cwd: %w", path, err)
-			} else if ok {
-				found = filepath.Clean(found)
-				if sharedlogging.VendorProjectSlug(found) == projectSlug {
-					return found, true, nil
-				}
-				if first == "" {
-					first = found
-				}
-			}
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return "", false, fmt.Errorf("read transcript %q for workspace attribution: %w", path, readErr)
+		}
+		if readErr != nil && size > cwdPiece {
+			// The piece ended inside this record, which is judged whole below.
+			break
+		}
+		found, ok, err := inspect(line)
+		if err != nil || matched {
+			return found, matched, err
+		}
+		if ok && first == "" {
+			first = found
 		}
 		if readErr != nil {
-			if !errors.Is(readErr, io.EOF) {
-				return "", false, fmt.Errorf("read transcript %q for workspace attribution: %w", path, readErr)
-			}
-			if first == "" {
-				return "", false, fmt.Errorf("transcript %q: %w", path, ErrNoCWDYet)
-			}
-			return first, false, nil
+			break
 		}
 	}
+	if size > cwdPiece {
+		earliest := ""
+		read := func(buf []byte, off int64) error {
+			_, err := io.ReadFull(readmeter.Reader(path, io.NewSectionReader(file, off, int64(len(buf)))), buf)
+			if err != nil {
+				return fmt.Errorf("read %d bytes at %d of transcript %q for workspace attribution: %w", len(buf), off, path, err)
+			}
+			return nil
+		}
+		if err := backward.Lines(read, 0, size, cwdPiece, func(_ int64, line []byte) (bool, error) {
+			found, ok, err := inspect(line)
+			if ok {
+				earliest = found
+			}
+			return matched, err
+		}); err != nil {
+			return "", false, err
+		}
+		if matched {
+			return earliest, true, nil
+		}
+		first = earliest
+	}
+	if first == "" {
+		return "", false, fmt.Errorf("transcript %q: %w", path, ErrNoCWDYet)
+	}
+	return first, false, nil
 }
 
 // cwdToken reads only as far as the top-level cwd value. The enclosing record
@@ -144,7 +199,12 @@ func cwdToken(line []byte) (string, bool, error) {
 		}
 		if key == "cwd" {
 			var cwd string
-			if err := decoder.Decode(&cwd); err != nil {
+			err := decoder.Decode(&cwd)
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				// The record is still being written, and ends inside its cwd.
+				return "", false, nil
+			}
+			if err != nil {
 				return "", false, err
 			}
 			if cwd == "" || !filepath.IsAbs(cwd) {
