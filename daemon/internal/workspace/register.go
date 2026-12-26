@@ -176,15 +176,9 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 		facts.Branch = branch
 		global.Debug(opRegister, "derived the branch from git", dlog.Context{"branch": branch})
 	}
-	if facts.ParentBranch == "" {
-		parent, err := v.deps.Git.DefaultBranch(ctx, facts.RepoDir)
-		if err != nil {
-			global.Log(dlog.LevelError, opRegister, noDefaultBranch, dlog.Context{"cause": err.Error()})
-			return wsm.Workspace{}, false, fmt.Errorf("register %q: default branch: %w", normalized, err)
-		}
-		facts.ParentBranch = parent
-		global.Debug(opRegister, "derived the parent branch from git", dlog.Context{"parent_branch": parent})
-	}
+	// THE DEFAULT BRANCH IS READ ONCE a registration: a caller that names one
+	// has just read it from git, and a workspace whose parent branch nobody
+	// named takes the same answer as its parent.
 	if facts.DefaultBranch == "" {
 		branch, err := v.deps.Git.DefaultBranch(ctx, facts.RepoDir)
 		if err != nil {
@@ -195,6 +189,10 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 		global.Debug(opRegister, "derived the repository default branch from git", dlog.Context{
 			"default_branch": branch,
 		})
+	}
+	if facts.ParentBranch == "" {
+		facts.ParentBranch = facts.DefaultBranch
+		global.Debug(opRegister, "took the repository default branch as the parent branch", dlog.Context{"parent_branch": facts.ParentBranch})
 	}
 	if facts.Name == "" {
 		facts.Name = filepath.Base(normalized)

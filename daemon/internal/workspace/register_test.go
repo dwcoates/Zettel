@@ -262,6 +262,33 @@ func TestRegisterDerivesTheParentBranchFromTheRepositoryDefault(t *testing.T) {
 	}
 }
 
+// TestRegisterReadsTheDefaultBranchOnce pins the cost: a linked worktree's
+// first registration registers the main worktree with it, and both take one
+// answer of git's.
+func TestRegisterReadsTheDefaultBranchOnce(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.git.defaultBranch = "main"
+
+	// Act.
+	if _, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	// Assert.
+	if len(f.db.registered) != 2 {
+		t.Fatalf("registered %+v, want the main worktree and the linked one", f.db.registered)
+	}
+	for _, facts := range f.db.registered {
+		if facts.DefaultBranch != "main" || facts.ParentBranch != "main" {
+			t.Errorf("registered facts = %+v, want main as the default and parent branch", facts)
+		}
+	}
+	if reads := f.git.defaultReads.Load(); reads != 1 {
+		t.Fatalf("the default branch was read %d times, want once", reads)
+	}
+}
+
 func TestRegisterKeepsTheSuppliedFacts(t *testing.T) {
 	// Arrange: supplied facts are never re-derived, because the announcer knows
 	// its own tree. The repository is the one git agrees with.
