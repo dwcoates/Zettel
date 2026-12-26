@@ -24,9 +24,9 @@ import (
 //     method (process.go). Each is rebased onto the one before it and gets its own
 //     merge commit, version and landing; the last one tests and lands them all
 //     (batchplace.go).
-//   - WHAT FAILS GOES TO THE BATCH'S MEDIATOR, a workspace made for the batch
-//     (batchmediator.go), never to a merge's own workspace: a conflict and a
-//     failing suite, by the ordinary repairs (fixer). A batch whose suite failed
+//   - A FAILING SUITE OF SEVERAL MERGES GOES TO THE BATCH'S MEDIATOR, a workspace
+//     made for the batch (batchmediator.go), and a batch of one's to the merge's own
+//     workspace, as a conflict always does (fixer). A batch whose suite failed
 //     steps aside while it is fixed, and the next one the lead chooses runs
 //     meanwhile (stepAside); it goes back to the head, ahead of any new batch,
 //     once it is fixed.
@@ -49,6 +49,12 @@ const (
 // refuseBatch refuses the word of lead WS as WHY says.
 func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
 	reason := cmp.Or(why.Name, why.Closed, "the queue waits for no batch now: it was chosen already, or none is asked for")
+	if w := why.Waits; w != nil {
+		reason = fmt.Sprintf("batch %s waits and has room for %d more: %s go into it, not into a new one", w.Batch, w.Room, strings.Join(w.Merges, ", "))
+	}
+	if len(why.TooMany) > 0 {
+		reason = fmt.Sprintf("the queue has %d batches, the most it may: one of them lands or ends before another is made", len(why.TooMany))
+	}
 	if len(why.Merges) > 0 {
 		said := make([]string, 0, len(why.Merges))
 		for _, m := range why.Merges {
@@ -131,7 +137,7 @@ func (o *orchestrator) standingAsBatches(ctx context.Context, repo mergestate.Re
 		if ending != "" {
 			continue
 		}
-		batch := mergestate.QueueBatch{Members: []mergestate.BatchMember{m.member()}, Why: "it was running when batching was turned on", ChosenAt: o.deps.Now(), Target: m.target}
+		batch := mergestate.QueueBatch{Members: []mergestate.BatchMember{m.member()}, Name: m.name, Why: "it was running when batching was turned on", ChosenAt: o.deps.Now(), Target: m.target}
 		if fixing {
 			out.Repairing = append(out.Repairing, batch)
 		} else {
@@ -304,69 +310,31 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo mergestate.Rep
 	status := func(b mergestate.QueueBatch, stage BatchStage) BatchStatus {
 		return BatchStatus{Merges: batchNames(b), Why: b.Why, Mediator: b.Name, Stage: stage, Landed: b.LandedHead}
 	}
+	entries, err := o.deps.DB.MergeQueue(ctx, repo)
+	if err != nil {
+		return BatchingStatus{}, err
+	}
+	view, err := o.batchViewOf(ctx, repo, entries)
+	if err != nil {
+		return BatchingStatus{}, err
+	}
 	switch {
 	case mode.Batch != nil:
 		at := status(*mode.Batch, BatchTesting)
-		at.Stage, at.Resolving = o.batchStageOf(*mode.Batch)
-		hold, err := o.deployHoldOf(ctx, repo)
-		if err != nil {
-			return BatchingStatus{}, err
-		}
-		if o.batchReady(mode.Batch, hold) {
-			at.Stage, at.Passed = BatchWaiting, mode.Batch.Passed != nil
-		}
+		at.Stage, at.Resolving = view.stageOf(mode, *mode.Batch)
+		at.Passed = at.Stage == BatchWaiting && mode.Batch.Passed != nil
 		out.Batch = &at
 	case len(mode.Landed) > 0 && mode.Request == nil:
 		at := status(mode.Landed[len(mode.Landed)-1], BatchLanded)
 		out.Batch = &at
 	}
-	if len(mode.Repairing) == 0 {
-		return out, nil
-	}
-	entries, err := o.deps.DB.MergeQueue(ctx, repo)
-	if err != nil {
-		return BatchingStatus{}, err
-	}
 	for _, b := range mode.Repairing {
-		stage := BatchFixingTests
-		resolving := ""
-		if batchBackInLine(b, entries) {
-			// IT IS REBASED BESIDE THE HEAD (batchahead.go).
-			if stage, resolving = o.batchStageOf(b); stage != BatchResolvingConflicts {
-				stage = BatchWaiting
-			}
-		}
+		stage, resolving := view.stageOf(mode, b)
 		at := status(b, stage)
 		at.Resolving = resolving
 		out.Repairing = append(out.Repairing, at)
 	}
 	return out, nil
-}
-
-// batchStageOf answers where BATCH, at the head, stands, by the step of the merge
-// of it that runs, and the merge whose conflict is resolved.
-func (o *orchestrator) batchStageOf(batch mergestate.QueueBatch) (stage BatchStage, resolving string) {
-	for _, m := range batch.Members {
-		r, running := o.runFor(m.Workspace)
-		if !running {
-			continue
-		}
-		switch r.currentStep() {
-		case mergeapi.StepConflictResolution:
-			return BatchResolvingConflicts, m.Name
-		case mergeapi.StepFixing:
-			return BatchFixingTests, ""
-		}
-	}
-	return BatchTesting, ""
-}
-
-// batchReady reports whether BATCH, at the head of its queue, waits for HOLD, its
-// queue's last deploy's, to end with none of its merges at work: its tests passed, or
-// a fix under way keeps them from beginning.
-func (o *orchestrator) batchReady(batch *mergestate.QueueBatch, hold deployHold) bool {
-	return batch != nil && (!batch.Tested || batch.Passed != nil) && hold.holdsQueue() &&
-		!slices.ContainsFunc(batch.Members, func(m mergestate.BatchMember) bool { _, running := o.runFor(m.Workspace); return running })
 }
 
 // rosterBatch is the batch of a merge in one as the sidebar draws it.
@@ -375,41 +343,41 @@ type rosterBatch struct {
 	mediator ids.WorkspaceID
 }
 
-// rosterBatches answers the batch of each merge in one as the sidebar draws it,
-// given MODE, the queue's stored ENTRIES and whether the batch at the head is READY
-// (batchReady). A LANDED BATCH'S MERGES ARE DRAWN IN
-// LINE, under no mediator: they wait only to conclude.
-func rosterBatches(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry, ready bool) map[ids.WorkspaceID]rosterBatch {
+// rosterBatches answers the batch of each merge in one of MODE as the sidebar draws it,
+// each standing where VIEW says (batchView.stageOf). A LANDED BATCH'S MERGES ARE DRAWN
+// IN LINE, under no mediator: they wait only to conclude.
+func rosterBatches(mode mergestate.QueueBatching, view batchView) map[ids.WorkspaceID]rosterBatch {
 	out := map[ids.WorkspaceID]rosterBatch{}
-	mark := func(b mergestate.QueueBatch, step mergeapi.BatchStep) {
-		for _, m := range b.Members {
-			drawn := rosterBatch{step: step, mediator: b.Mediator}
-			if step == mergeapi.BatchLanded {
-				drawn.mediator = ""
-			}
-			out[m.Workspace] = drawn
-		}
-	}
 	for _, b := range mode.Landed {
-		mark(b, mergeapi.BatchLanded)
+		for _, m := range b.Members {
+			out[m.Workspace] = rosterBatch{step: mergeapi.BatchLanded}
+		}
 	}
 	for _, b := range mode.Repairing {
-		step := mergeapi.BatchWaiting
-		if slices.ContainsFunc(entries, func(e mergestate.MergeQueueEntry) bool {
-			return b.Has(e.Workspace) && e.Slot == mergestate.MergeSlotFixingTests
-		}) {
-			step = mergeapi.BatchFixingTests
+		stage, _ := view.stageOf(mode, b)
+		for _, m := range b.Members {
+			out[m.Workspace] = rosterBatch{step: stepBehind[stage], mediator: b.Mediator}
 		}
-		mark(b, step)
 	}
 	if mode.Batch != nil {
+		// AT WORK AT THE HEAD it is drawn at the step of the merge that runs.
 		step := mergeapi.BatchRunning
-		if ready {
+		if stage, _ := view.stageOf(mode, *mode.Batch); stage == BatchWaiting {
 			step = mergeapi.BatchWaiting
 		}
-		mark(*mode.Batch, step)
+		for _, m := range mode.Batch.Members {
+			out[m.Workspace] = rosterBatch{step: step, mediator: mode.Batch.Mediator}
+		}
 	}
 	return out
+}
+
+// stepBehind is how the sidebar draws a batch behind the head, by where it stands.
+var stepBehind = map[BatchStage]mergeapi.BatchStep{
+	BatchFixingTests:        mergeapi.BatchFixingTests,
+	BatchRebasing:           mergeapi.BatchRebasing,
+	BatchResolvingConflicts: mergeapi.BatchResolvingConflicts,
+	BatchWaiting:            mergeapi.BatchWaiting,
 }
 
 // closestNames answers up to three of NAMES nearest to NAME, the nearest first,

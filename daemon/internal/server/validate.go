@@ -2477,8 +2477,11 @@ func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zette
 		if strings.TrimSpace(word.Choose.GetWhy()) == "" {
 			return invalid("batch.choose.why", "a batch says why its merges land together")
 		}
-		if strings.TrimSpace(word.Choose.GetName()) == "" {
-			return invalid("batch.choose.name", "a batch names its mediator")
+		named := strings.TrimSpace(word.Choose.GetName()) != ""
+		if several := len(word.Choose.GetMerges()) > 1; several && !named {
+			return invalid("batch.choose.name", "a batch of several merges names its mediator")
+		} else if !several && named {
+			return invalid("batch.choose.name", "a batch of one merge has no mediator: it goes by its merge's name")
 		}
 	case *zettelv1.UpdateMergeQueueBatch_Add:
 		if strings.TrimSpace(word.Add.GetBatch()) == "" {

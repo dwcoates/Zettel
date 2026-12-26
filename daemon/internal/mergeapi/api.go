@@ -316,8 +316,13 @@ const (
 	BatchRunning
 	// BatchFixingTests: its tests are being fixed while others run.
 	BatchFixingTests
-	// BatchWaiting: it waits for its tests to be fixed, or, fixed, for the head.
+	// BatchWaiting: nothing of it is at work, and it takes more merges unless its
+	// tests passed.
 	BatchWaiting
+	// BatchRebasing: its merges are rebased while another batch holds the head.
+	BatchRebasing
+	// BatchResolvingConflicts: a conflict met rebasing it so is being resolved.
+	BatchResolvingConflicts
 	// BatchLanded: it landed, and its merges wait to conclude one by one.
 	BatchLanded
 )

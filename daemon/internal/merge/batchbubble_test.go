@@ -402,11 +402,11 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			b := batching(t, "alpha")
+			b := batching(t, "alpha", "beta")
 			b.setMode(t, func(m *mergestate.QueueBatching) {
 				m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
 			})
-			b.choose(t, "alpha")()
+			b.choose(t, "alpha beta")()
 			lease, _ := b.h.o.leaseOf("ws-alpha")
 			b.h.o.bubbleTabs.forget(lease)
 			tt.arrange(b)
@@ -426,15 +426,17 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 }
 
 func TestABatchsBubbleEndsOnceItsMediatorIsClosed(t *testing.T) {
-	// Arrange: the batch's one merge is dropped before it lands.
-	b := batching(t, "alpha")
+	// Arrange: the batch's merges are dropped before it lands.
+	b := batching(t, "alpha", "beta")
 	b.setMode(t, func(m *mergestate.QueueBatching) {
 		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
 	})
-	b.choose(t, "alpha")()
+	b.choose(t, "alpha beta")()
 	b.h.o.redrawNow(t, scopedKey(b.h))
-	if err := b.h.o.DropFromBatch(context.Background(), "ws-fixer", "alpha", "why"); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"alpha", "beta"} {
+		if err := b.h.o.DropFromBatch(context.Background(), "ws-fixer", name, "why"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	b.setMode(t, func(m *mergestate.QueueBatching) { m.Mediators = []ids.WorkspaceID{mediatorOne} })
 	b.h.o.redrawNow(t, scopedKey(b.h))
@@ -488,5 +490,56 @@ func TestABatchsTabsAreKeyedByTheirMerge(t *testing.T) {
 	}
 	if feedid.Encode(tabRef("ws", "l", first)) == nil {
 		t.Fatal("the key addresses no row")
+	}
+}
+
+func TestABatchOfOneDrawsInItsMergesOwnBubble(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha")
+	b.chooses(t, "alpha")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if drawn := b.h.feed.tabLabelsOf("ws-alpha"); !slices.Contains(drawn, "testing") {
+		t.Errorf("alpha drew the tabs %v in its own bubble, want its tests among them", drawn)
+	}
+	heads := b.h.feed.headsOf("ws-alpha")
+	if last := heads[len(heads)-1]; last.GetSuccess() == nil || last.GetHead().GetSharedBubble() != nil {
+		t.Errorf("alpha's last head is %v, want it landed and opening its own bubble", last)
+	}
+}
+
+func TestABatchOfOneMovesToItsMediatorsBubbleAsAnotherJoins(t *testing.T) {
+	// Arrange: beta was rebased, alone, in its own bubble.
+	b := batching(t, "alpha", "beta", "gamma")
+	b.chooses(t, "alpha", "beta")
+	b.round()
+	b.ahead()
+	alone := b.h.feed.tabLabelsOf("ws-beta")
+
+	// Act
+	err := b.add("beta", "gamma", "batch-1")
+	b.settle(t)
+
+	// Assert
+	if err != nil || len(alone) == 0 {
+		t.Fatalf("AddToBatch = %v after beta drew %v alone, want it added to a batch that drew something", err, alone)
+	}
+	if own := b.h.feed.tabLabelsOf("ws-beta"); !slices.Equal(own, alone) {
+		t.Errorf("beta drew %v in its own bubble, want only what it drew alone: %v", own, alone)
+	}
+	drawn := b.h.feed.tabLabelsOf(mediatorOne)
+	for _, want := range []string{"rebasing gamma", "testing"} {
+		if !slices.Contains(drawn, want) {
+			t.Errorf("the batch's bubble drew the tabs %v, want %q among them", drawn, want)
+		}
+	}
+	for _, ws := range []ids.WorkspaceID{"ws-beta", "ws-gamma"} {
+		heads := b.h.feed.headsOf(ws)
+		if last := heads[len(heads)-1]; last.GetSuccess() == nil || last.GetHead().GetSharedBubble().GetFeed().GetValue() != batchFeed {
+			t.Errorf("the last head of %s is %v, want it landed and opening the batch's bubble", ws, last)
+		}
 	}
 }

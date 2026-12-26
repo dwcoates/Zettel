@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"zettel/daemon/internal/dlog"
@@ -11,20 +12,13 @@ import (
 	"zettel/logging/logsite"
 )
 
-// TWO BATCHES STAND READY AT ALL TIMES (owner ruling, 2026-12-25): the one at the
-// head and one behind it, for as long as merges wait that a batch could take. A
-// batch whose tests are being fixed is neither.
-//
 // EVERY BATCH BEHIND THE HEAD IS REBASED ONTO THE TARGET'S OWN TIP, never onto the
 // batch ahead of it, whose tests are likelier to fail than to pass. Its conflicts
 // are resolved while the head tests, and it is rebased again whenever the target
-// moves. Only its tests and its landing wait for the head.
+// moves or a merge is added to it. Only its tests and its landing wait for the head.
 //
 // ITS MERGES RUN THE HEAD'S OWN STEPS, as background runs (rebasewaiting.go): one
 // merge at a time, up to the last one's tests (run.untilTestable).
-
-// batchesWanted is how many batches stand ready while merges wait.
-const batchesWanted = 2
 
 // waitingBatches are the batches of MODE that wait behind the head with nothing of
 // them repaired, given the queue's stored ENTRIES, in the order they take it: a
@@ -43,18 +37,8 @@ func waitingBatches(mode mergestate.QueueBatching, entries []mergestate.MergeQue
 	return append(fixed, others...)
 }
 
-// batchesShort reports whether MODE has fewer batches ready than batchesWanted,
-// given the queue's stored ENTRIES.
-func batchesShort(mode mergestate.QueueBatching, entries []mergestate.MergeQueueEntry) bool {
-	ready := len(waitingBatches(mode, entries))
-	if mode.Batch != nil {
-		ready++
-	}
-	return ready < batchesWanted
-}
-
-// tendBatches has REPO's queue choose the batch it is short of and rebase the ones
-// that wait, both beside whatever its head runs.
+// tendBatches has REPO's lead asked where its waiting merges go and the batches behind
+// the head rebased, both beside whatever its head runs.
 func (o *orchestrator) tendBatches(repo mergestate.RepoKey) {
 	if !o.async {
 		return
@@ -72,7 +56,11 @@ func (o *orchestrator) tendBatchesOnce(ctx context.Context, repo mergestate.Repo
 	if err == nil {
 		entries, err = o.deps.DB.MergeQueue(ctx, repo)
 	}
-	if err == nil && len(entries) > 0 && batchesShort(mode, entries) {
+	var view batchView
+	if err == nil {
+		view, err = o.batchViewOf(ctx, repo, entries)
+	}
+	if err == nil && view.mayOffer(mode) {
 		o.startBatchRound(repo)
 	}
 	for again := err == nil; again; {
@@ -87,14 +75,9 @@ func (o *orchestrator) tendBatchesOnce(ctx context.Context, repo mergestate.Repo
 // rebaseAhead brings one merge of a batch waiting in REPO's queue onto what it
 // stands on, and answers whether there may be another to bring.
 func (o *orchestrator) rebaseAhead(ctx context.Context, repo mergestate.RepoKey) (bool, error) {
-	held, err := o.queueHeld(ctx, repo)
-	if err != nil {
+	hold, err := o.batchHoldOf(ctx, repo)
+	if err != nil || hold.stopped {
 		return false, err
-	}
-	if held {
-		if prepares, err := o.preparesBatch(ctx, repo); err != nil || !prepares {
-			return false, err
-		}
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil || !mode.Enabled {
@@ -109,9 +92,14 @@ func (o *orchestrator) rebaseAhead(ctx context.Context, repo mergestate.RepoKey)
 		if err != nil {
 			return false, err
 		}
-		// THE MERGE A REPAIR RETURNED IS LEFT TO THE HEAD: how its repair ended is
-		// read from its record there, against the head its tests failed on.
-		if !found || walk.ready || o.pendingResume(walk.next.Workspace) {
+		if !found || walk.ready {
+			continue
+		}
+		// THE LAST MERGE, BACK FROM ITS REPAIR, IS LEFT TO THE HEAD: how its repair
+		// ended is read from its record there, against the head its tests failed on.
+		// With merges added behind it, it is no longer the one that tests, so nothing
+		// is left to read (letRepairGo).
+		if repaired := o.pendingResume(walk.next.Workspace); repaired && walk.last {
 			continue
 		}
 		entry := entries[slices.IndexFunc(entries, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
@@ -164,12 +152,46 @@ func (o *orchestrator) runAhead(ctx context.Context, repo mergestate.RepoKey, en
 		o.log(ctx, ws).Info(opBatching, "the merge's workspace cannot be rebased now; its batch is got ready at the queue's next change", withField(fields, "why", why))
 		return false, nil
 	}
+	if err := o.letRepairGo(ctx, repo, ws, lease); err != nil {
+		r.giveBack(context.WithoutCancel(ctx))
+		return false, err
+	}
 	out, err := r.upToItsTests(runCtx)
 	moved, err := r.settleAhead(runCtx, out, err)
 	o.redrawQueue(context.WithoutCancel(ctx), repo)
 	// THE HEAD MAY WAIT FOR THIS VERY RUN (frontRebasing).
 	o.kick(repo)
 	return moved, err
+}
+
+// letRepairGo ends the record WS's merge, held under LEASE, was to resume its tests'
+// repair from, when it has one: merges were added to its batch behind it, so the batch
+// is tested whole by its last merge, and what the repair committed is judged there. The
+// merge is then brought into its batch as any other is. The turn the repair displaced
+// goes back to its workspace, held until LEASE is let go.
+func (o *orchestrator) letRepairGo(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease sessionstate.Lease) error {
+	o.mu.Lock()
+	doc, resuming := o.resumes[ws]
+	o.mu.Unlock()
+	if !resuming {
+		return nil
+	}
+	// THE DURABLE RECORD GOES FIRST: a daemon that ends between the two finds an
+	// ordinary merge in line.
+	if _, err := o.deps.DB.DropMergeProgress(ctx, lease.ID); err != nil {
+		return fmt.Errorf("merge: dropping the repair record of %s, which merges were added behind: %w", ws, err)
+	}
+	o.mu.Lock()
+	delete(o.resumes, ws)
+	o.mu.Unlock()
+	r := o.buildRun(ctx, func(error) {}, repo, ws, doc.QueuedMS)
+	r.lease = lease
+	r.restoreFrom(doc)
+	r.closeOpenRounds(ctx, "succeeded")
+	r.resubmitDisplaced(ctx)
+	o.log(ctx, ws).Info(opBatching, "merges were added behind a merge whose tests were fixed; it is brought into its batch, which is tested whole", dlog.Context{
+		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "lease": string(lease.ID), "step": doc.Step})
+	return nil
 }
 
 // upToItsTests is the background run's work: the steps of a merge at the head, which

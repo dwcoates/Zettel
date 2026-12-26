@@ -175,6 +175,7 @@ func batchWords(b mergeapi.BatchStatus, waiting string) string {
 		mergeapi.BatchStageFixingTests:        mediator + " fixes its tests",
 		mergeapi.BatchStageLanded:             "landed, its deploy is checked",
 		mergeapi.BatchStageWaiting:            waiting,
+		mergeapi.BatchStageRebasing:           "being rebased",
 	}[b.Stage]
 	return fmt.Sprintf("%s%d %s together (%s), %s", batch, len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }

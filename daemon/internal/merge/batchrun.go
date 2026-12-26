@@ -19,13 +19,9 @@ func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, me
 		if err != nil {
 			return err
 		}
-		batches := slices.Clone(mode.Repairing)
-		if mode.Batch != nil {
-			batches = append(batches, *mode.Batch)
-		}
 		own := slices.Contains(mode.Mediators, ws)
 		var held []mergestate.BatchMember
-		for _, b := range batches {
+		for _, b := range unlandedBatches(mode) {
 			if !own || b.Mediator == ws {
 				held = append(held, b.Members...)
 			}

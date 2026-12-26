@@ -253,10 +253,17 @@ func TestAQueueThatBatchesAdmitsOnlyItsBatchAndWhatEnds(t *testing.T) {
 	}
 }
 
+// joinedLongAgo has the merge of NAME stand in line since the zero instant, as a batch
+// member written by hand says it does.
+func (b *batched) joinedLongAgo(name string) {
+	b.entry(name, func(e *mergestate.MergeQueueEntry) { e.EnqueuedAt = time.Time{} })
+}
+
 func TestTheStatusSaysWhereTheBatchStands(t *testing.T) {
 	batch := mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}, Why: "why"}
 	landed := batch
 	landed.LandedHead = "abc"
+	rebased := mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-beta", Name: "beta", Base: "base", Head: "head"}}}
 	tests := []struct {
 		name string
 		mode mergestate.QueueBatching
@@ -268,7 +275,9 @@ func TestTheStatusSaysWhereTheBatchStands(t *testing.T) {
 			want: BatchingStatus{Batch: &BatchStatus{Merges: []string{"alpha"}, Why: "why", Stage: BatchLanded, Landed: "abc"}}},
 		{name: "repaired while the lead chooses", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{batch}, Request: &mergestate.BatchRequest{Turn: "t", AskedAt: deployStarted}},
 			want: BatchingStatus{AskedAt: deployStarted, Repairing: []BatchStatus{{Merges: []string{"alpha"}, Why: "why", Stage: BatchFixingTests}}}},
-		{name: "waiting for the head", mode: mergestate.QueueBatching{Batch: &batch, Repairing: []mergestate.QueueBatch{{Members: []mergestate.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}}},
+		{name: "behind the head, its merges not rebased yet", mode: mergestate.QueueBatching{Batch: &batch, Repairing: []mergestate.QueueBatch{{Members: []mergestate.BatchMember{{Workspace: "ws-beta", Name: "beta"}}}}},
+			want: BatchingStatus{Batch: &BatchStatus{Merges: []string{"alpha"}, Why: "why", Stage: BatchTesting}, Repairing: []BatchStatus{{Merges: []string{"beta"}, Stage: BatchRebasing}}}},
+		{name: "waiting for the head", mode: mergestate.QueueBatching{Batch: &batch, Repairing: []mergestate.QueueBatch{rebased}},
 			want: BatchingStatus{Batch: &BatchStatus{Merges: []string{"alpha"}, Why: "why", Stage: BatchTesting}, Repairing: []BatchStatus{{Merges: []string{"beta"}, Stage: BatchWaiting}}}},
 		{name: "a choice nobody made", mode: mergestate.QueueBatching{Request: &mergestate.BatchRequest{Turn: "t", AskedAt: deployStarted, Unanswered: true}},
 			want: BatchingStatus{AskedAt: deployStarted, Unanswered: true}},
@@ -283,6 +292,9 @@ func TestTheStatusSaysWhereTheBatchStands(t *testing.T) {
 				})
 			}
 			b.setMode(t, func(m *mergestate.QueueBatching) { *m = tt.mode; m.Enabled = true })
+			for _, name := range []string{"alpha", "beta"} {
+				b.joinedLongAgo(name)
+			}
 			tt.want.On = true
 
 			// Act
@@ -441,16 +453,16 @@ func TestTheNextBatchIsTestedWhileTheLastDeployIsChecked(t *testing.T) {
 
 func TestABatchThatPassedUnderTheHoldTakesNoMoreMerges(t *testing.T) {
 	// Arrange
-	b := batching(t, "alpha", "beta")
-	b.chooses(t, "alpha")
+	b := batching(t, "alpha", "gamma", "beta")
+	b.chooses(t, "alpha gamma")
 	b.checking(t)
 	b.settle(t)
 
 	// Act
-	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"beta"}, "same files")
+	err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"beta"}, "", "same files")
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "its tests have begun") {
+	if err == nil || !strings.Contains(err.Error(), "its tests passed, and it lands as it was tested") {
 		t.Fatalf("AddToBatch = %v, want it refused: what passed is what lands", err)
 	}
 }
@@ -594,21 +606,44 @@ func TestResumeShortOfLanding(t *testing.T) {
 	}
 }
 
-func TestTheRosterDrawsABatchThatIsReadyAsWaiting(t *testing.T) {
-	for _, ready := range []bool{false, true} {
-		// Arrange
-		want := mergeapi.BatchRunning
-		if ready {
-			want = mergeapi.BatchWaiting
-		}
-		mode := mergestate.QueueBatching{Batch: &mergestate.QueueBatch{Members: []mergestate.BatchMember{{Workspace: "ws-a"}}}}
+func TestTheRosterDrawsEachBatchWhereItStands(t *testing.T) {
+	member := func(name string) []mergestate.BatchMember {
+		return []mergestate.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name, Base: "base", Head: "head"}}
+	}
+	atHead := mergestate.QueueBatch{Name: "a", Members: member("a")}
+	passed := atHead
+	passed.Passed = &mergestate.BatchPass{}
+	behind := mergestate.QueueBatch{Name: "b", Members: member("b"), Mediator: "m-b"}
+	unrebased := mergestate.QueueBatch{Name: "b", Members: []mergestate.BatchMember{{Workspace: "ws-b", Name: "b"}}}
+	tests := []struct {
+		name  string
+		mode  mergestate.QueueBatching
+		view  batchView
+		state mergestate.MergeQueueState
+		ws    ids.WorkspaceID
+		want  rosterBatch
+	}{
+		{name: "at the head", mode: mergestate.QueueBatching{Batch: &atHead}, ws: "ws-a", want: rosterBatch{step: mergeapi.BatchRunning}},
+		{name: "at the head, held for the last deploy with its tests passed", mode: mergestate.QueueBatching{Batch: &passed}, view: batchView{hold: batchHold{deploy: true}}, ws: "ws-a", want: rosterBatch{step: mergeapi.BatchWaiting}},
+		{name: "behind the head, rebased", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{behind}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchWaiting, mediator: "m-b"}},
+		{name: "behind the head, not rebased yet", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchRebasing}},
+		{name: "behind the head, resolving a conflict", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b",
+			view: batchView{steps: map[ids.WorkspaceID]mergeapi.MergeStep{"ws-b": mergeapi.StepConflictResolution}}, want: rosterBatch{step: mergeapi.BatchResolvingConflicts}},
+		{name: "out of line for its tests", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{behind}}, state: mergestate.MergeRemediating, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchFixingTests, mediator: "m-b"}},
+		{name: "landed", mode: mergestate.QueueBatching{Landed: []mergestate.QueueBatch{behind}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchLanded}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			tt.view.entries = []mergestate.MergeQueueEntry{{Workspace: "ws-a"}, {Workspace: "ws-b", State: tt.state}}
 
-		// Act
-		got := rosterBatches(mode, nil, ready)
+			// Act
+			got := rosterBatches(tt.mode, tt.view)
 
-		// Assert
-		if got["ws-a"].step != want {
-			t.Errorf("ready %v draws step %v, want %v", ready, got["ws-a"].step, want)
-		}
+			// Assert
+			if got[tt.ws] != tt.want {
+				t.Fatalf("drawn %+v, want %+v", got[tt.ws], tt.want)
+			}
+		})
 	}
 }

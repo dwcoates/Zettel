@@ -24,6 +24,8 @@ const (
 	BatchFixingTests              = mergeapi.BatchFixingTests
 	BatchLanded                   = mergeapi.BatchLanded
 	BatchNone                     = mergeapi.BatchNone
+	BatchRebasing                 = mergeapi.BatchRebasing
+	BatchResolvingConflicts       = mergeapi.BatchResolvingConflicts
 	BatchRunning                  = mergeapi.BatchRunning
 	BatchWaiting                  = mergeapi.BatchWaiting
 	FoldedByParent                = sidebarapi.FoldedByParent

@@ -21,7 +21,7 @@ import (
 // A MERGE OF A BATCH IS AN ORDINARY MERGE (process.go) that differs in four
 // things only, all of them here: it lands on the merge before it rather than on
 // the target's tip (landsOn); only the last one tests, and moves the target, for
-// all of them (bringIn, batchLanded); a test repair is the batch's mediator's, and a conflict its own workspace's (fixer);
+// all of them (bringIn, batchLanded); a test repair of several is the batch's mediator's, and a conflict its own workspace's (fixer);
 // and the others, landed with it, only conclude (concludeLanded).
 
 // BriefBatchRepair opens a repair's brief to the workspace that repairs the batch.
@@ -481,8 +481,8 @@ func (r *run) concludeLanded(ctx context.Context, m mergestate.BatchMember, targ
 }
 
 // fixer answers the workspace whose session repairs R's merge for WHY: its own for
-// a conflict and for a merge in no batch, and for a batch's failing tests its
-// mediator, or the merge queue lead for a batch that has none.
+// a conflict, for a merge in no batch and for a batch of one, and for the failing tests
+// of a batch of several its mediator, or the merge queue lead when it has none.
 //
 // A CONFLICT IS ITS OWN WORKSPACE'S IN A BATCH TOO (owner ruling, 2026-12-25): that
 // workspace knows best what its change means to do. Its batch is rebased one merge
@@ -501,6 +501,14 @@ func (r *run) fixer(ctx context.Context, why AsideReason) (ids.WorkspaceID, erro
 	}
 	if batch.Mediator != "" {
 		return r.o.mediatorOf(ctx, *batch, dlog.Context{"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws)})
+	}
+	entries, err := r.o.deps.DB.MergeQueue(ctx, r.repo)
+	if err != nil {
+		return "", err
+	}
+	// ONE OUT OF LINE FOR THIS VERY REPAIR COUNTS, so each attempt goes to one workspace.
+	if (batchView{entries: entries}).held(*batch) < 2 {
+		return r.ws, nil
 	}
 	q, checked, err := r.o.checkedQueueOf(ctx, r.repo)
 	if err != nil {
@@ -579,7 +587,7 @@ func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo mergestate.Repo
 		fixed := m.Repairing[at]
 		gaveWay = batchNames(*m.Batch)
 		m.Repairing = append([]mergestate.QueueBatch{*m.Batch}, slices.Delete(m.Repairing, at, at+1)...)
-		m.Batch = &fixed
+		takeHead(m, fixed)
 		return nil
 	})
 	if err != nil || gaveWay == nil {
@@ -624,18 +632,11 @@ func (r *run) untilTestable(ctx context.Context, tip string) error {
 		return nil
 	}
 	if !r.background {
-		held, err := r.o.queueHeld(ctx, r.repo)
+		hold, err := r.o.batchHoldOf(ctx, r.repo)
 		if err != nil {
 			return fmt.Errorf("merge: reading whether the tests of %s's batch may begin: %w", r.repo, err)
 		}
-		if held {
-			prepares, err := r.o.preparesBatch(ctx, r.repo)
-			if err != nil {
-				return fmt.Errorf("merge: reading whether the tests of %s's batch may begin under its hold: %w", r.repo, err)
-			}
-			held = !prepares
-		}
-		if !held {
+		if !hold.stopped {
 			return nil
 		}
 	}
