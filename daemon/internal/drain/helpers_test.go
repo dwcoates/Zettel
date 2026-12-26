@@ -656,6 +656,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 		Merges:        h.merges,
 		Freeness:      h.freeness,
 		Standing:      h.liveStanding,
+		Folds:         sidebar.ArrangementFolds,
 		Reviving:      h.reviving.Reviving,
 		Delivering: func(ws ids.WorkspaceID) bool {
 			if h.delivering == nil {
@@ -727,7 +728,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebar.Fol
 	if err != nil {
 		h.t.Fatalf("Workspace: %v", err)
 	}
-	folded, err := bringup.Folds(ctx, h.db, dlog.NewTestLogger())
+	folded, err := bringup.Folds(ctx, h.db, sidebar.ArrangementFolds, dlog.NewTestLogger())
 	if err != nil {
 		h.t.Fatalf("Folds: %v", err)
 	}

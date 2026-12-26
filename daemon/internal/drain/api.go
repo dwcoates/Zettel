@@ -196,6 +196,10 @@ type Deps struct {
 	// push that changed it, and the folds are read only by reading the whole
 	// arrangement (bringup.Judge).
 	Standing bringup.LiveStanding
+	// Folds is the tab bar's rule for what a stored fold withholds
+	// (sidebar.ArrangementFolds). REQUIRED: a daemon that comes to own its
+	// workspaces resumes the folds' stand-downs by it (ResumeFolded).
+	Folds bringup.FoldRule
 	// Reviving reports whether the prompt queue is reviving the workspace's
 	// session for a held prompt. REQUIRED: a revival's bring-up serves the
 	// session before its prompt is delivered, and a sweep that cannot see the
@@ -540,6 +544,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.Lifecycles == nil {
 		return nil, errors.New("drain: the lifecycle registry is required")
+	}
+	if deps.Folds == nil {
+		return nil, errors.New("drain: the tab bar's fold rule is required")
 	}
 	if deps.Clock == nil {
 		deps.Clock = SystemClock{}

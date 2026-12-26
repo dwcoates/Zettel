@@ -103,6 +103,7 @@ import (
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/retarget"
 	"zettel/daemon/internal/revealpace"
@@ -1653,6 +1654,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// THE ROSTER'S LIVE VISIBILITY AND FOLDS decide whether a withheld
 		// workspace is still withheld (bringup.Judge).
 		Standing: sidebarResolver.Standing,
+		Folds:    sidebar.ArrangementFolds,
 		Stand:    fleet,
 		// THE SUPERVISOR ITSELF, not the fleet: an immediate shutdown must
 		// also reach the shims that were spawned and have not yet reached the

@@ -163,6 +163,56 @@ func TestCollapsedFoldsNamesEveryCollapsedTabAndNoOther(t *testing.T) {
 	}
 }
 
+// TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement covers what a boot
+// and the tabs an editor opens are withheld by (bringup.FoldRule): each kind of
+// fold, read from the arrangement as the store answers it.
+func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
+	folded, open := ids.SubsectionID("folded-sub"), ids.SubsectionID("open-sub")
+	parent := ids.WorkspaceID("parent")
+	subsections := []wsm.Subsection{{ID: folded, Repo: "r", Name: "folded", Place: 1, Folded: true}, {ID: open, Repo: "r", Name: "open", Place: 2}}
+	repos := []wsm.Repository{{ID: "r", Name: "open", Place: 1, Dir: "/repo"}, {ID: "collapsed", Name: "collapsed", Folded: true, Place: 2}}
+	// Every workspace of repository r is a worktree apart from its main one: a
+	// one-shot mark on the main worktree's family files nothing.
+	cases := []struct {
+		name       string
+		workspaces []wsm.Workspace
+		want       map[ids.WorkspaceID]sidebar.Fold
+	}{
+		{name: "a workspace of an open repository is folded by nothing",
+			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a"}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
+		{name: "a workspace in a collapsed section names the repository",
+			workspaces: []wsm.Workspace{{ID: "a", Repo: "collapsed"}},
+			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByRepository, Repository: "collapsed"}}},
+		{name: "a workspace in a collapsed subsection names the subsection",
+			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded}},
+			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedBySubsection, Repository: "open", Subsection: "folded"}}},
+		{name: "a workspace in an expanded subsection is folded by nothing",
+			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &open}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
+		{name: "a one-shot filed in a collapsed subsection names the subsection",
+			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded, OneShot: true}},
+			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedBySubsection, Repository: "open", Subsection: "folded"}}},
+		{name: "a child of folded children names its parent",
+			workspaces: []wsm.Workspace{{ID: parent, Name: "parent", Repo: "r", Place: 1, Dir: "/worktrees/p", ChildrenFolded: true},
+				{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Parent: &parent}},
+			want: map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByParent, Parent: parent, ParentName: "parent"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			arrangement := wsm.Arrangement{Workspaces: tc.workspaces, Repositories: repos, Subsections: subsections,
+				SpaceLeads: wsmtest.SpaceLeads(tc.workspaces, repos, subsections)}
+
+			// Act
+			got := sidebar.ArrangementFolds(arrangement, dlog.NewTestLogger())
+
+			// Assert
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("ArrangementFolds = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCollapsedFoldsRefusesACollapsedTabNamingNoFold(t *testing.T) {
 	// Arrange
 	tabs := []sidebar.Tab{{Workspace: wsm.Workspace{ID: "collapsed"}, Withheld: wsm.WithheldCollapsed}}

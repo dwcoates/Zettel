@@ -35,19 +35,22 @@ type RepositoryLister interface {
 	ReadArrangement(ctx context.Context) (wsm.Arrangement, error)
 }
 
-// Folds answers which workspaces a fold keeps off the tab bar, each with the
-// collapse that folds it: the TAB BAR'S OWN STATEMENT of a folded tab
-// (sidebar.Tabs), so a collapsed repository section, a collapsed subsection
-// and a parent's folded children withhold exactly the workspaces whose tabs
-// they fold, and what the daemon runs never disagrees with what the bar
-// draws. A workspace with no tab (closed, a thread) is folded by nothing.
-func Folds(ctx context.Context, repos RepositoryLister, log dlog.Logger) (map[ids.WorkspaceID]sidebar.Fold, error) {
+// FoldRule answers which workspaces a fold keeps off the tab bar, each with
+// the collapse that folds it: the TAB BAR'S OWN STATEMENT of a folded tab
+// (sidebar.ArrangementFolds), so a collapsed repository section, a collapsed
+// subsection and a parent's folded children withhold exactly the workspaces
+// whose tabs they fold, and what the daemon runs never disagrees with what the
+// bar draws. The caller hands it in, so this package links no view for it.
+type FoldRule func(arrangement wsm.Arrangement, log dlog.Logger) map[ids.WorkspaceID]sidebar.Fold
+
+// Folds answers the folds of the stored arrangement, by RULE. A workspace with
+// no tab (closed, a thread) is folded by nothing.
+func Folds(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger) (map[ids.WorkspaceID]sidebar.Fold, error) {
 	arrangement, err := repos.ReadArrangement(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("bringup: read the arrangement to read its folds: %w", err)
 	}
-	reg := sidebar.Registry{Workspaces: arrangement.RosterWorkspaces(), Repositories: arrangement.Repositories, Subsections: arrangement.Subsections, RepositoryBlocks: arrangement.RepositoryBlocks}
-	return sidebar.CollapsedFolds(sidebar.Tabs(reg, log)), nil
+	return rule(arrangement, log), nil
 }
 
 // queuedMerges answers which workspaces have an entry standing in a merge
@@ -112,15 +115,16 @@ func MergeQueued(ctx context.Context, repos QueueLister, ws wsm.Workspace) (bool
 // it withholds, each in pending's order, by wsm.Workspace.Runs: the persisted
 // visibility, widened by a queued merge, the merge queue lead and a fold's
 // spared one-shots. A boot or a redeploy reads the visibility the last daemon
-// persisted, so it starts nothing for a workspace that is not visible. A fold or a queue that cannot be read is an error and splits nothing:
+// persisted, so it starts nothing for a workspace that is not visible. RULE
+// says what each fold withholds. A fold or a queue that cannot be read is an error and splits nothing:
 // starting a workspace that may be backlogged would break the principle, and
 // starting none silently would leave visible ones session-less, so the
 // caller states the failure.
-func OnlyVisible(ctx context.Context, repos RepositoryLister, log dlog.Logger, pending []wsm.Workspace) (run, withheld []wsm.Workspace, err error) {
+func OnlyVisible(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger, pending []wsm.Workspace) (run, withheld []wsm.Workspace, err error) {
 	if len(pending) == 0 {
 		return nil, nil, nil
 	}
-	folded, err := Folds(ctx, repos, log)
+	folded, err := Folds(ctx, repos, rule, log)
 	if err != nil {
 		return nil, nil, err
 	}

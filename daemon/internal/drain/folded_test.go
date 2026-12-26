@@ -3,6 +3,7 @@ package drain
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -72,6 +73,22 @@ func (f *foldedHarness) joinRun(n int) {
 	run := f.runs[n]
 	f.mu.Unlock()
 	<-run
+}
+
+// TestNewRefusesWithoutAFoldRule pins the rule as REQUIRED wiring: without it a
+// daemon that comes to own its workspaces would resume no fold's stand-down.
+func TestNewRefusesWithoutAFoldRule(t *testing.T) {
+	// Arrange
+	deps := newHarness(t).c.deps
+	deps.Folds = nil
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "fold rule is required") {
+		t.Fatalf("New = %v, want the missing fold rule refused", err)
+	}
 }
 
 func TestAFoldedWorkspaceWaitsTheFoldsDelay(t *testing.T) {

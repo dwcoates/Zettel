@@ -18,13 +18,12 @@ import (
 // fakeRegistry answers the arrangement, merge queues and workspace records.
 // Its arrangement holds arranged and every record in workspaces.
 type fakeRegistry struct {
-	repos       []wsm.Repository
-	subsections []wsm.Subsection
-	arranged    []wsm.Workspace
-	reposErr    error
-	queues      map[wsm.RepoKey][]wsm.MergeQueueEntry
-	queuesErr   error
-	workspaces  map[ids.WorkspaceID]wsm.Workspace
+	repos      []wsm.Repository
+	arranged   []wsm.Workspace
+	reposErr   error
+	queues     map[wsm.RepoKey][]wsm.MergeQueueEntry
+	queuesErr  error
+	workspaces map[ids.WorkspaceID]wsm.Workspace
 }
 
 func (f *fakeRegistry) ReadArrangement(context.Context) (wsm.Arrangement, error) {
@@ -33,8 +32,8 @@ func (f *fakeRegistry) ReadArrangement(context.Context) (wsm.Arrangement, error)
 		all = append(all, ws)
 	}
 	// THE STORE ALWAYS HOLDS EVERY SPACE'S LEAD (wsm's spaces.go).
-	return wsm.Arrangement{Workspaces: all, Repositories: f.repos, Subsections: f.subsections,
-		SpaceLeads: wsmtest.SpaceLeads(all, f.repos, f.subsections)}, f.reposErr
+	return wsm.Arrangement{Workspaces: all, Repositories: f.repos,
+		SpaceLeads: wsmtest.SpaceLeads(all, f.repos, nil)}, f.reposErr
 }
 
 func (f *fakeRegistry) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
@@ -49,28 +48,64 @@ func (f *fakeRegistry) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Wor
 	return ws, nil
 }
 
+// foldRule is a tab bar that folds FOLDED and nothing else. What the bar itself
+// folds is the sidebar's to prove (sidebar.ArrangementFolds).
+func foldRule(folded ...ids.WorkspaceID) FoldRule {
+	return func(wsm.Arrangement, dlog.Logger) map[ids.WorkspaceID]sidebar.Fold {
+		out := map[ids.WorkspaceID]sidebar.Fold{}
+		for _, id := range folded {
+			out[id] = sidebar.Fold{By: sidebar.FoldedByRepository, Repository: "folded"}
+		}
+		return out
+	}
+}
+
+func TestFoldsHandsTheRuleTheStoredArrangement(t *testing.T) {
+	// Arrange
+	reg := &fakeRegistry{repos: []wsm.Repository{{ID: "r", Place: 1}}, arranged: []wsm.Workspace{{ID: "a", Repo: "r"}}}
+	stored, err := reg.ReadArrangement(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read wsm.Arrangement
+	want := map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByRepository, Repository: "r"}}
+
+	// Act
+	got, err := Folds(context.Background(), reg, func(arrangement wsm.Arrangement, _ dlog.Logger) map[ids.WorkspaceID]sidebar.Fold {
+		read = arrangement
+		return want
+	}, dlog.NewTestLogger())
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(read, stored) {
+		t.Fatalf("Folds = %v, %v over %+v; want %v over %+v", got, err, read, want, stored)
+	}
+}
+
 func TestOnlyVisibleSplitsPending(t *testing.T) {
 	cases := []struct {
 		name         string
 		ws           wsm.Workspace
+		folded       []ids.WorkspaceID
 		wantRun      bool
 		wantWithheld bool
 	}{
-		{name: "a visible workspace runs", ws: wsm.Workspace{ID: "a", Repo: "open", Visibility: wsm.UnselectedVisible}, wantRun: true},
-		{name: "the selection runs", ws: wsm.Workspace{ID: "a", Repo: "open", Backlogged: true, Visibility: wsm.Selected}, wantRun: true},
-		{name: "a workspace persisted not visible is withheld", ws: wsm.Workspace{ID: "a", Repo: "open", Visibility: wsm.NotVisible}, wantWithheld: true},
-		{name: "a backlogged workspace is withheld", ws: wsm.Workspace{ID: "a", Repo: "open", Backlogged: true}, wantWithheld: true},
-		{name: "a workspace in a collapsed section is withheld", ws: wsm.Workspace{ID: "a", Repo: "folded"}, wantWithheld: true},
+		{name: "a visible workspace runs", ws: wsm.Workspace{ID: "a", Visibility: wsm.UnselectedVisible}, wantRun: true},
+		{name: "the selection runs", ws: wsm.Workspace{ID: "a", Backlogged: true, Visibility: wsm.Selected}, wantRun: true},
+		{name: "a workspace persisted not visible is withheld", ws: wsm.Workspace{ID: "a", Visibility: wsm.NotVisible}, wantWithheld: true},
+		{name: "a backlogged workspace is withheld", ws: wsm.Workspace{ID: "a", Backlogged: true}, wantWithheld: true},
+		{name: "a folded workspace is withheld", ws: wsm.Workspace{ID: "a"}, folded: []ids.WorkspaceID{"a"}, wantWithheld: true},
+		{name: "a folded one-shot runs", ws: wsm.Workspace{ID: "a", OneShot: true}, folded: []ids.WorkspaceID{"a"}, wantRun: true},
+		{name: "a workspace beside a folded one runs", ws: wsm.Workspace{ID: "a", Visibility: wsm.UnselectedVisible}, folded: []ids.WorkspaceID{"b"}, wantRun: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			reg := &fakeRegistry{repos: []wsm.Repository{{ID: "open", Place: 1}, {ID: "folded", Folded: true, Place: 2}},
-				arranged: []wsm.Workspace{tc.ws},
-				queues:   map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: "queued"}}}}
+			reg := &fakeRegistry{arranged: []wsm.Workspace{tc.ws},
+				queues: map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: "queued"}}}}
 
 			// Act
-			run, withheld, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), []wsm.Workspace{tc.ws})
+			run, withheld, err := OnlyVisible(context.Background(), reg, foldRule(tc.folded...), dlog.NewTestLogger(), []wsm.Workspace{tc.ws})
 
 			// Assert
 			if err != nil {
@@ -83,48 +118,12 @@ func TestOnlyVisibleSplitsPending(t *testing.T) {
 	}
 }
 
-func TestOnlyVisibleReadsTheSubsectionFolds(t *testing.T) {
-	folded, open := ids.SubsectionID("folded-sub"), ids.SubsectionID("open-sub")
-	// Every workspace is a worktree apart from the repository's main one: a
-	// one-shot mark on the main worktree's family files nothing.
-	cases := []struct {
-		name    string
-		ws      wsm.Workspace
-		wantRun bool
-	}{
-		{name: "a workspace in a collapsed subsection is withheld", ws: wsm.Workspace{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded}},
-		{name: "a visible workspace in an expanded subsection runs", ws: wsm.Workspace{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &open, Visibility: wsm.UnselectedVisible}, wantRun: true},
-		{name: "a one-shot filed in a collapsed subsection runs", ws: wsm.Workspace{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded, OneShot: true}, wantRun: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			reg := &fakeRegistry{
-				repos:       []wsm.Repository{{ID: "r", Place: 1, Dir: "/repo"}},
-				subsections: []wsm.Subsection{{ID: folded, Repo: "r", Name: "folded", Place: 1, Folded: true}, {ID: open, Repo: "r", Name: "open", Place: 2}},
-				arranged:    []wsm.Workspace{tc.ws},
-			}
-
-			// Act
-			run, withheld, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), []wsm.Workspace{tc.ws})
-
-			// Assert
-			if err != nil {
-				t.Fatalf("OnlyVisible: %v", err)
-			}
-			if (len(run) == 1) != tc.wantRun || (len(withheld) == 1) == tc.wantRun {
-				t.Fatalf("run = %v, withheld = %v, want run %v", run, withheld, tc.wantRun)
-			}
-		})
-	}
-}
-
 func TestOnlyVisibleRefusesWhenTheFoldsCannotBeRead(t *testing.T) {
 	// Arrange
 	reg := &fakeRegistry{reposErr: errors.New("arranged: the store is gone")}
 
 	// Act
-	run, withheld, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), []wsm.Workspace{{ID: "a"}})
+	run, withheld, err := OnlyVisible(context.Background(), reg, foldRule(), dlog.NewTestLogger(), []wsm.Workspace{{ID: "a"}})
 
 	// Assert
 	if err == nil || run != nil || withheld != nil {
@@ -137,7 +136,7 @@ func TestOnlyVisibleRefusesWhenTheQueuesCannotBeRead(t *testing.T) {
 	reg := &fakeRegistry{queuesErr: errors.New("arranged: the store is gone")}
 
 	// Act
-	run, withheld, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), []wsm.Workspace{{ID: "a"}})
+	run, withheld, err := OnlyVisible(context.Background(), reg, foldRule(), dlog.NewTestLogger(), []wsm.Workspace{{ID: "a"}})
 
 	// Assert: every workspace's verdict reads the queues, merge workspace or not.
 	if err == nil || run != nil || withheld != nil {
@@ -150,7 +149,7 @@ func TestOnlyVisibleRunsABackloggedWorkspaceWithAMergeQueued(t *testing.T) {
 	reg := &fakeRegistry{queues: map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: "a"}}}}
 
 	// Act
-	run, withheld, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), []wsm.Workspace{{ID: "a", Backlogged: true}})
+	run, withheld, err := OnlyVisible(context.Background(), reg, foldRule(), dlog.NewTestLogger(), []wsm.Workspace{{ID: "a", Backlogged: true}})
 
 	// Assert
 	if err != nil || len(run) != 1 || len(withheld) != 0 {
@@ -163,7 +162,7 @@ func TestOnlyVisibleReadsNothingForNothingPending(t *testing.T) {
 	reg := &fakeRegistry{reposErr: errors.New("arranged: must not be read")}
 
 	// Act
-	_, _, err := OnlyVisible(context.Background(), reg, dlog.NewTestLogger(), nil)
+	_, _, err := OnlyVisible(context.Background(), reg, foldRule(), dlog.NewTestLogger(), nil)
 
 	// Assert
 	if err != nil {
