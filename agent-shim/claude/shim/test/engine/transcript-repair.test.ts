@@ -287,6 +287,6 @@ describe("repairEmptyErrorResults, what it answers", () => {
 
     repairEmptyErrorResults(file, `${file}.backup`);
 
-    expect(repairRecords(mark).map((record) => [record.level, record.context["unparsable_lines"]])).toEqual([["warn", 1]]);
+    expect(repairRecords(mark).map((record) => [record.level, record.context["skipped_lines"]])).toEqual([["warn", 1]]);
   });
 });

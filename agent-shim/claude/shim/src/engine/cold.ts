@@ -40,7 +40,7 @@ import {
   promptText,
   type PromptRecord,
 } from "../convert/transcript-prompt.js";
-import { readLinesFromEnd } from "./transcript-lines.js";
+import { readLinesFromEnd, warnUnparsableLines } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.cold", { component: "shim-engine-cold", operation: "shim.engine.cold" });
 
@@ -351,13 +351,7 @@ export function readColdFacts(file: string): ColdFacts | undefined {
     }
     throw err;
   }
-  if (skipped > 0) {
-    // warn: a defect because malformed rows sit among the records the cold-cache judgment read.
-    LOGGER.warn(
-      { file, skipped_lines: skipped },
-      "skipped unparsable transcript lines while reading a resume's facts from the newest records",
-    );
-  }
+  warnUnparsableLines(LOGGER, file, skipped, "reading a resume's facts from the newest records");
   const facts: ColdFacts = {
     contextTokens: latest?.contextTokens ?? 0,
     cachedTokens: latest?.cachedTokens ?? 0,
@@ -434,13 +428,7 @@ export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
     cacheTtlMs = stated.ttlMs ?? cacheTtlMs;
     lastModel = stated.model ?? lastModel;
   }
-  if (skipped > 0) {
-    // warn: a defect because malformed transcript rows were omitted from cold-cache judgment.
-    LOGGER.warn(
-      { file, skipped_lines: skipped },
-      "skipped unparsable transcript lines while reading the cold-gate facts",
-    );
-  }
+  warnUnparsableLines(LOGGER, file, skipped, "reading the cold-gate facts");
   const facts: TranscriptFacts = {
     contextTokens,
     cachedTokens,

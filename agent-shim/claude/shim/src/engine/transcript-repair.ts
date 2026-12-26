@@ -25,7 +25,7 @@ import { bindLog } from "../log.js";
 import { titleStatedBy } from "../convert/session-title.js";
 import { DENIED_WITHOUT_REASON } from "./deny-result.js";
 import type { TitleSeed } from "./title.js";
-import { memberValueByte, scanMarkedLines, type LineMark, type ScannedExtent } from "./transcript-lines.js";
+import { memberValueByte, scanMarkedLines, warnUnparsableLines, type LineMark, type ScannedExtent } from "./transcript-lines.js";
 import { backupDiverged, rewriteTranscript, sessionDirOf } from "./transcript-rewrite.js";
 
 const LOGGER = bindLog("shim.engine.transcript-repair", { component: "shim-engine-transcript-repair", operation: "shim.engine.repair_transcript" });
@@ -199,10 +199,6 @@ export function repairEmptyErrorResults(transcript: string, backup: string): Rep
   }
   if (conversation === undefined) throw new Error(`transcript repair: ${transcript} was never scanned`);
   const { bytes, completeBytes: cursor, title, unparsable } = conversation;
-  if (unparsable > 0) {
-    // Only the rows the scan parses are counted: an unmarked one is never looked at.
-    // warn: a defect because the conversation holds malformed rows.
-    LOGGER.warn({ transcript, unparsable_lines: unparsable }, "the transcript holds marked lines that do not parse; the repair skipped them");
-  }
+  warnUnparsableLines(LOGGER, transcript, unparsable, "repairing the transcript for a resume");
   return { bytes, subagents: subagents.length, subagentBytes, title: { cursor, ...(title === undefined ? {} : { title }) } };
 }

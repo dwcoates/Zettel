@@ -27,6 +27,7 @@
  * the cost of the scan itself.
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import type { ShimLogger } from "../log.js";
 
 /** How much of the file one step of either reading takes in. */
 const WINDOW_BYTES = 1 << 20;
@@ -65,6 +66,17 @@ export interface ScannedExtent {
   readonly bytes: number;
   /** The offset just past the last newline: a later line starts here. */
   readonly completeBytes: number;
+}
+
+/**
+ * Warn on LOG, the reader's own, that LINES of FILE did not parse and were
+ * left out while READING; nothing when every line parsed. A reading that looks
+ * only at marked lines counts only those.
+ */
+export function warnUnparsableLines(log: ShimLogger, file: string, lines: number, reading: string): void {
+  if (lines === 0) return;
+  // warn: a defect because the transcript holds malformed rows, and what they state is missing from the reading.
+  log.warn({ file, skipped_lines: lines }, "skipped unparsable transcript lines while {reading}", { reading });
 }
 
 /**

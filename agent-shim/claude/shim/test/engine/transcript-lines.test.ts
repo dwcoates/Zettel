@@ -9,7 +9,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { memberValueByte, readLinesFromEnd, scanMarkedLines, type LineMark, type MarkedLine } from "../../src/engine/transcript-lines.js";
+import { memberValueByte, readLinesFromEnd, scanMarkedLines, warnUnparsableLines, type LineMark, type MarkedLine } from "../../src/engine/transcript-lines.js";
+import { bindLog } from "../../src/log.js";
+import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
 
 function file(text: string): string {
@@ -130,5 +132,27 @@ describe("readLinesFromEnd", () => {
 
   it("throws when there is no file", () => {
     expect(() => readLinesFromEnd(path.join(testTempDir("shim-lines-"), "none"), () => true)).toThrow(/ENOENT/);
+  });
+});
+
+describe("warnUnparsableLines", () => {
+  const LOGGER = bindLog("shim.test.reader", { component: "shim-test-reader", operation: "shim.test.reader" });
+
+  it("warns once, under the reader's own operation, of the lines it left out", () => {
+    const mark = logSinkMark();
+
+    warnUnparsableLines(LOGGER, "/t/s.jsonl", 3, "reading the facts");
+
+    expect(logRecordsSince(mark).map((record) => [record.level, record.operation, record.message, record.context["file"], record.context["skipped_lines"]])).toEqual([
+      ["warn", "shim.test.reader", "skipped unparsable transcript lines while reading the facts", "/t/s.jsonl", 3],
+    ]);
+  });
+
+  it("says nothing when every line parsed", () => {
+    const mark = logSinkMark();
+
+    warnUnparsableLines(LOGGER, "/t/s.jsonl", 0, "reading the facts");
+
+    expect(logRecordsSince(mark)).toEqual([]);
   });
 });
