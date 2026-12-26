@@ -16,8 +16,8 @@ a changed message counts against every test whose linked code names it, or names
 message that holds it, which is how the runner keys a test. The first figures leave
 protobuf out and the second count it.
 
-The CPU of a package is its units' mean over the merge gates of the metrics
-store's window. A package the store has not seen under its present name counts
+The CPU of a package is the mean of what its units used in each merge gate of the
+metrics store's window. A package the store has not seen under its present name counts
 as 0 and is named, so a new package is never silently free.
 """
 
@@ -199,16 +199,21 @@ def closure(seeds: Iterable[str], packages: dict[str, Package]) -> set[str]:
 
 
 def read_cpu(window: str) -> dict[str, float]:
-    """Each daemon package's mean gate CPU-seconds, its chunks and vet summed."""
-    query = f'avg by (unit) (avg_over_time(zettel_test_unit_cpu_seconds{{suite="daemon",trigger="merge_queue"}}[{window}]))'
+    """Each daemon package's mean CPU-seconds a gate run, its chunks and vet summed.
+
+    They are summed run by run. A package runs in more chunks when the gate is wide,
+    so the mean of each chunk over the window, added up, counts more chunks than any
+    run had: it read internal/merge at 73 when its runs cost 34 (2026-12-26). Two
+    minutes hold one run: a run's units are pushed at one instant.
+    """
+    units = 'last_over_time(zettel_test_unit_cpu_seconds{suite="daemon",trigger="merge_queue"}[2m])'
+    packages = f'sum by (package) (label_replace({units}, "package", "$1", "unit", "daemon:(.*?)(#[0-9]+|:vet)?"))'
     out = subprocess.run(
-        [str(ROOT / "skills/zettel-metrics/run.sh"), "--query", query], check=True, capture_output=True, text=True,
+        [str(ROOT / "skills/zettel-metrics/run.sh"), "--query", f"avg_over_time({packages}[{window}:2m])"],
+        check=True, capture_output=True, text=True,
     ).stdout
-    cpu: dict[str, float] = defaultdict(float)
-    for line in out.splitlines():
-        unit, value = line.removeprefix("unit=daemon:").split("\t")
-        cpu[re.sub(r"(#\d+|:vet)$", "", unit)] += float(value)
-    return cpu
+    rows = (line.removeprefix("package=").split("\t") for line in out.splitlines())
+    return {package: float(value) for package, value in rows}
 
 
 def quantile(values: list[float], at: float) -> float:
