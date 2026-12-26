@@ -12,7 +12,6 @@ with its own.
 | --- | --- |
 | `store-file-rewrite`, queued 2026-12-26 | nothing |
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
-| `refused-prompt-keeps-retry`, queued 2026-12-26: the retry edges left | nothing |
 | `store-live-fragments`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
