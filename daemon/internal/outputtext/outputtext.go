@@ -1,8 +1,9 @@
 // Package outputtext reads the parts of a command's captured output that a
-// record or a reader-facing line quotes: its last line, and its tail.
+// record or a reader-facing line quotes: its last line, its last lines, and its
+// last bytes.
 //
-// ONE PLACE for both, because every caller that runs a command and reports
-// its failure needs exactly these two cuts, and two spellings of "the last
+// ONE PLACE for them, because every caller that runs a command and reports
+// its failure needs one of these cuts, and two spellings of "the last
 // line" disagree at the edges (a trailing blank line, an empty output).
 package outputtext
 
@@ -27,4 +28,10 @@ func TailLines(text string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// End answers text's last n bytes, all of it when it has no more: the cut for
+// output that is not lines, such as git's NUL-separated answers.
+func End(text string, n int) string {
+	return text[max(0, len(text)-n):]
 }

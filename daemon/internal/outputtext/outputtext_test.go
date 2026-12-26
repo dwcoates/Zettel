@@ -55,3 +55,28 @@ func TestTailLines(t *testing.T) {
 		})
 	}
 }
+
+func TestEnd(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		n    int
+		want string
+	}{
+		{name: "fewer bytes than n", text: "short", n: 200, want: "short"},
+		{name: "exactly n", text: "ab", n: 2, want: "ab"},
+		{name: "keeps the last n", text: "a\x00b\x00", n: 2, want: "b\x00"},
+		{name: "empty", text: "", n: 3, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := End(tt.text, tt.n)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("End(%q, %d) = %q, want %q", tt.text, tt.n, got, tt.want)
+			}
+		})
+	}
+}

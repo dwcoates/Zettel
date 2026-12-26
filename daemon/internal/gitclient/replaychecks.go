@@ -191,7 +191,7 @@ func (c *client) changedSetting(ctx context.Context, dir string) (string, error)
 	// THE LAST VALUE OF A KEY IS THE ONE THAT HOLDS, as git reads one.
 	values := map[string]string{}
 	var order []string
-	for _, entry := range strings.Split(strings.TrimSuffix(in.stdout, "\x00"), "\x00") {
+	for _, entry := range splitNUL(in.stdout) {
 		key, value, valued := strings.Cut(entry, "\n")
 		if !valued {
 			value = "true"
