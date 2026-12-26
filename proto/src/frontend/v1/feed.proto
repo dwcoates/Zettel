@@ -3074,7 +3074,9 @@ message FeedAgentPromptAddress {
   reserved 1;
   reserved "text";
   // The other end's name, resolved by the daemon. Only a name: never a socket
-  // path, and never an arrow.
+  // path, and never an arrow. UNSET exactly when the prompt went out to several
+  // workspaces at once (FeedAgentPromptAddressSent.workspaces), which carries
+  // each one's name itself.
   FeedAgentPromptAddressName name = 2;
   // WHICH WAY THE PROMPT WENT. THE ARM IS THE DIRECTION, and with it which
   // kinds of other end are possible.
@@ -3107,6 +3109,31 @@ message FeedAgentPromptAddressSent {
     // which names either kind. It redraws as `agent` or `peer_session` once it
     // settles.
     FeedAgentPromptAddressUnclassified unclassified = 3;
+    // SEVERAL Zettel workspaces, one send to all of them: their names, comma
+    // separated, then the right arrow. See FeedAgentPromptAddressWorkspaces.
+    FeedAgentPromptAddressWorkspaces workspaces = 4;
+  }
+}
+// One prompt sent to several Zettel workspaces at once
+// (zettel.v1.PromptWorkspaces, zettel.v1.GatherWorkspaces). The row redraws in
+// place, naming one more, as the daemon puts the prompt to each.
+message FeedAgentPromptAddressWorkspaces {
+  // Every workspace the prompt was put to, in the order the sender named them.
+  // Never fewer than two: a send to one is `peer_session`.
+  repeated FeedAgentPromptAddressWorkspacesRecipient recipients = 1;
+}
+// One workspace a prompt to several was put to.
+message FeedAgentPromptAddressWorkspacesRecipient {
+  // Its workspace name, the one the sidebar draws.
+  FeedAgentPromptAddressName name = 1;
+  // How the send FARED at this workspace, as FeedAgentPrompt.delivery states a
+  // send to one; that field is unset on a prompt to several. UNSET when the
+  // prompt was delivered at once.
+  oneof delivery {
+    // It was held behind the workspace's running work.
+    FeedAgentPromptQueuedToLive queued_to_live = 2;
+    // The workspace refused it.
+    FeedAgentPromptRefused refused = 3;
   }
 }
 // The prompt came in. Drawn as a left arrow, then the name.

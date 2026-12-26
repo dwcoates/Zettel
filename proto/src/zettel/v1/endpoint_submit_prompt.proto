@@ -140,6 +140,11 @@ message SubmitPromptRequest {
   // `:merged:` reaction stay with the thread the workspace was created for
   // (CreateWorkspaceRequest.slack_origin).
   optional SubmitPromptSlackForward slack_forward = 11;
+  // ONE OF A SEND TO SEVERAL WORKSPACES (PromptWorkspaces, GatherWorkspaces):
+  // the daemon submitting it draws the ONE sent row the whole send has in the
+  // sender's feed, so this submission draws none. Only meaningful with
+  // `sent_by`; set without it, the request is refused as InvalidArgument.
+  bool batched = 12;
 }
 
 // The Slack thread a prompt hands its recipient (SubmitPromptRequest
@@ -250,6 +255,9 @@ message SubmitPromptCommandRefused {
 // component streams.
 message SubmitPromptTurn {
   conversation.v1.TurnId turn = 1;
+  // The prompt was HELD rather than delivered: it waits behind the
+  // workspace's work and is delivered under the same turn.
+  bool held = 2;
 }
 
 // The recognized command's panel. THE ARM IS WHICH COMMAND was recognized; a

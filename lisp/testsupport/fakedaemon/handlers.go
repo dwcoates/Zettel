@@ -638,6 +638,10 @@ func (s *fakeServer) EvaluateInEditor(ctx context.Context, req *connect.Request[
 	return handleUnary[v1.EvaluateInEditorRequest, v1.EvaluateInEditorResponse](ctx, s, "EvaluateInEditor", req.Msg)
 }
 
+func (s *fakeServer) PromptWorkspaces(ctx context.Context, req *connect.Request[v1.PromptWorkspacesRequest]) (*connect.Response[v1.PromptWorkspacesResponse], error) {
+	return handleUnary[v1.PromptWorkspacesRequest, v1.PromptWorkspacesResponse](ctx, s, "PromptWorkspaces", req.Msg)
+}
+
 func (s *fakeServer) GatherWorkspaces(ctx context.Context, req *connect.Request[v1.GatherWorkspacesRequest]) (*connect.Response[v1.GatherWorkspacesResponse], error) {
 	return handleUnary[v1.GatherWorkspacesRequest, v1.GatherWorkspacesResponse](ctx, s, "GatherWorkspaces", req.Msg)
 }

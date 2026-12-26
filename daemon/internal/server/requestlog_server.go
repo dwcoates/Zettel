@@ -1227,6 +1227,13 @@ func (s *requestLoggingServer) SubscribeMergeQueue(
 	return serveUnary(s, ctx, "SubscribeMergeQueue", req, s.server.SubscribeMergeQueue)
 }
 
+func (s *requestLoggingServer) PromptWorkspaces(
+	ctx context.Context,
+	req *connect.Request[zettelv1.PromptWorkspacesRequest],
+) (*connect.Response[zettelv1.PromptWorkspacesResponse], error) {
+	return serveUnary(s, ctx, "PromptWorkspaces", req, s.server.PromptWorkspaces)
+}
+
 func (s *requestLoggingServer) GatherWorkspaces(
 	ctx context.Context,
 	req *connect.Request[zettelv1.GatherWorkspacesRequest],

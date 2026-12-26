@@ -251,7 +251,7 @@ func TestADescribedGatherRefusalWithNoCauseIsABug(t *testing.T) {
 	}
 }
 
-func TestGatherTargetNames(t *testing.T) {
+func TestCommaNames(t *testing.T) {
 	tests := []struct {
 		flag string
 		want []string
@@ -263,8 +263,8 @@ func TestGatherTargetNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.flag, func(t *testing.T) {
 			// Act, Assert
-			if got := gatherTargetNames(tt.flag); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("gatherTargetNames(%q) = %v, want %v", tt.flag, got, tt.want)
+			if got := commaNames(tt.flag); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("commaNames(%q) = %v, want %v", tt.flag, got, tt.want)
 			}
 		})
 	}

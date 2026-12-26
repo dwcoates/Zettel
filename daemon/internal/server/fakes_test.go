@@ -4591,16 +4591,15 @@ func (h *harness) reconnects() *restarttiming.Reconnects {
 
 // sentRow is one SentPrompt the server asked the feed for.
 type sentRow struct {
-	sender    ids.WorkspaceID
-	recipient string
-	key       string
-	fate      feed.SentFate
+	sender ids.WorkspaceID
+	key    string
+	to     []feed.SentTo
 }
 
-func (f *fakeFeed) SentPrompt(sender ids.WorkspaceID, recipient, key string, _ *conversationv1.UserSaid, fate feed.SentFate) {
+func (f *fakeFeed) SentPrompt(sender ids.WorkspaceID, key string, _ *conversationv1.UserSaid, to []feed.SentTo) {
 	f.sentMu.Lock()
 	defer f.sentMu.Unlock()
-	f.sent = append(f.sent, sentRow{sender: sender, recipient: recipient, key: key, fate: fate})
+	f.sent = append(f.sent, sentRow{sender: sender, key: key, to: append([]feed.SentTo(nil), to...)})
 }
 
 // sentRows answers the sent rows drawn so far.

@@ -1,0 +1,82 @@
+// endpoint_prompt_workspaces.proto — PromptWorkspaces: one prompt a workspace's
+// agent sends SEVERAL workspaces at once (`zettel workspace prompt A,B TEXT`).
+// AGENT API section.
+//
+// ONE SEND IS ONE BUBBLE. Each recipient is prompted exactly as SubmitPrompt
+// prompts it (PROMPT_ORIGIN_AGENT_SENT from the sender, under the same
+// refusals, including the fan-out cap `as_user` lifts), and the sender's feed
+// draws the whole send as ONE sent row headed by every recipient's name
+// (frontend.v1.FeedAgentPromptAddressWorkspaces), never a row each.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "zettel/v1/endpoint_submit_prompt.proto";
+import "conversation/v1/user.proto";
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message PromptWorkspacesRequest {
+  // The workspace whose agent sends the prompt: every recipient's feed heads
+  // the prompt with it, and its own feed draws the one sent row.
+  workspace.v1.WorkspaceRef sender = 1;
+  // The workspaces the prompt goes to, prompted in this order. REQUIRED: at
+  // least one, none named twice, and never the sender; a request breaking any
+  // of these is InvalidArgument.
+  repeated workspace.v1.WorkspaceRef recipients = 2;
+  // The prompt every recipient is sent, verbatim.
+  conversation.v1.UserSaid said = 3;
+  // The user asked for this send: lifts the fan-out cap, exactly as
+  // SubmitPromptRequest.as_user does.
+  bool as_user = 4;
+  // Client-minted. Each recipient's submission is keyed by it and the
+  // recipient, so a repeated request prompts nobody twice: a recipient that
+  // already took the prompt answers `duplicate_submission`.
+  string idempotency_key = 5;
+}
+
+// THE ARM IS THE OUTCOME.
+message PromptWorkspacesResponse {
+  oneof result {
+    PromptWorkspacesSuccess success = 1;
+    PromptWorkspacesError error = 2;
+  }
+}
+// The prompt was put to every recipient. One recipient's refusal stops no
+// other's send, so an answer whose every recipient refused is a success too.
+message PromptWorkspacesSuccess {
+  // How the send fared at each recipient, one each, in the request's order.
+  repeated PromptWorkspacesRecipient recipients = 1;
+}
+// How the send fared at one recipient.
+message PromptWorkspacesRecipient {
+  // The recipient, as the request named it.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // THE ARM IS WHAT BECAME OF THE SEND.
+  oneof outcome {
+    // It took the prompt: the turn minted for it, delivered or held.
+    SubmitPromptTurn turn = 2;
+    // It refused the prompt, exactly as SubmitPrompt refuses one.
+    SubmitPromptError refused = 3;
+    // The daemon failed to submit the prompt to it.
+    PromptWorkspacesRecipientFailed failed = 4;
+  }
+}
+// The daemon failed to submit the prompt to one recipient, which is recorded
+// in its log.
+message PromptWorkspacesRecipientFailed {
+  // The daemon's own words for what failed. Never empty.
+  string detail = 1;
+}
+// Nobody was prompted. Validation failures are Connect InvalidArgument, never
+// an arm.
+message PromptWorkspacesError {
+  oneof cause {
+    // The sender is not in the daemon's registry.
+    PromptWorkspacesUnknownSender unknown_sender = 1;
+  }
+}
+// The sender is unknown. No fields.
+message PromptWorkspacesUnknownSender {}

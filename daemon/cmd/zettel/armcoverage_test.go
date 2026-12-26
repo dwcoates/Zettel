@@ -324,6 +324,10 @@ func everyDescribedRefusal() []describedRefusal {
 			describe: func(e proto.Message) (string, error) {
 				return describePromptRefusal("ws", e.(*zettelv1.SubmitPromptError))
 			}},
+		{name: "prompt to several", empty: &zettelv1.PromptWorkspacesError{}, oneof: "cause",
+			describe: func(e proto.Message) (string, error) {
+				return describePromptWorkspacesRefusal(e.(*zettelv1.PromptWorkspacesError))
+			}},
 		{name: "gather", empty: &zettelv1.GatherWorkspacesError{}, oneof: "cause",
 			describe: func(e proto.Message) (string, error) {
 				return describeGatherRefusal(e.(*zettelv1.GatherWorkspacesError))

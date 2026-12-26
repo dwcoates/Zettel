@@ -208,7 +208,7 @@ type cliCommand struct {
 var cliNouns = map[string]map[string]cliCommand{
 	workspaceNoun: {
 		"create":                 {usage: "create -repository here|DIR -relationship child|peer [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-origin-master] [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS] [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate] | -stays-open REASON] [-prompt TEXT] [-name NAME] [-model M] [-effort low|medium|high|xhigh|max] [-priority p05|p1|p2|p3] [-pre-deploy-prompt TEXT] [-pre-deploy-script PATH:SECONDS] [-post-deploy-prompt TEXT] [-post-deploy-script PATH:SECONDS] [-slack-thread URL [-slack-subscribe " + slackModes + "]] [-originator emoji-ack|user-or-workspace] [-as-user]", run: workspaceCreate},
-		"prompt":                 {usage: "prompt [-as-user] [-slack-forward URL] WS TEXT", run: workspacePrompt},
+		"prompt":                 {usage: "prompt [-as-user] [-slack-forward URL] WS[,WS]... TEXT", run: workspacePrompt},
 		"gather":                 {usage: "gather -workspaces A,B,C -prompt TEXT [-as-user]", run: workspaceGather},
 		"gather-status":          {usage: "gather-status GATHER", run: workspaceGatherStatus},
 		"set":                    {usage: "set WS [-backlogged|-shown] [-priority p05|p1|p2|p3|none] [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-one-shot|-not-one-shot] [-await WS|-not-awaiting] [-name NAME] [-remote-control on|off] [-tree-wrap auto|COLUMNS] [-permission-mode MODE] [-effort low|medium|high|xhigh|max] [-account LOGIN_ROOT] [-default-model M] [-queue-bypass on|off [-context full|compacted|existing|existing-plus-compacted]] [-as-user]", run: workspaceSet},
@@ -1143,39 +1143,6 @@ func (c *cliCall) targetArgs(fs *flag.FlagSet, stateDir *string, args []string, 
 		return nil, false
 	}
 	return positionals, true
-}
-
-func workspacePrompt(c *cliCall, args []string) int {
-	fs, stateDir := c.flags()
-	asUser := fs.Bool("as-user", false, "the user explicitly asked for this send: lifts the fan-out cap")
-	slackForward := fs.String("slack-forward", "", "a Slack message link handed to the target with the prompt (the emoji-ack intake's forward)")
-	name, ref, rest, ok := c.namedWorkspaceArg(fs, stateDir, args)
-	if !ok {
-		return exitFailure
-	}
-	if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
-		return c.usageFailed("the command names the prompt's text, once")
-	}
-	// THE SENDER IS THE CALLING WORKSPACE: the recipient's feed heads the
-	// prompt with it.
-	sender, ok := c.calling()
-	if !ok {
-		return exitFailure
-	}
-	key, err := c.deps.mintKey("agent-prompt")
-	if err != nil {
-		c.failed("%v", err)
-		return exitFailure
-	}
-	req := &zettelv1.SubmitPromptRequest{Workspace: ref, Said: feed.SaidText(rest[0]),
-		IdempotencyKey: key, Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender, AsUser: *asUser}
-	if *slackForward != "" {
-		req.SlackForward = &zettelv1.SubmitPromptSlackForward{ThreadUrl: *slackForward}
-	}
-	resp, err := c.client.SubmitPrompt(c.ctx, connect.NewRequest(req))
-	return answerDescribed(c, resp, err, func(msg *zettelv1.SubmitPromptResponse) (string, error) {
-		return describePromptRefusal(name, msg.GetError())
-	})
 }
 
 func workspaceSet(c *cliCall, args []string) int {

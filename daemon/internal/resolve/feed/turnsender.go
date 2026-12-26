@@ -135,7 +135,8 @@ func (r *resolver) recordedSenders(ws ids.WorkspaceID, turns []ids.TurnID) map[i
 // takes the send itself (zettel.v1.SubmitPrompt naming `sent_by`), so it
 // draws the sent row in the sender's root feed at that moment, headed by the
 // recipient workspace's name then a right arrow, as a send reaching another
-// workspace is (sentToPeerSession). The row is DURABLE, so a restart draws it
+// workspace is (sentToPeerSession), or by every recipient's name when the one
+// send went to several (sentToWorkspaces). The row is DURABLE, so a restart draws it
 // where it stood, and it carries NO turn: it is the daemon's record of the
 // send, and a durable row stamped with a turn would keep that turn's working
 // wave after the turn ended.
@@ -149,46 +150,87 @@ type SentFate struct {
 	Refused *string
 }
 
+// SentTo is one workspace an agent's prompt was put to: its workspace name, and
+// how the send fared there.
+type SentTo struct {
+	Name string
+	Fate SentFate
+}
+
 // SentPrompt draws the row SENDER's feed shows for a prompt its agent sent
-// to the workspace named RECIPIENT, under the send's idempotency KEY.
-func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, said *conversationv1.UserSaid, fate SentFate) {
+// every workspace of TO, under the send's idempotency KEY. ONE SEND IS ONE ROW
+// however many workspaces it went to: a call naming more of them redraws it.
+// A send to nobody is a bug in the caller.
+func (r *resolver) SentPrompt(sender ids.WorkspaceID, key string, said *conversationv1.UserSaid, to []SentTo) {
 	r.prime(sender)
+	if len(to) == 0 {
+		panic("feed: a sent prompt names no workspace it was sent to")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	at := placement{feed: feedid.Feed{Root: true}, pin: pinSettle}
 	s, ok := r.stateOf(sender)
 	if !ok {
 		r.recordLateSent(sender, at, func(s *wsState) *frontendv1.FeedRow {
-			return r.sentRow(s, recipient, key, said, fate)
+			return r.sentRow(s, key, said, to)
 		})
 		return
 	}
-	row := r.sentRow(s, recipient, key, said, fate)
+	row := r.sentRow(s, key, said, to)
+	last := to[len(to)-1]
 	r.logger(sender).Debug("daemon.feed.sent_prompt",
-		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
-		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
+		"a prompt this workspace's agent sent was drawn as its sent row, naming every workspace it was put to so far",
+		dlog.Context{"recipients": len(to), "recipient": last.Name, "idempotency_key": key, "queued": last.Fate.Queued, "refused": last.Fate.Refused != nil})
 	var written bool
 	r.upsertDurable(s, at, row, &written)
 }
 
 // sentRow composes SentPrompt's row for sender S. Called with r.mu held.
-func (r *resolver) sentRow(s *wsState, recipient, key string, said *conversationv1.UserSaid, fate SentFate) *frontendv1.FeedRow {
+func (r *resolver) sentRow(s *wsState, key string, said *conversationv1.UserSaid, to []SentTo) *frontendv1.FeedRow {
 	prompt := &frontendv1.FeedAgentPrompt{
-		Address: sentToPeerSession(recipient, &frontendv1.FeedAgentPromptAddressPeerSession{
-			Recipient: &frontendv1.FeedAgentPromptAddressPeerSession_Workspace{Workspace: &frontendv1.FeedAgentPromptAddressPeerSessionWorkspace{}},
-		}),
 		Body: &frontendv1.FeedAgentPromptBody{Blocks: agentBlocks(r.drawUserBlocks(s, said.GetContent()))},
 	}
-	switch {
-	case fate.Refused != nil:
-		prompt.Delivery = &frontendv1.FeedAgentPrompt_Refused{Refused: &frontendv1.FeedAgentPromptRefused{
-			Reason: &frontendv1.FeedAgentPromptRefusalReason{Text: *fate.Refused},
-		}}
-	case fate.Queued:
-		prompt.Delivery = &frontendv1.FeedAgentPrompt_QueuedToLive{QueuedToLive: &frontendv1.FeedAgentPromptQueuedToLive{}}
+	if len(to) > 1 {
+		prompt.Address = sentToWorkspaces(to)
+	} else {
+		prompt.Address = sentToPeerSession(to[0].Name, &frontendv1.FeedAgentPromptAddressPeerSession{
+			Recipient: &frontendv1.FeedAgentPromptAddressPeerSession_Workspace{Workspace: &frontendv1.FeedAgentPromptAddressPeerSessionWorkspace{}},
+		})
+		switch fate := to[0].Fate; {
+		case fate.Refused != nil:
+			prompt.Delivery = &frontendv1.FeedAgentPrompt_Refused{Refused: sentRefused(*fate.Refused)}
+		case fate.Queued:
+			prompt.Delivery = &frontendv1.FeedAgentPrompt_QueuedToLive{QueuedToLive: &frontendv1.FeedAgentPromptQueuedToLive{}}
+		}
 	}
 	return &frontendv1.FeedRow{
 		Id:  r.rowID(s.id, feedid.Feed{Root: true}, feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}),
 		Row: &frontendv1.FeedRow_AgentPrompt{AgentPrompt: prompt},
 	}
+}
+
+// sentToWorkspaces is the header of a prompt that went out to every workspace
+// of TO at once.
+func sentToWorkspaces(to []SentTo) *frontendv1.FeedAgentPromptAddress {
+	workspaces := &frontendv1.FeedAgentPromptAddressWorkspaces{}
+	for _, t := range to {
+		recipient := &frontendv1.FeedAgentPromptAddressWorkspacesRecipient{Name: &frontendv1.FeedAgentPromptAddressName{Text: t.Name}}
+		switch {
+		case t.Fate.Refused != nil:
+			recipient.Delivery = &frontendv1.FeedAgentPromptAddressWorkspacesRecipient_Refused{Refused: sentRefused(*t.Fate.Refused)}
+		case t.Fate.Queued:
+			recipient.Delivery = &frontendv1.FeedAgentPromptAddressWorkspacesRecipient_QueuedToLive{QueuedToLive: &frontendv1.FeedAgentPromptQueuedToLive{}}
+		}
+		workspaces.Recipients = append(workspaces.Recipients, recipient)
+	}
+	return &frontendv1.FeedAgentPromptAddress{
+		Direction: &frontendv1.FeedAgentPromptAddress_Sent{Sent: &frontendv1.FeedAgentPromptAddressSent{
+			Recipient: &frontendv1.FeedAgentPromptAddressSent_Workspaces{Workspaces: workspaces},
+		}},
+	}
+}
+
+// sentRefused is a refused send's WHY as the row states it.
+func sentRefused(why string) *frontendv1.FeedAgentPromptRefused {
+	return &frontendv1.FeedAgentPromptRefused{Reason: &frontendv1.FeedAgentPromptRefusalReason{Text: why}}
 }

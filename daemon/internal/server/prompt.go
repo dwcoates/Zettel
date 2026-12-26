@@ -98,6 +98,14 @@ func (s *server) submitPrompt(
 	if senderRefused != nil {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, *senderRefused))
 	}
+	// EVERY ANSWER FROM HERE ON IS ALSO THE SENDER'S ROW, for a prompt an agent
+	// sent: refuse and accept draw how the send fared in the sender's feed. One
+	// of a send to several workspaces draws none: the send draws its one row
+	// (batchedSend).
+	sent := sentPrompt{recipient: subject.Record.Name, key: req.Msg.GetIdempotencyKey(), said: req.Msg.GetSaid()}
+	if !req.Msg.GetBatched() {
+		sent.sentBy = sentBy
+	}
 	// AN AGENT NEVER BROADCASTS TO THE FLEET (fanout.go): checked before
 	// anything is drawn or delivered, so a refused send wakes nobody. The
 	// check reads the recipient's whole row: whom it names is no part of its
@@ -112,13 +120,9 @@ func (s *server) submitPrompt(
 	}
 	if !admitted {
 		r := s.fanOutRefusal()
-		s.drawSent(sentPrompt{sentBy: sentBy, recipient: subject.Record.Name, key: req.Msg.GetIdempotencyKey(), said: req.Msg.GetSaid()},
-			feed.SentFate{Refused: &r.Reason})
+		s.drawSent(sent, feed.SentFate{Refused: &r.Reason})
 		return answer(resp, s.refuse(subject.Log, rpc, resp, r))
 	}
-	// EVERY ANSWER FROM HERE ON IS ALSO THE SENDER'S ROW, for a prompt an agent
-	// sent: refuse and accept draw how the send fared in the sender's feed.
-	sent := sentPrompt{sentBy: sentBy, recipient: subject.Record.Name, key: req.Msg.GetIdempotencyKey(), said: req.Msg.GetSaid()}
 	refuse := func(r refusal) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 		s.drawSent(sent, feed.SentFate{Refused: &r.Reason})
 		return answer(resp, s.refuse(subject.Log, rpc, resp, r))
@@ -300,7 +304,7 @@ func (s *server) submitPrompt(
 }
 
 // sentPrompt is an agent-sent prompt as its sender's row draws it: no sender
-// for a prompt no agent sent.
+// for a prompt this submission draws no row for.
 type sentPrompt struct {
 	sentBy    *ids.WorkspaceID
 	recipient string
@@ -309,22 +313,28 @@ type sentPrompt struct {
 }
 
 // drawSent draws SENT's row in its sender's feed with FATE, and nothing for a
-// prompt no agent sent.
+// prompt no agent sent or one of a batched send.
 func (s *server) drawSent(sent sentPrompt, fate feed.SentFate) {
 	if sent.sentBy == nil {
 		return
 	}
-	s.deps.Feed.SentPrompt(*sent.sentBy, sent.recipient, sent.key, sent.said, fate)
+	s.deps.Feed.SentPrompt(*sent.sentBy, sent.key, sent.said, []feed.SentTo{{Name: sent.recipient, Fate: fate}})
 }
 
 // sentFateOf is how an accepted send fared: held behind the recipient's work,
 // or refused outright by a merge's refusing lease (RefusedArm), or delivered.
 func sentFateOf(d promptqueue.Disposition) feed.SentFate {
 	if d.RefusedArm != "" {
-		why := fmt.Sprintf("the workspace refused the prompt (%s)", d.RefusedArm)
-		return feed.SentFate{Refused: &why}
+		return refusedFate(d.RefusedArm)
 	}
 	return feed.SentFate{Queued: d.Parked()}
+}
+
+// refusedFate is the fate of a send refused under ARM, for a refusal that
+// carries no sentence of its own.
+func refusedFate(arm string) feed.SentFate {
+	why := fmt.Sprintf("the workspace refused the prompt (%s)", arm)
+	return feed.SentFate{Refused: &why}
 }
 
 // submitSender resolves the workspace an agent-sent prompt names as its
@@ -440,6 +450,7 @@ func (s *server) encodeSubmitOutcome(
 				Outcome: &zettelv1.SubmitPromptSuccess_Turn{
 					Turn: &zettelv1.SubmitPromptTurn{
 						Turn: &conversationv1.TurnId{Value: string(outcome.Turn)},
+						Held: outcome.Disposition.Parked(),
 					},
 				},
 			},

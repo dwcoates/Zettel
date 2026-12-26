@@ -294,7 +294,7 @@ func TestAgentSentPrompt(t *testing.T) {
 			sender := &workspacev1.WorkspaceRef{Id: "w-from", Dir: "/tmp/w-from"}
 
 			// Act
-			req := agentSentPrompt(to, sender, feed.SaidText("hello"), "k1", tt.asUser)
+			req := agentSentPrompt(to.Ref(), sender, feed.SaidText("hello"), "k1", tt.asUser)
 
 			// Assert
 			if req.GetWorkspace().GetId() != "w-to" || req.GetWorkspace().GetDir() != "/tmp/w-to" {

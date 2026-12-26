@@ -10,7 +10,8 @@ import {
   FeedAgentPromptSchema,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
-import { receivedFrom, receivedFromWorkspace, sentTo, sentToWorkspace } from "../addresses.js";
+import { receivedFrom, receivedFromWorkspace, sentTo, sentToWorkspace, sentToWorkspaces } from "../addresses.js";
+import { MENTION_TEXT_CLASS } from "../../../src/feed/workspace-mentions.js";
 import { PEER_ARROW_CLASS } from "../../../src/feed/rows/peer-arrow.js";
 import { drawFeedAgentPrompt } from "../../../src/feed/rows/agent-prompt.js";
 import { BUBBLE_COPY_CLASS, COPY_ROOM_CLASS } from "../../../src/bubble/copy-room.js";
@@ -195,6 +196,27 @@ describe("drawFeedAgentPrompt: the arrow says which way it went", () => {
       "review-bot",
       "arrow-out",
     ]);
+  });
+
+  it("draws one send to several workspaces as every name, comma-separated, then one right arrow", () => {
+    const el = drawFeedAgentPrompt(agentPrompt(sentToWorkspaces("perf-shim", "perf-webapp-feed", "docs")), "row-1");
+    expect(headerParts(el)).toEqual(["perf-shim, perf-webapp-feed, docs", "arrow-out"]);
+  });
+
+  it("makes each of several workspaces a mention of its own, and no comma part of one", () => {
+    const el = drawFeedAgentPrompt(agentPrompt(sentToWorkspaces("perf-shim", "docs")), "row-1");
+    expect([...el.querySelectorAll(`.prompt-address .${MENTION_TEXT_CLASS}`)].map((name) => name.textContent)).toEqual(["perf-shim", "docs"]);
+  });
+
+  it("refuses a send to several workspaces that names fewer than two", () => {
+    expect(() => drawFeedAgentPrompt(agentPrompt(sentToWorkspaces("perf-shim")), "row-1")).toThrow(MalformedView);
+  });
+
+  it("refuses a send to several workspaces with one unnamed", () => {
+    const address = sentToWorkspaces("perf-shim", "docs");
+    if (address.direction.case !== "sent" || address.direction.value.recipient.case !== "workspaces") throw new Error("no workspaces arm");
+    address.direction.value.recipient.value.recipients[1].name = undefined;
+    expect(() => drawFeedAgentPrompt(agentPrompt(address), "row-1")).toThrow(MalformedView);
   });
 
   it("draws no arrow as text: the arrow is the icon alone", () => {

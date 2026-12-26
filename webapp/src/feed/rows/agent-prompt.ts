@@ -24,6 +24,7 @@
  */
 import { createLogger } from "../../log.js";
 import { AGENT_PROMPT_CAP_LINES, BUBBLE_MORE_ELLIPSIS, drawBubble } from "../../bubble/draw.js";
+import { MalformedView } from "../../rpc/malformed.js";
 import { requireMessage, unreachableArm } from "../../rpc/strict.js";
 import type {
   FeedAgentPrompt,
@@ -85,37 +86,65 @@ export function drawFeedAgentPrompt(msg: FeedAgentPrompt, row: string, previous?
  * wears the mention purple and switches to that workspace on a click, exactly
  * as a workspace's name in a prompt's text does (workspace-mentions.ts), and
  * it is linked again when a push of the page's mention targets changes it.
+ *
+ * A PROMPT SENT TO SEVERAL WORKSPACES names each one, comma-separated, before
+ * the one arrow: one send is one bubble (owner request, 2026-12-26).
  */
 export function drawFeedAgentPromptAddress(address: FeedAgentPromptAddress): HTMLElement {
+  if (address.direction.case === "sent" && address.direction.value.recipient.case === "workspaces") {
+    const path = `${PATH}.address.sent.workspaces.recipients`;
+    const { recipients } = address.direction.value.recipient.value;
+    if (recipients.length < 2) throw new MalformedView(path, `a prompt to several workspaces names ${recipients.length}`);
+    return drawPromptAddressHeader(
+      recipients.map((to, i) => requireMessage(to.name, `${path}[${i}].name`).text),
+      "out",
+      true,
+    );
+  }
   const text = requireMessage(address.name, `${PATH}.address.name`).text;
   switch (address.direction.case) {
     case "sent":
-      return drawPromptAddressHeader(text, "out", true);
+      return drawPromptAddressHeader([text], "out", true);
     case "received":
-      return drawPromptAddressHeader(text, "in", true);
+      return drawPromptAddressHeader([text], "in", true);
     default:
       return unreachableArm(`${PATH}.address.direction`, String(address.direction.case));
   }
 }
 
 /**
- * THE ONE HEADER OF A PROMPT BUBBLE THAT NAMES THE OTHER END: the name beside
- * the arrow on the side DIRECTION names, in the header's one font, size and
+ * THE ONE HEADER OF A PROMPT BUBBLE THAT NAMES THE OTHER END: the names, comma
+ * separated, beside the arrow on the side DIRECTION names, in the header's one font, size and
  * place. An agent-to-agent prompt and a prompt the daemon itself sent
  * (user-prompt.ts, "Zettel <subsystem>") both draw it here, so the two can
- * never head a bubble differently. MENTION makes the name a workspace
- * mention; a subsystem's name is not one.
+ * never head a bubble differently. MENTION makes each name a
+ * workspace mention; a subsystem's name is not one, and neither is a comma.
  */
-export function drawPromptAddressHeader(text: string, direction: PeerArrowDirection, mention: boolean): HTMLElement {
+export function drawPromptAddressHeader(names: readonly string[], direction: PeerArrowDirection, mention: boolean): HTMLElement {
   const el = document.createElement("span");
   el.className = "prompt-author prompt-address";
+  const drawn = names.map((name) => drawPeerName(name, mention));
+  const line = drawn.length === 1 ? drawn[0] : drawPeerNames(drawn);
+  if (direction === "out") el.append(line, drawPeerArrow("out"));
+  else el.append(drawPeerArrow("in"), line);
+  return el;
+}
+
+/** One name of a header, a workspace mention when MENTION. */
+function drawPeerName(text: string, mention: boolean): HTMLElement {
   const name = document.createElement("span");
   name.className = mention ? `peer-name ${MENTION_TEXT_CLASS}` : "peer-name";
   name.textContent = text;
   if (mention) linkWorkspaceMentionsInText(name);
-  if (direction === "out") el.append(name, drawPeerArrow("out"));
-  else el.append(drawPeerArrow("in"), name);
-  return el;
+  return name;
+}
+
+/** Several NAMES as one list, comma-separated, which wraps so every one shows. */
+function drawPeerNames(names: readonly HTMLElement[]): HTMLElement {
+  const list = document.createElement("span");
+  list.className = "peer-names";
+  names.forEach((name, i) => list.append(...(i === 0 ? [name] : [", ", name])));
+  return list;
 }
 
 /** The prompt's blocks, in composed order: the bubble's content. */

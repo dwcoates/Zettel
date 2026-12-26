@@ -185,7 +185,12 @@ type SubmitPromptRequest struct {
 	// forwarded thread gets: the pull request's announcement and the
 	// `:merged:` reaction stay with the thread the workspace was created for
 	// (CreateWorkspaceRequest.slack_origin).
-	SlackForward  *SubmitPromptSlackForward `protobuf:"bytes,11,opt,name=slack_forward,json=slackForward,proto3,oneof" json:"slack_forward,omitempty"`
+	SlackForward *SubmitPromptSlackForward `protobuf:"bytes,11,opt,name=slack_forward,json=slackForward,proto3,oneof" json:"slack_forward,omitempty"`
+	// ONE OF A SEND TO SEVERAL WORKSPACES (PromptWorkspaces, GatherWorkspaces):
+	// the daemon submitting it draws the ONE sent row the whole send has in the
+	// sender's feed, so this submission draws none. Only meaningful with
+	// `sent_by`; set without it, the request is refused as InvalidArgument.
+	Batched       bool `protobuf:"varint,12,opt,name=batched,proto3" json:"batched,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -288,6 +293,13 @@ func (x *SubmitPromptRequest) GetSlackForward() *SubmitPromptSlackForward {
 		return x.SlackForward
 	}
 	return nil
+}
+
+func (x *SubmitPromptRequest) GetBatched() bool {
+	if x != nil {
+		return x.Batched
+	}
+	return false
 }
 
 // The Slack thread a prompt hands its recipient (SubmitPromptRequest
@@ -856,8 +868,11 @@ func (x *SubmitPromptCommandRefused) GetCommand() string {
 // own prompt. Nothing else returns here: every visible effect arrives on the
 // component streams.
 type SubmitPromptTurn struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Turn          *v11.TurnId            `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Turn  *v11.TurnId            `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	// The prompt was HELD rather than delivered: it waits behind the
+	// workspace's work and is delivered under the same turn.
+	Held          bool `protobuf:"varint,2,opt,name=held,proto3" json:"held,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -897,6 +912,13 @@ func (x *SubmitPromptTurn) GetTurn() *v11.TurnId {
 		return x.Turn
 	}
 	return nil
+}
+
+func (x *SubmitPromptTurn) GetHeld() bool {
+	if x != nil {
+		return x.Held
+	}
+	return false
 }
 
 // The recognized command's panel. THE ARM IS WHICH COMMAND was recognized; a
@@ -2567,7 +2589,7 @@ var File_zettel_v1_endpoint_submit_prompt_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\n" +
-	"&zettel/v1/endpoint_submit_prompt.proto\x12\tzettel.v1\x1a\x1aconversation/v1/turn.proto\x1a\x1aconversation/v1/user.proto\x1a#conversation/v1/prompt_origin.proto\x1a\x1cworkspace/v1/workspace.proto\x1a\x1efrontend/v1/status_panel.proto\x1a\x1dfrontend/v1/todos_panel.proto\x1a\x1efrontend/v1/agents_panel.proto\x1a\x1bfrontend/v1/mcp_panel.proto\x1a\x1ffrontend/v1/context_panel.proto\x1a\x1cfrontend/v1/help_panel.proto\x1a\x16frontend/v1/feed.proto\"\x94\x05\n" +
+	"&zettel/v1/endpoint_submit_prompt.proto\x12\tzettel.v1\x1a\x1aconversation/v1/turn.proto\x1a\x1aconversation/v1/user.proto\x1a#conversation/v1/prompt_origin.proto\x1a\x1cworkspace/v1/workspace.proto\x1a\x1efrontend/v1/status_panel.proto\x1a\x1dfrontend/v1/todos_panel.proto\x1a\x1efrontend/v1/agents_panel.proto\x1a\x1bfrontend/v1/mcp_panel.proto\x1a\x1ffrontend/v1/context_panel.proto\x1a\x1cfrontend/v1/help_panel.proto\x1a\x16frontend/v1/feed.proto\"\xae\x05\n" +
 	"\x13SubmitPromptRequest\x128\n" +
 	"\tworkspace\x18\x05 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12-\n" +
 	"\x04said\x18\x01 \x01(\v2\x19.conversation.v1.UserSaidR\x04said\x12'\n" +
@@ -2579,7 +2601,8 @@ const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\asent_by\x18\t \x01(\v2\x1a.workspace.v1.WorkspaceRefH\x03R\x06sentBy\x88\x01\x01\x12\x17\n" +
 	"\aas_user\x18\n" +
 	" \x01(\bR\x06asUser\x12M\n" +
-	"\rslack_forward\x18\v \x01(\v2#.zettel.v1.SubmitPromptSlackForwardH\x04R\fslackForward\x88\x01\x01B\a\n" +
+	"\rslack_forward\x18\v \x01(\v2#.zettel.v1.SubmitPromptSlackForwardH\x04R\fslackForward\x88\x01\x01\x12\x18\n" +
+	"\abatched\x18\f \x01(\bR\abatchedB\a\n" +
 	"\x05_feedB\v\n" +
 	"\t_deliveryB\x17\n" +
 	"\x15_submitted_at_unix_msB\n" +
@@ -2610,9 +2633,10 @@ const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\x17SubmitPromptAskAnswered\"\x1a\n" +
 	"\x18SubmitPromptCommandActed\"6\n" +
 	"\x1aSubmitPromptCommandRefused\x12\x18\n" +
-	"\acommand\x18\x01 \x01(\tR\acommand\"?\n" +
+	"\acommand\x18\x01 \x01(\tR\acommand\"S\n" +
 	"\x10SubmitPromptTurn\x12+\n" +
-	"\x04turn\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\x04turn\"\xe4\x02\n" +
+	"\x04turn\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\x04turn\x12\x12\n" +
+	"\x04held\x18\x02 \x01(\bR\x04held\"\xe4\x02\n" +
 	"\x18SubmitPromptCommandPanel\x126\n" +
 	"\x06status\x18\x01 \x01(\v2\x1c.frontend.v1.StatusPanelViewH\x00R\x06status\x123\n" +
 	"\x05todos\x18\x04 \x01(\v2\x1b.frontend.v1.TodosPanelViewH\x00R\x05todos\x126\n" +

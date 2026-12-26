@@ -86,7 +86,7 @@ export function drawFeedUserPrompt(msg: FeedUserPrompt, row: string, previous?: 
 
 /** The header of a prompt the daemon itself sent: a left arrow, then "Zettel <subsystem>". */
 export function drawDaemonSenderHeader(sender: FeedUserPromptDaemonSender): HTMLElement {
-  return drawPromptAddressHeader(`Zettel ${sender.subsystem}`, "in", false);
+  return drawPromptAddressHeader([`Zettel ${sender.subsystem}`], "in", false);
 }
 
 /** The parts of a bubble that draw what a person typed as a user prompt does. */

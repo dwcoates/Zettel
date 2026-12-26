@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"connectrpc.com/connect"
 
@@ -27,9 +26,10 @@ type Gathers interface {
 }
 
 // GatherWorkspaces asks every named workspace the same question on the
-// caller's behalf. Each target is prompted through submitAgentSent, as an
+// caller's behalf. Each target is prompted through one batchedSend, as an
 // agent-sent prompt from the caller, so a target meets exactly the refusals
-// `workspace prompt` meets and both feeds draw the send.
+// `workspace prompt` meets, its feed draws the prompt, and the caller's feed
+// draws the whole gather as one sent row.
 func (s *server) GatherWorkspaces(
 	ctx context.Context,
 	req *connect.Request[zettelv1.GatherWorkspacesRequest],
@@ -39,22 +39,10 @@ func (s *server) GatherWorkspaces(
 	}
 	msg := req.Msg
 	caller := msg.GetCaller()
+	send := s.newBatchedSend(caller, msg.GetSaid(), msg.GetIdempotencyKey(), msg.GetAsUser())
 	submit := func(ctx context.Context, target workspacestate.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(ctx, agentSentPrompt(target, caller, msg.GetSaid(), key, msg.GetAsUser()))
-		if err != nil {
-			return "", nil, err
-		}
-		if refused := resp.Msg.GetError(); refused != nil {
-			return "", refused, nil
-		}
-		turn := resp.Msg.GetSuccess().GetTurn().GetTurn().GetValue()
-		if turn == "" {
-			// AN AGENT'S PROMPT ALWAYS MINTS A TURN: it is never a command
-			// (refused slash_command_from_agent), never a standing ask's
-			// answer, never a revision.
-			return "", nil, fmt.Errorf("an agent-sent prompt to %q was accepted as %T, not a turn", target.Name, resp.Msg.GetSuccess().GetOutcome())
-		}
-		return ids.TurnID(turn), nil, nil
+		turn, refused, err := send.submit(ctx, target.Ref(), target.Name, key)
+		return ids.TurnID(turn.GetTurn().GetValue()), refused, err
 	}
 	resp, err := s.deps.Gathers.Create(ctx, gather.Request{
 		Caller: ids.WorkspaceID(caller.GetId()), Names: msg.GetTargetNames(), PromptText: saidText(msg.GetSaid()),
@@ -86,9 +74,9 @@ func (s *server) GetGatherStatus(
 // own send when AS_USER. Every prompt the daemon sends on a workspace's behalf
 // (a gather's, a card question's) is built here, so each meets exactly the
 // refusals `workspace prompt` meets.
-func agentSentPrompt(to workspacestate.Workspace, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *zettelv1.SubmitPromptRequest {
+func agentSentPrompt(to *workspacev1.WorkspaceRef, sender *workspacev1.WorkspaceRef, said *conversationv1.UserSaid, key string, asUser bool) *zettelv1.SubmitPromptRequest {
 	return &zettelv1.SubmitPromptRequest{
-		Workspace: to.Ref(), Said: said, IdempotencyKey: key,
+		Workspace: to, Said: said, IdempotencyKey: key,
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender, AsUser: asUser,
 	}
 }

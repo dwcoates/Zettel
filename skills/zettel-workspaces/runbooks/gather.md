@@ -7,6 +7,8 @@
   Use it whenever this workspace needs the same answer from several
   workspaces (a standup, a status sweep) instead of a `workspace prompt` per
   target that asks each to reply.
+- This workspace's feed shows the whole gather as one sent bubble, headed by the
+  targets' names, comma-separated.
 - Targets never reply on purpose. A target's ANSWER is the final response of
   the turn the gather's prompt went into, followed even when the prompt joins
   a running turn, is held, or is resumed after a restart. Do not ask targets

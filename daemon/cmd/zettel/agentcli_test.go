@@ -42,9 +42,11 @@ type cliClient struct {
 	status   *zettelv1.GetWorkspaceStatusResponse
 	// gathered and gatherStatus answer GatherWorkspaces and GetGatherStatus,
 	// an empty answer when nil.
-	gathered     *zettelv1.GatherWorkspacesResponse
-	gatherStatus *zettelv1.GetGatherStatusResponse
-	create       *zettelv1.CreateWorkspaceResponse
+	gathered *zettelv1.GatherWorkspacesResponse
+	// promptedSeveral answers PromptWorkspaces, an empty answer when nil.
+	promptedSeveral *zettelv1.PromptWorkspacesResponse
+	gatherStatus    *zettelv1.GetGatherStatusResponse
+	create          *zettelv1.CreateWorkspaceResponse
 	// setModels, when set, answers each SetWorkspaceModel in turn.
 	setModels []*zettelv1.SetWorkspaceModelResponse
 	// creates, when set, answers each CreateWorkspace in turn, before create.
@@ -209,6 +211,13 @@ func (c *cliClient) SubmitPrompt(_ context.Context, req *connect.Request[zettelv
 		return connect.NewResponse(c.prompted), c.record(req.Msg)
 	}
 	return connect.NewResponse(&zettelv1.SubmitPromptResponse{}), c.record(req.Msg)
+}
+
+func (c *cliClient) PromptWorkspaces(_ context.Context, req *connect.Request[zettelv1.PromptWorkspacesRequest]) (*connect.Response[zettelv1.PromptWorkspacesResponse], error) {
+	if c.promptedSeveral != nil {
+		return connect.NewResponse(c.promptedSeveral), c.record(req.Msg)
+	}
+	return connect.NewResponse(&zettelv1.PromptWorkspacesResponse{}), c.record(req.Msg)
 }
 
 func (c *cliClient) GatherWorkspaces(_ context.Context, req *connect.Request[zettelv1.GatherWorkspacesRequest]) (*connect.Response[zettelv1.GatherWorkspacesResponse], error) {

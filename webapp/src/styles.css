@@ -3134,6 +3134,10 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The names of a prompt sent to several workspaces, comma-separated: the list
+   wraps between names, so every workspace it went to shows. */
+.peer-names { min-width: 0; }
+.peer-names > .peer-name { overflow: visible; }
 /* THE ARROW of an agent-to-agent header (src/feed/rows/peer-arrow.ts): the
    header's own font size (1em) and color (`currentColor`), so it reads as part
    of the line it sits in, whichever header that is. */
