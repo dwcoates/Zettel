@@ -9,6 +9,7 @@ package noticeloop
 
 import (
 	"context"
+	"slices"
 	"sync"
 )
 
@@ -42,6 +43,14 @@ func (l *Loop[T]) Report(item T) {
 	}
 }
 
+// Waiting reports whether an item MATCH picks is reported and not yet handed to
+// a delivery: from inside a delivery, whether another one follows it.
+func (l *Loop[T]) Waiting(match func(T) bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.ContainsFunc(l.pending, match)
+}
+
 // Run calls DELIVER on every reported item, in order, until ctx ends, then
 // on every item still pending, and returns. Deliveries run under a context
 // that ctx's end does not cancel, since ending is the signal to stop taking
@@ -49,42 +58,32 @@ func (l *Loop[T]) Report(item T) {
 func (l *Loop[T]) Run(ctx context.Context, deliver func(context.Context, T)) {
 	deliveries := context.WithoutCancel(ctx)
 	for {
-		for _, item := range l.take() {
+		for item, ok := l.next(false); ok; item, ok = l.next(false) {
 			deliver(deliveries, item)
 		}
 		select {
 		case <-ctx.Done():
-			l.finish(deliveries, deliver)
+			for item, ok := l.next(true); ok; item, ok = l.next(true) {
+				deliver(deliveries, item)
+			}
 			return
 		case <-l.wake:
 		}
 	}
 }
 
-func (l *Loop[T]) take() []T {
+// next takes the oldest pending item, one at a time, so what is pending during a
+// delivery is exactly what follows it (Waiting). LAST marks the loop stopped when
+// nothing is pending, under the lock that found nothing, so no item slips between
+// the last take and the mark.
+func (l *Loop[T]) next(last bool) (T, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	batch := l.pending
-	l.pending = nil
-	return batch
-}
-
-// finish delivers everything still pending and marks the loop stopped, under
-// the same lock that finds nothing pending, so no item slips between the last
-// take and the mark.
-func (l *Loop[T]) finish(ctx context.Context, deliver func(context.Context, T)) {
-	for {
-		l.mu.Lock()
-		if len(l.pending) == 0 {
-			l.stopped = true
-			l.mu.Unlock()
-			return
-		}
-		batch := l.pending
-		l.pending = nil
-		l.mu.Unlock()
-		for _, item := range batch {
-			deliver(ctx, item)
-		}
+	var item T
+	if len(l.pending) == 0 {
+		l.stopped = last
+		return item, false
 	}
+	item, l.pending = l.pending[0], l.pending[1:]
+	return item, true
 }
