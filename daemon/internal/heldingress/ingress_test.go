@@ -877,9 +877,48 @@ func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *tes
 		if waited != step.wantWait {
 			t.Fatalf("%s: waits %v, want %v", step.name, waited, step.wantWait)
 		}
-		if got, _ := w.pending.lastSet("ws-one"); len(got) != 2 || got[0].Wait != waitOf(kindFault) {
+		if got, _ := w.pending.lastSet("ws-one"); len(got) != 2 || got[0].Wait != waitOf(kindHandOff) {
 			t.Fatalf("%s: stated %v, want the failure still on its card", step.name, keysAndWaits(got))
 		}
+	}
+}
+
+func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
+	tests := []struct {
+		name  string
+		cause error
+		// paced is false for a hand-off that did not fail but still runs.
+		paced bool
+	}{
+		{name: "the made workspace has no session", cause: promptqueue.ErrNoSession, paced: true},
+		{name: "a host shortage", cause: syscall.ENFILE, paced: true},
+		{name: "its first try still runs", cause: &prompthandler.InFlightError{Done: make(chan struct{})}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			w.handler.refuse["k-1"] = &HandOffFailedError{Cause: tc.cause}
+			w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
+			in := w.ingress().(*ingress)
+			in.clock = clocktest.New(time.Unix(1000, 0))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			// Act: a second sweep comes at once.
+			first, second := in.Sweep(ctx), in.Sweep(ctx)
+
+			// Assert
+			if first != nil || second != nil {
+				t.Fatalf("sweeps = %v, %v; want neither cut by the hand-off's failure", first, second)
+			}
+			if paced := len(w.keys()) == 1; paced != tc.paced {
+				t.Fatalf("handed over %d times, want it paced: %v", len(w.keys()), tc.paced)
+			}
+			if failed := len(w.records("error", opDefer)) == 1; failed != tc.paced {
+				t.Fatalf("ERROR %s recorded = %v, want %v", opDefer, failed, tc.paced)
+			}
+		})
 	}
 }
 

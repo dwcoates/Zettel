@@ -1175,7 +1175,7 @@ refusal at DEBUG: the ingress's record is the one that says it.
 TWO RETRIES ARE TIMED INSTEAD, because no change need follow what they wait for.
 A sweep a host shortage cut is taken again on the shortage's backoff. A question
 whose hand-off FAILED is handed over again after a minute, doubled per further
-failure up to half an hour, and no change hurries it: a create that fails
+failure up to ten minutes, and no change hurries it: a create that fails
 changes the fleet itself, so a try the fleet woke would wake the next. The
 failed create is reported to the repository's main worktree once per question.
 

@@ -311,7 +311,8 @@ type heldQuestions struct {
 	running map[heldQuestion]chan struct{}
 	// failed keeps why a hand-off ended without its question being taken,
 	// until the next look at it. So a failure is told once, and the question
-	// is handed over again only at a change after that.
+	// is handed over again only at a look after that, which the ingress spaces
+	// out (heldingress.HandOffFailedError).
 	failed map[heldQuestion]error
 }
 

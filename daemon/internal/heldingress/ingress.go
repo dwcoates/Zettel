@@ -69,10 +69,11 @@ type retry struct {
 // 10.7s at the median and up to five and a half minutes on a busy host
 // (workspace.DefaultCardQuestionBound, 2026-12-24), so the floor spares a
 // passing fault a long wait and the ceiling keeps one that stands from making
-// and undoing a workspace more than twice an hour.
+// and undoing a workspace more than six times an hour. It is no longer, since
+// every later prompt held for the workspace waits behind the question.
 const (
 	handOffFloor   = time.Minute
-	handOffCeiling = 30 * time.Minute
+	handOffCeiling = 10 * time.Minute
 )
 
 // The kinds of deferral an entry can meet. Each is recorded at its own level
@@ -92,7 +93,9 @@ const (
 	kindUnread      = "reference_unread"
 	kindFirstAnswer = "awaiting_first_answer"
 	kindNotTaken    = "question_not_taken"
-	kindFault       = "fault"
+	// kindHandOff is a question whose hand-off failed, whatever failed in it.
+	kindHandOff = "hand_off_failed"
+	kindFault   = "fault"
 )
 
 // lostEntry is an entry whose reference can no longer be found. It is never
@@ -666,19 +669,21 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		}
 	case err != nil:
 		sw.waiting[dir] = true
-		sw.noteShortage(err)
 		var running *prompthandler.InFlightError
 		if errors.As(err, &running) {
 			i.awaitFirstTry(ctx, path, running.Done)
 		}
 		kind := refusalKind(err)
 		level := dlog.LevelError
-		if kind != kindFault {
+		if kind != kindFault && kind != kindHandOff {
 			level = dlog.LevelInfo
 		}
-		var handOff *HandOffFailedError
-		if kind == kindFault && errors.As(err, &handOff) {
+		if kind == kindHandOff {
+			// Its own wait wakes the sweep that tries it again, a host
+			// shortage's included.
 			i.paceHandOff(ctx, path)
+		} else {
+			sw.noteShortage(err)
 		}
 		i.deferEntry(wlog, level, path, kind, logsite.Msg("the queue did not accept the held prompt; it stays for a later sweep"), err)
 		leavePending(sw, record.ID, entry, i.retries[path].wait)
@@ -748,7 +753,7 @@ func waitOf(kind string) holds.IngressWait {
 		return holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}
 	case kindNotTaken:
 		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace answering this card's questions did not take it yet, and the daemon keeps trying"}
-	case kindFault:
+	case kindFault, kindHandOff:
 		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the daemon could not queue this prompt and keeps trying"}
 	}
 	// The lookup kinds name no workspace, so no card is drawn for them.
@@ -758,15 +763,21 @@ func waitOf(kind string) holds.IngressWait {
 // refusalKind names the ANSWER about a standing condition — a merge in
 // flight, a cold gate, no session, the workspace's move sealed toward another
 // daemon, the entry's own first try still running, a conversation not readable
-// yet, a chat's first answer, a workspace that did not take a question — or
-// kindFault for anything that is not one. Each standing condition clears on its own, so the entry
-// simply waits it out.
+// yet, a chat's first answer, a workspace that did not take a question —
+// kindHandOff for a question's failed hand-off, or kindFault for anything else.
+// Each standing condition clears on its own, so the entry simply waits it out.
+//
+// A FAILED HAND-OFF IS ITS OWN KIND WHATEVER ITS CAUSE: a session missing or a
+// merge in it is of the workspace the hand-off was making, not of the entry's.
 func refusalKind(err error) string {
 	var running *prompthandler.InFlightError
 	var notTaken *NotTakenError
+	var handOff *HandOffFailedError
 	switch {
 	case errors.As(err, &running):
 		return kindFirstTry
+	case errors.As(err, &handOff):
+		return kindHandOff
 	case errors.Is(err, ErrReferenceUnread):
 		return kindUnread
 	case errors.Is(err, ErrAwaitingFirstAnswer):
@@ -789,7 +800,7 @@ func refusalKind(err error) string {
 }
 
 // deferEntry records that an entry was left for a later sweep, which the next
-// change of the fleet wakes (Run). The first deferral of an entry under each
+// change of the fleet wakes, or a failed hand-off's own wait (Run). The first deferral of an entry under each
 // KIND is recorded at the given level; a repeat of a kind already stated is
 // DEBUG, because the standing condition was already said once and a record
 // per retry would only repeat it.
