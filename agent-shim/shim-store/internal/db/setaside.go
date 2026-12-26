@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"zettel/shim-store/internal/logging"
@@ -96,8 +97,9 @@ var errNameTaken = errors.New("the name is taken")
 // each in turn does not give. A database and its log are one database, and SQLite
 // deletes a log it finds beside a missing one. So a start that dies between two
 // steps leaves the whole set under one of the names, and the next start does the
-// rest. A link also refuses a name that is taken (errNameTaken), where a rename
-// would replace the file. Like a rename, it copies nothing.
+// rest (clearSetAsideNames, checkLog). A link also refuses a name that is taken
+// (errNameTaken), where a rename would replace the file. Like a rename, it copies
+// nothing.
 //
 // THE LOG IS OFTEN IN THE DATABASE ALREADY: the attempt to open it closed its
 // connection, and SQLite's last close copies the log into the file and deletes it.
@@ -105,9 +107,11 @@ var errNameTaken = errors.New("the name is taken")
 func (f asideFiles) setAside(path, aside string) (bytes int64, err error) {
 	var linked []string
 	undo := func(cause error) error {
-		for _, suffix := range linked {
+		// The database's own new name goes last, because the next start finds what is
+		// left by it (clearSetAsideNames).
+		for _, suffix := range slices.Backward(linked) {
 			if err := f.remove(aside + suffix); err != nil {
-				cause = errors.Join(cause, fmt.Errorf("taking the new name back: %w", err))
+				return errors.Join(cause, fmt.Errorf("taking the new name back: %w", err))
 			}
 		}
 		return cause
@@ -151,6 +155,114 @@ func (f asideFiles) setAside(path, aside string) (bytes int64, err error) {
 		moved = moved || suffix == ""
 	}
 	return bytes, nil
+}
+
+// errLogOfAlias is a log or journal beside a second name of the live database that
+// is not the live one's.
+var errLogOfAlias = errors.New("it stands beside a second name of the live database and is not beside the live one: if it is that database's own, give it the live name with the same ending, and if not, keep it but move it away")
+
+// clearSetAsideNames takes away the names of a setting-aside that did not finish,
+// so that nothing named set aside is the live database. A person who opened that
+// name to repair it would write to the live file beside another log.
+//
+// NO FILE LOSES ITS LAST NAME HERE. A name goes only when the live files have the
+// same file under theirs. A person who puts a database back with a link leaves the
+// same names, so a log that is not the live one's stops the start, and a live name
+// that is a symbolic link is no second name of anything. The log's index is the
+// exception. It holds no record, SQLite makes it anew from the log, and its old name
+// is the first to go (oldNamesGo), so it may be there under the new name alone.
+//
+// It runs with no connection open. A database that is really set aside is another
+// file than the live one and is left alone.
+func clearSetAsideNames(path string, log *logging.Logger, remove func(string) error) error {
+	base := logging.Fields{Operation: "store.db.open", DatabasePath: path}
+	fail := func(err error) error {
+		failed := base
+		failed.Level, failed.ErrorCause = "error", err.Error()
+		log.Log(failed, "clearing the names of an unfinished setting-aside failed, so the store does not start: {cause}", logging.Values{"cause": err.Error()})
+		return err
+	}
+	live, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fail(storagef(err, "looking for the database"))
+	}
+	aside, err := setAsideFiles(path)
+	if err != nil {
+		return fail(err)
+	}
+	for _, file := range aside {
+		if !os.SameFile(file, live) {
+			continue
+		}
+		name := filepath.Join(filepath.Dir(path), file.Name())
+		var second []string
+		for _, suffix := range setAsideSuffixes {
+			there, err := isSecondName(name+suffix, path+suffix)
+			if suffix == "-shm" && errors.Is(err, errLogOfAlias) {
+				there, err = true, nil
+			}
+			if err != nil {
+				return fail(err)
+			}
+			if there {
+				second = append(second, name+suffix)
+			}
+		}
+		// The database's goes last, because the next start finds the others by it.
+		for _, taken := range slices.Backward(second) {
+			if err := remove(taken); err != nil {
+				return fail(storagef(err, "removing %q", taken))
+			}
+		}
+		log.Log(base, "removed the name {set_aside} of the live database: setting it aside did not finish", logging.Values{"set_aside": name})
+	}
+	return nil
+}
+
+// isSecondName reports whether the file named second is there, and is the one
+// named live. Another file is errLogOfAlias.
+func isSecondName(second, live string) (bool, error) {
+	info, err := os.Lstat(second)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, storagef(err, "looking at %q", second)
+	}
+	liveInfo, err := os.Lstat(live)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, storagef(err, "looking at %q", live)
+	}
+	if err != nil || !os.SameFile(info, liveInfo) {
+		return false, storagef(errLogOfAlias, "%q", second)
+	}
+	return true, nil
+}
+
+// setAsideFiles are the files beside the database at path that were set aside.
+func setAsideFiles(path string) ([]os.FileInfo, error) {
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return nil, storagef(err, "looking for databases set aside")
+	}
+	var found []os.FileInfo
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), filepath.Base(path)+setAsideInfix) {
+			continue
+		}
+		info, err := entry.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			continue // a person deleted it just now
+		}
+		if err != nil {
+			return nil, storagef(err, "looking at %q", entry.Name())
+		}
+		found = append(found, info)
+	}
+	return found, nil
 }
 
 func (f asideFiles) flushDirectory(path string) error {

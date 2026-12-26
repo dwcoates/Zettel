@@ -475,7 +475,7 @@ func TestAMarkThisStoreNeverMintedIsInvalid(t *testing.T) {
 func TestAMarkIsNotMintedWhenTheDatabaseCannotBeRead(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
-	if err := d.read.Close(); err != nil {
+	if err := d.read.current().Close(); err != nil {
 		t.Fatalf("closing the read pool: %v", err)
 	}
 

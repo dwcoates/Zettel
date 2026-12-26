@@ -121,10 +121,11 @@ type hookRow struct {
 // `after` and answers the hook lines among them, how many rows it judged, and
 // the last position it read.
 func (d *DB) readHookCandidates(ctx context.Context, base logging.Fields, after int64) ([]hookRow, int64, int64, error) {
-	tx, err := d.beginRead(ctx)
+	tx, release, err := d.beginRead(ctx)
 	if err != nil {
 		return nil, 0, 0, d.refuse(base, storagef(err, "begin hook sweep read"))
 	}
+	defer release()
 	defer d.endTx(tx, base)
 	rows, err := tx.QueryContext(ctx, hookSweepCandidatesSQL, after, kindPageLine, planeStream, hookSweepBatch)
 	if err != nil {

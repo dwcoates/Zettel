@@ -40,8 +40,8 @@ usage() {
 Usage:
   ZETTEL_STORE_RESET=1 bin/store-reset.sh [--keep-down]
 
-Stops the sidecar and the store, removes events.db and its -wal/-shm
-siblings, then starts the store, waits for its socket, and starts the
+Stops the sidecar and the store, removes events.db, its -wal/-shm siblings
+and the copies a rewrite of it keeps, then starts the store, waits for its socket, and starts the
 sidecar.
 
   --keep-down   remove the database but leave both services stopped
@@ -170,8 +170,17 @@ stop_service "$STORE_LABEL"
 
 # THE SIBLINGS GO WITH IT. A stale -wal beside a fresh database is how a
 # "recreated" store comes up carrying fragments of the one it replaced.
+#
+# SO DOES WHAT A REWRITE OF THE FILE KEEPS BESIDE IT (internal/db/rewritefiles.go):
+# the file from before the last one, which holds every record still, a second
+# file left half written, and the marker of a rewrite that did not finish.
+#
+# THE DATABASE GOES LAST. The store refuses to start with its log, the kept file or
+# the second file and no database, so a reset cut short in between would leave it
+# down.
 removed=0
-for f in "$STORE_DB" "$STORE_DB-wal" "$STORE_DB-shm"; do
+for f in "$STORE_DB.before-rewrite" "$STORE_DB.rewrite" "$STORE_DB.rewrite-attempt" \
+         "$STORE_DB-wal" "$STORE_DB-shm" "$STORE_DB-journal" "$STORE_DB"; do
     if [ -f "$f" ]; then
         rm -f "$f" || die "could not remove $f"
         removed=$((removed + 1))

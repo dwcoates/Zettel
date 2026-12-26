@@ -60,8 +60,9 @@ import (
 //
 // THE BOUND. Once the log holds CheckpointBoundFactor times the threshold, the
 // last short copy holds the writer, so nothing arrives while it runs. That is
-// the one case in which a write waits for a copy, and it is always recorded. It
-// is taken only after a copy that left no frame it saw behind, so the writer
+// the one case in which a write waits for a copy of the job's, and it is always
+// recorded. (A part of a rewrite makes one too, of a few frames; rewritecopy.go.)
+// It is taken only after a copy that left no frame it saw behind, so the writer
 // waits for the frames of one short copy, and those that landed during the sync
 // below, and never for a backlog. A reader's
 // snapshot can still keep the log from restarting; the next growth checkpoint
@@ -84,10 +85,12 @@ import (
 // checkpoint skips those pages, and the database is corrupt. A commit restarts
 // the log only when every frame is copied. Every pass, the short ones and the one
 // at the bound included, begins with its own reading under the writer and is
-// skipped when nothing waits (copyWAL), and nothing but this job copies frames
-// while a writer lives, so from that reading until the pass has copied them no
-// commit of this store can restart the log. A second path that checkpoints this
-// database beside the job would break that, so there is none and none may be added.
+// skipped when nothing waits (copyWAL), and one checkpoint runs at a time, so from
+// that reading until the pass has copied them no commit of this store can restart
+// the log. The rewrite of the file is the one other path that checkpoints
+// (rewritecopy.go). It holds the same lock (lockCheckpoints), and either goes
+// through copyWAL or holds the writer, under which no log restarts. A path that
+// did neither would break this, so none may be added.
 // A WRITER OUTSIDE THE STORE IS NOT COVERED: a `sqlite3` shell that writes to the
 // file checkpoints it by itself once the log passes 1,000 pages. The live database
 // is opened from outside read-only.
@@ -162,6 +165,9 @@ const (
 	// TriggerIdle is a checkpoint run because the writer went quiet with
 	// frames still waiting.
 	TriggerIdle CheckpointTrigger = "idle"
+	// TriggerRewrite is a pass a rewrite of the file makes before it takes the
+	// writer (copyWaiting). It is no run of the job, and no metric counts it.
+	TriggerRewrite CheckpointTrigger = "rewrite"
 )
 
 // CheckpointPolicy is the job's two triggers, and how long a pin may last
@@ -394,7 +400,9 @@ func (d *DB) walReading() (walIndex, bool, error) {
 // file releases EVERY fcntl lock that process holds on it — so closing this one
 // while a connection is open would silently drop SQLite's read marks and let a
 // checkpoint overwrite pages a reader is still using. It is opened once and
-// closed only by Close, after both pools have closed.
+// closed (closeWALIndex) only by Close, after every pool has closed, and by a
+// swap of the file, once every connection has left the old one
+// (rewriteswap.go). The next reading then opens the new file's.
 func (d *DB) readWAL() (walIndex, error) {
 	if d.wal.shm == nil {
 		f, err := os.Open(d.path + "-shm")
@@ -423,6 +431,8 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	result.Trigger = trigger
 	base := logging.Fields{Operation: CheckpointOperation, DatabasePath: d.path, WriteClass: WriteBulk.String()}
 
+	unlock := d.lockCheckpoints()
+	defer unlock()
 	started := d.mono()
 	var pass walPass
 	defer func() { d.metrics.observeCheckpoint(result, err, d.mono().Sub(started)-pass.lockWait) }()
@@ -454,7 +464,7 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	// A LOG THAT RESTARTED WAS COPIED WHOLE. The pass reports the backfill
 	// mark it reads once it is done, and a producer's commit may restart the
 	// log in between, putting the mark back to zero. A restart needs every
-	// frame of the log copied, and nothing but this job checkpoints, so a new
+	// frame of the log copied, and one checkpoint runs at a time, so a new
 	// salt means this pass copied every frame it saw. Without a restart the
 	// mark can only have moved by this pass, so it is exact.
 	if result.restarted() {
@@ -462,7 +472,7 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	}
 	// COPIED IS THIS RUN'S WORK. The log cannot have restarted between the
 	// first reading and the pass: a restart needs every frame copied, the
-	// first reading found frames waiting, and only this job copies them.
+	// first reading found frames waiting, and the checkpoints' lock is held.
 	copied := result.Checkpointed - int64(pass.before.backfilled)
 	result.Copied = copied
 	fields := base
@@ -500,6 +510,17 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	return result, nil
 }
 
+// lockCheckpoints makes its holder the only one that checkpoints, or that puts
+// another file under the checkpoint connection, until the release it answers.
+//
+// IT IS TAKEN BEFORE THE WRITE SLOT, never after: a checkpoint takes the slot
+// for its two readings, and the rewrite takes both for a part and for its swap
+// (rewritecopy.go, rewriteswap.go).
+func (d *DB) lockCheckpoints() (release func()) {
+	d.ckptMu.Lock()
+	return d.ckptMu.Unlock
+}
+
 // walPass is what one pass over the log read and did.
 type walPass struct {
 	before, after        walIndex
@@ -520,7 +541,7 @@ type walPass struct {
 // copyWAL reads the WAL-index, runs the checkpoint statement when frames wait,
 // and reads the WAL-index again. Each reading takes the writer for itself,
 // unless holdWriter keeps the writer from before the first to after the second.
-// It records nothing; its caller does.
+// It records nothing; its caller does. THE CALLER HOLDS THE CHECKPOINTS' LOCK.
 func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter bool) (pass walPass, err error) {
 	read := d.readWALUnderWriter
 	if holdWriter {
@@ -555,11 +576,7 @@ func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter 
 		pass.skipped = true
 		return pass, nil
 	}
-	run := d.runCheckpoint
-	if run == nil {
-		run = d.passiveCheckpoint
-	}
-	pass.busy, pass.frames, pass.checkpointed, err = run(ctx)
+	pass.busy, pass.frames, pass.checkpointed, err = d.runPass(ctx)
 	if err != nil {
 		return pass, storagef(err, "running the %s-triggered checkpoint", trigger)
 	}
@@ -605,6 +622,30 @@ func walReadingFailure(err error, format string, args ...any) error {
 	return storagef(err, format, args...)
 }
 
+// copyWaiting copies the WAL into the database for a rewrite that is about to
+// take the writer, so that little is left to copy and to flush while it holds
+// it. THE CALLER HOLDS THE CHECKPOINTS' LOCK, not the writer.
+//
+// THE FILE IS SYNCED EVERY TIME, for the reason the copy at the log's bound has
+// (THE DATABASE FILE IS SYNCED, at the top of this file).
+func (d *DB) copyWaiting(ctx context.Context) error {
+	if _, err := d.copyWAL(ctx, TriggerRewrite, false); err != nil {
+		return err
+	}
+	if err := d.syncDatabaseFile(); err != nil {
+		return storagef(err, "syncing the database file for a rewrite")
+	}
+	return nil
+}
+
+// runPass runs the checkpoint statement, or what a test put in its place.
+func (d *DB) runPass(ctx context.Context) (busy int, frames, checkpointed int64, err error) {
+	if d.runCheckpoint != nil {
+		return d.runCheckpoint(ctx)
+	}
+	return d.passiveCheckpoint(ctx)
+}
+
 // passiveCheckpoint is the statement itself, on the checkpoint connection. It
 // holds no lock a writer needs, so it may run however long the copy takes.
 func (d *DB) passiveCheckpoint(ctx context.Context) (busy int, frames, checkpointed int64, err error) {
@@ -622,6 +663,9 @@ func (d *DB) syncBeforeHold() error {
 	if syncFile == nil {
 		syncFile = d.syncDatabaseFile
 	}
+	// A swap of the file takes the descriptor this goes through.
+	unlock := d.lockCheckpoints()
+	defer unlock()
 	started := d.mono()
 	if err := syncFile(); err != nil {
 		return d.refuse(fields, storagef(err, "syncing the database file before the checkpoint at the log's bound, so the writer is not taken for it"))
@@ -632,25 +676,37 @@ func (d *DB) syncBeforeHold() error {
 	return nil
 }
 
-// syncDatabaseFile syncs the database file through a descriptor of the store's
-// own, opened on first use and only ever used by the checkpoint job.
-//
-// IT IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE, for the reason readWAL's is
-// not: SQLite's locks on the database file are fcntl locks too, and closing any
-// descriptor on the file would release them. Close closes it last.
+// syncDatabaseFile syncs the database file through the store's own descriptor.
+// THE CALLER HOLDS THE CHECKPOINTS' LOCK.
 //
 // On macOS Go's Sync also flushes the drive's own cache, which SQLite's does not
 // by default. No write waits for it. It cannot be interrupted, as a copy can, so a
 // stop waits for it to end.
 func (d *DB) syncDatabaseFile() error {
-	if d.dbFile == nil {
-		f, err := os.Open(d.path)
-		if err != nil {
-			return fmt.Errorf("opening the database file: %w", err)
-		}
-		d.dbFile = f
+	if err := d.openDatabaseFile(); err != nil {
+		return err
 	}
-	return d.dbFile.Sync()
+	return d.files.sync(d.dbFile)
+}
+
+// openDatabaseFile opens the store's own descriptor on the database file, unless
+// it is open.
+//
+// IT IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE, for the reason readWAL's is
+// not: SQLite's locks on the database file are fcntl locks too, and closing any
+// descriptor on the file would release them. Close closes it last, and a swap of
+// the file keeps it open on the old one, beside that file's last connection
+// (replacedFile), and opens it on the new one.
+func (d *DB) openDatabaseFile() error {
+	if d.dbFile != nil {
+		return nil
+	}
+	f, err := os.Open(d.path)
+	if err != nil {
+		return fmt.Errorf("opening the database file: %w", err)
+	}
+	d.dbFile = f
+	return nil
 }
 
 // idleWaits is the clock the job's idle timer is armed on.
@@ -810,10 +866,19 @@ const WALPinOperation = "store.db.wal-pin"
 // instead ran four hours of checkpoints that each copied 0 of up to 47,506
 // frames, and said so only at verbose level, so the WAL passed 137 MB and every
 // read over it slowed with nothing in the log to say why.
+//
+// ONE PIN IS ONE PLACE IN ONE LOG. A rewrite of the file copies the log too
+// (rewritecopy.go), and its parts read for seconds at a time. So two of the job's
+// checkpoints can each meet a part while the log was copied whole between them. A
+// log that restarted, or that more is copied of than before, says so.
 type walPinWatch struct {
 	open     bool
 	since    time.Time
 	reported bool
+	// salt and copied are the log and how much of it was copied when the pin was
+	// last seen.
+	salt   [2]uint32
+	copied int64
 }
 
 type walPinEvent int
@@ -843,8 +908,12 @@ func (w *walPinWatch) observe(result CheckpointResult, now time.Time, warnAfter 
 		}
 		return walPinQuiet, held
 	}
-	if !w.open {
-		w.open, w.since = true, now
+	last := *w
+	if !w.open || w.salt != result.before.salt || w.copied != result.Checkpointed {
+		*w = walPinWatch{open: true, since: now, salt: result.before.salt, copied: result.Checkpointed}
+		if last.reported {
+			return walPinReleased, now.Sub(last.since)
+		}
 	}
 	held := now.Sub(w.since)
 	if !w.reported && held >= warnAfter {
@@ -864,7 +933,7 @@ func (d *DB) reportWALPin(pin *walPinWatch, result CheckpointResult, warnAfter t
 	if event == walPinQuiet {
 		return
 	}
-	stats := d.read.Stats()
+	stats := d.read.current().Stats()
 	fields := logging.Fields{
 		Operation:    WALPinOperation,
 		DatabasePath: d.path,

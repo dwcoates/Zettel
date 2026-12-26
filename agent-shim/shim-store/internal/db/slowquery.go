@@ -36,7 +36,7 @@ const (
 // probes ride unique indexes, and the upsert's conflict target is that same
 // unique index (EXPLAIN QUERY PLAN receipts are in the ledger row for this
 // change). So a slow write_batch is not a query defect; it is bulk I/O. One
-// batch inserts hundreds of rows, and each insert maintains SEVEN indexes on
+// batch inserts hundreds of rows, and each insert maintains SIX indexes on
 // `entry` plus two on `write_ledger`, whose B-tree page splits scatter across an
 // 11GB file with a large WAL and a cold page cache. That cost grows with the row
 // count, so a FIXED quarter-second threshold flags every healthy bulk write on a

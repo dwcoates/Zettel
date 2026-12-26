@@ -44,7 +44,7 @@ func TestOpenInMemoryGivesEachHandleItsOwnDatabase(t *testing.T) {
 
 	// Act
 	var count int
-	err := second.read.QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
+	err := second.read.current().QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
 
 	// Assert
 	if err != nil {
@@ -62,7 +62,7 @@ func TestOpenInMemoryLeavesTheTemplateUntouched(t *testing.T) {
 
 	// Act
 	var count int
-	err := templateHandle.read.QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
+	err := templateHandle.read.current().QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
 
 	// Assert
 	if err != nil {
@@ -80,7 +80,7 @@ func TestOpenInMemorySharesOneDatabaseAcrossItsPools(t *testing.T) {
 
 	// Act
 	var count int
-	err := d.read.QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
+	err := d.read.current().QueryRowContext(ctx(), `SELECT count(*) FROM entry`).Scan(&count)
 
 	// Assert
 	if err != nil {

@@ -224,11 +224,11 @@ func TestADatabaseThatCannotBeSetAsideStaysWhereItIs(t *testing.T) {
 		{"the database's old name", func(f *asideFiles) { f.remove = failNth(1, f.remove) }, []string{"", "-wal"}},
 		// Whole under the new name, with a log in the way that has no database.
 		{"the log's old name", func(f *asideFiles) { f.remove = failNth(2, f.remove) }, []string{"-wal", asideAtTestNow, asideAtTestNow + "-wal"}},
-		// Whole under the old name, with a second name for the database alone.
+		// Whole under the old name, with second names the next start removes.
 		{"taking a new name back as well", func(f *asideFiles) {
 			f.flush = func(*os.File) error { return refused }
 			f.remove = failNth(1, f.remove)
-		}, []string{"", "-wal", asideAtTestNow}},
+		}, []string{"", "-wal", asideAtTestNow, asideAtTestNow + "-wal"}},
 		{"taking back a name whose log's name is taken", func(f *asideFiles) {
 			link := f.link
 			f.link = func(from, to string) error {
@@ -278,5 +278,147 @@ func TestSettingAsideSaysWhenTheDirectoryCannotBeOpened(t *testing.T) {
 	// Assert
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("flushDirectory = %v, want it not found", err)
+	}
+}
+
+func TestTheNamesOfAnUnfinishedSettingAsideAreRemoved(t *testing.T) {
+	refused := errors.New("not permitted")
+	for _, tt := range []struct {
+		name   string
+		remove func(string) error
+		want   error
+		left   []string
+		level  string
+		says   string
+	}{
+		{"removed", os.Remove, nil, []string{"store.db", "store.db-wal", "store.db" + asideAtTestNow + "-2"}, "info", "setting it aside did not finish"},
+		{"not to be removed", func(string) error { return refused }, refused,
+			[]string{"store.db", "store.db-wal", "store.db" + asideAtTestNow, "store.db" + asideAtTestNow + "-2", "store.db" + asideAtTestNow + "-wal"}, "error", refused.Error()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the store died with every new name given and no old one gone,
+			// and another database is really set aside.
+			path := stagedFiles(t, "", "-wal", asideAtTestNow+"-2")
+			for _, suffix := range []string{"", "-wal"} {
+				if err := os.Link(path+suffix, path+asideAtTestNow+suffix); err != nil {
+					t.Fatalf("Link: %v", err)
+				}
+			}
+			s, log := newSink(t)
+
+			// Act
+			err := clearSetAsideNames(path, log, tt.remove)
+
+			// Assert
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("clearSetAsideNames = %v, want %v", err, tt.want)
+			}
+			if left := slices.Sorted(maps.Keys(filesBeside(t, path))); !slices.Equal(left, tt.left) {
+				t.Errorf("the files are %q, want %q", left, tt.left)
+			}
+			s.assertLogged(t, tt.level, tt.says)
+		})
+	}
+}
+
+func TestAStartClearsTheNamesOfAnUnfinishedSettingAside(t *testing.T) {
+	// Arrange
+	path := closedStore(t)
+	if err := os.Link(path, path+asideAtTestNow); err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+
+	// Act
+	back, _ := reopen(t, path)
+
+	// Assert
+	if held := scalar[int](t, back, `SELECT count(*) FROM entry`); held != 1 {
+		t.Errorf("the store holds %d entries, want 1", held)
+	}
+	if exists(t, path+asideAtTestNow) {
+		t.Error("the live database still has a set-aside name")
+	}
+}
+
+// A person may put a database back with a link where a new name was meant. The set
+// aside name is then the only one some of its files have.
+func TestADatabasePutBackWithALinkLosesNothing(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		link func(oldname, newname string) error
+		want error
+	}{
+		{"a symbolic link", os.Symlink, nil},
+		{"a second name, without the log", os.Link, errLogOfAlias},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := stagedFiles(t, asideAtTestNow, asideAtTestNow+"-wal")
+			if err := tt.link(path+asideAtTestNow, path); err != nil {
+				t.Fatalf("link: %v", err)
+			}
+			before := filesBeside(t, path)
+			s, log := newSink(t)
+
+			// Act
+			err := clearSetAsideNames(path, log, os.Remove)
+
+			// Assert
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("clearSetAsideNames = %v, want %v", err, tt.want)
+			}
+			if after := filesBeside(t, path); !maps.Equal(after, before) {
+				t.Errorf("the files are %q, want %q", slices.Sorted(maps.Keys(after)), slices.Sorted(maps.Keys(before)))
+			}
+			if tt.want != nil {
+				s.assertLogged(t, "error", "give it the live name with the same ending")
+			}
+		})
+	}
+}
+
+// A store that dies while it sets a database aside has taken away no old name yet, or
+// the one of the log's index.
+func TestAStartAfterADeathWhileTheDatabaseHasBothNamesServesItWithItsLog(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		oldGone []string
+	}{
+		{"before the first old name goes", nil},
+		{"after the old name of the log's index", oldNamesGo[:1]},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := killedDatabase(t, `CREATE TABLE somebody_elses (a)`)
+			writeFile(t, path+"-shm")
+			for _, suffix := range []string{"", "-wal", "-shm"} {
+				if err := os.Link(path+suffix, path+asideAtTestNow+suffix); err != nil {
+					t.Fatalf("Link: %v", err)
+				}
+			}
+			for _, suffix := range tt.oldGone {
+				if err := os.Remove(path + suffix); err != nil {
+					t.Fatalf("Remove: %v", err)
+				}
+			}
+			_, log := newSink(t)
+
+			// Act
+			logged := checkLog(path, log, os.Remove)
+			cleared := clearSetAsideNames(path, log, os.Remove)
+
+			// Assert
+			if logged != nil || cleared != nil {
+				t.Fatalf("checkLog = %v, clearSetAsideNames = %v, want neither to stop the start", logged, cleared)
+			}
+			for _, suffix := range setAsideSuffixes {
+				if exists(t, path+asideAtTestNow+suffix) {
+					t.Errorf("the new name with %q is left", suffix)
+				}
+			}
+			if !exists(t, path) || !walFrames(t, path) {
+				t.Error("the live database or its log lost its records")
+			}
+		})
 	}
 }

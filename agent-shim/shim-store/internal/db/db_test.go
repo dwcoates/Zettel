@@ -26,6 +26,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if path := os.Getenv(readDatabaseStandIn); path != "" {
+		os.Exit(runReadDatabaseStandIn(path))
+	}
 	// Nothing in this package reaches a vendor, and the flag says so out loud
 	// for every helper that checks it.
 	if err := os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1"); err != nil {
@@ -238,7 +241,7 @@ func newFileStore(t *testing.T) (*DB, *sink) {
 	if err != nil {
 		t.Fatalf("OpenWithOptions: %v", err)
 	}
-	t.Cleanup(func() { d.Close() }) //nolint:errcheck // best-effort test teardown
+	closeAtEnd(t, d)
 	return d, s
 }
 
@@ -252,7 +255,7 @@ func newDurableFileStore(t *testing.T) (*DB, *sink) {
 	if err != nil {
 		t.Fatalf("OpenWithOptions: %v", err)
 	}
-	t.Cleanup(func() { d.Close() }) //nolint:errcheck // best-effort test teardown
+	closeAtEnd(t, d)
 	return d, s
 }
 
@@ -264,8 +267,21 @@ func memoryStore(t *testing.T, log *logging.Logger, opts Options) *DB {
 	if err != nil {
 		t.Fatalf("openInMemory: %v", err)
 	}
-	t.Cleanup(func() { d.Close() }) //nolint:errcheck // best-effort test teardown
+	closeAtEnd(t, d)
 	return d
+}
+
+// closeAtEnd closes a store at the end of its test, and fails the test when a
+// read still holds its lease on the read pool then: a lease nobody gives back
+// would hold up every later swap of the file for its whole bound.
+func closeAtEnd(t *testing.T, d *DB) {
+	t.Helper()
+	t.Cleanup(func() {
+		if out := d.read.leases(); out != 0 {
+			t.Errorf("%d leases on the read pool were never given back", out)
+		}
+		d.Close() //nolint:errcheck // best-effort test teardown
+	})
 }
 
 const testNow int64 = 1_700_000_000_000
@@ -1038,7 +1054,7 @@ func TestOpenKeepsADatabaseHoldingATableItDoesNotKnow(t *testing.T) {
 	}
 }
 
-func TestOpenNukesADatabaseMissingATableThoughItHoldsAnUnknownOne(t *testing.T) {
+func TestOpenStartsAnewBesideADatabaseMissingATableThoughItHoldsAnUnknownOne(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "store.db")
 	_, log := newSink(t)
@@ -2071,6 +2087,85 @@ func TestOpenStatesTheFailureToRecreateAfterTheSupersededFileIsGone(t *testing.T
 	s.assertLogged(t, "error", "could not be recreated at version=")
 }
 
+// restamped changes the version a closed store is stamped with.
+func restamped(t *testing.T, path string, version int) {
+	t.Helper()
+	pool, err := openPool("file:"+path, 1, "the database to stamp")
+	if err != nil {
+		t.Fatalf("openPool: %v", err)
+	}
+	defer pool.Close() //nolint:errcheck // test teardown
+	if _, err := pool.Exec(`UPDATE schema_meta SET version = ?`, version); err != nil {
+		t.Fatalf("restamp: %v", err)
+	}
+}
+
+func TestAnUnusableDatabaseIsNotReplacedWhileTheOldFileIsKept(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		spoil  func(t *testing.T, path string)
+		remedy string
+	}{
+		{"a file that is no database", func(t *testing.T, path string) { writeFile(t, path) }, "repair it from that file"},
+		{"a newer build's, after a rollback", func(t *testing.T, path string) { restamped(t, path, SchemaVersion+1) }, "start that build"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := closedStore(t)
+			tt.spoil(t, path)
+			writeFile(t, path+keptFileSuffix)
+			spoiled, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("ReadFile: %v", err)
+			}
+
+			// Act
+			s, openErr := refusedOpen(t, path)
+
+			// Assert
+			s.assertLogged(t, "error", tt.remedy)
+			if said := openErr.Error(); !strings.Contains(said, path+keptFileSuffix) || !strings.Contains(said, tt.remedy) {
+				t.Errorf("Open = %v, want it to name the kept file and to say %q", openErr, tt.remedy)
+			}
+			if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, spoiled) {
+				t.Errorf("the live file is not what it was: %v", err)
+			}
+			if !exists(t, path+keptFileSuffix) {
+				t.Error("the kept file is gone")
+			}
+
+			// And without that file the start replaces it as ever.
+			if err := os.Remove(path + keptFileSuffix); err != nil {
+				t.Fatalf("Remove: %v", err)
+			}
+			back, said := reopen(t, path)
+			if held := scalar[int](t, back, `SELECT count(*) FROM entry`); held != 0 {
+				t.Errorf("the store holds %d entries, want a new one", held)
+			}
+			said.assertLogged(t, "error", "it is set aside as ")
+		})
+	}
+}
+
+func TestASupersededDatabaseTakesItsKeptFileAlong(t *testing.T) {
+	// Arrange
+	path := closedStore(t)
+	restamped(t, path, SchemaVersion-1)
+	writeFile(t, path+keptFileSuffix)
+
+	// Act
+	back, s := reopen(t, path)
+
+	// Assert
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
+	if held := scalar[int](t, back, `SELECT count(*) FROM entry`); held != 0 {
+		t.Errorf("the store holds %d entries, want a new one", held)
+	}
+	if exists(t, path+keptFileSuffix) {
+		t.Error("the kept file is still there")
+	}
+}
+
 // ---- the synthetic corpus a latency bound is measured against ----
 
 // syntheticCorpusRows is how big the corpus a latency bound is proved against
@@ -2283,12 +2378,12 @@ func TestTheWriteConnectionLimitsTheWALFileItLeavesBehind(t *testing.T) {
 // the first one handed back.
 func TestEveryConnectionCarriesTheCacheAndMapSizes(t *testing.T) {
 	d, _ := newDurableFileStore(t)
-	firstRead, err := d.read.Conn(ctx())
+	firstRead, err := d.read.current().Conn(ctx())
 	if err != nil {
 		t.Fatalf("read Conn: %v", err)
 	}
 	defer firstRead.Close() //nolint:errcheck // best-effort test teardown
-	secondRead, err := d.read.Conn(ctx())
+	secondRead, err := d.read.current().Conn(ctx())
 	if err != nil {
 		t.Fatalf("second read Conn: %v", err)
 	}
@@ -2452,49 +2547,65 @@ func TestCloseClosesTheCheckpointConnection(t *testing.T) {
 	}
 }
 
-func TestCloseReleasesTheWALIndexDescriptor(t *testing.T) {
-	// Arrange
-	_, log := newSink(t)
-	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{unsynced: true, Now: func() int64 { return testNow }})
-	if err != nil {
-		t.Fatalf("OpenWithOptions: %v", err)
-	}
-	writeOne(t, d, "a")
-	shm := d.wal.shm
+// ownDescriptors are the store's own descriptors on its files, each opened on
+// first use.
+var ownDescriptors = []struct {
+	name string
+	open func(*DB) error
+	held func(*DB) *os.File
+	says string
+}{
+	{"the WAL-index", func(d *DB) error { _, err := d.readWAL(); return err }, func(d *DB) *os.File { return d.wal.shm }, "closing the WAL-index descriptor failed"},
+	{"the database file", (*DB).syncDatabaseFile, func(d *DB) *os.File { return d.dbFile }, "closing the database file's descriptor failed"},
+}
 
-	// Act
-	err = d.Close()
+func TestCloseReleasesTheStoresOwnDescriptors(t *testing.T) {
+	for _, tt := range ownDescriptors {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newFileStore(t)
+			if err := tt.open(d); err != nil {
+				t.Fatalf("opening the descriptor: %v", err)
+			}
+			f := tt.held(d)
 
-	// Assert
-	if err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if shm == nil || d.wal.shm != nil {
-		t.Fatalf("the WAL-index descriptor was never opened or was not released: before=%v after=%v", shm, d.wal.shm)
-	}
-	if _, statErr := shm.Stat(); !errors.Is(statErr, os.ErrClosed) {
-		t.Fatalf("the descriptor is still open after Close: %v", statErr)
+			// Act
+			err := d.Close()
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if f == nil || tt.held(d) != nil {
+				t.Fatalf("the descriptor was never opened or was not released: before=%v after=%v", f, tt.held(d))
+			}
+			if _, statErr := f.Stat(); !errors.Is(statErr, os.ErrClosed) {
+				t.Fatalf("the descriptor is still open after Close: %v", statErr)
+			}
+		})
 	}
 }
 
-func TestCloseReportsAWALIndexDescriptorThatWillNotClose(t *testing.T) {
-	// Arrange: a descriptor already closed, so closing it again fails.
-	s, log := newSink(t)
-	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{unsynced: true, Now: func() int64 { return testNow }})
-	if err != nil {
-		t.Fatalf("OpenWithOptions: %v", err)
-	}
-	writeOne(t, d, "a")
-	d.wal.shm.Close() //nolint:errcheck // closed early on purpose
+func TestCloseReportsADescriptorThatWillNotClose(t *testing.T) {
+	for _, tt := range ownDescriptors {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a descriptor already closed, so closing it again fails.
+			d, s := newFileStore(t)
+			if err := tt.open(d); err != nil {
+				t.Fatalf("opening the descriptor: %v", err)
+			}
+			tt.held(d).Close() //nolint:errcheck // closed early on purpose
 
-	// Act
-	err = d.Close()
+			// Act
+			err := d.Close()
 
-	// Assert
-	if !errors.Is(err, ErrStorage) {
-		t.Fatalf("Close = %v, want a storage failure", err)
+			// Assert
+			if !errors.Is(err, ErrStorage) {
+				t.Fatalf("Close = %v, want a storage failure", err)
+			}
+			s.assertLogged(t, "error", tt.says)
+		})
 	}
-	s.assertLogged(t, "error", "closing the WAL-index descriptor failed")
 }
 
 // ---- the in-place tables ----
@@ -2754,7 +2865,7 @@ func TestCloseReportsEveryHandleThatWillNotClose(t *testing.T) {
 		logged  string
 		wrapped string
 	}{
-		{"the read pool", func(d *DB) *sql.DB { return d.read }, "closing the SQLite read pool failed", "closing the read pool"},
+		{"the read pool", func(d *DB) *sql.DB { return d.read.current() }, "closing the SQLite read pool failed", "closing the read pool"},
 		{"the checkpoint connection", func(d *DB) *sql.DB { return d.ckpt }, "closing the SQLite checkpoint connection failed", "closing the checkpoint connection"},
 		{"the write handle", func(d *DB) *sql.DB { return d.sql }, "closing SQLite database failed", "closing the database"},
 	}
@@ -2783,7 +2894,7 @@ func TestCloseReportsEveryHandleThatWillNotClose(t *testing.T) {
 				t.Fatalf("Close = %v, want a storage failure naming %q", err, test.wrapped)
 			}
 			s.assertLogged(t, "error", test.logged)
-			for name, pool := range map[string]*sql.DB{"read": d.read, "checkpoint": d.ckpt, "write": d.sql} {
+			for name, pool := range map[string]*sql.DB{"read": d.read.current(), "checkpoint": d.ckpt, "write": d.sql} {
 				if pingErr := pool.Ping(); pingErr == nil {
 					t.Fatalf("the %s handle is still open after a failed Close", name)
 				}

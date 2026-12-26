@@ -74,9 +74,10 @@ const SchemaVersion = 8
 const (
 	// WriteCacheKiB is the ONE write connection's page cache, in KiB (SQLite's
 	// negative cache_size). An interactive upsert touches the entry and
-	// write_ledger B-trees and their nine indexes; the four it seeks by a
-	// hashed key (entry.upsert_key, entry.write_id, the ledger's primary key
-	// and its upsert_key index) total about 140 MB and are hit at random,
+	// write_ledger B-trees and their eight indexes; the three it seeks by a
+	// hashed key (entry.upsert_key, entry.write_id and the ledger's primary
+	// key) are hit at random. With an index since retired they totaled about
+	// 140 MB when this was sized,
 	// while the write_seq and position indexes are only appended at their
 	// right edge. 64 MiB holds every interior page and about half of those
 	// leaves. The write connection lives as long as the store, so its cache is
@@ -91,9 +92,10 @@ const (
 	// connection, so a page read there is a memory access into the kernel's
 	// file cache instead of a read(2) plus a copy into a private cache. The
 	// map is shared by every connection and reclaimable by the kernel. Writes
-	// still go through the WAL, and the file only grows (the store never
-	// VACUUMs, and a nuke unlinks after closing), so nothing truncates a
-	// mapped region under a reader.
+	// still go through the WAL, and a file is never cut shorter in place: a
+	// nuke unlinks it after closing, and a rewrite puts another file under its
+	// name once nothing reads it any more (rewriteswap.go). So nothing
+	// truncates a mapped region under a reader.
 	MmapSizeBytes = 256 * 1024 * 1024
 	// JournalSizeLimitBytes is the size the -wal file is cut back to when the
 	// log restarts, so the space a long log took goes back to the disk. A log
@@ -105,6 +107,10 @@ const (
 	// 0.35ms at the median.
 	JournalSizeLimitBytes = 16 * 1024 * 1024
 )
+
+// busyTimeoutMs is how long a connection waits for another process that holds
+// the file, before SQLite refuses it (see writer.go).
+const busyTimeoutMs = 5000
 
 // mono reads the DB's monotonic clock — the one every measured duration is
 // taken from. A zero-value DB (only constructible inside this package, by a
@@ -135,15 +141,20 @@ type DB struct {
 	// `query_only(true)` so the kernel of SQLite itself refuses a write on it.
 	// Reads never queue behind a write, structurally, rather than by every
 	// read path remembering to pass sql.TxOptions{ReadOnly: true}.
-	read *sql.DB
+	// Every read holds a lease on it (readpool.go).
+	read *readPool
 	// ckpt is the CHECKPOINT connection: one connection, on its own DSN with
-	// `query_only(true)`, that runs nothing but the checkpoint job's PASSIVE
-	// checkpoint (checkpoint.go). A PASSIVE checkpoint takes none of SQLite's
-	// writer locks, so running it here rather than on the write handle means a
-	// slow copy delays no write. Only the job's short copy at the log's bound
-	// holds the writer, and it takes the store's own write slot to do so.
+	// `query_only(true)`, that runs nothing but PASSIVE checkpoints: the job's
+	// (checkpoint.go) and a rewrite's (rewritecopy.go). A PASSIVE checkpoint takes
+	// none of SQLite's writer locks, so running it here rather than on the write
+	// handle means a slow copy delays no write. Only the job's short copy at the
+	// log's bound and the last few frames of a rewrite's part are copied holding the
+	// writer, and both take the store's own write slot to do so.
 	ckpt *sql.DB
-	log  *logging.Logger
+	// ckptMu is held for every pass on that connection, and by whoever puts it
+	// on another file (lockCheckpoints).
+	ckptMu sync.Mutex
+	log    *logging.Logger
 	// marks is what this open of the database mints and judges write marks by
 	// (writemark.go).
 	marks markLife
@@ -214,6 +225,22 @@ type DB struct {
 	// path is the database file, which the checkpoint job's WAL-index reading
 	// sits beside (checkpoint.go).
 	path string
+	// dsns are what the three pools are opened with, kept so that a swap can open
+	// them again on the rewritten file (rewriteswap.go).
+	dsns poolDSNs
+	// files are the file operations of a rewrite, as a field so a test can fail
+	// one or read their order.
+	files rewriteFiles
+	// replaced is the file a swap put aside, locked for as long as it is kept
+	// (rewriteswap.go).
+	replaced *replacedFile
+	// rewriteStep, when set, is called as each step of a swap is reached
+	// (rewriteswap.go). It is the seam a test uses to read what is on disk there
+	// and to fail the step. Nil in production.
+	rewriteStep func(step string) error
+	// newRewriteTimer, when set, makes every timer the rewrite job waits on, so a
+	// test fires it by hand. Nil in production, which is time.Timer.
+	newRewriteTimer func(time.Duration) checkpointTimer
 	// wal is the hand-off from every writer's release to the checkpoint job,
 	// and walMu guards the reading it carries. Its signal is made only once
 	// the database is fully open, so nothing observes a half-opened one.
@@ -223,8 +250,8 @@ type DB struct {
 	// the seam a test uses to make a checkpoint FAIL and then succeed — the
 	// retry path — which a real WAL will not do on demand. Nil in production.
 	runCheckpoint func(context.Context) (busy int, frames, checkpointed int64, err error)
-	// dbFile is the descriptor the checkpoint job syncs the database file
-	// through, opened at the first copy at the log's bound (syncDatabaseFile).
+	// dbFile is the descriptor the database file is synced through, opened at the
+	// open of the file that has the live name (openDatabaseFile).
 	dbFile *os.File
 	// syncDatabase, when set, replaces that sync. It is the seam a test uses to
 	// make it fail and to see when it runs. Nil in production.
@@ -277,6 +304,17 @@ type Options struct {
 	// outside this package only Open reaches it, and Open sets it only from
 	// UnsyncedFromEnv, which refuses it to a store without the vendor guard.
 	unsynced bool
+	// files are the store's file operations. Nil is the real ones, and only a test
+	// sets it.
+	files *rewriteFiles
+}
+
+// fileOperations are the file operations of a store opened with o.
+func (o Options) fileOperations() rewriteFiles {
+	if o.files != nil {
+		return *o.files
+	}
+	return realRewriteFiles(o.unsynced)
 }
 
 // Open opens (creating if absent) the store database at path with WAL enabled
@@ -369,7 +407,7 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	writeDSN := "file:" + path + "?" + url.Values{
 		"_pragma": syncFirstWhenUnsynced(opts, []string{
 			"journal_mode(WAL)",
-			"busy_timeout(5000)",
+			fmt.Sprintf("busy_timeout(%d)", busyTimeoutMs),
 			synchronousPragma(opts),
 			"foreign_keys(ON)",
 			"wal_autocheckpoint(0)",
@@ -400,7 +438,7 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	// setting it needs write access this pool does not have.
 	readDSN := "file:" + path + "?" + url.Values{
 		"_pragma": {
-			"busy_timeout(5000)",
+			fmt.Sprintf("busy_timeout(%d)", busyTimeoutMs),
 			"foreign_keys(ON)",
 			fmt.Sprintf("cache_size(-%d)", ReadCacheKiB),
 			fmt.Sprintf("mmap_size(%d)", MmapSizeBytes),
@@ -422,7 +460,7 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	// syncs exactly as it did when it ran there.
 	checkpointDSN := "file:" + path + "?" + url.Values{
 		"_pragma": {
-			"busy_timeout(5000)",
+			fmt.Sprintf("busy_timeout(%d)", busyTimeoutMs),
 			synchronousPragma(opts),
 			"query_only(true)",
 		},
@@ -433,6 +471,17 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 		clock = nowMillis
 	}
 
+	// THE LOG FIRST: what the others tell a person to do with a kept file is safe
+	// only once no log of another database stands beside its new name.
+	if err := checkLog(path, log, os.Remove); err != nil {
+		return nil, err
+	}
+	if err := clearRewriteLeftovers(path, log, opts.fileOperations()); err != nil {
+		return nil, err
+	}
+	if err := clearSetAsideNames(path, log, os.Remove); err != nil {
+		return nil, err
+	}
 	dsns := poolDSNs{write: writeDSN, read: readDSN, checkpoint: checkpointDSN}
 	d, err := openFirst(dsns, path, log, opts, clock)
 	if err == nil {
@@ -495,12 +544,33 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 			"the database path cannot be opened and is not a regular file, so it will not be replaced: {cause}", logging.Values{"cause": err.Error()})
 		return nil, err
 	}
+	superseded := mismatched && supersededVersion(mismatch.version)
+	// NOTHING BUT A SUPERSEDED VERSION GOES WHILE A REWRITE'S OLD FILE IS KEPT
+	// (rewriteswap.go). That file is what the records can still be repaired from, and
+	// the daily look deletes it three days on, when an empty database in the live
+	// one's place would long have looked healthy. A superseded version takes it along:
+	// neither file is of any use to this binary.
+	if kept := path + keptFileSuffix; !superseded {
+		if _, statErr := os.Lstat(kept); !errors.Is(statErr, os.ErrNotExist) {
+			refused := errors.Join(err, statErr)
+			remedy := "repair it from that file, or remove both to start with an empty database"
+			if mismatched && mismatch.version > SchemaVersion {
+				// A rollback. That file is of the newer version too, and in the
+				// live one's place it would be the next to go.
+				remedy = "a newer build wrote both, so start that build, or remove both to start with an empty database"
+			}
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: refused.Error()},
+				"the database cannot be used ({cause}), and it is not replaced by an empty one while the file from before its last rewrite is kept as {kept_as}: {remedy}",
+				logging.Values{"cause": refused.Error(), "kept_as": kept, "remedy": remedy})
+			return nil, storagef(refused, "the database cannot be used, and %q is kept: %s", kept, remedy)
+		}
+	}
 	// NEVER A DROP. Emptying a schema with DROP TABLE walks every page of whatever
 	// was in it: a real deploy met an 11.5 GB events.db stamped at a superseded
 	// version, and the DROP ran for minutes with the socket absent while the deploy
 	// gave up waiting for it and left the rest of the stack un-bounced. Removing or
 	// renaming the file is O(1) however large it is.
-	if mismatched && supersededVersion(mismatch.version) {
+	if superseded {
 		// A SUPERSEDED VERSION IS DELETED, at INFO. A stamp BELOW SchemaVersion is
 		// the ordinary outcome of a deploy that bumped the schema, and there is no
 		// retention during development (owner ruling 2026-09-13), so this is the
@@ -616,6 +686,8 @@ func finishOpen(d *DB, log *logging.Logger, path string, opts Options) (*DB, err
 // connection, the read pool, and the checkpoint connection.
 type poolDSNs struct {
 	write, read, checkpoint string
+	// inMemory is a database without a file, which only a unit test has (memory.go).
+	inMemory bool
 }
 
 // openAt opens the handle and brings it to SchemaVersion, closing the handle if
@@ -658,37 +730,50 @@ func openAt(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock
 		ledgerRetention: ledgerRetention,
 		metrics:         newStoreMetrics(),
 		path:            path,
+		dsns:            dsns,
+		files:           opts.fileOperations(),
+	}
+	// The descriptor goes after the connection (syncDatabaseFile). Its failure is
+	// recorded here, because what the caller records depends on err alone.
+	fail := func(err error) (*DB, error) {
+		sqldb.Close()                        //nolint:errcheck // the open already failed
+		d.recordClose(d.closeDatabaseFile()) //nolint:errcheck // recorded here; the caller has the open's own failure
+		return nil, err
+	}
+	if err := d.makeWALModeLast(); err != nil {
+		return fail(err)
 	}
 	if err := d.ensureSchema(context.Background(), path); err != nil {
-		sqldb.Close() //nolint:errcheck // the open already failed
-		return nil, err
+		return fail(err)
 	}
 	if err := d.beginMarkLife(context.Background()); err != nil {
-		sqldb.Close() //nolint:errcheck // the open already failed
-		return nil, err
+		return fail(err)
 	}
 
-	// THE READ POOL OPENS AFTER THE SCHEMA EXISTS, because `query_only` would
-	// refuse the DDL that creates it and because a pool opened against a file
-	// this binary is about to unlink would hold a handle to the discarded
-	// inode.
-	readdb, err := openPool(dsns.read, 0, fmt.Sprintf("the read pool on %q", path))
+	// THE READ POOL AND THE CHECKPOINT CONNECTION OPEN AFTER THE SCHEMA EXISTS,
+	// because `query_only` would refuse the DDL that creates it and because a
+	// pool opened against a file this binary is about to unlink would hold a
+	// handle to the discarded inode.
+	readdb, ckptdb, err := openReadPools(dsns, path)
 	if err != nil {
-		sqldb.Close() //nolint:errcheck // the open already failed
-		return nil, err
+		return fail(err)
 	}
-	// THE CHECKPOINT CONNECTION OPENS LAST, for the read pool's reasons: its
-	// `query_only` would refuse nothing here, but a handle opened on a file the
-	// nuke is about to unlink would checkpoint the discarded inode.
-	ckptdb, err := openPool(dsns.checkpoint, 1, fmt.Sprintf("the checkpoint connection on %q", path))
-	if err != nil {
-		readdb.Close() //nolint:errcheck // the open already failed
-		sqldb.Close()  //nolint:errcheck // the open already failed
-		return nil, err
-	}
-	d.read = readdb
+	d.read = newReadPool(readdb)
 	d.ckpt = ckptdb
 	return d, nil
+}
+
+// openReadPools opens the read pool and the checkpoint connection on a file
+// whose schema exists.
+func openReadPools(dsns poolDSNs, path string) (read, ckpt *sql.DB, err error) {
+	if read, err = openPool(dsns.read, 0, fmt.Sprintf("the read pool on %q", path)); err != nil {
+		return nil, nil, err
+	}
+	if ckpt, err = openPool(dsns.checkpoint, 1, fmt.Sprintf("the checkpoint connection on %q", path)); err != nil {
+		read.Close() //nolint:errcheck // the open already failed
+		return nil, nil, err
+	}
+	return read, ckpt, nil
 }
 
 // openPool is the ONE way a database/sql pool is opened on this store's file:
@@ -726,7 +811,11 @@ func isRegularFile(path string) bool {
 // was just deleted, and SQLite opening a fresh database next to a stale WAL is
 // how a "recreated" store comes up carrying fragments of the one it replaced.
 func removeDatabaseFiles(path string) error {
-	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+	// The file kept from before a rewrite is of a version at least as old, and it
+	// goes FIRST: a start that found it without a live file would refuse to begin
+	// (clearRewriteLeftovers). The log goes before the database for the same reason
+	// (checkLog).
+	for _, name := range []string{path + keptFileSuffix, path + "-wal", path + "-shm", path} {
 		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return storagef(err, "removing the superseded database file %q", name)
 		}
@@ -748,23 +837,18 @@ func (d *DB) Close() error {
 		}
 	}
 	if d.read != nil {
-		keep(d.closePool(d.read, logsite.Msg("closing the SQLite read pool failed: {cause}"), "closing the read pool"))
+		keep(d.closePool(d.read.current(), logsite.Msg("closing the SQLite read pool failed: {cause}"), "closing the read pool"))
 	}
 	if d.ckpt != nil {
 		keep(d.closePool(d.ckpt, logsite.Msg("closing the SQLite checkpoint connection failed: {cause}"), "closing the checkpoint connection"))
 	}
 	keep(d.closePool(d.sql, logsite.Msg("closing SQLite database failed: {cause}"), "closing the database"))
-	// THE STORE'S OWN DESCRIPTORS CLOSE LAST, after every SQLite connection
-	// has, so their close cannot release a lock SQLite still holds (see readWAL
+	// THE STORE'S OWN DESCRIPTORS CLOSE LAST, after every SQLite connection has,
+	// so their close cannot release a lock SQLite still holds (see readWAL
 	// and syncDatabaseFile).
-	if d.wal.shm != nil {
-		keep(d.closeDescriptor(d.wal.shm, logsite.Msg("closing the WAL-index descriptor failed: {cause}"), "closing the WAL-index descriptor"))
-		d.wal.shm = nil
-	}
-	if d.dbFile != nil {
-		keep(d.closeDescriptor(d.dbFile, logsite.Msg("closing the database file's descriptor failed: {cause}"), "closing the database file's descriptor"))
-		d.dbFile = nil
-	}
+	keep(d.recordClose(d.closeWALIndex()))
+	keep(d.recordClose(d.closeDatabaseFile()))
+	keep(d.releaseReplaced())
 	if firstErr != nil {
 		return firstErr
 	}
@@ -772,15 +856,38 @@ func (d *DB) Close() error {
 	return nil
 }
 
-// closeDescriptor closes one of the store's own descriptors on SQLite's files,
-// recording a failure as closePool does.
-func (d *DB) closeDescriptor(f *os.File, logged logsite.Message, wrapped string) error {
+// closeWALIndex closes the store's own -shm descriptor, if it is open. readWAL
+// says when that is safe.
+func (d *DB) closeWALIndex() error { return d.closeDescriptor(&d.wal.shm, "the WAL-index descriptor") }
+
+// closeDatabaseFile closes the store's own descriptor on the database file, if
+// it is open. syncDatabaseFile says when that is safe.
+func (d *DB) closeDatabaseFile() error {
+	return d.closeDescriptor(&d.dbFile, "the database file's descriptor")
+}
+
+// closeDescriptor closes one of the store's own descriptors and forgets it. It
+// records nothing: a swap's failure is recorded once, where the rewrite ends.
+func (d *DB) closeDescriptor(held **os.File, name string) error {
+	f := *held
+	if f == nil {
+		return nil
+	}
+	*held = nil
 	if err := f.Close(); err != nil {
-		d.log.LogMessage(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
-			logged, logging.Values{"cause": err.Error()})
-		return storagef(err, "%s", wrapped)
+		return storagef(err, "closing %s failed", name)
 	}
 	return nil
+}
+
+// recordClose records the failure of a descriptor's close, for a caller whose own
+// caller does not, and hands it back.
+func (d *DB) recordClose(err error) error {
+	if err != nil {
+		d.log.Log(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
+			"letting go of the store's own descriptor failed: {cause}", logging.Values{"cause": err.Error()})
+	}
+	return err
 }
 
 // closePool closes one of the store's handles, recording a failure once at
@@ -828,7 +935,6 @@ CREATE INDEX entry_book_position  ON entry(book_agent_id, position);
 CREATE INDEX entry_book_write_seq ON entry(book_agent_id, write_seq);
 CREATE INDEX entry_write_seq      ON entry(write_seq);
 CREATE INDEX entry_run_position  ON entry(run_id, position);
-CREATE INDEX entry_run_write_seq ON entry(run_id, write_seq);
 
 CREATE TABLE agent (
   agent_id              TEXT PRIMARY KEY,
@@ -929,8 +1035,7 @@ CREATE TABLE write_ledger (
   source_file_id TEXT,
   source_offset  INTEGER
 );
-CREATE INDEX write_ledger_upsert_key ON write_ledger(upsert_key);
-CREATE INDEX write_ledger_source     ON write_ledger(source_file_id, source_offset);
+CREATE INDEX write_ledger_source ON write_ledger(source_file_id, source_offset);
 
 -- residue_shapes is the catalog of key structures observed on lines NO
 -- PRODUCER STORED (owner ruling 2026-09-13). A residue line the sidecar no
@@ -1190,7 +1295,7 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // schemaTables is the exact table set schemaDDL produces, sorted. It is
 // compared against what is on disk so a database carrying the RIGHT version
 // stamp on the WRONG shape — a half-applied create, a hand-edited file, a
-// binary that crashed between DROP and CREATE — is nuked rather than trusted.
+// binary that crashed between DROP and CREATE — is set aside rather than trusted.
 // A database that lacks one of these is that shape. One that holds a table
 // besides them is not (compareTables).
 var schemaTables = []string{"agent", "ask_line", "batch_writer", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
@@ -1254,6 +1359,10 @@ func (e *schemaMismatchError) Error() string {
 		e.version, e.tables, SchemaVersion, schemaTables)
 }
 
+// errRecordsKept is an empty or missing database beside the file kept from
+// before its last rewrite.
+var errRecordsKept = errors.New("the file from before the last rewrite still holds the records: give it the database's name, with no log beside it, or remove it to start with an empty database")
+
 // ensureSchema brings the database to SchemaVersion, or reports that the file
 // underneath it has to go.
 //
@@ -1299,6 +1408,14 @@ func (d *DB) ensureSchema(ctx context.Context, path string) error {
 	// was in it. Open records that, because Open is what moves it.
 	if len(tables) != 0 {
 		return &schemaMismatchError{version: current, tables: tables}
+	}
+	// AN EMPTY FILE BESIDE A KEPT ONE IS NO FIRST CREATE. Any tool that opens a
+	// missing database leaves an empty one, and a store that served it would look
+	// healthy on the day the kept file, with every record, is deleted.
+	kept := path + keptFileSuffix
+	if _, err := os.Lstat(kept); !errors.Is(err, os.ErrNotExist) {
+		// Open records it, as it does every failure that is not the file's.
+		return storagef(errors.Join(errRecordsKept, err), "the database is empty, and no new one is made in it while %q is there", kept)
 	}
 	d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
 		"no schema on disk; creating it at version={version} tables={tables}", logging.Values{"version": SchemaVersion, "tables": schemaTables})

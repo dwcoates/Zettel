@@ -183,25 +183,9 @@ func (d *DB) PeerDelivery(ctx context.Context, deliveryID string) (sender, recip
 		return "", "", d.refuse(base, invalidFieldf("delivery_id", "delivery_id is empty — the lookup names the delivery it resolves"))
 	}
 	started := d.mono()
-	rows, err := d.read.QueryContext(ctx, peerDeliveryBooksSQL, deliveryID, kindPageLine)
+	books, err := d.deliveryBooks(ctx, deliveryID)
 	if err != nil {
-		return "", "", d.refuse(base, storagef(err, "reading the books holding delivery %s", deliveryID))
-	}
-	books := map[string][]string{}
-	for rows.Next() {
-		var end, book string
-		if err := rows.Scan(&end, &book); err != nil {
-			rows.Close() //nolint:errcheck // the scan already failed
-			return "", "", d.refuse(base, storagef(err, "scanning a book holding delivery %s", deliveryID))
-		}
-		books[end] = append(books[end], book)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close() //nolint:errcheck // the iteration already failed
-		return "", "", d.refuse(base, storagef(err, "iterating the books holding delivery %s", deliveryID))
-	}
-	if err := rows.Close(); err != nil {
-		return "", "", d.refuse(base, storagef(err, "closing the books holding delivery %s", deliveryID))
+		return "", "", d.refuse(base, err)
 	}
 	ends := map[string]string{}
 	for _, end := range []string{deliveryEndSender, deliveryEndRecipient} {
@@ -224,6 +208,32 @@ func (d *DB) PeerDelivery(ctx context.Context, deliveryID string) (sender, recip
 	return ends[deliveryEndSender], ends[deliveryEndRecipient], nil
 }
 
+// deliveryBooks reads the books holding each end of a delivery, by end. It is a
+// read of its own so that its lease on the read pool has ended before the
+// lineage of each book is read under another (readpool.go).
+func (d *DB) deliveryBooks(ctx context.Context, deliveryID string) (map[string][]string, error) {
+	rows, err := d.read.QueryContext(ctx, peerDeliveryBooksSQL, deliveryID, kindPageLine)
+	if err != nil {
+		return nil, storagef(err, "reading the books holding delivery %s", deliveryID)
+	}
+	defer rows.Close() //nolint:errcheck // the early-return paths only; the success path closes it below and checks
+	books := map[string][]string{}
+	for rows.Next() {
+		var end, book string
+		if err := rows.Scan(&end, &book); err != nil {
+			return nil, storagef(err, "scanning a book holding delivery %s", deliveryID)
+		}
+		books[end] = append(books[end], book)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, storagef(err, "iterating the books holding delivery %s", deliveryID)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, storagef(err, "closing the books holding delivery %s", deliveryID)
+	}
+	return books, nil
+}
+
 // PeerMessageEnds answers how many live page lines record each end of a
 // cross-session message, keyed by end ("sender", "recipient"); an end no line
 // records is 0. Each end is indexed once per page line and a re-derived line
@@ -239,22 +249,20 @@ func (d *DB) PeerMessageEnds(ctx context.Context) (map[string]int64, error) {
 	if err != nil {
 		return nil, storagef(err, "counting the ends of cross-session messages")
 	}
+	defer rows.Close() //nolint:errcheck // the early-return paths only; the success path closes it below and checks
 	ends := map[string]int64{deliveryEndSender: 0, deliveryEndRecipient: 0}
 	for rows.Next() {
 		var end string
 		var count int64
 		if err := rows.Scan(&end, &count); err != nil {
-			rows.Close() //nolint:errcheck // the scan already failed
 			return nil, storagef(err, "scanning a count of cross-session message ends")
 		}
 		if _, known := ends[end]; !known {
-			rows.Close() //nolint:errcheck // the index's invariant is already broken
 			return nil, storagef(errUnknownDeliveryEnd, "the delivery index holds %d lines of end %q", count, end)
 		}
 		ends[end] = count
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close() //nolint:errcheck // the iteration already failed
 		return nil, storagef(err, "iterating the counts of cross-session message ends")
 	}
 	if err := rows.Close(); err != nil {
@@ -303,7 +311,7 @@ func recordedOr(session string) string {
 // record holds no row for is its own root.
 func (d *DB) lineageRoot(ctx context.Context, agent string) (string, error) {
 	var root string
-	if err := d.read.QueryRowContext(ctx, lineageRootSQL, agent).Scan(&root); err != nil {
+	if err := d.read.queryRow(ctx, []any{&root}, lineageRootSQL, agent); err != nil {
 		return "", err
 	}
 	return root, nil
