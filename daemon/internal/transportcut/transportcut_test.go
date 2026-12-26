@@ -66,3 +66,28 @@ func TestEndedEarly(t *testing.T) {
 		})
 	}
 }
+
+// TestDetail pins that a relayed failure reads in the peer's own words.
+func TestDetail(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "no failure says nothing"},
+		{name: "a connect error loses its code prefix", err: connect.NewError(connect.CodeInternal, errors.New("the fold came apart")), want: "the fold came apart"},
+		{name: "a wrapped connect error is read the same", err: fmt.Errorf("start: %w", connect.NewError(connect.CodeInternal, errors.New("the fold came apart"))), want: "the fold came apart"},
+		{name: "any other error is said whole", err: errors.New("no such pid"), want: "no such pid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := Detail(tt.err)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("Detail(%v) = %q, want %q", tt.err, got, tt.want)
+			}
+		})
+	}
+}

@@ -1,7 +1,8 @@
 // Package transportcut answers whether a Connect call's or stream's failure
 // was the link to its peer breaking under it, rather than anything the peer
 // answered. It is the one judgement every client of a peer that can die
-// (a shim, an incumbent daemon) reads a dead peer from.
+// (a shim, an incumbent daemon) reads a dead peer from. It also renders what
+// the peer did answer, without the transport's framing (Detail).
 package transportcut
 
 import (
@@ -44,3 +45,18 @@ func Is(err error) bool {
 // tells a connection ended mid-call from the other causes of `unavailable`: a
 // peer that is not up, a dial that timed out, or an answer the peer gave.
 func EndedEarly(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) }
+
+// Detail renders a failed call's own words, without the transport's framing. A
+// Connect error's Error() prefixes its code ("internal: ..."), and the code is
+// the transport's business: a refusal relayed to a client carries what the PEER
+// said, so the caller reads the peer's account and not ours.
+func Detail(err error) string {
+	if err == nil {
+		return ""
+	}
+	var cerr *connect.Error
+	if errors.As(err, &cerr) {
+		return cerr.Message()
+	}
+	return err.Error()
+}
