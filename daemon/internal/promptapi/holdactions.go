@@ -5,6 +5,7 @@ import (
 )
 
 const (
+	// TombstoneDelivered is the kind of a retired hold that went to the session.
 	TombstoneDelivered = "delivered"
 )
 

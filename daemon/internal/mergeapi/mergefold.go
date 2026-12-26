@@ -1,14 +1,15 @@
 package mergeapi
 
-// MergeFoldOutcome is what became of a reader's fold (SetMergeFold). Its zero
-// value is no outcome, so a caller that switches over it fails on one.
+// MergeFoldOutcome is what became of a reader's fold (the feed's
+// SetMergeFold). Its zero value is no outcome, so a caller that switches over it
+// fails on one.
 type MergeFoldOutcome int
 
 const (
 	// MergeFoldKept is a fold the bubble's head now carries. A served
 	// workspace's head carries it whether or not its record could be written,
-	// as every durable row stands (encodeDurable); a released workspace's is
-	// kept by its record alone.
+	// as every durable row stands (the feed's encodeDurable); a released
+	// workspace's is kept by its record alone.
 	MergeFoldKept MergeFoldOutcome = iota + 1
 	// MergeFoldNoHead is a row that is not a merge head this daemon holds, or,
 	// for a released workspace, one the store does not.

@@ -60,7 +60,8 @@ type Submission struct {
 
 	// Stages times the submission's way to its answer, nil for every one no
 	// SubmitPrompt waits on. It belongs to the goroutine Submit runs on, so
-	// whatever keeps the submission past Submit keeps it untimed (untimed).
+	// whatever keeps the submission past Submit keeps it untimed
+	// (promptqueue's underway.untimed).
 	Stages *promptstage.Timer
 }
 
@@ -84,7 +85,7 @@ type Disposition struct {
 	// (the merge lease's refuse policy), empty otherwise.
 	RefusedArm string
 	// Waiting is the named wait a prompt delivered on arrival waits under,
-	// nil when it went or is no such prompt (arrival.go). It is never held.
+	// nil when it went or is no such prompt (promptqueue/arrival.go). It is never held.
 	Waiting *promptstate.ArrivalWaitReason
 }
 
