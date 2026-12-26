@@ -282,6 +282,7 @@ describe("PeerAdmissions", () => {
     admissions.observe(lifecycle("queued", "00000000-0000-4000-8000-0000000000ff"));
     // Assert
     expect(await settled(admitted)).toBe("pending");
+    admissions.withdraw(UUID);
   });
 
   it("is not settled by a hold on the socket lane, whose uuid is another session's", async () => {
@@ -292,6 +293,7 @@ describe("PeerAdmissions", () => {
     admissions.observe(hold({ lane: "socket" }));
     // Assert
     expect(await settled(admitted)).toBe("pending");
+    admissions.withdraw(UUID);
   });
 
   it("refuses a second wait on one send", async () => {
@@ -300,6 +302,8 @@ describe("PeerAdmissions", () => {
     void admissions.expect(UUID, "turn-1", "zettel:parser-fix");
     // Act, Assert
     expect((await rejection(admissions.expect(UUID, "turn-1", "zettel:parser-fix"))).message).toMatch(/already awaiting/);
+    // The first wait would reject at its budget, long after this case, with nobody listening.
+    admissions.withdraw(UUID);
   });
 
   it("records at ERROR a hold about a send it already admitted", () => {
