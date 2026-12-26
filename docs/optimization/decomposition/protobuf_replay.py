@@ -8,7 +8,8 @@ both sides of that rule from the sources:
   and service, comments left out. A file's syntax and options count for all it
   declares, since they decide how a field is read.
 - `Schema` holds today's symbols, what each holds, and which of them a source file
-  names. A name counts in a comment too, as the runner counts it.
+  names. In Go a comment names nothing, and a service's bare name only where it is
+  written as the service's, since the main service is called what the product is.
 
 It works on top-level symbols: a nested message counts as the one it is declared in.
 """
@@ -34,6 +35,11 @@ TYPE_NAME = re.compile(r"\.?[A-Za-z_][A-Za-z0-9_.]*")
 # What reaches every descriptor a unit links (bindings.go, globalTokens and fileWalk).
 REGISTRY_WALK = frozenset((b"protoregistry", b"protodesc", b"GlobalFiles", b"GlobalTypes", b"ParentFile", b"FileDescriptor"))
 FILE_WALK = re.compile(rb"\bFile_\w+\.Imports\b")
+
+# A bare name written as a service's: after a ".", or opening a string that ends with
+# it or goes on with a "/" (bindings.go, namesAService).
+AS_A_SERVICE = re.compile(rb"(?:(?<=\.)|(?<=([\"'`])))([A-Za-z_][A-Za-z0-9_]*)(?(1)(?:/|\\|\1))")
+GO_LEXEME = re.compile(rb'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.DOTALL)
 
 Symbol = tuple[str, str]  # The package and the top-level name, such as ("frontend.v1", "FeedRow").
 
@@ -126,21 +132,29 @@ def changed_between(before: Iterable[ProtoFile], after: Iterable[ProtoFile]) -> 
     return {symbol for symbol in old.keys() | new.keys() if old.get(symbol) != new.get(symbol)}
 
 
+def go_code(text: bytes) -> bytes:
+    """Go source without its comments, a string that holds what looks like one left whole."""
+    return GO_LEXEME.sub(lambda found: b" " if found[0].startswith((b"//", b"/*")) else found[0], text)
+
+
 class Schema:
     """Today's contract: its symbols, what each holds, and the names generated code gives them."""
 
-    def __init__(self, root: Path, service_names: bool = True) -> None:
+    def __init__(self, root: Path) -> None:
         files = {str(path.relative_to(root / SOURCES)): parse(path.read_text()) for path in sorted((root / SOURCES).rglob("*.proto"))}
         self.symbols: set[Symbol] = {(file.package, name) for file in files.values() for name in file.declares}
         self.by_token: dict[bytes, set[Symbol]] = defaultdict(set)
+        self.by_service: dict[bytes, set[Symbol]] = defaultdict(set)
         self.held_by: dict[Symbol, set[Symbol]] = defaultdict(set)
         self.packages = {file.package for file in files.values()}
         for path, file in files.items():
             for name, declared in file.declares.items():
                 symbol = (file.package, name)
-                for token in tokens(name, declared, service_names):
+                for token in tokens(name, declared):
                     self.by_token[token.encode()].add(symbol)
                 self.by_token[f"File_{re.sub(r'[^A-Za-z0-9_]', '_', path.removesuffix('.proto'))}_proto".encode()].add(symbol)
+                if declared.kind == "service":
+                    self.by_service[name.encode()].add(symbol)
                 for held in self.holds(file.package, declared):
                     self.held_by[held].add(symbol)
 
@@ -171,6 +185,8 @@ class Schema:
             while at > 0:
                 hit |= self.by_token.get(word[:at], set())
                 at = word.find(b"_", at + 1)
+        for found in AS_A_SERVICE.finditer(text):
+            hit |= self.by_service.get(found[2], set())
         return frozenset(hit), bool(words & REGISTRY_WALK) or bool(FILE_WALK.search(text))
 
     def reach(self, changed: Iterable[Symbol]) -> set[Symbol]:
@@ -199,7 +215,7 @@ class Schema:
         return seen
 
 
-def tokens(name: str, declared: Declaration, service_names: bool) -> list[str]:
+def tokens(name: str, declared: Declaration) -> list[str]:
     """What generated Go calls a symbol. A name that goes on with an underscore is a name of it too."""
     camel = re.sub(r"_([a-z])", lambda found: found[1].upper(), name)
     if declared.kind == "extend":
@@ -208,5 +224,5 @@ def tokens(name: str, declared: Declaration, service_names: bool) -> list[str]:
     if declared.kind != "service":
         return [name, camel, f"{name}Schema", f"{camel}Schema"]
     methods = [declared.body[at + 1] for at, lexeme in enumerate(declared.body) if lexeme == "rpc"]
-    return [*([name] if service_names else []), *(f"{name}{suffix}" for suffix in ("Client", "Handler", "Name")), f"New{name}Client", f"New{name}Handler",
+    return [*(f"{name}{suffix}" for suffix in ("Client", "Handler", "Name")), f"New{name}Client", f"New{name}Handler",
             f"Unimplemented{name}Handler", *(f"{name}{method}Procedure" for method in methods)]

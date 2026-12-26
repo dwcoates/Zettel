@@ -247,25 +247,17 @@ def replay(commits: list[Commit], contract: dict[str, set[protobuf_replay.Symbol
     return landings
 
 
-def note_names(packages: dict[str, Package], schema: protobuf_replay.Schema, comments: bool) -> None:
+def note_names(packages: dict[str, Package], schema: protobuf_replay.Schema) -> None:
     for name, package in packages.items():
         if not name.startswith(GENERATED):
-            package.names, package.walks = schema.named(package_text(package.directory, comments))
+            package.names, package.walks = schema.named(package_text(package.directory))
 
 
-GO_LEXEME = re.compile(rb'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.DOTALL)
-
-
-def go_code(text: bytes) -> bytes:
-    """Go source without its comments, a string that holds what looks like one left whole."""
-    return GO_LEXEME.sub(lambda found: b" " if found[0].startswith((b"//", b"/*")) else found[0], text)
-
-
-def package_text(directory: Path, comments: bool) -> bytes:
+def package_text(directory: Path) -> bytes:
     """What the runner reads of a package for a test that links it: its directory, tests included, and its testdata."""
     held = [*directory.iterdir(), *(directory / "testdata").rglob("*")]
     texts = ((path, path.read_bytes()) for path in sorted(held) if path.is_file() and path.suffix != ".md")
-    return b"\n".join(text if comments or path.suffix != ".go" else go_code(text) for path, text in texts)
+    return b"\n".join(protobuf_replay.go_code(text) if path.suffix == ".go" else text for path, text in texts)
 
 
 def keyed_symbols(linked: set[str], packages: dict[str, Package], schema: protobuf_replay.Schema) -> set[protobuf_replay.Symbol]:
@@ -344,7 +336,7 @@ def print_widest(count: int, landings: list[Landing], by_go: list[set[str]], rea
         print(f"  {package:36} {alone[package]:5}   {', '.join(f'{name} {times}' for (_, name), times in named)}")
 
 
-def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]], schema: protobuf_replay.Schema, comments: bool) -> None:
+def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]], schema: protobuf_replay.Schema) -> None:
     """Lays the packages out as a list of moves still to be made would (split_replay.py)."""
     made = {old: split_replay.split(old, packages[old].directory, homes, short) for old in homes}
     for name, package in packages.items():
@@ -358,7 +350,7 @@ def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]
     for old, parts in made.items():
         for name, moved in parts.items():
             text = "\n".join(moved.text).encode()
-            named, walks = schema.named(text if comments else go_code(text))
+            named, walks = schema.named(protobuf_replay.go_code(text))
             package = packages.setdefault(name, Package(set(), set(), False, packages[old].directory))
             package.imports |= moved.imports
             package.names, package.walks = package.names | named, package.walks or walks
@@ -404,10 +396,6 @@ def main() -> None:
                         help="replay as if this package named none of these messages, such as frontend.v1.FeedRow")
     parser.add_argument("--widest", type=int, default=0, metavar="N",
                         help="name the N packages whose edits, and the N whose names of messages, cause the most reruns")
-    parser.add_argument("--no-service-names", action="store_true",
-                        help="replay as if a service's bare name in a comment named nothing, which the runner is being changed to")
-    parser.add_argument("--no-comments", action="store_true",
-                        help="replay as if a Go comment named nothing, which is what the runner would save by leaving comments out")
     parser.add_argument("--check-records", type=Path, metavar="DIRECTORY",
                         help="compare the messages of each test with the runner's records, in test-passes of Zettel's home")
     parser.add_argument("--costliest", type=int, default=0, metavar="N",
@@ -415,10 +403,10 @@ def main() -> None:
     args = parser.parse_args()
 
     packages = read_packages("")
-    schema = protobuf_replay.Schema(ROOT, service_names=not args.no_service_names)
-    note_names(packages, schema, comments=not args.no_comments)
+    schema = protobuf_replay.Schema(ROOT)
+    note_names(packages, schema)
     moves, homes = read_moves(args.moves), split_replay.read_split(args.split)
-    simulate_split(packages, homes, schema, comments=not args.no_comments)
+    simulate_split(packages, homes, schema)
     moves |= {(old, name): new for old, leaving in homes.items() for name, new in leaving.items()}
     for spec in args.cut:
         cut(packages, spec)
