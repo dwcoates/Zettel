@@ -144,11 +144,16 @@ type harness struct {
 	madeErr   error
 	watched   chan struct{}
 	latchOpen bool
+	// onMade, when set, runs as a lead's views are brought up.
+	onMade func(ctx context.Context)
 }
 
 // bringUp is the harness's Deps.Made.
-func (h *harness) bringUp(_ context.Context, id ids.WorkspaceID) error {
+func (h *harness) bringUp(ctx context.Context, id ids.WorkspaceID) error {
 	h.made = append(h.made, id)
+	if h.onMade != nil {
+		h.onMade(ctx)
+	}
 	select {
 	case <-h.watched:
 		h.latchOpen = true
@@ -316,6 +321,31 @@ func TestMakeAllBringsUpAMadeLeadsViewsBeforeItsLatchOpens(t *testing.T) {
 				t.Fatal("the latch stayed shut")
 			}
 		})
+	}
+}
+
+// TestADaemonsEndDoesNotCutAMadeLeadsBringUp covers the daemon ending while a
+// made lead's views are brought up: the bring-up goes on, under a bound.
+func TestADaemonsEndDoesNotCutAMadeLeadsBringUp(t *testing.T) {
+	// Arrange
+	h := newHarness(t, succeed)
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	var cut, overran error
+	h.onMade = func(bringUp context.Context) {
+		end()
+		cut = bringUp.Err()
+		h.clock.Advance(bound)
+		<-bringUp.Done()
+		overran = bringUp.Err()
+	}
+
+	// Act
+	h.s.makeAll(ctx)
+
+	// Assert
+	if len(h.made) != 1 || cut != nil || !errors.Is(overran, context.DeadlineExceeded) {
+		t.Fatalf("brought up %v, cut by %v, ended at its bound by %v; want one bring-up, ended by its bound alone", h.made, cut, overran)
 	}
 }
 
