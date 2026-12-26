@@ -90,17 +90,7 @@ import { markColdGatedName } from "./cold-gate-name.js";
 import { drawNameInk } from "./name-ink.js";
 import { drawNamePrefix } from "../name-prefix.js";
 import { guardMalformed } from "../rpc/guard.js";
-import type { Rect } from "../topbar/clamp.js";
 import { placeBeside, viewportOf } from "../placement.js";
-import {
-  closeDetails,
-  detailsPanel,
-  factHome,
-  placeDetailsPanel,
-  requireFactHome,
-  syncDetailsEntry,
-  wireDetailsEntry,
-} from "./detail-more.js";
 import {
   buildSetWorkspaceBackloggedRequest,
   setWorkspaceBackloggedRefusal,
@@ -940,23 +930,21 @@ export function drawRosterRowDetail(u: RosterRowDetail, path: string): HTMLEleme
   if (u.commits !== undefined) {
     lines.push(["commits", String(drawRosterRowDetailCommits(u.commits, `${path}.commits`))]);
   }
-  // EACH LINE IS STATED IN ITS HOME (detail-more.ts `FACT_HOMES`): the panel,
-  // or the details popup behind the entry at its bottom.
-  const list = document.createElement("dl");
-  const details = document.createElement("dl");
-  for (const [label, value] of lines) appendDetailLine(factHome(label) === "panel" ? list : details, label, value);
-  if (list.childElementCount > 0) detail.appendChild(list);
+  // THE SUMMARY IS THE PANEL'S TOP (owner request, 2026-12-25).
   if (u.summary !== undefined) {
-    requireFactHome("summary", "panel");
     const summary = document.createElement("p");
     summary.className = "summary";
     summary.textContent = drawRosterRowDetailSummary(u.summary, `${path}.summary`);
     detail.appendChild(summary);
   }
+  if (lines.length > 0) {
+    const list = document.createElement("dl");
+    for (const [label, value] of lines) appendDetailLine(list, label, value);
+    detail.appendChild(list);
+  }
   // A MERGE AT ITS QUEUE'S HEAD DRAWS ITS STAGES (`queue-space.ts`): the
   // strip the queue's card drew before the queue was a space.
   if (u.mergeStages.length > 0) {
-    requireFactHome("stages", "panel");
     detail.appendChild(drawMergeStages(u.mergeStages, `${path}.merge_stages`));
   }
   // THE CHILDREN BLOCK IS DRAWN IF AND ONLY IF THERE ARE CHILDREN (owner
@@ -964,7 +952,6 @@ export function drawRosterRowDetail(u: RosterRowDetail, path: string): HTMLEleme
   // wherever the rail draws it, so a child that is finished, merged or backlogged
   // is still named here.
   if (u.children.length > 0) {
-    requireFactHome("children", "panel");
     const block = document.createElement("div");
     block.className = "children";
     const head = document.createElement("div");
@@ -976,10 +963,6 @@ export function drawRosterRowDetail(u: RosterRowDetail, path: string): HTMLEleme
     block.appendChild(items);
     detail.appendChild(block);
   }
-  if (details.childElementCount > 0) {
-    detailsPanel(detail).appendChild(details);
-    syncDetailsEntry(detail);
-  }
   log.debug("drawing a row's detail panel", {
     operation: "sidebar.row.detail",
     context: {
@@ -989,7 +972,6 @@ export function drawRosterRowDetail(u: RosterRowDetail, path: string): HTMLEleme
       commits: u.commits !== undefined,
       summary: u.summary !== undefined,
       children: u.children.length,
-      details: details.childElementCount / 2,
     },
   });
   return detail;
@@ -1099,9 +1081,6 @@ function installHoverPanel(
   detail.addEventListener("mouseleave", () => {
     hover.leave(workspaceId, "panel");
   });
-  wireDetailsEntry(detail, () => {
-    placeDetailsPanel(detail, measureBox, viewportOf());
-  });
   line.addEventListener("focusin", () => {
     hover.focusIn(workspaceId);
   });
@@ -1117,17 +1096,10 @@ function installHoverPanel(
  */
 export function paintRowDetail(ws: HTMLElement, open: boolean): void {
   ws.classList.toggle("open", open);
-  showRowMemory(ws, open);
+  // An answer grows the panel, so it is placed again.
+  showRowMemory(ws, open, () => placeRowDetail(ws));
   if (open) placeRowDetail(ws);
-  else {
-    const detail = ws.querySelector<HTMLElement>(":scope > .detail");
-    if (detail !== null) closeDetails(detail);
-  }
 }
-
-/** An element's laid-out box. */
-const measureBox = (el: Element): Rect => el.getBoundingClientRect();
-
 
 /**
  * Where an OPEN row's detail panel lands.
@@ -1166,8 +1138,6 @@ export function placeRowDetail(ws: HTMLElement): void {
       max_height: placement.maxHeight,
     },
   });
-  // Its details popup, when open, stands beside it wherever it now stands.
-  placeDetailsPanel(detail, measureBox, viewportOf());
 }
 
 /**

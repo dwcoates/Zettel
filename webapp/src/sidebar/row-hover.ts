@@ -64,13 +64,13 @@ const log = createLogger("webapp.sidebar.row-hover");
 export const HOVER_OPEN_DELAY_MS = 750;
 
 /**
- * The other delay is travel: `HOVER_CLOSE_GRACE_MS`. The panel stands beside
- * the row's line rather than touching it, so the pointer is briefly over
- * neither on its way in, and a close on the bare `mouseleave` would snatch the
- * panel away as it is being reached for.
+ * THE PANEL LINGERS HALF A SECOND after the pointer or the focus leaves it
+ * (owner request, 2026-12-25). Returning to it, or to its line, inside that
+ * time keeps it open until it is left again, when it lingers the same way. A
+ * dismissal (a press elsewhere, a dismiss key, the user leaving the rail)
+ * still closes it at once.
  */
-export const HOVER_CLOSE_GRACE_MS = 120;
-
+export const HOVER_CLOSE_GRACE_MS = 500;
 
 
 /** The parts inside the line that open the panel at once: the duration field and the "⋯" control. */

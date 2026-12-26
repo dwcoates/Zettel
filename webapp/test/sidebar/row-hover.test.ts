@@ -510,6 +510,36 @@ describe("the row hover gesture", () => {
       expect(isOpen(fresh)).toBe(false);
     });
 
+    it("lingers half a second after the pointer leaves", () => {
+      // ARRANGE
+      const a = draw("ws-1");
+      openByHover("ws-1");
+      // ACT
+      hover.leave("ws-1", "line");
+      vi.advanceTimersByTime(499);
+      const lingering = isOpen(a);
+      vi.advanceTimersByTime(1);
+      // ASSERT
+      expect([lingering, isOpen(a)]).toEqual([true, false]);
+    });
+
+    it("lingers anew each time the panel is left again after a return", () => {
+      // ARRANGE: left, returned to inside the linger, and held well past it.
+      const a = draw("ws-1");
+      openByHover("ws-1");
+      hover.leave("ws-1", "line");
+      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS - 1);
+      hover.enter("ws-1", "panel");
+      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS * 10);
+      // ACT
+      hover.leave("ws-1", "panel");
+      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS - 1);
+      const lingering = isOpen(a);
+      vi.advanceTimersByTime(1);
+      // ASSERT
+      expect([lingering, isOpen(a)]).toEqual([true, false]);
+    });
+
     it("ignores a leave from a part the pointer was never over", () => {
       // ARRANGE
       const a = draw("ws-1");

@@ -41,7 +41,7 @@ Design mode: autonomous.
   exactly when the web view holds the page, from the same table; its comments
   no longer claim a page is held while visible.
 - CONSEQUENCES: the webapp draws the entry first, before the stalls line,
-  through the row panel's details mechanism (`detail-more.ts` `childPopup`),
+  through a child popup (`child-popup.ts` `childPopup`),
   and the over-the-feed mirror wires its copy as it wires a row panel's. The
   entry's own words are the three counts in short form.
 - KNOWN GAP: the loaded-page count is Emacs's report of the pages it holds

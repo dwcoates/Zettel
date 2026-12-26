@@ -1,7 +1,7 @@
 /**
  * placement — the DOM side of the placement arithmetic (topbar/clamp.ts):
  * reading the window a fixed box is placed inside, and applying a placement to
- * the box. Every fixed-position popup (a row's panel, its details popup, the
+ * the box. Every fixed-position popup (a row's panel, its child popup, the
  * version's memory and notices, the host's copy of a row's panel) reads and
  * applies through these, so none can drift from the others.
  */

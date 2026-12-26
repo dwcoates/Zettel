@@ -302,7 +302,7 @@ describe("the page's popup layer", () => {
     expect(drawn()?.querySelector("ul")?.scrollTop).toBe(0);
   });
 
-  describe("the details popup", () => {
+  describe("the child popup", () => {
     const WITH_DETAILS =
       '<div class="detail"><dl><dt>branch</dt><dd>main</dd></dl>' +
       '<div class="detail-more" tabindex="0"><span class="detail-more-label">details</span>' +
