@@ -205,6 +205,25 @@ func TestAnArrivalAnOpenAskRefusesWaitsForTheTurnsEnd(t *testing.T) {
 	noHolds(t, h)
 }
 
+func TestAnArrivalADeadVendorQueryRefusesToJoinWaitsForTheSession(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	running(t, h, "running-turn", "the running work")
+	h.sender.joinErr = errShimQueryDead
+
+	// Act
+	_, err := h.q.Submit(context.Background(), notice("t1"))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	waitsUnder(t, h, "t1", wsm.WaitSession)
+	if errs := errorRecords(h.log.Records()); len(errs) != 0 {
+		t.Fatalf("error records = %+v, want none for a prompt waiting for the restarted session", errs)
+	}
+}
+
 func TestAnArrivalTheShimRefusesToJoinWaitsForTheTurnsEndAtError(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

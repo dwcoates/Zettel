@@ -3,6 +3,7 @@ package promptqueue
 import (
 	"context"
 	"fmt"
+	"slices"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
@@ -203,6 +204,8 @@ func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub Submissi
 		return Disposition{Delivered: true}, nil
 	case joinSendAskOpen:
 		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, askOpenReason, log)
+	case joinSendNoSession:
+		return q.holdForReconnect(ctx, sub, err, log)
 	case joinSendTurnUnrecorded:
 		log.Error(opArrival, "could not record the turn before sending the prompt to join the running turn; it waits for it to end", dlog.Context{"cause": err.Error()})
 		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the prompt's turn could not be recorded", log)
@@ -251,9 +254,10 @@ func (q *queue) endArrivalWait(ctx context.Context, sub Submission, why string, 
 }
 
 // dropArrivalWait ends SUB's wait with NOTHING delivered, WHY saying why
-// nothing ever will be. The drop is no delivery, no hold and no refusal, so
-// it answers no disposition. A drop the store refuses leaves the wait
-// standing, recorded at ERROR, for the next event to drive.
+// nothing ever will be, and closes the row an earlier start left open. The
+// drop is no delivery, no hold and no refusal, so it answers no disposition. A
+// drop the store refuses leaves the wait standing, recorded at ERROR, for the
+// next event to drive.
 func (q *queue) dropArrivalWait(ctx context.Context, sub Submission, why string, log dlog.Logger) error {
 	fields := dlog.Context{"turn": string(sub.Turn), "why": why}
 	q.forgetGatePass(sub.WS, sub.Turn)
@@ -269,7 +273,35 @@ func (q *queue) dropArrivalWait(ctx context.Context, sub Submission, why string,
 	default:
 		log.Info(opArrival, "the waiting prompt was dropped; nothing was delivered and its wait ended", fields)
 	}
-	return nil
+	return q.closeUndelivered(ctx, sub.WS, sub.Turn, log)
+}
+
+// waitedSubmission is the submission wait W stands for. A DRIVEN WAIT HAS HAD
+// ITS WAIT: whatever it waited on has ended, so it is delivered at once,
+// joining whatever turn runs.
+func waitedSubmission(w wsm.ArrivalWait) Submission {
+	return Submission{
+		WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy,
+		Delivery: wsm.DeliveryOrdinary, fromWait: true,
+	}
+}
+
+// withdrawArrivalLocked ends TURN's arrival wait on WS because a stop landed
+// on it, answering whether one stood. The caller holds the delivery lock.
+func (q *queue) withdrawArrivalLocked(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (bool, error) {
+	waits, err := q.deps.DB.ArrivalWaits(ctx, ws)
+	if err != nil {
+		log.Error(opWithdraw, "could not read the arrival waits to withdraw the stopped prompt from them", dlog.Context{"turn": string(turn), "cause": err.Error()})
+		return false, fmt.Errorf("read the arrival waits of %q: %w", ws, err)
+	}
+	at := slices.IndexFunc(waits, func(w wsm.ArrivalWait) bool { return w.Turn == turn })
+	if at < 0 {
+		return false, nil
+	}
+	if err := q.dropArrivalWait(ctx, waitedSubmission(waits[at]), "a stop withdrew it before any session took it", log); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // DropArrivalWaits implements Queue: every arrival wait of WS is ended with
@@ -288,8 +320,7 @@ func (q *queue) DropArrivalWaits(ctx context.Context, ws ids.WorkspaceID) (int, 
 	}
 	dropped := 0
 	for _, w := range waits {
-		sub := Submission{WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy, fromWait: true}
-		if err := q.dropArrivalWait(ctx, sub, "the workspace is finishing; nothing will serve it", log); err != nil {
+		if err := q.dropArrivalWait(ctx, waitedSubmission(w), "the workspace is finishing; nothing will serve it", log); err != nil {
 			return dropped, err
 		}
 		dropped++
@@ -414,13 +445,7 @@ func (q *queue) driveArrivalsLocked(ctx context.Context, d *delivery, edge arriv
 			continue
 		}
 		log.Info(opArrival, "the event a waiting prompt waits on came; it is delivered or waits again", fields)
-		sub := Submission{
-			// A DRIVEN WAIT HAS HAD ITS WAIT: whatever it waited on has
-			// ended, so it is delivered now, joining whatever turn runs.
-			WS: w.Workspace, Turn: w.Turn, Said: w.Said, Origin: promptorigin.Named(w.Origin), SentBy: w.SentBy,
-			Delivery: wsm.DeliveryOrdinary, fromWait: true,
-		}
-		if _, err := q.arriveLocked(ctx, d, sub, log); err != nil {
+		if _, err := q.arriveLocked(ctx, d, waitedSubmission(w), log); err != nil {
 			// THE WAIT STANDS: nothing about it was ended, so the next event
 			// it waits on drives it again.
 			log.Error(opArrival, "the waiting prompt could not be delivered; its wait stands for the next event", dlog.WithCause(fields, err))
@@ -468,14 +493,15 @@ func (q *queue) DriveArrivalWaits(ctx context.Context) error {
 
 // supersedeArrival ends TURN's wait when one stands, for a notice the next one
 // supersedes: true when it was ended, which is the notice never having gone.
-func (q *queue) supersedeArrival(ctx context.Context, turn ids.TurnID, log dlog.Logger) (bool, error) {
+func (q *queue) supersedeArrival(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) (bool, error) {
 	stood, err := q.deps.DB.DeleteArrivalWait(ctx, turn)
 	if err != nil {
 		log.Error(opSupersede, "could not end the wait of a notice to supersede it; it stands", dlog.Context{"cause": err.Error()})
 		return false, err
 	}
-	if stood {
-		log.Info(opSupersede, "the waiting notice was superseded; the next one says it", nil)
+	if !stood {
+		return false, nil
 	}
-	return stood, nil
+	log.Info(opSupersede, "the waiting notice was superseded; the next one says it", nil)
+	return true, q.closeUndelivered(ctx, ws, turn, log)
 }

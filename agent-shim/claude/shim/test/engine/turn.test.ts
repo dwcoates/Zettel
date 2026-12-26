@@ -24,6 +24,7 @@ import { SessionIdentity, createAgentIdentityStore } from "../../src/engine/iden
 import {
   buildPrompt,
   joinsShimPrompt,
+  NoQueryError,
   promptEntry,
   shimTurnName,
   STARTED_TURNS_REMEMBERED,
@@ -77,6 +78,10 @@ interface Harness {
   queryDead: boolean;
   /** What `SessionContext.shimTurnEnded()` answers; set by {@link openKeepalive}. */
   keepaliveEnd: Promise<void> | undefined;
+  /** What `SessionContext.queryReplaced()` answers; set by {@link replacingQuery}. */
+  replaced: Promise<void> | undefined;
+  /** What `SessionContext.promptUnsent()` answers. */
+  promptUnsent: boolean;
   /** What `SessionContext.keepaliveYieldBudgetMs` answers. */
   yieldBudgetMs: number;
   /** What `SessionContext.nowMs()` answers. */
@@ -158,6 +163,8 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     knows: true,
     queryDead: false,
     keepaliveEnd: undefined,
+    replaced: undefined,
+    promptUnsent: false,
     yieldBudgetMs: 60_000,
     clockMs: 1,
     context: undefined as unknown as Harness["context"],
@@ -186,6 +193,8 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     adoptedTurn: () => state.adopted,
     shimTurnEnded: () =>
       state.open?.keepalive === true || state.open?.adopted === true ? state.keepaliveEnd : undefined,
+    queryReplaced: () => state.replaced,
+    promptUnsent: () => state.promptUnsent,
     get keepaliveYieldBudgetMs() {
       return state.yieldBudgetMs;
     },
@@ -272,6 +281,34 @@ function openKeepalive(h: Harness): () => void {
     h.keepaliveEnd = undefined;
     release();
   };
+}
+
+/** Ends the replacement {@link replacingQuery} began, with a query bound or with none. */
+type SettleReplacement = (how: "bound" | "failed") => void;
+
+/** Put the vendor query under replacement: none is bound until the returned callback settles it. */
+function replacingQuery(h: Harness): SettleReplacement {
+  let release = (): void => {};
+  h.queryDead = true;
+  h.replaced = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return (how) => {
+    h.queryDead = how === "failed";
+    h.replaced = undefined;
+    release();
+  };
+}
+
+/** {@link replacingQuery}, begun by the start's own write of its prompt row. */
+function replacingDuringPromptWrite(h: Harness): SettleReplacement {
+  const durable = h.persistence.writeDurable.bind(h.persistence);
+  let settle: SettleReplacement = () => undefined;
+  h.persistence.writeDurable = async (entries) => {
+    await durable(entries);
+    settle = replacingQuery(h);
+  };
+  return (how) => settle(how);
 }
 
 /** Whether `promise` has settled, observed without waiting on a clock. */
@@ -722,6 +759,393 @@ describe("StartTurn behind the shim's own keep-alive", () => {
   });
 });
 
+describe("StartTurn while the vendor query is being replaced", () => {
+  it("does not answer while the replacement is under way", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+
+    // Act
+    const starting = h.turns.startTurn(startTurn());
+
+    // Assert
+    expect(await settled(starting)).toBe(false);
+  });
+
+  it("delivers the prompt once the new query is bound", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.submitted.length]).toEqual(["success", 1]);
+  });
+
+  it("answers query_dead when the replacement failed", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+
+    // Act
+    settle("failed");
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["queryDead", 0]);
+  });
+
+  it("refuses a second StartTurn that arrives while the first waits", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const first = h.turns.startTurn(startTurn());
+
+    // Act
+    const second = await h.turns.startTurn(startTurn(OTHER_TURN));
+    settle("bound");
+    await first;
+
+    // Assert
+    expect([failureKind(second), h.submitted.length]).toEqual(["turnAlreadyOpen", 1]);
+  });
+
+  it("judges a turn found open once the replacement settled", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+    h.open = { id: OTHER_TURN, keepalive: false, startedAtMs: 1, spendCause: conversationv1.VendorCallCause.USER_PROMPT };
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["turnAlreadyOpen", 0]);
+  });
+
+  it("joins the running turn once the new query is bound", async () => {
+    // Arrange: the running turn's own query is the one being replaced.
+    const h = await harness();
+    h.open = { id: TURN, keepalive: false, startedAtMs: 1, spendCause: conversationv1.VendorCallCause.USER_PROMPT };
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(joinTurn());
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.joins.map((join) => join.into)]).toEqual(["success", ["turn-1"]]);
+  });
+
+  it("writes no prompt row while it waits", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+
+    // Act
+    await settled(h.turns.startTurn(startTurn()));
+
+    // Assert
+    expect(h.persistence.durable).toEqual([]);
+  });
+
+  it("lets a KillTurn for the waiting turn interrupt it once it opens", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+    const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+
+    // Act
+    settle("bound");
+    const [, killed] = await Promise.all([starting, killing]);
+
+    // Assert
+    expect([killed.result.case, h.query.calls.includes("interrupt"), h.open]).toEqual(["success", true, undefined]);
+  });
+
+  it("keeps a KillTurn for the waiting turn waiting past the ordinary start budget", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      replacingQuery(h);
+      void h.turns.startTurn(startTurn());
+      const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+
+      // Act
+      vi.advanceTimersByTime(1_500);
+
+      // Assert
+      expect(await settled(killing)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses undelivered when the caller aborts while it waits", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    const caller = new AbortController();
+    const starting = h.turns.startTurn(startTurn(), caller.signal);
+
+    // Act
+    caller.abort();
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["vendorRefused", 0]);
+  });
+
+  it("refuses vendor_refused when the replacement outlasts the bound", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    h.yieldBudgetMs = 1;
+
+    // Act
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["vendorRefused", 0]);
+  });
+
+  it("holds a start that waited behind a keep-alive to the one bound", async () => {
+    // Arrange: a keep-alive takes most of the bound, then the query is replaced.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      const leave = openKeepalive(h);
+      const starting = h.turns.startTurn(startTurn());
+      await settled(starting);
+      vi.advanceTimersByTime(40_000);
+      replacingQuery(h);
+      leave();
+      await settled(starting);
+
+      // Act
+      vi.advanceTimersByTime(20_000);
+
+      // Assert
+      expect(failureKind(await starting)).toBe("vendorRefused");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    {
+      when: "it begins to wait",
+      level: "info",
+      message: "a StartTurn arrived while the vendor query is being replaced; it waits for the replacement, then opens its turn",
+      end: (): void => undefined,
+    },
+    {
+      when: "the replacement settles",
+      level: "debug",
+      message: "the replacement of the vendor query settled; the waiting StartTurn is judged on what it left",
+      end: (settle: SettleReplacement): void => settle("bound"),
+    },
+    {
+      when: "the caller abandons it",
+      level: "info",
+      message: "the caller abandoned a StartTurn while it waited for the vendor query being replaced; nothing was delivered",
+      end: (_settle: SettleReplacement, caller: AbortController): void => caller.abort(),
+    },
+  ])("records at $level that $when", async ({ level, message, end }) => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const caller = new AbortController();
+    const before = logSinkMark();
+
+    // Act
+    const starting = h.turns.startTurn(startTurn(), caller.signal);
+    await settled(starting);
+    end(settle, caller);
+    await settled(starting);
+
+    // Assert
+    expect(logRecordsSince(before)).toContainEqual(expect.objectContaining({ level, message }));
+  });
+
+  it("records the expired bound at error", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    h.yieldBudgetMs = 1;
+    const before = logSinkMark();
+
+    // Act
+    await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        message: "a StartTurn waited out its budget for the vendor query being replaced; refusing the turn undelivered",
+      }),
+    );
+  });
+});
+
+describe("StartTurn whose vendor query is replaced while its prompt row is written", () => {
+  it("opens no turn and sends nothing while the replacement is under way", async () => {
+    // Arrange
+    const h = await harness();
+    replacingDuringPromptWrite(h);
+
+    // Act
+    const starting = h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([await settled(starting), h.open, h.submitted.length]).toEqual([false, undefined, 0]);
+  });
+
+  it("delivers the prompt once the new query is bound", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingDuringPromptWrite(h);
+    const starting = h.turns.startTurn(startTurn());
+    await settled(starting);
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.submitted.length]).toEqual(["success", 1]);
+  });
+
+  it("answers query_dead, with no turn open, when the replacement failed", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingDuringPromptWrite(h);
+    const starting = h.turns.startTurn(startTurn());
+    await settled(starting);
+
+    // Act
+    settle("failed");
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.open, h.submitted.length]).toEqual(["queryDead", undefined, 0]);
+  });
+
+  it("waits out a replacement that begins as another settles", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingDuringPromptWrite(h);
+    const starting = h.turns.startTurn(startTurn());
+    await settled(starting);
+
+    // Act
+    settle("bound");
+    replacingQuery(h);
+
+    // Assert
+    expect([await settled(starting), h.submitted.length]).toEqual([false, 0]);
+  });
+
+  it("refuses vendor_refused when the replacement outlasts the bound", async () => {
+    // Arrange
+    const h = await harness();
+    replacingDuringPromptWrite(h);
+    h.yieldBudgetMs = 1;
+
+    // Act
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([failureKind(response), h.open, h.submitted.length]).toEqual(["vendorRefused", undefined, 0]);
+  });
+
+  it("refuses undelivered when the caller aborts while it waits", async () => {
+    // Arrange
+    const h = await harness();
+    replacingDuringPromptWrite(h);
+    const caller = new AbortController();
+    const starting = h.turns.startTurn(startTurn(), caller.signal);
+    await settled(starting);
+
+    // Act
+    caller.abort();
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.open, h.submitted.length]).toEqual(["vendorRefused", undefined, 0]);
+  });
+
+  it("keeps a KillTurn that arrived before the wait waiting past the ordinary start budget", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      replacingDuringPromptWrite(h);
+      void h.turns.startTurn(startTurn());
+      const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+      await settled(killing);
+
+      // Act
+      vi.advanceTimersByTime(1_500);
+
+      // Assert
+      expect(await settled(killing)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a KillTurn waiting past the ordinary start budget while the start's own rewind holds its prompt unsent", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      h.promptUnsent = true;
+      h.context.submit = () => new Promise<void>(() => undefined);
+      void h.turns.startTurn(startTurn());
+      const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+      await settled(killing);
+
+      // Act
+      vi.advanceTimersByTime(1_500);
+
+      // Assert
+      expect(await settled(killing)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("records the wait at info, as the one before the send", async () => {
+    // Arrange
+    const h = await harness();
+    replacingDuringPromptWrite(h);
+    const before = logSinkMark();
+
+    // Act
+    await settled(h.turns.startTurn(startTurn()));
+
+    // Assert
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message: "a StartTurn arrived while the vendor query is being replaced; it waits for the replacement, then opens its turn",
+        context: expect.objectContaining({ before: "send" }) as unknown,
+      }),
+    );
+  });
+});
+
 describe("the prompt row", () => {
   it("is keyed by the turn", () => {
     const agent = create(conversationv1.AgentIdSchema, { value: "agent-1" });
@@ -959,6 +1383,35 @@ describe("StartTurn", () => {
     h.submitRejects = new Error("the binary said no");
 
     expect(failureKind(await h.turns.startTurn(startTurn()))).toBe("vendorRefused");
+  });
+
+  it("refuses query_dead, with no turn left open, when no query was left to send the prompt on", async () => {
+    // Arrange
+    const h = await harness();
+    h.submitRejects = new NoQueryError();
+
+    // Act
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([failureKind(response), h.open]).toEqual(["queryDead", undefined]);
+  });
+
+  it("records a query lost before the prompt was sent at info, and nothing at error", async () => {
+    // Arrange
+    const h = await harness();
+    h.submitRejects = new NoQueryError();
+    const before = logSinkMark();
+
+    // Act
+    await h.turns.startTurn(startTurn());
+
+    // Assert
+    const records = logRecordsSince(before);
+    expect([
+      records.find((record) => record.message === "the vendor query was lost before the prompt was sent; refused the turn query_dead")?.level,
+      records.filter((record) => record.level === "error").map((record) => record.message),
+    ]).toEqual(["info", []]);
   });
 
   it("does not leave the turn open after a refused submission", async () => {

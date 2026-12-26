@@ -2278,8 +2278,9 @@ type SessionVendorErrorRetry struct {
 	// either waiting for an instant, waiting for the network, or being made.
 	// UNSET when no retry is pending: no failed turn is being retried, the
 	// latest retry is running as a turn, or the vendor has answered another turn
-	// since the failure, and the retry waits only for the main agent to be free. `abandoned` is the one arm that also
-	// states no retry is pending, and names the failure left standing.
+	// since the failure, and the retry waits only for the main agent to be free.
+	// `abandoned` is the one arm that also states no retry is pending, and names
+	// the failed turn whose retry was never made.
 	//
 	// Types that are valid to be assigned to Stated:
 	//
@@ -2396,10 +2397,13 @@ type SessionVendorErrorRetry_AwaitingNetwork struct {
 type SessionVendorErrorRetry_Abandoned struct {
 	// The chain ended WITHOUT the retry its failed turn was promised
 	// (conversation.v1.AgentFailure.retry_promised): the retry prompt could not
-	// be delivered, or the shim stood down while the retry waited. No retry
-	// is pending, and the failed turn's failure stands. It stands until the
-	// next statement replaces it, and is restated on every WatchSession open
-	// like every other statement of this level.
+	// be delivered, the shim stood down while the retry waited, a later turn the
+	// vendor answered was stopped or failed before the retry was made, or a
+	// rollback (conversation.v1.SessionRollbackSettled) dropped the failed
+	// turn. No retry is pending. The failed turn's failure stands, unless a rollback
+	// dropped the turn: the failure is gone with it. The statement stands until
+	// the next one replaces it, and is restated on every WatchSession open like
+	// every other statement of this level.
 	Abandoned *SessionVendorErrorRetryAbandoned `protobuf:"bytes,4,opt,name=abandoned,proto3,oneof"`
 }
 
@@ -2420,7 +2424,9 @@ type SessionVendorErrorRetryAbandoned struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The turn whose failure was promised the retry: the chain's latest failed
 	// turn, whose terminal carries AgentFailure.retry_promised. A consumer draws
-	// that turn's failure now.
+	// that turn's failure now. Where a rollback dropped the turn
+	// (conversation.v1.SessionRollbackSettled.dropped_turns), the conversation no
+	// longer holds it: a consumer stops awaiting the retry and draws no failure.
 	FailedTurn *TurnId `protobuf:"bytes,1,opt,name=failed_turn,json=failedTurn,proto3" json:"failed_turn,omitempty"`
 	// Why the retry was never made, in the shim's words.
 	Cause         string `protobuf:"bytes,2,opt,name=cause,proto3" json:"cause,omitempty"`

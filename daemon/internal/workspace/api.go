@@ -1455,6 +1455,11 @@ type Cards interface {
 	// EndColdGate retires a TAKEN gate once its remediation brought the
 	// session back, so a prompt is no longer refused by the gate's name.
 	EndColdGate(ws ids.WorkspaceID, vendorSessionID string)
+	// SettleTakenColdGate settles a TAKEN gate whose answer ended with its shim
+	// taken from it: kept for a take-back while the workspace is handed over,
+	// dropped when a shim that replaced the answer's judges the conversation
+	// next, stood again when nothing would, untouched when it is already gone.
+	SettleTakenColdGate(ws ids.WorkspaceID, vendorSessionID string) TakenGateSettlement
 	// ReraiseColdGate stands the gate for VENDORSESSIONID again from the cold
 	// facts it was first raised with, answering false when those are gone.
 	ReraiseColdGate(ws ids.WorkspaceID, vendorSessionID string) bool

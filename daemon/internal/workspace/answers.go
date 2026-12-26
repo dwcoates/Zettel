@@ -435,12 +435,18 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 	case errors.Is(err, ErrShimTaken):
 		// A RE-OPEN WHOSE SHIM WAS TAKEN FROM IT (a handover's transfer, or a
 		// kill) ended because the workspace left this daemon's hands, as a
-		// restart counts it (startNotZettelFault): no fault, and no gate
-		// stood again for a workspace killed or served elsewhere.
+		// restart counts it (startNotZettelFault): no fault. The gate it took
+		// is settled with it, since the act that took the shim may have left
+		// the gate taken (SettleTakenColdGate): no gate stands again for a
+		// workspace killed or served elsewhere, and one does for a workspace
+		// this daemon has taken back. THE ANSWER'S LINE GOES FIRST, as a
+		// failure's does: a gate that stands again may be answered at once, and
+		// clearing the line after it stood would clear that answer's own.
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerAbandoned)
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
+		gate := v.deps.Cards.SettleTakenColdGate(ws, vendorSessionID)
 		log.Info(opColdGate, "the answered cold gate's re-open ended when its shim was taken from it (handed to a successor, or stopped)",
-			dlog.Context{"choice": choice, "cause": err.Error()})
+			dlog.Context{"choice": choice, "cause": err.Error(), "gate": string(gate)})
 		return ColdGateAnswerSettled{Outcome: GateAnswerAbandoned, Err: err}
 	default:
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerFailed)

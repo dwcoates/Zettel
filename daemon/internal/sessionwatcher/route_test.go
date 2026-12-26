@@ -1317,6 +1317,153 @@ func TestRouteQueryDied(t *testing.T) {
 	}
 }
 
+// A QUERY THAT DIES UNDER A TURN STILL OPENING: the push and StartTurn's answer
+// have no order between them, so the death leaves the turn to that answer. A
+// refused prompt is held and delivered again under the same turn id, so nothing
+// may have closed or drawn its turn as failed.
+func TestAQueryDeathDoesNotEndATurnStillOpening(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("")})
+	h.quiet()
+	h.w.OnTurnOpening("ws-1", "turn-9")
+
+	// Act.
+	got := h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+
+	// Assert.
+	assertNames(t, got, []string{
+		"footer.OnSessionUpdate", "feed.OnSessionUpdate", "sidebar.OnSessionUpdate", "lifecycle.OnQueryDied",
+	})
+	if ctx := h.recordContext(t, "info", "daemon.sessionwatcher.query_died_under_opening"); ctx["turn_id"] != "turn-9" {
+		t.Fatalf("the record names turn %v, want turn-9", ctx["turn_id"])
+	}
+}
+
+func TestARefusalAfterTheQueryDiedLeavesNoTurnInFlight(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("")})
+	h.quiet()
+	h.w.OnTurnOpening("ws-1", "turn-9")
+	h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+
+	// Act.
+	h.w.OnTurnOpenFailed("ws-1", "turn-9")
+
+	// Assert.
+	h.w.dispatching.Wait()
+	if n := countName(names(h.drainNow()), "lifecycle.OnTurnEnded"); n != 0 {
+		t.Fatalf("the refused turn was ended %d times, want none", n)
+	}
+	if !h.w.Free() {
+		t.Fatal("the dead session is not free; its restart would wait forever")
+	}
+}
+
+func TestAnAcceptanceAfterTheQueryDiedEndsTheTurnFailed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("")})
+	h.quiet()
+	h.w.SetMainAgent(agentID("main-1"))
+	h.w.OnTurnOpening("ws-1", "turn-9")
+	h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+
+	// Act.
+	h.w.OnTurnOpened("ws-1", &conversationv1.AgentPrompt{
+		Id: &conversationv1.TurnId{Value: "turn-9"}, Agent: agentID("main-1"),
+	}, nil)
+	// The end is dispatched off the caller's goroutine (flushTurnEndsAsync).
+	h.w.dispatching.Wait()
+	got := h.drainNow()
+
+	// Assert: the views see the turn open, then the death that ended it.
+	assertNames(t, got, []string{
+		"footer.OnTurnOpened", "feed.OnTurnOpened",
+		"footer.OnSessionUpdate", "feed.OnTurnOpened", "feed.OnSessionUpdate", "sidebar.OnSessionUpdate",
+		"lifecycle.OnTurnEnded",
+	})
+	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-9" || ended.close != wsm.CloseFailed {
+		t.Fatalf("turn ended = (%v, %v), want turn-9 failed", ended.turn, ended.close)
+	}
+	if h.w.TurnInFlight() != nil {
+		t.Fatal("the turn is still in flight after its query's death")
+	}
+}
+
+func TestAQueryDeathEndsTheRunningTurnAndSparesTheOneOpeningBehindIt(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+	h.quiet()
+	if !h.w.OnTurnJoining("ws-1", "turn-2") {
+		t.Fatal("the running turn refused the join")
+	}
+
+	// Act.
+	got := h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+
+	// Assert.
+	if n := countName(names(got), "lifecycle.OnTurnEnded"); n != 1 {
+		t.Fatalf("%d turns ended, want the running one alone: %v", n, names(got))
+	}
+	if ended := requireEvent(t, got, "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-1" {
+		t.Fatalf("turn ended = %v, want turn-1", ended.turn)
+	}
+	if turn := h.w.TurnInFlight(); turn == nil || *turn != "turn-2" {
+		t.Fatalf("turn in flight = %v, want turn-2 until the shim answers it", turn)
+	}
+}
+
+// joinCutByDeath is a watcher whose running turn-1 the query's death ended
+// while turn-2 was still being sent to join it.
+func joinCutByDeath(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+	h.quiet()
+	h.w.SetMainAgent(agentID("main-1"))
+	if !h.w.OnTurnJoining("ws-1", "turn-2") {
+		t.Fatal("the running turn refused the join")
+	}
+	h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+	h.w.dispatching.Wait()
+	h.drainNow()
+	return h
+}
+
+func TestAJoinRefusedAfterTheQueryDiedLeavesNoTurnInFlight(t *testing.T) {
+	// Arrange.
+	h := joinCutByDeath(t)
+
+	// Act.
+	h.w.OnTurnOpenFailed("ws-1", "turn-2")
+
+	// Assert.
+	h.w.dispatching.Wait()
+	if n := countName(names(h.drainNow()), "lifecycle.OnTurnEnded"); n != 0 {
+		t.Fatalf("the refused join was ended %d times, want none", n)
+	}
+	if !h.w.Free() {
+		t.Fatal("the dead session is not free; its restart would wait forever")
+	}
+}
+
+func TestAJoinAcceptedAfterTheQueryDiedEndsFailed(t *testing.T) {
+	// Arrange.
+	h := joinCutByDeath(t)
+
+	// Act.
+	h.w.OnTurnOpened("ws-1", &conversationv1.AgentPrompt{
+		Id: &conversationv1.TurnId{Value: "turn-2"}, Agent: agentID("main-1"),
+	}, nil)
+
+	// Assert.
+	h.w.dispatching.Wait()
+	if ended := requireEvent(t, h.drainNow(), "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFailed {
+		t.Fatalf("turn ended = (%v, %v), want turn-2 failed", ended.turn, ended.close)
+	}
+	if turn := h.w.TurnInFlight(); turn != nil {
+		t.Fatalf("turn in flight = %v, want none after its query's death", *turn)
+	}
+}
+
 // A DEATH WITH NO TURN IN FLIGHT -- an idle session's vendor crashing, or the
 // death an adopted shim re-announces -- still restarts the session.
 func TestAQueryDeathBetweenTurnsIsToldToTheLifecycleSink(t *testing.T) {

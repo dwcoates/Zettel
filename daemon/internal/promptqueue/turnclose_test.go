@@ -3,6 +3,7 @@ package promptqueue
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,5 +220,135 @@ func TestTheDoorLeavesARunningCutWhenAnotherTurnCloses(t *testing.T) {
 	// Assert
 	if _, ok := h.q.runningCut(theWorkspace); !ok {
 		t.Fatal("a close of another turn retired the running cut")
+	}
+}
+
+// refusedStart leaves T1 held after a start no session took, its row open.
+func refusedStart(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	submitT1(t, h)
+	return h
+}
+
+// closeT1 closes T1 as a retired prompt's turn.
+func closeT1(t *testing.T, h *harness) error {
+	t.Helper()
+	log, err := h.q.logger(context.Background(), theWorkspace)
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	return h.q.closeUndelivered(context.Background(), theWorkspace, "t1", log)
+}
+
+func TestDroppingAPromptNoSessionTookClosesItsTurn(t *testing.T) {
+	// Arrange
+	h := refusedStart(t)
+
+	// Act
+	err := h.q.Drop(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if how, closed := h.db.closedTurns["t1"]; err != nil || !closed || how != wsm.CloseWithdrawn {
+		t.Fatalf("Drop = %v, close = (%s, %v); want the row closed withdrawn", err, how.String(), closed)
+	}
+}
+
+func TestDroppingAPromptNeverStartedClosesNoTurn(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	queuedBehind(t, h, "t1")
+
+	// Act
+	err := h.q.Drop(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if _, closed := h.db.closedTurns["t1"]; err != nil || closed {
+		t.Fatalf("Drop = %v, closed = %v; want no turn closed", err, closed)
+	}
+}
+
+func TestSupersedingANoticeNoSessionTookClosesItsTurn(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	// Act
+	superseded, err := h.q.Supersede(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if how, closed := h.db.closedTurns["t1"]; err != nil || !superseded || !closed || how != wsm.CloseWithdrawn {
+		t.Fatalf("Supersede = (%v, %v), close = (%s, %v); want the row closed withdrawn", superseded, err, how.String(), closed)
+	}
+}
+
+func TestARetiredPromptsClosedTurnStaysAsItClosed(t *testing.T) {
+	// Arrange
+	h := refusedStart(t)
+	if err := h.db.CloseTurn(context.Background(), "t1", instant, wsm.CloseKilled); err != nil {
+		t.Fatalf("CloseTurn: %v", err)
+	}
+
+	// Act
+	err := closeT1(t, h)
+
+	// Assert
+	if how := h.db.closedTurns["t1"]; err != nil || how != wsm.CloseKilled {
+		t.Fatalf("closeUndelivered = %v, close = %s; want the first close kept", err, how.String())
+	}
+}
+
+func TestARetiredPromptsTurnInACallIsLeftToTheCall(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	var err error
+	var closed bool
+	h.sender.startHook = func() {
+		h.sender.startHook = nil
+		err = closeT1(t, h)
+		_, closed = h.db.closedTurns["t1"]
+	}
+
+	// Act
+	submitT1(t, h)
+
+	// Assert
+	if err != nil || closed {
+		t.Fatalf("closeUndelivered = %v, closed = %v; want the starting turn's row left open", err, closed)
+	}
+}
+
+func TestDroppingAPromptWhoseTurnCannotBeSettledFailsLoudly(t *testing.T) {
+	tests := []struct {
+		name       string
+		fail       func(h *harness)
+		wantRecord string
+	}{
+		{"the row cannot be read", func(h *harness) { h.db.turnErr = errors.New("disk gone") },
+			"could not read whether a retired prompt's turn stands open; a start no session took would leave it so"},
+		{"the row cannot be closed", func(h *harness) { h.db.closeTurnErrs = map[ids.TurnID]error{"t1": errors.New("disk gone")} },
+			"could not stamp the turn's close; its ending is drawn regardless"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := refusedStart(t)
+			tc.fail(h)
+
+			// Act
+			err := h.q.Drop(context.Background(), theWorkspace, "t1")
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "disk gone") {
+				t.Fatalf("Drop = %v, want the store's failure", err)
+			}
+			if !logged(h.log.Records(), "error", opTurnEnded, tc.wantRecord) {
+				t.Fatalf("records = %+v, want %q at error", h.log.Records(), tc.wantRecord)
+			}
+		})
 	}
 }

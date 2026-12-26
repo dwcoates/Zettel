@@ -196,6 +196,75 @@ func TestAHandoverBetweenTheWaitAndTheAnswerKeepsThePromptAtTheGate(t *testing.T
 	noWaits(t, h)
 }
 
+// abandonedPass submits t1 to a standing gate and holds its pass, then submits
+// t2, which joins that pass, and answers the pass abandoned. The passes after
+// it bring the session up.
+func abandonedPass(t *testing.T, gateStands bool) *harness {
+	t.Helper()
+	h := newHarness(t)
+	h.coldGate = gateDetail
+	called, answer := blockPasses(h)
+	for _, turn := range []ids.TurnID{"t1", "t2"} {
+		if _, err := h.q.Submit(context.Background(), agentSubmission(turn, "hello")); err != nil {
+			t.Fatalf("Submit(%s): %v", turn, err)
+		}
+	}
+	<-called
+	if !gateStands {
+		h.coldGate = ""
+	}
+	h.gatePass.mu.Lock()
+	h.gatePass.run = func(ids.WorkspaceID) (bool, error) { return true, nil }
+	h.gatePass.mu.Unlock()
+	answer <- gatePassAnswer{}
+	return h
+}
+
+// A HANDOVER THAT IS TAKEN BACK ends the pass's re-open and stands the gate
+// again while the pass still ends, so the prompts driven back to the gate join
+// a pass that answers nothing.
+func TestAnAbandonedPassIsMadeAgainForThePromptsThatJoinedIt(t *testing.T) {
+	t.Run("while the gate stands", func(t *testing.T) {
+		// Arrange, Act
+		h := abandonedPass(t, true)
+
+		// Assert
+		passesOfTheWorkspace(t, h, 2)
+		record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opGatePass,
+			Message: "the pass of the cold gate was abandoned and the gate stands again; it is passed again for the prompts that joined the pass"})
+		if !ok || record.Context["joined"] != 1 {
+			t.Fatalf("records = %+v, want the second pass recorded with the prompt it is for", h.log.Records())
+		}
+	})
+	t.Run("not once the gate is gone", func(t *testing.T) {
+		// Arrange, Act
+		h := abandonedPass(t, false)
+
+		// Assert
+		passesOfTheWorkspace(t, h, 1)
+	})
+}
+
+func TestAPromptDeliveredSinceItJoinedAPassIsNotPassedForAgain(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.coldGate = gateDetail
+	called, answer := blockPasses(h)
+	for _, turn := range []ids.TurnID{"t1", "t2"} {
+		if _, err := h.q.Submit(context.Background(), agentSubmission(turn, "hello")); err != nil {
+			t.Fatalf("Submit(%s): %v", turn, err)
+		}
+	}
+	<-called
+	h.q.forgetGatePass(theWorkspace, "t2")
+
+	// Act
+	answer <- gatePassAnswer{}
+
+	// Assert
+	passesOfTheWorkspace(t, h, 1)
+}
+
 func TestAFailedPassTellsTheSenderAndLeavesThePromptAtTheGate(t *testing.T) {
 	compactionFailed := errors.New("the compaction's summarizer refused the context")
 	tests := []struct {

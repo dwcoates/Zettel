@@ -47,6 +47,34 @@ type retryStep struct {
 	session *conversationv1.SessionUpdate
 }
 
+// routeSteps routes STEPS through H's watcher, in order.
+func routeSteps(h *harness, steps []retryStep) {
+	for _, step := range steps {
+		if step.main != nil {
+			h.route(h.main, step.main)
+			continue
+		}
+		h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
+	}
+}
+
+// settledAnswer is what one AwaitTurnSettled answered.
+type settledAnswer struct {
+	how wsm.TurnClose
+	err error
+}
+
+// awaitSettled starts a wait on the work TURN was opened for, and answers the
+// channel its one answer arrives on.
+func awaitSettled(h *harness, turn ids.TurnID) <-chan settledAnswer {
+	answered := make(chan settledAnswer, 1)
+	go func() {
+		how, err := h.w.AwaitTurnSettled(context.Background(), turn)
+		answered <- settledAnswer{how, err}
+	}()
+	return answered
+}
+
 // TestAwaitTurnSettledFollowsTheRetryChain covers what the work of turn-1
 // ends with, by how the turns of its session end.
 func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
@@ -129,13 +157,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 			h.quiet()
 
 			// Act.
-			for _, step := range tt.steps {
-				if step.main != nil {
-					h.route(h.main, step.main)
-					continue
-				}
-				h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
-			}
+			routeSteps(h, tt.steps)
 			how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
 
 			// Assert.
@@ -158,15 +180,7 @@ func TestAwaitTurnSettledIsReleasedByTheRetry(t *testing.T) {
 	h.w.SetMainAgent(agentID("main-1"))
 	h.quiet()
 	h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-14"))
-	type answer struct {
-		how wsm.TurnClose
-		err error
-	}
-	answered := make(chan answer, 1)
-	go func() {
-		how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
-		answered <- answer{how, err}
-	}()
+	answered := awaitSettled(h, "turn-1")
 
 	// Act.
 	h.route(h.main, entryVendorPrompt("turn-2", "main-1"))
@@ -182,6 +196,52 @@ func TestAwaitTurnSettledIsReleasedByTheRetry(t *testing.T) {
 	}
 	if !h.hasRecord("info", "daemon.sessionwatcher.retry_chain_moved") {
 		t.Fatal("the retry's end has no retry_chain_moved record")
+	}
+}
+
+// TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt covers a prompt the vendor
+// refuses while a wait stands on a promised failure: the refused prompt moves
+// nothing, and what the shim then does with its still-standing retry answers
+// the wait.
+func TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []retryStep
+		want  wsm.TurnClose
+	}{
+		{
+			name: "by the retry's end",
+			steps: []retryStep{
+				{main: entryVendorPrompt("turn-3", "main-1")},
+				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-refused-1")},
+			},
+			want: wsm.CloseCompleted,
+		},
+		{
+			name:  "by the retry's abandonment",
+			steps: []retryStep{{session: retryAbandoned("turn-1")}},
+			want:  wsm.CloseFailed,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+			h.w.SetMainAgent(agentID("main-1"))
+			h.quiet()
+			h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-refused-0"))
+			answered := awaitSettled(h, "turn-1")
+			h.w.OnTurnOpening("ws-1", "turn-2")
+			h.w.OnTurnOpenFailed("ws-1", "turn-2")
+
+			// Act.
+			routeSteps(h, tt.steps)
+
+			// Assert.
+			if got := <-answered; got.err != nil || got.how != tt.want {
+				t.Fatalf("AwaitTurnSettled = (%v, %v), want %v", got.how, got.err, tt.want)
+			}
+		})
 	}
 }
 

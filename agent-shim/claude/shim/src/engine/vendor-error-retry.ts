@@ -70,14 +70,38 @@
  *   again, instead of at the interval's end (2026-10-21: the API answered 7s
  *   after the failure, and the retry waited 23s more). A usage-limit retry is
  *   not: reaching the API does not reset an allowance.
+ * - A PROMPT TAKES THE RETRY'S PLACE ONLY ONCE THE VENDOR TOOK THE PROMPT
+ *   ({@link VendorErrorRetry.yieldTo}). While its submission is awaited the
+ *   chain is HELD: no timer and no latch stands, and no retry is stated. A
+ *   prompt the vendor took ends the chain. A prompt it refused took nothing,
+ *   so the chain goes on from where it stood: a retry due at an instant keeps
+ *   that instant (or is made now, once it has passed), one waiting for the
+ *   network waits again (or is made now, once the network is back), and one
+ *   being delivered goes on being delivered. Ended at the submission instead,
+ *   the retry the failed turn was promised was lost with a prompt that never
+ *   ran, and the daemon awaited it until some later turn ended. A chain that
+ *   opens while a submission is awaited (a prompt joining the turn that then
+ *   fails) opens held, by the same rule.
+ * - A ROLLBACK THAT DROPS THE FAILED TURN ENDS THE CHAIN
+ *   ({@link VendorErrorRetry.rolledBack}), waiting, held or being delivered:
+ *   the retry asks the main agent to go on where it left off, and the
+ *   conversation no longer holds that place. The abandonment is stated, so the
+ *   daemon stops awaiting the retry. A rollback that keeps the failed turn (it
+ *   cuts before a turn that opened after it), and one that was refused or
+ *   failed, leaves a waiting chain as it was. A turn running is interrupted by
+ *   the rollback before the vendor judges the cut, and that end is the chain's
+ *   when the turn is the retry, or one the vendor answered since the failure.
  * - THE CHAIN ENDS on the first retry turn that ends any other way (answered,
  *   interrupted, a failure neither rule retries), on a prompt someone else
- *   submits (the session is theirs again; a prompt of theirs that fails the
- *   same way opens a fresh chain), and at stand-down. A chain the shim's
- *   stand-down or death cuts is not lost: the daemon reads the schedule this
- *   shim stated, and a departure it did not leave to the user owes the
- *   workspace the failed turn's resumption, which the next session pays
- *   (daemon promptqueue `oweRetry`).
+ *   submits and the vendor takes (the session is theirs again; a prompt of
+ *   theirs that fails the same way opens a fresh chain), on one typed on
+ *   claude.ai, which the vendor has taken already when the shim hears of it
+ *   ({@link VendorErrorRetry.promptTaken}), on a rollback past its failed
+ *   turn, and at stand-down. A chain cut by the shim's stand-down or death
+ *   while its schedule is STATED is not lost: the daemon reads that schedule,
+ *   and a departure it did not leave to the user owes the workspace the failed
+ *   turn's resumption, which the next session pays (daemon promptqueue
+ *   `oweRetry`). One owed unstated (below) is not covered by that.
  * - AN ANSWER IN ANOTHER TURN WITHDRAWS THE SCHEDULE, NEVER THE WORK
  *   ({@link VendorErrorRetry.answered}, 2026-12-23). The vendor starts turns of
  *   its own, when background work ends, and the shim submits its network
@@ -91,8 +115,11 @@
  *   for on the busy beat and UNSTATED, since no fault stands. It waits on no
  *   turn's end being heard, so no ending the vendor omits can strand it. A
  *   turn that then fails retryably is the chain's next failure, and one that
- *   is interrupted or fails otherwise ends the chain. A turn that fails before
- *   any answer leaves the schedule as it stood.
+ *   is interrupted or fails otherwise ends the chain, whose promised retry was
+ *   never made, so the abandonment is stated and the withheld failure is drawn.
+ *   A turn that fails before
+ *   any answer leaves the schedule as it stood. A chain answered while it is
+ *   held stays held: the prompt being submitted still decides first.
  * - ONE TIMER, and it exists only while a retry is due at an instant.
  */
 import { create } from "@bufbuild/protobuf";
@@ -273,6 +300,21 @@ type Mode =
   /** When the session's network fault resolves: no timer, no window. */
   | { readonly kind: "network" };
 
+/** What a chain's next retry waits for. */
+type Due =
+  /** An instant, epoch ms. */
+  | { readonly kind: "at"; readonly atMs: number }
+  /** The session's network fault resolving. */
+  | { readonly kind: "network" };
+
+/** A chain held while prompts are being submitted in its retry's place. */
+interface Hold {
+  /** What the next retry waits for; absent while the latest one is being delivered or runs as a turn. */
+  due?: Due;
+  /** The chain's ending, when the retry being delivered came to nothing under the hold. */
+  ending?: () => void;
+}
+
 /** One run of retries, from the first qualifying failure until it ends. */
 interface Chain {
   /** Per-process generation, so every record names which chain. */
@@ -284,6 +326,13 @@ interface Chain {
   status: string;
   /** The shim turn the latest delivered retry opened, while it runs. */
   awaiting?: string;
+  /** The chain's hold, while any submission is awaited ({@link VendorErrorRetry.submitting}). */
+  held?: Hold;
+  /**
+   * The turns that run after the chain's latest failed turn: a rollback to
+   * before one of them keeps the failed turn in the conversation.
+   */
+  readonly laterTurns: Set<string>;
   /**
    * Whether the vendor answered another turn since the failure, so the retry
    * waits only for the main agent to be free. Never set beside `awaiting`.
@@ -327,12 +376,20 @@ interface Failure {
 export class VendorErrorRetry {
   private chain: Chain | undefined;
   private nextChainId = 1;
-  private handle: unknown;
+  /** The one timer, with the instant it makes the retry at. */
+  private timer: { readonly handle: unknown; readonly atMs: number } | undefined;
   /** The retry stated: the one the timer makes, the one the network's return makes, or the one being made. */
   private pending: StatedRetry | undefined;
   /** Whether the pending retry waits on the network latch rather than a timer. */
   private latched = false;
   private stopped = false;
+  /**
+   * The turns whose prompts the vendor has neither taken nor refused yet. A
+   * chain stands held while there is any, whether it stood before the
+   * submission started or opened during it: a prompt submitted while a turn
+   * still runs is awaited when that turn fails.
+   */
+  private readonly submitting = new Set<string>();
 
   constructor(private readonly deps: VendorErrorRetryDeps) {}
 
@@ -343,7 +400,7 @@ export class VendorErrorRetry {
 
   /** Whether a retry is scheduled at an instant. */
   scheduled(): boolean {
-    return this.handle !== undefined;
+    return this.timer !== undefined;
   }
 
   /** Whether a retry waits for the network to return. */
@@ -385,11 +442,14 @@ export class VendorErrorRetry {
    */
   private decide(turnId: string | undefined, frame: conversationv1.AgentFrame): string {
     if (this.stopped) return "stopped";
+    // THE END OF THE TURN A SUBMISSION OPENED proves the vendor took its
+    // prompt, even when it is read before the submission's own answer.
+    if (turnId !== undefined) this.submissionTaken(turnId);
     const chain = this.chain;
     // ANOTHER TURN'S END says nothing about a standing chain: the retry it is
     // waiting to deliver, or the one it delivered, is still its own. Once the
     // vendor answered another turn, any turn's end is the chain's to read.
-    if (chain !== undefined && !(chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId)) return "another_turn";
+    if (chain !== undefined && !this.isChainsTurn(chain, turnId)) return "another_turn";
     const failure: Failure = {
       turnId,
       retryable: isRetryableApiFailure(frame),
@@ -401,15 +461,22 @@ export class VendorErrorRetry {
       if (chain === undefined) return "not_retried";
       // THE ANSWERED TURN COMPLETED, and the retry is still owed.
       if (chain.answered && completed(frame)) return "retry_owed";
-      this.end(chain, LOGGER.message("the retried turn ended without a failure Zettel retries"), {
-        turn_id: turnId,
-        outcome: frame.result.case === "failure" ? `failure.${String(frame.result.value.failure.case)}` : "success",
-      });
+      const failed = frame.result.case === "failure" ? `failure.${String(frame.result.value.failure.case)}` : undefined;
+      this.endAtTurn(
+        chain,
+        LOGGER.message("the retried turn ended without a failure Zettel retries"),
+        failed === undefined ? "was stopped" : `ended in ${failed}`,
+        { turn_id: turnId, outcome: failed ?? "success" },
+      );
       return "chain_ended";
     }
     const retrying = chain ?? this.open(failure);
     retrying.awaiting = undefined;
     retrying.answered = false;
+    retrying.laterTurns.clear();
+    // A NEWER FAILURE IS PROMISED A RETRY OF ITS OWN, so the ending an earlier
+    // delivery left waiting on the hold no longer decides.
+    if (retrying.held !== undefined) retrying.held.ending = undefined;
     retrying.status = failure.status;
     if (failure.usageLimit) {
       this.readAllowance(retrying, failure);
@@ -429,11 +496,140 @@ export class VendorErrorRetry {
     return "retried";
   }
 
-  /** Someone else submitted a prompt: the session is theirs again. */
-  promptSubmitted(turnId: string): void {
+  /**
+   * Someone else's prompt is submitted by SUBMISSION, as TURN_ID: the chain is
+   * held from before it starts until it settles. Taken, the session is theirs
+   * again and the chain ends; refused, the prompt took nothing, the chain goes
+   * on, and the refusal is the caller's to answer.
+   *
+   * ONE CALL HOLDS AND SETTLES, so no submission can leave a chain held.
+   */
+  async yieldTo(turnId: string, submission: () => Promise<void>): Promise<void> {
+    this.hold(turnId);
+    try {
+      await submission();
+    } catch (err) {
+      this.promptRefused(turnId, err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+    this.submissionTaken(turnId);
+  }
+
+  /** Note the prompt being submitted as TURN_ID, and hold the chain standing for it. */
+  private hold(turnId: string): void {
+    this.submitting.add(turnId);
+    const chain = this.chain;
+    if (chain === undefined) return;
+    if (chain.held !== undefined) {
+      LOGGER.debug({ chain: chain.id, turn_id: turnId, submissions: this.submitting.size }, "another prompt is being submitted while the retry chain is held");
+      return;
+    }
+    const due = this.dueOf(chain);
+    this.clearDue(chain);
+    this.unschedule();
+    chain.held = { due };
+    LOGGER.debug(
+      { chain: chain.id, turn_id: turnId, due: due?.kind ?? "", delivering: chain.delivering },
+      "a prompt is being submitted; the retry chain is held until the vendor takes or refuses it",
+    );
+  }
+
+  /** What CHAIN's next retry waits for, held or not, or absence when none is due. */
+  private dueOf(chain: Chain): Due | undefined {
+    if (chain.held !== undefined) return chain.held.due;
+    if (this.latched) return { kind: "network" };
+    return this.timer === undefined ? undefined : { kind: "at", atMs: this.timer.atMs };
+  }
+
+  /** The submission of TURN_ID, if it is still awaited, turns out taken. */
+  private submissionTaken(turnId: string): void {
+    if (this.submitting.has(turnId)) this.promptTaken(turnId);
+  }
+
+  /**
+   * The vendor took someone else's prompt, as TURN_ID: the chain ends, held or
+   * not. Called as a submission settles ({@link yieldTo}), and by the session
+   * for a prompt typed on claude.ai, which stands in the vendor's transcript
+   * before the shim hears of it. Another submission still awaited holds only a
+   * chain that opens after this one.
+   */
+  promptTaken(turnId: string): void {
+    this.submitting.delete(turnId);
     const chain = this.chain;
     if (chain === undefined) return;
     this.end(chain, LOGGER.message("a prompt was submitted; the retry chain yields to it"), { turn_id: turnId });
+  }
+
+  /**
+   * The vendor refused the prompt submitted as TURN_ID for CAUSE: a chain held
+   * for it alone goes on, and one another submission holds stays held. A retry
+   * due now is made off a timer all the same, never from here: the refused
+   * turn still holds the send slot, and leaves it in the caller's own handling
+   * of the refusal.
+   */
+  private promptRefused(turnId: string, cause: string): void {
+    if (!this.submitting.delete(turnId)) return;
+    const chain = this.chain;
+    const held = chain?.held;
+    if (chain === undefined || held === undefined) return;
+    if (this.submitting.size > 0) {
+      LOGGER.debug(
+        { chain: chain.id, turn_id: turnId, submissions: this.submitting.size, cause },
+        "the vendor refused a prompt submitted in the retry's place; another submission still holds the retry chain",
+      );
+      return;
+    }
+    chain.held = undefined;
+    LOGGER.info(
+      { chain: chain.id, turn_id: turnId, due: held.due?.kind ?? "", delivering: chain.delivering, answered: chain.answered, cause },
+      "the vendor refused the prompt submitted in the retry's place; the retry chain goes on",
+    );
+    if (held.ending !== undefined) {
+      held.ending();
+      return;
+    }
+    if (held.due === undefined) {
+      // THE LATEST RETRY IS BEING DELIVERED, or runs as a turn whose end
+      // decides what follows.
+      if (chain.delivering) this.stateAttempt(chain);
+      return;
+    }
+    const now = this.deps.nowMs();
+    const atMs = held.due.kind === "at" ? held.due.atMs : now;
+    // THE NETWORK IS READ AFRESH: its fault may have opened or resolved while
+    // the chain was held, with no timer to move and no latch to fire.
+    if (this.deps.network.faultStands() && chain.mode?.kind !== "usage_limit") {
+      this.latch(chain);
+      return;
+    }
+    this.schedule(chain, Math.max(0, atMs - now));
+  }
+
+  /** TURN_ID runs after whichever turn failed last: it opened since, or waited behind that turn. */
+  turnFollows(turnId: string): void {
+    this.chain?.laterTurns.add(turnId);
+  }
+
+  /**
+   * The conversation WAS rolled back to just before the prompt of TO_BEFORE. The chain
+   * ends when that dropped its failed turn, and stays when it did not.
+   *
+   * THE CUT TELLS, NEVER THE DROPPED TURNS' NAMES: the rollback's caller names
+   * the prompts it knows, and a turn the vendor or the shim started is none of
+   * them, though the cut drops it with the rest. The failed turn is kept only
+   * when TO_BEFORE runs after it. No turn outlives a rollback, so a retry still
+   * awaited as a turn went with the cut too.
+   */
+  rolledBack(toBefore: string): void {
+    const chain = this.chain;
+    if (chain === undefined) return;
+    if (chain.awaiting === undefined && chain.laterTurns.has(toBefore)) {
+      LOGGER.debug({ chain: chain.id, to_before: toBefore, failed_turn: chain.promisedTurn ?? "" }, "the rollback kept the failed turn; its retry stays");
+      return;
+    }
+    const why = LOGGER.message("the conversation was rolled back past the failed turn; its retry has nothing left to continue");
+    const cause = "the conversation was rolled back past the failed turn";
+    this.abandon(chain, { why, cause, level: "info", fields: { to_before: toBefore } }, () => this.end(chain, why, { to_before: toBefore }));
   }
 
   /**
@@ -443,6 +639,9 @@ export class VendorErrorRetry {
    * was delivered.
    */
   answered(turnId: string): void {
+    // AN ANSWER TO THE TURN A SUBMISSION OPENED proves the vendor took its
+    // prompt, as that turn's end does.
+    this.submissionTaken(turnId);
     const chain = this.chain;
     if (this.stopped || chain === undefined || chain.awaiting !== undefined || chain.answered) return;
     LOGGER.info(
@@ -453,10 +652,14 @@ export class VendorErrorRetry {
     // THE VENDOR SERVED, so the old window and allowance say nothing of the
     // next failure.
     chain.mode = undefined;
-    this.latched = false;
+    this.clearDue(chain);
     this.unschedule();
-    if (chain.delivering) this.cancelTimer();
-    else this.setTimer(chain, VENDOR_ERROR_RETRY_BUSY_MS);
+    if (!chain.delivering) this.setTimer(chain, VENDOR_ERROR_RETRY_BUSY_MS);
+  }
+
+  /** Whether TURN_ID's end is CHAIN's to read: its running retry's, or, once the vendor answered another turn, any turn's. */
+  private isChainsTurn(chain: Chain, turnId: string | undefined): boolean {
+    return chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId;
   }
 
   /**
@@ -466,8 +669,20 @@ export class VendorErrorRetry {
    */
   turnStopped(turnId: string): void {
     const chain = this.chain;
-    if (chain === undefined || !(chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId)) return;
-    this.end(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), { turn_id: turnId });
+    if (chain === undefined || !this.isChainsTurn(chain, turnId)) return;
+    this.endAtTurn(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), "was stopped", { turn_id: turnId });
+  }
+
+  /**
+   * CHAIN ends with a turn whose end is its to read ({@link isChainsTurn}),
+   * which ENDED as said. Its own retry ending made the promise good. A turn the
+   * vendor answered instead leaves the retry unmade, so the abandonment is
+   * stated: at INFO, since the stop is the user's act and a failure is that
+   * turn's own to report.
+   */
+  private endAtTurn(chain: Chain, why: LogMessage, ended: string, fields: Record<string, unknown>): void {
+    const cause = `a later turn the vendor answered ${ended} before the retry was made`;
+    this.abandon(chain, { why, cause, level: "info", fields }, () => this.end(chain, why, fields));
   }
 
   /**
@@ -494,12 +709,12 @@ export class VendorErrorRetry {
   /**
    * Make the pending retry NOW rather than at its instant (the user asked,
    * shim.v1.RetryVendorErrorNow). With none pending there is nothing to make:
-   * no chain stands, its usage is still being read, or its latest retry is
+   * no chain stands, a prompt being submitted holds it, or its latest retry is
    * already running as a turn.
    */
   async retryNow(): Promise<RetryNowOutcome> {
     const chain = this.chain;
-    if (this.stopped || chain === undefined || (this.handle === undefined && !this.latched)) {
+    if (this.stopped || chain === undefined || (this.timer === undefined && !this.latched)) {
       LOGGER.info(
         { chain: chain?.id ?? 0, standing: chain !== undefined, awaiting: chain?.awaiting ?? "" },
         "a retry was asked for now, and none is scheduled",
@@ -522,7 +737,12 @@ export class VendorErrorRetry {
   networkRecovered(): void {
     if (this.fireLatch("the reachability probe answered")) return;
     const chain = this.chain;
-    if (this.stopped || chain === undefined || this.handle === undefined) return;
+    if (chain?.held?.due?.kind === "at" && chain.mode?.kind === "vendor_error") {
+      chain.held.due = { kind: "at", atMs: this.deps.nowMs() };
+      LOGGER.debug({ chain: chain.id, turn_ids: [...this.submitting].join(",") }, "the API is reachable again; the held retry is due at once, should its prompt be refused");
+      return;
+    }
+    if (this.stopped || chain === undefined || this.timer === undefined) return;
     if (chain.mode?.kind !== "vendor_error") {
       LOGGER.debug({ chain: chain.id, mode: chain.mode?.kind ?? "" }, "the API is reachable again; a usage-limit retry keeps its instant");
       return;
@@ -544,7 +764,7 @@ export class VendorErrorRetry {
    */
   networkFaultOpened(): void {
     const chain = this.chain;
-    if (this.stopped || chain === undefined || this.handle === undefined) return;
+    if (this.stopped || chain === undefined || this.timer === undefined) return;
     if (chain.mode?.kind !== "vendor_error") {
       LOGGER.debug(
         { chain: chain.id, mode: chain.mode?.kind ?? "" },
@@ -587,13 +807,28 @@ export class VendorErrorRetry {
   }
 
   private open(failure: Failure): Chain {
-    const opened: Chain = { id: this.nextChainId++, mode: undefined, retries: 0, status: failure.status, answered: false, delivering: false };
+    const opened: Chain = {
+      id: this.nextChainId++,
+      mode: undefined,
+      retries: 0,
+      status: failure.status,
+      laterTurns: new Set(),
+      answered: false,
+      delivering: false,
+    };
     this.chain = opened;
     this.deps.standing(true);
     LOGGER.info(
       { chain: opened.id, turn_id: failure.turnId ?? "", retryable: failure.retryable, usage_limit: failure.usageLimit },
       "the turn ended on a failure Zettel retries; a retry chain opened",
     );
+    if (this.submitting.size > 0) {
+      opened.held = {};
+      LOGGER.debug(
+        { chain: opened.id, turn_ids: [...this.submitting].join(",") },
+        "the retry chain opened while a prompt was being submitted; it is held until the vendor takes or refuses that prompt",
+      );
+    }
     return opened;
   }
 
@@ -626,6 +861,10 @@ export class VendorErrorRetry {
   private latch(chain: Chain): void {
     this.cancelTimer();
     chain.mode = { kind: "network" };
+    if (chain.held !== undefined) {
+      chain.held.due = { kind: "network" };
+      return;
+    }
     this.latched = true;
     this.pending = { awaitingNetwork: true, attempt: chain.retries + 1, status: chain.status };
     this.deps.state(this.pending);
@@ -706,19 +945,48 @@ export class VendorErrorRetry {
     this.end(chain, LOGGER.message("the usage-limit failure names no exhausted allowance to wait for; the turn is not retried"), { detail });
   }
 
+  /** Make CHAIN's next retry DELAY_MS from now: stated, unless the vendor answered another turn since the failure. */
+  private schedule(chain: Chain, delayMs: number): void {
+    if (chain.answered) this.setTimer(chain, delayMs);
+    else this.arm(chain, delayMs);
+  }
+
+  /** Make CHAIN's next retry DELAY_MS from now, and state it; a held chain states nothing until its hold ends. */
   private arm(chain: Chain, delayMs: number): void {
-    this.setTimer(chain, delayMs);
-    this.pending = { attempt: chain.retries + 1, atMs: this.deps.nowMs() + delayMs, status: chain.status };
+    const atMs = this.setTimer(chain, delayMs);
+    if (chain.held !== undefined) return;
+    this.pending = { attempt: chain.retries + 1, atMs, status: chain.status };
     this.deps.state(this.pending);
   }
 
-  /** The one timer: CHAIN's retry is made DELAY_MS from now. It states nothing. */
-  private setTimer(chain: Chain, delayMs: number): void {
+  /**
+   * The one timer: CHAIN's retry is made DELAY_MS from now, or, while a
+   * submission holds the chain, that instant is noted for its refusal. It
+   * states nothing, and answers the instant.
+   */
+  private setTimer(chain: Chain, delayMs: number): number {
     this.cancelTimer();
-    this.handle = this.deps.scheduler.setTimeout(() => {
-      this.handle = undefined;
+    const atMs = this.deps.nowMs() + delayMs;
+    if (chain.held !== undefined) {
+      chain.held.due = { kind: "at", atMs };
+      return atMs;
+    }
+    const handle = this.deps.scheduler.setTimeout(() => {
+      this.timer = undefined;
       void this.retry(chain);
     }, delayMs);
+    this.timer = { handle, atMs };
+    return atMs;
+  }
+
+  /** State the retry being delivered: nothing once the vendor answered another turn, since no fault stands. */
+  private stateAttempt(chain: Chain): void {
+    if (chain.answered) {
+      this.unschedule();
+      return;
+    }
+    this.pending = { attempting: true, attempt: chain.retries + 1, status: chain.status };
+    this.deps.state(this.pending);
   }
 
   private async retry(chain: Chain): Promise<RetryNowOutcome> {
@@ -737,13 +1005,7 @@ export class VendorErrorRetry {
     // THE ATTEMPT IS STATED HERE, where it is made: the footer's "retrying
     // now" is this statement, not its countdown reaching zero (owner ruling,
     // 2026-10-21).
-    // NOT AFTER AN ANSWER: the vendor serves, so no fault is stated.
-    if (chain.answered) {
-      this.unschedule();
-    } else {
-      this.pending = { attempting: true, attempt, status: chain.status };
-      this.deps.state(this.pending);
-    }
+    this.stateAttempt(chain);
     let delivery: ShimPromptDelivery;
     chain.delivering = true;
     try {
@@ -752,7 +1014,9 @@ export class VendorErrorRetry {
       const cause = err instanceof Error ? err.message : String(err);
       if (this.chain !== chain) return { kind: "ended", detail: cause };
       const why = LOGGER.message("the vendor refused the retry prompt; Zettel stopped retrying and the turn keeps its failure");
-      this.abandon(chain, { why, cause, level: "error", fields: { attempt } }, () => this.giveUp(chain, why, cause, { attempt }));
+      this.endDelivery(chain, cause, () =>
+        this.abandon(chain, { why, cause, level: "error", fields: { attempt } }, () => this.giveUp(chain, why, cause, { attempt })),
+      );
       return { kind: "ended", detail: cause };
     } finally {
       chain.delivering = false;
@@ -769,8 +1033,7 @@ export class VendorErrorRetry {
         chain.awaiting = delivery.turnId;
         // WHATEVER A TURN'S END ARMED MEANWHILE is this retry's now.
         chain.answered = false;
-        this.cancelTimer();
-        this.latched = false;
+        this.clearDue(chain);
         this.unschedule();
         LOGGER.info(
           { chain: chain.id, attempt, turn_id: delivery.turnId, mode: chain.mode?.kind ?? "" },
@@ -781,20 +1044,38 @@ export class VendorErrorRetry {
         LOGGER.debug({ chain: chain.id, attempt, detail: delivery.detail }, "the main agent is busy; the retry asks again shortly");
         // A TURN THAT FAILED WHILE THE DELIVERY WAS AWAITED already decided
         // when the retry is made.
-        if (this.handle === undefined && !this.latched) {
-          if (chain.answered) this.setTimer(chain, VENDOR_ERROR_RETRY_BUSY_MS);
-          else this.arm(chain, VENDOR_ERROR_RETRY_BUSY_MS);
-        }
+        if (this.dueOf(chain) === undefined) this.schedule(chain, VENDOR_ERROR_RETRY_BUSY_MS);
         return { kind: "busy", detail: delivery.detail };
       case "unavailable":
         {
           const why = LOGGER.message("the session cannot take the retry prompt; the failed turn keeps its failure");
-          this.abandon(chain, { why, cause: delivery.detail, level: "error", fields: { attempt, detail: delivery.detail } }, () =>
-            this.end(chain, why, { attempt, detail: delivery.detail }),
+          this.endDelivery(chain, delivery.detail, () =>
+            this.abandon(chain, { why, cause: delivery.detail, level: "error", fields: { attempt, detail: delivery.detail } }, () =>
+              this.end(chain, why, { attempt, detail: delivery.detail }),
+            ),
           );
         }
         return { kind: "ended", detail: delivery.detail };
     }
+  }
+
+  /**
+   * End CHAIN, whose retry could not be delivered for CAUSE, by ENDING. While a
+   * submission holds the chain its answer comes first: a prompt the vendor
+   * takes is what continues the failed turn, and only a refused one leaves the
+   * failure standing. CAUSE is recorded here when it waits, since a prompt
+   * taken, a rollback or a stand-down ends the chain without running ENDING.
+   */
+  private endDelivery(chain: Chain, cause: string, ending: () => void): void {
+    if (chain.held === undefined) {
+      ending();
+      return;
+    }
+    chain.held.ending = ending;
+    LOGGER.info(
+      { chain: chain.id, attempt: chain.retries + 1, turn_ids: [...this.submitting].join(","), cause },
+      "the retry could not be delivered while a prompt is being submitted in its place; the retry chain ends should the vendor refuse that prompt",
+    );
   }
 
   /** The chain ran out: ERROR, because the turn's work is left undone. CAUSE says what ran out. */
@@ -810,7 +1091,9 @@ export class VendorErrorRetry {
    * A chain whose latest retry already ran made its promise good, and one
    * that promised nothing has nothing to take back: each ends as UNPROMISED
    * says. A stand-down records at INFO, as its end always did: standing down
-   * is the shim's own act, and the failure it leaves is drawn.
+   * is the shim's own act, and the failure it leaves is drawn. So does a
+   * rollback, which is the user's act and leaves no failure behind, and the end
+   * of a later turn the vendor answered ({@link endAtTurn}).
    */
   private abandon(chain: Chain, ending: ChainAbandonment, unpromised: () => void): void {
     const { why, cause, level, fields } = ending;
@@ -850,9 +1133,16 @@ export class VendorErrorRetry {
   }
 
   private cancelTimer(): void {
-    if (this.handle === undefined) return;
-    this.deps.scheduler.clearTimeout(this.handle);
-    this.handle = undefined;
+    if (this.timer === undefined) return;
+    this.deps.scheduler.clearTimeout(this.timer.handle);
+    this.timer = undefined;
+  }
+
+  /** Drop whatever CHAIN's next retry waits for: the timer, the latch, or what its hold noted. */
+  private clearDue(chain: Chain): void {
+    this.cancelTimer();
+    this.latched = false;
+    if (chain.held !== undefined) chain.held.due = undefined;
   }
 
   /** State that no retry is due, once, when one was. */

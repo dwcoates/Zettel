@@ -107,6 +107,10 @@ type wsState struct {
 	// failed stands the gate again, and the prompt then waits for the user's
 	// answer rather than starting another. Guarded by q.mu.
 	gatePassTurns map[ids.TurnID]struct{}
+	// gatePassJoined are the turns that joined the running pass, in order: a
+	// pass that ends with neither a session nor a failure starts another for
+	// them when the gate stands again. Guarded by q.mu.
+	gatePassJoined []ids.TurnID
 
 	// bringUps counts the revivals actually in flight for this workspace,
 	// from every caller -- the background one and the in-line one a hold's

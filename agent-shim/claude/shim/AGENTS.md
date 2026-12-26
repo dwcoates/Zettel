@@ -994,6 +994,20 @@ component (`shim-engine-keepalive-rewind`, cleared by the next rewind that
 lands) so the footer says what happened. The refusal never reaches the fold, so
 the feed shows the answer rather than "the run broke while executing".
 
+A plain resume that fails too has lost the query, and `resumePlainly` states
+that death itself (`query_died`), for a rewind and a rollback alike: no message
+loop is left to end and say it, and the daemon restarts the session only on
+that statement. A prompt that was still waiting for the rewind was never sent:
+its StartTurn is refused `query_dead` and its turn gets no terminal, whether the
+query died or the session stood down, so the daemon can deliver it again under
+the same turn id. A KillTurn for it waits until its rewind settled.
+
+**`query_dead` MEANS THE QUERY IS GONE FOR GOOD.** A StartTurn waits out a query
+that is only being replaced, on arrival and again before it opens its turn
+(`engine/turn.ts` `waitOutReplacement`): the daemon holds a prompt refused
+`query_dead` until the session restarts, which only a stated death or a
+stand-down brings.
+
 ## The keep-alive turn scope: what the keep-alive produced, and who may see it
 
 A keep-alive turn is NEVER served to anyone: not its prompt, its reply, its
@@ -1788,8 +1802,8 @@ network resume uses.
 - **The schedule is stated on the session stream**
   (`SessionUpdate.vendor_error_retry`, a replayed level in
   `src/engine/pushes.ts`): the retry made next, its instant and the failure
-  it retries, or none while no retry is due (the chain ended, its usage is
-  being read, or its latest retry runs as a turn).
+  it retries, or none while no retry is due (the chain ended, a prompt being
+  submitted holds it, or its latest retry runs as a turn).
 - **`RetryVendorErrorNow` makes the pending retry at once** (RET in an empty
   composer). It answers `retried`, `nothing_scheduled`, `busy` (the main agent
   was busy; asked again shortly) or `ended` (the chain could not deliver and
@@ -1797,18 +1811,43 @@ network resume uses.
 - **The retry is an adopted turn with a marked prompt**
   (`src/engine/vendor-error-retry-prompt.ts`, `<!--zettel:vendor-error-retry-->`)
   asking the main agent to continue where it left off. It is delivered only on
-  an idle main agent; a busy one makes it ask again five seconds later.
+  an idle main agent; a busy one makes it ask again five seconds later. A query
+  being replaced (a rollback, a keep-alive's rewind) counts as busy, never as a
+  session that cannot take the prompt, which would end the chain. A `StartTurn`
+  that lands meanwhile waits for the replacement
+  (`TurnEngine.waitOutReplacement`), and the retry whose rewind it was
+  withdraws.
+- **A prompt takes the retry's place only once the vendor took the prompt.**
+  `VendorErrorRetry.yieldTo` wraps every submission of someone else's prompt
+  (a `StartTurn`'s, and one joining a running turn): the chain is held while
+  it is awaited, ends when the vendor takes the prompt, and goes on when the
+  vendor refuses it. A chain that opens while a submission is awaited opens
+  held. The daemon awaits the promised retry
+  (`daemon/internal/sessionwatcher/retrychain.go`) until a turn ends or the
+  retry is abandoned, so a chain dropped at the submission left it waiting on
+  a retry nobody would make.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`
-  or a prompt typed on claude.ai (someone else's prompt; one that fails the same way opens a fresh chain),
-  and at stand-down or the vendor query dying. A keep-alive turn is never
-  counted.
+  the vendor took or a prompt typed on claude.ai (someone else's prompt; one
+  that fails the same way opens a fresh chain), on a rollback that drops its
+  failed turn, and at stand-down or the vendor query dying. A keep-alive turn
+  is never counted.
+- **A rollback past the failed turn abandons its retry**
+  (`VendorErrorRetry.rolledBack`, called once the vendor booted at the cut), and
+  the abandonment is stated, so the daemon stops awaiting it. A refused or
+  failed rollback, and one that keeps the failed turn, leaves a retry that
+  still waits. A turn running is interrupted by the rollback before the vendor
+  judges the cut, which ends the chain either way when that turn is the retry,
+  or one the vendor answered since the failure. A rollback
+  and a retry's delivery are never under way together: `rollBackSession` waits
+  for a shim prompt being delivered (`shimDeliveries`), which is then not sent.
 - **An answer in another turn withdraws the schedule, never the work**
   (2026-12-23). A turn the vendor started itself, or the shim's network
   resume, submits no prompt, so it does not end the chain. Its first answer to
   the main agent (`answersMainAgent`) voids whatever the retry waited for, so
   none is stated, and the retry is made as soon as the main agent is free,
   asked for every five seconds. A turn that then fails retryably is the
-  chain's next failure; one that is stopped or fails otherwise ends the chain.
+  chain's next failure; one that is stopped or fails otherwise ends the chain,
+  and states the abandonment, since the promised retry was never made.
 - **Every transition is one record** under `shim.engine.vendor_error_retry`.
   Running out of window, of tail, or the vendor refusing the retry prompt is
   ERROR, because the turn's work is left undone.

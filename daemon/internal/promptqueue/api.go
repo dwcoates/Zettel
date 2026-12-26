@@ -93,6 +93,15 @@ var (
 	// prompt was delivered and answered when it was first sent, so the entry is
 	// retired as delivered and its turn closed; nothing is started.
 	ErrPromptRecorded = errors.New("promptqueue: the vendor already recorded the turn's prompt")
+	// ErrShimQueryDead is the SHIM's own refusal of a delivery because its
+	// vendor query is gone for good (StartTurnFailure.query_dead): a query only
+	// being replaced is waited for inside the shim. Nothing in the shim brings
+	// a lost query back, so the daemon restarts the session for the death
+	// (daemon/AGENTS.md, "A dead vendor query is restarted by the daemon"). The
+	// sender's typed refusal answers errors.Is against it, and like a
+	// no_session refusal it is HELD under the reconnect hold, which the
+	// restarted session's coming up releases.
+	ErrShimQueryDead = errors.New("promptqueue: the shim's vendor query is dead")
 	// ErrShimDied is a delivery that failed because the shim DIED under it:
 	// the session read live when the prompt arrived, and the shim was gone
 	// by the time StartTurn reached it. The sender's error answers errors.Is
@@ -1042,11 +1051,14 @@ type TurnStops interface {
 	// that a workspace whose session is not up yet is not answered "nothing
 	// running" while its accepted turn stands.
 	RevivalTurn(ctx context.Context, ws ids.WorkspaceID) (ids.TurnID, bool, error)
-	// AwaitTurnStarted returns once no call that opens TURN on WS stands: the
-	// shim has the turn, or its start failed. A kill for the turn waits on it,
-	// so the kill can never reach the shim ahead of the start and find no
-	// turn open. It answers ctx's error when ctx ends first.
-	AwaitTurnStarted(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) error
+	// WithdrawUnstartedTurn returns once no call that opens TURN on WS stands:
+	// the shim has the turn, or its start failed. A kill for the turn waits on
+	// it, so the kill can never reach the shim ahead of the start and find no
+	// turn open. It reports true when no session took the start: the prompt was
+	// held for the session's next coming up, and is withdrawn, so the stopped
+	// turn never runs and there is nothing to kill. It answers ctx's error when
+	// ctx ends first.
+	WithdrawUnstartedTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error)
 	// OnTurnStopping tells the queue the shim confirmed the kill of TURN, the
 	// running turn of WS: until TURN closes, no prompt is classified against
 	// it, sent to join it, or sent to interrupt it again. What is submitted

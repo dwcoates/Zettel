@@ -114,7 +114,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender
 		// turn so no workspace is left showing a `submitting` phase for a turn
 		// that never ran.
 		q.retireOpenedTurn(sub, watcher)
-		if errors.Is(err, ErrShimHasNoSession) || errors.Is(err, ErrShimDied) || errors.Is(err, ErrShimStoodDown) || errors.Is(err, ErrSessionNotWatched) {
+		if noSessionTook(err) {
 			return q.holdForReconnect(ctx, sub, err, log)
 		}
 		if errors.Is(err, ErrPromptRecorded) {
@@ -403,8 +403,17 @@ func (q *queue) startTurn(ctx context.Context, sender Sender, sub Submission, lo
 	return sender.StartInterjection(ctx, sub.Turn, sub.Said, sub.Origin, sentBy, interruptionNote)
 }
 
-// holdForReconnect parks a delivery the SHIM refused because it holds no
-// session: the daemon believed the session up, and it was not. The prompt is
+// noSessionTook reports whether CAUSE is a delivery no session took, though
+// the daemon believed one up: the session's next coming up delivers the prompt,
+// so it is held for that (holdForReconnect) rather than refused.
+func noSessionTook(cause error) bool {
+	return errors.Is(cause, ErrShimHasNoSession) || errors.Is(cause, ErrShimQueryDead) || errors.Is(cause, ErrShimDied) ||
+		errors.Is(cause, ErrShimStoodDown) || errors.Is(cause, ErrSessionNotWatched)
+}
+
+// holdForReconnect parks a delivery no session took (noSessionTook), such as
+// one the SHIM refused because it holds none: the daemon believed the session
+// up, and it was not. The prompt is
 // never lost (2026-10-02: one was drawn in the feed and then refused
 // `no_session`): the row mirrored on acceptance is taken back down, and the
 // prompt waits under the reconnect hold -- its standing hold re-stamped, or a
@@ -417,6 +426,9 @@ func (q *queue) holdForReconnect(ctx context.Context, sub Submission, cause erro
 		why = logsite.Msg("the shim died under the delivery; the prompt is held until the revived session comes up")
 	case errors.Is(cause, ErrShimStoodDown):
 		why = logsite.Msg("this daemon stood the shim down under the delivery; the prompt is held until the session comes up again")
+	case errors.Is(cause, ErrShimQueryDead):
+		// AFTER THE STAND-DOWN: a shim going refuses `query_dead` too, and is not restarted for it.
+		why = logsite.Msg("the session's vendor query is dead; the prompt is held until the restarted session comes up")
 	case errors.Is(cause, ErrSessionNotWatched):
 		why = logsite.Msg("no watch stood to see the turn; the prompt is held until the session comes up again")
 	}

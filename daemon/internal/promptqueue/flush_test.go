@@ -298,7 +298,7 @@ func TestAFlushedJoinTheShimRefusesLeavesItAndEverythingBehindItHeld(t *testing.
 	// Arrange
 	h := newHarness(t)
 	queuedBehind(t, h, "t1", "t2")
-	h.sender.joinErr = errors.New("query_dead")
+	h.sender.joinErr = errors.New("internal")
 
 	// Act
 	flush(t, h)
@@ -309,6 +309,24 @@ func TestAFlushedJoinTheShimRefusesLeavesItAndEverythingBehindItHeld(t *testing.
 	}
 	if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd {
 		t.Fatalf("verdict = %+v, want t1 waiting for the turn's end", c)
+	}
+}
+
+func TestAFlushStopsAtAPromptRefusedForADeadVendorQuery(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	queuedBehind(t, h, "t1", "t2")
+	h.sender.joinErr = errShimQueryDead
+
+	// Act
+	flush(t, h)
+
+	// Assert
+	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+		t.Fatalf("t1's hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
+	}
+	if t2 := h.db.hold("t2"); t2.Tombstone != nil || t2.Hold != nil {
+		t.Fatalf("t2's hold = %+v, want it held as it was", t2)
 	}
 }
 

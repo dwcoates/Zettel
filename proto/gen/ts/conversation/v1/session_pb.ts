@@ -1208,8 +1208,9 @@ export type SessionVendorErrorRetry = Message<"conversation.v1.SessionVendorErro
    * either waiting for an instant, waiting for the network, or being made.
    * UNSET when no retry is pending: no failed turn is being retried, the
    * latest retry is running as a turn, or the vendor has answered another turn
-   * since the failure, and the retry waits only for the main agent to be free. `abandoned` is the one arm that also
-   * states no retry is pending, and names the failure left standing.
+   * since the failure, and the retry waits only for the main agent to be free.
+   * `abandoned` is the one arm that also states no retry is pending, and names
+   * the failed turn whose retry was never made.
    *
    * @generated from oneof conversation.v1.SessionVendorErrorRetry.stated
    */
@@ -1250,10 +1251,13 @@ export type SessionVendorErrorRetry = Message<"conversation.v1.SessionVendorErro
     /**
      * The chain ended WITHOUT the retry its failed turn was promised
      * (conversation.v1.AgentFailure.retry_promised): the retry prompt could not
-     * be delivered, or the shim stood down while the retry waited. No retry
-     * is pending, and the failed turn's failure stands. It stands until the
-     * next statement replaces it, and is restated on every WatchSession open
-     * like every other statement of this level.
+     * be delivered, the shim stood down while the retry waited, a later turn the
+     * vendor answered was stopped or failed before the retry was made, or a
+     * rollback (conversation.v1.SessionRollbackSettled) dropped the failed
+     * turn. No retry is pending. The failed turn's failure stands, unless a rollback
+     * dropped the turn: the failure is gone with it. The statement stands until
+     * the next one replaces it, and is restated on every WatchSession open like
+     * every other statement of this level.
      *
      * @generated from field: conversation.v1.SessionVendorErrorRetryAbandoned abandoned = 4;
      */
@@ -1282,7 +1286,9 @@ export type SessionVendorErrorRetryAbandoned = Message<"conversation.v1.SessionV
   /**
    * The turn whose failure was promised the retry: the chain's latest failed
    * turn, whose terminal carries AgentFailure.retry_promised. A consumer draws
-   * that turn's failure now.
+   * that turn's failure now. Where a rollback dropped the turn
+   * (conversation.v1.SessionRollbackSettled.dropped_turns), the conversation no
+   * longer holds it: a consumer stops awaiting the retry and draws no failure.
    *
    * @generated from field: conversation.v1.TurnId failed_turn = 1;
    */

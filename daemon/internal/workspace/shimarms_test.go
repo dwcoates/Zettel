@@ -457,7 +457,7 @@ func TestAStartTurnNoSessionRefusalMatchesTheQueuesReconnectSentinel(t *testing.
 		want    bool
 	}{
 		{"StartTurn no_session", &ShimRefusal{Verb: "StartTurn", Arm: ArmShimNoSession}, true},
-		{"StartTurn query_dead", &ShimRefusal{Verb: "StartTurn", Arm: "query_dead"}, false},
+		{"StartTurn query_dead", &ShimRefusal{Verb: "StartTurn", Arm: ArmShimQueryDead}, false},
 		{"SetSessionModel no_session", &ShimRefusal{Verb: "SetSessionModel", Arm: ArmShimNoSession}, false},
 	}
 	for _, tt := range tests {
@@ -468,6 +468,30 @@ func TestAStartTurnNoSessionRefusalMatchesTheQueuesReconnectSentinel(t *testing.
 			// Assert.
 			if got != tt.want {
 				t.Fatalf("errors.Is(..., ErrShimHasNoSession) = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAStartTurnQueryDeadRefusalMatchesTheQueuesSentinel(t *testing.T) {
+	tests := []struct {
+		name    string
+		refusal *ShimRefusal
+		want    bool
+	}{
+		{"StartTurn query_dead", &ShimRefusal{Verb: "StartTurn", Arm: ArmShimQueryDead}, true},
+		{"StartTurn no_session", &ShimRefusal{Verb: "StartTurn", Arm: ArmShimNoSession}, false},
+		{"StartTurn vendor_refused", &ShimRefusal{Verb: "StartTurn", Arm: "vendor_refused"}, false},
+		{"UpdateAgent query_dead", &ShimRefusal{Verb: "UpdateAgent", Arm: ArmShimQueryDead}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange in the table. Act.
+			got := errors.Is(fmt.Errorf("deliver: %w", tt.refusal), promptqueue.ErrShimQueryDead)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("errors.Is(..., ErrShimQueryDead) = %v, want %v", got, tt.want)
 			}
 		})
 	}

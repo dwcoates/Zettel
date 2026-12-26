@@ -2,6 +2,7 @@ package promptqueue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -50,6 +51,37 @@ func (q *queue) closeTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 	}
 	q.turnClosed(ws, turn, wsm.RecordedClose{How: how, At: at}, func() (dlog.Logger, bool) { return log, true })
 	return err
+}
+
+// closeUndelivered closes, as withdrawn, the row of TURN, a prompt of WS that
+// is retired with nothing delivered.
+//
+// A START NO SESSION TOOK LEAVES THE TURN'S ROW OPEN, since the prompt is
+// still to run under it (holdForReconnect). A prompt retired instead is never
+// run, so no terminal ever closes that row: a read of the workspace's open
+// turns named it as running for good, and the next boot closed it as cut and
+// had the session "continue" a prompt the user had stopped. A prompt that was
+// never started has no row, and a row already closed stays as it closed. A row
+// a standing call is starting is that call's to settle. The caller holds the
+// delivery lock.
+func (q *queue) closeUndelivered(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) error {
+	if call, standing := q.standingCall(ws); standing && call.turn == turn {
+		log.Debug(opTurnEnded, "a call has the retired prompt's turn; its row is left to the call", dlog.Context{"turn": string(turn), "call": call.what})
+		return nil
+	}
+	row, err := q.deps.DB.Turn(ctx, ws, turn)
+	switch {
+	case errors.Is(err, wsm.ErrNotFound):
+		return nil
+	case err != nil:
+		log.Error(opTurnEnded, "could not read whether a retired prompt's turn stands open; a start no session took would leave it so", dlog.Context{
+			"turn": string(turn), "cause": err.Error(),
+		})
+		return fmt.Errorf("read the turn %q of a retired prompt on %q: %w", turn, ws, err)
+	case row.Close != nil:
+		return nil
+	}
+	return q.closeTurn(ctx, ws, turn, wsm.CloseWithdrawn, log)
 }
 
 // turnClosed is what every close of a turn's row is followed by: the feed

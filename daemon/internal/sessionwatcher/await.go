@@ -19,8 +19,8 @@ var ErrWatcherClosed = errors.New("sessionwatcher: the watcher closed while a wa
 
 // ErrClosedBeforeTurn is what a turn wait answers when the watcher closed
 // while it waited on a turn this watcher NEVER HAD IN HAND (hadTurnLocked): no
-// caller recorded the turn as going to the shim through it, and no stream or
-// session fact named it. Every path that sends a turn to the shim records it
+// caller recorded the turn as going to the shim through it, or every start of
+// it failed, and no stream or session fact named it. Every path that sends a turn to the shim records it
 // here first, under the watcher's lock, so the close proves the turn was not
 // delivered through this watcher -- a turn held for a session still coming up
 // is one the NEXT watcher may run. It wraps ErrWatcherClosed, so a caller that
@@ -384,8 +384,13 @@ func (w *watcher) closedErrLocked(turn ids.TurnID) error {
 // prompt or a page (knownTurns, which every one of those writes), ended here
 // (closedTurns), or named open at the adoption (openAtAttach). It is the ONE
 // judgement ErrClosedBeforeTurn rests on, so every way a watcher takes a turn
-// answers here.
+// answers here. A turn whose start failed is not in hand until something names
+// it again (refusedTurns): the prompt is held, and the session's next watcher
+// may run it.
 func (w *watcher) hadTurnLocked(turn ids.TurnID) bool {
+	if _, refused := w.refusedTurns[turn]; refused {
+		return false
+	}
 	if w.turn != nil && *w.turn == turn {
 		return true
 	}

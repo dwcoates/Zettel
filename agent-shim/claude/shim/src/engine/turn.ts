@@ -158,6 +158,14 @@ export interface BashWatch {
  */
 type StartTimes = StepTimes<"waited" | "lookup" | "write" | "page" | "submit">;
 
+/** A prompt was to be sent and the session holds no query: nothing of it reached the vendor. */
+export class NoQueryError extends Error {
+  constructor() {
+    super("shim session: no query is accepting prompts");
+    this.name = "NoQueryError";
+  }
+}
+
 /** What the turn verbs need from the session that owns them. */
 export interface SessionContext {
   readonly persistence: Persistence;
@@ -196,7 +204,26 @@ export interface SessionContext {
    * any cadence beat that could take the slot again.
    */
   shimTurnEnded(): Promise<void> | undefined;
-  /** How long a `StartTurn` waits behind a keep-alive before refusing, loudly. */
+  /**
+   * Settles once no replacement of the vendor query is under way that a
+   * `StartTurn` could meet with no turn of the shim's own in the send slot: a
+   * rewind made for the shim's own prompt, the manual keep-alive reset, or the
+   * reopening after a refused rewind. Absence when none is.
+   *
+   * IT SETTLES WHETHER THE REPLACEMENT OPENED A QUERY OR FAILED: `query()`
+   * says which. It never rejects.
+   */
+  queryReplaced(): Promise<void> | undefined;
+  /**
+   * Whether the open turn's prompt still waits for its own rewind to bind the
+   * query it is sent on: the turn holds the send slot, and nothing of it
+   * reached the vendor.
+   */
+  promptUnsent(): boolean;
+  /**
+   * How long a `StartTurn` waits, behind a keep-alive and then a query being
+   * replaced together, before refusing, loudly.
+   */
   readonly keepaliveYieldBudgetMs: number;
   /**
    * Push `prompt` into the vendor's input as the send of `turn` while `into`,
@@ -453,11 +480,55 @@ const KILL_AWAITS_START_BUDGET_MS = 1_000;
  * vendor 5xx storm it stays open across the vendor's own retries, each
  * `retry_after` measured at ~35-39s. Two minutes is ~3x one such retry, and
  * roughly the bound the daemon's retired re-drive held (24 attempts, ~103s).
+ *
+ * A QUERY BEING REPLACED IS WAITED OUT WITHIN THE SAME BOUND. The replacement
+ * bounds its own wait for the old vendor child's exit (engine/session.ts
+ * VENDOR_EXIT_BOUND_MS, 14s) and opens the new query without a bound of its own.
  */
 export const KEEPALIVE_YIELD_BUDGET_MS = 120_000;
 
-/** How a wait behind the shim's own keep-alive ended. */
-type KeepaliveWait = "free" | "expired" | "abandoned";
+/** How a `StartTurn`'s wait ended: what it waited for came, its bound ran out, or its caller left. */
+type StartWaitEnd = "free" | "expired" | "abandoned";
+
+/**
+ * What every wait of one `StartTurn` shares: ONE bound, running from its first
+ * wait, and the caller's own signal. A start that waits twice (a keep-alive,
+ * then the query being replaced) is still held no longer than the bound.
+ */
+class StartWait {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private onAbort: (() => void) | undefined;
+  private cut: Promise<StartWaitEnd> | undefined;
+
+  constructor(
+    readonly budgetMs: number,
+    private readonly signal: AbortSignal | undefined,
+  ) {}
+
+  /** Wait for AWAITED, which never rejects, or for what cuts the wait short. */
+  until(awaited: Promise<void>): Promise<StartWaitEnd> {
+    this.cut ??= this.arm();
+    return Promise.race([awaited.then((): StartWaitEnd => "free"), this.cut]);
+  }
+
+  /** Let go of the timer and the signal, once the start waits for nothing more. */
+  close(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    if (this.onAbort !== undefined) this.signal?.removeEventListener("abort", this.onAbort);
+  }
+
+  private arm(): Promise<StartWaitEnd> {
+    return new Promise<StartWaitEnd>((resolve) => {
+      if (this.signal?.aborted === true) {
+        resolve("abandoned");
+        return;
+      }
+      this.timer = setTimeout(() => resolve("expired"), this.budgetMs);
+      this.onAbort = () => resolve("abandoned");
+      this.signal?.addEventListener("abort", this.onAbort, { once: true });
+    });
+  }
+}
 
 /**
  * How many accepted turn ids the shim remembers, newest last.
@@ -528,7 +599,7 @@ export class TurnEngine {
    * start succeeded, and the same `no_turn_open` it would have given anyway if
    * the start was refused.
    */
-  private starting: { turn: string; settled: Promise<void>; behindKeepalive: boolean } | undefined;
+  private starting: { turn: string; settled: Promise<void>; waits: boolean } | undefined;
 
   /**
    * The turn ids this shim accepted, oldest first, bounded by
@@ -578,9 +649,9 @@ export class TurnEngine {
       settled: new Promise<void>((resolve) => {
         settle = resolve;
       }),
-      // Read NOW, synchronously: once the mark is down no beat can open a
-      // keep-alive, so the answer cannot change under a kill that reads it.
-      behindKeepalive: this.session.shimTurnEnded() !== undefined,
+      // Set the moment the start begins to wait on its own bound, on arrival or
+      // later, so a kill waiting for it gives it that bound too (awaitStartOf).
+      waits: false,
     };
     this.starting = starting;
     try {
@@ -686,6 +757,16 @@ export class TurnEngine {
     request: shimv1.StartTurnRequest,
     signal: AbortSignal | undefined,
   ): Promise<shimv1.StartTurnResponse> {
+    const wait = new StartWait(this.session.keepaliveYieldBudgetMs, signal);
+    try {
+      return await this.openTurnOnceFree(request, wait);
+    } finally {
+      wait.close();
+    }
+  }
+
+  /** The start itself, each of its waits held to WAIT's one bound. */
+  private async openTurnOnceFree(request: shimv1.StartTurnRequest, wait: StartWait): Promise<shimv1.StartTurnResponse> {
     const requested = request.turn?.value ?? "";
     const times: StartTimes = new StepTimes(() => this.session.nowMs());
     // FIRST, BEFORE ANY OTHER CHECK: the shim's own turn in the slot is
@@ -695,19 +776,17 @@ export class TurnEngine {
     // A SHIM-AUTHORED PROMPT: that turn is the main agent's real work, which
     // runs as long as the work does, so the join folds into it like into any
     // running turn rather than waiting out a bound sized for a keep-alive.
-    const waited = joinsShimPrompt(request, this.session.openTurn()) ? "free" : await this.waitOutShimTurn(requested, signal);
-    if (waited === "expired") {
-      return startTurnRefused(
-        { kind: "vendorRefused" },
-        `the session did not become free to take turn ${requested} within ${this.session.keepaliveYieldBudgetMs}ms`,
-      );
-    }
-    if (waited === "abandoned") {
-      return startTurnRefused(
-        { kind: "vendorRefused" },
-        `the caller abandoned turn ${requested} before the session was free to take it; nothing was delivered`,
-      );
-    }
+    //
+    // THEN A QUERY BEING REPLACED IS WAITED OUT, a join's included: there is no
+    // query only for the moment. Whatever changed meanwhile is judged below, and
+    // a replacement that failed leaves no query, which answers `query_dead`.
+    //
+    // LOOPED ON THE SESSION'S OWN ANSWER, read in the same step as what follows
+    // it: a replacement that begins as another settles is waited out too.
+    let waited: StartWaitEnd = "free";
+    if (!joinsShimPrompt(request, this.session.openTurn())) waited = await this.waitOutShimTurn(requested, wait);
+    while (waited === "free" && this.session.queryReplaced() !== undefined) waited = await this.waitOutReplacement(requested, wait, "arrival");
+    if (waited !== "free") return this.waitRefused(waited, requested, wait);
     times.ended("waited");
     const identity = this.session.identity();
     if (identity === undefined) {
@@ -835,6 +914,15 @@ export class TurnEngine {
           ? unreadOpeningPage(identity.agentId, paged.error)
           : await this.openingPage(identity.agentId, opening);
     times.ended("page");
+    // A REPLACEMENT CAN HAVE BEGUN DURING THE AWAITS: the vendor refuses a
+    // rewind only once it booted, and the reopening after it finds no turn in
+    // the slot. It is waited out HERE, before the turn takes the slot, so a
+    // death or a stand-down meanwhile finds no turn to end; and everything from
+    // here to the push, or to the start's own rewind, runs in one step.
+    while (this.session.queryReplaced() !== undefined) {
+      const again = await this.waitOutReplacement(requested, wait, "send");
+      if (again !== "free") return this.waitRefused(again, requested, wait);
+    }
     // THE SLOT IS JUDGED AGAIN AFTER THE AWAITS. The vendor can start a turn of
     // its own while this start writes its prompt row and reads its page, and
     // the shim adopts that turn into the slot (engine/session.ts). Opening this
@@ -864,6 +952,9 @@ export class TurnEngine {
         `turn ${taken.id.value} took the send slot while turn ${requested} was being started; nothing was delivered`,
       );
     }
+    if (this.session.query() === undefined) {
+      return this.queryLost(requested, "the vendor query died while the turn was being started");
+    }
     const opened: OpenTurn = {
       id: turn,
       keepalive: false,
@@ -877,6 +968,7 @@ export class TurnEngine {
     } catch (err) {
       this.session.releaseTurn(opened);
       const detail = err instanceof Error ? err.message : String(err);
+      if (err instanceof NoQueryError) return this.queryLost(requested, detail);
       LOGGER.error({ turn_id: turn.value, cause: detail }, "the vendor refused the prompt");
       return startTurnRefused({ kind: "vendorRefused" }, detail);
     }
@@ -887,6 +979,31 @@ export class TurnEngine {
       "opened a turn, delivered its prompt, and painted the opening page",
     );
     return startTurnAccepted(prompt, page);
+  }
+
+  /**
+   * The refusal of a start whose query was lost while it was under way: the
+   * answer a start after the death gets, so the daemon holds the prompt for the
+   * session it restarts.
+   */
+  private queryLost(turn: string, detail: string): shimv1.StartTurnResponse {
+    LOGGER.info({ turn_id: turn, cause: detail }, "the vendor query was lost before the prompt was sent; refused the turn query_dead");
+    return startTurnRefused({ kind: "queryDead" }, detail);
+  }
+
+  /** The refusal of a start whose wait ended with the session not free for it. */
+  private waitRefused(ended: Exclude<StartWaitEnd, "free">, turn: string, wait: StartWait): shimv1.StartTurnResponse {
+    return startTurnRefused(
+      { kind: "vendorRefused" },
+      ended === "expired"
+        ? `the session did not become free to take turn ${turn} within ${wait.budgetMs}ms`
+        : `the caller abandoned turn ${turn} before the session was free to take it; nothing was delivered`,
+    );
+  }
+
+  /** The start being processed waits on its own bound from here ({@link awaitStartOf}). */
+  private noteStartWaits(): void {
+    if (this.starting !== undefined) this.starting.waits = true;
   }
 
   /**
@@ -984,10 +1101,11 @@ export class TurnEngine {
    *     call — so the turn is never delivered behind its back. INFO: the
    *     caller left; nothing is wrong with the session.
    */
-  private async waitOutShimTurn(turn: string, signal: AbortSignal | undefined): Promise<KeepaliveWait> {
+  private async waitOutShimTurn(turn: string, wait: StartWait): Promise<StartWaitEnd> {
     const ended = this.session.shimTurnEnded();
     if (ended === undefined) return "free";
-    const budgetMs = this.session.keepaliveYieldBudgetMs;
+    this.noteStartWaits();
+    const { budgetMs } = wait;
     const holder = this.session.openTurn();
     if (holder === undefined) {
       // shimTurnEnded answers a promise only while the slot holds a shim turn.
@@ -999,40 +1117,59 @@ export class TurnEngine {
       "a StartTurn arrived while the shim's own turn runs; it waits for that turn to end, then opens its turn",
     );
     if (holder?.keepalive) await this.interruptKeepalive(holder, turn);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onAbort: (() => void) | undefined;
-    const expired = new Promise<KeepaliveWait>((resolve) => {
-      timer = setTimeout(() => resolve("expired"), budgetMs);
-    });
-    const abandoned = new Promise<KeepaliveWait>((resolve) => {
-      if (signal === undefined) return;
-      if (signal.aborted) {
-        resolve("abandoned");
-        return;
-      }
-      onAbort = () => resolve("abandoned");
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      const outcome = await Promise.race([ended.then((): KeepaliveWait => "free"), expired, abandoned]);
-      if (outcome === "expired") {
-        LOGGER.error(
-          { turn_id: turn, budget_ms: budgetMs, shim_turn: behind, detail: "the shim's own turn never left the send slot" },
-          "a StartTurn waited out its budget behind the shim's own turn; refusing the turn undelivered",
-        );
-      } else if (outcome === "abandoned") {
-        LOGGER.info(
-          { turn_id: turn },
-          "the caller abandoned a StartTurn while it waited behind the shim's own turn; nothing was delivered",
-        );
-      } else {
-        LOGGER.debug({ turn_id: turn }, "the shim's own turn left the send slot; the waiting StartTurn opens its turn");
-      }
-      return outcome;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-      if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+    const outcome = await wait.until(ended);
+    if (outcome === "expired") {
+      LOGGER.error(
+        { turn_id: turn, budget_ms: budgetMs, shim_turn: behind, detail: "the shim's own turn never left the send slot" },
+        "a StartTurn waited out its budget behind the shim's own turn; refusing the turn undelivered",
+      );
+    } else if (outcome === "abandoned") {
+      LOGGER.info(
+        { turn_id: turn },
+        "the caller abandoned a StartTurn while it waited behind the shim's own turn; nothing was delivered",
+      );
+    } else {
+      LOGGER.debug({ turn_id: turn }, "the shim's own turn left the send slot; the waiting StartTurn opens its turn");
     }
+    return outcome;
+  }
+
+  /**
+   * Wait for the vendor query being replaced, when one is, until the new one is
+   * bound or the replacement failed ({@link SessionContext.queryReplaced}).
+   *
+   * A SESSION HAS NO QUERY WHILE ONE IS REPLACED, and a start judged then was
+   * refused `query_dead` for a query a moment from being back. BEFORE says
+   * which of the start's two judgements the wait precedes. No turn is open yet
+   * at either, so an expired or abandoned wait leaves none behind, as in
+   * {@link waitOutShimTurn}; before the send the prompt's row is written.
+   */
+  private async waitOutReplacement(turn: string, wait: StartWait, before: "arrival" | "send"): Promise<StartWaitEnd> {
+    const replaced = this.session.queryReplaced();
+    if (replaced === undefined) return "free";
+    this.noteStartWaits();
+    LOGGER.info(
+      { turn_id: turn, budget_ms: wait.budgetMs, before },
+      "a StartTurn arrived while the vendor query is being replaced; it waits for the replacement, then opens its turn",
+    );
+    const outcome = await wait.until(replaced);
+    if (outcome === "expired") {
+      LOGGER.error(
+        { turn_id: turn, budget_ms: wait.budgetMs, detail: "the replacement neither bound a new query nor failed" },
+        "a StartTurn waited out its budget for the vendor query being replaced; refusing the turn undelivered",
+      );
+    } else if (outcome === "abandoned") {
+      LOGGER.info(
+        { turn_id: turn },
+        "the caller abandoned a StartTurn while it waited for the vendor query being replaced; nothing was delivered",
+      );
+    } else {
+      LOGGER.debug(
+        { turn_id: turn, query: this.session.query() !== undefined },
+        "the replacement of the vendor query settled; the waiting StartTurn is judged on what it left",
+      );
+    }
+    return outcome;
   }
 
   /**
@@ -1490,28 +1627,47 @@ export class TurnEngine {
    * start that never settles is a fault, and the kill then proceeds on what
    * the session actually holds, which is never worse than not having waited.
    *
-   * A START WAITING BEHIND THE SHIM'S KEEP-ALIVE IS STILL JUST A START. The
-   * kill waits for it exactly as for any other, over the start's own bound
-   * plus the ordinary one, so the daemon sees what it always sees: the turn
+   * A START WAITING BEHIND THE SHIM'S KEEP-ALIVE, or for the vendor query being
+   * replaced, IS STILL JUST A START. The
+   * kill waits for it exactly as for any other, over the ordinary bound plus
+   * the start's own, so the daemon sees what it always sees: the turn
    * opens, and the kill then interrupts it. Cutting the wait short here would
-   * leave the start to open a turn the kill had already answered for.
+   * leave the start to open a turn the kill had already answered for. Whether
+   * the start waits is read as the ordinary bound runs out, since it can begin
+   * to wait after the kill arrived.
+   *
+   * SO IS ONE WHOSE OWN REWIND STILL REPLACES THE QUERY
+   * ({@link SessionContext.promptUnsent}): its turn is open, but nothing of it
+   * reached the vendor. Interrupting it then would conclude a turn whose start
+   * may yet be refused, and the daemon delivers a refused prompt again under
+   * the same turn id.
    */
   private async awaitStartOf(turn: string): Promise<void> {
     const starting = this.starting;
     if (starting === undefined || starting.turn !== turn || turn === "") return;
-    const budgetMs = starting.behindKeepalive
-      ? this.session.keepaliveYieldBudgetMs + KILL_AWAITS_START_BUDGET_MS
-      : KILL_AWAITS_START_BUDGET_MS;
+    let budgetMs = KILL_AWAITS_START_BUDGET_MS;
     LOGGER.debug(
-      { turn_id: turn, budget_ms: budgetMs },
+      { turn_id: turn, budget_ms: budgetMs, start_waits: starting.waits },
       "KillTurn names the turn whose StartTurn is still being processed; waiting for the start to settle",
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<"expired">((resolve) => {
-      timer = setTimeout(() => resolve("expired"), budgetMs);
-    });
+    const settledWithin = (boundMs: number): Promise<"settled" | "expired"> =>
+      Promise.race([
+        starting.settled.then(() => "settled" as const),
+        new Promise<"expired">((resolve) => {
+          timer = setTimeout(() => resolve("expired"), boundMs);
+        }),
+      ]);
     try {
-      const outcome = await Promise.race([starting.settled.then(() => "settled" as const), expired]);
+      let outcome = await settledWithin(budgetMs);
+      if (outcome === "expired" && (starting.waits || this.session.promptUnsent())) {
+        budgetMs += this.session.keepaliveYieldBudgetMs;
+        LOGGER.debug(
+          { turn_id: turn, budget_ms: budgetMs },
+          "the StartTurn a KillTurn waits for is itself waiting for the session to be free; the kill waits out the start's own bound too",
+        );
+        outcome = await settledWithin(this.session.keepaliveYieldBudgetMs);
+      }
       if (outcome === "expired") {
         LOGGER.error(
           { turn_id: turn, budget_ms: budgetMs, detail: "StartTurn did not settle before the kill budget expired" },

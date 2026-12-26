@@ -242,6 +242,21 @@ func TestReleaseTheSessionRefusesIntoItsTurnIsRefusedWithThatCause(t *testing.T)
 	}
 }
 
+func TestReleaseRefusedForADeadVendorQueryWaitsForTheReconnect(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	running(t, h, "running-turn", "the running work")
+	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
+	h.sender.joinErr = errShimQueryDead
+	// Act
+	err := h.q.Release(context.Background(), theWorkspace, "t1")
+	// Assert
+	waitsOn(t, h, err, "t1", waitsForReconnect)
+	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+		t.Fatalf("hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
+	}
+}
+
 func TestAWaitingReleaseGoesFirstWhenItsBlockerClears(t *testing.T) {
 	// Arrange: t1 and t2 wait behind a running /compact; t2 is sent now.
 	h := newHarness(t)

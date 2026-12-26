@@ -316,6 +316,8 @@ func (q *queue) releaseByJoin(ctx context.Context, d *delivery, held wsm.HeldPro
 	case joinWaiting:
 		// joinLocked recorded why on the prompt's verdict.
 		return waits(waitsForSessionTake)
+	case joinNoSession:
+		return waits(waitsForReconnect)
 	case joinRefused:
 		return refused(RefusedSessionRefused)
 	case joinGone:
@@ -402,7 +404,7 @@ func (q *queue) Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 
 	// A NOTICE IS NEVER HELD (arrival.go): one that has not gone stands as
 	// its arrival wait, which the supersession ends.
-	if superseded, err := q.supersedeArrival(ctx, turn, log); err != nil || superseded {
+	if superseded, err := q.supersedeArrival(ctx, ws, turn, log); err != nil || superseded {
 		return superseded, err
 	}
 	held, err := q.standingHold(ctx, ws, turn)
@@ -428,7 +430,9 @@ func (q *queue) Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 // (d), DURABLY FIRST, with WHY as its tombstone kind and LOG carrying the
 // hold's turn: a hold a call in flight
 // claims is refused, the tombstone is written before anything else, and only
-// then is the head cleared, the tray re-pushed and an edit it withheld retired.
+// then is the head cleared, a row an earlier start left open closed, the tray
+// re-pushed and an edit it withheld retired. A row that cannot be closed keeps
+// none of the rest from happening; its error is answered at the end.
 func (q *queue) dropLocked(ctx context.Context, d *delivery, held wsm.HeldPrompt, why, op string, log dlog.Logger) error {
 	ws, turn := d.ws, held.Turn
 	if err := q.unclaimed(ws, held, log, op); err != nil {
@@ -440,11 +444,12 @@ func (q *queue) dropLocked(ctx context.Context, d *delivery, held wsm.HeldPrompt
 	}
 	q.clearHeadIf(ws, turn)
 	log.Info(op, "the held prompt was dropped", nil)
+	unclosed := q.closeUndelivered(ctx, ws, turn, log)
 	if err := q.pushTray(ctx, ws, log); err != nil {
-		return err
+		return errors.Join(unclosed, err)
 	}
 	q.retireEditIf(ctx, d, turn, why, log)
-	return nil
+	return unclosed
 }
 
 // deliverHeld sends a standing hold to the shim and retires it as delivered.

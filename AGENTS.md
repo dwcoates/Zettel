@@ -1644,8 +1644,9 @@ turns hold — precisely the rollback the shim's own per-cycle keep-alive
 rewind already performs before every beat and every real prompt (the shared
 `resetKeepalives` subroutine in `agent-shim/claude/shim/src/engine/session.ts`;
 see `engine/keepalive.ts` for the cadence and the rewind it reuses). It never
-rewrites the vendor's transcript file. A shim with nothing outstanding, or no
-session bound yet, treats the signal as a safe no-op and logs that it did.
+rewrites the vendor's transcript file. A shim with nothing outstanding, no
+session bound yet, or a main agent that is not idle treats the signal as a safe
+no-op and logs that it did: the next prompt sent discards the same turns.
 
 There is no rpc for this — it is a deliberate backdoor for an operator at a
 shell, not a daemon-issued verb. To send it: find the shim's pid for the

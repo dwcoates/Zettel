@@ -291,8 +291,13 @@ func (w *Workspace) Stop() {
 			return errors.New("no turn runs")
 		}
 		w.d.Path.Footer.SetInterrupting(w.ID, true)
-		if err := w.d.Path.Queue.AwaitTurnStarted(ctx, w.ID, turn); err != nil {
+		withdrawn, err := w.d.Path.Queue.WithdrawUnstartedTurn(ctx, w.ID, turn)
+		if err != nil {
 			return err
+		}
+		// THE SHIM RUNS THIS TURN, so its start was taken and nothing is held.
+		if withdrawn {
+			return fmt.Errorf("the prompt of turn %q, which the shim runs, was withdrawn as one no session took", turn)
 		}
 		w.d.Told.note("Shim.KillTurn", w.ID, turn)
 		w.d.Path.Queue.OnTurnStopping(ctx, w.ID, turn)

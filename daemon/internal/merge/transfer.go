@@ -701,9 +701,14 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	if abandoned {
 		o.deps.Log.Global().Info(op, "an abandonment that reached the merge while a suspension held it ends the merge at its take-back", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
-		if err := o.dequeue(ctx, ws, cause); err != nil {
-			return err
-		}
+		err = o.dequeue(ctx, ws, cause)
+	}
+	// QUEUED ONCE THE MARK IS CLEAR: a raise applied before then saw the mark
+	// and was kept for this edge, and one applied after finds the merges back.
+	// AFTER THE ABANDONMENT, so no gate is answered for a merge it dropped.
+	o.queueColdGateEdge(coldGateEdge{ws: ws, kind: edgeTakenBack})
+	if err != nil {
+		return err
 	}
 	for _, repo := range repos {
 		o.redrawQueue(ctx, repo)

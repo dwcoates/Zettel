@@ -1035,7 +1035,7 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	if entry.State == wsm.MergeQueued {
 		if cause.requeues() {
 			putBack()
-			o.coldGateRaised(ctx, ws)
+			o.coldGateRaised(ctx, coldGateEdge{ws: ws, kind: edgeRaised})
 			return nil
 		}
 		return o.dropQueued(ctx, ws, cause)
@@ -1112,7 +1112,7 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 	// take-back that found it waiting leaves it where it stands, marked while
 	// its gate stands (coldGateRaised).
 	if cause.requeues() {
-		o.coldGateRaised(ctx, ws)
+		o.coldGateRaised(ctx, coldGateEdge{ws: ws, kind: edgeRaised})
 		return nil
 	}
 	o.withdrawRequest(ws)

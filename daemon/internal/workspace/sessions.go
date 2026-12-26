@@ -923,6 +923,10 @@ func (f *Fleet) Health(ws ids.WorkspaceID) (bool, bool) {
 type coldGate struct {
 	served    ServedColdGate
 	answering bool
+	// awaitsTakeBack marks a taken gate whose answer ended while the
+	// workspace was handed over: no answer runs for it, and it stands again
+	// if the workspace is taken back (Reclaimed).
+	awaitsTakeBack bool
 	// configDir is the account root the parked session spends from, kept so
 	// a gate raised again serves the same menu.
 	configDir string
@@ -979,6 +983,91 @@ func (f *Fleet) EndColdGate(ws ids.WorkspaceID, vendorSessionID string) {
 	if ended {
 		f.logTransition(ws, "cold_gate_answering", true, false, dlog.Context{"reason": "remediated"})
 	}
+}
+
+// TakenGateSettlement is what became of a taken cold gate whose answer ended
+// with its shim taken from it (Fleet.SettleTakenColdGate).
+type TakenGateSettlement string
+
+const (
+	// TakenGateGone is a gate the act that took the shim had already dropped
+	// (a stop, a handover that found the shim held), or one raised again
+	// since: there was no mark left to settle.
+	TakenGateGone TakenGateSettlement = "gone"
+	// TakenGateDropped is a gate dropped because the start of the shim that
+	// replaced the answer's judges the conversation.
+	TakenGateDropped TakenGateSettlement = "dropped"
+	// TakenGateAwaitsTakeBack is a gate left taken because the workspace is
+	// handed over: the successor raises it from the carry, and this daemon
+	// stands it again should it take the workspace back (Reclaimed).
+	TakenGateAwaitsTakeBack TakenGateSettlement = "awaits_take_back"
+	// TakenGateStandsAgain is a gate stood again, its menu offered: the
+	// workspace is this daemon's, and no shim is held for it.
+	TakenGateStandsAgain TakenGateSettlement = "stands_again"
+)
+
+// SettleTakenColdGate settles the TAKEN gate for VENDORSESSIONID whose answer
+// ended with its shim taken from it, so no gate this daemon serves stays taken
+// with no answer running.
+//
+// THE ACT THAT TOOK THE SHIM DOES NOT ALWAYS DROP THE GATE. A handover that
+// lands after the answer was taken and before its shim was spawned finds no
+// shim held, and returns with the gate as it was (HandOver). Left taken, the
+// gate of a workspace that daemon then took back (Reclaimed) offered no menu,
+// read as live to every start, and held every prompt for an answer that had
+// already ended.
+//
+// WHO JUDGES THE CONVERSATION NEXT DECIDES, read and settled in ONE step under
+// the fleet's lock, so no handover, reclaim or install comes between the two.
+// A workspace handed over is the successor's, which raises the gate from the
+// carry; a transfer that then fails gives it back, so the gate is kept for
+// Reclaimed to stand again. THE TWO CANNOT MISS EACH OTHER, whichever comes
+// first: the settlement reads the handover's mark in the step that marks the
+// gate, and the take-back clears the one in the step that reads the other. A
+// live shim held here replaced the answer's, and its own start judges the
+// conversation, so the gate is dropped. With neither, nothing else would ever
+// judge it, so the gate stands again for a fresh answer. A row whose shim is
+// already reaped is no shim: nothing starts on it, and the next start retires
+// it.
+func (f *Fleet) SettleTakenColdGate(ws ids.WorkspaceID, vendorSessionID string) TakenGateSettlement {
+	f.mu.Lock()
+	gate, ok := f.coldGates[ws]
+	if !ok || !gate.answering || gate.served.VendorSessionID != vendorSessionID {
+		f.mu.Unlock()
+		return TakenGateGone
+	}
+	if f.handedOver[ws] {
+		gate.awaitsTakeBack = true
+		f.coldGates[ws] = gate
+		f.mu.Unlock()
+		return TakenGateAwaitsTakeBack
+	}
+	if session, ok := f.sessions[ws]; ok && session.held() {
+		delete(f.coldGates, ws)
+		delete(f.lastCold, ws)
+		f.mu.Unlock()
+		f.retireGateViews(ws, gate, "answers_shim_taken")
+		f.publishHost(ws)
+		return TakenGateDropped
+	}
+	f.standTakenGateAgain(ws, gate)
+	return TakenGateStandsAgain
+}
+
+// standTakenGateAgain stands GATE, taken on WS with no answer running, again
+// with its menu offered, and shows it. The caller holds f.mu for writing, in
+// the step that found the gate so; it is released here before the views are
+// told.
+func (f *Fleet) standTakenGateAgain(ws ids.WorkspaceID, gate coldGate) {
+	cold, ok := f.lastCold[ws]
+	if !ok {
+		f.mu.Unlock()
+		panic(fmt.Sprintf("workspace: the taken cold gate of %s has no cold facts; raiseColdGate records both under one lock", ws))
+	}
+	gate.answering, gate.awaitsTakeBack = false, false
+	f.coldGates[ws] = gate
+	f.mu.Unlock()
+	f.showRaisedGate(ws, gate, cold, false, RaiseStanding)
 }
 
 // StandingColdGate answers the cold facts the shim stated for a STANDING cold
@@ -3455,12 +3544,23 @@ func (f *Fleet) raiseColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *
 	f.mu.Lock()
 	held, stood := f.coldGates[ws]
 	stood = stood && !held.answering
-	f.coldGates[ws] = coldGate{served: ServedColdGate{
+	gate := coldGate{served: ServedColdGate{
 		VendorSessionID: vendorSessionID, Compact: compact, Detail: detail}, configDir: configDir, standing: standing}
+	f.coldGates[ws] = gate
 	f.lastCold[ws] = cold
 	f.mu.Unlock()
+	f.showRaisedGate(ws, gate, cold, stood, raise)
+}
+
+// showRaisedGate tells the views and the fleet's followers of GATE, which the
+// fleet has just stood on WS's conversation with COLD's facts: its transition's
+// record, its followers, its feed row, the footer, the topbar and the host
+// view. STOOD is whether the gate already stood. It is the one way a gate stood
+// is shown, whether it is raised (raiseColdGate) or a taken one stands again
+// (standTakenGateAgain).
+func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversationv1.SessionCold, stood bool, raise ColdGateRaise) {
 	f.logTransition(ws, "cold_gate_standing", stood, true,
-		dlog.Context{"vendor_session_id": vendorSessionID, "compaction_offered": compact != nil})
+		dlog.Context{"vendor_session_id": gate.served.VendorSessionID, "compaction_offered": gate.served.Compact != nil})
 	if f.deps.ColdGateRaised != nil {
 		f.deps.ColdGateRaised(ws, raise)
 	}

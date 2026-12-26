@@ -2284,8 +2284,18 @@ workspace.
 ## A dead vendor query is restarted by the daemon
 
 Nothing in the shim restarts a vendor query it lost (a crash, an EOF), and
-every StartTurn after it is refused `query_dead`. So the session watcher tells
-the lifecycle sink `OnQueryDied` (after the turn ends the death closed), and
+every StartTurn after it is refused `query_dead`; a query the shim is only
+replacing is waited for there, never refused. The prompt refused so, one sent
+to join the running turn included, is held under the reconnect hold, its row
+taken back (`promptqueue.ErrShimQueryDead`). A stop the user pressed while
+that start stood withdraws the held prompt (`TurnStops.WithdrawUnstartedTurn`),
+so the restarted session does not run it. The refused start's turn row stays open
+for the prompt's next delivery, so every path that retires the prompt
+undelivered closes it as withdrawn (`promptqueue` `closeUndelivered`). The death's push can reach the
+daemon before that refusal, so it never ends a turn whose StartTurn still
+stands: the answer decides it (`sessionwatcher` `endQueryTurnsLocked`). So the
+session watcher tells the lifecycle sink `OnQueryDied` (after the turn ends the
+death closed), and
 the sink asks the bounce registry for a shim replacement
 (`rollout.ReasonQueryDied`, unforced: the death ended every turn and live item,
 so the workspace is free). The relaunch resumes the session through the normal
@@ -2387,7 +2397,7 @@ Design record `docs/protobuf-design/vendor-start-resilience.md`.
   `conversation_owned`) stops at once. The faults are `vendor_start_retrying`
   (replaced per attempt), `vendor_start_rejected` and `vendor_start_failed`.
 - **A PROMPT WAITS FOR THE SESSION.** A submission to a shim with no started
-  session, and a StartTurn the shim refuses `no_session`, are held under the
+  session, and a StartTurn the shim refuses `no_session` or `query_dead`, are held under the
   reconnect hold; every session-up edge (`FleetDeps.SessionsUp`, and the boot
   after it restores the holds) releases them. A failed bring-up drops nothing.
 - **RESTART HAS ONE MODE.** `RestartWorkspace` ends the vendor-start run, force-
@@ -2430,6 +2440,15 @@ resume it refuses cold:
 - **The answer spawns the shim it resumes through** (`ResumeCold`,
   `heldForAnswer`, under the workspace's start gate). A re-open that fails
   raises the gate again and stands that shim down again.
+- **An answer whose shim was taken from it settles its own gate**
+  (`Fleet.SettleTakenColdGate`), because the act that took the shim may have
+  left the gate taken: a handover that lands before the spawn finds no shim
+  held. While the workspace is handed over the gate waits, and it stands again
+  if the workspace is taken back (`Fleet.Reclaimed`). It is dropped when another
+  live shim is held for the workspace, whose own judge comes next, and stands
+  again otherwise. An automatic answerer (the merge queue, the prompt queue's
+  pass) notes a gate raised while its own answer runs, and answers it once that
+  answer ends abandoned.
 - **The record is retired** when a session comes up (`sessionUp`, which every
   answer's resume reaches) or a rebind points the workspace at another
   conversation, and with the workspace's row.
