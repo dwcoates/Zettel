@@ -85,7 +85,7 @@ func (s createRun) registerPlacement() *workspacestate.RegisterPlacement {
 // agent, or sits wherever its owner does.
 func (s createRun) userOneShot() bool {
 	return s.OneShot && s.Requester == nil && s.Parent == nil &&
-		s.originator == lifecycleconfig.OriginatorUserOrWorkspace
+		s.Originator() == lifecycleconfig.OriginatorUserOrWorkspace
 }
 
 // validatePlacement refuses a placement the create's own shape cannot carry,

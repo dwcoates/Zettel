@@ -90,7 +90,7 @@ func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec createRu
 		return creationStage{}
 	}
 	builtins := lifecycleconfig.Builtins{CheckoutRoot: v.deps.CheckoutRoot}
-	hooks := builtins.Hooks(cfg, lifecycleconfig.StageCreation, spec.originator, dirpath.Same(targetDir, repoDir))
+	hooks := builtins.Hooks(cfg, lifecycleconfig.StageCreation, spec.Originator(), dirpath.Same(targetDir, repoDir))
 	return creationStage{repoRoot: repoDir, hooks: hooks}
 }
 
@@ -138,7 +138,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 		spec.steps.Enter(workspacesteps.CreationScripts)
 		logPath := merge.LifecycleLogPath(v.deps.StateDir, lifecycleconfig.StageCreation, v.now(), i)
 		fields := dlog.Context{"hook": i, "script": script.GetPath(), "log": logPath, "repo_root": stage.repoRoot,
-			"originator": spec.originator.String(), "timeout_seconds": script.GetTimeoutSeconds()}
+			"originator": spec.Originator().String(), "timeout_seconds": script.GetTimeoutSeconds()}
 		log.Info(opCreate, "a creation script hook started", fields)
 		ran := merge.RunKeptScript(ctx, v.deps.HookRunner, stage.repoRoot, script, env, logPath)
 		failure := ran.Failure(script)
@@ -173,7 +173,7 @@ func creationPrompts(log dlog.Logger, spec createRun, stage creationStage) (stri
 		text, err := lifecycleconfig.ExpandPrompt(prompt.GetText(), spec.SlackThread)
 		if err != nil {
 			log.Error(opCreate, "a creation prompt hook names the originating Slack thread of a workspace created for none; the create is undone", dlog.Context{
-				"hook": i, "originator": spec.originator.String(), "cause": err.Error()})
+				"hook": i, "originator": spec.Originator().String(), "cause": err.Error()})
 			return "", refuseWith(log, "CreateWorkspace", ArmCreationHookFailed,
 				fmt.Sprintf("creation prompt hook %d: %v", i, err), false,
 				map[string]any{"path": "", "detail": err.Error(), "log_path": ""})

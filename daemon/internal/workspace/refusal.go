@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -423,20 +424,9 @@ func (r *Refusal) rpcLabel() string {
 func (r *Refusal) WithRpc(rpc string) *Refusal {
 	out := *r
 	out.Rpc = rpc
-	out.Fields = cloneFields(r.Fields)
+	// No two refusals share a map.
+	out.Fields = maps.Clone(r.Fields)
 	return &out
-}
-
-// cloneFields copies an arm's field values, so no two refusals share a map.
-func cloneFields(in map[string]any) map[string]any {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]any, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
 }
 
 // AsRefusal reports whether err is one of these refusals, which is how the
@@ -553,7 +543,7 @@ func refuseNamingWorkspace(log dlog.Logger, rpc, arm, reason string, notFound bo
 // sentence is not a field: an arm spelling `ref` wants the ref, and a client
 // reading the arm rather than the prose would otherwise get an empty string.
 func refuseWith(log dlog.Logger, rpc, arm, reason string, notFound bool, fields map[string]any) *Refusal {
-	r := &Refusal{Rpc: rpc, Arm: arm, Reason: reason, NotFound: notFound, Fields: cloneFields(fields)}
+	r := &Refusal{Rpc: rpc, Arm: arm, Reason: reason, NotFound: notFound, Fields: maps.Clone(fields)}
 	ctx := dlog.Context{
 		"rpc":       rpc,
 		"arm":       arm,

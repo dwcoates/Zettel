@@ -527,7 +527,7 @@ func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Wo
 		// registration and this create's return ever draws the row visible,
 		// unmarked or unsectioned.
 		Backlogged: spec.Backlogged || spec.Intake, Intake: spec.Intake, IntakeCard: spec.IntakeCard, Request: spec.Request, Placement: spec.registerPlacement(),
-		Originator: spec.originator.String(),
+		Originator: spec.Originator().String(),
 	})
 	if err != nil {
 		if refusal, ok := placementRefusal(global, err); ok {
@@ -540,7 +540,7 @@ func (v *verbs) create(ctx context.Context, spec createRun) (_ workspacestate.Wo
 	if record.ID != workspaceID {
 		panic(fmt.Sprintf("workspace: create %q registered as %s, not the creation job's id %s", branch, record.ID, workspaceID))
 	}
-	log := entered.log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.originator.String()})
+	log := entered.log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.Originator().String()})
 
 	// The spawn facts the fleet reads at bring-up. The model and permission
 	// mode are recorded HERE, before any session exists, because
@@ -773,11 +773,11 @@ func mintedPermissionMode(requested string) string {
 func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
 	// EVERY CREATOR STATES WHO IT IS (lifecycleconfig.Originator): the zero
 	// value is no kind, so a spec that left it unset is its builder's defect.
-	if spec.originator == 0 {
+	if spec.Originator() == 0 {
 		log.Error(opCreate, "a create spec names no originator", nil)
 		return errors.New("create: the spec names no originator; every creator states whether it is the emoji-ack system or the user or a workspace")
 	}
-	if spec.originator == lifecycleconfig.OriginatorEmojiAck && spec.SlackThread == "" {
+	if spec.Originator() == lifecycleconfig.OriginatorEmojiAck && spec.SlackThread == "" {
 		log.Error(opCreate, "an emoji-ack create names no Slack message", nil)
 		return errors.New("create: an emoji-ack create names the Slack message it was dispatched for")
 	}

@@ -833,7 +833,7 @@ func createKey(spec CreateSpec) string {
 		Backlogged: spec.Backlogged, Placement: heldPlacementOf(spec.Placement),
 		// THE KEY SPELLS THE KIND BY NUMBER, so a spec that names none still
 		// keys, and is refused by the create's validation rather than here.
-		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: fmt.Sprint(int(spec.originator)),
+		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: fmt.Sprint(int(spec.Originator())),
 		RepoDir: filepath.Clean(spec.RepoDir), Parent: ids.Optional(spec.Parent),
 		Landing:          landingKey(spec.Landing),
 		ContextWorkspace: ids.Optional(spec.ContextWorkspace), ForkFrom: ids.Optional(spec.ForkFrom),
@@ -1062,7 +1062,7 @@ func encodeHeldSpec(spec CreateSpec) (string, error) {
 		ConsentedUngatedMode: spec.ConsentedUngatedMode, PreDeploy: hookBytes(spec.DeployHooks.PreDeploy),
 		PostDeploy: hookBytes(spec.DeployHooks.PostDeploy), Name: spec.Name, Model: spec.Model, PermissionMode: spec.PermissionMode,
 		Effort:      effortlevel.Word(spec.Effort),
-		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: spec.originator.String(),
+		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: spec.Originator().String(),
 		Backlogged: spec.Backlogged, Placement: heldPlacementOf(spec.Placement),
 	}
 	if spec.Priority != nil {
