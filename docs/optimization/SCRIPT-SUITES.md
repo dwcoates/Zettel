@@ -579,14 +579,86 @@ its own process.
 
 ### 6. `ert-redundancy`: showing that an ERT test is redundant
 
-- Nothing injects faults into elisp. The redundancy study of 2026-10-14 proposed
-  an in-process mutator that evaluates a changed function in place of the
-  original.
-- It records which tests catch which faults, and feeds the minimizer the Go and
-  vitest measurements already use (`testrun/internal/redundancy`, which belongs to
-  `test-pruning`; agree the interface with it first).
-- Then it prunes the 10,508 ERT tests, largest files first. It tells `ert-suite`
-  before editing a file that team is changing.
+**Built, and dropped. No ERT test was removed, and none is proven redundant.**
+The tool is on the branch `ert-redundancy-linear` (`e657d650fd`), not on master.
+Its last validation did not end cleanly, and even a clean tool would hardly pay.
+Where another section still waits for a fault measurement of ERT, shell or CSS, none
+is coming.
+
+What it would cost and save:
+
+| What | CPU-s | Known how |
+| --- | --- | --- |
+| Measuring every unit file once | 15,000 to 28,000, over 30 hours | ESTIMATE: a pilot took 589 for 413 tests in 72 minutes, the last validation 300 for 113 |
+| The whole `ert` suite, when every file reruns | 29 a run | Figure from `script-suites`, 2026-12-26 |
+| The `ert` suite in a merge gate | about 10 a run | MEASURED: 374 in 38 runs over the 6 hours to 02:35, 2026-12-26. At that rate, 1,500 a day |
+| The tests the pilot found removable, 167 of 413 | well under 1 a run | MEASURED |
+
+Even if removals saved 40% of what the gates spend on ERT, about the share of tests
+the pilot found removable, a whole measurement would take a month or more to break
+even. `lisp/` changes several times a night, so its answers would be about old
+sources by the time it ended. Removing tests here means fewer tests to keep, not less
+CPU.
+
+How the tool works, for whoever takes it up:
+
+- `testrun/ert/faults.el` rewrites every production form of `lisp/` as it loads.
+  One batch Emacs then holds every fault behind a switch, and nothing on disk
+  changes: 105,532 faults, loaded in about 6 CPU-s.
+- A trace of each test, twice, says which faults can change anything for it. Only
+  those pairs are asked. A fault that acts while the modules load is asked of every
+  test, in an Emacs loaded with it on.
+- Three checks follow. Faults of kinds the search does not use are tried, and past
+  fixes are undone one by one: either can put a test back. A sample of the answers is
+  asked again in another process, and one that differs fails the whole measurement.
+
+The last validation (2026-12-26) took 113 tests of four files, 19 minutes and 300
+CPU-s:
+
+- **It failed.** Of 1,564 answers asked again, 1 differed:
+  `zettel-workspace-test-pu-a-piece-whose-page-the-verdict-let-go-loads-nothing`
+  under the fault `stall-culprit.el:188:37:negate`. That fault is in
+  `zettel-workspace-stall-culprit--add`, which adds to a unit's running totals, so the
+  likely cause is that the answer turns on what the process charged before. That is
+  not proven.
+- 34 tests looked removable, 29 ms of CPU a run between them. Held-out faults had
+  put a 35th back.
+- Undoing 5 past fixes: a test that stays failed for 4. No test failed for the
+  fifth, `88be3dcb72` in `threads.el`. For one of the 4, `04588f92ba`, all 113
+  failed, which shows nothing about which tests are needed.
+- **Load-time faults were only sampled**: 16 of 8,702. All 16 needed a fresh load
+  of Emacs. So whether the tests that stay catch every fault of that kind is
+  unproven, and that alone keeps every test.
+
+To take it up:
+
+- Check out `ert-redundancy-linear`, and rebase it on master before a measurement,
+  never during one. `zettel test redundancy ert` needs a daemon built from it.
+- Find why that answer differed, and measure again until none does.
+- Make load-time faults cheap. They are loaded in groups, and one fault that keeps a
+  module from loading fails every test, so its whole group is halved and loaded again.
+- Keep its Emacs tests out of the gates first. `ertfault/emacstest` took 2.2 CPU-s a
+  run (measured, 2026-12-26). It can never be reused, because it runs a sandbox and
+  the kernel refuses one inside another, so every gate that selects `testrun` would
+  pay it. The roster has no plain way to leave one package of a suite out.
+- A measurement that is killed leaves its `/tmp/zettel-fence-*` directory behind.
+- The integration files need the built fake daemon, which the request to the tests
+  service (`testrun.v1.RedundancyErt`) has no field for.
+
+One fix came out of it and landed. A fake compile worker in
+`lisp/test-elisp-cache.el` hung on any source holding the letters "hang", and one
+test's source says "changed". That test waited out a limit of 30 s, for 28 CPU-s in
+each of 4 gates in 48 hours. It now takes 19 ms.
+
+What else area 8 measured or weighed, and dropped:
+
+- **Fault measurement of the shell harnesses** (branch `shell-fault-injection`,
+  `f5d2240816`, built and reviewed, never run). ESTIMATE: several thousand CPU-s for
+  `build-frontend-harness` alone, against about 3,000 a month if a fifth of its cases
+  went. A rewritten case is proven by faults put in by hand instead.
+- **Fault measurement of CSS and layout.** Not begun, for the same reason.
+- **The stylesheet rule file.** 7 CPU-s in 4 hours of gates (MEASURED, 2026-12-26),
+  not worth a change.
 
 ## `webapp-suite`: what is measured, and the ranked list
 

@@ -85,7 +85,7 @@ status 3, one that says `warn' prints, and one that says `hang' never ends."
          (refused (if foreign (format "refused: %S\n" foreign) ""))
          (source (zettel-elisp-cache--file-bytes (expand-file-name (concat module ".el") directory)))
          (process (list 'fake :status (if (string-search "fail" source) 3 0)
-                        :hangs (string-search "hang" source)
+                        :hangs (string-match-p "\\_<hang\\_>" source)
                         :buffer (generate-new-buffer " *fake-worker*"))))
     (with-current-buffer (plist-get (cdr process) :buffer)
       (when (string-search "warn" source) (insert (format "%s.el: Warning: odd\n" module)))
