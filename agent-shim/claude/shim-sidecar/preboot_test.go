@@ -216,22 +216,6 @@ func TestAPreBootShellStaysHeldWhenItsTerminalIsNotCommitted(t *testing.T) {
 	h.requireOnce(t, "preboot-run", "error")
 }
 
-// answerPreBootWrites makes the fake answer each write by the runs it ends:
-// refused as an invalid_request when it holds a LOST terminal of `defective`, a
-// storage failure when it holds one of `unstored`, taken otherwise.
-func answerPreBootWrites(store *fakeStore, defective, unstored string) {
-	store.onWrite = func() {
-		last := store.writes[len(store.writes)-1:]
-		store.writeFail, store.writeInvalidField = "", ""
-		switch {
-		case lostTerminalsFor(last, defective) > 0:
-			store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
-		case lostTerminalsFor(last, unstored) > 0:
-			store.writeFail = "disk full"
-		}
-	}
-}
-
 func TestARefusedPreBootTerminalCostsNoOtherShellItsOwn(t *testing.T) {
 	runs := []string{"toolu_a", "toolu_b", "toolu_c", "toolu_d", "toolu_e"}
 	for _, defective := range []string{"toolu_a", "toolu_c", "toolu_e"} {
@@ -243,7 +227,7 @@ func TestARefusedPreBootTerminalCostsNoOtherShellItsOwn(t *testing.T) {
 				h.sc.TaskSpawned(fmt.Sprintf("b%d", i), run, "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
 			}
 			h.sc.rescan()
-			answerPreBootWrites(store, defective, "")
+			answerLostWrites(store, defective, "")
 
 			// Act
 			h.sc.concludePreBoot()
@@ -283,7 +267,7 @@ func TestAStorageFailureAfterARefusedPreBootTerminalHoldsOnlyTheUnwrittenShells(
 		h.sc.TaskSpawned(fmt.Sprintf("b%d", i), run, "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
 	}
 	h.sc.rescan()
-	answerPreBootWrites(store, "toolu_a", "toolu_d")
+	answerLostWrites(store, "toolu_a", "toolu_d")
 
 	// Act
 	h.sc.concludePreBoot()

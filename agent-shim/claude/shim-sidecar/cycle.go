@@ -2051,7 +2051,15 @@ func (s *sidecar) sweep() {
 		return
 	}
 	s.concludeLost("lost sweep", s.tracker.Sweep(s.bootTimeMs(), s.now().UnixMilli(), s.unseenBytes))
+	if s.cursors == nil {
+		// The store could not answer, so nothing more is asked of it until the
+		// next cycle.
+		return
+	}
 	s.askRecordForPreBoot()
+	if s.cursors == nil {
+		return
+	}
 	s.concludePreBoot()
 }
 
@@ -2070,44 +2078,6 @@ func (s *sidecar) unseenBytes(path string) bool {
 	}
 	seen, sized := w.tailer.LastSize()
 	return !sized || info.Size() > seen
-}
-
-// emit writes inferred records as a single CURSOR-LESS batch: they were not
-// read at a file position, so there is no reader position that becomes durable
-// with them and nothing that could advance one wrongly. It answers whether
-// every record is durable, which an empty batch trivially is.
-func (s *sidecar) emit(what string, entries []*storev1.StoreEntry) bool {
-	if len(entries) == 0 {
-		return true
-	}
-	skips, err := s.storeWrite(what, &storev1.EntryBatch{Entries: entries})
-	if err != nil {
-		if s.interrupted(err) {
-			// storeWrite already stated the shutdown; there is no outage here.
-			return false
-		}
-		if field, invalid := storeclient.InvalidRequest(err); invalid {
-			// These conclusions name no file position — they were inferred, not
-			// read — so there is no tailer to park. The defect is stated and
-			// they are simply not restated, because re-minting the same
-			// rejected records on the next sweep is the identical loop R-S2
-			// forbids.
-			s.log.With(logging.Context{
-				Operation: "producer-defect", Level: "error",
-				RefusalKind: string(storeclient.RefusalInvalidRequest),
-				RefusalSite: storeclient.WriteBatchSite,
-				Field:       field, WriteIDs: writeIDsOf(entries),
-			}).Log("the store refused {entries_length} inferred {what} record(s) as an invalid_request; a retry of the same records cannot help: {cause}", logging.Values{"entries_length": len(entries), "what": what, "cause": err.Error()})
-			return false
-		}
-		s.log.With(logging.Context{Operation: "store-write", Level: "error"}).
-			Log("{what} write failed for {entries_length} record(s); production is suspended and the conclusions are restated on the next cycle: {cause}", logging.Values{"what": what, "entries_length": len(entries), "cause": err.Error()})
-		return false
-	}
-	// The write was durable. Inferred records name no file, so a skip here is
-	// never catch-up backlog: it is unexpected and warned per entry.
-	s.warnUnexpectedSkips("inferred "+what, skips)
-	return true
 }
 
 // rpcContext bounds one store call by rpcTimeout AND ties it to the process's

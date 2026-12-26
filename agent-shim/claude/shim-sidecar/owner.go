@@ -256,7 +256,7 @@ func (s *sidecar) commitInferredTerminal(bound *logging.Bound, t inferredTermina
 			return
 		}
 		if field, invalid := storeclient.InvalidRequest(err); invalid && t.refused != nil {
-			// A PRODUCER DEFECT, NOT AN OUTAGE (ruling R-S2, as in emit): the same
+			// A PRODUCER DEFECT, NOT AN OUTAGE (ruling R-S2, as in writeLostTerminals): the same
 			// terminal would be refused at every end of the spool and every sweep.
 			t.refused()
 			bound.With(logging.Context{

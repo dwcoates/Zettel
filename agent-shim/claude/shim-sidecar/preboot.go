@@ -41,13 +41,11 @@ import (
 	"os"
 	"sort"
 
-	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
-	"zettel/shim-claude-sidecar/internal/storeclient"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
@@ -171,7 +169,7 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 		s.noteStoreErr("run-settlements", err)
 		return false
 	}
-	var minted []preBootLost
+	var minted []lostTerminal
 	settled := 0
 	for _, run := range runs {
 		hold := s.preBoot[run]
@@ -197,9 +195,19 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 			// seamTerminal stated why it refused; the run stays held.
 			continue
 		}
-		minted = append(minted, preBootLost{run: run, entries: lost})
+		minted = append(minted, lostTerminal{taskID: task, run: run, entries: lost})
 	}
-	written, refused, err := s.writePreBootLost(minted)
+	written, refused := 0, 0
+	err = s.writeLostTerminals("pre-boot LOST terminals", minted, func(one lostTerminal, stored bool) {
+		// A refused one goes too: every later sweep would mint the same terminal
+		// (R-S2).
+		delete(s.preBoot, one.run)
+		if stored {
+			written++
+		} else {
+			refused++
+		}
+	})
 	if err != nil {
 		if !s.interrupted(err) {
 			uncommitted := len(minted) - written - refused
@@ -213,64 +221,6 @@ func (s *sidecar) concludePreBootBatch(runs []string) bool {
 	s.log.With(logging.Context{Operation: "preboot-run"}).Log(
 		"pre-boot shells concluded: {minted_length} LOST terminal(s) written, {settled} already ended on record", logging.Values{"minted_length": written, "settled": settled})
 	return err == nil
-}
-
-// preBootLost is one held run's LOST terminal.
-type preBootLost struct {
-	run     string
-	entries []*storev1.StoreEntry
-}
-
-// writePreBootLost writes these runs' LOST terminals and lets go of each run it
-// has an answer for, answering how many were written and how many the store can
-// never accept. Any other error leaves the runs not yet answered for held.
-//
-// ONE RUN'S REFUSED TERMINAL COSTS NO OTHER RUN ITS OWN. The store refuses a
-// batch whole for one entry it can never accept, so a refused batch is written
-// again in halves until the refused run is alone. That run's defect is stated
-// once and the run let go, since every later sweep would mint the same terminal
-// (R-S2).
-func (s *sidecar) writePreBootLost(lost []preBootLost) (written, refused int, err error) {
-	if len(lost) == 0 {
-		return 0, 0, nil
-	}
-	var entries []*storev1.StoreEntry
-	for _, one := range lost {
-		entries = append(entries, one.entries...)
-	}
-	skips, err := s.storeWrite("pre-boot LOST terminals", &storev1.EntryBatch{Entries: entries})
-	if err == nil {
-		s.warnUnexpectedSkips("pre-boot LOST terminals", skips)
-		for _, one := range lost {
-			delete(s.preBoot, one.run)
-		}
-		return len(lost), 0, nil
-	}
-	field, invalid := storeclient.InvalidRequest(err)
-	if !invalid {
-		return 0, 0, err
-	}
-	if len(lost) == 1 {
-		s.log.With(logging.Context{
-			Operation: "producer-defect", Level: "error",
-			TaskID: s.preBoot[lost[0].run].work.TaskID, ActivityID: lost[0].run,
-			RefusalKind: string(storeclient.RefusalInvalidRequest),
-			RefusalSite: storeclient.WriteBatchSite,
-			Field:       field, WriteIDs: writeIDsOf(entries),
-		}).Log("the store refused this pre-boot shell's LOST terminal as an invalid_request, so the shell stays open on record; a retry of the same terminal cannot help: {cause}", logging.Values{"cause": err.Error()})
-		delete(s.preBoot, lost[0].run)
-		return 0, 1, nil
-	}
-	half := len(lost) / 2
-	for _, part := range [][]preBootLost{lost[:half], lost[half:]} {
-		partWritten, partRefused, err := s.writePreBootLost(part)
-		written += partWritten
-		refused += partRefused
-		if err != nil {
-			return written, refused, err
-		}
-	}
-	return written, refused, nil
 }
 
 // askRecordForPreBoot asks the record, once per process and only after the

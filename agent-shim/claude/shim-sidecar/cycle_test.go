@@ -2271,7 +2271,9 @@ func TestOnlyTypedEntriesReachTheStore(t *testing.T) {
 			h := newHarness(t, store)
 
 			// Act.
-			h.sc.emit("subject", []*storev1.StoreEntry{tc.entry})
+			if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{tc.entry}}); err != nil {
+				t.Fatalf("storeWrite: %v", err)
+			}
 
 			// Assert.
 			written := 0
@@ -2295,9 +2297,11 @@ func TestABatchOfOnlyResidueIsSentCarryingOnlyItsShapes(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", []*storev1.StoreEntry{
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{
 		convert.VendorSpecificEntry(residueAttribution(), "attachment/hook_success", map[string]any{}),
-	})
+	}}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	if store.writeCalls != 1 {
@@ -2319,7 +2323,9 @@ func TestABatchOfNothingIsNotSentToTheStore(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", nil)
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	if store.writeCalls != 0 {
@@ -2362,9 +2368,11 @@ func TestTheWithheldRecordAnnouncesNoRow(t *testing.T) {
 	h := newHarness(t, store)
 
 	// Act.
-	h.sc.emit("subject", []*storev1.StoreEntry{
+	if _, err := h.sc.storeWrite("subject", &storev1.EntryBatch{Entries: []*storev1.StoreEntry{
 		convert.UnknownEntry(residueAttribution(), "a_new_line_type", "type", map[string]any{}),
-	})
+	}}); err != nil {
+		t.Fatalf("storeWrite: %v", err)
+	}
 
 	// Assert.
 	rec := h.requireOnce(t, "residue-drop", "debug")
