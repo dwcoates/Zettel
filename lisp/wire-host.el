@@ -3099,7 +3099,7 @@ THE ARM IS THE CAUSE, so an unset cause is a contract breach."
   "Decode VALUE as `AdmitSparePageMemoryShort', a plist (:pressure-level N)."
   (let* ((message "AdmitSparePageMemoryShort")
          (object (zettel-workspace-wire--object message value)))
-    (zettel-workspace-wire--check-keys message object '(pressureLevel))
+    (zettel-workspace-wire--check-keys "AdmitSparePageMemoryShort" object '(pressureLevel))
     (zettel-workspace-wire--decoded
      message
      (list :pressure-level (zettel-workspace-wire--decode-int32 message 'pressureLevel object)))))
@@ -3109,7 +3109,7 @@ THE ARM IS THE CAUSE, so an unset cause is a contract breach."
 `:admitted', or `:memory-short' with the pressure level read for it."
   (let* ((message "AdmitSparePageResponse")
          (object (zettel-workspace-wire--object message value)))
-    (zettel-workspace-wire--check-keys message object '(admitted memoryShort))
+    (zettel-workspace-wire--check-keys "AdmitSparePageResponse" object '(admitted memoryShort))
     (zettel-workspace-wire--decoded
      message
      (zettel-workspace-wire--decode-oneof
