@@ -255,7 +255,12 @@ export async function sampleEventLoop(
 /** Waits `ms`, settling early when `signal` aborts. */
 export type Wait = (ms: number, signal: AbortSignal) => Promise<void>;
 
-/** A wait on the process's own timer, which holds the process open unless `background`. */
+/**
+ * A wait on the process's own timer, which holds the process open unless
+ * `background`. WHICHEVER OF THE TIMER AND THE ABORT COMES FIRST RELEASES THE
+ * OTHER: a signal can outlive any number of waits (the event-loop sampler's
+ * lives as long as the process), so an ended wait leaves no listener on it.
+ */
 function waitOn(background: boolean): Wait {
   return (ms, signal) =>
     new Promise((resolve) => {
@@ -263,16 +268,14 @@ function waitOn(background: boolean): Wait {
         resolve();
         return;
       }
-      const timer = setTimeout(resolve, ms);
+      const end = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", end);
+        resolve();
+      };
+      const timer = setTimeout(end, ms);
       if (background) timer.unref();
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
+      signal.addEventListener("abort", end);
     });
 }
 
