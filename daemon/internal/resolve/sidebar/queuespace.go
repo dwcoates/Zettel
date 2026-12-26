@@ -282,8 +282,8 @@ func (q queueSpace) stagesOf(ws wsm.Workspace) []*frontendv1.RosterRowDetailMerg
 }
 
 // header states REPO's merge queue header (frontend.v1.RosterOpenRowSpaceMergeQueue)
-// for the queue's space, folded or not: its run, its count of the HIDDEN
-// workspaces under it (hiddenOf), its
+// for the queue's space, folded or not: its run, its count of the folded
+// tabs under it (hiddenOf), its
 // escalation and when the repository's last merge landed.
 func (q queueSpace) header(r *resolver, repo wsm.Repository, hidden uint32) *frontendv1.RosterOpenRowSpaceMergeQueue {
 	h := q.headers[repo.ID]

@@ -5,7 +5,8 @@
  * daemon numbers every open row's tab (`frontend.v1.RosterOpenRow.tab`) in the
  * Open section's walk, which IS the tab bar, so `M-1`… reach exactly the rows
  * these numbers sit beside, and the numbers read 1, 2, 3… down the section. A
- * row a fold hides takes no number, and neither does a space's header whose
+ * row whose tab is folded takes no number (the sidebar may still draw it, as
+ * `fold_cover` says), and neither does a space's header whose
  * lead takes no tab (`untabbed`); a header whose lead takes one draws its
  * number in its own slot, as a row does. While the number keys are narrowed
  * to a space (stage 8), a drawn row outside it is `unnumbered`: its slot
@@ -46,7 +47,7 @@ export function tabNumbers(u: RosterRepositoryView, path: string): Map<string, n
 
 /**
  * An open row's TAB (at PATH) as the daemon resolved it: its number, or
- * undefined when a fold hides the row or the row is a space's header whose
+ * undefined when its tab is folded or unnumbered, or the row is a space's header whose
  * lead takes no tab. A missing tab or arm is malformed.
  */
 export function tabNumber(tab: RosterOpenRowTab | undefined, path: string): number | undefined {
