@@ -8,6 +8,7 @@ package dlog
 
 import (
 	"os"
+	"time"
 
 	"zettel/logging/logsite"
 )
@@ -69,8 +70,9 @@ type Logger interface {
 	// function name) at LEVEL. It is how a wrapper in this package replays a
 	// record it held back, still keyed by the call that wrote it; being
 	// unexported, it also keeps every Logger inside this package, since no
-	// other could name the template type anyway.
-	logAt(level, operation, template, function string, ctx Context)
+	// other could name the template type anyway. The record is stamped AT, the
+	// instant of the call, or with the instant it is written when AT is zero.
+	logAt(at time.Time, level, operation, template, function string, ctx Context)
 }
 
 // Surfaces is the set of sinks the daemon opens at boot and hands to every

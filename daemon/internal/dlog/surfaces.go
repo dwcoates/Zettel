@@ -51,6 +51,18 @@ type surfaces struct {
 	// afterFunc ends the window of a record's repeats (folding.go).
 	afterFunc repeats.AfterFunc
 
+	// dirTurns and idTurns order the work on one directory's sinks, and on one
+	// workspace's log files (turns.go).
+	dirTurns turns
+	idTurns  turns
+	// onTurn is the tests' look at the turns: told each time a caller is about to
+	// wait for the named one. nil outside a test.
+	onTurn func(name string)
+
+	// mu guards the fields below, and is held for map lookups and installs
+	// ALONE: every record of every workspace takes it, so nothing under it
+	// touches a file, the state database or another lock. The slow work on one
+	// workspace's files is ordered by that workspace's turns (turns.go).
 	mu sync.Mutex
 	// lookup resolves a workspace directory to its daemon-minted
 	// ids.WorkspaceID. It is bound once, after the state client is open, and
@@ -100,6 +112,10 @@ type surfaces struct {
 	// canonical is dirpath.Canonical, injectable so a test can model a
 	// case-folding volume.
 	canonical func(string) (string, error)
+	// stat and openSink are os.Stat and openSink, injectable so a test can hold
+	// an open where it stands, or fail one.
+	stat     func(string) (fs.FileInfo, error)
+	openSink sinkOpener
 
 	// counter is the bound record counter, read on every Warn and Error
 	// record without taking mu, so the read never contends.
@@ -117,6 +133,9 @@ type surfaces struct {
 	scanDone    chan struct{}
 	shimRolls   chan ShimRollRequest
 }
+
+// sinkOpener opens one workspace sink on disk (openSink).
+type sinkOpener func(logsDir, workspaceDir, workspaceID, name, target string, linked bool) (*sink, error)
 
 // workspaceSinks are one workspace's durable sinks, opened lazily: a
 // workspace that never spawns a shim never grows a shim.log.
@@ -246,6 +265,8 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		detached:    make(map[string]struct{}),
 		keys:        make(map[string]string),
 		canonical:   dirpath.Canonical,
+		stat:        os.Stat,
+		openSink:    openSink,
 		scanEvery:   scanInterval,
 		retainFirst: retentionFirst,
 		retainEvery: retentionEvery,
@@ -656,13 +677,11 @@ func (s *surfaces) writeClient(file lineFile, p preparedClient, fields Context) 
 // directory is stat-ed afresh on the next record and a restored worktree gets
 // its own sinks back. A workspace the registry cannot name is still a refusal.
 func (s *surfaces) goneWorkspace(dir string) (workspaceIdentity, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	clean, err := s.sinkKeyLocked(dir)
+	clean, err := s.sinkKey(dir)
 	if err != nil {
 		return workspaceIdentity{}, err
 	}
-	return s.identityLocked(clean)
+	return s.identity(clean)
 }
 
 // noteClientCentral states, ONCE per workspace directory, that its forwarded
@@ -696,16 +715,20 @@ func (s *surfaces) noteClientCentral(ws workspaceIdentity, clientKind string, ca
 // Evict closes one workspace's sinks when the workspace closes. The canonical
 // links and their targets stay on disk: a reader keeps resolving them, and a
 // later runtime makes its own target rather than trusting this one.
+//
+// AN OPEN UNDER WAY IS WAITED FOR, by the directory's turn, and what it opened
+// is closed with the rest.
 func (s *surfaces) Evict(dir string) error {
-	s.mu.Lock()
-	clean, err := s.sinkKeyLocked(dir)
+	clean, err := s.sinkKey(dir)
 	if err != nil {
-		s.mu.Unlock()
 		return err
 	}
+	end := s.take(&s.dirTurns, clean)
+	s.mu.Lock()
 	ws, ok := s.workspaces[clean]
 	delete(s.workspaces, clean)
 	s.mu.Unlock()
+	end()
 	if !ok {
 		return nil
 	}
@@ -724,44 +747,49 @@ func (s *surfaces) Evict(dir string) error {
 // open's MkdirAll of `<worktree>/.claude/emacs` brought the directory back:
 // the teardown's own check then found the worktree "still present after
 // removal" and recorded two ERRORs (TestHandoverTransfersAtFreeness,
-// 2026-09-23, 7ms apart). The mark is taken under the same mutex every sink
-// open holds, so a link is either created before the removal starts — and is
+// 2026-09-23, 7ms apart). The mark is taken in the directory's turn, which every
+// sink open of it holds: an open under way is waited for, and the next one finds
+// the mark. So a link is either created before the removal starts — and is
 // removed with the directory — or never.
 func (s *surfaces) DetachDir(dir string) error {
-	s.mu.Lock()
-	clean, err := s.sinkKeyLocked(dir)
+	clean, err := s.sinkKey(dir)
 	if err != nil {
-		s.mu.Unlock()
 		return err
 	}
+	end := s.take(&s.dirTurns, clean)
+	s.mu.Lock()
 	s.detached[clean] = struct{}{}
-	ws, open := s.workspaces[clean]
-	sinks := 0
-	if open {
+	var sinks []*sink
+	if ws, open := s.workspaces[clean]; open {
 		ws.detached = true
 		for _, sk := range ws.sinks {
-			sk.detach()
-			sinks++
+			sinks = append(sinks, sk)
 		}
 	}
 	s.mu.Unlock()
+	// A SINK FORGETS ITS LINK OFF mu: a write of its own may hold it.
+	for _, sk := range sinks {
+		sk.detach()
+	}
+	end()
 	s.Global().Debug("daemon.dlog.dir_detached",
 		"a workspace directory the daemon is removing was detached from its log sinks; nothing is created inside it from here on",
-		Context{KeyWorkspaceDir: clean, "open_sinks": sinks})
+		Context{KeyWorkspaceDir: clean, "open_sinks": len(sinks)})
 	return nil
 }
 
 // AttachDir lifts a DetachDir once a worktree has been created at the same
 // path again, so the new workspace's sinks carry their canonical links. An
 // entry left from the removed workspace is dropped with its descriptors: the
-// directory now belongs to a workspace that must resolve afresh.
+// directory now belongs to a workspace that must resolve afresh. An open under
+// way is waited for, by the directory's turn, and its entry is dropped too.
 func (s *surfaces) AttachDir(dir string) error {
-	s.mu.Lock()
-	clean, err := s.sinkKeyLocked(dir)
+	clean, err := s.sinkKey(dir)
 	if err != nil {
-		s.mu.Unlock()
 		return err
 	}
+	end := s.take(&s.dirTurns, clean)
+	s.mu.Lock()
 	_, was := s.detached[clean]
 	delete(s.detached, clean)
 	var stale *workspaceSinks
@@ -770,6 +798,7 @@ func (s *surfaces) AttachDir(dir string) error {
 		delete(s.workspaces, clean)
 	}
 	s.mu.Unlock()
+	end()
 	if !was {
 		return nil
 	}
@@ -783,6 +812,11 @@ func (s *surfaces) AttachDir(dir string) error {
 }
 
 // Close flushes and closes every sink the daemon opened.
+//
+// AN OPEN UNDER WAY IS WAITED FOR, and installs nothing: it finds the surfaces
+// closed, closes what it opened, and its record is dropped as every record after
+// Close is (droppedSink). The run log closes after it, so no open is left to
+// write there.
 func (s *surfaces) Close() error {
 	s.mu.Lock()
 	if s.closed {
@@ -790,6 +824,10 @@ func (s *surfaces) Close() error {
 		return nil
 	}
 	s.closed = true
+	s.mu.Unlock()
+	s.awaitTurns()
+
+	s.mu.Lock()
 	workspaces := make([]*workspaceSinks, 0, len(s.workspaces))
 	for _, ws := range s.workspaces {
 		workspaces = append(workspaces, ws)
@@ -819,30 +857,111 @@ func (s *surfaces) Close() error {
 	return errors.Join(errs...)
 }
 
-// resolve finds (or opens) one named sink of one workspace.
+// resolve finds (or opens) one named sink of one workspace. A sink this runtime
+// holds costs map lookups. One it does not is opened in the directory's turn
+// (turns.go), which every other caller of that directory waits for, and which
+// no other workspace's record meets.
 func (s *surfaces) resolve(dir, name string) (*workspaceSinks, *sink, error) {
+	clean, err := cleanDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	ws, sk, err := s.held(clean, name)
+	if err != nil || sk != nil {
+		return ws, sk, err
+	}
+	key, err := s.sinkKey(clean)
+	if err != nil {
+		return nil, nil, err
+	}
+	end := s.take(&s.dirTurns, key)
+	defer end()
+	// THE CALLER WHOSE TURN CAME BEFORE MAY HAVE OPENED IT.
+	ws, sk, err = s.held(clean, name)
+	if err != nil || sk != nil {
+		return ws, sk, err
+	}
+	return s.openInTurn(key, name)
+}
+
+// held answers the open sink NAME of the workspace at CLEAN, a cleaned spelling,
+// from map lookups alone. It answers a nil sink when this runtime holds none,
+// and refuses once the surfaces are closed.
+func (s *surfaces) held(clean, name string) (*workspaceSinks, *sink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return nil, nil, errSurfacesClosed
 	}
-	clean, err := s.sinkKeyLocked(dir)
+	ws, ok := s.workspaces[s.keys[clean]]
+	if !ok {
+		return nil, nil, nil
+	}
+	return ws, ws.sinks[name], nil
+}
+
+// isClosed says whether Close has begun.
+func (s *surfaces) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
+// openInTurn opens the sink NAME of the workspace whose sink key is KEY, with
+// its twin (openPair), and installs both. The directory's turn is held, and mu
+// is not: what is slow here (the directory's stat, the id lookup, the opens)
+// makes only this directory's records wait.
+//
+// NOTHING IS INSTALLED UNTIL BOTH FILES ARE OPEN, and then all of it at once: an
+// open that fails leaves no entry and no sink, and the workspace's next record
+// tries again.
+func (s *surfaces) openInTurn(key, name string) (*workspaceSinks, *sink, error) {
+	who, detached, err := s.identityInTurn(key)
 	if err != nil {
 		return nil, nil, err
 	}
-	ws, ok := s.workspaces[clean]
-	_, detached := s.detached[clean]
-	if !ok && detached {
-		// A DETACHED DIRECTORY IS NOT STAT-ED: the daemon is removing it, so
-		// its absence is the expected answer and not a reason to refuse. Its
-		// records still reach the workspace's own targets under logsDir.
-		entry, err := s.newWorkspaceEntryLocked(clean, true)
-		if err != nil {
-			return nil, nil, err
-		}
-		ws, ok = entry, true
-	}
+	end := s.take(&s.idTurns, who.id)
+	defer end()
+
+	// READ IN THE WORKSPACE'S TURN: a discard that had it before may have
+	// dropped the entry and forgotten the targets.
+	base, twin := strings.CutSuffix(name, logging.WarningsSink(""))
+	s.mu.Lock()
+	ws, ok := s.workspaces[key]
+	target := s.targets[who.id+"/"+base]
+	s.mu.Unlock()
 	if !ok {
+		ws = &workspaceSinks{dir: who.dir, id: who.id, dirHash: who.dirHash, sinks: make(map[string]*sink, len(SinkNames)), detached: detached}
+	}
+	pair, err := s.openPair(ws, base, target)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.install(ws, pair); err != nil {
+		return nil, nil, err
+	}
+	if twin {
+		return ws, pair[1].sk, nil
+	}
+	return ws, pair[0].sk, nil
+}
+
+// identityInTurn answers the identity of the workspace whose sink key is KEY and
+// whether its directory is detached: the standing entry's, or for a directory
+// this runtime holds nothing for, one resolved afresh. The directory's turn is
+// held.
+func (s *surfaces) identityInTurn(key string) (workspaceIdentity, bool, error) {
+	s.mu.Lock()
+	ws, ok := s.workspaces[key]
+	_, detached := s.detached[key]
+	s.mu.Unlock()
+	if ok {
+		return workspaceIdentity{dir: ws.dir, id: ws.id, dirHash: ws.dirHash}, ws.detached, nil
+	}
+	// A DETACHED DIRECTORY IS NOT STAT-ED: the daemon is removing it, so
+	// its absence is the expected answer and not a reason to refuse. Its
+	// records still reach the workspace's own targets under logsDir.
+	if !detached {
 		// THE DIRECTORY IS STAT-ED ONCE, ON THE FIRST RESOLVE, AND NEVER
 		// AGAIN. A workspace already carrying open sinks keeps them: the
 		// records live in logsDir and the workspace holds only a symlink to
@@ -852,58 +971,36 @@ func (s *surfaces) resolve(dir, name string) (*workspaceSinks, *sink, error) {
 		// the merged workspace -- the footer and the feed its own roster
 		// still lists under recently_merged -- fail with "no such file or
 		// directory" and record an ERROR for a teardown the daemon ordered.
-		info, err := os.Stat(clean)
+		info, err := s.stat(key)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil, fmt.Errorf("resolve workspace %q for its log sink: %w: %w", clean, ErrWorkspaceDirGone, err)
+			return workspaceIdentity{}, false, fmt.Errorf("resolve workspace %q for its log sink: %w: %w", key, ErrWorkspaceDirGone, err)
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("resolve workspace %q for its log sink: %w", clean, err)
+			return workspaceIdentity{}, false, fmt.Errorf("resolve workspace %q for its log sink: %w", key, err)
 		}
 		if !info.IsDir() {
-			return nil, nil, fmt.Errorf("resolve workspace %q for its log sink: not a directory", clean)
+			return workspaceIdentity{}, false, fmt.Errorf("resolve workspace %q for its log sink: not a directory", key)
 		}
-		entry, err := s.newWorkspaceEntryLocked(clean, false)
-		if err != nil {
-			return nil, nil, err
-		}
-		ws = entry
 	}
-	sk, err := s.resolveOpenLocked(ws, name)
-	if err != nil {
-		return nil, nil, err
-	}
-	return ws, sk, nil
+	who, err := s.identity(key)
+	return who, detached, err
 }
 
-// resolveOpenLocked answers ws's open sink NAME, opening it when this runtime
-// has not yet. s.mu is held.
+// openedSink is one sink openPair opened, not yet installed.
+type openedSink struct {
+	name string
+	sk   *sink
+}
+
+// openPair opens ws's sink NAME on TARGET (a fresh or standing one when empty)
+// and its warnings twin, whose target is the sink's by the one rule every reader
+// applies (logging.WarningsPath). It installs neither. Both turns are held.
 //
-// A SINK AND ITS WARNINGS TWIN OPEN TOGETHER (openPairLocked), so a twin
-// exists whenever its sink does. Opened on its first warning instead, a twin
-// whose workspace directory had gone meanwhile could not open, and the
-// warning lost its workspace to the central sink.
-func (s *surfaces) resolveOpenLocked(ws *workspaceSinks, name string) (*sink, error) {
-	if sk, ok := ws.sinks[name]; ok {
-		return sk, nil
-	}
-	base, twin := strings.CutSuffix(name, logging.WarningsSink(""))
-	if !twin {
-		return s.openPairLocked(ws, name)
-	}
-	if _, err := s.openPairLocked(ws, base); err != nil {
-		return nil, err
-	}
-	sk, ok := ws.sinks[name]
-	if !ok {
-		panic(fmt.Sprintf("dlog: opening workspace %s's %s sink left its warnings twin unopened", ws.id, base))
-	}
-	return sk, nil
-}
-
-// openPairLocked opens ws's sink NAME and its warnings twin, whose target is
-// the sink's by the one rule every reader applies (logging.WarningsPath). s.mu
-// is held.
-func (s *surfaces) openPairLocked(ws *workspaceSinks, name string) (*sink, error) {
+// A SINK AND ITS WARNINGS TWIN OPEN TOGETHER, so a twin exists whenever its sink
+// does. Opened on its first warning instead, a twin whose workspace directory
+// had gone meanwhile could not open, and the warning lost its workspace to the
+// central sink.
+func (s *surfaces) openPair(ws *workspaceSinks, name, target string) ([2]openedSink, error) {
 	if !ws.detached {
 		// A NEW SINK OF A LINKED WORKSPACE IS A MkdirAll INSIDE ITS DIRECTORY,
 		// so it is never opened once that directory is gone: the open would
@@ -912,27 +1009,30 @@ func (s *surfaces) openPairLocked(ws *workspaceSinks, name string) (*sink, error
 		// worktree, and spawn a shim in a directory that is no checkout. Sinks
 		// already open are untouched (their records live in logsDir), which
 		// is why this is checked only here and not on every resolve.
-		if _, err := os.Stat(ws.dir); errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("resolve workspace %q for its %s log sink: %w: %w", ws.dir, name, ErrWorkspaceDirGone, err)
+		if _, err := s.stat(ws.dir); errors.Is(err, fs.ErrNotExist) {
+			return [2]openedSink{}, fmt.Errorf("resolve workspace %q for its %s log sink: %w: %w", ws.dir, name, ErrWorkspaceDirGone, err)
 		}
 	}
-	sk, err := s.openOneLocked(ws, name, s.targets[ws.id+"/"+name])
+	sk, err := s.openOne(ws, name, target)
 	if err != nil {
-		return nil, err
+		return [2]openedSink{}, err
 	}
-	if _, err := s.openOneLocked(ws, logging.WarningsSink(name), logging.WarningsPath(sk.target)); err != nil {
-		delete(ws.sinks, name)
-		return nil, errors.Join(err, sk.close())
+	twinName := logging.WarningsSink(name)
+	twin, err := s.openOne(ws, twinName, logging.WarningsPath(sk.target))
+	if err != nil {
+		// THE TARGET IS REMEMBERED THOUGH ITS SINK IS NOT: its file is on disk,
+		// and the next attempt appends to it instead of minting a second one.
+		s.mu.Lock()
+		s.targets[ws.id+"/"+name] = sk.target
+		s.mu.Unlock()
+		return [2]openedSink{}, errors.Join(err, sk.close())
 	}
-	return sk, nil
+	return [2]openedSink{{name: name, sk: sk}, {name: twinName, sk: twin}}, nil
 }
 
-// openOneLocked opens ws's sink NAME on TARGET (a fresh or standing one when
-// empty) and records it. s.mu is held.
-func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink, error) {
-	key := ws.id + "/" + name
-	remembered := s.targets[key] != ""
-	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached)
+// openOne opens ws's sink NAME on TARGET.
+func (s *surfaces) openOne(ws *workspaceSinks, name, target string) (*sink, error) {
+	sk, err := s.openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached)
 	if err != nil {
 		return nil, fmt.Errorf("open %s.log for workspace %s: %w", name, ws.id, err)
 	}
@@ -940,25 +1040,35 @@ func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink
 		sk.foldRepeats(s)
 	}
 	sk.dirHash = ws.dirHash
-	s.targets[key] = sk.target
-	ws.sinks[name] = sk
-	s.reportSinkOpened(ws, name, sk, remembered)
 	return sk, nil
 }
 
-// newWorkspaceEntryLocked mints and records one workspace's sink entry: its
-// minted id, its directory hash, and whether its directory is detached. It is
-// the ONE place an entry is built, for a detached directory and a live one alike.
-func (s *surfaces) newWorkspaceEntryLocked(clean string, detached bool) (*workspaceSinks, error) {
-	who, err := s.identityLocked(clean)
-	if err != nil {
-		return nil, err
+// install records PAIR as ws's open sinks, and ws as its directory's entry, in
+// one step, and reports each open. Both turns are held. Surfaces closed while
+// the pair was opening install nothing: the pair is closed and the caller is
+// refused as every caller after Close is.
+func (s *surfaces) install(ws *workspaceSinks, pair [2]openedSink) error {
+	var remembered [2]bool
+	s.mu.Lock()
+	closed := s.closed
+	if !closed {
+		for i, opened := range pair {
+			target := ws.id + "/" + opened.name
+			remembered[i] = s.targets[target] != ""
+			s.targets[target] = opened.sk.target
+			ws.sinks[opened.name] = opened.sk
+		}
+		s.workspaces[ws.dir] = ws
+		delete(s.clientCentral, ws.dir)
 	}
-	id, hash := who.id, who.dirHash
-	ws := &workspaceSinks{dir: clean, id: id, dirHash: hash, sinks: make(map[string]*sink, len(SinkNames)), detached: detached}
-	s.workspaces[clean] = ws
-	delete(s.clientCentral, clean)
-	return ws, nil
+	s.mu.Unlock()
+	if closed {
+		return errors.Join(errSurfacesClosed, pair[0].sk.close(), pair[1].sk.close())
+	}
+	for i, opened := range pair {
+		s.reportSinkOpened(ws, opened.name, opened.sk, remembered[i])
+	}
+	return nil
 }
 
 // workspaceIdentity is what every record about a workspace carries: its sink
@@ -967,31 +1077,35 @@ type workspaceIdentity struct {
 	dir, id, dirHash string
 }
 
-// identityLocked resolves one sink key's identity. It is the ONE derivation, for
-// an entry the surfaces keep and for a gone directory they keep nothing for.
-func (s *surfaces) identityLocked(clean string) (workspaceIdentity, error) {
-	id, err := s.mintedIDLocked(clean)
+// identity resolves one sink key's identity. It is the ONE derivation, for an
+// entry the surfaces keep and for a gone directory they keep nothing for. It
+// reads the state database, so mu is not held.
+func (s *surfaces) identity(key string) (workspaceIdentity, error) {
+	id, err := s.mintedID(key)
 	if err != nil {
 		return workspaceIdentity{}, err
 	}
-	hash, err := WorkspaceDirHash(clean)
+	hash, err := WorkspaceDirHash(key)
 	if err != nil {
 		return workspaceIdentity{}, err
 	}
-	return workspaceIdentity{dir: clean, id: id, dirHash: hash}, nil
+	return workspaceIdentity{dir: key, id: id, dirHash: hash}, nil
 }
 
-// mintedIDLocked resolves a workspace directory to its daemon-minted
+// mintedID resolves a workspace directory to its daemon-minted
 // ids.WorkspaceID. There is NO fallback: an unbound lookup and a lookup that
 // cannot name the workspace are both refusals, recorded by the caller that
 // asked for the sink, because a record attributed to a path-derived
 // stand-in would split one workspace into two in every reader.
-func (s *surfaces) mintedIDLocked(dir string) (string, error) {
-	if s.lookup == nil {
+func (s *surfaces) mintedID(dir string) (string, error) {
+	s.mu.Lock()
+	lookup := s.lookup
+	s.mu.Unlock()
+	if lookup == nil {
 		return "", fmt.Errorf(
 			"resolve the minted workspace id for %q: no workspace id lookup is bound to the log surfaces", dir)
 	}
-	id, err := s.lookup(dir)
+	id, err := lookup(dir)
 	if err != nil {
 		return "", fmt.Errorf("resolve the minted workspace id for %q: %w", dir, err)
 	}
@@ -1172,22 +1286,34 @@ func closeWorkspace(ws *workspaceSinks) error {
 	return errors.Join(errs...)
 }
 
-// sinkKeyLocked answers the sink key of one spelling of a workspace
-// directory: the on-disk spelling dirpath.Canonical reads, remembered per
-// spelling. A spelling it cannot canonicalize is refused, never keyed as
-// given: keyed as given, it is exactly the second entry over one directory
-// this key exists to make unrepresentable.
-func (s *surfaces) sinkKeyLocked(dir string) (string, error) {
+// sinkKey answers the sink key of one spelling of a workspace directory: the
+// on-disk spelling dirpath.Canonical reads, remembered per spelling. A spelling
+// it cannot canonicalize is refused, never keyed as given: keyed as given, it is
+// exactly the second entry over one directory this key exists to make
+// unrepresentable.
+//
+// THE DIRECTORY TREE IS READ WITH NO LOCK HELD, so two callers meeting one
+// spelling together may both read it. The first answer installed is every
+// caller's, so one spelling never has two keys.
+func (s *surfaces) sinkKey(dir string) (string, error) {
 	clean, err := cleanDir(dir)
 	if err != nil {
 		return "", err
 	}
-	if key, ok := s.keys[clean]; ok {
+	s.mu.Lock()
+	key, ok := s.keys[clean]
+	s.mu.Unlock()
+	if ok {
 		return key, nil
 	}
-	key, err := s.canonical(clean)
+	key, err = s.canonical(clean)
 	if err != nil {
 		return "", fmt.Errorf("resolve the sink key of workspace directory %q: %w", clean, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if installed, ok := s.keys[clean]; ok {
+		return installed, nil
 	}
 	s.keys[clean] = key
 	return key, nil

@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"zettel/logging/logsite"
 )
@@ -34,27 +35,27 @@ type logger struct {
 
 // Debug implements Logger.
 func (l *logger) Debug(operation string, message template, ctx Context) {
-	l.emit(LevelDebug, operation, string(message), logsite.Caller(), ctx)
+	l.emit(time.Time{}, LevelDebug, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Info implements Logger.
 func (l *logger) Info(operation string, message template, ctx Context) {
-	l.emit(LevelInfo, operation, string(message), logsite.Caller(), ctx)
+	l.emit(time.Time{}, LevelInfo, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Warn implements Logger.
 func (l *logger) Warn(operation string, message template, ctx Context) {
-	l.emit(LevelWarn, operation, string(message), logsite.Caller(), ctx)
+	l.emit(time.Time{}, LevelWarn, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Error implements Logger.
 func (l *logger) Error(operation string, message template, ctx Context) {
-	l.emit(LevelError, operation, string(message), logsite.Caller(), ctx)
+	l.emit(time.Time{}, LevelError, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Log implements Logger.
 func (l *logger) Log(level, operation string, message logsite.Message, ctx Context) {
-	l.emit(level, operation, message.Template(), message.Forwarded(), ctx)
+	l.emit(time.Time{}, level, operation, message.Template(), message.Forwarded(), ctx)
 }
 
 // With implements Logger.
@@ -72,20 +73,23 @@ func (l *logger) Measuring(names ...string) Logger {
 }
 
 // logAt implements Logger.
-func (l *logger) logAt(level, operation, template, function string, ctx Context) {
-	l.emit(level, operation, template, function, ctx)
+func (l *logger) logAt(at time.Time, level, operation, template, function string, ctx Context) {
+	l.emit(at, level, operation, template, function, ctx)
 }
 
 // emit renders one record of the call written as TEMPLATE in FUNCTION and
-// delivers it, unless it repeats one written a moment ago (folding.go).
-func (l *logger) emit(level, operation, template, function string, ctx Context) {
+// delivers it, unless it repeats one written a moment ago (folding.go). It is
+// stamped AT, or now when AT is zero.
+func (l *logger) emit(at time.Time, level, operation, template, function string, ctx Context) {
 	if !l.s.admits(level) {
 		return
 	}
 	merged := stamp(l.base, ctx)
 	message := logsite.MustRender(operation, template, merged)
 	id, rest := identify(l.runtime, level, operation, template, function, merged, l.s.pid)
-	at := l.s.now()
+	if at.IsZero() {
+		at = l.s.now()
+	}
 	var line []byte
 	err := l.s.reopening(func() (lineFile, error) {
 		file := l.dest.open(level)

@@ -54,10 +54,11 @@ func pairedSinkNames() []string {
 
 // DiscardWorkspace implements Surfaces.
 //
-// THE WHOLE OF IT RUNS UNDER THE MUTEX EVERY SINK OPEN HOLDS, so no sink of
-// the workspace is opened between the daemon letting go of its descriptors
-// and the canonical links being read: a link removed here is one that named a
-// file removed here, never one a concurrent open had just re-pointed.
+// THE REMOVAL RUNS IN THE WORKSPACE'S TURN (turns.go), which every open of a
+// sink of the workspace holds, so no sink of it is opened between its files being
+// removed and the canonical links being read: a link removed here is one that
+// named a file removed here, never one a concurrent open had just re-pointed.
+// Other workspaces go on opening theirs.
 //
 // THE DAEMON'S OWN DESCRIPTORS ARE RELEASED FIRST, under judgeOnly too: the
 // lock probe that proves nobody else holds a family is then the removal's own,
@@ -90,9 +91,9 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	if !judgeOnly {
 		_, isTallied = s.runBeforePrune("discard")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	end := s.take(&s.idTurns, id)
+	defer end()
+	if s.isClosed() {
 		return DiscardReport{}, errSurfacesClosed
 	}
 
@@ -139,23 +140,27 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 // of, whose rolls the caller records (recordSinkRolls), and the sinks that could
 // not be released.
 func (s *surfaces) releaseWorkspace(id string) (released []*workspaceSinks, errs []error, err error) {
+	end := s.take(&s.idTurns, id)
+	defer end()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return nil, nil, errSurfacesClosed
 	}
 	for key, ws := range s.workspaces {
-		if ws.id != id {
-			continue
-		}
-		delete(s.workspaces, key)
-		released = append(released, ws)
-		if err := closeWorkspace(ws); err != nil {
-			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
+		if ws.id == id {
+			delete(s.workspaces, key)
+			released = append(released, ws)
 		}
 	}
 	for _, name := range pairedSinkNames() {
 		delete(s.targets, id+"/"+name)
+	}
+	s.mu.Unlock()
+	for _, ws := range released {
+		if err := closeWorkspace(ws); err != nil {
+			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
+		}
 	}
 	return released, errs, nil
 }

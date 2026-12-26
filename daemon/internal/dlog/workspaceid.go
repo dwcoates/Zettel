@@ -17,6 +17,11 @@ const WorkspaceDirHashLength = 8
 // It answers an error (or an empty id) rather than anything derived from the
 // path: a log record and a sink name must carry the id every other runtime
 // carries, and a path-derived stand-in would make a workspace look like two.
+//
+// IT WRITES NO RECORD TO A WORKSPACE'S OWN LOG. It is called in the turn of the
+// directory it is asked about (turns.go), so such a record would wait for the
+// open that asked. The bound one reads the state database, whose client is given
+// one Logger, the service logger, and no Surfaces to reach a workspace's log by.
 type WorkspaceIDLookup func(dir string) (string, error)
 
 // WorkspaceDirHash derives the workspace directory hash:

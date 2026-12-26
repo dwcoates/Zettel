@@ -980,3 +980,55 @@ func TestIsShimSinkNamesTheShimsLogAndItsWarningsTwin(t *testing.T) {
 		})
 	}
 }
+
+// TestAFailedOpenRemovesTheTargetItMinted: a non-empty directory stands where
+// the link goes, so every open mints a target and then fails.
+func TestAFailedOpenRemovesTheTargetItMinted(t *testing.T) {
+	// Arrange.
+	dir, id := newWorkspace(t)
+	logsDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, linkDirRel, "daemon.log", "inside"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// Act.
+	sk, err := openSink(logsDir, dir, id, "daemon", "", true)
+
+	// Assert.
+	if err == nil {
+		sk.close()
+		t.Fatal("openSink succeeded with a directory where its link goes")
+	}
+	left, readErr := os.ReadDir(logsDir)
+	if readErr != nil {
+		t.Fatalf("read the logs directory: %v", readErr)
+	}
+	if len(left) != 0 {
+		t.Fatalf("files left = %v, want none", left)
+	}
+}
+
+// TestAFailedOpenKeepsATargetItWasGiven: that one holds the workspace's records.
+func TestAFailedOpenKeepsATargetItWasGiven(t *testing.T) {
+	// Arrange.
+	dir, id := newWorkspace(t)
+	logsDir := t.TempDir()
+	target := filepath.Join(logsDir, "zettel-given-daemon-1.log")
+	if err := os.WriteFile(target, []byte("history\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, linkDirRel, "daemon.log", "inside"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// Act.
+	_, err := openSink(logsDir, dir, id, "daemon", target, true)
+
+	// Assert.
+	if err == nil {
+		t.Fatal("openSink succeeded with a directory where its link goes")
+	}
+	if !present(t, target) {
+		t.Fatal("the given target was removed")
+	}
+}

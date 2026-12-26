@@ -1,6 +1,10 @@
 package dlog
 
-import "zettel/logging/logsite"
+import (
+	"time"
+
+	"zettel/logging/logsite"
+)
 
 // WithoutDebug answers a Logger that drops l's debug records and passes every
 // other level through unchanged, With included.
@@ -20,15 +24,15 @@ type withoutDebug struct{ base Logger }
 func (withoutDebug) Debug(string, template, Context) {}
 
 func (w withoutDebug) Info(operation string, message template, ctx Context) {
-	w.base.logAt(LevelInfo, operation, string(message), logsite.Caller(), ctx)
+	w.base.logAt(time.Time{}, LevelInfo, operation, string(message), logsite.Caller(), ctx)
 }
 
 func (w withoutDebug) Warn(operation string, message template, ctx Context) {
-	w.base.logAt(LevelWarn, operation, string(message), logsite.Caller(), ctx)
+	w.base.logAt(time.Time{}, LevelWarn, operation, string(message), logsite.Caller(), ctx)
 }
 
 func (w withoutDebug) Error(operation string, message template, ctx Context) {
-	w.base.logAt(LevelError, operation, string(message), logsite.Caller(), ctx)
+	w.base.logAt(time.Time{}, LevelError, operation, string(message), logsite.Caller(), ctx)
 }
 
 func (w withoutDebug) Log(level, operation string, message logsite.Message, ctx Context) {
@@ -38,11 +42,11 @@ func (w withoutDebug) Log(level, operation string, message logsite.Message, ctx 
 	w.base.Log(level, operation, message, ctx)
 }
 
-func (w withoutDebug) logAt(level, operation, template, function string, ctx Context) {
+func (w withoutDebug) logAt(at time.Time, level, operation, template, function string, ctx Context) {
 	if level == LevelDebug {
 		return
 	}
-	w.base.logAt(level, operation, template, function, ctx)
+	w.base.logAt(at, level, operation, template, function, ctx)
 }
 
 func (w withoutDebug) With(ctx Context) Logger {

@@ -2,6 +2,7 @@ package dlog
 
 import (
 	"testing"
+	"time"
 
 	"zettel/logging/logsite"
 )
@@ -109,7 +110,7 @@ func TestWithoutDebugReplaysAHeldRecordOnlyAboveDebug(t *testing.T) {
 			base := NewTestLogger()
 
 			// Act.
-			WithoutDebug(base).logAt(tc.level, "daemon.test.replay", "held", "pkg.F", nil)
+			WithoutDebug(base).logAt(time.Time{}, tc.level, "daemon.test.replay", "held", "pkg.F", nil)
 
 			// Assert.
 			records := base.Records()
