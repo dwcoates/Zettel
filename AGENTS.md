@@ -3737,23 +3737,25 @@ what the user has acted on; the colour says what the workspace is DOING.
 tab-bar and the webapp sidebar RENDER the mode from that marker and nothing
 else, so they cannot disagree.
 
-**ONLY THE USER'S INTERACTION RAISES IT, AND EVERY STATUS CHANGE LOWERS IT**
-(owner rulings, 2026-11-23). No timer decides it: there is no dwell.
+**ONLY THE USER'S INTERACTION RAISES IT, AND ONLY A TURN'S START LOWERS IT**
+(owner rulings, 2026-11-23 and 2026-11-24), or the user leaving the workspace
+with a draft in its composer. No timer decides it: there is no dwell.
 
 - The interactions are: scrolling the workspace's feed (the page reports the
   reader's own wheel, touch, scroll bar and keys,
   `webapp/src/feed/interaction-report.ts`), typing in its composer and a
   turn-boundary step through its feed with the editor's keys (Emacs reports
   them, `zettel-workspace-host-report-interaction`, host.el), and a link followed in
-  its page (the daemon records the click itself, `recordLinkFollowed`).
+  its page (the daemon that takes the click tells the one that serves the
+  workspace, `server.tellLinkFollowed`).
 - Every arm can be viewed, a running turn's included. A working workspace
   stays visible whatever the marker says, so PARTIAL never unloads it.
-- A turn's own end views nothing, a completed `/clear`, a compaction and an
-  interrupt included: the status change lowers the marker like any other.
+- A turn's own end views nothing and lowers nothing, a completed `/clear`, a
+  compaction and an interrupt included.
 
 | | applies PARTIAL | restores FULL |
 |---|---|---|
-| daemon (the source) | `sidebar.Resolver.SetInteracted` records the arm the user interacted on | every status change clears it (`resolver.row`); the fact is durable (`workspaces.viewed_status`) |
+| daemon (the source) | `sidebar.Resolver.SetInteracted` records the arm the user interacted on | a turn's start clears it (`wsState.clearViewedForTurn`), as does `sidebar.Resolver.SetUnviewed` for a draft left behind; the fact is durable (`workspaces.viewed_status`) |
 | Emacs (renders the marker) | reports the user's interaction (`zettel-workspace-host-report-interaction`) | nothing: the tab draws from the row (`zettel-workspace--tab-viewed-p`, status.el) |
 | webapp (renders the marker) | reports the reader's scroll; `viewedMode` (webapp/src/sidebar/viewed.ts) draws it | the same function, from the wire alone |
 
