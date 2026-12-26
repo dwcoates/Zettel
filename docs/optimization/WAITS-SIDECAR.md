@@ -78,11 +78,11 @@ its whole run, so its output would go unreported. A vnode watch reports each wri
 7. **The 30 s rescan stays, and tells on the events.** It remains the authority on
    what exists. A change it finds that no event reports within the next second is a
    WARN naming the path. A path that cannot be registered is an ERROR.
-8. **What raises no event is looked at once a second.** Taking or releasing a
-   workspace's lock raises none, and a resumed session's shim writes no file that
-   says so. Backfill requests, refused paths and holds found at once are looked at
-   then too. A look asks about 132 locks in some 1.5 ms (2026-09-24). So a session
-   that starts or ends is seen within a second, as before, and not at the rescan.
+8. **What raises no event is looked at once a second, while there is any.** That is
+   a refused path, something that could not be read, or a hold found at once. As
+   first built the look also asked every workspace's lock and read the backfill
+   requests, so it always ran. Both are events since `sidecar-lock-events`
+   (`SIDECAR.md`), and with nothing to look for the loop waits for its rescan.
 9. **The shim's identity records are watched.** `<state>/shim`, each `<key>/` below
    it and each `<key>/vendor-id`. The named directories go to the identity index
    through one function, `refreshIdentity(dirs)`.
@@ -122,7 +122,8 @@ above leave with them, and this change is justified by the delay the user sees.
 
 ## Goals
 
-- Median pickup under 0.05 s, measured the same way on the live sidecar.
+- Median pickup under 0.05 s, measured the same way on the live sidecar:
+  `zettel_sidecar_pickup_seconds` holds that delay for every batch.
 - No more sidecar CPU than today (0.03 cores averaged over a day), and no more
   store writes than one per change when a file is quiet.
 - None of the four staying integration tests waits on a poll.

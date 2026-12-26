@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -109,6 +110,12 @@ type PollResult struct {
 	Next    *storev1.CursorState
 	Records int64
 	Changed bool
+	// From is where the batch was read from: the committed offset, or 0 for a
+	// file that was replaced or cut short.
+	From int64
+	// LastTimestamp is the vendor's own `timestamp` on the last record of the batch
+	// that carries one, as written; empty when none does.
+	LastTimestamp string
 	// More reports that the batch stopped at a BOUND (MaxBatchBytes or
 	// MaxBatchFrames) with bytes still unread past its cursor, so the reader may
 	// poll the file again at once rather than when it next changes. It is
@@ -168,6 +175,7 @@ func (t *Tailer) Poll() (PollResult, error) {
 			Next:    &storev1.CursorState{FileId: fileID, Path: t.path, Offset: offset, Carry: carry},
 			Records: records,
 			Changed: offset != t.offset || fileID != t.fileID,
+			From:    offset,
 		}
 		t.ctx.FileID = fileID
 		if result.Changed {
@@ -246,13 +254,26 @@ func (t *Tailer) Poll() (PollResult, error) {
 		// A batch whose every frame was held moves neither the cursor nor the
 		// store, so it is not a change to write: the next poll re-reads those
 		// same bytes.
-		Changed: newOffset != t.offset || fileID != t.fileID || len(entries) > 0,
-		More:    bounded && !held,
-		Retired: retired,
+		Changed:       newOffset != t.offset || fileID != t.fileID || len(entries) > 0,
+		From:          offset,
+		LastTimestamp: lastTimestamp(frames, newOffset),
+		More:          bounded && !held,
+		Retired:       retired,
 	}
 	t.log.With(logging.Context{Operation: "tailer-poll", Path: t.path, FileID: fileID, Offset: logging.Off(result.Next.GetOffset())}).
 		LogVerbose("poll decoded frames={frames_length} entries={entries_length} read_bytes={to_read} carry_bytes={next_carry_length} held_deliveries={held_deliveries} changed={changed} more={more}", logging.Values{"frames_length": len(frames), "entries_length": len(entries), "to_read": toRead, "next_carry_length": len(result.Next.GetCarry()), "held_deliveries": t.ctx.HeldDeliveries, "changed": result.Changed, "more": result.More})
 	return result, nil
+}
+
+// lastTimestamp is the `timestamp` of the last frame before end that carries one.
+// A held frame is past end: it is delivered again, and belongs to that batch.
+func lastTimestamp(frames []Frame, end int64) string {
+	for _, f := range slices.Backward(frames) {
+		if stamp, _ := f.Obj["timestamp"].(string); stamp != "" && f.Offset < end {
+			return stamp
+		}
+	}
+	return ""
 }
 
 // ErrHoldOutOfBatch is returned when a handler holds an offset outside the

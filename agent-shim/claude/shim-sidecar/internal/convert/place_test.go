@@ -130,8 +130,8 @@ func TestLinePlacesAResultsSettleAtItsCall(t *testing.T) {
 	settle := entryByKey(t, convertLines(t, c, toolResultLine("u1", "toolu_1", resultAt, `"one"`, `{"type":"text","file":{"content":"one","numLines":1,"totalLines":1}}`)), "activity:toolu_1")
 
 	// Assert
-	if at, _ := placeOf(settle); at != parseInstant(callAt) {
-		t.Fatalf("at_ms = %d, want the call's %d", at, parseInstant(callAt))
+	if at, _ := placeOf(settle); at != ParseInstant(callAt) {
+		t.Fatalf("at_ms = %d, want the call's %d", at, ParseInstant(callAt))
 	}
 }
 

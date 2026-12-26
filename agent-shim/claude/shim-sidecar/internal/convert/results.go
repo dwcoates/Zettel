@@ -717,7 +717,7 @@ func wakeAtMs(result map[string]any) int64 {
 	if ms := optionalInt64(result, "scheduledFor"); ms != nil {
 		return *ms
 	}
-	return parseInstant(str(result["scheduledFor"]))
+	return ParseInstant(str(result["scheduledFor"]))
 }
 
 func artifactSuccess(call openCall, result map[string]any) *conversationv1.AgentArtifactSuccess {
@@ -971,7 +971,7 @@ func sentAtMs(result map[string]any) *int64 {
 	if ms := optionalInt64(result, "sentAtMs"); ms != nil {
 		return ms
 	}
-	iso := parseInstant(str(pick(result, "sentAt", "sent_at")))
+	iso := ParseInstant(str(pick(result, "sentAt", "sent_at")))
 	if iso == 0 {
 		return nil
 	}

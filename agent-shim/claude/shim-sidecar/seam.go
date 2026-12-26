@@ -18,6 +18,7 @@ import (
 	"fmt"
 
 	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -310,6 +311,12 @@ func (s *sidecar) lostEntries(conclusions []stale.Lost) []*storev1.StoreEntry {
 				delete(s.watchers, path)
 				s.log.With(logging.Context{Operation: "lost-terminal-tailer-dropped", Path: path}).
 					LogVerbose("the vanished file's tailer is dropped now that its terminal has been stated", nil)
+				// It can have come back since it was last tried, and its
+				// directory been looked at while it was still watched.
+				if err := s.offerIfThere(path); err != nil && !disk.Gone(err) {
+					s.log.With(logging.Context{Operation: "lost-terminal-tailer-dropped", Path: path, Level: "warn"}).
+						Log("whether this vanished file is back could not be read, so it is read once the next rescan finds it: {cause}", logging.Values{"cause": err.Error()})
+				}
 			}(lost.Path)
 		}
 		// A RUN THE STORE ALREADY HOLDS A TERMINAL FOR IS NEVER RESTATED LOST.

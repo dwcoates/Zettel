@@ -33,9 +33,10 @@ import (
 // symlinks and reads an agent's meta file, and doing it again for every file of
 // a changed directory cost 0.58s of CPU over 21 changed directories
 // (2026-12-24). So the entries already classified are remembered by name, from
-// an enumeration or from a full Scan (NoteScanned). A transcript held for its
-// meta file is not settled and is never remembered, so the change its meta file
-// makes to the directory classifies it again.
+// an enumeration or from a full Scan (NoteScanned), until the caller finds the
+// file gone (Forget). A transcript held for its meta file is not settled and is
+// never remembered, so the change its meta file makes to the directory
+// classifies it again.
 //
 // A HOLD FOUND AT ONCE IS NOT STATED AT ONCE. The vendor writes a subagent's
 // transcript and its meta file one after the other, and a look the kernel
@@ -183,7 +184,10 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) (out []ChangedDir, unread
 				continue
 			}
 			target, ok := d.Classify(path)
-			if !target.MetaMissing {
+			// A LINK THAT LEADS TO A HELD TRANSCRIPT IS SETTLED: what is held is
+			// the transcript, by its own name in its own directory.
+			leads := entry.Type()&os.ModeSymlink != 0 && target.Path != path
+			if !target.MetaMissing || leads {
 				listed[entry.Name()] = true
 			}
 			if ok {
@@ -230,15 +234,38 @@ func (d *Discoverer) NoteScanned(targets []Target) []string {
 			d.listed[dir] = listed
 			fresh[dir] = true
 		}
-		if listed[name] {
+		classified, known := listed[name]
+		if classified {
 			continue
 		}
 		listed[name] = true
-		if !fresh[dir] {
-			unseen[dir] = time.Time{}
+		if fresh[dir] || known && isLink(target.Path) {
+			// A LINK THAT LEADS NOWHERE IS FORGOTTEN AS OFTEN AS IT IS OFFERED,
+			// and its directory never changed.
+			continue
 		}
+		unseen[dir] = time.Time{}
 	}
 	return sortedDirs(unseen)
+}
+
+// Forget has the next enumeration of its directory classify a file again: the
+// caller found it gone and forgot it, so a file that takes the name is new to it.
+//
+// THE NAME IS KEPT AS FORGOTTEN, not dropped, because a link whose target is gone
+// is found gone while its own name is still there: NoteScanned would take the
+// name for a change that was never looked at, after every scan.
+func (d *Discoverer) Forget(path string) {
+	if listed, name := d.listed[filepath.Dir(path)], filepath.Base(path); listed[name] {
+		listed[name] = false
+	}
+}
+
+// isLink reports whether path is itself a symlink. One that cannot be asked
+// about is not known to be one.
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 // noteReleased remembers a transcript whose hold ended, however that was found

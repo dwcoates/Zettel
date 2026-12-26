@@ -21,11 +21,11 @@ func TestParseInstantYieldsZeroForATimestampItCannotRead(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			got := parseInstant(tc.value)
+			got := ParseInstant(tc.value)
 
 			// Assert.
 			if got != tc.want {
-				t.Fatalf("parseInstant(%q) = %d, want %d", tc.value, got, tc.want)
+				t.Fatalf("ParseInstant(%q) = %d, want %d", tc.value, got, tc.want)
 			}
 		})
 	}

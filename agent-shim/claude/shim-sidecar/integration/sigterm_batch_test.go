@@ -82,8 +82,8 @@ func lastCursorOffered(t *testing.T, batches []*storev1.WriteBatchRequest, path,
 }
 
 // pickupsPast lists every cursor commit the sidecar STATED for a path past an
-// offset. A tail-pickup record is written only after Commit, which runs only on
-// a durable answer, so it is the reader's own statement that its cursor moved.
+// offset, at debug but for a file's first. A tail-pickup record is written only
+// after Commit, which runs only on a durable answer, so it is the reader's own statement that its cursor moved.
 func pickupsPast(t *testing.T, logPath, path string, offset int64) []logRecord {
 	t.Helper()
 	var out []logRecord
@@ -110,7 +110,7 @@ func TestSigtermWithAnUnackedBatchLeavesTheCursorAtTheLastAck(t *testing.T) {
 	fake := startFakeStore(t)
 	tree := newVendorTree(t)
 	captured := loadCapturedSession(t)
-	proc := startSidecar(t, defaultSidecarOptions(t, fake.Socket, tree))
+	proc := startSidecar(t, debugLogging(defaultSidecarOptions(t, fake.Socket, tree)))
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 	for _, line := range captured.Lines[:9] {
 		g.AppendLine(line)
@@ -152,7 +152,7 @@ func TestAnAckBeforeSigtermAdvancesTheCursor(t *testing.T) {
 	fake := startFakeStore(t)
 	tree := newVendorTree(t)
 	captured := loadCapturedSession(t)
-	proc := startSidecar(t, defaultSidecarOptions(t, fake.Socket, tree))
+	proc := startSidecar(t, debugLogging(defaultSidecarOptions(t, fake.Socket, tree)))
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 	for _, line := range captured.Lines[:9] {
 		g.AppendLine(line)
@@ -181,7 +181,18 @@ func TestAnAckBeforeSigtermAdvancesTheCursor(t *testing.T) {
 	if at, _ := got.Context["offset"].(float64); int64(at) < held {
 		t.Fatalf("the reader committed its cursor at %d, short of the %d the answered batch made durable", int64(at), held)
 	}
-	if got.Level != "" && got.Level != "info" {
-		t.Fatalf("the pickup record is level %q, want info: a durable batch is ordinary progress", got.Level)
+	// ITS FILE'S FIRST PICKUP WAS STATED LONG BEFORE, so this one is debug, and the
+	// orderly end states the burst both belong to.
+	if got.Level != "debug" {
+		t.Fatalf("the pickup record is level %q, want debug: only a file's first pickup is news", got.Level)
+	}
+	var through int64
+	for _, r := range recordsAt(readLog(t, proc.LogPath), "pickup-burst", "info") {
+		if at, ok := r.Context["offset"].(float64); ok && samePathAny(r.Context["path"], g.Path()) {
+			through = max(through, int64(at))
+		}
+	}
+	if through < held {
+		t.Fatalf("the bursts stated reach offset %d, want the shutdown to state the one through %d", through, held)
 	}
 }

@@ -232,10 +232,12 @@ func (h *heldSpools) stateNewlyHeld() {
 	h.newlyHeld = map[string]bool{}
 }
 
-// runUntilStopped is Run, and states at an orderly end the newly held spools no
-// rescan has stated yet, so the last interval's count is not lost.
+// runUntilStopped is Run, and states at an orderly end what no rescan has stated
+// yet, the newly held spools and the bursts of pickups (pickup.go), so the last
+// interval's account is not lost.
 func (s *sidecar) runUntilStopped(stop <-chan os.Signal) error {
 	defer s.held.stateNewlyHeld()
+	defer s.pickups.stateAll()
 	return s.Run(stop)
 }
 
@@ -469,12 +471,23 @@ func sessionKey(target discover.Target) string {
 	return target.ConfigRoot + "\x00" + target.ProjectKey + "\x00" + target.SessionID
 }
 
+// forgetUnopened has the discoverer forget the file that err says was not there
+// to open, if it says that: the one attribution reads, which for a workflow's
+// journal is the session's transcript and not the journal.
+func (s *sidecar) forgetUnopened(err error) {
+	var at *fs.PathError
+	if errors.Is(err, fs.ErrNotExist) && errors.As(err, &at) {
+		s.disc.Forget(at.Path)
+	}
+}
+
 func (s *sidecar) resolveTranscriptWorkspace(target discover.Target) (discover.Target, bool) {
 	key := sessionKey(target)
 	workspace, ok := s.workspaceBySession[key]
 	if !ok {
 		attribution, err := discover.ResolveWorkspace(target)
 		if err != nil {
+			s.forgetUnopened(err)
 			detail := err.Error()
 			ctx := logging.Context{
 				Operation: "resolve-transcript-workspace", Path: target.Path,

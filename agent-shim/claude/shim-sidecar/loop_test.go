@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"zettel/shim-claude-sidecar/internal/stale"
 )
 
 // typed is a prompt a person typed, numbered so a subject can name it in what
@@ -267,23 +269,6 @@ func TestASessionThatStartsIsReadOnceItsRecordIsReported(t *testing.T) {
 	// Act: its shim takes its lock, writes its record, and the kernel says so.
 	h.activate(t, "sess-new")
 	h.report(t, root)
-	h.settle(t)
-
-	// Assert.
-	requireTaken(t, h.store, "line-1")
-}
-
-func TestASessionThatResumesIsReadAtTheNextLook(t *testing.T) {
-	// Arrange: its record is there from its last life, and a lock raises no event.
-	h := newHarness(t, &fakeStore{})
-	key := h.closedWorkspace(t, "sess-back")
-	h.inactiveTranscript(t, "sess-back", typed(1))
-	h.begin(t)
-	requireTaken(t, h.store)
-
-	// Act.
-	h.hold(t, key)
-	h.advance(lookInterval)
 	h.settle(t)
 
 	// Assert.
@@ -564,7 +549,7 @@ func TestAFileThatWaitedItsTurnIsReportedAgain(t *testing.T) {
 	// Act.
 	h.settle(t)
 
-	// Assert: it is reported, and nothing more is due but the look.
+	// Assert: it is reported, and nothing more is due of it.
 	if !h.paths.watching[path] {
 		t.Fatal("the file's reports were never taken up again")
 	}
@@ -1214,6 +1199,220 @@ func TestAVanishedFileIsTriedOnceASecond(t *testing.T) {
 
 // TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt: the read that parked the file
 // used its report up, and the link that un-parks it is a report of another path.
+func TestAFileThatStaysGoneIsNoLongerTried(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.gaveUp(path, fs.ErrNotExist)
+	h.settle(t)
+
+	// Act: it is tried twice.
+	for range 2 {
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert: nothing is due before the rescan, and it is stated once.
+	if _, watched := h.sc.watchers[path]; watched || !h.sc.nextLook.IsZero() {
+		t.Fatalf("watched = %v, next look %s, want neither", watched, h.sc.nextLook)
+	}
+	if got, want := h.sc.untilNext(), h.sc.nextRescan.Sub(h.clock); got != want {
+		t.Fatalf("the next turn is due in %s, want the rescan's %s", got, want)
+	}
+	h.requireOnce(t, "file-vanished", "info")
+	h.requireOnce(t, "watch-vanished", "debug")
+
+	// Act: it comes back, with a line more.
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.add(t, path, typed(2))
+	h.report(t, filepath.Dir(path))
+	h.settle(t)
+
+	// Assert.
+	if got := taken(t, h.store); !slices.Contains(got, "line-2") {
+		t.Fatalf("the store took %v, want the new line among them", got)
+	}
+}
+
+// TestAFileThatReturnsIsFoundWhoeverFoundItGone: its directory is not looked at
+// while it is away, so only whoever found it gone can have its name forgotten.
+func TestAFileThatReturnsIsFoundWhoeverFoundItGone(t *testing.T) {
+	const cwdless = "90000000-0000-4000-8000-000000000009"
+	tests := []struct {
+		name string
+		// arrange answers a file the loop knows of. gone has it found missing.
+		arrange func(t *testing.T, h *harness) string
+		gone    func(t *testing.T, h *harness, path string)
+	}{
+		{
+			name:    "a transcript that has no cwd yet",
+			arrange: func(t *testing.T, h *harness) string { return h.unresolvableTranscript(t, cwdless) },
+			gone: func(t *testing.T, h *harness, path string) {
+				h.report(t, path)
+				h.settle(t)
+				h.requireOnce(t, "resolve-transcript-workspace", "info")
+			},
+		},
+		{
+			name:    "a transcript whose session has ended",
+			arrange: func(t *testing.T, h *harness) string { return h.transcript(t, "sess-1", typed(1)) },
+			gone: func(t *testing.T, h *harness, _ string) {
+				h.release(t, workspaceKeyOf("sess-1"))
+				h.report(t, h.lockPath("sess-1"))
+			},
+		},
+		{
+			name:    "a spool that was not claimed yet",
+			arrange: func(t *testing.T, h *harness) string { return h.spoolFile(t, "b1", "work\n") },
+			gone: func(_ *testing.T, h *harness, _ string) {
+				h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+			},
+		},
+		{
+			name: "a spool whose run was concluded lost",
+			arrange: func(t *testing.T, h *harness) string {
+				h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+				return h.spoolFile(t, "b1", "work\n")
+			},
+			gone: func(_ *testing.T, h *harness, path string) {
+				h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: path, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			path := tt.arrange(t, h)
+			h.begin(t)
+			h.forget()
+			if err := os.Rename(path, path+".away"); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			tt.gone(t, h, path)
+			h.settle(t)
+			if _, watched := h.sc.watchers[path]; watched {
+				t.Fatal("the file is still watched, so this arrangement proves nothing")
+			}
+
+			// Act: it comes back, and its directory is first looked at then.
+			if err := os.Rename(path+".away", path); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			h.add(t, path, `{"cwd":"/work/repo","type":"user"}`)
+			h.report(t, filepath.Dir(path))
+			h.settle(t)
+
+			// Assert.
+			if _, watched := h.sc.watchers[path]; !watched {
+				t.Fatal("the file is not read before the next rescan")
+			}
+			h.requireNone(t, "path-watch", "warn")
+		})
+	}
+}
+
+// TestALostRunsFileThatIsBackIsOffered: it came back after it was last tried, and
+// its directory was looked at while it was still watched.
+func TestALostRunsFileThatIsBackIsOffered(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.begin(t)
+
+	// Act.
+	h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: spool, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+	dropped := h.sc.watchers[spool] == nil
+	h.settle(t)
+
+	// Assert.
+	if !dropped {
+		t.Fatal("the lost run's tailer was kept")
+	}
+	if _, watched := h.sc.watchers[spool]; !watched {
+		t.Fatal("the file that is back is not read before the next rescan")
+	}
+}
+
+func TestALostRunsFileThatCannotBeExaminedIsStated(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.unlistable(t, filepath.Dir(spool))
+
+	// Act.
+	h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: spool, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+
+	// Assert.
+	if got := ctxString(t, h.requireOnce(t, "lost-terminal-tailer-dropped", "warn"), "path"); got != spool {
+		t.Fatalf("the record names %q, want %q", got, spool)
+	}
+	if len(h.sc.offered) != 0 {
+		t.Fatalf("offered = %v, want nothing", h.sc.offered)
+	}
+}
+
+// TestALinkThatLeadsNowhereBlamesNobody: every rescan offers it, finds its file
+// gone and forgets it, and the directory it lies in never changes.
+func TestALinkThatLeadsNowhereBlamesNobody(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if err := os.Symlink(path+".away", path); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	h.begin(t)
+	if len(h.opsAt(t, "watch-vanished", "debug")) == 0 {
+		t.Fatal("the link was not found gone, so this arrangement proves nothing")
+	}
+
+	// Act: two rescans, each with the look that would tell on what it found.
+	for range 2 {
+		h.advance(h.sc.options.RescanInterval)
+		h.settle(t)
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert.
+	h.requireNone(t, "path-watch", "warn")
+}
+
+func TestAGoneFileAnOpenRunWaitsOnIsStillTried(t *testing.T) {
+	// Arrange: a claimed spool of a run that has not ended.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.begin(t)
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	h.gaveUp(spool, fs.ErrNotExist)
+	h.settle(t)
+
+	// Act.
+	for range 2 {
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert: only its reader can spell the run's end.
+	if _, watched := h.sc.watchers[spool]; !watched {
+		t.Fatal("the reader of a run that is still open was dropped")
+	}
+}
+
 func TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt(t *testing.T) {
 	tests := []struct {
 		name string
@@ -1333,7 +1532,7 @@ func TestAFileFoundBeforeARescanThatCouldNotReadItsDirectoryIsKept(t *testing.T)
 
 	// Act.
 	h.activate(t, "sess-new")
-	h.advance(lookInterval)
+	h.report(t, filepath.Join(h.state, "shim"))
 	h.settle(t)
 
 	// Assert.
@@ -1447,7 +1646,9 @@ func TestTheNextTurnIsTheEarliestThingDue(t *testing.T) {
 		arrange func(h *harness, w *watched)
 		want    time.Duration
 	}{
-		{name: "nothing is pending but the look", arrange: func(*harness, *watched) {}, want: 900 * time.Millisecond},
+		{name: "nothing is pending", arrange: func(*harness, *watched) {}, want: DefaultRescanInterval - 100*time.Millisecond},
+		{name: "a look", arrange: func(h *harness, _ *watched) { h.sc.nextLook = at(h, 4*time.Millisecond) }, want: 4 * time.Millisecond},
+		{name: "a lock to be asked about", arrange: func(h *harness, _ *watched) { h.sc.activeMoved = true }, want: 0},
 		{name: "the rescan", arrange: func(h *harness, _ *watched) { h.sc.nextRescan = at(h, 5*time.Millisecond) }, want: 5 * time.Millisecond},
 		{name: "the LOST sweep", arrange: func(h *harness, _ *watched) { h.sc.nextSweep = at(h, 6*time.Millisecond) }, want: 6 * time.Millisecond},
 		{name: "a changed file", arrange: func(_ *harness, w *watched) { w.changed = true }, want: 0},
@@ -1472,7 +1673,7 @@ func TestTheNextTurnIsTheEarliestThingDue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a loop at rest, 100ms after its look.
+			// Arrange: a loop at rest, 100ms after its rescan.
 			h := newHarness(t, &fakeStore{})
 			path := h.transcript(t, "sess-1", typed(1))
 			h.begin(t)
@@ -1490,6 +1691,135 @@ func TestTheNextTurnIsTheEarliestThingDue(t *testing.T) {
 	}
 }
 
+// TestTheLookIsArmedByWhatNeedsIt pins every reason there is for one, and that
+// with none of them nothing is due before the rescan.
+func TestTheLookIsArmedByWhatNeedsIt(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness)
+		want    bool
+	}{
+		{name: "nothing", arrange: func(*testing.T, *harness) {}},
+		{name: "a path the kernel refused", want: true, arrange: func(t *testing.T, h *harness) {
+			h.gaveUp(h.lockDir, syscall.EMFILE)
+			h.sc.takeReports()
+		}},
+		{name: "a directory that could not be read", want: true, arrange: func(_ *testing.T, h *harness) { h.sc.again["/d"] = true }},
+		{name: "a change nothing reported", want: true, arrange: func(_ *testing.T, h *harness) { h.sc.missed["/f"] = h.clock }},
+		{name: "a transcript held as it was found", want: true, arrange: func(t *testing.T, h *harness) {
+			path := filepath.Join(h.rootA, "projects", "proj", "sess-1", "subagents", "agent-a1.jsonl")
+			h.write(t, path, typed(1)+"\n")
+			h.sc.disc.LookAt(normalized(path))
+		}},
+		{name: "a rotation hold whose evidence could not be read", want: true, arrange: func(_ *testing.T, h *harness) { h.sc.rotationUnread["/t"] = true }},
+		{name: "an identity record that could not be read", want: true, arrange: func(t *testing.T, h *harness) {
+			h.unlistable(t, h.sc.recordsRoot())
+			h.sc.identity.Reread(h.sc.recordsRoot())
+		}},
+		{name: "backfill requests that could not be read", want: true, arrange: func(_ *testing.T, h *harness) { h.sc.backfillFailure = "refused" }},
+		{name: "a lock that could not be asked about", want: true, arrange: func(_ *testing.T, h *harness) {
+			h.sc.lockFailures[h.lockPath("session-1")] = "refused"
+		}},
+		{name: "a lock still held when it was reported", want: true, arrange: func(_ *testing.T, h *harness) {
+			h.sc.locks[h.lockPath("session-1")].doubted = true
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a loop at rest.
+			h := newHarness(t, &fakeStore{})
+			h.begin(t)
+			tt.arrange(t, h)
+
+			// Act.
+			h.sc.armLook()
+			first := h.sc.nextLook
+			h.advance(lookInterval / 2)
+			h.sc.armLook()
+
+			// Assert: once armed it stays where it was.
+			want := time.Time{}
+			if tt.want {
+				want = h.clock.Add(lookInterval / 2)
+			}
+			if !first.Equal(want) || !h.sc.nextLook.Equal(want) {
+				t.Fatalf("the look is due at %v and then %v, want %v both times", first, h.sc.nextLook, want)
+			}
+		})
+	}
+}
+
+func TestTheLookIsOffOnceNothingNeedsIt(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	h.begin(t)
+	h.sc.nextLook = h.clock.Add(lookInterval)
+
+	// Act.
+	h.sc.armLook()
+
+	// Assert.
+	if !h.sc.nextLook.IsZero() {
+		t.Fatalf("the look is due at %s, want none", h.sc.nextLook)
+	}
+	if got := h.sc.untilNext(); got != h.sc.options.RescanInterval {
+		t.Fatalf("the next turn is due in %s, want the rescan's %s", got, h.sc.options.RescanInterval)
+	}
+}
+
+// TestAFileOnItsWayToANewNameIsNoLoss: a watched file is gone and back within the
+// second, and nobody is told that it vanished.
+func TestAFileOnItsWayToANewNameIsNoLoss(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.gaveUp(path, fs.ErrNotExist)
+	h.settle(t)
+
+	// Act.
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.add(t, path, typed(2))
+	h.report(t, filepath.Dir(path))
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+	h.requireNone(t, "file-vanished", "")
+	if !h.paths.watching[path] {
+		t.Fatal("the file is not watched again")
+	}
+}
+
+func TestADirectoryThatIsGoneIsForgottenOnceReported(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	dir := filepath.Dir(h.inactiveTranscript(t, "sess-1", typed(1)))
+	h.begin(t)
+	if !h.sc.disc.IsCandidate(dir) {
+		t.Fatal("the directory is no candidate, so this arrangement proves nothing")
+	}
+
+	// Act: no time passes.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatalf("removing %s: %v", dir, err)
+	}
+	h.gaveUp(dir, fs.ErrNotExist)
+	h.settle(t)
+
+	// Assert.
+	if h.sc.disc.IsCandidate(dir) {
+		t.Fatal("a directory that is gone is still a candidate")
+	}
+}
+
 func TestAReportWakesTheLoop(t *testing.T) {
 	// Arrange: a loop at rest, whose clock never moves.
 	store := &fakeStore{}
@@ -1502,7 +1832,7 @@ func TestAReportWakesTheLoop(t *testing.T) {
 	stop := make(chan os.Signal, 1)
 	returned := make(chan error, 1)
 	go func() { returned <- h.sc.Run(stop) }()
-	timers.AwaitArmed(lookInterval)
+	timers.AwaitArmed(h.sc.options.RescanInterval)
 
 	// Act.
 	h.add(t, path, typed(2))

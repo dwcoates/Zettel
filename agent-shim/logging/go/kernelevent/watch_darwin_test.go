@@ -98,6 +98,51 @@ func TestAwaitEventsIgnoresAnEarlierContextsEnd(t *testing.T) {
 	}
 }
 
+func TestWatchReportsALockLetGoWithItsFileStillOpen(t *testing.T) {
+	// Arrange
+	file := filepath.Join(t.TempDir(), "held.lock")
+	writeFile(t, file, "")
+	holder := flocked(t, file)
+	w := newWatch(t, file)
+	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+	defer cancel()
+
+	// Act
+	if err := unix.Flock(int(holder.Fd()), unix.LOCK_UN); err != nil {
+		t.Fatalf("let the flock go: %v", err)
+	}
+	events, err := w.Wait(ctx)
+
+	// Assert
+	if err != nil || len(events) != 1 || events[0].Names {
+		t.Fatalf("Wait = %v, %v, want one report that moves no name", events, err)
+	}
+}
+
+// A LOCK TAKEN IS NOT REPORTED, which is why its holder sets the file's times.
+func TestWatchReportsNothingOfALockTaken(t *testing.T) {
+	// Arrange
+	file := filepath.Join(t.TempDir(), "free.lock")
+	writeFile(t, file, "")
+	holder, err := os.OpenFile(file, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer holder.Close()
+	w := newWatch(t, file)
+	quiet, stop := context.WithCancel(context.Background())
+	stop()
+
+	// Act
+	takeFlock(t, holder)
+	_, err = w.Wait(quiet)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Wait = %v, want context.Canceled (nothing reported)", err)
+	}
+}
+
 func TestOpenErrorNamesWhatTheRefusalMeans(t *testing.T) {
 	// Arrange: a regular file and a symlink to it.
 	dir := t.TempDir()

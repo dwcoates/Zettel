@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,6 +142,166 @@ func TestAPathThatIsNotThereIsLookedForAndIsNoError(t *testing.T) {
 	}
 }
 
+// TestAPathThatIsNotThereIsFoundByItsDirectory covers every way its directory
+// comes to be reported.
+func TestAPathThatIsNotThereIsFoundByItsDirectory(t *testing.T) {
+	tests := []struct {
+		name string
+		// act has the kernel report the directory, and answers what the watches
+		// did in turn.
+		act func(w *watchHarness, dir, path string) []string
+	}{
+		{name: "the directory changed", act: func(w *watchHarness, dir, _ string) []string {
+			w.kernel.changes[dir] = nil
+			w.kernel.signal()
+			changed, _ := w.watches.take()
+			return changed
+		}},
+		{name: "the directory is registered anew", act: func(w *watchHarness, dir, _ string) []string { return w.watches.renew(dir) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWatchHarness(t)
+			path := filepath.Join(w.dir, "later")
+			w.watches.keep(wanted(w.dir, path))
+			w.file(t, "later")
+
+			// Act.
+			got := tt.act(w, w.dir, path)
+
+			// Assert.
+			if !slices.Equal(got, []string{w.dir, path}) {
+				t.Fatalf("answered %v, want the directory and then the path", got)
+			}
+			if !w.watches.reports(path) || w.watches.held.Load() != 2 {
+				t.Fatalf("reports = %v, held = %d, want the path watched", w.watches.reports(path), w.watches.held.Load())
+			}
+		})
+	}
+}
+
+func TestAPathIsFoundOnceItsDirectoryIsWantedToo(t *testing.T) {
+	// Arrange: the path was made while only it was wanted.
+	w := newWatchHarness(t)
+	path := filepath.Join(w.dir, "later")
+	w.watches.keep(wanted(path))
+	w.file(t, "later")
+
+	// Act.
+	got := w.watches.keep(wanted(w.dir, path))
+
+	// Assert.
+	if !slices.Equal(got, []string{w.dir, path}) || !w.watches.reports(path) {
+		t.Fatalf("keep answered %v, want the directory and the path found in it", got)
+	}
+}
+
+func TestWhatIsMadeInADirectoryJustFoundIsFoundToo(t *testing.T) {
+	// Arrange.
+	w := newWatchHarness(t)
+	dir := filepath.Join(w.dir, "made")
+	path := filepath.Join(dir, "later")
+	w.watches.keep(wanted(w.dir, dir, path))
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	w.file(t, filepath.Join("made", "later"))
+	w.kernel.changes[w.dir] = nil
+	w.kernel.signal()
+
+	// Act.
+	got, _ := w.watches.take()
+
+	// Assert.
+	if !slices.Equal(got, []string{w.dir, dir, path}) {
+		t.Fatalf("take answered %v, want all three", got)
+	}
+}
+
+func TestAPathThatIsBackAlreadyChangedAndIsNotGone(t *testing.T) {
+	// Arrange: a file was replaced, and its directory says so in the same take.
+	w := newWatchHarness(t)
+	path := w.file(t, "a")
+	w.watches.keep(wanted(w.dir, path))
+	w.kernel.changes[path] = fs.ErrNotExist
+	w.kernel.changes[w.dir] = nil
+	w.kernel.signal()
+
+	// Act.
+	changed, gone := w.watches.take()
+
+	// Assert.
+	if !slices.Equal(changed, []string{w.dir, path}) || len(gone) != 0 {
+		t.Fatalf("take answered changed %v and gone %v, want both changed", changed, gone)
+	}
+}
+
+func TestADirectorysChangeAsksNothingAboutWhatIsStillNotThere(t *testing.T) {
+	// Arrange.
+	w := newWatchHarness(t)
+	w.watches.keep(wanted(w.dir, filepath.Join(w.dir, "later")))
+	w.kernel.changes[w.dir] = nil
+	w.kernel.signal()
+
+	// Act.
+	got, _ := w.watches.take()
+
+	// Assert.
+	if !slices.Equal(got, []string{w.dir}) {
+		t.Fatalf("take answered %v, want the directory alone", got)
+	}
+}
+
+func TestNeedLook(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, w *watchHarness)
+		want    bool
+	}{
+		{name: "nothing is wanted", arrange: func(*testing.T, *watchHarness) {}},
+		{name: "every path is reported", arrange: func(t *testing.T, w *watchHarness) { w.watches.keep(wanted(w.file(t, "a"))) }},
+		{name: "the kernel refused a path", want: true, arrange: func(t *testing.T, w *watchHarness) {
+			path := w.file(t, "a")
+			w.kernel.refuse[path] = syscall.EMFILE
+			w.watches.keep(wanted(w.dir, path))
+		}},
+		{name: "a path is not there and its directory is reported", arrange: func(_ *testing.T, w *watchHarness) {
+			w.watches.keep(wanted(w.dir, filepath.Join(w.dir, "later")))
+		}},
+		{name: "a path is below a file and the file is reported", arrange: func(t *testing.T, w *watchHarness) {
+			file := w.file(t, "a")
+			w.watches.keep(wanted(file, filepath.Join(file, "below")))
+		}},
+		{name: "a path is not there and nobody asked for its directory", want: true, arrange: func(_ *testing.T, w *watchHarness) {
+			w.watches.keep(wanted(filepath.Join(w.dir, "later")))
+		}},
+		{name: "a path is not there and its directory was refused", want: true, arrange: func(_ *testing.T, w *watchHarness) {
+			w.kernel.refuse[w.dir] = syscall.EMFILE
+			w.watches.keep(wanted(w.dir, filepath.Join(w.dir, "later")))
+		}},
+		{name: "there is no kernel set", want: true, arrange: func(t *testing.T, w *watchHarness) {
+			w.openErr = syscall.ENFILE
+			w.watches.keep(wanted(w.file(t, "a")))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWatchHarness(t)
+			tt.arrange(t, w)
+
+			// Act.
+			got := w.watches.needLook()
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("needLook = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAPathBelowAFileIsNotThereAndIsNoError(t *testing.T) {
 	// Arrange.
 	w := newWatchHarness(t)
@@ -197,7 +358,7 @@ func TestASetThatFailsIsClosedAndMadeAnew(t *testing.T) {
 	broken.signal()
 
 	// Act.
-	changed := w.watches.take()
+	changed, _ := w.watches.take()
 	w.kernel = newFakePaths()
 	again := w.watches.retry()
 
@@ -222,11 +383,12 @@ func TestTakeAnswersTheChangedPaths(t *testing.T) {
 		change     error
 		unwanted   bool
 		want       bool
+		wantGone   bool
 		wantStated int
 		wantHeld   int64
 	}{
 		{name: "it changed", want: true, wantHeld: 1},
-		{name: "it is gone", change: os.ErrNotExist},
+		{name: "it is gone", change: os.ErrNotExist, wantGone: true},
 		{name: "it changed and can no longer be watched", change: syscall.EMFILE, want: true, wantStated: 1},
 		{name: "nobody wants it any more", unwanted: true},
 	}
@@ -244,7 +406,7 @@ func TestTakeAnswersTheChangedPaths(t *testing.T) {
 			waited := w.watches.waiting()
 
 			// Act.
-			got := w.watches.take()
+			got, gone := w.watches.take()
 
 			// Assert.
 			if !waited || w.watches.waiting() {
@@ -252,6 +414,9 @@ func TestTakeAnswersTheChangedPaths(t *testing.T) {
 			}
 			if (len(got) == 1 && got[0] == path) != tt.want || (len(got) != 0) != tt.want {
 				t.Fatalf("take answered %v, want the path = %v", got, tt.want)
+			}
+			if slices.Equal(gone, []string{path}) != tt.wantGone || (len(gone) != 0) != tt.wantGone {
+				t.Fatalf("take answered %v as gone, want the path = %v", gone, tt.wantGone)
 			}
 			if errs := w.stated(t, "error"); len(errs) != tt.wantStated {
 				t.Fatalf("errors = %+v, want %d", errs, tt.wantStated)

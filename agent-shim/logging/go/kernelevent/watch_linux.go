@@ -39,11 +39,18 @@ type Registration struct {
 // A directory's watch reports its ENTRIES only, as a kqueue vnode watch on a
 // directory does: inotify would also report every write to a file inside it,
 // so a watcher that writes a file of its own there would wake itself.
+//
+// INOTIFY HAS NO REPORT OF A LOCK LET GO, as kqueue's NOTE_FUNLOCK is. What it
+// has is IN_CLOSE_WRITE, the last close of a file opened for writing, which is
+// how a flock(2) ends when its holder closes the file or dies. That report comes
+// JUST BEFORE THE LOCK IS FREE (__fput raises it, then removes the locks), so a
+// lock asked about on it may still answer that it is held. A holder that unlocks
+// and keeps its file open, or that opened it only to read, reports nothing here.
 const (
 	dirChanges  = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
 	fileChanges = unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CLOSE_WRITE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
-	// plainWrites are a file's changes that leave every name as it was.
-	plainWrites = unix.IN_MODIFY | unix.IN_CLOSE_WRITE
+	// namesKept are a file's changes that leave every name as it was.
+	namesKept = unix.IN_MODIFY | unix.IN_CLOSE_WRITE
 )
 
 // NewWatch answers a Watch with nothing added to it.
@@ -181,7 +188,7 @@ func (w *Watch) eventsOf(reports []report) ([]Event, error) {
 			// The inode is gone and the kernel ended its watch.
 			delete(w.regs, r.wd)
 		}
-		events = append(events, Event{Reg: reg, Names: reg.dir || r.mask&^plainWrites != 0})
+		events = append(events, Event{Reg: reg, Names: reg.dir || r.mask&^namesKept != 0})
 	}
 	return events, nil
 }

@@ -42,6 +42,13 @@
 // claim could not be attempted" (a hard failure). Collapsing them would make an
 // unwritable lock directory look like a live duplicate.
 //
+// # Taking the lock is announced on the file too
+//
+// The kernel tells a process watching the lock file when the lock is let go,
+// and says nothing when it is taken. So a claim that succeeded sets the file's
+// times, which the kernel does report: the sidecar learns that a session has
+// begun from that, instead of asking every lock once a second.
+//
 // # The form a shim of an earlier build speaks
 //
 // `shim-lock <lock-path>`, with no descriptor: this process opens the file
@@ -59,6 +66,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"zettel/shim-lock/internal/logging"
 )
@@ -81,6 +89,10 @@ const inheritedFlag = "--inherited"
 
 // inheritedFD is the descriptor the shim hands its open lock file down on.
 const inheritedFD = 3
+
+// setFileTimes sets the times of the open file FD names. It is a variable only
+// so a test can have it refused, which no file this process opened itself is.
+var setFileTimes = syscall.Futimes
 
 func main() {
 	os.Exit(run(os.Args[1:], inheritedFD, os.Stdin, os.Stdout, os.Stderr))
@@ -187,6 +199,7 @@ func claim(fd int, stdout io.Writer, log *logging.Logger) int {
 		log.Error("shim-lock.acquire", "flock failed: {cause}", logging.Context{"cause": err.Error()})
 		return exitError
 	}
+	announceTaken(fd, log)
 	// THE READY LINE COMES AFTER THE FLOCK, NEVER BEFORE IT. The shim treats
 	// this line as proof the claim is made; announcing intent would let it
 	// start a session over a lock it does not hold.
@@ -195,6 +208,23 @@ func claim(fd int, stdout io.Writer, log *logging.Logger) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// announceTaken sets the times of the lock file FD names to now, which is what
+// tells a process watching the file that its lock was taken.
+//
+// ONLY A CLAIM THAT SUCCEEDED REACHES IT, AND BEFORE THE READY LINE, so the
+// change is on record before the shim's session does anything at all. A refused
+// claim must not touch the file: its watchers would be told of a start that did
+// not happen.
+//
+// A FAILURE DOES NOT UNDO THE CLAIM. The lock is held, which is all the shim
+// asked for, and a watcher that heard nothing finds it at its next full scan.
+func announceTaken(fd int, log *logging.Logger) {
+	now := syscall.NsecToTimeval(time.Now().UnixNano())
+	if err := setFileTimes(fd, []syscall.Timeval{now, now}); err != nil {
+		log.Error("shim-lock.announce", "the lock is held, but the lock file's times could not be set, so nothing watching the file is told: {cause}", logging.Context{"cause": err.Error()})
+	}
 }
 
 // withSinkStatus answers code, or exitError when a diagnostic never reached

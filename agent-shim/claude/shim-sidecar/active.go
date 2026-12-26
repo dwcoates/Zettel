@@ -17,7 +17,8 @@ package main
 // WHAT "ACTIVE" MEANS, AND WHO SAYS SO. A workspace is active while its shim
 // holds `<lock dir>/workspace-<key>.lock` (internal/livelock): the kernel lock a
 // shim takes inside StartSession and holds until it dies, which the daemon
-// probes before spawning. `<key>` is also the directory the shim writes its
+// probes before spawning. The kernel reports each lock's two edges, and only the
+// lock a report names is asked about (locks.go). `<key>` is also the directory the shim writes its
 // identity records under, and `agent-id.json` there names the conversation's
 // ORIGINAL vendor session id. So the active set is a set of CONVERSATIONS, read
 // off two things the shim already writes, with no coupling to the daemon or its
@@ -70,9 +71,10 @@ package main
 // file it owned is then either watched, and drains by the bounds above, or
 // does not exist.
 //
-// DISCOVERY IS NOT PER-FILE. The probe is one stat of `<state>/shim`, two
-// stats and one lock query per workspace, a constant per look; files are found
-// by the directory-level discovery that already exists (Scan and ScanChanged).
+// DISCOVERY IS NOT PER-FILE. Bringing the active set up to date is one stat of
+// `<state>/shim` and two per workspace, and a question about each lock that was
+// named; files are found by the directory-level discovery that already exists
+// (Scan and ScanChanged).
 
 import (
 	"errors"
@@ -82,7 +84,6 @@ import (
 	"time"
 
 	"zettel/shim-claude-sidecar/internal/discover"
-	"zettel/shim-claude-sidecar/internal/livelock"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -227,9 +228,10 @@ func (s *sidecar) member(original string) bool {
 // goDormant keeps a gated-out target, unread, for the activation that would
 // admit it, and states the decision once per path.
 func (s *sidecar) goDormant(target discover.Target) {
-	// A ROTATION HOLD IS RE-EXAMINED ON EVERY POLL, which reads the file's
-	// opening; a file no active workspace owns must not keep paying that.
+	// A ROTATION HOLD IS RE-EXAMINED, which reads the file's opening; a file no
+	// active workspace owns must not keep paying that.
 	delete(s.rotationHeld, target.Path)
+	delete(s.rotationUnread, target.Path)
 	if _, known := s.dormant[target.Path]; !known {
 		s.log.With(logging.Context{
 			Operation: "watch-dormant", Path: target.Path, TaskID: target.TaskID, VendorSessionID: target.SessionID,
@@ -238,9 +240,18 @@ func (s *sidecar) goDormant(target discover.Target) {
 	s.dormant[target.Path] = target
 }
 
-// refreshActive re-reads which conversations are active, admits the dormant
-// files a change made members, and drops the watched files that have drained.
-// It runs at every look, when an identity record changes and inside every rescan.
+// takeActiveChanges brings the active set up to date with the locks to be asked
+// about and the backfill requests, when there is either.
+func (s *sidecar) takeActiveChanges() {
+	if s.activeMoved {
+		s.applyActive(s.now(), false, false)
+	}
+}
+
+// refreshActive re-reads the identity records and which conversations are
+// active, admits the dormant files a change made members, and drops the watched
+// files that have drained. It runs when an identity record changes, before a
+// newly discovered file is watched, and inside every rescan.
 func (s *sidecar) refreshActive(now time.Time) {
 	s.requireCursors("refreshActive")
 	s.applyActive(now, s.identity.RefreshIfMoved(), false)
@@ -257,20 +268,21 @@ func (s *sidecar) refreshActiveAfterRescanRefresh(now time.Time) {
 	// ONLY A RESCAN REACHES HERE, so the pass now running states the newly held
 	// spools when it ends (held.go).
 	s.held.summaryDue = true
+	s.askEveryLock()
 	s.applyActive(now, false, true)
 }
 
-// applyActive is the body of both: probe the locks, then reconcile the watched
-// set. recordsMoved says an identity record changed, which can change which
+// applyActive is the body of all three: ask the locks that are to be asked about,
+// then reconcile the watched set. recordsMoved says an identity record changed, which can change which
 // conversation a dormant file belongs to without any lock changing.
 //
 // NOTHING IS RETIRED WHILE A RESCAN IS STILL TO ENUMERATE (rescanning). The
 // first rescan after a store outage starts with no watcher at all, so "none of
-// its files is watched" is not yet a fact about any conversation; the next
-// look asks, once the scan has rebuilt the watchers.
+// its files is watched" is not yet a fact about any conversation; the rescan
+// asks at its end, once the scan has rebuilt the watchers.
 func (s *sidecar) applyActive(now time.Time, recordsMoved, rescanning bool) {
-	refreshed := recordsMoved
-	next := s.probeActive()
+	s.activeMoved = false
+	next := s.probeActive(rescanning)
 	var started, ended int
 	for original, key := range s.active {
 		if _, still := next[original]; !still {
@@ -289,7 +301,7 @@ func (s *sidecar) applyActive(now time.Time, recordsMoved, rescanning bool) {
 	// conversation a live shim already holds (backfill.go).
 	backfilled := s.consumeBackfillRequests()
 	admitted := 0
-	if refreshed || started > 0 || ended > 0 || backfilled > 0 {
+	if recordsMoved || started > 0 || ended > 0 || backfilled > 0 {
 		var ok bool
 		admitted, ok = s.admitDormant(now)
 		if !ok {
@@ -307,56 +319,6 @@ func (s *sidecar) applyActive(now time.Time, recordsMoved, rescanning bool) {
 	}
 	s.log.With(logging.Context{Operation: "watched-set"}).Log(
 		"the watched set changed: {active_length} workspace conversation(s) active ({started} started, {ended} ended), {draining_length} draining; {watchers_length} file(s) watched ({admitted} admitted from dormant, {dropped} dropped as drained), {dormant_length} discovered file(s) dormant", logging.Values{"active_length": len(s.active), "started": started, "ended": ended, "draining_length": len(s.draining), "watchers_length": len(s.watchers), "admitted": admitted, "dropped": dropped, "dormant_length": len(s.dormant)})
-}
-
-// probeActive answers every conversation whose workspace lock a live shim
-// holds, mapped to its workspace key.
-func (s *sidecar) probeActive() map[string]string {
-	workspaces := s.identity.Workspaces()
-	keys := make([]string, 0, len(workspaces))
-	paths := make([]string, 0, len(workspaces))
-	for key := range workspaces {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		paths = append(paths, livelock.Path(s.options.LockDir, key))
-	}
-	held, errs := s.lockHeld(paths)
-	next := make(map[string]string, len(keys))
-	for i, key := range keys {
-		path := paths[i]
-		original := workspaces[key]
-		if err := errs[path]; err != nil {
-			// COULD NOT TELL IS NEVER READ AS FREE. Watching a conversation whose
-			// shim may be gone costs a few stats a tick; not watching one whose
-			// shim is alive would leave its answer unread.
-			next[original] = key
-			s.stateLockFailure(path, key, err)
-			continue
-		}
-		if _, failed := s.lockFailures[path]; failed {
-			delete(s.lockFailures, path)
-			s.log.With(logging.Context{Operation: "workspace-lock-probe", Path: path}).Log(
-				"workspace {key}'s lock answers again (held={held_entry})", logging.Values{"key": key, "held_entry": held[path]})
-		}
-		if held[path] {
-			next[original] = key
-		}
-	}
-	return next
-}
-
-// stateLockFailure states a lock that could not be probed once per path per
-// distinct error; a repeat is verbose.
-func (s *sidecar) stateLockFailure(path, key string, err error) {
-	detail := err.Error()
-	bound := s.log.With(logging.Context{Operation: "workspace-lock-probe", Path: path, Level: "warn"})
-	if !newFailure(s.lockFailures, path, detail) {
-		bound.With(logging.Context{Level: "debug"}).LogVerbose("workspace {key}'s lock still cannot be probed; it is still treated as held: {cause}", logging.Values{"key": key, "cause": err.Error()})
-		return
-	}
-	bound.Log("workspace {key}'s lock cannot be probed, so its conversation is treated as ACTIVE and its files stay watched: {cause}", logging.Values{"key": key, "cause": err.Error()})
 }
 
 // newFailure remembers a path's failure and reports whether it differs from the
@@ -417,6 +379,10 @@ func (s *sidecar) dropDrained(now time.Time) int {
 		}
 		s.drop(path, w)
 		dropped++
+		if at == nil {
+			// It is gone, so a file that takes its name is a new one.
+			s.disc.Forget(path)
+		}
 		if ended, draining := s.draining[original]; draining && at != nil {
 			ended.drained[path] = *at
 		}
@@ -543,16 +509,35 @@ func (s *sidecar) stateDrainFailure(path string, err error) {
 // drop stops watching one drained file and keeps it dormant, so a later
 // activation reads it again from the cursor the store holds.
 func (s *sidecar) drop(path string, w *watched) {
-	delete(s.watchers, path)
-	// THE BOOT REWIND IS ONCE PER WATCH. A re-watched file gets its own at-rest
-	// decision, because the tailer and the converter's in-memory joins it would
-	// re-warm are new.
-	delete(s.rewound, w.tailer.FileID())
+	s.unwatch(path, w)
 	s.dormant[path] = w.target
 	s.log.With(logging.Context{
 		Operation: "watch-drop", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
 		Offset: logging.Off(w.tailer.Offset()),
 	}).LogVerbose("dropped: its workspace's session ended and nothing more is owed from it ({kind})", logging.Values{"kind": w.target.Kind.String()})
+}
+
+// unwatch ends a file's watch.
+func (s *sidecar) unwatch(path string, w *watched) {
+	delete(s.watchers, path)
+	s.pickups.state(path)
+	// THE BOOT REWIND IS ONCE PER WATCH. A re-watched file gets its own at-rest
+	// decision, because the tailer and the converter's in-memory joins it would
+	// re-warm are new.
+	delete(s.rewound, w.tailer.FileID())
+}
+
+// forgetWatched forgets a watched file that is gone and that no open run waits on.
+// Trying it again would wake the loop every second for as long as its session
+// lives. A file that comes back is found by its directory's change and read on
+// from the cursor the store holds.
+func (s *sidecar) forgetWatched(path string, w *watched) {
+	s.unwatch(path, w)
+	s.forgetDormant(path)
+	s.log.With(logging.Context{
+		Operation: "watch-vanished", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
+		Offset: logging.Off(w.tailer.Offset()),
+	}).LogVerbose("no longer watched: the file is still gone and nothing is owed from it, so it is forgotten until it is found again", nil)
 }
 
 // forgetVanished forgets a file that was offered for watching but no longer
@@ -596,9 +581,11 @@ func (s *sidecar) pruneDormant(scanned []discover.Target) {
 }
 
 // forgetDormant forgets a file that is no longer there, and with it any drop on
-// record, so a file that appears under the name later is read like a new one.
+// record and that discovery classified its name, so a file that appears under
+// the name later is read like a new one.
 func (s *sidecar) forgetDormant(path string) {
 	delete(s.dormant, path)
+	s.disc.Forget(path)
 	for _, ended := range s.draining {
 		delete(ended.drained, path)
 	}
