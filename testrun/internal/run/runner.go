@@ -102,9 +102,15 @@ type Spec struct {
 	Reads      string
 	CheckReads func() error
 	// Packages is how many Go packages a module's build or vet unit covers,
-	// which decides how long it takes: its timing history is kept by it
-	// (plan.HistoryKey). Zero for every other unit.
+	// which decides how long it takes and how many cores it uses: its history
+	// is kept by it (plan.HistoryKey, plan.SizedCoresKey). Zero for every other
+	// unit.
 	Packages int
+	// GroupItems is how many items a chunk's whole group runs in this run,
+	// however many chunks they are cut into: the group's cores are kept by it
+	// (plan.SizedCoresKey). plan.Build sets it on every chunk. Zero for a unit
+	// that is not a chunk.
+	GroupItems int
 	// Phases is the file the unit's harness appends the CPU of its phases to
 	// (testenv.PhasesOut), which the runner reads into Result.Phases when the
 	// unit ends. "" for a unit whose harness records none.

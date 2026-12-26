@@ -18,8 +18,10 @@
 // EVERY UNIT IS COSTED IN CORES TOO, from its own history: the CPU its
 // passing runs used over their wall time (the runner's per-unit CPU
 // accounting, run.Usage). A run is planned on a budget of cores by them, and
-// the host gives each unit its cores by them (cores.Host). An atomic unit's cores are its own, a chunk's its
-// group's; a unit never measured is costed cores.DefaultCoresPerSlot a slot.
+// the host gives each unit its cores by them (cores.Host). An atomic unit's
+// cores are its own and a chunk's its group's, each at the size it runs at
+// (SizedCoresKey); a unit never measured is costed cores.DefaultCoresPerSlot a
+// slot.
 package plan
 
 import (
@@ -56,11 +58,16 @@ func UnitKey(id string) string { return unitKeyPrefix + id }
 // `daemon:build`, which the gate's longest chain waits on, was planned at 17s
 // (2026-12-23). Sizes are told apart by powers of two, so a build
 // keeps its history until the packages it covers double.
-func HistoryKey(s run.Spec) string {
-	if s.Packages == 0 {
-		return UnitKey(s.ID)
+func HistoryKey(s run.Spec) string { return sizedKey(UnitKey(s.ID), "packages", s.Packages) }
+
+// sizedKey is key for a unit that covers n of what: n's band, the power of two
+// above it, joined to key. Every history kept by size is banded here. A unit
+// that covers none of them has no size, and its key is key itself.
+func sizedKey(key, what string, n int) string {
+	if n == 0 {
+		return key
 	}
-	return fmt.Sprintf("%s packages<%d", UnitKey(s.ID), 1<<bits.Len(uint(s.Packages)))
+	return fmt.Sprintf("%s %s<%d", key, what, 1<<bits.Len(uint(n)))
 }
 
 // atomicEst is what the history says atomic unit s takes, and whether it says
@@ -93,14 +100,32 @@ func ItemKey(group, item string) string { return "item:" + group + ":" + item }
 // OverheadKey is a group's per-chunk overhead history key.
 func OverheadKey(group string) string { return "overhead:" + group }
 
-// CoresKey is the history key of the cores a unit uses while it runs: an
-// atomic unit's own ID, or a chunk's group, since a group's chunks are cut
-// differently from run to run.
+// CoresKey is the history key of the cores a unit uses while it runs, over
+// every size it ran at: an atomic unit's own ID, or a chunk's group, since a
+// group's chunks are cut differently from run to run. SizedCoresKey is the one
+// a unit is costed by first.
 func CoresKey(id string) string {
 	if group, _, ok := chunkOf(id); ok {
 		return "cores:" + group
 	}
 	return "cores:" + id
+}
+
+// SizedCoresKey is the key unit s's cores are kept under at the size it runs
+// at: for a chunk how many items its group runs in the run, for a module's
+// build or vet how many packages it covers, and for any other unit its
+// CoresKey.
+//
+// A UNIT'S CORES FOLLOW ITS SIZE. Runs of one or two of a group's tests use
+// little over one core, and under one key a few of them held the whole group's
+// estimate near theirs: a merge gate gave `daemon:integration[integration]#00`
+// 1.4 cores and it used 4.1 (2026-12-26). The size is the GROUP'S, never the
+// chunk's own item count, which changes with how the group is cut.
+func SizedCoresKey(s run.Spec) string {
+	if _, _, ok := chunkOf(s.ID); ok {
+		return sizedKey(CoresKey(s.ID), "items", s.GroupItems)
+	}
+	return sizedKey(CoresKey(s.ID), "packages", s.Packages)
 }
 
 // MinCoresWall is the shortest unit, in seconds, whose cores are recorded: a
@@ -109,12 +134,17 @@ func CoresKey(id string) string {
 // three-second average.
 const MinCoresWall = 1.0
 
-// expectedCores is what the history says a unit uses while it runs, and
-// whether that is the unit's own measurement: with none it is a default, and
-// with REMEASURE the one there is does not stand.
-func expectedCores(est Estimates, u sched.Unit, remeasure bool) (float64, bool) {
-	v, ok := est.Get(CoresKey(u.ID))
-	return cores.ExpectedCores(u.Width(), v, ok), ok && !remeasure
+// expectedCores is what the history says unit s uses while it runs, and
+// whether that is the unit's own measurement: its own size's (SizedCoresKey),
+// else, for a size never measured, its cores over whatever sizes it last ran
+// at. With neither it is a default, and with REMEASURE the one there is does
+// not stand.
+func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
+	v, ok := est.Get(SizedCoresKey(s))
+	if !ok {
+		v, ok = est.Get(CoresKey(s.ID))
+	}
+	return cores.ExpectedCores(s.Width(), v, ok), ok && !remeasure
 }
 
 // Estimates is what the history answers.
@@ -164,7 +194,7 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 		if v, ok := atomicEst(est, s); ok {
 			s.Est = v
 		}
-		s.Cores, s.CoresMeasured = expectedCores(est, s.Unit, remeasure)
+		s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
 		bySpec[s.ID] = s
 		atomic = append(atomic, s.Unit)
 	}
@@ -215,8 +245,10 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 			overhead = min(overhead, sp.OverheadCap)
 		}
 		overheads[sp.Group] = overhead
-		// Every chunk of a group has its group's history (CoresKey).
-		perChunk, _ := expectedCores(est, sched.Unit{ID: sched.ChunkID(sp.Group, 0), Slots: sp.Slots}, remeasure)
+		// Every chunk of a group has its group's history (SizedCoresKey), so
+		// any one of them stands for all.
+		anyChunk := run.Spec{Unit: sched.Unit{ID: sched.ChunkID(sp.Group, 0), Slots: sp.Slots}, GroupItems: len(sp.Items)}
+		perChunk, _ := expectedCores(est, anyChunk, remeasure)
 		chunkables = append(chunkables, sched.Chunkable{
 			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Cores: perChunk, Overlap: sp.Overlap, MinChunks: sp.MinChunks,
 		})
@@ -251,10 +283,10 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 			serial += it.Est
 		}
 		s := sp.Chunk(u.ID, names)
-		s.Unit = u
+		s.Unit, s.GroupItems = u, len(sp.Items)
 		peak, measured := chunkPeak(est, group, names)
 		bound(est, &s, peak, measured && !remeasure, serial)
-		_, s.CoresMeasured = expectedCores(est, u, remeasure)
+		_, s.CoresMeasured = expectedCores(est, s, remeasure)
 		s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 		out.Specs = append(out.Specs, s)
 	}
@@ -373,6 +405,23 @@ func chunkOf(id string) (string, int, bool) {
 	return id[:i], n, true
 }
 
+// coresKeys are the keys unit s's cores are recorded under, each once: its own
+// size's, and the one over every size, which a unit with no size has alone.
+//
+// It panics on a chunk that does not say how many items its group ran: Build
+// sets that on every chunk, and without it small runs and whole ones would share
+// one key again, with nothing to show it.
+func coresKeys(s run.Spec) []string {
+	if _, _, ok := chunkOf(s.ID); ok && s.GroupItems <= 0 {
+		panic(fmt.Sprintf("plan: chunk %s ran with GroupItems %d, which Build sets to how many items its group runs", s.ID, s.GroupItems))
+	}
+	sized, overall := SizedCoresKey(s), CoresKey(s.ID)
+	if sized == overall {
+		return []string{overall}
+	}
+	return []string{sized, overall}
+}
+
 // Measurements turns the passed units' results into history entries. A failed
 // unit's time says how long it took to fail, not how long it takes, so it is
 // never recorded.
@@ -381,17 +430,19 @@ func chunkOf(id string) (string, int, bool) {
 func Measurements(results []run.Result) map[string]history.Sample {
 	m := map[string]history.Sample{}
 	overheadSum, overheadN, overheadMax := map[string]float64{}, map[string]int{}, map[string]float64{}
-	// A group's chunks share one cores key: its sample is their mean.
+	// A group's chunks share their cores keys: each one's sample is their mean.
 	coresSum, coresN, coresMax := map[string]float64{}, map[string]int{}, map[string]float64{}
 	for _, r := range results {
 		if r.Outcome != run.Passed {
 			continue
 		}
 		if wall := r.Wall(); wall >= MinCoresWall && r.Usage.CPU > 0 {
-			key, c := CoresKey(r.Spec.ID), r.Usage.CPU/wall
-			coresSum[key] += c
-			coresN[key]++
-			coresMax[key] = max(coresMax[key], c)
+			c := r.Usage.CPU / wall
+			for _, key := range coresKeys(r.Spec) {
+				coresSum[key] += c
+				coresN[key]++
+				coresMax[key] = max(coresMax[key], c)
+			}
 		}
 		group, _, isChunk := chunkOf(r.Spec.ID)
 		if !isChunk {

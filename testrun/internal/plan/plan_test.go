@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -559,10 +561,14 @@ func TestMeasurementsRecordTheCoresAUnitUsed(t *testing.T) {
 		r.Usage.CPU = cpu
 		return r
 	}
+	inGroupOfTwo := func(r run.Result) run.Result {
+		r.Spec.GroupItems = 2
+		return r
+	}
 	results := []run.Result{
 		withCPU(result("heavy", run.Passed, 10, nil), 61),
-		withCPU(result("g#00", run.Passed, 4, map[string]float64{"i": 3}), 4),
-		withCPU(result("g#01", run.Passed, 2, map[string]float64{"j": 1}), 4),
+		inGroupOfTwo(withCPU(result("g#00", run.Passed, 4, map[string]float64{"i": 3}), 4)),
+		inGroupOfTwo(withCPU(result("g#01", run.Passed, 2, map[string]float64{"j": 1}), 4)),
 		withCPU(result("brief", run.Passed, 0.5, nil), 1),
 		withCPU(result("failed", run.Failed, 10, nil), 30),
 	}
@@ -584,6 +590,241 @@ func TestMeasurementsRecordTheCoresAUnitUsed(t *testing.T) {
 	if _, ok := got[CoresKey("failed")]; ok {
 		t.Fatal("a failed unit had its cores recorded")
 	}
+}
+
+// items is n item names.
+func items(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("i%03d", i)
+	}
+	return out
+}
+
+// chunkOfGroup is a chunk of a group that runs groupItems items in its run.
+func chunkOfGroup(id string, groupItems int) run.Spec {
+	s := atomic(id, "g")
+	s.GroupItems = groupItems
+	return s
+}
+
+// moduleUnit is a module's build or vet unit over packages.
+func moduleUnit(id string, packages int) run.Spec {
+	s := atomic(id, "m")
+	s.Packages = packages
+	return s
+}
+
+// ranAt is spec s having ended with outcome after wall seconds, on average on
+// used cores.
+func ranAt(s run.Spec, outcome run.Outcome, wall, used float64) run.Result {
+	r := result(s.ID, outcome, wall, nil)
+	r.Spec, r.Usage.CPU = s, used*wall
+	return r
+}
+
+func TestSizedCoresKey(t *testing.T) {
+	tests := []struct {
+		name string
+		spec run.Spec
+		want string
+	}{
+		{"a unit with no size keeps its cores key", atomic("u", "s"), "cores:u"},
+		{"a chunk of a group of one item", chunkOfGroup("g#00", 1), "cores:g items<2"},
+		{"a chunk of a group of the last size of a power of two", chunkOfGroup("g#00", 255), "cores:g items<256"},
+		{"a chunk of a group of the first of the next", chunkOfGroup("g#00", 256), "cores:g items<512"},
+		{"another chunk of that group", chunkOfGroup("g#07", 256), "cores:g items<512"},
+		{"a build of one package", moduleUnit("m:build", 1), "cores:m:build packages<2"},
+		{"a build of a whole module", moduleUnit("m:build", 270), "cores:m:build packages<512"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := SizedCoresKey(tt.spec)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("SizedCoresKey = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuildCostsAUnitInCoresAtTheSizeItRunsAt(t *testing.T) {
+	group := func(n int) suites.Units { return suites.Units{Splits: []suites.Split{split("g", items(n)...)}} }
+	build := func(n int) suites.Units {
+		return suites.Units{Atomic: []run.Spec{moduleUnit("m:build", n)}}
+	}
+	est := estimates{
+		SizedCoresKey(chunkOfGroup("g#00", 200)): 4.1, SizedCoresKey(chunkOfGroup("g#00", 2)): 1.3, CoresKey("g#00"): 1.4,
+		SizedCoresKey(moduleUnit("m:build", 270)): 1.9, SizedCoresKey(moduleUnit("m:build", 2)): 1.1, CoresKey("m:build"): 1.2,
+	}
+	tests := []struct {
+		name         string
+		est          estimates
+		units        suites.Units
+		want         float64
+		wantMeasured bool
+	}{
+		{"a whole group", est, group(200), 4.1, true},
+		{"two of its items", est, group(2), 1.3, true},
+		{"a whole group whose size was never measured", est, group(20), 1.4, true},
+		{"a whole group measured at its size alone", estimates{SizedCoresKey(chunkOfGroup("g#00", 200)): 4.1}, group(200), 4.1, true},
+		{"a group measured at another size alone", estimates{SizedCoresKey(chunkOfGroup("g#00", 200)): 4.1}, group(2), cores.DefaultCoresPerSlot, false},
+		{"a build of many packages", est, build(270), 1.9, true},
+		{"a build of few", est, build(2), 1.1, true},
+		{"a build of a size never measured", est, build(20), 1.2, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			p, err := Build(tt.est, []suites.Units{tt.units}, sched.SeatPool(4), false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Specs) == 0 {
+				t.Fatal("no unit was planned")
+			}
+			for _, s := range p.Specs {
+				if s.Cores != tt.want || s.CoresMeasured != tt.wantMeasured {
+					t.Fatalf("%s costs %v cores (measured: %v), want %v (%v)", s.ID, s.Cores, s.CoresMeasured, tt.want, tt.wantMeasured)
+				}
+			}
+		})
+	}
+}
+
+func TestOneSizesRunsLeaveAnothersCoresAlone(t *testing.T) {
+	small := Measurements([]run.Result{
+		ranAt(chunkOfGroup("g#00", 2), run.Passed, 2, 1.3),
+		ranAt(moduleUnit("m:build", 1), run.Passed, 2, 1.1),
+	})
+	tests := []struct {
+		name  string
+		later map[string]history.Sample
+	}{
+		{"runs of two tests, and builds of one package", small},
+		{"runs of an older branch, which knows no sizes", map[string]history.Sample{
+			CoresKey("g#00"):    {Seconds: 1.3, Peak: 1.3},
+			CoresKey("m:build"): {Seconds: 1.1, Peak: 1.1},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the whole group and module ran once, then six other runs.
+			hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			whole := Measurements([]run.Result{
+				ranAt(chunkOfGroup("g#00", 200), run.Passed, 14, 4),
+				ranAt(moduleUnit("m:build", 270), run.Passed, 80, 2),
+			})
+			for _, m := range append([]map[string]history.Sample{whole}, slices.Repeat([]map[string]history.Sample{tt.later}, 6)...) {
+				if err := hist.Record(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			p, err := Build(hist, []suites.Units{{
+				Atomic: []run.Spec{moduleUnit("m:build", 270)}, Splits: []suites.Split{split("g", items(200)...)},
+			}}, sched.SeatPool(4), false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := specByID(p)
+			if got["g#00"].Cores != 4 || got["m:build"].Cores != 2 {
+				t.Fatalf("the whole group costs %v cores and the whole build %v; want the 4 and 2 they used", got["g#00"].Cores, got["m:build"].Cores)
+			}
+		})
+	}
+}
+
+func TestBuildKeepsAGroupsCoresUnderOneKeyHoweverItIsCut(t *testing.T) {
+	want := SizedCoresKey(chunkOfGroup("g#00", 6))
+	for _, chunks := range []int{1, 3} {
+		t.Run(fmt.Sprintf("%d chunks", chunks), func(t *testing.T) {
+			// Arrange: a seat for each chunk, and no fewer chunks than seats.
+			sp := split("g", items(6)...)
+			sp.MinChunks = chunks
+
+			// Act
+			p, err := Build(estimates{}, []suites.Units{{Splits: []suites.Split{sp}}}, sched.SeatPool(chunks), false)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Specs) != chunks {
+				t.Fatalf("the group was cut into %d chunks, want %d", len(p.Specs), chunks)
+			}
+			for _, s := range p.Specs {
+				if got := SizedCoresKey(s); got != want {
+					t.Fatalf("%s's cores are kept under %q, want %q", s.ID, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestMeasurementsRecordCoresUnderTheSizeAndTheUnit(t *testing.T) {
+	sample := func(mean, peak float64) history.Sample { return history.Sample{Seconds: mean, Peak: peak} }
+	tests := []struct {
+		name    string
+		results []run.Result
+		want    map[string]history.Sample
+	}{
+		{"a group's chunks, their mean and largest", []run.Result{
+			ranAt(chunkOfGroup("g#00", 200), run.Passed, 4, 1), ranAt(chunkOfGroup("g#01", 200), run.Passed, 2, 2),
+		}, map[string]history.Sample{"cores:g items<256": sample(1.5, 2), "cores:g": sample(1.5, 2)}},
+		{"a module's build", []run.Result{ranAt(moduleUnit("m:build", 270), run.Passed, 80, 2)},
+			map[string]history.Sample{"cores:m:build packages<512": sample(2, 2), "cores:m:build": sample(2, 2)}},
+		{"a unit with no size, under its own key alone", []run.Result{ranAt(atomic("u", "s"), run.Passed, 10, 3)},
+			map[string]history.Sample{"cores:u": sample(3, 3)}},
+		{"a unit as long as MinCoresWall", []run.Result{ranAt(chunkOfGroup("g#00", 2), run.Passed, MinCoresWall, 2)},
+			map[string]history.Sample{"cores:g items<4": sample(2, 2), "cores:g": sample(2, 2)}},
+		{"a shorter one, nothing", []run.Result{
+			ranAt(chunkOfGroup("g#00", 2), run.Passed, MinCoresWall/2, 2), ranAt(moduleUnit("m:build", 1), run.Passed, MinCoresWall/2, 2),
+		}, map[string]history.Sample{}},
+		{"a failed one, nothing", []run.Result{
+			ranAt(chunkOfGroup("g#00", 2), run.Failed, 10, 2), ranAt(moduleUnit("m:build", 1), run.Failed, 10, 2),
+		}, map[string]history.Sample{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := Measurements(tt.results)
+
+			// Assert
+			for key := range got {
+				if !strings.HasPrefix(key, "cores:") {
+					delete(got, key)
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("cores recorded = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMeasurementsPanicOnAChunkWithoutItsGroupsSize(t *testing.T) {
+	// Arrange: Build sets the size on every chunk, so one without it is a bug.
+	r := ranAt(chunkOfGroup("g#00", 0), run.Passed, 10, 2)
+	defer func() {
+		// Assert
+		if got := fmt.Sprint(recover()); !strings.Contains(got, "chunk g#00 ran with GroupItems 0") {
+			t.Fatalf("panic = %q, want it to name the chunk and its missing size", got)
+		}
+	}()
+
+	// Act
+	Measurements([]run.Result{r})
 }
 
 func TestMeasurementsNeverRecordANegativeOverhead(t *testing.T) {
