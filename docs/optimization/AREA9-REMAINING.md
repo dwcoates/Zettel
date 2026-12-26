@@ -10,19 +10,18 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `app-open-timing` | `perf-startup-and-services`, `sweeps-keep-their-day` |
+| `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints` | `store-ledger-numbers`, and these documents |
+| `unanswered-keep-alives` | nothing |
 
 ## Free to start, in this order
 
-1. `unanswered-keep-alives`: its unfinished work is saved as a commit. Every keep-alive
-   lost this way costs a cold read of a whole conversation.
-2. `last-daemon-proof`. Expect conflicts in about ten files.
-3. `refused-prompt-keeps-retry`: second read and tests owed.
-4. `held-prompt-references`: tests owed.
-5. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
-6. `perf-switching`: lazy descriptors, kept layers and one measuring pass a frame. Tests
+1. `last-daemon-proof`. Expect conflicts in about ten files.
+2. `refused-prompt-keeps-retry`: second read and tests owed.
+3. `held-prompt-references`: tests owed.
+4. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
+5. `perf-switching`: lazy descriptors, kept layers and one measuring pass a frame. Tests
    of the newest bench case owed.
 
 ## Waiting for a merge
