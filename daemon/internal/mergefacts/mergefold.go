@@ -1,4 +1,4 @@
-package mergeapi
+package mergefacts
 
 // MergeFoldOutcome is what became of a reader's fold (the feed's
 // SetMergeFold). Its zero value is no outcome, so a caller that switches over it

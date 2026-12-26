@@ -1,4 +1,4 @@
-package mergeapi
+package mergefacts
 
 import (
 	"testing"
