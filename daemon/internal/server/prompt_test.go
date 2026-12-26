@@ -70,6 +70,18 @@ func promptText(s *conversationv1.UserSaid) string {
 	return join(parts)
 }
 
+// quotedText is the text of S's quote blocks, what a reply or a chat question
+// refers to.
+func quotedText(s *conversationv1.UserSaid) string {
+	var parts []string
+	for _, block := range s.GetContent().GetBlocks() {
+		if quote := block.GetQuote(); quote != nil {
+			parts = append(parts, quote.GetText())
+		}
+	}
+	return join(parts)
+}
+
 // join concatenates with newlines, mirroring the daemon's own flattening.
 func join(parts []string) string {
 	out := ""

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -56,7 +57,7 @@ func TestTheHostIsToldWhatSubmitPromptActsOn(t *testing.T) {
 			return promptText(h.Prompts.lastSaid) == "hello"
 		}},
 		{name: "a selection", selection: true, want: "reply:row-1", acted: func(h *harness, _ *zettelv1.SubmitPromptSuccess) bool {
-			return h.Prompts.submits == 1 && promptText(h.Prompts.lastSaid) != "hello"
+			return h.Prompts.submits == 1 && strings.Contains(quotedText(h.Prompts.lastSaid), "text of row-1")
 		}},
 		{name: "a highlight over a selection", highlight: true, selection: true, want: "words:row-1:entropy", acted: func(_ *harness, r *zettelv1.SubmitPromptSuccess) bool {
 			return r.GetResponseRevising() != nil

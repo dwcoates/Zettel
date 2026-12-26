@@ -75,8 +75,8 @@ func TestAHeldReplyIsDeliveredWithTheQuoteItWasSentWith(t *testing.T) {
 	if err != nil || answer.Outcome.Turn != "turn-1" {
 		t.Fatalf("SubmitHeld = (%+v, %v), want turn-1", answer, err)
 	}
-	if got := promptText(h.Prompts.lastSaid); !strings.Contains(got, "text of row-1") || !strings.HasSuffix(got, "hello") {
-		t.Fatalf("delivered %q, want row-1 quoted before hello", got)
+	if quoted, words := quotedText(h.Prompts.lastSaid), promptText(h.Prompts.lastSaid); !strings.Contains(quoted, "text of row-1") || words != "hello" {
+		t.Fatalf("delivered %q quoting %q, want hello quoting row-1", words, quoted)
 	}
 	if h.Prompts.lastKey != "k1" {
 		t.Fatalf("submitted under %q, want the first try's key", h.Prompts.lastKey)
@@ -312,8 +312,8 @@ func TestAHeldPromptsReferenceIsLookedForInOlderPages(t *testing.T) {
 	_, err := submitHeld(h, heldPrompt(h, heldReply("row-1")))
 
 	// Assert
-	if err != nil || !strings.Contains(promptText(h.Prompts.lastSaid), "text of row-1") {
-		t.Fatalf("SubmitHeld = %v, delivered %q; want row-1 quoted", err, promptText(h.Prompts.lastSaid))
+	if err != nil || !strings.Contains(quotedText(h.Prompts.lastSaid), "text of row-1") {
+		t.Fatalf("SubmitHeld = %v, quoted %q; want row-1 quoted", err, quotedText(h.Prompts.lastSaid))
 	}
 	if got := h.Feed.findRows; !reflect.DeepEqual(got, []string{"row-1"}) {
 		t.Fatalf("rows looked for = %v, want row-1 once", got)
@@ -614,8 +614,8 @@ func TestAHeldChatQuestionIsAskedOfTheAnswerItWasSentAbout(t *testing.T) {
 			if len(sent) != 1 || sent[0].key != "k1" || sent[0].ask.Parent != tc.from {
 				t.Fatalf("thread questions = %+v, want one under k1 of %v", sent, tc.from)
 			}
-			if words := tc.from.GetNode().GetQuote().GetText(); words != "" && !strings.Contains(promptText(sent[0].said), words) {
-				t.Fatalf("asked %q, want %q quoted", promptText(sent[0].said), words)
+			if words := tc.from.GetNode().GetQuote().GetText(); words != "" && !strings.Contains(quotedText(sent[0].said), words) {
+				t.Fatalf("quoted %q, want %q quoted", quotedText(sent[0].said), words)
 			}
 			if len(h.Chat.asked) != 1 {
 				t.Fatalf("the thread was told of %d questions, want 1", len(h.Chat.asked))
