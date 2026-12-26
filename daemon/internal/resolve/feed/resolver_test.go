@@ -428,6 +428,9 @@ func testDecode(id *frontendv1.FeedId) (feedid.Ref, error) {
 		ref.Feed = feedid.Feed{Merge: &lease}
 	case "agent":
 		ref.Feed = feedid.Feed{Agent: &conversationv1.AgentId{Value: value}}
+	case "shell":
+		shell := feedid.ShellID(value)
+		ref.Feed = feedid.Feed{Shell: &shell}
 	case "root":
 		ref.Feed = feedid.Feed{Root: true}
 	default:
