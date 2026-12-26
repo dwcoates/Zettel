@@ -6403,6 +6403,23 @@ describe("a keep-alive rewind the vendor refuses", () => {
     expect(delivered.filter((prompt) => prompt === "go").length).toBeGreaterThanOrEqual(2);
   });
 
+  it("does NOT re-deliver the prompt of a turn that was killed before the refusal", async () => {
+    // Arrange.
+    const delivered: string[] = [];
+    const h = await rewound(delivered);
+    await drainTurns();
+    const goes = (): number => delivered.filter((prompt) => prompt === "go").length;
+    const sent = goes();
+    await h.engine.killTurn(create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: "turn-1" }) }));
+
+    // Act.
+    await h.engine.onSdkMessage(refusal());
+    await drainTurns();
+
+    // Assert: the query is reopened, and the killed turn's prompt is not said on it.
+    expect({ queries: h.queries.length, sent, deliveredAgain: goes() - sent }).toEqual({ queries: 3, sent: 2, deliveredAgain: 0 });
+  });
+
   it("raises a session fault so the footer says what happened", async () => {
     // Arrange.
     const delivered: string[] = [];
@@ -10044,7 +10061,7 @@ describe("the per-turn verbs, through the engine's own dispatch surface", () => 
   it("killTurn refuses noSession with no session started", async () => {
     const h = harness();
 
-    const response = await h.engine.killTurn(create(shimv1.KillTurnRequestSchema, {}));
+    const response = await h.engine.killTurn(create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: "turn-1" }) }));
 
     expect(
       response.result.case === "failure" ? response.result.value.cause.case : undefined,
@@ -19813,6 +19830,168 @@ describe("RollBackSession", () => {
 
       // Assert
       expect([response.result.case, delivered.filter((text) => text !== "<end>")]).toEqual(["success", ["go"]]);
+    });
+  });
+
+  describe("arriving while a keep-alive has the query replaced", () => {
+    /** Three turns on disk, the last of which ran here, with a keep-alive after it that the next send rewinds past. */
+    function owingRewind(run: (h: Harness) => Promise<void> = () => Promise.resolve(), options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      return withTurnsRun(async (h) => {
+        await realTurn(h, "turn-2", [assistantMessage("a2")]);
+        await keepaliveTurn(h, []);
+        await run(h);
+      }, options);
+    }
+
+    it.each([
+      {
+        name: "the manual keep-alive reset",
+        replace: (h: Harness): void => {
+          void h.engine.resetKeepalives();
+        },
+      },
+      { name: "a keep-alive's own rewind", replace: (h: Harness): void => keepaliveNow(h) },
+    ])("waits for $name, then cuts the query it bound", async ({ replace }) => {
+      // Arrange
+      const replacement = heldReplacement();
+      const h = await owingRewind(undefined, { createQueryWaits: replacement.waits });
+      replace(h);
+      await settledUntil(() => h.queries.length === 2);
+      const before = logSinkMark();
+
+      // Act
+      const rolling = settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+      await drainTurns();
+      replacement.release();
+      const response = await rolling;
+
+      // Assert
+      expect({
+        outcome: outcome(response),
+        settled: lastSettle(h)?.outcome.case,
+        resumedAt: h.queries.slice(1).map((created) => created.spec.resumeSessionAt),
+        waits: logRecordsSince(before).filter(
+          (record) => record.message === "the rollback waits for the vendor query being replaced; it acts on the query that replacement binds",
+        ).length,
+      }).toEqual({ outcome: "success", settled: "resumedAtCut", resumedAt: ["a2", "a1"], waits: 1 });
+    });
+
+    describe("whose rewind the vendor refuses once the rollback stands", () => {
+      const REFUSAL = (): SdkMessage => errorResultMessage({ errors: ["No message found with message.uuid of: a2"] });
+
+      /** The shim's own bound on a stop's result runs on a clock these tests move: a query that refused its rewind answers no stop. */
+      function onAHeldClock(): void {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+      }
+
+      /** Move the held clock past the shim's bound on a stop's result. */
+      async function stopResultOverdue(): Promise<void> {
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+
+      /**
+       * Turn-3 opened on a query rewound to a2, and a rollback that restores
+       * files is waiting for the vendor's dry run when the vendor refuses a2.
+       */
+      async function refusedDuringDryRun(delivered: string[]): Promise<{
+        h: Harness;
+        rolling: Promise<shimv1.RollBackSessionResponse>;
+        dryRunAnswers: (answer: ScriptedQuery["rewindDryRun"]) => void;
+        opened: number;
+      }> {
+        const h = await owingRewind((running) => realPrompt(running, "turn-3"), { drainPrompts: delivered });
+        await drainTurns();
+        const rewoundQuery = h.queries[1]?.query;
+        if (rewoundQuery === undefined) throw new Error("turn-3 rewound no query");
+        let answer: ((outcome: ScriptedQuery["rewindDryRun"]) => void) | undefined;
+        rewoundQuery.rewindFiles = (_userMessageId, restore) =>
+          restore?.dryRun === true
+            ? new Promise((resolve) => {
+                answer = resolve;
+              })
+            : Promise.resolve(rewoundQuery.rewindReal);
+        onAHeldClock();
+        const rolling = settleRollBack(h, rollBack("turn-2", ["turn-2", "turn-3"], "restore"));
+        await settledUntil(() => answer !== undefined);
+        void h.engine.onSdkMessage(REFUSAL());
+        await drainTurns();
+        return { h, rolling, dryRunAnswers: (given) => answer?.(given), opened: h.queries.length };
+      }
+
+      const goes = (delivered: string[]): number => delivered.filter((text) => text === "go").length;
+
+      it("reopens nothing beside the rollback, and never re-delivers a prompt it dropped", async () => {
+        // Arrange
+        const delivered: string[] = [];
+        const { h, rolling, dryRunAnswers, opened } = await refusedDuringDryRun(delivered);
+        const sent = goes(delivered);
+
+        // Act
+        dryRunAnswers({ canRewind: true, filesChanged: [] });
+        await drainTurns();
+        await stopResultOverdue();
+        const response = await rolling;
+        await drainTurns();
+
+        // Assert
+        expect({
+          opened,
+          outcome: outcome(response),
+          settled: lastSettle(h)?.outcome.case,
+          resumedAt: h.queries.slice(1).map((created) => created.spec.resumeSessionAt),
+          deliveredAgain: goes(delivered) - sent,
+        }).toEqual({ opened: 2, outcome: "success", settled: "resumedAtCut", resumedAt: ["a2", "a1"], deliveredAgain: 0 });
+      });
+
+      it("reopens the query and re-delivers the prompt once the rollback is refused", async () => {
+        // Arrange
+        const delivered: string[] = [];
+        const { h, rolling, dryRunAnswers, opened } = await refusedDuringDryRun(delivered);
+        const sent = goes(delivered);
+
+        // Act
+        dryRunAnswers({ canRewind: false, error: "no checkpoint" });
+        const response = await rolling;
+        await drainTurns();
+
+        // Assert
+        expect({ opened, outcome: outcome(response), queries: h.queries.length, deliveredAgain: goes(delivered) - sent }).toEqual({
+          opened: 2,
+          outcome: "filesNotRestorable",
+          queries: 3,
+          deliveredAgain: 1,
+        });
+      });
+
+      it("reopens the query without the prompt when the rollback stopped its turn and was then refused", async () => {
+        // Arrange: turn-3's prompt is not recorded, so the rollback stops it before it plans.
+        const delivered: string[] = [];
+        const h = await owingRewind((running) => realPrompt(running, "turn-3"), { drainPrompts: delivered });
+        await drainTurns();
+        const sent = goes(delivered);
+        const rewoundQuery = h.queries[1]?.query;
+        if (rewoundQuery === undefined) throw new Error("turn-3 rewound no query");
+        onAHeldClock();
+        const rolling = settleRollBack(h, rollBack("turn-3", ["turn-3"]));
+        await settledUntil(() => rewoundQuery.calls.includes("interrupt"));
+
+        // Act
+        void h.engine.onSdkMessage(REFUSAL());
+        await drainTurns();
+        await stopResultOverdue();
+        const response = await rolling;
+        await drainTurns();
+
+        // Assert
+        expect({ outcome: outcome(response), queries: h.queries.length, deliveredAgain: goes(delivered) - sent }).toEqual({
+          outcome: "promptNotRecorded",
+          queries: 3,
+          deliveredAgain: 0,
+        });
+      });
     });
   });
 
