@@ -268,7 +268,7 @@ func (o *orchestrator) raiseResolved(ws ids.WorkspaceID, out Ending) {
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "cause": string(out.Cause)})
 		return
 	}
-	o.deps.Banners.Resolved(ws, out.Kind.mergeEnd(), out.bannerLine())
+	o.deps.Banners.Resolved(ws, out.Kind.MergeEnd(), out.BannerLine())
 }
 
 // handBackInPlace reports a merge that did not land to its own workspace's

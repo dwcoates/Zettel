@@ -108,3 +108,89 @@ type QueueSnapshot struct {
 	// are in no place in line.
 	Remediating []QueueMember
 }
+
+// QueueChangeKind names what changed in a merge queue.
+type QueueChangeKind int
+
+// The kinds. The zero value is no kind.
+const (
+	// QueueChangeEnqueued is a merge put in line.
+	QueueChangeEnqueued QueueChangeKind = iota + 1
+	// QueueChangeRequeued is a merge a restart cut short before it took a
+	// step, put back in line at its own place, to run again. It never left the
+	// queue.
+	QueueChangeRequeued
+	// QueueChangeStarted is a merge admitted: it has started.
+	QueueChangeStarted
+	// QueueChangeStepped is a started merge moving to a new step.
+	QueueChangeStepped
+	// QueueChangeLanded is a merge that landed and left the queue.
+	QueueChangeLanded
+	// QueueChangeFailed is a merge that gave up and left the queue.
+	QueueChangeFailed
+	// QueueChangeDequeued is a merge taken off the queue without landing or
+	// failing: evicted, dequeued, or abandoned under its closing workspace or
+	// a restart. QueueChange.Cause says which.
+	QueueChangeDequeued
+	// QueueChangeReordered is the queue's order changed by a move.
+	QueueChangeReordered
+	// QueueChangePaused is the queue paused.
+	QueueChangePaused
+	// QueueChangeResumed is the queue resumed.
+	QueueChangeResumed
+)
+
+// String names the kind in log records.
+func (k QueueChangeKind) String() string {
+	switch k {
+	case QueueChangeEnqueued:
+		return "enqueued"
+	case QueueChangeRequeued:
+		return "requeued"
+	case QueueChangeStarted:
+		return "started"
+	case QueueChangeStepped:
+		return "stepped"
+	case QueueChangeLanded:
+		return "landed"
+	case QueueChangeFailed:
+		return "failed"
+	case QueueChangeDequeued:
+		return "dequeued"
+	case QueueChangeReordered:
+		return "reordered"
+	case QueueChangePaused:
+		return "paused"
+	case QueueChangeResumed:
+		return "resumed"
+	}
+	return fmt.Sprintf("QueueChangeKind(%d)", int(k))
+}
+
+// Leaves reports whether the change is a merge LEAVING the queue: the
+// queue's advance.
+func (k QueueChangeKind) Leaves() bool {
+	return k == QueueChangeLanded || k == QueueChangeFailed || k == QueueChangeDequeued
+}
+
+// QueueChange is one change of a merge queue, as its observer is told it.
+type QueueChange struct {
+	// Kind is what changed.
+	Kind QueueChangeKind
+	// Subject is the merge the change is about, as it stood when it changed;
+	// the zero value for a pause or a resume.
+	Subject QueueMember
+	// Cause is the recorded reason a failed or dequeued merge left (its
+	// queue cause: "failed", "pick_failed", "restart_failed", an eviction, a
+	// dequeue); empty for every other kind.
+	Cause string
+	// Depleted reports that a merge leaving the queue left no merge in line.
+	Depleted bool
+	// Queue is the queue as it stands after the change.
+	Queue QueueSnapshot
+	// Seq is the change's place in the one order this daemon makes queue
+	// changes and takes subscriptions in (queueEvents.seq): a subscription
+	// taken at Seq or later was taken after the change, and is never told
+	// it. Zero for a change no queue write made.
+	Seq uint64
+}

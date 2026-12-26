@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/stateroot"
 
 	"zettel/logging"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -24,24 +22,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
 )
-
-// This file is a merge's TEST LOG as a link: the token the tests tab serves,
-// the label it draws, and the resolution OpenInEditor makes of a token handed
-// back.
-//
-// THE TOKEN IS DERIVED, NOT REMEMBERED. It spells the merge's lease and the
-// tests round, which is exactly what names the log file under the state root,
-// so a daemon that restarted -- or a successor that took over -- resolves a
-// token the bubble served before it, for as long as the log is there. A token
-// is resolved FOR ONE WORKSPACE: the FEED THAT DRAWS ITS MERGE'S BUBBLE. The
-// lease's durable ledger names the workspace that ran the merge, whose own
-// feed draws its bubble, so every link the daemon drew opens from where it was
-// drawn, and a token cannot open a log whose bubble the asking feed does not
-// hold.
-
-// mergeLogsDir is where every log the queue writes lives, under the state
-// root.
-const mergeLogsDir = "merge-logs"
 
 // testLog is one tests round's log: its token and its path, and the path the
 // round's runner writes its typed events to (bin/test-all.sh --events-file),
@@ -65,22 +45,6 @@ func (o *orchestrator) testsLogOf(key string, round int) testLog {
 	return testLog{token: fmt.Sprintf("%s/%d", key, round), path: path, events: eventsOf(path)}
 }
 
-// LogsDir is the directory every log the queue writes lives in, under the
-// state root stateDir: each gate run's output, each script hook round's, and
-// each released deploy hook's. The daemon's log retention pass prunes it
-// (dlog.Surfaces.RetainDirectory) by IsLog.
-func LogsDir(stateDir string) string { return filepath.Join(stateDir, mergeLogsDir) }
-
-// logName matches the basename of every log the queue writes: a tests round's
-// and its events (testLog), a script hook round's (hookLogName), a released
-// deploy hook's (releaseLogName), a queue_drained script's (runDrainedScript),
-// a creation or finish script hook's (LifecycleLogPath), a handover check's
-// (HandoverLogPath), a rule check's run
-// (kept on disk from before 2026-12-01, when an agent's merge ran its rule
-// suites before admission), and a check's file (checkLogPath; the files named
-// before 2026-12-23 name no repository).
-var logName = regexp.MustCompile(`^(?:[0-9a-f]+-(?:tests|pre_deploy|deploy|post_deploy)-[0-9]+|[0-9a-f]+-tests-[0-9]+-events|[0-9a-f]+-handover-[0-9a-f]+|release-[0-9]+|(?:deploy_check|production_check|production_run)-(?:[0-9a-f]+-)?[0-9]+|(?:queue_drained|creation|finish|rule_check)-[0-9]+-[0-9]+)\.log$`)
-
 // checkLogPath is the file of a KIND of check on repository REPO at AT, in the
 // queue's logs directory DIR: one of the queue's logs (IsLog), so the
 // retention pass prunes it with the rest. IT NAMES THE REPOSITORY: two
@@ -89,45 +53,6 @@ var logName = regexp.MustCompile(`^(?:[0-9a-f]+-(?:tests|pre_deploy|deploy|post_
 func checkLogPath(dir, kind string, repo mergestate.RepoKey, at time.Time) string {
 	sum := sha256.Sum256([]byte(repo))
 	return filepath.Join(dir, fmt.Sprintf("%s-%x-%d.log", kind, sum[:4], at.Unix()))
-}
-
-// IsLog answers whether base names a log the queue writes.
-func IsLog(base string) bool { return logName.MatchString(base) }
-
-// createLog creates (or truncates) one of the queue's logs, its directory
-// first, under the shared lock the log retention pass honors, so a log is
-// never pruned while it is being written.
-func createLog(path string) (*os.File, error) {
-	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(path)), filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("merge: creating the log directory %s: %w", filepath.Dir(path), err)
-	}
-	file, err := logging.CreateLocked(path)
-	if err != nil {
-		return nil, fmt.Errorf("merge: creating the log %s: %w", path, err)
-	}
-	return file, nil
-}
-
-// openLogAt opens the log at PATH to write from offset AT: what it holds past
-// AT is dropped and what comes before is kept, so a gate's later phase, or a
-// later gate of the same run, adds to the run's one log, and a run of a phase
-// that starts again replaces only that phase's own output.
-func openLogAt(path string, at int64) (*os.File, error) {
-	if err := stateroot.MkdirBelow(filepath.Dir(filepath.Dir(path)), filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("merge: creating the log directory %s: %w", filepath.Dir(path), err)
-	}
-	file, err := logging.AppendLocked(path)
-	if err != nil {
-		return nil, fmt.Errorf("merge: opening the log %s: %w", path, err)
-	}
-	info, err := file.Stat()
-	if err == nil && info.Size() > at {
-		err = file.Truncate(at)
-	}
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("merge: cutting the log %s back to %d bytes: %w", path, at, err), file.Close())
-	}
-	return file, nil
 }
 
 // logSize is how many bytes the log at PATH holds, zero when there is none.
@@ -156,25 +81,6 @@ func readLogFrom(path string, from, to int64) (string, error) {
 		return "", fmt.Errorf("merge: the log %s holds %d bytes, not the %d to %d asked for", path, len(body), from, to)
 	}
 	return string(body[from:to]), nil
-}
-
-// writeLog writes one of the queue's logs whole, at once.
-func writeLog(path, body string) error { return writeLogAt(path, 0, body) }
-
-// writeLogAt writes BODY as what one of the queue's logs holds from offset AT
-// on (openLogAt), at once.
-func writeLogAt(path string, at int64, body string) error {
-	file, err := openLogAt(path, at)
-	if err != nil {
-		return err
-	}
-	if _, err := file.WriteString(body); err != nil {
-		return errors.Join(fmt.Errorf("merge: writing the log %s: %w", path, err), file.Close())
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("merge: writing the log %s: %w", path, err)
-	}
-	return nil
 }
 
 // testLogLink is the tests tab's link to one log: the token, and the path with

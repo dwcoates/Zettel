@@ -144,30 +144,6 @@ func TestALandedMergeRaisesTheLandedBannerNamingItsTarget(t *testing.T) {
 	}
 }
 
-func TestDetachedOutcomeBannerLine(t *testing.T) {
-	tests := []struct {
-		name string
-		out  Ending
-		want string
-	}{
-		{name: "a landing names its target", out: Ending{Kind: EndingLanded, Summary: "it landed as commit abc", MergedInto: "master"}, want: "Merged into master"},
-		{name: "a branch already on its target keeps its summary", out: Ending{Kind: EndingLanded, Summary: "the branch was already on master; nothing needed merging"}, want: "the branch was already on master; nothing needed merging"},
-		{name: "a failure keeps its summary", out: Ending{Kind: EndingFailed, Summary: "the tests failed"}, want: "the tests failed"},
-		{name: "an abandonment keeps its summary", out: Ending{Kind: EndingAbandoned, Summary: "taken off the queue"}, want: "taken off the queue"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := tt.out.bannerLine()
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("bannerLine() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAMergePutInLineRaisesNoBanner(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
@@ -275,7 +251,7 @@ func TestDetachedOutcomeKindMergeEnd(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.kind.String(), func(t *testing.T) {
 			// Act
-			got := tc.kind.mergeEnd()
+			got := tc.kind.MergeEnd()
 
 			// Assert
 			if got != tc.want {
@@ -364,7 +340,7 @@ func TestDetachedOutcomeKindMergeEndPanicsOnAnUnknownKind(t *testing.T) {
 	}()
 
 	// Act
-	EndingKind(9).mergeEnd()
+	EndingKind(9).MergeEnd()
 }
 
 // bannerRaised reports whether the harness raised a banner of KIND.

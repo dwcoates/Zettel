@@ -1,0 +1,54 @@
+# What the other components take of the merge, for daemon/reposcans/movedecls -spec:
+# the values are the merge's contract, and the files the queue keeps its runs'
+# output in, with the scripts run into them, are a package of their own, which the
+# workspace verbs run a creation's scripts through too.
+internal/merge	Ending	internal/mergeapi
+internal/merge	LandingDeploy	internal/mergeapi
+internal/merge	LandingNotDeployed	internal/mergeapi
+internal/merge	LandingDeployOwed	internal/mergeapi
+internal/merge	LandingRolloutsHeld	internal/mergeapi
+internal/merge	LandingHoldUnread	internal/mergeapi
+internal/merge	EndingKind	internal/mergeapi
+internal/merge	EndingLanded	internal/mergeapi
+internal/merge	EndingFailed	internal/mergeapi
+internal/merge	EndingAbandoned	internal/mergeapi
+internal/merge	QueueChangeKind	internal/mergeapi
+internal/merge	QueueChangeEnqueued	internal/mergeapi
+internal/merge	QueueChangeRequeued	internal/mergeapi
+internal/merge	QueueChangeStarted	internal/mergeapi
+internal/merge	QueueChangeStepped	internal/mergeapi
+internal/merge	QueueChangeLanded	internal/mergeapi
+internal/merge	QueueChangeFailed	internal/mergeapi
+internal/merge	QueueChangeDequeued	internal/mergeapi
+internal/merge	QueueChangeReordered	internal/mergeapi
+internal/merge	QueueChangePaused	internal/mergeapi
+internal/merge	QueueChangeResumed	internal/mergeapi
+internal/merge	QueueChange	internal/mergeapi
+internal/merge	ProductionStanding	internal/mergeapi
+internal/merge	GithubDeployment	internal/mergeapi
+internal/merge	TestDetachedOutcomeBannerLine	internal/mergeapi
+internal/merge	TestQueueChangeKindNamesAndLeaves	internal/mergeapi
+internal/merge	EndingKind.mergeEnd	-	MergeEnd
+internal/merge	Ending.bannerLine	-	BannerLine
+internal/merge	mergeLogsDir	internal/mergelogs
+internal/merge	LogsDir	internal/mergelogs
+internal/merge	logName	internal/mergelogs
+internal/merge	IsLog	internal/mergelogs
+internal/merge	createLog	internal/mergelogs	CreateLog
+internal/merge	openLogAt	internal/mergelogs	OpenLogAt
+internal/merge	writeLog	internal/mergelogs	WriteLog
+internal/merge	writeLogAt	internal/mergelogs	WriteLogAt
+internal/merge	HookScriptRunner	internal/mergelogs
+internal/merge	KeptRun	internal/mergelogs
+internal/merge	keptScriptGrace	internal/mergelogs	KeptScriptGrace
+internal/merge	RunKeptScript	internal/mergelogs
+internal/merge	LifecycleLogPath	internal/mergelogs
+internal/merge	TestCreateLogMakesItsDirectoryAndTruncates	internal/mergelogs
+internal/merge	TestCreateLogRefusesWhenItsDirectoryCannotBeMade	internal/mergelogs
+internal/merge	TestACreatedLogIsHeldUntilClosed	internal/mergelogs
+internal/merge	TestIsLog	internal/mergelogs
+internal/merge	TestWriteLogWritesTheWholeBody	internal/mergelogs
+internal/merge	TestOpenLogAtKeepsOnlyWhatComesBeforeTheOffset	internal/mergelogs
+internal/merge	TestKeptRunFailureNamesHowTheScriptEnded	internal/mergelogs
+internal/merge	TestLifecycleLogPathIsAQueueLog	internal/mergelogs
+internal/merge	TestLifecycleLogPathPanicsForADeployStage	internal/mergelogs

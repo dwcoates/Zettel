@@ -25,3 +25,18 @@ type ProductionPaused struct {
 	// Dropped is how many undecided spans the pause dropped.
 	Dropped int
 }
+
+// ProductionStanding is one repository's production checks as the topbar's
+// production-checks chip draws them.
+type ProductionStanding struct {
+	// On reports that the repository's lifecycle config turns production
+	// checks on; nothing else is set when it is false.
+	On bool
+	// Paused reports that the checks are paused.
+	Paused bool
+	// Lead is the repository's lead, empty while none is
+	// made yet.
+	Lead ids.WorkspaceID
+	// Dir is the repository's main checkout, which the chip's click names.
+	Dir string
+}
