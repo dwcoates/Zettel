@@ -12,8 +12,6 @@ with its own.
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `slack-reaction-workspace-missing`, queued 2026-12-26 | nothing |
-| `last-daemon-proof`, queued 2026-12-26 | nothing |
-| `handover-edges`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `store-file-rewrite`, prompted 2026-12-26, at its cold gate until the user answers it | nothing |
 | `store-live-fragments`, the same | nothing |
@@ -29,9 +27,9 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
-| `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
-| `state-database-compaction` | `state-reads-own-connections` |
+| `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `roster-renders-on-change` |
+| `registry-follow-revision`, with `followed-link-serving-daemon` | `roster-renders-on-change`. Layout step 269 is taken on master |
+| `state-database-compaction` | the deploy of `state-reads-own-connections`, being checked |
 
 `perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
 and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
@@ -42,7 +40,6 @@ landing adds the test.
 
 To close, once nothing of the branch is missing from master:
 
-- `feed-release-workspace` after `release-handed-over-views`.
 - `perf-webapp-memory` after `feed-page-tail-first`. `perf-switching` leads a team, so its
   closing is the owner's.
 - `sweeps-keep-their-day` after `app-open-timing`.
