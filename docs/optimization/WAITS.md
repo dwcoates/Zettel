@@ -141,11 +141,11 @@ decided on the census's evidence.
    none, or a stated reason at the site.
 2. The census shows no one-shot timer of 10 ms or more firing in a passing
    test, except sites declared with a reason.
-3. No poll of our own processes in Go test code. 37 tickers at the start. Counted
-   again on 2026-12-24, sleeps and yields included: 35 sites before that day's
-   work and 26 after it. 20 of the 26 are the sidecar's integration tests, which
-   go with the sidecar's own polls (`WAITS-SIDECAR.md`). The other 6 stay, each
-   with its reason beside it:
+3. No poll of our own processes in Go test code. 37 tickers at the start, and 35
+   sites on 2026-12-24 with sleeps and yields counted too. On 2026-12-26 the 7
+   below are left, each with its reason beside it. 9 went by ending on an event
+   here, and the sidecar's 20 with its own poll, the tests that left, and its
+   suite's fake daemon, which now follows the transcripts:
 
    | Site | Count | Why no event ends it |
    | --- | --- | --- |
@@ -153,6 +153,7 @@ decided on the census's evidence.
    | daemon harness `proctable_darwin.go` | 1 | a process stopped before its exec ends raises neither an exec nor an exit |
    | daemon harness `daemon.go`, a yield | 1 | an exited process leaves the kernel's listing with no event |
    | `grantedclock/beat.go` | 1 | it is the granted clock: a reading of CPU accounting |
+   | `wsm/passstore_test.go`, a yield | 1 | a semaphore tells nobody that a caller has joined its queue |
    | store integration, once a second | 1 | a spinning store logs nothing, and CPU spent raises no event. It read every 50 ms before, through a forked `ps` on macOS |
 
    `daemon/reposcans` `TestNoTestPolls` holds the line: Go test code may not call
@@ -168,17 +169,16 @@ decided on the census's evidence.
 ## The order
 
 1. The foundation, alone: the shared package, the fake, every production site
-   moved onto it, the rule, the census. DONE 2026-12-23 on `shared-clock`, in
-   the merge queue.
+   moved onto it, the rule, the census. LANDED 2026-12-25.
 2. Together, built on each other's branches rather than waiting for the queue:
-   - the unit waits in the table above. DONE 2026-12-23
+   - the unit waits in the table above. LANDED 2026-12-25
    - every hand-written fake clock replaced by `clocktest.Fake`, and every
-     production package's own clock by the shared one: `one-fake-clock`, DONE
-     2026-12-24
+     production package's own clock by the shared one: `one-fake-clock`, LANDED
+     2026-12-26
    - the sidecar's one-second poll, which delayed every answer the user reads: the
      kernel says which files changed (`WAITS-SIDECAR.md`). `sidecar-kernel-events`,
-     DONE 2026-12-24, and every test it changed passed. Median pickup before,
-     0.52 s. After: measured on the live sidecar once deployed
+     LANDED 2026-12-26. Median pickup 0.52 s before and 0.09 s after, which is
+     about how long the vendor holds a line before it writes it
    - the polls in the daemon harness, the e2e stack, and the store's and learn's
      integration helpers, agreed with `test-shared-setup`: DONE 2026-12-24
      on `test-waits`, whose changed tests all passed. 9 of the 15 outside the
@@ -234,14 +234,16 @@ handovers, adoption and lock release already end on kernel events.
 
 Changed:
 
-- **The host stall monitor** ticked four times a second for the daemon's whole
-  life, for its one reader's calls a few times a day. It now runs only during them.
 - **An outage the daemon itself observed** ended at its next five-second beat. It is
   now probed the moment the operating system says the network changed.
 - **The sidecar's one-second poll**, found first, is `sidecar-kernel-events`.
 
 Left alone, with the reason:
 
+- **The host stall monitor** ticks four times a second for the daemon's whole life.
+  It was to run only while shims are told of a network change, its one use. It now
+  also tells the Mac's sleep from the editor's stalls, over the day before, so it
+  has to run throughout.
 - **The CPU governor's one-second reads.** They hold nothing back while it is off,
   as it is for this program. Its first decision still waits a median 63 ms for
   readings it does not use, over 41 runs. Told to `test-admission`, which owns the
