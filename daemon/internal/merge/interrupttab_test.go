@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergetab"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // conflictHeld starts a merge whose rebase conflicts and holds it in its
@@ -26,7 +26,7 @@ func conflictHeld(t *testing.T, h *harness) (ids.LeaseID, func()) {
 	h.mu.Lock()
 	h.awaitGate = gate
 	h.mu.Unlock()
-	h.queue.onSubmit = func(promptqueue.Submission) {
+	h.queue.onSubmit = func(promptapi.Submission) {
 		select {
 		case submitted <- struct{}{}:
 		default:

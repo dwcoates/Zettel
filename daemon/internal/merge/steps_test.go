@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 )
 
 // steppedRun is a run of the harness workspace that publishes facts.
@@ -20,13 +20,13 @@ func TestANewStepClearsTheLastStepsLine(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	r := steppedRun(h)
-	r.setStep(context.Background(), footer.StepCommitting, func(f *footer.MergeFacts) { f.Line = committingLine("merge(x): y") })
+	r.setStep(context.Background(), mergeapi.StepCommitting, func(f *mergeapi.MergeFacts) { f.Line = committingLine("merge(x): y") })
 
 	// Act.
-	r.setStep(context.Background(), footer.StepPostDeploy, nil)
+	r.setStep(context.Background(), mergeapi.StepPostDeploy, nil)
 
 	// Assert.
-	if got := h.footer.last(); got.Line != nil || got.Step != footer.StepPostDeploy {
+	if got := h.footer.last(); got.Line != nil || got.Step != mergeapi.StepPostDeploy {
 		t.Fatalf("facts = %+v, want postprocessing with no line", got)
 	}
 }
@@ -37,8 +37,8 @@ func TestEveryStepCarriesWhenTheMergeWasQueued(t *testing.T) {
 		name string
 		act  func(r *run)
 	}{
-		{name: "a new step", act: func(r *run) { r.setStep(context.Background(), footer.StepPostDeploy, nil) }},
-		{name: "progress on the standing step", act: func(r *run) { r.updateFacts(func(f *footer.MergeFacts) { f.Replayed = 1 }) }},
+		{name: "a new step", act: func(r *run) { r.setStep(context.Background(), mergeapi.StepPostDeploy, nil) }},
+		{name: "progress on the standing step", act: func(r *run) { r.updateFacts(func(f *mergeapi.MergeFacts) { f.Replayed = 1 }) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestEveryStepCarriesWhenTheMergeWasQueued(t *testing.T) {
 			h := newHarness(t)
 			r := steppedRun(h)
 			r.queuedMS = queued
-			r.setStep(context.Background(), footer.StepRebasing, nil)
+			r.setStep(context.Background(), mergeapi.StepRebasing, nil)
 
 			// Act.
 			tc.act(r)
@@ -63,7 +63,7 @@ func TestTheEnqueuedLineNamesTheRequesterAndItsStepInPlainWords(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	r := steppedRun(h)
-	r.setStep(context.Background(), footer.StepConflictResolution, nil)
+	r.setStep(context.Background(), mergeapi.StepConflictResolution, nil)
 
 	// Act.
 	line, _ := r.enqueuedLine("fix-reconnect")
@@ -78,11 +78,11 @@ func TestTheEnqueuedLineIsDatedWhenTheStepBegan(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	r := steppedRun(h)
-	r.setStep(context.Background(), footer.StepRebasing, nil)
+	r.setStep(context.Background(), mergeapi.StepRebasing, nil)
 	_, began := r.enqueuedLine("x")
 
 	// Act: progress on the same step.
-	r.updateFacts(func(f *footer.MergeFacts) { f.Replayed = 1 })
+	r.updateFacts(func(f *mergeapi.MergeFacts) { f.Replayed = 1 })
 	_, after := r.enqueuedLine("x")
 
 	// Assert.
@@ -123,7 +123,7 @@ func TestAStepsRedrawLevelsTheQueueReadByItsCause(t *testing.T) {
 			h.db.mu.Unlock()
 
 			// Act.
-			r.setStep(context.Background(), footer.StepTesting, nil)
+			r.setStep(context.Background(), mergeapi.StepTesting, nil)
 
 			// Assert.
 			rec, ok := h.recordFor(tt.wantLevel, opRedraw)
@@ -151,7 +151,7 @@ func mergeStatusesTold(f *fakeFooter, ws ids.WorkspaceID) []string {
 		switch {
 		case facts.State == StateQueued:
 			status = "merge_queued"
-		case facts.State == StateMerging && (facts.Step == footer.StepEnqueued || facts.Step == footer.StepAwaitingFree):
+		case facts.State == StateMerging && (facts.Step == mergeapi.StepEnqueued || facts.Step == mergeapi.StepAwaitingFree):
 			status = "merge_queued"
 		}
 		if len(out) == 0 || out[len(out)-1] != status {
@@ -218,13 +218,13 @@ func TestPublishFacts(t *testing.T) {
 			before := len(h.footer.facts)
 
 			// Act
-			r.setStep(context.Background(), footer.StepRebasing, func(f *footer.MergeFacts) { f.Line = line })
+			r.setStep(context.Background(), mergeapi.StepRebasing, func(f *mergeapi.MergeFacts) { f.Line = line })
 
 			// Assert
 			h.footer.mu.Lock()
 			told := h.footer.facts[before:]
 			h.footer.mu.Unlock()
-			if len(told) != 1 || told[0].State != StateMerging || told[0].Step != footer.StepRebasing || told[0].Line != line {
+			if len(told) != 1 || told[0].State != StateMerging || told[0].Step != mergeapi.StepRebasing || told[0].Line != line {
 				t.Fatalf("published %+v, want one merging fact at the rebasing step with the rebase's line", told)
 			}
 		})

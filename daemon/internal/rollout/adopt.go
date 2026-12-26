@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/pathfollow"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
 	"zettel/logging/shortage"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -27,7 +28,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
@@ -1026,7 +1026,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			return fmt.Errorf("rollout: adopt %q: decode the carried cold gate: %w", ws, err)
 		}
 	}
-	var resumeFrom *sessionwatcher.Pointers
+	var resumeFrom *sessionapi.Pointers
 	if carried && carry.Pointers != nil {
 		from, err := carry.Pointers.decode()
 		if err != nil {

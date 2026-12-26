@@ -7,8 +7,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -23,7 +22,7 @@ func ghDeploy(ws ids.WorkspaceID, number uint32, place, total int) GithubDeploym
 }
 
 func TestAWorkspaceStandingInAGithubMergeQueueIsDrawnDeploying(t *testing.T) {
-	deploying := MergeFacts{State: StateMerging, Step: footer.StepGithubMergeQueue, GithubPlace: 3, GithubTotal: 5}
+	deploying := MergeFacts{State: StateMerging, Step: mergeapi.StepGithubMergeQueue, GithubPlace: 3, GithubTotal: 5}
 	tests := []struct {
 		name string
 		// native is the merge the orchestrator runs for the workspace, nil
@@ -31,29 +30,29 @@ func TestAWorkspaceStandingInAGithubMergeQueueIsDrawnDeploying(t *testing.T) {
 		native  *MergeFacts
 		sets    [][]GithubDeployment
 		want    MergeFacts
-		wantGH  []sidebar.GithubQueueEntry
+		wantGH  []mergeapi.GithubQueueEntry
 		wantTot int
 	}{
 		{name: "a deployment draws its place", sets: [][]GithubDeployment{{ghDeploy(theWorkspace, 7, 3, 5)}},
-			want: deploying, wantGH: []sidebar.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
+			want: deploying, wantGH: []mergeapi.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
 		{name: "a workspace owning two queued pull requests stands where it lands first",
 			sets: [][]GithubDeployment{{ghDeploy(theWorkspace, 8, 4, 5), ghDeploy(theWorkspace, 7, 3, 5)}},
-			want: deploying, wantGH: []sidebar.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
+			want: deploying, wantGH: []mergeapi.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
 		{name: "a deployment that left the queue draws no merge",
 			sets: [][]GithubDeployment{{ghDeploy(theWorkspace, 7, 3, 5)}, nil},
-			want: MergeFacts{State: "none"}, wantGH: []sidebar.GithubQueueEntry{}, wantTot: 2},
+			want: MergeFacts{State: "none"}, wantGH: []mergeapi.GithubQueueEntry{}, wantTot: 2},
 		{name: "an unchanged deployment is not restated",
 			sets: [][]GithubDeployment{{ghDeploy(theWorkspace, 7, 3, 5)}, {ghDeploy(theWorkspace, 7, 3, 5)}},
-			want: deploying, wantGH: []sidebar.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
+			want: deploying, wantGH: []mergeapi.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
 		{name: "a merge the orchestrator runs wins over the deployment",
-			native: &MergeFacts{State: StateMerging, Step: footer.StepTesting},
+			native: &MergeFacts{State: StateMerging, Step: mergeapi.StepTesting},
 			sets:   [][]GithubDeployment{{ghDeploy(theWorkspace, 7, 3, 5)}},
-			want:   MergeFacts{State: StateMerging, Step: footer.StepTesting},
-			wantGH: []sidebar.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
+			want:   MergeFacts{State: StateMerging, Step: mergeapi.StepTesting},
+			wantGH: []mergeapi.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
 		{name: "a deployment wins over a merge that already failed",
-			native: &MergeFacts{State: StateFailed, FailedArea: footer.FailedTests},
+			native: &MergeFacts{State: StateFailed, FailedArea: mergeapi.FailedTests},
 			sets:   [][]GithubDeployment{{ghDeploy(theWorkspace, 7, 3, 5)}},
-			want:   deploying, wantGH: []sidebar.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
+			want:   deploying, wantGH: []mergeapi.GithubQueueEntry{{Workspace: theWorkspace, Place: 3, Total: 5}}, wantTot: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,7 +110,7 @@ func TestForgettingANativeMergeLeavesTheDeploymentDrawn(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.o.mu.Lock()
-	h.o.facts[theWorkspace] = MergeFacts{State: StateMerging, Step: footer.StepTesting}
+	h.o.facts[theWorkspace] = MergeFacts{State: StateMerging, Step: mergeapi.StepTesting}
 	h.o.mu.Unlock()
 	h.o.SetGithubDeployments(context.Background(), []GithubDeployment{ghDeploy(theWorkspace, ghPR.Number, 1, 1)})
 
@@ -119,7 +118,7 @@ func TestForgettingANativeMergeLeavesTheDeploymentDrawn(t *testing.T) {
 	h.o.forget(theWorkspace)
 
 	// Assert
-	if got := h.footer.last(); got.Step != footer.StepGithubMergeQueue || got.GithubPlace != 1 {
+	if got := h.footer.last(); got.Step != mergeapi.StepGithubMergeQueue || got.GithubPlace != 1 {
 		t.Fatalf("footer facts = %+v, want the GitHub standing", got)
 	}
 }
@@ -131,7 +130,7 @@ type heldFooter struct {
 	entered, release chan struct{}
 }
 
-func (f *heldFooter) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
+func (f *heldFooter) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
 	f.once.Do(func() {
 		close(f.entered)
 		<-f.release
@@ -149,14 +148,14 @@ func TestTheLastFactsComposedAreTheLastTheSurfacesAreTold(t *testing.T) {
 	told.Add(2)
 	go func() {
 		defer told.Done()
-		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: footer.StepEnqueued, QueuedAt: at, QueuePlace: 2})
+		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: at, QueuePlace: 2})
 	}()
 	receiveWithin(t, held.entered, "the older facts reaching the footer")
 
 	// Act
 	go func() {
 		defer told.Done()
-		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: footer.StepEnqueued, QueuedAt: at, QueuePlace: 1})
+		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: at, QueuePlace: 1})
 	}()
 	close(held.release)
 	told.Wait()

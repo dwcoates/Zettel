@@ -11,8 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -427,9 +426,9 @@ func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, res
 			continue
 		}
 		switch r.currentStep() {
-		case footer.StepConflictResolution:
+		case mergeapi.StepConflictResolution:
 			return BatchResolvingConflicts, m.Name
-		case footer.StepFixing:
+		case mergeapi.StepFixing:
 			return BatchFixingTests, ""
 		}
 	}
@@ -446,7 +445,7 @@ func (o *orchestrator) batchReady(batch *wsm.QueueBatch, hold deployHold) bool {
 
 // rosterBatch is the batch of a merge in one as the sidebar draws it.
 type rosterBatch struct {
-	step     sidebar.BatchStep
+	step     mergeapi.BatchStep
 	mediator ids.WorkspaceID
 }
 
@@ -456,31 +455,31 @@ type rosterBatch struct {
 // LINE, under no mediator: they wait only to conclude.
 func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, ready bool) map[ids.WorkspaceID]rosterBatch {
 	out := map[ids.WorkspaceID]rosterBatch{}
-	mark := func(b wsm.QueueBatch, step sidebar.BatchStep) {
+	mark := func(b wsm.QueueBatch, step mergeapi.BatchStep) {
 		for _, m := range b.Members {
 			drawn := rosterBatch{step: step, mediator: b.Mediator}
-			if step == sidebar.BatchLanded {
+			if step == mergeapi.BatchLanded {
 				drawn.mediator = ""
 			}
 			out[m.Workspace] = drawn
 		}
 	}
 	for _, b := range mode.Landed {
-		mark(b, sidebar.BatchLanded)
+		mark(b, mergeapi.BatchLanded)
 	}
 	for _, b := range mode.Repairing {
-		step := sidebar.BatchWaiting
+		step := mergeapi.BatchWaiting
 		if slices.ContainsFunc(entries, func(e wsm.MergeQueueEntry) bool {
 			return b.Has(e.Workspace) && e.Slot == wsm.MergeSlotFixingTests
 		}) {
-			step = sidebar.BatchFixingTests
+			step = mergeapi.BatchFixingTests
 		}
 		mark(b, step)
 	}
 	if mode.Batch != nil {
-		step := sidebar.BatchRunning
+		step := mergeapi.BatchRunning
 		if ready {
-			step = sidebar.BatchWaiting
+			step = mergeapi.BatchWaiting
 		}
 		mark(*mode.Batch, step)
 	}

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -183,9 +183,9 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 }
 
 // shortOfLanding reports whether STEP gets a merge ready to land.
-func shortOfLanding(step footer.MergeStep) bool {
+func shortOfLanding(step mergeapi.MergeStep) bool {
 	switch step {
-	case footer.StepRebasing, footer.StepConflictResolution, footer.StepTesting, footer.StepFixing:
+	case mergeapi.StepRebasing, mergeapi.StepConflictResolution, mergeapi.StepTesting, mergeapi.StepFixing:
 		return true
 	}
 	return false

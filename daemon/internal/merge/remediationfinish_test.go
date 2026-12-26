@@ -10,14 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/wsm"
 )
@@ -304,8 +303,8 @@ func TestARemediationPastItsFixingBoundIsEscalatedForTheIntake(t *testing.T) {
 	h.o.runRemediationFinish(ctx, *f)
 
 	// Assert
-	if heldEscalation(t, h) != "ws-fixer" || !h.bannerRaised(desktopnotify.KindDeployChecked) {
-		t.Fatalf("check %+v, banner %v; want the chain escalated and the queue held for the user", owedCheck(t, h), h.bannerRaised(desktopnotify.KindDeployChecked))
+	if heldEscalation(t, h) != "ws-fixer" || !h.bannerRaised(mergeapi.KindDeployChecked) {
+		t.Fatalf("check %+v, banner %v; want the chain escalated and the queue held for the user", owedCheck(t, h), h.bannerRaised(mergeapi.KindDeployChecked))
 	}
 	if !slices.Contains(h.meter.all(), "remediation_gates:"+RemediationGateGivenUp+":4") {
 		t.Fatalf("recorded %v; want the rounds given up", h.meter.all())
@@ -895,18 +894,18 @@ func TestTheDeployCheckLabelDrawsEachStepOfAFinish(t *testing.T) {
 		name    string
 		path    []wsm.RemediationStep
 		chained bool
-		want    *sidebar.QueueDeployCheck
+		want    *mergeapi.QueueDeployCheck
 	}{
 		{name: "a gating finish tests its fix", path: nil,
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationTesting, Lead: "ws-fixer"}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationTesting, Lead: "ws-fixer"}},
 		{name: "a landing finish still tests its fix", path: []wsm.RemediationStep{wsm.RemediationLanding},
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationTesting, Lead: "ws-fixer"}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationTesting, Lead: "ws-fixer"}},
 		{name: "a finish its gate sent back fixes again", path: []wsm.RemediationStep{wsm.RemediationFixing},
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationFixing, Lead: "ws-fixer"}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationFixing, Lead: "ws-fixer"}},
 		{name: "a deploying finish hot-loads, selecting the lead", path: []wsm.RemediationStep{wsm.RemediationLanding, wsm.RemediationDeploying},
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationWaiting, Lead: "ws-fixer"}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationWaiting, Lead: "ws-fixer"}},
 		{name: "a finish deploying after its chain ended hot-loads, selecting nothing", path: []wsm.RemediationStep{wsm.RemediationLanding, wsm.RemediationDeploying}, chained: true,
-			want: &sidebar.QueueDeployCheck{Repo: theRepository, Stage: sidebar.MediationWaiting}},
+			want: &mergeapi.QueueDeployCheck{Repo: theRepository, Stage: mergeapi.MediationWaiting}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -952,9 +951,9 @@ func toldStages(h *harness, since int) []string {
 }
 
 func TestEveryStepOfAFinishRedrawsTheDeployCheckLabel(t *testing.T) {
-	testing_ := fmt.Sprintf("%d:ws-fixer", sidebar.MediationTesting)
-	fixing := fmt.Sprintf("%d:ws-fixer", sidebar.MediationFixing)
-	hotLoading := fmt.Sprintf("%d:ws-fixer", sidebar.MediationWaiting)
+	testing_ := fmt.Sprintf("%d:ws-fixer", mergeapi.MediationTesting)
+	fixing := fmt.Sprintf("%d:ws-fixer", mergeapi.MediationFixing)
+	hotLoading := fmt.Sprintf("%d:ws-fixer", mergeapi.MediationWaiting)
 	// EVERY FINISH'S RECORD IS DRAWN AT ONCE, as the hold it takes of the
 	// queue (holdForFinish), before its turn's end draws its gate.
 	tests := []struct {
@@ -1580,8 +1579,8 @@ func TestARemediationFinishedBeforeItsFixDeploysHandsTheHoldBack(t *testing.T) {
 			if m := owedCheck(t, h); (m != nil && m.Escalated()) != tt.wantEscalate {
 				t.Fatalf("check %+v, want escalated %v", m, tt.wantEscalate)
 			}
-			if h.bannerRaised(desktopnotify.KindDeployChecked) != tt.wantEscalate {
-				t.Fatalf("banner %v, want %v", h.bannerRaised(desktopnotify.KindDeployChecked), tt.wantEscalate)
+			if h.bannerRaised(mergeapi.KindDeployChecked) != tt.wantEscalate {
+				t.Fatalf("banner %v, want %v", h.bannerRaised(mergeapi.KindDeployChecked), tt.wantEscalate)
 			}
 		})
 	}
@@ -1923,7 +1922,7 @@ func TestSettlingAFinishWhoseBriefCannotBeBroughtOn(t *testing.T) {
 			want: "the brief that sent the lead back to fix reached the session after all; its turn's end settles the finish",
 			arrange: func(_ *testing.T, h *harness) {
 				setQueueErr(h, refused)()
-				h.queue.onSubmit = func(promptqueue.Submission) { setDB(h, func(db *fakeDB) { db.delivered[aSendBack.ID] = true })() }
+				h.queue.onSubmit = func(promptapi.Submission) { setDB(h, func(db *fakeDB) { db.delivered[aSendBack.ID] = true })() }
 			}},
 		{name: "a brief being delivered is left to its turn's end", wantWithdrawn: true, wantStep: wsm.RemediationFixing, wantLevel: "info",
 			want:    "the brief that sent the lead back to fix reached the session after all; its turn's end settles the finish",
@@ -1937,7 +1936,7 @@ func TestSettlingAFinishWhoseBriefCannotBeBroughtOn(t *testing.T) {
 			want: "the finish moved on while the lead was judged; it is not abandoned",
 			arrange: func(t *testing.T, h *harness) {
 				setQueueErr(h, refused)()
-				h.queue.onSubmit = func(promptqueue.Submission) {
+				h.queue.onSubmit = func(promptapi.Submission) {
 					if _, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted.Add(time.Minute)}); err != nil {
 						t.Error(err)
 					}

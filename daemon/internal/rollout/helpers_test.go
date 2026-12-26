@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/creategate"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -34,7 +35,6 @@ import (
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -634,9 +634,9 @@ type fakeFleet struct {
 	factsAwaited []ids.WorkspaceID
 	// watchPointers is what WatchPointers answers, per workspace; a
 	// workspace with none was never watched.
-	watchPointers map[ids.WorkspaceID]sessionwatcher.Pointers
+	watchPointers map[ids.WorkspaceID]sessionapi.Pointers
 	// resumedFrom records every ResumeWatchesFrom, with its pointers.
-	resumedFrom map[ids.WorkspaceID]sessionwatcher.Pointers
+	resumedFrom map[ids.WorkspaceID]sessionapi.Pointers
 
 	installs  []ids.WorkspaceID
 	adoptions []ids.WorkspaceID
@@ -712,7 +712,7 @@ func newFakeFleet(order *steps) *fakeFleet {
 		handOverErr:   make(map[ids.WorkspaceID]error),
 		factsErr:      make(map[ids.WorkspaceID]error),
 		coldGates:     make(map[ids.WorkspaceID]*conversationv1.SessionCold),
-		watchPointers: make(map[ids.WorkspaceID]sessionwatcher.Pointers),
+		watchPointers: make(map[ids.WorkspaceID]sessionapi.Pointers),
 		order:         order,
 
 		parkedAdoptions: make(map[ids.WorkspaceID]*conversationv1.SessionCold),
@@ -731,7 +731,7 @@ func (f *fakeFleet) AwaitFacts(_ context.Context, ws ids.WorkspaceID) error {
 }
 
 // WatchPointers answers the scripted pointers.
-func (f *fakeFleet) WatchPointers(ws ids.WorkspaceID) (sessionwatcher.Pointers, bool) {
+func (f *fakeFleet) WatchPointers(ws ids.WorkspaceID) (sessionapi.Pointers, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	from, ok := f.watchPointers[ws]
@@ -739,18 +739,18 @@ func (f *fakeFleet) WatchPointers(ws ids.WorkspaceID) (sessionwatcher.Pointers, 
 }
 
 // ResumeWatchesFrom records the pointers the next watcher would resume from.
-func (f *fakeFleet) ResumeWatchesFrom(ws ids.WorkspaceID, from sessionwatcher.Pointers) {
+func (f *fakeFleet) ResumeWatchesFrom(ws ids.WorkspaceID, from sessionapi.Pointers) {
 	f.order.record("resume_watches_from")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.resumedFrom == nil {
-		f.resumedFrom = map[ids.WorkspaceID]sessionwatcher.Pointers{}
+		f.resumedFrom = map[ids.WorkspaceID]sessionapi.Pointers{}
 	}
 	f.resumedFrom[ws] = from
 }
 
 // ResumedFrom answers the pointers ResumeWatchesFrom recorded for ws.
-func (f *fakeFleet) ResumedFrom(ws ids.WorkspaceID) (sessionwatcher.Pointers, bool) {
+func (f *fakeFleet) ResumedFrom(ws ids.WorkspaceID) (sessionapi.Pointers, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	from, ok := f.resumedFrom[ws]

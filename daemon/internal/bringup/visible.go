@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -41,11 +41,11 @@ type RepositoryLister interface {
 // subsection and a parent's folded children withhold exactly the workspaces
 // whose tabs they fold, and what the daemon runs never disagrees with what the
 // bar draws. The caller hands it in, so this package links no view for it.
-type FoldRule func(arrangement wsm.Arrangement, log dlog.Logger) map[ids.WorkspaceID]sidebar.Fold
+type FoldRule func(arrangement wsm.Arrangement, log dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold
 
 // Folds answers the folds of the stored arrangement, by RULE. A workspace with
 // no tab (closed, a thread) is folded by nothing.
-func Folds(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger) (map[ids.WorkspaceID]sidebar.Fold, error) {
+func Folds(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger) (map[ids.WorkspaceID]sidebarapi.Fold, error) {
 	arrangement, err := repos.ReadArrangement(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("bringup: read the arrangement to read its folds: %w", err)
@@ -133,7 +133,7 @@ func OnlyVisible(ctx context.Context, repos RepositoryLister, rule FoldRule, log
 		return nil, nil, err
 	}
 	for _, ws := range pending {
-		var fold *sidebar.Fold
+		var fold *sidebarapi.Fold
 		if f, isFolded := folded[ws.ID]; isFolded {
 			fold = &f
 		}
@@ -154,7 +154,7 @@ type Visibility struct {
 	Runs bool
 	// Fold is the collapse that folds the workspace's tab off the tab bar,
 	// nil when none does.
-	Fold *sidebar.Fold
+	Fold *sidebarapi.Fold
 }
 
 // LiveVisibility answers a workspace's visibility as the roster derived it
@@ -178,7 +178,7 @@ func WithLiveVisibility(records []wsm.Workspace, live LiveVisibility) []wsm.Work
 // LiveStanding answers a workspace's visibility and the collapse that folds
 // its tab (nil when none does), both as the roster's last render derived them
 // (sidebar.Resolver.Standing).
-type LiveStanding func(ws ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold)
+type LiveStanding func(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold)
 
 // Judge answers whether the daemon runs RECORD, and the fold behind the
 // verdict, by the roster's LIVE standing and QUEUED, whether the caller read
@@ -198,7 +198,7 @@ func Judge(record wsm.Workspace, queued bool, live LiveStanding) Visibility {
 // verdict is WS's Visibility under FOLD, the collapse that folds its tab, and
 // INQUEUE, whether an entry of it stands in a merge queue: the one place
 // OnlyVisible and Judge turn them into wsm.Workspace.Runs.
-func verdict(ws wsm.Workspace, fold *sidebar.Fold, inQueue bool) Visibility {
+func verdict(ws wsm.Workspace, fold *sidebarapi.Fold, inQueue bool) Visibility {
 	return Visibility{Runs: ws.Runs(fold != nil, inQueue), Fold: fold}
 }
 

@@ -4,31 +4,30 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/resolve/footer"
 )
 
 func TestOfIsTheOwnersWordForEachStep(t *testing.T) {
 	tests := []struct {
-		step footer.MergeStep
+		step mergeapi.MergeStep
 		want string
 	}{
-		{footer.StepAwaitingFree, "waiting"},
-		{footer.StepFinishing, "finishing"},
-		{footer.StepEnqueued, "waiting"},
-		{footer.StepPreDeploy, "pre-deploy"},
-		{footer.StepRebasing, "rebasing"},
-		{footer.StepConflictResolution, "resolving conflicts"},
-		{footer.StepTesting, "testing"},
-		{footer.StepFixing, "fixing tests"},
-		{footer.StepCommitting, "committing"},
-		{footer.StepDeploying, "deploying"},
-		{footer.StepPostDeploy, "post-deploy"},
-		{footer.StepAwaitingTurn, "waiting"},
-		{footer.StepGithubMergeQueue, "waiting"},
-		{footer.StepTestingFix, "testing"},
-		{footer.StepDeployingFix, "deploying"},
+		{mergeapi.StepAwaitingFree, "waiting"},
+		{mergeapi.StepFinishing, "finishing"},
+		{mergeapi.StepEnqueued, "waiting"},
+		{mergeapi.StepPreDeploy, "pre-deploy"},
+		{mergeapi.StepRebasing, "rebasing"},
+		{mergeapi.StepConflictResolution, "resolving conflicts"},
+		{mergeapi.StepTesting, "testing"},
+		{mergeapi.StepFixing, "fixing tests"},
+		{mergeapi.StepCommitting, "committing"},
+		{mergeapi.StepDeploying, "deploying"},
+		{mergeapi.StepPostDeploy, "post-deploy"},
+		{mergeapi.StepAwaitingTurn, "waiting"},
+		{mergeapi.StepGithubMergeQueue, "waiting"},
+		{mergeapi.StepTestingFix, "testing"},
+		{mergeapi.StepDeployingFix, "deploying"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
@@ -44,7 +43,7 @@ func TestOfIsTheOwnersWordForEachStep(t *testing.T) {
 }
 
 // TestEveryFooterMergeStepHasAWord walks frontend.v1.FooterStatusMerging's
-// substatus arms, which footer.MergeStep spells, so a step added to the
+// substatus arms, which mergeapi.MergeStep spells, so a step added to the
 // footer without a word fails here rather than panicking in a drawing.
 func TestEveryFooterMergeStepHasAWord(t *testing.T) {
 	oneof := (&frontendv1.FooterStatusMerging{}).ProtoReflect().Descriptor().Oneofs().ByName("substatus")
@@ -57,7 +56,7 @@ func TestEveryFooterMergeStepHasAWord(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			// Act
-			_, ok := words[footer.MergeStep(name)]
+			_, ok := words[mergeapi.MergeStep(name)]
 
 			// Assert
 			if !ok {
@@ -88,15 +87,15 @@ func TestEveryQueueStepHasOneWord(t *testing.T) {
 	oneof := (&frontendv1.FooterStatusMerging{}).ProtoReflect().Descriptor().Oneofs().ByName("substatus")
 	for i := 0; i < oneof.Fields().Len(); i++ {
 		name := string(oneof.Fields().Get(i).Name())
-		if name == "waiting_on_user" || footer.MergeStep(name) == footer.StepGithubMergeQueue {
+		if name == "waiting_on_user" || mergeapi.MergeStep(name) == mergeapi.StepGithubMergeQueue {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
 			// Act
-			word, ok := queueWords[footer.MergeStep(name)]
+			word, ok := queueWords[mergeapi.MergeStep(name)]
 
 			// Assert
-			repair := footer.MergeStep(name) == footer.StepFixing || footer.MergeStep(name) == footer.StepConflictResolution
+			repair := mergeapi.MergeStep(name) == mergeapi.StepFixing || mergeapi.MergeStep(name) == mergeapi.StepConflictResolution
 			if !ok || word.Text == "" || strings.ContainsAny(word.Text, " -") != repair || word.Progress < 1 {
 				t.Fatalf("merge step %q has queue word %+v, want one word (two for a repair) and a progress", name, word)
 			}
@@ -106,14 +105,14 @@ func TestEveryQueueStepHasOneWord(t *testing.T) {
 
 func TestQueueWordOfCollapsesEachStepToItsWord(t *testing.T) {
 	tests := []struct {
-		step footer.MergeStep
+		step mergeapi.MergeStep
 		want QueueWord
 	}{
-		{footer.StepConflictResolution, QueueWord{Text: "resolving conflicts", Progress: 2}},
-		{footer.StepFixing, QueueWord{Text: "fixing tests", Progress: 4}},
-		{footer.StepPreDeploy, QueueWord{Text: "building", Progress: 3}},
-		{footer.StepPostDeploy, QueueWord{Text: "deploying", Progress: 6}},
-		{footer.StepCommitting, QueueWord{Text: "committing", Progress: 5}},
+		{mergeapi.StepConflictResolution, QueueWord{Text: "resolving conflicts", Progress: 2}},
+		{mergeapi.StepFixing, QueueWord{Text: "fixing tests", Progress: 4}},
+		{mergeapi.StepPreDeploy, QueueWord{Text: "building", Progress: 3}},
+		{mergeapi.StepPostDeploy, QueueWord{Text: "deploying", Progress: 6}},
+		{mergeapi.StepCommitting, QueueWord{Text: "committing", Progress: 5}},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
@@ -138,17 +137,17 @@ func TestQueueWordOfPanicsOnTheGithubQueuesStep(t *testing.T) {
 	}()
 
 	// Act
-	QueueWordOf(footer.StepGithubMergeQueue)
+	QueueWordOf(mergeapi.StepGithubMergeQueue)
 }
 
 func TestQueueWordForSaysWhetherAStepHasAWord(t *testing.T) {
 	tests := []struct {
 		name string
-		step footer.MergeStep
+		step mergeapi.MergeStep
 		want bool
 	}{
-		{name: "a step a merge in Zettel's queue stands on", step: footer.StepTesting, want: true},
-		{name: "the GitHub merge queue's step", step: footer.StepGithubMergeQueue, want: false},
+		{name: "a step a merge in Zettel's queue stands on", step: mergeapi.StepTesting, want: true},
+		{name: "the GitHub merge queue's step", step: mergeapi.StepGithubMergeQueue, want: false},
 		{name: "no step at all", step: "", want: false},
 	}
 	for _, tt := range tests {

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
 // aTurnSpend is a lead turn's spend, each kind its own figure.
-var aTurnSpend = footer.TurnSpent{Turn: "turn-spent", StartedAt: deployStarted, FreshInput: 1200, CacheRead: 45000, Output: 800}
+var aTurnSpend = mergeapi.TurnSpent{Turn: "turn-spent", StartedAt: deployStarted, FreshInput: 1200, CacheRead: 45000, Output: 800}
 
 // leadTokens is what the meter recorded of the lead's turns.
 func leadTokens(h *harness) []string {

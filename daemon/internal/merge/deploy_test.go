@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -145,9 +145,9 @@ func TestAFailedScriptHookFailsTheDeploy(t *testing.T) {
 
 			// Assert
 			facts, _ := h.o.Facts(theWorkspace)
-			if facts.State != StateFailed || facts.FailedArea != footer.FailedHook || !strings.Contains(facts.Detail, tt.wantDetail) {
+			if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook || !strings.Contains(facts.Detail, tt.wantDetail) {
 				t.Fatalf("the deploy is %q in %q reading %q, want %q in %q reading %q",
-					facts.State, facts.FailedArea, facts.Detail, StateFailed, footer.FailedHook, tt.wantDetail)
+					facts.State, facts.FailedArea, facts.Detail, StateFailed, mergeapi.FailedHook, tt.wantDetail)
 			}
 			tab := h.feed.lastTabOfKind(TabPreDeploy).GetHookScript()
 			if tab.GetSettled().GetFailed().GetSummary() != tt.wantDetail || !tt.wantExit(tab.GetExit()) {
@@ -508,7 +508,7 @@ func TestADeployPromptWhoseBriefCannotBeComposedFailsTheDeployBeforeItRuns(t *te
 
 	// Assert
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != footer.FailedHook || !strings.Contains(facts.Detail, "its pre-deploy prompt hook could not be composed") {
+	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook || !strings.Contains(facts.Detail, "its pre-deploy prompt hook could not be composed") {
 		t.Fatalf("facts = %+v, want the deploy failed on the hook's brief", facts)
 	}
 	h.queue.mu.Lock()

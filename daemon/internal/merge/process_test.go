@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -22,8 +24,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -182,8 +182,8 @@ func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
 
 	// Assert.
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != footer.FailedHook {
-		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, footer.FailedHook)
+	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergeapi.FailedHook)
 	}
 	if !strings.Contains(facts.Detail, "it landed as commit abc123def4") {
 		t.Fatalf("the failure reads %q, want the landed commit named", facts.Detail)
@@ -500,8 +500,8 @@ func TestAPostDeployHookFailureFailsADeployWithNoLocalMerge(t *testing.T) {
 
 	// Assert.
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != footer.FailedHook {
-		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, footer.FailedHook)
+	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergeapi.FailedHook)
 	}
 	if strings.Contains(facts.Detail, "landed") {
 		t.Fatalf("the failure reads %q, want no landing claimed", facts.Detail)
@@ -1053,7 +1053,7 @@ func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
 			h.runner.runs = nil
 			h.gateFails("daemon")
 			h.gatePasses(fullRunSuites(t)...)
-			h.queue.onSubmit = func(sub promptqueue.Submission) {
+			h.queue.onSubmit = func(sub promptapi.Submission) {
 				if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
 					return
 				}
@@ -2918,7 +2918,7 @@ func TestCutShort(t *testing.T) {
 // committed its work or did not. A submission past states leaves it as it is.
 func fixTurnsLeave(h *harness, states ...bool) {
 	n := 0
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != fixOrigin {
 			return
 		}
@@ -3066,7 +3066,7 @@ func TestAFixStillUncommittedAfterTheLastPromptFailsTheMergeInTests(t *testing.T
 func TestAFixingAttemptWhoseWorktreeCannotBeReadSurfacesTheError(t *testing.T) {
 	// Arrange: the fixing turn ends and the clean check fails.
 	h := fixingMerge(t)
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != fixOrigin {
 			return
 		}
@@ -3121,7 +3121,7 @@ func TestAResumedFixingTurnThatLeftItsFixUncommittedIsPromptedToCommitAndTheMerg
 // worktree: clean when states[n-1] is true, dirty when it is false.
 func rebaseCommitTurnsLeave(h *harness, states ...bool) {
 	n := 0
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR || !strings.HasPrefix(submittedText(sub), BriefRebaseCommit) {
 			return
 		}
@@ -3242,7 +3242,7 @@ func TestARebaseCommitPromptWhoseWorktreeCannotBeReadSurfacesTheError(t *testing
 	h := newHarness(t)
 	landing(h, 1)
 	h.git.clean = false
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if !strings.HasPrefix(submittedText(sub), BriefRebaseCommit) {
 			return
 		}
@@ -3447,7 +3447,7 @@ func TestARebaseThatDropsEveryCommitPutsTheBranchBackAndFailsTheMerge(t *testing
 // `merge-queue already-landed` does.
 func declaresOnResolution(t *testing.T, h *harness) {
 	t.Helper()
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR {
 			return
 		}
@@ -3583,7 +3583,7 @@ func TestAMergeAtAColdGatedWorkspaceFailsForTheUserAtInfo(t *testing.T) {
 	h.git.changed = []string{"daemon/x.go"}
 	h.gateFails("daemon")
 	h.queue.mu.Lock()
-	h.queue.err = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 839,928 context tokens"}
+	h.queue.err = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 839,928 context tokens"}
 	h.queue.mu.Unlock()
 	enqueue(t, h)
 
@@ -3640,7 +3640,7 @@ func TestAConflictTurnIsHandedOverOnlyOnceItsRebaseIsRecordedOnTheEntry(t *testi
 	h.git.rebaseConflicts[1] = []string{"a.go"}
 	var atSubmit *wsm.ResolvedRebase
 	var turn ids.TurnID
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR || turn != "" {
 			return
 		}

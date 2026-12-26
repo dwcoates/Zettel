@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 )
@@ -77,13 +77,13 @@ func TestClosingAReleasedMergesBubbleRecordsWhatBecameOfIt(t *testing.T) {
 	)
 	tests := []struct {
 		name    string
-		outcome feed.MergeFoldOutcome
+		outcome mergeapi.MergeFoldOutcome
 		infos   []string
 		errors  []string
 	}{
-		{"the fold was kept", feed.MergeFoldKept, []string{closed}, nil},
-		{"the feed holds no such head", feed.MergeFoldNoHead, nil, []string{noHead}},
-		{"the store failed, which the feed recorded", feed.MergeFoldStoreFailed, nil, nil},
+		{"the fold was kept", mergeapi.MergeFoldKept, []string{closed}, nil},
+		{"the feed holds no such head", mergeapi.MergeFoldNoHead, nil, []string{noHead}},
+		{"the store failed, which the feed recorded", mergeapi.MergeFoldStoreFailed, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -115,7 +115,7 @@ func TestClosingAReleasedMergesBubbleRecordsWhatBecameOfIt(t *testing.T) {
 func TestClosingAReleasedMergesBubblePanicsOnAnUnknownOutcome(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.feed.foldOutcome = feed.MergeFoldOutcome(99)
+	h.feed.foldOutcome = mergeapi.MergeFoldOutcome(99)
 	defer func() {
 		// Assert.
 		if recover() == nil {

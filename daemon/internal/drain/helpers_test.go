@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -721,7 +722,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 // is visible, and every other is not (wsm.Visibilities over the record and
 // its section's folds). A test that needs another visibility sets
 // h.visibility.
-func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) {
+func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) {
 	h.t.Helper()
 	ctx := context.Background()
 	record, err := h.db.Workspace(ctx, ws)
@@ -733,7 +734,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (wsm.Visibility, *sidebar.Fol
 		h.t.Fatalf("Folds: %v", err)
 	}
 	fold, covered := folded[ws]
-	var folds *sidebar.Fold
+	var folds *sidebarapi.Fold
 	if covered {
 		folds = &fold
 	}

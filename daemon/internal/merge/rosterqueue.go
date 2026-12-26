@@ -8,17 +8,17 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
 // This file tells the roster each repository's merge queue as the sidebar
-// draws it (sidebar.MergeQueue): whether the queue is paused, the workspaces
+// draws it (mergeapi.MergeQueue): whether the queue is paused, the workspaces
 // with a row on it, the merges in line front first (which a repository
 // section showing its merge queue lists), and the requesters whose own
 // branches merge ASYNC on it.
@@ -173,7 +173,7 @@ type publishedOrder struct {
 // is read from the logs (2026-11-20: the owner saw a waiting merge numbered
 // first that the queue did not run next, and no record said what the
 // sidebar was told). The caller holds the publisher's lock.
-func (o *orchestrator) noteOrder(repo wsm.RepoKey, queue sidebar.MergeQueue) {
+func (o *orchestrator) noteOrder(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
 	now := publishedOrder{line: ids.Strings(queue.LineWorkspaces())}
 	for _, entry := range queue.Remediating {
 		now.remediating = append(now.remediating, string(entry.Workspace))
@@ -249,7 +249,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	queue := sidebar.MergeQueue{Repository: repository.ID, Pause: pause, DeployCheck: rosterDeployCheck(hold)}
+	queue := mergeapi.MergeQueue{Repository: repository.ID, Pause: pause, DeployCheck: rosterDeployCheck(hold)}
 	for _, entry := range entries {
 		queue.Workspaces = append(queue.Workspaces, entry.Workspace)
 	}
@@ -290,7 +290,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 	// queue itself says they landed until each says so.
 	for _, b := range mode.Landed {
 		for _, m := range b.Members {
-			queue.Landed = append(queue.Landed, sidebar.LandedMerge{Workspace: m.Workspace, At: b.LandedAt})
+			queue.Landed = append(queue.Landed, mergeapi.LandedMerge{Workspace: m.Workspace, At: b.LandedAt})
 		}
 	}
 	queue.Line = line
@@ -334,11 +334,11 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 
 // rosterDeployCheck is HOLD as the roster draws it: the queue's pause by its
 // deploy check while the hold stands, nil while it holds nothing.
-func rosterDeployCheck(hold deployHold) *sidebar.DeployCheckHold {
+func rosterDeployCheck(hold deployHold) *mergeapi.DeployCheckHold {
 	if !hold.holdsQueue() {
 		return nil
 	}
-	return &sidebar.DeployCheckHold{Since: hold.since()}
+	return &mergeapi.DeployCheckHold{Since: hold.since()}
 }
 
 // publishOffQueue tells the roster every merge standing off its queue, whole.
@@ -365,12 +365,12 @@ func (o *orchestrator) publishOffQueueLocked(ctx context.Context) {
 	if !o.offQueueJudged(records) {
 		o.kickOffQueueLanded()
 	}
-	entries := make([]sidebar.OffQueueEntry, 0, len(records))
+	entries := make([]mergeapi.OffQueueEntry, 0, len(records))
 	for _, record := range records {
 		if o.offQueueHidden(record.Workspace) {
 			continue
 		}
-		entries = append(entries, sidebar.OffQueueEntry{Workspace: record.Workspace})
+		entries = append(entries, mergeapi.OffQueueEntry{Workspace: record.Workspace})
 	}
 	o.deps.Sidebar.SetOffQueue(entries)
 }
@@ -381,10 +381,10 @@ func (o *orchestrator) publishOffQueueLocked(ctx context.Context) {
 // are read from its ledger. Every merge carries its clock, durable on its
 // queue entry (wsm.MergeQueueEntry.Clock). The merges remediating out of
 // line are drawn unheaded.
-func (o *orchestrator) rosterLine(ctx context.Context, line []wsm.MergeQueueEntry, headed, queueHeld bool) ([]sidebar.QueueEntry, error) {
-	out := make([]sidebar.QueueEntry, 0, len(line))
+func (o *orchestrator) rosterLine(ctx context.Context, line []wsm.MergeQueueEntry, headed, queueHeld bool) ([]mergeapi.QueueEntry, error) {
+	out := make([]mergeapi.QueueEntry, 0, len(line))
 	for i, entry := range line {
-		drawn := sidebar.QueueEntry{
+		drawn := mergeapi.QueueEntry{
 			Workspace: entry.Workspace,
 			Admitted:  entry.State != wsm.MergeQueued,
 			Repair:    rosterRepairOf(repairOf(entry.Slot)),
@@ -421,16 +421,16 @@ func repairOf(slot wsm.MergeSlot) QueueRepair {
 }
 
 // rosterRepairOf is REPAIR as the roster draws it.
-func rosterRepairOf(repair QueueRepair) sidebar.QueueRepair {
+func rosterRepairOf(repair QueueRepair) mergeapi.QueueRepair {
 	switch repair {
 	case RepairFixingTests:
-		return sidebar.QueueRepairFixingTests
+		return mergeapi.QueueRepairFixingTests
 	case RepairResolvingConflicts:
-		return sidebar.QueueRepairResolvingConflicts
+		return mergeapi.QueueRepairResolvingConflicts
 	case RepairAwaitingFixingTests:
-		return sidebar.QueueRepairWaiting
+		return mergeapi.QueueRepairWaiting
 	}
-	return sidebar.QueueRepairNone
+	return mergeapi.QueueRepairNone
 }
 
 // ledgerStages answers the stages of the merge running in WS under LEASE, read

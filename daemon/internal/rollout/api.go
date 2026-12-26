@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -36,7 +37,6 @@ import (
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
@@ -44,7 +44,6 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
@@ -661,7 +660,7 @@ type Deps struct {
 	StandDownWindow time.Duration
 	// StandDownCallBound bounds the stand-down's KillSession call itself, and
 	// one whole stand-down through the fleet (standDownLive). Zero means
-	// drain.DefaultStandBound, which contains the shim's own teardown worst
+	// shimclient.DefaultStandBound, which contains the shim's own teardown worst
 	// case; it is a field so a hung shim is exercised without waiting the real
 	// bound out.
 	StandDownCallBound time.Duration
@@ -1048,10 +1047,10 @@ type ShimFleet interface {
 	// WatchPointers answers the newest pointer each of the workspace's watches
 	// was served, false when this daemon never watched it: the carry takes
 	// them across, so the successor's watches catch up from them.
-	WatchPointers(ws ids.WorkspaceID) (sessionwatcher.Pointers, bool)
+	WatchPointers(ws ids.WorkspaceID) (sessionapi.Pointers, bool)
 	// ResumeWatchesFrom has the workspace's next watcher catch up from FROM,
 	// the pointers its incumbent was served, rather than open tail_only.
-	ResumeWatchesFrom(ws ids.WorkspaceID, from sessionwatcher.Pointers)
+	ResumeWatchesFrom(ws ids.WorkspaceID, from sessionapi.Pointers)
 	// AdoptParked dials a running shim parked at its cold gate, holds it with
 	// no watcher, and raises the carried gate on this daemon.
 	AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error)
@@ -1242,7 +1241,7 @@ func New(deps Deps) (Controller, error) {
 		deps.StandDownWindow = DefaultStandDownWindow
 	}
 	if deps.StandDownCallBound <= 0 {
-		deps.StandDownCallBound = drain.DefaultStandBound
+		deps.StandDownCallBound = shimclient.DefaultStandBound
 	}
 	if deps.AdoptionWaitBound <= 0 {
 		deps.AdoptionWaitBound = DefaultAdoptionWaitBound

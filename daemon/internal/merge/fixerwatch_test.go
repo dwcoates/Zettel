@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -329,7 +329,7 @@ func TestABriefsPassOutlivesTheWorkThatGaveIt(t *testing.T) {
 	sentBackWith(t, h, aSendBack)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.queue.onSubmit = func(promptqueue.Submission) { cancel() }
+	h.queue.onSubmit = func(promptapi.Submission) { cancel() }
 
 	// Act
 	err := h.o.briefFixer(ctx, "ws-fixer", aSendBack, true, func() {}, dlog.Context{})
@@ -391,7 +391,7 @@ func TestAFixBriefRefusedAsItsLeadMovesIsNoFailure(t *testing.T) {
 	h := finishing(t)
 	sentBackWith(t, h, aSendBack)
 	setQueueErr(h, errors.New("the workspace moved"))()
-	h.queue.onSubmit = func(promptqueue.Submission) {
+	h.queue.onSubmit = func(promptapi.Submission) {
 		h.o.mu.Lock()
 		defer h.o.mu.Unlock()
 		h.o.finishMoves["ws-fixer"] = finishAway
@@ -431,7 +431,7 @@ func TestACheckLeftToAMovedLeadRunsAgainShouldTheHandoverEndHere(t *testing.T) {
 			}
 			if tt.movesInside {
 				setQueueErr(h, errors.New("the workspace moved"))()
-				h.queue.onSubmit = func(promptqueue.Submission) { moves() }
+				h.queue.onSubmit = func(promptapi.Submission) { moves() }
 			} else {
 				moves()
 			}

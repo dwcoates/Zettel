@@ -10,6 +10,8 @@ import (
 	"sort"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -17,8 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -349,7 +349,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, en
 					Reason:    &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{Summary: summary}},
 				}, headRecover)
 		}
-		o.publish(repo, ws, MergeFacts{State: StateFailed, FailedArea: footer.FailedOther, Detail: summary})
+		o.publish(repo, ws, MergeFacts{State: StateFailed, FailedArea: mergeapi.FailedOther, Detail: summary})
 		o.ended(ctx, ws, Ending{Kind: EndingFailed, Summary: summary})
 		return nil
 	}
@@ -478,7 +478,7 @@ func (o *orchestrator) takeBackResume(ctx context.Context, repo wsm.RepoKey, ws 
 		// repair its record last stood on (drawBackInLine); the queue's redraw
 		// gives it its place.
 		o.publishHead(ws, lease, label, doc.QueuedMS, headWaiting, headRecover)
-		o.publish(repo, ws, MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(doc.QueuedMS), Step: footer.StepEnqueued})
+		o.publish(repo, ws, MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(doc.QueuedMS), Step: mergeapi.StepEnqueued})
 		return
 	}
 	o.publishHead(ws, lease, label, doc.StartedMS, headMerging, headRecover)
@@ -814,8 +814,8 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 // as, under AGAIN: the turn its claim recorded the prompt moving to. THE ONE
 // SHAPE both owners of the put-back (the merge's release and the boot sweep)
 // submit.
-func displacedResubmission(ws ids.WorkspaceID, again ids.TurnID, text string) promptqueue.Submission {
-	return promptqueue.Submission{
+func displacedResubmission(ws ids.WorkspaceID, again ids.TurnID, text string) promptapi.Submission {
+	return promptapi.Submission{
 		WS: ws, Turn: again, Said: saidText(text),
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME,
 	}

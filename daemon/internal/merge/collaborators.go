@@ -3,14 +3,12 @@ package merge
 import (
 	"context"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -21,7 +19,7 @@ import (
 // PromptQueue is the one delivery path for prompts (promptqueue.Queue).
 type PromptQueue interface {
 	// Submit delivers a brief, or a displaced turn's prompt back.
-	Submit(ctx context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error)
+	Submit(ctx context.Context, sub promptapi.Submission) (promptapi.Disposition, error)
 	// Supersede retires a held brief a newer one says everything of, and
 	// answers whether it was retired.
 	Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error)
@@ -47,20 +45,20 @@ type Feed interface {
 	// UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom.
 	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// SetMergeFold folds or unfolds a merge bubble's head row.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome
 }
 
 // Footer draws a workspace's merge in its footer (footer.Resolver).
 type Footer interface {
-	SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
 }
 
 // Sidebar draws the merges and their queues in the roster (sidebar.Resolver).
 // The orchestrator is the one caller of the three queue methods, each of which
 // installs what it states WHOLE.
 type Sidebar interface {
-	SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts)
-	SetMergeQueue(repo wsm.RepoKey, queue sidebar.MergeQueue)
-	SetGithubQueue(entries []sidebar.GithubQueueEntry)
-	SetOffQueue(entries []sidebar.OffQueueEntry)
+	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
+	SetMergeQueue(repo wsm.RepoKey, queue mergeapi.MergeQueue)
+	SetGithubQueue(entries []mergeapi.GithubQueueEntry)
+	SetOffQueue(entries []mergeapi.OffQueueEntry)
 }

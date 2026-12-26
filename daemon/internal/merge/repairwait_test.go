@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -17,7 +17,7 @@ import (
 const aLead ids.WorkspaceID = "ws-fixer"
 
 // errLeft is what a wait answers once its workspace left the daemon.
-var errLeft = fmt.Errorf("the workspace was handed to another daemon: %w", sessionwatcher.ErrWatcherClosed)
+var errLeft = fmt.Errorf("the workspace was handed to another daemon: %w", sessionapi.ErrWatcherClosed)
 
 // watchedStanding is a fakeStanding that tells asked of every reading of whether
 // this daemon serves aLead. A wait reads it once it holds the edge of the next

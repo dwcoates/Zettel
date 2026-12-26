@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -36,10 +36,10 @@ type fakeBanners struct {
 func (b *fakeBanners) Checked(ws ids.WorkspaceID, summary string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.raised = append(b.raised, raisedBanner{ws: ws, kind: desktopnotify.KindDeployChecked, text: summary})
+	b.raised = append(b.raised, raisedBanner{ws: ws, kind: mergeapi.KindDeployChecked, text: summary})
 }
 
-func (b *fakeBanners) Resolved(ws ids.WorkspaceID, end desktopnotify.MergeEnd, summary string) {
+func (b *fakeBanners) Resolved(ws ids.WorkspaceID, end mergeapi.MergeEnd, summary string) {
 	told := b.told()
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -266,11 +266,11 @@ func TestQueueRequestWithNoRecordedRequestIsAnError(t *testing.T) {
 func TestDetachedOutcomeKindMergeEnd(t *testing.T) {
 	cases := []struct {
 		kind EndingKind
-		want desktopnotify.MergeEnd
+		want mergeapi.MergeEnd
 	}{
-		{kind: EndingLanded, want: desktopnotify.MergeLanded},
-		{kind: EndingFailed, want: desktopnotify.MergeFailed},
-		{kind: EndingAbandoned, want: desktopnotify.MergeAbandoned},
+		{kind: EndingLanded, want: mergeapi.MergeLanded},
+		{kind: EndingFailed, want: mergeapi.MergeFailed},
+		{kind: EndingAbandoned, want: mergeapi.MergeAbandoned},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind.String(), func(t *testing.T) {

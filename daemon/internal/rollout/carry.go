@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -103,7 +103,7 @@ type Carry struct {
 }
 
 // CarriedPointers is what the incumbent held of each watch
-// (sessionwatcher.Held): the pointers, each a protojson HistoryPointer, and
+// (sessionapi.Held): the pointers, each a protojson HistoryPointer, and
 // beside them the write marks, each a protojson HistoryWriteMark.
 //
 // THE MARKS ARE FIELDS OF THEIR OWN, not part of the pointers', because a carry
@@ -132,7 +132,7 @@ type CarriedPointers struct {
 }
 
 // carryPointers encodes FROM for the carry.
-func carryPointers(from sessionwatcher.Pointers) (*CarriedPointers, error) {
+func carryPointers(from sessionapi.Pointers) (*CarriedPointers, error) {
 	out := &CarriedPointers{
 		Agents:     make(map[string]json.RawMessage, len(from.Agents)),
 		AgentMarks: make(map[string]json.RawMessage, len(from.Agents)),
@@ -157,7 +157,7 @@ func carryPointers(from sessionwatcher.Pointers) (*CarriedPointers, error) {
 }
 
 // carryHeld encodes one watch's pointer and mark, nil for a part not held.
-func carryHeld(held sessionwatcher.Held) (ptr, mark json.RawMessage, err error) {
+func carryHeld(held sessionapi.Held) (ptr, mark json.RawMessage, err error) {
 	if held.Pointer != nil {
 		if ptr, err = protojson.Marshal(held.Pointer); err != nil {
 			return nil, nil, fmt.Errorf("pointer: %w", err)
@@ -173,35 +173,35 @@ func carryHeld(held sessionwatcher.Held) (ptr, mark json.RawMessage, err error) 
 
 // decodeHeld answers one watch's carried pointer and mark, each empty when the
 // carry holds none.
-func decodeHeld(ptr, mark json.RawMessage) (sessionwatcher.Held, error) {
-	held := sessionwatcher.Held{}
+func decodeHeld(ptr, mark json.RawMessage) (sessionapi.Held, error) {
+	held := sessionapi.Held{}
 	if len(ptr) > 0 {
 		held.Pointer = &conversationv1.HistoryPointer{}
 		if err := protojson.Unmarshal(ptr, held.Pointer); err != nil {
-			return sessionwatcher.Held{}, fmt.Errorf("pointer: %w", err)
+			return sessionapi.Held{}, fmt.Errorf("pointer: %w", err)
 		}
 	}
 	if len(mark) > 0 {
 		held.Mark = &conversationv1.HistoryWriteMark{}
 		if err := protojson.Unmarshal(mark, held.Mark); err != nil {
-			return sessionwatcher.Held{}, fmt.Errorf("write mark: %w", err)
+			return sessionapi.Held{}, fmt.Errorf("write mark: %w", err)
 		}
 	}
 	return held, nil
 }
 
 // decode answers what the carry holds of each watch as a watcher's.
-func (p *CarriedPointers) decode() (sessionwatcher.Pointers, error) {
-	out := sessionwatcher.Pointers{Agents: make(map[string]sessionwatcher.Held, len(p.Agents))}
+func (p *CarriedPointers) decode() (sessionapi.Pointers, error) {
+	out := sessionapi.Pointers{Agents: make(map[string]sessionapi.Held, len(p.Agents))}
 	main, err := decodeHeld(p.Main, p.MainMark)
 	if err != nil {
-		return sessionwatcher.Pointers{}, fmt.Errorf("decode the main watch's: %w", err)
+		return sessionapi.Pointers{}, fmt.Errorf("decode the main watch's: %w", err)
 	}
 	out.Main = main
 	// EVERY AGENT EITHER MAP NAMES: a watch may hold a mark and no pointer yet.
 	for id := range p.Agents {
 		if out.Agents[id], err = decodeHeld(p.Agents[id], p.AgentMarks[id]); err != nil {
-			return sessionwatcher.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
+			return sessionapi.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
 		}
 	}
 	for id := range p.AgentMarks {
@@ -209,7 +209,7 @@ func (p *CarriedPointers) decode() (sessionwatcher.Pointers, error) {
 			continue
 		}
 		if out.Agents[id], err = decodeHeld(nil, p.AgentMarks[id]); err != nil {
-			return sessionwatcher.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
+			return sessionapi.Pointers{}, fmt.Errorf("decode agent %q's: %w", id, err)
 		}
 	}
 	return out, nil

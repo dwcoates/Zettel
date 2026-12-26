@@ -7,13 +7,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/wsm"
 )
 
 // lastFooterFacts answers the last merge facts the footer was told for WS,
 // and whether it was told any.
-func lastFooterFacts(h *harness, ws ids.WorkspaceID) (footer.MergeFacts, bool) {
+func lastFooterFacts(h *harness, ws ids.WorkspaceID) (mergeapi.MergeFacts, bool) {
 	h.footer.mu.Lock()
 	defer h.footer.mu.Unlock()
 	for i := len(h.footer.told) - 1; i >= 0; i-- {
@@ -21,7 +21,7 @@ func lastFooterFacts(h *harness, ws ids.WorkspaceID) (footer.MergeFacts, bool) {
 			return h.footer.facts[i], true
 		}
 	}
-	return footer.MergeFacts{}, false
+	return mergeapi.MergeFacts{}, false
 }
 
 func TestALeadsFinishIsDrawnAtItsStep(t *testing.T) {
@@ -29,11 +29,11 @@ func TestALeadsFinishIsDrawnAtItsStep(t *testing.T) {
 		name      string
 		path      []wsm.RemediationStep
 		wantState string
-		wantStep  footer.MergeStep
+		wantStep  mergeapi.MergeStep
 	}{
-		{name: "a gating finish is testing fix", wantState: StateMerging, wantStep: footer.StepTestingFix},
-		{name: "a landing finish is testing fix", path: []wsm.RemediationStep{wsm.RemediationLanding}, wantState: StateMerging, wantStep: footer.StepTestingFix},
-		{name: "a deploying finish is deploying fix", path: []wsm.RemediationStep{wsm.RemediationLanding, wsm.RemediationDeploying}, wantState: StateMerging, wantStep: footer.StepDeployingFix},
+		{name: "a gating finish is testing fix", wantState: StateMerging, wantStep: mergeapi.StepTestingFix},
+		{name: "a landing finish is testing fix", path: []wsm.RemediationStep{wsm.RemediationLanding}, wantState: StateMerging, wantStep: mergeapi.StepTestingFix},
+		{name: "a deploying finish is deploying fix", path: []wsm.RemediationStep{wsm.RemediationLanding, wsm.RemediationDeploying}, wantState: StateMerging, wantStep: mergeapi.StepDeployingFix},
 		{name: "a finish sent back to fixing is drawn as its session stands", path: []wsm.RemediationStep{wsm.RemediationFixing}, wantState: "none"},
 		{name: "a deployed finish is drawn as its session stands", path: []wsm.RemediationStep{wsm.RemediationLanding, wsm.RemediationDeploying, wsm.RemediationDeployed}, wantState: "none"},
 	}
@@ -73,7 +73,7 @@ func TestAFinishOfAnotherQueueLeavesTheDrawnFinish(t *testing.T) {
 	h.o.surfaceFinish(ctx, wsm.RepoKey(t.TempDir()))
 
 	// Assert
-	if got := h.o.surfaceFacts("ws-fixer"); got.State != StateMerging || got.Step != footer.StepTestingFix {
+	if got := h.o.surfaceFacts("ws-fixer"); got.State != StateMerging || got.Step != mergeapi.StepTestingFix {
 		t.Fatalf("surfaceFacts = %+v, want the finish still drawn testing its fix", got)
 	}
 }
@@ -94,7 +94,7 @@ func TestFinishesThatCannotBeReadKeepWhatTheSurfacesDrew(t *testing.T) {
 	h.o.surfaceFinish(ctx, deployCheckKey(h))
 
 	// Assert
-	if got := h.o.surfaceFacts("ws-fixer"); got.Step != footer.StepTestingFix {
+	if got := h.o.surfaceFacts("ws-fixer"); got.Step != mergeapi.StepTestingFix {
 		t.Fatalf("surfaceFacts = %+v, want the drawn step kept", got)
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployCheck,

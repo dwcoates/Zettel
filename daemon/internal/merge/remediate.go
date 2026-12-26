@@ -8,13 +8,13 @@ import (
 	"sync"
 	"zettel/daemon/internal/standdown"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -699,7 +699,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 	fields["tab"], fields["round"] = round.kind, round.n
 	if err := v.checkpoint(ctx, doc.Step, func(d *progressDoc) {
 		d.BackInLine = true
-		d.Facts.Step = string(footer.StepEnqueued)
+		d.Facts.Step = string(mergeapi.StepEnqueued)
 	}); err != nil {
 		log.Error(opRemediate, "could not record the merge as back in line; a restart before it heads the queue draws its repair live again", withField(fields, "error", err.Error()))
 	}
@@ -707,7 +707,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 	if standing, resuming := o.resumes[ws]; resuming {
 		standing.BackInLine = true
 		standing.Brief = ""
-		standing.Facts.Step = string(footer.StepEnqueued)
+		standing.Facts.Step = string(mergeapi.StepEnqueued)
 		standing.Fixing, standing.Conflicts, standing.Rebasing = v.fixing.clone(), v.conflicts.clone(), v.rebasing.clone()
 		o.resumes[ws] = standing
 	}

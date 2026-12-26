@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/slugrule"
 	"zettel/daemon/internal/wsm"
 )
@@ -68,7 +68,7 @@ func deployEnds(t *testing.T, h *harness, ending wsm.DeployEnding) {
 }
 
 // productionTellings are the production briefs submitted to the lead.
-func productionTellings(h *harness) []promptqueue.Submission {
+func productionTellings(h *harness) []promptapi.Submission {
 	return submissionsTo(h, "ws-fixer", BriefProductionIntake+" ")
 }
 
@@ -188,7 +188,7 @@ func TestADueSpanIsToldToTheRepositoryLeadWithItsSiteFile(t *testing.T) {
 	h := production(t)
 	deployEnds(t, h, wsm.DeployFinished)
 	h.sites.answers[priorDeploy] = logsites.Answer{Sites: []logsites.Site{site("aaaaaaaaaaaa", "error", deployStarted.Add(-time.Minute))}}
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if strings.HasPrefix(submittedText(sub), BriefProductionIntake+" ") {
 			if _, err := h.o.DecideProduction(context.Background(), "ws-fixer", ProductionDecisionRequest{Summary: "nothing new"}); err != nil {
 				t.Errorf("DecideProduction: %v", err)
@@ -223,7 +223,7 @@ func TestASpanTheTallyNoLongerKeepsIsToldWithItsLossDeclared(t *testing.T) {
 	deployEnds(t, h, wsm.DeployFinished)
 	oldest := deployStarted.Add(3 * time.Hour)
 	h.sites.errs[priorDeploy] = &logsites.UnrecordedWindowError{Oldest: oldest}
-	h.queue.onSubmit = func(sub promptqueue.Submission) {
+	h.queue.onSubmit = func(sub promptapi.Submission) {
 		if strings.HasPrefix(submittedText(sub), BriefProductionIntake+" ") {
 			if _, err := h.o.DecideProduction(context.Background(), "ws-fixer", ProductionDecisionRequest{Summary: "read from the raw logs"}); err != nil {
 				t.Errorf("DecideProduction: %v", err)
@@ -305,7 +305,7 @@ func TestASpanToldToAWorkspaceNoLongerTheLeadIsToldToTheLeadAfresh(t *testing.T)
 			}
 			h.db.turnWorkspaces = map[wsm.TurnID]ids.WorkspaceID{"turn-retired": "ws-retired"}
 			h.db.retellErr = tc.retellErr
-			h.queue.onSubmit = func(sub promptqueue.Submission) {
+			h.queue.onSubmit = func(sub promptapi.Submission) {
 				if strings.HasPrefix(submittedText(sub), BriefProductionIntake+" ") {
 					if _, err := h.o.DecideProduction(context.Background(), "ws-fixer", ProductionDecisionRequest{Summary: "nothing new"}); err != nil {
 						t.Errorf("DecideProduction: %v", err)

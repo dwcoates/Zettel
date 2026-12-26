@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -17,8 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landedbranch"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
@@ -183,7 +182,7 @@ func (r *run) success(endedMS int64, out outcome) *frontendv1.FeedMergeSuccess {
 // the requester's "merge failed" with its area. The workspace is handed back:
 // the merge leaves the queue at once, and the user's next prompt is an
 // ordinary turn.
-func (r *run) failedTerminal(ctx context.Context, summary string, area footer.MergeFailedArea) {
+func (r *run) failedTerminal(ctx context.Context, summary string, area mergeapi.MergeFailedArea) {
 	if r.lease.ID != "" {
 		r.head(&frontendv1.FeedMergeError{
 			EndedAtMs: r.o.nowMS(),
@@ -502,7 +501,7 @@ func (r *run) abort(ctx context.Context, summary string) {
 	if r.exiting() {
 		r.o.deps.Log.Global().Info("daemon.merge.stop", "a merge ended when the daemon exited", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": summary})
-		r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, nil)
+		r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, nil)
 		return
 	}
 	// THE FAULT IS RECORDED HERE, at ERROR: an abort is reached by an error the
@@ -510,8 +509,8 @@ func (r *run) abort(ctx context.Context, summary string) {
 	// outcome, at INFO, as for every failed merge.
 	r.o.log(ctx, r.ws).Error("daemon.merge.fault", "a merge could not continue past an error; it fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "summary": summary})
-	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
-		r.failedTerminal(ctx, summary, footer.FailedOther)
+	r.teardown(ctx, outcome{failed: summary, area: mergeapi.FailedOther}, func() []ids.WorkspaceID {
+		r.failedTerminal(ctx, summary, mergeapi.FailedOther)
 		return nil
 	})
 }
@@ -687,7 +686,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// A WORKTREE THE MERGE MADE FOR A BRANCH goes with the merge -- except
 	// when its conflict resolution gave up, which leaves the rebase in
 	// progress in it for the user to carry on.
-	if r.subject.made && out.area != footer.FailedConflicts {
+	if r.subject.made && out.area != mergeapi.FailedConflicts {
 		if err := r.git.RemoveWorktree(ctx, r.subject.targetDir, r.subject.dir); err != nil {
 			log.Error(op, "could not remove the worktree the merge made for the branch", dlog.Context{
 				dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
@@ -1786,13 +1785,13 @@ func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.Workspace
 		return
 	}
 	switch outcome := o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true); outcome {
-	case feed.MergeFoldKept:
+	case mergeapi.MergeFoldKept:
 		o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case feed.MergeFoldNoHead:
+	case mergeapi.MergeFoldNoHead:
 		o.log(ctx, ws).Error(op, "a released merge's bubble could not be closed: its head is not in the feed", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case feed.MergeFoldStoreFailed:
+	case mergeapi.MergeFoldStoreFailed:
 		// The feed recorded the failure with its cause.
 	default:
 		panic(fmt.Sprintf("merge: the feed answered an unknown merge fold outcome %d", outcome))

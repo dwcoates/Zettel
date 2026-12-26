@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
@@ -51,10 +51,10 @@ func (f *fakeRegistry) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Wor
 // foldRule is a tab bar that folds FOLDED and nothing else. What the bar itself
 // folds is the sidebar's to prove (sidebar.ArrangementFolds).
 func foldRule(folded ...ids.WorkspaceID) FoldRule {
-	return func(wsm.Arrangement, dlog.Logger) map[ids.WorkspaceID]sidebar.Fold {
-		out := map[ids.WorkspaceID]sidebar.Fold{}
+	return func(wsm.Arrangement, dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold {
+		out := map[ids.WorkspaceID]sidebarapi.Fold{}
 		for _, id := range folded {
-			out[id] = sidebar.Fold{By: sidebar.FoldedByRepository, Repository: "folded"}
+			out[id] = sidebarapi.Fold{By: sidebarapi.FoldedByRepository, Repository: "folded"}
 		}
 		return out
 	}
@@ -68,10 +68,10 @@ func TestFoldsHandsTheRuleTheStoredArrangement(t *testing.T) {
 		t.Fatal(err)
 	}
 	var read wsm.Arrangement
-	want := map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByRepository, Repository: "r"}}
+	want := map[ids.WorkspaceID]sidebarapi.Fold{"a": {By: sidebarapi.FoldedByRepository, Repository: "r"}}
 
 	// Act
-	got, err := Folds(context.Background(), reg, func(arrangement wsm.Arrangement, _ dlog.Logger) map[ids.WorkspaceID]sidebar.Fold {
+	got, err := Folds(context.Background(), reg, func(arrangement wsm.Arrangement, _ dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold {
 		read = arrangement
 		return want
 	}, dlog.NewTestLogger())
@@ -264,12 +264,12 @@ func TestMergeQueuedAtSurfacesAQueueReadFailure(t *testing.T) {
 }
 
 func TestJudgeDecidesByTheRostersStanding(t *testing.T) {
-	subsectionFold := &sidebar.Fold{By: sidebar.FoldedBySubsection, Repository: "alpha", Subsection: "folded"}
+	subsectionFold := &sidebarapi.Fold{By: sidebarapi.FoldedBySubsection, Repository: "alpha", Subsection: "folded"}
 	cases := []struct {
 		name     string
 		ws       wsm.Workspace
 		live     wsm.Visibility
-		fold     *sidebar.Fold
+		fold     *sidebarapi.Fold
 		queued   bool
 		wantRuns bool
 	}{
@@ -285,7 +285,7 @@ func TestJudgeDecidesByTheRostersStanding(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var asked []ids.WorkspaceID
-			live := func(ws ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) {
+			live := func(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold) {
 				asked = append(asked, ws)
 				return tc.live, tc.fold
 			}

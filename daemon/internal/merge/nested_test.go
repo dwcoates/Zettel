@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 func TestSpanRelive(t *testing.T) {
@@ -693,7 +693,7 @@ func TestFixesExhaustedFailsTheMergeRecordsItAndSettlesTheTestsTab(t *testing.T)
 
 	// Assert
 	want := fmt.Sprintf("the tests still fail after %d fixing attempts; the whole run is archived at /a/log", MaxFixAttempts)
-	if out.failed != want || out.area != footer.FailedTests {
+	if out.failed != want || out.area != mergeapi.FailedTests {
 		t.Fatalf("outcome = %+v, want the tests failure %q", out, want)
 	}
 	record, found := h.recordFor("info", "daemon.merge.fixes")

@@ -8,11 +8,11 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -211,7 +211,7 @@ func TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn(t *testing.T)
 	prompted := make(chan struct{})
 	var turn ids.TurnID
 	w.h.queue.mu.Lock()
-	w.h.queue.onSubmit = func(sub promptqueue.Submission) {
+	w.h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.WS != "ws-c" {
 			return
 		}
@@ -363,7 +363,7 @@ func TestTheDaemonsExitLeavesAResolvingRebaseStandingWhileItsTurnStillWorks(t *t
 	w.strand(t, "ws-c")
 	prompted := make(chan struct{})
 	w.h.queue.mu.Lock()
-	w.h.queue.onSubmit = func(sub promptqueue.Submission) {
+	w.h.queue.onSubmit = func(sub promptapi.Submission) {
 		if sub.WS != "ws-c" {
 			return
 		}

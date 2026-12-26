@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 func TestTheDeployCheckLifetime(t *testing.T) {
@@ -87,7 +87,7 @@ func TestTheDeployCheckLifetime(t *testing.T) {
 }
 
 func TestDeployCheckFailed(t *testing.T) {
-	watcherClosed := fmt.Errorf("await turn: %w", sessionwatcher.ErrWatcherClosed)
+	watcherClosed := fmt.Errorf("await turn: %w", sessionapi.ErrWatcherClosed)
 	tests := []struct {
 		name      string
 		cut       bool
@@ -253,12 +253,12 @@ func TestARoundAHandoverCutRunsAgainOnlyWhenThisDaemonServesAgain(t *testing.T) 
 			h := checked(t)
 			owe(t, h)
 			if tt.handover {
-				h.queue.onSubmit = func(sub promptqueue.Submission) {
+				h.queue.onSubmit = func(sub promptapi.Submission) {
 					if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION {
 						h.standing.set(false)
 					}
 				}
-				h.awaitErr = fmt.Errorf("await turn: %w", sessionwatcher.ErrWatcherClosed)
+				h.awaitErr = fmt.Errorf("await turn: %w", sessionapi.ErrWatcherClosed)
 				h.o.Check(context.Background())
 				if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: deployCheckHandedOver}); !ok {
 					t.Fatalf("records = %v, want the handover's cut at INFO", h.logs.Records())

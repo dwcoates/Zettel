@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -18,9 +20,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -765,8 +764,8 @@ func TestDrawLiveStandsAnAgenticRoundLive(t *testing.T) {
 	round := r.openTab(context.Background(), TabFixes)
 
 	// Act.
-	r.drawLive(context.Background(), round, footer.StepFixing, fixingLine([]string{"daemon"}),
-		func(f *footer.MergeFacts) { f.Attempt = 2 }, fixingKey(1), func(waiting bool) {
+	r.drawLive(context.Background(), round, mergeapi.StepFixing, fixingLine([]string{"daemon"}),
+		func(f *mergeapi.MergeFacts) { f.Attempt = 2 }, fixingKey(1), func(waiting bool) {
 			st := round.live()
 			st.waiting = waiting
 			r.publish(fixingKey(1), fixingTab(1, st, 2))
@@ -778,7 +777,7 @@ func TestDrawLiveStandsAnAgenticRoundLive(t *testing.T) {
 		t.Fatalf("addresses = %v, want the round addressed once", h.feed.installed())
 	}
 	facts := h.footer.last()
-	if facts.Step != footer.StepFixing || facts.Attempt != 2 || facts.Line.GetFixing() == nil {
+	if facts.Step != mergeapi.StepFixing || facts.Attempt != 2 || facts.Line.GetFixing() == nil {
 		t.Fatalf("facts = %+v, want the fixing step with its attempt and line", facts)
 	}
 	if h.feed.lastTabOfKind(rowTestsRunFixing) == nil {
@@ -1126,7 +1125,7 @@ func TestEveryTabIntervalTheRunRecordsReachesTheRosterQueue(t *testing.T) {
 
 	// Assert: the roster saw the rebasing stage open live, and then settle.
 	h.sidebar.mu.Lock()
-	told := append([]sidebar.MergeQueue(nil), h.sidebar.told...)
+	told := append([]mergeapi.MergeQueue(nil), h.sidebar.told...)
 	h.sidebar.mu.Unlock()
 	var sawLive, sawSettled bool
 	for _, queue := range told {
@@ -1334,14 +1333,14 @@ func TestAMergeTurnRefusedByItsColdGateAfterTheGateWasPassedIsAnInvariantViolati
 	standAtColdGate(h, theWorkspace)
 	h.queue.mu.Lock()
 	h.queue.onSubmit = nil
-	h.queue.err = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 574,592 context tokens"}
+	h.queue.err = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 574,592 context tokens"}
 	h.queue.mu.Unlock()
 
 	// Act
 	err := h.o.handOff(context.Background(), theWorkspace, "turn-1", "the brief", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION)
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrColdGate) || !strings.Contains(err.Error(), "invariant violated") {
+	if !errors.Is(err, promptapi.ErrColdGate) || !strings.Contains(err.Error(), "invariant violated") {
 		t.Fatalf("handOff = %v, want the refusal failed loudly as an invariant violation", err)
 	}
 	if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace}) {

@@ -17,6 +17,8 @@ import (
 	"time"
 	"zettel/testrun/gatesuites"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -37,10 +39,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/testcases"
@@ -4013,19 +4011,19 @@ type fakeQueue struct {
 	// db is the harness's store, which the door's displaced claim is taken on.
 	db *fakeDB
 
-	submissions []promptqueue.Submission
+	submissions []promptapi.Submission
 	// submitCtxErrs is the context error each submission was made under.
 	submitCtxErrs []error
 	// onSubmit, when set, is told each submission as it is made, outside the
 	// lock, standing for what the session does while the turn runs.
-	onSubmit func(sub promptqueue.Submission)
+	onSubmit func(sub promptapi.Submission)
 	// holds parks a workspace's next submission of a text, keyed by turnKey,
 	// standing for a turn that runs until its release or the merge's end.
 	holds holdSet
 	// fixing stands for a fixing turn's commit, told each fixing attempt's
 	// submission (fakeGit.fixCommitted; the chain's chainGit.commitOn).
-	fixing      func(sub promptqueue.Submission)
-	disposition promptqueue.Disposition
+	fixing      func(sub promptapi.Submission)
+	disposition promptapi.Disposition
 	err         error
 	// leaseEvents records, per OnLeaseChanged, whether the workspace's merge
 	// lease stood when the queue was told.
@@ -4068,7 +4066,7 @@ func (q *fakeQueue) flushes() []ids.WorkspaceID {
 	return slices.Clone(q.flushed)
 }
 
-func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error) {
+func (q *fakeQueue) Submit(ctx context.Context, sub promptapi.Submission) (promptapi.Disposition, error) {
 	q.mu.Lock()
 	q.submissions = append(q.submissions, sub)
 	q.submitCtxErrs = append(q.submitCtxErrs, ctx.Err())
@@ -4081,7 +4079,7 @@ func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (pro
 		hook(sub)
 	}
 	if hold, held := q.holds.claim(turnKey(sub.WS, submittedText(sub))); held && !hold.park(ctx) {
-		return promptqueue.Disposition{}, context.Cause(ctx)
+		return promptapi.Disposition{}, context.Cause(ctx)
 	}
 	q.mu.Lock()
 	disposition, err := q.disposition, q.err
@@ -4098,7 +4096,7 @@ func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (pro
 func turnKey(ws ids.WorkspaceID, text string) string { return string(ws) + "\x00" + text }
 
 // submittedText is the text a submission's prompt opens with.
-func submittedText(sub promptqueue.Submission) string {
+func submittedText(sub promptapi.Submission) string {
 	blocks := sub.Said.GetContent().GetBlocks()
 	if len(blocks) == 0 {
 		return ""
@@ -4181,7 +4179,7 @@ type fakeFeed struct {
 	// folds is every merge fold the merge set on a bubble, in order.
 	folds []foldCall
 	// foldOutcome, when set, is what every SetMergeFold answers.
-	foldOutcome feed.MergeFoldOutcome
+	foldOutcome mergeapi.MergeFoldOutcome
 	// db, when set, records every publication as the resolver's durable
 	// record does, so the store holds what the feed drew.
 	db *fakeDB
@@ -4231,7 +4229,7 @@ type foldCall struct {
 
 // SetMergeFold records the fold and answers it kept when the row was ever
 // published as a merge head, as the resolver does.
-func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome {
+func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.folds = append(f.folds, foldCall{ws: ws, row: id.GetValue(), folded: folded})
@@ -4240,10 +4238,10 @@ func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folde
 	}
 	for _, r := range f.rows {
 		if r.WS == ws && r.Row.GetId().GetValue() == id.GetValue() && r.Row.GetActivity().GetMerge().GetHead() != nil {
-			return feed.MergeFoldKept
+			return mergeapi.MergeFoldKept
 		}
 	}
-	return feed.MergeFoldNoHead
+	return mergeapi.MergeFoldNoHead
 }
 
 // foldsOf answers the folds set on WS's bubbles.
@@ -4462,12 +4460,12 @@ func stageTabKind(words string) string {
 // fakeFooter and fakeSidebar record the facts each surface was told.
 type fakeFooter struct {
 	mu    sync.Mutex
-	facts []footer.MergeFacts
+	facts []mergeapi.MergeFacts
 	// told is the workspace each fact was set on, in step with facts.
 	told []ids.WorkspaceID
 }
 
-func (f *fakeFooter) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
+func (f *fakeFooter) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
 	f.mu.Lock()
 	f.facts = append(f.facts, facts)
 	f.told = append(f.told, ws)
@@ -4487,30 +4485,30 @@ func (f *fakeFooter) toldTo(ws ids.WorkspaceID) bool {
 }
 
 // last reports the footer's most recent facts.
-func (f *fakeFooter) last() footer.MergeFacts {
+func (f *fakeFooter) last() mergeapi.MergeFacts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.facts) == 0 {
-		return footer.MergeFacts{}
+		return mergeapi.MergeFacts{}
 	}
 	return f.facts[len(f.facts)-1]
 }
 
 type fakeSidebar struct {
 	mu    sync.Mutex
-	facts []footer.MergeFacts
+	facts []mergeapi.MergeFacts
 	// queues is each repository's last queue (SetMergeQueue), and told every
 	// queue told, in order.
-	queues map[wsm.RepoKey]sidebar.MergeQueue
-	told   []sidebar.MergeQueue
+	queues map[wsm.RepoKey]mergeapi.MergeQueue
+	told   []mergeapi.MergeQueue
 	// github is every GitHub share told (SetGithubQueue), in order.
-	github [][]sidebar.GithubQueueEntry
+	github [][]mergeapi.GithubQueueEntry
 	// offQueue is every set of merges off their queues told (SetOffQueue),
 	// in order.
-	offQueue [][]sidebar.OffQueueEntry
+	offQueue [][]mergeapi.OffQueueEntry
 }
 
-func (s *fakeSidebar) SetOffQueue(entries []sidebar.OffQueueEntry) {
+func (s *fakeSidebar) SetOffQueue(entries []mergeapi.OffQueueEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.offQueue = append(s.offQueue, entries)
@@ -4518,7 +4516,7 @@ func (s *fakeSidebar) SetOffQueue(entries []sidebar.OffQueueEntry) {
 
 // offQueueTold answers the last set of merges off their queues told, nil
 // when none was.
-func (s *fakeSidebar) offQueueTold() []sidebar.OffQueueEntry {
+func (s *fakeSidebar) offQueueTold() []mergeapi.OffQueueEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.offQueue) == 0 {
@@ -4527,31 +4525,31 @@ func (s *fakeSidebar) offQueueTold() []sidebar.OffQueueEntry {
 	return slices.Clone(s.offQueue[len(s.offQueue)-1])
 }
 
-func (s *fakeSidebar) SetGithubQueue(entries []sidebar.GithubQueueEntry) {
+func (s *fakeSidebar) SetGithubQueue(entries []mergeapi.GithubQueueEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.github = append(s.github, entries)
 }
 
 // githubTold answers every GitHub share told, in order.
-func (s *fakeSidebar) githubTold() [][]sidebar.GithubQueueEntry {
+func (s *fakeSidebar) githubTold() [][]mergeapi.GithubQueueEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.github)
 }
 
-func (s *fakeSidebar) SetMergeQueue(repo wsm.RepoKey, queue sidebar.MergeQueue) {
+func (s *fakeSidebar) SetMergeQueue(repo wsm.RepoKey, queue mergeapi.MergeQueue) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.queues == nil {
-		s.queues = map[wsm.RepoKey]sidebar.MergeQueue{}
+		s.queues = map[wsm.RepoKey]mergeapi.MergeQueue{}
 	}
 	s.queues[repo] = queue
 	s.told = append(s.told, queue)
 }
 
 // queueOf answers the last queue REPO was told.
-func (s *fakeSidebar) queueOf(repo wsm.RepoKey) sidebar.MergeQueue {
+func (s *fakeSidebar) queueOf(repo wsm.RepoKey) mergeapi.MergeQueue {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.queues[repo]
@@ -4559,7 +4557,7 @@ func (s *fakeSidebar) queueOf(repo wsm.RepoKey) sidebar.MergeQueue {
 
 // lastQueueTold answers the queue the roster was last told, whichever
 // repository's it was.
-func (s *fakeSidebar) lastQueueTold() sidebar.MergeQueue {
+func (s *fakeSidebar) lastQueueTold() mergeapi.MergeQueue {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.told[len(s.told)-1]
@@ -4572,7 +4570,7 @@ func (s *fakeSidebar) toldCount() int {
 	return len(s.told)
 }
 
-func (s *fakeSidebar) SetMerge(_ ids.WorkspaceID, facts footer.MergeFacts) {
+func (s *fakeSidebar) SetMerge(_ ids.WorkspaceID, facts mergeapi.MergeFacts) {
 	s.mu.Lock()
 	s.facts = append(s.facts, facts)
 	s.mu.Unlock()
@@ -5368,7 +5366,7 @@ func newHarness(t *testing.T) *harness {
 	h.judged = &fakeJudgments{}
 	h.names = &fakeNames{}
 	h.banners = &fakeBanners{told: func() int { return len(h.handBacks.sent()) }}
-	h.queue = &fakeQueue{db: h.db, fixing: func(promptqueue.Submission) { h.git.fixCommitted() }}
+	h.queue = &fakeQueue{db: h.db, fixing: func(promptapi.Submission) { h.git.fixCommitted() }}
 	h.git = newFakeGit(h.next)
 	h.feed = &fakeFeed{seq: h.next, db: h.db}
 	landings, err := leadlanding.New(h.feed, h.clock, h.logs.Global())
@@ -5717,7 +5715,7 @@ func (h *harness) refusedAtGate(ws ids.WorkspaceID) error {
 	if !h.coldGated[ws] {
 		return nil
 	}
-	return &promptqueue.ColdGateRefusal{Detail: "the conversation is cold"}
+	return &promptapi.ColdGateRefusal{Detail: "the conversation is cold"}
 }
 
 // switchModel records a model switch, runs duringModelSwitch outside the
@@ -6125,10 +6123,10 @@ func (f *fakeFooter) steps() []string {
 }
 
 // all answers every facts value the footer was told.
-func (f *fakeFooter) all() []footer.MergeFacts {
+func (f *fakeFooter) all() []mergeapi.MergeFacts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]footer.MergeFacts(nil), f.facts...)
+	return append([]mergeapi.MergeFacts(nil), f.facts...)
 }
 
 // recordFor answers the first record with one level and operation.

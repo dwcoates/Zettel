@@ -29,7 +29,6 @@ import (
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
@@ -37,9 +36,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
@@ -47,7 +46,7 @@ import (
 
 // MergeFacts is what the footer and the sidebar read back. It aliases the
 // footer's spelling so the two surfaces cannot disagree about a merge.
-type MergeFacts = footer.MergeFacts
+type MergeFacts = mergeapi.MergeFacts
 
 // The brief names the orchestrator reads from the prompts directory at use
 // time. A missing brief is LOUD: the round refuses rather than sending an
@@ -430,7 +429,7 @@ type Orchestrator interface {
 	// LeadTurnSpent meters the tokens a turn of WS spent when WS is a
 	// merge queue lead, by the phase of its run the turn ended in
 	// (leadmetrics.go).
-	LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend footer.TurnSpent)
+	LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend mergeapi.TurnSpent)
 	// Check runs an intake round for every check owed, and takes up every
 	// remediation finish a restart cut: a deploy
 	// finished, or a successor took over.
@@ -605,7 +604,7 @@ type Names interface {
 // Nothing before it -- being put in line, admission, a repair turn, the test
 // gate, a merge's handback -- raises one.
 type Banners interface {
-	Resolved(ws ids.WorkspaceID, end desktopnotify.MergeEnd, summary string)
+	Resolved(ws ids.WorkspaceID, end mergeapi.MergeEnd, summary string)
 	// Checked posts the notification of an escalated deploy, whose click
 	// opens escalation workspace WS.
 	Checked(ws ids.WorkspaceID, summary string)
@@ -672,14 +671,14 @@ const (
 
 // mergeEnd is the kind's resolved banner end. A kind outside the three is a
 // defect in the caller, and panics.
-func (k EndingKind) mergeEnd() desktopnotify.MergeEnd {
+func (k EndingKind) mergeEnd() mergeapi.MergeEnd {
 	switch k {
 	case EndingLanded:
-		return desktopnotify.MergeLanded
+		return mergeapi.MergeLanded
 	case EndingFailed:
-		return desktopnotify.MergeFailed
+		return mergeapi.MergeFailed
 	case EndingAbandoned:
-		return desktopnotify.MergeAbandoned
+		return mergeapi.MergeAbandoned
 	}
 	panic(fmt.Sprintf("merge: no banner end for %s", k))
 }
@@ -1066,7 +1065,7 @@ type DeployCheckWorkspaces interface {
 // one repository's queue is told from another's.
 type Meter interface {
 	// ObserveMergeStep records how long a run spent on one step before it
-	// left it, by the step's footer.MergeStep spelling.
+	// left it, by the step's mergeapi.MergeStep spelling.
 	ObserveMergeStep(repository, step string, took time.Duration)
 	// ObserveMergeSpan records one span of a merge (SpanQueued,
 	// SpanRunning, SpanTotal) by how it ended.
