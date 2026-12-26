@@ -237,6 +237,10 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	if err := registerDatabaseMetrics(metricsSurface, database, log); err != nil {
 		return err
 	}
+	rewriteMetrics, err := registerRewriteMetrics(metricsSurface, log)
+	if err != nil {
+		return err
+	}
 	// THE METRICS SURFACE CLOSES BEFORE THE DATABASE. Its close pushes every
 	// series one last time and ends the scrapes it serves, and the
 	// cross-session message count is read from this database; closed after
@@ -266,8 +270,8 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 
 	// THE CHECKPOINT JOB RUNS BESIDE THE SWEEP, AND STOPS BEFORE THE DATABASE
 	// CLOSES for the same reason. The write connection has no autocheckpoint,
-	// so this job is the only thing that folds the WAL back into the database
-	// while the store serves. It copies beside the writer, except for one short
+	// so this job is what folds the WAL back into the database while the store
+	// serves, beside the copies a rewrite of the file makes. It copies beside the writer, except for one short
 	// copy when the log has passed its bound (internal/db/checkpoint.go).
 	checkpointCtx, stopCheckpoints := context.WithCancel(context.Background())
 	checkpointsDone := make(chan struct{})
@@ -279,6 +283,13 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 		stopCheckpoints()
 		<-checkpointsDone
 	}()
+
+	// THE REWRITE JOB STOPS FIRST of the three. A rewrite that is stopped puts
+	// the store back on its file, and the other two then end as on any other
+	// shutdown. Its error means that this process can no longer serve the
+	// database, which awaitEnd ends the store on.
+	rewrites, stopRewrites := startRewrites(database, rewriteMetrics.observe)
+	defer joinClose(&err, stopRewrites)
 
 	// THE READ-ONLY FACE ON A SOCKET OF ITS OWN, from a server holding only
 	// the database's read-only face: a client there reaches no producer verb
@@ -296,27 +307,22 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	}
 
 	// BOTH SERVERS SEND THEIR END HERE, and the store stands or falls as one:
-	// either one ending (a signal, or a serve error) shuts the other down too,
-	// so no store is left serving one face without the other.
+	// either one ending (a signal, a serve error, or a database that can no
+	// longer be served) shuts the other down too, so no store is left serving one
+	// face without the other.
 	errc := make(chan error, 2)
 	go func() { errc <- srv.Serve(ln) }()
 	go func() { errc <- readSrv.Serve(readLn) }()
 
-	var first error
-	select {
-	case sig := <-sigc:
-		log.Log(logging.Fields{Operation: "store.shutdown"}, "received signal={signal}", logging.Values{"signal": sig.String()})
-	case first = <-errc:
-		log.Log(logging.Fields{Operation: "store.shutdown", Level: "error"}, "one of the store's servers stopped; stopping the other: {cause}", logging.Values{"cause": first.Error()})
-	}
+	first, unusable := awaitEnd(sigc, errc, rewrites, log)
 	ctx, cancel := clk.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if shutdownErr := errors.Join(srv.Shutdown(ctx), readSrv.Shutdown(ctx)); shutdownErr != nil {
-		return errors.Join(servingFailure(first), shutdownErr)
+		return errors.Join(unusable, servingFailure(first), shutdownErr)
 	}
 	// Serve returns http.ErrServerClosed once the drain completes; that is the
 	// orderly outcome and is not an error.
-	ended := servingFailure(first)
+	ended := errors.Join(unusable, servingFailure(first))
 	remaining := 2
 	if first != nil {
 		remaining = 1
