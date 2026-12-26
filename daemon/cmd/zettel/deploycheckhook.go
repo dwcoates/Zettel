@@ -100,9 +100,9 @@ func (h *deployCheckHook) crashed() {
 		return
 	}
 	at := h.now()
-	if err := o.OweDeployChecks(h.ctx, at); err != nil {
-		return
-	}
+	// THE ENDING IS NOTED EVEN WHEN ONE REPOSITORY'S CHECK COULD NOT BE OWED:
+	// the others' were, and each waits for its ending.
+	_ = o.OweDeployChecks(h.ctx, at)
 	_ = o.NoteDeployEnding(h.ctx, at, wsm.DaemonCrashed)
 }
 

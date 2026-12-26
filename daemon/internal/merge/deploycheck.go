@@ -318,6 +318,7 @@ func canonicalKey(key wsm.RepoKey) string {
 // check in every repository that checks its deploys. A check that cannot be
 // recorded is recorded at ERROR and answered: that deploy goes unchecked.
 func (o *orchestrator) OweDeployChecks(ctx context.Context, at time.Time) error {
+	o.underWay.begin(at)
 	queues, err := o.checkedQueues(ctx, opDeployCheck)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not list the repositories a deploy owes checks in; the deploy goes unchecked", dlog.Context{"error": err.Error()})
@@ -362,6 +363,9 @@ func (o *orchestrator) OweDeployChecks(ctx context.Context, at time.Time) error 
 // deploy is). A check a newer deploy replaced takes nothing. Each failure is
 // recorded at ERROR and answered; the check is told without its ending.
 func (o *orchestrator) NoteDeployEnding(ctx context.Context, at time.Time, ending wsm.DeployEnding) error {
+	// THE DEPLOY IS OVER WHETHER OR NOT ITS ENDING COULD BE RECORDED: a check
+	// whose ending was not is told without it, never held for it.
+	defer o.underWay.end(at)
 	life, leave, entered := o.enterDeployCheck()
 	if !entered {
 		o.deps.Log.Global().Info(opDeployCheck, deployCheckNotRun, dlog.Context{"deploy_started": at.UTC().Format(time.RFC3339Nano)})
@@ -408,6 +412,7 @@ func (o *orchestrator) NoteTakenOverDeployEnding(ctx context.Context, ending wsm
 		o.deps.Log.Global().Error(opDeployCheck, "a crash was taken over as a deploy's ending; a crash is never taken over", dlog.Context{"ending": string(ending)})
 		panic("merge: a crash was taken over as a deploy's ending")
 	}
+	defer o.underWay.endTakenOver()
 	life, leave, entered := o.enterDeployCheck()
 	if !entered {
 		o.deps.Log.Global().Info(opDeployCheck, deployCheckNotRun, dlog.Context{"taken_over": true})
@@ -551,7 +556,7 @@ func (o *orchestrator) Check(ctx context.Context) {
 	// a deploy check that ends this pass early never stops them.
 	defer o.productionPass(ctx)
 	for _, q := range queues {
-		m, err := o.deps.DB.DeployCheckOf(ctx, q.key)
+		m, deploying, err := o.owedCheck(ctx, q.key)
 		if err != nil {
 			if o.deployCheckFailed(ctx, dlog.Context{"repo": string(q.key)}, logsite.Msg("could not read a repository's owed check"), err) {
 				return
@@ -589,6 +594,11 @@ func (o *orchestrator) Check(ctx context.Context) {
 		}
 		if !served {
 			o.leadNotServed(withField(withField(fields, "lead", string(lead)), "deploy_started", m.OwedAt.UTC().Format(time.RFC3339Nano)), standing)
+			continue
+		}
+		// NO ROUND STARTS ON A DEPLOY STILL UNDER WAY (deployUnderWay).
+		if deploying {
+			o.deps.Log.Global().Info(opDeployCheck, "the check's deploy is still under way; the pass its end runs takes the check", withField(fields, "deploy_started", m.OwedAt.UTC().Format(time.RFC3339Nano)))
 			continue
 		}
 		// A ROUND OUTLIVES THE PASS, NOT THE DAEMON: it runs under the

@@ -136,6 +136,10 @@ func (m *recordingMover) ServingWidened(context.Context) {
 	m.calls = append(m.calls, "serving_widened")
 }
 
+func (m *recordingMover) DeployTakenOver() {
+	m.calls = append(m.calls, "deploy_taken_over")
+}
+
 func (m *recordingMover) ReturnPausedMerges(_ context.Context, ws ids.WorkspaceID) error {
 	m.calls = append(m.calls, "return_paused "+string(ws))
 	return nil
@@ -371,15 +375,19 @@ func TestAnUnboundMergeForwarderPanicsOnTheDrain(t *testing.T) {
 	f.Drain(context.Background())
 }
 
-func TestTheMergeForwarderCarriesServingWidened(t *testing.T) {
+func TestTheMergeForwarderCarriesATakeoversEdges(t *testing.T) {
+	widened := func(f *mergeForwarder) { f.ServingWidened(context.Background()) }
 	cases := []struct {
 		name      string
+		edge      func(f *mergeForwarder)
 		bound     bool
 		want      []string
 		wantPanic bool
 	}{
-		{name: "bound, to the orchestrator", bound: true, want: []string{"serving_widened"}},
-		{name: "unbound, a wiring defect that panics", wantPanic: true},
+		{name: "serving widened, bound to the orchestrator", edge: widened, bound: true, want: []string{"serving_widened"}},
+		{name: "serving widened, unbound, a wiring defect that panics", edge: widened, wantPanic: true},
+		{name: "a deploy taken over, bound to the orchestrator", edge: (*mergeForwarder).DeployTakenOver, bound: true, want: []string{"deploy_taken_over"}},
+		{name: "a deploy taken over, unbound, a wiring defect that panics", edge: (*mergeForwarder).DeployTakenOver, wantPanic: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -405,7 +413,7 @@ func TestTheMergeForwarderCarriesServingWidened(t *testing.T) {
 			}()
 
 			// Act.
-			f.ServingWidened(context.Background())
+			tc.edge(f)
 		})
 	}
 }

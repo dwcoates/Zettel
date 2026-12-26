@@ -538,20 +538,22 @@ func TestABootAfterACrashOwesTheCheckOfItBeforeItsRounds(t *testing.T) {
 	}
 }
 
-func TestACrashsCheckThatCannotBeOwedRecordsNoEnding(t *testing.T) {
+func TestACrashsEndingIsNotedWhenAChecksOwingFailed(t *testing.T) {
 	// Arrange
 	o := &deployCheckOrchestrator{checked: make(chan struct{}), oweErr: errors.New("database is locked")}
-	h := &deployCheckHook{ctx: context.Background(), now: time.Now, log: dlog.NewTestLogger()}
+	at := time.Date(2026, 11, 13, 21, 0, 0, 0, time.UTC)
+	h := &deployCheckHook{ctx: context.Background(), now: func() time.Time { return at }, log: dlog.NewTestLogger()}
 	h.bind(o)
 
 	// Act
 	h.crashed()
 
-	// Assert
+	// Assert: the failure may be one repository's, and the others' checks wait
+	// for the ending.
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if len(o.calls) != 0 {
-		t.Fatalf("calls %v; want no ending for a check never owed", o.calls)
+	if want := []string{"ending " + string(wsm.DaemonCrashed) + " 2026-11-13T21:00:00Z"}; !slices.Equal(o.calls, want) {
+		t.Fatalf("calls %v, want %v", o.calls, want)
 	}
 }
 

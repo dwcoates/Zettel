@@ -793,6 +793,15 @@ func (f *mergeForwarder) ServingWidened(ctx context.Context) {
 	m.ServingWidened(ctx)
 }
 
+// DeployTakenOver is a takeover's edge, as ServingWidened is.
+func (f *mergeForwarder) DeployTakenOver() {
+	m, err := f.mover()
+	if err != nil {
+		panic(err)
+	}
+	m.DeployTakenOver()
+}
+
 func (f *mergeForwarder) ReturnPausedMerges(ctx context.Context, ws ids.WorkspaceID) error {
 	m, err := f.mover()
 	if err != nil {

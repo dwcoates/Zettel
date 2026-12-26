@@ -718,6 +718,10 @@ type MergeMover interface {
 	// runs again for the rounds it passed over while their leads were
 	// not served here.
 	ServingWidened(ctx context.Context)
+	// DeployTakenOver tells the merge queue the handover being joined is a
+	// deploy's, before anything is adopted from it: the deploy's check waits
+	// for the end this daemon states (finishDeployStory).
+	DeployTakenOver()
 	// ReturnPausedMerges puts the workspace's merge a handover paused back
 	// at its place in line: the workspace waits on this daemon for its work
 	// to end, and its merge must not hold the queue the successor serves.

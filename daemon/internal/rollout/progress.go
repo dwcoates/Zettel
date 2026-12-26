@@ -34,21 +34,41 @@ import (
 // recorded under.
 const opProgress = "daemon.rollout.progress"
 
+// handoverKey names one handover: the daemon that wrote its manifest, and when.
+type handoverKey struct {
+	daemon    ids.InstanceID
+	writtenAt int64
+}
+
+// keyOf names the handover M announces.
+func keyOf(m Manifest) handoverKey {
+	return handoverKey{daemon: m.Daemon, writtenAt: m.WrittenAt.UnixNano()}
+}
+
 // recordDeployTakeover latches that the handover this successor joins was a
 // deploy's, so it says `updated` once it has taken over, and when that deploy
-// and its handover began, so it times them then.
+// and its handover began, so it times them then. A manifest whose story this
+// daemon already finished latches nothing: nothing would finish it again, and
+// the deploy's check waits for that finish (MergeMover.DeployTakenOver).
 func (c *controller) recordDeployTakeover(m Manifest) {
 	if !m.Deploy {
 		return
 	}
+	key := keyOf(m)
 	c.mu.Lock()
+	if c.deployStoryFinished == key {
+		c.unlock()
+		c.log.Debug(opProgress, "this deploy's story is finished already; its manifest, read again, latches nothing", dlog.Context{"outgoing_daemon": string(m.Daemon)})
+		return
+	}
 	before := c.deployTakeover
-	c.deployTakeover = true
+	c.deployTakeover, c.deployStory = true, key
 	c.deployStartedAt, c.handoverStartedAt = m.DeployStartedAt, m.WrittenAt
 	c.deployQueued = m.DeployQueued
 	c.unlock()
 	if !before {
 		c.log.Info(opProgress, "the handover being joined is a deploy's; this daemon says updated once it has taken over", nil)
+		c.deps.Merges.DeployTakenOver()
 		c.deps.HotReload.Resume(m.HotReload)
 	}
 }
@@ -66,6 +86,9 @@ func (c *controller) finishDeployStory(deferred map[ids.WorkspaceID][]deployprog
 	c.mu.Lock()
 	deploy := c.deployTakeover
 	deployStarted, handoverStarted, queued := c.deployStartedAt, c.handoverStartedAt, c.deployQueued
+	if deploy {
+		c.deployStoryFinished = c.deployStory
+	}
 	c.deployTakeover = false
 	c.deployStartedAt, c.handoverStartedAt = time.Time{}, time.Time{}
 	c.deployQueued = 0

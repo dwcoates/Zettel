@@ -83,12 +83,14 @@ func fixDeploysAt(t *testing.T, h *harness, at time.Time) {
 	oweAt(t, h, at)
 }
 
-// owe makes the harness's repository owe a check of the deploy at AT.
+// oweAt makes the harness's repository owe a check of the deploy at AT, which
+// is over by the time the test runs its round, with no ending recorded.
 func oweAt(t *testing.T, h *harness, at time.Time) {
 	t.Helper()
 	if err := h.o.OweDeployChecks(context.Background(), at); err != nil {
 		t.Fatalf("OweDeployChecks: %v", err)
 	}
+	h.o.underWay.end(at)
 }
 
 // coverLandings covers every landing still deploying, as the commit of the
