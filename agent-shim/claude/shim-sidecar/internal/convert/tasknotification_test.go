@@ -180,18 +180,26 @@ func TestNotificationNamingNoSpawningCallIsWithheld(t *testing.T) {
 	}
 }
 
+// notifiedShellLines is the launch of background shell bsh1 by call toolu_sh, and a
+// notification of it that holds SAYS beside the two ids.
+func notifiedShellLines(says string) []string {
+	return []string{
+		assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`)),
+		toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
+			`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`),
+		`{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
+			`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n` + says + `\n</task-notification>"}}`,
+	}
+}
+
 func TestShellRunNotificationIsWithheldForItsSpoolToSettle(t *testing.T) {
 	// Arrange. A detached shell's terminal is its spool's EXIT line, which
 	// carries the output the notification lacks.
 	c := newTestConverter(t)
-	call := assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`))
-	launched := toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
-		`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`)
-	notice := `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
-		`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
+	lines := notifiedShellLines(`<status>completed</status>`)
 
 	// Act.
-	entries := convertLines(t, c, call, launched, notice)
+	entries := convertLines(t, c, lines...)
 
 	// Assert.
 	last := entries[len(entries)-1]
@@ -207,18 +215,14 @@ func TestShellRunNotificationReportsItsConclusionToTheReader(t *testing.T) {
 	var stopped, concluded []string
 	var shells []shellConclusion
 	c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
-	call := assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`))
-	launched := toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
-		`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`)
-	notice := `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
-		`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n<status>failed</status>\n</task-notification>"}}`
+	lines := notifiedShellLines(`<status>failed</status>`)
 	wantAt, err := time.Parse(time.RFC3339Nano, ts2)
 	if err != nil {
 		t.Fatalf("parse ts2: %v", err)
 	}
 
 	// Act.
-	convertLines(t, c, call, launched, notice)
+	convertLines(t, c, lines...)
 
 	// Assert.
 	want := []shellConclusion{{taskID: "bsh1", status: "failed", atMs: wantAt.UnixMilli()}}
@@ -237,14 +241,10 @@ func TestAShellsNotificationStatingNoStatusIsNoEnd(t *testing.T) {
 	var stopped, concluded []string
 	var shells []shellConclusion
 	c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
-	call := assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`))
-	launched := toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
-		`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`)
-	notice := `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
-		`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n<summary>waiting for input</summary>\n</task-notification>"}}`
+	lines := notifiedShellLines(`<summary>waiting for input</summary>`)
 
 	// Act.
-	entries := convertLines(t, c, call, launched, notice)
+	entries := convertLines(t, c, lines...)
 
 	// Assert.
 	if len(shells) != 0 {
