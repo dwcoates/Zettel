@@ -659,7 +659,7 @@ func (a adapter) trace(ctx context.Context, test, which string) (_ measure.Trace
 		return t, rd, nil
 	} else if res.Exit != 0 || o != passed {
 		t.Unmeasured = "it does not pass in the rewritten build with no fault active"
-		m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.Name, test, excerpt(res))
+		m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.Name, test, res.Tail())
 		return t, rd, nil
 	}
 	t.Cost = rd.elapsed[test]
@@ -698,15 +698,6 @@ func readTraces(dir string, n int, t measure.Traced) (bool, error) {
 		}
 	}
 	return len(files) > 0, nil
-}
-
-// excerpt is the end of a failed run's output.
-func excerpt(res proc.Result) string {
-	lines := res.Lines
-	if len(lines) > 25 {
-		lines = lines[len(lines)-25:]
-	}
-	return proc.Result{Lines: lines}.Text()
 }
 
 // DefaultJobs is how many test processes run at once: half the host's cores

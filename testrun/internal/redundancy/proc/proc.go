@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"zettel/logging/clock"
+	"zettel/testrun/internal/outtail"
 )
 
 // Cmd is one process the measurement runs.
@@ -61,6 +62,9 @@ func (r Result) Text() string {
 	}
 	return b.String()
 }
+
+// Tail is the end of the process's output, for quoting in an error or a report.
+func (r Result) Tail() string { return outtail.Of([]byte(r.Text())) }
 
 // Exec runs one Cmd. An error is a process that could not be run at all; a
 // process that ran and failed is a Result with its exit status.

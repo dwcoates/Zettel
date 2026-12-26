@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/outtail"
 	"zettel/testrun/internal/scripttest"
 )
 
@@ -316,5 +317,29 @@ func TestRunWideGivesOneProcessItsOwnWidth(t *testing.T) {
 	// Assert
 	if err != nil || env[len(env)-1] != "GOMAXPROCS=8" {
 		t.Fatalf("env %q (%v)", env, err)
+	}
+}
+
+func TestResultTailIsTheEndOfTheOutput(t *testing.T) {
+	short := []Line{{Text: "first"}, {Text: "last"}}
+	long := append([]Line{{Text: "first"}, {Text: strings.Repeat("x", outtail.Bytes)}}, Line{Text: "last"})
+	for _, tc := range []struct {
+		name  string
+		lines []Line
+		want  string
+	}{
+		{"no output", nil, ""},
+		{"a short output is whole", short, "first\nlast\n"},
+		{"a long output keeps its last lines", long, "last\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := Result{Lines: tc.lines}.Tail()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("Tail = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
