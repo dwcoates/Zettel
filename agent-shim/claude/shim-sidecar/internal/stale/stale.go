@@ -157,6 +157,8 @@ type Tracker struct {
 	settled map[string]struct{}
 	opt     Options
 	log     *logging.Bound
+	// hold is what HoldWhile set.
+	hold func(Work) bool
 	// bootUnknownSaid keeps the "no boot time" statement to once per process:
 	// the sweep runs on a timer, and repeating it every tick would bury it.
 	bootUnknownSaid bool
@@ -189,6 +191,19 @@ func New(opt Options, log *logging.Bound) *Tracker {
 		"constructing lost tracker grace={grace} shell_silence={shell_silence} agent_silence={agent_silence} workflow_silence={workflow_silence}", logging.Values{"grace": opt.Grace.String(), "shell_silence": opt.ShellSilence.String(), "agent_silence": opt.AgentSilence.String(), "workflow_silence": opt.WorkflowSilence.String()})
 	return &Tracker{open: map[string]*entry{}, settled: map[string]struct{}{}, opt: opt, log: log}
 }
+
+// HoldWhile has both sweeps keep a run whose window expired, and conclude nothing of
+// it, while HOLD answers true: its terminal could not be spelled whole now. The
+// run stays tracked, so the next sweep asks again. HOLD runs under the tracker's
+// lock and must not call it.
+func (t *Tracker) HoldWhile(hold func(Work) bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.hold = hold
+}
+
+// heldLocked answers whether an expired run is kept for now. Caller holds mu.
+func (t *Tracker) heldLocked(work Work) bool { return t.hold != nil && t.hold(work) }
 
 // Windows reports the windows this tracker actually runs with, defaults filled
 // in. It exists so the flag wiring can be asserted where it lands rather than
@@ -380,6 +395,9 @@ func (t *Tracker) Sweep(bootMs, nowMs int64, unseen func(path string) bool) []Lo
 			t.bound(existing.work).LogVerbose("quiet past its silence window, but the reader has not seen all its bytes yet; not silent", nil)
 			continue
 		}
+		if t.heldLocked(existing.work) {
+			continue
+		}
 		delete(t.open, path)
 		out = append(out, Lost{Work: existing.work, Reason: reason, ObservedAtMs: nowMs, BenignEnd: existing.benignEnd})
 	}
@@ -425,7 +443,7 @@ func (t *Tracker) BootSweep(bootMs, nowMs int64) []Lost {
 	defer t.mu.Unlock()
 	var out []Lost
 	for path, existing := range t.open {
-		if existing.work.LastActivityMs >= bootMs {
+		if existing.work.LastActivityMs >= bootMs || t.heldLocked(existing.work) {
 			continue
 		}
 		delete(t.open, path)
