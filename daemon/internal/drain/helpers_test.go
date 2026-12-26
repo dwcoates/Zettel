@@ -297,6 +297,20 @@ func (s *fakeStand) startUnderWay(ws ids.WorkspaceID) {
 	s.starting[ws] = true
 }
 
+// startOver marks ws's start as over.
+func (s *fakeStand) startOver(ws ids.WorkspaceID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.starting, ws)
+}
+
+// serve marks ws served again, undoing standDown.
+func (s *fakeStand) serve(ws ids.WorkspaceID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.notServing, ws)
+}
+
 func (s *fakeStand) Serving(ws ids.WorkspaceID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

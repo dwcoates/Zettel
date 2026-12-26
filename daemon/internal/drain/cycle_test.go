@@ -833,6 +833,97 @@ func TestAMergeQueuedParkUnderATurnIsTakenWhenTheTurnEnds(t *testing.T) {
 	}
 }
 
+// parkRow records WS's session as parked.
+func parkRow(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := h.db.ParkSession(context.Background(), ws, cycleReason.detail, instant); err != nil {
+		t.Fatalf("ParkSession: %v", err)
+	}
+}
+
+// recordLive records WS's session as up again, its park retired.
+func recordLive(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := h.db.ClearSessionTerminal(context.Background(), ws); err != nil {
+		t.Fatalf("ClearSessionTerminal: %v", err)
+	}
+}
+
+// A PARK ASKED FOR WHILE ITS SESSION IS COMING UP WAITS FOR IT (2026-12-26: a
+// boot resubmitted a displaced turn and asked for its merge's park before the
+// revived session was recorded, and the park settled on there being none).
+func TestAMergeQueuedParkAskedWhileTheSessionComesUpIsTakenOnceItIsUp(t *testing.T) {
+	reviving := func(h *harness, ws ids.WorkspaceID) func() {
+		h.reviving.Set(ws, true)
+		return func() { h.reviving.Set(ws, false) }
+	}
+	tests := []struct {
+		name string
+		// arrange leaves WS as its bring-up finds it, and answers its end.
+		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID) (up func())
+	}{
+		{name: "a revival whose session row is still parked", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) func() {
+			parkRow(t, h, ws)
+			over := reviving(h, ws)
+			return func() { recordLive(t, h, ws); over() }
+		}},
+		{name: "a revival no shim serves yet", arrange: func(_ *testing.T, h *harness, ws ids.WorkspaceID) func() {
+			h.stand.standDown(ws)
+			over := reviving(h, ws)
+			return func() { h.stand.serve(ws); over() }
+		}},
+		{name: "a start still under way", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) func() {
+			parkRow(t, h, ws)
+			h.stand.startUnderWay(ws)
+			return func() { recordLive(t, h, ws); h.stand.startOver(ws) }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := h.workspace(t, instant)
+			m := queuedAt(t, h, ws, instant)
+			up := tt.arrange(t, h, ws)
+			h.mergeQueuedDown(ws, m)
+			if killed := h.stand.Killed(); len(killed) != 0 || !h.cyclePending(ws) {
+				t.Fatalf("kills = %+v, pending = %v; want the park waiting for the session", killed, h.cyclePending(ws))
+			}
+			up()
+
+			// Act
+			h.c.RetryWithheld(ws)
+
+			// Assert
+			if killed := h.stand.Killed(); len(killed) != 1 || killed[0].Life != shimlife.StandDownMergeQueued {
+				t.Fatalf("kills = %+v, want the merge_queued park taken once the session was up", killed)
+			}
+			if h.cyclePending(ws) {
+				t.Fatal("a park taken stayed pending")
+			}
+		})
+	}
+}
+
+func TestAMergeQueuedParkWhoseRevivalFailedSettles(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	m := queuedAt(t, h, ws, instant)
+	parkRow(t, h, ws)
+	h.reviving.Set(ws, true)
+	h.mergeQueuedDown(ws, m)
+	h.reviving.Set(ws, false)
+
+	// Act
+	h.c.RetryWithheld(ws)
+
+	// Assert
+	if killed := h.stand.Killed(); len(killed) != 0 || h.cyclePending(ws) {
+		t.Fatalf("kills = %+v, pending = %v; want the park settled with nothing to stand down", killed, h.cyclePending(ws))
+	}
+}
+
 func TestAMergeQueuedParkIsNotTaken(t *testing.T) {
 	tests := []struct {
 		name    string
