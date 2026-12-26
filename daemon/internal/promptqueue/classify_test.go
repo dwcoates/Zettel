@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	learnv1 "zettel/proto/learn/v1"
 
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 )
 
@@ -1396,8 +1396,8 @@ func TestNeverJudgedAnswersEveryPromptTheModelIsNeverAsked(t *testing.T) {
 // ---- the footer's submitting stages ------------------------------------------
 
 // stagesOf answers the stages the footer was told, in order.
-func stagesOf(subs []footer.Submission) []footer.SubmissionStage {
-	out := make([]footer.SubmissionStage, len(subs))
+func stagesOf(subs []viewapi.FooterSubmission) []viewapi.SubmissionStage {
+	out := make([]viewapi.SubmissionStage, len(subs))
 	for i, sub := range subs {
 		out[i] = sub.Stage
 	}
@@ -1418,7 +1418,7 @@ func TestAJudgedPromptReportsClassifyingThenItsPlaceInTheQueue(t *testing.T) {
 
 	// Assert
 	subs := h.footer.submissionStages()
-	want := []footer.SubmissionStage{footer.StageClassifying, footer.StageHeld}
+	want := []viewapi.SubmissionStage{viewapi.StageClassifying, viewapi.StageHeld}
 	if got := stagesOf(subs); !reflect.DeepEqual(got, want) {
 		t.Fatalf("stages = %v, want %v", got, want)
 	}
@@ -1440,7 +1440,7 @@ func TestAnInterjectingPromptReportsClassifyingThenInterjecting(t *testing.T) {
 	h.q.waitForClassifications()
 
 	// Assert
-	want := []footer.SubmissionStage{footer.StageClassifying, footer.StageInterjecting}
+	want := []viewapi.SubmissionStage{viewapi.StageClassifying, viewapi.StageInterjecting}
 	if got := stagesOf(h.footer.submissionStages()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("stages = %v, want %v", got, want)
 	}
@@ -1461,7 +1461,7 @@ func TestAPromptHeldUnderAContextCutReportsOnlyItsPlace(t *testing.T) {
 	h.q.waitForClassifications()
 
 	// Assert
-	want := []footer.SubmissionStage{footer.StageHeld}
+	want := []viewapi.SubmissionStage{viewapi.StageHeld}
 	if got := stagesOf(h.footer.submissionStages()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("stages = %v, want %v: no classifier runs under a context cut", got, want)
 	}

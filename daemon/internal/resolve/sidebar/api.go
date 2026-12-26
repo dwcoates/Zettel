@@ -15,10 +15,12 @@ package sidebar
 import (
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployedversion"
@@ -27,7 +29,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sidebarapi"
@@ -39,7 +40,7 @@ import (
 // the footer's spelling so the two views cannot disagree about what a turn is
 // or what it carries; nothing on the shim's streams states it, because the
 // first frame of a turn is an activity, by which time `submitting` is over.
-type TurnStarted = footer.TurnStarted
+type TurnStarted = viewapi.TurnStarted
 
 // LiveWorkSet is the watcher's authoritative set of live detached work. It
 // aliases the watcher's spelling so the roster's `idle_async` arm and the
@@ -73,7 +74,7 @@ type Resolver interface {
 	ShimHold(ws ids.WorkspaceID) visibilitystate.ShimHold
 	// SetMerge installs one workspace's merge facts, which drive its merge
 	// status arm and its glyph.
-	SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
 	// SetMergeQueue installs, WHOLE, REPO's merge queue as the roster draws
 	// it: whether it is paused, the workspaces with a row on it, and the
 	// merges in line. The merge orchestrator is the one caller, on every change of the queue's rows and

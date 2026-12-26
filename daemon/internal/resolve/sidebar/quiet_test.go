@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/viewquiet"
@@ -61,7 +61,7 @@ func TestAQuietRosterPublishesNothingButStillReportsTheStatusChange(t *testing.T
 	gate.Set(true)
 
 	// Act: the arm moves from ready to submitting while the lid is closed.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert
 	if got := latestPush(t, r).GetRevision(); got != before {
@@ -80,7 +80,7 @@ func TestLeavingTheQuietStatePublishesTheCurrentRosterOnce(t *testing.T) {
 	r, gate, _, changes, _ := quietResolver(t)
 	before := latestPush(t, r).GetRevision()
 	gate.Set(true)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTitle(theWS, "a summary while the lid is closed")
 	updates := subscribe(t, r)
 	<-updates // the topic's replay of the last roster published

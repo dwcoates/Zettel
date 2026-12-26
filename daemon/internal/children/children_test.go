@@ -16,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 const (
@@ -52,26 +51,26 @@ func (f *fakeFeed) bubble(child ids.WorkspaceID) *frontendv1.FeedChild {
 }
 
 type fakeFooter struct {
-	sets [][]footer.OpenChild
-	subs [][]footer.OpenChild
+	sets [][]viewapi.OpenChild
+	subs [][]viewapi.OpenChild
 }
 
-func (f *fakeFooter) SetSubscriptions(_ ids.WorkspaceID, followed []footer.OpenChild) {
+func (f *fakeFooter) SetSubscriptions(_ ids.WorkspaceID, followed []viewapi.OpenChild) {
 	f.subs = append(f.subs, followed)
 }
 
-func (f *fakeFooter) lastSubs() []footer.OpenChild {
+func (f *fakeFooter) lastSubs() []viewapi.OpenChild {
 	if len(f.subs) == 0 {
 		return nil
 	}
 	return f.subs[len(f.subs)-1]
 }
 
-func (f *fakeFooter) SetOpenChildren(_ ids.WorkspaceID, children []footer.OpenChild) {
+func (f *fakeFooter) SetOpenChildren(_ ids.WorkspaceID, children []viewapi.OpenChild) {
 	f.sets = append(f.sets, children)
 }
 
-func (f *fakeFooter) last() []footer.OpenChild {
+func (f *fakeFooter) last() []viewapi.OpenChild {
 	if len(f.sets) == 0 {
 		return nil
 	}
@@ -137,7 +136,7 @@ func (f *fixture) handed() [3]int {
 	return [3]int{len(f.feed.upserts), len(f.footer.sets), len(f.topbar.sets)}
 }
 
-func names(open []footer.OpenChild) []string {
+func names(open []viewapi.OpenChild) []string {
 	var out []string
 	for _, c := range open {
 		out = append(out, c.Name)
@@ -683,13 +682,13 @@ func TestAChildsSharedColumnsAndOpeningInstantReachItsFooterRow(t *testing.T) {
 	tests := []struct {
 		name    string
 		columns *viewapi.SharedColumns
-		want    footer.OpenChild
+		want    viewapi.OpenChild
 	}{
 		{name: "a child whose topbar stated nothing carries no columns",
-			want: footer.OpenChild{OpenedAt: epoch.Add(time.Minute)}},
+			want: viewapi.OpenChild{OpenedAt: epoch.Add(time.Minute)}},
 		{name: "a child carries the columns its topbar draws",
 			columns: &viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
-			want: footer.OpenChild{Columns: viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
+			want: viewapi.OpenChild{Columns: viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
 				OpenedAt: epoch.Add(time.Minute)}},
 	}
 	for _, tt := range tests {

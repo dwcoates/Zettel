@@ -3356,7 +3356,7 @@ type fakeMerge struct {
 	// repo-1 when empty.
 	standingRepo ids.RepoID
 
-	facts       map[ids.WorkspaceID]footer.MergeFacts
+	facts       map[ids.WorkspaceID]mergeapi.MergeFacts
 	interrupted []ids.WorkspaceID
 	// queued reports the workspace's sync merge is queued, so OnInterrupt
 	// raises the merge-queue question.
@@ -3467,10 +3467,10 @@ func (m *fakeMerge) ResumeAfterRestart(_ context.Context, ws ids.WorkspaceID) er
 }
 
 func newFakeMerge() *fakeMerge {
-	return &fakeMerge{facts: map[ids.WorkspaceID]footer.MergeFacts{}}
+	return &fakeMerge{facts: map[ids.WorkspaceID]mergeapi.MergeFacts{}}
 }
 
-func (m *fakeMerge) Facts(ws ids.WorkspaceID) (footer.MergeFacts, bool) {
+func (m *fakeMerge) Facts(ws ids.WorkspaceID) (mergeapi.MergeFacts, bool) {
 	f, ok := m.facts[ws]
 	return f, ok
 }
@@ -3842,12 +3842,12 @@ type fakeFooter struct {
 	mainAgents   []string
 	historyPages []int
 
-	closing      map[ids.WorkspaceID]*footer.FinishBlocked
+	closing      map[ids.WorkspaceID]*viewapi.FinishBlocked
 	closingSet   int
-	coldGates    map[ids.WorkspaceID]footer.ColdGate
+	coldGates    map[ids.WorkspaceID]viewapi.FooterColdGate
 	interrupting map[ids.WorkspaceID]bool
 	// startFailed is the bring-up failure each workspace was told to stand.
-	startFailed map[ids.WorkspaceID]*footer.StartFailed
+	startFailed map[ids.WorkspaceID]*viewapi.StartFailed
 	// dirs is what registration bound, keyed by workspace. setDirErr fails
 	// every bind.
 	dirs      map[ids.WorkspaceID]string
@@ -3859,12 +3859,12 @@ type fakeFooter struct {
 	// coldAnswers is every cold-gate answer state the footer was handed, in
 	// order, the clearing nil included: the ORDER is the assertion, because
 	// the act has to reach the strip before the shim is dialed.
-	coldAnswers []*footer.ColdGateAnswer
+	coldAnswers []*viewapi.ColdGateAnswer
 	// coldEvents is every cold-gate setter call, in order: "gate:standing",
 	// "gate:retired", "answer" or "answer:cleared".
 	coldEvents []string
 	// faults is every fault the verbs opened on the footer, in order.
-	faults []footer.Fault
+	faults []viewapi.Fault
 	// accounts is every account root the verbs bound each workspace to, in
 	// order.
 	accounts map[ids.WorkspaceID][]string
@@ -3879,7 +3879,7 @@ func (f *fakeFooter) SetAccount(ws ids.WorkspaceID, root string) {
 }
 
 // OpenFault records a fault the verbs opened on the footer.
-func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault footer.Fault) {
+func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault viewapi.Fault) {
 	f.faults = append(f.faults, fault)
 }
 
@@ -3907,19 +3907,19 @@ func (f *fakeFooter) OnHistoryPage(_ ids.WorkspaceID, _ *conversationv1.AgentId,
 
 func newFakeFooter() *fakeFooter {
 	return &fakeFooter{
-		closing:      map[ids.WorkspaceID]*footer.FinishBlocked{},
-		coldGates:    map[ids.WorkspaceID]footer.ColdGate{},
+		closing:      map[ids.WorkspaceID]*viewapi.FinishBlocked{},
+		coldGates:    map[ids.WorkspaceID]viewapi.FooterColdGate{},
 		interrupting: map[ids.WorkspaceID]bool{},
-		startFailed:  map[ids.WorkspaceID]*footer.StartFailed{},
+		startFailed:  map[ids.WorkspaceID]*viewapi.StartFailed{},
 	}
 }
 
-func (f *fakeFooter) SetFinishing(ws ids.WorkspaceID, blocked *footer.FinishBlocked) {
+func (f *fakeFooter) SetFinishing(ws ids.WorkspaceID, blocked *viewapi.FinishBlocked) {
 	f.closing[ws] = blocked
 	f.closingSet++
 }
 
-func (f *fakeFooter) SetColdGate(ws ids.WorkspaceID, gate footer.ColdGate) {
+func (f *fakeFooter) SetColdGate(ws ids.WorkspaceID, gate viewapi.FooterColdGate) {
 	f.coldGates[ws] = gate
 	if gate.Standing {
 		f.coldEvents = append(f.coldEvents, "gate:standing")
@@ -3943,7 +3943,7 @@ type startCompactsCall struct {
 	compacts bool
 }
 
-func (f *fakeFooter) SetColdGateAnswer(_ ids.WorkspaceID, answer *footer.ColdGateAnswer) {
+func (f *fakeFooter) SetColdGateAnswer(_ ids.WorkspaceID, answer *viewapi.ColdGateAnswer) {
 	f.coldAnswers = append(f.coldAnswers, answer)
 	if answer == nil {
 		f.coldEvents = append(f.coldEvents, "answer:cleared")
@@ -3973,7 +3973,7 @@ func (f *fakeFooter) SetInterrupting(ws ids.WorkspaceID, on bool) {
 	f.interrupting[ws] = on
 }
 
-func (f *fakeFooter) SetStartFailed(ws ids.WorkspaceID, failure *footer.StartFailed) {
+func (f *fakeFooter) SetStartFailed(ws ids.WorkspaceID, failure *viewapi.StartFailed) {
 	f.startFailed[ws] = failure
 }
 

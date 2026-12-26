@@ -6,11 +6,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/logging/clock/clocktest"
 )
@@ -292,7 +292,7 @@ func TestAThreadsMovedInteractionInstantIsPublishedWithTheNextFact(t *testing.T)
 		{name: "nothing told since", act: func(sidebarResolver) {}, want: first},
 		{name: "a merge queue stated as it stood", act: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) }, want: moved},
 		{name: "another workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged("w-a") }, want: moved},
-		{name: "another workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge("w-a", footer.MergeFacts{}) }, want: moved},
+		{name: "another workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge("w-a", mergeapi.MergeFacts{}) }, want: moved},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

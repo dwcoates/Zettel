@@ -12,12 +12,12 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
 )
 
@@ -533,7 +533,7 @@ func TestOnTurnAdoptedGivesTheFooterTheTurn(t *testing.T) {
 	h.q.OnTurnAdopted(theWorkspace, vendorStartedTurn)
 	// Assert
 	turns := h.footer.startedTurns()
-	if len(turns) != 1 || turns[0] == nil || turns[0].Act != footer.ActPrompt {
+	if len(turns) != 1 || turns[0] == nil || turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("footer turns = %v, want the adopted turn installed", turns)
 	}
 }
@@ -547,7 +547,7 @@ func TestOnTurnAdoptedGivesTheRosterTheTurn(t *testing.T) {
 	h.q.OnTurnAdopted(theWorkspace, vendorStartedTurn)
 	// Assert
 	turns := h.sidebar.rosterTurns()
-	if len(turns) != 1 || turns[0] == nil || turns[0].Act != footer.ActPrompt {
+	if len(turns) != 1 || turns[0] == nil || turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("roster turns = %v, want the adopted turn installed", turns)
 	}
 }

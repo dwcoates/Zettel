@@ -56,7 +56,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/textline"
 )
 
@@ -76,10 +75,10 @@ type Feed interface {
 
 // Footer takes a parent's open children.
 type Footer interface {
-	SetOpenChildren(parent ids.WorkspaceID, children []footer.OpenChild)
+	SetOpenChildren(parent ids.WorkspaceID, children []viewapi.OpenChild)
 	// SetSubscriptions takes the workspaces a workspace is subscribed to,
 	// each drawn as a child row.
-	SetSubscriptions(subscriber ids.WorkspaceID, followed []footer.OpenChild)
+	SetSubscriptions(subscriber ids.WorkspaceID, followed []viewapi.OpenChild)
 }
 
 // Topbar takes a parent's children that are not open.
@@ -123,14 +122,14 @@ type Tracker struct {
 	drawn map[ids.WorkspaceID]*frontendv1.FeedChild
 	// open and closed are each parent's footer and menu lists as last
 	// handed, so an unchanged list is not handed again.
-	open   map[ids.WorkspaceID][]footer.OpenChild
+	open   map[ids.WorkspaceID][]viewapi.OpenChild
 	closed map[ids.WorkspaceID][]viewapi.ClosedChild
 	// followings are the workspaces each workspace is subscribed to, with
 	// when each subscription began. A workspace's entry is dropped when it
 	// closes, as the daemon ends its subscriptions then.
 	followings map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time
 	// subscribed is each subscriber's panel as last handed.
-	subscribed map[ids.WorkspaceID][]footer.OpenChild
+	subscribed map[ids.WorkspaceID][]viewapi.OpenChild
 }
 
 // New builds the tracker.
@@ -142,8 +141,8 @@ func New(deps Deps) *Tracker {
 		records: map[ids.WorkspaceID]workspacestate.Workspace{}, repos: map[ids.RepoID]workspacestate.Repository{},
 		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{},
 		marks: map[ids.WorkspaceID]sidebarapi.Mark{}, columns: map[ids.WorkspaceID]viewapi.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
-		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]viewapi.ClosedChild{},
-		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]footer.OpenChild{}}
+		open: map[ids.WorkspaceID][]viewapi.OpenChild{}, closed: map[ids.WorkspaceID][]viewapi.ClosedChild{},
+		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]viewapi.OpenChild{}}
 }
 
 // SetFollowings installs every stored workspace subscription, whole, at the
@@ -198,7 +197,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		return
 	}
 	type row struct {
-		open footer.OpenChild
+		open viewapi.OpenChild
 		at   time.Time
 	}
 	var rows []row
@@ -207,7 +206,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		if _, gone := t.removed[followed]; !ok || gone {
 			continue
 		}
-		open := footer.OpenChild{Ref: record.Ref(), Name: record.Name, Columns: t.columns[followed], OpenedAt: since}
+		open := viewapi.OpenChild{Ref: record.Ref(), Name: record.Name, Columns: t.columns[followed], OpenedAt: since}
 		switch m, marked := t.marks[followed]; {
 		case record.MergeSettled(), record.Finished:
 			open.Settled = true
@@ -224,7 +223,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		}
 		return strings.Compare(a.open.Name, b.open.Name)
 	})
-	list := make([]footer.OpenChild, 0, len(rows))
+	list := make([]viewapi.OpenChild, 0, len(rows))
 	for _, r := range rows {
 		list = append(list, r.open)
 	}
@@ -387,7 +386,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 		t.forgetLocked(parent)
 		return
 	}
-	var open []footer.OpenChild
+	var open []viewapi.OpenChild
 	type ended struct {
 		child viewapi.ClosedChild
 		at    time.Time
@@ -440,7 +439,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 	}
 }
 
-func sameOpen(a, b footer.OpenChild) bool {
+func sameOpen(a, b viewapi.OpenChild) bool {
 	return a.Ref.GetId() == b.Ref.GetId() && a.Name == b.Name && proto.Equal(a.Mark, b.Mark) && a.Settled == b.Settled &&
 		a.WaitingOnUser == b.WaitingOnUser && a.Columns == b.Columns && a.OpenedAt.Equal(b.OpenedAt)
 }
@@ -464,12 +463,12 @@ func endedAt(child workspacestate.Workspace) time.Time {
 // the sidebar has decided no arm for it: the footer lists a child only once
 // its arm is decided, since the registry arrives before any render decides
 // arms.
-func (t *Tracker) openChildLocked(child workspacestate.Workspace) (footer.OpenChild, bool) {
+func (t *Tracker) openChildLocked(child workspacestate.Workspace) (viewapi.OpenChild, bool) {
 	m, ok := t.marks[child.ID]
 	if !ok {
-		return footer.OpenChild{}, false
+		return viewapi.OpenChild{}, false
 	}
-	return footer.OpenChild{Ref: child.Ref(), Name: child.Name, Mark: markOf(m),
+	return viewapi.OpenChild{Ref: child.Ref(), Name: child.Name, Mark: markOf(m),
 		WaitingOnUser: m.Arm == "permission" || m.Arm == "question",
 		Columns:       t.columns[child.ID], OpenedAt: child.CreatedAt}, true
 }

@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // deliver sends a submission to the shim as the session's turn: the durable
@@ -89,7 +89,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub underway, sender S
 	// starting. Both the footer and the roster take `thinking · submitting` now,
 	// each as its own immediate publish, so the STALL of the (blocking) StartTurn
 	// below is shown as submitting rather than as idle.
-	submitting := &footer.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: footer.ActPrompt}
+	submitting := &viewapi.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: viewapi.ActPrompt}
 	q.deps.Footer.SetTurn(sub.WS, submitting)
 	q.deps.Sidebar.SetTurn(sub.WS, submitting)
 
@@ -453,7 +453,7 @@ func (q *queue) ackTurn(ws ids.WorkspaceID) {
 // setTurn tells both status surfaces the turn the daemon accepted, nil when
 // none stands: one call, so the footer, whose status the roster projects, never
 // lacks a turn the roster was told of.
-func (q *queue) setTurn(ws ids.WorkspaceID, turn *footer.TurnStarted) {
+func (q *queue) setTurn(ws ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	q.deps.Footer.SetTurn(ws, turn)
 	q.deps.Sidebar.SetTurn(ws, turn)
 }

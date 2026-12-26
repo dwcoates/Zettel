@@ -3,6 +3,7 @@ package sidebar_test
 import (
 	"testing"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -26,13 +27,13 @@ func footerOf(t *testing.T, r sidebarResolver) footer.Resolver {
 
 // footerFault is a standing fault in the cell the health partition gives its
 // kind, as the fault surfaces open it.
-func footerFault(t *testing.T, id, kind string, daemonScope bool) footer.Fault {
+func footerFault(t *testing.T, id, kind string, daemonScope bool) viewapi.Fault {
 	t.Helper()
 	cell, ok := health.FaultFooterCell(kind, daemonScope)
 	if !ok {
 		t.Fatalf("health.FaultFooterCell(%q) has no cell", kind)
 	}
-	return footer.Fault{ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, At: epoch}
+	return viewapi.Fault{ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, At: epoch}
 }
 
 // TestAFaultOnlyTheFooterHoldsMovesTheRow is the owner's report of
@@ -42,7 +43,7 @@ func footerFault(t *testing.T, id, kind string, daemonScope bool) footer.Fault {
 func TestAFaultOnlyTheFooterHoldsMovesTheRow(t *testing.T) {
 	// Arrange: a turn in flight.
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.AckTurn(theWS)
 
 	// Act: the fault reaches the footer, and only the footer.
@@ -59,7 +60,7 @@ func TestARefusedCloseDrawsTheRowClosing(t *testing.T) {
 	r := live(t, arrange(t))
 
 	// Act
-	footerOf(t, r).SetFinishing(theWS, &footer.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
+	footerOf(t, r).SetFinishing(theWS, &viewapi.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
 
 	// Assert
 	if got := statusName(onlyRow(t, r)); got != "finishing" {
@@ -87,7 +88,7 @@ func TestAnImpairedDaemonDrawsTheRowDaemonImpaired(t *testing.T) {
 func TestAnImpairedDaemonLeavesARunningTurnsRowThinking(t *testing.T) {
 	// Arrange: a turn in flight.
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.AckTurn(theWS)
 
 	// Act: a daemon-scoped fault stands on every strip.
@@ -102,7 +103,7 @@ func TestAnImpairedDaemonLeavesARunningTurnsRowThinking(t *testing.T) {
 func TestAnOpenQuestionDrawsTheRowQuestion(t *testing.T) {
 	// Arrange
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.AckTurn(theWS)
 
 	// Act
@@ -126,7 +127,7 @@ func TestAProjectedRowRecordsNoClaimViolation(t *testing.T) {
 	r := live(t, arrange(t))
 
 	// Act
-	footerOf(t, r).SetFinishing(theWS, &footer.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
+	footerOf(t, r).SetFinishing(theWS, &viewapi.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
 	onlyRow(t, r)
 
 	// Assert
@@ -247,7 +248,7 @@ func TestAWaitInsideTheHoldIsDrawnThinkingOnEveryOutput(t *testing.T) {
 			r, marks := holdingResolver(t, clocktest.NewFake(t, epoch))
 
 			// Act
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			if tt.ack {
 				r.AckTurn(theWS)
 			}
@@ -279,7 +280,7 @@ func TestTheHoldsEndRepublishesTheRowAndTheMark(t *testing.T) {
 			// Arrange
 			clock := clocktest.NewFake(t, epoch)
 			r, marks := holdingResolver(t, clock)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			if tt.ack {
 				r.AckTurn(theWS)
 			}

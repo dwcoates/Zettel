@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessioncommand"
 )
 
@@ -205,7 +205,7 @@ func (q *queue) holdActForRevival(ctx context.Context, ws ids.WorkspaceID, act A
 		return err
 	}
 	sub := heldActSubmission(ws, act)
-	cause, status := revivalSettings, footer.ActPrompt
+	cause, status := revivalSettings, viewapi.ActPrompt
 	if cut {
 		// A CONTEXT CUT IS A TURN, and the status spells it as the cut it
 		// carries from the moment it is accepted.
@@ -432,7 +432,7 @@ func (q *queue) runContextCut(ctx context.Context, d *delivery, act Act, sender 
 	// activity, by which time the status is already past `submitting` — so a
 	// /clear or a compaction draws as thinking·submitting rather than as
 	// clearing or compacting unless the daemon says which it is.
-	started := &footer.TurnStarted{ID: turn, At: q.deps.Now(), Act: footerAct(command)}
+	started := &viewapi.TurnStarted{ID: turn, At: q.deps.Now(), Act: footerAct(command)}
 	q.deps.Footer.SetTurn(ws, started)
 	q.deps.Sidebar.SetTurn(ws, started)
 
@@ -489,14 +489,14 @@ func (q *queue) runContextCut(ctx context.Context, d *delivery, act Act, sender 
 
 // footerAct names the footer's spelling of a context cut, so the strip draws
 // `clearing` or `compacting` rather than the ordinary submit.
-func footerAct(command conversationv1.SessionCommand) footer.SessionAct {
+func footerAct(command conversationv1.SessionCommand) viewapi.SessionAct {
 	switch command {
 	case conversationv1.SessionCommand_SESSION_COMMAND_CLEAR:
-		return footer.ActClear
+		return viewapi.ActClear
 	case conversationv1.SessionCommand_SESSION_COMMAND_COMPACT:
-		return footer.ActCompact
+		return viewapi.ActCompact
 	default:
-		return footer.ActPrompt
+		return viewapi.ActPrompt
 	}
 }
 

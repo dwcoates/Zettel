@@ -2864,7 +2864,7 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 	// 2026-09-12: no feed row). The dead link below states the `start_failed`
 	// step; this states the line that explains it, out of the fault's own
 	// evidence so the two cannot disagree.
-	f.deps.Footer.SetStartFailed(ws, &footer.StartFailed{Detail: health.StartFailedDetail(fault)})
+	f.deps.Footer.SetStartFailed(ws, &viewapi.StartFailed{Detail: health.StartFailedDetail(fault)})
 	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
 	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
 	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
@@ -3612,7 +3612,7 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 	}
 
 	f.publishColdGateRow(ws)
-	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: true})
+	f.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: true})
 	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{
 		Standing:      true,
 		ContextTokens: int64(cold.GetContextTokens()),
@@ -3634,7 +3634,7 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 // gate retires its views in coldGateSettled, ordered against its answer line.
 func (f *Fleet) retireGateViews(ws ids.WorkspaceID, gate coldGate, reason string) {
 	f.deps.Feed.RetireRow(ws, rootFeed(), coldGateRowID(ws, gate.served.VendorSessionID))
-	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: false})
+	f.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: false})
 	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{Standing: false})
 	f.logTransition(ws, "cold_gate_standing", true, false, dlog.Context{"reason": reason})
 }

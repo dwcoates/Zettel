@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergestepword"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // THE MERGE QUEUE IS A SPACE (stage 6 of docs/PLAN-sidebar-spaces-and-leads.md,
@@ -554,9 +554,9 @@ func greyStanding(repo ids.RepoID, progress, seq int, word string) queueStanding
 func repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
 	switch entry.Repair {
 	case QueueRepairFixingTests:
-		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepFixing), nil)
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(mergeapi.StepFixing), nil)
 	case QueueRepairResolvingConflicts:
-		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepConflictResolution), nil)
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(mergeapi.StepConflictResolution), nil)
 	case QueueRepairWaiting:
 		return greyStanding(repo, 0, seq, waitingWord)
 	}
@@ -587,7 +587,7 @@ func queueHead(q repoQueue) ids.WorkspaceID {
 // is a running turn the pause does not stop, so a repairing head keeps its word
 // too, and the header alone says the queue is paused.
 func pausedWord(q repoQueue, head bool, word mergestepword.QueueWord) mergestepword.QueueWord {
-	repairing := word == mergestepword.QueueWordOf(footer.StepFixing) || word == mergestepword.QueueWordOf(footer.StepConflictResolution)
+	repairing := word == mergestepword.QueueWordOf(mergeapi.StepFixing) || word == mergestepword.QueueWordOf(mergeapi.StepConflictResolution)
 	if q.pause != nil && head && !repairing {
 		word.Text = "paused"
 	}
@@ -609,7 +609,7 @@ type batchAt struct {
 // the queue, and "paused" while the queue is, which stops everything but the lead's
 // repair.
 func (r *resolver) batchWord(q repoQueue) batchAt {
-	word, untold := mergestepword.QueueWordOf(footer.StepRebasing), false
+	word, untold := mergestepword.QueueWordOf(mergeapi.StepRebasing), false
 	for _, entry := range q.line {
 		if entry.Admitted && entry.Batch == BatchRunning {
 			word, untold = r.activeWord(entry.Workspace), r.state.workspace(entry.Workspace).merge.untold
@@ -617,7 +617,7 @@ func (r *resolver) batchWord(q repoQueue) batchAt {
 		}
 	}
 	switch {
-	case word == mergestepword.QueueWordOf(footer.StepFixing), word == mergestepword.QueueWordOf(footer.StepConflictResolution):
+	case word == mergestepword.QueueWordOf(mergeapi.StepFixing), word == mergestepword.QueueWordOf(mergeapi.StepConflictResolution):
 		return batchAt{word: word}
 	case q.pause != nil:
 		word.Text = "paused"
@@ -655,10 +655,10 @@ func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at 
 }
 
 // stepBehindHead is the merge step whose word a batch at work behind the head draws.
-var stepBehindHead = map[BatchStep]footer.MergeStep{
-	BatchFixingTests:        footer.StepFixing,
-	BatchRebasing:           footer.StepRebasing,
-	BatchResolvingConflicts: footer.StepConflictResolution,
+var stepBehindHead = map[BatchStep]mergeapi.MergeStep{
+	BatchFixingTests:        mergeapi.StepFixing,
+	BatchRebasing:           mergeapi.StepRebasing,
+	BatchResolvingConflicts: mergeapi.StepConflictResolution,
 }
 
 // batchStanding is the standing of ENTRY's batch and its word, drawn by the batch's

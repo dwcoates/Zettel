@@ -18,7 +18,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // permissionAnswer composes one permission answer around a built decision.
@@ -1058,7 +1057,7 @@ func TestAnswerColdGateHandsTheCompletionPhaseAlone(t *testing.T) {
 
 	// Assert. The footer words the phase itself, so the verb hands it the
 	// phase alone and no line of its own beside it.
-	var last *footer.ColdGateAnswer
+	var last *viewapi.ColdGateAnswer
 	for _, answer := range f.footer.coldAnswers {
 		if answer != nil {
 			last = answer
@@ -1202,8 +1201,8 @@ func TestAnswerColdGateNamesTheRemediationInTheAct(t *testing.T) {
 	}
 
 	// Assert.
-	if got := f.footer.coldAnswers[0].Choice; got != footer.ChoiceCompact {
-		t.Fatalf("act choice = %q, want %q", got, footer.ChoiceCompact)
+	if got := f.footer.coldAnswers[0].Choice; got != viewapi.ChoiceCompact {
+		t.Fatalf("act choice = %q, want %q", got, viewapi.ChoiceCompact)
 	}
 }
 
@@ -1365,7 +1364,7 @@ func TestAnswerColdGateWhoseFateFailsStandsTheGateAgain(t *testing.T) {
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{
 		Level: "info", Operation: opColdGate, Message: "the prompts held at the cold gate could not be settled; the answer is refused"})
-	if !ok || r.Context["cause"] != "disk full" || r.Context["choice"] != footer.ChoiceClear || r.Context["gate_stands_again"] != true {
+	if !ok || r.Context["cause"] != "disk full" || r.Context["choice"] != viewapi.ChoiceClear || r.Context["gate_stands_again"] != true {
 		t.Fatalf("records = %+v, want the refused answer recorded with its cause", f.log.logger.Records())
 	}
 }
@@ -1560,7 +1559,7 @@ func TestAnswerColdGateWhoseColdMarkFailsIsRefusedAndStandsTheGateAgain(t *testi
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{
 		Level: "info", Operation: opColdGate, Message: "the cache could not be marked cold; the answer is refused"})
-	if !ok || r.Context["cause"] != "store unreachable" || r.Context["choice"] != footer.ChoiceClear || r.Context["gate_stands_again"] != true {
+	if !ok || r.Context["cause"] != "store unreachable" || r.Context["choice"] != viewapi.ChoiceClear || r.Context["gate_stands_again"] != true {
 		t.Fatalf("records = %+v, want the refused answer recorded with its cause", f.log.logger.Records())
 	}
 }

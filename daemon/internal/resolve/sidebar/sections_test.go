@@ -7,6 +7,7 @@ import (
 	"time"
 	"zettel/protohelpers/rosterwalk"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 
@@ -952,7 +952,7 @@ func TestAWaitingMergeIsCountedHiddenOnlyUnderAFold(t *testing.T) {
 			liveRegistry(r, reg)
 
 			// Act.
-			r.SetMerge(theWS, footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
+			r.SetMerge(theWS, mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
 
 			// Assert.
 			roster := latest(t, r)

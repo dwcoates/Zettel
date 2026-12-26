@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -13,7 +14,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
@@ -291,10 +291,10 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		// queue's space, so its standing going moves its row alone.
 		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: false},
 		{name: "a merge at work starts over behind another", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepRebasing})
+			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing})
 		}, built: true},
 		{name: "a merge at work moves on where it stands", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepCommitting})
+			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepCommitting})
 		}, built: false},
 		{name: "a workspace joins a GitHub merge queue", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-plain", Place: 1, Total: 2}})
@@ -309,7 +309,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), f.reg)
 			line(func(*sidebar.MergeQueue) {})(r, f)
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
-			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
+			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
 			if tt.arrange != nil {
 				tt.arrange(r, f)
 			}

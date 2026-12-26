@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/logging/logsite"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // Finish ends a workspace whose work was DELIVERED or ABANDONED, as BY asked:
@@ -238,7 +238,7 @@ func (v *verbs) occupyForFinish(ctx context.Context, log dlog.Logger, record wor
 			// THE LEASE IS THE ARBITER, so the refusal states it even when
 			// the quiet check read the lease as gone or as a finish's own
 			// (another finish of the workspace is under way).
-			blocked = &footer.FinishBlocked{Reason: "lease_held", LeaseHolder: held.Holder.String(), Detail: leaseHeldDetail(held.Holder)}
+			blocked = &viewapi.FinishBlocked{Reason: "lease_held", LeaseHolder: held.Holder.String(), Detail: leaseHeldDetail(held.Holder)}
 		}
 		return nil, v.refuseBlockedFinish(log, ws, blocked)
 	default:
@@ -405,7 +405,7 @@ func isFinishRefusal(err error) bool {
 
 // refuseBlockedFinish stands BLOCKED in the footer and answers the finish's
 // `blocked` refusal.
-func (v *verbs) refuseBlockedFinish(log dlog.Logger, ws ids.WorkspaceID, blocked *footer.FinishBlocked) error {
+func (v *verbs) refuseBlockedFinish(log dlog.Logger, ws ids.WorkspaceID, blocked *viewapi.FinishBlocked) error {
 	v.deps.Footer.SetFinishing(ws, blocked)
 	// `blocked` IS A LANDED FinishWorkspaceError ARM, so this refusal is an
 	// ordinary answer the client reads, not a warning.

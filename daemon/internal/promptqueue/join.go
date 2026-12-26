@@ -8,6 +8,7 @@ import (
 
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // A PROMPT THAT ADDS TO THE RUNNING WORK JOINS THE RUNNING TURN (owner ruling,
@@ -326,7 +326,7 @@ func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, r
 		}
 		return joinSendRefused, err
 	}
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{Stage: footer.StageAfterToolCall})
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{Stage: viewapi.StageAfterToolCall})
 	handOver(sub.WS, success, watcher)
 	q.recordWork(ctx, sub.WS, log)
 	log.Info(opJoin, "sent the prompt to join the running turn after its current tool call; nothing was interrupted", dlog.Context{"cause": cause})
@@ -703,7 +703,7 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 // prompt that now runs as its own turn: the turn it was sent to join ended
 // without folding it in.
 func (q *queue) onJoinedTurnStood(ws ids.WorkspaceID, joined joiningPrompt, log dlog.Logger) {
-	started := &footer.TurnStarted{ID: joined.turn, At: q.deps.Now(), Act: footer.ActPrompt}
+	started := &viewapi.TurnStarted{ID: joined.turn, At: q.deps.Now(), Act: viewapi.ActPrompt}
 	q.deps.Footer.SetTurn(ws, started)
 	q.deps.Sidebar.SetTurn(ws, started)
 	q.ackTurn(ws)

@@ -7,17 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
@@ -78,7 +79,7 @@ func liveRegistry(r sidebar.Resolver, reg sidebar.Registry) {
 // turn runs.
 func working(r sidebarResolver, ws ids.WorkspaceID) {
 	liveSession(r, ws)
-	r.SetTurn(ws, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(ws, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.AckTurn(ws)
 }
 
@@ -1104,15 +1105,15 @@ func TestAMergeInTheQueueDrawsItsVisibility(t *testing.T) {
 	tests := []struct {
 		name   string
 		folded bool
-		facts  footer.MergeFacts
+		facts  mergeapi.MergeFacts
 		want   string
 	}{
 		{name: "an actively merging workspace under a fold is visible", folded: true,
-			facts: footer.MergeFacts{State: "merging", Step: footer.StepTesting}, want: "unselected_visible"},
+			facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting}, want: "unselected_visible"},
 		{name: "a waiting merge under a fold is not visible", folded: true,
-			facts: footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
+			facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
 		{name: "a waiting merge no fold covers is not visible", folded: false,
-			facts: footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
+			facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1222,7 +1223,7 @@ func TestAFoldedRepositorysLeadIsVisibleWhileItAwaitsTheUser(t *testing.T) {
 			edit: asking,
 			act: func(t *testing.T, r sidebarResolver, lead ids.WorkspaceID) {
 				liveSession(r, lead)
-				footerOf(t, r).SetColdGate(lead, footer.ColdGate{Standing: true})
+				footerOf(t, r).SetColdGate(lead, viewapi.FooterColdGate{Standing: true})
 				r.FooterStatusChanged(lead)
 			},
 			want: visibilitystate.NotVisible},

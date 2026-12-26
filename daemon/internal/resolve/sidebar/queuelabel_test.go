@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
@@ -42,7 +42,7 @@ func newLabelFixture(t *testing.T, stored *workspacestate.QueueLabel) *labelFixt
 		}
 	}
 	f.SetRegistry(reg)
-	f.SetMerge("w-wait-1", footer.MergeFacts{State: "queued", QueuedAt: labelQueued, Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
+	f.SetMerge("w-wait-1", mergeapi.MergeFacts{State: "queued", QueuedAt: labelQueued, Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
 	return f
 }
 
@@ -115,7 +115,7 @@ func TestAnAdmittedMergesTimerCountsItsStep(t *testing.T) {
 
 	// Act: its rebase ends and its tests start.
 	f.clk.AdvanceTo(epoch.Add(2 * time.Minute))
-	f.SetMerge("w-wait-1", footer.MergeFacts{State: "merging", QueuedAt: labelQueued, Step: footer.StepTesting})
+	f.SetMerge("w-wait-1", mergeapi.MergeFacts{State: "merging", QueuedAt: labelQueued, Step: mergeapi.StepTesting})
 
 	// Assert
 	if got := f.since(t); !got.Equal(f.clk.Now()) {
@@ -161,7 +161,7 @@ func TestARestartKeepsTheInstantOfAMergesLabel(t *testing.T) {
 			if len(f.told) != 0 {
 				t.Fatalf("labels told before the queue was = %v, want none", f.told)
 			}
-			f.SetMerge("w-wait-1", footer.MergeFacts{State: "merging", QueuedAt: labelQueued})
+			f.SetMerge("w-wait-1", mergeapi.MergeFacts{State: "merging", QueuedAt: labelQueued})
 
 			// Act
 			f.queue(now, tt.entry)

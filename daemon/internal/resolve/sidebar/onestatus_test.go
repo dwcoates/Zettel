@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -89,7 +91,7 @@ func (s *surfaces) link(state shimclient.LinkState) {
 
 // startTurn accepts a prompt's turn on both.
 func (s *surfaces) startTurn() {
-	s.startAct(footer.ActPrompt)
+	s.startAct(viewapi.ActPrompt)
 }
 
 // endTurn delivers the main agent's terminal to both, and the daemon's own
@@ -179,9 +181,9 @@ var linkCases = []linkCase{
 
 // domainFault is a standing fault of kind as the health partition hands it to
 // the footer.
-func domainFault(id, kind string) footer.Fault {
+func domainFault(id, kind string) viewapi.Fault {
 	cell, _ := health.FaultFooterCell(kind, false)
-	return footer.Fault{ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, Detail: "detail", At: epoch}
+	return viewapi.Fault{ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, Detail: "detail", At: epoch}
 }
 
 // turnCase is one turn state.
@@ -328,11 +330,11 @@ func (s *surfaces) apiError() {
 
 // mergeStates is every state the merge orchestrator states, "none" included,
 // each with the step or area the orchestrator states beside it.
-var mergeStates = map[string]footer.MergeFacts{
+var mergeStates = map[string]mergeapi.MergeFacts{
 	"none":    {State: "none"},
-	"queued":  {State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1},
-	"merging": {State: "merging", Step: footer.StepTesting},
-	"failed":  {State: "failed", FailedArea: footer.FailedConflicts},
+	"queued":  {State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1},
+	"merging": {State: "merging", Step: mergeapi.StepTesting},
+	"failed":  {State: "failed", FailedArea: mergeapi.FailedConflicts},
 	"merged":  {State: "merged"},
 }
 
@@ -576,19 +578,19 @@ func TestTheFooterAndTheRosterAgreeWhereTheWalkNeverReaches(t *testing.T) {
 		}},
 		{name: "a standing cold gate", wantFooter: "waiting/cold_gate", want: "cold_gate", apply: func(t *testing.T, s *surfaces) {
 			s.ackedTurn()
-			s.footer.SetColdGate(theWS, footer.ColdGate{Standing: true})
+			s.footer.SetColdGate(theWS, viewapi.FooterColdGate{Standing: true})
 		}},
 		{name: "a refused close", wantFooter: "finishing/blocked", want: "finishing", apply: func(t *testing.T, s *surfaces) {
-			s.footer.SetFinishing(theWS, &footer.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
+			s.footer.SetFinishing(theWS, &viewapi.FinishBlocked{Reason: "held_prompts", Detail: "a prompt is held"})
 		}},
 		{name: "a daemon-scoped fault", wantFooter: "zettel_fault/daemon_impaired", want: "daemon_impaired", apply: func(t *testing.T, s *surfaces) {
 			s.footer.OpenFault("", footerFault(t, "fault-1", health.KindWsmReadOnly, true))
 		}},
 		{name: "a clear running", wantFooter: "working/clearing", want: "clearing", apply: func(t *testing.T, s *surfaces) {
-			s.startAct(footer.ActClear)
+			s.startAct(viewapi.ActClear)
 		}},
 		{name: "a compaction running", wantFooter: "working/compacting", want: "compacting", apply: func(t *testing.T, s *surfaces) {
-			s.startAct(footer.ActCompact)
+			s.startAct(viewapi.ActCompact)
 		}},
 		{name: "detached work outliving a read turn end", wantFooter: "background", want: "idle_async", apply: func(t *testing.T, s *surfaces) {
 			s.startTurn()
@@ -654,8 +656,8 @@ func footerShape(status *frontendv1.FooterStatus) string {
 }
 
 // startAct accepts a turn of the given act on both.
-func (s *surfaces) startAct(act footer.SessionAct) {
-	turn := &footer.TurnStarted{At: epoch, Act: act}
+func (s *surfaces) startAct(act viewapi.SessionAct) {
+	turn := &viewapi.TurnStarted{At: epoch, Act: act}
 	s.footer.SetTurn(theWS, turn)
 	s.roster.SetTurn(theWS, turn)
 }

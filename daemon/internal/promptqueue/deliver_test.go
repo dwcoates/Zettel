@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
 )
 
@@ -166,7 +166,7 @@ func TestDeliverHandsTheOpenedTurnToTheWatcher(t *testing.T) {
 func TestDeliverPublishesSubmittingToTheFooterBeforeTheShim(t *testing.T) {
 	// Arrange: capture what the footer holds AT the moment StartTurn is entered.
 	h := newHarness(t)
-	var footerAtShim []*footer.TurnStarted
+	var footerAtShim []*viewapi.TurnStarted
 	h.sender.startHook = func() { footerAtShim = h.footer.startedTurns() }
 
 	// Act
@@ -403,7 +403,7 @@ func TestDeliveringAPromptTellsTheRosterATurnIsRunning(t *testing.T) {
 	if len(turns) != 1 || turns[0] == nil {
 		t.Fatalf("roster turn facts = %v, want exactly one accepted turn", turns)
 	}
-	if turns[0].Act != footer.ActPrompt {
+	if turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("roster act = %v, want the ordinary prompt", turns[0].Act)
 	}
 }

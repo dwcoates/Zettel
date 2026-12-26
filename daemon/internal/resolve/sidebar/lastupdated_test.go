@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 )
@@ -112,7 +112,7 @@ func TestAStatusChangeIsStampedAndReportedOnce(t *testing.T) {
 	clk.Advance(time.Hour)
 
 	// Act: the arm moves from ready to submitting.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	row := onlyRow(t, r)
@@ -152,7 +152,7 @@ func TestADurableStatusChangeLaterThanTheLiveOneWins(t *testing.T) {
 	clk.Advance(time.Hour)
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	if got := onlyRow(t, r).GetLastUpdated().GetAtMs(); got != durable.UnixMilli() {

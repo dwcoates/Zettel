@@ -10,9 +10,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -20,7 +22,6 @@ import (
 	"zettel/daemon/internal/deployedversion"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
@@ -361,7 +362,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Act
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert
 	if !inSink {
@@ -951,7 +952,7 @@ func TestOnActivityRendersOnlyWhenItChangesTheRowsFacts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			r := live(t, arrange(t))
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch})
 			tt.before(r)
 			before := len(dlog.FilterRecords(r.surfaces.Records(), dlog.RecordQuery{Operation: "daemon.sidebar.on_activity"}))
 
@@ -1340,7 +1341,7 @@ func TestTheMarkSinkIsToldEachArmMoveWithItsCanonicalColor(t *testing.T) {
 	r, reports := markSinkResolver(t)
 
 	// Act: the arm moves from ready to submitting.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert
 	want := markReport{ws: theWS, mark: sidebar.Mark{Arm: "submitting", Tone: testTone("submitting")}}
@@ -1434,8 +1435,8 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 	queue := func() sidebar.MergeQueue {
 		return sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w1", "w2"}, Line: []sidebar.QueueEntry{{Workspace: "w1", Admitted: true}, {Workspace: "w2"}}}
 	}
-	waiting := func(place int) footer.MergeFacts {
-		return footer.MergeFacts{State: "queued", QueuedAt: epoch, Step: footer.StepEnqueued, QueuePlace: place, QueueWaiting: 5}
+	waiting := func(place int) mergeapi.MergeFacts {
+		return mergeapi.MergeFacts{State: "queued", QueuedAt: epoch, Step: mergeapi.StepEnqueued, QueuePlace: place, QueueWaiting: 5}
 	}
 	tests := []struct {
 		name    string
@@ -1462,7 +1463,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 2, Total: 2}})
 		}, renders: 1},
 		{name: "a merge at work on another step", act: func(r sidebarResolver, _ *scriptedFooter) {
-			r.SetMerge("w1", footer.MergeFacts{State: "merging", Step: footer.StepDeploying})
+			r.SetMerge("w1", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepDeploying})
 		}, renders: 1},
 		{name: "a merge whose footer moved with it", act: func(r sidebarResolver, foot *scriptedFooter) {
 			foot.state("w2", footerReading{status: awaitingFreeStatus()})
@@ -1474,7 +1475,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 			// Arrange
 			r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(
 				workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three"), workspace("w4", "four")))
-			r.SetMerge("w1", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
+			r.SetMerge("w1", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
 			r.SetMerge("w2", waiting(2))
 			r.SetMergeQueue(theRepo, queue())
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w3"}})
@@ -1515,7 +1516,7 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
 		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimclient.LinkConnected) }, want: moved},
 		{name: "the workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged(theWS) }, want: moved},
-		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, footer.MergeFacts{}) }, want: moved},
+		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, mergeapi.MergeFacts{}) }, want: moved},
 		{name: "another workspace's change, then its own footer publishing what stood", act: func(r sidebarResolver) {
 			r.OnLink("w2", shimclient.LinkConnected)
 			r.FooterStatusChanged(theWS)
@@ -1564,7 +1565,7 @@ func TestAnInteractionThatViewsNothingOwesItsRowTheInstant(t *testing.T) {
 		since func(r sidebarResolver)
 	}{
 		{name: "before the last turn started", since: func(r sidebarResolver) {
-			r.SetTurn(theWS, &footer.TurnStarted{At: since, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: since, Act: viewapi.ActPrompt})
 		}},
 		{name: "before a draft was left", since: func(r sidebarResolver) { r.SetUnviewed(theWS, since) }},
 	}

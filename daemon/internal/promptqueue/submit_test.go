@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
@@ -568,7 +568,7 @@ func TestARevivalPendingHoldRaisesTheRostersTurnAtAcceptance(t *testing.T) {
 	if len(turns) != 1 || turns[0] == nil {
 		t.Fatalf("roster turns = %+v, want exactly one accepted prompt turn at acceptance", turns)
 	}
-	if turns[0].Act != footer.ActPrompt {
+	if turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("roster turn act = %d, want a prompt", turns[0].Act)
 	}
 	if got := h.sender.started(); len(got) != 0 {
@@ -617,7 +617,7 @@ func TestARevivalPendingHoldRaisesTheFootersTurnAtAcceptance(t *testing.T) {
 
 	// Assert
 	turns := h.footer.startedTurns()
-	if len(turns) != 1 || turns[0] == nil || turns[0].Act != footer.ActPrompt {
+	if len(turns) != 1 || turns[0] == nil || turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("footer turns = %+v, want exactly one accepted prompt turn at acceptance", turns)
 	}
 }
@@ -2360,22 +2360,22 @@ func TestDeliveringAnswersFalseWithNothingDelivered(t *testing.T) {
 }
 
 func TestHoldAndRevive(t *testing.T) {
-	compact := footer.ActCompact
+	compact := viewapi.ActCompact
 	tests := []struct {
 		name       string
 		cause      revivalCause
-		act        footer.SessionAct
+		act        viewapi.SessionAct
 		putHeldErr error
 		wantErr    bool
 		wantHeld   bool
 		wantCauses []shimlife.StartCause
-		wantTurn   *footer.SessionAct
+		wantTurn   *viewapi.SessionAct
 	}{
-		{name: "a load revival holds the entry and tells the status of its turn", cause: revivalLoad, act: footer.ActCompact,
+		{name: "a load revival holds the entry and tells the status of its turn", cause: revivalLoad, act: viewapi.ActCompact,
 			wantHeld: true, wantCauses: []shimlife.StartCause{shimlife.StartPrompt}, wantTurn: &compact},
-		{name: "a settings revival holds the entry and takes no turn", cause: revivalSettings, act: footer.ActPrompt,
+		{name: "a settings revival holds the entry and takes no turn", cause: revivalSettings, act: viewapi.ActPrompt,
 			wantHeld: true, wantCauses: []shimlife.StartCause{shimlife.StartSettings}},
-		{name: "a hold that cannot be written starts nothing", cause: revivalLoad, act: footer.ActPrompt,
+		{name: "a hold that cannot be written starts nothing", cause: revivalLoad, act: viewapi.ActPrompt,
 			putHeldErr: errors.New("disk full"), wantErr: true},
 	}
 	for _, tc := range tests {
@@ -2404,7 +2404,7 @@ func TestHoldAndRevive(t *testing.T) {
 			if !reflect.DeepEqual(h.reviveCauses, tc.wantCauses) {
 				t.Fatalf("revival causes = %v, want %v", h.reviveCauses, tc.wantCauses)
 			}
-			var gotTurn *footer.SessionAct
+			var gotTurn *viewapi.SessionAct
 			if len(h.footer.turns) > 0 && h.footer.turns[0] != nil {
 				gotTurn = &h.footer.turns[0].Act
 			}

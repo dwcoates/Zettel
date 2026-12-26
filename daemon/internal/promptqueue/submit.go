@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -504,7 +504,7 @@ func (q *queue) refuseAtColdGate(ctx context.Context, ws ids.WorkspaceID, op, wh
 // the turn it minted, and the revival releases the hold when the session is
 // up, delivering it down the ordinary path.
 func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logger) (Disposition, error) {
-	return q.holdAndRevive(ctx, sub, revivalLoad, footer.ActPrompt, log)
+	return q.holdAndRevive(ctx, sub, revivalLoad, viewapi.ActPrompt, log)
 }
 
 // holdAndRevive is the ONE way an entry whose workspace has no shim waits for
@@ -513,7 +513,7 @@ func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logge
 // (holdForRevival) and every session act (holdActForRevival) come through
 // here, so the two cannot drift. A settings revival takes no turn: a pick is
 // no turn, and the roster must not read `submitting` for it.
-func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act viewapi.SessionAct, log dlog.Logger) (Disposition, error) {
 	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect, forSession: sub.Act == nil}, log)
 	if err != nil {
 		return Disposition{}, err
@@ -530,7 +530,7 @@ func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCa
 	// outranks this while the route is coming up, so the walk is now
 	// `none` -> `init` -> `submitting` -> `thinking`.
 	if cause != revivalSettings {
-		q.setTurn(sub.WS, &footer.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: act})
+		q.setTurn(sub.WS, &viewapi.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: act})
 	}
 	q.reviveInBackground(context.WithoutCancel(ctx), sub.WS, cause, log)
 	return disposition, nil

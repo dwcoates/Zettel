@@ -3,9 +3,10 @@ package sidebar_test
 import (
 	"testing"
 
-	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // oneShotWorkspace is the test workspace, created as a one-shot.
@@ -17,7 +18,7 @@ func oneShotWorkspace() workspacestate.Workspace {
 
 // prompt starts an ordinary prompt's turn.
 func prompt(r sidebarResolver) {
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 }
 
 // endTurn ends the turn in flight as completed.
@@ -26,10 +27,10 @@ func endTurn(r sidebarResolver) {
 }
 
 // mergeFacts builds merge facts in the given state.
-func mergeFacts(state string) footer.MergeFacts {
-	facts := footer.MergeFacts{State: state}
+func mergeFacts(state string) mergeapi.MergeFacts {
+	facts := mergeapi.MergeFacts{State: state}
 	if state == "queued" {
-		facts.Step = footer.StepEnqueued
+		facts.Step = mergeapi.StepEnqueued
 	}
 	return facts
 }

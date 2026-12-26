@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -1510,11 +1511,11 @@ func (f *fakeFeed) turnSender(turn ids.TurnID) (*ids.WorkspaceID, bool) {
 type fakeSidebar struct {
 	Sidebar
 	mu    sync.Mutex
-	turns []*footer.TurnStarted
+	turns []*viewapi.TurnStarted
 	ends  []sessionwatcher.TurnClose
 }
 
-func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *footer.TurnStarted) {
+func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turns = append(f.turns, turn)
@@ -1529,10 +1530,10 @@ func (f *fakeSidebar) SetTurnEnded(_ ids.WorkspaceID, how sessionwatcher.TurnClo
 }
 
 // rosterTurns answers the recorded roster turn facts.
-func (f *fakeSidebar) rosterTurns() []*footer.TurnStarted {
+func (f *fakeSidebar) rosterTurns() []*viewapi.TurnStarted {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]*footer.TurnStarted(nil), f.turns...)
+	return append([]*viewapi.TurnStarted(nil), f.turns...)
 }
 
 // rosterEnds answers the recorded turn-end facts.
@@ -1561,8 +1562,8 @@ type fakeFooter struct {
 	footer.Resolver
 	mu           sync.Mutex
 	interrupting []bool
-	turns        []*footer.TurnStarted
-	submissions  []footer.Submission
+	turns        []*viewapi.TurnStarted
+	submissions  []viewapi.FooterSubmission
 	retrying     bool
 	// vendorBlock is the standing mid-session vendor block the test stood
 	// with standVendorBlock, empty when none stands.
@@ -1630,31 +1631,31 @@ func (f *fakeFooter) standRetry() {
 }
 
 // OnSubmission records a move of a prompt's delivery the queue reported.
-func (f *fakeFooter) OnSubmission(_ ids.WorkspaceID, sub footer.Submission) {
+func (f *fakeFooter) OnSubmission(_ ids.WorkspaceID, sub viewapi.FooterSubmission) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.submissions = append(f.submissions, sub)
 }
 
 // submissionStages answers the recorded submissions.
-func (f *fakeFooter) submissionStages() []footer.Submission {
+func (f *fakeFooter) submissionStages() []viewapi.FooterSubmission {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]footer.Submission(nil), f.submissions...)
+	return append([]viewapi.FooterSubmission(nil), f.submissions...)
 }
 
 // SetTurn records what the queue told the footer a turn carries.
-func (f *fakeFooter) SetTurn(_ ids.WorkspaceID, turn *footer.TurnStarted) {
+func (f *fakeFooter) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turns = append(f.turns, turn)
 }
 
 // startedTurns answers the recorded turn facts.
-func (f *fakeFooter) startedTurns() []*footer.TurnStarted {
+func (f *fakeFooter) startedTurns() []*viewapi.TurnStarted {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]*footer.TurnStarted(nil), f.turns...)
+	return append([]*viewapi.TurnStarted(nil), f.turns...)
 }
 
 func (f *fakeFooter) SetInterrupting(_ ids.WorkspaceID, on bool) {

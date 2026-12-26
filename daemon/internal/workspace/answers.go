@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -304,7 +303,7 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 	}
 	v.deps.Feed.RetireRow(ws, rootFeed(), coldGateRowID(ws, served.VendorSessionID))
 
-	v.spendingColdGate(ws, choice, footer.CompactionRequestLine(choice, served.Detail))
+	v.spendingColdGate(ws, choice, viewapi.CompactionRequestLine(choice, served.Detail))
 	log.Info(opColdGate, "answering the cold gate: {choice}", dlog.Context{"choice": choice})
 
 	// THE RE-OPEN IS A SESSION BRING-UP, not a bare shim call, so it goes
@@ -320,7 +319,7 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 		// words the phase itself, the summarizer's spend included, exactly as
 		// it words the same phase arriving on the session stream.
 		OnPhase: func(progress *conversationv1.SessionCompactionProgress) {
-			v.deps.Footer.SetColdGateAnswer(ws, &footer.ColdGateAnswer{Choice: choice, Progress: progress})
+			v.deps.Footer.SetColdGateAnswer(ws, &viewapi.ColdGateAnswer{Choice: choice, Progress: progress})
 		},
 	}, func(runCtx context.Context, err error) {
 		outcome := v.coldGateSettled(runCtx, log, ws, served.VendorSessionID, choice, err)
@@ -393,7 +392,7 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		// line gone first, the footer would draw the still-standing gate for
 		// one push: a gate the user already answered, shown again.
 		v.deps.Cards.EndColdGate(ws, vendorSessionID)
-		v.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: false})
+		v.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: false})
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
 		// AND THE STRIP STOPS SAYING IT TOO. The re-open starts a session, so
 		// the topbar's own session facts arrive on its heels and the full view
@@ -455,7 +454,7 @@ type ColdGateAnswerSettled struct {
 
 // spendingColdGate publishes one line of the act a gate's answer is spending.
 func (v *verbs) spendingColdGate(ws ids.WorkspaceID, choice, line string) {
-	v.deps.Footer.SetColdGateAnswer(ws, &footer.ColdGateAnswer{Choice: choice, Request: line})
+	v.deps.Footer.SetColdGateAnswer(ws, &viewapi.ColdGateAnswer{Choice: choice, Request: line})
 }
 
 // coldRemediation translates the answered gate into the shim's remediation,
@@ -542,11 +541,11 @@ func servedScope(scopes []conversationv1.SessionCompactScope, want conversationv
 func coldChoiceName(answer *zettelv1.AnswerColdGateRequest) string {
 	switch answer.GetChoice().(type) {
 	case *zettelv1.AnswerColdGateRequest_Pay:
-		return footer.ChoicePay
+		return viewapi.ChoicePay
 	case *zettelv1.AnswerColdGateRequest_Clear:
-		return footer.ChoiceClear
+		return viewapi.ChoiceClear
 	case *zettelv1.AnswerColdGateRequest_Compact:
-		return footer.ChoiceCompact
+		return viewapi.ChoiceCompact
 	default:
 		return "none"
 	}

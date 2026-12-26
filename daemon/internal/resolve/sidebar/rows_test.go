@@ -8,15 +8,16 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
@@ -230,7 +231,7 @@ func TestTheWhenColumnReadsNoTurnRunning(t *testing.T) {
 			name:   "an accepted turn before its link is seen",
 			record: func(*workspacestate.Workspace) {},
 			arrange: func(_ *testing.T, r sidebarResolver) {
-				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+				r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			},
 		},
 		{
@@ -297,7 +298,7 @@ func TestTheWhenColumnStartsCountingOnceTheTurnsLinkIsSeen(t *testing.T) {
 	// Arrange: the turn is accepted before the shim link is seen, so the
 	// strip's clock has not started.
 	r := arrange(t)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Act.
 	live(t, r)
@@ -311,7 +312,7 @@ func TestTheWhenColumnStartsCountingOnceTheTurnsLinkIsSeen(t *testing.T) {
 func TestTheWhenColumnStopsCountingWhenTheTurnEnds(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Act.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -326,11 +327,11 @@ func TestTheWhenColumnCountsASyncMergeFromItsQueueInstant(t *testing.T) {
 	queued := epoch.Add(time.Hour)
 	tests := []struct {
 		name  string
-		facts footer.MergeFacts
+		facts mergeapi.MergeFacts
 	}{
-		{name: "a merge waiting in line", facts: footer.MergeFacts{State: "queued", QueuedAt: queued, Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}},
-		{name: "a merge waiting for the workspace to fall free", facts: footer.MergeFacts{State: "merging", QueuedAt: queued, Step: footer.StepAwaitingFree}},
-		{name: "a merge being worked on", facts: footer.MergeFacts{State: "merging", QueuedAt: queued, Step: footer.StepTesting}},
+		{name: "a merge waiting in line", facts: mergeapi.MergeFacts{State: "queued", QueuedAt: queued, Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}},
+		{name: "a merge waiting for the workspace to fall free", facts: mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepAwaitingFree}},
+		{name: "a merge being worked on", facts: mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepTesting}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -354,10 +355,10 @@ func TestTheWhenColumnCountsTheMergeRatherThanTheTurnItRuns(t *testing.T) {
 	// Arrange: a merge's own turn (its fixing prompt) runs while it stands.
 	r := live(t, arrange(t))
 	queued := epoch.Add(time.Hour)
-	r.SetMerge(theWS, footer.MergeFacts{State: "merging", QueuedAt: queued, Step: footer.StepFixing, Attempt: 1, MaxAttempts: 3})
+	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepFixing, Attempt: 1, MaxAttempts: 3})
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch.Add(2 * time.Hour), Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch.Add(2 * time.Hour), Act: viewapi.ActPrompt})
 
 	// Assert.
 	if got := onlyRow(t, r).GetWhen().GetSyncMerging().GetStartedAtMs(); got != queued.UnixMilli() {
@@ -368,16 +369,16 @@ func TestTheWhenColumnCountsTheMergeRatherThanTheTurnItRuns(t *testing.T) {
 func TestTheWhenColumnStopsCountingTheMergeOnceItLeaves(t *testing.T) {
 	tests := []struct {
 		name  string
-		facts footer.MergeFacts
+		facts mergeapi.MergeFacts
 	}{
-		{name: "a failed merge", facts: footer.MergeFacts{State: "failed", FailedArea: footer.FailedTests}},
-		{name: "a merge taken off the queue", facts: footer.MergeFacts{State: "none"}},
+		{name: "a failed merge", facts: mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedTests}},
+		{name: "a merge taken off the queue", facts: mergeapi.MergeFacts{State: "none"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			r := live(t, arrange(t))
-			r.SetMerge(theWS, footer.MergeFacts{State: "merging", QueuedAt: epoch, Step: footer.StepTesting})
+			r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: epoch, Step: mergeapi.StepTesting})
 
 			// Act.
 			r.SetMerge(theWS, tc.facts)
@@ -439,7 +440,7 @@ func TestMergedBeatsARunningTurnInTheWhenColumn(t *testing.T) {
 	r := live(t, arrange(t, ws))
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert: that the workspace is done is the more interesting fact.
 	row := rowFor(mergedRows(t, r), string(theWS))
@@ -456,7 +457,7 @@ func TestABackloggedRowCountsItsRunningTurnAsAnOpenRowDoes(t *testing.T) {
 	r := live(t, arrange(t, ws))
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert: the standard row's column (A17), never the hide.
 	row := backlogRows(latest(t, r))[0]
@@ -755,7 +756,7 @@ func TestAKilledSessionsRowIsNotFinished(t *testing.T) {
 func finished(t *testing.T, r sidebarResolver) sidebarResolver {
 	t.Helper()
 	live(t, r)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	if got := statusName(onlyRow(t, r)); got != "done" {
 		t.Fatalf("status = %q, want done — the arrangement did not finish the turn", got)
@@ -772,13 +773,13 @@ func TestRowStatesItsLiveDetachedWork(t *testing.T) {
 	}{
 		{name: "an unread turn end with detached work states it", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, wantStatus: "idle_async", wantLive: true},
 		{name: "idle_async states it", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 			r.SetInteracted(theWS, afterTurnEnd)
@@ -788,7 +789,7 @@ func TestRowStatesItsLiveDetachedWork(t *testing.T) {
 		}, wantStatus: "done", wantLive: false},
 		{name: "an emptied live-work set clears it", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 			r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
@@ -817,18 +818,18 @@ func TestRowStatesItsLiveDetachedWork(t *testing.T) {
 func TestATurnsEndLeavesTheViewedMarkerAsItStood(t *testing.T) {
 	cases := []struct {
 		name       string
-		act        footer.SessionAct
+		act        viewapi.SessionAct
 		how        sidebar.TurnClose
 		wantStatus string
 	}{
-		{name: "a completed compaction", act: footer.ActCompact, how: promptstate.CloseCompleted, wantStatus: "done"},
-		{name: "a completed prompt", act: footer.ActPrompt, how: promptstate.CloseCompleted, wantStatus: "done"},
+		{name: "a completed compaction", act: viewapi.ActCompact, how: promptstate.CloseCompleted, wantStatus: "done"},
+		{name: "a completed prompt", act: viewapi.ActPrompt, how: promptstate.CloseCompleted, wantStatus: "done"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: the user interacted while the turn ran.
 			r := live(t, arrange(t))
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: tc.act})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: tc.act})
 			r.SetInteracted(theWS, afterTurnEnd)
 
 			// Act.
@@ -850,7 +851,7 @@ func TestATurnsEndLeavesTheViewedMarkerAsItStood(t *testing.T) {
 func TestATurnsEndIsRecordedNamingItsContextCut(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActClear})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActClear})
 
 	// Act.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -867,7 +868,7 @@ func TestATurnsEndIsRecordedNamingItsContextCut(t *testing.T) {
 func TestTheBackgroundEndingLeavesTheViewedMarkerStanding(t *testing.T) {
 	// Arrange: the user interacted with the idle_async row.
 	r := live(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd)
@@ -947,7 +948,7 @@ func TestAStatusChangeClearsTheViewedMarker(t *testing.T) {
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Act: new activity, from an origin the editor never told the roster about.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert: new activity is not something the user has already seen.
 	row := onlyRow(t, r)
@@ -963,7 +964,7 @@ func TestAViewedMarkerClearedByAStatusChangeStaysClearedBackOnDone(t *testing.T)
 	// Arrange: a viewed, done row that took another turn.
 	r := finished(t, arrange(t))
 	r.SetInteracted(theWS, afterTurnEnd)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Act: that turn finishes too.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -997,12 +998,12 @@ func TestAnotherWorkspacesStatusChangeLeavesThisMarkerStanding(t *testing.T) {
 	r := arrange(t, workspace(string(theWS), "one"), workspace("w2", "two"))
 	r.OnLink(theWS, shimclient.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Act: the OTHER workspace takes a turn.
-	r.SetTurn(ids.WorkspaceID("w2"), &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(ids.WorkspaceID("w2"), &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert: the reset is per row, never roster-wide.
 	row := rowFor(repoRows(t, latest(t, r)), string(theWS))
@@ -1127,20 +1128,20 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		{name: "ready", arrange: func(t *testing.T, r sidebarResolver) { live(t, r) }, want: "ready"},
 		{name: "submitting", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 		}, want: "submitting"},
 		{name: "thinking", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.OnActivity(theWS, agent("a1"), &conversationv1.AgentActivity{})
 		}, want: "thinking"},
 		{name: "clearing", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActClear})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActClear})
 		}, want: "clearing"},
 		{name: "compacting", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActCompact})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActCompact})
 		}, want: "compacting"},
 		{name: "permission", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
@@ -1148,14 +1149,14 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		}, want: "permission"},
 		{name: "idle_async", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, want: "idle_async"},
 		{name: "done", arrange: func(t *testing.T, r sidebarResolver) { finished(t, r) }, want: "done"},
 		{name: "interrupted", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseKilled)
 		}, want: "interrupted"},
 		{name: "vendor_blocked", arrange: func(t *testing.T, r sidebarResolver) {
@@ -1180,15 +1181,15 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		}, want: "dead"},
 		{name: "merging", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, footer.MergeFacts{State: "merging", Step: footer.StepTesting})
+			r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
 		}, want: "merging"},
 		{name: "merge_queued", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
+			r.SetMerge(theWS, mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
 		}, want: "merge_queued"},
 		{name: "merge_failed", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.SetMerge(theWS, footer.MergeFacts{State: "failed", FailedArea: footer.FailedTests})
+			r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed", FailedArea: mergeapi.FailedTests})
 		}, want: "merge_failed"},
 	}
 	for _, tc := range cases {
@@ -1620,12 +1621,12 @@ func TestTheRowCarriesTheNewestTurnBoundary(t *testing.T) {
 			ws.MergeTurnStartedAt = tc.mergeTurn
 			r := live(t, arrange(t, ws))
 			if tc.syncMerges {
-				r.SetMerge(theWS, footer.MergeFacts{State: "merging", QueuedAt: queued, Step: footer.StepTesting})
+				r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", QueuedAt: queued, Step: mergeapi.StepTesting})
 			}
 
 			// Act.
 			if tc.runningAt != nil {
-				r.SetTurn(theWS, &footer.TurnStarted{At: *tc.runningAt, Act: footer.ActPrompt})
+				r.SetTurn(theWS, &viewapi.TurnStarted{At: *tc.runningAt, Act: viewapi.ActPrompt})
 			}
 
 			// Assert.
@@ -1664,7 +1665,7 @@ func TestTheRowCarriesTheNewestTurnStart(t *testing.T) {
 			ws.LastTurnEndedAt = tc.ended
 			r := live(t, arrange(t, ws))
 			if tc.runningAt != nil {
-				r.SetTurn(theWS, &footer.TurnStarted{At: *tc.runningAt, Act: footer.ActPrompt})
+				r.SetTurn(theWS, &viewapi.TurnStarted{At: *tc.runningAt, Act: viewapi.ActPrompt})
 			}
 
 			// Act.
@@ -1717,7 +1718,7 @@ func TestTheWhenColumnAndTheTurnBoundaryAgreeOnTheRunningTurn(t *testing.T) {
 	started := epoch.Add(2 * time.Hour)
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: started, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: started, Act: viewapi.ActPrompt})
 	running := onlyRow(t, r)
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	ended := onlyRow(t, r)

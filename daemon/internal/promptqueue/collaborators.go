@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
@@ -19,7 +19,7 @@ type Sidebar interface {
 	// what raises `submitting` the instant StartTurn is accepted, and what
 	// tells a `/clear` and a compaction apart from an ordinary prompt — the
 	// three draw different dots and only the daemon knows which act it sent.
-	SetTurn(ws ids.WorkspaceID, turn *footer.TurnStarted)
+	SetTurn(ws ids.WorkspaceID, turn *viewapi.TurnStarted)
 	// AckTurn records that the SHIM has taken the turn, which is what ends the
 	// row's `submitting` window. The shim's answer to StartTurn is the ack; a
 	// turn that then produces no activity at all still leaves `submitting`,

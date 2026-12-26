@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	"zettel/protohelpers/rosterwalk"
 
@@ -293,7 +295,7 @@ func (f *fanned) OnLiveWorkChanged(ws ids.WorkspaceID, live sidebar.LiveWorkSet)
 	f.Resolver.OnLiveWorkChanged(ws, live)
 }
 
-func (f *fanned) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
+func (f *fanned) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
 	f.bindFooter(ws)
 	f.footer.SetMerge(ws, facts)
 	f.Resolver.SetMerge(ws, facts)
@@ -366,7 +368,7 @@ func (f *fanned) openFault(ws ids.WorkspaceID, id, kind string) {
 	if !ok {
 		panic("no footer cell for fault kind " + kind)
 	}
-	f.footer.OpenFault(ws, footer.Fault{
+	f.footer.OpenFault(ws, viewapi.Fault{
 		ID: id, Kind: kind, Status: string(cell.Status), SubStatus: cell.SubStatus, At: epoch,
 	})
 }
