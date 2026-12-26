@@ -12,7 +12,7 @@ import { drawFeedChild } from "../../src/feed/child.js";
 import { branchLineInit } from "./branch-line.js";
 import type { EditorIngressEntry } from "../../src/held/editor-ingress.js";
 import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
-import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
@@ -84,6 +84,7 @@ import {
   FeedMergeSchema,
   FeedPageSchema,
   FeedResponseSchema,
+  FeedRowParentSchema,
   FeedRowSchema,
   FeedSelectionRowViewportSchema,
   FeedSelectionSchema,
@@ -636,6 +637,13 @@ export function faultEndingRow(id: string, turn: string, family: "vendorFault" |
       }),
     },
   });
+}
+
+/** ROW as drawn inside the merge tab TAB of a merge's sub-feed. */
+export function inTab(row: FeedRow, tab = "tab"): FeedRow {
+  const nested = clone(FeedRowSchema, row);
+  nested.parent = create(FeedRowParentSchema, { row: feedId(tab) });
+  return nested;
 }
 
 /**

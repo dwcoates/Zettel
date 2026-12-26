@@ -58,6 +58,7 @@ import {
   feedId,
   finalResponseRow,
   harness,
+  inTab,
   toolCallRow,
   type CountingTicker,
   childRow,
@@ -842,6 +843,16 @@ describe("createFeedController: the newest separation bounds the feed", () => {
     expect(drawnIds(host)).toEqual(["a", "cut"]);
   });
 
+  it("keeps a merge's tab when a compaction inside it arrives", () => {
+    // Arrange: a merge's sub-feed, one tab holding one row.
+    const { controller } = fixture();
+    controller.applyPage(page([mergeTabRow("t1"), inTab(responseRow("a"), "t1")]), "replace");
+    // Act
+    controller.upsert(inTab(separationRow("cut"), "t1"));
+    // Assert
+    expect(controller.rows().map((row) => row.id?.value)).toEqual(["t1", "a", "cut"]);
+  });
+
   it("stops offering older pages when a clear arrives", () => {
     // Arrange: a feed whose page had more above it.
     const { controller, host } = fixture();
@@ -1325,6 +1336,18 @@ describe("createFeedController: a live compaction re-reads the edge at its divid
     await settle();
     // Assert
     expect(h.calls.getFeedPage.map((ask) => ask.page.case)).toEqual(["first"]);
+  });
+
+  it("asks for nothing when the compaction is inside a merge's tab", async () => {
+    // Arrange
+    const h = harness({ getFeedPage: () => firstPageAnswer([separationRow("cut")], true) });
+    const { controller } = fixture(h);
+    controller.applyPage(page([mergeTabRow("t1")]), "replace");
+    // Act
+    controller.upsert(inTab(separationRow("cut"), "t1"));
+    await settle();
+    // Assert
+    expect(h.calls.getFeedPage).toEqual([]);
   });
 
   it("offers older pages from the divider even when the feed was at its start", async () => {

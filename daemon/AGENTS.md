@@ -1598,7 +1598,8 @@ and `daemon.feed.turn_head_adjacent` (DEBUG),
 
 THE FEED BEGINS AT THE NEWEST SEPARATION (`cleared`/`compacted`;
 `compaction_failed` bounds nothing; the one statement of which cuts bound is
-`internal/contextcut`). The bound is a delivery bound read off the row order
+`internal/contextcut`; a divider drawn inside a merge tab bounds nothing of the
+merge's sub-feed, `cutsFeed`). The bound is a delivery bound read off the row order
 (`resolve/feed/pages.go` `deliverable`/`boundHides`), and three rules keep a
 reader from ever being handed a row it will withhold:
 

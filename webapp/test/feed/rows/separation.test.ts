@@ -16,8 +16,9 @@ import {
   SEPARATION_ARMS,
   drawFeedSessionSeparation,
   separationBoundsFeed,
+  separationEndsHistory,
 } from "../../../src/feed/rows/separation.js";
-import { harness, rowContext, separationRow, userPromptRow } from "../harness.js";
+import { harness, inTab, rowContext, separationRow, userPromptRow } from "../harness.js";
 import { captureLogRecords, forwardedRecord } from "../../log-capture.js";
 import {
   BUBBLE_CAP_ATTRIBUTE,
@@ -477,6 +478,28 @@ describe("separationBoundsFeed", () => {
 
   it("a row that is not a separation bounds nothing", () => {
     expect(separationBoundsFeed(userPromptRow("p1", "hello"))).toBe(false);
+  });
+
+  it("a compaction inside a merge tab bounds nothing of its feed", () => {
+    expect(separationBoundsFeed(inTab(separationRow("cut", "compacted")))).toBe(false);
+  });
+
+  it("a clear inside a merge tab bounds nothing of its feed", () => {
+    expect(separationBoundsFeed(inTab(separationRow("cut", "cleared")))).toBe(false);
+  });
+});
+
+describe("separationEndsHistory", () => {
+  it("a clear ends the feed's history", () => {
+    expect(separationEndsHistory(separationRow("cut", "cleared"))).toBe(true);
+  });
+
+  it("a compaction does not", () => {
+    expect(separationEndsHistory(separationRow("cut", "compacted"))).toBe(false);
+  });
+
+  it("a clear inside a merge tab does not", () => {
+    expect(separationEndsHistory(inTab(separationRow("cut", "cleared")))).toBe(false);
   });
 });
 

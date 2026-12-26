@@ -442,7 +442,9 @@ the sink interfaces above plus daemon-fact setters:
   cannot disagree about it. A compaction's surviving account rides the divider
   row itself (`FeedContextCutCompacted.summary`), which is why the bound keeps
   the summary without keeping the conversation. `compaction_failed` cut nothing
-  and the worktree arms cut no context, so neither bounds anything. A history
+  and the worktree arms cut no context, so neither bounds anything, and a cut
+  drawn inside a merge tab (its row names the tab as parent) bounds nothing of
+  the merge's sub-feed, whose rows above it are the tabs. A history
   replay holds its publications until its page is placed, and a fork's
   inherited past rides its own plane and is never pushed (see AGENTS.md, "The
   feed never serves a row the newest cut withholds"). The mirror of an accepted prompt is a `user_prompt` row
