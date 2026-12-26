@@ -2,6 +2,7 @@ package keyedmutex
 
 import (
 	"context"
+	"sync"
 	"testing"
 )
 
@@ -73,18 +74,33 @@ func TestLockContextTakesAFreeMutexThoughItsContextEnded(t *testing.T) {
 	}
 }
 
+// waitedOn is a context that closes waiting the first time its end is waited
+// for, which LockContext does only once it found the mutex taken.
+type waitedOn struct {
+	context.Context
+	once    sync.Once
+	waiting chan struct{}
+}
+
+func (w *waitedOn) Done() <-chan struct{} {
+	w.once.Do(func() { close(w.waiting) })
+	return w.Context.Done()
+}
+
 func TestLockContextIsHandedTheMutexItWaitsFor(t *testing.T) {
 	// Arrange.
 	var set Set[string]
 	first := set.Lock("a")
 	held := make(chan bool, 1)
+	ctx := &waitedOn{Context: context.Background(), waiting: make(chan struct{})}
 	go func() {
-		release, ok := set.LockContext(context.Background(), "a")
+		release, ok := set.LockContext(ctx, "a")
 		if ok {
 			release()
 		}
 		held <- ok
 	}()
+	<-ctx.waiting
 
 	// Act.
 	first()

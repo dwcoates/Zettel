@@ -1220,6 +1220,12 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off stays until a successor or a later boot releases it",
 			dlog.WithCause(fields, err))
 		c.releaseKeptHold(ctx, ws, lease, fields)
+		// THE ROW WAS NEVER RELEASED (endDrain unset), so this daemon serves the
+		// workspace still, and its merges with it. Left marked as handed on,
+		// they were run by no daemon, for as long as this one ran.
+		if !endDrain {
+			c.takeMergesBack(ctx, ws, fields)
+		}
 		err = fmt.Errorf("rollout: reclaim %q: claim serving: %w", ws, err)
 		tellCarried(move, err)
 		return false, err

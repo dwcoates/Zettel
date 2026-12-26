@@ -88,6 +88,10 @@ type controller struct {
 	// answered: the queue repeats a take that failed): what
 	// adoptionHandsMerges tells the takeover's queue review apart by.
 	mergesHanded map[ids.WorkspaceID]bool
+	// noElders is set once this daemon is known to be the last one running
+	// (lastDaemonsDuties), before it settles the finished workspaces it holds
+	// (settleFinishedAlone).
+	noElders bool
 	// mergeHands serializes the hands of each workspace's merges
 	// (handMerges), so two adoptions ending together take them once.
 	mergeHands keyedmutex.Set[ids.WorkspaceID]

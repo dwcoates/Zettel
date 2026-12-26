@@ -1007,7 +1007,7 @@ type ShimFleet interface {
 	// (workspace.Fleet.StandDownInert).
 	StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)
 	// StandDownFinished stands down, under the workspace's start gate, the
-	// shim a finished workspace still has though no daemon holds it, answering
+	// shim a finished workspace still has, held here or by no daemon, answering
 	// its pid and true once it is stood down, and false when there is none to
 	// (workspace.Fleet.StandDownFinished).
 	StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error)

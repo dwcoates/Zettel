@@ -350,7 +350,14 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 		// session in a worktree this landing is about to remove by force.
 		release, err := r.o.holdClosing(ctx, op, closes)
 		if err != nil {
-			log.Error(op, "could not hold the merged workspace's directory for its close; the workspace is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
+			// A HOLD THAT FAILED WAS RECORDED AT ERROR by the gate itself; a wait
+			// that ran out is this landing's own bound, which the gate records as
+			// its caller's leaving, so it is this record's.
+			level := dlog.LevelInfo
+			if errors.Is(err, errDirectoryStillHeld) {
+				level = dlog.LevelError
+			}
+			log.Log(level, op, logsite.Msg("could not hold the merged workspace's directory for its close; the workspace is left open"), dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		}
 		// A LANDED FINISH IS RECORDED ONLY OVER A STAMPED LANDING: a finished
@@ -419,15 +426,22 @@ func (r *run) awaitsOwnedPullRequests(ctx context.Context, ws ids.WorkspaceID) (
 	return owns && !merged, nil
 }
 
+// errDirectoryStillHeld is why holdClosing's wait ended at its bound.
+var errDirectoryStillHeld = errors.New("another step still held the workspace's directory")
+
 // holdClosing holds the directory of WS, which a landing is about to finish,
 // until the answered release is called (Deps.HoldDirectory). It waits at most
 // as long as a landing's own removal of one worktree may take (letGoBound's
 // measure): what holds the directory otherwise is an open that restores it, or
 // another end of the same workspace, which removes it.
+//
+// ownEndBound COUNTS NO SUCH WAIT: nothing holds the directory of a workspace
+// a landing closes but a gesture on that same workspace. A transfer that meets
+// one is refused at its bound, taken back and offered again.
 func (o *orchestrator) holdClosing(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error) {
 	bound := o.gitStopBound() + o.terminalDrainBound()
 	bounded, cancel := context.WithTimeoutCause(ctx, bound,
-		fmt.Errorf("merge: the directory of %s was still held by another step after %s", ws, bound))
+		fmt.Errorf("merge: close %s: wait %s for its directory: %w", ws, bound, errDirectoryStillHeld))
 	defer cancel()
 	return o.deps.HoldDirectory(bounded, op, ws)
 }

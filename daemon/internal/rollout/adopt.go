@@ -1089,13 +1089,15 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	case claim.Finished && claim.Holder == "":
 		// A FINISHED WORKSPACE IS TAKEN UP ON ITS RECORD ALONE. Nobody serves
 		// it, so nothing is claimed to serve it, and nothing is dialed: a shim
-		// that still answers is the finish's to stop. What was handed over with
-		// it is taken up all the same, so its hold is drained and its carry
-		// retired, and calls for it are answered here.
+		// that still answers is the finish's to stop, and after it the last
+		// daemon's (settleFinishedAlone). What was handed over with it is taken
+		// up all the same, so its hold is drained and its carry retired, and
+		// calls for it are answered here.
 		c.log.Info(opAdopt, "the workspace is finished; it is taken up on its record, with nothing claimed and no shim dialed",
 			dlog.Merge(fields, dlog.Context{"row_claimed_for_older_incumbent": claim.Claimed}))
 		record.Finished = true
 		dial = false
+		c.settleFinishedAlone(ctx, ws, claim.Claimed, fields)
 	case !claim.Claimed:
 		err := fmt.Errorf("rollout: adopt %q: the incumbent %s took the workspace back: %w", ws, claim.Holder, ErrReclaimed)
 		c.log.Error(opAdopt, "the incumbent took the workspace back before this adoption claimed it; it is not adopted here",
@@ -1117,10 +1119,11 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			c.deps.Shims.ResumeWatchesFrom(ws, *resumeFrom)
 		}
 		dialErr = c.dialAdopted(ctx, ws, parked, fields)
-		if errors.Is(dialErr, wsm.ErrFinished) {
-			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL, whose own claim was
-			// refused: dialAdopted let go of the shim, and the rest is a
-			// finished workspace's adoption.
+		if stood := c.standDownLeftover(ctx, ws, fields); stood || errors.Is(dialErr, wsm.ErrFinished) {
+			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL'S END. The dial's own
+			// claim was refused and dialAdopted let go of the shim, or the finish
+			// came right after it; the shim is stopped either way, and the rest is
+			// a finished workspace's adoption.
 			record.Finished = true
 			dial, dialErr = false, nil
 		}
@@ -1810,6 +1813,11 @@ func (c *controller) lastDaemonsDuties(last lastdaemon.Last, promoted bool, wg *
 	// failed, is this daemon's alone all the same.
 	if promoted {
 		wsm.StateAlone(c.lifetime(context.Background()), c.deps.DB, last, c.log, opAdopt, fields)
+		// MARKED BEFORE THE RELEASE AND THE ORPHAN PASS'S LOOK, so an adoption
+		// that either comes too early for finds the mark (settleFinishedAlone).
+		c.mu.Lock()
+		c.noElders = true
+		c.unlock()
 		c.releaseFinishedServing(fields)
 		// BEFORE ANY ADOPTION BELOW READS A DIRECTORY.
 		c.finishInterruptedMoves(c.lifetime(context.Background()), last, fields)
@@ -1872,6 +1880,25 @@ func (c *controller) releaseFinishedServing(fields dlog.Context) {
 	}
 	c.log.Info(opReleaseGone, "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read",
 		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+}
+
+// settleFinishedAlone does for WS, a finished workspace this daemon just took
+// up, what the last daemon did for the ones before it: ROWCLAIMED, its serving
+// row is given up, no older daemon being left to read it, and the shim it may
+// still have is stopped. While an older daemon runs both are left to the
+// takeover (releaseFinishedServing, standDownFinished): that daemon reads the
+// row, and may still be stopping the shim itself.
+func (c *controller) settleFinishedAlone(ctx context.Context, ws ids.WorkspaceID, rowClaimed bool, fields dlog.Context) {
+	c.mu.Lock()
+	alone := c.noElders
+	c.unlock()
+	if !alone {
+		return
+	}
+	if rowClaimed {
+		c.releaseFinishedServing(fields)
+	}
+	c.standDownLeftover(ctx, ws, fields)
 }
 
 // recoverQueuedCreates takes up the creates an outgoing daemon held for the

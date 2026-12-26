@@ -709,11 +709,11 @@ func (c *controller) refuseAdopted(ctx context.Context, ws ids.WorkspaceID, why 
 // is adopted with its session watched.
 //
 // A WORKSPACE THAT FINISHED SINCE IT WAS CLAIMED refuses the dial's own claim
-// (wsm.ErrFinished): the fleet let go of the shim, whose finish stops it, and
-// the adoption goes on without one.
+// (wsm.ErrFinished): the fleet let go of the shim, the adoption stops it
+// (standDownLeftover) and goes on without one.
 func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked *conversationv1.SessionCold, fields dlog.Context) error {
 	finished := func(err error) error {
-		c.log.Info(opAdopt, "the workspace finished before its shim was adopted; the shim is left to the finish that stops it", dlog.WithCause(fields, err))
+		c.log.Info(opAdopt, "the workspace finished before its shim was adopted; the shim is stopped", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
 	}
 	if parked != nil {

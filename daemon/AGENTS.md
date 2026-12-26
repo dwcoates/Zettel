@@ -2192,11 +2192,15 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   alone, so a successor whose carry does not say otherwise
   (`rollout.Carry.ReadsFinished`) claims a finished workspace's row
   (`wsm.ClaimUnownedServingEvenFinished`), serves nothing by it, and gives it up
-  once no older daemon runs (`rollout.releaseFinishedServing`).
+  once no older daemon runs (`rollout.releaseFinishedServing`, and
+  `settleFinishedAlone` for one taken up after that).
 - **A finished workspace's leftover shim is stopped by the last daemon**
   (`rollout.standDownFinished`, `workspace.Fleet.StandDownFinished`): one whose
   finish could not stop it, or whose daemon ended first, would hold its lock
-  with nobody to stop it.
+  with nobody to stop it. A FINISH MADE WHILE THE SHIM IS BEING ADOPTED finds
+  none to stop, so each side looks again: every adoption that dialed a shim
+  stops it if the workspace is finished by then (`rollout.standDownLeftover`),
+  and the finish verb stops a shim held once its record is written.
 - **A workspace's directory is acted on by one daemon at a time.** A finish
   frees the row before its worktree is gone, so every step that restores,
   re-opens or removes a workspace's directory takes its directory gate

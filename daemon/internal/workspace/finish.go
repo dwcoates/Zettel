@@ -186,6 +186,16 @@ func (v *verbs) finish(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCau
 		log.Error(opFinish, "could not record the finish; the session is ended, and the workspace stays open with its worktree", dlog.Context{"outcome": outcome.String(), "children": children.String(), "cause": err.Error()})
 		return fmt.Errorf("finish %q: %w", ws, err)
 	}
+	// A SHIM ADOPTED SINCE THE SESSION ENDED IS STOPPED TOO: an adoption under
+	// way was dialing it as the session was ended, and held it before the
+	// record refused its claim. One held after this look finds the record
+	// (rollout's standDownLeftover). THE FINISH STANDS whatever becomes of this
+	// stop, whose failure endSession recorded.
+	if v.deps.Sessions.Held(ws) {
+		if _, err := v.endSession(ctx, log, ws, "FinishWorkspace"); err != nil {
+			log.Info(opFinish, "the shim adopted while the workspace finished could not be stopped; the next daemon to run alone stops it", dlog.Context{"cause": err.Error()})
+		}
+	}
 	release()
 	v.recordFinished(ctx, log, record, outcome)
 	v.leaveTreeBehind(ctx, log, record, outcome, mode == finishForced || outcome == wsm.OutcomeAbandoned, tree, releaseDir)

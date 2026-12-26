@@ -3984,6 +3984,39 @@ func TestATakeBackBeforeTheReleaseRetiresTheCarryNobodyReads(t *testing.T) {
 	}
 }
 
+// TestATakeBackWhoseClaimFailsKeepsTheMergesOfAWorkspaceNeverReleased: such a
+// workspace is served here still, and its merges, left marked as handed on,
+// were run by no daemon.
+func TestATakeBackWhoseClaimFailsKeepsTheMergesOfAWorkspaceNeverReleased(t *testing.T) {
+	tests := []struct {
+		name string
+		// released is whether the serving row was given up before the take-back.
+		released bool
+		want     bool
+	}{
+		{name: "the row was never released", want: true},
+		{name: "the row was released, so the successor may own them", released: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{DB: d.DB, err: errFake} })
+			ws, _ := h.workspace(t)
+
+			// Act
+			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, tt.released, nil, dlog.Context{})
+
+			// Assert
+			if reclaimed || !errors.Is(err, errFake) {
+				t.Fatalf("reclaim = (%v, %v), want the failed claim answered", reclaimed, err)
+			}
+			if took := slices.Equal(h.merges.called(), []string{"adopt " + string(ws)}); took != tt.want {
+				t.Fatalf("the merges were told %v, want them taken back %v", h.merges.called(), tt.want)
+			}
+		})
+	}
+}
+
 // TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded: a hold no carry names
 // is this daemon's to end whatever became of the claim, and a handed-off one is
 // its carry's reader's.

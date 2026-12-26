@@ -1435,28 +1435,38 @@ func (f *Fleet) StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bo
 	return pid, true, nil
 }
 
-// StandDownFinished stands down the shim a FINISHED workspace still has though
-// no daemon holds it: its finish's stop failed, or the daemon making it ended
-// first. It answers the shim's pid and true once it is stood down, and false,
-// standing nothing down, when none listens, when this daemon holds one (its
-// finish is the one to stop it), or when the workspace is open again.
+// StandDownFinished stands down the shim a FINISHED workspace still has: its
+// finish's stop failed, the daemon making it ended first, or the shim was being
+// adopted as the finish looked for one to stop. It answers the shim's pid and
+// true once it is stood down, and false, standing nothing down, when none
+// listens, or when the workspace is open again or purged.
 //
-// NOTHING IS CLAIMED OR HELD: a finished workspace is served by nobody
-// (wsm.ErrFinished). IT RUNS UNDER THE WORKSPACE'S START GATE, so a reopen's
+// ONE THIS DAEMON HOLDS IS STOPPED AS ITS FINISH STOPS IT (Stop), joining a
+// stop that finish has under way. For any other NOTHING IS CLAIMED OR HELD: a
+// finished workspace is served by nobody (wsm.ErrFinished). IT RUNS UNDER THE WORKSPACE'S START GATE, so a reopen's
 // start waits for it, and never has its own shim taken for the leftover.
 func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int, bool, error) {
 	gate := f.startGate(ws)
 	gate.Lock()
 	defer gate.Unlock()
-	if _, ok := f.Client(ws); ok {
+	record, err := f.deps.DB.Workspace(ctx, ws)
+	if errors.Is(err, wsm.ErrNotFound) {
+		// PURGED SINCE THE CALLER READ IT, which ended its session first.
 		return 0, false, nil
 	}
-	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return 0, false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
 	}
 	if !record.Finished {
 		return 0, false, nil
+	}
+	if held, ok := f.Client(ws); ok {
+		// NOT StandDown, which records a cut turn for the next daemon to carry
+		// on: nothing of a finished workspace goes on.
+		if err := f.Stop(shimlife.WithStandDown(ctx, shimlife.StandDownKill), ws, true); err != nil {
+			return held.PID(), false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
+		}
+		return held.PID(), true, nil
 	}
 	client, _, err := f.dialListener(ctx, f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), record, "finished_leftover")
 	if err != nil {
@@ -1469,7 +1479,7 @@ func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int,
 	// ordered.
 	client.StandDown()
 	if err := client.Kill(ctx, shimclient.KillAttribution{
-		Actor: "workspace.stand_down_finished", Reason: "its workspace is finished and no daemon held it",
+		Actor: "workspace.stand_down_finished", Reason: "its workspace is finished and no daemon holds it",
 	}); err != nil {
 		return client.PID(), false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
 	}

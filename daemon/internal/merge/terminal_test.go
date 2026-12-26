@@ -2579,13 +2579,17 @@ func TestALandingGivesBackTheDirectoryOfAWorkspaceItLeavesOpen(t *testing.T) {
 		arrange func(h *harness)
 		// held is whether the directory was ever held.
 		held   bool
+		level  string
 		record string
 	}{
-		{name: "its directory cannot be held", arrange: func(h *harness) { h.holdDirErrs = map[ids.WorkspaceID]error{theWorkspace: refused} },
-			record: "could not hold the merged workspace's directory for its close"},
-		{name: "its landing cannot be stamped", held: true, arrange: func(h *harness) { h.db.setMergedAtErr = refused },
+		{name: "its directory cannot be held, which the gate recorded", arrange: func(h *harness) { h.holdDirErrs = map[ids.WorkspaceID]error{theWorkspace: refused} },
+			level: "info", record: "could not hold the merged workspace's directory for its close"},
+		{name: "its directory is still held at the bound", arrange: func(h *harness) {
+			h.holdDirErrs = map[ids.WorkspaceID]error{theWorkspace: fmt.Errorf("wait: %w", errDirectoryStillHeld)}
+		}, level: "error", record: "could not hold the merged workspace's directory for its close"},
+		{name: "its landing cannot be stamped", held: true, level: "error", arrange: func(h *harness) { h.db.setMergedAtErr = refused },
 			record: "could not stamp the merge's landing"},
-		{name: "its finish cannot be recorded", held: true, arrange: func(h *harness) { h.db.markClosedErr = refused },
+		{name: "its finish cannot be recorded", held: true, level: "error", arrange: func(h *harness) { h.db.markClosedErr = refused },
 			record: "could not finish the merged workspace"},
 	}
 	for _, tt := range tests {
@@ -2612,10 +2616,30 @@ func TestALandingGivesBackTheDirectoryOfAWorkspaceItLeavesOpen(t *testing.T) {
 			if h.db.closed[theWorkspace] || h.git.seen("remove_worktree") {
 				t.Fatalf("finished %v, worktree removed %v; want the workspace left open with its worktree", h.db.closed[theWorkspace], h.git.seen("remove_worktree"))
 			}
-			if !loggedLike(h, logLike{level: "error", text: tt.record, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
-				t.Fatalf("records = %+v, want %q at error", h.logs.Records(), tt.record)
+			if !loggedLike(h, logLike{level: tt.level, text: tt.record, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
+				t.Fatalf("records = %+v, want %q at %s", h.logs.Records(), tt.record, tt.level)
 			}
 		})
+	}
+}
+
+// TestAHoldOfAClosingDirectoryEndsAtItsBound: the wait's own end is told from a
+// hold that failed, which the directory gate records itself.
+func TestAHoldOfAClosingDirectoryEndsAtItsBound(t *testing.T) {
+	// Arrange: a directory another step holds, and the smallest bound.
+	h := newHarness(t)
+	h.o.gitBound, h.o.drainBound = time.Nanosecond, time.Nanosecond
+	h.o.deps.HoldDirectory = func(ctx context.Context, _ string, _ ids.WorkspaceID) (func(), error) {
+		<-ctx.Done()
+		return nil, context.Cause(ctx)
+	}
+
+	// Act.
+	release, err := h.o.holdClosing(context.Background(), "test", theWorkspace)
+
+	// Assert.
+	if release != nil || !errors.Is(err, errDirectoryStillHeld) {
+		t.Fatalf("holdClosing = %v, want %v", err, errDirectoryStillHeld)
 	}
 }
 

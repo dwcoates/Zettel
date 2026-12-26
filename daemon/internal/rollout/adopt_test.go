@@ -4633,6 +4633,9 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 		}},
+		{name: "finished as the dial ended", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4641,12 +4644,17 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 			ws, _ := h.linkedWorkspace(t)
 			hold := ids.LeaseID("abe49b83e6aa4b00")
 			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})
+			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: true}
 			tt.arrange(t, h, ws)
 
 			// Act
 			arm(t, h, ws, Participants{})
 
-			// Assert
+			// Assert: a shim dialed here is stopped here, as the finish may have
+			// looked for one before it was held.
+			if stopped := !h.fleet.leftover[ws]; stopped != tt.wantDialed {
+				t.Fatalf("the shim was stopped %v, want %v", stopped, tt.wantDialed)
+			}
 			if dialed := countOf(h.order.Taken(), "adopt") > 0; dialed != tt.wantDialed {
 				t.Fatalf("steps = %v, want a dial %v", h.order.Taken(), tt.wantDialed)
 			}
@@ -4751,6 +4759,50 @@ func TestAFinishedWorkspaceOfAnOlderIncumbentHasItsRowClaimedUntilItIsGone(t *te
 	}
 	if !hasRecord(h, opReleaseGone, "info", "the takeover released the serving rows of finished workspaces, claimed for an older build's daemon to read") {
 		t.Fatalf("records = %+v, want the release at INFO", records(h.log, opReleaseGone))
+	}
+}
+
+// TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce: the takeover's
+// release and its look for leftover shims are over, so the adoption makes both.
+func TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce(t *testing.T) {
+	tests := []struct {
+		name          string
+		noElders      bool
+		readsFinished bool
+		wantClaimed   bool
+		wantStopped   bool
+	}{
+		{name: "the last daemon, for an older incumbent's carry", noElders: true, wantStopped: true},
+		{name: "the last daemon, for this build's carry", noElders: true, readsFinished: true, wantStopped: true},
+		{name: "a daemon beside an older one leaves both to the takeover", wantClaimed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the armed adoption waits for its host, so the test's own is
+			// the only one that runs.
+			h := newHarness(t, func(d *Deps) { d.AdoptAwaitsParticipants = true })
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: tt.readsFinished})
+			arm(t, h, ws, Participants{Host: true})
+			finishAsALandingDoes(t, h, ws)
+			h.fleet.leftover = map[ids.WorkspaceID]bool{ws: true}
+			h.c.noElders = tt.noElders
+
+			// Act
+			err := h.c.adopt(context.Background(), ws, "test")
+
+			// Assert
+			if err != nil {
+				t.Fatalf("adopt: %v", err)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || (owner != nil) != tt.wantClaimed {
+				t.Fatalf("serving = %v (%v), want the row claimed %v", owner, err, tt.wantClaimed)
+			}
+			if stopped := !h.fleet.leftover[ws]; stopped != tt.wantStopped {
+				t.Fatalf("the leftover shim was stopped %v, want %v", stopped, tt.wantStopped)
+			}
+		})
 	}
 }
 
