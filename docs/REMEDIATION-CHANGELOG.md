@@ -1933,3 +1933,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-24 workspace-open-latency: A reload of the elisp that ran while the clock was set back reports no length, where it reported the best one there is, 0 seconds.
 - 2026-12-24 workspace-open-latency: Opening or killing a workspace with no daemon to send to no longer leaves its progress registration behind.
 - 2026-12-24 quiet-idle-editor (lisp/status.el, roster.el, workspace.el): The tab bar is redrawn when something it shows changes instead of every two seconds, so an idle editor does no work for it and a change shows at once.
+- rebase-ref-lock-wait(daemon/internal/gitclient/run.go, lockholder.go): the wait for packed-refs.lock is 22.3s, not 10.2s: with 13 worktrees rebasing at once, as the queue did, one ref deletion waited 7.4s; a git that gives up on any lock file now records the lock's age, the daemon's running gits and the host's git processes (land-cheaper-search, whose failure named no holder)

@@ -108,7 +108,9 @@ func (c *client) RenameBranch(ctx context.Context, repoDir, from, to string) err
 	}
 	if in.exitCode != 0 {
 		failure := in.fail()
-		log.Error(operation, "git would not rename the branch", dlog.WithCause(fields, failure))
+		evidence := in.logContext()
+		evidence["from"], evidence["to"] = from, to
+		log.Error(operation, "git would not rename the branch", dlog.WithCause(evidence, failure))
 		return failure
 	}
 	return nil
