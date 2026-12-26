@@ -411,6 +411,35 @@ func TestAStorageFailureAfterARefusedLostTerminalLeavesTheUnwrittenRunsUnsettled
 	}
 }
 
+func TestARunStoredBeforeTheStoreFailedIsSettled(t *testing.T) {
+	// Arrange: the batch is refused for toolu_b, whose half fails after the half
+	// that holds toolu_a is stored.
+	store := &fakeStore{}
+	h, spools := sweepOfThree(t, store)
+	answerLostWrites(store, "toolu_b", "")
+	refuse := store.onWrite
+	store.onWrite = func() {
+		refuse()
+		if store.writeFail == "" {
+			return
+		}
+		if last := store.writes[len(store.writes)-1:]; lostTerminalsFor(last, "toolu_a") == 0 {
+			store.writeFail, store.writeInvalidField = "disk full", ""
+		}
+	}
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	for run, stored := range map[string]bool{"toolu_a": true, "toolu_b": false, "toolu_c": false} {
+		if got := h.sc.tracker.Settled(spools[run]); got != stored {
+			t.Errorf("%s is settled = %v, want %v", run, got, stored)
+		}
+	}
+	requireMessageOnce(t, h.records(t), "store-write", "error", "2 LOST terminal(s) of the lost sweep were not written")
+}
+
 func TestASweepAsksTheStoreNothingMoreOnceItCouldNotAnswer(t *testing.T) {
 	// Arrange: a run to conclude, and the record not yet asked for the shells of
 	// before the boot.
@@ -430,6 +459,70 @@ func TestASweepAsksTheStoreNothingMoreOnceItCouldNotAnswer(t *testing.T) {
 	}
 	if got := len(store.liveShellsAsked) - asked; got != 0 {
 		t.Fatalf("questions about the shells of before the boot = %d, want none of a store that is not answering", got)
+	}
+}
+
+func TestASweepConcludesNoPreBootShellOnceTheRecordCouldNotNameThem(t *testing.T) {
+	// Arrange: one shell from before the boot is due, and the store fails when
+	// it is asked which others there are.
+	store := &fakeStore{liveShellsFail: "database is locked"}
+	h := prebootHarness(t, store)
+	h.sc.TaskSpawned("b1boot", "toolu_boot", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+	h.sc.rescan()
+	asked := len(store.settlementsAsked)
+
+	// Act.
+	h.sc.sweep()
+
+	// Assert.
+	if h.sc.cursors != nil {
+		t.Fatal("precondition: the store's failure did not suspend production")
+	}
+	if got := len(store.settlementsAsked) - asked; got != 0 {
+		t.Fatalf("questions about the shell's ending = %d, want none of a store that is not answering", got)
+	}
+	if _, held := h.sc.preBoot["toolu_boot"]; !held {
+		t.Fatal("the shell is no longer held for the next sweep")
+	}
+}
+
+// TestAParkedRunIsConcludedLostOnceItIsSilent: nothing will read a parked spool
+// again, so no byte of it is one the sweep can wait for.
+func TestAParkedRunIsConcludedLostOnceItIsSilent(t *testing.T) {
+	tests := []struct {
+		name  string
+		after func(t *testing.T, h *harness, spool string)
+	}{
+		{name: "the store went away and came back", after: func(t *testing.T, h *harness, _ string) { h.outage(t) }},
+		{name: "the spool grew after it was parked", after: func(t *testing.T, h *harness, spool string) {
+			h.add(t, spool, "more output")
+			h.readAll()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the batch with the spool's terminator is refused.
+			store := &fakeStore{}
+			h, spools := sweepOfThree(t, store)
+			spool := spools["toolu_a"]
+			h.add(t, spool, "[exited with code 0]")
+			store.writeFail, store.writeInvalidField = "the entry can never be stored", "batch.entries[0].agent_update"
+			h.readAll()
+			store.writeFail, store.writeInvalidField = "", ""
+			if !h.sc.parked[spool] {
+				t.Fatal("precondition: the refused spool is not parked")
+			}
+			tt.after(t, h, spool)
+
+			// Act.
+			h.advance(48 * time.Hour)
+			h.sc.sweep()
+
+			// Assert.
+			if got := lostTerminalsFor(store.accepted(), "toolu_a"); got != 1 {
+				t.Fatalf("LOST terminals stored for the parked run = %d, want 1", got)
+			}
+		})
 	}
 }
 

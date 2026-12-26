@@ -33,8 +33,8 @@ import (
 //
 // ALL-OR-NONE keys are a group a record carries whole or not at all, and at
 // least one of the class's records carries whole: a write that advances a
-// cursor names the cursor's whole address, while an INFERRED batch (cycle.go's
-// emit, an inferred terminal, a pre-boot LOST terminal) was read at no file
+// cursor names the cursor's whole address, while an INFERRED batch (an
+// inferred terminal, a LOST one) was read at no file
 // position and names none. Whether an inferred batch rides a clean ingest is
 // the host's timing, so the class owes the address only on the writes that
 // have one.

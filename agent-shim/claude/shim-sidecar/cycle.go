@@ -2069,8 +2069,13 @@ func (s *sidecar) sweep() {
 // unseenBytes answers whether a file holds bytes the reader has not yet seen:
 // its size now is past the size the reader's last poll of it observed, or the
 // reader has never polled it at all. A file that cannot be stated is the vanish
-// policy's, not the silence policy's, and answers false.
+// policy's, not the silence policy's, and answers false. So does a parked one:
+// nothing will read its bytes, so a conclusion that waited for them would leave
+// its run open for good.
 func (s *sidecar) unseenBytes(path string) bool {
+	if s.parked[path] {
+		return false
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return false
