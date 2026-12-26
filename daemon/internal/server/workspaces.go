@@ -766,7 +766,7 @@ func (s *server) RegisterWorkspace(
 		return nil, err
 	}
 	resp := &zettelv1.RegisterWorkspaceResponse{}
-	record, err := s.deps.Verbs.Register(ctx, req.Msg.GetDir(), workspacestate.RegisterFacts{})
+	record, err := s.deps.Verbs.Register(ctx, req.Msg.GetDir(), workspacestate.RegisterFacts{Held: req.Msg.GetHeld() != nil})
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}

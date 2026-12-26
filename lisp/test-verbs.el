@@ -2040,6 +2040,12 @@ refusal still reaches the generic reporting."
     (should (zettel-workspace-test-verbs--messaged-p
              "zettel: workspace creation FAILED: /private/tmp/scratch is inside the temporary directory /private/tmp; Zettel does not register temporary folders"))))
 
+(ert-deftest zettel-workspace-verbs-register-refusal-sentence-words-a-finished-workspace ()
+  "A finished workspace's refusal says what brings it back."
+  (should (equal (zettel-workspace-verbs-register-refusal-sentence
+                  "/w/x" '(:cause (:arm :finished :value nil)))
+                 "/w/x is a finished workspace's; open it to bring it back")))
+
 (ert-deftest zettel-workspace-verbs-register-refusal-sentence-falls-through-an-unknown-arm ()
   "A RegisterWorkspace arm with no sentence is named by keyword, never dropped."
   (should (equal (zettel-workspace-verbs-register-refusal-sentence

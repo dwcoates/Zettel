@@ -375,6 +375,10 @@ type RetireReport struct {
 // RegisterFacts are the facts Emacs supplies when it announces a workspace.
 // Registration is idempotent by normalized dir; the daemon mints the ids.
 type RegisterFacts struct {
+	// Held says the host re-announces a workspace it already holds
+	// (RegisterWorkspaceRequest.held), which opens nothing: a finished one is
+	// refused. Unset, the directory was added, which opens its workspace.
+	Held bool
 	// Name is the display name, empty to let the daemon derive one.
 	Name string
 	// Branch is the worktree's current branch.

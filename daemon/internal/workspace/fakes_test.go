@@ -338,6 +338,9 @@ type fakeDB struct {
 	openParentAsked []ids.WorkspaceID
 
 	registerErr error
+	// onRegister runs inside RegisterWorkspace, before it reads the row; nil
+	// for nothing.
+	onRegister  func()
 	registered  []workspacestate.RegisterFacts
 	registerDir string
 	createdNew  bool
@@ -880,6 +883,9 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts workspac
 	}
 	d.registerDir = dir
 	d.registered = append(d.registered, facts)
+	if d.onRegister != nil {
+		d.onRegister()
+	}
 	if existing, ok := d.byDir[dir]; ok {
 		switch {
 		case facts.CreationJob != "" && existing.MergedAt != nil:

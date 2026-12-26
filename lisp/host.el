@@ -527,8 +527,10 @@ transport failure are different facts and are logged as such; both answer
 ON-DONE with nil so the caller never waits on a callback that will not come.
 WORKSPACE names an existing workspace being re-registered.  It is a name, or
 a function answering the name the workspace has when it is asked, for one
-that may be renamed before the daemon answers.  Its absence means DIR is
-being registered before any workspace identity exists.
+that may be renamed before the daemon answers.  The daemon is told Emacs
+holds it, and refuses one that finished meanwhile (`finished') rather than
+opening it again.  Its absence means DIR is being added, before any
+workspace identity exists, which opens its workspace.
 
 ON-REFUSED, when given, OWNS a daemon-authored refusal: it is called with
 the decoded `RegisterWorkspaceError' INSTEAD of ON-DONE, to tell the user
@@ -542,7 +544,7 @@ there to say it."
                         "initial registration precedes workspace ownership")))))
     (zettel-workspace--info (funcall scope) "elisp.host.register dir={dir}" :dir (prin1-to-string dir))
     (zettel-workspace-rpc-register-workspace
-     conn (list :dir dir)
+     conn (append (list :dir dir) (and workspace (list :held t)))
      :on-response
      (lambda (response)
        (let ((log-scope (funcall scope)))
@@ -575,6 +577,8 @@ failure: the daemon handed WS to the successor it names, so it is
 recorded at INFO and handed to `zettel-workspace-host--ask-after-refusal', which
 walks WS onto that successor; it still answers nil, since this daemon
 registered nothing.
+Nor is WS refused `finished' a failure: it finished as Emacs moved to this
+daemon, and the roster takes its tab away.
 THE ONE RECORD of a registration\='s fate, a lone RegisterWorkspace
 \(`zettel-workspace-host-register') and each dir of a RegisterWorkspaces
 \(`zettel-workspace-host--outcome-ref') alike, so a reader asks for one
@@ -587,13 +591,18 @@ registration\='s outcome the same way however it was sent."
        ref))
     (:refused
      (let ((cause (plist-get value :cause)))
-       (if (and ws (eq (plist-get cause :arm) :transferring-away))
-           (progn
-             (zettel-workspace--info scope "elisp.host.register-transferring-away dir={dir} fields={fields}"
-                               :dir (prin1-to-string dir) :fields (prin1-to-string (plist-get cause :value)))
-             (zettel-workspace-host--mark-register-handed-over ws cause)
-             (zettel-workspace-host--ask-after-refusal ws cause 0))
-         (zettel-workspace--error scope "elisp.host.register-refused dir={dir} error={error}" :dir (prin1-to-string dir) :error (prin1-to-string value))))
+       (pcase (and ws (plist-get cause :arm))
+         (:transferring-away
+          (zettel-workspace--info scope "elisp.host.register-transferring-away dir={dir} fields={fields}"
+                            :dir (prin1-to-string dir) :fields (prin1-to-string (plist-get cause :value)))
+          (zettel-workspace-host--mark-register-handed-over ws cause)
+          (zettel-workspace-host--ask-after-refusal ws cause 0))
+         (:finished
+          (zettel-workspace--info scope "elisp.host.register-finished dir={dir}" :dir (prin1-to-string dir))
+          (when (zettel-workspace-host--registering-p ws)
+            (zettel-workspace-host--put ws :register-finished t)))
+         (_
+          (zettel-workspace--error scope "elisp.host.register-refused dir={dir} error={error}" :dir (prin1-to-string dir) :error (prin1-to-string value)))))
      nil)
     (:failed
      (zettel-workspace--error scope "elisp.host.register-failed dir={dir} detail={detail}" :dir (prin1-to-string dir) :detail (prin1-to-string value))
@@ -601,14 +610,20 @@ registration\='s outcome the same way however it was sent."
     (_ (zettel-workspace--fatal scope "elisp.host.record-registration-unknown-arm dir={dir} arm={arm}"
                           :dir (prin1-to-string dir) :arm (prin1-to-string arm)))))
 
+(defun zettel-workspace-host--registering-p (ws)
+  "Return non-nil when WS\='s walk waits on a registration.
+A refusal is noted on no other: an entry made for a workspace forgotten, or
+renamed, since would be walked with no ref."
+  (eq (plist-get (plist-get (zettel-workspace-host--entry ws) :reattach) :claim) :register))
+
 (defun zettel-workspace-host--mark-register-handed-over (ws cause)
   "Note that the registration WS\='s walk waits on was refused with CAUSE.
 Read by `zettel-workspace-host--register-settled', for which this is no failure:
-the adopt CAUSE calls for is owed.  Nothing is noted of a workspace that is
-forgotten, or renamed, since: an entry made for it here would be walked with
-no ref.  Nor of a CAUSE with no address, which is a breach and walks nothing."
+the adopt CAUSE calls for is owed.  Nothing is noted of a WS that is not
+registering (`zettel-workspace-host--registering-p'), nor of a CAUSE with no
+address, which is a breach and walks nothing."
   (let ((address (plist-get (plist-get cause :value) :address)))
-    (when (and (eq (plist-get (plist-get (zettel-workspace-host--entry ws) :reattach) :claim) :register)
+    (when (and (zettel-workspace-host--registering-p ws)
                (stringp address) (not (string-empty-p address)))
       (zettel-workspace-host--put ws :register-handed-over t))))
 
@@ -2283,6 +2298,7 @@ and superseded one way.  TRIGGER is recorded."
     ;; The adopt an older walk waited to send again is superseded with it.
     (zettel-workspace-host--cancel-ask ws :adopt-ask)
     (zettel-workspace-host--put ws :register-handed-over nil)
+    (zettel-workspace-host--put ws :register-finished nil)
     ;; THE WALK RECORDS THE PROMOTION EPOCH IT BEGAN IN, so its outcome can
     ;; read whether a promotion passed while it was in flight
     ;; (`zettel-workspace-host--register-settled').
@@ -2604,6 +2620,15 @@ incumbent failed after the successor was promoted, and `main
       (zettel-workspace-host--put ws :reattach nil)
       (zettel-workspace--info ws "elisp.host.{trigger}-register-handed-over ws={ws} dir={dir} address={address}" :trigger trigger
                         :ws ws :dir (prin1-to-string dir) :address (prin1-to-string (zettel-workspace-connect-connection-address new))))
+     ;; WS FINISHED while this walk ran, so no daemon serves it and nothing
+     ;; failed.  It stays detached: should it be opened again, the edge that
+     ;; meets it walks it.
+     ((and (null ref) (plist-get (zettel-workspace-host--entry ws) :register-finished))
+      (zettel-workspace-host--put ws :register-finished nil)
+      (zettel-workspace-host--put ws :reattach nil)
+      (zettel-workspace-host--put ws :detached t)
+      (zettel-workspace--info ws "elisp.host.{trigger}-register-finished ws={ws} dir={dir}" :trigger trigger
+                        :ws ws :dir (prin1-to-string dir)))
      ;; THE SLUG NAMES THE TRIGGER (`elisp.host.link-up-register-failed',
      ;; `elisp.host.stream-lost-registered', ...), a closed
      ;; vocabulary, so a reader can ask for one edge's walks alone.

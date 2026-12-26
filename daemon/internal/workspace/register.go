@@ -51,7 +51,7 @@ func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 	answers := make([]Registered, 0, len(dirs))
 	registered := 0
 	for _, dir := range dirs {
-		record, _, err := v.registerAdmitted(ctx, dir, workspacestate.RegisterFacts{})
+		record, _, err := v.registerAdmitted(ctx, dir, workspacestate.RegisterFacts{Held: true})
 		if err == nil {
 			registered++
 		}
@@ -151,6 +151,10 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 	// reclaim), never a registration.
 	if err == nil {
 		if err := v.refuseHandedAway(ctx, global, held); err != nil {
+			return registeredRow{}, err
+		}
+		// Refused before git is asked anything: a finish removes the worktree.
+		if err := refuseFinishedHeld(global, held, facts); err != nil {
 			return registeredRow{}, err
 		}
 	}
@@ -292,11 +296,15 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	// nothing, the minted ref's landing waited on a tab that was never coming,
 	// and the workspace could not even be resolved by name to close it again.
 	//
-	// So the announcement RE-OPENS it. Emacs announces a directory because it
-	// means to hold that workspace -- `SPC TAB C-n' onboarding one, and the
-	// link-up walk re-announcing the ones it already holds tabs for, which are
-	// open by construction -- and the standing rule is that a workspace's
-	// panels default to open whenever it comes into the editor's hands.
+	// So ADDING a directory (`SPC TAB C-n') RE-OPENS its workspace, and the
+	// standing rule is that a workspace's panels default to open whenever it
+	// comes into the editor's hands.
+	//
+	// A RE-ANNOUNCEMENT RE-OPENS NOTHING (facts.Held): the host follows the
+	// workspaces it holds to the daemon it now stands on, and one that finished
+	// meanwhile stays finished. During the 12:24 handover on 2026-12-26 a
+	// re-announcement waited out a batch mediator's finish and re-opened it, and
+	// nothing closed it again.
 	//
 	// It is the FLAG that is cleared here and nothing else: OpenWorkspace's
 	// session bring-up stays OpenWorkspace's, because registration has never
@@ -305,6 +313,9 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	// A BORN-CLOSED REGISTRATION RE-OPENS NOTHING (facts.Closure): it is the
 	// daemon's own guarantee that the main worktree exists, never Emacs
 	// meaning to hold it.
+	if err := refuseFinishedHeld(log, record, facts); err != nil {
+		return registeredRow{}, err
+	}
 	if !created && record.Finished && facts.Finish == nil {
 		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (holdDirGate), so
 		// the row is never re-opened over a tree on its way out; one the
@@ -334,6 +345,16 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		})
 	}
 	return registeredRow{record: record, created: created, log: log}, nil
+}
+
+// refuseFinishedHeld refuses the re-announcement (FACTS.Held) of RECORD, a
+// workspace that has finished: it stays finished, and nothing is written.
+func refuseFinishedHeld(log dlog.Logger, record workspacestate.Workspace, facts workspacestate.RegisterFacts) error {
+	if !facts.Held || !record.Finished {
+		return nil
+	}
+	return refuse(log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}), "", ArmClosed,
+		fmt.Sprintf("workspace %q has finished; only opening it brings it back", record.Name), false)
 }
 
 // admit makes a registered workspace one this daemon serves: its directory

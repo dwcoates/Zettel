@@ -1308,12 +1308,16 @@ Returns a plist (:command STRING)."
 ;;;; ---- RegisterWorkspace ----
 
 (defun zettel-workspace-wire-encode-register-workspace-request (value)
-  "Encode the RegisterWorkspaceRequest plist VALUE `(:dir)'.
-A PATH, not an identity: the daemon normalizes it and mints the identity."
+  "Encode the RegisterWorkspaceRequest plist VALUE `(:dir :held)'.
+A PATH, not an identity: the daemon normalizes it and mints the identity.
+A non-nil `:held' says Emacs re-announces a workspace it holds; nil, the
+directory is being added, and the field is left unset."
   (zettel-workspace-wire--encoded
    "RegisterWorkspaceRequest"
-   (list (cons 'dir (zettel-workspace-wire--encode-string
-                     "RegisterWorkspaceRequest" 'dir (plist-get value :dir))))))
+   (cons (cons 'dir (zettel-workspace-wire--encode-string
+                     "RegisterWorkspaceRequest" 'dir (plist-get value :dir)))
+         (and (plist-get value :held)
+              (list (cons 'held (zettel-workspace-wire--encode-empty "RegisterWorkspaceHeld" nil)))))))
 
 (defun zettel-workspace-wire-decode-register-workspace-success-workspace (value)
   "Decode `RegisterWorkspaceSuccess''s `workspace' field VALUE."
@@ -1361,13 +1365,18 @@ dial `address'."
   "Decode RegisterWorkspaceError's `transferring_away' cause arm from VALUE."
   (zettel-workspace-wire-decode-register-workspace-transferring-away value))
 
+(defun zettel-workspace-wire-decode-register-workspace-error-finished (value)
+  "Decode RegisterWorkspaceError's `finished' cause arm from VALUE.
+The dir is a finished workspace's, which a re-announcement never opens."
+  (zettel-workspace-wire--decode-empty "RegisterWorkspaceFinished" value))
+
 (defun zettel-workspace-wire-decode-register-workspace-error-cause (value)
   "Decode RegisterWorkspaceError's `cause' oneof from the object VALUE.
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((object (zettel-workspace-wire--object "RegisterWorkspaceError" value)))
     (zettel-workspace-wire--check-keys "RegisterWorkspaceError" object
-                                 '(notAWorktree insideTemporaryDirectory parentNotOpen transferringAway))
+                                 '(notAWorktree insideTemporaryDirectory parentNotOpen transferringAway finished))
     (zettel-workspace-wire--decode-oneof
      "RegisterWorkspaceError" 'cause object
      '((notAWorktree :not-a-worktree zettel-workspace-wire-decode-register-workspace-error-not-a-worktree)
@@ -1375,7 +1384,8 @@ arm this codec does not know is refused as an unknown field."
                                  zettel-workspace-wire-decode-register-workspace-error-inside-temporary-directory)
        (parentNotOpen :parent-not-open zettel-workspace-wire-decode-workspace-parent-not-open)
        (transferringAway :transferring-away
-                         zettel-workspace-wire-decode-register-workspace-error-transferring-away)))))
+                         zettel-workspace-wire-decode-register-workspace-error-transferring-away)
+       (finished :finished zettel-workspace-wire-decode-register-workspace-error-finished)))))
 
 (defun zettel-workspace-wire-decode-register-workspace-error (value)
   "Decode VALUE as `RegisterWorkspaceError', a plist (:cause ONEOF)."

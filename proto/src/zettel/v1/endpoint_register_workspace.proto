@@ -19,7 +19,17 @@ message RegisterWorkspaceRequest {
   // identity: the daemon normalizes it and MINTS the identity, which the
   // response returns.
   string dir = 1;
+  // Set when the host RE-ANNOUNCES a workspace it already holds, to have the
+  // daemon it now stands on serve it. UNSET when the user is adding the
+  // directory, which opens its workspace, a finished one included. A
+  // re-announcement opens nothing: a workspace that finished meanwhile is
+  // refused `finished`.
+  optional RegisterWorkspaceHeld held = 2;
 }
+// The host already holds the workspace at the registered directory. It has no
+// fields: its presence says a host is following its workspace to a daemon,
+// never that a user asked for the workspace.
+message RegisterWorkspaceHeld {}
 
 // THE ARM IS THE OUTCOME.
 message RegisterWorkspaceResponse {
@@ -54,8 +64,18 @@ message RegisterWorkspaceError {
     // The dir is a workspace this daemon handed to its successor during a
     // handover, so it registers there and nowhere else; dial `address`.
     RegisterWorkspaceTransferringAway transferring_away = 4;
+    // The dir is a finished workspace's and the host only re-announced it
+    // (RegisterWorkspaceRequest.held), so it stays finished.
+    RegisterWorkspaceFinished finished = 5;
   }
 }
+// A re-announcement of a workspace that has finished. The two race whenever a
+// workspace finishes as its host moves to another daemon, so this is news, not
+// a failure: nothing is written, and the host lets the workspace go as the
+// roster says. Only opening the workspace, or adding its directory, brings it
+// back. Answered both by RegisterWorkspace and, per dir, by RegisterWorkspaces'
+// `refused` arm.
+message RegisterWorkspaceFinished {}
 message RegisterWorkspaceNotAWorktree {}
 // A registration of a workspace this daemon has transferred to its successor.
 // It is REFUSED BEFORE ANYTHING IS WRITTEN: the row is not re-opened, no
