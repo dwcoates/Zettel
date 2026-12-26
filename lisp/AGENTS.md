@@ -338,7 +338,10 @@ behind a `declare-function`.
 
 A second suite, `compiled-modules`, compiles what `lisp/loader.el` loads
 through that cache and loads the compiled code in its order
-(`bin/compiled-modules.sh`). The bare command above does both.
+(`bin/compiled-modules.sh`). The bare command above does both. The suite keeps
+each module that compiled without a word in `$ZETTEL_HOME/test-elisp-cache`,
+apart from the editor's cache, and compiles again only what changed; one that
+warned is never kept (`bin/compiled-modules.el`).
 
 Every changed source has its matching `test-<source>.el` suite. Tests are
 table-driven where cases share a contract, use Arrange/Act/Assert structure,

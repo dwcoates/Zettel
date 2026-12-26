@@ -747,6 +747,12 @@ coverage impact (always none).
     - Fix: the runner hands vitest its files (`testrun/vitest/named-files.mjs`), and what else listed a directory to find an import (Vite's default config loader, esbuild) asks for its path instead. A key lists the package's top directory alone.
     - Coverage impact: none; the same files run, a file whose test walks a directory still declares it, and one that a confined run refuses a listing fails.
 
+43. **A gate that throws away the cache it was built to fill.**
+    - Evidence (2026-12-26): `compiled-modules` compiled all 97 elisp modules into a cache of its own and deleted it, 18 to 21 CPU-s at the start of each gate that touched `lisp/`, where most landings change two modules or fewer.
+    - Fix: the suite names a directory of Zettel's home that outlives the run (`Suite.Keeps` in `testrun/roster/roster.go`, `ZETTEL_UNIT_KEPT` to the script). With one module edited: 1.9 s of wall and 1.8 CPU-s.
+    - Pitfall inside the fix: a cache made for use keeps what a gate must refuse. The editor's keeps a module that compiled with a warning, so the gate's second run would have passed it. Give a kept entry no key unless its verdict was clean, and put every file that decides the verdict in the key.
+    - Coverage impact: none; every module is still loaded, and a warning is said at every run until it is fixed.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.

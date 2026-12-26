@@ -329,6 +329,11 @@ it covers and works on at a time (`plan.HistoryKey`). Parallelism belongs to thi
   whole width is free, nothing narrower overtakes it while it waits, and a plan
   with a unit wider than the machine's slot count is refused before anything
   runs.
+- a script suite that keeps what it makes from run to run names its directory of
+  Zettel's home in the roster (`Suite.Keeps`), and testrun hands the path over in
+  `ZETTEL_UNIT_KEPT`. No reuse key holds what is in it, so the script must reach
+  the same verdict whatever it finds there. Such a unit's time limit never sinks
+  to that of its warm runs (`plan.coldFloor`).
 
 `--suites a,b` selects a roster subset and refuses an unknown name.
 `--first a` holds every other selected suite back until `a` has passed; the
