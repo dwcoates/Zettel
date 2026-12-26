@@ -33,6 +33,10 @@ func TestSpawnsReportsAStart(t *testing.T) {
 	}{
 		{name: "a fork by a process followed for forks", script: "read x; /usr/bin/true; read y",
 			follow: (*Spawns).FollowForks},
+		{name: "a fork by a process whose children are followed", script: "read x; /usr/bin/true; read y",
+			follow: (*Spawns).FollowChildren},
+		{name: "the exit of a process whose children are followed", script: "read x",
+			follow: (*Spawns).FollowChildren},
 		{name: "an exec by a process followed for its exec", script: "read x; exec /bin/cat",
 			follow: (*Spawns).FollowExec},
 	}
@@ -71,6 +75,7 @@ func TestSpawnsAnswersFalseForAProcessGone(t *testing.T) {
 		follow func(s *Spawns, pid int) (bool, error)
 	}{
 		{name: "forks", follow: (*Spawns).FollowForks},
+		{name: "children", follow: (*Spawns).FollowChildren},
 		{name: "exec", follow: (*Spawns).FollowExec},
 	}
 	for _, tc := range cases {
@@ -113,5 +118,52 @@ func TestSpawnsWaitEndsWithItsContext(t *testing.T) {
 	// Assert
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Wait = %v, want context.Canceled", err)
+	}
+}
+
+func TestSpawnsTakeNamesTheProcessThatForked(t *testing.T) {
+	// Arrange: a shell whose fork is over once it has written its line.
+	cmd := exec.Command("/bin/sh", "-c", "read x; /usr/bin/true; echo forked; read y")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("stdin: %v", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("stdout: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	t.Cleanup(func() { stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	s, err := NewSpawns()
+	if err != nil {
+		t.Fatalf("NewSpawns: %v", err)
+	}
+	defer s.Close()
+	if ok, err := s.FollowChildren(cmd.Process.Pid); !ok || err != nil {
+		t.Fatalf("FollowChildren = %v, %v; want registered", ok, err)
+	}
+	quiet, err := s.Take()
+	if err != nil {
+		t.Fatalf("Take before the fork: %v", err)
+	}
+	if _, err := io.WriteString(stdin, "go\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if _, err := io.ReadFull(stdout, make([]byte, len("forked\n"))); err != nil {
+		t.Fatalf("read the shell's line: %v", err)
+	}
+
+	// Act
+	forked, err := s.Take()
+	after, afterErr := s.Take()
+
+	// Assert
+	if len(quiet) != 0 || err != nil || len(forked) != 1 || forked[0] != cmd.Process.Pid {
+		t.Fatalf("Take = %v before the fork, then %v, %v; want none, then pid %d", quiet, forked, err, cmd.Process.Pid)
+	}
+	if len(after) != 0 || afterErr != nil {
+		t.Fatalf("Take again = %v, %v, want nothing left", after, afterErr)
 	}
 }

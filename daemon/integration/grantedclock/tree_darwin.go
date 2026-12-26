@@ -7,6 +7,8 @@ import (
 	"time"
 	"unsafe"
 
+	"zettel/daemon/internal/kernelevent"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -32,6 +34,21 @@ type rusageInfo struct {
 // processTreeStall is the stall of this process's tree: root and every
 // descendant, read through proc_info(2).
 func processTreeStall(root int) (Stall, error) {
+	forks, err := kernelevent.NewSpawns()
+	if err != nil {
+		return nil, fmt.Errorf("follow the forks of process %d's tree: %w", root, err)
+	}
+	tree, err := newProcessTree(root, forks)
+	if err != nil {
+		forks.Close()
+		return nil, err
+	}
+	return tree.read, nil
+}
+
+// newProcessTree answers ROOT's tree, read from the kernel, whose forks and
+// exits FORKS reports.
+func newProcessTree(root int, forks *kernelevent.Spawns) (*processTree, error) {
 	freq, err := unix.SysctlUint64("hw.tbfrequency")
 	if err != nil {
 		return nil, fmt.Errorf("read the mach timebase frequency (hw.tbfrequency): %w", err)
@@ -39,9 +56,11 @@ func processTreeStall(root int) (Stall, error) {
 	if freq == 0 {
 		return nil, errors.New("the mach timebase frequency (hw.tbfrequency) is zero")
 	}
-	tree := &processTree{
+	return &processTree{
 		root:     root,
 		children: childPIDs,
+		follow:   forks.FollowChildren,
+		reported: forks.Take,
 		usage: func(pid int) (processUsage, usageState, error) {
 			ri, state, err := pidRusage(pid)
 			if err != nil || state != usageRead {
@@ -49,8 +68,7 @@ func processTreeStall(root int) (Stall, error) {
 			}
 			return processUsage{start: ri.ProcStartAbstime, runnable: machDuration(ri.RunnableTime, freq)}, usageRead, nil
 		},
-	}
-	return tree.read, nil
+	}, nil
 }
 
 // pidRusage is proc_pid_rusage(3) for RUSAGE_INFO_V4: ESRCH is a pid that has
@@ -68,6 +86,17 @@ func pidRusage(pid int) (ri rusageInfo, state usageState, err error) {
 	default:
 		return ri, usageRead, errno
 	}
+}
+
+// StartOf answers when pid was forked, in mach absolute time, which no clock
+// change reorders, or false for a process that is gone or may not be read. An
+// exec does not change it.
+func StartOf(pid int) (uint64, bool, error) {
+	ri, state, err := pidRusage(pid)
+	if err != nil {
+		return 0, false, fmt.Errorf("read when process %d started: %w", pid, err)
+	}
+	return ri.ProcStartAbstime, state == usageRead, nil
 }
 
 // childPIDs is proc_listchildpids(3): pid's direct children.

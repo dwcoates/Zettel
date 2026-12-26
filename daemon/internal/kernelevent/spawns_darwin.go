@@ -10,8 +10,8 @@ import (
 
 // Spawns reports processes starting: a fork by a process it follows for
 // forks, and an exec by one it follows for its next exec. It is a kqueue
-// holding EVFILT_PROC registrations, and it names no pid: an event says only
-// that something started, so its caller reads the process table again.
+// holding EVFILT_PROC registrations. An event names the process that forked
+// or exec'd, never the child, so its caller lists the children again.
 //
 // LAUNCHD'S FORKS ARE REPORTED TO AN UNPRIVILEGED FOLLOWER. Registering
 // NOTE_FORK on pid 1 needs no privilege and fires for each job launchd
@@ -28,6 +28,10 @@ func NewSpawns() (*Spawns, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := addContextEnd(kq); err != nil {
+		unix.Close(kq)
+		return nil, err
+	}
 	return &Spawns{kq: kq}, nil
 }
 
@@ -35,6 +39,13 @@ func NewSpawns() (*Spawns, error) {
 // (and no error) for a process the kernel no longer finds.
 func (s *Spawns) FollowForks(pid int) (bool, error) {
 	return s.register(pid, unix.NOTE_FORK, 0)
+}
+
+// FollowChildren reports each change of pid's children pid itself makes from
+// now on: each fork, and its exit, which leaves its children to launchd. It
+// answers false (and no error) for a process the kernel no longer finds.
+func (s *Spawns) FollowChildren(pid int) (bool, error) {
+	return s.register(pid, unix.NOTE_FORK|unix.NOTE_EXIT, 0)
 }
 
 // FollowExec reports pid's next exec, once. It answers false (and no error)
@@ -57,7 +68,22 @@ func (s *Spawns) register(pid int, fflags uint32, flags uint16) (bool, error) {
 // Wait blocks until a start has been reported since the last Wait, or ctx
 // ends, then takes every report already pending.
 func (s *Spawns) Wait(ctx context.Context) error {
-	return awaitAndTakePending(ctx, s.kq)
+	_, err := awaitPending(ctx, s.kq)
+	return err
+}
+
+// Take answers the pid of every process that reported something since the
+// last Take or Wait, each once per report, waiting for none.
+func (s *Spawns) Take() ([]int, error) {
+	pending, err := takePending(s.kq)
+	if err != nil {
+		return nil, err
+	}
+	pids := make([]int, 0, len(pending))
+	for _, ev := range pending {
+		pids = append(pids, int(ev.Ident))
+	}
+	return pids, nil
 }
 
 // Close releases every registration.

@@ -5,13 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
-	"zettel/logging"
 )
 
 // A WAIT LEARNS OF ITS DAEMON'S FAILURE THE MOMENT IT HAPPENS, NOT WHEN ITS
@@ -23,7 +19,7 @@ import (
 //     closes when the daemon exits without the harness asking it to and not
 //     cleanly (a crash, a panic, a refused boot): no wait on that process can
 //     be satisfied any more;
-//   - each sweeper's RECORD latch (watchRecords) closes when the daemon writes
+//   - each sweeper's RECORD latch (watchRecords, recordlatch.go) closes when the daemon writes
 //     a WARN or ERROR record that sweeper answers for and its test did not
 //     declare (ExpectWarnings): the test would fail at its cleanup sweep
 //     anyway, and the record is the failure's cause.
@@ -164,100 +160,6 @@ func (d *Daemon) ExpectFailedExit() {
 	d.fault.mu.Lock()
 	d.fault.failureExpected = true
 	d.fault.mu.Unlock()
-}
-
-// watchRecords answers a child of PARENT that ends, with the record as its
-// cause, once this sweeper's daemon writes a WARN or ERROR record that d
-// answers for (sweptRecords) and that d's declarations do not license. It
-// reads only the records appended since its last read, and stops when t does.
-func (d *Daemon) watchRecords(t testing.TB, parent context.Context) context.Context {
-	ctx, cancelCause := context.WithCancelCause(parent)
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	// THE LATCH READS AT EVERY CHANGE THE KERNEL REPORTS to the run log or a
-	// workspace target, never on a timer: a record that fails the sweep closes
-	// the latch the moment it is written. The watch is re-taken each round,
-	// so a target made since is followed, and each is taken before its read.
-	watched, endWatch := context.WithCancel(ctx)
-	go func() {
-		<-stop
-		endWatch()
-	}()
-	logs := filepath.Join(d.StateDir, "logs")
-	go func() {
-		defer close(done)
-		read := map[string]int{}
-		for {
-			targets, _ := filepath.Glob(filepath.Join(logs, "zettel-*-daemon-*.log"))
-			changes, stopFollowing := kernelevent.Follow(watched, dlog.NewTestLogger(), append([]string{filepath.Dir(logs), logs, d.RunLogPath(), logging.WarningsPath(d.RunLogPath())}, targets...)...)
-			cause, err := d.recordFault(read)
-			if err != nil {
-				cause = fmt.Errorf("harness: read the daemon's logs for faults: %w", err)
-			}
-			if cause != nil {
-				stopFollowing()
-				t.Logf("harness: fault latch closed: %v", cause)
-				cancelCause(cause)
-				return
-			}
-			select {
-			case <-watched.Done():
-				stopFollowing()
-				return
-			case err := <-changes:
-				stopFollowing()
-				if err != nil && watched.Err() == nil {
-					cause := fmt.Errorf("harness: watch the daemon's logs for faults: %w", err)
-					t.Logf("harness: fault latch closed: %v", cause)
-					cancelCause(cause)
-					return
-				}
-			}
-		}
-	}()
-	t.Cleanup(func() {
-		close(stop)
-		<-done
-		cancelCause(context.Canceled)
-	})
-	return ctx
-}
-
-// recordFault reads every log the sweep reads, from where READ says each was
-// last read, and answers the first new record that fails the sweep.
-func (d *Daemon) recordFault(read map[string]int) (error, error) {
-	if d.cmd == nil || d.cmd.Process == nil {
-		return nil, nil
-	}
-	targets, err := filepath.Glob(filepath.Join(d.StateDir, "logs", "zettel-*-daemon-*.log"))
-	if err != nil {
-		return nil, err
-	}
-	pid := d.PID()
-	// EACH FILE ALONE, the run log's warnings file and every target's (which
-	// the glob names) included: READ counts each file's own records, which a
-	// merged read could reorder beneath it.
-	for _, path := range append([]string{d.RunLogPath(), logging.WarningsPath(d.RunLogPath())}, targets...) {
-		records, err := readFileRecords(d.t, path)
-		if err != nil {
-			return nil, err
-		}
-		from := read[path]
-		if from > len(records) {
-			// The file was replaced or truncated and read afresh.
-			from = 0
-		}
-		read[path] = len(records)
-		for _, r := range records[from:] {
-			if r.PID != pid || !warningLevels[strings.ToLower(r.Level)] {
-				continue
-			}
-			if d.failsSweep(r) {
-				return fmt.Errorf("the daemon wrote %s %s: %s%s, which no ExpectWarnings declared", strings.ToUpper(r.Level), r.Operation, r.Message, contextSuffix(r)), nil
-			}
-		}
-	}
-	return nil, nil
 }
 
 // failsSweep reports whether r is a record d's sweep answers for and its

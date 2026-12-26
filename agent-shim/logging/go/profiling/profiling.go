@@ -100,6 +100,9 @@ const (
 	ExitStarted EventKind = "exit_started"
 	// ExitStopped is a whole-life profile written as its runtime stopped.
 	ExitStopped EventKind = "exit_stopped"
+	// ExitTaken is a whole-life profile written while its runtime runs on,
+	// for whoever signalled it.
+	ExitTaken EventKind = "exit_taken"
 )
 
 // Event is one thing a reconcile did, for the runtime to record in its own

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging"
 )
 
 func TestWorkspaceLogPathIsTheContractedSymlink(t *testing.T) {
@@ -767,5 +769,42 @@ func TestHolderTakesReadsEachTakeThatGotThrough(t *testing.T) {
 	// Assert
 	if !reflect.DeepEqual(got, []int64{12, 3}) {
 		t.Fatalf("holderTakes = %v, want the two takes that got through, in order", got)
+	}
+}
+
+// A WARN is written to its target's warnings file alone, so a wait that
+// followed only the target would never be told of it.
+func TestAWaitOnWorkspaceTargetsFollowsTheirWarningsFiles(t *testing.T) {
+	cases := []struct {
+		name   string
+		follow func(d *Daemon, workspaceDir string) []string
+	}{
+		{name: "one sink's across every runtime", follow: func(d *Daemon, dir string) []string { return d.cumulativeLogFiles(dir, "daemon")() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d := newOwnerForViews(t, t)
+			dir := t.TempDir()
+			target := filepath.Join(d.StateDir, "logs", "zettel-a-daemon-1.log")
+			appendLog(t, target, "")
+			link := WorkspaceLogPath(dir, "daemon")
+			mkdir(t, filepath.Dir(link))
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			resolved, err := filepath.EvalSymlinks(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got := tc.follow(d, dir)
+
+			// Assert
+			if !slices.Contains(got, logging.WarningsPath(target)) && !slices.Contains(got, logging.WarningsPath(resolved)) {
+				t.Fatalf("the wait follows %v, want the warnings file of %s among them", got, target)
+			}
+		})
 	}
 }

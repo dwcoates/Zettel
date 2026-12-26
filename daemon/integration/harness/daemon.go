@@ -566,7 +566,17 @@ type Daemon struct {
 // with its fault latch (fault.go) and its shims' registry, over CMD (nil
 // until StartDaemon has started the process).
 func newDaemonProc(cmd *exec.Cmd) *daemonProc {
-	return &daemonProc{cmd: cmd, shims: map[string]*ShimControl{}, fault: newProcessFault()}
+	p := &daemonProc{shims: map[string]*ShimControl{}, fault: newProcessFault(), records: &recordLatch{}}
+	if cmd != nil {
+		p.started(cmd)
+	}
+	return p
+}
+
+// started records CMD as the process, once it runs.
+func (p *daemonProc) started(cmd *exec.Cmd) {
+	p.cmd = cmd
+	p.records.setPID(cmd.Process.Pid)
 }
 
 // daemonProc is the state of one daemon PROCESS, shared by everything that
@@ -576,7 +586,10 @@ type daemonProc struct {
 	cmd *exec.Cmd
 	// fault is the process latch every wait on this process selects on
 	// (fault.go).
-	fault      *processFault
+	fault *processFault
+	// records is the record latch of every sweeper over this process
+	// (recordlatch.go).
+	records    *recordLatch
 	stderrPath string
 	// afterGroupStopped, when set, runs inside Kill between the group's
 	// SIGSTOP and the leader's SIGKILL: the instant at which the harness's own
@@ -681,6 +694,9 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	// See slots.go: DefaultTimeout's measured basis is eight concurrent
 	// daemons, and `-parallel` alone does not bound that.
 	acquireDaemonSlot(t)
+	// The sweeps registered below read the logs, so what the test read of them
+	// is kept until they have run.
+	holdLogReaders(t)
 	binary := DaemonBinary(t)
 	root := t.TempDir()
 	// Unix-domain socket paths are capped at 103 bytes, and t.TempDir() encodes
@@ -1020,7 +1036,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("harness: start daemon: %v", err)
 	}
-	d.cmd = cmd
+	d.started(cmd)
 	d.watchProcessEnd(t)
 	// EVERY DEPLOY THIS DAEMON RUNS IS A NO-OP unless the test stages another:
 	// the builds it states are the ones running.
@@ -1485,6 +1501,7 @@ func (d *Daemon) Kill() {
 	for _, peer := range rootPeers.others(d) {
 		peer.ExpectWarnings(opPredecessorDied)
 	}
+	d.finishOwnExitProfile()
 	if !d.killGroup() {
 		return
 	}
@@ -2261,6 +2278,7 @@ const maxReapRounds = 8
 // it left running.
 func (d *Daemon) ReapStrays() {
 	d.t.Helper()
+	d.finishStrayExitProfiles()
 	for round, again := 0, true; again && round < maxReapRounds; round++ {
 		killed, err := d.freezeStrays()
 		// A freeze that failed (a listing that could not be read, a stop the

@@ -27,8 +27,8 @@ import (
 //
 // THE WATCH NEVER OPENS A LOCK FILE, AND REFUSES TO. Closing ANY descriptor
 // of a file drops every record lock this process holds on it (recordlock's
-// package comment), and the watch closes and reopens what it follows at every
-// change and at its stop. Following daemon.lock dropped the boot claim while
+// package comment), and the watch closes its descriptor of a file once the
+// file is replaced or removed, and of every file at its stop. Following daemon.lock dropped the boot claim while
 // the daemon still ran: at a handover the successor took the claim and
 // published before the incumbent exited, and the incumbent's exit then
 // withdrew the successor's advertisement (2026-11-22). The root's own watch

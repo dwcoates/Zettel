@@ -205,40 +205,35 @@ func TestFollowSkipsASocketAndFollowsItsDirectory(t *testing.T) {
 	}
 }
 
-func TestSkippedPassesOverOnlyWhatADirectoryReports(t *testing.T) {
-	tests := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{name: "a missing path", err: &os.PathError{Op: "watch", Err: os.ErrNotExist}, want: true},
-		{name: "an unwatchable path", err: &os.PathError{Op: "watch", Err: ErrUnwatchable}, want: true},
-		{name: "a symlink replaced while opened", err: &os.PathError{Op: "watch", Err: ErrLinkReplaced}, want: true},
-		{name: "any other refusal", err: &os.PathError{Op: "watch", Err: os.ErrPermission}, want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := skipped(tt.err)
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("skipped(%v) = %v, want %v", tt.err, got, tt.want)
-			}
-		})
-	}
-}
-
-// scriptedWatch refuses the takes REFUSED names, counted from one, with its
-// error, and takes every other for real.
-func scriptedWatch(refused map[int]error) func([]string) (*Watch, error) {
+// scriptedFollower refuses the takes REFUSED names, counted from one, with its
+// error, and takes every other for real. A take is a watch made, or, of one
+// that stands, its next lookup at a change.
+func scriptedFollower(refused map[int]error) func(*hostshortage.Retry, ...string) (*Follower, error) {
 	take := 0
-	return func(paths []string) (*Watch, error) {
+	newWatch := func() (*Watch, error) {
 		take++
 		if err := refused[take]; err != nil {
 			return nil, err
 		}
-		return watchExisting(paths)
+		return NewWatch()
+	}
+	return func(retry *hostshortage.Retry, paths ...string) (*Follower, error) {
+		f, err := openFollower(newWatch, retry, paths)
+		if err != nil || f.short != nil {
+			return f, err
+		}
+		next := take + 1
+		if lookupRefusal := refused[next]; lookupRefusal != nil {
+			lookup := f.lookup
+			f.lookup = func(path string, held *Registration) (*Registration, error) {
+				if take < next {
+					take = next
+					return nil, lookupRefusal
+				}
+				return lookup(path, held)
+			}
+		}
+		return f, nil
 	}
 }
 
@@ -263,7 +258,7 @@ func TestFollowOutlivesAShortageOfOpenFiles(t *testing.T) {
 			clk, log := clocktest.New(time.Unix(0, 0)), dlog.NewTestLogger()
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
-			changes, stop := follow(ctx, clk, log, scriptedWatch(tc.refused), []string{dir})
+			changes, stop := follow(ctx, clk, log, scriptedFollower(tc.refused), []string{dir})
 			defer stop()
 
 			// Act: two refusals in a row, then a watch that stands.
@@ -308,7 +303,7 @@ func TestFollowEndsOnAFailureThatIsNoShortage(t *testing.T) {
 			log := dlog.NewTestLogger()
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
-			changes, stop := follow(ctx, clocktest.New(time.Unix(0, 0)), log, scriptedWatch(tc.refused), []string{dir})
+			changes, stop := follow(ctx, clocktest.New(time.Unix(0, 0)), log, scriptedFollower(tc.refused), []string{dir})
 			defer stop()
 
 			// Act
@@ -331,7 +326,7 @@ func TestFollowEndsOnAFailureThatIsNoShortage(t *testing.T) {
 func TestFollowStopsDuringAShortagesWait(t *testing.T) {
 	// Arrange: the first watch is refused, and its retry is never released.
 	clk := clocktest.New(time.Unix(0, 0))
-	changes, stop := follow(context.Background(), clk, dlog.NewTestLogger(), scriptedWatch(map[int]error{1: syscall.ENFILE}), []string{t.TempDir()})
+	changes, stop := follow(context.Background(), clk, dlog.NewTestLogger(), scriptedFollower(map[int]error{1: syscall.ENFILE}), []string{t.TempDir()})
 	<-clk.Asked
 
 	// Act: it returns only once the follow has ended.

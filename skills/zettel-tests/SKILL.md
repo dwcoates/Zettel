@@ -159,7 +159,11 @@ test code and in the production code its tests run. Off by default.
   - every Go test binary, through `-test.cpuprofile`;
   - every node process of a vitest unit, workers included, through `--cpu-prof`;
   - every daemon, shim, store and sidecar a test starts: each profiles its
-    whole life and writes the profile when it stops;
+    whole life and writes the profile when it stops, and the harness asks a
+    daemon it is about to kill for its profile first
+    (`daemon/integration/harness/profile.go`), so a daemon killed keeps its
+    profile too; a daemon that was stopped with SIGSTOP can write none, which
+    the test's log says;
   - every ERT chunk, through the elisp CPU profiler, sampling the chunk's
     loads and tests (`testrun/ert/driver.el`).
 - Where the profiles land: `<run log dir>/profiles/`, beside the run's log and
@@ -710,6 +714,17 @@ coverage impact (always none).
     - Consequence: a shell suite's CPU figure is a lower bound, and a change can save time that no CPU figure shows. `bin/build-frontend.sh` went from 196 to 157 ms of wall a call with the same CPU figure.
     - Fix: give wall time beside CPU in every before and after of a shell suite or script, and say which of the two the claim rests on. Compare wall by timing the two versions in turn, some 40 pairs, since the host's load moves it.
     - Coverage impact: none; it is about measuring.
+
+38. **A harness that pays at every change for everything it follows.**
+    - Evidence (2026-12-23, `-profile` of 25 canonical and 7 boot-heavy daemon integration cases, High Power, governor off): the test binary itself used about a third of its units' CPU, 7.8 of 23.7 CPU-s and 6.1 of 20.8, and 88% of that was the harness: each kernel report closed and reopened every followed path, every wait and every fault latch re-listed the logs directory and re-read each log, every open bound listed the host's processes on its own ticker, and every repository and daemon hard-linked the 79 prompt files (17.4 ms, against 0.04 ms for one symlink).
+    - Fix, one owner per kind of cost:
+      - a followed path keeps its registration, and a plain write opens nothing (`kernelevent.Follower`);
+      - a wait holds one follow until it ends (`harness.awaitChange`), and one process's warnings are read once for every test that shares it (`harness.recordLatch`), from its warnings files alone;
+      - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`daemon/integration/harness/logreader.go`);
+      - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`daemon/integration/grantedclock/beat.go`, `tree.go`);
+      - the prompts are one symlink to one read-only copy, and a test that replaces a prompt takes its own files first (`harness.OwnPrompts`).
+    - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
+    - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
 
 ## Changes that LOOK faster and are refused
 

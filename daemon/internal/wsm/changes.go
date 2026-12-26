@@ -22,14 +22,15 @@ import (
 // neither, so a wait never wakes itself.
 //
 // THE DATABASE FILE ITSELF IS NEVER FOLLOWED, nor its -shm file. Following
-// opens a descriptor on each path and closes it at every re-watch, and closing
-// ANY descriptor on a file drops every POSIX lock this process holds on it,
-// SQLite's own included, which SQLite never learns of. With its shared lock on
-// the database gone, another daemon's closing connection took itself for the
-// last one, checkpointed and deleted the -wal this daemon was still writing,
-// and the commits in it were lost: the 2026-11-11 corruption, a zeroed
-// sessions page. A checkpoint changes no committed content, so nothing a
-// follower reads is lost by not following the file.
+// holds a descriptor on each path and closes it once the path names another
+// file or the follow ends, and closing ANY descriptor on a file drops every
+// POSIX lock this process holds on it, SQLite's own included, which SQLite
+// never learns of. With its shared lock on the database gone, another daemon's
+// closing connection took itself for the last one, checkpointed and deleted
+// the -wal this daemon was still writing, and the commits in it were lost: the
+// 2026-11-11 corruption, a zeroed sessions page. A checkpoint changes no
+// committed content, so nothing a follower reads is lost by not following the
+// file.
 //
 // THE -wal WRITES COME BEFORE THE COMMIT CAN BE READ. SQLite appends a
 // commit's frames to the -wal file and only then publishes them in the

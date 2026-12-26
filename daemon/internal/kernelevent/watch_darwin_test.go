@@ -11,15 +11,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestAwaitAndTakePendingTakesEveryPendingEvent(t *testing.T) {
-	// Arrange: two pipes' reads pending on one queue. A read event, unlike
+func TestAwaitPendingTakesEveryPendingEvent(t *testing.T) {
+	// Arrange: more pipes' reads pending on one queue than one read takes. A read event, unlike
 	// the queue's own user event, is never taken for the context's end.
 	kq, err := newQueue()
 	if err != nil {
 		t.Fatalf("newQueue: %v", err)
 	}
 	defer unix.Close(kq)
-	for range 2 {
+	if err := addContextEnd(kq); err != nil {
+		t.Fatalf("addContextEnd: %v", err)
+	}
+	const pipes = pendingBatch + 1
+	for range pipes {
 		var fds [2]int
 		if err := unix.Pipe(fds[:]); err != nil {
 			t.Fatalf("pipe: %v", err)
@@ -35,18 +39,62 @@ func TestAwaitAndTakePendingTakesEveryPendingEvent(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 	defer cancel()
-	if err := awaitAndTakePending(ctx, kq); err != nil {
-		t.Fatalf("first wait = %v, want the pending events", err)
+	if first, err := awaitPending(ctx, kq); err != nil || len(first) != pipes {
+		t.Fatalf("first wait = %d events, %v, want the %d pending", len(first), err, pipes)
 	}
 	ended, end := context.WithCancel(context.Background())
 	end()
 
 	// Act: nothing is pending, so only the context's end wakes the wait.
-	err = awaitAndTakePending(ended, kq)
+	_, err = awaitPending(ended, kq)
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("second wait = %v, want context.Canceled", err)
+	}
+}
+
+func TestAwaitEventsIgnoresAnEarlierContextsEnd(t *testing.T) {
+	// Arrange: one context's end left on the queue beside nothing else, then a
+	// live context's wait, which only the pipe's read may end.
+	kq, err := newQueue()
+	if err != nil {
+		t.Fatalf("newQueue: %v", err)
+	}
+	defer unix.Close(kq)
+	if err := addContextEnd(kq); err != nil {
+		t.Fatalf("addContextEnd: %v", err)
+	}
+	trigger := unix.Kevent_t{Ident: queueEndedIdent, Filter: unix.EVFILT_USER, Fflags: unix.NOTE_TRIGGER}
+	var fds [2]int
+	if err := unix.Pipe(fds[:]); err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	t.Cleanup(func() { unix.Close(fds[0]); unix.Close(fds[1]) })
+	add := unix.Kevent_t{Ident: uint64(fds[0]), Filter: unix.EVFILT_READ, Flags: unix.EV_ADD | unix.EV_CLEAR}
+	if _, err := unix.Kevent(kq, []unix.Kevent_t{add, trigger}, nil, nil); err != nil {
+		t.Fatalf("register a read and leave an end behind: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+	defer cancel()
+	type answer struct {
+		fired []unix.Kevent_t
+		err   error
+	}
+	got := make(chan answer, 1)
+
+	// Act
+	go func() {
+		fired, _, err := awaitEvents(ctx, kq, 1)
+		got <- answer{fired, err}
+	}()
+	if _, err := unix.Write(fds[1], []byte("x")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	// Assert
+	if a := <-got; a.err != nil || len(a.fired) != 1 || int(a.fired[0].Ident) != fds[0] {
+		t.Fatalf("awaitEvents = %v, %v, want the pipe's read", a.fired, a.err)
 	}
 }
 

@@ -51,6 +51,118 @@ func TestStartExitProfileWritesItsProfileWhenStopped(t *testing.T) {
 	}
 }
 
+func TestAWholeLifeProfileIsFinishedWhenItsProcessIsSignalled(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	taken := make(chan Event, 1)
+	rec := &recorder{}
+	stop, err := startExitProfile("daemon", dir, newFakeCPU(t), func(e Event) {
+		if e.Kind == ExitTaken {
+			taken <- e
+			return
+		}
+		rec.record(e)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	standing, err := UnfinishedExitProfiles(dir)
+	path := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", os.Getpid()))
+	if want := (ExitProfile{PID: os.Getpid(), Path: path, Unfinished: path + ".unfinished"}); err != nil || !slices.Equal(standing, []ExitProfile{want}) {
+		t.Fatalf("UnfinishedExitProfiles = %+v, %v, want %+v", standing, err, want)
+	}
+	self, err := os.FindProcess(standing[0].PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	if err := self.Signal(Signal); err != nil {
+		t.Fatal(err)
+	}
+	e := <-taken
+	stop()
+
+	// Assert
+	if raw, err := os.ReadFile(path); err != nil || len(raw) == 0 {
+		t.Fatalf("the profile %s = %d bytes, %v; want a written profile", path, len(raw), err)
+	}
+	if left, err := UnfinishedExitProfiles(dir); err != nil || len(left) != 0 {
+		t.Fatalf("UnfinishedExitProfiles = %+v, %v, want none left", left, err)
+	}
+	if e.Reason != "signal" || !slices.Equal(e.Files, []string{path}) || !slices.Equal(rec.kinds(), []EventKind{ExitStarted}) {
+		t.Fatalf("taken = %+v, other events = %v, want the profile written once, for the signal", e, rec.events)
+	}
+	if d := Describe("daemon", e); d.Operation != "profiling.exit_taken" || d.Level != "info" {
+		t.Fatalf("the taking is recorded as %+v, want profiling.exit_taken at info", d)
+	}
+}
+
+func TestAWholeLifeProfileThatCannotBeNamedIsRecordedAsAFailure(t *testing.T) {
+	// Arrange: a directory stands where the finished profile goes.
+	dir := t.TempDir()
+	rec := &recorder{}
+	stop, err := startExitProfile("daemon", dir, newFakeCPU(t), rec.record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", os.Getpid()), "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	stop()
+
+	// Assert
+	if !slices.Equal(rec.kinds(), []EventKind{ExitStarted, Failed}) || !strings.Contains(rec.events[1].Err.Error(), "name the whole-life cpu profile") {
+		t.Fatalf("events = %+v, want the failure to name the profile recorded", rec.events)
+	}
+}
+
+func TestUnfinishedExitProfilesReadsOnlyWhatIsStillBeingTaken(t *testing.T) {
+	tests := []struct {
+		name    string
+		files   []string
+		missing bool
+		want    []int
+		wantErr string
+	}{
+		{name: "a directory that is not there", missing: true},
+		{name: "finished and foreign files", files: []string{"daemon-7.cpu.pprof", "workspaces.tsv"}},
+		{name: "two processes'", files: []string{"daemon-7.cpu.pprof.unfinished", "store-9.cpu.pprof.unfinished", "daemon-8.cpu.pprof"}, want: []int{7, 9}},
+		{name: "one naming no process", files: []string{"daemon.cpu.pprof.unfinished"}, wantErr: "names no process"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			for _, name := range tt.files {
+				if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.missing {
+				dir = filepath.Join(dir, "missing")
+			}
+
+			// Act
+			got, err := UnfinishedExitProfiles(dir)
+
+			// Assert
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want one containing %q", err, tt.wantErr)
+			}
+			var pids []int
+			for _, p := range got {
+				pids = append(pids, p.PID)
+			}
+			if !slices.Equal(pids, tt.want) {
+				t.Fatalf("UnfinishedExitProfiles = %+v, want processes %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestStartExitProfileFailsLoudly(t *testing.T) {
 	blocked := func(t *testing.T) string {
 		file := filepath.Join(t.TempDir(), "a-file")

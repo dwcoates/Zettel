@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -127,10 +128,93 @@ func TestRunIsDead(t *testing.T) {
 	}
 }
 
+// readOnlyPromptsIn makes a prompts template in root as promptsTemplateDir
+// does, one read-only file in a read-only directory.
+func readOnlyPromptsIn(t *testing.T, root string) string {
+	t.Helper()
+	dir := filepath.Join(root, promptsTemplatePrefix+"1", promptsTemplateName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), nil, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestRemoveRunRootFailsNamingWhatItCouldNotRemove(t *testing.T) {
+	// Arrange: a read-only directory that is no prompts template.
+	root := t.TempDir()
+	dir := filepath.Join(root, "locked")
+	if err := os.MkdirAll(filepath.Join(dir, "inside"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	// Act
+	err := removeRunRoot(root)
+
+	// Assert
+	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), root) {
+		t.Fatalf("removeRunRoot = %v, want the refusal, naming %s", err, root)
+	}
+}
+
+func TestMakeRemovable(t *testing.T) {
+	cases := []struct {
+		name string
+		dir  func(t *testing.T) string
+		want error
+	}{
+		{name: "a read-only directory", dir: func(t *testing.T) string { return readOnlyPromptsIn(t, t.TempDir()) }},
+		{name: "one another process removed first", dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone") }},
+		{name: "one that cannot be reached", dir: func(t *testing.T) string {
+			parent := t.TempDir()
+			dir := filepath.Join(parent, "dir")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(parent, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+			return dir
+		}, want: os.ErrPermission},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := tc.dir(t)
+
+			// Act
+			err := makeRemovable(dir)
+
+			// Assert
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("makeRemovable = %v, want %v", err, tc.want)
+			}
+			if entries, readErr := os.ReadDir(dir); tc.want == nil && readErr == nil {
+				for _, e := range entries {
+					if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+						t.Fatalf("remove an entry after makeRemovable: %v", err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestReclaimDeadRunsRemovesADeadRoot(t *testing.T) {
-	// Arrange
+	// Arrange: a root whose run had staged the read-only prompts.
 	space := privateRunRoots(t)
 	root := deadRoot(t, space)
+	readOnlyPromptsIn(t, root)
 
 	// Act
 	if err := space.reclaimDeadRuns(); err != nil {

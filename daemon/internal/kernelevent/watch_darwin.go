@@ -13,18 +13,38 @@ import (
 
 // Watch reports changes under the paths added to it: an entry made, removed
 // or renamed in a directory (never a write to a file inside it), and a file
-// written, grown, changed, removed or renamed. It is a kqueue holding one EVFILT_VNODE registration per path.
+// written, grown, changed, removed or renamed. It is a kqueue holding one
+// EVFILT_VNODE registration per Add.
 //
 // A WATCHED FILE IS AN INODE, NOT A NAME. A file removed and made again under
-// the same name is a new inode the old registration never sees; a caller that
-// waits for a name to appear watches its directory.
+// the same name is a new inode the old registration never sees; Refresh finds
+// what a path names now.
 type Watch struct {
-	kq  int
-	fds []int
+	kq   int
+	regs map[int]*Registration
 }
 
-// vnodeChanges is every vnode change a Watch reports.
-const vnodeChanges = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_DELETE | unix.NOTE_RENAME | unix.NOTE_REVOKE | unix.NOTE_LINK
+// Registration is one file or directory a Watch reports.
+type Registration struct {
+	// fd is the descriptor the kernel's registration hangs off. IT HOLDS THE
+	// INODE: while it is open the kernel gives the inode's number to no other
+	// file, so a path whose device and inode are this registration's names
+	// this very file.
+	fd  int
+	dev int32
+	ino uint64
+	dir bool
+	// revoked is a file the kernel took away (its volume unmounted): nothing
+	// more is reported of it.
+	revoked bool
+}
+
+// vnodeChanges is every vnode change a Watch reports, and plainWrites those
+// of a file that leave every name as it was.
+const (
+	vnodeChanges = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_DELETE | unix.NOTE_RENAME | unix.NOTE_REVOKE | unix.NOTE_LINK
+	plainWrites  = unix.NOTE_WRITE | unix.NOTE_EXTEND
+)
 
 // NewWatch answers a Watch with nothing added to it.
 func NewWatch() (*Watch, error) {
@@ -32,27 +52,56 @@ func NewWatch() (*Watch, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Watch{kq: kq}, nil
+	if err := addContextEnd(kq); err != nil {
+		unix.Close(kq)
+		return nil, err
+	}
+	return &Watch{kq: kq, regs: map[int]*Registration{}}, nil
 }
 
-// Add watches PATH. A path that does not exist is refused with an error
-// wrapping fs.ErrNotExist, one the kernel cannot watch (a unix socket:
+// Add watches what PATH names now. A path that does not exist is refused with
+// an error wrapping fs.ErrNotExist, one the kernel cannot watch (a unix socket:
 // open(2) refuses it EOPNOTSUPP) with one wrapping ErrUnwatchable, and a
 // symlink being replaced under the open with one wrapping ErrLinkReplaced;
 // its directory is what reports each of them made, removed or replaced.
 // Any other refusal states what the kernel had at PATH (openError).
-func (w *Watch) Add(path string) error {
+func (w *Watch) Add(path string) (*Registration, error) {
 	fd, err := unix.Open(path, unix.O_EVTONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return openError(path, err)
+		return nil, openError(path, err)
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		unix.Close(fd)
+		return nil, fmt.Errorf("stat the watched %s: %w", path, err)
 	}
 	change := unix.Kevent_t{Ident: uint64(fd), Filter: unix.EVFILT_VNODE, Flags: unix.EV_ADD | unix.EV_CLEAR, Fflags: vnodeChanges}
 	if _, err := unix.Kevent(w.kq, []unix.Kevent_t{change}, nil, nil); err != nil {
 		unix.Close(fd)
-		return fmt.Errorf("register a watch on %s: %w", path, refusal(path, err))
+		return nil, fmt.Errorf("register a watch on %s: %w", path, refusal(path, err))
 	}
-	w.fds = append(w.fds, fd)
-	return nil
+	reg := &Registration{fd: fd, dev: st.Dev, ino: st.Ino, dir: st.Mode&unix.S_IFMT == unix.S_IFDIR}
+	w.regs[fd] = reg
+	return reg, nil
+}
+
+// Refresh answers the registration of what PATH names now: HELD itself, with
+// nothing opened, while PATH still names HELD's file, and a new one (Add, on
+// Add's errors) once it names another. HELD may be nil, and is never dropped.
+func (w *Watch) Refresh(path string, held *Registration) (*Registration, error) {
+	if held != nil && !held.revoked {
+		var st unix.Stat_t
+		if err := unix.Stat(path, &st); err == nil && st.Dev == held.dev && st.Ino == held.ino {
+			return held, nil
+		}
+	}
+	return w.Add(path)
+}
+
+// Drop ends one registration.
+func (w *Watch) Drop(reg *Registration) {
+	delete(w.regs, reg.fd)
+	unix.Close(reg.fd)
 }
 
 // openError is Add's error for PATH, which open(2) refused with ERR.
@@ -144,38 +193,33 @@ func fileType(mode fs.FileMode) string {
 }
 
 // Wait blocks until a change has been reported since the last Wait, or ctx
-// ends, then takes every change already pending so the next Wait waits for a
-// new one.
-func (w *Watch) Wait(ctx context.Context) error {
-	return awaitAndTakePending(ctx, w.kq)
-}
-
-// awaitAndTakePending blocks on KQ until one of its registered events fires
-// or ctx ends, then takes every event already pending, so the next wait
-// waits for a new one. Watch.Wait and Spawns.Wait share it.
-func awaitAndTakePending(ctx context.Context, kq int) error {
-	if _, err := awaitQueue(ctx, kq); err != nil {
-		return err
+// ends, and answers every change already pending, so the next Wait waits for
+// a new one. A change pending when ctx ends is answered, and the next Wait
+// answers the context's error.
+func (w *Watch) Wait(ctx context.Context) ([]Event, error) {
+	pending, err := awaitPending(ctx, w.kq)
+	if err != nil {
+		return nil, err
 	}
-	zero := unix.Timespec{}
-	events := make([]unix.Kevent_t, 16)
-	for {
-		n, err := unix.Kevent(kq, nil, events, &zero)
-		if errors.Is(err, unix.EINTR) {
-			continue
+	events := make([]Event, 0, len(pending))
+	for _, ev := range pending {
+		reg, held := w.regs[int(ev.Ident)]
+		if !held {
+			// A registration leaves the queue with its descriptor (Drop), so
+			// nothing is reported of one no longer held.
+			return nil, fmt.Errorf("kernelevent: the kernel reported descriptor %d, which this watch does not hold", ev.Ident)
 		}
-		if err != nil {
-			return fmt.Errorf("take the pending events: %w", err)
+		if ev.Fflags&unix.NOTE_REVOKE != 0 {
+			reg.revoked = true
 		}
-		if n < len(events) {
-			return nil
-		}
+		events = append(events, Event{Reg: reg, Names: reg.dir || ev.Fflags&^plainWrites != 0})
 	}
+	return events, nil
 }
 
 // Close releases every registration.
 func (w *Watch) Close() {
-	for _, fd := range w.fds {
+	for fd := range w.regs {
 		unix.Close(fd)
 	}
 	unix.Close(w.kq)
