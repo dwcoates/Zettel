@@ -244,6 +244,23 @@ func TestASettledSpawnNamingNoCreatedAgentRecordsNoLineage(t *testing.T) {
 	}
 }
 
+// Agent B spawned C, and C then sends to B: the run's success is in C's book, which
+// spawned nothing. Taking C for B's spawner would leave neither reachable from main.
+func TestASettledResumedRunLeavesTheSpawnerOfItsAgentAlone(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("w1", "activity:toolu_b", "agent-main", frameItem(activityFrame("agent-main", "toolu_b", subagentStart("toolu_b")))))
+	writeOK(t, d, pageEntry("w2", "activity:toolu_c", "toolu_b", frameItem(activityFrame("toolu_b", "toolu_c", subagentStart("toolu_c")))))
+
+	// Act
+	writeOK(t, d, pageEntry("w3", "resumed-run:toolu_send", "toolu_c", frameItem(activityFrame("toolu_c", "toolu_send", subagentSuccess("toolu_b")))))
+
+	// Assert
+	if got := scalar[string](t, d, `SELECT spawned_by_agent FROM agent WHERE agent_id = 'toolu_b'`); got != "agent-main" {
+		t.Fatalf("spawned_by_agent = %q, want the spawner its spawn recorded", got)
+	}
+}
+
 func TestASettledSpawnWhoseLineageCannotBeWrittenFailsTheBatchLoudly(t *testing.T) {
 	// Arrange: the agent table refuses the lineage write.
 	d, s := newStore(t)

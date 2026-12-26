@@ -94,7 +94,7 @@ func (d *DB) applyUpdateLifecycle(ctx context.Context, tx *sql.Tx, agentID strin
 				return err
 			}
 		case *conversationv1.AgentSubagent_Success:
-			if err := d.recordSettledSpawnLineage(ctx, tx, agentID, result.Success.GetCreatedAgentId().GetValue(), now); err != nil {
+			if err := d.recordSettledSpawnLineage(ctx, tx, agentID, act.GetActivityId().GetValue(), result.Success.GetCreatedAgentId().GetValue(), now); err != nil {
 				return err
 			}
 		}
@@ -246,14 +246,24 @@ func (d *DB) createSpawnedAgent(ctx context.Context, tx *sql.Tx, spawnedBy strin
 // view would erase what a start already recorded. The spawner is the one fact
 // both arms state identically.
 //
+// A SUCCESS OF A RUN A SEND RESUMED STATES NONE EITHER. Its book is the sender's,
+// who spawned nothing. A spawn's activity id is the agent it creates, by the
+// cross-plane minting rule, and a resumed run's is the send's. Taking the sender for
+// the spawner could make two agents each other's (one sends to the agent that spawned
+// it), and no session's lineage would reach either again.
+//
 // A SUCCESS NAMING NO CREATED AGENT STATES NO LINEAGE. The field is optional —
 // a producer that could not name the created agent leaves it UNSET rather than
 // inventing one — so there is nothing to record and nothing wrong.
-func (d *DB) recordSettledSpawnLineage(ctx context.Context, tx *sql.Tx, spawnedBy, created string, now int64) error {
+func (d *DB) recordSettledSpawnLineage(ctx context.Context, tx *sql.Tx, spawnedBy, unit, created string, now int64) error {
 	fields := logging.Fields{Operation: "store.db.write-batch", Table: "agent", AgentID: created}
 	if created == "" {
 		fields.AgentID = spawnedBy
 		d.log.LogVerbose(fields, "a settled spawn names no created agent; it states no lineage", nil)
+		return nil
+	}
+	if unit != created {
+		d.log.LogVerbose(fields, "a settled run is of an agent its unit {unit} did not create, so a send resumed it; it states no lineage", logging.Values{"unit": unit})
 		return nil
 	}
 	const upsertSQL = `INSERT INTO agent (agent_id, spawned_by_agent, started_at_ms) VALUES (?, ?, ?)

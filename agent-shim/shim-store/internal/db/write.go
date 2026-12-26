@@ -56,9 +56,9 @@ type SkippedEntry struct {
 }
 
 // UnplacedEntry is one batch entry the store did NOT STORE: a page line its
-// producer wrote `owner_unknown` (store.v1 StorePageLineOwnerUnknown) whose
-// upsert_key no stored row holds, so it names no book the store could place it
-// in. Nothing of it is committed and it is recorded at ERROR; the batch's other
+// producer wrote `owner_unknown` (store.v1 StorePageLineOwnerUnknown) where no
+// stored row holds its upsert_key or the unit it is of, so it names no book the
+// store could place it in. Nothing of it is committed and it is recorded at ERROR; the batch's other
 // entries still commit.
 type UnplacedEntry struct {
 	UpsertKey string
@@ -448,7 +448,7 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		}
 		r = placed
 		fields.BookAgentID = r.book.String
-		d.log.LogVerbose(fields, "owner_unknown entry placed in the book that holds its upsert_key entries_index={entries_index}", logging.Values{"entries_index": r.index})
+		d.log.LogVerbose(fields, "owner_unknown entry placed in the book that holds its upsert_key or its unit entries_index={entries_index}", logging.Values{"entries_index": r.index})
 	}
 
 	verdict, err := d.applyIdentityPolicy(ctx, tx, fields, &r)
@@ -491,6 +491,17 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		info := fields
 		info.Level = "info"
 		d.log.Log(info, "stream-plane bash terminal not applied: the row already holds the file plane's terminal, which outranks it entries_index={entries_index}", logging.Values{"entries_index": r.index})
+		return nil
+	}
+
+	if held, err = lostOverEnding(r, prior); err != nil {
+		return d.refuse(fields, err)
+	}
+	if held {
+		result.Absorbed++
+		info := fields
+		info.Level = "info"
+		d.log.Log(info, "stream-plane LOST terminal not applied: the row already says how the run ended entries_index={entries_index}", logging.Values{"entries_index": r.index})
 		return nil
 	}
 

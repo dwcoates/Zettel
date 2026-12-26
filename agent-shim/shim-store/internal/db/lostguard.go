@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 
+	"google.golang.org/protobuf/proto"
+
 	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // lostguard.go — a LOST terminal never lands on a run whose ending is on
@@ -77,6 +80,26 @@ func (d *DB) refuseLostOverSettled(ctx context.Context, tx *sql.Tx, r routed) er
 	return invalidSitef(SiteLostOverSettled, entryField(r.index, ""),
 		"entries[%d] concludes run %q LOST, but the record holds it as ended at %d; LOST is never true of a run whose ending is on record, so the recorded terminal stands (write_id=%q)",
 		r.index, run, endedAtMs, r.writeID)
+}
+
+// lostOverEnding reports whether a STREAM-PLANE entry concludes a subagent run LOST
+// over a stored row that says how the run ended.
+//
+// A REVIVED SHIM READS THE LIVE WORK AND THEN CLOSES IT, and the shim it replaced can
+// store the run's true ending in between. The late LOST is an ordinary race and not
+// a producer's fault, so it is absorbed and its batch lands, where the file plane's
+// is refused.
+func lostOverEnding(r routed, prior *storedRow) (bool, error) {
+	if r.plane != planeStream || prior == nil || !activityIsLost(pageLineActivity(r.pageLine)) {
+		return false, nil
+	}
+	stored := &storev1.StoreEntry{}
+	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+		return false, storagef(err, "the stored frame of row %q cannot be decoded", r.upsertKey)
+	}
+	held := pageLineActivity(stored.GetAgentUpdate().GetServeableFrame())
+	ended := held.GetSubagent().GetSuccess() != nil || held.GetSubagent().GetFailure() != nil
+	return ended && !activityIsLost(held), nil
 }
 
 // lostOverSettledSQL finds an ended row of the run. At package scope so the

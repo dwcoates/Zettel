@@ -1955,7 +1955,7 @@ func TestAnUnownedResumedRunsTerminalEndsItsDetachedRow(t *testing.T) {
 	}
 }
 
-func TestAnUnownedLineIsNotPlacedWhenReadingItsUnitsBookFails(t *testing.T) {
+func TestABookThatCannotBeReadIsAStorageFailure(t *testing.T) {
 	// Arrange: a transaction already ended fails the read.
 	d, _ := newStore(t)
 	tx, err := d.sql.Begin()

@@ -114,6 +114,51 @@ func TestWriteBatchLeavesAStreamPlaneLostToThePlanePrecedence(t *testing.T) {
 	}
 }
 
+// A shim that replaced another closes the runs it read as live, and the shim it
+// replaced can have stored a run's true ending since.
+func TestALateStreamPlaneLostOfASubagentIsAppliedOnlyOverARunWithNoEnding(t *testing.T) {
+	failed := &conversationv1.AgentSubagent{Result: &conversationv1.AgentSubagent_Failure{Failure: &conversationv1.AgentSubagentFailure{}}}
+	tests := []struct {
+		name   string
+		stored *conversationv1.AgentSubagent
+		want   string
+	}{
+		{name: "a finished run keeps its ending", stored: subagentSuccess("toolu_sub"), want: "w-stored"},
+		{name: "a failed run keeps its ending", stored: failed, want: "w-stored"},
+		{name: "a run still going ends LOST", stored: subagentStart("toolu_sub"), want: "w-lost"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			writeOK(t, d, pageEntry("w-stored", "activity:toolu_sub", "main", frameItem(activityFrame("main", "toolu_sub", tc.stored))))
+			lost := fileSubagentLost("w-lost", "toolu_sub")
+			lost.Plane, lost.ConversionVersion = pageEntry("w-lost", "u", "main", nil).GetPlane(), nil
+
+			// Act
+			writeOK(t, d, lost)
+
+			// Assert
+			if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'activity:toolu_sub'`); got != tc.want {
+				t.Fatalf("stored write = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestALateStreamPlaneLostOverARowThatCannotBeDecodedIsAStorageFailure(t *testing.T) {
+	// Arrange
+	r := routed{plane: planeStream, upsertKey: "activity:toolu_sub", pageLine: fileSubagentLost("w", "toolu_sub").GetAgentUpdate().GetServeableFrame()}
+
+	// Act
+	_, err := lostOverEnding(r, &storedRow{frame: []byte{0xff}})
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("err = %v, want a storage failure", err)
+	}
+}
+
 func TestWriteBatchStillLetsAFileTerminalThatIsNotLostSupersede(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)
