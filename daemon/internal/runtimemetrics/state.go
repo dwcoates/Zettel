@@ -21,9 +21,10 @@ import (
 // The state series: what Zettel keeps on disk and how many workspaces
 // it holds, read when scraped.
 const (
-	LogBytesName   = "zettel_log_bytes"
-	LogFilesName   = "zettel_log_files"
-	WorkspacesName = "zettel_workspaces"
+	LogBytesName    = "zettel_log_bytes"
+	LogFilesName    = "zettel_log_files"
+	WorkspacesName  = "zettel_workspaces"
+	DBFreeBytesName = "zettel_db_free_bytes"
 )
 
 // logRuntimes are the runtimes a central log file's name can begin with
@@ -53,6 +54,20 @@ const workspacesReadBound = 700 * time.Millisecond
 // the bound is two and a half times it.
 const pageSessionsReadBound = 700 * time.Millisecond
 
+// fileSpaceReadBound bounds the scrape's one read of the state database's free
+// space: four numbers of its first page, measured at 0.03 ms on 2026-12-24. It
+// waits for the connection behind the same reads the workspaces count does, so it
+// has that read's bound (workspacesReadBound).
+const fileSpaceReadBound = workspacesReadBound
+
+// StateStore is the slice of the state client the state series read. wsm.DB is
+// the production one.
+type StateStore interface {
+	WorkspaceCounter
+	// FileSpace answers what the state database's file is made of.
+	FileSpace(ctx context.Context) (wsm.FileSpace, error)
+}
+
 // WorkspaceCounter counts the registry's workspaces per repository and
 // standing. wsm.DB is the production one.
 type WorkspaceCounter interface {
@@ -63,11 +78,11 @@ type WorkspaceCounter interface {
 // runtime, and the workspaces per repository and state.
 type stateCollector struct {
 	logsDir string
-	counter WorkspaceCounter
+	store   StateStore
 	log     dlog.Logger
 	causes  causelog.Tracker
 
-	logBytes, logFiles, workspaces *prometheus.Desc
+	logBytes, logFiles, workspaces, dbFree *prometheus.Desc
 }
 
 // logRuntime answers the runtime a log file's name carries: a workspace
@@ -89,6 +104,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.logBytes
 	ch <- c.logFiles
 	ch <- c.workspaces
+	ch <- c.dbFree
 }
 
 // Collect implements prometheus.Collector. A read that fails is recorded once
@@ -96,6 +112,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	c.collectLogs(ch)
 	c.collectWorkspaces(ch)
+	c.collectFreeSpace(ch)
 }
 
 func (c *stateCollector) note(step string, err error) bool {
@@ -139,7 +156,7 @@ func (c *stateCollector) collectLogs(ch chan<- prometheus.Metric) {
 func (c *stateCollector) collectWorkspaces(ch chan<- prometheus.Metric) {
 	ctx, cancel := clock.System{}.WithTimeout(context.Background(), workspacesReadBound)
 	defer cancel()
-	counts, err := c.counter.CountWorkspaces(ctx)
+	counts, err := c.store.CountWorkspaces(ctx)
 	if !c.note("workspaces", err) {
 		return
 	}
@@ -148,23 +165,38 @@ func (c *stateCollector) collectWorkspaces(ch chan<- prometheus.Metric) {
 	}
 }
 
+func (c *stateCollector) collectFreeSpace(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), fileSpaceReadBound)
+	defer cancel()
+	space, err := c.store.FileSpace(ctx)
+	if !c.note("db_free", err) {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(c.dbFree, prometheus.GaugeValue, float64(space.FreeBytes()), stateDBName)
+}
+
+// stateDBName is the state database's `db` label.
+const stateDBName = "wsm"
+
 // RegisterState registers the state collector (the logs under logsDir, the
-// workspaces counter answers) and the sizes of the state database at dbPath
-// (metrics.NewDBFiles, db="wsm"). The off surface registers nothing.
-func (s *Surface) RegisterState(logsDir, dbPath string, counter WorkspaceCounter) error {
+// workspaces and the free space store answers) and the sizes of the state
+// database's files at dbPath (metrics.NewDBFiles). The off surface registers
+// nothing.
+func (s *Surface) RegisterState(logsDir, dbPath string, store StateStore) error {
 	if s == nil {
 		return nil
 	}
 	c := &stateCollector{
-		logsDir: logsDir, counter: counter, log: s.log,
+		logsDir: logsDir, store: store, log: s.log,
 		logBytes:   prometheus.NewDesc(LogBytesName, "Bytes of Zettel's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
 		logFiles:   prometheus.NewDesc(LogFilesName, "Zettel's log files, by the runtime that wrote them.", []string{"runtime"}, nil),
 		workspaces: prometheus.NewDesc(WorkspacesName, "Workspaces in the registry, by repository and state (open, backlogged, closed).", []string{"repository", "state"}, nil),
+		dbFree:     prometheus.NewDesc(DBFreeBytesName, "Bytes of a SQLite database's file that hold nothing, by db.", []string{"db"}, nil),
 	}
 	if err := s.srv.Registry().Register(c); err != nil {
 		return fmt.Errorf("runtimemetrics: register the state collector: %w", err)
 	}
-	if err := s.srv.Registry().Register(metrics.NewDBFiles("wsm", dbPath)); err != nil {
+	if err := s.srv.Registry().Register(metrics.NewDBFiles(stateDBName, dbPath)); err != nil {
 		return fmt.Errorf("runtimemetrics: register the state database's sizes: %w", err)
 	}
 	return nil

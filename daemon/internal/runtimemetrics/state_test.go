@@ -17,8 +17,18 @@ import (
 // each read was given.
 type fakeCounter struct {
 	counts    []wsm.WorkspaceCount
+	space     wsm.FileSpace
 	err       error
+	spaceErr  error
 	deadlines []time.Time
+	// spaceDeadlines are those of the reads of the free space.
+	spaceDeadlines []time.Time
+}
+
+func (f *fakeCounter) FileSpace(ctx context.Context) (wsm.FileSpace, error) {
+	deadline, _ := ctx.Deadline()
+	f.spaceDeadlines = append(f.spaceDeadlines, deadline)
+	return f.space, f.spaceErr
 }
 
 func (f *fakeCounter) CountWorkspaces(ctx context.Context) ([]wsm.WorkspaceCount, error) {
@@ -164,5 +174,55 @@ func TestTheOffSurfaceRegistersNoState(t *testing.T) {
 	// Assert
 	if err != nil {
 		t.Fatalf("RegisterState on the off surface = %v, want nil", err)
+	}
+}
+
+func TestTheStateDatabasesFreeSpaceIsServedAsItStands(t *testing.T) {
+	// Arrange
+	s, _ := openSurface(t)
+	store := &fakeCounter{space: wsm.FileSpace{PageSize: 4096, Pages: 10, FreePages: 3}}
+	if err := s.RegisterState(t.TempDir(), filepath.Join(t.TempDir(), "wsm.db"), store); err != nil {
+		t.Fatalf("RegisterState: %v", err)
+	}
+
+	// Act
+	before := time.Now()
+	body := scrape(t, s)
+	after := time.Now()
+
+	// Assert
+	if want := `zettel_db_free_bytes{db="wsm"} 12288`; !strings.Contains(body, want) {
+		t.Fatalf("scrape lacks %s:\n%s", want, body)
+	}
+	if len(store.spaceDeadlines) != 1 {
+		t.Fatalf("reads = %d, want one", len(store.spaceDeadlines))
+	}
+	requireBoundedBy(t, store.spaceDeadlines[0], fileSpaceReadBound, before, after)
+}
+
+func TestAFreeSpaceThatCannotBeReadIsOmittedAndSaidOnce(t *testing.T) {
+	// Arrange
+	s, log := openSurface(t)
+	store := &fakeCounter{spaceErr: errors.New("database is locked")}
+	if err := s.RegisterState(t.TempDir(), filepath.Join(t.TempDir(), "wsm.db"), store); err != nil {
+		t.Fatalf("RegisterState: %v", err)
+	}
+
+	// Act
+	scrape(t, s)
+	body := scrape(t, s)
+
+	// Assert
+	if strings.Contains(body, "zettel_db_free_bytes{") {
+		t.Fatalf("a failed read still served free space:\n%s", body)
+	}
+	failures := 0
+	for _, rec := range log.Records() {
+		if rec.Level == dlog.LevelError && rec.Context["step"] == "db_free" {
+			failures++
+		}
+	}
+	if failures != 1 {
+		t.Fatalf("recorded %d times, want once per cause", failures)
 	}
 }
