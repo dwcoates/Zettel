@@ -9,28 +9,26 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"zettel/daemon/internal/lifecycleconfig"
 
 	"zettel/daemon/internal/chessboardrpc"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/prompts"
 
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/slackchannels"
 
 	"testing"
 	"time"
+	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/workspace"
 	"zettel/logging/zettelhome"
@@ -85,30 +83,6 @@ func TestANonPositiveHoldoutWarnCadenceIsRefused(t *testing.T) {
 	// Assert.
 	if err == nil {
 		t.Fatal("resolveHoldoutWarnEvery() accepted a non-positive cadence")
-	}
-}
-
-// TestTheShimOnlyFakeHookCanOnlyTurnFakeOn pins the hook's one-way nature: a
-// production spawn is never made LESS fake than the contract says it is.
-func TestTheShimOnlyFakeHookCanOnlyTurnFakeOn(t *testing.T) {
-	// Arrange, Act, Assert.
-	for _, tc := range []struct {
-		name  string
-		value string
-		want  bool
-	}{
-		{name: "unset", value: "", want: false},
-		{name: "zero", value: "0", want: false},
-		{name: "false", value: "false", want: false},
-		{name: "one", value: "1", want: true},
-		{name: "anything else", value: "yes", want: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(FakeShimsEnv, tc.value)
-			if got := fakeShims(); got != tc.want {
-				t.Fatalf("fakeShims() with %s=%q = %v, want %v", FakeShimsEnv, tc.value, got, tc.want)
-			}
-		})
 	}
 }
 
@@ -218,390 +192,37 @@ func TestResolveStartBoundReadsADuration(t *testing.T) {
 	}
 }
 
-func TestResolveFactsBound(t *testing.T) {
-	tests := []struct {
-		name  string
-		value string
-		want  time.Duration
-	}{
-		{name: "blank is the rollout's default", value: "", want: rollout.DefaultFactsBound},
-		{name: "a set value is taken", value: "200ms", want: 200 * time.Millisecond},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange, Act
-			got, err := resolveFactsBound(tc.value)
+// gatedFleet is a session fleet with one operated session, GATED or not.
+type gatedFleet struct{ gated bool }
 
-			// Assert
-			if err != nil || got != tc.want {
-				t.Fatalf("resolveFactsBound(%q) = (%v, %v), want %v", tc.value, got, err, tc.want)
-			}
-		})
-	}
+func (f gatedFleet) HostSessionFacts(ids.WorkspaceID) (workspace.HostSessionFacts, bool) {
+	return workspace.HostSessionFacts{}, false
 }
 
-// recordingFooter records the faults the sink drew on the footer.
-type recordingFooter struct {
-	footer.Resolver
-	opened []string
-	closed []string
-}
+func (f gatedFleet) ColdGateShown(ids.WorkspaceID) bool { return f.gated }
 
-func (f *recordingFooter) OpenFault(_ ids.WorkspaceID, fault footer.Fault) {
-	f.opened = append(f.opened, fault.ID)
-}
-
-func (f *recordingFooter) CloseFault(_ ids.WorkspaceID, id string) {
-	f.closed = append(f.closed, id)
-}
-
-// recordingSidebar records the network faults the sink stood on the roster
-// and every close it passed on.
-type recordingSidebar struct {
-	sidebar.Resolver
-	opened []string
-	closed []string
-}
-
-func (r *recordingSidebar) NetworkFaultOpened(_ ids.WorkspaceID, id string) {
-	r.opened = append(r.opened, id)
-}
-
-func (r *recordingSidebar) FaultClosed(_ ids.WorkspaceID, id string) {
-	r.closed = append(r.closed, id)
-}
-
-// recordingFeed records the network fault edges the sink passed to the feed.
-type recordingFeed struct {
-	opened []string
-	closed []string
-}
-
-func (r *recordingFeed) NetworkFaultOpened(_ ids.WorkspaceID, id string) {
-	r.opened = append(r.opened, id)
-}
-
-func (r *recordingFeed) NetworkFaultClosed(_ ids.WorkspaceID, id string) {
-	r.closed = append(r.closed, id)
-}
-
-// testFaultSurfaces is newFaultSurfaces with a recording feed attached, as
-// the graph attaches the real one once it is built.
-func testFaultSurfaces(f footer.Resolver, s sidebar.Resolver, loud *health.LoudFaults) *faultSurfaces {
-	surfaces := newFaultSurfaces(f, s, loud)
-	surfaces.attachFeed(&recordingFeed{})
-	return surfaces
-}
-
-// networkLine is a workspace network fault's line.
-func networkLine(id ids.FaultID) health.FaultLine {
-	return health.FaultLine{ID: id, Kind: health.KindNetworkUnreachable, Cell: health.FaultCell{Status: health.FaultStatusNetworkFault, SubStatus: health.FaultSubStatusOffline}}
-}
-
-func TestTheFaultSinkPassesANetworkFaultsEdgesToTheFeed(t *testing.T) {
-	tests := []struct {
-		name       string
-		act        func(sink *faultSurfaces)
-		wantOpened []string
-		wantClosed []string
-	}{
-		{name: "a workspace's network fault opening reaches the feed",
-			act: func(sink *faultSurfaces) { sink.FaultOpened("ws-1", networkLine("f-1")) }, wantOpened: []string{"f-1"}},
-		{name: "a workspace's network fault closing reaches the feed",
-			act: func(sink *faultSurfaces) {
-				sink.FaultOpened("ws-1", networkLine("f-1"))
-				sink.FaultClosed("ws-1", "f-1")
-			}, wantOpened: []string{"f-1"}, wantClosed: []string{"f-1"}},
-		{name: "another workspace fault closing does not: the feed closes those under its own lock",
-			act: func(sink *faultSurfaces) { sink.FaultClosed("ws-1", "f-4") }},
-		{name: "another domain's fault opening does not",
-			act: func(sink *faultSurfaces) {
-				sink.FaultOpened("ws-1", health.FaultLine{ID: "f-2", Kind: health.KindShimDied, Cell: health.FaultCell{Status: health.FaultStatusZettelFault, SubStatus: health.FaultSubStatusDead}})
-			}},
-		{name: "a daemon-scoped fault closing does not",
-			act: func(sink *faultSurfaces) { sink.FaultClosed("", "f-3") }},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			feed := &recordingFeed{}
-			sink := newFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, health.NewLoudFaults(dlog.NewTestLogger()))
-			sink.attachFeed(feed)
-
-			// Act
-			tc.act(sink)
-
-			// Assert
-			if !reflect.DeepEqual(feed.opened, tc.wantOpened) || !reflect.DeepEqual(feed.closed, tc.wantClosed) {
-				t.Fatalf("feed opened = %v closed = %v, want %v and %v", feed.opened, feed.closed, tc.wantOpened, tc.wantClosed)
-			}
-		})
-	}
-}
-
-func TestANetworkFaultBeforeTheFeedIsAttachedFailsHard(t *testing.T) {
-	// Arrange
-	sink := newFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, health.NewLoudFaults(dlog.NewTestLogger()))
-	defer func() {
-		// Assert
-		if recover() == nil {
-			t.Fatal("a network fault with no feed attached did not panic")
-		}
-	}()
-
-	// Act
-	sink.FaultOpened("ws-1", networkLine("f-1"))
-}
-
-// TestAGraphWithoutTheFeedOnItsFaultSurfacesFailsHard pins the two refusals
-// that keep a network fault from ever missing the feed.
-func TestAGraphWithoutTheFeedOnItsFaultSurfacesFailsHard(t *testing.T) {
-	tests := []struct {
-		name string
-		act  func()
-	}{
-		{name: "the surfaces are attached to no feed", act: func() {
-			newFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, health.NewLoudFaults(dlog.NewTestLogger())).attachFeed(nil)
-		}},
-		{name: "the health reporter is bound with no feed attached", act: func() {
-			(&healthForwarder{}).bind(&fakeReporter{}, feedAttached{})
-		}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				// Assert
-				if recover() == nil {
-					t.Fatal("the miswired graph did not panic")
-				}
-			}()
-
-			// Act
-			tc.act()
-		})
-	}
-}
-
-// faultStore is a state client that opens and closes one fault.
-type faultStore struct{ wsm.DB }
-
-func (faultStore) OpenFault(context.Context, wsm.Fault) (ids.FaultID, error) { return "f-1", nil }
-
-func (faultStore) CloseFault(context.Context, ids.FaultID, time.Time) error { return nil }
-
-// TestAFaultWrittenThroughTheObservedStoreReachesEverySink pins the graph's
-// one fault hook: a network fault opened and closed through the wrapped state
-// client is told to the footer, the roster, the feed and the network's state.
-func TestAFaultWrittenThroughTheObservedStoreReachesEverySink(t *testing.T) {
-	// Arrange
-	strip, roster, feed, network := &recordingFooter{}, &recordingSidebar{}, &recordingFeed{}, &recordingSink{}
-	db, surfaces := observeFaults(faultStore{}, strip, roster, health.NewLoudFaults(dlog.NewTestLogger()), network, dlog.NewTestSurfaces())
-	surfaces.attachFeed(feed)
-	ws := ids.WorkspaceID("ws-1")
-
-	// Act
-	id, err := db.OpenFault(context.Background(), wsm.Fault{Kind: health.KindNetworkUnreachable, Workspace: &ws})
-	if err != nil {
-		t.Fatalf("OpenFault: %v", err)
-	}
-	if err := db.CloseFault(context.Background(), id, time.Time{}); err != nil {
-		t.Fatalf("CloseFault: %v", err)
-	}
-
-	// Assert
-	want := []string{"f-1"}
-	for sink, got := range map[string][2][]string{
-		"the footer": {strip.opened, strip.closed},
-		"the roster": {roster.opened, roster.closed},
-		"the feed":   {feed.opened, feed.closed},
-	} {
-		if !slices.Equal(got[0], want) || !slices.Equal(got[1], want) {
-			t.Errorf("%s was told opened %v and closed %v, want both %v", sink, got[0], got[1], want)
-		}
-	}
-	if wantEdges := []string{"open ws-1 f-1", "close ws-1 f-1"}; !slices.Equal(network.events, wantEdges) {
-		t.Errorf("the network's state was told %v, want %v", network.events, wantEdges)
-	}
-}
-
-func TestTheFaultSinkStandsOnlyANetworkFaultOnTheRoster(t *testing.T) {
-	tests := []struct {
-		name string
-		ws   ids.WorkspaceID
-		line health.FaultLine
-		want []string
-	}{
-		{"a workspace's network fault stands on the roster", "ws-1",
-			health.FaultLine{ID: "f-1", Kind: health.KindNetworkUnreachable, Cell: health.FaultCell{Status: health.FaultStatusNetworkFault, SubStatus: health.FaultSubStatusOffline}},
-			[]string{"f-1"}},
-		{"a Zettel fault does not", "ws-1",
-			health.FaultLine{ID: "f-2", Kind: health.KindShimDied, Cell: health.FaultCell{Status: health.FaultStatusZettelFault, SubStatus: health.FaultSubStatusDead}},
-			nil},
-		{"a vendor fault does not: the vendor-start run states it", "ws-1",
-			health.FaultLine{ID: "f-3", Kind: health.KindVendorStartRetrying, Cell: health.FaultCell{Status: health.FaultStatusVendorFault, SubStatus: health.FaultSubStatusVendorRetry}},
-			nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			roster := &recordingSidebar{}
-			sink := testFaultSurfaces(&recordingFooter{}, roster, health.NewLoudFaults(dlog.NewTestLogger()))
-
-			// Act
-			sink.FaultOpened(tc.ws, tc.line)
-
-			// Assert
-			if !reflect.DeepEqual(roster.opened, tc.want) {
-				t.Fatalf("roster opened = %v, want %v", roster.opened, tc.want)
-			}
-		})
-	}
-}
-
-func TestTheFaultSinkPassesAWorkspaceFaultsCloseToTheRoster(t *testing.T) {
-	// Arrange
-	roster := &recordingSidebar{}
-	sink := testFaultSurfaces(&recordingFooter{}, roster, health.NewLoudFaults(dlog.NewTestLogger()))
-
-	// Act
-	sink.FaultClosed("ws-1", "f-1")
-
-	// Assert
-	if !reflect.DeepEqual(roster.closed, []string{"f-1"}) {
-		t.Fatalf("roster closed = %v, want the one fault", roster.closed)
-	}
-}
-
-func TestTheFaultSinkDrawsEachFaultWhereHealthSays(t *testing.T) {
+func TestTheHostViewsStandingGateIsTheFleetsShownColdGate(t *testing.T) {
 	tests := []struct {
 		name     string
-		ws       ids.WorkspaceID
-		line     health.FaultLine
-		wantLoud []string
+		gated    bool
+		wantKind server.HostGateKind
 	}{
-		{"a daemon-scoped fault with a loud line stands on the footer and is loud",
-			"", health.FaultLine{ID: "f-1", Kind: health.KindDeployFailed, Loud: "deploy failed: build: x"}, []string{"f-1"}},
-		{"a daemon-scoped fault with no loud line stands on the footer alone",
-			"", health.FaultLine{ID: "f-2", Kind: health.KindPromptsDirMissing}, nil},
-		{"a workspace fault is never loud",
-			"ws-1", health.FaultLine{ID: "f-3", Kind: health.KindDeployFailed, Loud: "deploy failed: build: x"}, nil},
+		{name: "a shown cold gate stands", gated: true, wantKind: server.HostGateColdGate},
+		{name: "no gate stands once it is answered", gated: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			f := &recordingFooter{}
-			loud := health.NewLoudFaults(dlog.NewTestLogger())
-			sink := testFaultSurfaces(f, &recordingSidebar{}, loud)
+			facts := hostSessionFacts{fleet: gatedFleet{gated: tc.gated}}
 
 			// Act
-			sink.FaultOpened(tc.ws, tc.line)
+			kind, stands := facts.StandingGate("ws-1")
 
 			// Assert
-			if len(f.opened) != 1 || f.opened[0] != string(tc.line.ID) {
-				t.Fatalf("footer opened = %v, want the one fault", f.opened)
-			}
-			if got := loudIDs(loud); !reflect.DeepEqual(got, tc.wantLoud) {
-				t.Fatalf("loud faults = %v, want %v", got, tc.wantLoud)
+			if stands != tc.gated || kind != tc.wantKind {
+				t.Fatalf("StandingGate = (%v, %v), want (%v, %v)", kind, stands, tc.wantKind, tc.gated)
 			}
 		})
-	}
-}
-
-func TestTheFaultSinkRetractsFromEmacsOnlyWhatWasLoud(t *testing.T) {
-	tests := []struct {
-		name     string
-		line     health.FaultLine
-		wantLoud []string
-	}{
-		{"a loud fault is retracted from Emacs's set",
-			health.FaultLine{ID: "f-1", Kind: health.KindDeployFailed, Loud: "deploy failed: build: x"}, []string{}},
-		{"a fault that was never loud is retracted from the footer alone",
-			health.FaultLine{ID: "f-2", Kind: health.KindPromptsDirMissing}, nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			f := &recordingFooter{}
-			loud := health.NewLoudFaults(dlog.NewTestLogger())
-			sink := testFaultSurfaces(f, &recordingSidebar{}, loud)
-			sink.FaultOpened("", tc.line)
-
-			// Act
-			sink.FaultClosed("", tc.line.ID)
-
-			// Assert
-			if len(f.closed) != 1 || f.closed[0] != string(tc.line.ID) {
-				t.Fatalf("footer closed = %v, want the one fault", f.closed)
-			}
-			if got := loudIDs(loud); !reflect.DeepEqual(got, tc.wantLoud) {
-				t.Fatalf("loud faults = %v, want %v", got, tc.wantLoud)
-			}
-		})
-	}
-}
-
-// loudIDs answers the standing loud faults' ids, nil when none was ever
-// published.
-func loudIDs(l *health.LoudFaults) []string {
-	latest, ok := l.Topic().Latest()
-	if !ok {
-		return nil
-	}
-	out := []string{}
-	for _, f := range latest.GetFaults() {
-		out = append(out, f.GetFaultId())
-	}
-	return out
-}
-
-// failedBuildLine is a failed deploy's daemon-scoped fault line.
-func failedBuildLine(id ids.FaultID) health.FaultLine {
-	record := wsm.Fault{Kind: health.KindDeployFailed, Evidence: health.DeployFailure{
-		Step: health.DeployStepBuild, BuildStep: "webapp", Detail: "tsc"}.Evidence()}
-	return health.FaultLine{ID: id, Kind: health.KindDeployFailed, Record: record, Loud: health.FaultLoudLine(record, true)}
-}
-
-func TestTheFaultSinkTellsEmacsExactlyTheLoudFaults(t *testing.T) {
-	tests := []struct {
-		name string
-		ws   ids.WorkspaceID
-		line health.FaultLine
-		want []string
-	}{
-		{"a failed deploy is told", "", failedBuildLine("f-1"), []string{"f-1"}},
-		{"a daemon-scoped fault with no loud line is not", "",
-			health.FaultLine{ID: "f-2", Kind: health.KindPromptsDirMissing}, nil},
-		{"a workspace fault is not", "ws-1", failedBuildLine("f-3"), nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			loud := health.NewLoudFaults(dlog.NewTestLogger())
-			sink := testFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, loud)
-
-			// Act
-			sink.FaultOpened(tc.ws, tc.line)
-
-			// Assert
-			if got := loudIDs(loud); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("loud faults = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestTheFaultSinkRetractsAClosedFaultFromEmacs(t *testing.T) {
-	// Arrange
-	loud := health.NewLoudFaults(dlog.NewTestLogger())
-	sink := testFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, loud)
-	sink.FaultOpened("", failedBuildLine("f-1"))
-
-	// Act
-	sink.FaultClosed("", "f-1")
-
-	// Assert
-	if got := loudIDs(loud); got == nil || len(got) != 0 {
-		t.Fatalf("loud faults = %v, want the empty set published", got)
 	}
 }
 
@@ -635,73 +256,6 @@ func TestResolvePathsTakesTheLockDirectoryFromSessionlock(t *testing.T) {
 			}
 			if err != nil || got.RunDir != tt.want {
 				t.Fatalf("resolvePaths() = (RunDir %q, %v), want %q", got.RunDir, err, tt.want)
-			}
-		})
-	}
-}
-
-// recordingSink records the faults it is told of, in order.
-type recordingSink struct{ events []string }
-
-func (r *recordingSink) FaultOpened(ws ids.WorkspaceID, line health.FaultLine) {
-	r.events = append(r.events, "open "+string(ws)+" "+string(line.ID))
-}
-
-func (r *recordingSink) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
-	r.events = append(r.events, "close "+string(ws)+" "+string(id))
-}
-
-func TestFaultSinksTellEverySinkOfEachFault(t *testing.T) {
-	// Arrange
-	a, b := &recordingSink{}, &recordingSink{}
-	sinks := faultSinks{a, b}
-
-	// Act
-	sinks.FaultOpened("ws-1", health.FaultLine{ID: "f-1"})
-	sinks.FaultClosed("ws-1", "f-1")
-
-	// Assert
-	want := []string{"open ws-1 f-1", "close ws-1 f-1"}
-	if !slices.Equal(a.events, want) || !slices.Equal(b.events, want) {
-		t.Fatalf("sinks told %v and %v, want both %v", a.events, b.events, want)
-	}
-}
-
-// loadingRecorder records every SetShimLoading and SetReviving.
-type loadingRecorder struct{ marks, reviving []bool }
-
-func (r *loadingRecorder) SetShimLoading(_ ids.WorkspaceID, loading bool) {
-	r.marks = append(r.marks, loading)
-}
-
-func (r *loadingRecorder) SetReviving(_ ids.WorkspaceID, reviving bool) {
-	r.reviving = append(r.reviving, reviving)
-}
-
-func TestShimLoadingFollowsTheBringUpsSteps(t *testing.T) {
-	tests := []struct {
-		name string
-		step opentabs.StepKind
-		want []bool
-	}{
-		{name: "a shim being started is loading", step: opentabs.StepStartingSession, want: []bool{true}},
-		{name: "a parked session waking is loading", step: opentabs.StepWaking, want: []bool{true}},
-		{name: "a session up ends it", step: opentabs.StepUp, want: []bool{false}},
-		{name: "a failed start ends it", step: opentabs.StepFailed, want: []bool{false}},
-		{name: "a cold gate ends it", step: opentabs.StepColdGate, want: []bool{false}},
-		{name: "a step inside the bring-up says nothing", step: opentabs.StepServing},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			rec := &loadingRecorder{}
-
-			// Act
-			shimLoading(rec, rec, "ws-1", opentabs.Step{Kind: tt.step})
-
-			// Assert
-			if !slices.Equal(rec.marks, tt.want) || !slices.Equal(rec.reviving, tt.want) {
-				t.Fatalf("loading marks = %v, reviving marks = %v, want %v for both", rec.marks, rec.reviving, tt.want)
 			}
 		})
 	}
@@ -1076,39 +630,6 @@ func TestGateEnvRefusesADaemonWithNoPath(t *testing.T) {
 	gateEnv("", "")
 }
 
-// onBothStatusSurfaces tells the footer first, then the roster, with the same
-// workspace and value: the roster projects the footer's status.
-func TestOnBothStatusSurfacesTellsTheFooterThenTheRoster(t *testing.T) {
-	cases := []struct {
-		name string
-		on   bool
-	}{
-		{name: "a raise", on: true},
-		{name: "a lowering", on: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			var calls []string
-			record := func(surface string) func(ids.WorkspaceID, bool) {
-				return func(ws ids.WorkspaceID, on bool) {
-					calls = append(calls, surface+":"+string(ws)+":"+strconv.FormatBool(on))
-				}
-			}
-			set := onBothStatusSurfaces(record("footer"), record("roster"))
-
-			// Act
-			set("ws-1", tc.on)
-
-			// Assert
-			want := []string{"footer:ws-1:" + strconv.FormatBool(tc.on), "roster:ws-1:" + strconv.FormatBool(tc.on)}
-			if !slices.Equal(calls, want) {
-				t.Fatalf("calls = %v, want %v", calls, want)
-			}
-		})
-	}
-}
-
 // notedRefusals is a drain controller that records only NoteRefusal; every
 // other method is the nil embedded interface, which the noter never reaches.
 type notedRefusals struct {
@@ -1282,4 +803,117 @@ func defaultHome(t *testing.T) zettelhome.Home {
 		t.Fatal(err)
 	}
 	return home
+}
+
+// answeringRunner is a headless.Runner that answers every run with its text.
+type answeringRunner string
+
+func (r answeringRunner) Run(context.Context, headless.Request) (headless.Response, error) {
+	return headless.Response{Text: string(r)}, nil
+}
+
+func (r answeringRunner) Bin() string { return "/fake/claude" }
+
+// committingGit is a classifierupdate.Git whose paths are clean and whose
+// commits are recorded as "<dir> <path>".
+type committingGit struct{ commits []string }
+
+func (g *committingGit) PathClean(context.Context, string, string) (bool, error) { return true, nil }
+
+func (g *committingGit) CommitPath(_ context.Context, dir, path, _ string) (string, error) {
+	g.commits = append(g.commits, dir+" "+path)
+	return "aaaabbbbccccdddd", nil
+}
+
+// TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory pins
+// which directory the updater is given: the prompts directory the classifier
+// reads its brief from, rewritten on disk and committed there.
+func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	brief := prompts.Path(dir, classifier.BriefRouting)
+	for path, content := range map[string]string{
+		brief: "<!-- used by: this test; placeholders: {{new_message}} -->\nRoute {{new_message}}.\n",
+		prompts.Path(dir, classifierupdate.BriefRewrite): "<!-- used by: this test; placeholders: {{current_prompt}}, {{instruction}}, {{example_text}}, {{example_route}} -->\n" +
+			"{{current_prompt}} {{instruction}} {{example_text}} {{example_route}}\n",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := &committingGit{}
+	at := paths{Checkout: t.TempDir(), WebappDist: t.TempDir(), VocabDir: t.TempDir(), PromptsDir: dir}
+	updater, err := buildClassifierPrompt(answeringRunner("Route ⟦new_message⟧ at once."), git, at, dlog.NewTestLogger())
+	if err != nil {
+		t.Fatalf("buildClassifierPrompt: %v", err)
+	}
+
+	// Act
+	_, err = updater.Update(context.Background(), classifierupdate.Request{Instruction: "route at once",
+		Example: classifierupdate.Example{Text: "now", Route: classifier.RouteInterrupt}})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	loaded, err := prompts.Load(dir, classifier.BriefRouting)
+	if err != nil || !strings.Contains(loaded.Body, "Route {{new_message}} at once.") {
+		t.Fatalf("the brief on disk = %+v, %v; want the rewrite", loaded, err)
+	}
+	if want := []string{dir + " " + brief}; !slices.Equal(git.commits, want) {
+		t.Fatalf("commits = %v, want %v", git.commits, want)
+	}
+}
+
+func TestDeployStamp(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		// arrange writes the stamp file at the path, or leaves it missing.
+		arrange func(t *testing.T, path string)
+		want    string
+		wantErr string
+	}{
+		{name: "the environment outranks the file", env: "from-env", arrange: writesStamp("from-file"), want: "from-env"},
+		{name: "the file's stamp is trimmed", arrange: writesStamp("  abc123\n"), want: "abc123"},
+		{name: "a missing file is no stamp, not a failure", arrange: func(*testing.T, string) {}, want: ""},
+		{name: "a blank file is refused", arrange: writesStamp(" \n"), wantErr: "is empty"},
+		{name: "a file that cannot be read is refused", arrange: func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, wantErr: "read the deploy stamp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(DeployStampEnv, tt.env)
+			path := filepath.Join(t.TempDir(), "deploy.stamp")
+			tt.arrange(t, path)
+
+			// Act
+			got, err := deployStamp(path)()
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), path) {
+					t.Fatalf("deployStamp = %q, %v; want an error naming %q and %s", got, err, tt.wantErr, path)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("deployStamp = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+// writesStamp arranges a deploy stamp file holding TEXT.
+func writesStamp(text string) func(*testing.T, string) {
+	return func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

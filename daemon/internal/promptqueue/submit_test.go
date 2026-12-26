@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -493,6 +494,13 @@ func TestARevivalTellsItsEndOnceItNoLongerRevives(t *testing.T) {
 	}
 }
 
+// answerBound is how long a test waits for a Submit that awaits nothing: a
+// failure ceiling, never a delay a passing test pays. The merge gates ran this
+// whole test in under 10ms (30 days to 2026-12-24), so what the wait has to
+// outlast is a loaded host keeping a goroutine from running: 524ms at the
+// longest measured (drain's assertStandDownBounded), and this is twice that.
+const answerBound = time.Second
+
 // TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp is the rpc-shape
 // half: the minted turn comes back before the revival has run at all.
 func TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp(t *testing.T) {
@@ -502,14 +510,31 @@ func TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp(t *testing.T) {
 	h.noSession = true
 	release := make(chan struct{})
 	h.reviveHook = func() { <-release }
-	t.Cleanup(func() { close(release); h.waitRevivals() })
+	submitted := make(chan struct{})
+	t.Cleanup(func() { close(release); <-submitted; h.waitRevivals() })
 
 	// Act
-	got, err := h.q.Submit(context.Background(), submission("t1", "wake up"))
+	type answer struct {
+		disposition Disposition
+		err         error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		defer close(submitted)
+		disposition, err := h.q.Submit(context.Background(), submission("t1", "wake up"))
+		answered <- answer{disposition, err}
+	}()
 
 	// Assert
-	if err != nil {
-		t.Fatalf("Submit during a bring-up = %v, want an answer", err)
+	var got Disposition
+	select {
+	case a := <-answered:
+		if a.err != nil {
+			t.Fatalf("Submit during a bring-up = %v, want an answer", a.err)
+		}
+		got = a.disposition
+	case <-time.After(answerBound):
+		t.Fatal("Submit waited for the bring-up, which has not finished; want an answer at once")
 	}
 	if got.Held == nil || *got.Held != wsm.HoldReconnect {
 		t.Fatalf("disposition = %+v, want the revival-pending hold", got)

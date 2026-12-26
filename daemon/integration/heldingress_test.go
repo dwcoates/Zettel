@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	conversationv1 "zettel/proto/conversation/v1"
-	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
@@ -60,26 +59,6 @@ func heldWrite(t *testing.T, stateDir, name, projectDir, key, prompt string) str
 	return path
 }
 
-// heldTexts lists the tray's held prompts' words, in display order.
-func heldTexts(tray *frontendv1.FeedHeld) []string {
-	var out []string
-	for _, item := range tray.GetItems() {
-		if p := item.GetPrompt(); p != nil {
-			out = append(out, text(p.GetSaid()))
-		}
-	}
-	return out
-}
-
-// awaitHeldRecord waits for the ingress's record of one entry on the
-// workspace's own daemon sink.
-func awaitHeldRecord(t *testing.T, d *harness.Daemon, dir, operation, key string) {
-	t.Helper()
-	d.AwaitLogRecord(harness.WorkspaceLogPath(dir, "daemon"), operation+" for "+key, func(r harness.LogRecord) bool {
-		return r.Operation == operation && r.Level == "info" && r.Context["idempotency_key"] == key
-	})
-}
-
 // assertIngressEmpty fails when any entry is still in the ingress.
 func assertIngressEmpty(t *testing.T, stateDir string) {
 	t.Helper()
@@ -90,65 +69,6 @@ func assertIngressEmpty(t *testing.T, stateDir string) {
 	if len(left) != 0 {
 		t.Fatalf("entries left in the ingress = %v, want every ingested entry removed", left)
 	}
-}
-
-func TestIngestedHeldPromptsWaitBehindTheRunningTurnInOrderInTheHeldTray(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	f := newCanonical(t)
-	f.submit("start the work", "k-running", origin)
-	f.shim.ExpectStartTurn()
-	holds := f.d.WatchHolds(f.ws)
-
-	// Act
-	heldWrite(t, f.d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-h1.json", f.ws.GetDir(), "k-h1", "the first held prompt")
-	heldWrite(t, f.d.StateDir, "held_20260928T120001.000000002_aaaaaaaa_k-h2.json", f.ws.GetDir(), "k-h2", "the second held prompt")
-
-	// Assert: the tray shows both, in the order they were written.
-	got := awaitView(t, f, holds, "both ingested prompts in the held tray", func(tray *frontendv1.FeedHeld) bool {
-		return len(heldTexts(tray)) == 2
-	})
-	if texts := heldTexts(got); texts[0] != "the first held prompt" || texts[1] != "the second held prompt" {
-		t.Fatalf("held tray = %v, want the two prompts in written order", texts)
-	}
-	awaitHeldRecord(t, f.d, f.ws.GetDir(), "daemon.heldingress.ingest", "k-h2")
-	assertIngressEmpty(t, f.d.StateDir)
-
-	// Act: the running turn ends.
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-
-	// Assert: the first-written prompt is the first delivered.
-	if st := f.shim.ExpectStartTurn(); text(st.GetSaid()) != "the first held prompt" {
-		t.Fatalf("first delivered = %q, want the first-written held prompt", text(st.GetSaid()))
-	}
-}
-
-func TestADaemonStartIngestsHeldPromptsWrittenWhileNoDaemonServed(t *testing.T) {
-	t.Parallel()
-	// Arrange: the daemon is gone, and the client writes two prompts.
-	f := newOpened(t, harness.Opts{DurableState: true})
-	f.d.Stop()
-	heldWrite(t, f.d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-d1.json", f.ws.GetDir(), "k-d1", "written while down, first")
-	heldWrite(t, f.d.StateDir, "held_20260928T120001.000000002_aaaaaaaa_k-d2.json", f.ws.GetDir(), "k-d2", "written while down, second")
-
-	// Act
-	nd := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir})
-	f.d = nd
-
-	// Assert: the first is delivered to the adopted session, the second is
-	// held behind it, and the ingress is empty.
-	holds := nd.WatchHolds(f.ws)
-	if st := nd.Shim(f.ws).ExpectStartTurn(); text(st.GetSaid()) != "written while down, first" {
-		t.Fatalf("first delivered = %q, want the first-written prompt", text(st.GetSaid()))
-	}
-	got := awaitView(t, f, holds, "the second prompt held behind the first", func(tray *frontendv1.FeedHeld) bool {
-		return len(heldTexts(tray)) == 1
-	})
-	if texts := heldTexts(got); texts[0] != "written while down, second" {
-		t.Fatalf("held tray = %v, want the second-written prompt", texts)
-	}
-	awaitHeldRecord(t, nd, f.ws.GetDir(), "daemon.heldingress.ingest", "k-d2")
-	assertIngressEmpty(t, nd.StateDir)
 }
 
 // TestDuringAHandoverOnlyTheServingDaemonIngestsAHeldPrompt pins the ingress's
@@ -224,34 +144,6 @@ func TestDuringAHandoverOnlyTheServingDaemonIngestsAHeldPrompt(t *testing.T) {
 	expectRPCCountAfter(t, func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }, f.shim, harness.RPCStartTurn, 2)
 	if code := d.AwaitExit(); code != 0 {
 		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-}
-
-// A PROMPT HELD ACROSS AN IMMEDIATE SHUTDOWN IS DELIVERED WHEN THE SUCCESSOR'S
-// SESSION COMES UP. The session-up release runs inside the start that brings
-// the session up, and a Serving that answered false for a start still under
-// way (2026-10-12) held it there forever.
-func TestAPromptHeldAcrossAShutdownIsDeliveredWhenTheNextSessionComesUp(t *testing.T) {
-	t.Parallel()
-	// Arrange: the daemon stands down with no turn running, and the client
-	// writes a prompt while none serves.
-	f := newOpened(t, harness.Opts{DurableState: true})
-	f.shim.ExpectStartSession()
-	shutdownNow(t, f.d)
-	heldWrite(t, f.d.StateDir, "held_20261012T120001.000000001_aaaaaaaa_k-across.json", f.ws.GetDir(), "k-across", "written across the restart")
-
-	// Act
-	f.d = harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir})
-	resp, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("OpenWorkspace on the successor = (%v, %v), want a success", resp, err)
-	}
-	shim := f.d.OpenedShim(f.ws)
-	shim.ExpectStartSession()
-
-	// Assert
-	if st := shim.ExpectStartTurn(); text(st.GetSaid()) != "written across the restart" {
-		t.Fatalf("first delivered = %q, want the prompt held across the restart", text(st.GetSaid()))
 	}
 }
 

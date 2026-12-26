@@ -1,0 +1,214 @@
+{
+  "rows": [
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Prompt"
+        }
+      },
+      "id": {
+        "value": "${ROW_1}"
+      },
+      "order": {
+        "key": "${ORDER_1}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      },
+      "userPrompt": {
+        "author": {
+          "label": "You"
+        },
+        "success": {
+          "body": {
+            "blocks": [
+              {
+                "text": {
+                  "prose": {
+                    "blocks": [
+                      {
+                        "plain": {
+                          "markdown": "!perm-allow-standing-mode"
+                        }
+                      }
+                    ],
+                    "source": {
+                      "markdown": "!perm-allow-standing-mode"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "hover": {
+        "atMs": "1800000000004",
+        "label": {
+          "text": "Permission"
+        },
+        "startedAtMs": "1800000000004"
+      },
+      "id": {
+        "value": "${ROW_2}"
+      },
+      "order": {
+        "key": "${ORDER_2}"
+      },
+      "permission": {
+        "answered": {
+          "allowedOnce": {}
+        },
+        "arguments": {
+          "lines": [
+            "npm run build"
+          ]
+        },
+        "clock": {
+          "startedAtMs": "1800000000004",
+          "stopped": {
+            "endedAtMs": "1800000000004"
+          }
+        },
+        "headline": {
+          "text": "Claude wants to run npm run build"
+        },
+        "standingOffered": {},
+        "subtitle": {
+          "text": "Claude will use Bash"
+        },
+        "trigger": {
+          "text": "the command is not covered by an existing rule"
+        }
+      },
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "activity": {
+        "simpleToolCall": {
+          "clock": {
+            "startedAtMs": "1800000000008",
+            "stopped": {
+              "endedAtMs": "1800000000008"
+            }
+          },
+          "input": {
+            "command": {},
+            "text": "npm run build"
+          },
+          "name": {
+            "text": "Bash"
+          },
+          "returned": {
+            "succeeded": {},
+            "text": {
+              "text": "built\n"
+            }
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000008",
+        "label": {
+          "text": "Tool call Bash"
+        },
+        "startedAtMs": "1800000000008"
+      },
+      "id": {
+        "value": "${ROW_3}"
+      },
+      "order": {
+        "key": "${ORDER_3}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "activity": {
+        "response": {
+          "finalAnswer": true,
+          "success": {
+            "prose": {
+              "prose": {
+                "blocks": [
+                  {
+                    "plain": {
+                      "markdown": "Ran the command with 0 standing rule(s)."
+                    }
+                  }
+                ],
+                "source": {
+                  "markdown": "Ran the command with 0 standing rule(s)."
+                }
+              }
+            }
+          },
+          "usage": {
+            "atMs": "1800000000006",
+            "heat": {
+              "position": 0.07186666666666668
+            },
+            "startedAtMs": "${NOW}",
+            "text": "6.5k"
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000006",
+        "label": {
+          "text": "Response"
+        },
+        "startedAtMs": "${NOW}",
+        "tokens": {
+          "heat": {
+            "position": 0.07186666666666668
+          },
+          "text": "6.5k"
+        }
+      },
+      "id": {
+        "value": "${ROW_4}"
+      },
+      "order": {
+        "key": "${ORDER_4}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Turn ended"
+        }
+      },
+      "id": {
+        "value": "${ROW_5}"
+      },
+      "order": {
+        "key": "${ORDER_5}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      },
+      "turnEnded": {
+        "concluded": {
+          "answer": {
+            "value": "${ROW_4}"
+          }
+        },
+        "endedAtMs": "${NOW}"
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -1,6 +1,7 @@
 package scans
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -78,6 +79,14 @@ func (p retiredPin) tier() string {
 // retiredPinForm is one pin in a replacement cell.
 var retiredPinForm = regexp.MustCompile("`(-go|-vitest) ([^=` ]+)=([^`]+)`")
 
+// cellPins is every test CELL pins, and the cell's text without them.
+func cellPins(cell string) (pins []retiredPin, prose string) {
+	for _, m := range retiredPinForm.FindAllStringSubmatch(cell, -1) {
+		pins = append(pins, retiredPin{flag: m[1], path: m[2], name: m[3]})
+	}
+	return pins, retiredPinForm.ReplaceAllString(cell, "")
+}
+
 // parseRetired reads the document's section of retired steps: every table row
 // under retiredHeading, through matrixCells, as table (a)'s rows are read.
 func parseRetired(t *testing.T, lines []string) []retiredStep {
@@ -109,9 +118,7 @@ func parseRetiredUnder(t *testing.T, lines []string, heading string) []retiredSt
 			t.Fatalf("%s:%d: a retired step's row has %d cells, want 3 (step, scenario, replacements): %s", matrixPath, i+1, len(cells), line)
 		}
 		step := retiredStep{line: i + 1, step: strings.Trim(cells[0], "`"), scenario: parseScenarioCell(cells[1])}
-		for _, m := range retiredPinForm.FindAllStringSubmatch(cells[2], -1) {
-			step.pins = append(step.pins, retiredPin{flag: m[1], path: m[2], name: m[3]})
-		}
+		step.pins, _ = cellPins(cells[2])
 		out = append(out, step)
 	}
 	return out
@@ -223,7 +230,16 @@ func goTestExists(dir, name string) error {
 	}
 	fset := token.NewFileSet()
 	for _, path := range files {
-		f, err := parser.ParseFile(fset, path, nil, 0)
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		// Parsing is what this check costs, so only a file that could
+		// declare the test is parsed.
+		if !bytes.Contains(src, []byte("func "+name+"(")) {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, src, 0)
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
@@ -237,8 +253,17 @@ func goTestExists(dir, name string) error {
 }
 
 // vitestCall is the call a test name literal opens: a describe block or a
-// test, as the mask ends just before the literal.
-var vitestCall = regexp.MustCompile(`\b(describe|test|it)(\.\w+)*\(\s*$`)
+// test, as its line ends at the parenthesis before the literal.
+var vitestCall = regexp.MustCompile(`\b(describe|test|it)(\.\w+)*\($`)
+
+// callBefore is the code of MASK that ends just before the literal at START:
+// the last line that holds any, without the white space after it. A match
+// reads that line alone, never the whole file before the literal, which made
+// a pin into the shim's longest test file cost seconds.
+func callBefore(mask string, start int) string {
+	code := strings.TrimRight(mask[:start], " \t\r\n")
+	return code[strings.LastIndexByte(code, '\n')+1:]
+}
 
 // vitestTestExists reports whether the vitest file names a test whose full
 // name (the name of the describe block opened last before it, a space, its
@@ -254,7 +279,7 @@ func vitestTestExists(path, name string) error {
 		if !lit.plain {
 			continue
 		}
-		m := vitestCall.FindStringSubmatch(ts.mask[:lit.start])
+		m := vitestCall.FindStringSubmatch(callBefore(ts.mask, lit.start))
 		if m == nil {
 			continue
 		}

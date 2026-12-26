@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/scriptrunner"
 )
 
@@ -400,11 +401,12 @@ type holdCase struct {
 }
 
 // holdCases answers a holdCase for every fake in the package with a hold.
-func holdCases() []holdCase {
+func holdCases(t *testing.T) []holdCase {
 	g := newFakeGit(func() int { return 0 })
 	cg := newChainGit(newFakeGit(func() int { return 0 }))
 	runner := newChainRunner()
 	hooks := &fakeHookRunner{}
+	queue := &fakeQueue{db: newFakeDB(t)}
 	const hook, worktree = "/x/hook.sh", "/w"
 	return []holdCase{
 		{"fakeGit", func() (chan struct{}, chan struct{}, *holdSet, string) {
@@ -435,13 +437,19 @@ func holdCases() []holdCase {
 			_, _ = hooks.RunLinesWith(context.Background(), "/x", []string{"bash", hook},
 				scriptrunner.Options{Env: []string{EnvCallingWorkspace + "=" + worktree}}, func(string) {})
 		}},
+		{"fakeQueue", func() (chan struct{}, chan struct{}, *holdSet, string) {
+			in, out := queue.hold(theWorkspace, "open the pull request")
+			return in, out, &queue.holds, turnKey(theWorkspace, "open the pull request")
+		}, func() {
+			_, _ = queue.Submit(context.Background(), promptqueue.Submission{WS: theWorkspace, Said: saidText("open the pull request")})
+		}},
 	}
 }
 
 func TestEveryFakesHoldParksItsCallThroughTheOneHoldSet(t *testing.T) {
 	// Each fake's hold parks exactly the call it names through a holdSet: a
 	// hold hand-rolled beside it fails here.
-	for _, tc := range holdCases() {
+	for _, tc := range holdCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			entered, release, set, key := tc.arm()

@@ -142,12 +142,25 @@ export async function endTurn(shim: ShimHandle, turn: string): Promise<void> {
     throw new Error(`endTurn: KillTurn of ${turn} was refused: ${JSON.stringify(response.result.value)}`);
   }
 
-  await shim.store.entryLanded((entry) => {
-    if (entry.turn?.value !== turn) return false;
-    const line = pageLineOf(entry);
-    const frame = line?.agentItem?.item.case === "agentFrame" ? line.agentItem.item.value : undefined;
-    return frame?.result.case === "success" || frame?.result.case === "failure";
-  });
+  await terminalLanded(shim, turn);
+}
+
+/**
+ * Resolves once TURN's terminal row has LANDED in SHIM's store. The shim writes
+ * a turn's rows in order and the terminal last, so no row of the turn reaches
+ * the store after it. Its "closed a turn" record says less: the record is
+ * written while the turn's last rows may still be on their way.
+ */
+export async function terminalLanded(shim: ShimHandle, turn: string): Promise<void> {
+  if (shim.store === null) throw new Error("terminalLanded: this shim has no store to see the turn's terminal land");
+  await shim.store.entryLanded((entry) => entry.turn?.value === turn && isTerminal(entry));
+}
+
+/** Whether ENTRY is a turn's terminal row. */
+function isTerminal(entry: storev1.StoreEntry): boolean {
+  const line = pageLineOf(entry);
+  const frame = line?.agentItem?.item.case === "agentFrame" ? line.agentItem.item.value : undefined;
+  return frame?.result.case === "success" || frame?.result.case === "failure";
 }
 
 /**
@@ -174,11 +187,7 @@ async function turnEnded(shim: ShimHandle, turn: string): Promise<boolean> {
   const landed = shim.store?.writeBatches().filter((batch) => batch.accepted).flatMap((batch) => batch.request.batch?.entries ?? []) ?? [];
   const mine = landed.filter((entry) => entry.turn?.value === turn);
   if (mine.length === 0) return true;
-  return mine.some((entry) => {
-    const line = pageLineOf(entry);
-    const frame = line?.agentItem?.item.case === "agentFrame" ? line.agentItem.item.value : undefined;
-    return frame?.result.case === "success" || frame?.result.case === "failure";
-  });
+  return mine.some(isTerminal);
 }
 
 /** Tear down every shared shim of the file and forget them: its `afterAll`. */

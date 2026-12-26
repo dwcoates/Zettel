@@ -16,9 +16,6 @@ import (
 // control socket.
 const EnvProfileDir = "FAKESHIM_PROFILE_DIR"
 
-// EnvBuildSHA overrides the runtime shim_build_sha the fake reports.
-const EnvBuildSHA = "FAKESHIM_BUILD_SHA"
-
 // Profile is one workspace's startup script. The harness names the file
 // <md5hex(clean abs workspace dir)>.json inside EnvProfileDir, falling back to
 // default.json.

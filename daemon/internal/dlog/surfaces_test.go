@@ -539,6 +539,17 @@ func TestClientLogPromotesTheClientsSessionIdentity(t *testing.T) {
 	if got := records[0][KeyZettelSessionID]; got != "sess-1" {
 		t.Fatalf("zettel_session_id = %v, want the client's own", got)
 	}
+	requireNotInContext(t, records[0], KeyZettelSessionID)
+}
+
+// requireNotInContext fails when RECORD's context still holds KEY: a promoted
+// identity is MOVED to its own field, never left as a second copy.
+func requireNotInContext(t *testing.T, record map[string]any, key string) {
+	t.Helper()
+	context, _ := record["context"].(map[string]any)
+	if got, held := context[key]; held {
+		t.Errorf("the record's context still holds %s = %v, want it promoted out of the context", key, got)
+	}
 }
 
 // TestClientLogPromotesTheClientsVendorConversation pins the second identity
@@ -567,6 +578,7 @@ func TestClientLogPromotesTheClientsVendorConversation(t *testing.T) {
 	if got := records[0][KeyClaudeSessionID]; got != "claude-1" {
 		t.Fatalf("claude_session_id = %v, want the client's own", got)
 	}
+	requireNotInContext(t, records[0], KeyClaudeSessionID)
 }
 
 func TestClientLogConvertsAForeignTimestampToTheLocalZone(t *testing.T) {

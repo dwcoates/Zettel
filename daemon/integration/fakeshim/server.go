@@ -143,12 +143,6 @@ func (f agentFrame) entry() *conversationv1.HistoryEntry {
 	}
 }
 
-// bashFrame is one pushed frame addressed to a detached shell's stream.
-type bashFrame struct {
-	work string
-	bash *conversationv1.AgentBash
-}
-
 // server implements shim.v1 against scripted answers and pushed frames.
 type server struct {
 	rec     *Recorder
@@ -162,35 +156,13 @@ type server struct {
 	vendorFailures   int
 	vendorRejections int
 
-	// bashMu serializes a bash push against a WatchBash subscription, which is
-	// what makes a pushed frame IMPOSSIBLE to lose. A test pushes as soon as
-	// the daemon has drawn the shell's head row, but the daemon opens the
-	// WatchBash stream on its own goroutine: without this seam the push can
-	// land while the hub has no subscriber for the work handle at all, and the
-	// frame is dropped rather than delayed. Under GOMAXPROCS=1 that is the
-	// ordinary outcome, not a rare one.
-	bashMu sync.Mutex
-	// bashLog is every frame pushed for a work handle, in publication order.
-	// A WatchBash stream replays it from the snapshot taken atomically with
-	// its own subscription, so each frame is delivered exactly once whether it
-	// was pushed before the stream opened or after.
-	bashLog map[string][]*conversationv1.AgentBash
-	// bashEndings is HOW EACH RUN ENDED, once it has: the terminal frame that
-	// was published for the handle.
-	//
-	// IT SURVIVES A STREAM DROP, unlike the log, because a redial does not
-	// un-end a run. The real shim answers WatchBash out of its store, which
-	// holds every row the run ever wrote, so a watch opened after the run
-	// finished is handed the ending; a fake that answered a bare `start`
-	// instead would report a finished command as one still going, and no test
-	// here could see the difference.
-	bashEndings map[string]*conversationv1.AgentBash
-
 	sessions            *hub[*conversationv1.SessionUpdate]
 	sessionStreamOpened bool
 
 	agents *hub[agentFrame]
-	bashes *hub[bashFrame]
+	// bashes holds every open WatchBash stream, which says nothing after its
+	// opening frame: a drop is all it is ever told.
+	bashes *hub[struct{}]
 	// book is the fake store's history of every agent (book.go).
 	book *book
 
@@ -208,12 +180,6 @@ type server struct {
 	// it learns a killed turn ended from the terminal frame, so a fake that
 	// only answered the rpc would leave the card open forever.
 	openPermissions map[string]openPermission
-	hung            bool
-	unhang          chan struct{}
-	// reopenHeld holds every WatchSession open until reopenRelease closes
-	// (holdSessionReopen).
-	reopenHeld    bool
-	reopenRelease chan struct{}
 	// leaving records that this shim holds no session any more and exits once
 	// the daemon hangs up: an accepted KillSession, a DetachSession, or an
 	// attach that failed.
@@ -253,18 +219,6 @@ type server struct {
 	// answered with.
 	liveNow    []*conversationv1.AgentDetachedWork
 	liveNowSet bool
-	// silencedBash are the detached-work handles whose WatchBash opens the
-	// fake never answers: no opening frame, ever, until the caller gives up.
-	// It is the real shim's WatchBash on a run the store holds no row for,
-	// which waits for a first row that never comes.
-	silencedBash map[string]bool
-	// awaitedBash are the handles whose WatchBash opens send no `start` and
-	// wait for the first frame pushed: a live run the shim never saw the call
-	// of, whose rows are all the sidecar's, read from its spool.
-	awaitedBash map[string]bool
-	// silentReannouncements counts the next WatchSession opens that send no
-	// SessionStarted re-announcement.
-	silentReannouncements int
 	// onSessionStarted is called once a vendor session id is assigned, so the
 	// process can take the session kernel lock inside StartSession.
 	onSessionStarted func(vendorSessionID string)
@@ -299,15 +253,10 @@ func newServer(rec *Recorder, p Profile, log *logSink) *server {
 		sessions:        newHub[*conversationv1.SessionUpdate](),
 		agents:          newHub[agentFrame](),
 		book:            b,
-		bashes:          newHub[bashFrame](),
+		bashes:          newHub[struct{}](),
 		answers:         map[string][]scriptedAnswer{},
-		bashLog:         map[string][]*conversationv1.AgentBash{},
-		bashEndings:     map[string]*conversationv1.AgentBash{},
 		bashStarts:      map[string]*conversationv1.AgentBash{},
 		openPermissions: map[string]openPermission{},
-		silencedBash:    map[string]bool{},
-		awaitedBash:     map[string]bool{},
-		unhang:          make(chan struct{}),
 	}
 }
 
@@ -317,54 +266,6 @@ func (s *server) setLiveWork(live []*conversationv1.AgentDetachedWork) {
 	defer s.mu.Unlock()
 	s.liveNow = live
 	s.liveNowSet = true
-}
-
-// silenceBash makes every later WatchBash open for work go unanswered.
-func (s *server) silenceBash(work string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.silencedBash[work] = true
-}
-
-// awaitBash makes every later WatchBash open for work wait for its first
-// pushed frame instead of opening with a `start`.
-func (s *server) awaitBash(work string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.awaitedBash[work] = true
-}
-
-// bashAwaited reports whether WatchBash opens for work send no `start`.
-func (s *server) bashAwaited(work string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.awaitedBash[work]
-}
-
-// silenceReannouncement makes the next WatchSession open re-announce nothing.
-func (s *server) silenceReannouncement() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.silentReannouncements++
-}
-
-// reannouncementSilenced takes one silenced re-announcement, reporting whether
-// there was one to take.
-func (s *server) reannouncementSilenced() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.silentReannouncements == 0 {
-		return false
-	}
-	s.silentReannouncements--
-	return true
-}
-
-// bashSilenced reports whether WatchBash opens for work go unanswered.
-func (s *server) bashSilenced(work string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.silencedBash[work]
 }
 
 // queueAnswer files the next scripted answer for a verb.
@@ -386,82 +287,9 @@ func (s *server) popAnswer(rpc string) (scriptedAnswer, bool) {
 	return q[0], true
 }
 
-// hang stops the fake answering anything until unhung or killed.
-func (s *server) hang() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.hung = true
-}
-
-func (s *server) release() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.hung {
-		return
-	}
-	s.hung = false
-	close(s.unhang)
-	s.unhang = make(chan struct{})
-}
-
-// holdSessionReopen holds every later WatchSession open until
-// releaseSessionReopen.
-func (s *server) holdSessionReopen() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reopenHeld {
-		return
-	}
-	s.reopenHeld = true
-	s.reopenRelease = make(chan struct{})
-}
-
-func (s *server) releaseSessionReopen() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.reopenHeld {
-		return
-	}
-	s.reopenHeld = false
-	close(s.reopenRelease)
-}
-
-// awaitSessionReopen blocks a WatchSession open while reopens are held,
-// bounded by the caller's context.
-func (s *server) awaitSessionReopen(ctx context.Context) error {
-	s.mu.Lock()
-	held, ch := s.reopenHeld, s.reopenRelease
-	s.mu.Unlock()
-	if !held {
-		return nil
-	}
-	select {
-	case <-ch:
-		return nil
-	case <-ctx.Done():
-		return connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
-	}
-}
-
-// gate blocks while the fake is hung, bounded by the caller's context.
-func (s *server) gate(ctx context.Context) error {
-	s.mu.Lock()
-	hung, ch := s.hung, s.unhang
-	s.mu.Unlock()
-	if !hung {
-		return nil
-	}
-	select {
-	case <-ch:
-		return nil
-	case <-ctx.Done():
-		return connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
-	}
-}
-
-// enter records the request and applies the hang gate. Every verb goes
-// through it, so `expect` and `hang` work uniformly.
-func (s *server) enter(ctx context.Context, rpc string, req proto.Message) error {
+// enter records the request. Every verb goes through it, so `expect` works
+// uniformly.
+func (s *server) enter(rpc string, req proto.Message) {
 	s.rec.Record(rpc, req)
 	// THE REQUEST RIDES THE LOG, not only the in-memory recorder. The recorder
 	// dies with the process, and the verbs that END the process -- a forced
@@ -472,7 +300,6 @@ func (s *server) enter(ctx context.Context, rpc string, req proto.Message) error
 		fields["request"] = base64.StdEncoding.EncodeToString(raw)
 	}
 	s.log.write(rpc, fields)
-	return s.gate(ctx)
 }
 
 // scripted answers a verb from the queue when one is scripted; the second
@@ -510,9 +337,7 @@ func (s *server) StartSession(ctx context.Context, req *connect.Request[shimv1.S
 }
 
 func (s *server) startSession(ctx context.Context, req *connect.Request[shimv1.StartSessionRequest]) (*connect.Response[shimv1.StartSessionResponse], error) {
-	if err := s.enter(ctx, RPCStartSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCStartSession, req.Msg)
 	if s.profile.HangStartSession {
 		<-ctx.Done()
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
@@ -612,9 +437,7 @@ const FakeCarriedSummary = "the fake shim's summary of the carried conversation"
 // start: a `compact` as compacted, a `carry` as FakeCarriedSummary, or the
 // scripted answer.
 func (s *server) SummarizeConversation(ctx context.Context, req *connect.Request[shimv1.SummarizeConversationRequest]) (*connect.Response[shimv1.SummarizeConversationResponse], error) {
-	if err := s.enter(ctx, RPCSummarizeConversation, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSummarizeConversation, req.Msg)
 	if resp, done, err := scripted[shimv1.SummarizeConversationResponse, *shimv1.SummarizeConversationResponse](s, RPCSummarizeConversation); done {
 		return resp, err
 	}
@@ -900,12 +723,7 @@ func (s *server) buildSHA() string {
 }
 
 func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.WatchSessionRequest], stream *connect.ServerStream[shimv1.WatchSessionResponse]) error {
-	if err := s.enter(ctx, RPCWatchSession, req.Msg); err != nil {
-		return err
-	}
-	if err := s.awaitSessionReopen(ctx); err != nil {
-		return err
-	}
+	s.enter(RPCWatchSession, req.Msg)
 	if s.profile.ExitOn == "watch_session" {
 		s.exit(s.profile.ExitCode, s.profile.Stderr)
 	}
@@ -929,7 +747,7 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 		// SessionStarted, once per watch, right after the opening
 		// diagnostics — on EVERY new watch, so a daemon that adopts an
 		// already-started shim learns the facts from the shim.
-		if started := s.startedSession(); started != nil && !s.reannouncementSilenced() {
+		if started := s.startedSession(); started != nil {
 			if err := stream.Send(&shimv1.WatchSessionResponse{
 				Frame: &shimv1.WatchSessionResponse_SessionStarted{SessionStarted: started},
 			}); err != nil {
@@ -943,7 +761,7 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 			return ctx.Err()
 		case u, ok := <-ch:
 			if !ok {
-				// drop_stream severed the link: end without a terminal, which
+				// dropAll severed the link: end without a terminal, which
 				// the daemon must read as a connectivity failure.
 				return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: session stream dropped"))
 			}
@@ -957,9 +775,7 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 }
 
 func (s *server) WatchAgent(ctx context.Context, req *connect.Request[shimv1.WatchAgentRequest], stream *connect.ServerStream[shimv1.WatchAgentResponse]) error {
-	if err := s.enter(ctx, RPCWatchAgent, req.Msg); err != nil {
-		return err
-	}
+	s.enter(RPCWatchAgent, req.Msg)
 	target := req.Msg.GetTarget().GetValue()
 	id, ch := s.agents.subscribe()
 	defer s.agents.unsubscribe(id)
@@ -998,60 +814,28 @@ func (s *server) WatchAgent(ctx context.Context, req *connect.Request[shimv1.Wat
 }
 
 func (s *server) WatchBash(ctx context.Context, req *connect.Request[shimv1.WatchBashRequest], stream *connect.ServerStream[shimv1.WatchBashResponse]) error {
-	if err := s.enter(ctx, RPCWatchBash, req.Msg); err != nil {
-		return err
-	}
+	s.enter(RPCWatchBash, req.Msg)
 	work := req.Msg.GetWork().GetValue()
-	if s.bashSilenced(work) {
-		// NO OPENING FRAME, EVER: the open is held until the caller gives up.
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	id, ch, backlog := s.subscribeBash(work)
+	id, dropped := s.bashes.subscribe()
 	defer s.bashes.unsubscribe(id)
 
 	// THE OPENING FRAME IS THE CONTRACT'S: a WatchBash stream opens with the
 	// shell's `start`. It is also what makes the open observable — the daemon's
 	// client takes the first frame as the open's answer — so a stream that
 	// sent nothing until the next delta would stall every caller.
-	// A RUN WHOSE ROWS ARE ALL THE SIDECAR'S has no `start`: its first frame is
-	// whatever the spool produced first.
-	if !s.bashAwaited(work) {
-		if err := stream.Send(&shimv1.WatchBashResponse{Bash: s.bashStart(work)}); err != nil {
-			return err
-		}
+	if err := stream.Send(&shimv1.WatchBashResponse{Bash: s.bashStart(work)}); err != nil {
+		return err
 	}
-	// THE BACKLOG COMES FIRST, in publication order: it is the frames that
-	// were pushed before this subscription existed. Nothing in it can also
-	// arrive on the channel -- the snapshot and the subscription were taken
-	// under one lock -- so no frame is sent twice.
-	for _, bash := range backlog {
-		if err := stream.Send(&shimv1.WatchBashResponse{Bash: bash}); err != nil {
-			return err
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case f, ok := <-ch:
-			if !ok {
-				return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: bash stream dropped"))
-			}
-			if f.work != work {
-				continue
-			}
-			if err := stream.Send(&shimv1.WatchBashResponse{Bash: f.bash}); err != nil {
-				return err
-			}
-		}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-dropped:
+		return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: bash stream dropped"))
 	}
 }
 
 func (s *server) StartTurn(ctx context.Context, req *connect.Request[shimv1.StartTurnRequest]) (*connect.Response[shimv1.StartTurnResponse], error) {
-	if err := s.enter(ctx, RPCStartTurn, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCStartTurn, req.Msg)
 	// THE FIRST TURN IS WHAT LAYS THE TRANSCRIPT DOWN under
 	// NoTranscriptUntilTurn, exactly as the vendor does.
 	s.mu.Lock()
@@ -1090,9 +874,7 @@ func (s *server) StartTurn(ctx context.Context, req *connect.Request[shimv1.Star
 }
 
 func (s *server) UpdateAgent(ctx context.Context, req *connect.Request[shimv1.UpdateAgentRequest]) (*connect.Response[shimv1.UpdateAgentResponse], error) {
-	if err := s.enter(ctx, RPCUpdateAgent, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCUpdateAgent, req.Msg)
 	if resp, done, err := scripted[shimv1.UpdateAgentResponse, *shimv1.UpdateAgentResponse](s, RPCUpdateAgent); done {
 		return resp, err
 	}
@@ -1109,9 +891,7 @@ func (s *server) UpdateAgent(ctx context.Context, req *connect.Request[shimv1.Up
 }
 
 func (s *server) KillTurn(ctx context.Context, req *connect.Request[shimv1.KillTurnRequest]) (*connect.Response[shimv1.KillTurnResponse], error) {
-	if err := s.enter(ctx, RPCKillTurn, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCKillTurn, req.Msg)
 	if resp, done, err := scripted[shimv1.KillTurnResponse, *shimv1.KillTurnResponse](s, RPCKillTurn); done {
 		return resp, err
 	}
@@ -1141,9 +921,7 @@ func (s *server) KillTurn(ctx context.Context, req *connect.Request[shimv1.KillT
 // keeps no vendor transcript to cut, and a test that is about a refusal
 // scripts the arm it wants.
 func (s *server) RollBackSession(ctx context.Context, req *connect.Request[shimv1.RollBackSessionRequest]) (*connect.Response[shimv1.RollBackSessionResponse], error) {
-	if err := s.enter(ctx, RPCRollBackSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCRollBackSession, req.Msg)
 	if resp, done, err := scripted[shimv1.RollBackSessionResponse, *shimv1.RollBackSessionResponse](s, RPCRollBackSession); done {
 		return resp, err
 	}
@@ -1178,9 +956,7 @@ func (s *server) liveState() *conversationv1.SessionLive {
 }
 
 func (s *server) KillSession(ctx context.Context, req *connect.Request[shimv1.KillSessionRequest]) (*connect.Response[shimv1.KillSessionResponse], error) {
-	if err := s.enter(ctx, RPCKillSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCKillSession, req.Msg)
 	if resp, done, err := scripted[shimv1.KillSessionResponse, *shimv1.KillSessionResponse](s, RPCKillSession); done {
 		if err == nil && resp.Msg.GetSuccess() != nil {
 			s.mu.Lock()
@@ -1208,9 +984,7 @@ func (s *server) KillSession(ctx context.Context, req *connect.Request[shimv1.Ki
 }
 
 func (s *server) Hibernate(ctx context.Context, req *connect.Request[shimv1.HibernateRequest]) (*connect.Response[shimv1.HibernateResponse], error) {
-	if err := s.enter(ctx, RPCHibernate, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCHibernate, req.Msg)
 	if resp, done, err := scripted[shimv1.HibernateResponse, *shimv1.HibernateResponse](s, RPCHibernate); done {
 		return resp, err
 	}
@@ -1235,9 +1009,7 @@ func (s *server) Hibernate(ctx context.Context, req *connect.Request[shimv1.Hibe
 // script says otherwise. The fake sends nothing: a test states the lapse the
 // keep-alive's answer would move by pushing it on the session stream.
 func (s *server) SendKeepalive(ctx context.Context, req *connect.Request[shimv1.SendKeepaliveRequest]) (*connect.Response[shimv1.SendKeepaliveResponse], error) {
-	if err := s.enter(ctx, RPCSendKeepalive, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSendKeepalive, req.Msg)
 	if resp, done, err := scripted[shimv1.SendKeepaliveResponse, *shimv1.SendKeepaliveResponse](s, RPCSendKeepalive); done {
 		return resp, err
 	}
@@ -1253,9 +1025,7 @@ func (s *server) SendKeepalive(ctx context.Context, req *connect.Request[shimv1.
 // retry of its own, so a test that wants one scripts the answer and pushes
 // the schedule on the session stream.
 func (s *server) RetryVendorErrorNow(ctx context.Context, req *connect.Request[shimv1.RetryVendorErrorNowRequest]) (*connect.Response[shimv1.RetryVendorErrorNowResponse], error) {
-	if err := s.enter(ctx, RPCRetryVendorErrorNow, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCRetryVendorErrorNow, req.Msg)
 	if resp, done, err := scripted[shimv1.RetryVendorErrorNowResponse, *shimv1.RetryVendorErrorNowResponse](s, RPCRetryVendorErrorNow); done {
 		return resp, err
 	}
@@ -1267,9 +1037,7 @@ func (s *server) RetryVendorErrorNow(ctx context.Context, req *connect.Request[s
 // NetworkChanged records the change and answers idle unless a script says
 // otherwise: the fake probes nothing of its own, so nothing waits on the API.
 func (s *server) NetworkChanged(ctx context.Context, req *connect.Request[shimv1.NetworkChangedRequest]) (*connect.Response[shimv1.NetworkChangedResponse], error) {
-	if err := s.enter(ctx, RPCNetworkChanged, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCNetworkChanged, req.Msg)
 	if resp, done, err := scripted[shimv1.NetworkChangedResponse, *shimv1.NetworkChangedResponse](s, RPCNetworkChanged); done {
 		return resp, err
 	}
@@ -1279,9 +1047,7 @@ func (s *server) NetworkChanged(ctx context.Context, req *connect.Request[shimv1
 }
 
 func (s *server) SetSessionModel(ctx context.Context, req *connect.Request[shimv1.SetSessionModelRequest]) (*connect.Response[shimv1.SetSessionModelResponse], error) {
-	if err := s.enter(ctx, RPCSetSessionModel, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSetSessionModel, req.Msg)
 	if resp, done, err := scripted[shimv1.SetSessionModelResponse, *shimv1.SetSessionModelResponse](s, RPCSetSessionModel); done {
 		return resp, err
 	}
@@ -1324,9 +1090,7 @@ func (s *server) SetSessionModel(ctx context.Context, req *connect.Request[shimv
 // no turn boundary of its own to wait on, and a test that needs a refusal
 // scripts one.
 func (s *server) SetSessionEffort(ctx context.Context, req *connect.Request[shimv1.SetSessionEffortRequest]) (*connect.Response[shimv1.SetSessionEffortResponse], error) {
-	if err := s.enter(ctx, RPCSetSessionEffort, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSetSessionEffort, req.Msg)
 	if resp, done, err := scripted[shimv1.SetSessionEffortResponse, *shimv1.SetSessionEffortResponse](s, RPCSetSessionEffort); done {
 		return resp, err
 	}
@@ -1341,9 +1105,7 @@ func (s *server) SetSessionEffort(ctx context.Context, req *connect.Request[shim
 // has no vendor to refuse it, so a test that needs a refusal scripts one
 // (`answer`).
 func (s *server) SetSessionAutoCompaction(ctx context.Context, req *connect.Request[shimv1.SetSessionAutoCompactionRequest]) (*connect.Response[shimv1.SetSessionAutoCompactionResponse], error) {
-	if err := s.enter(ctx, RPCSetSessionAutoCompaction, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSetSessionAutoCompaction, req.Msg)
 	if resp, done, err := scripted[shimv1.SetSessionAutoCompactionResponse, *shimv1.SetSessionAutoCompactionResponse](s, RPCSetSessionAutoCompaction); done {
 		return resp, err
 	}
@@ -1364,9 +1126,7 @@ const FakeBridgeSessionID = "fakeshim-bridge-session"
 // none. The fake has no vendor to refuse it, so a test that needs a refusal
 // scripts one (`answer`).
 func (s *server) SetSessionRemoteControl(ctx context.Context, req *connect.Request[shimv1.SetSessionRemoteControlRequest]) (*connect.Response[shimv1.SetSessionRemoteControlResponse], error) {
-	if err := s.enter(ctx, RPCSetSessionRemoteControl, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSetSessionRemoteControl, req.Msg)
 	if resp, done, err := scripted[shimv1.SetSessionRemoteControlResponse, *shimv1.SetSessionRemoteControlResponse](s, RPCSetSessionRemoteControl); done {
 		return resp, err
 	}
@@ -1383,9 +1143,7 @@ func (s *server) SetSessionRemoteControl(ctx context.Context, req *connect.Reque
 }
 
 func (s *server) SetSessionPermissionMode(ctx context.Context, req *connect.Request[shimv1.SetSessionPermissionModeRequest]) (*connect.Response[shimv1.SetSessionPermissionModeResponse], error) {
-	if err := s.enter(ctx, RPCSetSessionPermissionMode, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCSetSessionPermissionMode, req.Msg)
 	if resp, done, err := scripted[shimv1.SetSessionPermissionModeResponse, *shimv1.SetSessionPermissionModeResponse](s, RPCSetSessionPermissionMode); done {
 		return resp, err
 	}
@@ -1395,9 +1153,7 @@ func (s *server) SetSessionPermissionMode(ctx context.Context, req *connect.Requ
 }
 
 func (s *server) StopBash(ctx context.Context, req *connect.Request[shimv1.StopBashRequest]) (*connect.Response[shimv1.StopBashResponse], error) {
-	if err := s.enter(ctx, RPCStopBash, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCStopBash, req.Msg)
 	if resp, done, err := scripted[shimv1.StopBashResponse, *shimv1.StopBashResponse](s, RPCStopBash); done {
 		return resp, err
 	}
@@ -1407,9 +1163,7 @@ func (s *server) StopBash(ctx context.Context, req *connect.Request[shimv1.StopB
 }
 
 func (s *server) DetachForeground(ctx context.Context, req *connect.Request[shimv1.DetachForegroundRequest]) (*connect.Response[shimv1.DetachForegroundResponse], error) {
-	if err := s.enter(ctx, RPCDetachForeground, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCDetachForeground, req.Msg)
 	if resp, done, err := scripted[shimv1.DetachForegroundResponse, *shimv1.DetachForegroundResponse](s, RPCDetachForeground); done {
 		return resp, err
 	}
@@ -1422,9 +1176,7 @@ func (s *server) DetachForeground(ctx context.Context, req *connect.Request[shim
 // page line of its own unless a script says otherwise: a test that wants the
 // revised prose to land pushes the response_revision frame itself.
 func (s *server) ReviseResponse(ctx context.Context, req *connect.Request[shimv1.ReviseResponseRequest]) (*connect.Response[shimv1.ReviseResponseResponse], error) {
-	if err := s.enter(ctx, RPCReviseResponse, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCReviseResponse, req.Msg)
 	if resp, done, err := scripted[shimv1.ReviseResponseResponse, *shimv1.ReviseResponseResponse](s, RPCReviseResponse); done {
 		return resp, err
 	}
@@ -1438,9 +1190,7 @@ func (s *server) ReviseResponse(ctx context.Context, req *connect.Request[shimv1
 // it is idle and has concluded nothing it can name. A test that needs a cut
 // scripts one.
 func (s *server) GetForkPoint(ctx context.Context, req *connect.Request[shimv1.GetForkPointRequest]) (*connect.Response[shimv1.GetForkPointResponse], error) {
-	if err := s.enter(ctx, RPCGetForkPoint, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCGetForkPoint, req.Msg)
 	if resp, done, err := scripted[shimv1.GetForkPointResponse, *shimv1.GetForkPointResponse](s, RPCGetForkPoint); done {
 		return resp, err
 	}
@@ -1457,9 +1207,7 @@ func (s *server) GetForkPoint(ctx context.Context, req *connect.Request[shimv1.G
 // vendor's fork, and the parent's book named after the parent's vendor
 // session. A test that needs a refusal, or particular ids, scripts one.
 func (s *server) ForkSession(ctx context.Context, req *connect.Request[shimv1.ForkSessionRequest]) (*connect.Response[shimv1.ForkSessionResponse], error) {
-	if err := s.enter(ctx, RPCForkSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCForkSession, req.Msg)
 	if resp, done, err := scripted[shimv1.ForkSessionResponse, *shimv1.ForkSessionResponse](s, RPCForkSession); done {
 		return resp, err
 	}
@@ -1479,9 +1227,7 @@ func (s *server) ForkSession(ctx context.Context, req *connect.Request[shimv1.Fo
 // conversations is a success, and a fake with no scripted answer states the
 // one thing that is certainly true of a workspace nothing has run in.
 func (s *server) ReadTranscripts(ctx context.Context, req *connect.Request[shimv1.ReadTranscriptsRequest]) (*connect.Response[shimv1.ReadTranscriptsResponse], error) {
-	if err := s.enter(ctx, RPCReadTranscripts, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCReadTranscripts, req.Msg)
 	if resp, done, err := scripted[shimv1.ReadTranscriptsResponse, *shimv1.ReadTranscriptsResponse](s, RPCReadTranscripts); done {
 		return resp, err
 	}
@@ -1494,9 +1240,7 @@ func (s *server) ReadTranscripts(ctx context.Context, req *connect.Request[shimv
 // store, and a delivery no session recorded is the one thing that is certainly
 // true of a host nothing has messaged across.
 func (s *server) ResolvePeerDelivery(ctx context.Context, req *connect.Request[shimv1.ResolvePeerDeliveryRequest]) (*connect.Response[shimv1.ResolvePeerDeliveryResponse], error) {
-	if err := s.enter(ctx, RPCResolvePeerDelivery, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCResolvePeerDelivery, req.Msg)
 	if resp, done, err := scripted[shimv1.ResolvePeerDeliveryResponse, *shimv1.ResolvePeerDeliveryResponse](s, RPCResolvePeerDelivery); done {
 		return resp, err
 	}
@@ -1515,9 +1259,7 @@ func (s *server) ResolvePeerDelivery(ctx context.Context, req *connect.Request[s
 // a task id no agent is paired with is the one thing that is certainly true of a
 // host whose record holds no pairings.
 func (s *server) ResolveVendorTask(ctx context.Context, req *connect.Request[shimv1.ResolveVendorTaskRequest]) (*connect.Response[shimv1.ResolveVendorTaskResponse], error) {
-	if err := s.enter(ctx, RPCResolveVendorTask, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCResolveVendorTask, req.Msg)
 	if resp, done, err := scripted[shimv1.ResolveVendorTaskResponse, *shimv1.ResolveVendorTaskResponse](s, RPCResolveVendorTask); done {
 		return resp, err
 	}
@@ -1547,73 +1289,6 @@ const NotImplementedMessage = "intended arm: %sError.not_implemented: workflow i
 
 func notImplemented(rpc string) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New(sprintf(NotImplementedMessage, rpc)))
-}
-
-// publishBash records a pushed frame in the work handle's log and hands it to
-// every live stream, under the one lock a subscription also takes. It answers
-// how many bash streams are open, which is what the control reply reports.
-func (s *server) publishBash(work string, bash *conversationv1.AgentBash) int {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	s.bashLog[work] = append(s.bashLog[work], bash)
-	if bashEnds(bash) {
-		s.bashEndings[work] = bash
-	}
-	s.bashes.publish(bashFrame{work: work, bash: bash})
-	return s.bashes.count()
-}
-
-// subscribeBash opens a bash subscription together with the snapshot of what
-// was published to the work handle before it existed. Taking both under
-// bashMu is the whole guarantee: a frame is in the snapshot or on the channel,
-// never in neither and never in both.
-func (s *server) subscribeBash(work string) (int, chan bashFrame, []*conversationv1.AgentBash) {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	id, ch := s.bashes.subscribe()
-	backlog := append([]*conversationv1.AgentBash(nil), s.bashLog[work]...)
-	// A RUN THAT HAS ENDED IS HANDED ITS ENDING, whatever the log still holds.
-	// The log is severed on a redial and the ending is not, so this is the one
-	// thing that keeps a reopened watch from reporting a finished command as
-	// one still going -- which is what the real shim's store-backed replay
-	// does. Appended only when the backlog does not already carry it, so no
-	// frame is ever sent twice.
-	if ending, ok := s.bashEndings[work]; ok && !endsWithTerminal(backlog) {
-		backlog = append(backlog, ending)
-	}
-	return id, ch, backlog
-}
-
-// bashEnds reports whether a frame is a run's TERMINAL: the two arms that
-// conclude it, and no other.
-func bashEnds(bash *conversationv1.AgentBash) bool {
-	return bash.GetSuccess() != nil || bash.GetFailure() != nil
-}
-
-// endsWithTerminal reports whether a backlog already concludes the run.
-func endsWithTerminal(backlog []*conversationv1.AgentBash) bool {
-	for _, bash := range backlog {
-		if bashEnds(bash) {
-			return true
-		}
-	}
-	return false
-}
-
-// dropBashStreams severs every open bash stream AND forgets what was pushed
-// to them. A redial is a fresh observer of a shell that has kept running, not
-// a replay of the frames the severed stream already carried: handing it the
-// log again would feed the daemon the same deltas twice and read as a spool
-// gap.
-//
-// THE ENDINGS ARE NOT FORGOTTEN. A run that finished stays finished across a
-// redial, and the real shim's store says so to every watch opened afterwards;
-// dropping that here would make the fake report an ended command as live.
-func (s *server) dropBashStreams() {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	s.bashLog = map[string][]*conversationv1.AgentBash{}
-	s.bashes.dropAll()
 }
 
 // rememberBashStart files a shell's start under a key (its detached-work

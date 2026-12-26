@@ -748,8 +748,12 @@ func TestAMalformedBounceRequestIsRefusedLoudly(t *testing.T) {
 }
 
 func TestOnFreeWithNoBounceRegisteredDispatchesNothing(t *testing.T) {
-	// Arrange
+	// Arrange: a prompt stands held in an idle workspace. A turn's end and a
+	// session coming up deliver it; the freeness edge is the bounces' alone.
 	h := newHarness(t)
+	h.watcher.running("t-busy")
+	submitAll(t, h, "t1")
+	h.watcher.idle()
 
 	// Act
 	h.q.OnFree(theWorkspace)

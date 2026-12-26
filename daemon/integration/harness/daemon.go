@@ -30,7 +30,6 @@ import (
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/chessboard"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/externalbrowser"
@@ -121,7 +120,7 @@ const HandoverChainTimeout = 3 * DefaultTimeout
 // `with-cpu-load.sh 24` its max was 2.82s; under 48 chunks plus
 // `with-cpu-load.sh 32` (load average ~170 on 16 cores) the passing max was
 // 4.22s, and 16 first-iteration runs of
-// TestATargetThatMovedBeforeCommittingStartsTheMergeOver were cut by the 5s
+// a merge that started over on a moved target were cut by the 5s
 // DefaultTimeout while still advancing: every step logged, no gap between
 // records over 1.54s, the target fast-forwarded at +3.9-4.95s, the terminal
 // row due a few git calls later. That is a bound shorter than the healthy
@@ -129,8 +128,9 @@ const HandoverChainTimeout = 3 * DefaultTimeout
 const MergeChainTimeout = 3 * DefaultTimeout
 
 // FakeShimDefaultBuildSHA is the runtime shim_build_sha the fake shim reports
-// when FAKESHIM_BUILD_SHA is unset. It duplicates fakeshim's own
-// DefaultBuildSHA because the fake is a program, not an importable package;
+// when neither a profile nor SHIM_BUILD_SHA names one. It duplicates
+// fakeshim's own DefaultBuildSHA because the fake is a program, not an
+// importable package;
 // the two constants are documented on each other and move together.
 const FakeShimDefaultBuildSHA = "fake"
 
@@ -349,8 +349,8 @@ type Opts struct {
 	// owner ruling 2026-10-12): most tests never start a second daemon on their
 	// root, and the file was ~350KB of writes per daemon. A test whose state
 	// must outlive the process -- a successor or restart on the same root, a
-	// read of wsm.db through DBPath, WithDB, CorruptRow, CountRows or
-	// DisplacedTurnCount -- sets it on the root's FIRST daemon, and the harness
+	// read of wsm.db through DBPath, WithDB or
+	// CorruptRow -- sets it on the root's FIRST daemon, and the harness
 	// refuses loudly at the reuse or the read when it is missing, so a test
 	// can never pass against state that was never written.
 	DurableState bool
@@ -372,36 +372,6 @@ type Opts struct {
 	ProfileDir string
 	// Joining, when set, starts the daemon in joining mode against the address.
 	Joining string
-	// IdleCutoff sets the hibernation idle cutoff via --idle-cutoff.
-	IdleCutoff time.Duration
-	// IdleCutoffMS compresses the same cutoff in milliseconds, for the
-	// hibernation tests
-	// use so the cutoff can be a handful of milliseconds.
-	IdleCutoffMS int
-	// KeepaliveInterval compresses the daemon's keep-alive cadence through
-	// its test-run seam (cachelapse.EnvTestKeepaliveInterval): the Keeper
-	// asks the shim for a beat this long after the cache clock instead of
-	// fifty-two minutes. It exists for the suites whose subject is a
-	// keep-alive turn -- its rewind, what it stores, a prompt racing it --
-	// which cannot see one otherwise. Zero leaves the production cadence.
-	KeepaliveInterval time.Duration
-	// KeepSmallContexts makes the daemon keep every context warm through its
-	// test-run seam (cachelapse.EnvTestSmallContext = 0): the suites whose
-	// subject is a keep-alive drive scenarios with contexts the production
-	// line (cachelapse.SmallContextTokens) leaves unkept.
-	KeepSmallContexts bool
-	// KeepaliveRunCap replaces how many keep-alives a run spends with no turn
-	// between them, through its test-run seam
-	// (cachelapse.EnvTestKeepaliveRunCap): under a compressed
-	// KeepaliveInterval the production cap is reached in seconds, and no beat
-	// comes after it. Zero leaves the production cap.
-	KeepaliveRunCap int
-	// FooterMomentaryDwell compresses the footer's momentary-status dwell via
-	// --footer-momentary-dwell. It exists for the two tests whose subject IS
-	// the retirement: the product window is 1.5s because a person has to read
-	// the status, and a test that only needs to see the successor push arrive
-	// has no reason to sit through a window sized for human eyes.
-	FooterMomentaryDwell time.Duration
 	// Pprof sets the profiling listener address; empty leaves it off.
 	Pprof string
 	// ServiceBinaries names the real shim-store and shim-claude-sidecar
@@ -417,30 +387,8 @@ type Opts struct {
 	// DefaultAccountEmail is written into the default config root's
 	// .claude.json; empty leaves the root logged out.
 	DefaultAccountEmail string
-	// DefaultSettings, when set, is written as the default config root's
-	// settings.json: the file the daemon reads the effort selector's starting
-	// level from.
-	DefaultSettings string
 	// MultiRepoAccountEmail is written into the multi-repo config root.
 	MultiRepoAccountEmail string
-	// NoFake starts the daemon WITHOUT `--fake` and without
-	// ZETTEL_CLAUDE_BIN, so every vendor call site (the classifier's
-	// headless run, the login pty) reaches its real implementation and is
-	// refused by the vendor guard. It is the only way to exercise the
-	// guard's refusal sites; the fake shim is unaffected, since `--node`
-	// still names it.
-	NoFake bool
-	// WithoutFakeShimsHook withholds ZETTEL_FAKE_SHIMS from a NoFake
-	// daemon, leaving the VENDOR GUARD as the only thing that can make a shim
-	// spawn fake.
-	//
-	// It exists for exactly one subject: the rule that the guard IMPLIES fake
-	// shims. A daemon started this way asks its supervisor for a real-vendor
-	// shim, and the run proves the supervisor forces the fake instead of
-	// refusing the spawn -- which is what once made a workspace impossible to
-	// create under the guard. Meaningless without NoFake, since a `--fake`
-	// daemon asks for a fake shim on its own.
-	WithoutFakeShimsHook bool
 	// ExpectEarlyExit stops the harness from failing when the daemon exits on
 	// its own, for the tests whose subject is a refusal to boot.
 	ExpectEarlyExit bool
@@ -767,9 +715,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		daemonProc:         newDaemonProc(nil),
 	}
 	_, d.suiteOwned = t.(*SuiteTB)
-	if opts.DefaultSettings != "" {
-		writeFile(t, filepath.Join(d.DefaultConfigDir, "settings.json"), opts.DefaultSettings)
-	}
 	if d.ProfileDir == "" {
 		d.ProfileDir = filepath.Join(root, "shim-profiles")
 	}
@@ -868,7 +813,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		Resources:  ResourcesServiceBinary(t),
 	})
 	fakeClaude := NewFakeClaude(t, fakeBin)
-	d.LoginSocket = ensureLoginService(t, d, fakeClaude, opts.NoFake)
+	d.LoginSocket = ensureLoginService(t, d, fakeClaude)
 	// The scripted `git` goes first on the daemon's PATH, so every git fact the
 	// daemon reads comes out of this test's fixture file and the real binary is
 	// never reached.
@@ -935,23 +880,10 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"--default-config-dir", d.DefaultConfigDir,
 		"--multi-repo-config-dir", d.MultiRepoConfigDir,
 		"--holder", d.Holder.Control,
-	}
-	if !opts.NoFake {
-		args = append(args, "--fake")
+		"--fake",
 	}
 	if opts.Joining != "" {
 		args = append(args, "--joining", opts.Joining)
-	}
-	// THE CUTOFF HAS ONE KNOB. The daemon reads `--idle-cutoff` and nothing
-	// else, so the millisecond spelling is the same flag with a smaller value.
-	switch {
-	case opts.IdleCutoff > 0:
-		args = append(args, "--idle-cutoff", opts.IdleCutoff.String())
-	case opts.IdleCutoffMS > 0:
-		args = append(args, "--idle-cutoff", (time.Duration(opts.IdleCutoffMS) * time.Millisecond).String())
-	}
-	if opts.FooterMomentaryDwell > 0 {
-		args = append(args, "--footer-momentary-dwell", opts.FooterMomentaryDwell.String())
 	}
 	if opts.Pprof != "" {
 		args = append(args, "--pprof", opts.Pprof)
@@ -1000,15 +932,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	if d.inMemoryState {
 		env = append(env, wsm.EnvTestStateInMemory+"=1")
 	}
-	if opts.KeepaliveInterval > 0 {
-		env = append(env, cachelapse.EnvTestKeepaliveInterval+"="+opts.KeepaliveInterval.String())
-	}
-	if opts.KeepSmallContexts {
-		env = append(env, cachelapse.EnvTestSmallContext+"=0")
-	}
-	if opts.KeepaliveRunCap > 0 {
-		env = append(env, cachelapse.EnvTestKeepaliveRunCap+"="+strconv.Itoa(opts.KeepaliveRunCap))
-	}
 	env = append(env, BuildIdentityEnv(d.Checkout)...)
 	env = append(env, HostNeutralNamingEnv()...)
 	env = append(env, NoHomeRepositoryEnv()...)
@@ -1020,19 +943,8 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	env = append(env, TemporaryRegistrationEnv(t)...)
 	// THE VENDOR BINARY IS THE GUARD'S OTHER HALF. Left unset, the login pty
 	// falls back to the default `claude` and the guard refuses it; naming the
-	// fake claude is what makes the ordinary tests spawn something harmless.
-	// NoFake therefore withholds it deliberately.
-	if !opts.NoFake {
-		env = append(env, "ZETTEL_CLAUDE_BIN="+fakeClaude)
-	} else if !opts.WithoutFakeShimsHook {
-		// The SHIMS stay fake even with the whole stack's fake mode off:
-		// --node names the fake shim, but the daemon cannot know that. The
-		// vendor guard would force the fake by itself; the hook is stated
-		// anyway so the ordinary NoFake test does not depend on that rule
-		// while exercising something else. WithoutFakeShimsHook withholds it
-		// for the one test whose subject IS that rule.
-		env = append(env, "ZETTEL_FAKE_SHIMS=1")
-	}
+	// fake claude is what makes the tests spawn something harmless.
+	env = append(env, "ZETTEL_CLAUDE_BIN="+fakeClaude)
 	// COVERAGE, WHEN THE RUN ASKED FOR IT. GOCOVERDIR is this daemon's own
 	// counter directory; NODE_V8_COVERAGE is inherited by every shim the
 	// daemon spawns (shimclient.spawnEnv copies the daemon's environment
@@ -1408,32 +1320,6 @@ func (d *Daemon) PrivateClient() zettelv1connect.ZettelClient {
 		d.t.Fatal("harness: the daemon advertised no private address")
 	}
 	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+d.PrivateAddr)
-}
-
-// OtherDaemonClient is a client dialed to the private address of the one
-// other daemon instance alive on this state root (a handover's successor),
-// for a test that asks the successor itself while the incumbent still holds
-// the shared address.
-func (d *Daemon) OtherDaemonClient() zettelv1connect.ZettelClient {
-	d.t.Helper()
-	paths, err := filepath.Glob(filepath.Join(filepath.Dir(d.AddrFile()), daemonaddr.LifeDirName, "*"+daemonaddr.AddressSuffix))
-	if err != nil {
-		d.t.Fatalf("harness: list the instances' addresses: %v", err)
-	}
-	var others []string
-	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			continue // an instance that ended between the listing and the read
-		}
-		if addr := strings.TrimSpace(string(raw)); addr != d.PrivateAddr {
-			others = append(others, addr)
-		}
-	}
-	if len(others) != 1 {
-		d.t.Fatalf("harness: want exactly one other daemon instance's address, found %v", others)
-	}
-	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+others[0])
 }
 
 // Dial builds a second, independent client connection, for the tests whose
@@ -2251,18 +2137,6 @@ func (d *Daemon) WriteShimProfile(dir string, profile any) {
 	writeJSON(d.t, filepath.Join(d.ProfileDir, profileFileName(dir)), profile)
 }
 
-// WriteDefaultShimProfile scripts EVERY fake shim this daemon spawns, whatever
-// workspace it serves (fakeshim's `default.json` fallback).
-//
-// It exists for the workspace whose dir the test does not know in advance: a
-// CREATE mints the dir, so there is no key to write a per-workspace profile
-// under until the verb whose behavior is under test has already run. A
-// per-workspace profile still wins over this one.
-func (d *Daemon) WriteDefaultShimProfile(profile any) {
-	d.t.Helper()
-	writeJSON(d.t, filepath.Join(d.ProfileDir, "default.json"), profile)
-}
-
 // ExpectFileUnchanged asserts a file still holds exactly `want` once the
 // daemon is idle (AwaitIdle): every write the daemon was going to make as a
 // consequence of what the test did has been made. An empty want accepts a
@@ -2713,12 +2587,6 @@ const FeedPageSize = 50
 // transcript under an account root: `<ProjectDir>/<vendor session id>.jsonl`.
 func TranscriptPath(configDir, workspaceDir, vendorSessionID string) string {
 	return filepath.Join(ProjectDir(configDir, workspaceDir), vendorSessionID+".jsonl")
-}
-
-// HasTranscript reports whether a workspace's transcript exists under a root.
-func HasTranscript(configDir, workspaceDir, vendorSessionID string) bool {
-	_, err := os.Stat(TranscriptPath(configDir, workspaceDir, vendorSessionID))
-	return err == nil
 }
 
 // opPredecessorDied is the operation a booting daemon records a leftover

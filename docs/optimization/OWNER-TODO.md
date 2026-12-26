@@ -191,3 +191,49 @@ updated for a while.
     reading the code of the work named.
 - Waits on the answer: the Lisp function inside each stall
 - Goes ahead without it: everything else in `EDITOR.md`
+## May the session ending "deleted" be removed?
+
+- Raised by: tier moves, `test-tier-moves`, 2026-12-23
+- What it is: a stored session can be marked as ended by deletion, and four parts
+  of the daemon refuse to bring such a session back. Nothing in the daemon writes
+  that mark. No code that writes it was found by search.
+- Options:
+  - Remove the mark and its four refusals (recommended). They guard against a
+    state the program cannot reach, and tests are kept only to exercise them.
+    A database holding an old row with the mark must first be ruled out, or the
+    row turned into the "killed" ending by a migration.
+  - Keep it as it is.
+- Waits on the answer: the removal, because it takes away error handling.
+- Goes ahead without it: every tier move. The refusals keep their unit tests.
+
+## Should stopping a turn also stop its background shells?
+
+- Raised by: tier moves, `prompt-tests-to-units`, 2026-12-23
+- What it is: today, stopping a turn also stops the shells it left running in the
+  background, without asking. A comment in the code (`daemon/internal/workspace/interrupt.go`)
+  says the opposite: they keep running unless the person confirms the stop.
+  Background agents are already protected this way: with one running, the stop
+  first asks.
+- Options:
+  - Follow the comment: a plain stop leaves background shells running, and a
+    confirmed stop ends them (recommended). It treats shells as agents are
+    treated, and no work is lost by surprise.
+  - Keep today's behavior and correct the comment.
+- Waits on the answer: the change, which is written and kept on the branch
+  `stop-leaves-shells-running`.
+- Goes ahead without it: every tier move. The tests assert today's behavior.
+
+## May four unused webapp test files be deleted?
+
+- Raised by: tier moves, `e2e-tests-to-units`, 2026-12-23
+- What it is: the e2e suite no longer runs `cards.layer.test.ts`,
+  `client-log.layer.test.ts`, `warmup.layer.test.ts` and `layer-server.mjs` in
+  `webapp/test/webapp-layer/`. The checks that stay are in
+  `restart-handover.layer.test.ts`, and unit tests cover the rest: every fault
+  injected for them was caught. A permission check stopped the deletion.
+- Options:
+  - Delete them, with the lines of configuration that only they need
+    (recommended). Git keeps them.
+  - Keep them, unused.
+- Waits on the answer: the deletion alone.
+- Goes ahead without it: the landing, which is correct with the files in place.

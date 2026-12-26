@@ -1,0 +1,158 @@
+{
+  "rows": [
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Prompt"
+        }
+      },
+      "id": {
+        "value": "${ROW_1}"
+      },
+      "order": {
+        "key": "${ORDER_1}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      },
+      "userPrompt": {
+        "author": {
+          "label": "You"
+        },
+        "success": {
+          "body": {
+            "blocks": [
+              {
+                "text": {
+                  "prose": {
+                    "blocks": [
+                      {
+                        "plain": {
+                          "markdown": "!bash-detach-poll"
+                        }
+                      }
+                    ],
+                    "source": {
+                      "markdown": "!bash-detach-poll"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "hover": {
+        "label": {
+          "text": "Shell"
+        },
+        "startedAtMs": "1800000000005"
+      },
+      "id": {
+        "value": "${ROW_2}"
+      },
+      "order": {
+        "key": "${ORDER_2}"
+      },
+      "shellHead": {
+        "command": {
+          "text": "tail -f build.log"
+        },
+        "live": {},
+        "runtime": {
+          "startedAtMs": "1800000000005"
+        },
+        "workId": {
+          "text": "toolu_fake_g0000000_1"
+        }
+      },
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "activity": {
+        "response": {
+          "finalAnswer": true,
+          "success": {
+            "prose": {
+              "prose": {
+                "blocks": [
+                  {
+                    "plain": {
+                      "markdown": "Polled the background command to completion."
+                    }
+                  }
+                ],
+                "source": {
+                  "markdown": "Polled the background command to completion."
+                }
+              }
+            }
+          },
+          "usage": {
+            "atMs": "1800000000015",
+            "heat": {
+              "position": 0.17966666666666667
+            },
+            "startedAtMs": "${NOW}",
+            "text": "16.2k"
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000015",
+        "label": {
+          "text": "Response"
+        },
+        "startedAtMs": "${NOW}",
+        "tokens": {
+          "heat": {
+            "position": 0.17966666666666667
+          },
+          "text": "16.2k"
+        }
+      },
+      "id": {
+        "value": "${ROW_3}"
+      },
+      "order": {
+        "key": "${ORDER_3}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Turn ended"
+        }
+      },
+      "id": {
+        "value": "${ROW_4}"
+      },
+      "order": {
+        "key": "${ORDER_4}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      },
+      "turnEnded": {
+        "concluded": {
+          "answer": {
+            "value": "${ROW_3}"
+          }
+        },
+        "endedAtMs": "${NOW}"
+      }
+    }
+  ],
+  "warnings": []
+}

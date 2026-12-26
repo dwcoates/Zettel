@@ -122,7 +122,7 @@ func TestClickForwarderRelaysToTheBoundServer(t *testing.T) {
 	// Arrange
 	target := &recordingClicks{}
 	f := &clickForwarder{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act
 	f.NotificationClicked("ws1")
@@ -281,7 +281,7 @@ func TestWifiStandingForwarderAnswersTheBoundStanding(t *testing.T) {
 	// Arrange
 	state := &zettelv1.PersistentWifiState{Mode: &zettelv1.PersistentWifiState_On{On: &zettelv1.PersistentWifiModeOn{}}}
 	f := &wifiStandingForwarder{}
-	f.bind(fixedStanding{state: state})
+	f.Bind(fixedStanding{state: state})
 
 	// Act
 	got, ok := f.Latest()

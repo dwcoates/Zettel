@@ -1039,7 +1039,7 @@ func TestAnEmacsStreamOnOlderElispIsPushedOnlyTheReloadAndEnds(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log, workspace: log} })
 	h.Deployer.staleElisp = map[string]bool{"older": true}
 	h.LoudFaults.Publish(standingFaults("f-1"))
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), openBound)
 	defer cancel()
 
 	// Act

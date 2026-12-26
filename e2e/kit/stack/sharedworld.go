@@ -1,8 +1,8 @@
 package stack
 
 import (
-	"fmt"
-	"reflect"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -23,9 +23,11 @@ import (
 // registered, which it opens fresh. The store and sidecar are shared and may
 // not be stopped or restarted by a test.
 //
-// WHO MAY NOT SHARE IT. A test that needs other WorldOpts takes the GROUP
-// World built with them (GroupWorld), shared the same way by every test that
-// needs those options. A test whose subject is the daemon's own lifecycle
+// WHAT IT CARRIES FOR EVERY STEP. It runs the real learn, and its fake vendor
+// parks a detached shell on the suite's one detach gate until the step that
+// drives the shell opens it (World.ReleaseDetachedShell).
+//
+// WHO MAY NOT SHARE IT. A test whose subject is the daemon's own lifecycle
 // takes a fresh daemon and sidecar on its scenario's lifecycle family's shared
 // store (ScenarioLifecycleWorld); only one that stops or restarts the store
 // keeps NewWorld. A test asserts only on its own workspaces, never on a view
@@ -47,49 +49,7 @@ var theSharedWorld sharedWorld
 // skips every test that asks, with the same reason.
 func SharedWorld(t *testing.T) *World {
 	t.Helper()
-	return theSharedWorld.viewFor(t, func() *World { return newSharedWorld(harness.Suite(), WorldOpts{}) })
-}
-
-// worldGroups holds each group's World, by group name, with the options it
-// was built with.
-type worldGroups struct {
-	mu     sync.Mutex
-	worlds map[string]*sharedWorld
-	opts   map[string]WorldOpts
-}
-
-var theWorldGroups = &worldGroups{worlds: map[string]*sharedWorld{}, opts: map[string]WorldOpts{}}
-
-// group answers the group NAME's one World, created on the first ask, and
-// refuses an ask under options other than those the group was first asked
-// with.
-func (g *worldGroups) group(name string, opts WorldOpts) (*sharedWorld, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if built, ok := g.opts[name]; ok {
-		if !reflect.DeepEqual(built, opts) {
-			return nil, fmt.Errorf("e2e: the group World %q was built with %+v, and this test asks for it with %+v; a group has one precondition", name, built, opts)
-		}
-		return g.worlds[name], nil
-	}
-	g.worlds[name], g.opts[name] = &sharedWorld{}, opts
-	return g.worlds[name], nil
-}
-
-// GroupWorld answers t's view of the suite's one World for the group NAME,
-// built with OPTS on the first test that asks and shared like SharedWorld by
-// every test that asks for the group: one World per precondition (a
-// keep-alive interval, a sidecar window, a real learn), never one per test.
-// The tests of a group read its options and never change them. Asking for a
-// group under options other than those it was built with is a broken test
-// and fails it.
-func GroupWorld(t *testing.T, name string, opts WorldOpts) *World {
-	t.Helper()
-	group, err := theWorldGroups.group(name, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return group.viewFor(t, func() *World { return newSharedWorld(harness.Suite(), opts) })
+	return theSharedWorld.viewFor(t, func() *World { return newSharedWorld(harness.Suite()) })
 }
 
 // viewFor builds the world once, through build, and answers t's view of it.
@@ -105,16 +65,44 @@ func (s *sharedWorld) viewFor(t testing.TB, build func() *World) *World {
 		t.Skipf("e2e: the shared World did not build: %s", s.skip.Reason)
 	}
 	t.Cleanup(func() { requireServicesOutlivedTheTest(t, s.world.Store, s.world.Sidecar, s.world.Learn) })
-	return &World{Daemon: s.world.Daemon.View(t), Store: s.world.Store, Sidecar: s.world.Sidecar, Learn: s.world.Learn}
+	view := *s.world
+	view.Daemon = s.world.Daemon.View(t)
+	return &view
 }
 
-// newSharedWorld builds a World with OPTS on the suite and marks its store and
+// detachGateEnv names the fake vendor's detach gate
+// (agent-shim/claude/shim/src/fake/index.ts's DETACH_GATE_PATH_ENV): once set,
+// a `!bash-detach` run appends its first spool line and parks until the named
+// path exists.
+const detachGateEnv = "ZETTEL_FAKE_DETACH_GATE"
+
+// newSharedWorld builds the shared World on the suite and marks its store and
 // sidecar shared until the suite's teardown, which may then stop them.
-func newSharedWorld(suite testing.TB, opts WorldOpts) *World {
-	w := NewWorld(suite, opts)
+func newSharedWorld(suite testing.TB) *World {
+	gate := filepath.Join(suite.TempDir(), "detach-gate")
+	w := NewWorld(suite, WorldOpts{Learn: true, DaemonOpts: harness.Opts{ExtraEnv: []string{detachGateEnv + "=" + gate}}})
+	w.detachGate = gate
 	w.Store.shared, w.Sidecar.shared = true, true
 	// Registered last, so it runs first at teardown: the World's own
 	// cleanups stop the processes it started.
 	suite.Cleanup(func() { w.Store.shared, w.Sidecar.shared = false, false })
 	return w
+}
+
+// ReleaseDetachedShell lets the detached shell parked on this World's gate
+// append the rest of its spool and end. The gate opens ONCE and stays open: a
+// second step that parks a shell on it would find it open and never park, so
+// opening it twice fails t.
+func (w *World) ReleaseDetachedShell(t testing.TB) {
+	t.Helper()
+	if w.detachGate == "" {
+		t.Fatal("e2e: this World's vendor has no detach gate; the shared World's does")
+	}
+	gate, err := os.OpenFile(w.detachGate, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatalf("e2e: open the detach gate: %v", err)
+	}
+	if err := gate.Close(); err != nil {
+		t.Fatalf("e2e: close the detach gate's file: %v", err)
+	}
 }

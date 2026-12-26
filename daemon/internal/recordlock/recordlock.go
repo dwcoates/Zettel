@@ -16,7 +16,7 @@
 // daemon killed while it forked a child went on "holding" its locks through
 // that child; a fresh daemon on the same state root read its serving lock as
 // an incumbent serving and refused to boot (2026-10-22,
-// TestCrashBootWithADeadManifestPidTakesTheOrdinaryDeadShimPath).
+// a crash boot over a dead shim).
 //
 // A record lock is never inherited by a forked child, and the kernel drops it
 // when its owning process exits, whatever descriptors its children still

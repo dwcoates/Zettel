@@ -18,20 +18,43 @@ func TestARecordingTBRecordsAnErrorWithoutFailingTheRealTest(t *testing.T) {
 	}
 }
 
-func TestARecordingTBFatalEndsTheActAndIsRecorded(t *testing.T) {
+func TestARecordingTBPlainErrorIsRecordedAsTheTestingPackagePrintsIt(t *testing.T) {
 	// Arrange
 	r := NewRecordingTB(t, "TestInner")
-	after := false
 
 	// Act
-	completed := Within(func() {
-		r.Fatalf("stop")
-		after = true
-	})
+	r.Error("bad 100%", 1, 2)
 
 	// Assert
-	if completed || after || r.Failures() != "stop" {
-		t.Fatalf("completed=%v after=%v Failures=%q, want the act ended at the Fatalf", completed, after, r.Failures())
+	if !r.Failed() || r.Failures() != "bad 100% 1 2" || t.Failed() {
+		t.Fatalf("Failed=%v Failures=%q real failed=%v, want only the recording failed", r.Failed(), r.Failures(), t.Failed())
+	}
+}
+
+func TestARecordingTBFatalEndsTheActAndIsRecorded(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(r *RecordingTB)
+	}{
+		{"formatted", func(r *RecordingTB) { r.Fatalf("stop %d", 1) }},
+		{"plain", func(r *RecordingTB) { r.Fatal("stop", 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			r := NewRecordingTB(t, "TestInner")
+			after := false
+
+			// Act
+			completed := Within(func() {
+				tc.fail(r)
+				after = true
+			})
+
+			// Assert
+			if completed || after || r.Failures() != "stop 1" || t.Failed() {
+				t.Fatalf("completed=%v after=%v Failures=%q, want the act ended at the failure", completed, after, r.Failures())
+			}
+		})
 	}
 }
 

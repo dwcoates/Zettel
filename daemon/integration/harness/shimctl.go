@@ -162,13 +162,6 @@ const (
 	RPCForkSession              = "ForkSession"
 )
 
-// Stream families drop_stream severs.
-const (
-	StreamSession = "session"
-	StreamAgent   = "agent"
-	StreamBash    = "bash"
-)
-
 // ShimInfo reports the fake's spawn facts.
 type ShimInfo struct {
 	Argv            []string          `json:"argv"`
@@ -198,16 +191,6 @@ func (i ShimInfo) Flag(name string) (string, bool) {
 	return "", false
 }
 
-// HasFlag reports whether a bare flag was passed.
-func (i ShimInfo) HasFlag(name string) bool {
-	for _, a := range i.Argv {
-		if a == name {
-			return true
-		}
-	}
-	return false
-}
-
 // controlCommand is one line of the fake's control protocol.
 type controlCommand struct {
 	Op        string `json:"op"`
@@ -216,8 +199,6 @@ type controlCommand struct {
 	Pointer   string `json:"pointer,omitempty"`
 	Turn      string `json:"turn,omitempty"`
 	PlaceMs   int64  `json:"place_ms,omitempty"`
-	Work      string `json:"work,omitempty"`
-	Stream    string `json:"stream,omitempty"`
 	Code      int    `json:"code,omitempty"`
 	Payload   string `json:"payload,omitempty"`
 	Fail      string `json:"fail,omitempty"`
@@ -279,8 +260,7 @@ func (d *Daemon) Shim(ws *workspacev1.WorkspaceRef) *ShimControl {
 // ALREADY EXITED -- a client holding only its pid, whose every command fails
 // loudly as a departed shim.
 //
-// WHY. A workspace opened with a short idle cutoff (IdleCutoffMS: 50) can be
-// hibernated, and its shim stopped, before the harness dials the control
+// WHY. A workspace opened with a short idle cutoff can be hibernated, and its shim stopped, before the harness dials the control
 // socket; Shim then waited the whole test context for a socket that would
 // never come back (seen once the RAM disk's I/O stopped stalling the
 // daemon's own hibernate: "waiting for the fake shim's control socket ...
@@ -573,13 +553,6 @@ func (s *ShimControl) PushAgentFrameAt(agent, pointer string, f *conversationv1.
 	s.PushAgentFrameStamped(agent, EntryStamp{Pointer: pointer}, f)
 }
 
-// PushAgentFrameIn delivers one agent frame STAMPED with the turn it was
-// produced within, as the real shim stamps every row of an open turn.
-func (s *ShimControl) PushAgentFrameIn(agent, turn string, f *conversationv1.AgentFrame) {
-	s.t.Helper()
-	s.PushAgentFrameStamped(agent, EntryStamp{Turn: turn}, f)
-}
-
 // PushAgentFramePlaced delivers one agent frame whose entry sits at AT_MS in
 // its conversation (HistoryEntryAt.recorded_place), as the real shim states a
 // place for every entry it serves. An empty agent addresses the frame's own
@@ -604,15 +577,6 @@ func (s *ShimControl) FileUserPrompt(agent string, p *conversationv1.AgentPrompt
 	s.send(controlCommand{Op: "file_user_prompt", Agent: agent, Payload: encode(s.t, p)})
 }
 
-// PushUserPrompt delivers one DELIVERED PROMPT on the matching WatchAgent
-// stream — the history entry the vendor lays down when a turn's prompt is
-// delivered, and the only path by which a prompt's own content blocks reach
-// the feed resolver. An empty agent addresses the prompt's own recipient.
-func (s *ShimControl) PushUserPrompt(agent string, p *conversationv1.AgentPrompt) {
-	s.t.Helper()
-	s.PushUserPromptStamped(agent, EntryStamp{}, p)
-}
-
 // PushUserPromptStamped delivers one DELIVERED PROMPT as an entry stamped AT:
 // its pointer, its turn and its recorded place, as the real shim serves the
 // prompt of the turn it opens.
@@ -627,12 +591,6 @@ func (s *ShimControl) PushUserPromptStamped(agent string, at EntryStamp, p *conv
 func (s *ShimControl) PushRetired(agent string, at *conversationv1.HistoryEntryAt) {
 	s.t.Helper()
 	s.send(controlCommand{Op: "push_retired", Agent: agent, Payload: encode(s.t, at)})
-}
-
-// PushBash delivers one bash frame on the detached shell's WatchBash stream.
-func (s *ShimControl) PushBash(work string, b *conversationv1.AgentBash) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "push_bash", Work: work, Payload: encode(s.t, b)})
 }
 
 // Answer queues the next response for a verb.
@@ -759,22 +717,6 @@ func (s *ShimControl) ExpectKillTurn() *shimv1.KillTurnRequest {
 	return msg
 }
 
-// ExpectSetSessionModel pops the next SetSessionModel request.
-func (s *ShimControl) ExpectSetSessionModel() *shimv1.SetSessionModelRequest {
-	s.t.Helper()
-	msg := &shimv1.SetSessionModelRequest{}
-	s.expect(RPCSetSessionModel, msg)
-	return msg
-}
-
-// ExpectSetSessionPermissionMode pops the next SetSessionPermissionMode.
-func (s *ShimControl) ExpectSetSessionPermissionMode() *shimv1.SetSessionPermissionModeRequest {
-	s.t.Helper()
-	msg := &shimv1.SetSessionPermissionModeRequest{}
-	s.expect(RPCSetSessionPermissionMode, msg)
-	return msg
-}
-
 // FakeBridgeSessionID is the claude.ai session the fake shim's bridge answers
 // an on that re-binds nothing with (integration/fakeshim FakeBridgeSessionID,
 // which a test cannot import from a main package): a test asserts the daemon
@@ -798,29 +740,6 @@ func (s *ShimControl) ExpectSetSessionEffort() *shimv1.SetSessionEffortRequest {
 	return msg
 }
 
-// ExpectWatchAgent pops the next WatchAgent open.
-func (s *ShimControl) ExpectWatchAgent() *shimv1.WatchAgentRequest {
-	s.t.Helper()
-	msg := &shimv1.WatchAgentRequest{}
-	s.expect(RPCWatchAgent, msg)
-	return msg
-}
-
-// ExpectStopBash pops the next StopBash request.
-func (s *ShimControl) ExpectStopBash() *shimv1.StopBashRequest {
-	s.t.Helper()
-	msg := &shimv1.StopBashRequest{}
-	s.expect(RPCStopBash, msg)
-	return msg
-}
-
-// DropStream severs every open stream of a family, which the daemon must read
-// as a link failure.
-func (s *ShimControl) DropStream(name string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "drop_stream", Stream: name})
-}
-
 // SetLiveWork states the live membership every later WatchSession
 // re-announcement carries, as the real shim recomputes what is live now.
 func (s *ShimControl) SetLiveWork(live ...*conversationv1.AgentDetachedWork) {
@@ -835,54 +754,6 @@ func (s *ShimControl) SetLiveWork(live ...*conversationv1.AgentDetachedWork) {
 func (s *ShimControl) AwaitAgentWatch() {
 	s.t.Helper()
 	s.send(controlCommand{Op: "await_agent_watch"})
-}
-
-// SilenceBash makes every later WatchBash open for work go unanswered: no
-// opening frame, ever, as the real shim's WatchBash on a run with no row.
-func (s *ShimControl) SilenceBash(work string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "silence_bash", Work: work})
-}
-
-// AwaitBash makes every later WatchBash open for work send no `start` and wait
-// for the first frame pushed, as the real shim's WatchBash does for a live run
-// whose rows are all the sidecar's.
-func (s *ShimControl) AwaitBash(work string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "await_bash", Work: work})
-}
-
-// SilenceNextReannouncement makes the next WatchSession open send no
-// SessionStarted re-announcement, as a shim from before the re-announcement
-// would: the successor adopting it mid-work never learns its facts.
-func (s *ShimControl) SilenceNextReannouncement() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "silence_reannouncement"})
-}
-
-// HoldSessionReopen holds every later open of the session stream until
-// ReleaseSessionReopen, so a dropped link stays severed while the test looks.
-func (s *ShimControl) HoldSessionReopen() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "hold_reopen", Stream: StreamSession})
-}
-
-// ReleaseSessionReopen lets the held opens of the session stream through.
-func (s *ShimControl) ReleaseSessionReopen() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "release_reopen", Stream: StreamSession})
-}
-
-// Hang stops the fake answering anything.
-func (s *ShimControl) Hang() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "hang"})
-}
-
-// Unhang releases a hung fake.
-func (s *ShimControl) Unhang() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "unhang"})
 }
 
 // Exit ends the fake process with a status and failure evidence on stderr.

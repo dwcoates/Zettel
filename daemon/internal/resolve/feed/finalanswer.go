@@ -238,7 +238,7 @@ func (r *resolver) raiseAnswerFault(s *wsState, turn, unit, why string, message 
 	// as the verdict is reached, not once the record has answered.
 	_, drawn := s.answerRows[unit]
 	verdict := answerVerdict{turn: turn, unit: unit, why: why, plane: s.plane, drawn: drawn, message: message}
-	if why == whyStalled || r.deps.Faults == nil {
+	if why == whyStalled {
 		r.raiseAnswerFaultJudged(s, verdict, false)
 		return
 	}
@@ -282,12 +282,6 @@ func (r *resolver) raiseAnswerFaultJudged(s *wsState, verdict answerVerdict, rec
 	}
 	// A DIFFERENT final-answer fault stands: it is superseded, not accumulated.
 	r.closeAnswerFault(s, health.EdgeSuperseded, "a later final-answer fault superseded it")
-	if r.deps.Faults == nil {
-		log.Debug("daemon.feed.final_answer_fault_unrecorded",
-			"no fault recorder is wired into the feed resolver; the fault reaches no footer",
-			dlog.Context{"turn": turn, "unit": unit, "why": why})
-		return
-	}
 	ws := s.id
 	line := r.answerFaultLine(why)
 	fault := &answerFaultState{why: why, unit: unit, openedAt: r.deps.Now()}
@@ -352,9 +346,6 @@ func (r *resolver) closeAnswerFault(s *wsState, edge health.Edge, because string
 		return
 	}
 	s.answerFault = nil
-	if r.deps.Faults == nil {
-		return
-	}
 	ws := s.id
 	log := r.logger(s.id).With(dlog.Context{"why": fault.why, "because": because})
 	at := r.deps.Now()
@@ -412,9 +403,6 @@ func (r *resolver) turnStarted(s *wsState, turn ids.TurnID) {
 // conversation's history proves nothing about it now.
 func (r *resolver) liveTurnStarted(s *wsState, turn ids.TurnID) {
 	r.turnStarted(s, turn)
-	if r.deps.Faults == nil {
-		return
-	}
 	ws := s.id
 	log := r.logger(s.id).With(dlog.Context{"turn": string(turn)})
 	at := r.deps.Now()

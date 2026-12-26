@@ -338,6 +338,9 @@ func TestDeliverSendsABubbleAddressedPromptToThatAgent(t *testing.T) {
 	if len(h.sender.agents) != 1 || h.sender.agents[0].GetValue() != "sub-agent" {
 		t.Fatalf("agents = %v, want the addressed agent", h.sender.agents)
 	}
+	if len(h.sender.said) != 1 || !proto.Equal(h.sender.said[0], sub.Said) {
+		t.Fatalf("said = %v, want the submitted prompt %v", h.sender.said, sub.Said)
+	}
 }
 
 func TestDeliverResolvesTheBubbleAgentFromTheRowsSecondaryKey(t *testing.T) {

@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -24,7 +23,6 @@ import (
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/checkout"
 	"zettel/daemon/internal/chessboardrpc"
-	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/commandcatalog"
@@ -62,7 +60,7 @@ import (
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingreports"
-	"zettel/daemon/internal/latestwrite"
+	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/loginroute"
@@ -99,9 +97,6 @@ import (
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resourcesclient"
 	"zettel/daemon/internal/retarget"
 	"zettel/daemon/internal/revealpace"
@@ -125,6 +120,7 @@ import (
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/turnlatch"
+	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/userenv"
 	"zettel/daemon/internal/vendorcall"
 	"zettel/daemon/internal/vendorspend"
@@ -351,17 +347,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, err
 	}
 
-	// THE WATCHER-START HOLD (workspace.EnvTestHoldFirstWatcherStart): a test
-	// pins the window between a session marked started and its watcher
-	// opening, on the same vendor guard as every test-run seam.
-	startWatcher, err := workspace.HoldFirstWatcherStartFromEnv(p.Contracts, os.Getenv, sessionwatcher.Start)
-	if err != nil {
-		log.Error(graphOperation, "the watcher-start hold was refused", dlog.Context{
-			"cause": err.Error(),
-		})
-		return nil, err
-	}
-
 	paths, err := resolvePaths(p.Opts)
 	if err != nil {
 		log.Error(graphOperation, "the checkout's paths could not be resolved", dlog.Context{
@@ -455,7 +440,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	//
 	// EVERY CLOSE AND EVERY NEWLY OWNED PULL REQUEST IS AN EDGE: the state
 	// client every component below holds is the one whose MarkFinished and
-	// SetWorkspaceLink tell the edges (wsedges.ReportingEdges), so no path can
+	// SetWorkspaceLink tell the edges (wsedges.New), so no path can
 	// close a workspace, or store an owned pull request, untold. Each observer only appends;
 	// its loop runs on the notice lifetime, handed the prompt handler built
 	// below.
@@ -515,8 +500,20 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Clock:   clock.System{},
 		Log:     p.Surfaces,
 	})
-	edges := wsedges.New(derivedNotices, followNotices, intakeRetirements, standingFinishes, purger, bypassTurnEnds, turnEnds, gathers.Edges())
-	p.DB = wsedges.ReportingEdges(p.DB, edges, log)
+	edges, reportingDB, err := wsedges.New(p.DB, wsedges.Observers{
+		DerivedNotices:    derivedNotices,
+		FollowNotices:     followNotices,
+		IntakeRetirements: intakeRetirements,
+		StandingFinishes:  standingFinishes,
+		Purger:            purger,
+		BypassTurnEnds:    bypassTurnEnds,
+		TurnLatches:       turnEnds,
+		Gathers:           gathers.Edges(),
+	}, log)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: connect the lifecycle edges: %w", err)
+	}
+	p.DB = reportingDB
 
 	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir, log)
 	if err != nil {
@@ -593,26 +590,15 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the overlay's image sources: %w", err)
 	}
-	// Zero leaves the resolver's own DefaultMomentaryDwell in force; the flag
-	// and its environment knob are what let a caller compress a window whose
-	// whole purpose is to be long enough for a person to read.
-	// THE VENDOR SERVING AGAIN RELEASES THE PROMPTS a mid-session vendor block
-	// held after reconnect (promptqueue/vendorblock.go). The footer is the one
-	// accumulation that edge is read from, and the queue it tells is built
-	// later, so the edge rides a forwarder bound once the queue exists.
-	vendorServes := &vendorServesForwarder{log: log}
-	// THE USAGE LINE IS THE ACCOUNT'S AND OUTLIVES THE DAEMON (owner ruling,
-	// 2026-10-06): the last figures kept per account root are drawn from the
-	// first view, and every change is kept again.
-	usages, err := p.DB.AccountUsages(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: read the kept account usage: %w", err)
-	}
-	// THE ROSTER PROJECTS THE FOOTER'S STATUS, so the footer tells it each
-	// status edge. The roster is built after the footer (it takes the footer
-	// as its status source), so the edge rides a forwarder bound once it is.
-	statusChanged := &statusChangedForwarder{log: log}
-	shimHolds := &shimHoldForwarder{log: log}
+
+	// ---- the turn path ----
+	//
+	// THE VIEWS, THE PROMPT QUEUE AND THE WATCHERS' SINKS are composed by
+	// internal/turnpath, which is their one composition: this daemon and every
+	// test of the turn path build them through it. What it takes from here is
+	// built above it, or by the three builders it calls between its own parts
+	// (feedSources, observers, sessions), each at its place in the order.
+
 	// A DEPLOY'S EDGES REACH THE DEPLOY MEDIATION: its start owes a
 	// deploy check, and its end (here or in a successor) runs the rounds. Every
 	// main turn's spend reaches it too, which meters the lead's turns.
@@ -631,22 +617,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// (hotspotpace): one pace, moved by the persistent-wifi standing,
 	// followed by each paced job.
 	hotspot := hotspotpace.New(log)
-	footerOpts := []footer.Option{
-		footer.WithQuiet(viewGate),
-		footer.WithVendorServes(vendorServes.VendorServes),
-		footer.WithStatusChanged(statusChanged.StatusChanged),
-		footer.WithAccountUsages(usages),
-		footer.WithAccountUsageSink(accountUsageSink(p.DB)),
-		footer.WithTurnSpent(deployCheck.turnSpent),
-	}
-	if p.Opts.footerMomentaryDwell > 0 {
-		footerOpts = append(footerOpts, footer.WithMomentaryDwell(p.Opts.footerMomentaryDwell))
-	}
-	footerOpts = append(footerOpts, footer.WithWorkspaceDir(workspaceDir))
-	footerResolver, err := footer.New(colors, p.Surfaces, footerOpts...)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the footer resolver: %w", err)
-	}
 	// EVERY LOG SITE THAT FIRES IS TALLIED PER DEPLOY (internal/logsites):
 	// before every removal of log files, at each deploy's start, and before
 	// every window ListLogSites answers.
@@ -666,96 +636,33 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		at, recorded := logSites.DeployBegan(ctx, inflight.Go)
 		deployCheck.began(deployStartedAt(at, recorded, time.Now))
 	}
-	deployEdges := deployprogress.NewEdges(footerResolver, deployBegan, deployCheck.ended)
-	// THE TOPBAR IS BUILT BEFORE THE FEED, which raises onto its warning chip
-	// every row it cannot place, and before the fault hook, which raises the
-	// faults the topbar carries (a failed deploy) onto every strip.
-	// THE CONTROLS OUTLIVE THE SHIM: the topbar keeps them in wsm (layout 89).
-	topbarResolver, err := topbar.New(colors, p.Surfaces, topbar.WithSelectionStore(p.DB), topbar.WithQuiet(viewGate), topbar.WithWorkspaceDir(workspaceDir))
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the topbar resolver: %w", err)
-	}
-
-	// EVERY FAULT REACHES THE FOOTER (the owner's ruling of 2026-09-13). The
-	// footer learns about faults from the ONE place faults are written —
-	// the state client every raise site shares — rather than from plumbing
-	// beside each raise, which is how three fault kinds came to have a footer
-	// path and sixteen did not. Every collaborator built below takes the
-	// decorated client, so a fault opened anywhere lands on the strip. The
-	// loud faults (health.FaultLoudLine) reach every Emacs as the standing
-	// loud faults on its WatchDaemon stream through the same hook (owner
-	// request, 2026-09-28): the set is built here, before the hook and the
+	// THE LOUD FAULTS every Emacs is told: built before the turn path and the
 	// server, so no open can precede it.
 	loudFaults := health.NewLoudFaults(log)
 	// THE SESSIONS' FACTS the keeper and the drain mirror for the census
 	// built once the fleet exists (sessionwhy). They only measure.
 	sessionWhy := sessionwhy.NewTable()
 	var sessionsCensus sessionwhy.Census
-	// THE ROSTER IS BUILT BEFORE THE HOOK because it is one of the hook's
-	// surfaces: the network fault reaches it through the same door as the
-	// footer. It raises no fault itself, so it needs no decorated client.
-	// THE ROSTER'S LAST TURN RESULT IS DURABLE: a daemon that did not see a
-	// workspace's turn end draws its row as it stood, not `ready`. SO IS THE
-	// INSTANT ITS STATUS LAST CHANGED: a restart still ranks the row by it.
-	// ITS WRITES ARE MADE OFF ITS CALLERS (rosterWrites): no roster caller
-	// waits on the state database's one connection.
-	// SO IS EVERY WORKSPACE'S VISIBILITY: a boot and a deploy read it before
-	// they allocate anything (wsm.Workspace.Visibility).
 	// THE PAGES EMACS'S WEB VIEW HOLDS, as it reports them (ReportPageState):
 	// the loaded-pages gauge and the sidebar's count both read this table.
 	heldPages := pageheld.New(p.Metrics, log, pageheld.WithQuiet(viewGate),
 		pageheld.WithOtherDaemons(func() ([]string, error) {
 			return daemonaddr.RunningOthers(p.Layout.DaemonAddr(), string(p.Instance))
 		}))
+	// THE ROSTER'S WRITES ARE MADE OFF ITS CALLERS (rosterWrites): no roster
+	// caller waits on the state database's one connection.
 	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Surfaces.Global()), rosterViewed(p.DB, p.Surfaces.Global()),
 		rosterStatusChanges(p.DB, p.Surfaces.Global()),
 		rosterQueueLabels(p.DB, p.Surfaces.Global()),
 		rosterVisibility(p.DB, p.Surfaces.Global()))
-	// THE CHILDREN TRACKER draws into the feed resolver built below, so the
-	// roster reaches it late-bound (childrenForwarder).
-	childrenRef := &childrenForwarder{}
-	sidebarResolver, err := sidebar.New(colors, p.Surfaces, footerResolver,
-		sidebar.WithRegistrySink(childrenRef.SetRegistry),
-		sidebar.WithMarkSink(childrenRef.SetMark),
-		sidebar.WithResultSink(rosterDurable.ResultSink()),
-		sidebar.WithViewedSink(rosterDurable.ViewedSink()),
-		sidebar.WithStatusChangeSink(rosterDurable.StatusChangeSink()),
-		// AND EVERY MERGE'S LABEL IN ITS QUEUE: its row's timer counts from it.
-		sidebar.WithQueueLabelSink(rosterDurable.QueueLabelSink()),
-		sidebar.WithVisibilitySink(rosterDurable.VisibilitySink()),
-		// THE SHIM HOLD REACHES THE CACHE KEEPER, built after the roster, so
-		// late-bound (shimHoldForwarder).
-		sidebar.WithShimHoldSink(shimHolds.ShimHoldChanged),
-		sidebar.WithVisibilityTelemetry(p.Metrics),
-		sidebar.WithQuiet(viewGate))
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the sidebar resolver: %w", err)
-	}
-	statusChanged.bind(sidebarResolver)
-	// POSTED: the topbar states a context fill under its own lock, which
-	// must never wait on the roster's render (sidebar combine.go).
-	topbarResolver.BindContextFill(sidebarResolver.Posting().SetContextFill)
-	// ONE BRING-UP, ONE CALL, BOTH SURFACES. The roster draws a bring-up as
-	// its availability and the footer as the bring-up window of a route never
-	// seen (ladder.AwaitingBringUp), which the roster then projects; telling
-	// them from one closure keeps the two from standing on different facts.
-	bringingUp := onBothStatusSurfaces(footerResolver.SetBringingUp, sidebarResolver.SetBringingUp)
-	// A RELAUNCH'S REPLACEMENT IS ONE FACT ON BOTH SURFACES too: the footer
-	// draws no fault for the stood-down link, and the roster, which projects
-	// the footer, keeps the session live.
-	replacing := onBothStatusSurfaces(footerResolver.SetReplacing, sidebarResolver.SetReplacing)
-	// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
-	// opening and closing is what says the network is down and restored
-	// (netstate), beside the daemon's own evidence.
+	// THE NETWORK'S STATE is told every fault beside the views (turnpath), so a
+	// shim's network fault says the network is down, and its close restored it.
 	network := netstate.New(ctx, netstate.Deps{
 		Log:   log,
 		Probe: netstate.NewHTTPProber(guard, os.Getenv, log),
 		After: clock.System{}.After,
 		Now:   time.Now,
 	})
-	var faultSurfaces *faultSurfaces
-	p.DB, faultSurfaces = observeFaults(p.DB, footerResolver, sidebarResolver, loudFaults, network, p.Surfaces)
-
 	// THE LOCK STALL WATCHDOG is built before every component whose hot lock
 	// it watches (the feed, the session watchers, the prompt queue), and it
 	// runs as a background loop. A wedged lock is otherwise invisible until
@@ -766,245 +673,28 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the lock stall watchdog: %w", err)
 	}
 
-	// THE FEED RESOLVER IS BUILT AFTER THE DECORATION, and that ordering is the
-	// wiring. It raises the `final_answer_unresolved` fault when a turn concludes
-	// with no green answer standing, and it must raise it into the SAME state
-	// client every other site raises into — the decorated one — or the fault
-	// would be recorded and reach no footer.
-	// THE REVEAL PACER is loaded before the feed it paces, from the windows
-	// of streamed-burst gaps an earlier daemon recorded, so a restart keeps
-	// pacing a model's type-out from its first response.
-	pacer, err := revealpace.Load(ctx, p.DB, log)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: load the reveal pacer: %w", err)
-	}
-
-	scripts, err := scriptrunner.New(log)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the script runner: %w", err)
-	}
-
-	// THE CHESS BOARDS are built before the feed that draws them: a board's
-	// body is the chess board service's state for it, and a change to it
-	// re-publishes the board's row (the chess_boards loop below). The service
-	// (cmd/zettel-chessboard) builds, starts and calls the CEE CLI's
-	// widget backend; the daemon only passes the boards through.
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve the home directory: %w", err)
-	}
-	chessBoards, err := buildChessBoards(ctx, p.Opts.features, p.Opts.chessboardSocket, log)
-	if err != nil {
-		return nil, err
-	}
-
 	// THE SESSIONS' SLASH-COMMAND CATALOGS, as the Emacs composer completes
 	// from them and the feed marks them in user prompts. Fed by the fleet's
 	// watchers and read by ListSlashCommands and the feed resolver.
 	slashCommands := commandcatalog.New()
 
-	// THE USER'S SLACK CHANNELS, as the Emacs composer completes them after a
-	// `#`, read through gns, and the GNS sign-in kept alive for them: built
-	// only while the Slack features are on (buildSlack).
-	gnsRenewer, slackChannels, err := buildSlack(ctx, slackParams{
-		On:      p.Opts.features,
-		Mocked:  p.Contracts.Fake() || p.Contracts.ForbidVendorCalls() || fakeShims(),
-		Browser: browser, Scripts: scripts, Home: home,
-		WorkEmail: func(ctx context.Context) (string, error) {
-			work, err := accounts.Read(ctx, p.Opts.multiRepoConfigDir)
-			return work.Email, err
-		},
-		Log: log,
-	})
-	if err != nil {
-		return nil, err
-	}
+	// THE SESSIONS' OPEN ASKS, as the merge queue reads them. Built before the
+	// fleet, whose watchers report every ask edge into it, and handed to the
+	// merge orchestrator built below.
+	mergeAsks := merge.NewAsks()
+	// THE ONE CAP ON VENDOR STARTS IN FLIGHT, shared by the fleet's starts and
+	// the prompt queue's shim restarts (startslots): a restart takes its slot
+	// before it stands its old shim down, and its resume is answered from it.
+	startSlots := startslots.New(startslots.DefaultSize())
 
-	// THE COMPOSER MENTIONS: the commands and workspaces each workspace's own
-	// final responses mentioned, which order the Emacs composer's completions.
-	// Fed by the feed resolver as it records every answer, kept durably, and
-	// served to Emacs on the host stream. A response's words are matched
-	// against the workspaces the roster holds open when it is read.
-	mentions, err := composermentions.New(ctx, composermentions.Deps{
-		Store: p.DB,
-		WorkspaceNames: func() []string {
-			push, _ := sidebarResolver.Topic().Latest()
-			return composermentions.RosterNames(push.GetWorkspaces())
-		},
-		Log: log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the composer mentions: %w", err)
-	}
-
-	// THE COMPOSER SELECTIONS: every candidate the reader took from a
-	// composer's completion, which orders the Emacs composer's completions
-	// (the most recently taken first). Reported by Emacs, kept durably, and
-	// served to Emacs on every host stream.
-	selections, err := composerselections.New(ctx, composerselections.Deps{Store: p.DB, Now: time.Now, Log: log})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the composer selections: %w", err)
-	}
-
-	// EVERY HEADLESS CALL ABOUT A WORKSPACE runs under that workspace's
-	// account root (the reader's choice, else its directory's routing): the
-	// chat's abbreviations, the topbar's titles and the turn banners'
-	// summaries.
-	configDirs := account.WorkspaceRoots{Read: func(ctx context.Context, ws ids.WorkspaceID) (account.WorkspaceAccount, error) {
-		record, err := p.DB.Workspace(ctx, ws)
-		if err != nil {
-			return account.WorkspaceAccount{}, err
-		}
-		// A workspace with no session row has no choice recorded, so the
-		// routing decides.
-		session, _, err := p.DB.Session(ctx, ws)
-		if err != nil {
-			return account.WorkspaceAccount{}, err
-		}
-		return account.WorkspaceAccount{Dir: record.Dir, SelectedConfigDir: session.SelectedConfigDir}, nil
-	}, Accounts: accounts}
-
-	// THE CHAT SERVICE: each learn chat thread's view, fed by the feed's
-	// answers below, and the recording of those answers in learn.
-	chatService := chat.New(chat.Deps{
-		Learn:   learnclient.New(p.Opts.learnSocket),
-		Turns:   p.DB,
-		Context: ctx,
-		// A THREAD IS NAMED after its first question by the workspace verbs,
-		// built below and reached through their forwarder.
-		Name: func(ctx context.Context, ws ids.WorkspaceID, name string) error {
-			verbs, err := verbsRef.bound("naming a chat thread")
-			if err != nil {
-				return err
-			}
-			return verbs.NameThread(ctx, ws, name)
-		},
-		// A LONG QUESTION IS ABBREVIATED for the outline by a headless call.
-		Abbreviator: chat.HeadlessAbbreviator{Headless: headlessClient, ConfigDirs: configDirs, PromptsDir: paths.PromptsDir},
-		// THE OUTLINE IS THE ROSTER'S to draw, under the current thread's row.
-		Outline: sidebarResolver.SetThreadOutline,
-		// A THREAD'S RECORDS GO TO ITS OWN SINK, as every workspace's do; a
-		// workspace the registry cannot name is recorded centrally, with the
-		// failed read beside it.
-		Log: func(ws ids.WorkspaceID) dlog.Logger {
-			dir, err := workspaceDir(ws)
-			if err != nil {
-				log.Error(graphOperation, "the chat service could not resolve a workspace's directory for its records", dlog.Context{
-					dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
-				})
-				return log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-			}
-			return p.Surfaces.WorkspaceOrCentral(dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-		},
-	})
-
-	history := &historyForwarder{}
-	deliveries := &deliveryForwarder{}
-	forkPeers := &forkPeersForwarder{}
-	feedResolver, err := feed.New(feed.Deps{
-		Log:      p.Surfaces,
-		Instance: p.Instance,
-		Quiet:    viewGate,
-		// A LEARN CHAT THREAD LEARNS ITS ANSWERS from the feed, which folds
-		// them, and a WORKSPACE GATHER follows its prompts' folds and answers
-		// there (feed.AnswerSink).
-		Answers: feed.AnswerSinks{chatService, gathers},
-		// HISTORY IS READ ONLY ON A READER'S REQUEST, from the workspace's
-		// shim, through the fleet built below (forward.go).
-		History: history,
-		// A CROSS-SESSION MESSAGE'S OTHER END is read through the same fleet,
-		// and named by the workspace's own display name, which a purged
-		// workspace's record keeps after it goes (wsm.DB.WorkspaceName).
-		PeerDeliveries: history,
-		VendorTasks:    history,
-		WorkspaceName: func(id ids.WorkspaceID) (string, error) {
-			return p.DB.WorkspaceName(context.Background(), id)
-		},
-		Stalls:         stalls,
-		WorkspaceDir:   workspaceDir,
-		Painter:        painter,
-		StripSentinels: stripSentinels,
-		// An image reference is turned into a source on the daemon's own
-		// image origin (`path`) or answered verbatim (`url`); an unset arm
-		// is refused loudly rather than drawn as an empty src.
-		ResolveImage: resolveImage,
-		// A REPLAYED TURN WHOSE PAGE CARRIES NO TERMINAL is ended from its
-		// durable close, the record the prompt queue's door wrote.
-		TurnCloses:    p.DB.TurnCloses,
-		TurnAddresses: p.DB.TurnAddresses,
-		TurnSenders:   p.DB.TurnSenders,
-		// A TURN AN EARLIER DAEMON OPENED is drawn live from its record.
-		OpenTurns: p.DB.OpenTurns,
-		// A MERGE'S BUBBLE is drawn again by a new daemon from this record.
-		DurableRows: p.DB,
-		Faults:      p.DB,
-		// A ROLLED-BACK TURN STAYS ROLLED BACK across a restart.
-		RolledBack: p.DB,
-		SignedIn:   p.DB,
-		// A CONNECTION FAILURE THE NETWORK ANSWERED stays answered too.
-		Reconnected:    p.DB,
-		PullReferences: p.DB,
-		Configuration:  configMonitor,
-		// A `#<channel-name>` OF A WORKSPACE'S TEXT links to the channel on
-		// the one Slack team whose links open in the Slack app.
-		SlackChannels:  slackChannels,
-		SlackSubdomain: slackChannelSubdomain(slackTeams, log),
-		// A WEB LINK A RESPONSE NAMES becomes a reference link of its workspace.
-		ResponseLinks: verbsRef,
-		// THE FOOTER'S JUMP ROWS NAME THE ENTRY THE FEED DREW, on the feed that
-		// draws it: a subagent of a subagent lands on its parent's sub-feed,
-		// and only the feed knows that. Called under the feed's lock; the
-		// footer never calls back into the feed (the fault path above already
-		// takes the same feed-then-footer order).
-		EntryPlaced: footerResolver.OnEntryPlaced,
-		// THE REVEAL WINDOW on the main agent's live bubbles, measured from the
-		// gaps between the bursts their streamed fragments arrive in.
-		Pacing: pacer,
-		// A CHESS BOARD's body is the board state's.
-		ChessBoards: chessBoards,
-		// A USER PROMPT'S KNOWN COMMANDS are the standing catalog's.
-		Commands: slashCommands.Catalog,
-		// A SKILL LINK'S DESTINATION is spelled from the home directory, as
-		// every file link is.
-		Home: paths.Home,
-		// EVERY RECORDED ANSWER'S MENTIONS order the composer's completions.
-		AnswerSettled: mentions.Answered,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the feed resolver: %w", err)
-	}
-	networkFaultsOnFeed := faultSurfaces.attachFeed(feedResolver)
-	childrenRef.bind(children.New(children.Deps{
-		Feed: feedResolver, Footer: footerResolver, Topbar: topbarResolver,
-		Now: time.Now, Log: log,
-	}))
-	// THE SUBSCRIPTIONS PANEL LISTS THE WORKSPACES EACH WORKSPACE IS SUBSCRIBED
-	// TO: the stored subscriptions are handed to the tracker once here, and
-	// followingsDB hands it each one the daemon's server takes or ends.
-	storedSubscriptions, err := p.DB.WorkspaceSubscriptions(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: read the stored workspace subscriptions: %w", err)
-	}
-	childrenRef.tracker().SetFollowings(storedSubscriptions)
-	// A WORKSPACE'S SHARED COLUMNS reach its parent's footer row and its
-	// roster row OFF THE TOPBAR'S LOCK: the topbar tells its sinks under that
-	// lock, and the tracker calls back into the topbar (SetClosedChildren), so
-	// the sink only submits and both take each workspace's latest columns on
-	// the writer's own goroutine. The lock order cannot invert.
-	columns := columnsFan{children: childrenRef.SetSharedColumns, title: sidebarResolver.SetTitle}
-	sharedColumns := latestwrite.New(columns.SetSharedColumns,
-		func(_, next topbar.SharedColumns) topbar.SharedColumns { return next })
-	topbarResolver.BindSharedColumns(sharedColumns.Submit)
-
-	// ---- the forwarders, and the fleet they let exist first ----
+	// ---- the forwarders to what is built after the turn path ----
 
 	pushes := &serverForwarder{}
 	relay := &relayForwarder{}
 
-	var queue promptqueue.Service
 	healthRef := &healthForwarder{}
 	rolloutRef := &rolloutForwarder{}
-	lifecycle := &lifecycleSink{verbs: verbsRef, relay: relay, health: healthRef, builds: rolloutRef, sessions: p.DB, deployCheck: deployCheck, standingFinishes: standingFinishes, log: log}
+	forkPeers := &forkPeersForwarder{}
 
 	// THE INSTALLED SHIM BUNDLE, guarded: a spawn holds it from the hash it
 	// stamps the shim with until the shim has answered, and a deploy replaces
@@ -1012,454 +702,626 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// bundle is installed (every harness runs a fake shim with no bundle).
 	shimBundle := buildid.NewShimBundle(paths.ShimMain, os.Getenv(buildid.EnvShimBuild))
 
-	// THE WORKSPACE SUMMARIES' KEEPER rides the fleet's own session-watch
-	// sinks (a /clear drops the summary), so it is built before the fleet. It
-	// draws each summary in the topbar and reads the note asking a workspace
-	// for one from the prompt corpus. Each workspace's activity is
-	// stored for the status reads and drawn on the settled footer.
-	summaries := wssummary.New(wssummary.Deps{
-		Store:      p.DB,
-		Topbar:     summaryFan{topbar: topbarResolver, children: childrenRef},
-		Footer:     footerResolver,
-		PromptsDir: paths.PromptsDir,
-		Log:        log,
-	})
-
-	// THE EDITOR'S OPENS (internal/opentabs) are told every bring-up step the
-	// fleet takes, so they are built first. AN OPEN STARTS NO SHIM (owner
-	// ruling, 2026-10-28): it answers once the conversation is read from the
-	// store and the page drew; a prompt brings the shim up.
-	opens, err := opentabs.New(opentabs.Deps{
-		Opening:          sidebarResolver.SetOpening,
-		ReadConversation: feedResolver.ReadNewest,
-		Row:              sidebarResolver.Row,
-		Thread:           sidebarResolver.Thread,
-		Now:              time.Now,
-		Log:              log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the editor's opens: %w", err)
-	}
-
-	// THE SESSIONS' OPEN ASKS, as the merge queue reads them. Built before the
-	// fleet, whose watchers report every ask edge into it, and handed to the
-	// merge orchestrator built below.
-	mergeAsks := merge.NewAsks()
-	// THE COLD GATE KEEPS A QUEUED MERGE AT ITS PLACE, SKIPPED (owner ruling,
-	// 2026-11-11). The fleet is built before the merge orchestrator, so the
-	// gate's edges reach it once it exists.
-	var coldGates merge.Orchestrator
-
-	// THE BACKLOGGED WORKSPACES' CACHE KEEPER, fed by the fleet's watchers (a held
-	// shim's projected lapse), the lifecycle sink (a session coming up) and
-	// the verbs (a hide or a show). It is built before the fleet and the drain
-	// controller it drives, so it reaches both late-bound: every edge it takes
-	// is applied by its Run loop, which starts once the graph is built.
-	var drainController drain.Controller
-	// THE SAME CUTOFF THE IDLE SWEEP RESOLVES (drain.New): the keeper sends
-	// no beat a session will not live to need.
-	idleCutoff, err := drain.ResolveIdleCutoff(p.Opts.idleCutoff)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve the idle cutoff for the cache keeper: %w", err)
-	}
-	keepaliveInterval, err := cachelapse.IntervalFromEnv(p.Contracts, os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve the keep-alive interval: %w", err)
-	}
-	keepaliveRunCap, err := cachelapse.RunCapFromEnv(p.Contracts, os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve the keep-alive run's cap: %w", err)
-	}
-	smallContext, err := cachelapse.SmallContextFromEnv(p.Contracts, os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve the small context line for the cache keeper: %w", err)
-	}
-	// EACH WORKSPACE'S ONE SESSION LIFECYCLE (owner ruling, 2026-11-27):
-	// ordinary (parks, gates) or remote (neither), decided from its standing.
-	lifecycles := newLifecycleRegistry(p.DB, func() *workspace.Fleet { return fleet }, p.Surfaces.Global())
-	cacheKeeper, err := cachelapse.New(cachelapse.Deps{
-		DB:         p.DB,
-		Lifecycles: lifecycles,
-		Why:        sessionWhy,
-		Shim:       func(ws ids.WorkspaceID) (cachelapse.Keepalives, bool) { return fleet.Keepalives(ws) },
-		// LATE-BOUND like its neighbours: a method value here would bind the
-		// nil fleet this keeper is built before, and the first parked beat
-		// would dereference it (the 2026-11-11 boot loop).
-		Parked:        lateParkedKeepalive(p.Surfaces.Global(), func() (parkedKeepaliver, bool) { return fleet, fleet != nil }),
-		ColdGate:      func(ws ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return fleet.StandingColdGate(ws) },
-		ContextTokens: topbarResolver.ContextTokens,
-		SmallContext:  smallContext,
-		Hold:          sidebarResolver.ShimHold,
-		StandDowns: standDownsFunc(func(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
-			drainController.StandDownWithheld(ws, trigger)
-		}),
-		PublishRegistry: verbsRef.republishRoster("a backlogged workspace's cache lapse moved"),
-		IdleCutoff:      idleCutoff,
-		Interval:        keepaliveInterval,
-		RunCap:          keepaliveRunCap,
-		CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
-			drainController.CycleDownThen(ws, beat, done)
-		},
-		ColdDown:  func(ws ids.WorkspaceID, since time.Time, atGate bool) { drainController.ColdDown(ws, since, atGate) },
-		RetryPark: func(ws ids.WorkspaceID) { drainController.RetryWithheld(ws) },
-		VisitDown: func(ws ids.WorkspaceID, since time.Time) { drainController.VisitDown(ws, since) },
-		IdleDown:  func(ws ids.WorkspaceID, since time.Time) { drainController.IdleDown(ws, since) },
-		// A RESTORE IS THE FLEET'S OWN DETACHED START, which the session's
-		// bring-up retires the park's terminal under; the views' park is
-		// lifted once it is back, as a revival lifts it.
-		Restore: func(ws ids.WorkspaceID, done func(error)) {
-			fleet.StartDetached(ws, shimlife.StartKeepalive, func(err error) {
-				if err == nil {
-					footerResolver.SetParked(ws, false)
-					topbarResolver.SetParked(ws, false)
-				}
-				done(err)
-			})
-		},
-		HandedOver: workspace.HandedOver,
-		Clock:      clock.System{},
-		Log:        p.Surfaces,
-		// Every beat, lapse and cold gate lands in the metrics surface.
-		Telemetry: p.Metrics,
-		// THE PARK'S NEXT KEEP-ALIVE: both session-scoped views hold it for
-		// every workspace, so a park raised at any moment carries the
-		// current one (wsm.Park).
-		NextKeepalive: func(ws ids.WorkspaceID, next time.Time) {
-			footerResolver.SetNextKeepalive(ws, next)
-			topbarResolver.SetNextKeepalive(ws, next)
-		},
-		Stat: os.Stat,
-		// THE OBSERVED STATE CLIENT, so every undelivered keep-alive's fault
-		// reaches the footer (health.ObserveFaults above).
-		Faults: p.DB,
-		// THE SPEND SERIES' OWN FIGURES, which a keep-alive run's spend is read
-		// from (cachelapse runspend.go); the off surface answers none.
-		KeepaliveSpent: p.Metrics.KeepaliveSpent,
-		// THE NETWORK'S STANDING OUTAGE: a keep-alive unanswered while one
-		// stands is recorded as the network's doing (cachelapse answer.go).
-		NetworkStanding: network.Standing,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the cache keeper: %w", err)
-	}
-	lifecycle.caches = cacheKeeper
-	shimHolds.bind(cacheKeeper)
-	// A LONG OUTAGE PULLS THE NEAR KEEP-ALIVES FORWARD (cachelapse.outage.go):
-	// the restore edge tells the keeper how long the network was down.
-	network.OnRestored(func(outage netstate.Outage) { cacheKeeper.NetworkRestored(outage) })
-	// THE DAEMON POSTS EVERY DESKTOP BANNER. Emacs's focus rides its
-	// WatchDaemon stream (server.Banners.Focus) and decides each one; a click is
-	// relayed to the host stream through the server, bound late. On macOS the
-	// launcher (Zettel.app) posts every banner, handed to it on its own
-	// socket, which outlives this daemon.
-	selfExe, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("zettel: resolve this daemon's own binary: %w", err)
-	}
-	launcher := desktopnotify.NewLauncher(p.Opts.launcherSocket, desktopnotify.LauncherPostBound, log)
-	backend, backendErr := resolveBannerBackend(log, launcher)
-	chime, chimeErr := resolveChime(log)
-	clicks := &clickForwarder{}
-	// A MADE BANNER IS READ ALOUD with persistent wifi mode on and a private
-	// listening device as the audio output; the controller's standing is bound below.
-	wifiStanding := &wifiStandingForwarder{}
-	notifier := desktopnotify.New(desktopnotify.Deps{
-		Focus: desktopnotify.NewFocus(log), Backend: backend, BackendErr: backendErr,
-		Chime: chime, ChimeErr: chimeErr, Speech: buildSpeech(wifiStanding, selfExe),
-		Clicks: clicks, Workspaces: bannerWorkspaces{db: p.DB}, Configuration: configMonitor, Log: log,
-	})
-	// EVERY CLOSE AND FORGET LETS GO OF THE WORKSPACE'S HELD BANNER
-	// (desktopnotify.DropBannersOnEnd), so a later focus gain never claims a
-	// banner for a workspace that is gone.
-	p.DB = desktopnotify.DropBannersOnEnd(p.DB, notifier)
-	// EVERY CLOSE AND REOPEN RECONCILES THE CADENCE (cachelapse.ObserveClosures):
-	// a closed workspace's session gets one last keep-alive round and is then
-	// left to lapse. Every component built from here on writes through it; the
-	// ones built above never close or reopen a workspace.
-	p.DB = cachelapse.ObserveClosures(p.DB, cacheKeeper)
-	// EVERY MERGE LEAVING ITS QUEUE REACHES THE KEEPER TOO
-	// (cachelapse.ObserveMergeQueues): a hidden merge workspace whose merge
-	// left every queue runs nothing, and its session is stood down.
-	p.DB = cachelapse.ObserveMergeQueues(p.DB, cacheKeeper)
-
-	// THE ONE CAP ON VENDOR STARTS IN FLIGHT, shared by the fleet's starts and
-	// the prompt queue's shim restarts (startslots): a restart takes its slot
-	// before it stands its old shim down, and its resume is answered from it.
-	startSlots := startslots.New(startslots.DefaultSize())
-
-	// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
-	// reconnect cuts short every wait on the network, the fleet's offline
-	// vendor-start backoff and every shim's probe beat. Under the mocked
-	// vendor it hears nothing, so a suite's daemon never reacts to the
-	// host's real network.
-	openNetworkEvents := netwatch.OpenSystem
-	if p.Contracts.Fake() || fakeShims() {
-		openNetworkEvents = netwatch.Silent
-	}
-	networkWatch, err := netwatch.New(openNetworkEvents, log)
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the network watcher: %w", err)
-	}
-	// THE HOST'S STALLS are measured from the daemon's start, so a network
-	// change's bound that runs out as the host resumes from a stall is
-	// recorded as the stall's, not as a wedged shim (internal/hoststall). It
-	// also knows when the host slept, which is no stall of the editor's.
-	hostStalls := hoststall.New(hoststall.Period, time.Now)
-
-	fleet, err = workspace.NewFleet(workspace.FleetDeps{
-		OwedWorktrees: owedWorktrees,
-		Features:      p.Opts.features,
-		Network:       network,
-		// THE STORE'S READ-ONLY FACE, dialled beside the store socket every
-		// shim is handed: the daemon reads every workspace's history there,
-		// and never writes the store.
-		StoreHistory: storereader.New(p.Opts.storeSocket),
-		// Every shim start and deliberate stand-down lands in the metrics
-		// surface, by its cause or reason.
-		ShimLife:       p.Metrics,
-		HostStalls:     hostStalls,
-		NetworkChanged: networkWatch.Changed,
-		// THE SERVING STANDING is read late-bound: ownership is built with
-		// the merge orchestrator, below, and no bring-up runs before it is.
-		Standing: func(ctx context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
-			return ownership.Standing(ctx, ws)
-		},
-		// A WORKSPACE WITH NO RECORDED BOOK takes the one its shim persisted.
-		PersistedBook: func(dir string) (string, bool, error) { return shimidentity.Book(p.Layout.ShimDir(), dir) },
-		StartSlots:    startSlots,
-		PublishHost:   relay.PublishHostWorkspace,
-		// THE WEBHOST DRAWS THE SHOWN WORKSPACE'S GATE from the roster, so the
-		// gate is on screen while the workspace's page is still loading.
-		GateDock: sidebarResolver.SetColdGate,
-		DB:       p.DB,
-		Instance: p.Instance,
-		InstanceRunning: func(instance ids.InstanceID) (bool, error) {
-			return daemonaddr.Alive(p.Layout.DaemonAddr(), string(instance))
-		},
-		Accounts:   accounts,
-		Supervisor: supervisor,
-		Sinks: sessionwatcher.Sinks{
-			Feed: feedResolver,
-			// A TURN THE VENDOR REJECTED FOR THE CREDENTIAL opens the login
-			// by itself (signInSensingFooter).
-			Footer: signInSensingFooter{FooterSink: footerResolver, topbar: topbarResolver},
-			Topbar: topbarResolver,
-			// THE ROSTER IS TOLD THROUGH ITS POSTING VIEW: a watcher tells it
-			// under a lock of its own, which must never wait on a render
-			// (sidebar combine.go's lock order).
-			Sidebar:    sidebarResolver.Posting(),
-			Holds:      feedResolver,
-			Lifecycle:  lifecycle,
-			Summary:    summaries,
-			Merge:      mergeAsks,
-			Commands:   slashCommands,
-			CacheLapse: cacheKeeper,
-			Asks:       edges,
-			Stalls:     stalls,
-			// The shim's measurements frames land in the metrics surface.
-			Measurements: p.Metrics,
-			Clock:        clock.System{},
-		},
-		Feed:         feedResolver,
-		Footer:       footerResolver,
-		Topbar:       topbarResolver,
-		BringUps:     bringingUp,
-		VendorStarts: sidebarResolver.SetVendorStart,
-		// EVERY BRING-UP'S STEPS reach the editor's opens and the held
-		// section, whose prompts read "after loading" while a shim loads.
-		Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
-			opens.Step(ws, step)
-			shimLoading(feedResolver, sidebarResolver, ws, step)
-		},
-		SessionsUp: lifecycle.SessionUp,
-		// THE GATE'S EDGES REACH THE MERGE QUEUE, which applies them in order
-		// off the bring-up's goroutine: the merge put back at its place may
-		// itself be what is bringing the session up (its repair's
-		// ensureSession), and putting it back waits for that run to stop.
-		// A BACKLOGGED OR CLOSED WORKSPACE PARKED AT ITS GATE takes the gate's
-		// lapse (cachelapse.Keeper.ColdGateRaised).
-		// A WORKSPACE TURNED TO REMOTE CONTROL AT A STANDING GATE has the gate
-		// answered by a compaction, through the verb the editor's answer takes.
-		AnswerColdGate: verbsRef.answerColdGate,
-		Lifecycles:     lifecycles,
-		ColdGateRaised: coldGateRaiseSinks{
-			cache:     cacheKeeper.ColdGateRaised,
-			holds:     lifecycle.OnColdGateChanged,
-			followers: edges.ColdGated,
-			queue: func() coldGateQueue {
-				if coldGates == nil {
-					return nil
-				}
-				return coldGates
-			},
-			answerDeployCheck: verbsRef.answerDeployCheckColdGate,
-			detach:            detachInflight,
-			log:               log,
-		}.raised,
-		ColdGateRetired: func(ws ids.WorkspaceID) {
-			lifecycle.OnColdGateChanged(ws)
-			if queue := coldGates; queue != nil {
-				queue.ColdGateRetired(ws)
-			}
-		},
-		SocketPath:   func(ws ids.WorkspaceID) string { return p.Layout.ShimSocket(string(ws)) },
-		StoreSocket:  p.Opts.storeSocket,
-		NodeBin:      p.Opts.node,
-		MainJS:       paths.ShimMain,
-		ShimBundle:   shimBundle,
-		LockDir:      paths.RunDir,
-		Fake:         p.Contracts.Fake() || fakeShims(),
-		ForbidVendor: p.Contracts.ForbidVendorCalls(),
-		StartBound:   startBound,
-		StartWatcher: startWatcher,
-		// A FORK IS MADE while its parent's deliveries are held, through the
-		// queue built below (forward.go).
-		Deliveries: deliveries,
-		// A FORK'S PARENT MAY BE SERVED BY ANOTHER DAEMON, which is then asked
-		// for the fork point (internal/forkpeer).
-		ForkPeers: forkPeers,
-		// A CHAT THREAD'S SESSION runs under the corpus's chat brief, read at
-		// every start.
-		ChatSystemPrompt: workspace.ChatSystemPrompt(paths.PromptsDir),
-		Log:              p.Surfaces,
-		Restarts:         p.Metrics,
-		Windows:          p.Metrics,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the session fleet: %w", err)
-	}
-	history.bind(fleet)
-	// WHY EACH SESSION IS UP is read from one census: the fleet's live
-	// sessions and what runs in them, with the keeper's and the drain's facts
-	// (zettel_sessions_up).
-	sessionsCensus = sessionwhy.Census{
-		Live: fleet.Workspaces,
-		Work: func(ws ids.WorkspaceID) (sessionwhy.Work, bool) {
-			running, held := fleet.Running(ws)
-			return sessionwhy.Work{Turn: running.Turn != nil, Detached: !running.LiveWork.Empty()}, held
-		},
-		Table: sessionWhy,
-		Now:   clock.System{}.Now,
-	}
-	if err := p.Metrics.RegisterSessions(sessionsCensus); err != nil {
-		return nil, fmt.Errorf("zettel: %w", err)
-	}
-	if err := p.Metrics.RegisterPages(heldPages, sessionsCensus, func(ctx context.Context) (map[ids.WorkspaceID]bool, error) {
-		sessions, err := wsm.SessionsByWorkspace(ctx, p.DB)
-		if err != nil {
-			return nil, err
-		}
-		recorded := make(map[ids.WorkspaceID]bool, len(sessions))
-		for ws := range sessions {
-			recorded[ws] = true
-		}
-		return recorded, nil
-	}); err != nil {
-		return nil, fmt.Errorf("zettel: %w", err)
-	}
-	// The synthesizer's digest call reaches the shim through the fleet, now that
-	// it exists.
-
-	// ---- the desktop notifier ----
-
-	// One Haiku summarizer writes every banner's one-sentence body: a turn's
-	// final answer, and a pull-request comment.
-	bannerSummaries := desktopnotify.Summarizer{
-		Headless: headlessClient, ConfigDirs: configDirs, PromptsDir: paths.PromptsDir, Log: log,
-		Disabled: func(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-			record, err := p.DB.Workspace(ctx, ws)
-			return record.Disabled(), err
-		},
-	}
-	turnBanners := desktopnotify.NewTurnBanners(desktopnotify.TurnDeps{
-		Endings:   feedResolver,
-		Poster:    notifier,
-		Summaries: bannerSummaries,
-		Log:       log,
-	})
-
-	// ---- the branch commit recounter ----
-	//
-	// The queue's turn-close door owes it each workspace whose turn closed;
-	// its one background loop counts them and republishes the roster.
-	commitRecounter, err := branchcommits.New(branchcommits.Deps{
-		DB:              p.DB,
-		Git:             git,
-		PublishRegistry: verbsRef.republishRoster("a branch was recounted"),
-		Log:             p.Surfaces,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel: build the branch commit recounter: %w", err)
-	}
-
-	// ---- the prompt queue ----
-
 	// THE ORCHESTRATOR, through the forwarder: it is built below, and is
 	// told each lease change through the queue's lease sink.
 	mergeMover := &mergeForwarder{}
 	moves := &moveForwarder{}
-	// A SETTINGS PICK'S SHIM IS A VISIT: the queue notes its start on the
-	// workspace's row, and the cache keeper owns its stand-down until it ends
-	// (cachelapse/standdown.go).
-	queue, err = promptqueue.New(promptqueue.Deps{
-		SettingsStarted: cacheKeeper.SettingsVisitStarted,
-		Finishes:        verbsRef,
-		Leases:          leasesTellingStandingFinishes{LeaseWatcher: mergeMover, changed: standingFinishes.LeaseChanged},
-		Merges:          mergeMover,
+
+	// WHAT THE BUILDERS BUILD that the rest of the graph is wired with.
+	var (
+		// the feed's sources
+		home          string
+		scripts       *scriptrunner.Runner
+		chessBoards   chessBoardState
+		gnsRenewer    *gnsauth.Renewer
+		slackChannels slackChannelState
+		mentions      *composermentions.Keeper
+		selections    *composerselections.Keeper
+		configDirs    account.WorkspaceRoots
+		chatService   *chat.Service
+		// the views' observers
+		summaries    *wssummary.Keeper
+		opens        *opentabs.Coordinator
+		lifecycles   *lifecycle.Registry
+		cacheKeeper  *cachelapse.Keeper
+		selfExe      string
+		launcher     *desktopnotify.Launcher
+		clicks       *clickForwarder
+		wifiStanding *wifiStandingForwarder
+		notifier     *desktopnotify.Notifier
+		// the sessions
+		networkWatch    *netwatch.Watcher
+		hostStalls      *hoststall.Monitor
+		bannerSummaries desktopnotify.Summarizer
+		commitRecounter *branchcommits.Recounter
+		// the controllers built after the turn path, which the builders'
+		// components reach at run time. THE COLD GATE KEEPS A QUEUED MERGE AT
+		// ITS PLACE, SKIPPED (owner ruling, 2026-11-11): the fleet is built
+		// before the merge orchestrator, so the gate's edges reach it once it
+		// exists.
+		coldGates       merge.Orchestrator
+		drainController drain.Controller
+	)
+
+	// WHAT THE FEED DRAWS FROM, built once the footer, the topbar and the
+	// roster stand. Every component from here on takes the state client that
+	// shows them every fault.
+	feedSources := func(status turnpath.Status) (turnpath.FeedSources, error) {
+		p.DB = status.State
+		// THE REVEAL PACER is loaded before the feed it paces, from the windows
+		// of streamed-burst gaps an earlier daemon recorded, so a restart keeps
+		// pacing a model's type-out from its first response.
+		pacer, err := revealpace.Load(ctx, p.DB, log)
+		if err != nil {
+			return turnpath.FeedSources{}, fmt.Errorf("zettel: load the reveal pacer: %w", err)
+		}
+
+		scripts, err = scriptrunner.New(log)
+		if err != nil {
+			return turnpath.FeedSources{}, fmt.Errorf("zettel: build the script runner: %w", err)
+		}
+
+		// THE CHESS BOARDS are built before the feed that draws them: a board's
+		// body is the chess board service's state for it, and a change to it
+		// re-publishes the board's row (the chess_boards loop below). The service
+		// (cmd/zettel-chessboard) builds, starts and calls the CEE CLI's
+		// widget backend; the daemon only passes the boards through.
+		home, err = os.UserHomeDir()
+		if err != nil {
+			return turnpath.FeedSources{}, fmt.Errorf("zettel: resolve the home directory: %w", err)
+		}
+		chessBoards, err = buildChessBoards(ctx, p.Opts.features, p.Opts.chessboardSocket, log)
+		if err != nil {
+			return turnpath.FeedSources{}, err
+		}
+
+		// THE USER'S SLACK CHANNELS, as the Emacs composer completes them after a
+		// `#`, read through gns, and the GNS sign-in kept alive for them: built
+		// only while the Slack features are on (buildSlack).
+		gnsRenewer, slackChannels, err = buildSlack(ctx, slackParams{
+			On:      p.Opts.features,
+			Mocked:  p.Contracts.Fake() || p.Contracts.ForbidVendorCalls(),
+			Browser: browser, Scripts: scripts, Home: home,
+			WorkEmail: func(ctx context.Context) (string, error) {
+				work, err := accounts.Read(ctx, p.Opts.multiRepoConfigDir)
+				return work.Email, err
+			},
+			Log: log,
+		})
+		if err != nil {
+			return turnpath.FeedSources{}, err
+		}
+
+		// THE COMPOSER MENTIONS: the commands and workspaces each workspace's own
+		// final responses mentioned, which order the Emacs composer's completions.
+		// Fed by the feed resolver as it records every answer, kept durably, and
+		// served to Emacs on the host stream. A response's words are matched
+		// against the workspaces the roster holds open when it is read.
+		mentions, err = composermentions.New(ctx, composermentions.Deps{
+			Store: p.DB,
+			WorkspaceNames: func() []string {
+				push, _ := status.Sidebar.Topic().Latest()
+				return composermentions.RosterNames(push.GetWorkspaces())
+			},
+			Log: log,
+		})
+		if err != nil {
+			return turnpath.FeedSources{}, fmt.Errorf("zettel: build the composer mentions: %w", err)
+		}
+
+		// THE COMPOSER SELECTIONS: every candidate the reader took from a
+		// composer's completion, which orders the Emacs composer's completions
+		// (the most recently taken first). Reported by Emacs, kept durably, and
+		// served to Emacs on every host stream.
+		selections, err = composerselections.New(ctx, composerselections.Deps{Store: p.DB, Now: time.Now, Log: log})
+		if err != nil {
+			return turnpath.FeedSources{}, fmt.Errorf("zettel: build the composer selections: %w", err)
+		}
+
+		// EVERY HEADLESS CALL ABOUT A WORKSPACE runs under that workspace's
+		// account root (the reader's choice, else its directory's routing): the
+		// chat's abbreviations, the topbar's titles and the turn banners'
+		// summaries.
+		configDirs = account.WorkspaceRoots{Read: func(ctx context.Context, ws ids.WorkspaceID) (account.WorkspaceAccount, error) {
+			record, err := p.DB.Workspace(ctx, ws)
+			if err != nil {
+				return account.WorkspaceAccount{}, err
+			}
+			// A workspace with no session row has no choice recorded, so the
+			// routing decides.
+			session, _, err := p.DB.Session(ctx, ws)
+			if err != nil {
+				return account.WorkspaceAccount{}, err
+			}
+			return account.WorkspaceAccount{Dir: record.Dir, SelectedConfigDir: session.SelectedConfigDir}, nil
+		}, Accounts: accounts}
+
+		// THE CHAT SERVICE: each learn chat thread's view, fed by the feed's
+		// answers below, and the recording of those answers in learn.
+		chatService = chat.New(chat.Deps{
+			Learn:   learnclient.New(p.Opts.learnSocket),
+			Turns:   p.DB,
+			Context: ctx,
+			// A THREAD IS NAMED after its first question by the workspace verbs,
+			// built below and reached through their forwarder.
+			Name: func(ctx context.Context, ws ids.WorkspaceID, name string) error {
+				verbs, err := verbsRef.bound("naming a chat thread")
+				if err != nil {
+					return err
+				}
+				return verbs.NameThread(ctx, ws, name)
+			},
+			// A LONG QUESTION IS ABBREVIATED for the outline by a headless call.
+			Abbreviator: chat.HeadlessAbbreviator{Headless: headlessClient, ConfigDirs: configDirs, PromptsDir: paths.PromptsDir},
+			// THE OUTLINE IS THE ROSTER'S to draw, under the current thread's row.
+			Outline: status.Sidebar.SetThreadOutline,
+			// A THREAD'S RECORDS GO TO ITS OWN SINK, as every workspace's do; a
+			// workspace the registry cannot name is recorded centrally, with the
+			// failed read beside it.
+			Log: func(ws ids.WorkspaceID) dlog.Logger {
+				dir, err := workspaceDir(ws)
+				if err != nil {
+					log.Error(graphOperation, "the chat service could not resolve a workspace's directory for its records", dlog.Context{
+						dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
+					})
+					return log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+				}
+				return p.Surfaces.WorkspaceOrCentral(dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+			},
+		})
+		return turnpath.FeedSources{
+			// A LEARN CHAT THREAD LEARNS ITS ANSWERS from the feed, which folds
+			// them, and a WORKSPACE GATHER follows its prompts' folds and answers
+			// there (feed.AnswerSink).
+			Answers: feed.AnswerSinks{chatService, gathers},
+			// EVERY RECORDED ANSWER'S MENTIONS order the composer's completions.
+			AnswerSettled: mentions.Answered,
+			// THE REVEAL WINDOW on the main agent's live bubbles, measured from the
+			// gaps between the bursts their streamed fragments arrive in.
+			Pacing: pacer,
+			// A CHESS BOARD's body is the board state's.
+			ChessBoards: chessBoards,
+			// A `#<channel-name>` OF A WORKSPACE'S TEXT links to the channel on
+			// the one Slack team whose links open in the Slack app.
+			SlackChannels:  slackChannels,
+			SlackSubdomain: slackChannelSubdomain(slackTeams, log),
+		}, nil
+	}
+
+	// WHAT FOLLOWS THE VIEWS, built once the feed stands: the summaries, the
+	// editor's opens, the cache keeper and the desktop notifier.
+	observers := func(views turnpath.Views) (turnpath.Observers, error) {
+		var err error
+		// THE WORKSPACE SUMMARIES' KEEPER rides the fleet's own session-watch
+		// sinks (a /clear drops the summary), so it is built before the fleet. It
+		// draws each summary in the topbar and reads the note asking a workspace
+		// for one from the prompt corpus. Each workspace's activity is
+		// stored for the status reads and drawn on the settled footer.
+		summaries = wssummary.New(wssummary.Deps{
+			Store:      p.DB,
+			Topbar:     views.Summaries,
+			Footer:     views.Footer,
+			PromptsDir: paths.PromptsDir,
+			Log:        log,
+		})
+
+		// THE EDITOR'S OPENS (internal/opentabs) are told every bring-up step the
+		// fleet takes, so they are built first. AN OPEN STARTS NO SHIM (owner
+		// ruling, 2026-10-28): it answers once the conversation is read from the
+		// store and the page drew; a prompt brings the shim up.
+		opens, err = opentabs.New(opentabs.Deps{
+			Opening:          views.Sidebar.SetOpening,
+			ReadConversation: views.Feed.ReadNewest,
+			Row:              views.Sidebar.Row,
+			Thread:           views.Sidebar.Thread,
+			Now:              time.Now,
+			Log:              log,
+		})
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: build the editor's opens: %w", err)
+		}
+
+		// THE BACKLOGGED WORKSPACES' CACHE KEEPER, fed by the fleet's watchers (a held
+		// shim's projected lapse), the lifecycle sink (a session coming up) and
+		// the verbs (a hide or a show). It is built before the fleet and the drain
+		// controller it drives, so it reaches both late-bound: every edge it takes
+		// is applied by its Run loop, which starts once the graph is built.
+		// THE SAME CUTOFF THE IDLE SWEEP RESOLVES (drain.New): the keeper sends
+		// no beat a session will not live to need.
+		idleCutoff, err := drain.ResolveIdleCutoff(p.Opts.idleCutoff)
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the idle cutoff for the cache keeper: %w", err)
+		}
+		keepaliveInterval, err := cachelapse.IntervalFromEnv(p.Contracts, os.Getenv)
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the keep-alive interval: %w", err)
+		}
+		keepaliveRunCap, err := cachelapse.RunCapFromEnv(p.Contracts, os.Getenv)
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the keep-alive run's cap: %w", err)
+		}
+		smallContext, err := cachelapse.SmallContextFromEnv(p.Contracts, os.Getenv)
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the small context line for the cache keeper: %w", err)
+		}
+		// EACH WORKSPACE'S ONE SESSION LIFECYCLE (owner ruling, 2026-11-27):
+		// ordinary (parks, gates) or remote (neither), decided from its standing.
+		lifecycles = newLifecycleRegistry(p.DB, func() *workspace.Fleet { return fleet }, p.Surfaces.Global())
+		cacheKeeper, err = cachelapse.New(cachelapse.Deps{
+			DB:         p.DB,
+			Lifecycles: lifecycles,
+			Why:        sessionWhy,
+			Shim:       func(ws ids.WorkspaceID) (cachelapse.Keepalives, bool) { return fleet.Keepalives(ws) },
+			// LATE-BOUND like its neighbours: a method value here would bind the
+			// nil fleet this keeper is built before, and the first parked beat
+			// would dereference it (the 2026-11-11 boot loop).
+			Parked:        lateParkedKeepalive(p.Surfaces.Global(), func() (parkedKeepaliver, bool) { return fleet, fleet != nil }),
+			ColdGate:      func(ws ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return fleet.StandingColdGate(ws) },
+			ContextTokens: views.Topbar.ContextTokens,
+			SmallContext:  smallContext,
+			Hold:          views.Sidebar.ShimHold,
+			StandDowns: standDownsFunc(func(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
+				drainController.StandDownWithheld(ws, trigger)
+			}),
+			PublishRegistry: verbsRef.republishRoster("a backlogged workspace's cache lapse moved"),
+			IdleCutoff:      idleCutoff,
+			Interval:        keepaliveInterval,
+			RunCap:          keepaliveRunCap,
+			CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
+				drainController.CycleDownThen(ws, beat, done)
+			},
+			ColdDown:  func(ws ids.WorkspaceID, since time.Time, atGate bool) { drainController.ColdDown(ws, since, atGate) },
+			RetryPark: func(ws ids.WorkspaceID) { drainController.RetryWithheld(ws) },
+			VisitDown: func(ws ids.WorkspaceID, since time.Time) { drainController.VisitDown(ws, since) },
+			IdleDown:  func(ws ids.WorkspaceID, since time.Time) { drainController.IdleDown(ws, since) },
+			// A RESTORE IS THE FLEET'S OWN DETACHED START, which the session's
+			// bring-up retires the park's terminal under; the views' park is
+			// lifted once it is back, as a revival lifts it.
+			Restore: func(ws ids.WorkspaceID, done func(error)) {
+				fleet.StartDetached(ws, shimlife.StartKeepalive, func(err error) {
+					if err == nil {
+						views.Footer.SetParked(ws, false)
+						views.Topbar.SetParked(ws, false)
+					}
+					done(err)
+				})
+			},
+			HandedOver: workspace.HandedOver,
+			Clock:      clock.System{},
+			Log:        p.Surfaces,
+			// Every beat, lapse and cold gate lands in the metrics surface.
+			Telemetry: p.Metrics,
+			// THE PARK'S NEXT KEEP-ALIVE: both session-scoped views hold it for
+			// every workspace, so a park raised at any moment carries the
+			// current one (wsm.Park).
+			NextKeepalive: func(ws ids.WorkspaceID, next time.Time) {
+				views.Footer.SetNextKeepalive(ws, next)
+				views.Topbar.SetNextKeepalive(ws, next)
+			},
+			Stat: os.Stat,
+			// THE OBSERVED STATE CLIENT, so every undelivered keep-alive's fault
+			// reaches the footer (turnpath.Status.State).
+			Faults: p.DB,
+			// THE SPEND SERIES' OWN FIGURES, which a keep-alive run's spend is read
+			// from (cachelapse runspend.go); the off surface answers none.
+			KeepaliveSpent: p.Metrics.KeepaliveSpent,
+			// THE NETWORK'S STANDING OUTAGE: a keep-alive unanswered while one
+			// stands is recorded as the network's doing (cachelapse answer.go).
+			NetworkStanding: network.Standing,
+		})
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: build the cache keeper: %w", err)
+		}
+		// A LONG OUTAGE PULLS THE NEAR KEEP-ALIVES FORWARD (cachelapse.outage.go):
+		// the restore edge tells the keeper how long the network was down.
+		network.OnRestored(func(outage netstate.Outage) { cacheKeeper.NetworkRestored(outage) })
+		// THE DAEMON POSTS EVERY DESKTOP BANNER. Emacs's focus rides its
+		// WatchDaemon stream (server.Banners.Focus) and decides each one; a click is
+		// relayed to the host stream through the server, bound late. On macOS the
+		// launcher (Zettel.app) posts every banner, handed to it on its own
+		// socket, which outlives this daemon.
+		selfExe, err = os.Executable()
+		if err != nil {
+			return turnpath.Observers{}, fmt.Errorf("zettel: resolve this daemon's own binary: %w", err)
+		}
+		launcher = desktopnotify.NewLauncher(p.Opts.launcherSocket, desktopnotify.LauncherPostBound, log)
+		backend, backendErr := resolveBannerBackend(log, launcher)
+		chime, chimeErr := resolveChime(log)
+		clicks = &clickForwarder{}
+		// A MADE BANNER IS READ ALOUD with persistent wifi mode on and a private
+		// listening device as the audio output; the controller's standing is bound below.
+		wifiStanding = &wifiStandingForwarder{}
+		notifier = desktopnotify.New(desktopnotify.Deps{
+			Focus: desktopnotify.NewFocus(log), Backend: backend, BackendErr: backendErr,
+			Chime: chime, ChimeErr: chimeErr, Speech: buildSpeech(wifiStanding, selfExe),
+			Clicks: clicks, Workspaces: bannerWorkspaces{db: p.DB}, Configuration: configMonitor, Log: log,
+		})
+		// EVERY CLOSE AND FORGET LETS GO OF THE WORKSPACE'S HELD BANNER
+		// (desktopnotify.DropBannersOnEnd), so a later focus gain never claims a
+		// banner for a workspace that is gone.
+		p.DB = desktopnotify.DropBannersOnEnd(p.DB, notifier)
+		// EVERY CLOSE AND REOPEN RECONCILES THE CADENCE (cachelapse.ObserveClosures):
+		// a closed workspace's session gets one last keep-alive round and is then
+		// left to lapse. Every component built from here on writes through it; the
+		// ones built above never close or reopen a workspace.
+		p.DB = cachelapse.ObserveClosures(p.DB, cacheKeeper)
+		// EVERY MERGE LEAVING ITS QUEUE REACHES THE KEEPER TOO
+		// (cachelapse.ObserveMergeQueues): a hidden merge workspace whose merge
+		// left every queue runs nothing, and its session is stood down.
+		p.DB = cachelapse.ObserveMergeQueues(p.DB, cacheKeeper)
+		return turnpath.Observers{
+			Summaries:   summaries,
+			CacheKeeper: cacheKeeper,
+			// AN OPEN WAITS FOR THE CUT TURN ITS BRING-UP RESUMES (opentabs).
+			Resumptions: func(ws ids.WorkspaceID, report promptqueue.ResumeReport) {
+				opens.Resumption(ws, opentabs.Resume{Kind: resumeKind(report.Kind), Text: report.Text})
+			},
+		}, nil
+	}
+
+	// THE SESSIONS, built once the watchers' sinks stand, and what the queue
+	// tells of a turn's end.
+	sessions := func(wiring turnpath.SessionWiring) (turnpath.Sessions, error) {
+		var err error
+		// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
+		// reconnect cuts short every wait on the network, the fleet's offline
+		// vendor-start backoff and every shim's probe beat. Under the mocked
+		// vendor it hears nothing, so a suite's daemon never reacts to the
+		// host's real network.
+		openNetworkEvents := netwatch.OpenSystem
+		if p.Contracts.Fake() {
+			openNetworkEvents = netwatch.Silent
+		}
+		networkWatch, err = netwatch.New(openNetworkEvents, log)
+		if err != nil {
+			return turnpath.Sessions{}, fmt.Errorf("zettel: build the network watcher: %w", err)
+		}
+		// THE HOST'S STALLS are measured from the daemon's start, so a network
+		// change's bound that runs out as the host resumes from a stall is
+		// recorded as the stall's, not as a wedged shim (internal/hoststall). It
+		// also knows when the host slept, which is no stall of the editor's.
+		hostStalls = hoststall.New(hoststall.Period, time.Now)
+
+		fleet, err = workspace.NewFleet(workspace.FleetDeps{
+			OwedWorktrees: owedWorktrees,
+			Features:      p.Opts.features,
+			Network:       network,
+			// THE STORE'S READ-ONLY FACE, dialled beside the store socket every
+			// shim is handed: the daemon reads every workspace's history there,
+			// and never writes the store.
+			StoreHistory: storereader.New(p.Opts.storeSocket),
+			// Every shim start and deliberate stand-down lands in the metrics
+			// surface, by its cause or reason.
+			ShimLife:       p.Metrics,
+			HostStalls:     hostStalls,
+			NetworkChanged: networkWatch.Changed,
+			// THE SERVING STANDING is read late-bound: ownership is built with
+			// the merge orchestrator, below, and no bring-up runs before it is.
+			Standing: func(ctx context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+				return ownership.Standing(ctx, ws)
+			},
+			// A WORKSPACE WITH NO RECORDED BOOK takes the one its shim persisted.
+			PersistedBook: func(dir string) (string, bool, error) { return shimidentity.Book(p.Layout.ShimDir(), dir) },
+			StartSlots:    startSlots,
+			PublishHost:   relay.PublishHostWorkspace,
+			// THE WEBHOST DRAWS THE SHOWN WORKSPACE'S GATE from the roster, so the
+			// gate is on screen while the workspace's page is still loading.
+			GateDock: wiring.Sidebar.SetColdGate,
+			DB:       p.DB,
+			Instance: p.Instance,
+			InstanceRunning: func(instance ids.InstanceID) (bool, error) {
+				return daemonaddr.Alive(p.Layout.DaemonAddr(), string(instance))
+			},
+			Accounts:     accounts,
+			Supervisor:   supervisor,
+			Sinks:        wiring.Sinks,
+			Feed:         wiring.Feed,
+			Footer:       wiring.Footer,
+			Topbar:       wiring.Topbar,
+			BringUps:     wiring.BringingUp,
+			VendorStarts: wiring.Sidebar.SetVendorStart,
+			// EVERY BRING-UP'S STEPS reach the editor's opens and the held
+			// section, whose prompts read "after loading" while a shim loads.
+			Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
+				opens.Step(ws, step)
+				wiring.ShimLoading(ws, step)
+			},
+			SessionsUp: wiring.SessionUp,
+			// THE GATE'S EDGES REACH THE MERGE QUEUE, which applies them in order
+			// off the bring-up's goroutine: the merge put back at its place may
+			// itself be what is bringing the session up (its repair's
+			// ensureSession), and putting it back waits for that run to stop.
+			// A BACKLOGGED OR CLOSED WORKSPACE PARKED AT ITS GATE takes the gate's
+			// lapse (cachelapse.Keeper.ColdGateRaised).
+			// A WORKSPACE TURNED TO REMOTE CONTROL AT A STANDING GATE has the gate
+			// answered by a compaction, through the verb the editor's answer takes.
+			AnswerColdGate: verbsRef.answerColdGate,
+			Lifecycles:     lifecycles,
+			ColdGateRaised: coldGateRaiseSinks{
+				cache:     cacheKeeper.ColdGateRaised,
+				holds:     wiring.ColdGateChanged,
+				followers: edges.ColdGated,
+				queue: func() coldGateQueue {
+					if coldGates == nil {
+						return nil
+					}
+					return coldGates
+				},
+				answerDeployCheck: verbsRef.answerDeployCheckColdGate,
+				detach:            detachInflight,
+				log:               log,
+			}.raised,
+			ColdGateRetired: func(ws ids.WorkspaceID) {
+				wiring.ColdGateChanged(ws)
+				if queue := coldGates; queue != nil {
+					queue.ColdGateRetired(ws)
+				}
+			},
+			SocketPath:   func(ws ids.WorkspaceID) string { return p.Layout.ShimSocket(string(ws)) },
+			StoreSocket:  p.Opts.storeSocket,
+			NodeBin:      p.Opts.node,
+			MainJS:       paths.ShimMain,
+			ShimBundle:   shimBundle,
+			LockDir:      paths.RunDir,
+			Fake:         p.Contracts.Fake(),
+			ForbidVendor: p.Contracts.ForbidVendorCalls(),
+			StartBound:   startBound,
+			StartWatcher: sessionwatcher.Start,
+			// A FORK IS MADE while its parent's deliveries are held, through the
+			// queue the turn path builds after the fleet.
+			Deliveries: wiring.Deliveries,
+			// A FORK'S PARENT MAY BE SERVED BY ANOTHER DAEMON, which is then asked
+			// for the fork point (internal/forkpeer).
+			ForkPeers: forkPeers,
+			// A CHAT THREAD'S SESSION runs under the corpus's chat brief, read at
+			// every start.
+			ChatSystemPrompt: workspace.ChatSystemPrompt(paths.PromptsDir),
+			Log:              p.Surfaces,
+			Restarts:         p.Metrics,
+			Windows:          p.Metrics,
+		})
+		if err != nil {
+			return turnpath.Sessions{}, fmt.Errorf("zettel: build the session fleet: %w", err)
+		}
+		// WHY EACH SESSION IS UP is read from one census: the fleet's live
+		// sessions and what runs in them, with the keeper's and the drain's facts
+		// (zettel_sessions_up).
+		sessionsCensus = sessionwhy.Census{
+			Live: fleet.Workspaces,
+			Work: func(ws ids.WorkspaceID) (sessionwhy.Work, bool) {
+				running, held := fleet.Running(ws)
+				return sessionwhy.Work{Turn: running.Turn != nil, Detached: !running.LiveWork.Empty()}, held
+			},
+			Table: sessionWhy,
+			Now:   clock.System{}.Now,
+		}
+		if err := p.Metrics.RegisterSessions(sessionsCensus); err != nil {
+			return turnpath.Sessions{}, fmt.Errorf("zettel: %w", err)
+		}
+		if err := p.Metrics.RegisterPages(heldPages, sessionsCensus, func(ctx context.Context) (map[ids.WorkspaceID]bool, error) {
+			sessions, err := wsm.SessionsByWorkspace(ctx, p.DB)
+			if err != nil {
+				return nil, err
+			}
+			recorded := make(map[ids.WorkspaceID]bool, len(sessions))
+			for ws := range sessions {
+				recorded[ws] = true
+			}
+			return recorded, nil
+		}); err != nil {
+			return turnpath.Sessions{}, fmt.Errorf("zettel: %w", err)
+		}
+
+		// ---- the desktop notifier ----
+
+		// One Haiku summarizer writes every banner's one-sentence body: a turn's
+		// final answer, and a pull-request comment.
+		bannerSummaries = desktopnotify.Summarizer{
+			Headless: headlessClient, ConfigDirs: configDirs, PromptsDir: paths.PromptsDir, Log: log,
+			Disabled: func(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+				record, err := p.DB.Workspace(ctx, ws)
+				return record.Disabled(), err
+			},
+		}
+		turnBanners := desktopnotify.NewTurnBanners(desktopnotify.TurnDeps{
+			Endings:   wiring.Feed,
+			Poster:    notifier,
+			Summaries: bannerSummaries,
+			Log:       log,
+		})
+
+		// ---- the branch commit recounter ----
+		//
+		// The queue's turn-close door owes it each workspace whose turn closed;
+		// its one background loop counts them and republishes the roster.
+		commitRecounter, err = branchcommits.New(branchcommits.Deps{
+			DB:              p.DB,
+			Git:             git,
+			PublishRegistry: verbsRef.republishRoster("a branch was recounted"),
+			Log:             p.Surfaces,
+		})
+		if err != nil {
+			return turnpath.Sessions{}, fmt.Errorf("zettel: build the branch commit recounter: %w", err)
+		}
+		return turnpath.Sessions{
+			State:          p.DB,
+			History:        fleet,
+			Client:         fleet.Sender,
+			Watcher:        fleet.Watcher,
+			Revive:         fleet.Start,
+			SessionStarted: fleet.Serving,
+			SessionAbsent:  fleet.SessionAbsent,
+			StandDowns:     fleet.StandDowns,
+			ColdGate: func(ws ids.WorkspaceID) (string, promptqueue.GateState) {
+				return promptqueue.GateStateOf(fleet.ColdGateStage(ws))
+			},
+			TurnBanners: turnBanners,
+			Commits:     commitRecounter,
+		}, nil
+	}
+
+	path, err := turnpath.New(turnpath.Deps{
+		Context:             ctx,
+		Log:                 p.Surfaces,
+		Clock:               clock.System{},
+		State:               p.DB,
+		Instance:            p.Instance,
+		WorkspaceDir:        workspaceDir,
+		Stalls:              stalls,
+		Colors:              colors,
+		Painter:             painter,
+		Quiet:               viewGate,
+		StripSentinels:      stripSentinels,
+		ResolveImage:        resolveImage,
+		TurnSpent:           deployCheck.turnSpent,
+		KeepAccountUsage:    accountUsageSink(p.DB),
+		RosterWrites:        rosterDurable,
+		VisibilityTelemetry: p.Metrics,
+		LoudFaults:          loudFaults,
+		Network:             network,
+		SlashCommands:       slashCommands,
+		Configuration:       configMonitor,
+		ResponseLinks:       verbsRef,
+		Home:                paths.Home,
+		Edges:               edges,
+		MergeAsks:           mergeAsks,
+		// The shim's measurements frames land in the metrics surface.
+		Measurements: p.Metrics,
+		Attention:    verbsRef.attention,
+		Health:       healthRef.reporter,
+		Shims:        func() (turnpath.ShimReplacer, bool) { return rolloutRef.controller() },
+		WithheldStandDowns: func() (turnpath.WithheldRetrier, bool) {
+			return drainController, drainController != nil
+		},
+		TurnEnded: deployCheck.turnEnded,
+		FellFree:  standingFinishes.FellFree,
+		// A held-prompt edit is state on the host view; the server exists only
+		// later, so the publish reads it out of the relay forwarder.
+		PublishHost: relay.PublishHostWorkspace,
+		Judge:       judge,
 		// Every submission the queue takes lands in the metrics surface.
-		Submissions:    p.Metrics,
-		Verdicts:       p.Metrics,
-		Stages:         p.Metrics,
-		RestartSlots:   startSlots,
-		TurnBanners:    turnBanners,
-		Commits:        commitRecounter,
-		CacheClocks:    cacheKeeper,
-		StripSentinels: stripSentinels,
-		ResolveImage:   resolveImage,
-		DB:             p.DB,
-		Judge:          judge,
-		Network:        network,
-		Feed:           feedResolver,
-		Footer:         footerResolver,
-		Sidebar:        sidebarResolver,
-		Edges:          edges,
-		Holds:          feedResolver,
-		Client:         fleet.Sender,
-		Revive:         fleet.Start,
-		Watcher:        fleet.Watcher,
-		SessionStarted: fleet.Serving,
-		SessionAbsent:  fleet.SessionAbsent,
-		StandingDown:   supervisor.StandingDown,
-		StandDowns:     fleet.StandDowns,
-		// A BOUNCE'S END IS AN EDGE for a stand-down it deferred (a sync
-		// merge's park, a keep-alive cycle's): the workspace is free, so no
-		// turn's end will come to retry it.
-		BounceEnded: func(ws ids.WorkspaceID) { lifecycle.retryWithheld(ws, "bounce_ended") },
-		// AND ONE DEFERRED BEHIND A REVIVAL ON THE REVIVAL'S END.
-		RevivalEnded: func(ws ids.WorkspaceID) { lifecycle.retryWithheld(ws, "revival_ended") },
-		// AN OPEN WAITS FOR THE CUT TURN ITS BRING-UP RESUMES (opentabs).
-		Resumptions: func(ws ids.WorkspaceID, report promptqueue.ResumeReport) {
-			opens.Resumption(ws, opentabs.Resume{Kind: resumeKind(report.Kind), Text: report.Text})
-		},
-		ColdGate: func(ws ids.WorkspaceID) (string, promptqueue.GateState) {
-			return promptqueue.GateStateOf(fleet.ColdGateStage(ws))
-		},
+		Submissions: p.Metrics,
+		Verdicts:    p.Metrics,
+		Stages:      p.Metrics,
+		Finishes:    verbsRef,
+		Leases:      leasesTellingStandingFinishes{LeaseWatcher: mergeMover, changed: standingFinishes.LeaseChanged},
+		Merges:      mergeMover,
 		// AN AGENT'S PROMPT AT A COLD GATE PASSES IT, through the verbs'
 		// one compaction (pass-gate's), built after the queue.
 		GatePass:      gatePasser{f: verbsRef, log: log},
 		DrainRefusals: refusalNoter{ref: &drainController},
-		// A held-prompt edit is state on the host view; the server exists only
-		// later, so the publish reads it out of the relay forwarder.
-		PublishHost: relay.PublishHostWorkspace,
-		Log:         p.Surfaces,
-		Stalls:      stalls,
+		RestartSlots:  startSlots,
+		StandingDown:  supervisor.StandingDown,
+		FeedSources:   feedSources,
+		Observers:     observers,
+		Sessions:      sessions,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("zettel: build the prompt queue: %w", err)
+		return nil, err
 	}
-	lifecycle.queue = queue
-	vendorServes.bind(queue)
-	deliveries.bind(queue)
+	feedResolver, footerResolver, sidebarResolver, topbarResolver := path.Feed, path.Footer, path.Sidebar, path.Topbar
+	queue := path.Queue
+	deployEdges := deployprogress.NewEdges(footerResolver, deployBegan, deployCheck.ended)
 
 	// ---- the handover halves ----
 
@@ -1498,7 +1360,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the persistent-wifi client: %w", err)
 	}
-	wifiStanding.bind(wifi.Topic())
+	wifiStanding.Bind(wifi.Topic())
 	// THE WEB CONTENT PROCESS UNDER MEMORY PRESSURE, read from the webhost's
 	// stalls: a stall on every beat of WebKit's 30-second memory-pressure poll
 	// is raised as an error (internal/stallbeat), naming the web content
@@ -1553,10 +1415,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		})
 		return nil, err
 	}
-	factsBound, err := resolveFactsBound(os.Getenv(envHandoverFactsBound))
-	if err != nil {
-		return nil, err
-	}
 	// THE CREATE GATE (creategate): every create holds a ticket from it for
 	// its whole run, and every way this daemon stands down closes it and
 	// waits the tickets out first -- a handover or restart before it lists
@@ -1591,7 +1449,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Moves:                   moves,
 		QueuedCreates:           queuedCreates,
 		HoldoutWarnEvery:        holdoutWarnEvery,
-		FactsBound:              factsBound,
 		AdoptAwaitsParticipants: adoptAwaitsParticipants,
 		PublishHost:             relay.PublishHostWorkspace,
 		SelfExe:                 selfExe,
@@ -1614,8 +1471,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Shims:                   fleet,
 		LockProbe:               fleet.ProbeLock,
 		StartSession:            fleet.Start,
-		BringingUp:              bringingUp,
-		Replacing:               replacing,
+		BringingUp:              path.BringingUp,
+		Replacing:               path.Replacing,
 		TakeFeedRows:            feedResolver.TakeDurableRows,
 		FactsSettled:            sidebarResolver.SettleFacts,
 		OweFacts:                sidebarResolver.OweFacts,
@@ -1685,7 +1542,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the rollout controller: %w", err)
 	}
-	rolloutRef.bind(rolloutController)
+	rolloutRef.Bind(rolloutController)
 	// A FORK OF A WORKSPACE ANOTHER DAEMON SERVES is pointed and held there.
 	forks, err := forkpeer.New(forkpeer.Deps{
 		Serving: rolloutController,
@@ -1701,7 +1558,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fork peers: %w", err)
 	}
-	forkPeers.bind(forks)
+	forkPeers.Bind(forks)
 	addressOf := func(instance ids.InstanceID) (string, bool, error) {
 		return instanceAddress(p.Layout.DaemonAddr(), instance)
 	}
@@ -1712,7 +1569,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	})
 	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
 	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
-	holdsRef.bind(servedHolds)
+	holdsRef.Bind(servedHolds)
 	lastDaemon = func() <-chan struct{} {
 		if p.Opts.joining == "" {
 			return noElders
@@ -1837,7 +1694,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 	// THE TURN-END EDGE RETRIES A DEFERRED STAND-DOWN: the lifecycle sink is
 	// told the free edge and a session coming up, and hands both on.
-	lifecycle.standDowns = drainController
 
 	// ---- the merge orchestrator ----
 
@@ -1908,8 +1764,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		CompactForQueue:    enqueueCompactions.compactForQueue,
 		RestoreModel:       verbsRef.restoreModel,
 		ApplyModel:         verbsRef.applyModel,
-		PauseAfterCapture:  capturePause(p.Surfaces.Global()),
-		PauseInTerminal:    terminalPause(ctx, p.Surfaces.Global()),
 		TurnInFlight:       turnInFlight(fleet),
 		Rollout:            deployer,
 		Standing:           mergeStanding{Controller: rolloutController, ownership: ownership},
@@ -1925,12 +1779,12 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the merge orchestrator: %w", err)
 	}
 	deployCheck.bind(mergeOrchestrator)
-	judgingRef.bind(mergeOrchestrator)
+	judgingRef.Bind(mergeOrchestrator)
 
 	// Every merge's test log is aged by the daemon's log retention pass, like
 	// every other log the daemon writes.
 	p.Surfaces.RetainDirectory(merge.LogsDir(p.Layout.Dir()), merge.IsLog)
-	mergeMover.bind(mergeOrchestrator)
+	mergeMover.Bind(mergeOrchestrator)
 	coldGates = mergeOrchestrator
 
 	// ---- health, login, the verbs ----
@@ -1946,7 +1800,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the health reporter: %w", err)
 	}
-	healthRef.bind(healthReporter, networkFaultsOnFeed)
+	healthRef.Bind(healthReporter)
 	// THE LOGIN SERVICE (cmd/zettel-login) owns the vendor's login terminal
 	// per account root. The daemon routes a workspace to its account root and
 	// passes the four login verbs through, and follows the service's flow
@@ -2042,13 +1896,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the workspace verbs: %w", err)
 	}
-	moves.bind(verbs)
-	verbsRef.bind(verbs)
+	moves.Bind(verbs)
+	verbsRef.Bind(verbs)
 	foldSweeper, err := foldsweep.New(foldsweep.Deps{DB: p.DB, Folder: verbs, Log: p.Surfaces})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fold sweeper: %w", err)
 	}
-	foldSweepRef.bind(foldSweeper)
+	foldSweepRef.Bind(foldSweeper)
 
 	// ---- the three ingresses ----
 
@@ -2087,7 +1941,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the prompt router: %w", err)
 	}
-	enqueueCompactions.bind(handler)
+	enqueueCompactions.Bind(handler)
 	// THE WATCHER'S HOST SERVICE: what the Watcher tells a workspace is
 	// submitted here, under its request id, and what it reports the daemon
 	// draws (watcherpass.Host).
@@ -2105,14 +1959,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the Watcher's host service: %w", err)
 	}
-	reportsRef.bind(landingreports.New(landingreports.Deps{
+	reportsRef.Bind(landingreports.New(landingreports.Deps{
 		DB:      p.DB,
 		Prompts: routed,
 		Briefs:  merge.BriefsFrom(paths.PromptsDir),
 		MintKey: prompthandler.MintKey,
 		Log:     p.Surfaces,
 	}))
-	queuedCreates.bind(verbs)
+	queuedCreates.Bind(verbs)
 	// THE RETARGET pairs the verb that records a new merge target with the
 	// notice queued through the same handler every prompt takes, as one
 	// operation.
@@ -2224,8 +2078,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	// THE ROUTING BRIEF'S UPDATER rewrites the brief the classifier reads
 	// and commits it in the checkout that holds it, one update at a time.
-	classifierPrompt, err := classifierupdate.New(headlessClient, git, classifierupdate.OnDisk{},
-		paths.PromptsDir, log)
+	classifierPrompt, err := buildClassifierPrompt(headlessClient, git, paths, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the classifier prompt updater: %w", err)
 	}
@@ -2322,11 +2175,23 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return chessBoards.Run(ctx, feedResolver.RefreshChessBoards)
 		})},
 	}
-	log.Debug(graphOperation, "the component graph is built", dlog.Context{
-		"joining": p.Opts.joining != "",
+	// THE NOTIFIERS' LOOPS end on a lifetime of their own (noticeLifetime).
+	notices, err := newNotifierLifetime(notifierLoops{
+		QueueNotices:      func(ctx context.Context) { queueNotices.Run(ctx, routed) },
+		DerivedNotices:    func(ctx context.Context) { derivedNotices.Run(ctx, routed) },
+		ConfigMonitor:     func(ctx context.Context) { configMonitor.Run(ctx, routed) },
+		FollowNotices:     func(ctx context.Context) { followNotices.Run(ctx, routed) },
+		Gathers:           func(ctx context.Context) { gathers.Run(ctx, routed) },
+		MainSync:          func(ctx context.Context) { mainSync.Run(ctx, routed) },
+		IntakeRetirements: intakeRetirements.Run,
+		StandingFinishes:  standingFinishes.Run,
+		BypassTurnEnds:    bypassTurnEnds.Run,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the notifiers' loops: %w", err)
+	}
 
-	return &graph{
+	built := &graph{
 		Server: server.Deps{
 			AccountRootFor: accounts.ConfigDirFor,
 			DeployConfig:   deployConfig,
@@ -2355,7 +2220,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			SlackChannels:     slackChannels,
 			Mentions:          mentions,
 			Selections:        selections,
-			DB:                followingsDB{DB: p.DB, tracker: childrenRef.tracker()},
+			DB:                followingsDB{DB: p.DB, tracker: path.Children},
 			Prompts:           handler,
 			Queue:             queue,
 			HeldRollback:      queue,
@@ -2456,64 +2321,29 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			EnsureSidecar:          sidecar.run,
 			EnsureStandalones:      standalones.step(bootServiceStep(p.Opts.joining != "", restarter.EnsureStandalonesLoaded, restarter.EnsureStandalonesCurrent)),
 			Unserved:               fleet.MarkUnserved,
-			BringingUp:             bringingUp,
+			BringingUp:             path.BringingUp,
 			Log:                    p.Surfaces,
 		},
-		// PRIME IS WHERE A STANDING DRAIN COMES BACK. The daemon topic replays
-		// only this process's own latest value, so a schedule that outlived a
-		// bounce has to be announced again by the process that inherited it —
-		// after the push surface is bound and before anything is served.
 		Prime: func(ctx context.Context) error {
-			// Before the registry, so the roster it publishes first already
-			// states the version.
-			deployedVersion.Prime(ctx)
-			if err := verbs.PublishOpeningViews(ctx); err != nil {
-				return err
-			}
-			// THE CREATES A PREVIOUS DAEMON HELD FOR THE NETWORK are taken up
-			// before anything is served, so an identical request joins them.
-			// A JOINING DAEMON TAKES THEM UP AT ITS TAKEOVER instead: until the
-			// outgoing daemon is gone, they are still its own.
-			if p.Opts.joining == "" {
-				if err := verbs.RecoverQueuedCreates(ctx); err != nil {
-					return err
-				}
-			}
-			if err := drainController.Republish(ctx); err != nil {
-				return err
-			}
-			// THE FEED TEXT ZOOM COMES BACK the same way a standing drain does:
-			// the feed watch topic replays only this process's own latest
-			// value, so a zoom persisted across a bounce has to be published
-			// again by the process that inherited it — after the surface is
-			// bound and before anything is served. The push rides the bound
-			// server forwarder, exactly as the drain's republish does.
-			scale, err := p.DB.FeedTextScale(ctx)
-			if err != nil {
-				return err
-			}
-			pushes.SeedFeedTextScale(scale)
-			// THE SIDEBAR TEXT ZOOM COMES BACK the same way, onto the topic
-			// every sidebar's zoom subscription replays.
-			sidebarScale, err := p.DB.SidebarTextScale(ctx)
-			if err != nil {
-				return err
-			}
-			pushes.SeedSidebarTextScale(sidebarScale)
-			// THE PERSISTENT-WIFI STANDING IS STATED BEFORE ANYTHING IS SERVED,
-			// as unreachable until the service first answers, so no topbar chip
-			// or Emacs stream is drawn from a standing nobody read, and the
-			// boot never waits on the service: it fails and recovers
-			// independently of this daemon.
-			wifi.Start()
-			return nil
+			return prime(ctx, primeSteps{
+				Joining:              p.Opts.joining != "",
+				Version:              deployedVersion.Prime,
+				Registry:             verbs.PublishOpeningViews,
+				QueuedCreates:        verbs.RecoverQueuedCreates,
+				StandingDrain:        drainController.Republish,
+				FeedTextScale:        p.DB.FeedTextScale,
+				SeedFeedTextScale:    pushes.SeedFeedTextScale,
+				SidebarTextScale:     p.DB.SidebarTextScale,
+				SeedSidebarTextScale: pushes.SeedSidebarTextScale,
+				PersistentWifi:       wifi.Start,
+			})
 		},
 		Bind: func(srv server.Server) {
-			createProgress.bind(srv)
-			pushes.bind(srv)
-			relay.bind(srv.Relay())
-			clicks.bind(srv)
-			clients.bind(srv)
+			createProgress.Bind(srv)
+			pushes.Bind(srv)
+			relay.Bind(srv.Relay())
+			clicks.Bind(srv)
+			clients.Bind(srv)
 		},
 		Background:        background,
 		CloseWatchers:     fleet.CloseWatchers,
@@ -2526,24 +2356,27 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		DrainStarts:       fleet.DrainStarts,
 		DrainLandings:     deployer.DrainLandings,
 		DrainMerges:       mergeOrchestrator.Drain,
-		Notices: newNoticeLifetime(func(ctx context.Context) {
-			runNotifiers(ctx,
-				func(ctx context.Context) { queueNotices.Run(ctx, routed) },
-				func(ctx context.Context) { derivedNotices.Run(ctx, routed) },
-				func(ctx context.Context) { configMonitor.Run(ctx, routed) },
-				func(ctx context.Context) { followNotices.Run(ctx, routed) },
-				func(ctx context.Context) { gathers.Run(ctx, routed) },
-				func(ctx context.Context) { mainSync.Run(ctx, routed) },
-				intakeRetirements.Run,
-				standingFinishes.Run,
-				bypassTurnEnds.Run)
-		}),
+		Notices:           notices,
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
 		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
 		StateAlone:        freshBootAlone(p.Opts.joining != "", rolloutController),
-	}, nil
+	}
+	_, compacts := enqueueCompactions.Load()
+	_, tellsMerges := mergeMover.Load()
+	if err := requireConnections(
+		connection{"the merge drain at its exit", built.DrainMerges != nil},
+		connection{"the merge queue its cold gates tell", coldGates != nil},
+		connection{"the prompt handler its enqueue compactions ask", compacts},
+		connection{"the merge queue its lease edges tell", tellsMerges},
+	); err != nil {
+		return nil, err
+	}
+	log.Debug(graphOperation, "the component graph is built", dlog.Context{
+		"joining": p.Opts.joining != "",
+	})
+	return built, nil
 }
 
 // envMultiRepoRoot selects the multi-repo account root for a workspace under
@@ -2680,7 +2513,14 @@ func firstNonEmpty(values ...string) string {
 // conversion lives HERE because internal/workspace sits below internal/server
 // and cannot name its types: the composition root is the one place that knows
 // both sides.
-type hostSessionFacts struct{ fleet *workspace.Fleet }
+type hostSessionFacts struct{ fleet hostSessionFleet }
+
+// hostSessionFleet is the slice of the session fleet the host view's facts are
+// read from (workspace.Fleet).
+type hostSessionFleet interface {
+	HostSessionFacts(ws ids.WorkspaceID) (workspace.HostSessionFacts, bool)
+	ColdGateShown(ws ids.WorkspaceID) bool
+}
 
 func (h hostSessionFacts) HostSessionFacts(ws ids.WorkspaceID) (server.HostFacts, bool) {
 	facts, live := h.fleet.HostSessionFacts(ws)
@@ -2764,23 +2604,6 @@ func turnInFlight(fleet *workspace.Fleet) func(ids.WorkspaceID) (ids.TurnID, boo
 	}
 }
 
-// FakeShimsEnv forces every shim spawn into the shim's offline scripted SDK
-// WITHOUT putting the whole stack in fake mode. It is a TEST HOOK, and the one
-// seam that lets a suite exercise a REAL vendor call site — the classifier's
-// headless run — against a live session: whole-stack fake mode makes the
-// classifier scripted too, and turning it off makes the shim spawn a vendor
-// call the guard refuses before any session exists.
-//
-// It can only turn fake ON. Nothing about it can make a production spawn less
-// fake than the contract already says it is.
-const FakeShimsEnv = "ZETTEL_FAKE_SHIMS"
-
-// fakeShims reports whether the shim-only fake hook is set.
-func fakeShims() bool {
-	value := os.Getenv(FakeShimsEnv)
-	return value != "" && value != "0" && !strings.EqualFold(value, "false")
-}
-
 // buildJudge builds the interjection classifier: the scripted one under the
 // whole stack's fake mode, the vendor-backed one otherwise. The vendor guard
 // refuses the real one when vendor calls are forbidden, which is why it is
@@ -2790,6 +2613,12 @@ func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headles
 		return classifier.NewFake(), nil
 	}
 	return classifier.New(guard, runner, promptsDir, log, clock.System{})
+}
+
+// buildClassifierPrompt builds the routing brief's updater over the prompts
+// directory the classifier reads its brief from.
+func buildClassifierPrompt(runner headless.Runner, git classifierupdate.Git, paths paths, log dlog.Logger) (*classifierupdate.Updater, error) {
+	return classifierupdate.New(runner, git, classifierupdate.OnDisk{}, paths.PromptsDir, log)
 }
 
 // buildImperativeJudge builds the judge of whether a prompt to a workspace
@@ -2815,71 +2644,6 @@ func (n refusalNoter) NoteRefusal(ws ids.WorkspaceID) {
 		return
 	}
 	(*n.ref).NoteRefusal(ws)
-}
-
-// MergeCapturePauseEnv is a TEST-ONLY knob naming a rendezvous file. When it
-// is set, a merge run — right after it captured and ended the user's displaced
-// turn — creates that file and then blocks forever, which is the only way a
-// suite can hold a daemon inside the window a crash has to land in for the
-// boot recovery of displaced turns to have anything to do. UNSET IN
-// PRODUCTION: with no rendezvous named, the merge orchestrator gets a nil
-// pause and the code below is never reached.
-const MergeCapturePauseEnv = "ZETTEL_MERGE_PAUSE_AFTER_CAPTURE"
-
-// capturePause builds the test-only admission pause, or nil when the knob
-// names no rendezvous. A rendezvous file that cannot be created is an ERROR
-// and the run is NOT held: a pause whose signal never reached the test would
-// hang the suite with nothing said about why.
-func capturePause(log dlog.Logger) merge.AdmissionPause {
-	const op = "daemon.merge.capture_pause"
-	path := os.Getenv(MergeCapturePauseEnv)
-	if path == "" {
-		return nil
-	}
-	return func(ctx context.Context, ws ids.WorkspaceID) {
-		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path}
-		if err := os.WriteFile(path, []byte(string(ws)), 0o644); err != nil {
-			log.Error(op, "the merge capture rendezvous file could not be written; the run is not held",
-				dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path, "error": err.Error()})
-			return
-		}
-		log.Info(op, "holding the merge run after the displaced capture", fields)
-		<-ctx.Done()
-	}
-}
-
-// MergeTerminalPauseEnv names the rendezvous file the TEST-ONLY terminal pause
-// writes and then holds a merge run on, inside its terminal and before its
-// first durable stamp. It is what lets a suite stop the daemon exactly in the
-// window the shutdown drain covers. UNSET IN PRODUCTION: with no rendezvous
-// named, the orchestrator gets a nil pause and the code below is never
-// reached.
-const MergeTerminalPauseEnv = "ZETTEL_MERGE_PAUSE_IN_TERMINAL"
-
-// terminalPause builds the test-only terminal pause, or nil when the knob
-// names no rendezvous. It holds on the SERVING lifetime rather than on the
-// run's own context — the run's context is the pump's, which nothing cancels —
-// so the held terminal resumes the instant the daemon starts its orderly exit,
-// which is the whole point: the stamps then race the store's close, and the
-// drain is what decides the outcome. A rendezvous file that cannot be written
-// is an ERROR and the run is NOT held, because a pause whose signal never
-// reached the test would hang the suite with nothing said about why.
-func terminalPause(serving context.Context, log dlog.Logger) merge.AdmissionPause {
-	const op = "daemon.merge.terminal_pause"
-	path := os.Getenv(MergeTerminalPauseEnv)
-	if path == "" {
-		return nil
-	}
-	return func(_ context.Context, ws ids.WorkspaceID) {
-		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path}
-		if err := os.WriteFile(path, []byte(string(ws)), 0o644); err != nil {
-			log.Error(op, "the merge terminal rendezvous file could not be written; the run is not held",
-				dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path, "error": err.Error()})
-			return
-		}
-		log.Info(op, "holding the merge run inside its terminal", fields)
-		<-serving.Done()
-	}
 }
 
 // HoldoutWarnEnv compresses the rollout's never-free holdout warning cadence
@@ -2942,184 +2706,6 @@ func resolveAdoptAwaitsParticipants(contracts envc.Contracts, value string) (boo
 		return true, nil
 	default:
 		return false, fmt.Errorf("zettel: %s=%q is not 1", rollout.EnvTestAdoptAwaitsParticipants, value)
-	}
-}
-
-// envHandoverFactsBound overrides rollout.DefaultFactsBound. It exists for
-// the integration suite, whose subject includes an adopted shim that never
-// re-announces its session facts.
-const envHandoverFactsBound = "ZETTEL_HANDOVER_FACTS_BOUND"
-
-// resolveFactsBound reads the mid-work adoption's facts bound override. Empty
-// is rollout.DefaultFactsBound; a malformed or non-positive value is a
-// REFUSAL, as every duration knob's is.
-func resolveFactsBound(value string) (time.Duration, error) {
-	return resolveDurationKnob(envHandoverFactsBound, value, rollout.DefaultFactsBound)
-}
-
-// faultSurfaces is the health package's fault sink: every fault is drawn on
-// the footer, and the loud ones are in the standing loud faults every Emacs
-// is told. It
-// translates the health verdict into each resolver's own vocabulary and adds
-// nothing: the partition and the lines are health's, the drawing theirs.
-type faultSurfaces struct {
-	footer  footer.Resolver
-	sidebar sidebar.Resolver
-	loud    *health.LoudFaults
-	// feed takes the network fault's edges, so a connection-failed card
-	// leaves the feed when the connection is back. It is attached once the
-	// feed is built (attachFeed), which it is before any session watcher, the
-	// only source of a network fault, exists.
-	feed networkFaultFeed
-
-	mu sync.Mutex
-	// onLoud are the open faults told to Emacs as loud, so a close retracts
-	// exactly those.
-	onLoud map[ids.FaultID]bool
-	// onFeed are the open network faults told to the feed, so only their
-	// close reaches it. THE FEED CLOSES FAULTS OF ITS OWN WHILE HOLDING ITS
-	// LOCK (a turn start closes its edge's faults), so passing it every
-	// close would re-enter that lock; a network fault closes only on the
-	// shim diagnostics' edge, never from inside the feed.
-	onFeed map[ids.FaultID]bool
-}
-
-// faultSinks tells every sink of each fault, in order: the one fault hook
-// (health.ObserveFaults) feeds more than one owner.
-type faultSinks []health.FaultSink
-
-func (sinks faultSinks) FaultOpened(ws ids.WorkspaceID, line health.FaultLine) {
-	for _, sink := range sinks {
-		sink.FaultOpened(ws, line)
-	}
-}
-
-func (sinks faultSinks) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
-	for _, sink := range sinks {
-		sink.FaultClosed(ws, id)
-	}
-}
-
-// observeFaults wraps the state client so every fault opened or closed through
-// it reaches both of the graph's sinks, the fault surfaces and the network's
-// state, and answers the surfaces for the feed to be attached to. The surfaces
-// come from here alone, so a graph that left either sink out would not compile.
-func observeFaults(db wsm.DB, f footer.Resolver, s sidebar.Resolver, loud *health.LoudFaults, network health.FaultSink, log dlog.Surfaces) (wsm.DB, *faultSurfaces) {
-	surfaces := newFaultSurfaces(f, s, loud)
-	return health.ObserveFaults(db, faultSinks{surfaces, network}, log), surfaces
-}
-
-func newFaultSurfaces(f footer.Resolver, s sidebar.Resolver, loud *health.LoudFaults) *faultSurfaces {
-	return &faultSurfaces{footer: f, sidebar: s, loud: loud, onLoud: map[ids.FaultID]bool{}, onFeed: map[ids.FaultID]bool{}}
-}
-
-// networkFaultFeed is the slice of the feed the network fault's edges reach
-// (feed.Resolver).
-type networkFaultFeed interface {
-	NetworkFaultOpened(ws ids.WorkspaceID, id string)
-	NetworkFaultClosed(ws ids.WorkspaceID, id string)
-}
-
-// feedAttached is the proof that the fault surfaces hold the feed. Only
-// attachFeed makes one that counts, and the health reporter, which opens every
-// network fault, is not bound without it (healthForwarder.bind).
-type feedAttached struct{ feed networkFaultFeed }
-
-// attachFeed hands the surfaces the feed, which is built after the store the
-// surfaces observe. A feed that is nil is a wiring defect.
-func (f *faultSurfaces) attachFeed(feed networkFaultFeed) feedAttached {
-	if feed == nil {
-		panic("zettel: the fault surfaces were attached to no feed")
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.feed = feed
-	return feedAttached{feed: feed}
-}
-
-// networkFeed answers the attached feed. A network fault reaching the
-// surfaces before the feed is attached is a wiring defect: only a session
-// watcher raises one, and every watcher is built after the feed.
-func (f *faultSurfaces) networkFeed() networkFaultFeed {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.feed == nil {
-		panic("zettel: a network fault reached the fault surfaces before the feed was attached")
-	}
-	return f.feed
-}
-
-// FaultOpened puts a standing fault on the workspace's strip, or on every
-// strip when the fault is daemon-scoped, and tells every Emacs when it is
-// loud.
-func (f *faultSurfaces) FaultOpened(ws ids.WorkspaceID, line health.FaultLine) {
-	f.footer.OpenFault(ws, footer.Fault{
-		ID:        string(line.ID),
-		Kind:      line.Kind,
-		Status:    string(line.Cell.Status),
-		SubStatus: line.Cell.SubStatus,
-		Cause:     line.Cell.Cause,
-		Detail:    line.Detail,
-		At:        line.At,
-	})
-	// THE ROSTER TAKES THE NETWORK FAULT FROM THE SAME DOOR, so the footer's
-	// network_fault and the roster's never stand on different facts. Every
-	// other domain reaches the roster by its own edges (the link, the
-	// vendor-start run).
-	if line.Cell.Status == health.FaultStatusNetworkFault && ws != "" {
-		f.sidebar.NetworkFaultOpened(ws, string(line.ID))
-		feed := f.networkFeed()
-		f.mu.Lock()
-		f.onFeed[line.ID] = true
-		f.mu.Unlock()
-		feed.NetworkFaultOpened(ws, string(line.ID))
-	}
-	// ONLY A DAEMON-SCOPED FAULT is loud: health.FaultLoudLine states no
-	// line for any other.
-	if line.Loud == "" || ws != "" {
-		return
-	}
-	f.mu.Lock()
-	f.onLoud[line.ID] = true
-	f.mu.Unlock()
-	f.loud.Opened(line)
-}
-
-// FaultClosed retracts it again, from Emacs's loud faults too when it was
-// told there.
-func (f *faultSurfaces) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
-	f.footer.CloseFault(ws, string(id))
-	if ws != "" {
-		f.sidebar.FaultClosed(ws, string(id))
-		f.mu.Lock()
-		told := f.onFeed[id]
-		delete(f.onFeed, id)
-		f.mu.Unlock()
-		if told {
-			f.networkFeed().NetworkFaultClosed(ws, string(id))
-		}
-	}
-	f.mu.Lock()
-	loud := f.onLoud[id]
-	delete(f.onLoud, id)
-	f.mu.Unlock()
-	if loud {
-		f.loud.Closed(id)
-	}
-}
-
-// shimLoading tells the held section and the roster a bring-up began or
-// ended, from the fleet's step (owner rulings, 2026-10-28): a prompt held for
-// the session reads "after loading", and the row's name wears the reviving
-// shimmer, while a shim loads.
-func shimLoading(held interface{ SetShimLoading(ids.WorkspaceID, bool) }, roster interface{ SetReviving(ids.WorkspaceID, bool) }, ws ids.WorkspaceID, step opentabs.Step) {
-	switch {
-	case step.Begins():
-		held.SetShimLoading(ws, true)
-		roster.SetReviving(ws, true)
-	case step.Ends():
-		held.SetShimLoading(ws, false)
-		roster.SetReviving(ws, false)
 	}
 }
 
@@ -3528,16 +3114,6 @@ const opGNSAuth = "daemon.gnsauth.compose"
 
 // gnsEnv is the GNS environment the daemon keeps signed in.
 const gnsEnv = "production"
-
-// onBothStatusSurfaces answers one setter of a per-workspace fact that tells
-// the footer's SET first and then the roster's, so the two status surfaces
-// never stand on different facts: the roster projects the footer's status.
-func onBothStatusSurfaces(footerSet, rosterSet func(ids.WorkspaceID, bool)) func(ids.WorkspaceID, bool) {
-	return func(ws ids.WorkspaceID, on bool) {
-		footerSet(ws, on)
-		rosterSet(ws, on)
-	}
-}
 
 // noElders is the last-daemon latch of a daemon that never joined: no older
 // daemon of its state root runs, so it is closed from the start.

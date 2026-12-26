@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,8 @@ import (
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/wsm"
+
+	"google.golang.org/protobuf/proto"
 )
 
 // ---- the harness ----
@@ -547,13 +550,52 @@ func rowIDs(rows []*frontendv1.FeedRow) []string {
 
 // ---- the resolver's own surface ----
 
-func TestNewRefusesWithoutALogSurface(t *testing.T) {
-	// Arrange, Act.
-	_, err := New(Deps{Instance: testInstance, WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", nil }})
+// requiredDeps is the least newResolver accepts, over LOG: the collaborators
+// it refuses to be built without, each a fake that records nothing a test
+// reads.
+func requiredDeps(log *dlog.TestLogger) Deps {
+	return Deps{
+		Instance:      testInstance,
+		Log:           &fakeSurfaces{log: log},
+		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
+		TurnAddresses: noAddresses,
+		EntryPlaced:   func(ids.WorkspaceID, string, *frontendv1.FeedId) {},
+		Faults:        &fakeFaults{},
+		WorkspaceName: func(ws ids.WorkspaceID) (string, error) { return "name-of-" + string(ws), nil },
+	}
+}
 
-	// Assert.
-	if err == nil {
-		t.Fatal("New succeeded with no log surface, want a refusal")
+// TestNewRefusesEachMissingDependency pins the wiring: a feed the program
+// forgot to connect refuses to be built, by the missing part's name, rather
+// than drawing without it. A footer never told where an entry was drawn
+// (EntryPlaced) once had only an integration test to notice it.
+func TestNewRefusesEachMissingDependency(t *testing.T) {
+	tests := []struct {
+		field string
+		blank func(*Deps)
+	}{
+		{"Deps.Log", func(d *Deps) { d.Log = nil }},
+		{"Deps.Instance", func(d *Deps) { d.Instance = "" }},
+		{"Deps.WorkspaceDir", func(d *Deps) { d.WorkspaceDir = nil }},
+		{"Deps.TurnAddresses", func(d *Deps) { d.TurnAddresses = nil }},
+		{"Deps.EntryPlaced", func(d *Deps) { d.EntryPlaced = nil }},
+		{"Deps.Faults", func(d *Deps) { d.Faults = nil }},
+		{"Deps.WorkspaceName", func(d *Deps) { d.WorkspaceName = nil }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.field, func(t *testing.T) {
+			// Arrange.
+			deps := requiredDeps(dlog.NewTestLogger())
+			tc.blank(&deps)
+
+			// Act.
+			r, err := New(deps)
+
+			// Assert.
+			if err == nil || !strings.Contains(err.Error(), tc.field+" is required") {
+				t.Fatalf("New = (%v, %v), want a refusal naming %s", r, err, tc.field)
+			}
+		})
 	}
 }
 
@@ -576,12 +618,9 @@ func TestNewWatchesTheResolverMutex(t *testing.T) {
 	stalls := &recordingStalls{}
 
 	// Act.
-	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: dlog.NewTestLogger()},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", nil },
-		Stalls:       stalls,
-	})
+	deps := requiredDeps(dlog.NewTestLogger())
+	deps.Stalls = stalls
+	r, err := newResolver(deps)
 
 	// Assert.
 	if err != nil {
@@ -592,14 +631,9 @@ func TestNewWatchesTheResolverMutex(t *testing.T) {
 	}
 }
 
-func TestNewRefusesWithoutAWorkspaceDirResolver(t *testing.T) {
-	// Arrange, Act.
-	_, err := New(Deps{Instance: testInstance, Log: &fakeSurfaces{log: dlog.NewTestLogger()}})
-
-	// Assert.
-	if err == nil {
-		t.Fatal("New succeeded with no workspace-dir resolver, want a refusal")
-	}
+// noAddresses is a Deps.TurnAddresses that has recorded no turn.
+func noAddresses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+	return nil, nil
 }
 
 func TestNewRefusesWithoutADaemonInstance(t *testing.T) {
@@ -618,13 +652,9 @@ func TestNewRefusesWithoutADaemonInstance(t *testing.T) {
 func TestUnresolvableWorkspaceIsRecordedAsAnInvariantViolation(t *testing.T) {
 	// Arrange: a surface whose workspace sink refuses.
 	log := dlog.NewTestLogger()
-	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: log, dirErr: fmt.Errorf("no sink")},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
-		Encode:       testEncode,
-		EncodeFeed:   testEncodeFeed,
-	})
+	deps := requiredDeps(log)
+	deps.Log = &fakeSurfaces{log: log, dirErr: fmt.Errorf("no sink")}
+	r, err := newResolver(deps)
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}
@@ -650,13 +680,10 @@ func TestUnresolvableWorkspaceIsRecordedAsAnInvariantViolation(t *testing.T) {
 func TestAWorkspaceWhoseDirectoryIsGoneLogsCentrallyWithNoError(t *testing.T) {
 	// Arrange: a closed workspace's worktree was removed.
 	log := dlog.NewTestLogger()
-	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: log, dirErr: fmt.Errorf("resolve workspace: %w", dlog.ErrWorkspaceDirGone)},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "/tmp/gone", nil },
-		Encode:       testEncode,
-		EncodeFeed:   testEncodeFeed,
-	})
+	deps := requiredDeps(log)
+	deps.Log = &fakeSurfaces{log: log, dirErr: fmt.Errorf("resolve workspace: %w", dlog.ErrWorkspaceDirGone)}
+	deps.WorkspaceDir = func(ids.WorkspaceID) (string, error) { return "/tmp/gone", nil }
+	r, err := newResolver(deps)
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}
@@ -719,13 +746,9 @@ func TestAWorkspaceLookupFailureIsClassifiedByItsCause(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			r, err := newResolver(Deps{
-				Instance:     testInstance,
-				Log:          &fakeSurfaces{log: log},
-				WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", tc.cause },
-				Encode:       testEncode,
-				EncodeFeed:   testEncodeFeed,
-			})
+			deps := requiredDeps(log)
+			deps.WorkspaceDir = func(ids.WorkspaceID) (string, error) { return "", tc.cause }
+			r, err := newResolver(deps)
 			if err != nil {
 				t.Fatalf("newResolver: %v", err)
 			}
@@ -1015,6 +1038,43 @@ func TestStandingTokenIsRetrievableAndNeverOnTheRow(t *testing.T) {
 	}
 }
 
+// TestServedPermissionAnswersTheAskingAgentAndItsOffer covers the two facts an
+// answer is delivered with, neither of which the client sends back: the agent
+// that asked, here not the main one, and the grant it offered.
+func TestServedPermissionAnswersTheAskingAgentAndItsOffer(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	created := &conversationv1.AgentId{Value: "agent-sub"}
+	h.spawnSubagent("unit-1", created, "general-purpose", "")
+	offered := &conversationv1.AgentPermissionStanding{
+		Changes: []*conversationv1.AgentPermissionChange{{
+			Destination: conversationv1.AgentPermissionDestination_AGENT_PERMISSION_DESTINATION_SESSION,
+		}},
+	}
+	h.resolver.OnPermission(testWorkspace, created, &conversationv1.AgentPermission{
+		Id: &conversationv1.AgentPermissionId{Value: "ask-1"},
+		Result: &conversationv1.AgentPermission_Start{Start: &conversationv1.AgentPermissionStart{
+			Prompt:          &conversationv1.AgentPermissionPrompt{Title: "Claude wants to run ls"},
+			OfferedStanding: offered,
+			StartedAt:       &conversationv1.AgentActivityStartedAt{AtMs: h.nowMs},
+		}},
+	}, nil, nil)
+
+	// Act.
+	agent, standing, ok := h.resolver.ServedPermission(testWorkspace, "ask-1")
+
+	// Assert.
+	if !ok {
+		t.Fatal("ServedPermission reported no such ask, want the drawn one")
+	}
+	if agent.GetValue() != "agent-sub" {
+		t.Fatalf("asking agent = %q, want the subagent that asked", agent.GetValue())
+	}
+	if !proto.Equal(standing, offered) {
+		t.Fatalf("standing = %v, want the offered grant %v", standing, offered)
+	}
+}
+
 func TestStandingForReportsAbsenceWhenNoneWasOffered(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
@@ -1294,6 +1354,61 @@ func TestEachWorkspaceHoldsItsOwnFeedUniverse(t *testing.T) {
 	h.resolver.mu.Unlock()
 	if otherRows != 1 {
 		t.Fatalf("ws-2 rows = %d, want 1", otherRows)
+	}
+}
+
+// TestOverlappingTurnsOfSeveralWorkspacesEachDrawOnTheirOwnFeed runs several
+// workspaces' turns at once through one resolver: every turn is open before
+// any answers, and every one has answered before any ends. Each feed holds its own
+// prompt and answer, and no other workspace's.
+func TestOverlappingTurnsOfSeveralWorkspacesEachDrawOnTheirOwnFeed(t *testing.T) {
+	// Arrange.
+	const workspaces = 4
+	h := newHarness(t)
+	ws := func(i int) ids.WorkspaceID { return ids.WorkspaceID(fmt.Sprintf("ws-at-once-%d", i)) }
+	prompt := func(i int) string { return fmt.Sprintf("work %d", i) }
+	answer := func(i int) string { return fmt.Sprintf("answer of workspace %d", i) }
+	turnID := func(i int) ids.TurnID { return ids.TurnID(fmt.Sprintf("turn-%d", i)) }
+	unit := func(i int) string { return fmt.Sprintf("unit-%d", i) }
+
+	// Act: every workspace's turn opens before any answers, and every one has
+	// answered before any ends, so all the turns are open at once.
+	for i := range workspaces {
+		h.resolver.OnMainAgent(ws(i), mainAgent())
+		h.resolver.OnPrompt(ws(i), mainAgent(), &conversationv1.AgentPrompt{
+			Id:     &conversationv1.TurnId{Value: string(turnID(i))},
+			Agent:  mainAgent(),
+			Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
+			Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
+				Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: prompt(i)}},
+			}}}},
+		}, nil)
+	}
+	for i := range workspaces {
+		h.resolver.OnActivity(ws(i), mainAgent(), responseSuccessActivity(unit(i), answer(i)), &conversationv1.TurnId{Value: string(turnID(i))}, nil)
+	}
+	for i := range workspaces {
+		turn := turnID(i)
+		h.resolver.OnAgentTerminal(ws(i), mainAgent(), &turn, completedWith(unit(i)), nil, nil)
+	}
+
+	// Assert.
+	for i := range workspaces {
+		var prompts, answers []string
+		for _, row := range h.rootRowsOf(ws(i)) {
+			if row.GetUserPrompt() != nil {
+				prompts = append(prompts, row.GetTurn().GetValue())
+			}
+			if said := row.GetActivity().GetResponse().GetSuccess().GetProse().GetProse().GetSource().GetMarkdown(); said != "" {
+				answers = append(answers, said)
+			}
+		}
+		if want := []string{fmt.Sprintf("turn-%d", i)}; !slices.Equal(prompts, want) {
+			t.Fatalf("%s draws the prompts of %v, want %v alone", ws(i), prompts, want)
+		}
+		if want := []string{answer(i)}; !slices.Equal(answers, want) {
+			t.Fatalf("%s draws the answers %v, want %v alone", ws(i), answers, want)
+		}
 	}
 }
 

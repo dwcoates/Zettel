@@ -316,8 +316,8 @@ func Save(path string, s *State) error {
 	// truncates and then writes, and a fake git the harness SIGKILLs with its
 	// daemon's group between the two left an EMPTY fixture: every later git
 	// (a successor daemon's) read an empty world and answered "not a git
-	// repository" (TestAPromptSentRightAfterABootOverADeadShimIsDelivered,
-	// "no default branch could be determined", 2026-10-12). A temp file in the
+	// repository" (a boot over a dead shim, "no default branch could be
+	// determined", 2026-10-12). A temp file in the
 	// same directory renamed over it is either the old world or the new one.
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {

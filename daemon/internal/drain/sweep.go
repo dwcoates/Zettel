@@ -357,9 +357,7 @@ func (c *controller) parkOnce(ctx context.Context, log dlog.Logger, ws ids.Works
 		// inside the stand-down window is held against this lease, and the
 		// release alone changes a row the queue is not watching — so without
 		// this the prompt that should have REVIVED the session waits forever.
-		if c.deps.LeaseChanged != nil {
-			c.deps.LeaseChanged(ws)
-		}
+		c.leaseChanged(ws)
 		// AND THE HOST VIEW IS STALE UNTIL SOMETHING RECOMPOSES IT. The
 		// composer arm was `draining` for as long as this lease stood, the
 		// last push every host client received was taken while it was held,
@@ -545,9 +543,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	// answer. What they change is that the footer's `disconnected` step stops
 	// calling the deliberate stand-down a dead link, which is what reopens the
 	// webapp's composer for the prompt that revives the session.
-	if c.deps.SetParked != nil {
-		c.deps.SetParked(ws, true)
-	}
+	c.deps.SetParked(ws, true)
 	// THE ROSTER'S ARM FOR THIS ROW IS A FUNCTION OF THE RECORD ABOVE. The
 	// roster resolver reads the session terminal to know a park from a fault,
 	// and it publishes on the events it is handed -- the last of which, the
@@ -561,11 +557,9 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	// and reporting it as refused would leave the sweep retrying a session
 	// that is already stood down. The stale view is the defect, and the
 	// record is what names it.
-	if c.deps.PublishRegistry != nil {
-		if err := c.deps.PublishRegistry(ctx); err != nil {
-			log.Error(why.op, "could not republish the roster after the park",
-				dlog.WithCause(fields, err))
-		}
+	if err := c.deps.PublishRegistry(ctx); err != nil {
+		log.Error(why.op, "could not republish the roster after the park",
+			dlog.WithCause(fields, err))
 	}
 	log.Log(dlog.LevelInfo, why.op, why.done, fields)
 	return parkDone

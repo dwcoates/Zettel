@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
 	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -176,6 +177,14 @@ func newInProcess(t *testing.T) *inProcess {
 		Painter:        painter,
 		StripSentinels: prompts.SentinelStripper(log),
 		ResolveImage:   resolveImage,
+		TurnAddresses: func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+			return nil, nil
+		},
+		// NO SCENARIO'S GOLDEN HOLDS a footer row, a fault or another
+		// workspace's name, so the drive answers each with nothing.
+		EntryPlaced:   func(ids.WorkspaceID, string, *frontendv1.FeedId) {},
+		Faults:        nopFaults{},
+		WorkspaceName: func(ids.WorkspaceID) (string, error) { return "scenario", nil },
 	})
 	if err != nil {
 		t.Fatalf("build the feed resolver: %v", err)
@@ -393,3 +402,15 @@ func (d *inProcess) warnings() []string {
 	}
 	return out
 }
+
+// nopFaults is the feed's fault recorder in process: it keeps nothing, since
+// a fault is drawn on the footer, which no feed golden holds.
+type nopFaults struct{}
+
+func (nopFaults) OpenFault(context.Context, wsm.Fault) (ids.FaultID, error) { return "fault", nil }
+
+func (nopFaults) CloseFault(context.Context, ids.FaultID, time.Time) error { return nil }
+
+func (nopFaults) OpenFaults(context.Context, wsm.FaultScope) ([]wsm.Fault, error) { return nil, nil }
+
+func (nopFaults) FaultRecorded(context.Context, wsm.FaultMatch) (bool, error) { return false, nil }

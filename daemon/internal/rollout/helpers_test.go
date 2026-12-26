@@ -1856,6 +1856,20 @@ func (h *harness) linkedWorkspace(t *testing.T) (ids.WorkspaceID, string) {
 	return h.workspaceAt(t, t.TempDir(), repoDir)
 }
 
+// neverStartedWorkspace registers an open workspace whose session was never
+// started: the registry holds it and no session record names it.
+func (h *harness) neverStartedWorkspace(t *testing.T) ids.WorkspaceID {
+	t.Helper()
+	dir := t.TempDir()
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
+	})
+	if err != nil {
+		t.Fatalf("RegisterWorkspace: %v", err)
+	}
+	return ws.ID
+}
+
 // workspaceAt registers the workspace at dir, in the repository whose main
 // checkout is repoDir, served by this daemon with a live shim (serveLive).
 func (h *harness) workspaceAt(t *testing.T, dir, repoDir string) (ids.WorkspaceID, string) {

@@ -402,53 +402,11 @@ func (r *Repo) ScriptConflict(worktreeDir, branch string, paths ...string) {
 	})
 }
 
-// ScriptRebaseConflict makes replaying branch's commit at the 1-based place
-// commit stop on these paths, the first time the merge queue's rebase meets it.
-func (r *Repo) ScriptRebaseConflict(branch string, commit int, paths ...string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		s.Conflicts = append(s.Conflicts, &fakegit.Conflict{Dir: r.Dir, Branch: branch, Paths: paths, RebaseCommit: commit})
-	})
-}
-
-// ResolveConflicts clears the conflicted paths in one worktree, as an agent
-// that resolved them and `git add`ed them leaves it.
-func (r *Repo) ResolveConflicts(worktreeDir string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		wt := r.state(s).Worktree(worktreeDir)
-		if wt == nil {
-			r.t.Fatalf("harness: %s is not a worktree of %s", worktreeDir, r.Dir)
-		}
-		wt.Conflicted = nil
-	})
-}
-
 // RebaseInProgress reports whether a rebase stands in one worktree.
 func (r *Repo) RebaseInProgress(worktreeDir string) bool {
 	r.t.Helper()
 	wt := r.state(r.w.read()).Worktree(worktreeDir)
 	return wt != nil && wt.Rebase != nil
-}
-
-// SetCommitAuthor scripts commit sha as authored (and, the replay aside,
-// committed) by name <email> instead of the harness identity: what a commit
-// made under another identity, or an outside contributor's, carries.
-func (r *Repo) SetCommitAuthor(sha, name, email string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		c := s.Commits[sha]
-		if c == nil {
-			r.t.Fatalf("harness: no commit %s to set the author of", sha)
-		}
-		c.Author, c.AuthorEmail = name, email
-	})
-}
-
-// BranchHead answers the commit a branch points at.
-func (r *Repo) BranchHead(branch string) string {
-	r.t.Helper()
-	return r.state(r.w.read()).BranchHeads[branch]
 }
 
 // AdvanceOrigin puts one commit on origin's BRANCH that the local branch
@@ -629,20 +587,6 @@ func (r *Repo) SetPaths(sha string, paths ...string) {
 	})
 }
 
-// SetDirty scripts a worktree's cleanliness, which is what `status --porcelain`
-// answers from. An unclean merge target is the state a restart refuses to
-// resume a merge into.
-func (r *Repo) SetDirty(worktreeDir string, dirty bool) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		wt := r.state(s).Worktree(worktreeDir)
-		if wt == nil {
-			r.t.Fatalf("harness: %s is not a worktree of %s", worktreeDir, r.Dir)
-		}
-		wt.Dirty = dirty
-	})
-}
-
 // IdleWorktree makes a linked worktree look untouched since at, as the
 // landed-worktree reaper reads it: the worktree's admin files (HEAD, index and
 // the HEAD reflog, in the directory the scripted `rev-parse --absolute-git-dir`
@@ -659,49 +603,6 @@ func (r *Repo) IdleWorktree(dir string, at time.Time) {
 	for _, name := range []string{"HEAD", "index", filepath.Join("logs", "HEAD")} {
 		r.writeAged(filepath.Join(admin, name), reflogEntries(at), at)
 	}
-}
-
-// BornWorktree makes a linked worktree look created at at, as the reaper's
-// expiry rule reads it: the `commondir` file `worktree add` writes once into
-// the worktree's admin directory carries that mtime.
-func (r *Repo) BornWorktree(dir string, at time.Time) {
-	r.t.Helper()
-	admin, ok := r.w.read().GitDirOf(dir)
-	if !ok {
-		r.t.Fatalf("harness: %s is not a fake worktree", dir)
-	}
-	r.writeAged(filepath.Join(admin, "commondir"), "../..\n", at)
-}
-
-// ActiveEvery writes the main worktree's HEAD reflog with one entry every step
-// from `from` up to and including `to`: a repository somebody worked in
-// steadily over that span, as the reaper's expiry rule reads it.
-func (r *Repo) ActiveEvery(from, to time.Time, step time.Duration) {
-	r.t.Helper()
-	var instants []time.Time
-	for at := from; !at.After(to); at = at.Add(step) {
-		instants = append(instants, at)
-	}
-	common := r.state(r.w.read()).CommonDir
-	r.writeAged(filepath.Join(common, "logs", "HEAD"), reflogEntries(instants...), to)
-}
-
-// Ref answers the commit a full ref other than a branch points at, and
-// whether it exists.
-func (r *Repo) Ref(name string) (string, bool) {
-	r.t.Helper()
-	sha, ok := r.state(r.w.read()).Refs[name]
-	return sha, ok
-}
-
-// ParentOf answers a commit's first parent, empty for a root or unknown one.
-func (r *Repo) ParentOf(sha string) string {
-	r.t.Helper()
-	c := r.w.read().Commits[sha]
-	if c == nil || len(c.Parents) == 0 {
-		return ""
-	}
-	return c.Parents[0]
 }
 
 // Refs answers every full ref other than a branch the fake created.

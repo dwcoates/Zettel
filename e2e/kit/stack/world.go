@@ -51,34 +51,11 @@ import (
 // reusing it as-is.
 const DefaultTimeout = harness.DefaultTimeout
 
-// HandoverChainTimeout bounds the restart/adoption/handover tests that chain
-// a SECOND real process boot onto the same context (adoption_e2e_test.go).
+// HandoverChainTimeout bounds the steps that chain a SECOND real process boot
+// onto the same context (deploy_e2e_test.go, coldgate_e2e_test.go).
 // Reused verbatim from harness — see its doc comment; the shape (two real
 // process lifecycles on one budget) matches exactly.
 const HandoverChainTimeout = harness.HandoverChainTimeout
-
-// AdoptionChainTimeout is HandoverChainTimeout under the name the adoption
-// area uses at its call sites: a restart/adoption test chains a second real
-// zettel boot onto the same context, exactly the shape
-// HandoverChainTimeout's doc comment describes. Kept as a distinct name (not
-// a re-mint of the value) so an adoption test reads self-documenting at the
-// call site without the reader having to know the handover family shares its
-// budget.
-const AdoptionChainTimeout = HandoverChainTimeout
-
-// StoreOutageWindow bounds the degraded-state tests (degradedstate_e2e_test.go)
-// that provoke a REAL store outage with Store.Stop/StartSameDB. Derived the
-// same way the sidecar's own integration suite derived
-// UnownedSpoolWindow=200ms ("a subject that is not ABOUT the hold would
-// simply time out inside it; subjects that ARE about the hold set their own
-// window") — this suite's degraded-state test IS about the outage, so it
-// gets its own window rather than DefaultTimeout. The sidecar's own
-// UnownedSpoolWindow constant is reused directly as the sidecar's outage
-// tolerance (see Sidecar's defaultSidecarOpts below); this constant is the
-// TEST's own budget for observing the daemon's shim-degraded fact and its
-// clearing, one order of magnitude above the sidecar's own window so the
-// test's wait is never the tighter of the two bounds.
-const StoreOutageWindow = 2 * time.Second
 
 // unownedSpoolWindow is this suite's own copy of the sidecar's real
 // production default divisor, at a value matched to
@@ -111,6 +88,10 @@ type World struct {
 	Sidecar *Sidecar
 	// Learn is the world's real learn (WorldOpts.Learn), or nil.
 	Learn *Learn
+
+	// detachGate is the path a detached shell parks on, or "" when the
+	// world's vendor has no gate (ReleaseDetachedShell).
+	detachGate string
 }
 
 // WorldOpts configures one World. DaemonOpts is forwarded to
@@ -138,62 +119,11 @@ type World struct {
 type WorldOpts struct {
 	DaemonOpts harness.Opts
 
-	// SidecarStaleness tightens the sidecar's OWN LOST-policy windows for a
-	// test that is ABOUT one of them. UNSET (the zero value) leaves every
-	// window at the sidecar's production default, which is what every test
-	// that is not about the policy wants: a 30s grace and a 30m shell
-	// silence simply cannot be reached inside this suite's budget, so an
-	// ordinary world never concludes a run LOST by accident. Set it through
-	// NewWorldWithSidecarStaleness rather than by hand, so the reason a
-	// world runs with a short window is stated at its construction site.
-	SidecarStaleness SidecarStaleness
-
 	// Learn runs a REAL learn beside the daemon, on a socket and a graph of
 	// the world's own, for a test of the chat threads. Unset, the daemon's
 	// learn socket is an unserved path (harness.UnservedLearnEnv), as every
 	// other world's is.
 	Learn bool
-}
-
-// SidecarStaleness is the sidecar's LOST-policy window set, as this suite
-// hands it over (`--stale-grace`, `--stale-shell-silence`,
-// `--stale-agent-silence`, `--stale-workflow-silence`,
-// `--unowned-spool-window`; agent-shim/claude/shim-sidecar/AGENTS.md, "The
-// LOST policy"). A ZERO FIELD IS "LEAVE IT ALONE": the flag is not passed at
-// all, and the sidecar keeps its own production default — never a zero
-// window, which the sidecar refuses at bootstrap anyway.
-//
-// SHORTEN ONLY THE WINDOW A TEST IS ABOUT. The other windows are what stop
-// some OTHER arm reaching a conclusion first and stealing the subject, which
-// is the same rule the sidecar's own integration suite states for its
-// `lostOptions` helper (shim-sidecar/integration/lost_policy_test.go).
-type SidecarStaleness struct {
-	// Grace is how long a VANISHED file is given before its disappearance is
-	// concluded rather than treated as a rename race (file_vanished).
-	Grace time.Duration
-	// ShellSilence is how long a present-but-unchanged SHELL SPOOL may stay
-	// quiet before it is concluded went_silent.
-	ShellSilence time.Duration
-	// AgentSilence is the same window for an agent-kind file.
-	AgentSilence time.Duration
-	// WorkflowSilence is the same window for a workflow journal.
-	WorkflowSilence time.Duration
-	// UnownedSpool is the hold an unclaimed spool sits in before it is tailed
-	// at all. Zero leaves this suite's own default (unownedSpoolWindow),
-	// which NewWorld already applies to every world.
-	UnownedSpool time.Duration
-}
-
-// NewWorldWithSidecarStaleness builds a world whose sidecar runs with the
-// given LOST-policy windows. It is the ONLY intended way to shorten them:
-// the sidecar's production windows (30s grace, 30m shell silence) cannot
-// elapse inside this suite's budget, so the three DetachedLost arms are
-// unreachable without it — and a test that reaches them must say, at its
-// construction site, which window it is buying.
-func NewWorldWithSidecarStaleness(t testing.TB, opts WorldOpts, staleness SidecarStaleness) *World {
-	t.Helper()
-	opts.SidecarStaleness = staleness
-	return NewWorld(t, opts)
 }
 
 // NewWorld builds one test's stack: the real store, the real sidecar, and a
@@ -314,7 +244,6 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 		SpoolRoot:   spoolRoot,
 		LogPath:     filepath.Join(logsDir, "sidecar.log"),
 		StateDir:    stateRoot,
-		Staleness:   opts.SidecarStaleness,
 		LockDir:     lockDir,
 	})
 	if d.LockDir != lockDir {
@@ -329,12 +258,6 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 	w := &World{Daemon: d, Store: store, Sidecar: sidecar, Learn: learn}
 	// Every wait on the world's daemon ends the moment a service the world
 	// runs exits unasked: no wait could be satisfied without it.
-	// A family's store outlives this world's daemon, so only a store of the
-	// world's own is latched to it for a restart.
-	if family == nil {
-		store.latched = d
-	}
-	sidecar.latched = d
 	latchExit(d, "the store", store.exit)
 	latchExit(d, "the sidecar", sidecar.exit)
 	if learn != nil {
@@ -346,8 +269,7 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 	// processes. It therefore observes exactly the state ruling this
 	// GUARANTEE cares about: what died on its OWN, before the test ended,
 	// as opposed to what this world's own teardown is about to kill on
-	// purpose. Store.Stop (and the deliberate restart in
-	// Store.StartSameDB) records the exit as INTENTIONAL by setting
+	// purpose. Store.Stop records the exit as INTENTIONAL by setting
 	// Store.stopped; this assertion is the only reader of that bit that
 	// treats it as authoritative.
 	t.Cleanup(func() { requireServicesOutlivedTheTest(t, store, sidecar, learn) })
@@ -406,8 +328,8 @@ func (w *World) NewRepoWorkspace(t testing.TB) (*harness.Repo, *workspacev1.Work
 	return repo, harness.Register(t, w.Daemon, repo.AddWorktree("ws"))
 }
 
-// RequireOpen sends OpenWorkspace, which spawns the workspace's real shim,
-// and fails t unless the daemon answers a success.
+// RequireOpen sends OpenWorkspace and fails t unless the daemon answers a
+// success. The open starts no session: the first prompt spawns the shim.
 func (w *World) RequireOpen(t testing.TB, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
 	resp, err := w.Client().OpenWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: ws}))
@@ -421,8 +343,7 @@ func (w *World) RequireOpen(t testing.TB, ws *workspacev1.WorkspaceRef) {
 
 // requireServicesOutlivedTheTest fails t if the store, the sidecar or learn
 // (nil in a world that runs none) exited on its own before t's cleanup: one a
-// test stopped on purpose (Store.Stop, Store.StartSameDB) is the test's own
-// doing. Every world's test asks it, an owned World's and a shared World's
+// test stopped on purpose (Store.Stop) is the test's own doing. Every world's test asks it, an owned World's and a shared World's
 // alike.
 func requireServicesOutlivedTheTest(t testing.TB, store *Store, sidecar *Sidecar, learn *Learn) {
 	t.Helper()
@@ -795,8 +716,7 @@ func stopProcess(t testing.TB, name string, cmd *exec.Cmd, exit *processExit, lo
 }
 
 // ===========================================================================
-// Store: the real shim-store, restartable on the same socket + database, for
-// the degraded-state family's real outage window (ruling 2).
+// Store: the real shim-store.
 // ===========================================================================
 
 // Store is one running real shim-store.
@@ -806,20 +726,13 @@ type Store struct {
 	Socket  string
 	DBPath  string
 	LogPath string
-	// lockDir is ZETTEL_LOCK_DIR for this store, kept so StartSameDB
-	// restarts the same process onto the same private dir rather than
-	// re-deriving one.
-	lockDir string
 	Client  storev1connect.ShimStoreClient
 
 	cmd     *exec.Cmd
 	exit    *processExit
 	stopped bool
-	// latched is the daemon a restart's new process is latched to
-	// (latchExit), once the world has one.
-	latched *harness.Daemon
 	// shared is set while the suite's shared World holds this store: no test
-	// may stop or restart it (sharedworld.go).
+	// may stop it (sharedworld.go).
 	shared bool
 }
 
@@ -849,7 +762,6 @@ func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
 		Socket:  socket,
 		DBPath:  dbPath,
 		LogPath: logPath,
-		lockDir: lockDir,
 		Client:  storeClient(socket),
 		cmd:     cmd,
 		exit:    watchProcess(cmd),
@@ -935,11 +847,8 @@ func (s *Store) awaitReady() {
 // disturbing it.
 func (s *Store) Exited() bool { return s.exit.exited() }
 
-// Stop sends SIGTERM and waits for the store to leave. It is ruling 2's real
-// degraded-state control: a test calls this while a session is live, asserts
-// the daemon states the shim-degraded fact, then calls StartSameDB to prove
-// recovery. No test ever fabricates a degraded-state fact — this is the only
-// legitimate way to produce a real one.
+// Stop sends SIGTERM and waits for the store to leave. The shared World's store
+// refuses it.
 func (s *Store) Stop() {
 	s.t.Helper()
 	if s.shared {
@@ -953,31 +862,6 @@ func (s *Store) Stop() {
 	if err := os.Remove(s.Socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		s.t.Errorf("e2e: remove store socket %s: %v", s.Socket, err)
 	}
-}
-
-// StartSameDB relaunches the store on the SAME socket and database path this
-// Store was minted with, and waits for it to become ready again. Pairs with
-// Stop for ruling 2's real outage window.
-func (s *Store) StartSameDB(t testing.TB) {
-	t.Helper()
-	if s.shared {
-		t.Fatalf("e2e: StartSameDB on the shared World's store; a test that restarts the store owns its own World")
-	}
-	// A restart is a NEW pid, spared anew.
-	cmd := startService(t, "store", "restart", s.bin, []string{"--socket", s.Socket, "--db", s.DBPath, "--log", s.LogPath}, s.lockDir,
-		"ZETTEL_STORE_SOCKET="+s.Socket, "ZETTEL_TEST_SQLITE_UNSYNCED=1")
-	s.cmd = cmd
-	s.stopped = false
-	s.exit = watchProcess(cmd)
-	if s.latched != nil {
-		latchExit(s.latched, "the store", s.exit)
-	}
-	t.Cleanup(func() {
-		if !s.Exited() {
-			s.Stop()
-		}
-	})
-	s.awaitReady()
 }
 
 // Cursors answers the store's current durable sidecar cursors.
@@ -1007,21 +891,14 @@ type Sidecar struct {
 	// daemon hands its shims, rather than trusting the two call sites to
 	// keep quoting the same variable.
 	SpoolRoot string
-	// bin and args are exactly what this sidecar was launched with, kept so a
-	// Restart relaunches the same process rather than a re-derived one.
-	bin string
-	// lockDir is ZETTEL_LOCK_DIR, kept so a Restart reuses the same
-	// private dir rather than re-deriving one.
-	lockDir string
-	args    []string
+	// bin is what this sidecar was launched from, which a successor daemon's
+	// deploy judges (ServiceBinaries).
+	bin     string
 	cmd     *exec.Cmd
 	exit    *processExit
 	stopped bool
-	// latched is the daemon a restart's new process is latched to
-	// (latchExit), once the world has one.
-	latched *harness.Daemon
 	// shared is set while the suite's shared World holds this sidecar: no
-	// test may stop or restart it (sharedworld.go).
+	// test may stop it (sharedworld.go).
 	shared bool
 }
 
@@ -1063,9 +940,6 @@ type sidecarOpts struct {
 	// other root would book a rotated transcript under a second id, which the
 	// store refuses.
 	StateDir string
-	// Staleness is the LOST-policy window set. Zero fields are omitted from
-	// the argv entirely, leaving the sidecar's own production defaults.
-	Staleness SidecarStaleness
 	// LockDir is the sidecar's ZETTEL_LOCK_DIR: where it writes its build
 	// report. It is the daemon's own lock dir, so the report is the one the
 	// daemon's deploy reads. Empty is refused, because the default is the
@@ -1098,34 +972,13 @@ func startSidecar(t testing.TB, bin string, opts sidecarOpts) *Sidecar {
 		"--rescan-interval", "200ms",
 		// The unclaimed-spool hold defaults to 60s in production, which is the
 		// whole budget of this suite: a subject that is not ABOUT the hold
-		// would simply time out inside it. The degraded-state area sets its
-		// own window (StoreOutageWindow) at the daemon-wait layer; this
-		// shrinks the sidecar's OWN internal hold to match the sidecar
+		// would simply time out inside it. This shrinks the sidecar's OWN internal hold to match the sidecar
 		// integration suite's own precedent (UnownedSpoolWindow: 200ms).
 		"--unowned-spool-window", unownedSpoolWindow.String(),
 	}
-	// The LOST-policy windows, appended LAST so a test that bought one wins
-	// over the default above (the sidecar's own flag parse takes the last
-	// occurrence). A ZERO field appends nothing at all: the sidecar refuses a
-	// zero window at bootstrap, and "unset" here means "keep the production
-	// default", never "pass a zero".
-	for _, w := range []struct {
-		flag  string
-		value time.Duration
-	}{
-		{"--stale-grace", opts.Staleness.Grace},
-		{"--stale-shell-silence", opts.Staleness.ShellSilence},
-		{"--stale-agent-silence", opts.Staleness.AgentSilence},
-		{"--stale-workflow-silence", opts.Staleness.WorkflowSilence},
-		{"--unowned-spool-window", opts.Staleness.UnownedSpool},
-	} {
-		if w.value > 0 {
-			args = append(args, w.flag, w.value.String())
-		}
-	}
 	lockDir := opts.LockDir
 	cmd := startService(t, "sidecar", "start", bin, args, lockDir, "ZETTEL_STORE_SOCKET="+opts.StoreSocket)
-	s := &Sidecar{t: t, bin: bin, args: args, lockDir: lockDir, LogPath: opts.LogPath, SpoolRoot: opts.SpoolRoot, cmd: cmd, exit: watchProcess(cmd)}
+	s := &Sidecar{t: t, bin: bin, LogPath: opts.LogPath, SpoolRoot: opts.SpoolRoot, cmd: cmd, exit: watchProcess(cmd)}
 	t.Cleanup(s.Stop)
 	return s
 }
@@ -1190,45 +1043,6 @@ func awaitBuildReport(t testing.TB, ctx context.Context, lockDir, service string
 	}
 }
 
-// Restart stops this sidecar and launches a new one on EXACTLY the argv the
-// world built — same store socket, same config roots, same spool root, same
-// windows. It is the lever for the sidecar's BOOT sweep (cycle.go's
-// `bootSwept` gate runs `Tracker.BootSweep` once per PROCESS), which is the
-// only way an e2e test can reach the `swept_up` arm: a leftover spool on disk
-// is re-discovered by the new process and judged against the machine's boot
-// time.
-//
-// Cursor recovery makes this safe to do mid-test: the new process recovers
-// its read positions from the store before it reads a byte (cycle.go's
-// beginCycle), so nothing already ingested is ingested twice.
-func (s *Sidecar) Restart(t testing.TB) {
-	t.Helper()
-	if s.shared {
-		t.Fatalf("e2e: Restart on the shared World's sidecar; a test that restarts the sidecar owns its own World")
-	}
-	s.Stop()
-	cmd := startService(t, "sidecar", "restart", s.bin, s.args, s.lockDir, "ZETTEL_STORE_SOCKET="+storeSocketOf(s.args))
-	s.cmd = cmd
-	// The new process is the one the end-of-test guarantee now judges, and it
-	// has not been stopped.
-	s.stopped = false
-	s.exit = watchProcess(cmd)
-	if s.latched != nil {
-		latchExit(s.latched, "the sidecar", s.exit)
-	}
-}
-
-// storeSocketOf reads the socket back out of a sidecar's own argv, so a
-// restart cannot drift from the arguments the world actually launched with.
-func storeSocketOf(args []string) string {
-	for i, a := range args {
-		if a == "--store-socket" && i+1 < len(args) {
-			return args[i+1]
-		}
-	}
-	return ""
-}
-
 // Stop sends SIGTERM and waits for the sidecar to leave.
 func (s *Sidecar) Stop() {
 	s.t.Helper()
@@ -1240,12 +1054,6 @@ func (s *Sidecar) Stop() {
 	}
 	s.stopped = true
 	stopProcess(s.t, "sidecar", s.cmd, s.exit, s.LogPath)
-}
-
-// Log reads every structured-log record the sidecar has written so far.
-func (s *Sidecar) Log(t testing.TB) []harness.LogRecord {
-	t.Helper()
-	return harness.ReadLog(t, s.LogPath)
 }
 
 // Exited reports whether the sidecar process has already left, without
@@ -1443,41 +1251,13 @@ func CursorOffsetsUnder(cursors []*storev1.CursorState, projectDir string) map[s
 // sidecar has committed the turn's resulting facts.
 func AwaitCursorAdvance(t testing.TB, w *World, projectDir string, baseline map[string]int64) {
 	t.Helper()
-	awaitCursorAdvanceWithin(t, w, projectDir, baseline, DefaultTimeout)
-}
-
-// awaitCursorAdvanceWithin is awaitCursorAdvance on a caller-supplied bound,
-// for the one wait whose budget is its OWN measured window rather than this
-// suite's ordinary one (hibernation_e2e_test.go's keepAliveObservationWindow).
-// It exists because that constant used to bound only the BASELINE read beside
-// this call, leaving the wait it documents running on DefaultTimeout — a bound
-// stated at a site that was not the bound in force.
-func awaitCursorAdvanceWithin(t testing.TB, w *World, projectDir string, baseline map[string]int64, bound time.Duration) {
-	t.Helper()
-	awaitCursors(t, w, bound, "the sidecar to durably advance a cursor under "+projectDir, func(cursors []*storev1.CursorState) bool {
+	awaitCursors(t, w, DefaultTimeout, "the sidecar to durably advance a cursor under "+projectDir, func(cursors []*storev1.CursorState) bool {
 		for path, offset := range CursorOffsetsUnder(cursors, projectDir) {
 			if offset > baseline[path] {
 				return true
 			}
 		}
 		return false
-	})
-}
-
-// awaitFileIngested polls GetSidecarCursors until the cursor of the file at
-// path stands at the file's current size: the store's own durable statement
-// that the sidecar has committed every line the file holds. A turn's end
-// orders nothing about a file the turn wrote beside its main transcript (a
-// nested subagent's own transcript), so a read of that file's facts waits on
-// that file's cursor, never on awaitCursorAdvance's any-cursor edge.
-func AwaitFileIngested(t testing.TB, w *World, path string) {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("e2e: stat %s: %v", path, err)
-	}
-	awaitCursors(t, w, DefaultTimeout, fmt.Sprintf("the sidecar to durably ingest %s through byte %d", path, info.Size()), func(cursors []*storev1.CursorState) bool {
-		return kit.CursorIngested(cursors, path, info.Size())
 	})
 }
 

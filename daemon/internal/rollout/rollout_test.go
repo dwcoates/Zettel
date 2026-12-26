@@ -310,7 +310,7 @@ func TestRollingOutNamesWhatTheHandoverInFlightWaitsOn(t *testing.T) {
 // with no shim, and a handover asked while that bring-up is in flight waits
 // for it, planning nothing, and proceeds once it settles. Planned beside it,
 // the handover moved a workspace the bring-up then claimed, and two daemons
-// served it (2026-10-02, TestASuccessorThatFinishedJoiningAcceptsADeploy).
+// served it (2026-10-02, the second of two deploys in a row).
 func TestAHandoverWaitsForTheTakeoversOwnBringUp(t *testing.T) {
 	// Arrange: the takeover's bring-up of a session-less workspace is held.
 	h := newHarness(t)

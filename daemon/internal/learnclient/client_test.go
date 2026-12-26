@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,7 @@ type fakeLearn struct {
 	got       *learnv1.RecordExchangeRequest
 	abbrev    *learnv1.SetQuestionAbbreviationResponse
 	gotAbbrev *learnv1.SetQuestionAbbreviationRequest
+	gotSeen   *learnv1.RecordSightingsRequest
 }
 
 func (f *fakeLearn) SetQuestionAbbreviation(_ context.Context, req *connect.Request[learnv1.SetQuestionAbbreviationRequest]) (*connect.Response[learnv1.SetQuestionAbbreviationResponse], error) {
@@ -53,7 +55,8 @@ func (f *fakeLearn) GetThread(context.Context, *connect.Request[learnv1.GetThrea
 	return connect.NewResponse(f.thread), nil
 }
 
-func (f *fakeLearn) RecordSightings(context.Context, *connect.Request[learnv1.RecordSightingsRequest]) (*connect.Response[learnv1.RecordSightingsResponse], error) {
+func (f *fakeLearn) RecordSightings(_ context.Context, req *connect.Request[learnv1.RecordSightingsRequest]) (*connect.Response[learnv1.RecordSightingsResponse], error) {
+	f.gotSeen = req.Msg
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -140,6 +143,29 @@ func TestSetQuestionAbbreviationSendsTheNodeAndAnswersIt(t *testing.T) {
 	}
 	if f.gotAbbrev.GetNode().GetId() != "n1" || f.gotAbbrev.GetAbbreviation() != "Quarks" {
 		t.Errorf("request = %v, want the node and abbreviation carried", f.gotAbbrev)
+	}
+}
+
+func TestRecordSightingsNamesEveryNodeSeen(t *testing.T) {
+	// Arrange
+	f := &fakeLearn{sightings: &learnv1.RecordSightingsResponse{Result: &learnv1.RecordSightingsResponse_Success{
+		Success: &learnv1.RecordSightingsSuccess{},
+	}}}
+	c := serve(t, f)
+
+	// Act
+	err := c.RecordSightings(context.Background(), []*learnv1.NodeId{{Id: "n1"}, {Id: "n2"}})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("RecordSightings: %v", err)
+	}
+	var seen []string
+	for _, node := range f.gotSeen.GetNodes() {
+		seen = append(seen, node.GetId())
+	}
+	if !slices.Equal(seen, []string{"n1", "n2"}) {
+		t.Fatalf("nodes = %q, want every node the caller named, in order", seen)
 	}
 }
 

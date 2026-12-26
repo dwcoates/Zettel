@@ -215,7 +215,7 @@ type controller struct {
 	// A handover awaits it before it plans anything (awaitTakeoverSettled):
 	// a takeover's bring-up still claiming a workspace the handover is
 	// transferring left two daemons serving it (2026-10-02,
-	// TestASuccessorThatFinishedJoiningAcceptsADeploy). Guarded by mu.
+	// TestAHandoverWaitsForTheTakeoversOwnBringUp). Guarded by mu.
 	settled chan struct{}
 	// bouncedStamp is the reported shim build each workspace was LAST bounced
 	// for. It is what makes the build-staleness bounce fire ONCE per observed

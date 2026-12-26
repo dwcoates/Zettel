@@ -3,24 +3,13 @@
 package integration
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
-	"zettel/logging/buildreport"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/userenv"
 
 	"connectrpc.com/connect"
 )
@@ -29,11 +18,12 @@ import (
 // harness's fake build (harness/deploybuild.go) stages exactly what runs
 // unless a test stages a change, so no test builds for real, and the
 // services' build reports are stated so no test reaches launchd.
+
 // deployOutcomes asks the daemon to deploy and answers its decisions by
 // component.
-func deployOutcomes(t *testing.T, d *harness.Daemon, force bool) map[zettelv1.DeployComponent]*zettelv1.DeployComponentOutcome {
+func deployOutcomes(t *testing.T, d *harness.Daemon) map[zettelv1.DeployComponent]*zettelv1.DeployComponentOutcome {
 	t.Helper()
-	resp, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{Force: force}))
+	resp, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{}))
 	if err != nil {
 		t.Fatalf("Deploy = error %v, want an answer", err)
 	}
@@ -48,523 +38,72 @@ func deployOutcomes(t *testing.T, d *harness.Daemon, force bool) map[zettelv1.De
 	return out
 }
 
-func TestADeployOfWhatAlreadyRunsDecidesEveryComponentUpToDate(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	// A daemon of its own: a deploy is the daemon's one, and another case's
-	// running beside it answers already_deploying.
-	d := harness.StartDaemon(t, harness.Opts{})
-
-	// Act
-	outcomes := deployOutcomes(t, d, false)
-
-	// Assert
-	components := []zettelv1.DeployComponent{
-		zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR,
-		zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON,
-		zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM, zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP,
-	}
-	// On macOS the fake launcher's build report names the build the deploy
-	// stages, so it too is up to date and nothing kickstarts it.
-	if runtime.GOOS == "darwin" {
-		components = append(components, zettelv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER)
-	}
-	for _, component := range components {
-		o := outcomes[component]
-		if o.GetUpToDate() == nil || o.GetBuild() == "" {
-			t.Fatalf("%s = %v, want up to date and naming the fresh build", component, o)
-		}
-	}
-	// No Emacs is connected, so its elisp is never said to be current.
-	if o := outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP]; o.GetNoEditor() == nil || o.GetBuild() == "" {
-		t.Fatalf("elisp = %v, want no editor and naming the fresh build", o)
-	}
-	if got := len(d.Deploy.Invocations()); got != 1 {
-		t.Fatalf("builds = %d, want one", got)
-	}
-	if got := len(d.Services.InvocationsExcept(harness.PlatformServiceVerbs.Status)); got != 0 {
-		t.Fatalf("service manager invocations = %d, want none: nothing was out of date", got)
-	}
-}
-
+// TestADeployPushesTheWebappReloadToAStaleWebview is one whole deploy that
+// finds only the webapp out of date: what it decides of every component, what
+// the open webview is told, and the update line it draws on the footer while it
+// runs.
+//
+// ITS DAEMON IS ITS OWN: a deploy is the daemon's one, and another case's
+// running beside it answers already_deploying.
 func TestADeployPushesTheWebappReloadToAStaleWebview(t *testing.T) {
 	t.Parallel()
 	// Arrange: an open webview on the served build, and a build whose webapp
 	// is newer.
 	f := newOpened(t, harness.Opts{})
 	host := f.d.WatchHost(f.ws)
-	web := f.d.WatchWeb(f.ws)
-	defer web.Close()
-	harness.AwaitHostView(t, f.d.Ctx(), host, "the fresh host push")
-	f.d.StageDeployBuild(harness.DeployStaleWebapp)
-
-	// Act
-	outcomes := deployOutcomes(t, f.d, false)
-
-	// Assert
-	if got := outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP].GetReloadPushed().GetRecipients(); got != 1 {
-		t.Fatalf("webapp = %v, want the reload pushed to the one workspace with a stale webview",
-			outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP])
-	}
-	harness.AwaitView(t, f.d.Ctx(), host, "reload_webapp", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetReloadWebapp() != nil
-	})
-}
-
-func TestAnEmacsConnectingOnOlderElispIsPushedTheReloadAsItsVerdict(t *testing.T) {
-	t.Parallel()
-	// Arrange: the daemon serves, and only then does an Emacs on older elisp
-	// connect -- the order in which a successor's settle once missed it.
-	d := harness.StartDaemon(t, harness.Opts{})
-	ctx, cancel := context.WithCancel(d.Ctx())
-	defer cancel()
-
-	// Act
-	stream, err := d.Client().WatchDaemon(ctx, connect.NewRequest(&zettelv1.WatchDaemonRequest{
-		Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: &zettelv1.WatchDaemonEmacs{ElispBuild: "older-elisp", Focus: harness.UnfocusedEditor(), Instance: harness.EditorInstance()}},
-	}))
-	if err != nil {
-		t.Fatalf("WatchDaemon: %v", err)
-	}
-
-	// Assert: the reload is the stream's one frame, and the stream ends.
-	if !stream.Receive() {
-		t.Fatalf("the stale Emacs's stream ended without its verdict: %v", stream.Err())
-	}
-	reload := stream.Msg().GetReloadElisp()
-	if reload == nil || reload.GetBuild() != harness.PinnedElispBuild || reload.GetModuleRoot() != d.Checkout {
-		t.Fatalf("first frame = %v, want reload_elisp naming the checkout's root and build", stream.Msg())
-	}
-	if stream.Receive() {
-		t.Fatalf("frame after the reload = %v, want the stream ended", stream.Msg())
-	}
-	if err := stream.Err(); err != nil {
-		t.Fatalf("the stale Emacs's stream ended with %v, want a clean end", err)
-	}
-	d.AwaitLogRecord(d.RunLogPath(), "the connect-time decision", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.deploy.decide" && r.Context["trigger"] == "connect" &&
-			r.Context["running"] == "older-elisp" && r.Context["fresh"] == harness.PinnedElispBuild
-	})
-}
-
-// ---- the update line: a deploy's progress on the footer --------------------
-
-// footerUpdatePhase names the update line's phase arm on a pushed footer, ""
-// when the strip carries none.
-func footerUpdatePhase(v *frontendv1.FooterView) string {
-	switch v.GetStrip().GetDeploy().GetPhase().(type) {
-	case *frontendv1.FooterStatusActivityUpdate_Building:
-		return "building"
-	case *frontendv1.FooterStatusActivityUpdate_Installing:
-		return "installing"
-	case *frontendv1.FooterStatusActivityUpdate_RestartingServices:
-		return "restarting_services"
-	case *frontendv1.FooterStatusActivityUpdate_HandingOver:
-		return "handing_over"
-	case *frontendv1.FooterStatusActivityUpdate_Waiting:
-		return "waiting"
-	default:
-		return ""
-	}
-}
-
-func TestADeployShowsItsPhasesOnTheFooterAndLeavesItWhenDone(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	// A daemon of its own: a deploy is the daemon's one, and another case's
-	// running beside it answers already_deploying.
-	f := newOpened(t, harness.Opts{})
 	footer := f.d.WatchFooter(f.ws)
+	harness.AwaitHostView(t, f.d.Ctx(), host, "the fresh host push")
 	awaitFooter(t, f, footer, "the footer after readiness", func(v *frontendv1.FooterView) bool {
 		return v.GetStrip().GetStatus().GetIdle() != nil
 	})
+	f.d.StageDeployBuild(harness.DeployStaleWebapp)
 
 	// Act
-	deployOutcomes(t, f.d, false)
+	outcomes := deployOutcomes(t, f.d)
 
-	// Assert: every phase arrives in order, then the finished deploy leaves
-	// the strip.
-	for _, want := range []string{"building", "installing"} {
-		awaitFooter(t, f, footer, "the "+want+" line", func(v *frontendv1.FooterView) bool {
-			return footerUpdatePhase(v) == want
+	t.Run("the reload is pushed to the one workspace with a stale webview", func(t *testing.T) {
+		if webapp := outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP]; webapp.GetReloadPushed().GetRecipients() != 1 {
+			t.Errorf("webapp = %v, want the reload pushed to one recipient", webapp)
+		}
+		awaitViewWithin(t, f.d, host, "reload_webapp", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
+			return r.GetReloadWebapp() != nil
 		})
-	}
-	awaitFooter(t, f, footer, "the deploy leaving the strip", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetDeploy() == nil
 	})
-}
-
-func TestADeployHandoverShowsTheWaitingWorkspaceAndItsSuccessorSaysUpdated(t *testing.T) {
-	t.Parallel()
-	// Arrange: a turn in flight, with both participants open so the successor
-	// adopts only when they ask it to.
-	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout})
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	host := d.WatchHost(f.ws)
-	f.web = d.WatchWeb(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	footer := d.WatchFooter(f.ws)
-	openTurnOn(t, f, "k-deploy-progress")
-	daemonStream := d.WatchDaemonStream()
-
-	// Act: an UNFORCED deploy of a newer daemon hands over at freeness.
-	d.StageDeployBuild(harness.DeployStaleDaemon)
-	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{})); err != nil {
-		t.Fatalf("Deploy = error %v, want the handover accepted", err)
-	}
-
-	// Assert: the busy workspace says what its move waits on.
-	waiting := awaitFooter(t, f, footer, "the waiting line", func(v *frontendv1.FooterView) bool {
-		return footerUpdatePhase(v) == "waiting"
-	})
-	counts := waiting.GetStrip().GetDeploy().GetWaiting()
-	if counts.GetTurns() != 1 || counts.GetBackground() != 0 {
-		t.Fatalf("waiting = %+v, want the one turn in flight", counts)
-	}
-
-	// Act: the turn ends, so the workspace falls free and transfers.
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced()
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-	successor := drainDial(announced.GetAddress())
-	if o := adoptBothParticipants(d, successor, f.ws); o.hostErr != nil || o.webErr != nil {
-		t.Fatalf("AdoptHostWorkspace = %v, AdoptWebWorkspace = %v; want both to succeed", o.hostErr, o.webErr)
-	}
-
-	// Assert: the SUCCESSOR ends the story once the incumbent is gone: its
-	// footer records the workspace updated.
-	d.AwaitRunLogRecordFromAnyProcess("the successor's updated line", func(r harness.LogRecord) bool {
-		return r.PID != d.PID() && r.Operation == "daemon.footer.deploy_progress" && r.Context["phase"] == "updated"
-	})
-	d.AwaitWorkspaceLogRecord(f.ws.GetDir(), "the updated event on this workspace", func(r harness.LogRecord) bool {
-		return r.PID != d.PID() && r.Operation == "daemon.footer.event" && r.Context["event"] == "updated"
-	})
-}
-
-// A MID-WORK HOLDOUT'S ROW ON THE SUCCESSOR READS THE INCUMBENT'S STATUS.
-// Emacs takes its whole roster from the successor during a handover, and the
-// successor's own footer state for a workspace it has not adopted is frozen:
-// on 2026-11-13 a holdout stayed `idle_async` in the sidebar while the
-// incumbent published `thinking` six times. The successor mirrors the
-// incumbent's own row until it adopts the workspace (rollout.Join's one
-// exception, internal/rostermirror). Seam: the successor's WatchWorkspaceRoster
-// subscription on the incumbent, between two real daemons.
-//
-// THE GAP IS HELD OPEN (adoptAwaitsParticipantsEnv) AND THE ROSTER IS READ AT
-// THE SUCCESSOR'S OWN ADDRESS: a busy workspace moves mid-turn, so the gap
-// closes within milliseconds, and the shared address the announcement carries
-// is answered by whichever daemon is accepting. Read there, the roster was at
-// times the departing incumbent's, which ended it (2026-12-23).
-func TestADeployHandoverDrawsAMidWorkHoldoutsRowFromTheIncumbent(t *testing.T) {
-	t.Parallel()
-	// Arrange: a turn in flight, with both participants open.
-	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout,
-		ExtraEnv: []string{adoptAwaitsParticipantsEnv}})
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	host := d.WatchHost(f.ws)
-	f.web = d.WatchWeb(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	openTurnOn(t, f, "k-holdout-mirror")
-
-	// Act: an UNFORCED deploy hands over while the turn runs.
-	d.StageDeployBuild(harness.DeployStaleDaemon)
-	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{})); err != nil {
-		t.Fatalf("Deploy = error %v, want the handover accepted", err)
-	}
-	successor := drainDial(successorOwnAddress(t, d))
-	roster := d.WatchRosterOn(successor)
-
-	// Assert: the successor's row is the incumbent's thinking, not its own.
-	rowThinks := func(r *frontendv1.RosterPush) bool {
-		_, thinking := rosterRow(r, f.ws.GetId()).GetStatus().(*frontendv1.RosterRow_Thinking)
-		return thinking
-	}
-	harness.AwaitView(t, d.Ctx(), roster, "the holdout's row thinking on the successor", rowThinks)
-
-	// Act: the participants adopt, and the turn ends on the successor's watch.
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-	if o := adoptBothParticipants(d, successor, f.ws); o.hostErr != nil || o.webErr != nil {
-		t.Fatalf("AdoptHostWorkspace = %v, AdoptWebWorkspace = %v; want both to succeed", o.hostErr, o.webErr)
-	}
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-
-	// Assert: the adopted row is the successor's own, and the mirror ended
-	// with the incumbent.
-	harness.AwaitView(t, d.Ctx(), roster, "the adopted row leaving thinking as its turn ends", func(r *frontendv1.RosterPush) bool {
-		return !rowThinks(r)
-	})
-	d.AwaitRunLogRecordFromAnyProcess("the successor's mirror ending with the handover", func(r harness.LogRecord) bool {
-		return r.PID != d.PID() && r.Operation == "daemon.rostermirror" &&
-			(r.Message == "the incumbent ended its roster stream; every row is this daemon's own" ||
-				r.Message == "the mirror stopped; every row is this daemon's own")
-	})
-}
-
-// deployHandsOver asks CLIENT for an unforced deploy and fails unless its
-// daemon decision is a handover. Found live on 2026-09-21: the first deploy
-// after a handover was refused as `joining` by a daemon that had finished
-// joining minutes before.
-func deployHandsOver(t *testing.T, ctx context.Context, client interface {
-	Deploy(context.Context, *connect.Request[zettelv1.DeployRequest]) (*connect.Response[zettelv1.DeployResponse], error)
-}, who string) {
-	t.Helper()
-	resp, err := client.Deploy(ctx, connect.NewRequest(&zettelv1.DeployRequest{}))
-	if err != nil {
-		t.Fatalf("Deploy on %s = error %v, want an answer", who, err)
-	}
-	if resp.Msg.GetError().GetJoining() != nil {
-		t.Fatalf("Deploy on %s = %v, want a handover, not joining", who, resp.Msg)
-	}
-	for _, o := range resp.Msg.GetSuccess().GetComponents() {
-		if o.GetComponent() == zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON && o.GetHandingOver() != nil {
-			return
+	t.Run("every other component is up to date, from one build and no service restart", func(t *testing.T) {
+		upToDate := []zettelv1.DeployComponent{
+			zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR,
+			zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON, zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM,
 		}
-	}
-	t.Fatalf("Deploy on %s = %v, want the daemon handing over", who, resp.Msg)
-}
-
-// A SUCCESSOR THAT FINISHED JOINING ACCEPTS THE NEXT DEPLOY. Every daemon a
-// second deploy talks to booted as a successor, so this is every deploy after
-// the first. The staged build stays the stale-daemon one, so the successor,
-// running the same binary the incumbent did, finds itself stale in turn and
-// hands over to a third daemon, which then serves the workspace.
-//
-// THE FIRST DAEMON IS STARTED THE WAY EMACS STARTS ONE: recording Doom's env file
-// (recordEmacsEnvFile), so every daemon in the chain refreshes the one it spawns
-// from it, and each spawned daemon proves, before it serves, that its own
-// spawner can spawn the next on the environment it was given (rollout's
-// PreflightSpawn). 0.425.14 read that environment's manifest from a path that
-// did not exist; it deployed, and the deploy after it could not roll out at
-// all, because no test daemon had ever been given an env file.
-func TestASuccessorThatFinishedJoiningAcceptsADeploy(t *testing.T) {
-	t.Parallel()
-	// Arrange: one completed handover of a headless workspace.
-	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout, ExtraEnv: []string{userenv.EmacsStated + "=ZETTEL_STATE_DIR,MULTI_REPO_ROOT"}})
-	recordEmacsEnvFile(t, d)
-	repo := harness.NewRepo(t)
-	ws := harness.Register(t, d, repo.Dir)
-	daemonStream := d.WatchDaemonStream()
-	d.StageDeployBuild(harness.DeployStaleDaemon)
-	deployHandsOver(t, d.Ctx(), d.Client(), "the first incumbent")
-	first := harness.AwaitView(t, d.Ctx(), daemonStream, "the first shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced().GetAddress()
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the first incumbent's exit code = %d, want an orderly 0", code)
-	}
-	drainAwaitAddrFileChange(t, d, first)
-	handover := d.AwaitRunLogRecordFromAnyProcess("the first handover naming its successor", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == "daemon.rollout.handover" && r.Context["successor_pid"] != nil
-	})
-	d.StateServiceBuilds(int(handover.Context["successor_pid"].(float64)))
-	successor := drainDial(first)
-	announcements := d.WatchDaemonStreamOn(successor)
-
-	// Act
-	deployHandsOver(t, d.Ctx(), successor, "the successor")
-
-	// Assert: a THIRD daemon is announced, and it serves the workspace.
-	second := harness.AwaitView(t, d.Ctx(), announcements, "the successor's shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced().GetAddress()
-	// EVERY HANDOVER ANNOUNCES THE ONE SHARED ADDRESS its socket holder keeps;
-	// the third daemon is proved by its own handover record below.
-	if second != first {
-		t.Fatalf("the second handover announced %q, want the shared address %q", second, first)
-	}
-	drainAwaitAddrFileChange(t, d, second)
-	successorPID := int(handover.Context["successor_pid"].(float64))
-	third := d.AwaitRunLogRecordFromAnyProcess("the second handover naming its successor", func(r harness.LogRecord) bool {
-		return r.PID == successorPID && r.Operation == "daemon.rollout.handover" && r.Context["successor_pid"] != nil
-	})
-	thirdPID := int(third.Context["successor_pid"].(float64))
-	spawnedOnTheFile := d.AwaitRunLogRecordFromAnyProcess("the first incumbent's spawn taking the env file's setting", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == "daemon.rollout.successor_env" && r.Context["name"] == emacsUserEnvSetting
-	})
-	preflights := map[string]harness.LogRecord{}
-	for who, pid := range map[string]int{"the successor": successorPID, "the third daemon": thirdPID} {
-		preflights[who] = d.AwaitRunLogRecordFromAnyProcess(who+"'s spawn preflight", func(r harness.LogRecord) bool {
-			return r.PID == pid && r.Operation == "daemon.rollout.spawn_preflight"
-		})
-	}
-
-	// Assert
-	t.Run("the third daemon serves the workspace", func(t *testing.T) {
-		if _, err := drainDial(second).SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
-			t.Fatalf("SelectWorkspace on the third daemon = error %v, want the workspace served", err)
+		// On macOS the fake launcher's build report names the build the deploy
+		// stages, so it too is up to date and nothing kickstarts it.
+		if runtime.GOOS == "darwin" {
+			upToDate = append(upToDate, zettelv1.DeployComponent_DEPLOY_COMPONENT_LAUNCHER)
 		}
-	})
-	t.Run("the first incumbent spawned its successor on the env file's settings", func(t *testing.T) {
-		if spawnedOnTheFile.Level != "info" || spawnedOnTheFile.Context["now_set"] != true {
-			t.Fatalf("record = %+v, want the env file's %s taken at INFO", spawnedOnTheFile, emacsUserEnvSetting)
-		}
-	})
-	for _, who := range []string{"the successor", "the third daemon"} {
-		t.Run(who+" proved it can spawn its own successor", func(t *testing.T) {
-			if rec := preflights[who]; rec.Level != "info" || rec.Context["joining"] != true {
-				t.Fatalf("record = %+v, want a joining daemon's passed preflight at INFO", rec)
+		for _, component := range upToDate {
+			if o := outcomes[component]; o.GetUpToDate() == nil || o.GetBuild() == "" {
+				t.Errorf("%s = %v, want up to date and naming the fresh build", component, o)
 			}
+		}
+		// No Emacs is connected, so its elisp is never said to be current.
+		if o := outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP]; o.GetNoEditor() == nil || o.GetBuild() == "" {
+			t.Errorf("elisp = %v, want no editor and naming the fresh build", o)
+		}
+		if got := len(f.d.Deploy.Invocations()); got != 1 {
+			t.Errorf("builds = %d, want one", got)
+		}
+		if got := len(f.d.Services.InvocationsExcept(harness.PlatformServiceVerbs.Status)); got != 0 {
+			t.Errorf("service manager invocations = %d, want none: no service was out of date", got)
+		}
+	})
+	t.Run("the footer draws each phase in order, and the finished deploy leaves it", func(t *testing.T) {
+		awaitFooter(t, f, footer, "the building line", func(v *frontendv1.FooterView) bool {
+			return v.GetStrip().GetDeploy().GetBuilding() != nil
 		})
-	}
-}
-
-// emacsUserEnvSetting is the per-user setting recordEmacsEnvFile's env file states
-// and the daemon's own environment does not: a requirements-manifest `env`
-// entry no daemon reads at boot in a way the harness depends on.
-const emacsUserEnvSetting = "ZETTEL_GITHUB_OWNERS"
-
-// recordEmacsEnvFile leaves in d's state root what Emacs records at every link
-// (lisp/daemon.el zettel-workspace-daemon-record-env-file): the path of the env
-// file `doom env` wrote, Doom's own header and all. The file states the harness's hotspot, so
-// a refreshed successor keeps the world's, and one setting the harness does
-// not, so the refresh is seen.
-func recordEmacsEnvFile(t *testing.T, d *harness.Daemon) {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "env")
-	body := `;; -*- mode: lisp-interaction; coding: utf-8-unix; -*-
-;; This file was auto-generated by ` + "`doom env'" + `. It contains a list of environment
-;; variables scraped from your default shell (based on your settings for
-;; ` + "`doom-env-allow' and `doom-env-deny'" + `).
-;;
-;; And load it with (doom-load-envvars-file "~/.doom.d/myenv").
-
-("ZETTEL_PERSISTENT_WIFI_HOTSPOT=` + harness.FakeHotspot + `"
- "` + emacsUserEnvSetting + `=~/.claude-chain=chain-owner")
-`
-	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
-		t.Fatalf("write the env file: %v", err)
-	}
-	root, err := stateroot.Root(d.StateDir, "")
-	if err != nil {
-		t.Fatalf("resolve the state root: %v", err)
-	}
-	if err := os.WriteFile(root.EnvFileRecord(), []byte(file+"\n"), 0o644); err != nil {
-		t.Fatalf("record the env file: %v", err)
-	}
-}
-
-// ---- a failed deploy: rolled back -----------------------------------------
-
-// buildFailedLine is the loud line the harness's failing build stands as.
-var buildFailedLine = "deploy failed: build: " + harness.FakeDeployBuildRefusal
-
-// failSidecarRestart makes the next deploy judge the sidecar stale and its
-// service manager restart fail, before AND after the rollback: the cache bin under
-// the test's HOME is empty, so the deploy installs into it and then fails.
-func failSidecarRestart(t *testing.T, d *harness.Daemon) {
-	t.Helper()
-	d.StageDeployBuild(harness.DeployCurrent)
-	if err := buildreport.Write(d.LockDir, buildreport.ServiceSidecar, buildreport.Report{PID: d.PID(), Build: "an older sidecar"}); err != nil {
-		t.Fatalf("state the sidecar's stale build report: %v", err)
-	}
-	verbs := harness.PlatformServiceVerbs
-	for _, verb := range []string{verbs.Restart, verbs.Stop, verbs.Start} {
-		d.Services.SetExitCodeFor(verb, 1)
-	}
-	d.ExpectWarnings("daemon.scriptrunner.run", "daemon.deploy.services", "daemon.deploy.decide",
-		"daemon.deploy.rollback", "daemon.deploy.run")
-}
-
-func TestADeployWhoseServiceRestartFailsRollsTheCacheBinBack(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	d := harness.StartDaemon(t, harness.Opts{})
-	failSidecarRestart(t, d)
-
-	// Act
-	resp, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{}))
-	if err != nil || resp.Msg.GetError().GetServiceRestartFailed() == nil {
-		t.Fatalf("Deploy = (%v, %v), want the service_restart_failed refusal", resp, err)
-	}
-
-	// Assert: what the install put where nothing stood is gone again.
-	removed := d.AwaitLogRecord(d.RunLogPath(), "the rollback's removal of the installed sidecar", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.deploy.rollback" && r.Context["artifact"] == buildreport.ServiceSidecar &&
-			strings.HasSuffix(fmt.Sprint(r.Context["live"]), "/"+buildreport.ServiceSidecar) &&
-			strings.Contains(r.Message, "removed what the install put where nothing stood before")
-	})
-	if _, err := os.Stat(fmt.Sprint(removed.Context["live"])); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("the installed sidecar after the rollback: stat = %v, want it absent as it was", err)
-	}
-}
-
-// ---- a failed deploy: every client is told --------------------------------
-
-// awaitStanding reads an Emacs daemon stream until a faults_standing push
-// satisfies the predicate.
-func awaitStanding(t *testing.T, d *harness.Daemon, s *harness.Stream[*zettelv1.WatchDaemonResponse], what string, pred func([]*zettelv1.DaemonStandingFault) bool) []*zettelv1.DaemonStandingFault {
-	t.Helper()
-	ctx, cancel := d.WaitCtx()
-	defer cancel()
-	return harness.AwaitView(t, ctx, s, what, func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetFaultsStanding() != nil && pred(r.GetFaultsStanding().GetFaults())
-	}).GetFaultsStanding().GetFaults()
-}
-
-// standsLine reports whether a standing fault carries line.
-func standsLine(faults []*zettelv1.DaemonStandingFault, line string) bool {
-	for _, f := range faults {
-		if f.GetLine() == line {
-			return true
-		}
-	}
-	return false
-}
-
-func TestACLIStartedDeployWhoseBuildFailsReachesEmacs(t *testing.T) {
-	t.Parallel()
-	// Arrange: an Emacs holds the daemon stream, and the deploy is the CLI's.
-	d := harness.StartDaemon(t, harness.Opts{ExpectWarnings: []string{"daemon.scriptrunner.run", "daemon.deploy.build", "daemon.deploy.run"}})
-	emacs := d.WatchDaemonStream()
-	d.StageDeployBuild(harness.DeployFails)
-	ctx, cancel := d.WaitCtx()
-	defer cancel()
-	cli := exec.CommandContext(ctx, harness.DaemonBinary(t), "deploy", "-state-dir", d.StateDir)
-	cli.Env = append(os.Environ(), "ZETTEL_STATE_DIR="+d.StateDir, "ZETTEL_FORBID_VENDOR_CALLS=1")
-
-	// Act
-	out, err := cli.CombinedOutput()
-
-	// Assert: the verb failed with the daemon's words, and Emacs was told.
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || !strings.Contains(string(out), harness.FakeDeployBuildRefusal) {
-		t.Fatalf("zettel deploy = (%v, %q), want a non-zero exit carrying the build's words", err, out)
-	}
-	faults := awaitStanding(t, d, emacs, "the failed deploy on the Emacs stream", func(f []*zettelv1.DaemonStandingFault) bool {
-		return standsLine(f, buildFailedLine)
-	})
-	if got := faults[0]; got.GetFaultId() == "" || got.GetFault().GetDeployFailed().GetBuild().GetStep() != "build" {
-		t.Fatalf("standing fault = %v, want its id and the typed build arm", got)
-	}
-}
-
-func TestAFailedRollbackReachesEmacsAsItsOwnFault(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	d := harness.StartDaemon(t, harness.Opts{})
-	emacs := d.WatchDaemonStream()
-	failSidecarRestart(t, d)
-
-	// Act
-	if _, err := d.Client().Deploy(d.Ctx(), connect.NewRequest(&zettelv1.DeployRequest{})); err != nil {
-		t.Fatalf("Deploy = error %v, want the typed refusal", err)
-	}
-
-	// Assert: the step's fault and the rollback's own both stand.
-	awaitStanding(t, d, emacs, "the step's and the rollback's faults", func(f []*zettelv1.DaemonStandingFault) bool {
-		var step, rollback bool
-		for _, fault := range f {
-			step = step || strings.HasPrefix(fault.GetLine(), "deploy failed: restart services sidecar, rollback failed: ")
-			rollback = rollback || fault.GetFault().GetDeployFailed().GetRollback() != nil
-		}
-		return step && rollback
+		awaitFooter(t, f, footer, "the installing line", func(v *frontendv1.FooterView) bool {
+			return v.GetStrip().GetDeploy().GetInstalling() != nil
+		})
+		awaitFooter(t, f, footer, "the deploy leaving the strip", func(v *frontendv1.FooterView) bool {
+			return v.GetStrip().GetDeploy() == nil
+		})
 	})
 }

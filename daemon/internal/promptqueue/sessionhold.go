@@ -184,8 +184,8 @@ func (q *queue) reholdForSession(ctx context.Context, ws ids.WorkspaceID, turn i
 // is unknown to the watcher until the shim re-announces its session, so
 // TurnInFlight answers nil for a turn that is running. A boot's session-up
 // release read that nil as idle and delivered a restored deferred prompt into
-// the adopted shim's running turn (integration TestADeferredHoldSurvivesA
-// DaemonRestartStillDeferred under load, 2026-10-10). So nothing is delivered
+// the adopted shim's running turn (a daemon restart under load, 2026-10-10). So
+// nothing is delivered
 // on that nil: the step is taken again from the facts-in edge.
 func (q *queue) factsPending(ws ids.WorkspaceID, what string, log dlog.Logger, again func(context.Context, *delivery, dlog.Logger)) bool {
 	watcher, ok := q.deps.Watcher(ws)

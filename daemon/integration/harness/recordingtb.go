@@ -9,7 +9,7 @@ import (
 )
 
 // RecordingTB is a test that code under test may fail without failing the
-// real test: it records Errorf and Fatalf, ends the calling goroutine on a
+// real test: it records every Error and Fatal, ends the calling goroutine on a
 // Fatal exactly as the testing package does (so run the act through Within),
 // and keeps its cleanups for the test to run when it chooses (RunCleanups).
 // Every other method is the real test's.
@@ -48,6 +48,16 @@ func (r *RecordingTB) Errorf(format string, args ...any) {
 
 func (r *RecordingTB) Fatalf(format string, args ...any) {
 	r.Errorf(format, args...)
+	runtime.Goexit()
+}
+
+// Error records args as the testing package prints them: spaced, no newline.
+func (r *RecordingTB) Error(args ...any) {
+	r.Errorf("%s", strings.TrimSuffix(fmt.Sprintln(args...), "\n"))
+}
+
+func (r *RecordingTB) Fatal(args ...any) {
+	r.Error(args...)
 	runtime.Goexit()
 }
 

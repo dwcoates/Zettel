@@ -30,6 +30,7 @@ type fakeSenderClient struct {
 	startTurnReq   *shimv1.StartTurnRequest
 	updateAgentReq *shimv1.UpdateAgentRequest
 	setModelReq    *shimv1.SetSessionModelRequest
+	setModeReq     *shimv1.SetSessionPermissionModeRequest
 	killTurnReq    *shimv1.KillTurnRequest
 	killTurnErr    error
 	rollBack       *shimv1.RollBackSessionResponse
@@ -71,7 +72,8 @@ func (c *fakeSenderClient) SetSessionModel(_ context.Context, req *shimv1.SetSes
 	return c.setModel, nil
 }
 
-func (c *fakeSenderClient) SetSessionPermissionMode(context.Context, *shimv1.SetSessionPermissionModeRequest) (*shimv1.SetSessionPermissionModeResponse, error) {
+func (c *fakeSenderClient) SetSessionPermissionMode(_ context.Context, req *shimv1.SetSessionPermissionModeRequest) (*shimv1.SetSessionPermissionModeResponse, error) {
+	c.setModeReq = req
 	return c.setMode, nil
 }
 
@@ -360,14 +362,21 @@ func TestSenderPromptAgentAddressesTheAgent(t *testing.T) {
 	}}
 	s := newTestSender(client)
 
+	prompt := &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
+		Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: "keep going"}},
+	}}}}
+
 	// Act
-	if err := s.PromptAgent(context.Background(), &conversationv1.AgentId{Value: "sub-1"}, nil); err != nil {
+	if err := s.PromptAgent(context.Background(), &conversationv1.AgentId{Value: "sub-1"}, prompt); err != nil {
 		t.Fatalf("PromptAgent: %v", err)
 	}
 
 	// Assert
 	if got := client.updateAgentReq.GetTarget().GetValue(); got != "sub-1" {
 		t.Fatalf("UpdateAgent target = %q, want sub-1", got)
+	}
+	if got := client.updateAgentReq.GetInput().GetPrompt(); !proto.Equal(got, prompt) {
+		t.Fatalf("UpdateAgent input = %v, want the prompt %v", client.updateAgentReq.GetInput(), prompt)
 	}
 }
 
@@ -384,6 +393,12 @@ func TestSenderPromptAgentCarriesTheShimsRefusal(t *testing.T) {
 			failure: &shimv1.UpdateAgentFailure{Detail: "agent sub-1 is mid-turn",
 				Kind: &shimv1.UpdateAgentFailure_AgentBusy{AgentBusy: &shimv1.UpdateAgentAgentBusy{}}},
 			arm: ArmShimAgentBusy,
+		},
+		{
+			name: "a subagent that already ended",
+			failure: &shimv1.UpdateAgentFailure{Detail: "agent sub-1 already settled",
+				Kind: &shimv1.UpdateAgentFailure_NotDeliverable{NotDeliverable: &shimv1.UpdateAgentNotDeliverable{}}},
+			arm: ArmShimNotDeliverable,
 		},
 	}
 	for _, tt := range tests {
@@ -490,6 +505,44 @@ func TestSenderSetModelStatesTheColdThresholdPolicy(t *testing.T) {
 	// Assert
 	if got := client.setModelReq.GetColdThresholdTokens(); got != coldThresholdPolicy {
 		t.Fatalf("cold_threshold_tokens = %d, want the daemon's stated policy %d", got, uint64(coldThresholdPolicy))
+	}
+	if got := client.setModelReq.GetModel().GetName(); got != "sonnet" {
+		t.Fatalf("SetSessionModel model = %q, want the model asked for", got)
+	}
+}
+
+// TestSenderSetPermissionModeSendsTheModeAsked covers every mode the topbar's
+// picker serves (topbar.SwitchableModes, pinned by name there): each reaches
+// the shim as its own arm, never as another mode.
+func TestSenderSetPermissionModeSendsTheModeAsked(t *testing.T) {
+	tests := []struct {
+		mode string
+		want func(*conversationv1.AgentPermissionMode) bool
+	}{
+		{"auto", func(m *conversationv1.AgentPermissionMode) bool { return m.GetAuto() != nil }},
+		{"accept_edits", func(m *conversationv1.AgentPermissionMode) bool { return m.GetAcceptEdits() != nil }},
+		{"plan", func(m *conversationv1.AgentPermissionMode) bool { return m.GetPlan() != nil }},
+		{"bypass", func(m *conversationv1.AgentPermissionMode) bool { return m.GetBypass() != nil }},
+		{"dont_ask", func(m *conversationv1.AgentPermissionMode) bool { return m.GetDontAsk() != nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mode, func(t *testing.T) {
+			// Arrange
+			client := &fakeSenderClient{setMode: &shimv1.SetSessionPermissionModeResponse{
+				Result: &shimv1.SetSessionPermissionModeResponse_Success{Success: &shimv1.SetSessionPermissionModeSuccess{}},
+			}}
+			s := newTestSender(client)
+
+			// Act
+			if err := s.SetPermissionMode(context.Background(), tt.mode); err != nil {
+				t.Fatalf("SetPermissionMode: %v", err)
+			}
+
+			// Assert
+			if got := client.setModeReq.GetPermissionMode(); !tt.want(got) {
+				t.Fatalf("SetSessionPermissionMode mode = %v, want the arm of %q", got, tt.mode)
+			}
+		})
 	}
 }
 

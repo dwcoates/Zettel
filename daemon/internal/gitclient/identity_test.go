@@ -96,7 +96,7 @@ func TestCommitIdentitiesWalksTheRangeOldestFirstWithMerges(t *testing.T) {
 func TestCommitIdentitiesAnswersEveryCommitsAuthorAndCommitter(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, ok(identityLine("aaa", "one", "Pat", "pat@example.com", "Pat", "pat@example.com")+"\n"+
+	fake := newFakeGit(t, ok(identityLine("aaa", "one", "Pat", "pat@example.com", "Pat", "pat@example.com")+"\n"+
 		identityLine("bbb", "two", "Test", "test@example.com", "Pat", "pat@example.com")+"\n", "rev-list"))
 
 	// Act.
@@ -111,6 +111,10 @@ func TestCommitIdentitiesAnswersEveryCommitsAuthorAndCommitter(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("CommitIdentities = %+v, %v; want %+v", got, err, want)
 	}
+	// git fills the fields in the order the format asks for them, so the
+	// format is spelled out here: sha, subject, author, then committer.
+	fake.assertSubject(0, "rev-list", "--reverse",
+		"--format=%H\x1f%s\x1f%an\x1f%ae\x1f%cn\x1f%ce", "--no-commit-header", "--end-of-options", "base..tip")
 }
 
 func TestCommitIdentitiesRefusesALineMissingAField(t *testing.T) {

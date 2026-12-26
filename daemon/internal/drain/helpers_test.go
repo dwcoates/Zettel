@@ -255,6 +255,9 @@ type fakeStand struct {
 
 	hibernated []ids.WorkspaceID
 	killed     []killCall
+	// order names every directive and stand-down in the order they arrived,
+	// as `hibernate ws` and `kill ws`.
+	order []string
 	// kills announces every stand-down, so a test synchronizes on one having
 	// happened rather than polling for it.
 	kills chan killCall
@@ -329,6 +332,7 @@ func (s *fakeStand) Hibernate(ctx context.Context, ws ids.WorkspaceID) (*shimv1.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.hibernated = append(s.hibernated, ws)
+	s.order = append(s.order, "hibernate "+string(ws))
 	if s.onHibernate != nil {
 		s.onHibernate()
 	}
@@ -356,6 +360,7 @@ func (s *fakeStand) KillSession(ctx context.Context, ws ids.WorkspaceID, force b
 		call.Budget, call.Bounded = time.Until(deadline), true
 	}
 	s.killed = append(s.killed, call)
+	s.order = append(s.order, "kill "+string(ws))
 	err := s.killErr[ws]
 	s.kills <- call
 	// A DEAD CONTEXT IS ANSWERED, NOT IGNORED. The real stand is a Connect
@@ -731,6 +736,10 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 		Announcer:         h.announcer,
 		Exit:              func(context.Context) error { h.exits <- struct{}{}; return nil },
 		EldersGone:        func() <-chan struct{} { return h.elders },
+		LeaseChanged:      func(ids.WorkspaceID) {},
+		PublishHost:       func(ids.WorkspaceID) {},
+		PublishRegistry:   func(context.Context) error { return nil },
+		SetParked:         func(ids.WorkspaceID, bool) {},
 		// A WITHHELD STAND-DOWN RUNS IN LINE in tests, so its outcome is
 		// settled when the call returns; a test that needs it parked
 		// overrides this.

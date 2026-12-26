@@ -657,8 +657,9 @@ type fakeVerbs struct {
 	moves   [][2]ids.WorkspaceID
 	moveErr error
 
-	// editorOpens records every relayed open, a workspace file's path or a
-	// daemon file's; openInEditorErr is what OpenInEditor answers.
+	// editorOpens records every relayed open, a workspace file's path (and its
+	// line, when one was asked) or a daemon file's; openInEditorErr is what
+	// OpenInEditor answers.
 	editorOpens     []string
 	openInEditorErr error
 	// feedLinkUnresolved and feedLinkErr are what OpenFeedLink answers.
@@ -898,8 +899,10 @@ type fakeVerbs struct {
 	// its teardown answers. teardownRan, when set, receives the error of the
 	// context each teardown ran under, read while it runs, after
 	// teardownRelease (when set) is closed.
-	beginErr        error
-	teardownErr     error
+	beginErr    error
+	teardownErr error
+	// teardownWork, when set, is what each teardown does before it answers.
+	teardownWork    func()
 	teardownRan     chan error
 	teardownRelease chan struct{}
 
@@ -932,6 +935,9 @@ func (f *fakeVerbs) begin() (workspace.Teardown, error) {
 		}
 		if f.teardownRan != nil {
 			f.teardownRan <- ctx.Err()
+		}
+		if f.teardownWork != nil {
+			f.teardownWork()
 		}
 		return f.teardownErr
 	}, nil
@@ -1957,8 +1963,12 @@ type filedCall struct {
 	filing wsm.Filing
 }
 
-func (v *fakeVerbs) OpenInEditor(_ context.Context, _ ids.WorkspaceID, path string, _ *uint32) error {
-	v.editorOpens = append(v.editorOpens, "file:"+path)
+func (v *fakeVerbs) OpenInEditor(_ context.Context, _ ids.WorkspaceID, path string, line *uint32) error {
+	open := "file:" + path
+	if line != nil {
+		open += fmt.Sprintf(":%d", *line)
+	}
+	v.editorOpens = append(v.editorOpens, open)
 	return v.openInEditorErr
 }
 

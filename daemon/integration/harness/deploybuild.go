@@ -49,14 +49,15 @@ const (
 	// DeployCurrent stages exactly what is running: every component is up to
 	// date. It is every daemon's default.
 	DeployCurrent DeployBuild = "current"
-	// DeployFails fails the build, so the deploy installs and restarts
-	// nothing, and says so loudly.
-	DeployFails DeployBuild = "fails"
 	// DeployStaleDaemon stages a daemon binary that is not the running one
 	// and writes the running state layout, so the deploy hands the daemon
 	// over. The staged binary is a stand-in that answers `-layout-version`,
 	// the one question a deploy asks of it.
 	DeployStaleDaemon DeployBuild = "stale-daemon"
+	// DeployStaleDaemonAndShim stages DeployStaleDaemon's daemon and a newer
+	// shim bundle beside it, so the deploy installs the bundle and hands the
+	// daemon over: every shim the successor adopts runs the older build.
+	DeployStaleDaemonAndShim DeployBuild = "stale-daemon-and-shim"
 	// DeployStaleDaemonNewLayout stages a daemon binary that writes the NEXT
 	// state layout by a BREAKING step, so the deploy restarts the daemon
 	// rather than handing it over (a joining successor carries an older
@@ -73,6 +74,9 @@ const FakeWebappEntry = "harness"
 
 // stagedWebappEntry is the entry a DeployStaleWebapp build stages.
 const stagedWebappEntry = "harnessfresh"
+
+// stagedShimBundle is the shim bundle a DeployStaleDaemonAndShim build stages.
+const stagedShimBundle = "// a newer harness shim build\n"
 
 // fakeServiceBinary is the staged content of a cache-bin service binary.
 func fakeServiceBinary(name string) string { return "harness " + name + "\n" }
@@ -192,7 +196,10 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   mkdir -p "$out/agent-shim/claude/shim/dist" "$out/webapp/dist" "$out/daemon/bin" "$out/cache-bin"
   cp ` + shellword.Quote(src.ShimMain) + ` "$out/agent-shim/claude/shim/dist/main.js"
   cp -R ` + shellword.Quote(src.WebappDist) + `/. "$out/webapp/dist/"
-  if [ "$mode" = "` + string(DeployStaleDaemon) + `" ]; then
+  if [ "$mode" = "` + string(DeployStaleDaemonAndShim) + `" ]; then
+    printf ` + shellword.Quote(stagedShimBundle) + ` > "$out/agent-shim/claude/shim/dist/main.js"
+  fi
+  if [ "$mode" = "` + string(DeployStaleDaemon) + `" ] || [ "$mode" = "` + string(DeployStaleDaemonAndShim) + `" ]; then
     printf '#!/bin/sh\n# a harness daemon build\necho ` + strconv.Itoa(wsm.LayoutVersion) + `\n' > "$out/daemon/bin/zettel"
     chmod +x "$out/daemon/bin/zettel"
   elif [ "$mode" = "` + string(DeployStaleDaemonNewLayout) + `" ]; then
@@ -247,13 +254,6 @@ fi
 // no real services.
 func (b *DeployBuilder) Stage(build DeployBuild) {
 	b.t.Helper()
-	if build == DeployFails {
-		if err := os.Remove(b.Control + ".staged"); err != nil && !os.IsNotExist(err) {
-			b.t.Fatalf("harness: unstage the deploy build: %v", err)
-		}
-		b.SetExitCode(1)
-		return
-	}
 	if err := os.WriteFile(b.Control+".staged", []byte(build), 0o644); err != nil {
 		b.t.Fatalf("harness: stage the deploy build: %v", err)
 	}
@@ -266,9 +266,6 @@ func (b *DeployBuilder) Stage(build DeployBuild) {
 func (d *Daemon) StageDeployBuild(build DeployBuild) {
 	d.t.Helper()
 	d.Deploy.Stage(build)
-	if build == DeployFails {
-		return
-	}
 	d.StateServiceBuilds(d.PID())
 }
 

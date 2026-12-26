@@ -300,6 +300,14 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 			},
 			want: []ids.WorkspaceID{"ws-b"},
 		},
+		{
+			name:  "a waiting merge evicted",
+			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeQueued, Source: own}, {Workspace: "ws-b", State: wsm.MergeQueued, Source: own}},
+			write: func(h *harness, db wsm.DB) error {
+				return db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), "ws-b", string(CauseUserDrop))
+			},
+			want: []ids.WorkspaceID{"ws-a"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -221,6 +221,17 @@ func (d *Daemon) AwaitUnscopedRunLogRecord(what string, pred func(LogRecord) boo
 	})
 }
 
+// AwaitLogRecordFor waits for the first record PRED accepts in PATH until WAIT
+// ends, and fails T, a case of the daemon's own test, so it ends that case
+// alone: a daemon's own waits fail the test it was started for, which ends
+// every case after it unrun. PRED sees every process's records, the shared run
+// log's included, so a caller whose record must be one daemon's checks its PID
+// itself.
+func AwaitLogRecordFor(t testing.TB, wait context.Context, path, what string, pred func(LogRecord) bool) LogRecord {
+	t.Helper()
+	return awaitLogRecord(t, wait, path, what, pred)
+}
+
 // awaitLogRecord waits for the first record pred accepts in path, failing t
 // when wait ends first.
 func awaitLogRecord(t testing.TB, wait context.Context, path, what string, pred func(LogRecord) bool) LogRecord {
@@ -759,32 +770,6 @@ func (d *Daemon) WorkspaceLogRecords() []LogRecord {
 	return out
 }
 
-// AwaitWorkspaceLogRecordInState waits for one of this daemon's per-workspace
-// records, read from the state root's targets. It is what a test whose
-// workspace directory is GONE — a merged one — waits on.
-func (d *Daemon) AwaitWorkspaceLogRecordInState(what string, pred func(LogRecord) bool) LogRecord {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	var found LogRecord
-	check := func() bool {
-		for _, r := range d.WorkspaceLogRecords() {
-			if pred(r) {
-				found = r
-				return true
-			}
-		}
-		return false
-	}
-	targets := func() []string {
-		return followFiles(append([]string{filepath.Join(d.StateDir, "logs", ".")}, d.WorkspaceLogTargets()...)...)()
-	}
-	if !awaitChange(d.t, wait, check, targets) {
-		d.t.Fatalf("waiting for %s in this daemon's workspace log targets: %v", what, grantedclock.Explain(wait))
-	}
-	return found
-}
-
 // ShimLoggedRequest recovers the LAST request the fake shim recorded for a verb
 // from its durable log sink, and reports whether one was found.
 //
@@ -830,18 +815,6 @@ func (d *Daemon) AwaitShimLoggedRequestMatching(workspaceDir, rpc, what string, 
 	check := func() bool { return ShimLoggedRequest(d.t, workspaceDir, rpc, into) && pred() }
 	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
 		d.t.Fatalf("waiting for %s (the shim's last logged %s request): %v", what, rpc, grantedclock.Explain(wait))
-	}
-}
-
-// AwaitShimLoggedRequest waits for the fake shim to have logged one request for
-// a verb, and decodes the last one.
-func (d *Daemon) AwaitShimLoggedRequest(workspaceDir, rpc string, into proto.Message) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	check := func() bool { return ShimLoggedRequest(d.t, workspaceDir, rpc, into) }
-	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
-		d.t.Fatalf("waiting for the shim to log a %s request: %v", rpc, grantedclock.Explain(wait))
 	}
 }
 
@@ -899,22 +872,6 @@ func (d *Daemon) AwaitWorkspaceLogRecordCount(workspaceDir, what string, n int, 
 	if !awaitChange(d.t, wait, check, followLog(path)) {
 		d.t.Fatalf("waiting for %d %s in %s (saw %d): %v", n, what, path, seen, grantedclock.Explain(wait))
 	}
-}
-
-// WorkspaceLogOperationCount answers how many records a workspace's log sink
-// already holds under an operation FROM THIS DAEMON, for a test that needs a
-// baseline. The workspace sink spans instances, so the pid scope is what makes
-// "nothing spawned" an assertion about the daemon under test rather than about
-// everything that ever ran against this workspace.
-func (d *Daemon) WorkspaceLogOperationCount(workspaceDir, operation string) int {
-	d.t.Helper()
-	seen := 0
-	for _, r := range readLog(d.t, WorkspaceLogPath(workspaceDir, "daemon")) {
-		if r.Operation == operation && r.PID == d.PID() {
-			seen++
-		}
-	}
-	return seen
 }
 
 // WorkspaceLogTargets names every daemon-runtime target file behind one
@@ -1073,22 +1030,13 @@ const OpTurnOpened = "daemon.sessionwatcher.turn_opened"
 // OpTurnEnded is the operation of the prompt queue's records about a turn's
 // close. One turn's close writes SEVERAL records under it (the stamp, the
 // banner decision, what waits to be delivered), so a count of the operation is
-// no count of turns: count TurnCloseStamped (AwaitTurnsClosed).
+// no count of turns: count TurnCloseStamped.
 const OpTurnEnded = "daemon.promptqueue.turn_ended"
 
 // TurnCloseStamped is the message of the one OpTurnEnded record each turn's
 // durable close writes, after the session watcher let the turn go: nothing of
 // that turn is still in flight once it is on the record.
 const TurnCloseStamped = "stamped the turn's close"
-
-// AwaitTurnsClosed waits until N turns of the workspace at WORKSPACEDIR have
-// been durably closed by this daemon: N TurnCloseStamped records.
-func (d *Daemon) AwaitTurnsClosed(workspaceDir string, n int) {
-	d.t.Helper()
-	d.AwaitWorkspaceLogRecordCount(workspaceDir, "turns durably closed by this daemon", n, func(r LogRecord) bool {
-		return r.Operation == OpTurnEnded && r.Message == TurnCloseStamped && r.PID == d.PID()
-	})
-}
 
 // ShimVerbOrder answers the shim.v1 verbs one workspace's fake shim received,
 // in arrival order.

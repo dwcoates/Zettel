@@ -530,7 +530,7 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
+			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
@@ -783,22 +783,25 @@ var Suites = []Suite{
 		// programs a world spawns.
 		Programs: map[string][]string{"stack": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		Reuse: &Reuse{Units: map[string][]string{
-			// The webapp layer's boot budget is held to its driver's.
-			".": {"webapp/test/webapp-layer/drive.ts"},
+			// The webapp layer's boot budget is held to its driver's, and its
+			// coverage report to the one the layer's config writes.
+			".": {"webapp/test/webapp-layer/drive.ts", "webapp/vitest.webapp-layer.config.ts"},
 			// The world's layout is the e2e package's, and it checks each
 			// system's tree is where it says (a file in each stands for its
 			// directory).
-			"stack": {"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
-				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod", "requirements.json"},
+			// The World its helpers' tests share boots a daemon.
+			"stack": append([]string{"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
+				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod"}, bootedDaemonInputs...),
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
 			// layer's areas it summarizes.
-			// Its retired steps' pins, and its matrix cells', name tests of the
-			// daemon's and the shim's integration tiers and of the daemon's feed
-			// resolver, which it checks exist.
+			// Its retired steps' and seam families' pins name tests of the shim's,
+			// the daemon's and the sidecar's, which it checks exist, in whichever
+			// package proves each.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/integration/", "daemon/internal/resolve/feed/", "agent-shim/claude/shim/test/"},
+				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/",
+				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/"},
 		}}},
 	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf", "realtest"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
@@ -1005,7 +1008,11 @@ var daemonUnitInputs = map[string][]string{
 	// back against the vocabulary their frames name.
 	"internal/scenariogolden": {"testdata/scenario-goldens/", "proto/vocab/"},
 	"internal/sessionwatcher": {"proto/vocab/"},
-	"internal/vocab":          {"proto/vocab/"},
+	// The turn path's driver (internal/turnpath/turnpathtest) builds the real
+	// views and painter from the vocabulary.
+	"internal/turnpath":              {"proto/vocab/"},
+	"internal/turnpath/turnpathtest": {"proto/vocab/"},
+	"internal/vocab":                 {"proto/vocab/"},
 	// The agent CLI's tests check every command a skill or a daemon brief
 	// names, and that each API skill links the front door.
 	// Its successor-environment test reads the real module root's requirements
@@ -1029,15 +1036,22 @@ var daemonUnitInputs = map[string][]string{
 	"internal/prose": {"tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},
 	// The integration pass's sources are the files its test binary and its
 	// programs are compiled from (reuse.AddGoCompiled), so no other daemon
-	// file is an input of it. It boots the daemon on the briefs, the vocabulary
-	// and the repository's lifecycle config, and the daemon half of every
+	// file is an input of it. It boots daemons, and the daemon half of every
 	// mocked-vendor scenario (integration/scenariogoldens_test.go) reads the
-	// shim's goldens and keeps its own feed.json beside them. Every daemon it
-	// boots reads the module's requirements manifest (requireManifest), which
-	// the pinned checkout links in.
-	"integration[integration]": {"daemon/internal/wsm/testdata/layout3.sql", "prompts/", "proto/vocab/", "skills/", "bin/zettel",
-		".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
-		"bin/push-release.sh", "bin/hooks/", "testdata/scenario-goldens/", "requirements.json"},
+	// shim's goldens and keeps its own feed.json beside them.
+	"integration[integration]": append([]string{"daemon/internal/wsm/testdata/layout3.sql", "testdata/scenario-goldens/"},
+		bootedDaemonInputs...),
+}
+
+// bootedDaemonInputs is what a daemon that daemon/integration/harness boots
+// reads of the checkout, and the harness for it: the briefs, the vocabulary,
+// the skills, the repository's lifecycle config with the scripts and the hook
+// it names, the service label's rule (bin/lib-home.sh), and the module's
+// requirements manifest (requireManifest), which the pinned checkout links in.
+var bootedDaemonInputs = []string{
+	"prompts/", "proto/vocab/", "skills/", "bin/zettel",
+	".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
+	"bin/push-release.sh", "bin/hooks/", "requirements.json",
 }
 
 // e2eInputs is what the e2e suite's worlds read beyond its build graphs and

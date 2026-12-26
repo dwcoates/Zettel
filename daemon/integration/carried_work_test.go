@@ -21,7 +21,7 @@ import (
 //
 // ITS DAEMON IS ITS OWN: the installed bundle is a daemon's boot option, and a
 // newer one makes every shim on that daemon stale.
-func busyOnAnOldBuild(t *testing.T, running harness.ShimProfile) *fixture {
+func busyOnAnOldBuild(t *testing.T) *fixture {
 	t.Helper()
 	shimMain := filepath.Join(t.TempDir(), "main.js")
 	if err := os.WriteFile(shimMain, []byte("// the running shim build\n"), 0o644); err != nil {
@@ -30,7 +30,6 @@ func busyOnAnOldBuild(t *testing.T, running harness.ShimProfile) *fixture {
 	d := newDaemon(t, harness.Opts{ShimMain: shimMain})
 	repo := harness.NewRepo(t)
 	f := &fixture{d: d, repo: repo, ws: harness.Register(t, d, worktreeOf(t, repo, "ws")), t: t}
-	d.WriteShimProfile(f.ws.GetDir(), running)
 	f.open()
 	f.shim.ExpectStartSession()
 	f.shim.ExpectWatchSession()
@@ -67,7 +66,7 @@ func mountAgain(t *testing.T, f *fixture) {
 func TestAStaleShimIsReplacedInTheMiddleOfATurn(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	f := busyOnAnOldBuild(t, harness.ShimProfile{})
+	f := busyOnAnOldBuild(t)
 
 	// Act
 	mountAgain(t, f)
@@ -97,29 +96,5 @@ func TestAStaleShimIsReplacedInTheMiddleOfATurn(t *testing.T) {
 		if got := next.Count(rpc); got != 0 {
 			t.Fatalf("%s was called %d time(s) on the newer shim; a replacement interrupts nothing", rpc, got)
 		}
-	}
-}
-
-// TWO BUILDS THAT KEEP A SESSION'S STATE DIFFERENTLY cannot carry it, so that
-// replacement waits for the work to end, as every one did before the carry.
-func TestAStaleShimWhoseStateTheNewBuildCannotReadServesItsWorkOut(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	f := busyOnAnOldBuild(t, harness.ShimProfile{CarryShape: "the-older-shape"})
-	f.d.WriteShimProfile(f.ws.GetDir(), harness.ShimProfile{CarryShape: "the-newer-shape"})
-
-	// Act
-	mountAgain(t, f)
-	f.d.AwaitOwnRunLogRecord("the refused carry", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.rollout.relaunch" && r.Level == "info" && r.WorkspaceID == f.ws.GetId() &&
-			r.Context["refusal"] == "shape_differs" && r.Context["successor_shape"] == "the-newer-shape"
-	})
-
-	// Assert: the old shim serves on, its turn untouched.
-	for _, rpc := range []string{harness.RPCKillTurn, harness.RPCStopBash} {
-		expectRPCCount(t, f.shim, rpc, 0)
-	}
-	if got := f.shim.Count(harness.RPCStartTurn); got != 1 {
-		t.Fatalf("StartTurn count on the old shim = %d, want the one turn still running", got)
 	}
 }

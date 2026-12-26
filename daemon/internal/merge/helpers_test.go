@@ -332,8 +332,11 @@ type fakeDB struct {
 	offQueueUntilCut bool
 	offQueueEntered  chan struct{}
 	releasedLeases   []wsm.LeaseID
-	policies         map[wsm.LeaseID]wsm.LeasePolicy
-	dropped          []string
+	// returnedBehind is the merges the last ReturnRemediatedMerge was told are
+	// being worked on.
+	returnedBehind []ids.WorkspaceID
+	policies       map[wsm.LeaseID]wsm.LeasePolicy
+	dropped        []string
 	// enqueueErr, when set, fails the next EnqueueMerge.
 	enqueueErr error
 	// queueErr, when set, fails every QueueMerge.
@@ -2184,6 +2187,7 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 func (f *fakeDB) ReturnRemediatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease wsm.LeaseID, workedOn []ids.WorkspaceID) (wsm.MergeReturn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.returnedBehind = slices.Clone(workedOn)
 	queue := f.queues[repo]
 	at := slices.IndexFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == id })
 	if at < 0 {
@@ -3828,6 +3832,9 @@ type fakeQueue struct {
 	// onSubmit, when set, is told each submission as it is made, outside the
 	// lock, standing for what the session does while the turn runs.
 	onSubmit func(sub promptqueue.Submission)
+	// holds parks a workspace's next submission of a text, keyed by turnKey,
+	// standing for a turn that runs until its release or the merge's end.
+	holds holdSet
 	// fixing stands for a fixing turn's commit, told each fixing attempt's
 	// submission (fakeGit.fixCommitted; the chain's chainGit.commitOn).
 	fixing      func(sub promptqueue.Submission)
@@ -3904,6 +3911,9 @@ func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (pro
 	if hook != nil {
 		hook(sub)
 	}
+	if hold, held := q.holds.claim(turnKey(sub.WS, submittedText(sub))); held && !hold.park(ctx) {
+		return promptqueue.Disposition{}, context.Cause(ctx)
+	}
 	q.mu.Lock()
 	disposition, err := q.disposition, q.err
 	q.mu.Unlock()
@@ -3913,6 +3923,37 @@ func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (pro
 		q.db.mu.Unlock()
 	}
 	return disposition, err
+}
+
+// turnKey keys a held turn by its workspace and its prompt's text.
+func turnKey(ws ids.WorkspaceID, text string) string { return string(ws) + "\x00" + text }
+
+// submittedText is the text a submission's prompt opens with.
+func submittedText(sub promptqueue.Submission) string {
+	blocks := sub.Said.GetContent().GetBlocks()
+	if len(blocks) == 0 {
+		return ""
+	}
+	return blocks[0].GetText().GetText()
+}
+
+// hold parks WS's next turn of TEXT, answering when it started and the
+// release that lets it end.
+func (q *fakeQueue) hold(ws ids.WorkspaceID, text string) (entered, release chan struct{}) {
+	return q.holds.arm(turnKey(ws, text))
+}
+
+// ranBy answers, in order, the workspaces whose turns ran TEXT.
+func (q *fakeQueue) ranBy(text string) []ids.WorkspaceID {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var out []ids.WorkspaceID
+	for _, sub := range q.submissions {
+		if submittedText(sub) == text {
+			out = append(out, sub.WS)
+		}
+	}
+	return out
 }
 
 func (q *fakeQueue) Release(context.Context, ids.WorkspaceID, ids.TurnID) error { return nil }

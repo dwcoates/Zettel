@@ -95,7 +95,6 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   | `harness.MergeChainTimeout` (`Opts.Timeout`) | 15s wait bound (3x default), 105s run budget | every daemon that runs a merge's test gate (a repository's checked-in `Repo.TestAllScript`) outside a handover: `mergeCleanRepo` and its siblings in `merge_test.go`, and `create_test.go`'s parent-target merge | one wait spans the WHOLE merge, a sequential chain of 36-52 subprocesses (fake git per call, plus the gate script), so its cost scales with process-spawn latency. MEASURED 2026-10-06 from the daemon logs, `-test.parallel=1 GOMAXPROCS=2` chunks: ~0.1s unloaded; 2.82s max under 24 chunks + `with-cpu-load.sh 24`; 4.22s passing max under 48 chunks + `with-cpu-load.sh 32`, where 16 runs were cut at 5s while still advancing (no record gap over 1.54s, target fast-forwarded at +3.9-4.95s). A bound under the healthy chain, not a stall; 15s is ~3.5x the passing max |
   | `harness.Daemon.AwaitIdle` (the test barrier) | none: a latch, never a window | `harness.ExpectNoPush`, `harness.ExpectNoPushMatching`, `harness.Daemon.ExpectFileUnchanged`, the suite's `expectRPCCount`/`expectNoRPC` | a NEGATIVE assertion waits on the daemon's own report that nothing it started is still in flight (the `AwaitIdle` rpc, `internal/inflight`), then on its stream having read every frame the daemon wrote on it (the frame counts the barrier answers per `Zettel-Stream-Tag`), and then checks at once. It replaced `ProbeWindow`, a 500ms wait paid in full at every such site. Served only to a daemon the harness started (`ZETTEL_TEST_BARRIER=1`); its one wait is bounded by `DefaultTimeout`. WHAT IT COUNTS: every goroutine the daemon starts (`inflight.Go`, pinned), every value from enqueue to its consumer's ack (`publish.Mailbox`, stream pushes on `publish.StreamPushes`, addressed `elisp` pushes, `publish.Changes` wakes). WHAT IT DOES NOT, by contract: an EXTERNAL event before the daemon takes it -- a file change the kernel reports, a fake shim's frame still on the wire, a process exit -- because the daemon has not started that work yet; a test that caused one awaits the daemon's own record of taking it first. Standing loops (`inflight.Standing`) wait between events and are never counted, and a merge run is standing: a test waits on its records |
   | `shortTimeout` (integration/support_session_test.go) | 200ms | `TestSessionSurvivesADaemonRestart`-style old-PID-gone probes | a structural "is it already true" check that should fail fast rather than ride the whole test's deadline |
-  | inline `context.WithTimeout` (drain_rollout_test.go, the drain-schedule-survives-a-restart test) | 2s | asserting the drain banner does NOT reappear after a restart | an expected-to-time-out negative probe, deliberately tighter than `DefaultTimeout` |
   | `loopJoinBound` (cmd/zettel/run.go) | 2s | the orderly exit's wait for the background loops, and for the prompt queue's own goroutines, to leave their cancelled serving context | NOT a shutdown budget: every loop is a ticker whose iteration is itself bounded, so this covers one in-flight iteration finishing. An overrun is reported at ERROR and the teardown proceeds, because an unbounded wait is a daemon that does not exit |
 
   A wait that needs longer than `DefaultTimeout` gets one of the rows above —
@@ -110,7 +109,6 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 
   | production window | value | override | why it is overridable |
   | --- | --- | --- | --- |
-  | `footer.DefaultMomentaryDwell` | 1500ms | `--footer-momentary-dwell`, `ZETTEL_FOOTER_MOMENTARY_DWELL` (the environment beats the flag; a malformed or non-positive value is REFUSED, never ignored), `harness.Opts.FooterMomentaryDwell` | the window is sized for a PERSON to read a momentary status, so it is a real product window and not a bound to be tightened. The two tests whose subject is its RETIREMENT read no clock, so they run the daemon at 150ms — ~25x the measured p90 push arrival, wide enough that the status and its successor stay two separately observed pushes — and cost 0.39s each instead of 1.74s |
   | `boot.DefaultAdoptBound` | 10s | `boot.Deps.AdoptBound` (tests only) | THE BOUND THAT KEEPS THE DAEMON SERVING AT ALL. The listener is bound and daemon.addr published at boot steps 5 and 6 and `http.Server.Serve` is not reached until the reconciliation has finished, so every instant one workspace's adoption spends is an instant the kernel is queueing connections onto a socket nobody accepts on. `shimclient.bringUp` redials a shim whose lock reads HELD forever — correctly, a held flock is a living process — so a survivor whose socket path is gone never resolves: pid 31984 listened for TEN HOURS with its accept queue at 128/128. A healthy adoption is a local AF_UNIX connect (itself bounded by `shimsocket.DialTimeout`, 2s) plus the shim's first pushed diagnostics frame, so 10s is ~5x one bounded connect. An overrun is ERROR and the workspace is UNDETERMINED — neither adopted nor orphan-closed — and the boot goes on |
   | `bootStallBound` (cmd/zettel/run.go) | 90s | `hooks.BootStall` | the LAST RESORT on the WHOLE reconciliation, for a step whose own bound somebody forgot. Its expiry dumps every goroutine into the run log at ERROR and ends the process, because Emacs respawns a daemon that exited and cannot tell one that is listening and dead from a healthy one. Sized above the worst LEGITIMATE boot: a handful of workspaces adopted serially at `boot.DefaultAdoptBound` apiece plus the manifest, the holds, the orphan closes and the merge recovery, all local sqlite work in milliseconds. Never paid on a healthy boot |
   | `workspace.DefaultStartSessionBound` | 60s | `ZETTEL_START_SESSION_BOUND` (malformed or non-positive is REFUSED, never ignored), the integration suite runs it short | ONE `StartSession` call, and the LAST step of the bring-up that had no bound at all: the dial ladder is bounded, an adoption is bounded by `boot.DefaultAdoptBound`, and then the rpc that actually starts the session could take forever -- holding the workspace's START GATE, and so every other route to starting that workspace, with it. MEASURED, realtest run 2026-09-13T16:20:34: workspace `2b81f45a724642ef`'s shim accepted the start, logged `shim.convert.hooks: a hook blocked the gated action` on `SessionStart:resume`, and never answered; three daemon generations sat in that call for 35s, 3m30s and 8m30s, each ended only by the NEXT deploy's SIGTERM. It is a PRODUCT window, not a bound on the daemon's own work -- what it covers is the shim's vendor resume plus whatever `SessionStart` hooks the user configured, which are arbitrary commands -- so it is sized the way the adopt bound is: every healthy bring-up in that same run (spawn, ready, StartSession and the watcher, end to end) ran 116ms, 245ms and 254ms, and 60s is ~240x the slowest of them. An overrun is ERROR naming the unanswered call, and the bring-up fails rather than waiting |
@@ -279,24 +277,16 @@ mechanics (`integration/shareddaemon_test.go`).
 - **A case that changes state the whole daemon owns joins its group**:
   `newInGroup(t, group)` or `newRegisteredInGroup(t, group)`, one daemon per
   `daemonGroup`, its cases running one at a time. The groups are
-  `groupAccountUsage` (a rate-limit event moves the one account's usage,
-  and a refusal blocks it), `groupBackloggedKeepalives`
-  (SendBackloggedKeepalives asks every backlogged shim of the daemon),
-  `groupLoginTerminal` (one login terminal per account root),
-  `groupSignInRequest` (a turn ending on a failure a sign-in cures asks
-  every strip of the one login to sign in) and
+  `groupLoginTerminal` (one login terminal per
+  account root) and
   `groupDerived` (a case creating a child or a fork, whose notice reaches its
-  source after the case: `newDerivingDaemon`, `newDerivingOpened`). A new
+  source after the case: `newDerivingOpened`). A new
   precondition is a new `daemonGroup`
   constant, never a daemon for one case.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
-  (`harness.Opts` other than the default). Its fixture line says so. The one
-  other reason is a create that fails in a way the daemon reports to the
-  repository's main worktree (`newReportedCreateDaemon`): the report reopens
-  that workspace after the case is answered, which a slice's retirement
-  would race.
+  (`harness.Opts` other than the default). Its fixture line says so.
 - **A case reads the run log through its own records**
   (`Daemon.AwaitOwnRunLogRecord`, `Daemon.OwnRunLog`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
@@ -352,6 +342,43 @@ in-memory logger's (owner ruling, 2026-11-20).
   started a fake shim process for each of their 125 scenarios, about 46% of
   the daemon integration suite's per-test time in merge gates (2026-11-20).
 
+### Turn ordering tests run in process
+
+An ordering between a prompt, its turn's frames and what the views show needs
+no daemon. `internal/turnpath/turnpathtest` builds the production turn path
+(`turnpath.New`) on in-memory state, the in-memory shim client and a clock the
+test moves:
+
+```go
+d := turnpathtest.New(t)
+ws := d.OpenWorkspace("feature")
+ws.Submit("first")
+ws.Submit("second") // held: the first turn still runs
+ws.Answer("one")    // the first turn ends, and the second is sent
+ws.Expect("once the first turn ended", turnpathtest.Shown{...})
+```
+
+- **Every call is one step**, over once everything it caused is done, so a view
+  is read straight after it and nothing waits on time.
+- **A WARN or ERROR record the test did not expect fails its step** at once;
+  `ExpectWarnings` names the operations a test provokes, before the step.
+- **The test serves what a shim would say**: `Say`, `Answer`, `Fail` and `End`
+  for the main agent, `Serve`, `ServeIn`, `ServeUpdate` and `ServeBash` for any
+  other frame (`frames.go` builds the usual ones). `Interrupt` is `Stop`, the
+  kill the shim confirmed, then `EndStopped`, the turn's end.
+- **What reaches a component outside** the turn path is read off `Driver.Told`
+  by the component and its method (`"CacheKeeper.SessionUp"`).
+- **A test of one dependency** changes it with `turnpathtest.NewWith`.
+- A package that uses the driver runs its tests under
+  `tempdirstest.Main` (its `TestMain`) and declares `proto/vocab/` in
+  `testrun/roster/roster.go`.
+- A new callback between two parts lands with a test in
+  `internal/turnpath/turnpath_test.go` that fails without it.
+- **A projection golden stays on its own drive** ("Projection goldens run in
+  process"): its subject is one watcher routing into one feed, and its
+  scenarios run in parallel, while a driver owns a whole turn path and its
+  state database and runs one at a time in its process.
+
 ## The daemon's components and their boundaries
 
 `components.json` assigns the daemon's packages to components. The design they
@@ -392,7 +419,6 @@ environment. Every flag is optional.
 | `--idle-cutoff <duration>` | park a session idle this long (the idle sweep) | the keep-alive idle cutoff |
 | `--pprof <unix path or 127.0.0.1:port>` | opt-in local profiling surface, opened BEFORE any dependency; a wildcard or routable bind is refused, not opened | off |
 | `--no-browser` | this daemon has NO external browser: `OpenExternal` answers `no_browser_configured` and nothing is launched. Without it the browser is still absent on a host where neither `$ZETTEL_BROWSER_CMD` nor the pinned default launcher exists | off |
-| `--footer-momentary-dwell <duration>` | how long a MOMENTARY footer status (`interrupted`, `loading`) stands before the daemon's own successor push retires it | `$ZETTEL_FOOTER_MOMENTARY_DWELL`, else the resolver's `DefaultMomentaryDwell` (1.5s) |
 | `--layout-version` | print the state layout this binary writes (`wsm.LayoutVersion`) and exit, opening nothing; a deploy asks it of the STAGED binary | off |
 | `--migration-kind-from=N` | print whether the migration steps from layout N to this binary's own are `additive` or `breaking` (`wsm.ChainKind`) and exit, opening nothing; exit 1 with the reason on stderr when no chain reaches this layout; a deploy asks it of the STAGED binary | unset |
 | `--replacing` | this daemon replaces an incumbent restarting across a state layout change: it waits `rollout.ReplacementClaimWait` (1m) for the boot claim instead of `daemonaddr.ClaimWaitBound`; exclusive with `--joining` | off |
@@ -682,12 +708,9 @@ ending row, live and on replay.
 | `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is written as `daemon-<pid>.cpu.pprof` when the daemon stops (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started` and `exit_stopped`). Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |
 | `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
-| `ZETTEL_FAKE_SHIMS` | test only | forces every shim spawn into the shim's offline scripted SDK WITHOUT putting the whole stack in fake mode, so a suite can exercise a REAL vendor call site (the classifier's headless run) against a live session. It can only turn fake ON. It is NOT needed merely to get fake shims under the vendor guard -- the guard implies them |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
-| `ZETTEL_TEST_HOLD_FIRST_WATCHER_START` | test only | an absolute unix socket path: the daemon dials it before starting its FIRST session watcher, after the bring-up marked the session started, and holds that start until the test closes the connection (`internal/workspace/watcherhold.go`). It pins open the window a prompt was once refused `no_session` in; the integration harness serves it as `harness.HoldFirstWatcherStart`. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, or relative, it is a BOOT REFUSAL. An unreachable hold, or one that ends in anything but the test's close, fails that watcher start at ERROR `daemon.workspace.watcher_hold` |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
 | `ZETTEL_HOLDOUT_WARN_EVERY` | test only | compresses the rollout's never-free holdout warning cadence (a Go duration; the default is ten minutes). A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
-| `ZETTEL_HANDOVER_FACTS_BOUND` | test only | bounds a successor's wait, on a mid-work adoption, for the adopted shim to re-announce its session facts (a Go duration; the default is 10s). A malformed or non-positive value is a BOOT REFUSAL |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults `5m` after start, then `24h`). Same refusal rule |
@@ -1028,6 +1051,17 @@ landed producer. The list stays so a future dependency with no producer is
 declared there and fails the boot loudly, naming it, rather than being filled
 with a stand-in at the composition root.
 
+THE TURN PATH IS COMPOSED BY ITS OWN MODULE, `internal/turnpath`, which
+`buildGraph` calls: the feed, footer, sidebar and topbar resolvers, the
+children tracker, the watchers' sinks, the lifecycle sink, the prompt queue
+and every callback between them. `turnpath.New(turnpath.Deps)` is the one
+composition of them, in production and in tests, and refuses a missing
+dependency by name; its package comment holds the boundary and the order. Only
+`cmd/zettel` and the package's own tests may import it
+(`daemon/reposcans/daemonrules`). A callback between two of those parts is
+wired there, never in `graph.go`; what one of them reaches outside arrives as
+a field of `turnpath.Deps`.
+
 Two edges point backwards and are closed with FORWARDERS in
 `cmd/zettel/forward.go`, bound by `run` immediately after `server.New`
 and before anything is served: the rollout's and the drain's pushes
@@ -1075,7 +1109,7 @@ around anything.
 
 - **Watched locks** are `lockwatch.Mutex` values (a `sync.Mutex` that counts
   holds in one atomic word) registered through a component's optional
-  `Stalls lockwatch.Registry`, wired in `graph.go`:
+  `Stalls lockwatch.Registry`, wired in `internal/turnpath`:
   `sessionwatcher.watcher` (per workspace, unwatched at `Close`),
   `promptqueue.drain` and `promptqueue.verdicts` (per workspace, registered
   when the queue first resolves the workspace's logger), and the daemon-wide
@@ -1271,7 +1305,7 @@ entry's FeedId, or `unresolved(not_drawn)` until the feed has announced one
 composed by the footer. The feed resolver announces each subagent bubble's,
 shell head's and Monitor call's tool-call card's FeedId the moment it first
 draws it, and again when it changes (`feed.Deps.EntryPlaced`, wired in
-`graph.go` to `footer.OnEntryPlaced`). A subagent of a subagent lives on its
+`internal/turnpath` to `footer.OnEntryPlaced`). A subagent of a subagent lives on its
 parent's sub-feed, and only the feed knows that; the footer draws no row for
 it (see "The footer draws only the MAIN AGENT's live work"). The call runs under the feed's
 lock and takes the footer's, which is the same feed-then-footer order the fault
@@ -1613,8 +1647,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   earlier read (the queue's redraw, a restate) is not drawn after it and the
   feed never sees a settled head re-pinned (`daemon.feed.pin_refused`). Every
   publication's DEBUG `daemon.merge.head` record names the caller that drew
-  it (`cause`). `integration/merge_placement_test.go`
-  pins the invariant; design record
+  it (`cause`). `TestPublishHeadPinsALiveHeadAndSettlesAResolvedOne`
+  (`internal/merge`) and `TestSettlingAPinnedRowPlacesItAfterTheNewestPlacedRow`
+  (`internal/resolve/feed`) pin the invariant; design record
   `docs/protobuf-design/merge-bubble-tail.md` (repository root).
 - **A QUEUE'S REDRAW IS NOBODY'S STEP** (`redraw.go`). A queue change asks
   `redrawQueue`, which runs one redraw per repository at a time on its own
@@ -1837,8 +1872,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 - The integration fake: a branch with no commits is already on its target, so
   a test that exercises a merge's steps commits work first
   (`harness.CommitWork`); a rebase conflict is scripted per commit
-  (`harness.ScriptRebaseConflict`), sends the rebase to the worktree, and stands
-  until `harness.ResolveConflicts`.
+  (`harness.ScriptRebaseConflict`) and sends the rebase to the worktree.
 
 ## A queue holds two slots: the head and fixing tests
 
@@ -2048,7 +2082,7 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   row keeps the successor's own state. Why: Emacs takes its whole roster from
   the successor during a handover, and a mid-work holdout drew `idle_async`
   while the incumbent published `thinking` six times (2026-11-13). Covered
-  by `TestADeployHandoverDrawsAMidWorkHoldoutsRowFromTheIncumbent`.
+  by `TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous`.
 - **The daemon's own prompts go to the daemon that serves the workspace.** A
   notice, a merge's handback or a requester's compaction never crosses the
   rpc boundary that forwards a client's calls, so it is submitted through
@@ -2815,17 +2849,6 @@ explicitly counted bootstrap, terminal-mirror self-report, and injected CLI
 reporting sites. New diagnostics go through `internal/dlog`, never by growing
 that allowlist.
 
-THE RECORD TEE. Every Warn and Error a WORKSPACE logger emits is handed, after
-it is durable, to the one `dlog.RecordTee` bound at boot
-(`Surfaces.BindRecordTee`, wired in `graph.go` to the footer resolver), which
-draws it as the footer's `daemon_warning` / `daemon_error` transient. It is the
-only way those records reach the strip: never add a footer call beside a log
-call. The tee runs synchronously on the emitter's goroutine, possibly under the
-emitter's own locks, so a tee takes no lock an emitter could hold, and the
-footer drops its own `daemon.footer.*` records BEFORE taking its lock — a
-footer record is often written under that lock, and feeding it back would
-deadlock. Run-log records are never teed.
-
 Read daemon records and harvest run windows through `../bin/logs.sh`; the full
 path, rotation, attribution, and level-switch table is in `../AGENTS.md`.
 
@@ -3536,7 +3559,7 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   `SubmitSessionAct` are not held by it.
 - **THE RELEASE EDGE** is the footer mutation in which the block stops
   standing (`footer.WithVendorServes`, bound through
-  `cmd/zettel`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
+  `internal/turnpath`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
   which runs off the caller's goroutine and is joined by `Drain`): a session
   (re)start, a rate-limit verdict that is not rejected, a new turn opening, the
   retried call answered, the retried turn ending, Zettel scheduling its own
@@ -4067,7 +4090,8 @@ and how each stands. It is fed by the roster's registry
 (`sidebar.WithRegistrySink`), each row's status mark -- its arm with its
 canonical color and the markers it is drawn with (`sidebar.WithMarkSink`, the
 colors of `render-colors.json`) -- and the summary
-keeper (`summaryFan`), wired late-bound in `graph.go` (`childrenForwarder`). It
+keeper (`summaryFan`), wired late-bound in `internal/turnpath`
+(`childrenForwarder`). It
 draws a child in:
 
 - the parent's root feed as a `frontend.v1.FeedChild` row (`feedid.KindChild`),

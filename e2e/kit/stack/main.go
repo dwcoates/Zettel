@@ -422,27 +422,19 @@ func goBuild(moduleDir, out string, instrumented bool) (string, error) {
 }
 
 // RunSuite runs m as an e2e suite: it resolves the layout from e2eDir (the
-// e2e package's directory), runs gate when there is one, builds the suite's
-// shared binaries and returns when the run asks this process for a prebuild,
-// and otherwise runs the tests under harness.MainAt (seam 1), which builds
-// zettel (and the fake shim / fake git this package never uses — they
-// are harmless byproducts of a build routine this suite does not own). After
-// the tests it stops the warm webapp-layer driver, runs atExit when there is
-// one, and reprints every unmet precondition.
-func RunSuite(m *testing.M, e2eDir string, gate func(e2eDir string) error, atExit func()) int {
+// e2e package's directory), builds the suite's shared binaries and returns
+// when the run asks this process for a prebuild, and otherwise runs the tests
+// under harness.MainAt (seam 1), which builds zettel (and the fake shim and
+// fake git, harmless byproducts of a build routine this suite does not own).
+// After the tests it runs atExit when there is one, and reprints every unmet
+// precondition.
+func RunSuite(m *testing.M, e2eDir string, atExit func()) int {
 	l, err := resolveLayout(e2eDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		return 1
 	}
 	Repo = l
-
-	if gate != nil {
-		if _, err := harness.TimedStep(os.Stderr, "e2e", "the grep gate", func() (struct{}, error) { return struct{}{}, gate(l.e2eDir) }); err != nil {
-			fmt.Fprintln(os.Stderr, "e2e: grep gate:", err)
-			return 1
-		}
-	}
 
 	mode, _, err := testenv.BinaryMode(os.Getenv)
 	if err != nil {
@@ -460,14 +452,7 @@ func RunSuite(m *testing.M, e2eDir string, gate func(e2eDir string) error, atExi
 		return 0
 	}
 
-	// The warm webapp-layer driver keeps its temp files OUTSIDE the run root
-	// MainAt makes and removes, because the driver outlives MainAt's tests by
-	// the moment it takes to stop (webapplayer_server.go).
-	wlOuterTempDir = os.TempDir()
 	code := harness.MainAt(m, l.daemonDir)
-	// The warm webapp-layer driver, if an area started one, ends with the
-	// tests that used it (webapplayer_server.go).
-	wlStopLayerServer()
 	if atExit != nil {
 		atExit()
 	}

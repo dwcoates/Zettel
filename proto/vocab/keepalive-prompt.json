@@ -1,0 +1,19 @@
+{
+  "_comment": [
+    "THE MARKER that opens every keep-alive prompt, and one whole prompt as the",
+    "shim writes it. A keep-alive's turn is stored by neither producer: the shim",
+    "(TypeScript) withholds it from the stream, and the sidecar (Go) recognizes",
+    "its prompt in the transcript by this marker and withholds its records.",
+    "",
+    "Two languages cannot compile one constant, so each holds its own and each",
+    "asserts it is EXACTLY this one. A marker changed in one producer alone",
+    "fails a suite, instead of storing keep-alives from the other plane.",
+    "",
+    "The shim's is `KEEPALIVE_PROMPT_MARKER`, and its prompt",
+    "`keepalivePromptText(1)` (agent-shim/claude/shim/src/engine/keepalive.ts);",
+    "the sidecar's is `KeepaliveMarker`",
+    "(agent-shim/claude/shim-sidecar/internal/convert/keepalive.go)."
+  ],
+  "marker": "<!--zettel:keepalive-->",
+  "prompt": "<!--zettel:keepalive-->\nRespond with the single character \".\" and nothing else. (1)"
+}

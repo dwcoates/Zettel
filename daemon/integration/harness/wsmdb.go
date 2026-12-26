@@ -66,30 +66,3 @@ func (d *Daemon) CorruptRow(table, column, keyColumn string, key any, value any)
 		}
 	})
 }
-
-// CountRows answers how many rows a table holds, for the assertions whose
-// subject is that a restore loaded nothing.
-func (d *Daemon) CountRows(table string) int {
-	d.t.Helper()
-	var n int
-	d.WithDB(func(db *sql.DB) {
-		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {
-			d.t.Fatalf("harness: count %s: %v", table, err)
-		}
-	})
-	return n
-}
-
-// DisplacedTurnCount answers how many turns still carry the displaced mark,
-// which is what a recovery that put a turn back must leave at zero: a record
-// still marked is one the next boot would submit a second time.
-func (d *Daemon) DisplacedTurnCount() int {
-	d.t.Helper()
-	var n int
-	d.WithDB(func(db *sql.DB) {
-		if err := db.QueryRow("SELECT count(*) FROM turns WHERE displaced = 1").Scan(&n); err != nil {
-			d.t.Fatalf("harness: count the displaced turns: %v", err)
-		}
-	})
-	return n
-}

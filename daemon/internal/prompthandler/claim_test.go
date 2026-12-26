@@ -32,8 +32,11 @@ func TestInflightAcquireTakesAFreeKeyAtOnce(t *testing.T) {
 				defer release()
 			}
 
-			// Act
-			release, waited, err := f.acquire(context.Background(), theWorkspace, "key-1")
+			// Act: a free key is taken without reading the context, so an
+			// ended one turns a wait that should not happen into an error.
+			ended, cancel := context.WithCancel(context.Background())
+			cancel()
+			release, waited, err := f.acquire(ended, theWorkspace, "key-1")
 
 			// Assert
 			if err != nil {

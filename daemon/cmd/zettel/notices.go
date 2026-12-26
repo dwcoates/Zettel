@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
+
 	"zettel/daemon/internal/inflight"
 )
 
@@ -54,6 +56,57 @@ func (l *noticeLifetime) Stop() {
 	l.mu.Unlock()
 	cancel()
 	<-done
+}
+
+// notifierLoops are the loops of the notice lifetime, one named field each.
+// Every one is required (newNotifierLifetime), so a notifier the program
+// forgets to run refuses the boot instead of never delivering.
+type notifierLoops struct {
+	// QueueNotices tells the merge queue's subscribers its changes.
+	QueueNotices func(ctx context.Context)
+	// DerivedNotices tells a workspace what those derived from it do.
+	DerivedNotices func(ctx context.Context)
+	// ConfigMonitor tells a workspace of a feature nobody configured.
+	ConfigMonitor func(ctx context.Context)
+	// FollowNotices tells a subscriber what the workspaces it follows do.
+	FollowNotices func(ctx context.Context)
+	// Gathers delivers a gather's answers.
+	Gathers func(ctx context.Context)
+	// MainSync tells of the main branch's own moves.
+	MainSync func(ctx context.Context)
+	// IntakeRetirements retires intake workspaces at their turns' ends.
+	IntakeRetirements func(ctx context.Context)
+	// StandingFinishes carries out the standing finish requests.
+	StandingFinishes func(ctx context.Context)
+	// BypassTurnEnds lets the merge queue through after a bypass turn.
+	BypassTurnEnds func(ctx context.Context)
+}
+
+// newNotifierLifetime builds the lifetime that runs LOOPS together. A loop
+// left out is refused by name.
+func newNotifierLifetime(loops notifierLoops) (*noticeLifetime, error) {
+	named := []struct {
+		name string
+		run  func(ctx context.Context)
+	}{
+		{"merge queue notices", loops.QueueNotices},
+		{"derived notices", loops.DerivedNotices},
+		{"configuration monitor", loops.ConfigMonitor},
+		{"follow notices", loops.FollowNotices},
+		{"gathers", loops.Gathers},
+		{"main sync", loops.MainSync},
+		{"intake retirements", loops.IntakeRetirements},
+		{"standing finishes", loops.StandingFinishes},
+		{"bypass turn ends", loops.BypassTurnEnds},
+	}
+	runs := make([]func(ctx context.Context), 0, len(named))
+	for _, loop := range named {
+		if loop.run == nil {
+			return nil, fmt.Errorf("no %s loop", loop.name)
+		}
+		runs = append(runs, loop.run)
+	}
+	return newNoticeLifetime(func(ctx context.Context) { runNotifiers(ctx, runs...) }), nil
 }
 
 // runNotifiers runs every notifier's loop on CTX, and returns once each has

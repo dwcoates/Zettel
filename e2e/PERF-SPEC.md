@@ -1133,10 +1133,8 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    styled (`webapp/src/styles.css:1362`) but applied by no TypeScript in
    `webapp/src` — the final-answer border does not exist at runtime.
 
-2. `e2e/webapplayer_e2e_test.go`'s `WebappLayerTimeout` is
-   `300 * time.Second` while the doc comment above it, and
-   `WEBAPP-LAYER-SPEC.md` §E, both say 10 s. The constant and its stated basis
-   disagree; one of them is wrong.
+2. FIXED, and since retired: one bound served every area of the webapp layer.
+   Each wait on the layer's child now has its own (`WEBAPP-LAYER-SPEC.md` §E).
 
 3. `lisp/status.el`'s comments describe the state-poll timer as a "1 Hz
    heartbeat"; the actual period is `zettel-workspace-ready-view-fade-delay` = 2.0 s
@@ -1301,18 +1299,12 @@ either way, and the issuer is **outside the measured interval by construction**:
 the origin stamp is the roster frame's arrival, not the call. Issuing it from
 the page spares the area a twenty-round cross-process rendezvous for a term the
 measurement does not contain. If the owner wants the call to originate in Go
-regardless, the rendezvous shape from `TestWebappLayer/WebappLayerRestartHandover` is the
-one to reuse.
+regardless, the rendezvous shape of `wlOpenPage` (`webapplayer_e2e_test.go`) is the one to
+reuse.
 
 ### I5. Findings — added to §H
 
-11. **`e2e/webapplayer_e2e_test.go`'s `WebappLayerTimeout` was 300 s — §H
-    finding 2 — and is now 10 s. FIXED.** The 300 s existed because one area
-    needs longer: the restart handover drives two whole process lifecycles. Each
-    area now passes its own bound to `wlChild.WaitFor`
-    (`WebappLayerHandoverTimeout` = 60 s, `WebappLayerPerfTimeout` = 60 s), and
-    `TestWebappLayerParticipantHoldOutlivesTheWaitBound` pins one bound per area
-    instead of one bound sized for the slowest.
+11. FIXED, with §H finding 2.
 
 12. **`daemon/integration/harness/daemon.go` already exports `func (d *Daemon)
     PID() int`.** §G proposal P3 says it does not and blocks rows 23b and 24 on

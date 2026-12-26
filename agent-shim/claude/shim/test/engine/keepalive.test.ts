@@ -64,6 +64,15 @@ describe("the keep-alive prompt", () => {
     expect(isKeepalivePrompt(keepalivePromptText(7))).toBe(true);
   });
 
+  it("is exactly the marker and the prompt the sidecar is held to", () => {
+    // The sidecar's convert suite classifies this very prompt, so a marker
+    // changed on one plane alone fails here or there.
+    const vocab = JSON.parse(
+      readFileSync(new URL("../../../../../proto/vocab/keepalive-prompt.json", import.meta.url), "utf8"),
+    ) as { marker: string; prompt: string };
+    expect([KEEPALIVE_PROMPT_MARKER, keepalivePromptText(1)]).toEqual([vocab.marker, vocab.prompt]);
+  });
+
   it("does not mistake a user's prompt for one", () => {
     expect(isKeepalivePrompt("ship the feature")).toBe(false);
   });

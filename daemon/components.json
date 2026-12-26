@@ -5,7 +5,9 @@
       "about": "The daemon's command, which composes the rest.",
       "packages": [
         "cmd/zettel",
-        "cmd/zettel-wsm-probe"
+        "cmd/zettel-wsm-probe",
+        "internal/turnpath",
+        "internal/turnpath/turnpathtest"
       ]
     },
     "server": {
@@ -288,6 +290,7 @@
         "internal/inflight",
         "internal/kernelevent",
         "internal/keyedmutex",
+        "internal/latebound",
         "internal/notimpl",
         "internal/outputtext",
         "internal/proccpu",

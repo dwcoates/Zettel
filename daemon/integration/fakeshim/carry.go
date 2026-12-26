@@ -41,7 +41,6 @@ type carryFile struct {
 	Minted          map[string]int               `json:"minted"`
 	Asks            []string                     `json:"asks,omitempty"`
 	BashStarts      map[string]string            `json:"bash_starts,omitempty"`
-	BashEndings     map[string]string            `json:"bash_endings,omitempty"`
 	OpenPermissions map[string]carriedPermission `json:"open_permissions,omitempty"`
 }
 
@@ -60,9 +59,7 @@ func (s *server) carryShape() string {
 
 // DescribeCarry answers the shape of the state this fake reads.
 func (s *server) DescribeCarry(ctx context.Context, req *connect.Request[shimv1.DescribeCarryRequest]) (*connect.Response[shimv1.DescribeCarryResponse], error) {
-	if err := s.enter(ctx, RPCDescribeCarry, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCDescribeCarry, req.Msg)
 	if resp, done, err := scripted[shimv1.DescribeCarryResponse, *shimv1.DescribeCarryResponse](s, RPCDescribeCarry); done {
 		return resp, err
 	}
@@ -75,9 +72,7 @@ func (s *server) DescribeCarry(ctx context.Context, req *connect.Request[shimv1.
 // state is kept, both locks are released and every watch stream ends BEFORE
 // the answer. The process then leaves on the daemon's hang-up.
 func (s *server) DetachSession(ctx context.Context, req *connect.Request[shimv1.DetachSessionRequest]) (*connect.Response[shimv1.DetachSessionResponse], error) {
-	if err := s.enter(ctx, RPCDetachSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCDetachSession, req.Msg)
 	if resp, done, err := scripted[shimv1.DetachSessionResponse, *shimv1.DetachSessionResponse](s, RPCDetachSession); done {
 		return resp, err
 	}
@@ -96,7 +91,7 @@ func (s *server) DetachSession(ctx context.Context, req *connect.Request[shimv1.
 	s.leave()
 	s.sessions.dropAll()
 	s.agents.dropAll()
-	s.dropBashStreams()
+	s.bashes.dropAll()
 	return connect.NewResponse(&shimv1.DetachSessionResponse{Result: &shimv1.DetachSessionResponse_Success{
 		Success: &shimv1.DetachSessionSuccess{Detached: &shimv1.DetachedSession{CarryPath: path}},
 	}}), nil
@@ -138,13 +133,12 @@ func (s *server) leave() {
 // writeCarry keeps the session in one file and answers its path.
 func (s *server) writeCarry() (string, error) {
 	c := codec{}
-	s.bashMu.Lock()
 	s.mu.Lock()
 	s.book.mu.Lock()
 	file := carryFile{
 		Shape: s.carryShape(), VendorID: s.vendorID, Resumed: s.resumed, Started: c.encode(s.started),
 		LiveNowSet: s.liveNowSet, Minted: s.book.minted,
-		Entries: map[string][]string{}, BashStarts: map[string]string{}, BashEndings: map[string]string{},
+		Entries: map[string][]string{}, BashStarts: map[string]string{},
 		OpenPermissions: map[string]carriedPermission{},
 	}
 	if s.turnInFlight != nil {
@@ -170,16 +164,12 @@ func (s *server) writeCarry() (string, error) {
 	for key, bash := range s.bashStarts {
 		file.BashStarts[key] = c.encode(bash)
 	}
-	for key, bash := range s.bashEndings {
-		file.BashEndings[key] = c.encode(bash)
-	}
 	for ask, open := range s.openPermissions {
 		file.OpenPermissions[ask] = carriedPermission{Agent: open.agent, Gated: open.gated.GetValue()}
 	}
 	body, err := json.Marshal(file)
 	s.book.mu.Unlock()
 	s.mu.Unlock()
-	s.bashMu.Unlock()
 	if c.err != nil {
 		return "", fmt.Errorf("fakeshim: encode the let-go session: %w", c.err)
 	}
@@ -227,12 +217,6 @@ func (s *server) readCarry(path string) error {
 	}
 	s.book.asks = decodeAll[conversationv1.SessionOpenAsk](&c, file.Asks)
 	s.book.mu.Unlock()
-
-	s.bashMu.Lock()
-	for key, bash := range file.BashEndings {
-		s.bashEndings[key] = decodeOne[conversationv1.AgentBash](&c, bash)
-	}
-	s.bashMu.Unlock()
 
 	s.mu.Lock()
 	s.resumed, s.liveNowSet = file.Resumed, file.LiveNowSet

@@ -9,6 +9,7 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
@@ -323,5 +324,49 @@ func TestAFailedStartSessionIsRecordedByItsCause(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A SHIM THAT DIES WHILE IT COMES UP is the workspace's own fault, carrying
+// the process's exit status and stderr, and the footer states the same line.
+func TestAShimThatDiesDuringItsBringUpFilesItsExitAndStderr(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.supervisor.spawnErr = &shimclient.BringUpDeathError{Exit: shimclient.ExitInfo{PID: 4242, Code: 7, Stderr: "no such module"}}
+
+	// Act.
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	asRefusal(t, err, ArmSpawnFailed)
+	if len(f.db.dbFaults) != 1 || f.db.dbFaults[0].Kind != health.KindShimStartFailed {
+		t.Fatalf("faults = %+v, want exactly one %s", f.db.dbFaults, health.KindShimStartFailed)
+	}
+	fault := f.db.dbFaults[0]
+	if fault.Workspace == nil || *fault.Workspace != ws.ID || fault.Evidence["exit_code"] != "7" || fault.Evidence["stderr_tail"] != "no such module" {
+		t.Fatalf("fault = %+v, want the workspace's own with exit code 7 and the shim's stderr", fault)
+	}
+	if line := f.footer.startFailed[ws.ID]; line == nil || line.Detail != health.StartFailedDetail(fault) {
+		t.Fatalf("footer line = %+v, want the fault's own detail %q", line, health.StartFailedDetail(fault))
+	}
+}
+
+// TestAShimDyingWhileItStartsRefusesTheStartWithItsOwnAccount pins the arm and
+// the words a caller of the start is answered when the shim's process dies
+// before it is up.
+func TestAShimDyingWhileItStartsRefusesTheStartWithItsOwnAccount(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	death := &shimclient.BringUpDeathError{Exit: shimclient.ExitInfo{PID: 7, Code: 7, Stderr: "boom: the vendor binary is missing"}}
+	f.supervisor.spawnErr = death
+
+	// Act.
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	if refusal := asRefusal(t, err, ArmSpawnFailed); refusal.Reason != death.Error() {
+		t.Fatalf("reason = %q, want the death's own account %q", refusal.Reason, death.Error())
 	}
 }

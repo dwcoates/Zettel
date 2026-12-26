@@ -1,11 +1,10 @@
-// chat_e2e_test.go — learn chat threads, end to end: the real daemon, the
+// chat_e2e_test.go — a learn chat thread, end to end: the real daemon, the
 // real shim answering through the fake SDK (whose plain answer is
 // "echo: <prompt> ..."), and the REAL learn holding the graph.
 //
-// ONE TEST, MANY FACTS (owner ruling, 2026-10-24: chat e2e tests are few and
-// packed). A thread's whole life is one world: every step below is a fact the
-// next one builds on, and each is asserted where it happens, so a failure
-// names the step that broke.
+// One step crosses every process a thread runs through. What the daemon and
+// learn each decide about a thread (its roster row, its branches, its
+// highlights, its abbreviation, its archive) is held by their own tests.
 package e2e
 
 import (
@@ -47,16 +46,6 @@ func graphOf(t *testing.T, w *stack.World, thread *workspacev1.WorkspaceRef) []*
 	return resp.Msg.GetSuccess().GetNodes()
 }
 
-// threadRow is THREAD's row in ROSTER's thread section, or nil.
-func threadRow(r *frontendv1.RosterPush, thread *workspacev1.WorkspaceRef) *frontendv1.RosterThreadRow {
-	for _, row := range r.GetWorkspaces().GetThreads().GetRows() {
-		if row.GetThread().GetId() == thread.GetId() {
-			return row
-		}
-	}
-	return nil
-}
-
 // searched answers the threads SearchChats finds for QUERY.
 func searched(t *testing.T, w *stack.World, query string) []string {
 	t.Helper()
@@ -71,154 +60,43 @@ func searched(t *testing.T, w *stack.World, query string) []string {
 	return ids
 }
 
-// testAChatThreadLivesItsWholeLife proves a chat thread lives its whole life:
-// it starts from its first question, opens, answers and is found again.
+// testAChatThreadLivesItsWholeLife proves a chat thread's first question
+// crosses every process it runs through: the daemon starts the thread, the
+// real shim answers it, the real learn holds it as the graph's root, and the
+// daemon's search finds it there.
 //
-// Seam: daemon -> shim and learn store, a chat thread from its first question to its close
+// Seam: daemon -> shim and learn store, a chat thread from its first question to its search
 func testAChatThreadLivesItsWholeLife(t *testing.T) {
-	w := stack.NewWorld(t, stack.WorldOpts{Learn: true})
+	// Arrange: a question whose words no other step of the shared graph asks.
+	const question = "Why do marigolds follow daylight?"
+	w := stack.SharedWorld(t)
 	ctx := w.Ctx()
-	roster := w.WatchRoster()
-	defer roster.Close()
 
-	// ---- A thread starts from its first question, and opens ----
+	// Act
 	created, err := w.Client().CreateThread(ctx, connect.NewRequest(&zettelv1.CreateThreadRequest{
-		Question: &zettelv1.CreateThreadQuestion{Text: "Why is the sky blue?"},
+		Question: &zettelv1.CreateThreadQuestion{Text: question},
 	}))
 	if err != nil || created.Msg.GetSuccess() == nil {
 		t.Fatalf("CreateThread = %v, %v", created, err)
 	}
 	thread := created.Msg.GetSuccess().GetThread()
-	if !strings.Contains(thread.GetDir(), "/library/threads/t-") {
-		t.Fatalf("thread dir = %q, want a token directory under the home's library", thread.GetDir())
-	}
+	w.Daemon.Claim(thread.GetDir())
+
+	// Assert: the shim's answer is drawn, and learn holds the question.
 	chat := w.WatchChat(thread)
 	defer chat.Close()
-	view := harness.AwaitView(t, ctx, chat, "the first answer", func(v *frontendv1.ChatView) bool {
-		return settled(v, 1, "echo: Why is the sky blue?")
+	harness.AwaitView(t, ctx, chat, "the first answer", func(v *frontendv1.ChatView) bool {
+		return settled(v, 1, "echo: "+question)
 	})
-	root := exchangesOf(view)[0].GetNode()
-	if nodes := graphOf(t, w, thread); len(nodes) != 1 || nodes[0].GetQuestion().GetText() != "Why is the sky blue?" {
+	if nodes := graphOf(t, w, thread); len(nodes) != 1 || nodes[0].GetQuestion().GetText() != question {
 		t.Fatalf("graph = %v, want the first question as its root", nodes)
 	}
-	harness.AwaitView(t, ctx, roster, "the thread listed open and current, under its first question", func(r *frontendv1.RosterPush) bool {
-		row := threadRow(r, thread)
-		return row != nil && row.GetStanding().GetOpen() != nil && row.GetCurrent() != nil &&
-			r.GetWorkspaces().GetAppSwitcher().GetShown().GetChat() != nil && row.GetName().GetText() == "Why is the sky blue?"
-	})
 
-	// ---- A question typed in the composer is asked of the shown path ----
-	// It is long, so the outline draws it abbreviated (checked below, once
-	// the root's branches make it a run of its own).
-	const longFollowUp = "And what color does the sky turn at sunset, and why?"
-	stack.SubmitPrompt(t, w, thread, longFollowUp)
-	view = harness.AwaitView(t, ctx, chat, "the follow-up's answer", func(v *frontendv1.ChatView) bool {
-		return settled(v, 2, longFollowUp)
-	})
-	followUp := exchangesOf(view)[1].GetNode()
-	if nodes := graphOf(t, w, thread); len(nodes) != 2 || nodes[1].GetParent().GetNode().GetNode().GetId() != root.GetId() {
-		t.Fatalf("graph = %v, want the follow-up asked of the root", nodes)
-	}
-
-	// ---- A highlight is quoted, and the question asked of its node ----
-	if _, err := w.Client().SelectChatText(ctx, connect.NewRequest(&zettelv1.SelectChatTextRequest{
-		Thread: thread,
-		Selection: &zettelv1.SelectChatTextSelection{State: &zettelv1.SelectChatTextSelection_Highlighted{
-			Highlighted: &zettelv1.SelectChatTextHighlighted{Node: root, Quote: &learnv1.NodeQuote{Text: "sky"}},
-		}},
-	})); err != nil {
-		t.Fatalf("SelectChatText: %v", err)
-	}
-	stack.SubmitPrompt(t, w, thread, "Why that word?")
-	view = harness.AwaitView(t, ctx, chat, "the highlight's answer, the newest of the root's children", func(v *frontendv1.ChatView) bool {
-		ex := exchangesOf(v)
-		return settled(v, 2, "Why that word?") && ex[1].GetQuestion().GetQuote().GetText() == "sky"
-	})
-	highlighted := exchangesOf(view)[1]
-	if highlighted.GetSiblings() == nil {
-		t.Fatalf("exchange = %v, want a sibling control: the root has two children", highlighted)
-	}
-
-	// ---- The long question is abbreviated, in learn and in the outline ----
-	harness.AwaitView(t, ctx, roster, "the follow-up's outline row drawn abbreviated", func(r *frontendv1.RosterPush) bool {
-		for _, row := range threadRow(r, thread).GetOutline().GetRows() {
-			if row.GetNode().GetId() == followUp.GetId() {
-				return row.GetLabel().GetText() == harness.FakeClaudeMintedAbbreviation && row.GetLabel().GetQuestion() == longFollowUp
-			}
-		}
-		return false
-	})
-	if nodes := graphOf(t, w, thread); nodes[1].GetQuestion().GetAbbreviation() != harness.FakeClaudeMintedAbbreviation || nodes[0].GetQuestion().Abbreviation != nil {
-		t.Fatalf("graph = %v, want the long follow-up abbreviated and the short root not", nodes)
-	}
-
-	// ---- The siblings switch, and sightings are counted ----
-	if _, err := w.Client().SwitchChatSibling(ctx, connect.NewRequest(&zettelv1.SwitchChatSiblingRequest{
-		Thread: thread, Shown: highlighted.GetNode(),
-		Direction: &zettelv1.SwitchChatSiblingDirection{Way: &zettelv1.SwitchChatSiblingDirection_Previous{Previous: &zettelv1.SwitchChatSiblingPrevious{}}},
-	})); err != nil {
-		t.Fatalf("SwitchChatSibling: %v", err)
-	}
-	harness.AwaitView(t, ctx, chat, "the follow-up shown again", func(v *frontendv1.ChatView) bool {
-		ex := exchangesOf(v)
-		return len(ex) == 2 && ex[1].GetNode().GetId() == followUp.GetId()
-	})
-	if _, err := w.Client().ReportChatSightings(ctx, connect.NewRequest(&zettelv1.ReportChatSightingsRequest{
-		Thread: thread, Nodes: []*learnv1.NodeId{root},
-	})); err != nil {
-		t.Fatalf("ReportChatSightings: %v", err)
-	}
-	if nodes := graphOf(t, w, thread); nodes[0].GetSightings().GetCount() != 1 {
-		t.Fatalf("root sightings = %v, want 1", nodes[0].GetSightings())
-	}
-
-	// ---- The chats are searched by what was asked and answered ----
-	if got := searched(t, w, "sunset"); !slices.Equal(got, []string{thread.GetId()}) {
-		t.Fatalf("SearchChats(sunset) = %v, want the thread", got)
+	// Assert: the thread is found by what was asked, and by nothing else.
+	if got := searched(t, w, "marigolds"); !slices.Equal(got, []string{thread.GetId()}) {
+		t.Fatalf("SearchChats(marigolds) = %v, want the thread", got)
 	}
 	if got := searched(t, w, "lifetimes"); len(got) != 0 {
 		t.Fatalf("SearchChats(lifetimes) = %v, want none", got)
 	}
-
-	// ---- A thread's session restarts like any workspace's ----
-	if resp, err := w.Client().RestartWorkspace(ctx, connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("RestartWorkspace = %v, %v", resp, err)
-	}
-
-	// ---- Finished, a thread is archived and listed last; restored, it
-	// answers again ----
-	if resp, err := w.Client().FinishWorkspace(ctx, connect.NewRequest(&zettelv1.FinishWorkspaceRequest{
-		Workspace: thread, Requester: harness.User(),
-		Outcome: &zettelv1.FinishWorkspaceRequest_Delivered{Delivered: &zettelv1.FinishWorkspaceDelivered{}},
-	})); err != nil || resp.Msg.GetSuccess().GetFinished() == nil {
-		t.Fatalf("FinishWorkspace = %v, %v", resp, err)
-	}
-	harness.AwaitView(t, ctx, roster, "the thread archived", func(r *frontendv1.RosterPush) bool {
-		row := threadRow(r, thread)
-		return row != nil && row.GetStanding().GetArchived() != nil
-	})
-	if resp, err := w.Client().OpenWorkspace(ctx, connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: thread})); err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("OpenWorkspace = %v, %v", resp, err)
-	}
-	harness.AwaitView(t, ctx, roster, "the thread restored", func(r *frontendv1.RosterPush) bool {
-		row := threadRow(r, thread)
-		return row != nil && row.GetStanding().GetOpen() != nil
-	})
-	stack.SubmitPrompt(t, w, thread, "Still there?")
-	harness.AwaitView(t, ctx, chat, "the restored thread's answer", func(v *frontendv1.ChatView) bool {
-		return settled(v, 3, "Still there?")
-	})
-
-	// ---- A thread started by a long question, watched by nothing, is named
-	// by the question's abbreviation ----
-	long, err := w.Client().CreateThread(ctx, connect.NewRequest(&zettelv1.CreateThreadRequest{
-		Question: &zettelv1.CreateThreadQuestion{Text: "Why does fusion in a star stop once it reaches iron?"},
-	}))
-	if err != nil || long.Msg.GetSuccess() == nil {
-		t.Fatalf("CreateThread = %v, %v", long, err)
-	}
-	harness.AwaitView(t, ctx, roster, "the long-question thread named by its abbreviation", func(r *frontendv1.RosterPush) bool {
-		row := threadRow(r, long.Msg.GetSuccess().GetThread())
-		return row != nil && row.GetName().GetText() == harness.FakeClaudeMintedAbbreviation
-	})
 }

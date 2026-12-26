@@ -106,7 +106,7 @@ func TestFleetReadHistoryOfAColdGatedWorkspaceReadsTheStoreAndSpawnsNothing(t *t
 	page, err := f.fleet.ReadHistory(context.Background(), ws, nil, nil)
 
 	// Assert.
-	if err != nil || page == nil || len(f.supervisor.spawns) != spawned {
+	if err != nil || len(page.GetEntries()) != 1 || len(f.supervisor.spawns) != spawned {
 		t.Fatalf("ReadHistory = %v, %v after %d spawns; want the store's page and no shim", page, err, len(f.supervisor.spawns)-spawned)
 	}
 }

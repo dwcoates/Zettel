@@ -11,7 +11,7 @@ table they summarized. Two agents nearly wrote duplicate tests off it. So it
 is no longer maintained by hand; it is regenerated:
 
 ```bash
-(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
+(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 ## What is derived, and from where
@@ -57,26 +57,36 @@ Two further limits, stated rather than hidden:
   file in the suite and would say nothing. `!prose-streamed`, its registered
   alias, is treated as selecting it and therefore contributes no row either.
 - **Covered means e2e drives the scenario, OR both of its halves are pinned
-  and its seam is wired** (the owner's ruling (a) of 2026-10-14,
+  and joined** (the owner's ruling (a) of 2026-10-14,
   docs/investigations/2026-10-14-test-tier-audit-e2e-edj.md, "Rulings"),
-  **OR a step retired to the integration tier pins replacements proving both
+  **OR a step retired to a system's own tier pins replacements proving both
   halves** (section (f); owner ruling, 2026-11-13).
   - The e2e columns are Go (`e2e/*_e2e_test.go`) and webapp
-    (`webapp/test/webapp-layer/*.layer.test.ts`), derived exactly as before.
+    (`webapp/test/webapp-layer/*.layer.test.ts`, only the files a Go test of
+    the e2e package starts by name).
     The Emacs e2e column left with the Emacs e2e layer (removed 2026-11-13,
     `e2e/AGENTS.md`): Emacs's own behavior is ERT's against the fake daemon,
     and no layer here drives Emacs.
   - The halves are goldens in `testdata/scenario-goldens/<scenario>/`:
     `frames.json` is the shim's half, what its fold produces for the scenario
     (`agent-shim/claude/shim/test/fake/goldens.test.ts`); `feed.json` is the
-    daemon's half, what its root feed draws from those frames
-    (`daemon/internal/scenariogolden/inprocess_test.go`). Each is a byte-exact
-    comparison, so a scenario covered by its halves reads `covered`.
+    daemon's half, what its root feed draws from those same frames
+    (`daemon/internal/scenariogolden`). `tree/` is what the scenario's vendor
+    writes on disk, which the sidecar converts
+    (`agent-shim/claude/shim-sidecar/mockgoldens_test.go`). Each is a
+    byte-exact comparison, so a scenario covered by its halves reads
+    `covered`.
   - The `Seam` column is the golden's `meta.json` seam: the family of
-    scenarios whose halves meet over one cross-system path. Each family has
-    exactly the e2e tests that say `Seam: <family>` in their doc comment, and
-    the check fails a family with none, and a `Seam:` line naming a family no
-    golden is in.
+    scenarios whose halves meet over one cross-system path.
+    `e2e/kit/scans/seamfamilies_test.go` declares every family and what joins
+    its halves. A family that crosses a real process boundary has at least
+    one e2e step that says `Seam: <family>` in its doc comment. A family whose
+    facts reach no projection (`feed.json` is the root feed alone, never the
+    footer, the topbar or a fault) pins the tests that hold each side of it.
+    Every other family is joined by its golden, which is the very file both
+    systems read. The check fails a golden missing a part, an undeclared
+    family, a crossing family with no step, a pin whose test does not exist,
+    and a `Seam:` line naming no crossing family.
   - Section (d) below and the reconciliation sections at the end are
     hand-written context and are not derived; section (e), dead triggers, IS
     enforced.
@@ -85,163 +95,163 @@ Two further limits, stated rather than hidden:
 
 | Scenario | Grounded? | Go e2e | Webapp layer | Shim half | Daemon half | Seam | Strongest assertion | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| `!api-400` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-401` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-403` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-404` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-413` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-429` | ungrounded | failurearms_e2e_test.go | — | ✓ | ✓ | turn-failure | TODO — newly derived as driven; a human must read the test and state its strongest assertion. | weak |
-| `!api-500` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-529` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-billing` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-max-output` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-oauth-org` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!api-unmodeled` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!artifact-list` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!artifact-publish` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!ask-free` | grounded | — | cards.layer.test.ts | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. Web: cards.layer answers with a typed send (SubmitPromptAskAnswered), asserts the open batch removed and the typed text drawn. | covered |
-| `!ask-multi` | grounded | — | cards.layer.test.ts | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. Web: cards.layer asserts [data-question-mode]. | covered |
-| `!ask-single` | grounded | — | cards.layer.test.ts, perf.layer.test.ts | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. Web: cards.layer asserts [data-question-option]/[data-ask-hint], and that one option click delivers the one-question batch (answered [data-state]). | covered |
-| `!ask-unanswered` | grounded | — | cards.layer.test.ts | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. Web: cards.layer asserts [data-state] present. | covered |
-| `!away-summary` | ungrounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestFaults/ResidueAttachmentsDrawNoRow, TestTurns/PlanModeCoalescesOntoOneBubble. | covered |
-| `!bash` | grounded | detachedbash_e2e_test.go | — | ✓ | ✓ | stream-tool-card | Go: TestSubagents/BashForegroundCompleted asserts Succeeded verdict, exact stdout text, and absence of a detached_shell row. | covered |
+| `!api-400` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-401` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-403` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-404` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-413` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-429` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-500` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-529` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-billing` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-max-output` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-oauth-org` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!api-unmodeled` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!artifact-list` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!artifact-publish` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!ask-free` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!ask-multi` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!ask-single` | grounded | — | perf.layer.test.ts, restart-handover.layer.test.ts | ✓ | ✓ | answer-path | Web: restart-handover.layer clicks an option on the open card, and asserts the same row's open batch gone, its new [data-state], the pick's words on the card, and the vendor's closing words, which it says only once answered (TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing). | covered |
+| `!ask-unanswered` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!away-summary` | ungrounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!bash` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!bash-detach` | grounded | detachedbash_e2e_test.go | — | ✓ | ✓ | shell-spool | Go: TestSubagents/BashDetachedStartAndComplete asserts Exit.Code==0, live growth, spool text. | covered |
 | `!bash-detach-fail` | ungrounded | — | — | ✓ | ✓ | shell-spool | Both halves are pinned by its goldens (frames.json, feed.json); the `shell-spool` seam is wired by TestSubagents/BashDetachedStartAndComplete. | covered |
-| `!bash-detach-live` | ungrounded | detachedlost_e2e_test.go | — | ✓ | ✓ | shell-spool | Go: TestSubagents/DetachedLostWentSilent drives the live, never-settling run against a short shell-silence window and asserts it settles `FeedShellSettled.outcome.lost` on the `went_silent` arm, keeping the one spool line it wrote and carrying no exit. The `file_vanished` and `swept_up` arms have no e2e step. | covered |
-| `!bash-detach-poll` | ungrounded | detachedbash_e2e_test.go | — | — | — | — | Go: TestSubagents/BashDetachExplicitPoll asserts settled exit 0, spool text, and, through the record sweep, that no unmodeled_activity WARN is recorded for the TaskOutput polls. | covered |
-| `!bash-fail` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!bash-detach-live` | ungrounded | — | — | ✓ | ✓ | shell-spool | Both halves are pinned by its goldens (frames.json, feed.json); the `shell-spool` seam is wired by TestSubagents/BashDetachedStartAndComplete. | covered |
+| `!bash-detach-poll` | ungrounded | — | — | ✓ | ✓ | shell-spool | Both halves are pinned by its goldens (frames.json, feed.json); the `shell-spool` seam is wired by TestSubagents/BashDetachedStartAndComplete. | covered |
+| `!bash-fail` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!bash-hold` | ungrounded | deploy_e2e_test.go | — | — | — | — | Go: TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing holds a foreground Bash turn open across a deploy and asserts the successor takes the turn over and ends nothing. | covered |
-| `!bash-image` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!bash-image` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!bash-rereported` | TODO | — | — | — | — | — | No counted e2e layer drives this scenario. | uncovered |
-| `!bash-spill` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!bash-timeout` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!cancel-all` | grounded | mergequeue_e2e_test.go | — | ✓ | ✓ | fan-cancel | Go: TestLanding/FanWideCancel asserts InterruptedDetached.Count==3 and a second call returns NothingRunning. | covered |
-| `!chess-board` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!cold-seed` | ungrounded | coldgate_e2e_test.go | — | ✓ | ✓ | cold-gate | Go: TestDaemonLifecycle/ColdGate subtests assert exact ContextTokens value, non-empty model name/compact menu, and resolved arm matches the chosen button. | covered |
-| `!compact` | grounded | compaction_e2e_test.go | — | ✓ | ✓ | compaction | Go: TestTurns/CompactionDirected(+summary override) asserts exact FeedContextCutCompacted.Summary text, non-nil separation tokens. | covered |
-| `!compact-auto` | ungrounded | — | — | ✓ | ✓ | compaction | Both halves are pinned by its goldens (frames.json, feed.json); the `compaction` seam is wired by TestTurns/CompactionDirected. | covered |
-| `!compact-failed` | ungrounded | — | — | ✓ | ✓ | compaction | Both halves are pinned by its goldens (frames.json, feed.json); the `compaction` seam is wired by TestTurns/CompactionDirected. | covered |
-| `!context-tip` | ungrounded | producerfaults_e2e_test.go | — | — | — | — | Go: TestFaults/ContextTipDrawsNoRow asserts the same only-prose-rows negative AND a second one — no footer salient line stands after the tip turn, so a GENERIC CLI tip never draws as “your context is filling”. | covered |
-| `!context-usage-drift` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!context-window` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!cron` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!cron-create` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!edit` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!fail-aborted-tools` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-blocking-limit` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-budget` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-continuation-prevented` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-execution` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-hook-stopped` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-image` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-malformed-tool-use` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `e2e-fail-this-turn` (marker) | ungrounded | mergequeue_e2e_test.go | — | — | — | — | Go: TestLanding/FailMarkerFailsAPreDeployHooksDeploy configures the marker in a pre-deploy hook (a prompt the daemon submits verbatim) and asserts the hook's failed turn fails the deploy. | covered |
-| `!fail-max-turns` | grounded | sharedworld_e2e_test.go | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-model` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-prompt-too-long` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-rapid-refill` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-stop-hook` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-structured-output` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-tool-deferred` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-tool-deferred-unavailable` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fail-turn-setup` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!fast-cooldown` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!fast-off` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!fast-on` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!fault-converter` | ungrounded | producerfaults_e2e_test.go | — | ✓ | ✓ | shim-diagnostics | Go: TestFaults/ConverterDefectStandsUntilACleanTurn asserts the defect folds into the session as a shim_reported fault that SessionHealth answers, after the daemon records the folded unhealthy verdict. | covered |
-| `!fault-recover` | ungrounded | producerfaults_e2e_test.go | — | ✓ | ✓ | shim-diagnostics | Go: TestFaults/ConverterDefectStandsUntilACleanTurn asserts the clean turn concludes and its healthy verdict retracts the fault, so SessionHealth answers healthy. | covered |
-| `!findings` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!glob` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!grep-content` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!grep-count` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!grep-files` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!hold` | grounded | — | perf.layer.test.ts | ✓ | ✓ | interrupt-live-tool | Web: roster.layer asserts [data-held-turn] elements and unchanged userPrompt count; surfaces.layer only checks status differs (weak component). | covered |
-| `!hook-blocked` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!hook-cancelled` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!hook-failed` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!hook-success` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!ide-diagnostics` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!bash-spill` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!bash-timeout` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!cancel-all` | grounded | — | — | ✓ | ✓ | fan-cancel | Both halves are pinned by its goldens (frames.json, feed.json); the `fan-cancel` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!chess-board` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!cold-seed` | ungrounded | coldgate_e2e_test.go | — | ✓ | ✓ | cold-gate | Go: TestDaemonLifecycle/ColdGate asserts the gate's exact ContextTokens and model name, the seeded conversation drawn while the gate stands, and the Clear arm resolved. | covered |
+| `!compact` | grounded | — | — | ✓ | ✓ | compaction | Both halves are pinned by its goldens (frames.json, feed.json); the `compaction` seam crosses no process the goldens leave out. | covered |
+| `!compact-auto` | ungrounded | — | — | ✓ | ✓ | compaction | Both halves are pinned by its goldens (frames.json, feed.json); the `compaction` seam crosses no process the goldens leave out. | covered |
+| `!compact-failed` | ungrounded | — | — | ✓ | ✓ | compaction | Both halves are pinned by its goldens (frames.json, feed.json); the `compaction` seam crosses no process the goldens leave out. | covered |
+| `!context-tip` | ungrounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!context-usage-drift` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!context-window` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!cron` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!cron-create` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!edit` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!fail-aborted-tools` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-blocking-limit` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-budget` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-continuation-prevented` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-execution` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-hook-stopped` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-image` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-malformed-tool-use` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `e2e-fail-this-turn` (marker) | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed`. | covered |
+| `!fail-max-turns` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-model` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-prompt-too-long` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-rapid-refill` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-stop-hook` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-structured-output` | declared-only | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-tool-deferred` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-tool-deferred-unavailable` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fail-turn-setup` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!fast-cooldown` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!fast-off` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!fast-on` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!fault-converter` | ungrounded | — | — | ✓ | ✓ | shim-diagnostics | Both halves are pinned by its goldens (frames.json, feed.json); the `shim-diagnostics` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!fault-recover` | ungrounded | — | — | ✓ | ✓ | shim-diagnostics | Both halves are pinned by its goldens (frames.json, feed.json); the `shim-diagnostics` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!findings` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!glob` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!grep-content` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!grep-count` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!grep-files` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!hold` | grounded | — | perf.layer.test.ts | ✓ | ✓ | interrupt-live-tool | Both halves are pinned by its goldens (frames.json, feed.json). Web: perf.layer, a measurement under the perf tag alone, clicks the footer's interrupt over the held turn and awaits the footer arm the frame carries. | covered |
+| `!hook-blocked` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!hook-cancelled` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!hook-failed` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!hook-success` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!ide-diagnostics` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!ide-diagnostics-write` | grounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow`. | covered |
-| `!interrupt` | grounded | interrupt_e2e_test.go | — | ✓ | ✓ | interrupt-live-tool | Go: TestTurns/InterruptAfterTextDelta asserts InterruptedTurn!=nil, terminal specifically Interrupted. | covered |
-| `!keepalive` | ungrounded | — | — | ✓ | ✓ | keepalive-marker | Both halves are pinned by its goldens (frames.json, feed.json); the `keepalive-marker` seam is wired by TestKeepAlive/KeepAliveStoresNothingOnEitherPlane. | covered |
-| `!max-tokens` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!mcp-all` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!mcp-healthy` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!mcp-tool` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!md` | ungrounded | — | — | ✓ | ✓ | prompt-round-trip | Both halves are pinned by its goldens (frames.json, feed.json); the `prompt-round-trip` seam is wired by TestTurns/TurnStartToCompletion. | covered |
-| `!memory` | declared-only | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestFaults/ResidueAttachmentsDrawNoRow, TestTurns/PlanModeCoalescesOntoOneBubble. | covered |
-| `!model-fallback` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
-| `!monitor-deadline` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!monitor-persistent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!interrupt` | grounded | — | — | ✓ | ✓ | interrupt-live-tool | Both halves are pinned by its goldens (frames.json, feed.json); the `interrupt-live-tool` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!keepalive` | ungrounded | — | — | ✓ | ✓ | keepalive-marker | Both halves are pinned by its goldens (frames.json, feed.json); the `keepalive-marker` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!max-tokens` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!mcp-all` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!mcp-healthy` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!mcp-tool` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!md` | ungrounded | — | — | ✓ | ✓ | prompt-round-trip | Both halves are pinned by its goldens (frames.json, feed.json); the `prompt-round-trip` seam is wired by TestSubagents/BashDetachedStartAndComplete. | covered |
+| `!memory` | declared-only | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!model-fallback` | grounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!monitor-deadline` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!monitor-persistent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `<!--zettel:network-resume-->` (marker) | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim's own network-resume prompt selects it, and the shim integration suite drives it end to end (test/integration/detached.test.ts). | uncovered |
-| `!perm-allow-once` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. | covered |
-| `!perm-allow-standing` | grounded | permission_e2e_test.go | — | ✓ | ✓ | answer-path | Go: TestFaults/PermissionAskAnsweredArms/AllowStanding asserts AllowedStanding()!=nil. | covered |
-| `!perm-allow-standing-mode` | grounded | — | cards.layer.test.ts | — | — | — | Web: cards.layer asserts [data-permission=allowStanding] selector. | covered |
-| `!perm-answered-remotely` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!perm-deny-policy` | grounded | — | cards.layer.test.ts | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. Web: cards.layer asserts a new tool-call row and zero refusalArms. | covered |
-| `!perm-deny-user` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestFaults/PermissionAskAnsweredArms. | covered |
-| `!perm-hold` | grounded | daemonstop_e2e_test.go | cards.layer.test.ts | — | — | — | Go: TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind parks the workspace on this ask nobody answers and asserts the host's stop leaves no process of the world running. Web: cards.layer asserts [data-permission] buttons/.perm-waiting. Emacs: the attention marker and its blink schedule are pinned in ERT (test-integration-roster.el, test-status.el). | covered |
+| `!perm-allow-once` | grounded | — | restart-handover.layer.test.ts | ✓ | ✓ | answer-path | Web: restart-handover.layer clicks the open card's allow-once button, and asserts the same row's [data-permission-verdict] allowedOnce, its buttons gone, and the vendor's words after the gated command ran (TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing). | covered |
+| `!perm-allow-standing` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!perm-allow-standing-mode` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!perm-answered-remotely` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!perm-deny-policy` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!perm-deny-user` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!perm-hold` | grounded | daemonstop_e2e_test.go | — | — | — | — | Go: TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind parks the workspace on this ask nobody answers and asserts the host's stop leaves no process of the world running. The open card's buttons are pinned in webapp/test/feed/asks/permission.test.ts. Emacs: the attention marker and its blink schedule are pinned in ERT (test-integration-roster.el, test-status.el). | covered |
 | `!perm-no-standing` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario. | uncovered |
-| `!perm-remote-interrupt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!perm-undecidable` | ungrounded | — | cards.layer.test.ts | ✓ | ✓ | answer-path | Both halves pinned, seam answer-path wired. | covered |
-| `!plan` | grounded | remainder_e2e_test.go | — | ✓ | ✓ | two-plane-episode | Go: TestTurns/PlanModeSettlesPlanned reads the plan bubble's state once both planes have delivered and asserts it settles planned, never back to planning. | covered |
-| `!push-config-off` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!push-no-transport` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!push-sent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!push-user-present` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!query-eof` | ungrounded | producerfaults_e2e_test.go | — | ✓ | ✓ | query-death | Go: TestFaults/QueryEofEndsTheTurnAsQueryDied asserts the terminal is specifically FeedTurnEndedErrored.query_died with cause unexpected_eof (never concluded, never a generic vendor failure) plus a composed headline. | covered |
+| `!perm-remote-interrupt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!perm-undecidable` | ungrounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
+| `!plan` | grounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!push-config-off` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!push-no-transport` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!push-sent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!push-user-present` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!query-eof` | ungrounded | — | — | ✓ | ✓ | query-death | Both halves are pinned by its goldens (frames.json, feed.json); the `query-death` seam crosses no process the goldens leave out. | covered |
 | `!query-eof-mid-ask` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a query that dies with a permission ask open opens the ask, then settles it abandoned before the turn ends`, `-go daemon/internal/resolve/feed=TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal`. | covered |
-| `!query-fail` | ungrounded | — | — | ✓ | ✓ | query-death | Both halves are pinned by its goldens (frames.json, feed.json); the `query-death` seam is wired by TestFaults/QueryEofEndsTheTurnAsQueryDied. | covered |
-| `!queue-vendor-turn` | ungrounded | hibernation_e2e_test.go | — | — | — | — | Go: TestKeepAlive/KeepAliveAnswerAfterVendorTurnNeverServed asserts no keep-alive row is served beside the vendor's own turn. | covered |
-| `!rate-limit` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is wired by TestTurns/RateLimitSevenDayWindowFeedsTheWeeklyAllowance. | covered |
+| `!query-fail` | ungrounded | — | — | ✓ | ✓ | query-death | Both halves are pinned by its goldens (frames.json, feed.json); the `query-death` seam crosses no process the goldens leave out. | covered |
+| `!queue-vendor-turn` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, its halves are not both pinned and joined, and no retired step's replacements prove both. | uncovered |
+| `!rate-limit` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
 | `!rate-limit-five-hour` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario. | uncovered |
-| `!rate-limit-seven-day` | ungrounded | sessionfacts_e2e_test.go | — | — | — | — | TODO — newly derived as driven; a human must read the test and state its strongest assertion. | weak |
-| `!read` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!read-head` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!read-image` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!read-range` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!read-truncated` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!refusal-fallback` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!refusal-no-fallback` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam is wired by TestFaults/ARetriedRateLimitDrawsNoErrorRowAndTheFooterCountsDown. | covered |
-| `!remote-interrupt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!remote-prompt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!residue` | ungrounded | producerfaults_e2e_test.go | — | ✓ | ✓ | two-plane-episode | Go: TestFaults/ResidueAttachmentsDrawNoRow asserts the specific negative the arms line demands — the turn's row set is exactly prompt + response + terminal, so neither `deferred_tools_delta` nor `agent_listing_delta` reached any conversation.v1 arm. | covered |
-| `!rotate` | grounded | identityrotation_e2e_test.go | — | ✓ | ✓ | clear-rotation | Go: TestTurns/ClearRotatesIdentity/TestTurns/SecondRotateUnderRotatedIdentity assert exact new session-line value, distinct Cleared rows. | covered |
-| `!send-message` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!send-message-refused` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!send-message-resumed` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!rate-limit-seven-day` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
+| `!read` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!read-head` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!read-image` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!read-range` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!read-truncated` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!refusal-fallback` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!refusal-no-fallback` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
+| `!remote-interrupt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!remote-prompt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!residue` | ungrounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!rotate` | grounded | — | — | ✓ | ✓ | clear-rotation | Both halves are pinned by its goldens (frames.json, feed.json); the `clear-rotation` seam is wired by TestDaemonLifecycle/ColdGate. | covered |
+| `!send-message` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!send-message-refused` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!send-message-resumed` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!skill` | grounded | skills_e2e_test.go | — | ✓ | ✓ | skill | Go: TestTurns/SkillInvocation asserts exact byte-for-byte Document.Markdown match. | covered |
 | `!skill-fail` | ungrounded | — | — | ✓ | ✓ | skill | Both halves are pinned by its goldens (frames.json, feed.json); the `skill` seam is wired by TestTurns/SkillInvocation. | covered |
-| `!skills-injected` | declared-only | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestFaults/ResidueAttachmentsDrawNoRow, TestTurns/PlanModeCoalescesOntoOneBubble. | covered |
-| `!slash` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!skills-injected` | declared-only | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!slash` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!slash-shape-a` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario. | uncovered |
-| `!slash-shape-a-unnamed` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!stop-on-rewind` | ungrounded | keepalive_e2e_test.go | — | — | — | — | Go: TestKeepAlive/StopReplayedByEveryRewindNeverLoops asserts, over three replays of the real CLI's transcript-only stop, that every rewind anchors on the arming real turn and discards exactly [keepalive], no rewind is refused, the feed draws nothing of the stop and holds exactly the two real turns, and the store holds no row carrying it. | covered |
-| `!subagent` | grounded | subagents_e2e_test.go | — | ✓ | ✓ | subagent-frames | Go: TestSubagents/SubagentSyncNestedActivity asserts the root feed carries exactly one settled, succeeded bubble for the spawn, its nested activity (commission, Read call, response) reachable only through that bubble's sub-feed. | covered |
-| `!subagent-detached` | grounded | subagents_e2e_test.go | — | ✓ | ✓ | subagent-file | Go: TestSubagents/SubagentDetached asserts root row is the detached wrapper, exact completion text confined to sub-feed. | covered |
-| `!subagent-detached-hold` | ungrounded | subagents_e2e_test.go | — | — | — | — | Go: TestSubagents/SubagentDetachedSurvivesAnInterjection interjects the held turn with an explicit `stop` and asserts turn_ended.interrupted, then proves the agent is still LIVE by an answer (Interrupt(detached) on its bubble succeeds with interrupted_detached, which a stopped agent refuses) and that the bubble then settles cancelled. | covered |
-| `!subagent-detached-live` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned with a wired seam. | uncovered |
-| `!subagent-detached-utterance` | grounded-in-shape | subagents_e2e_test.go | — | — | — | — | Go: TestSubagents/ADetachedSubagentWhoseProcessDiedIsNotLiveAfterAColdBoot crashes the daemon under this never-completing subagent and asserts a successor replaying the conversation does not bring it back as live work. | covered |
-| `!subagent-failed` | ungrounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam is wired by TestSubagents/SubagentDetached. | covered |
-| `!subagent-interleaved` | grounded-in-shape | subagents_e2e_test.go | — | — | — | — | Go: TestSubagents/SubagentInterleavedResponsesStayOnTheirOwnFeeds asserts the main turn draws exactly ONE thinking unit and ONE final_answer response, each with its whole exact text, the subagent's two exact responses on its sub-feed and absent from the root feed, and the bubble settled succeeded. | covered |
+| `!slash-shape-a-unnamed` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!stop-on-rewind` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, its halves are not both pinned and joined, and no retired step's replacements prove both. | uncovered |
+| `!subagent` | grounded | — | — | ✓ | ✓ | subagent-frames | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-frames` seam crosses no process the goldens leave out. | covered |
+| `!subagent-detached` | grounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam crosses no process the goldens leave out. | covered |
+| `!subagent-detached-hold` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced`. | covered |
+| `!subagent-detached-live` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
+| `!subagent-detached-utterance` | grounded-in-shape | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm`. | covered |
+| `!subagent-failed` | ungrounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam crosses no process the goldens leave out. | covered |
+| `!subagent-interleaved` | grounded-in-shape | — | — | ✓ | ✓ | subagent-frames | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-frames` seam crosses no process the goldens leave out. | covered |
 | `!subagent-network-failed` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim integration suite drives it (test/integration/detached.test.ts). Grounded in the 2026-09-27 outage's production records, not a capture. | uncovered |
 | `!subagent-resumed` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim integration suite drives it across a shim restart (test/integration/detached.test.ts). | uncovered |
-| `!task-change` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!task-create` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!task-reject` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!tokens-reminder` | ungrounded | producerfaults_e2e_test.go | — | — | — | — | Go: TestFaults/TokensReminderDrawsNoRow asserts the only-prose-rows negative AND the negative that no footer salient line was minted from a TOKEN-COUNT reminder. | covered |
-| `!unmodeled` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!usage-historical` | ungrounded | subagents_e2e_test.go | — | — | — | — | Go: TestSubagents/NestedSubagentHistoricalUsage asserts specifically that NO subagent bubble row is fabricated on the root feed (a shape-absence check) alongside Concluded. | covered |
+| `!task-change` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!task-create` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!task-reject` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!tokens-reminder` | ungrounded | — | — | ✓ | ✓ | two-plane-episode | Both halves are pinned by its goldens (frames.json, feed.json); the `two-plane-episode` seam is wired by TestTurns/SkillInvocation. | covered |
+| `!unmodeled` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!usage-historical` | ungrounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam crosses no process the goldens leave out. | covered |
 | `!vendor-backgrounded` | grounded | — | — | ✓ | ✓ | shell-spool | Both halves are pinned by its goldens (frames.json, feed.json); the `shell-spool` seam is wired by TestSubagents/BashDetachedStartAndComplete. | covered |
-| `!wakeup-schedule` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!wakeup-stop` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!web-fetch` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!web-fetch-redirect` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!web-search` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!worktree-keep` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!worktree-remove` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!write-create` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
-| `!write-update` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam is wired by TestSubagents/BashForegroundCompleted. | covered |
+| `!wakeup-schedule` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!wakeup-stop` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!web-fetch` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!web-fetch-redirect` | ungrounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!web-search` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!worktree-keep` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!worktree-remove` | declared-only | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!write-create` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
+| `!write-update` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 
 ## (b) Counts
 
@@ -251,17 +261,17 @@ a disagreement, so these are not hand tallies (they were, and they were
 wrong: the by-layer lines once read 33 and 5 where the table's columns held
 32 and 3).
 
-- Shim half pinned: 125 scenarios
-- Daemon half pinned: 125 scenarios
-- Seam families: 18, each wired by its e2e test
-- Covered (at least one STRONG, specific-shape assertion in a counted layer, or both halves pinned with a wired seam, or a retired step's replacements proving both): **139**
-- Weak (a counted layer drives the scenario but only asserts turn-completion or a non-specific field, never a named arm/shape): **2**
-- Uncovered (no counted layer drives the scenario, its halves are not both pinned with a wired seam, and no retired step's replacements prove both): **16**
+- Shim half pinned: 132 scenarios
+- Daemon half pinned: 132 scenarios
+- Seam families: 18, each joined as seamfamilies_test.go declares
+- Covered (at least one STRONG, specific-shape assertion in a counted layer, or both halves pinned and joined, or a retired step's replacements proving both): **139**
+- Weak (a counted layer drives the scenario but only asserts turn-completion or a non-specific field, never a named arm/shape): **0**
+- Uncovered (no counted layer drives the scenario, its halves are not both pinned and joined, and no retired step's replacements prove both): **18**
 - Total canonical scenarios: 157
 
 By layer, scenarios with at least one hit:
-- Go e2e: 32 scenarios referenced across 19 files
-- Webapp layer: 9 scenarios referenced across 2 files
+- Go e2e: 5 scenarios referenced across 5 files
+- Webapp layer: 3 scenarios referenced across 2 files
 
 ## (c) Uncovered and weak scenarios
 
@@ -283,11 +293,13 @@ each row's `Strongest assertion` cell, which is where a reader can act on it.
 - `!perm-answered-remotely`
 - `!perm-no-standing`
 - `!perm-remote-interrupt`
+- `!queue-vendor-turn`
 - `!rate-limit-five-hour`
 - `!remote-interrupt`
 - `!remote-prompt`
 - `!slash-shape-a-unnamed`
 - `!slash-shape-a`
+- `!stop-on-rewind`
 - `!subagent-detached-live`
 - `!subagent-network-failed`
 - `!subagent-resumed`
@@ -303,8 +315,7 @@ scenario named here really is driven, not that the reading is right.
 
 <!-- BEGIN DERIVED: weak -->
 
-- `!api-429`
-- `!rate-limit-seven-day`
+_None._
 
 <!-- END DERIVED: weak -->
 
@@ -357,7 +368,7 @@ plan.
 ## (e) Dead triggers
 
 NOW ENFORCED, not surveyed. `TestScenarioMatrixMatchesReality` fails on any
-scenario-shaped `!name` literal, in any of the three counted layers, that the
+scenario-shaped `!name` literal, in either counted layer, that the
 mocked vendor does not register — a prompt that reads like a scenario
 selection but silently drives plain prose instead. A literal is
 scenario-shaped when its first token is lower-case letters, digits and
@@ -368,22 +379,17 @@ The check found and closed exactly one: `rosterarm_e2e_test.go` submitted
 prose with no `!`, which reaches the same scenario without reading like a
 selection that has gone stale.
 
-Two standing notes on tokens that LOOK dead and are not:
+One token LOOKS dead and is not:
 
 - `!prose-streamed` is a registered golden-name ALIAS of the default prose
   scenario, so it resolves. The check reads `registry.ts`'s `ALIASES` for
   exactly this reason, and since it resolves to the default it contributes no
   matrix row.
-- `!perm-undecidable` appears inside a doc comment in
-  `permission_e2e_test.go` as the negative that comment contrasts
-  `!perm-hold` against. A comment is not a literal, so it is not read as a
-  trigger; the scenario's real coverage comes from `cards.layer.test.ts`,
-  which submits it.
 
 ## (f) Steps retired to an integration tier
 
 An e2e step whose assertion one system proves alone is retired into that
-system's integration tier. Once it is gone no e2e test drives its scenario,
+system's own tests. Once it is gone no e2e test drives its scenario,
 so each such step is pinned here: the scenario it drove, and its replacement
 tests in the runner's own selection syntax (`-go DIR=TestName`,
 `-vitest FILE=suite test`, relative to the Zettel module). The check
@@ -398,6 +404,9 @@ counts its scenario covered (owner ruling, 2026-11-13).
 | `TestFaults/HookBlocked` | `!hook-blocked` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit announces its firing and then states the refusal on the same activity`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit settles the gated Edit as a failure while the turn still concludes`, `-go daemon/internal/resolve/feed=TestABlockingHookDrawsItsOwnStatedReason` |
 | `TestFaults/HookFailed` | `!hook-failed` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a failing SessionStart hook states a non-blocking error carrying its exit code and its stderr`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a failing SessionStart hook blocks nothing: the turn concludes`, `-go daemon/internal/resolve/feed=TestAFailingHookDrawsItsExitChipAndCappedOutput` |
 | `TestTurns/IdeDiagnosticsAfterWrite` | `!ide-diagnostics-write` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow` |
+| `TestLanding/FailMarkerFailsAPreDeployHooksDeploy` | `e2e-fail-this-turn` (marker) | `-vitest agent-shim/claude/shim/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed` |
+| `TestSubagents/SubagentDetachedSurvivesAnInterjection` | `!subagent-detached-hold` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced` |
+| `TestSubagents/ADetachedSubagentWhoseProcessDiedIsNotLiveAfterAColdBoot` | `!subagent-detached-utterance` | `-vitest agent-shim/claude/shim/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm` |
 
 ## (g) Steps retired to one system's tier
 
@@ -414,15 +423,17 @@ that retired it.
 
 | Retired step | Scenario | Replacement tests |
 |---|---|---|
-| `TestTurns/ContextUsage` | `!context-usage-drift` | `-go daemon/integration=TestContextPanelAnswersAComposedHeaderAndSectionsFromThePushedUsage`, `-go daemon/integration=TestContextPanelHeaderMovesWhenTheShimPushesGrowingUsage` |
+| `TestTurns/ContextUsage` | `!context-usage-drift` | `-go daemon/internal/server=TestPanelsAnswersTheContextPanel`, `-go daemon/internal/prompthandler=TestSubmitAnswersAPanelCommandInline`, `-go daemon/internal/resolve/topbar=TestTheHeaderMovesWithTheNextPushedUsage` |
 | `TestTurns/McpToolCall` | `!mcp-tool` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is an AgentMcpToolCall that starts and settles with the tool's name and its returned text`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is never an unmodeled activity` |
-| `TestTurns/CronCreateSetsTheFootersCronsChip` | `!cron-create` | `-go daemon/integration=TestFooterCronsChipCountsACreatedJobForAReaderOpenedAfterTheTurnEnded` |
+| `TestTurns/CronCreateSetsTheFootersCronsChip` | `!cron-create` | `-go daemon/internal/resolve/footer=TestACreatedJobJoinsTheSetAndOutlivesItsTurn` |
 | `TestTurns/SlashShapeAUnnamed` | `!slash-shape-a-unnamed` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record puts nothing of the record on the stream: the turn's prose and its terminal are all it carries`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record lands in the vendor's own transcript as a user record naming no command` |
 | `TestTurns/ChessBoard` | `!chess-board` | `-go daemon/integration=TestABoardCallOnADaemonWithNoCheckoutDrawsTheBoardUnavailable` |
-| `TestTurns/AnOpenQuestionIsNamedAndGreenOnTheStripAndTheRail` | `!ask-single` | `-go daemon/integration=TestRosterAndFooterAgreeOnAnOpenQuestion`, `-go daemon/internal/resolve/feed=TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder` |
-| `TestFaults/UnknownAgentOnUpdateAgent` | `!subagent-detached-live` | `-go daemon/integration=TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm` |
-| `TestFaults/BubbleRefusedAgentBusy` | `!subagent-detached-utterance` | `-go daemon/integration=TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersTheDaemonFaultRefusal` |
-| `TestFaults/BubbleRefusedNotDeliverable` | `!subagent` | `-go daemon/integration=TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal` |
+| `TestTurns/AnOpenQuestionIsNamedAndGreenOnTheStripAndTheRail` | `!ask-single` | `-go daemon/internal/resolve/footer=TestAGateDuringARunningTurnIsNamedForTheGate`, `-go daemon/internal/resolve/sidebar=TestAnOpenQuestionDrawsTheRowQuestion`, `-go daemon/internal/resolve/feed=TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder` |
+| `TestFaults/UnknownAgentOnUpdateAgent` | `!subagent-detached-live` | `-go daemon/internal/workspace=TestAnAnswerTheShimRefusesUnknownAgentKeepsTheShimsArmAndTheCard`, `-go daemon/internal/server=TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded` |
+| `TestFaults/BubbleRefusedAgentBusy` | `!subagent-detached-utterance` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords` |
+| `TestFaults/BubbleRefusedNotDeliverable` | `!subagent` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestBubbleRefusedFoldsNotDeliverable` |
+| `TestKeepAlive/KeepAliveAnswerAfterVendorTurnNeverServed` | `!queue-vendor-turn` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a keep-alive stores nothing when the vendor runs a turn of its own first`, `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives the vendor's own turn ahead of a keep-alive is still served` |
+| `TestKeepAlive/StopReplayedByEveryRewindNeverLoops` | `!stop-on-rewind` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a stop every rewind replays never loops: each rewind resumes at the same real anchor`, `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a stop every rewind replays stores no turn` |
 
 ## Sidecar mock-scenario reconciliation (context only — not counted coverage)
 
@@ -501,38 +512,18 @@ either, but none exists on this branch.
   scenario remains an e2e-level GAP — this closes only the shim-unit
   portion of it.
 
-## Closed gap: the sidecar's three LOST arms (2026-09-04)
+## The sidecar's three LOST arms
 
 `DetachedLost {file_vanished | went_silent | swept_up}`
 (`conversation/v1/agent_activity.proto`), drawn by the daemon as
-`FeedShellLost` (`frontend/v1/feed.proto`), used to have NO e2e coverage:
-reaching any of the three arms needs the sidecar's own staleness ruling to
-ELAPSE or its boot sweep to run, and its production windows (30s grace, 30m
-shell silence) cannot be reached inside this suite's budget.
+`FeedShellLost` (`frontend/v1/feed.proto`), has no e2e step: each half is
+proven in its own system, and the arm crosses as one enum value.
 
-CLOSED by `detachedlost_e2e_test.go`, which buys short windows through
-`NewWorldWithSidecarStaleness` (`kit/stack/world.go`, wrapping the sidecar's own
-`--stale-grace` / `--stale-shell-silence` / `--stale-agent-silence` /
-`--stale-workflow-silence` / `--unowned-spool-window` flags) and drives each
-arm off `!bash-detach-live`, whose spool never carries an `EXIT=` terminator:
-
-- `went_silent` — a 400ms shell-silence window over the scenario's own
-  silence. Observed conclusion 404ms after the last append.
-- `file_vanished` — a 400ms grace over a spool the test deletes from the
-  world's own scratch spool root. Observed conclusion 436ms after the delete.
-- `swept_up` — the leftover spool stamped pre-boot and the sidecar RESTARTED
-  over it (`Sidecar.Restart`), since `Tracker.BootSweep` runs once per
-  PROCESS and boot time is read from the kernel rather than from a flag.
-
-CLOSED TOO, as of Landing 11: `FeedShellLost` and `FeedSubagentLost` carry
-`oneof how {file_vanished | went_silent | swept_up}`, mirroring `DetachedLost`
-one-to-one, and the daemon relays the arm by name. All three tests now pin the
-arm AT THE FEED (`FeedShellSettled.outcome.lost.how`) as well as on the
-sidecar's own `lost-terminal` `reason` key. The two remain distinct claims:
-the reason is the conclusion the sidecar reached, the `how` is the arm the
-daemon relayed onward, and only asserting both catches a relay that renames or
-drops the arm.
-
-REMAINING GAP, recorded rather than absorbed: the SUBAGENT lost arms
-(`AgentSubagentFailure.cause.lost`, `FeedSubagentLost`) remain undriven by any
-e2e test.
+- Which arm the sidecar concludes, and the windows it waits:
+  `agent-shim/claude/shim-sidecar/internal/stale` and `TestTheConfiguredLostWindowsReachTheTracker`
+  in `agent-shim/claude/shim-sidecar`.
+- That the terminal keeps the output the run had produced:
+  `internal/handler`'s `TestALostTerminalCarriesTheOutputTheRunHadProduced`.
+- That the daemon draws each arm by name, for a shell and for a subagent:
+  `daemon/internal/resolve/feed`'s `TestShellSettledCarriesEachLostArm` and
+  `TestSubagentFailureOutcomeCarriesEachLostArm`.

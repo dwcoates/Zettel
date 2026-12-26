@@ -65,13 +65,9 @@ installTreeLayout();
  *
  * Every file got slower and the two heaviest gained ~0.5s and ~0.9s. The cost
  * comes from each admitted record being its own unary round trip. So:
- * forwarding is per-file and opt-in, and `client-log.layer.test.ts` — the file
- * that proves a browser record reaches the daemon's `webapp.log` carrying its
- * correlation identity — is the file that takes it.
- *
- * The right-hand column is what EVERY file forwarding would cost, which is the
- * thing that was rejected. As landed, only the client-log file pays it (267ms
- * for its six tests) and the other ten sit at their quiet times.
+ * forwarding is per-file and opt-in, and `restart-handover.layer.test.ts`,
+ * whose first act proves a browser record reaches the daemon's `webapp.log`
+ * carrying its correlation identity, is the file that takes it.
  */
 beforeAll(() => {
   resetLoggingForTests();

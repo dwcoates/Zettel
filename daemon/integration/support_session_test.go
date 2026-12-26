@@ -4,25 +4,15 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-
-	shimv1 "zettel/proto/shim/v1"
 	workspacev1 "zettel/proto/workspace/v1"
-	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/stateroot"
 )
 
 // prelaunchControlSocket names the control socket a relaunch's Nth prelaunch
@@ -57,41 +47,6 @@ func expectRPCCountAfter(t *testing.T, barrier func() map[string]uint64, s *harn
 	}
 }
 
-// writeIntentManifest files a stand-down intent manifest directly under a
-// daemon's state root, as the fixture data a genuine outgoing daemon would
-// have left behind. It is harness-side fixture data, not production code: no
-// code under internal/ or cmd/ is touched by writing it.
-func writeIntentManifest(t *testing.T, d *harness.Daemon, sessions ...rollout.ManifestSession) {
-	t.Helper()
-	layout, err := stateroot.Root(d.StateDir, "")
-	if err != nil {
-		t.Fatalf("harness: resolve the state root layout for %q: %v", d.StateDir, err)
-	}
-	m := rollout.Manifest{
-		Daemon:    ids.InstanceID("test-outgoing"),
-		Successor: "",
-		WrittenAt: time.Now(),
-		Sessions:  sessions,
-	}
-	writeManifestFile(t, layout.IntentManifest(), m)
-}
-
-// writeManifestFile encodes and installs one manifest, creating its
-// directory if the daemon under test has not already.
-func writeManifestFile(t *testing.T, path string, m rollout.Manifest) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("harness: create the intent directory %s: %v", filepath.Dir(path), err)
-	}
-	body, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		t.Fatalf("harness: encode the intent manifest: %v", err)
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil {
-		t.Fatalf("harness: write the intent manifest %s: %v", path, err)
-	}
-}
-
 // shortTimeout bounds a structural "is it already true" probe to a small
 // window, so a violated invariant fails fast rather than after the whole
 // test's deadline.
@@ -100,49 +55,6 @@ func shortTimeout(t *testing.T, parent context.Context, d time.Duration) context
 	ctx, cancel := grantedclock.WithBound(parent, d)
 	t.Cleanup(cancel)
 	return ctx
-}
-
-// awaitGateShimStoodDown waits for the daemon's record that the cold gate's
-// shim was stood down: a workspace at its gate runs no shim until the gate is
-// answered, and the answer spawns the one it resumes through (answerShim).
-func (f *fixture) awaitGateShimStoodDown() {
-	f.t.Helper()
-	f.d.AwaitWorkspaceLogRecord(f.ws.GetDir(), "the cold gate's shim stood down", func(r harness.LogRecord) bool {
-		return r.Message == "stood the cold gate's shim down; the gate stands until it is answered"
-	})
-}
-
-// remoteControlOff turns the fixture workspace's remote control off. A
-// repository's main worktree defaults to on, and a gate in remote control
-// keeps a shim holding its bridge rather than standing it down
-// (workspace/parkedbridge.go), and so does every stand-down (drain's one gate,
-// park), so a test of a stand-down with no bridge says so.
-func (f *fixture) remoteControlOff() {
-	f.t.Helper()
-	resp, err := f.d.Client().UpdateRemoteControlMode(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
-		Workspace: f.ws,
-		Action:    &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}},
-	}))
-	if err != nil || resp.Msg.GetSuccess() == nil || resp.Msg.GetSuccess().GetOn() {
-		f.t.Fatalf("UpdateRemoteControlMode(off) = (%v, %v), want a success leaving it off", resp, err)
-	}
-}
-
-// answerShim is the shim a gate's answer spawned to resume through.
-func (f *fixture) answerShim() *harness.ShimControl {
-	f.t.Helper()
-	return f.d.ShimAt(f.d.SocketPath(f.ws) + ".ctl")
-}
-
-// gateAttempt is the resume the cold gate was raised on, as the stood-down
-// shim logged it.
-func (f *fixture) gateAttempt() *shimv1.StartSessionRequest {
-	f.t.Helper()
-	req := &shimv1.StartSessionRequest{}
-	f.d.AwaitShimLoggedRequestMatching(f.ws.GetDir(), harness.RPCStartSession, "the resume the cold gate was raised on", req, func() bool {
-		return req.GetResume() != nil
-	})
-	return req
 }
 
 // requireNoStrays fails, naming WHY, when any live process still names D's

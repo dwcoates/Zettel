@@ -577,8 +577,7 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 // THE RETURN IS ORDERED WITH EVERY TAKING-UP OF A MERGE (lineLock). Read
 // between the pump's look at its front and that front's admission, the return
 // stood ahead of a merge the pump was already starting as the head, and the
-// chain then stood behind an entry it held no run for (2026-10-31,
-// TestTwoMergesOfARepositoryAlternateTheTestTurnAndTheirGatesNeverOverlap).
+// chain then stood behind an entry it held no run for (2026-10-31).
 //
 // A MERGE BACK FROM RESOLVING ITS OWN REBASE'S CONFLICTS carries that rebase
 // on its entry as its conflict turn recorded it (promptConflict), and the

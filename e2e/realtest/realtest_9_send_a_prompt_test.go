@@ -70,9 +70,7 @@ import (
 // on the Emacs process), and a daemon under the guard spawns every shim with
 // `--fake` (`daemon/internal/shimclient/supervisor.go`, `fakeMode`), so the
 // turn is answered from the offline scripted SDK. NOTHING EXTRA IS STATED ON
-// THE LAUNCH, for the reason docs/REALTEST-PLAN.md gives under "Running
-// realtest 7": `ZETTEL_FAKE_SHIMS=1` is a separate daemon test hook and is
-// not needed here.
+// THE LAUNCH.
 //
 // The prompt names no `!scenario`, so it falls through to the DEFAULT PROSE
 // SCENARIO (agent-shim/claude/shim/src/fake/scenarios/prose.ts, `PROSE`), which

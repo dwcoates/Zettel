@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -140,6 +141,44 @@ func TestTheOneAtATimeStageIsEnteredInQueueOrder(t *testing.T) {
 	// Assert
 	got := w.ranBy(updateScript)
 	if len(got) != 2 || got[0] != theWorkspace || got[1] != behind {
+		t.Fatalf("post-deploy ran for %v, want the head then %s, in queue order", got, behind)
+	}
+}
+
+// TestConcurrentDeploysRunTheirPromptHooksTogetherAndPostDeployInQueueOrder
+// is the same contract with both hooks prompts, explanation-engine's real
+// shape: a prompt hook lasts its whole turn, so two deploys' turns must run at
+// once, and the deploy that finishes first still waits to run its post-deploy.
+func TestConcurrentDeploysRunTheirPromptHooksTogetherAndPostDeployInQueueOrder(t *testing.T) {
+	// Arrange: both deploys' pull-request turns hold once they start.
+	const pullRequest, update = "open the pull request and wait for it to merge", "update the main checkout"
+	const pullRequestTurn, updateTurn = BriefHookPrompt + " " + pullRequest, BriefHookPrompt + " " + update
+	w := newConcurrentWorld(t)
+	w.h.mu.Lock()
+	w.h.config.Deploy = forUsers(anyTarget(promptHookOf(pullRequest)))
+	w.h.config.PostDeploy = usersList(anyTarget(promptHookOf(update)))
+	w.h.mu.Unlock()
+	headIn, releaseHead := w.h.queue.hold(theWorkspace, pullRequestTurn)
+	behindIn, releaseBehind := w.h.queue.hold(behind, pullRequestTurn)
+
+	// Act: both run; the deploy behind finishes its pull request first.
+	done := admitAsync(w.h, context.Background())
+	receiveWithin(t, headIn, "the head's deploy turn starting")
+	receiveWithin(t, behindIn, "the deploy behind the head starting its deploy turn while the head's still runs")
+	close(releaseBehind)
+	w.awaitIdle(t, behind)
+	early := w.h.queue.ranBy(updateTurn)
+	close(releaseHead)
+	receiveWithin(t, done, "the head's deploy ending")
+	if err := w.h.admit(context.Background()); err != nil {
+		t.Fatalf("the promoted deploy ended on: %v", err)
+	}
+
+	// Assert
+	if len(early) != 0 {
+		t.Fatalf("post-deploy ran for %v before the head's turn ended", early)
+	}
+	if got := w.h.queue.ranBy(updateTurn); !slices.Equal(got, []ids.WorkspaceID{theWorkspace, behind}) {
 		t.Fatalf("post-deploy ran for %v, want the head then %s, in queue order", got, behind)
 	}
 }

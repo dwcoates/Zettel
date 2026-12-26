@@ -26,7 +26,7 @@ import (
 // `daemon.shimclient.watch_agent` ERROR "shim stream refused {error=
 // invalid_argument: protocol error: incomplete envelope: unexpected EOF}" for
 // the shim it had SIGKILLed. MEASURED, merge gate 2026-10-16:
-// TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt caught
+// the handover of a workspace whose shim had just died caught
 // `daemon.shimclient.gather_title_digest` ERROR "shim call failed {error=
 // unknown: read message: unexpected EOF}" for a shim dying under the call.
 func Is(err error) bool {

@@ -179,8 +179,7 @@ if opts.ShimMain != "" {
 // ZETTEL_STORE_SOCKET env line are built (both already read d.StoreSocket).
 ```
 
-Nothing else changes: `--fake` still gets passed by default (`opts.NoFake`
-false, unchanged), `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
+Nothing else changes: `--fake` still gets passed, `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
 (the e2e suite never exercises the login pty or the classifier — those stay
 out of scope, see B), the scripted fake `git` STAYS on `PATH` exactly as in
 `daemon/integration` (ruling 4 REVERSED: this suite mocks every external
@@ -258,9 +257,7 @@ the daemon, never directly by the test):
 - `store` — `startRealStoreAt`-shaped helper (same idea as
   `shim-sidecar/integration/helpers_test.go`'s `startRealStoreAt`): a fresh
   temp socket + a fresh temp `.db` file per test, `--socket`, `--db`,
-  `--log`. Exposes a `Stop()` / `StartSameDB()` pair so a test can provoke a
-  real outage (see the degraded-state control below) and so the bounce
-  helper (also below) can restart the SAME durable database.
+  `--log`.
 - `sidecar` — spawned with `--store-socket <the store's socket>`,
   `--config-roots <the daemon's per-account CLAUDE_CONFIG_DIR roots,
   comma-joined>`, `--spool-root <a fresh temp dir>`, `--log <a fresh temp
@@ -361,32 +358,12 @@ inflation starts costing correctness rather than buying time: at
 `-parallel 12` a run went 20.7s → 38.4s **and** lost a test to a bound. 8 is
 the widest setting measured green.
 
-#### The webapp layer gets a second, tighter bound
-
-`-parallel` counts worlds, and a webapp-layer area is not a world: it is a
-world PLUS a whole vitest child (its own node process, an esbuild transform
-of the app's sources, a jsdom document), and there are ten areas. One number
-cannot size two loads that far apart, so `wlMaxConcurrentAreas` (currently
-**3**, `webapplayer_e2e_test.go`) caps how many areas run at once,
-independently of `-parallel`.
-
-- Left uncapped at `-parallel 8`, the feed-families area went 7.4s → 29.1s
-  and four unrelated Go tests failed on bounds sized for an unloaded box.
-- The slot is taken BEFORE the area builds its world and released at test
-  cleanup. A world's context starts ticking at `harness.StartDaemon`, so an
-  area that built its world and then queued would burn its own budget, and
-  its four processes, while waiting in line.
-- 3 was measured against 2 and 4: 2 → 31.2s, 3 → 20.7s (both at
-  `-parallel 8`, on a box under other load), and 4 at `-parallel 12` lost a
-  test. 3 is the fastest setting measured green.
-
 #### Bounds this suite touched, and their measured basis
 
 No wait bound was widened, and none was tightened below what was measured.
 
 | Bound | Value | Basis |
 |---|---|---|
-| `wlMaxConcurrentAreas` | 3 | the measurement above: 2 → 31.2s, 3 → 20.7s, 4 → a lost test |
 | `-parallel` | 8 | 1 → 65.6s, 8 → 15.4s, both green; 12 → 38.4s and a lost test |
 
 The wall figures above were taken on a workstation shared with other running
@@ -394,10 +371,7 @@ suites, so they are noisy in absolute terms (the same serial run measured
 65.6s idle and 157s under heavy neighbour load). Every comparison quoted here
 is between settings measured back to back under the same conditions.
 
-Every other bound (`DefaultTimeout`, `HandoverChainTimeout`,
-`AdoptionChainTimeout`, `StoreOutageWindow`, `unownedSpoolWindow`,
-`WebappLayerTimeout`, `coldGateChainTimeout`, `reapGrace`) is unchanged from
-the sizing its own doc comment records.
+Every other bound's sizing is on its own doc comment.
 
 #### Stability is proved, never assumed
 
@@ -472,26 +446,6 @@ One directory now holds everything, and the single sweep collects it.
 
 A passing test writes no artifacts and logs nothing.
 
-### Store stop/restart control (ruling 2 — real degraded-state outages)
-
-The store helper exposes:
-
-```go
-func (s *e2eStore) Stop()               // SIGTERM, waits for exit
-func (s *e2eStore) StartSameDB(t *testing.T) // relaunches on the SAME socket + db path
-```
-
-modeled directly on `shim-sidecar/integration/helpers_test.go`'s existing
-`startRealStoreAt`/bounce pattern (already used there to prove sidecar
-durability across a store bounce) and the deleted `daemon/e2e`'s
-`shimStoreProc.launch`/bounce pattire. A degraded-state test calls `Stop()`
-while a session is live, asserts the daemon renders the shim-reported
-degraded-state fact (`AgentUpdate`/`SessionUpdate` shim-degraded arm — see
-`daemon.md`'s "Failure classification" section: "upstream silence is stated
-by the daemon as a fact (shim-degraded arms)"), then `StartSameDB()` and
-asserts recovery. No fabricated `Event_DegradedState` is ever written by a
-test — the whole point of ruling 2.
-
 ### Bounce-with-real-rows helper (ruling 3)
 
 ```go
@@ -551,23 +505,9 @@ one-shot rpc whose latency is the subject takes a `DefaultTimeout` child of
 
 Per-site overrides get the SAME discipline `HandoverChainTimeout` uses in
 `daemon/integration/harness`: a NAMED constant with a one-line reason,
-never an ad hoc duration at the call site. This suite needs at minimum:
-
-- `HibernationChainTimeout` (idle-cutoff tests: the daemon's own
-  `IdleCutoffMS` compresses the cutoff, but the test still chains a real
-  shim spawn + a real hibernation decision + a real revival before its
-  budget starts, structurally two lifecycle events like the existing
-  `HandoverChainTimeout` — reuse that constant directly if the shape
-  matches, rather than mint a same-value twin).
-- `AdoptionChainTimeout` (restart/adoption tests chain a SECOND real
-  `zettel` boot onto the same context, exactly the case
-  `HandoverChainTimeout`'s doc comment describes — reuse it).
-- A store-outage window bound for degraded-state tests: the sidecar's own
-  integration suite already picked `UnownedSpoolWindow: 200ms` as "a subject
-  that is not ABOUT the hold would simply time out inside it, subjects that
-  ARE about the hold set their own window" — the degraded-state test IS
-  about the hold/outage, so it gets its own explicit bound derived the same
-  way, not the 5s default.
+never an ad hoc duration at the call site. A restart or adoption step, which
+chains a second real `zettel` boot onto the same context, reuses
+`HandoverChainTimeout` itself.
 
 ### Every external dependency is MOCKED (USER RULING, reverses ruling 4)
 
@@ -594,23 +534,6 @@ e2e test asserts them.
 
 **TESTS MUST BE FAST.** Anything that would take real wall-clock time
 because a real external tool executes is a SPEC ERROR, not a tradeoff.
-
-### Harness helpers landed by overhaul/integration (a091a9b98)
-
-`overhaul/integration` added two helpers to `daemon/integration/harness`.
-They are merged into this branch; writers must know which one applies here.
-
-- **`(*Daemon) DisplacedTurnCount() int`** (`wsmdb.go`) — USABLE AS-IS. It
-  reads the daemon's own database (`SELECT count(*) FROM turns WHERE
-  displaced = 1`) through `WithDB`, so it is independent of git entirely. The
-  merge-queue area (§C, displaced turns) SHOULD use it rather than
-  re-deriving the count.
-- **`(*Repo) SetDirty(worktreeDir string, dirty bool)`** (`repo.go`) —
-  USABLE, and the CORRECT way to make a worktree dirty here. It mutates the
-  scripted `fakegit.State`, which is precisely what this suite runs against
-  now that the real-git ruling is reversed. (An earlier revision of this
-  document marked it NOT USABLE; that applied only under the withdrawn
-  real-git ruling.)
 
 ### Two harness invariants, self-checked before any test runs
 
@@ -659,8 +582,9 @@ Both helpers are unit-tested in `kit/stack/harness_selftest_test.go`.
 
 ### Grep gate
 
-A `TestMain`-time check (before `m.Run()`) that fails the whole run if any
-`_test.go` file under `e2e` contains:
+`TestNoE2ESourceHandAuthorsAVendorFileOrAStoreWrite`
+(`kit/scans/grepgate_test.go`) fails when any `_test.go` file of this package,
+or any file of its harness under `kit/`, contains:
 
 - a call naming a store write verb directly (`WriteBatch`, or any
   `storev1connect` client method whose name is not a `Watch`/`Get`/`Open`
@@ -675,452 +599,33 @@ A `TestMain`-time check (before `m.Run()`) that fails the whole run if any
   hand-authoring a `.jsonl` transcript, which is the exact defect ruling 5
   retired.
 
-Implemented as a source-grep over the package's own `.go` files (a small
-`go/ast` or plain regex scan run from `TestMain`), not a build-tag trick —
-it must fail loudly and specifically, naming the offending file:line, the
-way `AGENTS.md`-style "structural gate" checks do elsewhere in this repo.
+It names the offending file and line.
 
 ---
 
-## C. Test list, by area
+## C. The steps, and the crossing each one drives
 
-Each entry: **name** — scenario(s) driven — contract citation — frames
-asserted. "Frames" names the `zettelv1`/`frontendv1` shapes the daemon
-renders on `WatchFeed` (its held section included)/`WatchAgentSession`/footer-topbar
-streams, per `PROTO-CHANGES.md`'s landing ledger and the per-system contract
-docs. File-per-area grouping is given in section E.
+Eight claims stay here (`docs/optimization/tier-moves/STAY.tsv`, 2026-12-23),
+each a crossing between two real processes that no file, fake or in-process
+call can hold. Six steps make them, listed in `scenarios_test.go`:
 
-### Turn lifecycle (`turnlifecycle_e2e_test.go`)
+| Step | What crosses |
+|---|---|
+| `TestTurns/SkillInvocation` | The shim's stream and the sidecar's transcript write one card into the real store under one key, and it settles once with its document. |
+| `TestTurns/AChatThreadLivesItsWholeLife` | The daemon files a chat thread with the real learn service, whose graph holds it, and whose search finds it by a word it never says. |
+| `TestSubagents/BashDetachedStartAndComplete` | A prompt submitted to the daemon comes back drawn, and the vendor's detached shell writes a spool file the sidecar tails, the store keeps and the daemon draws while the command still runs. |
+| `TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind` | The daemon's requested stop ends the real shim, its lock holder and its vendor child, within no spent bound. |
+| `TestDaemonLifecycle/ColdGate` | A restarted daemon meets a real shim that refuses to resume cold, draws the conversation from the real store meanwhile, and the clear starts a new session under a rotated identity. |
+| `TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing` | A deploy hands a workspace with a running turn, and a free one, from one daemon to its successor under a mounted page. The page first answers a real permission ask and a real question and logs a record that joins the daemon's and the shim's. |
 
-1. **TurnStartToCompletion** — `prose-streamed` — `daemon.md` §"Package map" /
-   `shim.md` §"What the shim's streams owe consumers" — `FeedResponse`
-   streaming deltas → turn terminal `success.completed`.
-2. **TurnStopMaxTurns** — `turn-stop-max-turns` — `shim.md` failure-arm table
-   (§"Where the sixteen failure arms actually live") — turn terminal
-   `failure.maxTurns`.
-3. **TurnStopMaxBudgetUsd** — `turn-stop-max-budget-usd` — same — terminal
-   `failure.budgetExhausted`.
-4. **TurnStopMaxStructuredOutputRetries** — `turn-stop-max-structured-output-retries`
-   — same (DECLARED-ONLY per the shim manifest: capture ended
-   `success.completed`, so this test asserts the SHAPE reaches the daemon
-   unmodified, not a failure terminal — cite the manifest's own
-   DECLARED-ONLY mark so a future reader does not "fix" the assertion).
-5. **TurnStopErrorDuringExecution** — `turn-stop-error-during-execution` —
-   same (also DECLARED-ONLY: capture ended `success.interrupted`).
-6. **TurnStopHookStop** — `turn-stop-hook-stop` — same (DECLARED-ONLY:
-   capture ended `success.completed`, residue
-   `vendor_specific/system/notification`).
-7. **ModelChanged** — `model-changed` — `daemon.md`/`shim.md` model-plumbing
-   sections — `SessionUpdate`/model-catalog frame reflecting the new model.
-8. **FastMode** — `fast-mode` — `shim.md` §"What the shim IS" — turn terminal
-   `success.completed`, fast-mode marker on the turn's record.
-9. **MaxTokens** — `max-tokens` — same family as #2-3 — terminal shape for a
-   token-ceiling stop.
-10. **ProseStreamedFourBlockShape** — `prose-streamed` — pins the specific
-    four-block (withheld-thinking + visible-thinking + two text blocks)
-    shape the coverage report calls out as never actually reproduced by the
-    deleted suite's generic `!md` turns.
+Fifty-three other steps left on 2026-12-23, after the refusals, the accounting,
+the slash commands, the file tools, the questions and the MCP tools left on
+2026-11-12. `docs/optimization/tier-moves/audit-e2e.tsv` names, for every one,
+what it proved and the unit tests that prove it now. `SCENARIO-MATRIX.md` says
+what proves each scenario of the mocked vendor.
 
-### Permissions (`permission_e2e_test.go`)
-
-11. **PermissionAllowOnce** — `permission-allow-once` — `shim.md` §"The
-    permission gate" — `AgentPermission.start` → `success` (allow-once
-    echo token) → the gated unit's ordinary activity frames.
-12. **PermissionAllowStanding** — `permission-allow-standing` — same —
-    `success` with the standing echo token, and `SessionUpdate`'s
-    authoritative permission-mode restatement (`set_mode`).
-13. **PermissionDeniedByUser** — `permission-denied-by-user` — same —
-    `AgentPermission` settles denied; the gated tool unit settles
-    `failure` with content UNSET (the project-lead final ruling, 2026-09-01,
-    cited verbatim in `shim.md`) joined by the shared `AgentActivityId`; the
-    turn does NOT end (deny-and-continue, `daemon.md` §"Queue, holds, leases
-    — contract facts").
-14. **PermissionDeniedByPolicy** — `permission-denied-by-policy` — same —
-    `denied.by_policy` (no open ask; the vendor's own system
-    permission-denied message).
-15. **PermissionUndecidableParked** — `permission-undecidable-parked` —
-    `daemon.md` merge/hold family + `shim.md` gate section — the ask stays
-    open with no terminal; daemon-side this is the parked-prompt flow.
-16. **HeldTurnGate** — `held-turn-gate` — `daemon.md` §"Queue, holds, leases"
-    — a turn HELD while another runs on the same agent; the root feed's held
-    section shows the `HeldPrompt`; `UpdateHeldPrompt` delivers it once the gate
-    clears.
-17. **PermissionModeChangedMidSession** — `permission-mode-changed` —
-    `shim.md` gate section, `set_mode` — `SessionUpdate` reflects the new
-    mode without a client-initiated change.
-
-### Interrupts (`interrupt_e2e_test.go`)
-
-18. **InterruptAfterTextDelta** — `interrupt` — `daemon.md`/`shim.md`
-    interrupt handling — turn terminal `success.interrupted`, streamed
-    prose truncated exactly after the observed `text_delta`.
-19. **BashInterruptedByTimeout** — `bash-interrupted-by-timeout` — same
-    family, Bash-tool-own timeout (not a vendor-level interrupt) — the
-    tool unit's own terminal, distinct from #18's turn-level interrupt.
-
-### /clear + identity rotation (`identityrotation_e2e_test.go`)
-
-20. **ClearRotatesIdentity** — `identity-rotation-clear` — `daemon.md`
-    §"Identity, as the daemon lives it" — `SessionIdentityRotated` +
-    `AgentUpdate.context_cut(ContextCleared)`; three turn terminals per the
-    manifest row.
-21. **SecondRotateUnderRotatedIdentity** — `identity-rotation-clear` driven
-    TWICE on the same session — `E2E-EVENT-INVENTORY.md` remediation item 3
-    ("For the rotation-family tests that need a clear 'under the rotated
-    identity,' drive a SECOND `!rotate`... instead of fabricating") — proves
-    the second rotation composes on the daemon's already-rotated state, not
-    a fabricated intermediate.
-
-### Compaction + rotation (`compaction_e2e_test.go`)
-
-22. **CompactionDirected** — `compaction-directed` — `daemon.md`/`sidecar.md`
-    conversion sections — `status{compacting}` → `compact_boundary`
-    (trigger/tokens/duration) → `status{compact_result}`; three turn
-    terminals per the manifest row.
-23. **CompactionDirectedWithSummaryOverride** — `!compact [summary]` (the
-    landed summary-override option, `session.ts`) — `PROTO-CHANGES.md`
-    landing ledger has no field for this (it is a shim-internal
-    parameterization, not a wire change) — `ContextCompacted.Summary`
-    carries the test's own distinctive string instead of the fixed
-    `"Conversation compacted"`.
-24. **CompactionAuto** — `!compact-auto` — same family — the auto-triggered
-    variant of #22's boundary shape.
-25. **CompactionFailed** — `!compact-failed` — same family — a compaction
-    that fails; `HibernateError.kind.compaction_failed{error}` if triggered
-    via a hibernate path, or the equivalent compaction-failure terminal on
-    the plain turn path (whichever the scenario actually drives — resolve by
-    reading `session.ts`'s `COMPACT_FAILED` scenario body when writing this
-    test, not by guessing here).
-26. **ContextBudgetWarning** — `!context-budget-warning` — `PROTO-CHANGES.md`
-    Landing 4 (`AgentUpdate.context_budget_warning = 7`) — marked
-    UNGROUNDED/INVENTED in the shim's own manifest, ruling 6 ("provisionally
-    settled... pending a grounding capture... LANDING 5 IS NOT OVERTURNED").
-    This test asserts the WIRE SHAPE lands on `AgentUpdate`, not that it
-    matches a real vendor recording — say so in the test's own header
-    comment, mirroring the manifest's own caveat.
-    RETIRED (owner ruling, 2026-10-06): no footer line warns that the
-    context is nearly full. The scenario, the arm and this test are gone;
-    `TestCompactionFailed` instead guards that a failed compaction raises no
-    footer line.
-
-### Subagents — sync / detached / nested (`subagents_e2e_test.go`)
-
-27. **SubagentSyncNestedActivity** — `subagent-sync-nested-activity` —
-    `daemon.md`/`conversation.v1` `AgentId` minting rule (`PROTO-CHANGES.md`
-    Landing 3: "subagent = the spawning call's tool_use_id") — nested
-    `AgentFrame`s attributed correctly by id, routed to the subagent's own
-    sub-feed.
-28. **SubagentDetached** — `subagent-detached` — `daemon.md` §"Resolvers and
-    push duties" (merge bubble is the SAME plumbing as subagent bubbles) —
-    async-launch ack, eventual completion frame on the detached work's own
-    feed, not the top-level feed.
-29. **SubagentDetachedUtteranceStaysOffTopLevel** — `!subagent-detached-utterance`
-    (landed addition, `subagents.ts`) — `E2E-EVENT-INVENTORY.md` remediation
-    item 8 — one mid-flight sidechain assistant line with NO completion;
-    asserts the router keeps it out of the top-level feed while the unit is
-    still live.
-30. **NestedSubagentHistoricalUsage** — `!usage-historical` (landed addition)
-    — `E2E-EVENT-INVENTORY.md` remediation item 9 — file-plane-only usage
-    record (`cache_creation` 5m/1h split, `server_tool_use` counts,
-    `service_tier`, `speed`, `inference_geo`) attributed to a nested
-    (spawnDepth 2) subagent id; UNGROUNDED per the shim manifest — say so in
-    the test header.
-
-### Detached bash (`detachedbash_e2e_test.go`)
-
-31. **BashDetachedStartAndComplete** — `bash-detached` — `daemon.md` detached
-    work / `AgentBashOutput` — backgrounding, incremental spool growth,
-    completion notification on the detached unit's own frame.
-32. **BashDetachExplicitPoll** — `!bash-detach-poll` (landed addition,
-    `shell.ts`) — `E2E-EVENT-INVENTORY.md` remediation item 6 — an explicit
-    poll tool_use/tool_result pair reporting RUNNING-with-growing-output,
-    then a terminal exit code/status; note in the test header that this
-    shape is a fake-SDK invention (no vendor capture ever calls the poll
-    tool — see the shim manifest's own note) mirrored from the deleted
-    suite's `bashTaskOutcome`, not a golden-grounded assertion.
-33. **REMOVED — owner ruling, 2026-09-04** (`docs/overhaul/PROTO-CHANGES.md`,
-    "Landing 8"): detach of in-flight foreground work (formerly named for
-    the Ctrl-B key chord; no client verb today) is dropped from the
-    inventory and may be added back later. The golden this item drove,
-    `ctrl-b-detach-of-foreground-work`, stays reachable-only with no e2e
-    test; see `testdata/captures/MANIFEST.md`.
-34. **REMOVED — project-lead ruling, 2026-09-04**: `TestVendorBackgroundedSubagent`
-    was a perpetual skip (its drivable half ran, then it always skipped —
-    `DetachForeground` has no `zettel.v1` caller and no fake-SDK scenario
-    backgrounds a subagent) and is deleted rather than kept as noise. The
-    golden this item drove, `ctrl-b-detach-of-foreground-subagent`, stays
-    reachable-only with no e2e test. `DetachForeground`'s confirm/refusal
-    arms (`unknownUnit`, `alreadyConcluded`, `unsupported`, success) are
-    covered at the unit level only, generically over `AgentActivityId`
-    (not subagent-specific): `agent-shim/claude/shim/test/engine/turn.test.ts`
-    (`describe("DetachForeground", ...)` and
-    `describe("DetachForeground on a live foreground unit", ...)`) and
-    `agent-shim/claude/shim/test/engine/session.test.ts`. See
-    SCENARIO-MATRIX.md's "Arms without an e2e lever" section.
-35. **BashForegroundCompleted** — `bash-foreground-completed` — ordinary,
-    non-detached Bash round-trip, for contrast with #31.
-36. **BashNonzeroExit** — `bash-nonzero-exit` — the tool unit's failure/exit
-    code path.
-37. **BashImageOutput** — `bash-image-output` — an image-bearing tool result
-    reaches the feed as such (this scenario has no fake support in the OLD
-    `fake-query.ts`, but IS in the landed `src/fake/scenarios/shell.ts` per
-    the manifest row — confirm the exact emitted `FeedToolCallReturned.form`
-    when writing).
-38. **BashPartialOutputWithSpill** — `bash-partial-output-with-spill` — spool
-    spill path; the manifest flags this capture's spool at 241MB, so this
-    test reads back only the store-durable summary/spool-pointer facts, not
-    the whole spill file.
-
-### Merge queue, including displaced turns (`mergequeue_e2e_test.go`)
-
-39. **MergeLeaseHoldsSubmit** — plain prose, no named golden (merge is
-    daemon-synthesized, `daemon.md` §"Merge (daemon-synthesized)": "the
-    vendor knows nothing about" it) — a prompt arriving after a merge began
-    is HELD by the merge, never classified, and delivered once it ends; the
-    hold keeps the requester open past the landing (owner ruling,
-    2026-10-01). The window is held by a pre-deploy prompt hook parked on the
-    fake vendor's turn gate, never raced.
-40. **MergeBubbleCoalescesIntoOneFeedRow** — drives a real deploy (Zettel's
-    deploy config and a hooks-only one both) — everything produced during the
-    deploy lands on ONE
-    feed bubble (own `FeedId`, `OpenFeed`/`WatchFeed`).
-41. **A rebase conflict in the requesting workspace**
-    (`docs/protobuf-design/merge-landing.md`, landed change 1; nothing
-    parks) — the conflict brief is a turn of the requesting workspace's own
-    session, drawn in the conflicted commit's subtab of the bubble's
-    rebasing tab and on the main feed; a
-    resolution that gives up fails the merge in conflicts (footer and
-    roster), leaves the rebase in progress, and the workspace takes its next
-    prompt as an ordinary turn. The sources, keep_open, and the rebasing,
-    committing and updating main tabs are pinned beside it.
-42. **DisplacedTurnCapturedEndedThenResubmittedExactlyOnce** — the commit at
-    the top of this branch (`8ad7e279c docs(overhaul): daemon.md —
-    displaced turn is ENDED after durable capture, before the exactly-once
-    resubmit`) — read the exact ordering this commit settles in `daemon.md`
-    before writing this test; it is the single most recently changed
-    contract point in this doc set and the test must match it verbatim, not
-    a memory of an earlier draft.
-43. **FanWideCancel** — `fan-wide-cancel` — `E2E-EVENT-INVENTORY.md`
-    coverage-report item 6: a genuinely fan-wide (multi-agent) cancel, not
-    `detachedcancel_e2e_test.go`'s one-at-a-time cancel. Confirm the shim
-    manifest's separately-flagged agent-spool `EXIT=` terminator defect (a
-    PRODUCTION defect, not a spec ambiguity) is either fixed on this branch
-    or file it as an open question (see F) rather than writing an assertion
-    that depends on unfixed production behavior.
-
-### Hibernation / keepalive (`hibernation_e2e_test.go`)
-
-44. **HibernateOnIdleCutoff** — plain session, `IdleCutoffMS` compressed —
-    `daemon.md` — session hibernates after the compressed idle window;
-    `HibernateError.kind{turn_in_flight, compaction_failed{error},
-    no_session}` arms exercised where reachable for real (turn_in_flight by
-    hibernating mid-turn; compaction_failed only if a real compaction
-    failure can be provoked — else note as unreachable in F).
-45. **KeepAliveNeverAppearsOnWire** — `shim.md` §"Keep-alives (entirely
-    shim-internal)" — assert by ABSENCE: no `PromptOrigin` value, no rpc, no
-    control-plane signal ever names a keep-alive; a keep-alive turn is
-    NEVER-SERVED (excluded from every page, `store.md`/`shim.md`) — read
-    back a page spanning a keep-alive turn and assert it is missing, not
-    merely unasserted.
-46. **RevivalAfterHibernate** — the yield obligation (`shim.md`): a real
-    prompt after hibernation rolls context back to just after the last real
-    prompt, discarding trailing keep-alive turns before delivery.
-
-### Adoption on restart (`adoption_e2e_test.go`)
-
-47. **ColdBootReadsReplayFromStore** — uses the bounce-with-real-rows helper
-    (B) — `store.md` cursor/replay semantics — a cold-started daemon replays
-    a workspace's history correctly from durable store rows written by a
-    prior REAL session.
-48. **SessionStartedReAnnouncedOnEveryNewWatch** — `PROTO-CHANGES.md` Landing
-    7: `WatchSessionResponse` `oneof frame {update; session_started}` —
-    "the original SessionStarted re-announced ONCE per watch, right after
-    the opening diagnostics, on EVERY new watch, so an adopting daemon
-    (crash boot, handover) attaches purely" — assert the exact ONE-per-watch
-    cardinality, not merely presence.
-
-    CARVE-OUT (2026-09-03): "every new watch" excludes the watch that opens
-    the session. `reannounceStart` returns `undefined` while `announcedStart`
-    is unset — "UNSET before StartSession, which is the one state with
-    nothing to re-state" (`agent-shim/claude/shim/src/engine/session.ts`:
-    2263-2267) — and the ORIGINAL daemon's watch is the one established AT
-    StartSession. So the original daemon's "took the session facts" count is
-    **0**, and the cold-booted successor's fresh watch is the first with an
-    announced start to re-state, making the cumulative count **1**, not 2.
-    The one-per-watch rule still holds; it simply has no prior announcement
-    to apply to on the opening watch.
-49. **HandoverTransfersAtFreeness** — `daemon.md` §"Rollout / handover" —
-    blue-green: new daemon boots joining, workspaces transfer one by one
-    ONLY at freeness (no in-flight turn, no live detached work); uses
-    `HandoverChainTimeout`/reuse per B.
-50. **RefusalOrderingDuringHandover** — same section — new daemon refuses
-    `not_yet_adopted` for unowned workspaces; old daemon refuses
-    `transferring_away{address}`; a lagging client self-heals.
-
-### Refusal arms (retired from e2e, 2026-11-12)
-
-`refusals_e2e_test.go` is deleted: each arm is one system's relay of the
-shim's refusal, proven in `daemon/integration/` (`TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal`,
-`TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersTheDaemonFaultRefusal`,
-`TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm`,
-`TestAVendorStartFailureIsRelayedByNameAndNeverEscapesAsInternal` and
-`TestTheStartAfterARejectedVendorStartReusesItsShim`). The entries below are
-the original spec.
-
-51. **BubbleRefusedNotDeliverable** — `PROTO-CHANGES.md` Landing 7:
-    `SubmitPromptError.bubble_refused{kind: not_deliverable}` — a
-    bubble-addressed prompt the shim cannot deliver.
-52. **BubbleRefusedAgentBusy** — same, `kind: agent_busy` — `shim.v1
-    UpdateAgentFailure.agent_busy` (Landing 7) relayed as
-    `bubble_refused{agent_busy}` — prompt to a subagent whose own turn is
-    already running.
-53. **UnknownAgentOnUpdateAgent** — `shim.v1 UpdateAgentFailure.kind ==
-    unknown_agent` (Landing 1, OWN ACCORD arm list) — an `UpdateAgent`
-    naming an agent id the session does not recognize.
-54. **StartSessionVendorStartFailed** — `shim.v1
-    StartSessionFailure.cause.vendor_start_failed` — provoked for real only
-    if the fake SDK has a scripted failure-start path; otherwise this is an
-    unreachable-without-fabrication arm — flag in F if so, do not fabricate
-    the failure to force it.
-55. **REMOVED — project-lead ruling, 2026-09-04**: `TestKillTurnNotTheOpenTurn`
-    was a perpetual skip (`KillTurnFailure.cause.not_the_open_turn` is an
-    internal daemon/shim race with no client-observable trigger and no
-    documented scenario or env lever) and is deleted rather than kept as
-    noise. The arm is covered at the unit level only:
-    `agent-shim/claude/shim/test/service/failures.test.ts`
-    (`describe("killTurnFailure", ...)`, the `notTheOpenTurn` case),
-    `agent-shim/claude/shim/test/engine/turn.test.ts` (asserts
-    `failureKind(response)` is `"notTheOpenTurn"`), and
-    `agent-shim/claude/shim/test/integration/turn.test.ts` ("a TurnId that
-    is not the open turn is refused not_the_open_turn"). See
-    SCENARIO-MATRIX.md's "Arms without an e2e lever" section.
-
-### Degraded state (`degradedstate_e2e_test.go`)
-
-56. **DegradedDuringRealStoreOutage** — ruling 2 — the store-stop/restart
-    control (B) provokes a REAL outage; `daemon.md` §"Failure classification"
-    shim-degraded arm on `AgentUpdate`/`SessionUpdate`.
-57. **RecoveryAfterStoreRestart** — same test family, second half — the
-    degraded fact clears once the store is back and the shim reconnects.
-
-### Usage / accounting (retired from e2e, 2026-11-12)
-
-`accounting_e2e_test.go` is deleted: the context-usage panel is proven in
-`daemon/integration/prompt_test.go`
-(`TestContextPanelAnswersAComposedHeaderAndSectionsFromThePushedUsage`,
-`TestContextPanelHeaderMovesWhenTheShimPushesGrowingUsage`). The entries below are the original
-spec.
-
-58. **AccountUsage** — RETIRED (2026-10-30): the account's usage is never
-    sampled, and `conversation.v1.SessionUpdate.account_usage` is retired;
-    the allowances are drawn from rate-limit events
-    (`sessionfacts_e2e_test.go`).
-59. **ContextUsage** — `context-usage` — context-usage push, per
-    `shim.md` §"Simple reads the shim now PUSHES on the session stream
-    (context usage, diagnostics) — no pull rpcs remain."
-
-### Slash commands (retired from e2e, 2026-11-12)
-
-`slashcommands_e2e_test.go` is deleted: the withheld-unnamed record is
-proven by the shim's `test/integration/scenario-frames.test.ts`. The
-entries below are the original spec.
-
-60. **VendorAnsweredSlashCommand** — `vendor-answered-slash-commands` — the
-    VENDOR answering a slash command (distinct from #61/#62's daemon-side
-    bookkeeping, per the coverage report's own distinction).
-61. **SlashShapeANamed** — `!slash-shape-a [command]` (landed addition,
-    `session.ts`) — `E2E-EVENT-INVENTORY.md` remediation item 1 — the CLI's
-    own slash-command bookkeeping as a raw `user`-typed transcript record,
-    UNGROUNDED/INVENTED per the shim manifest (built from
-    `machinery_e2e_test.go`'s constants, not a capture) — say so in the test
-    header.
-62. **SlashShapeAUnnamed** — `!slash-shape-a-unnamed` — the negative: a
-    record naming no command.
-63. **SlashShapeBViaSlash** — `!slash` (the EXISTING `SLASH_LOCAL` scenario,
-    remediation item 2 — "No new scenario code needed") — the `system`/
-    `local_command` isMeta record.
-
-### Skills (`skills_e2e_test.go`)
-
-64. **SkillInvocation** — `skill-invocation` — tool_use → ack → isMeta
-    document triple.
-65. **SkillNamedAndArgsParameterized** — `!skill [skill-name] [args]`
-    (landed addition) — `E2E-EVENT-INVENTORY.md` remediation item 5 — an
-    ARBITRARY skill name/args/document body (e.g.
-    `create-or-update-workspace merge`), replacing the fixed `"fake-skill"`.
-
-### File tools (retired from e2e, 2026-11-12)
-
-`filetools_e2e_test.go` is deleted: a Write's diagnostics are proven by the
-shim's `test/integration/scenario-frames.test.ts` and
-`daemon/internal/resolve/feed`'s `TestDiagnosticsAmendTheSettledCardTheyFollow`. The entries below are
-the original spec.
-
-66. **Edit** — `edit` — Edit-tool round trip, zero support in the old
-    `fake-query.ts` per the coverage report; confirm the landed
-    `src/fake/scenarios/files.ts` shape when writing.
-67. **Glob** — `glob`.
-68. **GrepContentFilesCount** — `grep-content-files-count`.
-69. **ReadWholeHeadRange** — `read-whole-head-range`.
-70. **WriteCreatedAndUpdated** — `write-created-and-updated`.
-71. **IdeDiagnosticsAfterEdit** — `ide-diagnostics-after-edit`.
-
-### Everything else — SPLIT INTO FOUR FILES (project-lead ruling 5)
-
-The original single `misc_e2e_test.go` was 28 tests spanning unrelated
-families; it is split four ways for four writers:
-
-- `hooks_e2e_test.go` — #77-80
-- `questions_e2e_test.go` — #88-92 (deleted 2026-11-12: proven by
-  `daemon/integration`'s `TestRosterAndFooterAgreeOnAnOpenQuestion` and
-  `daemon/internal/resolve/feed`'s
-  `TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder`)
-- `mcpmonitors_e2e_test.go` — #81-84 (deleted 2026-11-12: the MCP tool call
-  is proven by the shim's `test/integration/scenario-frames.test.ts`)
-- `remainder_e2e_test.go` — #72-76, #85-87, #93-99
-
-One test per remaining golden, as below.
-
-72. **ArtifactPublishAndList** — `artifact-publish-and-list`.
-73. **ContextInjectedMemory** — `context-injected-memory`.
-74. **ContextInjectedSkills** — `context-injected-skills`.
-75. **CronCreateListDelete** — `cron-create-list-delete`.
-76. **Diagnostics** — `diagnostics`.
-77. **HookSucceeded** — `hook-succeeded`.
-78. **HookBlocked** — `hook-blocked`.
-79. **HookFailed** — `hook-failed`.
-80. **HookCancelled** — `hook-cancelled`.
-81. **McpServerHealths** — `mcp-server-healths`.
-82. **McpToolCall** — `mcp-unmodeled-tool` — an MCP server's tool is an
-    ordinary tool call: it draws the ordinary tool card and raises no
-    unmodeled-tool warning. The warning dropdown ("Unmodeled tools are NOT
-    failures and never feed rows — their home is the topbar's warning
-    dropdown, one warning per distinct name") is asserted by
-    **UnmodeledTool**, driven as `!unmodeled`.
-83. **MonitorDeadline** — `monitor-deadline`.
-84. **MonitorPersistent** — `monitor-persistent`.
-85. **PlanModeEnterExit** — `plan-mode-enter-exit`.
-86. **PushNotificationSent** — `push-notification-sent`.
-87. **PushNotificationNotSent** — `push-notification-not-sent`.
-88. **QuestionFreeText** — `question-free-text` — `shim.md` §"The permission
-    gate": "AskUserQuestion is a tool riding the same [canUseTool] gate" —
-    `AgentQuestion` has its OWN id space (not the gated unit's).
-89. **QuestionSingleSelect** — `question-single-select`.
-90. **QuestionMultiSelect** — `question-multi-select`.
-91. **QuestionMultipleInOneBatch** — `question-multiple-in-one-batch`.
-92. **QuestionUnanswered** — `question-unanswered`.
-93. **ReportFindings** — `report-findings`.
-94. **ScheduleWakeupScheduleAndStop** — `schedule-wakeup-schedule-and-stop`.
-95. **SendMessageQueuedAndResumed** — `send-message-queued-and-resumed`.
-96. **TaskActsCreateChangeReject** — `task-acts-create-change-reject`.
-97. **WebFetch** — `web-fetch`.
-98. **WebSearch** — `web-search`.
-99. **WorktreeEnterExitKeptAndRemoved** — `worktree-enter-exit-kept-and-removed`.
-
-99 tests named above against 69 goldens (several goldens get more than one
-test where the contract has more than one assertable fact — e.g.
-compaction, permissions, subagents); every one of the 69 has at least one.
-Section D is the authoritative row-by-row mapping.
+A new step goes here only by the rule in `AGENTS.md`, "An e2e test proves a
+seam between real systems, and nothing else".
 
 ---
 
@@ -1213,166 +718,6 @@ reported as such rather than papered over.
 
 ---
 
-## D. Scenario mapping table — all 69 goldens
-
-| # | Golden scenario | Registered scenario(s) | Test(s) (§C) | New fake-SDK scenario needed? |
-|---|---|---|---|---|
-| 1 | account-usage | `!usage-full` | #58 | no |
-| 2 | artifact-publish-and-list | `!artifact-publish` + `!artifact-list` | #72 | no |
-| 3 | bash-detached | `!bash-detach` | #31 | no |
-| 4 | bash-foreground-completed | `!bash` | #35 | no |
-| 5 | bash-image-output | `!bash-image` | #37 | no |
-| 6 | bash-interrupted-by-timeout | `!bash-timeout` | #19 | no |
-| 7 | bash-nonzero-exit | `!bash-fail` | #36 | no |
-| 8 | bash-partial-output-with-spill | `!bash-spill` | #38 | no |
-| 9 | compaction-directed | `!compact` | #22, #23 | no |
-| 10 | context-budget-warning | `!context-budget-warning` (UNGROUNDED) | #26 | no (landed, UNGROUNDED per manifest — see F) |
-| 11 | context-injected-memory | `!memory` | #73 | no |
-| 12 | context-injected-skills | `!skills-injected` | #74 | no |
-| 13 | context-usage | `!context-usage-drift` | #59 | no |
-| 14 | cron-create-list-delete | `!cron` | #75 | no |
-| 15 | ctrl-b-detach-of-foreground-subagent | `!subagent` (reachable-only) | #34 REMOVED (project-lead ruling, 2026-09-04) | no |
-| 16 | ctrl-b-detach-of-foreground-work | `!vendor-backgrounded` (reachable-only) | #33 REMOVED (owner ruling, 2026-09-04) | no |
-| 17 | diagnostics | (none; default `""` scenario) | #76 | no |
-| 18 | edit | `!edit` | #66 | no |
-| 19 | fan-wide-cancel | `!cancel-all` | #43 | no (see F: possible production spool defect) |
-| 20 | fast-mode | `!fast-on` | #8 | no |
-| 21 | glob | `!glob` | #67 | no |
-| 22 | grep-content-files-count | `!grep-content` + `!grep-files` + `!grep-count` | #68 | no |
-| 23 | held-turn-gate | `!hold` | #16 | no |
-| 24 | hook-blocked | `!hook-blocked` | #78 | no |
-| 25 | hook-cancelled | `!hook-cancelled` | #80 | no |
-| 26 | hook-failed | `!hook-failed` | #79 | no |
-| 27 | hook-succeeded | `!hook-success` | #77 | no |
-| 28 | ide-diagnostics-after-edit | `!ide-diagnostics` | #71 | no |
-| 29 | identity-rotation-clear | `!rotate` | #20, #21 | no |
-| 30 | interrupt | `!interrupt` | #18 | no |
-| 31 | max-tokens | `!max-tokens` | #9 | no |
-| 32 | mcp-server-healths | `!mcp-all` | #81 | no |
-| 33 | mcp-unmodeled-tool | `!mcp-tool` | #82 | no |
-| 34 | model-changed | `!model-fallback` | #7 | no |
-| 35 | monitor-deadline | `!monitor-deadline` | #83 | no |
-| 36 | monitor-persistent | `!monitor-persistent` | #84 | no |
-| 37 | permission-allow-once | `!perm-allow-once` | #11 | no |
-| 38 | permission-allow-standing | `!perm-allow-standing` | #12 | no |
-| 39 | permission-denied-by-policy | `!perm-deny-policy` | #14 | no |
-| 40 | permission-denied-by-user | `!perm-deny-user` | #13 | no |
-| 41 | permission-mode-changed | `!perm-allow-standing-mode` | #17 | no |
-| 42 | permission-undecidable-parked | `!perm-hold` | #15 | no |
-| 43 | plan-mode-enter-exit | `!plan` | #85 | no |
-| 44 | prose-streamed | default `""` scenario | #1, #10 | no |
-| 45 | push-notification-not-sent | `!push-config-off` + `!push-user-present` + `!push-no-transport` | #87 | no |
-| 46 | push-notification-sent | `!push-sent` | #86 | no |
-| 47 | question-free-text | `!ask-free` | #88 | no |
-| 48 | question-multi-select | `!ask-multi` | #90 | no |
-| 49 | question-multiple-in-one-batch | `!ask-multi` | #91 | no |
-| 50 | question-single-select | `!ask-single` | #89 | no |
-| 51 | question-unanswered | `!ask-unanswered` | #92 | no |
-| 52 | read-whole-head-range | `!read` + `!read-head` + `!read-range` | #69 | no |
-| 53 | report-findings | `!findings` | #93 | no |
-| 54 | schedule-wakeup-schedule-and-stop | `!wakeup-schedule` + `!wakeup-stop` | #94 | no |
-| 55 | send-message-queued-and-resumed | `!send-message` + `!send-message-resumed` | #95 | no |
-| 56 | skill-invocation | `!skill` | #64 | no |
-| 57 | subagent-detached | `!subagent-detached` | #28 | no |
-| 58 | subagent-sync-nested-activity | `!subagent` | #27 | no |
-| 59 | task-acts-create-change-reject | `!task-create` + `!task-change` + `!task-reject` | #96 | no |
-| 60 | turn-stop-error-during-execution | `!fail-execution` (DECLARED-ONLY) | #5 | no (DECLARED-ONLY, see manifest) |
-| 61 | turn-stop-hook-stop | `!fail-stop-hook` (DECLARED-ONLY) | #6 | no (DECLARED-ONLY) |
-| 62 | turn-stop-max-budget-usd | `!fail-budget` | #3 | no |
-| 63 | turn-stop-max-structured-output-retries | `!fail-structured-output` (DECLARED-ONLY) | #4 | no (DECLARED-ONLY) |
-| 64 | turn-stop-max-turns | `!fail-max-turns` | #2 | no |
-| 65 | vendor-answered-slash-commands | `!slash` | #60 | no |
-| 66 | web-fetch | `!web-fetch` | #97 | no |
-| 67 | web-search | `!web-search` | #98 | no |
-| 68 | worktree-enter-exit-kept-and-removed | `!worktree-keep` + `!worktree-remove` | #99 | no |
-| 69 | write-created-and-updated | `!write-create` + `!write-update` | #70 | no |
-
-**0 of 69 goldens need a new fake-SDK scenario.** Every scenario, and every
-extra option `E2E-EVENT-INVENTORY.md`'s remediation list asked for (10
-numbered items, all under "PROJECT-LEAD RULINGS... ruling 0: the fake SDK
-arrives with the five-way merge"), is already present in
-`agent-shim/claude/shim/src/fake/scenarios/*.ts` and documented in
-`agent-shim/claude/shim/testdata/captures/MANIFEST.md`'s "`e2ecleanup/
-fakesdk-ext` additions" section, confirmed by grep in this worktree, not
-merely planned:
-
-- `!slash-shape-a` / `!slash-shape-a-unnamed` — `session.ts`
-- `!compact [summary]` override — `session.ts`
-- `!context-budget-warning` — `session.ts`
-- `!skill [skill-name] [args]` — `skills.ts`
-- `!bash-detach-poll` — `shell.ts`
-- `!subagent-detached-utterance` — `subagents.ts`
-- `!usage-historical` — `subagents.ts`
-
-Three of these carry an explicit UNGROUNDED/INVENTED or DECLARED-ONLY mark
-in the shim's own manifest (`context-budget-warning`, `bash-detach-poll`,
-`subagent-detached-utterance`, `usage-historical`, and the three
-turn-stop-* DECLARED-ONLY arms). Tests against them (§C #4, #5, #6, #26,
-#30, #32, #61, #62) MUST say so in their own header comments, the way the
-manifest itself does, so a future reader does not mistake "compiles and
-passes" for "grounded in a real vendor recording."
-
-**"Registered scenario(s)" naming drift — RECONCILED.** This table's own
-column above states, per golden, which registered `!name` selects it —
-often a different name than the golden's own (`hook-succeeded` selects
-`!hook-success`, and so on), and sometimes several names in combination
-(`+`-joined rows). This was a known drift, recorded in
-`docs/overhaul/reports/E2E-SCENARIO-COVERAGE.md`'s "Manifest/registry naming
-drift" section; that section, and `agent-shim/claude/shim/testdata/captures/
-MANIFEST.md`'s own `Scenarios:` column and reconciliation section, now carry
-the FULL mapping in both directions, and `src/fake/registry.ts` grew an
-`ALIASES` map so every golden with a 1:1 mapping can also be driven by ITS
-OWN NAME (docs-only from this file's side; the alias mechanism and its test
-guard live in the shim package). The tests in this suite are UNCHANGED —
-they already drove the correct registered names — this is purely a
-naming-drift cleanup on the shim side.
-
----
-
-## E. Fanout plan
-
-One file per area (§C's groupings), one writer per file, so writers never
-touch the same file. Shared-file overlap is limited to two files every
-writer reads but none writes:
-
-- `harness_e2e.go` (or `main_test.go` + a small `internal/e2eharness`-style
-  helper file) — the per-test daemon+store+sidecar+shim bringup, the store
-  stop/restart control, the bounce-with-real-rows helper, the grep gate,
-  and `TestMain`. Written FIRST, by one writer, before any area file, since
-  every area file imports it. Nothing else touches it.
-- `SPEC.md` (this file) — read-only reference for every writer.
-
-Area files, each independent (zero overlap once `harness_e2e.go` exists):
-
-1. `turnlifecycle_e2e_test.go` — §C #1-10
-2. `permission_e2e_test.go` — §C #11-17
-3. `interrupt_e2e_test.go` — §C #18-19
-4. `identityrotation_e2e_test.go` — §C #20-21
-5. `compaction_e2e_test.go` — §C #22-26
-6. `subagents_e2e_test.go` — §C #27-30
-7. `detachedbash_e2e_test.go` — §C #31-38
-8. `mergequeue_e2e_test.go` — §C #39-43
-9. `hibernation_e2e_test.go` — §C #44-46
-10. `adoption_e2e_test.go` — §C #47-50
-11. `refusals_e2e_test.go` — §C #51-55 (deleted 2026-11-12, see that section)
-12. `degradedstate_e2e_test.go` — §C #56-57
-13. `accounting_e2e_test.go` — §C #58-59 (deleted 2026-11-12, see that section)
-14. `slashcommands_e2e_test.go` — §C #60-63 (deleted 2026-11-12, see that section)
-15. `skills_e2e_test.go` — §C #64-65
-16. `filetools_e2e_test.go` — §C #66-71 (deleted 2026-11-12, see that section)
-17. `hooks_e2e_test.go` — §C #77-80
-18. `questions_e2e_test.go` — §C #88-92 (deleted 2026-11-12, see that section)
-19. `mcpmonitors_e2e_test.go` — §C #81-84 (deleted 2026-11-12, see that section)
-20. `remainder_e2e_test.go` — §C #72-76, #85-87, #93-99
-
-20 independent writer groups plus the one harness writer who goes first
-(21 total dispatches, one dependency edge: everyone else waits on the
-harness file's exported surface being named, not built — the harness
-writer can hand out the intended function signatures before finishing the
-implementation, same as any other fanout in this project).
-
----
-
 ## F. Open questions — ALL RULED (project lead, 2026-09-02)
 
 SPEC APPROVED. Dispositions, binding on every writer:
@@ -1431,85 +776,10 @@ SPEC APPROVED. Dispositions, binding on every writer:
 6. **`context-budget-warning` grounding — future housekeeping**, unchanged.
    MOOT since 2026-10-06: the scenario is retired (owner ruling).
 
-The original text of these questions is retained below for provenance.
+The `#N` numbers above are the tests of this document's first test list, which
+git history keeps.
 
 ---
-
-## F (original). Open questions as first drafted
-
-1. **`fan-wide-cancel`'s agent-spool `EXIT=` terminator.** The shim
-   coverage report (`E2E-SCENARIO-COVERAGE.md`, ranked gap #6) flags this as
-   "a real fake-writer defect... blocking this even after scenario support
-   lands." I did not read shim production source to check whether it is
-   fixed on this branch (out of scope for a spec-only pass). Test #43
-   (`FanWideCancel`) may be unwritable as a PASSING test until this is
-   confirmed fixed. Please confirm whether it is fixed, or whether #43
-   should be written expecting failure / marked with a citation to this
-   open item instead of asserted as green.
-
-2. **`turn-stop-hook-stop` / hook family scenarios' relationship to "no PreToolUse/PostToolUse hook simulation."** The OLD coverage report says
-   `fake-query.ts` had zero hook simulation. The MANIFEST confirms
-   `hook-succeeded`/`hook-blocked`/`hook-failed`/`hook-cancelled` are named
-   captures with real goldens, and `src/fake` (the NEW, landed fake SDK) is
-   a different, richer implementation than `fake-query.ts` — but I did not
-   verify each hook scenario's exact tool_use/tool_result shape by reading
-   `hooks.ts` line-by-line (a compile-gate-only spec pass reads for
-   existence and naming, not full behavioral verification). If a
-   hook-scenario writer finds the landed shape does not match what tests
-   #77-80 need, that is a normal implementation-time finding, not a spec
-   defect — flagging here only so the project lead knows this file's
-   contents were not independently walked.
-
-3. **`StartSessionFailure.cause.vendor_start_failed` (test #54) may be
-   structurally unreachable without a scripted failure-start scenario.**
-   I did not find a named `!`-prefixed scenario in the manifest whose sole
-   purpose is failing session START itself (as opposed to failing a TURN).
-   If none exists, should this arm's e2e coverage be dropped (documented as
-   "no real end-to-end path provokes this, per ruling 1's disposition
-   menu"), or does the fake SDK need a new, narrower addition scoped
-   outside this spec's "0 new scenarios" finding? This is exactly the shape
-   of question ruling 1 in `E2E-EVENT-INVENTORY.md` already answered for a
-   different case (`acceptOnceShim`) — I am flagging the same category of
-   question for a case that ruling did not explicitly cover.
-
-4. **Compaction-failure reachability (test #25, `CompactionFailed`).** I
-   confirmed `!compact-failed` exists as a named prompt in `session.ts` but
-   did not trace what daemon-visible terminal it produces (a
-   `HibernateError.compaction_failed{error}`, a plain turn failure, or
-   something else) — the test-list entry above says "resolve by reading
-   `session.ts`'s `COMPACT_FAILED` scenario body when writing this test,
-   not by guessing here" precisely because I did not read it. Not an
-   ambiguity in the CONTRACT, just an implementation detail deferred to the
-   area writer; noting it here so the project lead does not read #25's
-   entry as under-specified by oversight.
-
-5. **Whether real `git` should replace the fake `git` for this suite.**
-   Section A's seam design leaves `installFakeGit`/`World(t)` untouched
-   (unrelated to the vendor-call ban; git is not the vendor). Nothing in
-   the six contract docs or `PROTO-CHANGES.md` calls out git-facing
-   behavior as in scope for cross-system e2e (the merge-queue tests in §C
-   exercise the DAEMON's merge orchestration against the harness's existing
-   scripted `git` fixture world, same as `daemon/integration` does). If the
-   project lead wants merge tests against a REAL git repository instead
-   (e.g. to catch a real git-invocation regression), that is a scope
-   increase this spec does not currently include — flagging rather than
-   deciding it myself.
-
-6. **`context-budget-warning`'s eventual grounding.** Ruling 6 marks this
-   scenario "provisionally settled... pending a grounding capture." Test
-   #26 asserts the wire shape lands correctly today; if/when a real capture
-   grounds it, the test's header-comment caveat becomes stale and should be
-   removed, but that is a future housekeeping item, not something this spec
-   resolves now.
-
-No place was found where the CONTRACT (the six planning docs +
-`PROTO-CHANGES.md`) and PRODUCTION appear to disagree — this pass never read
-production source for behavior (only for module/build layout facts needed
-for section A), so it is not positioned to detect such a disagreement in
-the first place. Items 1-4 above are the closest candidates and are phrased
-as reachability/verification questions rather than contract-vs-production
-conflicts, per the binding instruction not to read production code looking
-for bugs.
 
 ## G. Open items for the project lead
 

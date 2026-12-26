@@ -1,7 +1,10 @@
 package workspace
 
 import (
+	"slices"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -27,11 +30,17 @@ func (f *fakeServedFeed) ServedQuestion(ids.WorkspaceID, string) (*conversationv
 	return f.agent, f.batch, f.known
 }
 
-// fakeServedTopbar is a topbar.Resolver that answers only the served mode set.
+// fakeServedTopbar is a topbar.Resolver that answers only the served mode set
+// and the served model catalog.
 type fakeServedTopbar struct {
 	topbar.Resolver
-	modes []string
-	known bool
+	modes  []string
+	models []string
+	known  bool
+}
+
+func (f *fakeServedTopbar) ModelCatalog(ids.WorkspaceID) ([]string, bool) {
+	return f.models, f.known
 }
 
 func (f *fakeServedTopbar) PermissionModes(ids.WorkspaceID) ([]string, bool) {
@@ -53,6 +62,27 @@ func TestCardsPermissionCarriesTheAskingAgent(t *testing.T) {
 	}
 	if served.Agent.GetValue() != "agent-1" {
 		t.Fatalf("served agent = %q, want agent-1", served.Agent.GetValue())
+	}
+}
+
+// TestCardsPermissionCarriesTheOfferedStandingGrant covers what an "always
+// allow" is answered with: the grant the ask offered, which the client never
+// sends back.
+func TestCardsPermissionCarriesTheOfferedStandingGrant(t *testing.T) {
+	// Arrange.
+	offered := &conversationv1.AgentPermissionStanding{
+		Changes: []*conversationv1.AgentPermissionChange{{
+			Destination: conversationv1.AgentPermissionDestination_AGENT_PERMISSION_DESTINATION_SESSION,
+		}},
+	}
+	c := NewCards(&fakeServedFeed{standing: offered, known: true}, &fakeServedTopbar{}, nil)
+
+	// Act.
+	served, ok := c.Permission("ws-1", &conversationv1.AgentPermissionId{Value: "ask-1"})
+
+	// Assert.
+	if !ok || !proto.Equal(served.StandingFor, offered) {
+		t.Fatalf("Permission = %v, %v, want the grant the ask offered %v", served.StandingFor, ok, offered)
 	}
 }
 
@@ -89,6 +119,21 @@ func TestCardsQuestionCarriesTheServedBatch(t *testing.T) {
 	}
 	if len(served.Batch.GetQuestions()) != 1 {
 		t.Fatalf("served batch = %v, want the one question that was served", served.Batch)
+	}
+}
+
+// TestCardsModelsComeFromTheTopbar covers the served model catalog: a model
+// switch is validated against exactly what the selector offered.
+func TestCardsModelsComeFromTheTopbar(t *testing.T) {
+	// Arrange.
+	c := NewCards(&fakeServedFeed{}, &fakeServedTopbar{models: []string{"opus", "sonnet"}, known: true}, nil)
+
+	// Act.
+	models, ok := c.Models("ws-1")
+
+	// Assert.
+	if !ok || !slices.Equal(models, []string{"opus", "sonnet"}) {
+		t.Fatalf("Models = %v, %v, want the served catalog", models, ok)
 	}
 }
 

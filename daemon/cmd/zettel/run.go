@@ -149,6 +149,11 @@ type hooks struct {
 	// is run with (deploy.ScriptRequirements.WorkConfigRoot), and ON the
 	// features that are on, whose holders alone are declared.
 	Holders func(log dlog.Logger, workRoot string, on features.Set) (holders []holderensure.Holder, install func(ctx context.Context, id string) error, err error)
+	// JoiningLoops is told, as the exit begins to wait for the background
+	// loops, that it does; nil, which production leaves it, is told nothing.
+	// It is a seam because a loop that outlasts the serving lifetime up to that
+	// wait has no other event to end on.
+	JoiningLoops func()
 }
 
 // productionHooks are the real seams.
@@ -790,14 +795,8 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	defer teardown.step("server_close", func() { srv.Close() })
 
-	// THE LATE BINDINGS ARE COMPLETED BEFORE ANYTHING IS SERVED: the rollout's
-	// and the drain's pushes, and the workspace verbs' host relay, all reach
-	// the surface that has just been built.
-	if built.Bind != nil {
-		built.Bind(srv)
-	}
 	leaveStep = steps.Enter("opening_views")
-	err = primeOpeningViews(startsteps.With(serving, steps), log, built.Prime)
+	err = openSurface(startsteps.With(serving, steps), log, srv, built)
 	leaveStep()
 	if err != nil {
 		return err
@@ -814,15 +813,8 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// (reproduced at -count=10 -parallel 8). This defer is registered LAST, so
 	// it runs FIRST of every teardown: no loop is still running when the merge
 	// drain, the watchers or the state client are torn down.
-	var loops runningLoops
-	for _, loop := range built.Background {
-		loops.Go(loop.Name, func() { loop.run(serving, log) })
-	}
-	// THE MERGE QUEUE NOTICES start with the loops, for the same reason, but
-	// on their own lifetime, which ends after the merge drain (above).
-	if built.Notices != nil {
-		built.Notices.Start()
-	}
+	loops := runningLoops{joining: h.JoiningLoops}
+	startLoops(serving, &loops, built, log)
 	// THE BRING-UP IS THE ONE BOOT STEP THAT DOES NOT GATE READINESS, and it
 	// starts here: after the bindings and the opening views, because it starts
 	// SESSIONS and a session that pushed into a surface that did not exist
@@ -1293,7 +1285,7 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// admitted, answered by nobody the exit waited for, and cut by the
 		// process exit: an incumbent asked something in its last milliseconds
 		// after a handover read `unexpected EOF` instead of its typed
-		// `transferring_away` (`TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor`).
+		// `transferring_away` (2026-11-03, a restart asked of a moved workspace).
 		// The listener is closed now, so no connection arrives; every h2
 		// connection is sent its GOAWAY, after which a new stream is never
 		// admitted and its client opens it anew; and the streams admitted
@@ -1764,6 +1756,18 @@ func standDownDisabled(ctx context.Context, log dlog.Logger, standDown func(cont
 	}
 }
 
+// startLoops starts every loop BUILT owns: its background loops on SERVING,
+// joined through LOOPS, and its merge queue notices, which start with them but
+// run on their own lifetime, ended after the merge drain (noticeLifetime).
+func startLoops(serving context.Context, loops *runningLoops, built *graph, log dlog.Logger) {
+	for _, loop := range built.Background {
+		loops.Go(loop.Name, func() { loop.run(serving, log) })
+	}
+	if built.Notices != nil {
+		built.Notices.Start()
+	}
+}
+
 // runningLoops is the set of background loops the serving lifetime started,
 // with the names of those still running, so an exit that outlives
 // loopJoinBound names the loop it is tearing down under instead of only
@@ -1772,6 +1776,9 @@ type runningLoops struct {
 	wg      sync.WaitGroup
 	mu      sync.Mutex
 	running map[string]int
+	// joining, when set, is told that the join begins (hooks.JoiningLoops). The
+	// join itself tells it, so an exit that never joins never says it did.
+	joining func()
 }
 
 // Go runs one named loop on its own goroutine and joins it with the rest.
@@ -1857,6 +1864,9 @@ func closeRosterChangers(teardown *teardownClock, built *graph) {
 // and carries every goroutine's stack, which is what names the call each one
 // is blocked in.
 func joinBackgroundLoops(loops *runningLoops, bound time.Duration, log dlog.Logger) {
+	if loops.joining != nil {
+		loops.joining()
+	}
 	left := make(chan struct{})
 	// inflight: joined: the function that starts it waits for it.
 	go func() {
@@ -1925,6 +1935,21 @@ func recordStartSteps(log dlog.Logger, steps *startsteps.Recorder) {
 	log.Info("daemon.cmd.start_steps", "the start's steps took {total_ms} ms in all", dlog.Context{
 		"total_ms": total.Milliseconds(), "steps_ms": took, "entered": entered,
 	})
+}
+
+// openSurface completes the late bindings onto SRV and then publishes the
+// opening views.
+//
+// THE LATE BINDINGS ARE COMPLETED BEFORE ANYTHING IS SERVED OR PUBLISHED: the
+// rollout's and the drain's pushes, and the workspace verbs' host relay, all
+// reach the surface that has just been built. A push before its binding is
+// dropped, so a standing shutdown schedule's banner published first would
+// never reach a client.
+func openSurface(serving context.Context, log dlog.Logger, srv server.Server, built *graph) error {
+	if built.Bind != nil {
+		built.Bind(srv)
+	}
+	return primeOpeningViews(serving, log, built.Prime)
 }
 
 // primeOpeningViews publishes what a client must be able to receive before it

@@ -85,7 +85,7 @@ Owner rule, 2026-10-14. A test lives at the cheapest tier whose fakes still let 
 - A behavior that crosses systems is covered three ways:
   - the producer's tier proves what the producer emits;
   - the consumer's tier proves what the consumer does with it;
-  - the seam's one e2e wiring test proves the two agree.
+  - the two agree because both read one golden (`testdata/scenario-goldens`), because named tests of both sides hold what no golden projects (a footer, topbar or fault fact), or, where what passes between them crosses a real process boundary no file can hold, because the seam's one e2e wiring test drives it (`e2e/kit/scans/seamfamilies_test.go` declares which).
 - A second e2e test over a seam that already has its wiring test states, in its doc comment, what it proves that the wiring test and the two halves do not.
 - One e2e test builds a whole stack (store, sidecar, daemon, node shim, and a page or a sandboxed Emacs) to check its assertion, which makes it the most expensive place any assertion can live.
 
@@ -903,7 +903,7 @@ unreachable from a live process.
   - The daemon integration harness sets it for every freshly minted state root
     unless `harness.Opts{DurableState: true}`. A test that starts a successor
     or restart on the same root, or reads `wsm.db` (`DBPath`, `WithDB`,
-    `CorruptRow`, `CountRows`, `DisplacedTurnCount`), sets `DurableState` on
+    `CorruptRow`, `DisplacedTurnCount`), sets `DurableState` on
     the root's FIRST daemon; the harness refuses the reuse or the read loudly
     when it is missing, and a daemon-spawned successor refuses to boot on the
     inherited flag.
@@ -1211,7 +1211,7 @@ So it is now derived and enforced by `e2e/kit/scans/scenariomatrix_test.go`
 the `e2e-kit` suite, spawns nothing and drives no scenario:
 
 ```bash
-(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test ./scans -run TestScenarioMatrixMatchesReality)
+(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 - The canonical scenario list comes from `src/fake/scenarios/*.ts`,

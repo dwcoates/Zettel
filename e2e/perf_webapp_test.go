@@ -16,9 +16,8 @@
 // the boundary is a finished duration, and one aggregated record is the only
 // shape that survives `clientlog-throttle.ts` (§A5).
 //
-// THE AREA HAS ITS OWN WORLD AND ITS OWN SLOT, exactly as every other webapp
-// layer area does, and it runs in the SERIAL perf phase (§D4) rather than
-// beside the functional suite.
+// THE AREA HAS ITS OWN WORLD, and it runs in the SERIAL perf phase (§D4)
+// rather than beside the functional suite.
 package e2e
 
 import (
@@ -37,9 +36,7 @@ import (
 // ITS OWN CONSTANT, because what it bounds is not an area: the perf child
 // drives 20 real turns for rows 1b/3a, 20 more parked-and-interrupted turns
 // for row 5, 20 asking turns for row 8a and 20 selection round trips for row
-// 11c — 80 real chain traversals against one daemon, where the heaviest
-// functional area drives 22. WebappLayerTimeout is sized at ~3x the slowest
-// FUNCTIONAL child and would bound the wrong thing here.
+// 11c — 80 real chain traversals against one daemon.
 //
 // It bounds a HANG, not a synchronization wait: nothing in the child sleeps,
 // each sample waits on the frame it times, and the child's own per-sample
@@ -101,7 +98,6 @@ func wlPerfAssertions() []string {
 // TestPerfWebappLayer drives the perf area and asserts its shipped numbers.
 func TestPerfWebappLayer(t *testing.T) {
 	perfRequire(t)
-	stack.WlHoldAreaSlot(t)
 	npm := stack.WlRequireNPM(t)
 	webappDir := stack.WlRequireWebappDeps(t)
 
@@ -129,8 +125,8 @@ func TestPerfWebappLayer(t *testing.T) {
 		perfDeclineArea(t, wlPerfAssertions()...)
 	}
 
-	// THE HOST PARTICIPANT, WHICH EMACS WOULD BE — the same hold wlDriveArea
-	// takes, and for the same reason: without it the footer resolves
+	// THE HOST PARTICIPANT, WHICH EMACS WOULD BE — the same hold the
+	// deploy step takes, and for the same reason: without it the footer resolves
 	// `disconnected`, the real page closes its composer gate, and every
 	// submission after the first is swallowed by the app itself. Held on THIS
 	// area's own bound, never the harness's.

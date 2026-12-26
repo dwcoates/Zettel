@@ -373,7 +373,7 @@ to every harness, fake and fixture a test uses, in every language.
   written before its declaration closes the latch. In the daemon harness:
   - a boot's warnings go in `harness.Opts.ExpectWarnings`, never in an
     `ExpectWarnings` call after `StartDaemon` returns (the daemon writes them
-    while it boots, as does a fixture with a short `IdleCutoffMS`);
+    while it boots);
   - a mid-life warning is declared right after its daemon is made, before
     the act that writes it;
   - a failing exit that is the subject is declared with
@@ -430,7 +430,7 @@ section holds the rest.
 - **ERT integration (`lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
   - Newcomers get wrong: production's process-global tables (workspaces, host names, prompt queue, selection slot, timers, log targets) are let-bound per scenario inside the macro, so a new process-global table a feature adds must join that binding list or it leaks between scenarios; only a case whose subject is a daemon's own lifecycle (a bounce, a second daemon, a cold start) starts another, through `zettel-workspace-itest--with-second-daemon` or `zettel-workspace-itest--with-cold-start`.
   - The rest: `AGENTS.md`, "ONE fake daemon serves a whole suite run".
-- **e2e** (`e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step needing other `WorldOpts` (a daemon option, a sidecar window, a real learn) takes `stack.GroupWorld(t, "<group>", opts)`, one World per group shared by every step asking for it; a step whose subject is the daemon's lifecycle (deploy, relaunch, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
+- **e2e** (`e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step whose subject is the daemon's lifecycle (deploy, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
   - A glob of the account root narrows to the step's own `harness.ProjectDir(w.DefaultConfigDir, ws.GetDir())`, and a provoked warning is declared with `w.ExpectWarningsFor(ws, ...)`; a targeted run puts each step in its own process, so sharing only shows when a scenario runs whole.
   - The rest: `e2e/AGENTS.md`, "Scenario steps share one World per precondition".
 
@@ -603,7 +603,7 @@ coverage impact (always none).
 
 22. **One wait bound spent on a sequence of waits.**
     - Evidence (2026-11-24): `TestSubagents/BashDetachedStartAndComplete` took one `w.WaitCtx()` and spent it on six waits in a row; under the gate's load its settle wait ran the 5s bound out (5.001s granted of 6.731s wall, 2.004s waiting for a CPU), though it passes alone and its gate passes took 0.84-2.62s for the whole step. `TestSubagents/DetachedLostWentSilent` and `TestTurns/InterruptAfterTextDelta` chained their waits the same way.
-    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`e2e/detachedbash_e2e_test.go`'s `dbAwait*`, `e2e/detachedlost_e2e_test.go`'s `dlAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `HibernationChainTimeout` does.
+    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`e2e/detachedbash_e2e_test.go`'s `dbAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `harness.HandoverChainTimeout` does.
     - Coverage impact: none; every wait asserts the same event.
 
 23. **A migration fixture rebuilt for every case, one raw connection per statement.**

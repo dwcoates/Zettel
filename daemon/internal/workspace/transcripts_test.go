@@ -135,11 +135,12 @@ func TestListTranscriptsLeavesAnUnstatedFigureUNSET(t *testing.T) {
 }
 
 func TestListTranscriptsMarksTheWorkspacesOwnBindingCurrent(t *testing.T) {
-	// Arrange.
+	// Arrange: the shim still flags another transcript bound, so only the
+	// record can say which one is current.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	bindTo(f, "w1", "a")
-	shimAnswers(f, transcriptSpec{id: "a"}, transcriptSpec{id: "b"})
+	shimAnswers(f, transcriptSpec{id: "a"}, transcriptSpec{id: "b", bound: true})
 
 	// Act.
 	got, err := f.verbs.ListTranscripts(context.Background(), "w1")

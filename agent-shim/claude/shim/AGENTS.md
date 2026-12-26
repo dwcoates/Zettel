@@ -734,10 +734,11 @@ way a refusal does.
    reconciliation read and the live-work re-announcement. A started turn's
    opening page is `page_only` too, but comes with the prompt's durable write
    (`writeDurableThenRead`, "The store writer"); a `tail_only` one is the empty
-   page at the floor by contract, so the store is not asked. `e2e`'s
-   `TestACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding` is what holds
-   this: it drives a real turn and stop, then reads the store's own shutdown
-   record for `outstanding_tokens=0`.
+   page at the floor by contract, so the store is not asked. Two tests hold
+   this: the store's integration
+   `TestPageOnlyOpenServesThePageAndMintsNoToken`, and the shim's
+   `test/engine/session.test.ts`, whose teardown case reads the book's head
+   with the head-only verb and opens no page.
 5. **A STANDING STREAM MAY END ONLY BECAUSE SOMEBODY ASKED IT TO, AND EVERY
    ENDING IS NAMED.** The store's `WatchAgentSession` has no failure arm and no
    natural end, and its handler returns a CLEAN end of stream when the store is
@@ -2184,8 +2185,8 @@ Each therefore has a `--fake`-ONLY environment override
 (`resolveFakeMsOverride` in `src/main.ts`): REFUSED for a real session, refused
 when malformed, every refusal reported. (The keep-alive interval had one too,
 `ZETTEL_FAKE_KEEPALIVE_INTERVAL_MS`, retired once the daemon drove every
-beat: a test asks for each beat over `SendKeepalive`, and an end-to-end test
-compresses the daemon's cadence through `cachelapse.EnvTestKeepaliveInterval`.) **The production
+beat: a test asks for each beat over `SendKeepalive`. The daemon's cadence has a
+test-run seam of its own, `cachelapse.EnvTestKeepaliveInterval`.) **The production
 defaults are unchanged, and a real session cannot reach any of them.**
 
 | Constant | Where | Production default | Override | Harness value |

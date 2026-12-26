@@ -235,7 +235,7 @@ const STOP_REPLAY_TASK_ID = "bstop0001";
 /** The call that launched it, in the previous process: no call this process ever saw. */
 const STOP_REPLAY_TOOL_USE_ID = "toolu_fake_stop_replay_0001";
 /** The CLI's own summary for a shell a previous session left behind (ship-gns). */
-const STOP_REPLAY_SUMMARY = "Background shell command didn't finish before the previous session ended";
+export const STOP_REPLAY_SUMMARY = "Background shell command didn't finish before the previous session ended";
 
 /** The replayed notification's text, element for element as the CLI writes it. */
 function stopReplayNotification(taskId: string, toolUseId: string): string {

@@ -41,30 +41,6 @@ type fixture struct {
 	oldestHeld *frontendv1.FeedRowOrder
 }
 
-// expectSessionKillRecords declares the WARN and ERROR trail that ENDING A LIVE
-// SESSION ON PURPOSE leaves on the workspace's own log sink: the shim's death,
-// the severed link, the two standing streams that end without the session
-// ending, and — when the shim is hung or already gone — the forced KillSession
-// that never answers.
-//
-// It exists because five tests kill a live session as their ARRANGEMENT, and
-// each of them declared a different subset of the same trail while the sweep
-// read the workspace sink through a symlink and saw none of it. One statement
-// of the trail is what keeps those five from drifting apart again.
-func expectSessionKillRecords(d *harness.Daemon) {
-	d.ExpectWarnings(
-		"daemon.shimclient.exit", "daemon.shimclient.kill_session",
-		"daemon.sessionwatcher.link_fault", "daemon.sessionwatcher.watch_session",
-		"daemon.sessionwatcher.watch_agent", "daemon.workspace.kill",
-		// The adopted-death witness: the monitor can see the stream break
-		// before the exit is decoded, so it says "shim link broke; redialing"
-		// and then "redial stopped" the moment the death is evidence. Whether
-		// it gets there first is a scheduling matter, so the pair is declared
-		// rather than raced on.
-		"daemon.shimclient.redial", "daemon.sessionwatcher.reopen",
-	)
-}
-
 // newDaemon starts a daemon with no workspace.
 func newDaemon(t *testing.T, opts harness.Opts) *harness.Daemon {
 	t.Helper()
@@ -86,18 +62,6 @@ func newRegistered(t *testing.T, opts harness.Opts) *fixture {
 func newOpened(t *testing.T, opts harness.Opts) *fixture {
 	t.Helper()
 	f := newRegistered(t, opts)
-	f.openWatched()
-	return f
-}
-
-// newOpenedOwingSummary is newOpened for a workspace registered with no
-// summary (harness.RegisterOwingSummary): one that owes its summary, as a new
-// workspace does until its agent states its task.
-func newOpenedOwingSummary(t *testing.T, opts harness.Opts) *fixture {
-	t.Helper()
-	d := harness.StartDaemon(t, opts)
-	repo := harness.NewRepo(t)
-	f := &fixture{d: d, repo: repo, ws: harness.RegisterOwingSummary(t, d, repo.Dir), t: t}
 	f.openWatched()
 	return f
 }
@@ -155,6 +119,14 @@ func (f *fixture) open() {
 	f.shim = f.d.OpenedShim(f.ws)
 }
 
+// selectWorkspace makes this workspace the current one.
+func (f *fixture) selectWorkspace() {
+	f.t.Helper()
+	if _, err := f.d.Client().SelectWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: f.ws})); err != nil {
+		f.t.Fatalf("SelectWorkspace = error %v, want a success", err)
+	}
+}
+
 // submit submits a prompt to the fixture's workspace.
 func (f *fixture) submit(text, key string, origin conversationv1.PromptOrigin) *zettelv1.SubmitPromptResponse {
 	f.t.Helper()
@@ -190,11 +162,9 @@ func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zett
 	return success.GetPage(), success.GetWatch()
 }
 
-// openFeedOnceCarrying answers the root feed's page and token once the page
-// satisfies the predicate (openFeedUntil).
-func (f *fixture) openFeedOnceCarrying(what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-	f.t.Helper()
-	return openFeedUntil(f.t, f.d, f.d.Client(), func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) { return f.openFeed(nil) }, what, pred)
+// feedWatcher is the one call openFeedUntil makes of a client.
+type feedWatcher interface {
+	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
 }
 
 // openFeedUntil opens a feed (open) until its page satisfies pred, and
@@ -220,11 +190,6 @@ func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open fun
 			return page, token
 		}
 	}
-}
-
-// feedWatcher is the one call openFeedUntil makes of a client.
-type feedWatcher interface {
-	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
 }
 
 // awaitRowInFeed answers a row of a feed that satisfies the predicate, looking
@@ -335,39 +300,6 @@ func pushConcludedTurn(shim *harness.ShimControl, agent, unit string) {
 	shim.PushAgentFrame(agent, successFrame(agent, activityID(unit)))
 }
 
-// concludeRepairCompaction ends the compaction a test repair opens with: a
-// repair runs on Opus, compacted there first (owner ruling, 2026-12-19), so the
-// session is handed that /compact turn before the repair turn. Its context cut
-// and its terminal are what end it, as for the enqueue compaction.
-func concludeRepairCompaction(shim *harness.ShimControl, agent string) {
-	shim.PushAgentFrame(agent, updateFrame(agent, &conversationv1.AgentUpdate{
-		Update: &conversationv1.AgentUpdate_ContextCut{ContextCut: &conversationv1.ContextCut{
-			Cut: &conversationv1.ContextCut_Compacted{Compacted: &conversationv1.ContextCompacted{}},
-		}},
-	}))
-	pushConcludedTurn(shim, agent, "repair-compacted")
-}
-
-// interruptedFrame is an agent's terminal interruption frame.
-func interruptedFrame(agent string) *conversationv1.AgentFrame {
-	return &conversationv1.AgentFrame{
-		AgentId: &conversationv1.AgentId{Value: agent},
-		Result: &conversationv1.AgentFrame_Success{Success: &conversationv1.AgentSuccess{
-			Outcome: &conversationv1.AgentSuccess_Interrupted{Interrupted: &conversationv1.AgentInterrupted{
-				Cause: &conversationv1.AgentInterrupted_ByUser{ByUser: &conversationv1.AgentInterruptedByUser{}},
-			}},
-		}},
-	}
-}
-
-// failureFrame is an agent's terminal failure frame.
-func failureFrame(agent string, failure *conversationv1.AgentFailure) *conversationv1.AgentFrame {
-	return &conversationv1.AgentFrame{
-		AgentId: &conversationv1.AgentId{Value: agent},
-		Result:  &conversationv1.AgentFrame_Failure{Failure: failure},
-	}
-}
-
 // detachedWorkFrame announces detached work on an agent's stream.
 func detachedWorkFrame(agent string, work *conversationv1.AgentDetachedWork) *conversationv1.AgentFrame {
 	return &conversationv1.AgentFrame{
@@ -401,36 +333,12 @@ func awaitLiveWork(t *testing.T, f *fixture, want int) {
 // shim's separate agent and session streams. With no turn in flight, the
 // status moves with the set: background while it holds work, idle once empty.
 
-// awaitDetachedRunLive waits for the footer push where one detached run stands
-// in the live-work set, no turn in flight: the agents chip counting it, drawn
-// background.
-func awaitDetachedRunLive(t *testing.T, f *fixture, footer *harness.Stream[*frontendv1.FooterView]) *frontendv1.FooterView {
-	t.Helper()
-	return awaitFooter(t, f, footer, "the agents chip counting the detached run, drawn background", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetLiveWork().GetAgents().GetCount() == 1 && v.GetStrip().GetStatus().GetBackground() != nil
-	})
-}
-
-// awaitDetachedRunsSettled waits for the footer push where the live-work set
-// emptied, no turn in flight: no agents chip, drawn idle.
-func awaitDetachedRunsSettled(t *testing.T, f *fixture, footer *harness.Stream[*frontendv1.FooterView]) *frontendv1.FooterView {
-	t.Helper()
-	return awaitFooter(t, f, footer, "the agents chip retired at the run's terminal, drawn idle", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetLiveWork().GetAgents() == nil && v.GetStrip().GetStatus().GetIdle() != nil
-	})
-}
-
 // mainAgent is the agent id the fake shim answers StartTurn with.
 const mainAgent = "main"
 
 // startedAt builds an activity start stamp.
 func startedAt(ms int64) *conversationv1.AgentActivityStartedAt {
 	return &conversationv1.AgentActivityStartedAt{AtMs: ms}
-}
-
-// settledAt builds an activity settle stamp.
-func settledAt(ms int64) *conversationv1.AgentActivitySettledAt {
-	return &conversationv1.AgentActivitySettledAt{AtMs: ms}
 }
 
 // activityID builds an activity identity.
@@ -445,19 +353,6 @@ func awaitRow(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.FeedRow], 
 	ctx, cancel := f.d.WaitCtx()
 	defer cancel()
 	return harness.AwaitView(t, ctx, s, what, pred)
-}
-
-// awaitShellHead answers a detached shell's HEAD row on the feed being tailed.
-//
-// THE SHELL BUBBLE IS A FEED, exactly as a subagent's is (feed.proto,
-// FeedRow.shell_head): the HEAD carries the command, the clock and the state
-// and rides the PARENT feed, while the spool is a separate BODY row
-// (FeedRow.detached_shell) on the shell's own sub-feed, which the head's own
-// FeedId addresses. `detached_shell` is therefore NEVER a top-level row, and a
-// test that waits for one on the root feed waits until its bound expires.
-func awaitShellHead(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.FeedRow], what string) *frontendv1.FeedRow {
-	t.Helper()
-	return awaitRow(t, f, s, what, func(r *frontendv1.FeedRow) bool { return r.GetShellHead() != nil })
 }
 
 // awaitFooter reads footer pushes until one satisfies the predicate.
@@ -562,17 +457,6 @@ func rosterRepoRow(roster *frontendv1.RosterPush, id string) *frontendv1.RosterR
 	return rosterOpenRow(roster, id).GetRow()
 }
 
-// rosterNests reports whether the repository grouping draws the child's row
-// among the parent's children.
-func rosterNests(roster *frontendv1.RosterPush, parentID, childID string) bool {
-	for _, c := range rosterOpenRow(roster, parentID).GetChildren() {
-		if c.GetRow().GetWorkspace().GetWorkspace().GetId() == childID {
-			return true
-		}
-	}
-	return false
-}
-
 // worktreeOf adds a named worktree to a repository and answers its directory.
 func worktreeOf(t *testing.T, repo *harness.Repo, name string) string {
 	t.Helper()
@@ -599,19 +483,6 @@ func reportScrolled(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRe
 	}
 }
 
-// sameOrder reports whether `want` appears in `got` in exactly that order.
-func sameOrder(got, want []string) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // openPermission is a permission ask in its opening state.
 func openPermission(id, gated string) *conversationv1.AgentPermission {
 	return &conversationv1.AgentPermission{
@@ -622,21 +493,6 @@ func openPermission(id, gated string) *conversationv1.AgentPermission {
 			StartedAt: startedAt(1_700_000_000_000),
 		}},
 	}
-}
-
-// standingPermission is a permission ask that also offers a standing rule.
-func standingPermission(id, gated string) *conversationv1.AgentPermission {
-	p := openPermission(id, gated)
-	p.GetStart().OfferedStanding = &conversationv1.AgentPermissionStanding{
-		Changes: []*conversationv1.AgentPermissionChange{{
-			Destination: conversationv1.AgentPermissionDestination_AGENT_PERMISSION_DESTINATION_LOCAL_SETTINGS,
-			Change: &conversationv1.AgentPermissionChange_AddRules{AddRules: &conversationv1.AgentPermissionRulesAdded{
-				Rules:    []*conversationv1.AgentPermissionRule{{ToolName: "Bash", RuleContent: strPtr("ls:*")}},
-				Behavior: conversationv1.AgentPermissionBehavior_AGENT_PERMISSION_BEHAVIOR_ALLOW,
-			}},
-		}},
-	}
-	return p
 }
 
 // answeredPermission is a permission ask that has been allowed once.
@@ -731,4 +587,28 @@ func pushDetachedShell(shim *harness.ShimControl, work, command string) {
 // spaceKey answers the repository a repository's space header names.
 func spaceKey(space *frontendv1.RosterOpenRow) *workspacev1.RepositoryRef {
 	return space.GetSpace().GetRepository().GetKey().GetRepository()
+}
+
+// expectSessionKillRecords declares the WARN and ERROR trail that ENDING A LIVE
+// SESSION ON PURPOSE leaves on the workspace's own log sink: the shim's death,
+// the severed link, the two standing streams that end without the session
+// ending, and — when the shim is hung or already gone — the forced KillSession
+// that never answers.
+//
+// It exists because five tests kill a live session as their ARRANGEMENT, and
+// each of them declared a different subset of the same trail while the sweep
+// read the workspace sink through a symlink and saw none of it. One statement
+// of the trail is what keeps those five from drifting apart again.
+func expectSessionKillRecords(d *harness.Daemon) {
+	d.ExpectWarnings(
+		"daemon.shimclient.exit", "daemon.shimclient.kill_session",
+		"daemon.sessionwatcher.link_fault", "daemon.sessionwatcher.watch_session",
+		"daemon.sessionwatcher.watch_agent", "daemon.workspace.kill",
+		// The adopted-death witness: the monitor can see the stream break
+		// before the exit is decoded, so it says "shim link broke; redialing"
+		// and then "redial stopped" the moment the death is evidence. Whether
+		// it gets there first is a scheduling matter, so the pair is declared
+		// rather than raced on.
+		"daemon.shimclient.redial", "daemon.sessionwatcher.reopen",
+	)
 }

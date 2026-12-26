@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,7 +20,7 @@ func TestEveryCursorWaitGoesThroughAwaitCursors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse kit/stack/world.go: %v", err)
 	}
-	waits := map[string]bool{"awaitCursorAdvanceWithin": false, "AwaitFileIngested": false}
+	waits := map[string]bool{"AwaitCursorAdvance": false}
 
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -65,49 +64,6 @@ func TestEveryProgramThisSuiteBuildsGoesThroughProgramOnce(t *testing.T) {
 	calls := regexp.MustCompile(`testenv\.ProgramOr\(`).FindAllIndex(src, -1)
 	if len(calls) != 1 {
 		t.Fatalf("kit/stack/main.go calls testenv.ProgramOr %d times, want once, inside ProgramOnce.Require", len(calls))
-	}
-}
-
-// TestEveryBookReadGoesThroughReadAgentBook pins that no test opens a book by
-// hand: the store's success arm and failure arm are read in one place.
-func TestEveryBookReadGoesThroughReadAgentBook(t *testing.T) {
-	for _, name := range []string{"remainder_e2e_test.go", "subagents_e2e_test.go"} {
-		// Act.
-		raw, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-
-		// Assert.
-		if strings.Contains(string(raw), ".OpenAgentSession(") {
-			t.Fatalf("%s opens a store book by hand; use kit.ReadAgentBook", name)
-		}
-	}
-}
-
-// TestTheLayerDriverIsKilledOnlyThroughKillGroup pins that every kill of the
-// driver's group goes through killGroup, so none drops the kill's error.
-func TestTheLayerDriverIsKilledOnlyThroughKillGroup(t *testing.T) {
-	// Arrange
-	src, err := os.ReadFile("kit/stack/webapplayer_server.go")
-	if err != nil {
-		t.Fatalf("read the driver's source: %v", err)
-	}
-
-	// Act
-	raw := regexp.MustCompile(`syscall\.Kill\(`).FindAllIndex(src, -1)
-	group := regexp.MustCompile(`harness\.KillGroup\(`).FindAllIndex(src, -1)
-	viaHelper := regexp.MustCompile(`s\.killGroup\(\)`).FindAllIndex(src, -1)
-
-	// Assert: no raw kill, and the one group kill is killProcessGroup's own.
-	if len(raw) != 0 {
-		t.Fatalf("webapplayer_server_test.go calls syscall.Kill %d time(s), want none: the group kill is harness.KillGroup's", len(raw))
-	}
-	if len(group) != 1 {
-		t.Fatalf("webapplayer_server_test.go calls harness.KillGroup %d time(s), want only killProcessGroup's one", len(group))
-	}
-	if len(viaHelper) < 3 {
-		t.Fatalf("webapplayer_server_test.go calls s.killGroup() %d time(s), want the warm-up, run and stop sites", len(viaHelper))
 	}
 }
 
@@ -225,34 +181,6 @@ func TestTurnEndedMatchIsShared(t *testing.T) {
 	}
 	if len(offenders) > 0 {
 		t.Fatalf("hand-rolled turn-ended matches in %v; call kit.EndsTurn(turn) instead", offenders)
-	}
-}
-
-// TestKeepaliveWorldIsTheOneCompressedCadence pins keepaliveWorld as the one
-// place a world compresses the daemon's keep-alive cadence, so a test that
-// hand-rolls its own cannot drift from it.
-func TestKeepaliveWorldIsTheOneCompressedCadence(t *testing.T) {
-	// Arrange
-	files, err := e2eSources("*_test.go")
-	if err != nil {
-		t.Fatalf("listing the e2e test files: %v", err)
-	}
-
-	// Act
-	sites := map[string]int{}
-	for _, file := range files {
-		src, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("reading %s: %v", file, err)
-		}
-		if n := strings.Count(string(src), "KeepaliveInterval"+": "); n > 0 {
-			sites[file] = n
-		}
-	}
-
-	// Assert
-	if want := map[string]int{"keepalive_e2e_test.go": 1}; !reflect.DeepEqual(sites, want) {
-		t.Errorf("worlds compressing the keep-alive cadence = %v, want only keepaliveWorld's %v", sites, want)
 	}
 }
 

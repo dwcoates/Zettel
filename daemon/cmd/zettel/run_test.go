@@ -35,10 +35,13 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
 
@@ -138,6 +141,12 @@ func servingHooks(sequence boot.Sequence) *testHooks {
 // runIn runs the spine against a state root, returning its error.
 func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	t.Helper()
+	return runHooksIn(t, root, newTestHooks().hooks, adjust...)
+}
+
+// runHooksIn is runIn with the test's own hooks.
+func runHooksIn(t *testing.T, root string, h hooks, adjust ...func(*options)) error {
+	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
 	t.Setenv(dlog.LevelEnvironment, "info")
@@ -145,7 +154,7 @@ func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	for _, a := range adjust {
 		a(&opts)
 	}
-	return run(context.Background(), opts, newTestHooks().hooks)
+	return run(context.Background(), opts, h)
 }
 
 // testHolder serves a shared loopback listener, named "daemon", on a control
@@ -1265,6 +1274,23 @@ func TestRecordStartStepsWritesWhereTheWholeStartWent(t *testing.T) {
 	}
 }
 
+func TestOpenSurfaceBindsThePushesBeforeItPublishesTheOpeningViews(t *testing.T) {
+	// Arrange.
+	var order []string
+	built := &graph{
+		Bind:  func(server.Server) { order = append(order, "bind") },
+		Prime: func(context.Context) error { order = append(order, "prime"); return nil },
+	}
+
+	// Act.
+	err := openSurface(context.Background(), dlog.NewTestLogger(), nil, built)
+
+	// Assert: a push before its binding is dropped.
+	if want := []string{"bind", "prime"}; err != nil || !slices.Equal(order, want) {
+		t.Fatalf("openSurface = %v after %v, want %v", err, order, want)
+	}
+}
+
 func TestPrimeOpeningViewsWithNoPrimeDoesNothing(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
@@ -1292,6 +1318,37 @@ func TestPrimeOpeningViewsThatFailFailTheBootAtError(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.cmd.serve", Message: "the opening views could not be published"}); !ok {
 		t.Fatalf("records = %+v, want the failure recorded at ERROR", log.Records())
+	}
+}
+
+// TestTheServingLoopsStartWithTheirNotices pins that what the graph runs is
+// started at serving: each background loop, and the notices beside them.
+func TestTheServingLoopsStartWithTheirNotices(t *testing.T) {
+	// Arrange
+	built := &graph{
+		Background: []backgroundLoop{{Name: "purge", Run: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}}},
+		Notices: newNoticeLifetime(func(ctx context.Context) { <-ctx.Done() }),
+	}
+	serving, stop := context.WithCancel(context.Background())
+	var loops runningLoops
+	t.Cleanup(func() {
+		stop()
+		loops.wg.Wait()
+		built.Notices.Stop()
+	})
+
+	// Act
+	startLoops(serving, &loops, built, dlog.NewTestLogger())
+
+	// Assert
+	if got := loops.outstanding(); !slices.Equal(got, []string{"purge"}) {
+		t.Errorf("running loops = %v, want the graph's one", got)
+	}
+	if !built.Notices.started {
+		t.Error("the notices were not started")
 	}
 }
 
@@ -1815,13 +1872,6 @@ func runLogRecord(t *testing.T, root, operation, level string) map[string]any {
 // graph owes the merge queue lead a check of (deployCheckHook.deathReaped).
 func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []predecessorDeath {
 	t.Helper()
-	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
-	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
-	t.Setenv(dlog.LevelEnvironment, "info")
-	opts := options{stateDir: root, holder: testHolder(t)}
-	for _, a := range adjust {
-		a(&opts)
-	}
 	th := newTestHooks()
 	var died []predecessorDeath
 	reached := false
@@ -1829,7 +1879,7 @@ func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []p
 		died, reached = p.Died, true
 		return nil, errServed
 	}
-	_ = run(context.Background(), opts, th.hooks)
+	_ = runHooksIn(t, root, th.hooks, adjust...)
 	if !reached {
 		t.Fatal("the spine never reached its graph")
 	}
@@ -2550,6 +2600,62 @@ func TestTheLastMetricsPushPrecedesTheStateClose(t *testing.T) {
 	}
 }
 
+// TestTheMergeDrainFindsTheStateClientOpen pins the exit's order: the merge
+// drain, inside which a merge that reached its terminal still makes its last
+// writes, runs before the state client closes.
+func TestTheMergeDrainFindsTheStateClientOpen(t *testing.T) {
+	// Arrange: a graph whose drain makes a merge's kind of write.
+	th := newTestHooks()
+	drained := false
+	var writeErr error
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		return &graph{DrainMerges: func(ctx context.Context) {
+			drained = true
+			writeErr = p.DB.SetDeployHold(ctx, "/repo", true, time.Unix(1, 0))
+		}}, nil
+	}
+
+	// Act
+	_ = runHooksIn(t, shortRoot(t), th.hooks)
+
+	// Assert
+	if !drained {
+		t.Fatal("the exit never drained the merges")
+	}
+	if writeErr != nil {
+		t.Fatalf("a write inside the merge drain = %v, want the state client still open", writeErr)
+	}
+}
+
+// TestTheNoticesOutliveTheMergeDrain pins that a landing reported inside the
+// merge drain is still told: the notifiers stop only after the drain.
+func TestTheNoticesOutliveTheMergeDrain(t *testing.T) {
+	// Arrange
+	th := newTestHooks()
+	var stopped atomic.Bool
+	drained, stoppedAtTheDrain := false, false
+	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+		return &graph{
+			Notices: newNoticeLifetime(func(ctx context.Context) {
+				<-ctx.Done()
+				stopped.Store(true)
+			}),
+			DrainMerges: func(context.Context) { drained, stoppedAtTheDrain = true, stopped.Load() },
+		}, nil
+	}
+
+	// Act
+	_ = runHooksIn(t, shortRoot(t), th.hooks)
+
+	// Assert
+	if !drained || stoppedAtTheDrain {
+		t.Fatalf("drained = %v with the notices stopped = %v, want a drain the notices outlive", drained, stoppedAtTheDrain)
+	}
+	if !stopped.Load() {
+		t.Fatal("the exit never stopped the notices")
+	}
+}
+
 // fakeWorkspaceList answers arranged workspaces, or an error.
 type fakeWorkspaceList struct {
 	workspaces []wsm.Workspace
@@ -2766,9 +2872,8 @@ func (l *exitListener) exit() {
 }
 
 // TestACallReachingAnOpenConnectionAfterTheExitsWaitsIsAnswered reproduces
-// the merge-gate failure of
-// `TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor`: a call
-// that reached the daemon on an h2c connection the client already held,
+// a merge-gate failure of 2026-11-03, a restart asked of a workspace the
+// daemon had just handed over: a call that reached the daemon on an h2c connection the client already held,
 // after the exit's waits had ended, was admitted and then cut by the process
 // exit, so the caller read `unexpected EOF` instead of its answer. The call
 // is made from inside the exit, once its last wait before the http shutdown
@@ -2989,6 +3094,38 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 	}
 }
 
+// TestRunEndsASpentScheduleWhileTheStateClientIsOpen pins that a daemon
+// standing down clears the drain schedule it carried out, before the state
+// client closes: a spent schedule left standing drained the next daemon at its
+// boot.
+func TestRunEndsASpentScheduleWhileTheStateClientIsOpen(t *testing.T) {
+	// Arrange
+	root := shortRoot(t)
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	t.Setenv(dlog.LevelEnvironment, "info")
+	ended := 0
+	var stateErr error
+	th := newTestHooks()
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		return &graph{EndSpentSchedule: func(ctx context.Context) {
+			ended++
+			_, stateErr = p.DB.DrainSchedule(ctx)
+		}}, nil
+	}
+
+	// Act
+	_ = run(context.Background(), options{stateDir: root, holder: testHolder(t)}, th.hooks)
+
+	// Assert
+	if ended != 1 {
+		t.Fatalf("the spent schedule was ended %d times, want once, on the way out", ended)
+	}
+	if stateErr != nil {
+		t.Fatalf("the state client answered %v while the spent schedule was ended, want it still open", stateErr)
+	}
+}
+
 // TestABootEndingAtTheGraphStepJoinsTheSharedAcceptPumps pins that run closes
 // the shared accept, which joins its pumps, before it returns and so before the
 // run log closes: a pump of the holder's handed-back connections that outlived
@@ -3130,7 +3267,9 @@ type bringingUp struct {
 	answeringSequence
 	entered chan struct{}
 	finish  chan struct{}
-	// tornDown closes when the exit takes down what a session start uses.
+	// joining closes when the exit begins to wait for its loops, and tornDown
+	// when it takes down what a session start uses.
+	joining  chan struct{}
 	tornDown chan struct{}
 	left     atomic.Bool
 	// given is what the bring-up was asked to bring up, and joined whether it
@@ -3143,7 +3282,8 @@ type bringingUp struct {
 func newBringingUp(pending ...wsm.Workspace) *bringingUp {
 	return &bringingUp{
 		answeringSequence: answeringSequence{report: boot.Report{PendingBringUp: pending}},
-		entered:           make(chan struct{}), finish: make(chan struct{}), tornDown: make(chan struct{}),
+		entered:           make(chan struct{}), finish: make(chan struct{}),
+		joining: make(chan struct{}), tornDown: make(chan struct{}),
 	}
 }
 
@@ -3161,24 +3301,13 @@ func (s *bringingUp) BringUp(ctx context.Context, pending []wsm.Workspace) boot.
 }
 
 // outlastTheTeardown holds an ended bring-up until the exit is waiting for
-// its loops, or has gone past them: a goroutine's wait reports no event, so
-// the wait is read off the stacks.
+// its loops, or has gone past them.
 func (s *bringingUp) outlastTheTeardown() {
-	stacks := make([]byte, 1<<20)
-	overdue := time.After(spineAnswerBound)
-	for {
-		select {
-		case <-s.tornDown:
-			return
-		case <-overdue:
-			// The test fails on its own bound; this only stops looking.
-			return
-		default:
-		}
-		if strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), ".joinBackgroundLoops(") {
-			return
-		}
-		runtime.Gosched()
+	select {
+	case <-s.joining:
+	case <-s.tornDown:
+	case <-time.After(spineAnswerBound):
+		// The test fails on its own bound; this only stops waiting.
 	}
 }
 
@@ -3298,6 +3427,7 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	sequence := newBringingUp()
 	th := servingHooks(sequence)
 	leftFirst := false
+	th.hooks.JoiningLoops = func() { close(sequence.joining) }
 	th.hooks.Graph = func(context.Context, process) (*graph, error) {
 		return &graph{StandDownDisabled: noneDisabled, CloseWatchers: func() {
 			leftFirst = sequence.left.Load()
@@ -3335,5 +3465,78 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 		if r.Level == dlog.LevelWarn || r.Level == dlog.LevelError {
 			t.Errorf("the exit recorded %s %s: %s", r.Level, r.Operation, r.Message)
 		}
+	}
+}
+
+// failingBootDeps are complete boot dependencies over DB whose first step,
+// the view binding, fails with CAUSE. The collaborators the sequence never
+// reaches embed their interface and answer nothing.
+func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
+	t.Helper()
+	past := errors.New("the boot went past its failed first step")
+	never := func(context.Context) error { return past }
+	return boot.Deps{
+		Layout: p.Layout, DB: p.DB, Instance: p.Instance, Log: p.Surfaces, RunDir: t.TempDir(),
+		Supervisor:             struct{ shimclient.Supervisor }{},
+		Queue:                  struct{ promptqueue.Queue }{},
+		Merge:                  struct{ merge.Orchestrator }{},
+		Rollout:                struct{ rollout.Controller }{},
+		BindViews:              func(context.Context) error { return cause },
+		EnsureMainWorktrees:    never,
+		EnsureHomeRepository:   never,
+		FinishOwedPurges:       never,
+		FinishMovingMoves:      never,
+		OpenThreads:            never,
+		EnsureServices:         never,
+		EnsureSidecar:          never,
+		EnsureStandalones:      never,
+		SettleMissingDirectory: func(context.Context, string, wsm.Workspace, error) (bool, error) { return false, past },
+		Adopted:                func(context.Context, ids.WorkspaceID, shimclient.Client) error { return past },
+		SessionAdopted:         func(ids.WorkspaceID) {},
+		StartSession:           func(context.Context, ids.WorkspaceID) error { return past },
+		Unserved:               func(ids.WorkspaceID) {},
+		BringingUp:             func(ids.WorkspaceID, bool) {},
+		Restarts:               &restarttimingtest.Recorder{},
+	}
+}
+
+// TestAFailedBootClosesTheWatchersBeforeTheStore covers the teardown a boot
+// that fails owes. The sequence adopts live shims before the step that fails
+// it, so a watcher's frames are being handled when run returns: the watchers
+// close first, while the store still answers.
+func TestAFailedBootClosesTheWatchersBeforeTheStore(t *testing.T) {
+	// Arrange: a graph whose boot fails, and whose watcher close reads the
+	// store as a watcher's sink does.
+	cause := errors.New("a hold could not be restored")
+	var db wsm.DB
+	closes := 0
+	var readAtClose error
+	h := newTestHooks().hooks
+	h.Graph = func(_ context.Context, p process) (*graph, error) {
+		db = p.DB
+		return &graph{
+			Boot: failingBootDeps(t, p, cause),
+			CloseWatchers: func() {
+				closes++
+				_, readAtClose = db.ListWorkspaces(context.Background())
+			},
+		}, nil
+	}
+
+	// Act
+	err := runHooksIn(t, shortRoot(t), h)
+
+	// Assert
+	if !errors.Is(err, cause) {
+		t.Fatalf("run = %v, want the boot's own failure %v", err, cause)
+	}
+	if closes != 1 {
+		t.Fatalf("the watchers were closed %d times, want once", closes)
+	}
+	if readAtClose != nil {
+		t.Fatalf("the store answered %v as the watchers closed, want it still open", readAtClose)
+	}
+	if _, err := db.ListWorkspaces(context.Background()); err == nil {
+		t.Fatal("the store still answers after run returned, want it closed after the watchers")
 	}
 }

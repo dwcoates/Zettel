@@ -63,9 +63,6 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if sha := os.Getenv(EnvBuildSHA); sha != "" && profile.BuildSHA == "" {
-		profile.BuildSHA = sha
-	}
 
 	// THE SPAWN GATE, as the real shim honors it: nothing is bound until the
 	// daemon has recorded this process, and a daemon that died first leaves
@@ -503,59 +500,12 @@ func (p *process) apply(line []byte) Reply {
 		p.srv.publishAgent(agentFrame{agent: cmd.Agent, retired: at})
 		return Reply{OK: true, Count: p.srv.agents.count()}
 
-	case OpPushBash:
-		b := &conversationv1.AgentBash{}
-		if err := proto.Unmarshal(payload, b); err != nil {
-			return Reply{Error: fmt.Sprintf("fakeshim: decode bash frame: %v", err)}
-		}
-		p.srv.rememberBashStart(cmd.Work, b)
-		return Reply{OK: true, Count: p.srv.publishBash(cmd.Work, b)}
-
-	case OpDropStream:
-		switch cmd.Stream {
-		case StreamSession:
-			p.srv.sessions.dropAll()
-		case StreamAgent:
-			p.srv.agents.dropAll()
-		case StreamBash:
-			p.srv.dropBashStreams()
-		}
-		return Reply{OK: true}
-
 	case OpSetLiveWork:
 		started := &conversationv1.SessionStarted{}
 		if err := proto.Unmarshal(payload, started); err != nil {
 			return Reply{Error: fmt.Sprintf("fakeshim: decode live membership: %v", err)}
 		}
 		p.srv.setLiveWork(started.GetLiveWork())
-		return Reply{OK: true}
-
-	case OpSilenceBash:
-		p.srv.silenceBash(cmd.Work)
-		return Reply{OK: true}
-
-	case OpAwaitBash:
-		p.srv.awaitBash(cmd.Work)
-		return Reply{OK: true}
-
-	case OpSilenceReannouncement:
-		p.srv.silenceReannouncement()
-		return Reply{OK: true}
-
-	case OpHang:
-		p.srv.hang()
-		return Reply{OK: true}
-
-	case OpHoldReopen:
-		p.srv.holdSessionReopen()
-		return Reply{OK: true}
-
-	case OpReleaseReopen:
-		p.srv.releaseSessionReopen()
-		return Reply{OK: true}
-
-	case OpUnhang:
-		p.srv.release()
 		return Reply{OK: true}
 
 	case OpExit:

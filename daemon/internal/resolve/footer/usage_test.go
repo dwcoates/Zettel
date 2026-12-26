@@ -864,3 +864,20 @@ func TestAPlanUsageReadsSpendIsRecorded(t *testing.T) {
 	}
 	t.Fatalf("no INFO record of the read's spend in %+v", h.log.Records())
 }
+
+// TestASessionUpdateIsRecordedByItsArm covers the record a session update
+// leaves: it names which arm arrived, so a footer that moved is traced to the
+// update that moved it.
+func TestASessionUpdateIsRecordedByItsArm(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.r.OnSessionUpdate(testWS, rateLimitStatus(ratelimittest.FiveHour(), 40, time.Hour))
+
+	// Assert
+	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "debug", Operation: "daemon.footer.on_session_update"})
+	if !ok || record.Context["arm"] != "rate_limit_status" {
+		t.Fatalf("record = %+v (found %t), want daemon.footer.on_session_update naming arm rate_limit_status", record, ok)
+	}
+}

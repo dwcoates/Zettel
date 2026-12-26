@@ -17,7 +17,7 @@ func retiredFixture(t *testing.T) string {
 	for path, body := range map[string]string{
 		"daemon/integration/feed_test.go": "package integration\n\nimport \"testing\"\n\nfunc TestTheDaemonHalf(t *testing.T) {}\n\nfunc helper() {}\n",
 		"agent-shim/claude/shim/test/integration/frames.test.ts": "describe(\"a query that dies\", () => {\n  test(\"denies the ask\", async () => {});\n});\n" +
-			"describe(\"another block\", () => {\n  it(\"ends the turn\", async () => {});\n});\n// test(\"a commented-out test\")\n",
+			"describe(\"another block\", () => {\n  it(\"ends the turn\", async () => {});\n  test.sequential(\n    \"names itself on its own line\", async () => {});\n});\n// test(\"a commented-out test\")\n",
 	} {
 		full := filepath.Join(dir, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -61,6 +61,19 @@ func TestParseRetiredReadsEveryRowOfItsSection(t *testing.T) {
 	}
 }
 
+func TestCellPinsPartsThePinsFromTheProse(t *testing.T) {
+	// Act
+	pins, prose := cellPins("Proven by " + pinDaemon + "; TestFaults asserts the rest.")
+
+	// Assert
+	if want := []retiredPin{{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}}; !reflect.DeepEqual(pins, want) {
+		t.Errorf("pins = %+v, want %+v", pins, want)
+	}
+	if want := "Proven by ; TestFaults asserts the rest."; prose != want {
+		t.Errorf("prose = %q, want %q", prose, want)
+	}
+}
+
 // errorRecorder is an errorReporter that keeps what it was told.
 type errorRecorder struct{ errs []string }
 
@@ -81,6 +94,7 @@ func TestCheckRetiredCountsOnlyARowProvingBothHalves(t *testing.T) {
 	}{
 		{"both halves pinned and present", retiredStep{step: "TestFaults/Gone", scenario: "x", pins: []retiredPin{shim, daemon}}, false, ""},
 		{"a describe block's other test", retiredStep{step: "TestFaults/Gone", scenario: "x", pins: []retiredPin{{flag: "-vitest", path: shim.path, name: "another block ends the turn"}, daemon}}, false, ""},
+		{"a test named on the line after its call", retiredStep{step: "TestFaults/Gone", scenario: "x", pins: []retiredPin{{flag: "-vitest", path: shim.path, name: "another block names itself on its own line"}, daemon}}, false, ""},
 		{"a scenario the vendor does not register", retiredStep{step: "TestFaults/Gone", scenario: "nope", pins: []retiredPin{shim, daemon}}, false, "does not register"},
 		{"a step still live", retiredStep{step: "TestFaults/Gone", scenario: "x", pins: []retiredPin{shim, daemon}}, true, "is still a step"},
 		{"a Go test that does not exist", retiredStep{step: "TestFaults/Gone", scenario: "x", pins: []retiredPin{shim, {flag: "-go", path: daemon.path, name: "TestRenamed"}}}, false, "declares TestRenamed"},

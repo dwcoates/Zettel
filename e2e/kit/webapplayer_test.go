@@ -135,3 +135,50 @@ func TestWebappLayerCoverageEnvRefusesAnUnwritableRoot(t *testing.T) {
 		t.Fatalf("err = %v, want the directory named", err)
 	}
 }
+
+func TestRequireDriverReportAsksForTheReportOfACoverageRunAlone(t *testing.T) {
+	t.Parallel()
+	written := t.TempDir()
+	if err := os.WriteFile(filepath.Join(written, webappLayerReport), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		env     []string
+		wantErr string
+	}{
+		{name: "no coverage run asks for no report"},
+		{name: "a coverage run that wrote its report passes", env: []string{WebappLayerCoverageEnv + "=" + written}},
+		{name: "a coverage run that wrote none fails", env: []string{WebappLayerCoverageEnv + "=" + t.TempDir()},
+			wantErr: "the webapp layer's coverage run wrote no report"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			err := RequireDriverReport(tt.env)
+
+			// Assert
+			if (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("RequireDriverReport = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestTheLayerConfigWritesTheReportTheSuiteAsksFor holds the vitest config to
+// the environment variable and the file name this side reads.
+func TestTheLayerConfigWritesTheReportTheSuiteAsksFor(t *testing.T) {
+	t.Parallel()
+	// Arrange / Act
+	src, err := os.ReadFile(filepath.Join("..", "..", "webapp", "vitest.webapp-layer.config.ts"))
+	if err != nil {
+		t.Fatalf("reading the layer's config: %v", err)
+	}
+
+	// Assert
+	for _, want := range []string{"process.env." + WebappLayerCoverageEnv, `file: "` + webappLayerReport + `"`} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("vitest.webapp-layer.config.ts holds no %s", want)
+		}
+	}
+}

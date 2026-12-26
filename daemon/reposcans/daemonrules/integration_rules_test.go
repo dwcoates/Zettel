@@ -66,14 +66,13 @@ func TestNoTestHandRollsTheBootWifiStanding(t *testing.T) {
 	}
 }
 
-// TestTheDurableQueueIsReadThroughOneHelper holds every integration test that
-// reads the merge queue's stored order to durableQueueOrder, so no test
-// hand-rolls its own read of the table.
-func TestTheDurableQueueIsReadThroughOneHelper(t *testing.T) {
+// TestNoIntegrationTestReadsTheDurableQueue holds the merge queue's stored
+// order to the wsm package's unit tests: no integration test reads the table.
+func TestNoIntegrationTestReadsTheDurableQueue(t *testing.T) {
 	sourcescan.InPackage(t, integrationDir)
-	// Arrange: the suite's TEST sources, which is where the helper and every
-	// read it replaces live (the suite has no production source, so
-	// sourcescan.Production, which skips tests, does not apply).
+	// Arrange: the suite's TEST sources, which is where such a read would
+	// live (the suite has no production source, so sourcescan.Production,
+	// which skips tests, does not apply).
 	entries, err := repofiles.ReadDir(".")
 	if err != nil {
 		t.Fatalf("list the suite's sources: %v", err)
@@ -92,35 +91,15 @@ func TestTheDurableQueueIsReadThroughOneHelper(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
-		for range strings.Count(string(code), "SELECT workspace_id FROM merge_queue ORDER BY seq") {
+		for range strings.Count(string(code), "FROM merge_queue") {
 			sites = append(sites, file)
 		}
 	}
 
-	// Assert: the helper's own query alone; this rule's literal lives in
-	// reposcans, outside the files it reads.
-	if want := []string{"merge_test.go"}; strings.Join(sites, ",") != strings.Join(want, ",") {
-		t.Fatalf("queue order reads in %v, want only the helper's in %v", sites, want)
-	}
-}
-
-func TestEveryAwaitOfAMergesEndReadsIsMergeTerminal(t *testing.T) {
-	sourcescan.InPackage(t, integrationDir)
-	// Arrange.
-	files, err := repofiles.Glob("*_test.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range files {
-		body, err := repofiles.ReadFile(file)
-		if err != nil {
-			t.Fatalf("reading %s: %v", file, err)
-		}
-
-		// Act / Assert: the predicate is spelled once, in harness.IsMergeTerminal.
-		if n := strings.Count(string(body), "GetSuccess() != nil || m.GetError() != nil") + strings.Count(string(body), "GetMerge().GetSuccess() != nil || row.GetActivity().GetMerge().GetError() != nil"); n > 0 {
-			t.Fatalf("%s spells a merge's end by hand %d times instead of harness.IsMergeTerminal", file, n)
-		}
+	// Assert: none; this rule's literal lives in reposcans, outside the files
+	// it reads.
+	if len(sites) != 0 {
+		t.Fatalf("integration tests read the merge_queue table in %v, want none: pin it in internal/wsm", sites)
 	}
 }
 
@@ -161,7 +140,7 @@ func TestNoRPCAssertionReadsAResponseAfterAFailedCall(t *testing.T) {
 // the vendor to harness.ScriptedClaudeEnv: a hand-written fake claude fails here.
 func TestEveryScriptedClaudeIsWrittenByOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, integrationDir)
-	for _, file := range []string{"news_digest_test.go", "update_classifier_prompt_test.go"} {
+	for _, file := range []string{"news_digest_test.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Act.
 			src, err := repofiles.ReadFile(file)

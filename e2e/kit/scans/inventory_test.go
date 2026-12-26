@@ -20,7 +20,7 @@ import (
 // names a step by its path.
 
 // worldBuilders are the functions that build a world a step runs in.
-var worldBuilders = []string{"NewWorld", "NewWorldWithSidecarStaleness", "SharedWorld", "GroupWorld", "LifecycleWorld", "ScenarioLifecycleWorld"}
+var worldBuilders = []string{"NewWorld", "SharedWorld", "LifecycleWorld", "ScenarioLifecycleWorld"}
 
 // e2ePackage is the e2e package's source as the scans read it, under the
 // default build context (so the perf-tagged files, a measurement of their
@@ -98,8 +98,8 @@ func parseTestPackage(t *testing.T, dir string) e2ePackage {
 
 // addHarnessRefs adds to refs what every function of the harness the e2e
 // package builds its worlds from (kit/stack, outside its own tests) names, so
-// a test reaching a world builder through a harness helper (stack.WlDriveArea
-// building a World, say) is followed to it. The package spells the harness's
+// a test reaching a world builder through a harness helper (ScenarioLifecycleWorld
+// reaching LifecycleWorld, say) is followed to it. The package spells the harness's
 // functions as selectors, whose selected name namesIn records.
 func addHarnessRefs(t *testing.T, fset *token.FileSet, refs map[string][]string) {
 	t.Helper()

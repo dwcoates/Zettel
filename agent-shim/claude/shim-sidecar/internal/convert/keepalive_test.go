@@ -7,6 +7,7 @@ package convert
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,31 @@ func entriesPerLine(t *testing.T, c *Converter, from int64, lines ...string) []i
 
 // ka is the keep-alive prompt's text.
 const ka = KeepaliveMarker + "\nRespond with the single character \".\" and nothing else. (1)"
+
+// TestTheShimsKeepalivePromptIsWithheld holds the marker to the one both planes
+// share (proto/vocab/keepalive-prompt.json): the shim's own suite asserts it
+// writes exactly this prompt, and here the transcript record carrying it, and
+// the reply to it, are stored as nothing.
+func TestTheShimsKeepalivePromptIsWithheld(t *testing.T) {
+	// Arrange.
+	var vocab struct {
+		Marker string `json:"marker"`
+		Prompt string `json:"prompt"`
+	}
+	readVocab(t, "keepalive-prompt.json", &vocab)
+	c := newTestConverter(t)
+
+	// Act.
+	stored := entriesPerLine(t, c, 0, kaPrompt(t, "k1", "", "pk", vocab.Prompt), kaReply(t, "k2", "k1", "msg_k", "."))
+
+	// Assert.
+	if KeepaliveMarker != vocab.Marker {
+		t.Errorf("KeepaliveMarker = %q, want exactly the shared marker %q", KeepaliveMarker, vocab.Marker)
+	}
+	if !slices.Equal(stored, []int{0, 0}) {
+		t.Errorf("entries stored for the shim's keep-alive prompt and its reply = %v, want none of either", stored)
+	}
+}
 
 // TestKeepaliveRecordsAreClassifiedByTheirLinks drives one edge per case: the
 // SUBJECT is the last line, and every line before it is its arrangement.

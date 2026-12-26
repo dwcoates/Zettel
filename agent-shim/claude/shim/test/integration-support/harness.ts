@@ -40,7 +40,7 @@
  * the mock's spool root, and the workspace cwd. `ZETTEL_FORBID_VENDOR_CALLS`
  * is always set — nothing here may reach the real vendor.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -282,44 +282,13 @@ function strings(env: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 /**
- * Start a shim and resolve once it is serving.
+ * The environment every started shim gets, with `overrides` layered on it.
  *
- * The handle is registered for teardown before anything can fail, so a spawn
- * that refuses to start still gets its temp tree removed.
+ * Under a profiling run, a shim that is a process of its own profiles its
+ * whole life into its test's directory (profile.ts); a test's own env still
+ * wins. A hosted shim is in this process's own profile.
  */
-export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHandle> {
-  const dirs = options.reuse ?? makeDirectories();
-  const store =
-    options.store === false || options.reuse !== undefined
-      ? null
-      : await startFakeStore(
-          dirs.storeSocket,
-          options.storePageSize === undefined ? {} : { pageSize: options.storePageSize },
-        );
-
-  const argv =
-    options.argv !== undefined
-      ? [...options.argv]
-      : [
-          "--listen",
-          dirs.listen,
-          "--store-socket",
-          dirs.storeSocket,
-          "--log-fd",
-          "3",
-          "--warnings-fd",
-          "6",
-          "--fake",
-          ...(options.extraArgv ?? []),
-        ];
-
-  // THE CLIENTS DIAL THE SOCKET THIS SPAWN ACTUALLY BOUND, not the directory
-  // set's default. A second shim over reused directories listens on its own
-  // path, and clients built from `dirs.listen` would silently reach the FIRST
-  // shim — every assertion about the second one would then be about the wrong
-  // process.
-  const listenAt = argv[argv.indexOf("--listen") + 1] ?? dirs.listen;
-
+function shimEnv(dirs: ShimDirectories, overrides: SpawnShimOptions["env"], ownProcess: boolean): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CLAUDE_CONFIG_DIR: dirs.configDir,
@@ -361,14 +330,134 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
     // of magnitude of margin before a batch could exhaust.
     ZETTEL_FAKE_STORE_BACKOFF_MS: "5,20,80,300",
   };
-  // A PROFILING RUN PROFILES EVERY SHIM PROCESS'S WHOLE LIFE into its test's
-  // directory (profile.ts); a test's own env still wins. A hosted shim is in
-  // this process's own profile.
-  const profile = options.realProcess === true || options.logPipe === true ? shimProfileEnv(process.env, currentTestName()) : {};
-  for (const [key, value] of Object.entries({ ...profile, ...options.env })) {
+  const profile = ownProcess ? shimProfileEnv(process.env, currentTestName()) : {};
+  for (const [key, value] of Object.entries({ ...profile, ...overrides })) {
     if (value === undefined) delete env[key];
     else env[key] = value;
   }
+  return env;
+}
+
+/** A shim whose parent process a test can kill, and a dialer of it. */
+export interface ParentedShim {
+  /** The shim's own pid. */
+  readonly pid: number;
+  /** A fresh set of clients over its socket, as a new process would dial it. */
+  dial(): ShimClients;
+  /** SIGKILL the parent, and resolve once it is gone. */
+  killParent(): Promise<ShimExit>;
+}
+
+/**
+ * The parent: it spawns the shim as the daemon does (`shimclient/supervisor.go`),
+ * in a process group of its own, holding the write end of its spawn gate and the
+ * read ends of its readiness pipe and its stderr, and prints the shim's pid once
+ * the shim is listening. Its death closes all three at once, as a daemon's does.
+ */
+const PARENT_SCRIPT = `
+const { spawn } = require("node:child_process");
+const shim = spawn(process.execPath, process.argv.slice(1), {
+  detached: true, stdio: ["ignore", "ignore", "pipe", 3, "pipe", "pipe", 6],
+});
+shim.stderr.pipe(process.stderr);
+shim.stdio[4].write("1");
+shim.stdio[5].once("data", () => process.stdout.write(String(shim.pid) + "\\n"));
+shim.once("exit", (code) => process.exit(code ?? 1));
+`;
+
+/** Every shim spawned by {@link spawnParentedShim} in the current test. */
+const parented: { readonly dirs: ShimDirectories; readonly store: FakeStore; readonly parent: ChildProcess; pid: number | null }[] = [];
+
+/** Spawn a parent process that spawns the shim, and resolve once the shim is listening. */
+export async function spawnParentedShim(): Promise<ParentedShim> {
+  const dirs = makeDirectories();
+  const store = await startFakeStore(dirs.storeSocket);
+  const logFd = openSync(dirs.logPath, "a");
+  const warningsFd = openSync(dirs.warningsPath, "a");
+  const parent = spawn(
+    process.execPath,
+    [
+      "-e", PARENT_SCRIPT, "--", SHIM_BUNDLE, ...standardArgv(dirs),
+      "--spawn-gate-fd", "4", "--ready-fd", "5",
+    ],
+    {
+      cwd: dirs.workspace,
+      env: shimEnv(dirs, undefined, true),
+      stdio: ["ignore", "pipe", "pipe", logFd, "ignore", "ignore", warningsFd],
+    },
+  );
+  closeSync(logFd);
+  closeSync(warningsFd);
+  const entry: (typeof parented)[number] = { dirs, store, parent, pid: null };
+  parented.push(entry);
+  let stderrText = "";
+  parent.stderr?.on("data", (chunk: Buffer) => {
+    stderrText += chunk.toString("utf8");
+  });
+  const gone = new Promise<ShimExit>((resolve) => {
+    parent.on("exit", (code, signal) => resolve({ code, signal }));
+  });
+  // The pid is one short line, written whole; the parent's exit before it means
+  // the shim never listened.
+  const pid = await Promise.race([
+    new Promise<number>((resolve) => {
+      parent.stdout?.once("data", (chunk: Buffer) => resolve(Number(chunk.toString("utf8"))));
+    }),
+    gone.then((exit) => {
+      throw new Error(`the shim's parent exited before the shim listened (code ${String(exit.code)}, signal ${String(exit.signal)}):\n${stderrText}`);
+    }),
+  ]);
+  entry.pid = pid;
+  return {
+    pid,
+    dial: () => createShimClients(dirs.listen),
+    killParent: async () => {
+      parent.kill("SIGKILL");
+      return gone;
+    },
+  };
+}
+
+/** The argv every started shim gets after its bundle. */
+function standardArgv(dirs: ShimDirectories): string[] {
+  return [
+    "--listen", dirs.listen,
+    "--store-socket", dirs.storeSocket,
+    "--log-fd", "3",
+    "--warnings-fd", "6",
+    "--fake",
+  ];
+}
+
+/**
+ * Start a shim and resolve once it is serving.
+ *
+ * The handle is registered for teardown before anything can fail, so a spawn
+ * that refuses to start still gets its temp tree removed.
+ */
+export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHandle> {
+  const dirs = options.reuse ?? makeDirectories();
+  const store =
+    options.store === false || options.reuse !== undefined
+      ? null
+      : await startFakeStore(
+          dirs.storeSocket,
+          options.storePageSize === undefined ? {} : { pageSize: options.storePageSize },
+        );
+
+  const argv =
+    options.argv !== undefined
+      ? [...options.argv]
+      : [...standardArgv(dirs), ...(options.extraArgv ?? [])];
+
+  // THE CLIENTS DIAL THE SOCKET THIS SPAWN ACTUALLY BOUND, not the directory
+  // set's default. A second shim over reused directories listens on its own
+  // path, and clients built from `dirs.listen` would silently reach the FIRST
+  // shim — every assertion about the second one would then be about the wrong
+  // process.
+  const listenAt = argv[argv.indexOf("--listen") + 1] ?? dirs.listen;
+
+  const env = shimEnv(dirs, options.env, options.realProcess === true || options.logPipe === true);
 
   let stderrText = "";
   const output: ShimStart["output"] = (_stream, text) => {
@@ -450,6 +539,22 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
  */
 export async function cleanupShims(): Promise<void> {
   await Promise.all(live.splice(0).map(teardown));
+  for (const { dirs, store, parent, pid } of parented.splice(0)) {
+    parent.kill("SIGKILL");
+    // The shim leads its own process group, so its lock holders go with it.
+    if (pid !== null) signalGroup(pid);
+    await store.close();
+    rmSync(dirs.root, { recursive: true, force: true });
+  }
+}
+
+/** SIGKILL the process group PID leads, unless it is already gone. */
+function signalGroup(pid: number): void {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+  }
 }
 
 /**

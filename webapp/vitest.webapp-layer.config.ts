@@ -7,6 +7,19 @@ import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
 import { zettelViteServer } from "../bin/vite-server.mjs";
 
 /**
+ * COVERAGE, IN A COVERAGE RUN ONLY: the Go step hands this child a directory
+ * of its own under the run's coverage root (e2e/kit/webapplayer.go), and
+ * testrun's baseline merges the report with the webapp's other tiers. Unset,
+ * nothing here changes the run.
+ *
+ * ISOLATED, TOO: the istanbul provider snapshots and resets each module's
+ * counters at the end of every file, and un-isolated a module an earlier file
+ * loaded reports nothing for a later one (vitest.config.ts's coverage note;
+ * bin/coverage-honesty.mjs).
+ */
+const COVERAGE_DIR = process.env.ZETTEL_WEBAPP_LAYER_COVERAGE;
+
+/**
  * THE WEBAPP E2E LAYER — the real app against the REAL daemon.
  *
  * The third and last vitest project in this package, and the only one that
@@ -65,18 +78,22 @@ export default defineConfig({
     // to demand. The suffix is the same one the Go scenario-matrix check reads
     // the directory by (e2e/kit/scans/scenariomatrix_test.go, deriveWebappCoverage).
     include: ["test/webapp-layer/**/*.layer.test.ts"],
-    // ONE WARM WORKER FOR EVERY AREA (layer-server.mjs). Isolated, each area
-    // the warm driver ran stood a fresh worker up and re-evaluated the whole
-    // app's module graph inside its FIRST test's silence window, the one the
-    // Go side bounds (e2e/webapplayer_e2e_test.go WebappLayerSilence): in a
-    // full run at host load near 80 (2026-10-14), roster's tests took 4.6s of
-    // a 11.6s vitest run and its first silence was 14.9s, and subfeeds went
-    // past 20s before its first test finished. The driver's warm-up evaluates
-    // that graph once, before any bound runs; un-isolated, every area reuses
-    // it. Sharing is safe for the same reasons as the integration run's: each
-    // file starts from a clean page and the real clock
+    // ONE WORKER, SHARED: a second file run in the same child reuses the app's
+    // evaluated module graph. Sharing is safe for the same reasons as the
+    // integration run's: each file starts from a clean page and the real clock
     // (test/setup-shared-integration.ts) and stops the app it mounts.
-    isolate: false,
+    isolate: COVERAGE_DIR !== undefined,
+    ...(COVERAGE_DIR === undefined
+      ? {}
+      : {
+          coverage: {
+            enabled: true,
+            provider: "istanbul" as const,
+            reporter: [["json", { file: "run-1.json" }]] as [["json", { file: string }]],
+            reportsDirectory: COVERAGE_DIR,
+            clean: false,
+          },
+        }),
     env: { ZETTEL_FORBID_VENDOR_CALLS: "1" },
     css: true,
     // NOT WIDENED FROM THE INTEGRATION PROJECT. 900ms is the measured bound

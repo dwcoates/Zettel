@@ -3,14 +3,15 @@
 // gates that hold an open.
 //
 // IT IS A PACKAGE, NOT A _test FILE, because two kinds of test drive the real
-// watcher through it: the watcher's own unit tests, and the scenario goldens'
-// in-process projection (internal/scenariogolden), which runs the real
-// watcher and the real feed resolver with no daemon, shim process,
-// repository or log file.
+// watcher through it: the watcher's own unit tests, and every test of the
+// daemon's turn path (internal/turnpath/turnpathtest), which runs the real
+// watcher, prompt queue and views with no daemon, shim process, repository or
+// log file.
 package watchtest
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"sync/atomic"
@@ -34,9 +35,15 @@ const waitDeadline = 5 * time.Second
 // receives the next frame only after it has finished routing the previous one.
 type Stream[T any] struct {
 	Frames chan T
-	Errs   chan error
-	Closed chan struct{}
-	Once   sync.Once
+	// tracked carries the frames SendRouted sends, each with the channel that
+	// is closed once the watcher has routed it.
+	tracked chan trackedFrame[T]
+	// routing is the tracked frame Recv answered last and the watcher is still
+	// routing, nil for none. Only the watcher's one reader touches it.
+	routing chan struct{}
+	Errs    chan error
+	Closed  chan struct{}
+	Once    sync.Once
 	// Drained is closed when Recv has answered io.EOF, which is the exact
 	// moment the watcher's reader for this stream has finished routing
 	// everything it was given: the loop only returns to Recv after routing and
@@ -50,9 +57,16 @@ type Stream[T any] struct {
 	BlockClose chan struct{}
 }
 
+// trackedFrame is one frame whose sender waits for it to be routed.
+type trackedFrame[T any] struct {
+	frame  T
+	routed chan struct{}
+}
+
 func NewStream[T any]() *Stream[T] {
 	return &Stream[T]{
 		Frames:  make(chan T),
+		tracked: make(chan trackedFrame[T]),
 		Errs:    make(chan error, 1),
 		Closed:  make(chan struct{}),
 		Drained: make(chan struct{}),
@@ -62,9 +76,18 @@ func NewStream[T any]() *Stream[T] {
 // Recv implements shimclient.Stream.
 func (s *Stream[T]) Recv() (T, error) {
 	var zero T
+	// THE READER RETURNS HERE ONLY ONCE IT HAS ROUTED THE LAST FRAME and
+	// flushed what routing it held back.
+	if s.routing != nil {
+		close(s.routing)
+		s.routing = nil
+	}
 	select {
 	case frame := <-s.Frames:
 		return frame, nil
+	case sent := <-s.tracked:
+		s.routing = sent.routed
+		return sent.frame, nil
 	case err := <-s.Errs:
 		return zero, err
 	case <-s.Closed:
@@ -90,6 +113,27 @@ func (s *Stream[T]) Send(t *testing.T, frame T) {
 	case s.Frames <- frame:
 	case <-time.After(waitDeadline):
 		t.Fatal("the watcher never received the frame")
+	}
+}
+
+// SendRouted hands one frame to the watcher and returns once the watcher has
+// ROUTED it: every sink has been told, and the reader is back for the next
+// frame. It answers an error, naming which half never came, at the fake's bound.
+func (s *Stream[T]) SendRouted(frame T) error {
+	bound := time.After(waitDeadline)
+	routed := make(chan struct{})
+	select {
+	case s.tracked <- trackedFrame[T]{frame: frame, routed: routed}:
+	case <-s.Closed:
+		return errors.New("watchtest: the watcher closed the stream before it received the frame")
+	case <-bound:
+		return errors.New("watchtest: the watcher never received the frame")
+	}
+	select {
+	case <-routed:
+		return nil
+	case <-bound:
+		return errors.New("watchtest: the watcher never finished routing the frame")
 	}
 }
 

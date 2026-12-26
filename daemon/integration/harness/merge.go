@@ -20,11 +20,6 @@ func User() *zettelv1.WorkspaceRequester {
 	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_User{User: &zettelv1.WorkspaceRequesterUser{}}}
 }
 
-// AskedBy is WS's agent asking.
-func AskedBy(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRequester {
-	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_Workspace{Workspace: &zettelv1.WorkspaceRequesterWorkspace{Workspace: ws}}}
-}
-
 // Fresh is a fresh conversation.
 func Fresh() *zettelv1.WorkspaceContextOrigin {
 	return &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Fresh{Fresh: &zettelv1.WorkspaceContextOriginFresh{}}}
@@ -50,11 +45,6 @@ func Child(parent *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRelationship {
 // LandsInto is the landing target into WS's branch.
 func LandsInto(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceLandingTarget {
 	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: ws}}}
-}
-
-// LandsOnPrimary is the landing target on the primary branch.
-func LandsOnPrimary() *zettelv1.WorkspaceLandingTarget {
-	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Primary{Primary: &zettelv1.WorkspaceLandingTargetPrimary{}}}
 }
 
 // Back and Front are a merge's placements.

@@ -36,7 +36,7 @@ package scans
 // (TestEveryGoTestAMatrixCellNamesExists), so a reader following a name
 // never reaches nothing.
 //
-// REGENERATING. `ZETTEL_MATRIX_WRITE=1 go test ./scans -run
+// REGENERATING. `ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run
 // TestScenarioMatrixMatchesReality`, in e2e/kit, rewrites the derived columns, the derived
 // rows and the counts in place, carrying every hand-written cell forward
 // unchanged, then re-runs the check against what it wrote.
@@ -50,6 +50,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -949,21 +950,20 @@ var tsPrefixedSubmit = regexp.MustCompile("submit\\(\\s*[A-Za-z_$][\\w$]*\\s*,\\
 // tsWrapperDecl matches a local `async function name(a, b, …)` declaration.
 var tsWrapperDecl = regexp.MustCompile(`(?m)^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)`)
 
-// deriveWebappCoverage reads the webapp layer's `.layer.test.ts` files.
+// layerFileSuffix ends the name of every page file of the webapp layer.
+const layerFileSuffix = ".layer.test.ts"
+
+// deriveWebappCoverage reads the webapp layer's page files: the ones a Go
+// test of this package starts by name (drivenLayerFiles). A page file nothing
+// starts runs in no suite, so it covers nothing.
 func deriveWebappCoverage(t *testing.T, r registry, c coverage) {
 	t.Helper()
 	dir := filepath.Join(repo.repoDir, "webapp", "test", "webapp-layer")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read the webapp layer at %s: %v", dir, err)
+	driven := drivenLayerFiles(t, repo.e2eDir)
+	if len(driven) == 0 {
+		t.Fatalf("no Go test of the e2e package names a %s file, so the webapp column would read empty whatever the layer drives", layerFileSuffix)
 	}
-	seen := 0
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".layer.test.ts") {
-			continue
-		}
-		seen++
+	for _, name := range driven {
 		src, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
@@ -999,9 +999,36 @@ func deriveWebappCoverage(t *testing.T, r registry, c coverage) {
 			c.add(scenario, layerWebapp, name)
 		}
 	}
-	if seen == 0 {
-		t.Fatalf("no `.layer.test.ts` files found under %s — the webapp layer has moved", dir)
+}
+
+// drivenLayerFiles is every page file a string literal of a Go test file in
+// DIR names, sorted. Naming one is how a test starts it (stack.WlStartVitest
+// takes the file's name).
+func drivenLayerFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil {
+		t.Fatalf("glob the Go tests in %s: %v", dir, err)
 	}
+	named := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, path := range paths {
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			expr, ok := n.(ast.Expr)
+			if !ok {
+				return true
+			}
+			if v, ok := goStringOf(expr); ok && len(v) > len(layerFileSuffix) && strings.HasSuffix(v, layerFileSuffix) {
+				named[filepath.Base(v)] = true
+			}
+			return true
+		})
+	}
+	return kit.SortedKeys(named)
 }
 
 // tsBareNames answers the bare scenario names one layer file hands to a drive
@@ -1149,18 +1176,21 @@ func tsCallArgs(text string) []tsArgSpan {
 //
 // Under the owner's ruling of 2026-10-14, a scenario is covered without an
 // e2e driver when its SHIM half and its DAEMON half are each pinned by the
-// cheapest tier that can see them, and the seam they meet over has ONE e2e
-// test wiring it. Both halves are goldens in the module's shared testdata,
-// one directory per scenario:
+// cheapest tier that can see them, and the two halves are joined. Both halves
+// are goldens in the module's shared testdata, one directory per scenario:
 //
 //   - frames.json, what the shim's fold produces for the scenario
 //     (agent-shim/claude/shim/test/fake/goldens.test.ts keeps it fresh);
+//   - tree/, what the scenario's vendor writes on disk, which the sidecar
+//     converts (its own golden test keeps the rows fresh);
 //   - feed.json, what the daemon's root feed draws from those frames
-//     (daemon/internal/scenariogolden/inprocess_test.go keeps it fresh);
-//   - meta.json's `seam`, the family whose wiring test joins the two.
+//     (daemon/internal/scenariogolden keeps it fresh);
+//   - meta.json's `seam`, the family of scenarios the two halves meet in.
 //
-// The wiring test of a family says so in its doc comment, on a line of its
-// own: `Seam: <family>`.
+// The daemon's half is projected from the very frames.json the shim's half
+// writes, so one file joins them. What a file cannot join is a family that
+// crosses a real process boundary, which names its e2e step
+// (seamfamilies_test.go says which families are which).
 
 // halvesCellPinned is a half's cell when its golden exists.
 const halvesCellPinned = "✓"
@@ -1173,7 +1203,9 @@ func scenarioGoldensRoot() string {
 // scenarioHalves is what the goldens state for one scenario.
 type scenarioHalves struct {
 	shim, daemon bool
-	seam         string
+	// tree: the vendor's files the sidecar converts are there.
+	tree bool
+	seam string
 }
 
 // halvesByScenario is every scenario's halves, keyed by its registry name.
@@ -1197,8 +1229,8 @@ func (h halvesByScenario) cells(scenario string) halvesCells {
 
 // deriveHalves reads every scenario golden. A golden directory naming no
 // canonical scenario, and one stating no seam, are failures: the first is a
-// golden nothing can be covered by, the second a pair of halves no wiring
-// test is answerable for.
+// golden nothing can be covered by, the second a pair of halves nothing says
+// how to join.
 func deriveHalves(t *testing.T, r registry) halvesByScenario {
 	t.Helper()
 	root := scenarioGoldensRoot()
@@ -1221,7 +1253,11 @@ func deriveHalves(t *testing.T, r registry) halvesByScenario {
 			continue
 		}
 		dir := filepath.Join(root, name)
-		h := scenarioHalves{shim: fileExists(t, filepath.Join(dir, "frames.json")), daemon: fileExists(t, filepath.Join(dir, "feed.json"))}
+		h := scenarioHalves{
+			shim:   fileExists(t, filepath.Join(dir, "frames.json")),
+			daemon: fileExists(t, filepath.Join(dir, "feed.json")),
+			tree:   holdsAFile(t, filepath.Join(dir, "tree")),
+		}
 		raw, err := os.ReadFile(filepath.Join(dir, "meta.json"))
 		if err != nil {
 			t.Fatalf("read %s's meta.json: %v", name, err)
@@ -1233,7 +1269,7 @@ func deriveHalves(t *testing.T, r registry) halvesByScenario {
 			t.Fatalf("decode %s's meta.json: %v", name, err)
 		}
 		if meta.Seam == nil || *meta.Seam == "" {
-			t.Errorf("the scenario golden %s states no seam family: set meta.json's seam to the family whose e2e test wires its halves", dir)
+			t.Errorf("the scenario golden %s states no seam family: set meta.json's seam to the family its halves meet in (seamfamilies_test.go)", dir)
 		} else {
 			h.seam = *meta.Seam
 		}
@@ -1253,6 +1289,27 @@ func fileExists(t *testing.T, path string) bool {
 		t.Fatalf("stat %s: %v", path, err)
 	}
 	return false
+}
+
+// holdsAFile reports whether DIR holds a file at any depth. A DIR that is not
+// there holds none; any other failure to read it fails.
+func holdsAFile(t *testing.T, dir string) bool {
+	t.Helper()
+	found := false
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("walk %s: %v", dir, err)
+	}
+	return found
 }
 
 // deriveSeamWiring reads every Go e2e test's doc comment for the seam
@@ -1284,38 +1341,15 @@ func deriveSeamWiring(t *testing.T) map[string][]string {
 }
 
 // scenarioCovered is check (iv)'s mechanical verdict: a counted layer drives
-// SCENARIO, or both its halves are pinned and its seam is wired, or a step
-// retired to the integration tier pins replacements proving both halves
-// (retired_test.go).
-func scenarioCovered(scenario string, derived coverage, halves halvesByScenario, wiring map[string][]string, retired map[string][]retiredPin) bool {
+// SCENARIO, or both its halves are pinned and joined, or a step retired to the
+// integration tier pins replacements proving both halves (retired_test.go).
+func scenarioCovered(scenario string, derived coverage, halves halvesByScenario, joined map[string]string, retired map[string][]retiredPin) bool {
 	for _, layer := range matrixLayers {
 		if len(derived.files(scenario, layer)) > 0 {
 			return true
 		}
 	}
-	return halvesWired(halves[scenario], wiring) || len(retired[scenario]) > 0
-}
-
-// checkSeamWiring is check (vii): every family a golden names has a wiring
-// test, and every wiring test's family is one some golden names.
-func checkSeamWiring(t *testing.T, halves halvesByScenario, wiring map[string][]string) {
-	t.Helper()
-	named := map[string]bool{}
-	for _, h := range halves {
-		if h.seam != "" {
-			named[h.seam] = true
-		}
-	}
-	for _, family := range kit.SortedKeys(named) {
-		if len(wiring[family]) == 0 {
-			t.Errorf("the seam family %q has no e2e wiring test: a Go e2e test that wires it says `Seam: %s` in its doc comment", family, family)
-		}
-	}
-	for _, family := range kit.SortedKeys(wiring) {
-		if !named[family] {
-			t.Errorf("%v say `Seam: %s`, a family no scenario golden is in", wiring[family], family)
-		}
-	}
+	return halvesJoined(halves[scenario], joined) || len(retired[scenario]) > 0
 }
 
 // ---------------------------------------------------------------------------
@@ -1333,8 +1367,8 @@ type matrixRow struct {
 }
 
 // halvesCells are a row's three ruling-(a) cells as written: whether the
-// shim's half and the daemon's half are pinned, and the seam family whose e2e
-// wiring test joins them.
+// shim's half and the daemon's half are pinned, and the seam family they meet
+// in.
 type halvesCells struct {
 	shim, daemon, seam string
 }
@@ -1484,6 +1518,7 @@ func TestScenarioMatrixMatchesReality(t *testing.T) {
 	derived := deriveCoverage(t, r)
 	halves := deriveHalves(t, r)
 	wiring := deriveSeamWiring(t)
+	joined := joinedSeams(seamFamilies, wiring)
 	doc := parseMatrix(t)
 	canonical := map[string]bool{}
 	for _, s := range r.canonical {
@@ -1495,13 +1530,13 @@ func TestScenarioMatrixMatchesReality(t *testing.T) {
 	checkOneTier(t, parseRetiredUnder(t, doc.lines, oneTierHeading), canonical, liveStep(t), repo.repoDir)
 
 	if os.Getenv(matrixWriteEnv) == "1" {
-		rewriteMatrix(t, r, derived, halves, wiring, retired, doc)
+		rewriteMatrix(t, r, derived, halves, joined, retired, doc)
 		doc = parseMatrix(t)
 	}
 
-	// (vii) Every seam family a golden names has its e2e wiring test, and
-	// every wiring test names a family some golden is in.
-	checkSeamWiring(t, halves, wiring)
+	// (vii) Every golden is whole and in a declared family, and every family
+	// that crosses a process boundary has its e2e step.
+	checkSeamFamilies(t, seamFamilies, halves, wiring, repo.repoDir)
 
 	byScenario := map[string]matrixRow{}
 	for _, row := range doc.rows {
@@ -1551,19 +1586,18 @@ func TestScenarioMatrixMatchesReality(t *testing.T) {
 		// the test body and stays hand-written; whether the scenario is
 		// covered at all is not. Under ruling (a) (2026-10-14) a scenario is
 		// covered when a counted layer drives it end to end, OR when both of
-		// its halves are pinned by the goldens and its seam has its wiring
-		// test. Under the ruling of 2026-11-13 it is also covered when a step
+		// its halves are pinned by the goldens and joined. Under the ruling of 2026-11-13 it is also covered when a step
 		// retired to the integration tier pins replacements proving both
 		// halves.
-		covered := scenarioCovered(scenario, derived, halves, wiring, retired)
+		covered := scenarioCovered(scenario, derived, halves, joined, retired)
 		switch row.verdict {
 		case verdictUncovered:
 			if covered {
-				t.Errorf("%s: %s reads %q, but a counted layer drives it, or both halves are pinned with a wired seam, or a retired step's replacements prove both", matrixPath, scenarioCell(scenario), verdictUncovered)
+				t.Errorf("%s: %s reads %q, but a counted layer drives it, or both halves are pinned and joined, or a retired step's replacements prove both", matrixPath, scenarioCell(scenario), verdictUncovered)
 			}
 		case verdictCovered, verdictWeak:
 			if !covered {
-				t.Errorf("%s: %s reads %q, but no counted layer drives it, its halves are not both pinned with a wired seam, and no retired step's replacements prove both", matrixPath, scenarioCell(scenario), row.verdict)
+				t.Errorf("%s: %s reads %q, but no counted layer drives it, its halves are not both pinned and joined, and no retired step's replacements prove both", matrixPath, scenarioCell(scenario), row.verdict)
 			}
 		default:
 			t.Errorf("%s: %s has verdict %q, want one of %q/%q/%q",
@@ -1785,7 +1819,7 @@ func firstInt(line string) (int, bool) {
 // counts, carrying every hand-written cell forward unchanged. A scenario with
 // no row yet gets one whose hand-written cells are placeholders for a human
 // to fill in.
-func rewriteMatrix(t *testing.T, r registry, derived coverage, halves halvesByScenario, wiring map[string][]string, retired map[string][]retiredPin, doc matrixDoc) {
+func rewriteMatrix(t *testing.T, r registry, derived coverage, halves halvesByScenario, joined map[string]string, retired map[string][]retiredPin, doc matrixDoc) {
 	t.Helper()
 	existing := map[string]matrixRow{}
 	for _, row := range doc.rows {
@@ -1821,12 +1855,12 @@ func rewriteMatrix(t *testing.T, r registry, derived coverage, halves halvesBySc
 			}
 		}
 		switch {
-		case !scenarioCovered(scenario, derived, halves, wiring, retired):
+		case !scenarioCovered(scenario, derived, halves, joined, retired):
 			if row.verdict != verdictUncovered {
-				row.assertion = "No counted e2e layer drives this scenario, its halves are not both pinned with a wired seam, and no retired step's replacements prove both."
+				row.assertion = "No counted e2e layer drives this scenario, its halves are not both pinned and joined, and no retired step's replacements prove both."
 			}
 			row.verdict = verdictUncovered
-		case !driven && !halvesWired(halves[scenario], wiring):
+		case !driven && !halvesJoined(halves[scenario], joined):
 			// COVERED BY ITS RETIRED STEP'S REPLACEMENTS, pinned in section
 			// (f) and checked to exist in both halves' tiers.
 			var pins []string
@@ -1840,8 +1874,7 @@ func rewriteMatrix(t *testing.T, r registry, derived coverage, halves halvesBySc
 			// strongest assertion there is, so the verdict is covered, and the
 			// cell names what pins it.
 			h := halves[scenario]
-			row.assertion = fmt.Sprintf("Both halves are pinned by its goldens (frames.json, feed.json); the `%s` seam is wired by %s.",
-				h.seam, strings.Join(wiring[h.seam], ", "))
+			row.assertion = fmt.Sprintf("Both halves are pinned by its goldens (frames.json, feed.json); the `%s` seam %s.", h.seam, joined[h.seam])
 			row.verdict = verdictCovered
 		case row.verdict == verdictUncovered || row.verdict == "":
 			// It IS driven, and the document said otherwise. Only a human can
@@ -1868,7 +1901,7 @@ func rewriteMatrix(t *testing.T, r registry, derived coverage, halves halvesBySc
 		case strings.HasPrefix(line, halvesDaemonLine):
 			lines[i] = fmt.Sprintf("%s %d scenarios", halvesDaemonLine, halvesCounts.daemon)
 		case strings.HasPrefix(line, halvesSeamLine):
-			lines[i] = fmt.Sprintf("%s %d, each wired by its e2e test", halvesSeamLine, halvesCounts.seams)
+			lines[i] = fmt.Sprintf("%s %d, each joined as seamfamilies_test.go declares", halvesSeamLine, halvesCounts.seams)
 		case strings.HasPrefix(line, "- Covered "):
 			lines[i] = replaceBoldInt(line, verdicts[verdictCovered])
 		case strings.HasPrefix(line, "- Weak "):
@@ -1962,10 +1995,10 @@ func TestMarkerScenarioCellRoundTrips(t *testing.T) {
 	}
 }
 
-// halvesWired reports whether a scenario's halves are both pinned and its seam
-// wired: ruling (a)'s coverage.
-func halvesWired(h scenarioHalves, wiring map[string][]string) bool {
-	return h.shim && h.daemon && h.seam != "" && len(wiring[h.seam]) > 0
+// halvesJoined reports whether a scenario's halves are both pinned and its
+// family joined (joinedSeams): ruling (a)'s coverage.
+func halvesJoined(h scenarioHalves, joined map[string]string) bool {
+	return h.shim && h.daemon && joined[h.seam] != ""
 }
 
 // liveStep answers whether a step path, Scenario/Xxx, is a step a scenario of
@@ -1986,18 +2019,18 @@ func liveStep(t *testing.T) func(string) bool {
 // or a scenario's step by its path (Scenario/Xxx).
 var goTestNameInCell = regexp.MustCompile(`\bTest[A-Z]\w*(?:/[A-Z]\w*)?`)
 
-// unresolvedCellTests is every Go test CELL names that is not there: first
-// each pin (`-go DIR=TestName`) whose package, as PINNED reads it, declares no
-// such test, then each bare name EXISTS does not know, in the order the cell
-// names them.
+// unresolvedCellTests is every test CELL names that is not there: first each
+// pin (`-go DIR=TestName`, `-vitest FILE=name`) PINNED does not know, then each
+// bare Go test name EXISTS does not know, in the order the cell names them.
 func unresolvedCellTests(cell string, pinned func(pin retiredPin) bool, exists func(name string) bool) []string {
 	var missing []string
-	for _, m := range retiredPinForm.FindAllStringSubmatch(cell, -1) {
-		if pin := (retiredPin{flag: m[1], path: m[2], name: m[3]}); pin.flag == "-go" && !pinned(pin) {
+	pins, prose := cellPins(cell)
+	for _, pin := range pins {
+		if !pinned(pin) {
 			missing = append(missing, pin.String())
 		}
 	}
-	for _, name := range goTestNameInCell.FindAllString(retiredPinForm.ReplaceAllString(cell, ""), -1) {
+	for _, name := range goTestNameInCell.FindAllString(prose, -1) {
 		if !exists(name) {
 			missing = append(missing, name)
 		}
@@ -2008,8 +2041,8 @@ func unresolvedCellTests(cell string, pinned func(pin retiredPin) bool, exists f
 // TestEveryGoTestAMatrixCellNamesExists holds table (a)'s hand-written
 // `Strongest assertion` cells to the Go tests they name: a top-level test or a
 // scenario step of the e2e package, a top-level test of the daemon's
-// integration tier, or a pin naming its own package (`-go DIR=TestName`, where
-// a retired step's replacement lives). Cells once
+// integration tier (where a retired step's replacement lives), or a test the
+// cell pins in the runner's selection syntax, wherever it lives. Cells once
 // named tests consolidated away (TestQuestionFreeText among them), and a
 // reader planning e2e work from them followed a name to nothing.
 func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
@@ -2036,14 +2069,17 @@ func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
 
 		// Assert
 		if len(missing) > 0 {
-			t.Errorf("%s's row in %s names %v, which no e2e test or step and no daemon integration test is, nor a test of the package a pin names; name the test that proves it now", row.scenario, matrixPath, missing)
+			t.Errorf("%s's row in %s names %v, which no e2e test or step and no daemon integration test is, nor a test of the package or file a pin names; name the test that proves it now", row.scenario, matrixPath, missing)
 		}
 	}
 }
 
 func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 	known := map[string]bool{"TestTurns/SkillInvocation": true, "TestFaults": true}
-	pinned := map[retiredPin]bool{{flag: "-go", path: "daemon/internal/x", name: "TestX"}: true}
+	pinned := map[retiredPin]bool{
+		{flag: "-go", path: "daemon/internal/x", name: "TestX"}:    true,
+		{flag: "-vitest", path: "a.test.ts", name: "a TestB case"}: true,
+	}
 	tests := []struct {
 		name string
 		cell string
@@ -2057,7 +2093,8 @@ func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 		{name: "a pin resolves in the package it names", cell: "Proven by `-go daemon/internal/x=TestX`."},
 		{name: "a pin whose package has no such test is named whole", cell: "Proven by `-go daemon/internal/y=TestX`.", want: []string{"`-go daemon/internal/y=TestX`"}},
 		{name: "a known bare name is no excuse for a pin elsewhere", cell: "Proven by `-go daemon/internal/x=TestFaults`.", want: []string{"`-go daemon/internal/x=TestFaults`"}},
-		{name: "a vitest pin is not a Go test's", cell: "Proven by `-vitest a.test.ts=a TestB case`."},
+		{name: "a vitest pin's words are no Go test's name", cell: "Proven by `-vitest a.test.ts=a TestB case`."},
+		{name: "a vitest pin whose file has no such case is named whole", cell: "Proven by `-vitest a.test.ts=gone`.", want: []string{"`-vitest a.test.ts=gone`"}},
 		{name: "a cell naming no test resolves", cell: "Web: cards.layer asserts [data-state] present."},
 	}
 	for _, tt := range tests {

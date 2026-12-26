@@ -16,10 +16,10 @@ import (
 )
 
 // dead_shim_recovery_test.go: a shim that dies ON ITS OWN, outside any
-// stand-down, is brought back without the user doing anything -- live, by the
-// departure's own revival, and at the next boot, by the boot's bring-up -- on
-// the same vendor session, with no fault left on the footer and
-// a prompt sent into the gap delivered.
+// stand-down, is brought back without the user doing anything, by the
+// departure's own revival, on the same vendor session, with no fault left on
+// the footer. The boot's bring-up of one that died with its daemon is
+// TestCrashBootAdoptsARunningShimWithoutASecondSpawn's.
 
 // deadShimRecords are the WARN-or-worse records a shim's own death writes on
 // the way to its recovery, and they are REQUIRED (RequireWarnings), so the
@@ -138,126 +138,4 @@ func TestAShimThatDiesOnItsOwnIsBroughtBackUnasked(t *testing.T) {
 	awaitFooter(t, f, footer, "the footer idle with no fault", footerSettled)
 	awaitRoster(t, f.d, roster, "the roster row serving again", rosterServing(f))
 	expectSessionHealthy(t, f.d, f)
-}
-
-// bootAfterADeadShim kills a session's daemon AND its shim, then boots a
-// successor on the same machine -- state root, account root, profiles and
-// locks -- with the host and web streams a running Emacs and page hold.
-// EXTRAENV is appended to the successor's environment only.
-func bootAfterADeadShim(t *testing.T, extraEnv ...string) (*fixture, *harness.Daemon, string) {
-	t.Helper()
-	f := newOpened(t, harness.Opts{DurableState: true})
-	f.shim.ExpectStartSession()
-	concludeFirstTurn(t, f)
-	vendor := f.shim.Info().VendorSessionID
-	pid := f.shim.Info().PID
-	f.d.Kill()
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-		t.Fatalf("kill the fake shim %d: %v", pid, err)
-	}
-	f.d.AwaitProcessExit(pid)
-	opts := f.d.SuccessorOpts()
-	opts.ExtraEnv = extraEnv
-	successor := harness.StartDaemon(t, opts)
-	f.d = successor
-	f.host = successor.WatchHost(f.ws)
-	f.web = successor.WatchWeb(f.ws)
-	return f, successor, vendor
-}
-
-func TestAShimThatDiedBeforeABootIsBroughtBackAtBoot(t *testing.T) {
-	t.Parallel()
-	// Arrange, Act
-	f, d, vendor := bootAfterADeadShim(t)
-	footer := d.WatchFooter(f.ws)
-	roster := d.WatchRoster()
-
-	// Assert: the boot resumes the same conversation, unasked.
-	shim := d.ShimAt(d.SocketPath(f.ws) + ".ctl")
-	if got := shim.ExpectStartSession().GetResume().GetVendorSessionId(); got != vendor {
-		t.Fatalf("the boot's StartSession resumed %q, want the original vendor session %q", got, vendor)
-	}
-	d.AwaitWorkspaceLogRecordInState("the boot's session up", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == "daemon.workspace.bring_up" && r.Message == "the session is up"
-	})
-	awaitFooter(t, f, footer, "the footer idle with no fault", footerSettled)
-	awaitRoster(t, d, roster, "the roster row serving", rosterServing(f))
-	expectSessionHealthy(t, d, f)
-}
-
-func TestAPromptSentRightAfterABootOverADeadShimIsDelivered(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	f, d, _ := bootAfterADeadShim(t)
-
-	// Act: the prompt races the boot's own bring-up.
-	resp := f.submit("the prompt sent at boot", "k-dead-shim-boot", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-
-	// Assert
-	if resp.GetSuccess() == nil {
-		t.Fatalf("SubmitPrompt at boot = %v, want accepted", resp)
-	}
-	shim := d.ShimAt(d.SocketPath(f.ws) + ".ctl")
-	if got := text(shim.ExpectStartTurn().GetSaid()); got != "the prompt sent at boot" {
-		t.Fatalf("the delivered StartTurn said %q, want the prompt sent at boot", got)
-	}
-	expectRPCCount(t, shim, harness.RPCStartTurn, 1)
-}
-
-// TestATurnCutBeforeABootReplaysAsEnded covers the replay half of the one
-// door: a turn running when the daemon and its shim both died is closed by the
-// successor's boot while no feed has seen it, and the successor's replay of
-// the conversation draws its ending from that recorded close, so it never
-// replays as running. A crash cut the turn, so the ending is "interrupted"
-// (owner ruling, 2026-10-30), never a failure.
-func TestATurnCutBeforeABootReplaysAsEnded(t *testing.T) {
-	t.Parallel()
-	// Arrange: a turn running when the daemon and its shim both die.
-	f := newOpened(t, harness.Opts{DurableState: true})
-	f.shim.ExpectStartSession()
-	const cutText = "the turn nobody saw end"
-	resp := f.submit(cutText, "k-dead-shim-replay", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	cut := resp.GetSuccess().GetTurn().GetTurn().GetValue()
-	f.shim.ExpectStartTurn()
-	f.d.AwaitWorkspaceLogOperationCount(f.ws.GetDir(), harness.OpTurnOpened, 1)
-	pid := f.shim.Info().PID
-	f.d.Kill()
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-		t.Fatalf("kill the fake shim %d: %v", pid, err)
-	}
-	f.d.AwaitProcessExit(pid)
-	// The store's book as the resumed shim serves it: the cut turn's prompt,
-	// and no terminal, because none was ever written. The store holds it
-	// before the successor boots, as the real store does.
-	resumed := harness.ShimProfile{
-		ResumeHistory: harness.EncodeHistory(t, &conversationv1.HistoryEntry{
-			Entry: &conversationv1.HistoryEntry_UserPrompt{UserPrompt: &conversationv1.AgentPrompt{
-				Id:     &conversationv1.TurnId{Value: cut},
-				Agent:  &conversationv1.AgentId{Value: mainAgent},
-				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-				Said:   said(cutText),
-			}},
-		}),
-	}
-	f.d.WriteShimProfile(f.ws.GetDir(), resumed)
-	f.d.KeepResumedBook(f.ws.GetId(), resumed)
-
-	// Act: a successor boots on the same machine.
-	opts := f.d.SuccessorOpts()
-	// The boot closing a turn the crash cut is loud by design.
-	opts.ExpectWarnings = []string{"daemon.promptqueue.restore_holds"}
-	successor := harness.StartDaemon(t, opts)
-	f.d = successor
-	f.host = successor.WatchHost(f.ws)
-	f.web = successor.WatchWeb(f.ws)
-
-	// Assert: the replayed feed ends the cut turn as interrupted.
-	f.openFeedOnceCarrying("the cut turn's replayed ending", func(p *frontendv1.FeedPage) bool {
-		for _, row := range p.GetSuccess().GetRows() {
-			if row.GetTurn().GetValue() == cut && row.GetTurnEnded().GetInterrupted() != nil {
-				return true
-			}
-		}
-		return false
-	})
 }

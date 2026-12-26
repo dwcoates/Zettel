@@ -583,7 +583,7 @@ func TestABoundClientsForwarderHandsEverythingOn(t *testing.T) {
 	// Arrange
 	target := &fakeClients{}
 	f := &deployClientsForwarder{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act
 	emacs, webviews := f.EmacsBuilds(), f.WebviewBuilds()
@@ -613,7 +613,7 @@ func TestTheClientsForwarderHandsOnTheWebhostPages(t *testing.T) {
 			// Arrange
 			f := &deployClientsForwarder{}
 			if tt.bound {
-				f.bind(&fakeClients{})
+				f.Bind(&fakeClients{})
 			}
 
 			// Act

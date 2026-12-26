@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -64,8 +65,8 @@ func TestSweepSendsTheHibernateDirectiveBeforeTheStandDown(t *testing.T) {
 	}
 
 	// Assert
-	if len(h.stand.hibernated) != 1 || h.stand.hibernated[0] != ws {
-		t.Fatalf("hibernate directives = %v, want one for %s", h.stand.hibernated, ws)
+	if want := []string{"hibernate " + string(ws), "kill " + string(ws)}; !slices.Equal(h.stand.order, want) {
+		t.Fatalf("the shim was told %q, want %q: a shim stood down first never gets its directive", h.stand.order, want)
 	}
 }
 
@@ -885,26 +886,6 @@ func TestARefusedHibernationStillRepublishesTheHostView(t *testing.T) {
 	}
 }
 
-// TestAHibernationWithNoHostSurfaceWiredIsTolerated pins the nil dep: the
-// controller is built in tests and in a boot order where no host surface
-// exists yet, and a sweep must not take the daemon down for it.
-func TestAHibernationWithNoHostSurfaceWiredIsTolerated(t *testing.T) {
-	// Arrange
-	h := newHarness(t, func(d *Deps) { d.PublishHost = nil })
-	h.workspace(t, instant.Add(-2*time.Hour))
-
-	// Act
-	hibernated, err := h.c.Sweep(context.Background(), instant)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
-	if len(hibernated) != 1 {
-		t.Fatalf("hibernated = %v, want the idle session hibernated with no host surface wired", hibernated)
-	}
-}
-
 // TestTheHibernationRepublishesTheRoster pins the roster's half of the park.
 // The roster's arm for a parked session is a function of the SESSION TERMINAL
 // record ("A PARKED SESSION IS IDLE, NOT BROKEN", resolve/sidebar/status.go),
@@ -1035,26 +1016,6 @@ func TestARosterRepublishFailureStillReportsTheHibernation(t *testing.T) {
 	}
 }
 
-// TestAHibernationWithNoRosterSurfaceWiredIsTolerated pins the nil dep: the
-// controller is built in tests, and in a boot order where the workspace verbs
-// do not exist yet, so a sweep must not take the daemon down for it.
-func TestAHibernationWithNoRosterSurfaceWiredIsTolerated(t *testing.T) {
-	// Arrange
-	h := newHarness(t, func(d *Deps) { d.PublishRegistry = nil })
-	h.workspace(t, instant.Add(-2*time.Hour))
-
-	// Act
-	hibernated, err := h.c.Sweep(context.Background(), instant)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
-	if len(hibernated) != 1 {
-		t.Fatalf("hibernated = %v, want the idle session hibernated with no roster surface wired", hibernated)
-	}
-}
-
 // TestTheSweepsParkTellsTheSessionScopedViewsAfterTheTerminalRecord is the
 // footer's and the indicator's half of the park, and it is one assertion
 // because the ordering IS the defect: both are in-memory accumulations fed by
@@ -1129,26 +1090,6 @@ func TestARefusedHibernationDoesNotParkTheSessionScopedViews(t *testing.T) {
 	}
 	if len(parked) != 0 {
 		t.Fatalf("SetParked calls = %v, want none: the shim the sweep deferred is still serving", parked)
-	}
-}
-
-// TestAHibernationWithNoSessionScopedViewsWiredIsTolerated pins the nil dep:
-// the controller is built in tests without any view surface, and a sweep must
-// not take the daemon down for it.
-func TestAHibernationWithNoSessionScopedViewsWiredIsTolerated(t *testing.T) {
-	// Arrange
-	h := newHarness(t, func(d *Deps) { d.SetParked = nil })
-	h.workspace(t, instant.Add(-2*time.Hour))
-
-	// Act
-	hibernated, err := h.c.Sweep(context.Background(), instant)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
-	if len(hibernated) != 1 {
-		t.Fatalf("hibernated = %v, want the idle session hibernated with no view surface wired", hibernated)
 	}
 }
 

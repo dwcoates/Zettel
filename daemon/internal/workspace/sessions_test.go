@@ -599,6 +599,8 @@ type fakeWatcher struct {
 	// free answers AwaitFree: each call takes the next value sent on it. Nil
 	// leaves AwaitFree unanswerable, which no fixture that calls it does.
 	free chan error
+	// stood, when set, is told each time an AwaitFree begins to wait.
+	stood chan struct{}
 	// turnEnded answers AwaitTurnEnd: each call takes the next close sent on
 	// it.
 	turnEnded chan wsm.TurnClose
@@ -660,6 +662,9 @@ func (w *fakeWatcher) AwaitTurnEnd(ctx context.Context, _ ids.TurnID) (wsm.TurnC
 
 // AwaitFree answers the next value the fixture sends on free.
 func (w *fakeWatcher) AwaitFree(ctx context.Context) error {
+	if w.stood != nil {
+		w.stood <- struct{}{}
+	}
 	select {
 	case err := <-w.free:
 		return err
@@ -1231,6 +1236,48 @@ func (f *fleetFixture) workspace(id ids.WorkspaceID) wsm.Workspace {
 		f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: "/tree"})
 	}
 	return ws
+}
+
+// TestStartHandsTheSupervisorTheWholeSpawn pins what a started shim is told:
+// its own socket, directory, account root and host session, and the daemon's
+// store socket, runtime and vendor guard.
+func TestStartHandsTheSupervisorTheWholeSpawn(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	f.deps.StoreSocket = "/sock/store.sock"
+	f.deps.NodeBin = "/bin/node"
+	f.deps.MainJS = "/shim/main.js"
+	f.deps.Fake = true
+	f.deps.ForbidVendor = true
+	fleet, err := NewFleet(f.deps)
+	if err != nil {
+		t.Fatalf("NewFleet: %v", err)
+	}
+	ws := f.workspace("w1")
+
+	// Act
+	if err := fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Assert
+	if len(f.supervisor.spawns) != 1 {
+		t.Fatalf("spawns = %d, want one", len(f.supervisor.spawns))
+	}
+	got := f.supervisor.spawns[0]
+	host := f.db.sessions[ws.ID].HostSessionID
+	if host == "" || got.SessionID != host {
+		t.Fatalf("spawn session id = %q, want the recorded host session %q", got.SessionID, host)
+	}
+	if got.WorkspaceID != ws.ID || got.WorkspaceDir != ws.Dir || got.UDSPath != "/sock/w1.sock" || got.ConfigDir != "/config" {
+		t.Fatalf("spawn = %+v, want the workspace's own id, directory, socket and account root", got)
+	}
+	if got.StoreSocket != "/sock/store.sock" || got.NodeBin != "/bin/node" || got.MainJS != "/shim/main.js" || got.ShimBuildSHA != "installed-build" {
+		t.Fatalf("spawn = %+v, want the daemon's store socket and runtime", got)
+	}
+	if !got.Fake || !got.ForbidVendor {
+		t.Fatalf("spawn = %+v, want the fake flag and the vendor guard passed on", got)
+	}
 }
 
 func TestNewFleetRefusesAMissingOwedWorktreesMaker(t *testing.T) {
@@ -3869,6 +3916,9 @@ func TestEveryEdgeOfTheShownGateRepublishesTheHostView(t *testing.T) {
 		arrange func(f *fleetFixture, ws ids.WorkspaceID)
 		act     func(f *fleetFixture, ws ids.WorkspaceID)
 	}{
+		{"raising the gate", func(*fleetFixture, ids.WorkspaceID) {}, func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+		}},
 		{"answering the gate", func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
 		}, func(f *fleetFixture, ws ids.WorkspaceID) {
@@ -6014,6 +6064,75 @@ func TestShimAdapterUpdateAgentCarriesTheShimsRefusal(t *testing.T) {
 			}
 			if refusal.Verb != "UpdateAgent" || refusal.Arm != tt.arm || refusal.Detail != tt.failure.GetDetail() {
 				t.Fatalf("refusal = %+v, want UpdateAgent's %s with the shim's detail %q", refusal, tt.arm, tt.failure.GetDetail())
+			}
+		})
+	}
+}
+
+// recordingShimTransport keeps the requests an adapter sends and answers each
+// with a success.
+type recordingShimTransport struct {
+	shimclient.Client
+	sent []proto.Message
+}
+
+func (c *recordingShimTransport) UpdateAgent(_ context.Context, req *shimv1.UpdateAgentRequest) (*shimv1.UpdateAgentResponse, error) {
+	c.sent = append(c.sent, req)
+	return &shimv1.UpdateAgentResponse{}, nil
+}
+
+func (c *recordingShimTransport) StopBash(_ context.Context, req *shimv1.StopBashRequest) (*shimv1.StopBashResponse, error) {
+	c.sent = append(c.sent, req)
+	return &shimv1.StopBashResponse{}, nil
+}
+
+// TestShimAdapterSendsEachVerbToTheWorkItNames covers what each verb puts on
+// the wire. An UpdateAgent with no target means the MAIN agent, so an adapter
+// that dropped the target would stop or answer the wrong one.
+func TestShimAdapterSendsEachVerbToTheWorkItNames(t *testing.T) {
+	sub := &conversationv1.AgentId{Value: "sub-1"}
+	denied := permissionAnswer("ask-1", &conversationv1.AgentPermissionDecision{Decision: DeniedByUser("not that file")})
+	tests := []struct {
+		name string
+		send func(a *shimAdapter) error
+		want proto.Message
+	}{
+		{
+			name: "a stop names the agent",
+			send: func(a *shimAdapter) error { return a.StopAgent(context.Background(), sub) },
+			want: &shimv1.UpdateAgentRequest{Target: sub, Input: &conversationv1.AgentInput{
+				Input: &conversationv1.AgentInput_Stop{Stop: &conversationv1.AgentStop{}},
+			}},
+		},
+		{
+			name: "an answer carries the whole answer to the agent that asked",
+			send: func(a *shimAdapter) error { return a.Answer(context.Background(), sub, denied) },
+			want: &shimv1.UpdateAgentRequest{Target: sub, Input: &conversationv1.AgentInput{
+				Input: &conversationv1.AgentInput_Answer{Answer: denied},
+			}},
+		},
+		{
+			name: "a shell stop names the work",
+			send: func(a *shimAdapter) error {
+				return a.StopBash(context.Background(), &conversationv1.DetachedWorkId{Value: "work-1"})
+			},
+			want: &shimv1.StopBashRequest{Work: &conversationv1.DetachedWorkId{Value: "work-1"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			client := &recordingShimTransport{}
+
+			// Act.
+			err := tt.send(&shimAdapter{client: client})
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if len(client.sent) != 1 || !proto.Equal(client.sent[0], tt.want) {
+				t.Fatalf("sent = %v, want the one request %v", client.sent, tt.want)
 			}
 		})
 	}

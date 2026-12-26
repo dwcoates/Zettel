@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -180,6 +181,9 @@ func TestInterruptTurnConfirmedForcesTheKill(t *testing.T) {
 	// Assert.
 	if len(f.shim.killedTurns) != 1 || !f.shim.killedTurns[0].Force {
 		t.Fatalf("killed turns = %+v, want one forced kill", f.shim.killedTurns)
+	}
+	if !slices.Equal(f.shim.stoppedAgents, []string{"a", "b"}) {
+		t.Fatalf("stopped agents = %v, want every live agent stopped with the turn", f.shim.stoppedAgents)
 	}
 }
 
@@ -691,9 +695,8 @@ func TestInterruptWithNoLiveSessionOnAQueuedWorkspaceRaisesTheMergeQueueQuestion
 }
 
 // TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge pins what
-// `live_agent_count` counts: AGENTS. A detached shell dies with the query like
-// everything else, and the confirmed interrupt still stops it, but it is not
-// an agent and the user is not challenged over one.
+// `live_agent_count` counts: AGENTS. A detached shell is not one, so the user
+// is not challenged over it, and the interrupt stops it with the turn.
 func TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -714,6 +717,12 @@ func TestInterruptTurnWithOnlyALiveShellRaisesNoChallenge(t *testing.T) {
 	}
 	if !outcome.Turn {
 		t.Fatalf("outcome = %+v, want the interrupted-turn arm", outcome)
+	}
+	if len(f.shim.killedTurns) != 1 || f.shim.killedTurns[0].Force {
+		t.Fatalf("killed turns = %+v, want one unforced kill", f.shim.killedTurns)
+	}
+	if !slices.Equal(f.shim.stoppedShells, []string{"work-1"}) {
+		t.Fatalf("stopped shells = %v, want the live shell stopped with the turn", f.shim.stoppedShells)
 	}
 }
 

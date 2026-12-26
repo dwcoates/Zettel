@@ -15,9 +15,9 @@
 //     (merge.QueueChangeLanded), which covers a landing that keeps its
 //     workspace open as well as one that closes it;
 //   - a workspace closes in the registry's MarkFinished, which every close path
-//     goes through (ReportingEdges);
+//     goes through (reportingDB);
 //   - a workspace takes a pull request as its own in the registry's
-//     SetWorkspaceLink, the one write of an owned link (ReportingEdges);
+//     SetWorkspaceLink, the one write of an owned link (reportingDB);
 //   - a merge leaves the queue unlanded where the merge queue reports it
 //     (merge.QueueChangeFailed and merge.QueueChangeDequeued), whatever the
 //     reason;
@@ -26,7 +26,7 @@
 //     again;
 //   - a workspace is retargeted (its parent or its landing target changes)
 //     in the registry's SetParent and RestoreParent, which every retarget goes
-//     through (ReportingEdges).
+//     through (reportingDB).
 //
 // AN OBSERVER NEVER BLOCKS AN EDGE: every method only appends, and its
 // delivery runs elsewhere.
@@ -78,11 +78,64 @@ type Observer interface {
 	Retargeted(change wsm.ParentChange)
 }
 
+// Observers are the parties told every edge, one named field each. Every one
+// is required (New), so an observer the program forgets to connect refuses the
+// boot instead of missing every edge in silence.
+type Observers struct {
+	// DerivedNotices tells a workspace what the workspaces derived from it do.
+	DerivedNotices Observer
+	// FollowNotices tells a subscriber what the workspaces it follows do.
+	FollowNotices Observer
+	// IntakeRetirements retires an intake workspace at its turn's end.
+	IntakeRetirements Observer
+	// StandingFinishes judges the standing finish requests again.
+	StandingFinishes Observer
+	// Purger learns when a finished workspace's purge is due.
+	Purger Observer
+	// BypassTurnEnds lets the merge queue through after a bypass turn.
+	BypassTurnEnds Observer
+	// TurnLatches releases what waits for a turn's end.
+	TurnLatches Observer
+	// Gathers resolves a gather's target that closes.
+	Gathers Observer
+}
+
+// named answers every observer with its name, in the order they are told.
+func (o Observers) named() []namedObserver {
+	return []namedObserver{
+		{"derived notices", o.DerivedNotices},
+		{"follow notices", o.FollowNotices},
+		{"intake retirements", o.IntakeRetirements},
+		{"standing finishes", o.StandingFinishes},
+		{"purger", o.Purger},
+		{"bypass turn ends", o.BypassTurnEnds},
+		{"turn latches", o.TurnLatches},
+		{"gathers", o.Gathers},
+	}
+}
+
+type namedObserver struct {
+	name     string
+	observer Observer
+}
+
 // Hub fans every edge out to its observers, in the order they were given.
 type Hub struct{ observers []Observer }
 
-// New builds the hub.
-func New(observers ...Observer) *Hub { return &Hub{observers: observers} }
+// New builds the hub that tells OBSERVERS every edge, and answers DB as the
+// client whose writes tell the hub the edges they make (reportingDB). The two
+// come together, so a program that has the hub has the client that reports to
+// it. An observer left out is refused by name.
+func New(db wsm.DB, observers Observers, log dlog.Logger) (*Hub, wsm.DB, error) {
+	hub := &Hub{}
+	for _, o := range observers.named() {
+		if o.observer == nil {
+			return nil, nil, fmt.Errorf("wsedges: no %s observer", o.name)
+		}
+		hub.observers = append(hub.observers, o.observer)
+	}
+	return hub, reportingDB{DB: db, hub: hub, log: log}, nil
+}
 
 // TurnStarted implements Observer.
 func (h *Hub) TurnStarted(ws ids.WorkspaceID) {
@@ -180,7 +233,7 @@ func evictionReason(change merge.QueueChange) string {
 // workspace edge.
 func (h *Hub) Subscribed(ids.WorkspaceID, wsm.RepoKey, uint64) {}
 
-// ReportingEdges answers DB with the edges its writes make told to HUB.
+// reportingDB is a state client that tells its hub the edges its writes make.
 //
 // A CLOSE of an open workspace is told: every close path -- the user's close
 // and kill, a landing's close, the daemon's boot housekeeping -- goes through
@@ -193,10 +246,6 @@ func (h *Hub) Subscribed(ids.WorkspaceID, wsm.RepoKey, uint64) {}
 // subscription (wsm.LinkSet.Subscribe) is a pull request the workspace did not
 // own before. Storing it again, or relabeling it, takes none and tells
 // nothing.
-func ReportingEdges(db wsm.DB, hub *Hub, log dlog.Logger) wsm.DB {
-	return reportingDB{DB: db, hub: hub, log: log}
-}
-
 type reportingDB struct {
 	wsm.DB
 	hub *Hub

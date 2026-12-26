@@ -54,7 +54,6 @@
 // daemon's own environment into the spawned shim):
 //
 //	FAKESHIM_PROFILE_DIR   per-workspace startup profiles
-//	FAKESHIM_BUILD_SHA     the runtime shim_build_sha the fake reports
 //
 // # Discipline
 //
@@ -534,9 +533,15 @@ func moduleRoot() (string, error) {
 }
 
 // RepoRoot is the Zettel module directory (the daemon module's parent),
-// from which prompts/ and the other shipped assets are copied.
+// from which prompts/ and the other shipped assets are copied. A suite's is
+// the one MainAt pinned, whatever module and depth the suite's package sits
+// at; a process no suite runs (the harness's own tests, inside the daemon
+// module) finds it by walking up.
 func RepoRoot(t testing.TB) string {
 	t.Helper()
+	if checkoutRepo != "" {
+		return checkoutRepo
+	}
 	module, err := moduleRoot()
 	if err != nil {
 		t.Fatalf("harness: %v", err)

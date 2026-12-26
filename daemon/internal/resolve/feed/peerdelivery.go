@@ -199,9 +199,6 @@ type nameRecords struct {
 // read before the lock (names.go); a workspace drawn whose name was never
 // read is an invariant violation that panics. Called with r.mu held.
 func (r *resolver) namedWorkspace(ws, from ids.WorkspaceID, read nameRecords) (string, bool) {
-	if r.deps.WorkspaceName == nil {
-		return "", false
-	}
 	name, err := r.knownName(ws)
 	if err != nil {
 		r.logger(from).Log(dlog.LevelError, read.failedKey,
