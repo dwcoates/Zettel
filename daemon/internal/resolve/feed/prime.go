@@ -282,7 +282,7 @@ func (r *resolver) resolveLogger(ws ids.WorkspaceID) (dlog.Logger, bool) {
 	// feed is still rendered (2026-11-18: a closed workspace's boot restore
 	// recorded an ERROR that the footer then teed onto a strip it never
 	// bound), and its records go to the central sink (dlog.WorkspaceUnlessGone).
-	l, err := dlog.WorkspaceUnlessGone(r.deps.Log, dir)
+	l, _, err := dlog.WorkspaceUnlessGone(r.deps.Log, dir)
 	if err != nil {
 		global.Error("daemon.feed.workspace_sink_unavailable",
 			"the feed resolver could not open a workspace's log sink; its records are unroutable",

@@ -186,3 +186,41 @@ func TestBindingLogger(t *testing.T) {
 		})
 	}
 }
+
+func TestLogsCentrally(t *testing.T) {
+	own := dlog.NewTestLogger()
+	bound := Binding{Log: own, Central: true}
+	bound.Bind("/tmp/ws-back", own)
+	tests := []struct {
+		name    string
+		binding Binding
+		want    bool
+	}{
+		{name: "a workspace never bound", binding: Binding{}, want: true},
+		{name: "one whose directory is gone", binding: Binding{Log: own, Central: true}, want: true},
+		{name: "one with a sink of its own", binding: Binding{Log: own}},
+		{name: "one bound to its own sink again", binding: bound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act, Assert
+			if got := tt.binding.LogsCentrally(); got != tt.want {
+				t.Fatalf("LogsCentrally = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSettleKeepsThatTheDirectoryIsGone(t *testing.T) {
+	// Arrange
+	v := newView(t, func(*view) (string, error) { return "/tmp/ws-gone", nil })
+	v.surfaces.BindWorkspaceIDs(func(string) (string, error) { return "", dlog.ErrWorkspaceDirGone })
+
+	// Act
+	v.settle(t)
+
+	// Assert
+	if !v.bound.Central || v.bound.Log == nil {
+		t.Fatalf("binding = %+v, want one on the central log", *v.bound)
+	}
+}

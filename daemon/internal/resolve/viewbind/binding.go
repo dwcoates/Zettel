@@ -17,6 +17,9 @@ type Binding struct {
 	Dir string
 	// Log is the workspace's logger, nil until its directory is bound.
 	Log dlog.Logger
+	// Central says Log writes to the central log, naming the workspace, because
+	// its directory is gone.
+	Central bool
 	// violated records that this never-bound workspace was already recorded at
 	// ERROR, so the violation is stated once per workspace.
 	violated bool
@@ -31,6 +34,16 @@ func (b *Binding) Logger(surfaces dlog.Surfaces, ws ids.WorkspaceID) dlog.Logger
 	}
 	return surfaces.Global().With(dlog.Context{"workspace_id": string(ws)})
 }
+
+// Bind binds the workspace to its own sink LOG, of its directory DIR.
+func (b *Binding) Bind(dir string, log dlog.Logger) {
+	b.Dir, b.Log, b.Central = dir, log, false
+}
+
+// LogsCentrally reports whether the workspace's records go to the central log,
+// so a change made to every workspace at once is written there once for all of
+// them.
+func (b *Binding) LogsCentrally() bool { return b.Log == nil || b.Central }
 
 // Binder settles the log sink of a workspace a view resolver meets before it
 // was bound, THROUGH THE REGISTRY AND NEVER UNDER THE RESOLVER'S LOCK. The
@@ -69,13 +82,13 @@ type Binder struct {
 // once, on the global sink, and the workspace is served on that sink
 // (Binding.Logger). The registry is asked again at its next change.
 func (b Binder) Settle(ws ids.WorkspaceID, binding func() *Binding) {
-	dir, log, cause := b.resolveUnlocked(ws)
+	resolved, cause := b.resolveUnlocked(ws)
 	bound := binding()
 	switch {
 	case bound.Log != nil:
 	case cause == nil:
-		bound.Dir, bound.Log = dir, log
-		log.Log(dlog.LevelInfo, b.Operation, b.Bound, dlog.Context{"workspace_dir": dir})
+		bound.Dir, bound.Log, bound.Central = resolved.Dir, resolved.Log, resolved.Central
+		bound.Log.Log(dlog.LevelInfo, b.Operation, b.Bound, dlog.Context{"workspace_dir": bound.Dir})
 	case !bound.violated:
 		bound.violated = true
 		b.Violation.Record(b.Surfaces, ws, cause)
@@ -84,7 +97,7 @@ func (b Binder) Settle(ws ids.WorkspaceID, binding func() *Binding) {
 
 // resolveUnlocked is Resolve with the lock released, and held again however it
 // ends: a panic unwinds through callers that release the lock they took.
-func (b Binder) resolveUnlocked(ws ids.WorkspaceID) (dir string, log dlog.Logger, cause error) {
+func (b Binder) resolveUnlocked(ws ids.WorkspaceID) (Binding, error) {
 	b.Lock.Unlock()
 	defer b.Lock.Lock()
 	return Resolve(b.Surfaces, b.Registry, ws)

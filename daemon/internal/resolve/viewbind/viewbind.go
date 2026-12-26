@@ -27,21 +27,22 @@ type Registry func(ws ids.WorkspaceID) (string, error)
 
 // Resolve resolves the log sink of WS through REGISTRY: its directory's
 // sink, or the central sink naming it when the directory has since been
-// removed (dlog.WorkspaceUnlessGone). It answers the directory and the
-// logger tagged with the workspace, or the cause it could not.
-func Resolve(surfaces dlog.Surfaces, registry Registry, ws ids.WorkspaceID) (string, dlog.Logger, error) {
+// removed (dlog.WorkspaceUnlessGone). It answers the binding: the directory,
+// the logger tagged with the workspace, and whether that is the central one;
+// or the cause it could not.
+func Resolve(surfaces dlog.Surfaces, registry Registry, ws ids.WorkspaceID) (Binding, error) {
 	if registry == nil {
-		return "", nil, errors.New("the resolver has no registry to resolve an unbound workspace through (WithWorkspaceDir)")
+		return Binding{}, errors.New("the resolver has no registry to resolve an unbound workspace through (WithWorkspaceDir)")
 	}
 	dir, err := registry(ws)
 	if err != nil {
-		return "", nil, fmt.Errorf("the registry could not answer the workspace's directory: %w", err)
+		return Binding{}, fmt.Errorf("the registry could not answer the workspace's directory: %w", err)
 	}
-	log, err := dlog.WorkspaceUnlessGone(surfaces, dir)
+	log, gone, err := dlog.WorkspaceUnlessGone(surfaces, dir)
 	if err != nil {
-		return "", nil, fmt.Errorf("the log sink of directory %q could not be opened: %w", dir, err)
+		return Binding{}, fmt.Errorf("the log sink of directory %q could not be opened: %w", dir, err)
 	}
-	return dir, log.With(dlog.Context{"workspace_id": string(ws)}), nil
+	return Binding{Dir: dir, Log: log.With(dlog.Context{"workspace_id": string(ws)}), Central: gone}, nil
 }
 
 // Violation is one view resolver's statement of a frame for a workspace it
