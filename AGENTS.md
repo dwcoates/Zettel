@@ -2251,7 +2251,8 @@ like an improvement still needs that conversation. Code:
 
 Owner rulings, 2026-12-25. Off unless turned on, per repository
 (`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
-(the mode), `batchround.go` (choosing), `batchwalk.go` (which merge runs next),
+(the mode), `batchgrow.go` (where a batch stands, and where a waiting merge can
+go), `batchround.go` (asking the lead), `batchwalk.go` (which merge runs next),
 `batchplace.go` (what a merge does differently in a batch),
 `batchahead.go` (the batches behind the head),
 `batchmediator.go` (the workspace that repairs a batch), `batchbubble.go` (the
@@ -2265,23 +2266,42 @@ bubble a batch's merges share),
 - **THE LEAD CHOOSES, EACH MERGE'S WORKSPACE RESOLVES ITS CONFLICTS, THE BATCH'S
   MEDIATOR FIXES ITS TESTS, THE DAEMON DOES THE MECHANICAL WORK** (owner rulings,
   2026-12-25). The lead chooses the batches, adds to them and
-  checks the deploys. Each batch gets a workspace of its own, its MEDIATOR, made
-  by the daemon with the lead's choice and named by the lead. A failing suite goes
-  to it, by the ordinary repair, in the worktree of the merge that met it. A
+  checks the deploys. A batch of several gets a workspace of its own, its MEDIATOR,
+  made by the daemon with the lead's choice and named by the lead. A failing suite
+  goes to it, by the ordinary repair, in the worktree of the merge that met it. A
   conflict goes to the workspace of the merge that met it, which knows best what
   its change means to do; the merges are rebased one at a time.
   - It closes by itself once its batch's deploy is approved, or its batch ended.
-  - A batch made of what ran when batching was turned on has none, and the lead
-    repairs it.
+- **A BATCH OF ONE HAS NO MEDIATOR** (owner ruling, 2026-12-26). It goes by its
+  merge's name, and the merge's own workspace fixes its tests.
+  - The merge that makes it two makes the mediator, named by the lead in the same
+    `batch -add`. The two succeed or fail together (`orchestrator.AddToBatch`).
+  - A batch that shrinks back to one keeps its mediator.
+  - A batch of several with none, from a build that made no mediators, is the
+    lead's to repair.
   - A batch waits while another daemon serves its mediator.
-- **TWO BATCHES STAND READY AT ALL TIMES** (owner ruling, 2026-12-25;
-  `batchahead.go`), fewer only when no other merge waits. A batch whose tests are
-  being fixed does not count, so the lead is asked for another at once. The batch
-  behind the head is rebased onto the main branch's own tip and its conflicts are
-  resolved while the head tests, and again whenever the main branch moves. NEVER
-  onto the batch ahead of it, whose tests are likelier to fail than to pass.
-- **A BATCH CAN GROW UNTIL ITS TESTS BEGIN**, at the head or behind it, by the
-  lead's word alone (`merge-queue batch -add`).
+- **NO NEW BATCH IS MADE WHILE A WAITING ONE CAN TAKE THE MERGE** (owner ruling,
+  2026-12-26; `batchgrow.go`). The lead is asked at once to add what waits to the
+  batches that wait, and the daemon refuses a new one, naming the batch to add to.
+  A new batch is only for a merge no waiting batch can take: they are full, it
+  lands elsewhere, or it lands after a merge they do not hold.
+- **ONLY A BATCH THAT WAITS GROWS** (owner ruling, 2026-12-26), up to 8 merges, by
+  the lead's word alone (`merge-queue batch -add`). Rebasing, resolving conflicts,
+  testing, fixing tests and landing are closed, and so is a batch whose tests
+  passed. It grows again whenever it waits again, its tests fixed or not.
+  - WAITING HAS ONE DEFINITION, `batchView.stageOf`, which the status, the sidebar
+    and these rules all read. Never judge it a second way.
+  - An added merge is rebased at once onto the batch's last merge commit. The
+    merges before it are not rebased again for it.
+- **AT MOST THREE BATCHES EXIST** (owner ruling, 2026-12-26), in whatever state,
+  one fixing its tests included. One counts until it lands or ends.
+- **THE LEAD IS NOT ASKED TWICE ABOUT ONE PLACE.** What it left out of a batch is
+  recorded (`mergestate.QueueBatching.LeftOut`), and asked about again only for
+  another batch, or when nothing is at the head.
+- **THE BATCHES BEHIND THE HEAD ARE REBASED ONTO THE MAIN BRANCH'S OWN TIP**
+  (`batchahead.go`), and their conflicts resolved, while the head tests, and again
+  whenever the main branch moves. NEVER onto the batch ahead, whose tests are
+  likelier to fail than to pass.
 - **THE DAEMON SCHEDULES NOTHING.** It chooses no merge for the lead. A lead that
   does not choose is asked once more, then the user is told, and the queue waits.
   By itself the daemon only closes merges the target carries already, and fails
@@ -2301,14 +2321,21 @@ bubble a batch's merges share),
   come back once the branch lands on anything that does not carry that merge.
   Code: `carriedcommits.go`.
 - **A FIXED BATCH TAKES THE HEAD FROM ONE THAT HAS NOT BEGUN ITS TESTS** (owner
-  ruling, 2026-12-25). The merge at work is finished first, the batch that gives
+  ruling, 2026-12-25), so while it waits it takes more merges. The merge at work is finished first, the batch that gives
   way goes next with what was resolved in its branches kept, and a batch that
   was repaired itself never gives way.
 - **THE LEAD AIMS FOR 4 TO 8 MERGES A BATCH, AND PREFERS WHAT BELONGS TOGETHER**:
   the same subsystem or feature, and the same parent (owner ruling, 2026-12-25).
+  No merge is held back to fill one: a single merge with no batch to join gets one.
 - **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
   merge placed behind another never goes before it, and the merge at the front
-  may be passed over three times at most.
+  may be passed over three times at most. An addition is held to the same:
+  - A front-placed merge the batch can take goes in before any ordinary one. One it
+    cannot take holds nothing back.
+  - A merge behind another joins only the batch that holds that one, or one it is
+    added to together with it, after it.
+  - An addition that leaves out the first merge it could take passes it over, and
+    the fourth must take it.
 - **ITS MERGES CONCLUDE AS IT LANDS**, whatever its deploy is at
   (`daemon/AGENTS.md`, "A landed merge is no longer in its queue").
 - **A BATCH LANDS ONLY AS IT WAS TESTED.** A main branch that moved, a branch that
@@ -2316,7 +2343,7 @@ bubble a batch's merges share),
 - **A BATCH THAT CANNOT BE REPAIRED ENDS**: its merges stay in line, and the
   lead's next request says why. A batch of one fails as any merge does.
 - **A BATCH IS ONE ROW IN THE SIDEBAR**, its mediator's, with its merges folded
-  beneath it. Only that row carries a purple word, and only while the queue is at
+  beneath it, or, for a batch of one, its merge's own. Only that row carries a purple word, and only while the queue is at
   work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
   as its merges' words always are.
 - **A BATCH HAS ONE MERGE BUBBLE**, its mediator's (owner ruling, 2026-12-25): each
@@ -2324,7 +2351,8 @@ bubble a batch's merges share),
   (`frontend.v1.FeedMergeHead.shared_bubble`), so all read the same. Every tab a
   merge's run draws and the mediator's turns go there; a conflict resolution's turn
   draws in its own workspace's feed. A merge's own bubble keeps its queue tab and
-  how it ended. Code: `batchbubble.go`; the page's side is
+  how it ended. A batch of one draws in its merge's own bubble until another joins,
+  and from then on in the mediator's. Code: `batchbubble.go`; the page's side is
   `sharedFeed` in `webapp/src/feed/bubble.ts`.
 - **DRAWING A WORKSPACE IN A BATCH NEVER CHANGES ITS PARENT.** Where it is drawn is
   read from the queue, so one that leaves the queue is back with its family at
