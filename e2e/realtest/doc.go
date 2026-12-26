@@ -1,5 +1,3 @@
-//go:build realtest
-
 // Package realtest drives the OWNER'S ACTUAL EDITOR.
 //
 // Everything in here runs against the real thing: the one Emacs.app process on

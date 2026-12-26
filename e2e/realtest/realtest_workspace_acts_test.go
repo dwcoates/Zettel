@@ -1538,3 +1538,162 @@ func TestWsActCleanupRegisteredFinishesNothingWhenNotOpen(t *testing.T) {
 		t.Fatalf("expected no command file for a workspace this run never registered, found %v", entries)
 	}
 }
+
+// THE RECORDED SPELLING, ONE CHORD AT A TIME.
+//
+// The 2026-09-13 sweep asked whether `(recent-keys)` "contains SPC TAB n" and
+// reported the create chord as uncreditable because it does not: Emacs records
+// the physical tab key as `<tab>`. These say, per chord, what Emacs's own ring
+// spells it, so the next spelling that diverges is caught here rather than in a
+// sweep that then blames the binding.
+
+func TestChordRecordedSpellingIsEmacsOwnWhereItDiffers(t *testing.T) {
+	// Arrange.
+	tests := []struct {
+		name  string
+		chord Chord
+		want  string
+	}{
+		{name: "the leader is recorded as typed", chord: wsActLeader, want: "SPC"},
+		{name: "the tab prefix is recorded as the function key symbol", chord: wsActTab, want: "<tab>"},
+		{name: "the escape is recorded as the function key symbol", chord: wsActEscape, want: "<escape>"},
+		{name: "the create key is recorded as typed", chord: wsActNewWorkspaceKey, want: "n"},
+		{name: "the register key is recorded as typed", chord: wsActRegisterKey, want: "C-n"},
+		{name: "the shifted open key is recorded as its capital", chord: wsActOpenKey, want: "O"},
+		{name: "the quit character is recorded as typed", chord: wsActQuit, want: "C-g"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Act.
+			got := test.chord.recorded()
+
+			// Assert.
+			if got != test.want {
+				t.Errorf("%s is recorded by Emacs as %q and the chord table says %q",
+					test.chord.Emacs, test.want, got)
+			}
+		})
+	}
+}
+
+func TestSpellRecordedRendersTheSequenceEmacsWay(t *testing.T) {
+	// Arrange.
+	tests := []struct {
+		name     string
+		sequence []Chord
+		want     string
+	}{
+		{
+			name:     "the dynamic create chord",
+			sequence: []Chord{wsActLeader, wsActTab, wsActNewWorkspaceKey},
+			want:     "SPC <tab> n",
+		},
+		{
+			name:     "the re-open chord, whose last key is shifted",
+			sequence: []Chord{wsActLeader, wsActTab, wsActOpenKey},
+			want:     "SPC <tab> O",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Act.
+			got := SpellRecorded(test.sequence)
+
+			// Assert.
+			if got != test.want {
+				t.Errorf("Emacs's ring spells this sequence %q and SpellRecorded rendered %q", test.want, got)
+			}
+		})
+	}
+}
+
+func TestSpellRecordedDiffersFromTheTypedSpellingOnlyWhereEmacsDoes(t *testing.T) {
+	// Arrange.
+	sequence := []Chord{wsActLeader, wsActTab, wsActNewWorkspaceKey}
+
+	// Act.
+	typed, recorded := wsActSpell(sequence), SpellRecorded(sequence)
+
+	// Assert.
+	if typed == recorded {
+		t.Fatalf("the typed spelling %q and the recorded spelling are the same, so the credit check that "+
+			"reads the ring could be written against either and the 2026-09-13 mismatch could not be caught",
+			typed)
+	}
+	if typed != "SPC TAB n" {
+		t.Errorf("the typed spelling a reader sees is %q, not the `SPC TAB n` the plan and the notes use", typed)
+	}
+}
+
+// THE QUIT CHORD IS NOT MARK-FREE, BECAUSE OF WHERE IT IS PRESSED.
+//
+// `wsActQuit` has exactly one caller, `wsActAbortMinibuffer`, and it presses it
+// at a minibuffer read this side just opened. `read_key_sequence` reads a `C-g`
+// at a standing read as an ordinary key sequence bound to `abort-minibuffers`,
+// so the read records it: an unchanged `(recent-keys)` is an absence, not an
+// unreadable press. Declaring it mark-free named nobody for three keys that
+// never arrived (realtests 6, 7 and 8 of the 2026-09-13 11:10 sweep).
+
+func TestTheQuitChordIsJudgedByItsMarkLikeAnyOtherKey(t *testing.T) {
+	// Arrange / Act / Assert
+	if wsActQuit.MarkFree {
+		t.Errorf("`%s` is pressed only at a standing minibuffer read, where it IS recorded, so declaring it "+
+			"mark-free reads three undelivered keys as unreadable ones", wsActQuit.Emacs)
+	}
+}
+
+func TestAQuitThatLeftNoMarkIsAnAbsence(t *testing.T) {
+	// Arrange.
+	before := InputMark{Keys: "SPC <tab> C-n"}
+	after := InputMark{Keys: "SPC <tab> C-n"}
+
+	// Act.
+	verdict, reason := judgeDelivery(wsActQuit, before, after)
+
+	// Assert.
+	if verdict != DeliveryAbsent {
+		t.Errorf("a `C-g` posted at a standing read whose ring did not grow never arrived; the verdict was "+
+			"%v (%s)", verdict, reason)
+	}
+}
+
+func TestAQuitTheRingRecordedIsAnArrival(t *testing.T) {
+	// Arrange.
+	before := InputMark{Keys: "SPC <tab> n"}
+	after := InputMark{Keys: "SPC <tab> n C-g"}
+
+	// Act.
+	verdict, reason := judgeDelivery(wsActQuit, before, after)
+
+	// Assert.
+	if verdict != DeliveryArrived {
+		t.Errorf("realtest 5's own ring ends `... SPC <tab> n C-g`, so a ring that gained the quit character "+
+			"is an arrival; the verdict was %v (%s)", verdict, reason)
+	}
+}
+
+func TestTheQuitChordIsRetriedWhenItIsAbsent(t *testing.T) {
+	// Arrange / Act / Assert
+	//
+	// The mark-free reading suppressed the retry as a side effect: an
+	// UNDETERMINED verdict breaks the attempt loop where an ABSENT one posts
+	// again, and the quit is repeatable precisely so it can be.
+	if !wsActQuit.Repeatable {
+		t.Errorf("`%s` returns the editor to rest, so a dropped one must be re-posted rather than reported "+
+			"after a single attempt", wsActQuit.Emacs)
+	}
+}
+
+// `wsActQuit` IS THE QUIT CHARACTER, and the harness has to know it. Without
+// `Interrupting` the confirmation opens a probe within a millisecond of the
+// post, and a `quit_char` that lands while Emacs is executing that probe is
+// handed to `handle_interrupt`: never read as a key, never dismissing the
+// prompt, never recorded. That is the 2026-09-13 12:13 sweep's six findings.
+func TestTheQuitChordIsMarkedInterrupting(t *testing.T) {
+	// Arrange & Act & Assert
+	if !wsActQuit.Interrupting {
+		t.Errorf("%s is not marked Interrupting, so its confirmation would start probing the editor "+
+			"immediately and the press would be taken as an interrupt rather than read as a key",
+			wsActQuit.Emacs)
+	}
+}
