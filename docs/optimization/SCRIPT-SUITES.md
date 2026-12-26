@@ -67,13 +67,13 @@ What the team measured on 2026-12-23, and its ranked work:
 | 10 | Every ERT file is keyed on the names in `lisp/`: its command line lists all test files, and its inputs hold the directory's listing. A file added or removed there reruns all 115 | 15 of about 194 commits since 2026-12-09 did that | each chunk is given its own files only, and no file is keyed on the listing: Emacs starts in a directory it may not list (tried in a sandbox, 2026-12-24), and of the test files only those that declare `lisp/` whole list it | with this change |
 | 11 | `compiled-modules` compiled all 97 modules one at a time into a cache it then deleted, whenever anything in `lisp/` changed | 18 to 21 CPU-s and 21 to 28 s of wall at the start of each gate that touched `lisp/`, 35 of them in a day | what compiled clean is kept in `$ZETTEL_HOME/test-elisp-cache`, and two compile at once (figures below) | with this change |
 
-Rank 11, measured 2026-12-26 in the suite's own sandbox, one run each, load 10
-to 17:
+Rank 11, measured 2026-12-26 in the suite's own sandbox, one run each, load 15
+to 23 (the script before the change was run by hand):
 
 | Run | Compiled | Wall | CPU-s |
 | --- | --- | --- | --- |
 | before: the script, every run | 97 | 24.0 s | 19.3 |
-| after, nothing kept | 97 | 12.5 s | 19.5 |
+| after, nothing kept | 97 | 12.9 s | 19.3 |
 | after, one module edited | 1 | 1.9 s | 1.8 |
 
 - A module that compiled with a warning is never kept (`bin/compiled-modules.el`),
