@@ -26,7 +26,7 @@ func (o *orchestrator) AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, re
 	const op = "daemon.merge.already_landed"
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": reason}
-	running, open, err := o.runsTurnOf(ctx, ws, []string{conflictRepairOrigin})
+	merge, running, open, err := o.mergeRepairedBy(ctx, ws, []string{conflictRepairOrigin})
 	if err != nil {
 		log.Error(op, "could not read whether the workspace runs a conflict resolution; the declaration that its branch already landed is not recorded", withField(fields, "error", err.Error()))
 		return err
@@ -35,13 +35,14 @@ func (o *orchestrator) AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, re
 		log.Info(op, "refused a declaration that the branch already landed from a workspace running no conflict resolution of its merge", withField(fields, "open_turns", open))
 		return refuse(ArmNoRepairTurn, ws, "no conflict resolution of this workspace's merge is running")
 	}
-	repo, err := o.queueOf(ctx, ws)
+	fields["merge"] = string(merge)
+	repo, err := o.queueOf(ctx, merge)
 	if err != nil {
 		log.Error(op, "could not find the queue of the merge whose conflict resolution declared its branch already landed", withField(fields, "error", err.Error()))
 		return err
 	}
 	fields["repo"] = string(repo)
-	if err := o.deps.DB.DeclareAlreadyLanded(ctx, repo, ws, reason); err != nil {
+	if err := o.deps.DB.DeclareAlreadyLanded(ctx, repo, merge, reason); err != nil {
 		log.Error(op, "could not record the conflict resolution's declaration that the branch already landed", withField(fields, "error", err.Error()))
 		return err
 	}

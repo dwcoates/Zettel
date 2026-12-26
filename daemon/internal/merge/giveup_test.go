@@ -139,7 +139,7 @@ func TestRepairOriginsAreEveryRepairsOrigin(t *testing.T) {
 	}
 }
 
-func TestRunsTurnOf(t *testing.T) {
+func TestMergeRepairedBy(t *testing.T) {
 	tests := []struct {
 		name        string
 		open        []conversationv1.PromptOrigin
@@ -165,26 +165,26 @@ func TestRunsTurnOf(t *testing.T) {
 			}
 
 			// Act
-			running, open, err := h.o.runsTurnOf(context.Background(), theWorkspace, tt.origins)
+			_, running, open, err := h.o.mergeRepairedBy(context.Background(), theWorkspace, tt.origins)
 
 			// Assert
 			if err != nil || running != tt.wantRunning || open != tt.wantOpen {
-				t.Fatalf("runsTurnOf = %v, %d, %v, want %v, %d", running, open, err, tt.wantRunning, tt.wantOpen)
+				t.Fatalf("mergeRepairedBy = %v, %d, %v, want %v, %d", running, open, err, tt.wantRunning, tt.wantOpen)
 			}
 		})
 	}
 }
 
-func TestRunsTurnOfAnswersAnUnreadableTurnStore(t *testing.T) {
+func TestMergeRepairedByAnswersAnUnreadableTurnStore(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.openTurnsErr = errors.New("turns unreadable")
 
 	// Act
-	_, _, err := h.o.runsTurnOf(context.Background(), theWorkspace, repairOrigins)
+	_, _, _, err := h.o.mergeRepairedBy(context.Background(), theWorkspace, repairOrigins)
 
 	// Assert
 	if err == nil || err.Error() != "turns unreadable" {
-		t.Fatalf("runsTurnOf = %v, want the store's error", err)
+		t.Fatalf("mergeRepairedBy = %v, want the store's error", err)
 	}
 }

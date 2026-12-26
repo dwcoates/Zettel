@@ -30,12 +30,16 @@ func TestUpdateQueueBatchingIsReadBackForItsRepositoryAlone(t *testing.T) {
 		Enabled:    true,
 		Told:       []BatchTold{{Workspace: "a", Name: "one"}},
 		PassedOver: map[WorkspaceID]int{"b": 2},
-		Alone:      []WorkspaceID{"c"},
+		Ending:     []WorkspaceID{"c"},
+		Bases:      map[WorkspaceID]BatchBase{"a": {Base: "m", Next: "n"}},
+		Ended:      &BatchEnded{Names: []string{"d"}, Why: "its tests failed", At: at},
 		Request:    &BatchRequest{Turn: "t", AskedAt: at, Reminded: true},
 		Batch: &QueueBatch{
-			Members: []BatchMember{{Workspace: "a", Name: "one", Branch: "one", Head: "h"}},
-			Why:     "small", ByLead: true, ChosenAt: at, Base: "m", Resolving: "a", ConflictRounds: 1, LandedHead: "l",
+			Members: []BatchMember{{Workspace: "a", Name: "one", Branch: "one", Base: "m", Head: "h", MergeCommit: "l"}},
+			Why:     "small", ChosenAt: at, Target: "/elsewhere",
 		},
+		Landed:    []QueueBatch{{Members: []BatchMember{{Workspace: "f", Name: "three", Branch: "three"}}, Why: "first", ChosenAt: at, LandedHead: "l", LandedAt: at}},
+		Repairing: []QueueBatch{{Members: []BatchMember{{Workspace: "e", Name: "two", Branch: "two"}}, Why: "alike", ChosenAt: at}},
 	}
 
 	// Act
@@ -65,6 +69,10 @@ func TestUpdateQueueBatchingWritesNothingWhenTheChangeIsRefused(t *testing.T) {
 		"the change answers an error": {func(m *QueueBatching) error { m.Enabled = false; return refused }, refused},
 		"the change leaves a batch of no merge": {func(m *QueueBatching) error {
 			m.Enabled, m.Batch = false, &QueueBatch{}
+			return nil
+		}, errEmptyBatch},
+		"the change leaves a batch of no merge being repaired": {func(m *QueueBatching) error {
+			m.Enabled, m.Repairing = false, []QueueBatch{{}}
 			return nil
 		}, errEmptyBatch},
 	} {
@@ -103,39 +111,74 @@ func TestABatchKnowsItsMembersAndWhetherItLanded(t *testing.T) {
 
 func TestPruneForgetsTheMergesThatLeft(t *testing.T) {
 	// Arrange
-	mode := QueueBatching{Alone: []WorkspaceID{"in", "gone"}, Direct: []WorkspaceID{"gone", "in"}, PassedOver: map[WorkspaceID]int{"in": 1, "gone": 2}}
+	mode := QueueBatching{Ending: []WorkspaceID{"in", "gone"}, PassedOver: map[WorkspaceID]int{"in": 1, "gone": 2}}
 
 	// Act
 	mode.Prune(func(ws WorkspaceID) bool { return ws == "in" })
 
 	// Assert
-	want := QueueBatching{Alone: []WorkspaceID{"in"}, Direct: []WorkspaceID{"in"}, PassedOver: map[WorkspaceID]int{"in": 1}}
+	want := QueueBatching{Ending: []WorkspaceID{"in"}, PassedOver: map[WorkspaceID]int{"in": 1}}
 	if !reflect.DeepEqual(mode, want) {
 		t.Fatalf("pruned = %+v, want %+v", mode, want)
 	}
 }
 
-func TestABatchIsUnderWayFromItsStartToItsLanding(t *testing.T) {
-	members := []BatchMember{{Workspace: "a"}}
-	tests := []struct {
-		name             string
-		batch            *QueueBatch
-		underWay, landed bool
+func TestBatchOfFindsTheBatchHoldingAMerge(t *testing.T) {
+	head := &QueueBatch{Why: "head", Members: []BatchMember{{Workspace: "a"}}}
+	repairing := []QueueBatch{{Why: "first", Members: []BatchMember{{Workspace: "b"}}}, {Why: "second", Members: []BatchMember{{Workspace: "c"}}}}
+	for _, tc := range []struct {
+		name string
+		mode QueueBatching
+		ws   WorkspaceID
+		want string
 	}{
-		{name: "none"},
-		{name: "chosen", batch: &QueueBatch{Members: members}},
-		{name: "started", batch: &QueueBatch{Members: members, Started: true}, underWay: true},
-		{name: "landed", batch: &QueueBatch{Members: members, Started: true, LandedHead: "h"}, landed: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		{name: "the batch at the head", mode: QueueBatching{Batch: head, Repairing: repairing}, ws: "a", want: "head"},
+		{name: "a batch being repaired", mode: QueueBatching{Batch: head, Repairing: repairing}, ws: "c", want: "second"},
+		{name: "a batch being repaired with none at the head", mode: QueueBatching{Repairing: repairing}, ws: "b", want: "first"},
+		{name: "no batch holds it", mode: QueueBatching{Batch: head, Repairing: repairing}, ws: "d"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			underWay, landed := tt.batch.UnderWay(), tt.batch.Landed()
+			got := tc.mode.BatchOf(tc.ws)
 
 			// Assert
-			if underWay != tt.underWay || landed != tt.landed || tt.batch.Has("a") != (tt.batch != nil) || tt.batch.Has("b") {
-				t.Fatalf("under way %v, landed %v; want %v, %v and its member alone held", underWay, landed, tt.underWay, tt.landed)
+			if (got == nil) != (tc.want == "") || got != nil && got.Why != tc.want {
+				t.Fatalf("BatchOf(%s) = %+v, want the batch %q", tc.ws, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestABatchAnEarlierBuildLandedReadsAsLanded(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	repo := RepoKey(t.TempDir())
+
+	// Act
+	if _, err := s.UpdateQueueBatching(context.Background(), repo, time.Unix(100, 0), func(m *QueueBatching) error {
+		m.Batch = &QueueBatch{Members: []BatchMember{{Workspace: "a"}}, LandedHead: "l"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.QueueBatchingOf(context.Background(), repo)
+
+	// Assert
+	if err != nil || got.Batch != nil || len(got.Landed) != 1 || got.LandedBatchOf("a") == nil || got.LandedBatchOf("b") != nil {
+		t.Fatalf("read %+v, %v; want the batch among the landed ones alone", got, err)
+	}
+}
+
+func TestPruneKeepsTheNewestLandedBatchAndThoseStillConcluding(t *testing.T) {
+	// Arrange
+	of := func(ws WorkspaceID) QueueBatch { return QueueBatch{Members: []BatchMember{{Workspace: ws}}} }
+	mode := QueueBatching{Landed: []QueueBatch{of("gone"), of("in"), of("newest")}}
+
+	// Act
+	mode.Prune(func(ws WorkspaceID) bool { return ws == "in" })
+
+	// Assert
+	if want := []QueueBatch{of("in"), of("newest")}; !reflect.DeepEqual(mode.Landed, want) {
+		t.Fatalf("landed = %+v, want %+v", mode.Landed, want)
 	}
 }

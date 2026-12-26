@@ -3754,7 +3754,7 @@ at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go" "UpdateMergeQueueBatchRefused")
                        #'string<)
-                 '("merges" "notAsked" "notRepairing" "unfinished"))))
+                 '("merges" "notAsked"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-merges ()
   "A batch refused for its merges decodes each with its reason and closest names."
@@ -3773,19 +3773,12 @@ at."
                     (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"notAsked\":{}}}"))
                    '(:cause (:arm :batch-refused :value (:cause (:arm :not-asked :value nil))))))))
 
-(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-not-repairing ()
-  "A repair of no batch decodes."
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-retired-arm-is-a-breach ()
+  "A refusal the schema retired breaks the contract, never decoding as nothing."
   (zettel-workspace-test-wire-verbs--with-common
-    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
-                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"notRepairing\":{}}}"))
-                   '(:cause (:arm :batch-refused :value (:cause (:arm :not-repairing :value nil))))))))
-
-(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-unfinished ()
-  "An unfinished repair decodes with why."
-  (zettel-workspace-test-wire-verbs--with-common
-    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
-                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"unfinished\":{\"why\":\"dirty\"}}}"))
-                   '(:cause (:arm :batch-refused :value (:cause (:arm :unfinished :value (:why "dirty")))))))))
+    (should-error (zettel-workspace-wire-decode-update-merge-queue-error
+                   (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"notRepairing\":{}}}"))
+                  :type 'zettel-workspace-wire-error)))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-placement-behind-not-in-line-arm ()
   "UpdateMergeQueueError's `placement_behind_not_in_line' arm decodes the

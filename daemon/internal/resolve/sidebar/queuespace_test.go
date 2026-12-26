@@ -139,16 +139,24 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 
 func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 	tests := []struct {
-		name  string
-		step  sidebar.BatchStep
+		name string
+		step sidebar.BatchStep
+		// at is the step of the batch's merge that runs, unset between two of them.
+		at    footer.MergeStep
 		pause *wsm.MergeQueuePause
+		check *sidebar.DeployCheckHold
 		want  string
 	}{
 		{name: "in no batch it waits", step: sidebar.BatchNone, want: "waiting:1"},
-		{name: "being tested", step: sidebar.BatchTesting, want: "active:testing"},
-		{name: "being tested in a paused queue", step: sidebar.BatchTesting, pause: &wsm.MergeQueuePause{}, want: "active:paused"},
-		{name: "with the lead for a conflict", step: sidebar.BatchResolvingConflicts, want: "active:resolving conflicts"},
-		{name: "with the lead for its tests", step: sidebar.BatchFixingTests, want: "active:fixing tests"},
+		{name: "being rebased", step: sidebar.BatchRunning, at: footer.StepRebasing, want: "active:rebasing"},
+		{name: "between two of its merges", step: sidebar.BatchRunning, want: "active:rebasing"},
+		{name: "being tested", step: sidebar.BatchRunning, at: footer.StepTesting, want: "active:testing"},
+		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: footer.StepTesting, pause: &wsm.MergeQueuePause{}, want: "awaiting repair:paused"},
+		{name: "held for the last deploy", step: sidebar.BatchRunning, at: footer.StepTesting, check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
+		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: footer.StepConflictResolution, want: "awaiting repair:resolving conflicts"},
+		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: footer.StepFixing, want: "awaiting repair:fixing tests"},
+		{name: "with the lead for its tests while another runs", step: sidebar.BatchFixingTests, want: "awaiting repair:fixing tests"},
+		{name: "waiting for the lead to fix its tests", step: sidebar.BatchWaiting, want: "awaiting repair:waiting"},
 		{name: "landed, waiting its turn to conclude", step: sidebar.BatchLanded, want: "waiting:1"},
 	}
 	for _, tt := range tests {
@@ -157,8 +165,13 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 			r, _ := newResolver(t)
 			r.SetRegistry(newQueueFixture().reg)
 
-			// Act
-			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Pause: tt.pause, Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Batch: tt.step}}})
+			running := sidebar.QueueEntry{Workspace: "w-testing", Batch: tt.step, Admitted: tt.at != ""}
+			if running.Admitted {
+				r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: tt.at})
+			}
+
+			// Act: the merge drawn is another of the batch than the one that runs.
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Pause: tt.pause, DeployCheck: tt.check, Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Batch: tt.step}, running}})
 
 			// Assert
 			if got := standingName(openRowOf(t, latest(t, r), "w-wait-1").GetRow().GetQueue()); got != tt.want {
@@ -595,14 +608,14 @@ func TestTheMergeQueueHeaderCountsALandedBatchBeforeItsMergesConclude(t *testing
 		name string
 		// concluded is when each concluded merge says it landed.
 		concluded map[ids.WorkspaceID]*time.Time
-		landed    []ids.WorkspaceID
+		landed    []sidebar.LandedMerge
 		wantAt    time.Time
 		wantToday uint32
 	}{
 		{name: "every merge of the batch counts from its landing", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier},
-			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 3},
+			landed: []sidebar.LandedMerge{{Workspace: "w-wait-1", At: landed}, {Workspace: "w-wait-2", At: landed}}, wantAt: landed, wantToday: 3},
 		{name: "a concluded merge of the batch counts once", concluded: map[ids.WorkspaceID]*time.Time{"w-wait-1": &landed},
-			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 2},
+			landed: []sidebar.LandedMerge{{Workspace: "w-wait-1", At: landed}, {Workspace: "w-wait-2", At: landed}}, wantAt: landed, wantToday: 2},
 		{name: "a queue with no landed batch counts the concluded alone", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier}, wantAt: earlier, wantToday: 1},
 	}
 	for _, tt := range tests {
@@ -616,7 +629,7 @@ func TestTheMergeQueueHeaderCountsALandedBatchBeforeItsMergesConclude(t *testing
 			r.SetRegistry(f.reg)
 
 			// Act
-			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Landed: tt.landed, LandedAt: landed, Line: []sidebar.QueueEntry{
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Landed: tt.landed, Line: []sidebar.QueueEntry{
 				{Workspace: "w-wait-1", Batch: sidebar.BatchLanded}, {Workspace: "w-wait-2", Batch: sidebar.BatchLanded}}})
 
 			// Assert

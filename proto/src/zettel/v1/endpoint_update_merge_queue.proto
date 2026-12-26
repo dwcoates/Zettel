@@ -84,11 +84,11 @@ message UpdateMergeQueueRequest {
     // queue keeps the model it entered on. (Added 2026-12-23.)
     UpdateMergeQueueContextOptimization context_optimization = 21;
     // Turn ONE repository's BATCHING on or off (MergeQueueStatus.batching):
-    // while it is on, the queue brings several merges together, tests them
-    // once and lands them at once. Durable. (Added 2026-12-25.)
+    // while it is on, the merge queue lead chooses which merges run next, their
+    // tests run once and they land at once. Durable. (Added 2026-12-25.)
     UpdateMergeQueueBatching batching = 22;
-    // The merge queue lead's word on a batch: which merges it is made of, that
-    // its repair is done, or that a merge leaves it. Only the repository's
+    // The merge queue lead's word on a batch: which merges it is made of, or that
+    // a merge leaves it. Only the repository's
     // merge queue lead may give it (UpdateMergeQueueError.not_merge_queue_lead
     // otherwise). (Added 2026-12-25.)
     UpdateMergeQueueBatch batch = 23;
@@ -132,14 +132,14 @@ message UpdateMergeQueueBatch {
   oneof word {
     // The next batch, answering the daemon's request for one.
     UpdateMergeQueueBatchChoose choose = 1;
-    // The repair the batch was handed to the lead for is done and committed:
-    // the queue takes the batch on from there.
-    UpdateMergeQueueBatchRepaired repaired = 2;
-    // One merge leaves the batch the lead is repairing, and the queue with it,
-    // because it cannot be landed as it is. The batch is brought together
-    // again without it.
+    // One merge leaves its batch, which has not landed, and the queue with it,
+    // because it cannot be landed as it is. The batch goes on without it.
     UpdateMergeQueueBatchDrop drop = 3;
   }
+  // Tag 2 is RETIRED (2026-12-25): a batch's repair is done when the turn it was
+  // handed to the lead in ends, as any merge's is.
+  reserved 2;
+  reserved "repaired";
 }
 // The next batch.
 message UpdateMergeQueueBatchChoose {
@@ -149,8 +149,6 @@ message UpdateMergeQueueBatchChoose {
   // REQUIRED, never blank. Why these land together, in a sentence.
   string why = 2;
 }
-// The repair is done. No fields: the lead's commits are the repair.
-message UpdateMergeQueueBatchRepaired {}
 // One merge leaves the batch and the queue.
 message UpdateMergeQueueBatchDrop {
   // REQUIRED. The merge, by the name the queue lists it under.
@@ -683,39 +681,31 @@ message UpdateMergeQueueNoMergeQueueLead {}
 // Why the lead's word on a batch was refused.
 message UpdateMergeQueueBatchRefused {
   oneof cause {
-    // A choice while the queue waits for none: it was made already, the queue
-    // is held, or the time to answer passed.
+    // A choice while the queue waits for none: it was made already, or none is
+    // asked for.
     UpdateMergeQueueBatchRefusedNotAsked not_asked = 1;
     // A choice naming merges that cannot be taken, or leaving out one that
-    // must be: every one of them, so the lead corrects them all at once.
+    // must be: every one of them, so the lead corrects them all at once. Or the
+    // drop of a merge no batch holds.
     UpdateMergeQueueBatchRefusedMerges merges = 2;
-    // A repair declared done, or a merge dropped, while no batch is with the
-    // lead for repair.
-    UpdateMergeQueueBatchRefusedNotRepairing not_repairing = 3;
-    // A repair declared done over a worktree that cannot be taken on.
-    UpdateMergeQueueBatchRefusedUnfinished unfinished = 4;
   }
+  // Tags 3-4 are RETIRED (2026-12-25) with the word they refused, `repaired`.
+  reserved 3, 4;
+  reserved "not_repairing", "unfinished";
 }
 // No choice is asked. No fields.
 message UpdateMergeQueueBatchRefusedNotAsked {}
-// The merges a choice got wrong, never empty.
+// The merges the lead's word got wrong, never empty.
 message UpdateMergeQueueBatchRefusedMerges {
   repeated UpdateMergeQueueBatchRefusedMerge refused = 1;
 }
-// One merge a choice got wrong.
+// One merge the lead's word got wrong.
 message UpdateMergeQueueBatchRefusedMerge {
   // The merge: as the lead spelled it, or the one it left out.
   string name = 1;
   // What is wrong with it, in a sentence.
   string why = 2;
-  // The waiting merges whose names are closest to a name no merge has, the
+  // The merges whose names are closest to a name no merge has, the
   // closest first; empty otherwise.
   repeated string closest = 3;
-}
-// No batch is with the lead for repair. No fields.
-message UpdateMergeQueueBatchRefusedNotRepairing {}
-// The lead's worktree cannot be taken on.
-message UpdateMergeQueueBatchRefusedUnfinished {
-  // What is unfinished in it, in a sentence.
-  string why = 1;
 }

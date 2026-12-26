@@ -100,9 +100,9 @@ type MergeLandingThroughQueue struct {
 	Workspace *MergeLandingWorkspace `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// The branch that landed.
 	Branch string `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
-	// The main branch's commit once the merge landed: the merge commit. A merge
-	// landed in a batch names its own branch's commit as the batch took it, since
-	// the main branch moved once for the whole batch.
+	// The merge's own merge commit, which the main branch carries. For one of a
+	// batch, which moves the main branch once, it is not always the branch's tip
+	// then.
 	LandedHead string `protobuf:"bytes,3,opt,name=landed_head,json=landedHead,proto3" json:"landed_head,omitempty"`
 	// When it landed, epoch ms.
 	LandedAtMs    int64 `protobuf:"varint,4,opt,name=landed_at_ms,json=landedAtMs,proto3" json:"landed_at_ms,omitempty"`

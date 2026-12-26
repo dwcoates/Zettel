@@ -847,42 +847,45 @@ func TestRosterRepairOf(t *testing.T) {
 	}
 }
 
-func TestTheRosterDrawsEachMergeOfTheBatchAtItsStep(t *testing.T) {
+func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
+	alpha := wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
 	tests := []struct {
 		name   string
-		change func(*wsm.QueueBatch)
-		fixing bool
+		change func(m *wsm.QueueBatching)
+		slot   wsm.MergeSlot
 		want   sidebar.BatchStep
 	}{
-		{name: "being tested", want: sidebar.BatchTesting},
-		{name: "with the lead for a conflict", change: func(b *wsm.QueueBatch) { b.Resolving = "alpha" }, fixing: true, want: sidebar.BatchResolvingConflicts},
-		{name: "with the lead for its tests", fixing: true, want: sidebar.BatchFixingTests},
-		{name: "landed", change: func(b *wsm.QueueBatch) { b.LandedHead = "abc" }, want: sidebar.BatchLanded},
+		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: sidebar.BatchRunning},
+		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: sidebar.BatchFixingTests},
+		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: sidebar.BatchWaiting},
+		{name: "landed", change: func(m *wsm.QueueBatching) {
+			m.Landed = []wsm.QueueBatch{{LandedHead: "abc", Members: alpha.Members}}
+		}, want: sidebar.BatchLanded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: alpha is in the batch, beta waits.
-			h := batching(t, "alpha", "beta")
-			if tt.fixing {
-				standFinish(t, h, scopedKey(h), wsm.RemediationFixing, false)
+			// Arrange: beta waits in no batch.
+			b := batching(t, "alpha", "beta")
+			if tt.slot == wsm.MergeSlotFixingTests {
+				b.entry("alpha", func(e *wsm.MergeQueueEntry) {
+					e.State, e.Aside, e.Slot = wsm.MergeRemediating, wsm.MergeAsideTests, tt.slot
+				})
 			}
 
 			// Act: the write itself republishes the queue.
-			_, err := h.o.deps.DB.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *wsm.QueueBatching) error {
-				m.Batch = &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}, Started: true}
-				if tt.change != nil {
-					tt.change(m.Batch)
-				}
-				return nil
-			})
+			_, err := b.h.o.deps.DB.UpdateQueueBatching(context.Background(), scopedKey(b.h), b.h.clock(), func(m *wsm.QueueBatching) error { tt.change(m); return nil })
 
 			// Assert
 			if err != nil {
 				t.Fatal(err)
 			}
-			line := h.sidebar.queueOf(scopedKey(h)).Line
-			if len(line) != 2 || line[0].Batch != tt.want || line[1].Batch != sidebar.BatchNone {
-				t.Fatalf("line %+v, want alpha at step %d and beta in no batch", line, tt.want)
+			queue := b.h.sidebar.queueOf(scopedKey(b.h))
+			drawn := map[ids.WorkspaceID]sidebar.BatchStep{}
+			for _, e := range append(slices.Clone(queue.Line), queue.Remediating...) {
+				drawn[e.Workspace] = e.Batch
+			}
+			if len(drawn) != 2 || drawn["ws-alpha"] != tt.want || drawn["ws-beta"] != sidebar.BatchNone {
+				t.Fatalf("drawn %v, want alpha at step %d and beta in no batch", drawn, tt.want)
 			}
 		})
 	}

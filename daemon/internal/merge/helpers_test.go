@@ -2917,9 +2917,6 @@ type fakeGit struct {
 	refSeqs map[string][]string
 	// refErrs fails ResolveRef of a ref.
 	refErrs map[string]error
-	// tree, when set, answers every commit question of a batch's worktree and
-	// the main branch from one modelled history (batchrun_test.go).
-	tree *batchTree
 	// outcomes are the MergeNoFF answers, consumed in order.
 	outcomes []gitclient.MergeOutcome
 	// conflicted are the ConflictedFiles answers, consumed in order.
@@ -3113,9 +3110,6 @@ func (g *fakeGit) RefExists(_ context.Context, _, ref string) (bool, error) {
 	g.record("ref_exists")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.tree != nil && ref == "MERGE_HEAD" {
-		return g.tree.standing != "", nil
-	}
 	_, ok := g.refs[ref]
 	return ok, nil
 }
@@ -3129,11 +3123,6 @@ func (g *fakeGit) ResolveRef(_ context.Context, dir, ref string) (string, error)
 	// under the gate) is scripted as its two values.
 	if err := g.refErrs[ref]; err != nil {
 		return "", err
-	}
-	if g.tree != nil {
-		if sha, ok := g.tree.head(dir, ref); ok {
-			return sha, nil
-		}
 	}
 	sha := "0000000000000000000000000000000000000000"
 	if seq := g.refSeqs[ref]; len(seq) > 0 {
@@ -3248,13 +3237,6 @@ func (g *fakeGit) IsAncestor(_ context.Context, dir, ancestor, descendant string
 	g.record("is_ancestor")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.tree != nil {
-		// A BRANCH IS ASKED OF BY NAME, as git resolves one.
-		if sha, ok := g.refs["refs/heads/"+ancestor]; ok {
-			ancestor = sha
-		}
-		return g.tree.holds(dir, ancestor, descendant), nil
-	}
 	if ancestor == "feature" {
 		// A REBASE SCRIPTED TO DROP EVERY COMMIT leaves the branch on the
 		// tip once it finishes (keptCommits).
@@ -3323,12 +3305,6 @@ func (g *fakeGit) MergeNoFF(_ context.Context, dir, commit, _ string) (gitclient
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.mergeDirs = append(g.mergeDirs, dir)
-	if g.tree != nil {
-		if g.mergeErr != nil {
-			return gitclient.MergeOutcome{}, g.mergeErr
-		}
-		return g.tree.merge(commit), nil
-	}
 	// The outcomes answer in order and the LAST ONE STANDS: every attempt
 	// makes the merge again, and a branch nobody changed merges the same way.
 	var out gitclient.MergeOutcome
@@ -3389,9 +3365,6 @@ func (g *fakeGit) AbortMerge(context.Context, string) error {
 	g.record("abort_merge")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.tree != nil {
-		g.tree.standing = ""
-	}
 	return nil
 }
 
@@ -3512,9 +3485,6 @@ func (g *fakeGit) RestoreBranchHead(_ context.Context, _, head string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.restoredHeads = append(g.restoredHeads, head)
-	if g.tree != nil && g.restoreErr == nil {
-		g.tree.lead = head
-	}
 	return g.restoreErr
 }
 
@@ -3644,13 +3614,7 @@ func (g *fakeGit) RemoveCleanWorktree(_ context.Context, _, worktreeDir string) 
 	return nil
 }
 
-func (g *fakeGit) PreserveWorktree(_ context.Context, _, _, ref, _ string) (string, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.tree != nil {
-		g.tree.kept = append(g.tree.kept, ref)
-		return g.tree.lead, nil
-	}
+func (g *fakeGit) PreserveWorktree(context.Context, string, string, string, string) (string, error) {
 	return "", errors.New("merge fake git: PreserveWorktree is not a merge operation")
 }
 

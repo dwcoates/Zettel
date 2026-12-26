@@ -1936,31 +1936,38 @@ like an improvement still needs that conversation. Code:
 
 Owner rulings, 2026-12-25. Off unless turned on, per repository
 (`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
-(the mode), `batchround.go` (choosing), `batchrun.go` (the batch in the lead's
-worktree), `daemon/internal/wsm/queuebatching.go` (what is recorded).
+(the mode), `batchround.go` (choosing), `batchwalk.go` (which merge runs next),
+`batchplace.go` (what a merge does differently in a batch),
+`daemon/internal/wsm/queuebatching.go` (what is recorded).
 
-- **THE LEAD OWNS THE BATCH; THE DAEMON DOES THE MECHANICAL WORK.** The daemon
-  brings the merges together, gates, lands and deploys them, as it does the
-  lead's own finish. Every failure on the way goes to the merge queue lead,
-  never to the merges' own workspaces.
-- **AN ANSWER IS ALWAYS HAD, AND QUICKLY.** The daemon tells the lead which
-  merges are new since it was last told, each with its parent and its summary.
-  A lead that does not choose is asked once more, and then the first merge
-  waiting lands alone, recorded at WARN.
-- **THE LEAD PREFERS WHAT BELONGS TOGETHER**: the same subsystem or feature, and
-  the same parent.
+- **A BATCH IS ORDINARY MERGES, RUN BY THE ORDINARY MACHINERY.** Each is rebased
+  in its own worktree onto the merge before it and gets its own merge commit,
+  version and landing. Only the last tests, on everything the batch holds, and
+  one fast-forward lands them all. Never build a second path for batches.
+- **THE LEAD REPAIRS; THE DAEMON DOES THE MECHANICAL WORK.** A conflict and a
+  failing suite go to the merge queue lead, by the ordinary repairs, in the
+  worktree of the merge that met them; never to the merges' own workspaces.
+- **THE DAEMON SCHEDULES NOTHING.** It chooses no merge for the lead. A lead that
+  does not choose is asked once more, then the user is told, and the queue waits.
+  By itself the daemon only closes merges the target carries already, and fails
+  the ones that cannot be merged at all.
+- **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
+  steps aside, the lead chooses the next at the start of the turn that fixes it,
+  and the fixed batch goes next, ahead of any new one, tested whole again.
+- **THE LEAD AIMS FOR 4 TO 8 MERGES A BATCH, AND PREFERS WHAT BELONGS TOGETHER**:
+  the same subsystem or feature, and the same parent (owner ruling, 2026-12-25).
 - **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
   merge placed behind another never goes before it, and the merge at the front
   may be passed over three times at most.
 - **ITS MERGES CONCLUDE AS IT LANDS**, whatever its deploy is at
   (`daemon/AGENTS.md`, "A landed merge is no longer in its queue").
-- **A BATCH LANDS ONLY AS IT WAS GATED.** A main branch that moved, a branch that
-  changed or a merge that left sends it back to its gate.
-- **A BATCH NOBODY REPAIRS IS TAKEN APART**: each of its merges lands alone, and
-  one that fails alone leaves the queue.
-- A merge a batch cannot hold (its branch landed already or is gone, its commits
-  are under another identity, its gate is to be profiled, it lands elsewhere
-  than the main branch) takes the ordinary path between batches.
+- **A BATCH LANDS ONLY AS IT WAS TESTED.** A main branch that moved, a branch that
+  changed or a merge that left has the merges after it brought in again.
+- **A BATCH THAT CANNOT BE REPAIRED ENDS**: its merges stay in line, and the
+  lead's next request says why. A batch of one fails as any merge does.
+- **ONLY THE BATCH AT WORK IS PURPLE** in the sidebar (rebasing, testing,
+  landing). One with the lead for a repair, or waiting, is grey.
+- A merge that lands elsewhere than the main branch is a batch of its own.
 
 ## A finished branch lands on master at once, with no question asked
 

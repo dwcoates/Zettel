@@ -290,7 +290,11 @@ type MergeQueueStatusBatchingOn struct {
 	//	*MergeQueueStatusBatchingOn_Idle
 	//	*MergeQueueStatusBatchingOn_Choosing
 	//	*MergeQueueStatusBatchingOn_Batch
-	Stage         isMergeQueueStatusBatchingOn_Stage `protobuf_oneof:"stage"`
+	Stage isMergeQueueStatusBatchingOn_Stage `protobuf_oneof:"stage"`
+	// The batches out of line while the lead fixes the tests they failed, in the
+	// order they left it, whatever the stage. Each goes back to the head ahead of
+	// any new one. (Added 2026-12-25.)
+	Repairing     []*MergeQueueStatusBatch `protobuf:"bytes,4,rep,name=repairing,proto3" json:"repairing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -359,6 +363,13 @@ func (x *MergeQueueStatusBatchingOn) GetBatch() *MergeQueueStatusBatch {
 	return nil
 }
 
+func (x *MergeQueueStatusBatchingOn) GetRepairing() []*MergeQueueStatusBatch {
+	if x != nil {
+		return x.Repairing
+	}
+	return nil
+}
+
 type isMergeQueueStatusBatchingOn_Stage interface {
 	isMergeQueueStatusBatchingOn_Stage()
 }
@@ -374,7 +385,7 @@ type MergeQueueStatusBatchingOn_Choosing struct {
 }
 
 type MergeQueueStatusBatchingOn_Batch struct {
-	// A batch is on its way to the main branch, or just landed.
+	// A batch is at the head, on its way to the main branch, or just landed.
 	Batch *MergeQueueStatusBatch `protobuf:"bytes,3,opt,name=batch,proto3,oneof"`
 }
 
@@ -425,7 +436,10 @@ func (*MergeQueueStatusBatchingIdle) Descriptor() ([]byte, []int) {
 type MergeQueueStatusBatchingChoosing struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When it was last asked, epoch ms. Never zero.
-	AskedAtMs     int64 `protobuf:"varint,1,opt,name=asked_at_ms,json=askedAtMs,proto3" json:"asked_at_ms,omitempty"`
+	AskedAtMs int64 `protobuf:"varint,1,opt,name=asked_at_ms,json=askedAtMs,proto3" json:"asked_at_ms,omitempty"`
+	// Whether it chose none though it was asked twice: the user was told, and the
+	// queue waits for its choice. (Added 2026-12-25.)
+	Unanswered    bool `protobuf:"varint,2,opt,name=unanswered,proto3" json:"unanswered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -467,12 +481,20 @@ func (x *MergeQueueStatusBatchingChoosing) GetAskedAtMs() int64 {
 	return 0
 }
 
+func (x *MergeQueueStatusBatchingChoosing) GetUnanswered() bool {
+	if x != nil {
+		return x.Unanswered
+	}
+	return false
+}
+
 // One batch. Its merges stay among the queue's entries until they conclude.
 type MergeQueueStatusBatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The merges' names, in landing order. Never empty.
 	Merges []string `protobuf:"bytes,1,rep,name=merges,proto3" json:"merges,omitempty"`
-	// Why the lead chose them; empty for a batch the daemon made itself.
+	// Why the lead chose them, or what the batch was made of when batching was
+	// turned on.
 	Why string `protobuf:"bytes,2,opt,name=why,proto3" json:"why,omitempty"`
 	// THE ARM IS THE BATCH'S STAGE.
 	//
@@ -579,7 +601,7 @@ type isMergeQueueStatusBatch_Stage interface {
 }
 
 type MergeQueueStatusBatch_Testing struct {
-	// Its merges are brought together and its full suite runs.
+	// Its merges are rebased one onto another, and its full suite runs.
 	Testing *MergeQueueStatusBatchTesting `protobuf:"bytes,3,opt,name=testing,proto3,oneof"`
 }
 
@@ -1206,8 +1228,7 @@ type MergeQueueStatusOffQueueCause_GaveUp struct {
 }
 
 type MergeQueueStatusOffQueueCause_DroppedFromBatch struct {
-	// The merge queue lead took it out of a batch, or it failed in a batch of
-	// its own. (Added 2026-12-25.)
+	// The merge queue lead took it out of its batch. (Added 2026-12-25.)
 	DroppedFromBatch *MergeQueueStatusOffQueueCauseDroppedFromBatch `protobuf:"bytes,12,opt,name=dropped_from_batch,json=droppedFromBatch,proto3,oneof"`
 }
 
@@ -2771,15 +2792,19 @@ const file_zettel_v1_merge_queue_status_proto_rawDesc = "" +
 	"\x03off\x18\x01 \x01(\v2&.zettel.v1.MergeQueueStatusBatchingOffH\x00R\x03off\x127\n" +
 	"\x02on\x18\x02 \x01(\v2%.zettel.v1.MergeQueueStatusBatchingOnH\x00R\x02onB\x06\n" +
 	"\x04mode\"\x1d\n" +
-	"\x1bMergeQueueStatusBatchingOff\"\xe9\x01\n" +
+	"\x1bMergeQueueStatusBatchingOff\"\xa9\x02\n" +
 	"\x1aMergeQueueStatusBatchingOn\x12=\n" +
 	"\x04idle\x18\x01 \x01(\v2'.zettel.v1.MergeQueueStatusBatchingIdleH\x00R\x04idle\x12I\n" +
 	"\bchoosing\x18\x02 \x01(\v2+.zettel.v1.MergeQueueStatusBatchingChoosingH\x00R\bchoosing\x128\n" +
-	"\x05batch\x18\x03 \x01(\v2 .zettel.v1.MergeQueueStatusBatchH\x00R\x05batchB\a\n" +
+	"\x05batch\x18\x03 \x01(\v2 .zettel.v1.MergeQueueStatusBatchH\x00R\x05batch\x12>\n" +
+	"\trepairing\x18\x04 \x03(\v2 .zettel.v1.MergeQueueStatusBatchR\trepairingB\a\n" +
 	"\x05stage\"\x1e\n" +
-	"\x1cMergeQueueStatusBatchingIdle\"B\n" +
+	"\x1cMergeQueueStatusBatchingIdle\"b\n" +
 	" MergeQueueStatusBatchingChoosing\x12\x1e\n" +
-	"\vasked_at_ms\x18\x01 \x01(\x03R\taskedAtMs\"\x8a\x03\n" +
+	"\vasked_at_ms\x18\x01 \x01(\x03R\taskedAtMs\x12\x1e\n" +
+	"\n" +
+	"unanswered\x18\x02 \x01(\bR\n" +
+	"unanswered\"\x8a\x03\n" +
 	"\x15MergeQueueStatusBatch\x12\x16\n" +
 	"\x06merges\x18\x01 \x03(\tR\x06merges\x12\x10\n" +
 	"\x03why\x18\x02 \x01(\tR\x03why\x12C\n" +
@@ -2965,47 +2990,48 @@ var file_zettel_v1_merge_queue_status_proto_depIdxs = []int32{
 	4,  // 9: zettel.v1.MergeQueueStatusBatchingOn.idle:type_name -> zettel.v1.MergeQueueStatusBatchingIdle
 	5,  // 10: zettel.v1.MergeQueueStatusBatchingOn.choosing:type_name -> zettel.v1.MergeQueueStatusBatchingChoosing
 	6,  // 11: zettel.v1.MergeQueueStatusBatchingOn.batch:type_name -> zettel.v1.MergeQueueStatusBatch
-	7,  // 12: zettel.v1.MergeQueueStatusBatch.testing:type_name -> zettel.v1.MergeQueueStatusBatchTesting
-	8,  // 13: zettel.v1.MergeQueueStatusBatch.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusBatchResolvingConflicts
-	9,  // 14: zettel.v1.MergeQueueStatusBatch.fixing_tests:type_name -> zettel.v1.MergeQueueStatusBatchFixingTests
-	10, // 15: zettel.v1.MergeQueueStatusBatch.landed:type_name -> zettel.v1.MergeQueueStatusBatchLanded
-	44, // 16: zettel.v1.MergeQueueStatusOffQueue.workspace:type_name -> workspace.v1.WorkspaceRef
-	14, // 17: zettel.v1.MergeQueueStatusOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
-	15, // 18: zettel.v1.MergeQueueStatusOffQueueCause.evicted:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseEvicted
-	16, // 19: zettel.v1.MergeQueueStatusOffQueueCause.dequeued:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDequeued
-	17, // 20: zettel.v1.MergeQueueStatusOffQueueCause.failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFailed
-	18, // 21: zettel.v1.MergeQueueStatusOffQueueCause.restart_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
-	19, // 22: zettel.v1.MergeQueueStatusOffQueueCause.daemon_shutdown:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
-	20, // 23: zettel.v1.MergeQueueStatusOffQueueCause.finish_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
-	21, // 24: zettel.v1.MergeQueueStatusOffQueueCause.ahead_did_not_land:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
-	22, // 25: zettel.v1.MergeQueueStatusOffQueueCause.backlogged_at_cold_gate:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
-	23, // 26: zettel.v1.MergeQueueStatusOffQueueCause.gave_up:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
-	24, // 27: zettel.v1.MergeQueueStatusOffQueueCause.dropped_from_batch:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDroppedFromBatch
-	26, // 28: zettel.v1.MergeQueueStatusAdvance.running:type_name -> zettel.v1.MergeQueueStatusAdvanceRunning
-	27, // 29: zettel.v1.MergeQueueStatusAdvance.paused:type_name -> zettel.v1.MergeQueueStatusAdvancePaused
-	28, // 30: zettel.v1.MergeQueueStatusAdvance.checking:type_name -> zettel.v1.MergeQueueStatusAdvanceChecking
-	29, // 31: zettel.v1.MergeQueueStatusAdvanceChecking.rolling_out:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
-	30, // 32: zettel.v1.MergeQueueStatusAdvanceChecking.assessing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
-	32, // 33: zettel.v1.MergeQueueStatusAdvanceChecking.fixing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingFixing
-	31, // 34: zettel.v1.MergeQueueStatusAdvanceChecking.escalated:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
-	44, // 35: zettel.v1.MergeQueueStatusAdvanceChecking.merge_queue_lead:type_name -> workspace.v1.WorkspaceRef
-	44, // 36: zettel.v1.MergeQueueStatusEntry.workspace:type_name -> workspace.v1.WorkspaceRef
-	34, // 37: zettel.v1.MergeQueueStatusEntry.stage:type_name -> zettel.v1.MergeQueueStatusEntryStage
-	39, // 38: zettel.v1.MergeQueueStatusEntryStage.waiting:type_name -> zettel.v1.MergeQueueStatusEntryStageWaiting
-	42, // 39: zettel.v1.MergeQueueStatusEntryStage.running:type_name -> zettel.v1.MergeQueueStatusEntryStageRunning
-	35, // 40: zettel.v1.MergeQueueStatusEntryStage.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
-	36, // 41: zettel.v1.MergeQueueStatusEntryStage.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
-	37, // 42: zettel.v1.MergeQueueStatusEntryStage.awaiting_repair:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
-	38, // 43: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair.slot:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
-	35, // 44: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
-	40, // 45: zettel.v1.MergeQueueStatusEntryStageWaiting.passed_over:type_name -> zettel.v1.MergeQueueStatusEntryStageWaitingPassedOver
-	41, // 46: zettel.v1.MergeQueueStatusEntryStageWaitingPassedOver.served_elsewhere:type_name -> zettel.v1.MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere
-	44, // 47: zettel.v1.MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere.workspace:type_name -> workspace.v1.WorkspaceRef
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	6,  // 12: zettel.v1.MergeQueueStatusBatchingOn.repairing:type_name -> zettel.v1.MergeQueueStatusBatch
+	7,  // 13: zettel.v1.MergeQueueStatusBatch.testing:type_name -> zettel.v1.MergeQueueStatusBatchTesting
+	8,  // 14: zettel.v1.MergeQueueStatusBatch.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusBatchResolvingConflicts
+	9,  // 15: zettel.v1.MergeQueueStatusBatch.fixing_tests:type_name -> zettel.v1.MergeQueueStatusBatchFixingTests
+	10, // 16: zettel.v1.MergeQueueStatusBatch.landed:type_name -> zettel.v1.MergeQueueStatusBatchLanded
+	44, // 17: zettel.v1.MergeQueueStatusOffQueue.workspace:type_name -> workspace.v1.WorkspaceRef
+	14, // 18: zettel.v1.MergeQueueStatusOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
+	15, // 19: zettel.v1.MergeQueueStatusOffQueueCause.evicted:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseEvicted
+	16, // 20: zettel.v1.MergeQueueStatusOffQueueCause.dequeued:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDequeued
+	17, // 21: zettel.v1.MergeQueueStatusOffQueueCause.failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFailed
+	18, // 22: zettel.v1.MergeQueueStatusOffQueueCause.restart_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
+	19, // 23: zettel.v1.MergeQueueStatusOffQueueCause.daemon_shutdown:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
+	20, // 24: zettel.v1.MergeQueueStatusOffQueueCause.finish_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
+	21, // 25: zettel.v1.MergeQueueStatusOffQueueCause.ahead_did_not_land:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
+	22, // 26: zettel.v1.MergeQueueStatusOffQueueCause.backlogged_at_cold_gate:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
+	23, // 27: zettel.v1.MergeQueueStatusOffQueueCause.gave_up:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
+	24, // 28: zettel.v1.MergeQueueStatusOffQueueCause.dropped_from_batch:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDroppedFromBatch
+	26, // 29: zettel.v1.MergeQueueStatusAdvance.running:type_name -> zettel.v1.MergeQueueStatusAdvanceRunning
+	27, // 30: zettel.v1.MergeQueueStatusAdvance.paused:type_name -> zettel.v1.MergeQueueStatusAdvancePaused
+	28, // 31: zettel.v1.MergeQueueStatusAdvance.checking:type_name -> zettel.v1.MergeQueueStatusAdvanceChecking
+	29, // 32: zettel.v1.MergeQueueStatusAdvanceChecking.rolling_out:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
+	30, // 33: zettel.v1.MergeQueueStatusAdvanceChecking.assessing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
+	32, // 34: zettel.v1.MergeQueueStatusAdvanceChecking.fixing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingFixing
+	31, // 35: zettel.v1.MergeQueueStatusAdvanceChecking.escalated:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
+	44, // 36: zettel.v1.MergeQueueStatusAdvanceChecking.merge_queue_lead:type_name -> workspace.v1.WorkspaceRef
+	44, // 37: zettel.v1.MergeQueueStatusEntry.workspace:type_name -> workspace.v1.WorkspaceRef
+	34, // 38: zettel.v1.MergeQueueStatusEntry.stage:type_name -> zettel.v1.MergeQueueStatusEntryStage
+	39, // 39: zettel.v1.MergeQueueStatusEntryStage.waiting:type_name -> zettel.v1.MergeQueueStatusEntryStageWaiting
+	42, // 40: zettel.v1.MergeQueueStatusEntryStage.running:type_name -> zettel.v1.MergeQueueStatusEntryStageRunning
+	35, // 41: zettel.v1.MergeQueueStatusEntryStage.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
+	36, // 42: zettel.v1.MergeQueueStatusEntryStage.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
+	37, // 43: zettel.v1.MergeQueueStatusEntryStage.awaiting_repair:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
+	38, // 44: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair.slot:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
+	35, // 45: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
+	40, // 46: zettel.v1.MergeQueueStatusEntryStageWaiting.passed_over:type_name -> zettel.v1.MergeQueueStatusEntryStageWaitingPassedOver
+	41, // 47: zettel.v1.MergeQueueStatusEntryStageWaitingPassedOver.served_elsewhere:type_name -> zettel.v1.MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere
+	44, // 48: zettel.v1.MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere.workspace:type_name -> workspace.v1.WorkspaceRef
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_merge_queue_status_proto_init() }

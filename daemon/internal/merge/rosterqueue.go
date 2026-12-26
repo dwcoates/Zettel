@@ -243,20 +243,11 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 		return
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
-	step := sidebar.BatchNone
-	if err == nil && mode.Batch != nil {
-		step, err = o.rosterBatchStep(ctx, repo, *mode.Batch)
-	}
 	if err != nil {
 		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not read the queue's batch, so the roster is not told the queue"),
 			logsite.Msg("the batch's read ended when its context was cancelled; the roster is not told the queue"),
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
-	}
-	// A BATCH'S FINISH IS THE QUEUE'S OWN WORK, not a hold of it: its merges draw
-	// their batch's step.
-	if mode.Batch.UnderWay() {
-		hold.finish = nil
 	}
 	queue := sidebar.MergeQueue{Repository: repository.ID, Pause: pause, DeployCheck: rosterDeployCheck(hold)}
 	for _, entry := range entries {
@@ -290,20 +281,16 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	if mode.Batch != nil {
-		for i := range line {
-			if mode.Batch.Has(line[i].Workspace) {
-				line[i].Batch = step
-			}
-		}
+	batches := rosterBatches(mode, entries)
+	for i := range line {
+		line[i].Batch = batches[line[i].Workspace]
 	}
 	// A BATCH'S MERGES LANDED WITH IT, and conclude one after another, so the
 	// queue itself says they landed until each says so.
-	if mode.Batch.Landed() && !mode.Batch.LandedAt.IsZero() {
-		for _, m := range mode.Batch.Members {
-			queue.Landed = append(queue.Landed, m.Workspace)
+	for _, b := range mode.Landed {
+		for _, m := range b.Members {
+			queue.Landed = append(queue.Landed, sidebar.LandedMerge{Workspace: m.Workspace, At: b.LandedAt})
 		}
-		queue.LandedAt = mode.Batch.LandedAt
 	}
 	queue.Line = line
 	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)
@@ -313,6 +300,9 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
+	for i := range remediating {
+		remediating[i].Batch = batches[remediating[i].Workspace]
+	}
 	queue.Remediating = remediating
 	deployCheck, err := o.rosterDeployCheck(ctx, repo)
 	if err != nil {
@@ -321,11 +311,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	// A BATCH'S FINISH IS THE QUEUE'S OWN WORK here too: its gate tests no
-	// deploy's fix, so the header names no deploy for it.
-	if !mode.Batch.UnderWay() {
-		queue.Mediation = deployCheck
-	}
+	queue.Mediation = deployCheck
 	if read.Deploying != nil {
 		queue.Deploying, err = o.rosterDeploying(ctx, *read.Deploying)
 	}

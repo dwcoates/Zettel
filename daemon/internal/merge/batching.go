@@ -10,30 +10,32 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/wsm"
 )
 
 // THE QUEUE'S BATCHING MODE (owner request, 2026-12-25). While it is on for a
 // repository, its queue lands several merges at once: the merge queue lead
-// chooses the next batch and its order, and the daemon does the rest. The
-// merges are brought together in the lead's worktree, their full suite runs
-// once, they land as one landing, and they deploy once.
+// chooses which come next and in what order, their full suite runs once, one
+// fast-forward lands them, and they deploy once.
 //
+//   - A BATCH'S MERGES ARE ORDINARY MERGES (owner ruling, 2026-12-25), run one
+//     after another by the ordinary admission (batchEntries) and the ordinary
+//     method (process.go). Each is rebased onto the one before it and gets its own
+//     merge commit, version and landing; the last one tests and lands them all
+//     (batchplace.go).
 //   - WHAT FAILS GOES TO THE LEAD, never to a merge's own workspace: a conflict
-//     between two merges, and a failing suite (batchrun.go).
-//   - THE NEXT BATCH IS ASKED FOR whenever the head would be admitted: after a
-//     deploy's approval, on a resume, and when the first merge joins an empty
-//     line (batchround.go).
-//   - A BATCH IS A FINISH OF THE LEAD'S (wsm.RemediationFinish): it is gated,
-//     landed and deployed by the steps every direct finish of the lead takes
-//     (remediationfinish.go), and holds the queue as one does. Which of the two a
-//     finish is, the batch under way says (wsm.QueueBatch.UnderWay).
+//     and a failing suite, by the ordinary repairs (fixer). A batch whose suite
+//     failed steps aside while the lead fixes it, and the next one runs
+//     meanwhile (stepAside); it goes back to the head, ahead of any new batch,
+//     once it is fixed.
+//   - THE DAEMON SCHEDULES NOTHING: every merge that lands waits for the lead to
+//     choose it (batchround.go). By itself it only closes the merges the main
+//     branch carries already, and fails the ones that cannot be merged at all
+//     (wsm.QueueBatching.Ending).
 //   - ITS MERGES CONCLUDE AS IT LANDS (owner ruling, 2026-12-25), one after
-//     another and whatever its deploy is at (concludesUnderHold), by the
-//     ordinary path, each finding its branch on the main branch already
-//     (run.alreadyOn), so everything a merge's end tells is told as ever.
+//     another and whatever its deploy is at (concludesUnderHold).
 
 const opBatching = "daemon.merge.batching"
 
@@ -51,10 +53,8 @@ const (
 // its members is set. It is carried in RefusalError.Fields under
 // BatchRefusalField.
 type BatchRefusal struct {
-	NotAsked     bool
-	NotRepairing bool
-	Unfinished   string
-	Merges       []RefusedBatchMerge
+	NotAsked bool
+	Merges   []RefusedBatchMerge
 }
 
 // BatchRefusalField names the refusal's place in RefusalError.Fields.
@@ -69,13 +69,8 @@ type RefusedBatchMerge struct {
 
 // refuseBatch refuses the word of lead WS as WHY says.
 func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
-	reason := "no batch is with you for repair"
-	switch {
-	case why.NotAsked:
-		reason = "the queue waits for no batch now: it was chosen already, the queue is held, or the time to answer passed"
-	case why.Unfinished != "":
-		reason = why.Unfinished
-	case len(why.Merges) > 0:
+	reason := "the queue waits for no batch now: it was chosen already, or none is asked for"
+	if len(why.Merges) > 0 {
 		said := make([]string, 0, len(why.Merges))
 		for _, m := range why.Merges {
 			line := m.Name + ": " + m.Why
@@ -93,9 +88,10 @@ func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
 
 // SetBatching implements Orchestrator.
 //
-// TURNING IT OFF TAKES A BATCH THAT HAS NOT LANDED APART: one with the lead for
-// repair once the lead's turn is over, and one being tested at its run's next
-// step. Its merges never left the line, so they land one at a time.
+// WHAT RUNS GOES ON EITHER WAY. Turning it on makes a batch of one of the merge at
+// the head, and of each one fixing its tests out of line (standingAsBatches).
+// Turning it off takes apart the batches that have not landed: their merges never
+// left the line, so each lands on its own.
 func (o *orchestrator) SetBatching(ctx context.Context, scope RepositoryScope, on bool) error {
 	log := o.deps.Log.Global()
 	repository, repo, err := o.scopedRepository(ctx, opBatching, "a merge queue's batching", scope)
@@ -114,28 +110,56 @@ func (o *orchestrator) SetBatching(ctx context.Context, scope RepositoryScope, o
 			return refuse(ArmNoMergeQueueLead, "", "the repository %s has no merge queue lead to choose its batches: its lifecycle config sets no deploy_checks", repository.Dir)
 		}
 	}
-	mode, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+	var standing wsm.QueueBatching
+	if on {
+		if standing, err = o.standingAsBatches(ctx, repo); err != nil {
+			log.Error(opBatching, "could not read what the queue runs, to keep it running once it batches", withField(fields, "error", err.Error()))
+			return err
+		}
+	}
+	if _, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
 		if m.Enabled == on {
 			return nil
 		}
-		// THE MODE STARTS FRESH EITHER WAY, but for a batch in the lead's
-		// worktree, which its run settles.
-		fresh := wsm.QueueBatching{Enabled: on}
-		if m.Batch.UnderWay() || m.Batch.Landed() {
-			fresh.Batch = m.Batch
-		}
-		*m = fresh
+		*m = wsm.QueueBatching{Enabled: on, Batch: standing.Batch, Repairing: standing.Repairing, Landed: m.Landed, Bases: m.Bases}
 		return nil
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
-	log.Info(opBatching, "set whether the queue lands its merges in batches", withField(fields, "batch_under_way", mode.Batch.UnderWay()))
-	if !on && mode.Batch.UnderWay() {
-		o.checkAgain(context.WithoutCancel(ctx))
-	}
+	log.Info(opBatching, "set whether the queue lands its merges in batches", fields)
 	o.kick(repo)
 	return nil
+}
+
+// standingAsBatches answers what REPO's queue works on as batches of one: the
+// merge at its head, and the ones fixing their tests out of line. One no batch can
+// hold goes back to its place in line at its next step.
+func (o *orchestrator) standingAsBatches(ctx context.Context, repo wsm.RepoKey) (wsm.QueueBatching, error) {
+	var out wsm.QueueBatching
+	entries, err := o.deps.DB.MergeQueue(ctx, repo)
+	if err != nil {
+		return out, err
+	}
+	for _, entry := range entries {
+		fixing := entry.State == wsm.MergeRemediating && entry.Aside == wsm.MergeAsideTests
+		if !fixing && (entry.State != wsm.MergeAdmitted || out.Batch != nil) {
+			continue
+		}
+		m, ending, err := o.batchable(ctx, wsm.QueueBatching{}, entry)
+		if err != nil {
+			return out, err
+		}
+		if ending != "" {
+			continue
+		}
+		batch := wsm.QueueBatch{Members: []wsm.BatchMember{m.member()}, Why: "it was running when batching was turned on", ChosenAt: o.deps.Now(), Target: m.target}
+		if fixing {
+			out.Repairing = append(out.Repairing, batch)
+		} else {
+			out.Batch = &batch
+		}
+	}
+	return out, nil
 }
 
 // updateBatching changes REPO's batching mode by CHANGE.
@@ -147,64 +171,57 @@ func (o *orchestrator) updateBatching(ctx context.Context, repo wsm.RepoKey, cha
 	return mode, nil
 }
 
-// batchUnderWay answers the batch in the worktree of REPO's lead, nil when none
-// is, and the mode it belongs to.
-func (o *orchestrator) batchUnderWay(ctx context.Context, repo wsm.RepoKey) (*wsm.QueueBatch, wsm.QueueBatching, error) {
-	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
-	if err != nil {
-		return nil, mode, fmt.Errorf("merge: reading the batching mode of %s: %w", repo, err)
-	}
-	if !mode.Batch.UnderWay() {
-		return nil, mode, nil
-	}
-	return mode.Batch, mode, nil
-}
-
-// landedBatchOf answers the batch finish F landed, nil when F landed a fix of
-// the lead's own.
-func (o *orchestrator) landedBatchOf(ctx context.Context, f wsm.RemediationFinish) (*wsm.QueueBatch, error) {
-	mode, err := o.deps.DB.QueueBatchingOf(ctx, f.Repo)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading the batch %s landed: %w", f.Workspace, err)
-	}
-	if !mode.Batch.Landed() || mode.Batch.LandedHead != f.LandedHead {
-		return nil, nil
-	}
-	return mode.Batch, nil
-}
-
-// batchAdmissible answers the entries of ENTRIES the ordinary admission takes
-// while MODE batches: the merges of a batch that landed, which only conclude and
-// so go first, and then the ones that take the ordinary path.
-func batchAdmissible(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) []wsm.MergeQueueEntry {
-	out := make([]wsm.MergeQueueEntry, 0, len(entries))
-	var direct []wsm.MergeQueueEntry
+// batchEntries answers the entries of ENTRIES, REPO's queue, that the admission may
+// take while it batches as MODE says: the merges that only conclude, and then the
+// one its batch runs next (batchWalk). The next batch is due when it answers none
+// that can run.
+func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) ([]wsm.MergeQueueEntry, error) {
+	var ends []wsm.MergeQueueEntry
 	for _, entry := range entries {
-		switch {
-		case mode.Batch.Landed() && mode.Batch.Has(entry.Workspace):
-			out = append(out, entry)
-		case slices.Contains(mode.Direct, entry.Workspace):
-			direct = append(direct, entry)
+		landed, err := o.landedMember(ctx, repo, mode, entry.Workspace)
+		if err != nil {
+			return nil, err
+		}
+		if landed != nil || slices.Contains(mode.Ending, entry.Workspace) {
+			ends = append(ends, entry)
 		}
 	}
-	return append(out, direct...)
+	if _, found, _ := nextInLine(ends, o.awayOf); found || mode.Batch == nil {
+		return ends, nil
+	}
+	walk, found, err := o.walkOf(ctx, repo, *mode.Batch, entries)
+	if err != nil || !found {
+		return nil, err
+	}
+	next := entries[slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == walk.next.Workspace })]
+	// THE MERGE IT LANDS AFTER IS IN THE BATCH BEFORE IT, which is what it waited
+	// for.
+	for _, m := range walk.members {
+		if m.Workspace == next.Workspace {
+			break
+		}
+		if m.Workspace == next.WaitsOn {
+			next.WaitsOn = ""
+		}
+	}
+	return []wsm.MergeQueueEntry{next}, nil
 }
 
-// concludesUnderHold answers the merges of REPO's landed batch that conclude
-// while the queue is held for its last deploy, front first: each only finds its
-// branch on the main branch and closes its workspace. None is answered while the
-// queue is paused or a handover holds it, which stop everything, nor while
-// another merge holds the head.
+// concludesUnderHold answers the merges of REPO's landed batches that conclude
+// while the queue is held for its last deploy, front first: each only tells its
+// landing and closes its workspace. None is answered while the queue is paused or
+// a handover holds it, which stop everything, nor while another merge holds the
+// head.
 //
 // ONLY A BRANCH THAT IS STILL WHAT LANDED: one with commits made since has more
-// to land, and waits for the hold's end as any merge does.
+// to land, and waits for the hold's end as any merge does (landedMember).
 func (o *orchestrator) concludesUnderHold(ctx context.Context, repo wsm.RepoKey) ([]wsm.MergeQueueEntry, error) {
 	stopped, err := o.held(ctx, repo, func(deployHold) bool { return false })
 	if err != nil || stopped {
 		return nil, err
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
-	if err != nil || !mode.Batch.Landed() {
+	if err != nil || len(mode.Landed) == 0 {
 		return nil, err
 	}
 	entries, err := o.deps.DB.MergeQueue(ctx, repo)
@@ -213,25 +230,23 @@ func (o *orchestrator) concludesUnderHold(ctx context.Context, repo wsm.RepoKey)
 	}
 	var out []wsm.MergeQueueEntry
 	for _, entry := range entries {
-		at := slices.IndexFunc(mode.Batch.Members, func(m wsm.BatchMember) bool { return m.Workspace == entry.Workspace })
-		if at < 0 {
-			if entry.State == wsm.MergeAdmitted {
-				return nil, nil
-			}
-			continue
-		}
-		member := mode.Batch.Members[at]
-		fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "branch": member.Branch, "landed": member.Head}
-		head, err := o.deps.Git.ResolveRef(ctx, string(repo), member.Branch)
+		landed, err := o.landedMember(ctx, repo, mode, entry.Workspace)
 		if err != nil {
-			o.deps.Log.Global().Error(opBatching, "could not read the branch of a landed batch's merge; it concludes once its deploy lets the queue go", dlog.WithCause(fields, err))
+			o.deps.Log.Global().Error(opBatching, "could not read the branch of a landed batch's merge; it concludes once its deploy lets the queue go", dlog.WithCause(
+				dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace)}, err))
 			continue
 		}
-		if head != member.Head {
-			o.deps.Log.Global().Info(opBatching, "a landed batch's merge has new commits on its branch; it waits for its deploy to let the queue go", withField(fields, "head", head))
+		if landed != nil {
+			out = append(out, entry)
 			continue
 		}
-		out = append(out, entry)
+		if mode.LandedBatchOf(entry.Workspace) != nil {
+			o.deps.Log.Global().Info(opBatching, "a landed batch's merge has new commits on its branch; it waits for its deploy to let the queue go", dlog.Context{
+				"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace)})
+		}
+		if entry.State == wsm.MergeAdmitted {
+			return nil, nil
+		}
 	}
 	return out, nil
 }
@@ -249,25 +264,6 @@ func (o *orchestrator) resumeAmong(entries []wsm.MergeQueueEntry) (ids.Workspace
 	return "", false
 }
 
-// batchVersion is how the landing of BATCH moves the version: by the highest
-// part of its members, with every member's line on the one changelog line. The
-// part is "none" when no member moves it.
-func batchVersion(batch wsm.QueueBatch) (part, line string) {
-	part = "none"
-	said := make([]string, 0, len(batch.Members))
-	for _, m := range batch.Members {
-		if m.Part == semver.Minor.String() || (m.Part != "" && part == "none") {
-			part = m.Part
-		}
-		text := strings.TrimSpace(m.ChangelogLine)
-		if text == "" {
-			text = m.Name
-		}
-		said = append(said, strings.TrimRight(text, "."))
-	}
-	return part, strings.Join(said, "; ")
-}
-
 // batchNames are BATCH's members' names, in landing order.
 func batchNames(batch wsm.QueueBatch) []string {
 	out := make([]string, 0, len(batch.Members))
@@ -283,9 +279,10 @@ type BatchStage int
 const (
 	// BatchTesting: its merges are brought together and tested, or land.
 	BatchTesting BatchStage = iota + 1
-	// BatchResolvingConflicts: the lead resolves a conflict between two merges.
+	// BatchResolvingConflicts: the lead resolves a conflict of one of its merges.
 	BatchResolvingConflicts
-	// BatchFixingTests: the lead repairs anything else.
+	// BatchFixingTests: the lead fixes the tests it failed, or it waits for the
+	// lead to.
 	BatchFixingTests
 	// BatchLanded: it landed; its deploy is checked and its merges conclude.
 	BatchLanded
@@ -297,8 +294,13 @@ type BatchingStatus struct {
 	// AskedAt is when the lead was last asked for a batch it has not chosen,
 	// zero when none is asked for.
 	AskedAt time.Time
-	// Batch is the batch at hand, nil for none.
+	// Unanswered is whether the lead chose none though it was asked twice.
+	Unanswered bool
+	// Batch is the batch at the head, or the last one that landed while none is;
+	// nil for neither.
 	Batch *BatchStatus
+	// Repairing are the batches whose tests the lead fixes while others run.
+	Repairing []BatchStatus
 }
 
 // BatchStatus is one batch as the status answers it.
@@ -306,7 +308,7 @@ type BatchStatus struct {
 	Merges []string
 	Why    string
 	Stage  BatchStage
-	// Resolving names what the conflict came in with, at
+	// Resolving names the merge whose conflict the lead resolves, at
 	// BatchResolvingConflicts; Landed is the commit it landed as, at BatchLanded.
 	Resolving, Landed string
 }
@@ -322,56 +324,69 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 	}
 	out := BatchingStatus{On: true}
 	if mode.Request != nil {
-		out.AskedAt = mode.Request.AskedAt
+		out.AskedAt, out.Unanswered = mode.Request.AskedAt, mode.Request.Unanswered
 	}
-	if mode.Batch != nil {
-		stage, err := o.batchStageOf(ctx, repo, *mode.Batch)
-		if err != nil {
-			return BatchingStatus{}, err
-		}
-		out.Batch = &BatchStatus{Merges: batchNames(*mode.Batch), Why: mode.Batch.Why, Stage: stage, Resolving: mode.Batch.Resolving, Landed: mode.Batch.LandedHead}
+	status := func(b wsm.QueueBatch, stage BatchStage) BatchStatus {
+		return BatchStatus{Merges: batchNames(b), Why: b.Why, Stage: stage, Landed: b.LandedHead}
+	}
+	switch {
+	case mode.Batch != nil:
+		at := status(*mode.Batch, BatchTesting)
+		at.Stage, at.Resolving = o.batchStageOf(*mode.Batch)
+		out.Batch = &at
+	case len(mode.Landed) > 0 && mode.Request == nil:
+		at := status(mode.Landed[len(mode.Landed)-1], BatchLanded)
+		out.Batch = &at
+	}
+	for _, b := range mode.Repairing {
+		out.Repairing = append(out.Repairing, status(b, BatchFixingTests))
 	}
 	return out, nil
 }
 
-// batchStageOf answers where BATCH of REPO stands: its finish says whether it is
-// with the lead for repair.
-func (o *orchestrator) batchStageOf(ctx context.Context, repo wsm.RepoKey, batch wsm.QueueBatch) (BatchStage, error) {
-	if batch.Landed() {
-		return BatchLanded, nil
+// batchStageOf answers where BATCH, at the head, stands, by the step of the merge
+// of it that runs, and the merge whose conflict the lead resolves.
+func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, resolving string) {
+	for _, m := range batch.Members {
+		r, running := o.runFor(m.Workspace)
+		if !running {
+			continue
+		}
+		switch r.currentStep() {
+		case footer.StepConflictResolution:
+			return BatchResolvingConflicts, m.Name
+		case footer.StepFixing:
+			return BatchFixingTests, ""
+		}
 	}
-	if !batch.Started {
-		return BatchTesting, nil
-	}
-	fixing, err := o.queueFinishAt(ctx, repo, wsm.RemediationFixing)
-	switch {
-	case err != nil:
-		return 0, err
-	case fixing == nil:
-		return BatchTesting, nil
-	case batch.Resolving != "":
-		return BatchResolvingConflicts, nil
-	}
-	return BatchFixingTests, nil
+	return BatchTesting, ""
 }
 
-// rosterBatchStep is BATCH of REPO's step as the sidebar draws its merges.
-func (o *orchestrator) rosterBatchStep(ctx context.Context, repo wsm.RepoKey, batch wsm.QueueBatch) (sidebar.BatchStep, error) {
-	stage, err := o.batchStageOf(ctx, repo, batch)
-	if err != nil {
-		return sidebar.BatchNone, err
+// rosterBatches answers where the batch of each merge in one stands as the sidebar
+// draws it, given MODE and the queue's stored ENTRIES.
+func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]sidebar.BatchStep {
+	out := map[ids.WorkspaceID]sidebar.BatchStep{}
+	mark := func(b wsm.QueueBatch, step sidebar.BatchStep) {
+		for _, m := range b.Members {
+			out[m.Workspace] = step
+		}
 	}
-	switch stage {
-	case BatchTesting:
-		return sidebar.BatchTesting, nil
-	case BatchResolvingConflicts:
-		return sidebar.BatchResolvingConflicts, nil
-	case BatchFixingTests:
-		return sidebar.BatchFixingTests, nil
-	case BatchLanded:
-		return sidebar.BatchLanded, nil
+	for _, b := range mode.Landed {
+		mark(b, sidebar.BatchLanded)
 	}
-	panic(fmt.Sprintf("merge: the batch of %s stands at no stage (%d)", repo, int(stage)))
+	for _, b := range mode.Repairing {
+		step := sidebar.BatchWaiting
+		if slices.ContainsFunc(entries, func(e wsm.MergeQueueEntry) bool {
+			return b.Has(e.Workspace) && e.Slot == wsm.MergeSlotFixingTests
+		}) {
+			step = sidebar.BatchFixingTests
+		}
+		mark(b, step)
+	}
+	if mode.Batch != nil {
+		mark(*mode.Batch, sidebar.BatchRunning)
+	}
+	return out
 }
 
 // closestNames answers up to three of NAMES nearest to NAME, the nearest first,

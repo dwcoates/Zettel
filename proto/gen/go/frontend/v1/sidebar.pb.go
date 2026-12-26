@@ -12766,9 +12766,10 @@ type RosterRowQueue_Github struct {
 }
 
 type RosterRowQueue_AwaitingRepair struct {
-	// The merge waits past its place in line: out of line for its turn to fix
-	// its tests while another merge fixes its own, or suspended at its step
-	// while the queue's last deploy is checked. Nothing of it runs, so its row is drawn
+	// The merge is past its place in line, and the queue does nothing for it now:
+	// out of line for its turn to fix its tests while another merge fixes its own,
+	// suspended at its step while the queue's last deploy is checked, or in a batch
+	// whose tests or conflict the merge queue lead repairs. Its row is drawn
 	// grey, dot and name, as a waiting merge's is, with its word. It draws no
 	// place and is never dragged.
 	AwaitingRepair *RosterRowQueueAwaitingRepair `protobuf:"bytes,5,opt,name=awaiting_repair,json=awaitingRepair,proto3,oneof"`
@@ -12784,11 +12785,12 @@ func (*RosterRowQueue_Github) isRosterRowQueue_Standing() {}
 
 func (*RosterRowQueue_AwaitingRepair) isRosterRowQueue_Standing() {}
 
-// A merge waiting past its place in line: its turn to fix its tests, or the end
-// of the queue's deploy check.
+// A merge past its place in line that the queue does nothing for now.
 type RosterRowQueueAwaitingRepair struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The word, always "waiting".
+	// What it waits for, drawn verbatim: "waiting" for its turn to fix its tests or
+	// the end of the queue's deploy check, and, for a merge of a batch, "fixing
+	// tests", "resolving conflicts" or "paused" too.
 	Word          *RosterRowQueueWord `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

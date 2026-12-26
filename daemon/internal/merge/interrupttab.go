@@ -43,7 +43,15 @@ func (o *orchestrator) InterruptTab(ctx context.Context, requester ids.Workspace
 		return false, refusal
 	}
 	fields["merging_workspace"] = string(ws)
-	running, err := o.deps.InterruptTurn(ctx, ws)
+	// A REPAIR'S TURN MAY BE THE MERGE QUEUE LEAD'S (fixer).
+	fixer := ws
+	if r, runs := o.runFor(ws); runs && (tab.Row.ID == rowConflictResolution || tab.Row.ID == rowTestsRunFixing) {
+		r.mu.Lock()
+		fixer = r.prog.fixerFor(ws)
+		r.mu.Unlock()
+	}
+	fields["fixer"] = string(fixer)
+	running, err := o.deps.InterruptTurn(ctx, fixer)
 	if err != nil {
 		log.Error(op, "could not stop the turn the merge tab draws", withField(fields, "error", err.Error()))
 		return false, err

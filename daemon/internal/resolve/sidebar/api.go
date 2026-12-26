@@ -405,11 +405,16 @@ type MergeQueue struct {
 	// holds the queue's head from its landing's teardown (merge.deployHold),
 	// so no merge in line is admitted beside it.
 	Deploying *QueueEntry
-	// Landed are the merges of the queue's landed batch, in landing order, and
-	// LandedAt when it landed: the queue's header counts each from its landing,
-	// though its workspace records it only as it concludes.
-	Landed   []ids.WorkspaceID
-	LandedAt time.Time
+	// Landed are the merges of the queue's landed batches: the queue's header
+	// counts each from its landing, though its workspace records it only as it
+	// concludes.
+	Landed []LandedMerge
+}
+
+// LandedMerge is a merge that landed with its batch, and when.
+type LandedMerge struct {
+	Workspace ids.WorkspaceID
+	At        time.Time
 }
 
 // LineWorkspaces answers the workspace each merge in line runs in, front
@@ -468,9 +473,9 @@ type QueueEntry struct {
 	// Repair is what a merge out of line is doing (MergeQueue.Remediating),
 	// QueueRepairNone for one in line.
 	Repair QueueRepair
-	// Batch is where the batch the merge is landed in stands, BatchNone for a
-	// merge in none. A merge of a batch runs nothing of its own, so it is not
-	// Admitted until the batch landed, and is drawn at the batch's work.
+	// Batch is where the batch the merge is in stands, BatchNone for a merge in
+	// none. A batch's merges run one after another and land together, so each is
+	// drawn at its batch's work, whichever of them runs.
 	Batch BatchStep
 	// Stages are the merge's stages so far, read from its ledger, as the
 	// row's detail panel draws them (frontend.v1.RosterRowDetail.merge_stages).
@@ -484,12 +489,14 @@ type BatchStep int
 const (
 	// BatchNone is no batch.
 	BatchNone BatchStep = iota
-	// BatchTesting: its merges are brought together and tested, or land.
-	BatchTesting
-	// BatchResolvingConflicts: the merge queue lead resolves a conflict in it.
-	BatchResolvingConflicts
-	// BatchFixingTests: the merge queue lead repairs anything else in it.
+	// BatchRunning: it is at the head, and stands at the step of the merge of it
+	// that runs.
+	BatchRunning
+	// BatchFixingTests: the merge queue lead fixes its tests while others run.
 	BatchFixingTests
+	// BatchWaiting: it waits for the lead to fix its tests, or, fixed, for the
+	// head.
+	BatchWaiting
 	// BatchLanded: it landed, and its merges wait to conclude one by one.
 	BatchLanded
 )

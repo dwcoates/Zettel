@@ -144,9 +144,13 @@ func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.Workspa
 // after another, so the last may conclude past it, and is not told twice.
 func (o *orchestrator) landedInBatch(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
-	if err != nil || !mode.Batch.Landed() || !mode.Batch.Has(ws) {
+	if err != nil {
 		return false, err
 	}
-	landings, _, err := o.deps.DB.MergeLandingsIn(ctx, repo, mode.Batch.LandedAt, o.deps.Now())
+	batch := mode.LandedBatchOf(ws)
+	if batch == nil {
+		return false, nil
+	}
+	landings, _, err := o.deps.DB.MergeLandingsIn(ctx, repo, batch.LandedAt, o.deps.Now())
 	return slices.ContainsFunc(landings, func(l wsm.MergeLanding) bool { return l.Workspace == ws }), err
 }

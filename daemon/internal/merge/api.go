@@ -114,8 +114,7 @@ type Orchestrator interface {
 	ObserveTestRun(ctx context.Context, dir string, workspace ids.WorkspaceID, units []*testrunv1.TestRunUnitEnded)
 	// RecordDirectLanding records a landing land-direct.sh made on a
 	// repository's main branch, classified by the daemon's own state, and
-	// answers the path recorded: the queue's for a batch's landing, which its
-	// finish records (landings.go).
+	// answers the path recorded (landings.go).
 	RecordDirectLanding(ctx context.Context, report DirectLanding) (wsm.LandingPath, error)
 	// LandingAwaitsJudgment reports whether WS's landing on its repository's
 	// main branch is told by its deploy's end: the repository checks its
@@ -174,11 +173,9 @@ type Orchestrator interface {
 	SetBatching(ctx context.Context, scope RepositoryScope, on bool) error
 	// ChooseBatch is merge queue lead WS's choice of the next batch it was asked
 	// for: the merges NAMES, in landing order, because WHY (batchround.go).
-	// RepairBatch says the repair of the batch it was handed is done, and
-	// DropFromBatch takes one merge of it off the queue, because WHY
-	// (batchrun.go). Each is refused ArmNotMergeQueueLead or ArmBatchRefused.
+	// DropFromBatch takes one merge of a batch that is not landed off the queue,
+	// because WHY (batchrun.go). Each is refused ArmNotMergeQueueLead or ArmBatchRefused.
 	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, why string) error
-	RepairBatch(ctx context.Context, ws ids.WorkspaceID) error
 	DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names,
 	// durably: its deploys keep running their pre- and

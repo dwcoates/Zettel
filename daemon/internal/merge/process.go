@@ -40,6 +40,9 @@ import (
 //	           non-fast-forward merge commit of the gated branch is made onto
 //	           the tip in a scratch tree, and the target is fast-forwarded to it.
 //
+// A merge of a batch the merge queue lead chose takes the same steps on the merge
+// before it, which is its tip here; batchplace.go holds what differs.
+//
 // THE TARGET NEVER CARRIES AN UNGATED COMMIT. The branch is rebased onto the
 // exact tip the merge commit is made on, so the merge commit's tree IS the tree
 // the gate passed; a target that moved is never merged onto, only started over
@@ -47,10 +50,14 @@ import (
 // moved it in between.
 
 // process runs the Emacs-repo method, starting over for as long as the target
-// moves under it.
+// moves under it. A merge whose turn in its batch is not now goes back to its
+// place in line (errNotItsTurn).
 func (r *run) process(ctx context.Context) (outcome, error) {
 	for {
 		out, again, err := r.attempt(ctx)
+		if errors.Is(err, errNotItsTurn) {
+			return outcome{abandoned: CauseBatchMoved}, nil
+		}
 		if err != nil || !again {
 			return out, err
 		}
@@ -80,14 +87,31 @@ func (r *run) attempt(ctx context.Context) (outcome, bool, error) {
 	if targetBranch == "" {
 		return outcome{}, false, fmt.Errorf("merge: the merge target %s has no branch checked out to land on", target)
 	}
-	tip, err := r.git.ResolveRef(ctx, target, "HEAD")
+	member, ending, err := r.placeInBatch(ctx)
 	if err != nil {
-		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip: %w", target, err)
+		return outcome{}, false, err
+	}
+	if member != nil {
+		out, err := r.concludeLanded(ctx, *member, targetBranch)
+		return out, false, err
+	}
+	tip, err := r.targetTip(ctx)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	if r.batch != nil {
+		tip = r.batch.onto
 	}
 	// A BRANCH ALREADY ON THE TARGET HAS LANDED: there is nothing to rebase,
 	// gate or commit.
-	if out, landed, err := r.concludeIfLanded(ctx, tip, targetBranch); err != nil || landed {
+	if out, landed, err := r.concludeOn(ctx, tip, targetBranch); err != nil || landed {
 		return out, false, err
+	}
+	if ending {
+		return outcome{}, false, r.notEnding(ctx)
+	}
+	if err := r.takeBase(ctx, tip); err != nil {
+		return outcome{}, false, err
 	}
 	if gaveUp, err := r.rebase(ctx, tip, targetBranch); err != nil || gaveUp != nil {
 		if gaveUp != nil {
@@ -115,7 +139,7 @@ func (r *run) targetTip(ctx context.Context) (string, error) {
 // target left can never land (owner ruling, 2026-10-12); otherwise the gate
 // runs on tip, from fixing attempt fromAttempt.
 func (r *run) goOnAfterResumedStep(ctx context.Context, tip, targetBranch string, fromAttempt int) (outcome, bool, error) {
-	now, err := r.targetTip(ctx)
+	now, err := r.landsOn(ctx)
 	if err != nil {
 		return outcome{}, false, err
 	}
@@ -132,7 +156,7 @@ func (r *run) goOnAfterResumedStep(ctx context.Context, tip, targetBranch string
 func (r *run) rebaseOntoMoved(ctx context.Context, tip, now, targetBranch string, fromAttempt int) (outcome, bool, error) {
 	r.o.log(ctx, r.ws).Info("daemon.merge.resume", "the target moved while the merge was suspended; it rebases onto the new tip before it goes on", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "target": targetBranch, "rebased_on": tip, "tip": now})
-	if out, landed, err := r.concludeIfLanded(ctx, now, targetBranch); err != nil || landed {
+	if out, landed, err := r.concludeOn(ctx, now, targetBranch); err != nil || landed {
 		if landed {
 			r.retireTestRun(ctx, "the target's new tip already carries the branch's work")
 		}
@@ -149,15 +173,20 @@ func (r *run) rebaseOntoMoved(ctx context.Context, tip, now, targetBranch string
 }
 
 // afterRebase is the attempt once its branch stands on tip: the gate (with its
-// fixing attempts from fromAttempt on), then the commit. resumeTests runs the
+// fixing attempts from fromAttempt on), then the commit; or, for a merge another
+// of its batch follows, its merge into the batch, which that one tests (bringIn). resumeTests runs the
 // first gate in the tests round the record left live rather than a new one.
 func (r *run) afterRebase(ctx context.Context, tip, targetBranch string, fromAttempt int, resumeTests bool) (outcome, bool, error) {
+	if r.batch != nil && !r.batch.last {
+		return r.bringIn(ctx, tip, targetBranch)
+	}
 	head, gaveUp, err := r.testAndFix(ctx, tip, targetBranch, fromAttempt, resumeTests)
-	if err != nil || gaveUp != nil {
-		if gaveUp != nil {
-			return *gaveUp, false, nil
-		}
+	if err != nil {
 		return outcome{}, false, err
+	}
+	if gaveUp != nil {
+		out, err := r.testsGaveUp(ctx, *gaveUp)
+		return out, false, err
 	}
 	return r.commit(ctx, tip, head, targetBranch)
 }
@@ -201,11 +230,12 @@ func (r *run) resumeAttempt(ctx context.Context, res *progressDoc) (outcome, boo
 			out, again, err, _ := finish(gaveUp, err)
 			return out, again, err
 		}
-		now, err := r.targetTip(ctx)
+		now, err := r.landsOn(ctx)
 		if err != nil {
+			r.retireTestRun(ctx, "the resumed merge could not go on to its gate")
 			return outcome{}, false, err
 		}
-		if now != tip {
+		if now != tip || (r.batch != nil && !r.batch.last) {
 			// A GATE ON A TIP THE TARGET LEFT can never land: the merge goes
 			// back to the rebase step first (owner ruling, 2026-10-12).
 			round := r.activeRound()
@@ -218,9 +248,15 @@ func (r *run) resumeAttempt(ctx context.Context, res *progressDoc) (outcome, boo
 			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "round": r.activeRound().n, "attempt": res.FixAttempt})
 		return r.afterRebase(ctx, tip, targetBranch, res.FixAttempt, true)
 	case TabFixes:
+		if _, err := r.landsOn(ctx); err != nil {
+			return outcome{}, false, err
+		}
 		if gaveUp, err := r.resumeFix(ctx, res, targetBranch); err != nil || gaveUp != nil {
-			out, again, err, _ := finish(gaveUp, err)
-			return out, again, err
+			if gaveUp != nil {
+				out, err := r.testsGaveUp(ctx, *gaveUp)
+				return out, false, err
+			}
+			return outcome{}, false, err
 		}
 		return r.goOnAfterResumedStep(ctx, tip, targetBranch, res.FixAttempt)
 	default:
@@ -408,6 +444,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		if err != nil || gaveUp != nil || resolved.Tip == tip {
 			return gaveUp, err
 		}
+		r.settledOn(resolved.Tip)
 		r.o.log(ctx, r.ws).Info(op, "the resolved rebase is continued and kept; the branch now rebases from its resolved commits onto the target's new tip", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "worktree": dir, "resolved_tip": resolved.Tip, "onto": tip})
 	}
@@ -519,6 +556,9 @@ func (r *run) continueResolved(ctx context.Context, targetBranch string, resolve
 // THE REBASE'S RECORD NAMES THE TIP, THE COMMITS AND THE BRANCH'S HEAD
 // BEFORE IT: a resume reads where git stopped against exactly these.
 func (r *run) recordRebase(ctx context.Context, targetBranch, tip, head string, commits []gitclient.Commit) error {
+	if err := r.keepBase(ctx, tip); err != nil {
+		return err
+	}
 	return r.checkpoint(ctx, TabRebasing, func(d *progressDoc) {
 		d.TargetBranch, d.Tip, d.BranchHead = targetBranch, tip, head
 		d.Commits, d.Replayed = toCommitDocs(commits), 0
@@ -658,6 +698,16 @@ func (r *run) keptCommits(ctx context.Context, p *replay, tip, targetBranch stri
 	switch {
 	case !empty && declared == "":
 		return nil, nil
+	case empty && declared != "" && r.onAnotherMerge():
+		// WHAT CARRIES THE WORK HAS NOT LANDED, so the branch keeps it.
+		if err := r.git.RestoreBranchHead(ctx, dir, p.head); err != nil {
+			return nil, fmt.Errorf("merge: putting %s back at %s, whose work another merge of its batch brings: %w", branch, short(p.head), err)
+		}
+		if _, err := r.o.deps.DB.ClearResolvedRebase(ctx, r.repo, r.ws); err != nil {
+			return nil, fmt.Errorf("merge: clearing the resolved rebase of %s, whose work another merge of its batch brings: %w", branch, err)
+		}
+		r.settleRebasing(ctx, p, "another merge of the batch brings this work already")
+		return nil, r.leaveEmptyHanded(ctx)
 	case empty && declared != "":
 		return r.declaredLanded(ctx, tip, targetBranch, withField(fields, "declared", declared)), nil
 	case !empty:
@@ -1119,7 +1169,7 @@ func (r *run) resumeConflict(ctx context.Context, p *replay, tip, targetBranch s
 	if err != nil {
 		return nil, err
 	}
-	close, err := r.reattachTurn(ctx, ids.TurnID(res.Turn), text, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR)
+	close, err := r.reattachRepair(ctx, res, text, AsideForConflicts)
 	if err != nil {
 		return nil, err
 	}
@@ -1135,6 +1185,7 @@ func (r *run) resumeConflict(ctx context.Context, p *replay, tip, targetBranch s
 // gated head, or the failed outcome. resumeTests runs the first gate in the
 // tests round a restart left live.
 func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAttempt int, resumeTests bool) (string, *outcome, error) {
+	from := r.testedFrom(tip)
 	for attempt := fromAttempt; ; attempt++ {
 		head, err := r.git.ResolveRef(ctx, r.subject.dir, r.subject.branch)
 		if err != nil {
@@ -1174,13 +1225,13 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			r.failedHead, r.failedArchive = "", ""
 		}
 		if attempt == fromAttempt && !resumeTests {
-			reused, err := r.reuseTested(ctx, tip, head)
+			reused, err := r.reuseTested(ctx, from, head)
 			if err != nil {
 				return "", nil, err
 			}
 			if reused {
 				r.fixesUsed = 0
-				if out := r.handoverIncompatible(ctx, tip, head); out != nil {
+				if out := r.handoverIncompatible(ctx, from, head); out != nil {
 					return "", out, nil
 				}
 				return head, nil, nil
@@ -1216,7 +1267,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		if err := checkpoint(phase); err != nil {
 			return "", nil, err
 		}
-		verdict, err := r.gatePhases(ctx, round, tip, head, checkpoint)
+		verdict, err := r.gatePhases(ctx, round, from, head, checkpoint)
 		if err == nil {
 			err = stillWanted(ctx)
 		}
@@ -1240,9 +1291,9 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			if err != nil {
 				return "", nil, fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
 			}
-			r.tested = &testedDoc{Base: tip, Head: head, Tree: tree, Own: true}
+			r.tested = &testedDoc{Base: from, Head: head, Tree: tree, Own: true}
 			// THE SUITES PASSED, SO THE HANDOVER IS CHECKED (handovergate.go).
-			if out := r.handoverIncompatible(ctx, tip, head); out != nil {
+			if out := r.handoverIncompatible(ctx, from, head); out != nil {
 				return "", out, nil
 			}
 			return head, nil, nil
@@ -1258,6 +1309,15 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			return "", gaveUp, err
 		}
 		r.fixesUsed = attempt + 1
+		// A MERGE TAKEN OUT OF THE BATCH during its repair leaves nothing to test
+		// here: the batch is brought together without it first.
+		if r.batch != nil {
+			if now, err := r.landsOn(ctx); err != nil {
+				return "", nil, err
+			} else if now != tip || !r.batch.last {
+				return "", nil, errNotItsTurn
+			}
+		}
 	}
 }
 
@@ -1544,13 +1604,20 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 		if err != nil {
 			return false, fmt.Errorf("merge: composing the commit brief: %w", err)
 		}
+		fixer, err := r.fixer(ctx)
+		if err != nil {
+			return false, err
+		}
+		if text, err = r.forLead(ctx, fixer, text, ""); err != nil {
+			return false, err
+		}
 		turn := wsm.NewTurnID()
 		if ask.tab != "" {
-			if err := r.checkpoint(ctx, ask.tab, func(d *progressDoc) { d.Turn = string(turn) }); err != nil {
+			if err := r.checkpoint(ctx, ask.tab, func(d *progressDoc) { d.Turn, d.Fixer = string(turn), string(fixer) }); err != nil {
 				return false, err
 			}
 		}
-		if _, err := r.o.submitThen(ctx, r.ws, turn, text, ask.origin, nil); err != nil {
+		if _, err := r.o.submitThen(ctx, fixer, turn, text, ask.origin, nil); err != nil {
 			return false, err
 		}
 		if err := stillWanted(ctx); err != nil {
@@ -1586,7 +1653,7 @@ func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch stri
 	if err != nil {
 		return nil, err
 	}
-	close, err := r.reattachTurn(ctx, ids.TurnID(res.Turn), text, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)
+	close, err := r.reattachRepair(ctx, res, text, AsideForTests)
 	if err != nil {
 		return nil, err
 	}
@@ -1601,7 +1668,11 @@ func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch stri
 // session where it is: the merge repairs again, or resumes, on the repair's
 // model.
 func (r *run) settledOnTheQueuesModel(ctx context.Context, out *outcome, err error) (*outcome, error) {
-	if err == nil {
+	// THE MERGE QUEUE LEAD, which repairs a batch, keeps its own model.
+	r.mu.Lock()
+	own := r.prog.fixerFor(r.ws) == r.ws
+	r.mu.Unlock()
+	if err == nil && own {
 		r.o.backToEnqueueModel(ctx, r.ws)
 	}
 	return out, err
@@ -1623,12 +1694,11 @@ func failedSuites(suites []*frontendv1.FeedMergeTestSuite) []string {
 // began, which starts the process over on its new tip.
 func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outcome, bool, error) {
 	const op = "daemon.merge.commit"
-	target := r.subject.targetDir
-	now, err := r.git.ResolveRef(ctx, target, "HEAD")
+	now, err := r.landsOn(ctx)
 	if err != nil {
-		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip before committing: %w", target, err)
+		return outcome{}, false, err
 	}
-	if now != tip {
+	if now != tip || (r.batch != nil && !r.batch.last) {
 		r.o.log(ctx, r.ws).Info(op, "the target moved since the rebase began; the merge starts over on its new tip", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "rebased_on": tip, "tip": now})
 		return outcome{}, true, nil
@@ -1647,34 +1717,14 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBranch string) (outcome, bool, error) {
 	const op = "daemon.merge.commit"
 	target := r.subject.targetDir
-	message := fmt.Sprintf("merge(%s): %s", targetBranch, r.subject.branch)
-	r.setStep(ctx, footer.StepCommitting, func(f *footer.MergeFacts) { f.Line = committingLine(message) })
-	r.upsert(round, committingTab(round.live(), message))
-	settle := func(failure string) {
-		r.upsert(round, committingTab(round.settled(r.o.nowMS(), failure), message))
-		outcome := "succeeded"
-		if failure != "" {
-			outcome = "failed"
-		}
-		r.closeTab(ctx, round, outcome)
-	}
-	tree, err := r.makeTree(ctx, tip)
+	message := mergeMessage(targetBranch, r.subject.branch)
+	settle := r.drawCommitting(ctx, round, message)
+	commit, failure, err := r.mergeOnto(ctx, tip, head, message)
+	defer r.dropTree(ctx)
 	if err != nil {
-		settle("the merge commit's scratch tree could not be made")
+		settle(failure)
 		return outcome{}, false, err
 	}
-	defer r.dropTree(ctx)
-	result, err := r.git.MergeNoFF(ctx, tree, head, message)
-	if err != nil {
-		settle("the merge commit could not be made")
-		return outcome{}, false, fmt.Errorf("merge: making the merge commit of %s onto %s: %w", short(head), short(tip), err)
-	}
-	if result.Landed == nil {
-		settle("the merge commit conflicted")
-		return outcome{}, false, fmt.Errorf("merge: the merge commit of the rebased %s onto the tip it was rebased on conflicted in %s",
-			r.subject.branch, strings.Join(result.Conflicted, ", "))
-	}
-	commit := result.Landed.SHA
 	// NOTHING LANDS UNDER ANOTHER IDENTITY (identity.go): every commit the
 	// fast-forward would bring in, the merge commit included, is the global
 	// identity's.
@@ -1710,6 +1760,46 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 	return out, false, err
 }
 
+// mergeMessage is the message of the merge commit bringing BRANCH into
+// TARGETBRANCH.
+func mergeMessage(targetBranch, branch string) string {
+	return fmt.Sprintf("merge(%s): %s", targetBranch, branch)
+}
+
+// drawCommitting draws ROUND as making the merge commit MESSAGE, and answers what
+// settles it: by the failure it is told, or as done for none.
+func (r *run) drawCommitting(ctx context.Context, round tabRound, message string) (settle func(failure string)) {
+	r.setStep(ctx, footer.StepCommitting, func(f *footer.MergeFacts) { f.Line = committingLine(message) })
+	r.upsert(round, committingTab(round.live(), message))
+	return func(failure string) {
+		r.upsert(round, committingTab(round.settled(r.o.nowMS(), failure), message))
+		outcome := "succeeded"
+		if failure != "" {
+			outcome = "failed"
+		}
+		r.closeTab(ctx, round, outcome)
+	}
+}
+
+// mergeOnto makes the merge commit of the rebased HEAD onto TIP in the run's
+// scratch tree, which the caller drops, and moves no branch. A FAILURE is said in
+// the words its round settles on, beside the error.
+func (r *run) mergeOnto(ctx context.Context, tip, head, message string) (commit, failure string, err error) {
+	tree, err := r.makeTree(ctx, tip)
+	if err != nil {
+		return "", "the merge commit's scratch tree could not be made", err
+	}
+	result, err := r.git.MergeNoFF(ctx, tree, head, message)
+	if err != nil {
+		return "", "the merge commit could not be made", fmt.Errorf("merge: making the merge commit of %s onto %s: %w", short(head), short(tip), err)
+	}
+	if result.Landed == nil {
+		return "", "the merge commit conflicted", fmt.Errorf("merge: the merge commit of the rebased %s onto the tip it was rebased on conflicted in %s",
+			r.subject.branch, strings.Join(result.Conflicted, ", "))
+	}
+	return result.Landed.SHA, "", nil
+}
+
 // landed reads what a merge commit targetBranch now carries brought in, and
 // tags it with the merge's version, counted from base: the tip it landed on, or
 // the target's tip when a resume finds the merge already landed.
@@ -1717,7 +1807,13 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 // It answers an error only for the daemon's exit while tagging, which stops
 // the step before its landing is recorded (tagVersion).
 func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (outcome, error) {
-	version, err := r.tagVersion(ctx, commit, base)
+	// THE MERGES BEFORE IT IN ITS BATCH LANDED WITH IT, and take their versions
+	// first (batchLanded).
+	brought, err := r.batchLanded(ctx, commit, base)
+	if err != nil {
+		return outcome{}, err
+	}
+	version, err := r.tagVersion(ctx, r.source.Version, commit, base)
 	if err != nil {
 		return outcome{}, err
 	}
@@ -1733,7 +1829,7 @@ func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (ou
 			dlog.KeyWorkspaceID: string(r.ws), "commit": commit, "error": err.Error()})
 		commits = nil
 	}
-	return outcome{landed: commit, target: targetBranch, commits: commits, version: version}, nil
+	return outcome{landed: commit, target: targetBranch, commits: append(brought, commits...), version: version}, nil
 }
 
 // resumeCommit goes on with a committing step a restart interrupted. What the
@@ -1755,7 +1851,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	if err != nil {
 		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip: %w", target, err)
 	}
-	message := fmt.Sprintf("merge(%s): %s", res.TargetBranch, branch)
+	message := mergeMessage(res.TargetBranch, branch)
 	carried, err := r.targetCarries(ctx, now, res)
 	if err != nil {
 		return outcome{}, false, err
@@ -1778,7 +1874,10 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	if head != res.Head {
 		return *r.contradiction(ctx, fmt.Sprintf("%s is at %s, not at the gated head %s the record commits", branch, short(head), short(res.Head))), false, nil
 	}
-	if now != res.Tip {
+	if now, err = r.landsOn(ctx); err != nil {
+		return outcome{}, false, err
+	}
+	if now != res.Tip || (r.batch != nil && !r.batch.last) {
 		r.o.log(ctx, r.ws).Info(op, "the target moved since the rebase began; the merge starts over on its new tip", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "rebased_on": res.Tip, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), "the target moved; the merge starts over on its new tip"), message))

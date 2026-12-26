@@ -19,8 +19,7 @@ import (
 // between two of its steps, one row per repository that ever turned it on.
 //
 // IT IS ADDITIVE: a table the previous build never names. That build, taking a
-// queue back mid-batch, reads the batch's finish as an ordinary finish of the
-// lead's and its merges as ordinary merges in line.
+// queue back mid-batch, reads the batch's merges as ordinary merges in line.
 const queueBatchingDDL = `
 CREATE TABLE merge_queue_batching (
   repo_key   TEXT PRIMARY KEY,
@@ -41,25 +40,81 @@ type QueueBatching struct {
 	// PassedOver counts, by workspace, the batches a waiting merge was left out
 	// of since it joined the line.
 	PassedOver map[WorkspaceID]int `json:"passed_over,omitempty"`
-	// Alone are the merges of a batch that was taken apart, each to be landed
-	// in a batch of its own.
-	Alone []WorkspaceID `json:"alone,omitempty"`
-	// Direct are the merges that take the queue's ordinary path while the mode
-	// is on: ones the main branch carries already, which only conclude, and ones
-	// no lead could be had to batch.
-	Direct []WorkspaceID `json:"direct,omitempty"`
+	// Ending are the merges in line that only end: ones the main branch carries
+	// already, which conclude, and ones that cannot be merged at all, which fail
+	// as any merge does. No batch holds them.
+	Ending []WorkspaceID `json:"ending,omitempty"`
+	// Bases are, by workspace, what a merge's own commits stand on while its
+	// branch stands rebased on another merge of a batch, which the main branch
+	// may never carry.
+	Bases map[WorkspaceID]BatchBase `json:"bases,omitempty"`
+	// Ended is the last batch that ended without landing, told to the lead with
+	// its next request; nil when there is nothing to tell.
+	Ended *BatchEnded `json:"ended,omitempty"`
 	// Request is the choice the lead was asked for, nil when none stands.
 	Request *BatchRequest `json:"request,omitempty"`
-	// Batch is the batch being landed, nil when none is.
+	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
+	// Repairing are the batches whose tests failed and that stepped aside while
+	// the lead fixes them, in the order they did. Each goes back to the head,
+	// ahead of any new batch, once its last merge is back in line.
+	Repairing []QueueBatch `json:"repairing,omitempty"`
+	// Landed are the batches that landed, the newest last: the newest always,
+	// and an older one while a merge of it still stands in line to conclude.
+	Landed []QueueBatch `json:"landed,omitempty"`
+}
+
+// LandedBatchOf answers the landed batch holding WS, nil when none does.
+func (m *QueueBatching) LandedBatchOf(ws WorkspaceID) *QueueBatch {
+	for i := range m.Landed {
+		if m.Landed[i].Has(ws) {
+			return &m.Landed[i]
+		}
+	}
+	return nil
+}
+
+// BatchBase is what a merge's own commits stand on. A rebase that is cut
+// leaves the branch on either commit, so both are kept until the next one.
+type BatchBase struct {
+	// Base is the commit they stood on before the last rebase, and Next the one
+	// that rebase put them on.
+	Base string `json:"base"`
+	Next string `json:"next"`
+}
+
+// BatchEnded is a batch that ended without landing, its merges left in line.
+type BatchEnded struct {
+	Names []string  `json:"names"`
+	Why   string    `json:"why"`
+	At    time.Time `json:"at"`
+}
+
+// BatchOf answers the batch holding WS, the one at the head or one being
+// repaired, nil when none does.
+func (m *QueueBatching) BatchOf(ws WorkspaceID) *QueueBatch {
+	if m.Batch.Has(ws) {
+		return m.Batch
+	}
+	for i := range m.Repairing {
+		if m.Repairing[i].Has(ws) {
+			return &m.Repairing[i]
+		}
+	}
+	return nil
 }
 
 // Prune forgets what the mode remembers of merges STANDING says stand in line no
 // more. What the lead was told stays, so its next request says what left.
 func (m *QueueBatching) Prune(standing func(WorkspaceID) bool) {
 	gone := func(ws WorkspaceID) bool { return !standing(ws) }
-	m.Alone = slices.DeleteFunc(m.Alone, gone)
-	m.Direct = slices.DeleteFunc(m.Direct, gone)
+	m.Ending = slices.DeleteFunc(m.Ending, gone)
+	if last := len(m.Landed) - 1; last > 0 {
+		older := slices.DeleteFunc(m.Landed[:last:last], func(b QueueBatch) bool {
+			return !slices.ContainsFunc(b.Members, func(member BatchMember) bool { return standing(member.Workspace) })
+		})
+		m.Landed = append(older, m.Landed[last])
+	}
 	for ws := range m.PassedOver {
 		if gone(ws) {
 			delete(m.PassedOver, ws)
@@ -79,50 +134,31 @@ type BatchRequest struct {
 	Turn TurnID `json:"turn"`
 	// AskedAt is when it was asked, and asked again when reminded.
 	AskedAt time.Time `json:"asked_at"`
-	// Reminded is whether the lead was asked a second time.
-	Reminded bool `json:"reminded,omitempty"`
+	// Reminded is whether the lead was asked a second time, and Unanswered
+	// whether it chose nothing then either: the user was told, and the request
+	// stands until the lead answers it.
+	Reminded   bool `json:"reminded,omitempty"`
+	Unanswered bool `json:"unanswered,omitempty"`
+	// Repairing is whether the request was given at the start of the turn that
+	// repairs a batch, which runs on once it is answered.
+	Repairing bool `json:"repairing,omitempty"`
 }
 
 // QueueBatch is the merges landed together, in landing order.
 type QueueBatch struct {
 	// Members are the merges, in landing order. Never empty.
 	Members []BatchMember `json:"members"`
-	// Why is the reason the lead gave, empty for a batch the daemon made.
-	Why string `json:"why,omitempty"`
-	// ByLead is whether the lead chose it, rather than the daemon.
-	ByLead bool `json:"by_lead,omitempty"`
+	// Why is the reason the lead gave.
+	Why string `json:"why"`
 	// ChosenAt is when it was chosen.
 	ChosenAt time.Time `json:"chosen_at"`
-	// Started is whether the batch was put in the lead's worktree, its finish
-	// (RemediationFinish) carrying it from there.
-	Started bool `json:"started,omitempty"`
-	// Base is the main branch's tip the members were brought together on. Empty
-	// has them brought together from the main branch's tip, whatever the lead's
-	// worktree holds.
-	Base string `json:"base,omitempty"`
-	// Kept is the ref holding what an earlier bringing together came to, the
-	// lead's repairs included, empty when nothing was given up.
-	Kept string `json:"kept,omitempty"`
-	// Resolving names what the conflict the lead was handed came in with: a
-	// member, or the main branch. Empty when no conflict stands.
-	Resolving string `json:"resolving,omitempty"`
-	// ConflictRounds counts the conflicts handed to the lead, and FixRounds
-	// every other repair.
-	ConflictRounds int `json:"conflict_rounds,omitempty"`
-	FixRounds      int `json:"fix_rounds,omitempty"`
-	// Reminded is whether the lead, stopped at a repair without an answer, was
-	// asked again since the repair was handed to it.
-	Reminded bool `json:"reminded,omitempty"`
-	// Dissolving is why the batch is being taken apart, empty while it is not:
-	// recorded before its finish ends, so a cut one is finished being taken
-	// apart. GivenUp is whether that is for a failure nobody repaired.
-	Dissolving string `json:"dissolving,omitempty"`
-	GivenUp    bool   `json:"given_up,omitempty"`
+	// Target is the checkout the batch lands in, empty for the repository's main
+	// one.
+	Target string `json:"target,omitempty"`
 	// LandedHead is the commit the batch landed as, empty before it lands.
 	LandedHead string `json:"landed_head,omitempty"`
 	// LandedAt is when it landed: the landing instant of every member, which
-	// concludes on its own just after. Zero before the batch
-	// lands, and for one a build before this field landed.
+	// concludes on its own just after. Zero before the batch lands.
 	LandedAt time.Time `json:"landed_at,omitzero"`
 }
 
@@ -131,8 +167,12 @@ type BatchMember struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Name      string      `json:"name"`
 	Branch    string      `json:"branch"`
-	// Head is the commit brought into the batch, empty before it is.
-	Head string `json:"head,omitempty"`
+	// Base is the commit the branch was rebased onto in this batch, Head the
+	// branch rebased there, and MergeCommit the merge of it into the batch. All
+	// are empty until the merge is brought in.
+	Base        string `json:"base,omitempty"`
+	Head        string `json:"head,omitempty"`
+	MergeCommit string `json:"merge_commit,omitempty"`
 	// Part and ChangelogLine are how the merge moves the version, empty for one
 	// whose request named neither.
 	Part          string `json:"part,omitempty"`
@@ -145,10 +185,6 @@ type BatchMember struct {
 func (b *QueueBatch) Has(ws WorkspaceID) bool {
 	return b != nil && slices.ContainsFunc(b.Members, func(m BatchMember) bool { return m.Workspace == ws })
 }
-
-// UnderWay reports whether the batch is in the lead's worktree and has not
-// landed: the lead's finish is this batch's, never a fix of its own.
-func (b *QueueBatch) UnderWay() bool { return b != nil && b.Started && b.LandedHead == "" }
 
 // Landed reports whether the batch landed and its members only conclude.
 func (b *QueueBatch) Landed() bool { return b != nil && b.LandedHead != "" }
@@ -191,6 +227,11 @@ func scanQueueBatching(row *sql.Row) (QueueBatching, error) {
 		return QueueBatching{}, fmt.Errorf("wsm: decode a queue's batching state: %w", err)
 	}
 	out.Enabled = enabled
+	// AN EARLIER BUILD KEPT A LANDED BATCH AT THE HEAD.
+	if out.Batch.Landed() {
+		out.Landed = append(out.Landed, *out.Batch)
+		out.Batch = nil
+	}
 	return out, nil
 }
 
@@ -213,7 +254,8 @@ func (s *store) UpdateQueueBatching(ctx context.Context, repo RepoKey, at time.T
 		if err := change(&mode); err != nil {
 			return err
 		}
-		if mode.Batch != nil && len(mode.Batch.Members) == 0 {
+		if mode.Batch != nil && len(mode.Batch.Members) == 0 ||
+			slices.ContainsFunc(mode.Repairing, func(b QueueBatch) bool { return len(b.Members) == 0 }) {
 			return errEmptyBatch
 		}
 		state, err := json.Marshal(mode)

@@ -685,7 +685,7 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}}}})
 		}, field: "batching.mode"},
 		{name: "a batch from the user", check: func() *connect.Error {
-			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}}})
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "x"}}}}})
 		}, field: "requester"},
 		{name: "a batch saying nothing", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{}}})

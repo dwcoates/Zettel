@@ -130,21 +130,33 @@ func contextWords(does wsm.QueueContextOptimization) string {
 // batches stands, empty for one that lands them one at a time, every queue's
 // default.
 func batchingWords(now time.Time, b merge.BatchingStatus) string {
-	switch {
-	case !b.On:
+	if !b.On {
 		return ""
-	case b.Batch == nil && b.AskedAt.IsZero():
-		return "on, no batch at hand"
-	case b.Batch == nil:
-		return "the merge queue lead chooses the next batch, asked " + ago(now, b.AskedAt)
 	}
+	said := "on, no batch at hand"
+	switch {
+	case b.Batch != nil:
+		said = batchWords(*b.Batch)
+	case b.Unanswered:
+		said = "the queue waits for the merge queue lead to choose the next batch, last asked " + ago(now, b.AskedAt)
+	case !b.AskedAt.IsZero():
+		said = "the merge queue lead chooses the next batch, asked " + ago(now, b.AskedAt)
+	}
+	for _, repairing := range b.Repairing {
+		said += "; out of line, " + batchWords(repairing)
+	}
+	return said
+}
+
+// batchWords says which merges batch B lands together and what it is at.
+func batchWords(b merge.BatchStatus) string {
 	step := map[merge.BatchStage]string{
 		merge.BatchTesting:            "testing",
-		merge.BatchResolvingConflicts: "the merge queue lead resolves a conflict with " + b.Batch.Resolving,
-		merge.BatchFixingTests:        "the merge queue lead repairs it",
+		merge.BatchResolvingConflicts: "the merge queue lead resolves a conflict of " + b.Resolving,
+		merge.BatchFixingTests:        "the merge queue lead fixes its tests",
 		merge.BatchLanded:             "landed, its deploy is checked",
-	}[b.Batch.Stage]
-	return fmt.Sprintf("%d %s together (%s), %s", len(b.Batch.Merges), plural(len(b.Batch.Merges), "merge", "merges"), strings.Join(b.Batch.Merges, ", "), step)
+	}[b.Stage]
+	return fmt.Sprintf("%d %s together (%s), %s", len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }
 
 // pauser says who paused a queue, and why when the host did.

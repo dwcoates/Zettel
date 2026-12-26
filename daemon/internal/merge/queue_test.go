@@ -3558,31 +3558,3 @@ func TestThePumpDropsTheAdmissionsClaimWhenItsRunEnds(t *testing.T) {
 		t.Fatal("the claim outlived the run it was taken for")
 	}
 }
-
-func TestAQueueThatBatchesAdmitsOnlyWhatABatchCannotHold(t *testing.T) {
-	tests := []struct {
-		name       string
-		direct     []ids.WorkspaceID
-		want       ids.WorkspaceID
-		wantBriefs int
-	}{
-		{name: "with nothing of its own to admit it asks for a batch", wantBriefs: 1},
-		{name: "a merge a batch cannot hold is admitted past the others", direct: []ids.WorkspaceID{"ws-beta"}, want: "ws-beta"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := batching(t, "alpha", "beta")
-			setMode(t, h, func(m *wsm.QueueBatching) { m.Direct = tt.direct })
-			leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "alpha", "beta")}})
-
-			// Act
-			admitted, _, found, err := h.o.admitFront(context.Background(), scopedKey(h))
-
-			// Assert
-			if err != nil || admitted != tt.want || found != (tt.want != "") || len(briefsTo(h)) != tt.wantBriefs {
-				t.Fatalf("admitFront = (%q, %v, %v) with briefs %v; want %q and %d briefs", admitted, found, err, briefsTo(h), tt.want, tt.wantBriefs)
-			}
-		})
-	}
-}

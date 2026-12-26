@@ -189,19 +189,8 @@ func (o *orchestrator) pauseRepos(ctx context.Context, op string, repos []wsm.Re
 		return errors.Join(suspended, o.redrawPaused(ctx, op, changed))
 	}
 	redrawn := o.redrawPaused(ctx, op, changed)
-	batch := false
 	for _, repo := range repos {
 		o.kick(repo)
-		// A BATCH THE PAUSE STOPPED AT ITS STEP is its lead's finish, which a
-		// pass takes up (batchPaused).
-		underWay, _, err := o.batchUnderWay(ctx, repo)
-		if err != nil {
-			return errors.Join(redrawn, err)
-		}
-		batch = batch || underWay != nil
-	}
-	if batch {
-		o.checkAgain(context.WithoutCancel(ctx))
 	}
 	return redrawn
 }
@@ -341,8 +330,11 @@ func (o *orchestrator) stopRecordedTurn(ctx context.Context, op string, ws ids.W
 		o.deps.Log.Global().Info(op, "the merge's turn belongs to a step that reads an interrupt as the user's; it is left to finish", fields)
 		return nil
 	}
-	turn := ids.TurnID(doc.Turn)
-	closes, err := o.deps.DB.TurnCloses(ctx, ws, []ids.TurnID{turn})
+	// THE TURN RUNS IN THE SESSION IT WAS HANDED TO: the merge queue lead's, for a
+	// merge of a batch.
+	turn, fixer := ids.TurnID(doc.Turn), doc.fixerFor(ws)
+	fields["fixer"] = string(fixer)
+	closes, err := o.deps.DB.TurnCloses(ctx, fixer, []ids.TurnID{turn})
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read whether the merge's turn ended", withField(fields, "error", err.Error()))
 		return fmt.Errorf("merge: hard stop: read the close of %q's turn: %w", ws, err)
@@ -363,7 +355,7 @@ func (o *orchestrator) stopRecordedTurn(ctx context.Context, op string, ws ids.W
 			withField(fields, "error", err.Error()))
 		return fmt.Errorf("merge: hard stop: record the stopped turn of %q: %w", ws, err)
 	}
-	return o.interruptFor(ctx, op, ws, "a merge's "+doc.Step+" turn")
+	return o.interruptFor(ctx, op, fixer, "a merge's "+doc.Step+" turn")
 }
 
 // interruptFor interrupts the turn running in WS's session for the hard stop;
@@ -538,9 +530,19 @@ const (
 	// (causeFailed, whose off-queue arm and queue change it shares) for the
 	// user to answer the gate and requeue it.
 	CauseColdGateAnswerFailed AbandonCause = causeFailed
-	// CauseBatchDropped is a merge the merge queue lead took out of a batch, or
-	// that failed in a batch of its own (batchrun.go).
+	// CauseBatchDropped is a merge the merge queue lead took out of its batch
+	// (batchrun.go).
 	CauseBatchDropped AbandonCause = "dropped_from_batch"
+	// CauseInBatch is a merge brought into its batch, which lands with the batch's
+	// last merge (bringIn). As CauseColdGate it is no end of the merge: it goes
+	// back to its place in line, and concludes once the batch landed.
+	CauseInBatch AbandonCause = "in_batch"
+	// CauseBatchMoved is a merge admitted for a batch that changed before it was
+	// brought in (errNotItsTurn): it goes back to its place in line.
+	CauseBatchMoved AbandonCause = "batch_moved"
+	// CauseBatchEnded is a merge whose batch's failing tests could not be repaired
+	// (testsGaveUp): it goes back to its place in line, to be chosen again.
+	CauseBatchEnded AbandonCause = "batch_ended"
 	// CausePromptStepAside is a waiting merge stepping off its queue for an
 	// imperative prompt its workspace was sent (stepaside.go). The request
 	// stands off the queue, and the workspace's next turn end puts it back in
@@ -591,6 +593,9 @@ var abandonSummaries = map[AbandonCause]string{
 	CauseColdGate:             "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was waiting in the queue",
 	CauseBatchDropped:         "the merge queue lead took this merge out of its batch",
+	CauseInBatch:              "this merge is in its batch; it waits at its place in line for the batch to land",
+	CauseBatchMoved:           "this merge's batch changed; it waits at its place in line",
+	CauseBatchEnded:           "this merge's batch could not be landed; it waits at its place in line for the next one",
 	CausePromptStepAside:      "the workspace was sent an imperative prompt, so this merge stepped off the queue until the workspace has done the work",
 	CauseColdGateAnswerFailed: "the queue could not answer the workspace's cold gate by a compaction; the merge left the queue, and the gate stands for the user to answer before the merge is requeued",
 }
@@ -609,6 +614,10 @@ var runningSummaries = map[AbandonCause]string{
 	CauseDisabled:             "the workspace was disabled while this merge was running; it waits at its place in line until the workspace is enabled, and runs again from its start",
 	CauseColdGate:             "the workspace's session parked at its cold gate while this merge was running; it waits at its place in line until the gate is passed, and runs again from its start",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was running",
+	CauseBatchDropped:         "the merge queue lead took this merge out of its batch while it was running",
+	CauseInBatch:              "this merge was brought into its batch; it waits at its place in line for the batch's tests, and lands with them",
+	CauseBatchMoved:           "this merge's batch changed while it was running; it waits at its place in line",
+	CauseBatchEnded:           "the tests of this merge's batch could not be repaired; it waits at its place in line for the merge queue lead to choose again",
 }
 
 // releases reports whether C is a RELEASE the user or the operator asked for
@@ -629,9 +638,14 @@ func (c AbandonCause) returnsSession() bool {
 }
 
 // requeues reports whether C puts the merge back at its place in line rather
-// than ending it (CauseColdGate, CauseDisabled): its run and its bubble end, its entry stays.
+// than ending it: its run and its bubble end, its entry stays.
 func (c AbandonCause) requeues() bool {
-	return c == CauseColdGate || c == CauseDisabled
+	return c == CauseColdGate || c == CauseDisabled || c.batches()
+}
+
+// batches reports whether C puts the merge back in line for its batch's sake.
+func (c AbandonCause) batches() bool {
+	return c == CauseInBatch || c == CauseBatchMoved || c == CauseBatchEnded
 }
 
 // gives reports whether FIRST, the abandonment standing on a merge (empty
@@ -1955,15 +1969,18 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		o.failBehind(ctx, repo, failed)
 		return "", nil, false, nil
 	}
-	// A QUEUE THAT BATCHES admits only what needs no batch (batchAdmissible);
-	// with none of those to admit, its next batch is due (batchround.go).
+	// A QUEUE THAT BATCHES admits its batch's merges, one after another, and what
+	// only ends (batchEntries); with none of those to admit, its next batch is due
+	// (batchround.go).
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil {
 		return "", nil, false, err
 	}
 	if mode.Enabled && !stopped {
 		waiting := len(entries) > 0
-		entries = batchAdmissible(mode, entries)
+		if entries, err = o.batchEntries(ctx, repo, mode, entries); err != nil {
+			return "", nil, false, err
+		}
 		if _, found, _ := nextInLine(entries, o.awayOf); !found {
 			batchDue = waiting
 			return "", nil, false, nil

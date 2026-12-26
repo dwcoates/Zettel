@@ -32,6 +32,12 @@ const theBound = 4
 func checked(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
+	checksDeploys(h)
+	return h
+}
+
+// checksDeploys has H's repository check its deploys, with every brief of a check.
+func checksDeploys(h *harness) {
 	h.config.DeployChecks = &repoconfigv1.DeployChecks{RemediationsBeforeEscalation: theBound}
 	h.briefs[BriefDeployIntake] = []string{"occasion", "ending", "window_started", "gate_log", "digest"}
 	h.briefs[BriefDeployEscalation] = []string{"repo_dir", "deploy_started", "summary", "problems", "old_problems"}
@@ -44,7 +50,6 @@ func checked(t *testing.T) *harness {
 	// A CHECK IS TOLD AFTER ITS DEPLOY BEGAN, so its window runs forward from
 	// the deploy's start to the clock (wsm.RecordDeployCheckWindow).
 	h.now = deployStarted.Add(time.Minute)
-	return h
 }
 
 // deployCheckKey is the queue key the harness's registered repository resolves
