@@ -1128,6 +1128,7 @@ func (q *queue) finishStage(ws ids.WorkspaceID, stage *bounceStage, runErr error
 			pending.kept = true
 		} else {
 			state.bounce = nil
+			q.returned.Notify()
 			if moveWaits {
 				state.bounce = &pendingBounce{waitsOn: serving, move: pending.move}
 			}
@@ -1365,6 +1366,7 @@ func (q *queue) EndKeptDrain(ws ids.WorkspaceID) {
 	kept := pending != nil && pending.kept
 	if kept {
 		state.bounce = nil
+		q.returned.Notify()
 	}
 	q.mu.Unlock()
 	if !kept {
@@ -1490,10 +1492,16 @@ func (q *queue) releaseDrainHoldsLocked(ctx context.Context, ws ids.WorkspaceID,
 // asked of the daemon it moved to. EndKeptDrain (the workspace taken back)
 // makes it false again.
 func (q *queue) movedAway(ws ids.WorkspaceID) bool {
+	away, _ := q.MovedAway(ws)
+	return away
+}
+
+// MovedAway implements Queue.
+func (q *queue) MovedAway(ws ids.WorkspaceID) (away bool, returned <-chan struct{}) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	state, ok := q.states[ws]
-	return ok && state.bounce != nil && (state.bounce.sealed || state.bounce.kept)
+	return ok && state.bounce != nil && (state.bounce.sealed || state.bounce.kept), q.returned.Changed()
 }
 
 // isDraining reports whether a workspace's dispatch is suspended by a bounce.

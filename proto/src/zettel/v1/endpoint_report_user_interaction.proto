@@ -15,12 +15,13 @@
 // workspace for any length of time is not an interaction either: there is no
 // dwell.
 //
-// TWO SENDERS. The page that draws the workspace's feed reports the reader's
+// THREE SENDERS. The page that draws the workspace's feed reports the reader's
 // own scrolling of it; the editor reports typing in the workspace's composer
 // and moving through its feed with the editor's keys. A link the reader
-// follows in the page needs no report: the daemon receives the click itself
-// (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`) and records
-// it as an interaction there.
+// follows in the page is reported by no client: a daemon receives the click
+// itself (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`),
+// answers it, and records it, here when it serves the workspace the link was
+// followed in and otherwise by sending `link_followed` to the daemon that does.
 //
 // IDEMPOTENT, and cheap to repeat: an interaction with a workspace that is
 // already viewed and already the most recent re-stamps its instant and
@@ -64,6 +65,11 @@ message UserInteraction {
     // raising it (the unsent text is work the workspace still owes the user's
     // attention), and it stamps no interaction recency.
     UserInteractionLeftWithDraft left_with_draft = 4;
+    // The reader followed a link in the workspace's page, and another daemon
+    // took the click. ONE DAEMON SENDS IT TO ANOTHER, never a client. The
+    // daemon asked waits out its own adoption of the workspace under way
+    // rather than refusing the report, which nothing would send again.
+    UserInteractionLinkFollowed link_followed = 5;
   }
 }
 
@@ -80,6 +86,16 @@ message UserInteractionFeedNavigated {}
 // The user switched away with text left in the composer. Empty: the arm is
 // the act.
 message UserInteractionLeftWithDraft {}
+
+// The reader followed a link in the page.
+message UserInteractionLinkFollowed {
+  // When the click was made, in milliseconds since the Unix epoch, on the
+  // clock every daemon of the machine shares. Required and positive. The
+  // report reaches the serving daemon after the click was answered, so this
+  // is what orders it against what happened since: a click made before the
+  // workspace's latest turn began views nothing.
+  int64 followed_at_ms = 1;
+}
 
 // THE ARM IS THE OUTCOME.
 message ReportUserInteractionResponse {

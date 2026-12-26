@@ -980,6 +980,207 @@ func TestATransferTakenBackGivesTheFleetItsWorkspaceBack(t *testing.T) {
 	}
 }
 
+func TestGiveUpServingWritesWhatTheRosterDerivedFirst(t *testing.T) {
+	tests := []struct {
+		name      string
+		flushErr  error
+		wantOwned bool
+	}{
+		{name: "the roster's writes made", flushErr: nil},
+		{name: "the roster's writes not made", flushErr: errFake, wantOwned: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			h.failFlushes(tt.flushErr)
+
+			// Act
+			err := h.c.giveUpServing(context.Background(), ws)
+
+			// Assert
+			if !errors.Is(err, tt.flushErr) {
+				t.Fatalf("giveUpServing = %v, want %v", err, tt.flushErr)
+			}
+			if got := h.Flushed(); len(got) != 1 || got[0] != (rosterFlush{ws: ws, owned: true}) {
+				t.Fatalf("flushes = %+v, want one of the workspace while its row was still held", got)
+			}
+			owner, err := h.db.Serving(context.Background(), ws)
+			if err != nil || (owner != nil) != tt.wantOwned {
+				t.Fatalf("Serving = (%v, %v), want the row kept: %v", owner, err, tt.wantOwned)
+			}
+			if released := slices.Equal(h.FactsReleased(), []ids.WorkspaceID{ws}); released == tt.wantOwned {
+				t.Fatalf("facts released = %v, want them released exactly with the row", h.FactsReleased())
+			}
+		})
+	}
+}
+
+func TestReleaseServingReleasesTheFactsOfARowItNoLongerHolds(t *testing.T) {
+	tests := []struct {
+		name string
+		// successor is the instance holding the row, none when empty.
+		successor wsm.InstanceID
+		flushErr  error
+		wantMoved bool
+		// wantFlushed is whether the roster's writes were waited for, which only
+		// a row no daemon holds yet still takes.
+		wantFlushed bool
+	}{
+		{name: "already released", wantFlushed: true},
+		{name: "already released, the roster's writes not made", flushErr: errFake, wantFlushed: true},
+		{name: "already another daemon's", successor: "daemon-other", wantMoved: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx := context.Background()
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			if err := h.db.ReleaseServing(ctx, ws, h.c.deps.Instance); err != nil {
+				t.Fatalf("ReleaseServing: %v", err)
+			}
+			if tt.successor != "" {
+				if err := h.db.ClaimServing(ctx, ws, tt.successor); err != nil {
+					t.Fatalf("ClaimServing: %v", err)
+				}
+			}
+
+			h.failFlushes(tt.flushErr)
+
+			// Act
+			moved, err := h.c.releaseServing(ctx, ws, dlog.Context{})
+
+			// Assert
+			if !errors.Is(err, tt.flushErr) || moved != tt.wantMoved {
+				t.Fatalf("releaseServing = (%v, %v), want (%v, %v)", moved, err, tt.wantMoved, tt.flushErr)
+			}
+			if got := len(h.Flushed()) == 1; got != tt.wantFlushed {
+				t.Fatalf("flushes = %+v, want one: %v", h.Flushed(), tt.wantFlushed)
+			}
+			if got := slices.Equal(h.FactsReleased(), []ids.WorkspaceID{ws}); got != (tt.flushErr == nil) {
+				t.Fatalf("facts released = %v, want them released unless the writes failed", h.FactsReleased())
+			}
+			if got := loggedError(h.log, opTransfer, "could not write what the roster derived"); got != (tt.flushErr != nil) {
+				t.Fatalf("the failed flush at ERROR = %v, want %v", got, tt.flushErr != nil)
+			}
+		})
+	}
+}
+
+func TestAFailedReleaseKeepsTheWorkspacesFactsHere(t *testing.T) {
+	// Arrange
+	fail := &atomic.Bool{}
+	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: fail} })
+	ws, _ := h.workspace(t)
+	fail.Store(true)
+
+	// Act
+	err := h.c.giveUpServing(context.Background(), ws)
+
+	// Assert
+	if err == nil {
+		t.Fatal("giveUpServing = nil, want the failed release")
+	}
+	if got := h.FactsReleased(); len(got) != 0 {
+		t.Fatalf("facts released = %v, want none: the row is still this daemon's", got)
+	}
+}
+
+// TestARefusedAdoptionGivesUpItsRowAfterTheRostersWrites: the row goes back even
+// when they fail, since the shim is already let go.
+func TestARefusedAdoptionGivesUpItsRowAfterTheRostersWrites(t *testing.T) {
+	tests := []struct {
+		name     string
+		flushErr error
+	}{
+		{name: "the roster's writes made"},
+		{name: "the roster's writes not made", flushErr: errFake},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a claimed workspace whose adoption is refused.
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			h.failFlushes(tt.flushErr)
+
+			// Act
+			err := h.c.refuseAdopted(context.Background(), ws, "a test's refusal", dlog.Context{})
+
+			// Assert
+			if !errors.Is(err, ErrMidWorkRefused) || !errors.Is(err, tt.flushErr) && tt.flushErr != nil {
+				t.Fatalf("refuseAdopted = %v, want the refusal joined with %v", err, tt.flushErr)
+			}
+			if got := h.Flushed(); len(got) != 1 || got[0] != (rosterFlush{ws: ws, owned: true}) {
+				t.Fatalf("flushes = %+v, want one while the row was still held", got)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("Serving = (%v, %v), want the row given back", owner, err)
+			}
+			if got := h.FactsReleased(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+				t.Fatalf("facts released = %v, want the workspace's", got)
+			}
+			if got := loggedError(h.log, opAdopt, "could not write what the roster derived"); got != (tt.flushErr != nil) {
+				t.Fatalf("the failed flush at ERROR = %v, want %v", got, tt.flushErr != nil)
+			}
+		})
+	}
+}
+
+func TestATransferWhoseRosterWritesFailIsTakenBack(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.failFlushes(errFake)
+
+	// Act
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+	h.registry.wait()
+	// The take-back is done once its re-offer waits out its pacing delay.
+	h.clock.AwaitArmed(adoptionWindow)
+
+	// Assert
+	if standing := h.c.Standing(ws); standing != StandingOwned {
+		t.Fatalf("standing = %v, want owned", standing)
+	}
+	if !loggedError(h.log, opTransfer, "could not release serving ownership") {
+		t.Fatalf("records = %+v, want the failed release at ERROR", h.log.Records())
+	}
+}
+
+// TestATakenBackWorkspacesFactsAreSettledAgain: the roster hands its
+// visibility to the store again on it, which refused it while the row was gone,
+// and it is told before a call for the workspace is answered here again.
+func TestATakenBackWorkspacesFactsAreSettledAgain(t *testing.T) {
+	// Arrange
+	var h *harness
+	var standings []Standing
+	h = newHarness(t, func(d *Deps) {
+		told := d.FactsSettled
+		d.FactsSettled = func(ws ids.WorkspaceID) {
+			standing := h.c.Standing(ws)
+			h.mu.Lock()
+			standings = append(standings, standing)
+			h.mu.Unlock()
+			told(ws)
+		}
+	})
+	ws, _ := h.workspace(t)
+
+	// Act: the transfer went out, and no successor adopted the workspace.
+	expireAdoption(t, h)
+
+	// Assert
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Equal(h.settled, []ids.WorkspaceID{ws}) || !slices.Equal(standings, []Standing{StandingTransferringAway}) {
+		t.Fatalf("settled = %v while it stood %v, want the taken-back workspace once, before it is served here", h.settled, standings)
+	}
+}
+
 // releaseFailingDB refuses ReleaseServing while fail is set.
 type releaseFailingDB struct {
 	wsm.DB
@@ -2245,6 +2446,9 @@ func TestAWorkspaceReopenedOnTheSuccessorTakesNoHoldHere(t *testing.T) {
 	}
 	if !shim.Detached() || len(shim.ForceKills()) != 0 {
 		t.Fatalf("detached = %v, force kills = %d, want its shim left running for the successor", shim.Detached(), len(shim.ForceKills()))
+	}
+	if got := h.FactsReleased(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+		t.Fatalf("facts released = %v, want the workspace's: the successor decides them", got)
 	}
 }
 
@@ -4017,6 +4221,9 @@ func TestATakeBackBeforeTheReleaseRetiresTheCarryNobodyReads(t *testing.T) {
 	// Assert
 	if err != nil || exists(t, h.c.carryPath(ws)) {
 		t.Fatalf("takeBack = %v, carry on disk %v; want the unread carry retired", err, exists(t, h.c.carryPath(ws)))
+	}
+	if got := h.FactsReleased(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+		t.Fatalf("facts released = %v, want the workspace's: the successor decides them", got)
 	}
 }
 

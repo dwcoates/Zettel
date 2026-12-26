@@ -16,6 +16,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -315,6 +316,7 @@ func elsewhere(t *testing.T) (*harness, *workspacev1.WorkspaceRef) {
 	there := brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
 	deps := &h.Server.(*server).deps
 	deps.Ownership = standingOf{"ws-2": workspace.StandingNotYetAdopted}
+	h.Rollout.standings = map[ids.WorkspaceID]rollout.Standing{"ws-2": rollout.StandingNotYetAdopted}
 	deps.ServingElsewhere = func(_ context.Context, ws ids.WorkspaceID) (string, bool, error) {
 		return there, ws == "ws-2", nil
 	}
@@ -330,7 +332,8 @@ func succeeded(msg proto.Message) bool {
 
 // TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere pins the handlers
 // behind the rules unroutedWorkspaces declares for the calls that refused such
-// a workspace: each one answers, sending nothing to the daemon serving it.
+// a workspace: each one answers, whatever the daemon serving it says. A followed
+// link is told to that one, which here fails, and its click is answered the same.
 func TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere(t *testing.T) {
 	ctx := context.Background()
 	arrange := func(change func(other *workspacev1.WorkspaceRef) *zettelv1.ArrangeSidebarRequest) func(*harness, *workspacev1.WorkspaceRef) (proto.Message, error) {

@@ -505,6 +505,12 @@ type Queue interface {
 	// refuses every later request with bounce.ErrMovedAway. Only the move's
 	// own action calls it, once, before it releases the workspace.
 	SealMove(ctx context.Context, ws ids.WorkspaceID) (bounce.Handoff, []bounce.Request, error)
+	// MovedAway reports whether every request of the workspace is refused with
+	// bounce.ErrMovedAway, and answers a channel that closes the next time any
+	// workspace's requests are taken again after such refusals: the move was
+	// undone (UnsealMove, EndKeptDrain). The two are read together, so a waiter
+	// told true misses no return.
+	MovedAway(ws ids.WorkspaceID) (away bool, returned <-chan struct{})
 	// UnsealMove puts back what SealMove took, for a move that did not land.
 	UnsealMove(ctx context.Context, ws ids.WorkspaceID, handoff bounce.Handoff) error
 	// AdoptHandoff installs what the previous daemon's queue held in memory

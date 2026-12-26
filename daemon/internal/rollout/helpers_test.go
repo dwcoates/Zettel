@@ -21,6 +21,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotreload"
@@ -1052,6 +1053,9 @@ type fakeRegistry struct {
 	adoptHandoffErr error
 	rejudged        []ids.WorkspaceID
 	rejudgeErr      error
+	// movedAway is what MovedAway answers, and returned closes when it changes.
+	movedAway map[ids.WorkspaceID]bool
+	returned  changesignal.Signal
 	// park registers every request unrun, forced or not, so a test asserts
 	// what was asked without the bounce running.
 	park bool
@@ -1101,6 +1105,24 @@ func (r *fakeRegistry) SealMove(_ context.Context, ws ids.WorkspaceID) (bounce.H
 		r.onSeal(ws)
 	}
 	return r.sealed[ws], across, nil
+}
+
+// MovedAway answers the scripted refusal.
+func (r *fakeRegistry) MovedAway(ws ids.WorkspaceID) (bool, <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.movedAway[ws], r.returned.Changed()
+}
+
+// setMovedAway scripts whether the queue refuses WS's requests.
+func (r *fakeRegistry) setMovedAway(ws ids.WorkspaceID, away bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.movedAway == nil {
+		r.movedAway = map[ids.WorkspaceID]bool{}
+	}
+	r.movedAway[ws] = away
+	r.returned.Notify()
 }
 
 // UnsealMove records what was put back.
@@ -1370,12 +1392,47 @@ type harness struct {
 	settled []ids.WorkspaceID
 	// owed records every OweFacts edge, in order.
 	owed []markerEdge
+	// flushed records, per FlushRoster call, the workspace and whether its
+	// serving row was still this daemon's; flushErr is what each answers.
+	flushed  []rosterFlush
+	flushErr error
+	// factsReleased records every FactsReleased call, in order.
+	factsReleased []ids.WorkspaceID
 	// servingSettled receives once per ServingSettled call.
 	servingSettled chan struct{}
 }
 
 // incumbentExits releases the boot claim, as the outgoing daemon's exit does.
 func (h *harness) incumbentExits() { close(h.claimFree) }
+
+// rosterFlush is one FlushRoster call.
+type rosterFlush struct {
+	ws ids.WorkspaceID
+	// owned is whether the serving row still named this daemon.
+	owned bool
+}
+
+// failFlushes answers every FlushRoster from here on with ERR.
+func (h *harness) failFlushes(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.flushErr = err
+}
+
+// Flushed answers the roster flushes asked for, in order.
+func (h *harness) Flushed() []rosterFlush {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]rosterFlush(nil), h.flushed...)
+}
+
+// FactsReleased answers the workspaces whose facts were declared released, in
+// order.
+func (h *harness) FactsReleased() []ids.WorkspaceID {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]ids.WorkspaceID(nil), h.factsReleased...)
+}
 
 // markerEdge is one BringingUp call.
 type markerEdge struct {
@@ -1627,6 +1684,21 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 			defer h.mu.Unlock()
 			h.settled = append(h.settled, ws)
 		},
+		FactsReleased: func(ws ids.WorkspaceID) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.factsReleased = append(h.factsReleased, ws)
+		},
+		FlushRoster: func(ctx context.Context, ws ids.WorkspaceID) error {
+			owner, err := db.Serving(ctx, ws)
+			if err != nil {
+				return err
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.flushed = append(h.flushed, rosterFlush{ws: ws, owned: owner != nil && *owner == selfInstance})
+			return h.flushErr
+		},
 		OweFacts: func(ws ids.WorkspaceID, owed bool) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -1744,7 +1816,7 @@ func (h *harness) publishedWorkspaces() []ids.WorkspaceID {
 // persistVisibility persists V as WS's visibility, as the roster does.
 func persistVisibility(t *testing.T, h *harness, ws ids.WorkspaceID, v wsm.Visibility) {
 	t.Helper()
-	if err := h.db.SetVisibilities(context.Background(), map[wsm.WorkspaceID]wsm.Visibility{ws: v}); err != nil {
+	if err := h.db.SetVisibilities(context.Background(), selfInstance, map[wsm.WorkspaceID]wsm.Visibility{ws: v}); err != nil {
 		t.Fatalf("SetVisibilities: %v", err)
 	}
 }

@@ -95,8 +95,8 @@ func withUnknown[M proto.Message](m M, value string) M {
 }
 
 // failure is an rpc error with everything of one a forwarding carries: its
-// code, its message and its details. connect's handler drops the metadata of an
-// error that came over the wire, so a forwarded error arrives without any.
+// code, its message and its details. The metadata one keeps is
+// TestAForwardedRefusalKeepsTheMetadataAClientReads's.
 func failure(tb testing.TB) *connect.Error {
 	tb.Helper()
 	err := connect.NewError(connect.CodeFailedPrecondition, errors.New("the workspace is parked"))

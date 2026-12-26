@@ -1468,25 +1468,27 @@ func (s *server) SelectWorkspace(
 // select, exactly as SelectWorkspace reveals it.
 //
 // A FEED'S JUMP (followed_from) is a link the reader followed in that
-// workspace's page, which is recorded first as the user's interaction with it (recordLinkFollowed).
+// workspace's page, which the daemon serving it is told of once the switch is
+// decided (tellLinkFollowed).
 func (s *server) SelectInEditor(
 	ctx context.Context,
 	req *connect.Request[zettelv1.SelectInEditorRequest],
 ) (*connect.Response[zettelv1.SelectInEditorResponse], error) {
 	const rpc = "SelectInEditor"
+	clicked := s.now()
 	resp := &zettelv1.SelectInEditorResponse{}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	// A FEED'S JUMP NAMES THE PAGE IT WAS CLICKED IN, whichever daemon serves
-	// it, which is told it was read before either route switches.
+	// it: the link was followed whatever becomes of the switch.
 	if from := req.Msg.GetFollowedFrom(); from != nil {
 		source, cerr, done := s.registeredForField(ctx, rpc, "followed_from", from, resp)
 		if done {
 			return answer(resp, cerr)
 		}
-		s.recordLinkFollowed(ctx, source.Log, rpc, source.Record.ID)
+		defer s.tellLinkFollowed(rpc, source, clicked)
 	}
 	reveal := req.Msg.GetReveal()
 	narrow := req.Msg.GetNarrowKeys()
@@ -1622,10 +1624,12 @@ func (s *server) selectSubject(
 }
 
 // ReportUserInteraction records that the user interacted with this workspace:
-// its row is viewed until its next status change, on any status, and its
+// its row is viewed until its next turn starts, on any status, and its
 // interaction instant is the recency the editor's walk orders by. It is
 // idempotent, and its senders are the editor and the workspace's page, which
-// each report only the user's own acts.
+// each report only the user's own acts, and another daemon that took the click of
+// a link followed in the page (tellLinkFollowed), whose report waits out an
+// adoption under way here.
 func (s *server) ReportUserInteraction(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportUserInteractionRequest],
@@ -1635,11 +1639,15 @@ func (s *server) ReportUserInteraction(
 		return nil, err
 	}
 	resp := &zettelv1.ReportUserInteractionResponse{}
+	interaction := req.Msg.GetInteraction()
+	if interaction.GetLinkFollowed() != nil {
+		s.awaitAdoptionUnderWay(ctx, rpc, ids.WorkspaceID(req.Msg.GetWorkspace().GetId()))
+	}
 	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
-	if err := s.deps.Verbs.RecordInteraction(ctx, subject.Record.ID, interactionOf(req.Msg.GetInteraction())); err != nil {
+	if err := s.recordReportedInteraction(ctx, subject.Record.ID, interaction); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
 	resp.Result = &zettelv1.ReportUserInteractionResponse_Success{
@@ -1648,9 +1656,10 @@ func (s *server) ReportUserInteraction(
 	return connect.NewResponse(resp), nil
 }
 
-// interactionOf names the kind of the user's interaction for the record. The
-// request's kind is validated set (validateReportUserInteractionRequest), and
-// this build knows every arm the message declares.
+// interactionOf names the kind of an interaction a client reports. The
+// request's kind is validated set (validateReportUserInteractionRequest), a
+// followed link is no client's to report (recordReportedInteraction), and this
+// build knows every other arm the message declares.
 func interactionOf(u *zettelv1.UserInteraction) workspace.Interaction {
 	switch kind := u.GetKind().(type) {
 	case *zettelv1.UserInteraction_FeedScrolled:

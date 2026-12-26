@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"zettel/daemon/internal/ids"
@@ -28,22 +30,28 @@ type rosterWrites struct {
 }
 
 // newRosterWrites starts the writers behind the roster's five sinks: RESULTS,
-// VIEWED, STATUS CHANGES, QUEUE LABELS and VISIBILITY make the writes themselves
-// (rosterResults, rosterViewed, rosterStatusChanges, rosterQueueLabels, rosterVisibility) and
-// record their own failures.
-func newRosterWrites(results sidebar.ResultSink, viewed sidebar.ViewedSink, statusChanges sidebar.StatusChangeSink, queueLabels sidebar.QueueLabelSink, visibility func(ids.WorkspaceID, wsm.Visibility)) *rosterWrites {
+// VIEWED, STATUS CHANGES, QUEUE LABELS and VISIBILITIES make the writes
+// themselves (rosterResults, rosterViewed, rosterStatusChanges,
+// rosterQueueLabels, rosterVisibilities) and record their own failures.
+func newRosterWrites(
+	results func(ids.WorkspaceID, *wsm.TurnResult) error,
+	viewed func(ids.WorkspaceID, string) error,
+	statusChanges func(ids.WorkspaceID, time.Time) error,
+	queueLabels func(ids.WorkspaceID, *wsm.QueueLabel) error,
+	visibilities func(map[ids.WorkspaceID]wsm.Visibility) map[ids.WorkspaceID]error,
+) *rosterWrites {
 	return &rosterWrites{
 		// THE NEWER RESULT IS THE ONE THAT STANDS: a result submitted later
 		// replaces one not yet written, as its write would have overwritten it.
-		results: latestwrite.New(func(ws ids.WorkspaceID, result *wsm.TurnResult) { results(ws, result) },
+		results: latestwrite.New(results,
 			func(_, next *wsm.TurnResult) *wsm.TurnResult { return next }),
 		// THE NEWER VIEWED FACT IS THE ONE THAT STANDS, as a result is: the
 		// roster is its one author, and reports it in the order it changed.
-		viewed: latestwrite.New(func(ws ids.WorkspaceID, arm string) { viewed(ws, arm) },
+		viewed: latestwrite.New(viewed,
 			func(_, next string) string { return next }),
 		// THE LATER INSTANT IS THE ONE THAT STANDS, as the write itself only
 		// moves forward (wsm.SetStatusChangedAt).
-		statusChanges: latestwrite.New(func(ws ids.WorkspaceID, at time.Time) { statusChanges(ws, at) },
+		statusChanges: latestwrite.New(statusChanges,
 			func(held, next time.Time) time.Time {
 				if next.After(held) {
 					return next
@@ -51,10 +59,10 @@ func newRosterWrites(results sidebar.ResultSink, viewed sidebar.ViewedSink, stat
 				return held
 			}),
 		// THE NEWER LABEL IS THE ONE THAT STANDS, as a viewed fact is.
-		queueLabels: latestwrite.New(func(ws ids.WorkspaceID, label *wsm.QueueLabel) { queueLabels(ws, label) },
-			func(_, next *wsm.QueueLabel) *wsm.QueueLabel { return next }),
-		// THE NEWER VISIBILITY IS THE ONE THAT STANDS, as a result is.
-		visibilities: latestwrite.New(visibility, func(_, next wsm.Visibility) wsm.Visibility { return next }),
+		queueLabels: latestwrite.New(queueLabels, func(_, next *wsm.QueueLabel) *wsm.QueueLabel { return next }),
+		// THE NEWER VISIBILITY IS THE ONE THAT STANDS, as a result is. THEY ARE
+		// WRITTEN TOGETHER: one page shown or one takeover changes many rows'.
+		visibilities: latestwrite.NewTogether(visibilities, func(_, next wsm.Visibility) wsm.Visibility { return next }),
 	}
 }
 
@@ -72,13 +80,45 @@ func (w *rosterWrites) StatusChangeSink() sidebar.StatusChangeSink { return w.st
 // returns.
 func (w *rosterWrites) QueueLabelSink() sidebar.QueueLabelSink { return w.queueLabels.Submit }
 
-// VisibilitySink is the roster's visibility sink: it submits each change and
+// VisibilitySink is the roster's visibility sink: it submits the changes and
 // returns.
-func (w *rosterWrites) VisibilitySink() sidebar.VisibilitySink {
-	return func(changes map[ids.WorkspaceID]wsm.Visibility) {
-		for ws, v := range changes {
-			w.visibilities.Submit(ws, v)
-		}
+func (w *rosterWrites) VisibilitySink() sidebar.VisibilitySink { return w.visibilities.SubmitAll }
+
+// Flush returns once every change of WS submitted before it is written, or with
+// why one could not be, so a daemon giving WS up leaves the row holding all it
+// told of it.
+func (w *rosterWrites) Flush(ctx context.Context, ws ids.WorkspaceID) error {
+	return errors.Join(w.results.Flush(ctx, ws), w.viewed.Flush(ctx, ws), w.statusChanges.Flush(ctx, ws),
+		w.queueLabels.Flush(ctx, ws), w.visibilities.Flush(ctx, ws))
+}
+
+// flushRoster is what the rollout waits on before it gives a workspace up: every
+// change the roster holds of it reported (SETTLE), then WRITES' of it written. A
+// change still in a render is held by no writer yet.
+func flushRoster(settle func(), writes *rosterWrites) func(ctx context.Context, ws ids.WorkspaceID) error {
+	return func(ctx context.Context, ws ids.WorkspaceID) error {
+		settle()
+		return writes.Flush(ctx, ws)
+	}
+}
+
+// forgetting declares that a workspace changed hands (DECLARE: its facts are
+// this daemon's, or no longer are), once the writes of it that had failed are
+// dropped: made later, one would overwrite what another daemon wrote since. A
+// row settled here hands over again what it decided.
+//
+// A STATUS CHANGE IS KEPT: its write only ever moves the instant forward, and no
+// settling hands it over again. NOR DOES ONE HAND OVER A QUEUE LABEL, which is
+// dropped all the same: a daemon that restores no label counts the row's timer
+// from when it next gives one, and a stale one would count from the wrong merge
+// step.
+func (w *rosterWrites) forgetting(declare func(ws ids.WorkspaceID)) func(ws ids.WorkspaceID) {
+	return func(ws ids.WorkspaceID) {
+		w.results.Forget(ws)
+		w.viewed.Forget(ws)
+		w.queueLabels.Forget(ws)
+		w.visibilities.Forget(ws)
+		declare(ws)
 	}
 }
 

@@ -120,7 +120,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
 | `earlystart.CheckBound` (internal/earlystart) | 4s | none | the recorded build check of an early start (`bin/build-frontend.sh --looks-fresh`), which reads file times: three times its slowest of eight runs on 2026-12-24 (1.36s under a load of 129). Past it no daemon is started early, and Emacs starts one |
-| `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
+| `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace, or one followed link told to it (`server.sendLinkFollowed`): `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace (its adoption, or a move of it, `rollout.Controller.AwaitMoveSettled`), plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error, or the ERROR record of a view that was not recorded. |
 | `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
 | `workspace.DefaultForkHoldBound` | 4s | `server.Deps.ForkHoldBound` (tests only) | how long this daemon keeps a parent held for ANOTHER daemon's fork: that daemon's `ForkSession` and two local calls. MEASURED over the 19 forks of the 14 days to 2026-12-24: median 0.38s, worst 1.31s; about 3 times the worst. Past it the hold is let go at ERROR, and the release that comes after is refused, so the fork is too |
@@ -3532,27 +3532,53 @@ forced site fails the unit suite until it is listed with its reason.
 
 `RosterRowViewed` is the row's display mode: present is PARTIAL (the client
 recedes the row's NAME), absent is FULL. `row()` computes it from
-`wsState.viewedOn(arm)`, which is true exactly when `wsState.viewedArm`, the
-arm the user last interacted on, is the row's arm.
+`wsState.viewed()`, which is true exactly when `wsState.viewedArm`, the arm the
+user viewed the workspace on, is set.
 
 The fact, `wsState.viewedArm`, has these writers and no others:
 
 - `SetInteracted` (`workspace.Verbs.RecordInteraction`, from
-  `ReportUserInteraction` or a followed link) sets it to the arm LAST
-  PUBLISHED for the row, on any arm.
+  `ReportUserInteraction`, or `RecordLinkFollowed` for a followed link) sets it
+  to the arm LAST PUBLISHED for the row, on any arm, unless the interaction came
+  before the workspace's last turn started, or before the user last left a
+  draft in its composer (`SetUnviewed`).
 - `SetUnviewed` (`workspace.Verbs.RecordInteraction` for the
   `left_with_draft` kind, from `ReportUserInteraction`) clears it when the user
   switched away with text still in the workspace's composer. It stamps no
   interaction instant.
-- `row()` clears it on every status change of the row.
-- `restoreViewed` seeds it once from `wsm.Workspace.ViewedStatus`. A seeded
-  fact waits out the bring-up's arms (`wsState.viewedRestored`) and becomes
-  live when the row first draws its arm; a turn accepted or closed before then
-  drops it (`dropRestoredViewed`).
+- `clearViewedForTurn` clears it when a turn starts, and nothing else of the
+  row's own does.
+- `restoreViewed` takes it from `wsm.Workspace.ViewedStatus` when the row is
+  first drawn, and each time the record moves, until an interaction or a turn
+  here decides it. The last turn's result is taken from the record at the same
+  times, until a turn here decides it (`restoreResult`). A workspace this daemon
+  gives up is no longer its to decide (`ReleaseFacts`): both follow the record
+  again, from the next registry read on, and an interaction that lands in that
+  instant decides nothing (`decidesViewed`).
+
+THE DAEMON THAT SERVES THE WORKSPACE IS TOLD OF EVERY INTERACTION, and no other
+records one (`RecordInteraction` refuses a workspace this daemon does not serve):
+only its turns say whether the user has seen the latest. A client's report is
+forwarded to it as any call is. A followed link names the page it was clicked in,
+which another daemon may serve, so the daemon that takes the click tells it once
+the click is answered (`server.tellLinkFollowed`), following a workspace that
+moves on the way, each daemon asked at most once (`promptroute.Follow`); one no
+daemon takes is an ERROR. A daemon whose
+queue refuses a call because the workspace is moving waits for the move to land
+or be undone (`rollout.Controller.AwaitMoveSettled`, bounded by
+`rollout.DefaultAdoptionWaitBound`) before it asks again or sends the call on,
+since until then the serving row still names it. A daemon answers
+that it took the view only once the roster's writes are made and the serving row
+still names no other (`RecordLinkFollowed`), and an exit waits for the tellings
+under way (`server.Server.AwaitLinksTold`).
 
 It is durable: `noteViewed` hands every change to the viewed sink
 (`rosterViewed`, `wsm.SetViewedStatus`), so a restart draws the row as it
-stood. The interaction instant (`wsm.SetInteractedAt`) is the row's
+stood. The store makes it, like the last result, the status change instant and the
+visibility, only while no other daemon serves the workspace
+(`daemon/internal/wsm/servedwrite.go`), and
+a daemon that gives a workspace up first waits for its own
+(`rollout.Deps.FlushRoster`). The interaction instant (`wsm.SetInteractedAt`) is the row's
 `RosterRowLastInteracted`, the later of it and the live one
 (`interactedAt`). A repeated interaction on a row already viewed and already
 the newest publishes no roster (`newestInteracted`). The module-root
@@ -3632,11 +3658,12 @@ in a fixed order, and the order is the contract:
    one missing a row it names) takes a whole registry read with the selection
    (`Sidebar.SetRegistrySelected`), and only a registry read that also fails
    leaves `Sidebar.SetSelected` pushing the selection alone. All of it runs
-   under the verbs' `selection` lock, and so does every whole registry read
-   and its install (`installRegistry`, `PublishRegistry`,
-   `FollowStoredSelection`), so concurrent selects land WHOLE in the order
-   they took it and a registry read before a select's write can never be
-   installed after its push. The stamp (`sidebar.SelectStamp`) is the
+   under the verbs' `selection` lock, so concurrent selects land WHOLE in the
+   order they took it. A whole registry (`installRegistry`, which a republish
+   and `FollowStoredRegistry` share) is read under no lock and installed under
+   that one, and only when no select landed since the read began and the roster
+   holds no newer revision, so a read never puts back what a select or a later
+   write left. The stamp (`sidebar.SelectStamp`) is the
    select's own id and the switch's keystroke instant, which the roster
    states on its selection (`frontend.v1.RosterCurrentWorkspace`) for the
    sidebar's `sidebar.selection-painted` record and its `switch_sidebar`
@@ -4773,7 +4800,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 - A query per item held the state database's one connection: `wsm.PromoteRaces` ran two for each of a run's 10,000 to 59,000 passes in one write transaction, 934ms on average and 2.8s at most over the 89 holds past budget of 2026-12-21 to 2026-12-23. It now reads the candidates in one statement, matches the passes in memory, and opens a transaction only for a match: 35,000 passes against 3,079 candidates went from 945ms held to 2.4ms (from 889ms to 10.2ms with 45 matches). Read the small side whole and match off the connection, never query per item of the large side.
 - A merge queue's redraw ran on the path of every merge step and read the store merge by merge: seven calls per merge in line on the store's one connection, 504 for a line of 70, and an adoption redrew the whole line once per adopted workspace (2026-12-24, counted from the code). It now runs off that path, one at a time per repository, with each kind of row read once for the line (19 calls whatever its length, two of them the queue's batches, and a few more for each batch being worked on), and a row that stands as drawn is not written (`internal/merge/redraw.go`, `linereads.go`). Open item: every merge's row still stores the whole line, so a changed line of N writes N rows of N entries.
 - Every read and write of the state database shared one connection: a read waited for every write, and a write for every roster listing. Reads have four query-only connections of their own (`internal/wsm/conn.go`), each keeping its prepared statements and its Watcher views (`stateconn.go`). Measured 2026-12-24 on a private copy of the live file, host load 55 to 110: a write beside roster reads went from 32-82ms to 0.35-0.6ms at the median, the longest read of a workspace beside 50ms writes from 64-133ms to 4-22ms, and that read alone from 230us (338us of CPU) to 51us (105us), about 60% of it from not parsing its statement again. A statement whose text varies (an `IN` list spelled by length) is parsed each time and pushes others out of the 128 kept.
-- The roster rendered whole on every fact told it, whether or not the fact moved anything drawn: a merge queue's change restates every waiting merge's facts, so with 71 waiting it cost 73 renders and 1.29 GB of allocations, and the sidebar's renders were 49.7 of the 61.0 GB the daemon allocated in ten minutes (2026-12-23). A fact is now compared by what the roster keeps of it (`internal/resolve/sidebar`: `footerDrawn`, `mergeDrawn`, `sameQueue`) and renders nothing when that is unchanged, and a render keeps the Open tree and every row whose own inputs stand. What a new row draws of the footer or of a merge joins those structs, never a second reading; what a roster draws that the CLOCK moves notes its instant (`noteDue`), since a declined fact no longer redraws it by accident.
+- The roster rendered whole on every fact told it, whether or not the fact moved anything drawn: a merge queue's change restates every waiting merge's facts, so with 71 waiting it cost 73 renders and 1.29 GB of allocations, and the sidebar's renders were 49.7 of the 61.0 GB the daemon allocated in ten minutes (2026-12-23). A fact is now compared by what the roster keeps of it (`internal/resolve/sidebar`: `footerDrawn`, `mergeDrawn`, `sameQueue`) and renders nothing when that is unchanged, a registry install among them (`diffRegistry` answers whether it moved anything), and a render keeps the Open tree and every row whose own inputs stand. What a new row draws of the footer or of a merge joins those structs, never a second reading; what a roster draws that the CLOCK moves notes its instant (`noteDue`), since a declined fact no longer redraws it by accident.
 - Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
 - Following files (`internal/pathfollow.Follow`, held by the state-root watch, the database watch, the held ingress and the rollout): every kernel report closed and reopened every followed path, so each write to a followed file cost an open of all of them (32% of the integration test binary's CPU, 2026-12-23). A `Follower` keeps each registration while its path names the same file; a plain write opens and looks up nothing, and only a change of names looks the paths up again (/zettel-tests pitfall 40).
 

@@ -62,6 +62,10 @@ type Registry struct {
 	// (wsm.DefaultSidebarView when nobody has changed it). Its grouping is
 	// always one of the two; SetRegistry refuses anything else.
 	View wsm.SidebarView
+	// Revision is the stored registry's revision this was read at
+	// (wsm.Arrangement.Revision): it holds every write up to it. It draws
+	// nothing; the workspace verbs order their installs by it.
+	Revision int64
 }
 
 // SelectStamp is what the roster states about the select that made a
@@ -200,19 +204,21 @@ type Resolver interface {
 	// workspace is in both. False before any push.
 	MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool)
 	// SetInteracted records that the user interacted with the workspace AT
-	// (zettel.v1.ReportUserInteraction, or a link followed in its page):
+	// (zettel.v1.ReportUserInteraction, or a link followed in its page), which
+	// this daemon serves:
 	// the row is drawn viewed (frontend.v1.RosterRowViewed) on the arm it
-	// stands on now, until its next status change, and AT becomes the row's
+	// stands on now, until its next turn starts, and AT becomes the row's
 	// interaction recency (frontend.v1.RosterRowLastInteracted). It takes on
-	// every arm; there is no lowering setter, because a status change is what
-	// lowers the viewed marker.
+	// every arm. An interaction before the workspace's last turn started, or
+	// before the user last left a draft in its composer (SetUnviewed), counts
+	// toward the recency and views nothing.
 	SetInteracted(ws ids.WorkspaceID, at time.Time)
 	// SetUnviewed lowers the workspace's viewed fact because the user switched
-	// away with text still in its composer
+	// away, AT, with text still in its composer
 	// (zettel.v1.UserInteractionLeftWithDraft): the row is drawn unviewed
 	// until the user's next interaction, and its interaction recency stands.
 	// Idempotent: a row that is not viewed changes nothing.
-	SetUnviewed(ws ids.WorkspaceID)
+	SetUnviewed(ws ids.WorkspaceID, at time.Time)
 	// SetStateUnreported installs, or lifts, the fact that a shim taken back
 	// after a failed handover has not re-reported its session state: the
 	// degraded rung, drawn `degraded`.
@@ -328,8 +334,10 @@ type Resolver interface {
 	// merges, its start has ended, or the takeover's orphan pass decided that
 	// nothing will be started for it. A row the mirror let go of keeps drawing
 	// the incumbent's last arm until then (carry.go), and until no bring-up
-	// of it stands. It ends any adoption's debt (OweFacts). The rollout is
-	// the one caller.
+	// of it stands. It ends any adoption's debt (OweFacts), and hands the
+	// durable record again what the store refused of WS while another daemon
+	// held its serving row. Its callers are the rollout, and the boot for a row
+	// it released from a daemon that no longer runs.
 	SettleFacts(ws ids.WorkspaceID)
 	// OweFacts raises (true) or lowers (false) the fact that an adoption of
 	// WS under way owes the row's facts: while it stands, only SettleFacts
@@ -337,6 +345,11 @@ type Resolver interface {
 	// rollout's adoption raises it as it begins and lowers it on every path
 	// that ends before ownership.
 	OweFacts(ws ids.WorkspaceID, owed bool)
+	// ReleaseFacts declares that WS's last result and viewed fact are no longer
+	// this daemon's to decide: it gave the workspace up. The row then takes
+	// both from the durable record as another daemon moves them, whatever was
+	// heard here before. The rollout is the one caller.
+	ReleaseFacts(ws ids.WorkspaceID)
 	// NotifyNextPublication tells FN, once, the revision of the next roster
 	// this resolver publishes (frontend.v1.RosterPush.revision): the roster
 	// mirror marks with it the first roster a successor publishes after the

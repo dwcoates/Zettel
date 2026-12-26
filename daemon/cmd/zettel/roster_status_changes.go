@@ -5,14 +5,14 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
 // statusChangeWriter is the one write the roster's status change sink makes.
 type statusChangeWriter interface {
-	SetStatusChangedAt(ctx context.Context, id wsm.WorkspaceID, at time.Time) error
+	SetStatusChangedAt(ctx context.Context, id wsm.WorkspaceID, daemon wsm.InstanceID, at time.Time) error
 }
 
 // rosterStatusChanges is the roster's status change sink: it keeps the instant
@@ -21,8 +21,10 @@ type statusChangeWriter interface {
 // by it (frontend.v1.RosterRowLastUpdated). A write that fails is recorded at
 // ERROR; the roster already ranks by the live instant, and only the next
 // daemon's ranking misses it.
-func rosterStatusChanges(db statusChangeWriter, log dlog.Logger) sidebar.StatusChangeSink {
+func rosterStatusChanges(db statusChangeWriter, daemon ids.InstanceID, log dlog.Logger) func(ws ids.WorkspaceID, at time.Time) error {
 	return rosterWrite(log, "daemon.cmd.roster_status_changes", logsite.Msg("could not keep the workspace's status change instant durable"),
-		db.SetStatusChangedAt,
+		func(ctx context.Context, ws ids.WorkspaceID, at time.Time) error {
+			return db.SetStatusChangedAt(ctx, ws, daemon, at)
+		},
 		func(at time.Time) dlog.Context { return dlog.Context{"status_changed_at": at} })
 }

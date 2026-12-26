@@ -13,6 +13,13 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
+// thisDaemon and otherDaemon are the two daemons of a handover, for the writes
+// whose right to be made is their maker's (writeServed).
+const (
+	thisDaemon  InstanceID = "daemon-this"
+	otherDaemon InstanceID = "daemon-other"
+)
+
 // testStore opens a fresh IN-MEMORY store (OpenInMemory), with a capturing
 // logger, and closes it at the end of the test. A test whose subject is the
 // FILE (reopening it, a second handle on it, migrating it, its read-only mode)

@@ -101,10 +101,9 @@ type wsState struct {
 	// is what holds the row on its turn-end arm, and what the `idle_async`
 	// row's unread-turn-end marker names.
 	result resultState
-	// resultSettled reports that the result has been decided by this
-	// resolver: by a live turn event (a turn starting or ending), or by
-	// seeding it ONCE from the durable record (restoreResult). A durable
-	// record is read only while nothing live has spoken.
+	// resultSettled reports that a live turn event (a turn starting or ending)
+	// has decided the result, which the durable record never undoes
+	// (restoreResult) until the workspace is given up (ReleaseFacts).
 	resultSettled bool
 	// restoredEnd is the turn-end arm seeded from the durable record, drawn in
 	// place of the one lastClose resolves to until a turn of this resolver's
@@ -121,13 +120,23 @@ type wsState struct {
 	// ONLY A TURN'S START CLEARS IT (owner rulings, 2026-11-24;
 	// clearViewedForTurn): never a turn's end, a deploy, a restart, a park, a
 	// revival, a link blip or a fold. It is durable (the viewed sink writes
-	// wsm's viewed_status) and seeded from the record at boot (restoreViewed).
+	// wsm's viewed_status) and taken from the record by restoreViewed's rule.
 	// The arm is kept as evidence of what was viewed.
 	viewedArm string
 	// persistedViewed is the viewed arm the durable record holds, as far as
 	// this resolver knows; a render whose viewed arm differs reports it
 	// (noteViewed).
 	persistedViewed string
+	// turnStartedAt is when the newest turn heard here started, nil until one of
+	// a known start was (startTurn): an interaction before it views nothing
+	// (resolver.precedesTurn).
+	turnStartedAt *time.Time
+	// draftLeftAt is when the user last left the workspace with a draft in its
+	// composer, nil until this roster heard them do so: an interaction before it
+	// views nothing (SetInteracted). It stays with this daemon: a link followed
+	// as its workspace moves on, and told to the next one, may view the row over
+	// a draft reported here.
+	draftLeftAt *time.Time
 	// queueLabel is the word the workspace's merge at work draws in its queue's
 	// space and when it was given it, nil while it holds none
 	// (noteQueueLabels); queueLabelSettled is whether it was seeded from the
@@ -158,9 +167,9 @@ type wsState struct {
 	// (SetTurnEnded), nil until it has; the allocation's clocks measure from
 	// the later of it and the durable record's LastTurnEndedAt (lastTurnEnd).
 	turnEndedAt *time.Time
-	// viewedSettled reports that the viewed fact has been decided: by a live
-	// interaction or turn, or by seeding it ONCE from the durable record
-	// (restoreViewed).
+	// viewedSettled reports that a live interaction or turn has decided the
+	// viewed fact, which the durable record never undoes (restoreViewed) until
+	// the workspace is given up (ReleaseFacts).
 	viewedSettled bool
 	// interactedAt is when the user last interacted with the workspace, as
 	// this resolver heard it (SetInteracted); nil until it has. The row
@@ -177,6 +186,20 @@ type wsState struct {
 	// the mirror let go of, until the row's own facts are settled (carry.go);
 	// its Status is empty when nothing is carried.
 	carried ladder.RowArms
+	// recordStale reports that the registry held here may have been read before
+	// this daemon's last writes of the row, which move no registry of its own:
+	// its result and viewed fact are taken from the next whole one
+	// (ReleaseFacts).
+	recordStale bool
+	// givenUp reports that another daemon has the workspace to serve, from
+	// ReleaseFacts until the row settles here again or a turn is heard here
+	// (decidesViewed). A row another daemon serves and this one never
+	// has is not one: no interaction with it is heard here.
+	givenUp bool
+	// recordOwed reports that what the durable record keeps of the row goes to
+	// the sinks again once the mirror holds no row for it, changed or not
+	// (resolver.payRecord).
+	recordOwed bool
 	// settleAsked reports that the row's facts are established (SettleFacts,
 	// or the end of a start this daemon ran): the carried arm is let go once
 	// no bring-up of the row stands either.
@@ -288,6 +311,10 @@ func (s *wsState) startTurn(turn *footer.TurnStarted) {
 		return
 	}
 	s.turnEverRan = true
+	if !turn.At.IsZero() {
+		at := turn.At
+		s.turnStartedAt = &at
+	}
 	s.sawActivity = false
 	s.liftVendorBlock()
 	// A NEW TURN ENDS THE LAST ONE'S RETRY: the prompt that opened it is
@@ -318,17 +345,32 @@ func (s *wsState) settleResult() {
 	s.restoredEnd = ""
 }
 
-// restoreResult seeds the result ONCE from the workspace's durable record,
-// while no live turn event has decided it. It is how a daemon that did not see
-// a workspace's last turn end -- a successor after a handover, a restart --
-// draws the row as it stood (owner report, 2026-09-29: every row read `ready`
-// FULL after a deploy). It answers whether it seeded a result.
+// restoreResult takes the result from the workspace's durable record when it
+// moved from the one this resolver knows it to hold, unless a live turn event
+// has decided it. It is how a daemon that did not see a workspace's last turn
+// end -- a successor after a handover, a restart -- draws the row as it stood
+// (owner report, 2026-09-29: every row read `ready` FULL after a deploy). It
+// answers whether it took a result.
+//
+// IT RUNS IN EVERY RENDER, so a result another daemon records is drawn here as
+// its registry write is followed, whichever of them the row belongs to. Nothing
+// of it is written back over that daemon's: the store refuses a roster's write
+// for a workspace another daemon serves (wsm.writeServed).
+//
+// THE SESSION'S OWN EVENTS OUTRANK THE RECORD: an adoption hears them before
+// the mirror lets go of the row, and a result recorded before them must not
+// undo what they decided.
 func (s *wsState) restoreResult(rec wsm.Workspace) bool {
-	if s.resultSettled {
+	if s.resultSettled || s.recordStale || sameResult(rec.Result, s.persisted) {
 		return false
 	}
-	s.resultSettled = true
 	if rec.Result == nil {
+		// NO TURN HEARD HERE STANDS (one settles the result until the workspace
+		// is given up), so the row a cleared record leaves is `ready`.
+		s.persisted = nil
+		s.restoredEnd = ""
+		s.result = resultNone
+		s.turnEverRan = false
 		return false
 	}
 	restored := *rec.Result
@@ -339,14 +381,13 @@ func (s *wsState) restoreResult(rec wsm.Workspace) bool {
 	return true
 }
 
-// restoreViewed seeds the viewed fact ONCE from the workspace's durable
-// record, while no live interaction or turn has decided it, so a daemon that
-// did not see the user's interaction draws the row viewed as it stood.
+// restoreViewed takes the viewed fact from the workspace's durable record unless
+// something here has decided it, so a daemon that did not see the user's interaction
+// draws the row as the one that did.
 func (s *wsState) restoreViewed(rec wsm.Workspace) {
-	if s.viewedSettled {
+	if s.viewedSettled || s.recordStale {
 		return
 	}
-	s.viewedSettled = true
 	s.viewedArm = rec.ViewedStatus
 	s.persistedViewed = rec.ViewedStatus
 }
@@ -355,12 +396,38 @@ func (s *wsState) restoreViewed(rec wsm.Workspace) {
 // change the user has not seen yet. It answers whether the row was
 // viewed.
 func (s *wsState) clearViewedForTurn() bool {
-	s.viewedSettled = true
+	s.givenUp = false
+	return s.unview(true)
+}
+
+// unview clears the viewed fact, deciding it when it is this daemon's to decide
+// (OURS). It answers whether the row was viewed.
+func (s *wsState) unview(ours bool) bool {
+	s.interactionDecides(ours)
 	if s.viewedArm == "" {
 		return false
 	}
 	s.viewedArm = ""
 	return true
+}
+
+// decidesViewed reports whether an interaction heard here decides the viewed
+// fact. EVERY INTERACTION HEARD HERE IS WITH A WORKSPACE THIS DAEMON SERVES: it
+// is told to the daemon that does (workspace.Verbs.RecordInteraction refuses any
+// other), whose turns alone say whether the user has seen the latest. So a row
+// still drawn from the older daemon's roster is decided here once it is adopted,
+// and only one given up since the interaction was taken is not.
+func (s *wsState) decidesViewed() bool { return !s.givenUp }
+
+// interactionDecides settles the viewed fact the user moved here, when it is
+// OURS. Moved on a row this daemon has just given up it is only drawn, until the
+// registry is read again: the one held here was read before the user moved it.
+func (s *wsState) interactionDecides(ours bool) {
+	if ours {
+		s.viewedSettled = true
+	} else if !s.viewedSettled {
+		s.recordStale = true
+	}
 }
 
 // resultSnapshot is the durable spelling of the result standing now, nil when
@@ -481,20 +548,32 @@ func (s *wsState) unread() bool {
 }
 
 // interacted records that the user interacted with the workspace at AT, on
-// the arm the row draws now, and views the row. It answers whether the viewed fact changed. An interaction before any arm
+// the arm the row draws now, and views the row, deciding its viewed fact when it
+// is this daemon's to decide (OURS, decidesViewed). It answers whether
+// the viewed fact changed. An interaction before any arm
 // has been published views nothing: there is no row the user could have
-// interacted with. The instant is recorded either way, so the interaction
-// still counts toward the user's recency.
-func (s *wsState) interacted(at time.Time) bool {
-	if s.interactedAt == nil || at.After(*s.interactedAt) {
-		s.interactedAt = &at
-	}
-	s.viewedSettled = true
+// interacted with. The caller has recorded the instant (interactedAtLeast).
+//
+// ONE OF THE VISIT THE USER HAS LEFT SINCE counts as that visit's: a followed
+// link is told after the switch it made (server.tellLinkFollowed), and the visit
+// that first viewed the workspace keeps its page longer (leaveGrace).
+func (s *wsState) interacted(at time.Time, ours bool) bool {
+	s.interactionDecides(ours)
 	if !s.lastArmSeen || s.viewedArm != "" {
 		return false
 	}
 	s.viewedArm = s.lastArm
+	if s.leftAt != nil && !at.After(*s.leftAt) {
+		s.leftFirstViewed = !s.visitBeganViewed
+	}
 	return true
+}
+
+// interactedAtLeast records AT as the workspace's interaction instant, unless a
+// later one stands: whatever the interaction views, it counts toward the user's
+// recency.
+func (s *wsState) interactedAtLeast(at time.Time) {
+	s.interactedAt = laterOf(s.interactedAt, &at)
 }
 
 // lastTurnEnd answers when the workspace's last turn ended: the later of the
@@ -625,9 +704,9 @@ type rosterState struct {
 	// version every workspace's kept facts share (kept.go).
 	kept  map[ids.WorkspaceID]*kept
 	epoch uint64
-	// installs counts the registries installed (setRegistry); tree is the Open
-	// tree the last render drew, from treeKey (keptTree), nil before the
-	// first.
+	// installs counts the installed registries that moved anything
+	// (setRegistry); tree is the Open tree the last render drew, from treeKey
+	// (keptTree), nil before the first.
 	installs uint64
 	tree     *drawnTree
 	treeKey  openTreeKey

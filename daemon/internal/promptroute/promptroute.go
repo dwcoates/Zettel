@@ -23,25 +23,20 @@ import (
 	"syscall"
 	"time"
 
-	"connectrpc.com/connect"
-
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
-	"zettel/logging/clock"
 )
 
 const op = "daemon.promptroute"
@@ -58,10 +53,6 @@ const DaemonPromptHeader = "Zettel-Daemon-Prompt"
 // (zettel-workspace-connect-unary-timeout-seconds, 10s).
 const DefaultForwardBound = rollout.DefaultAdoptionWaitBound + 10*time.Second
 
-// ErrServedElsewhere is a prompt no daemon took: each one asked answered that
-// another serves the workspace, or no longer runs.
-var ErrServedElsewhere = errors.New("promptroute: no daemon asked serves the workspace")
-
 // Serving is this daemon's standing toward each workspace (rollout.Controller).
 type Serving interface {
 	Standing(ws ids.WorkspaceID) rollout.Standing
@@ -74,7 +65,7 @@ type Deps struct {
 	// Local takes the prompts of the workspaces this daemon serves.
 	Local prompthandler.Submitter
 	// Serving answers which those are.
-	Serving Serving
+	Serving Settling
 	// ServingElsewhere answers the private address of the other live daemon a
 	// workspace's serving row names, false when it names none.
 	ServingElsewhere func(ctx context.Context, ws ids.WorkspaceID) (address string, ok bool, err error)
@@ -125,36 +116,29 @@ func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversat
 		r.deps.Log.Error(op, "refused a prompt that is not the daemon's own", dlog.WithCause(fields, err))
 		return prompthandler.Outcome{}, err
 	}
-	var trail followserving.Trail
-	for {
-		address, err := Route(ctx, r.deps.Serving, r.deps.ServingElsewhere, ws)
-		if err != nil {
-			r.deps.Log.Error(op, "could not resolve the daemon that serves the prompt's workspace; the prompt is not submitted", dlog.WithCause(fields, err))
-			return prompthandler.Outcome{}, fmt.Errorf("route the prompt to %q: %w", ws, err)
-		}
-		if first, last := trail.Ask(address); !first {
-			// The caller records the failure with what the prompt was.
-			return prompthandler.Outcome{}, fmt.Errorf("submit to %q: %w: %w", ws, ErrServedElsewhere, last)
-		}
-		var outcome prompthandler.Outcome
+	var outcome prompthandler.Outcome
+	err := Follow(ctx, r.deps.Serving, r.deps.ServingElsewhere, ws, func(address string) (err error) {
+		fields["target"] = address
 		if address == "" {
 			outcome, err = r.deps.Local.Submit(ctx, ws, said, key, origin, nil, delivery, nil)
 		} else {
 			outcome, err = r.forward(ctx, address, ws, said, key, origin, delivery)
 		}
-		fields["target"] = address
-		if err == nil {
-			if address != "" {
-				r.deps.Log.Info(op, "submitted the daemon's prompt to the daemon that serves its workspace", dlog.Merge(fields, dlog.Context{"turn": string(outcome.Turn)}))
-			}
-			return outcome, nil
-		}
-		if !tookNothing(err) {
-			return prompthandler.Outcome{}, err
-		}
+		return err
+	}, func(err error) {
 		r.deps.Log.Info(op, "the daemon asked no longer serves the prompt's workspace; where it went is read again", dlog.WithCause(fields, err))
-		trail.Moved(err)
+	})
+	if errors.Is(err, ErrUnresolved) {
+		r.deps.Log.Error(op, "could not resolve the daemon that serves the prompt's workspace; the prompt is not submitted", dlog.WithCause(fields, err))
 	}
+	if err != nil {
+		// The caller records every other failure with what the prompt was.
+		return prompthandler.Outcome{}, err
+	}
+	if fields["target"] != "" {
+		r.deps.Log.Info(op, "submitted the daemon's prompt to the daemon that serves its workspace", dlog.Merge(fields, dlog.Context{"turn": string(outcome.Turn)}))
+	}
+	return outcome, nil
 }
 
 // Route answers the private address of the daemon that serves WS, empty for
@@ -189,18 +173,6 @@ func Route(ctx context.Context, serving Serving, elsewhere func(ctx context.Cont
 	return "", fmt.Errorf("promptroute: workspace %q was handed on and no successor is named", ws)
 }
 
-// movedError is another daemon's answer that it does not serve the workspace.
-type movedError struct{ arm string }
-
-func (e *movedError) Error() string { return "the daemon asked refused the prompt: " + e.arm }
-
-// tookNothing reports whether ERR says the daemon asked never took the prompt
-// because it does not serve the workspace, or no longer accepts connections.
-func tookNothing(err error) bool {
-	var moved *movedError
-	return errors.As(err, &moved) || errors.Is(err, bounce.ErrMovedAway) || TargetGone(err)
-}
-
 // TargetGone reports whether ERR is the kernel refusing a connection to
 // another daemon's private address.
 //
@@ -223,23 +195,18 @@ func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID
 	if err != nil {
 		return prompthandler.Outcome{}, err
 	}
-	req := connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: &workspacev1.WorkspaceRef{Id: string(ws)}, Said: said, IdempotencyKey: key, Origin: origin, Delivery: wire,
-	})
-	req.Header().Set(daemonpeers.ForwardedHeader, "1")
-	req.Header().Set(DaemonPromptHeader, "1")
-	ctx, cancel := clock.System{}.WithTimeout(ctx, r.deps.ForwardBound)
-	defer cancel()
-	client := connect.NewClient[zettelv1.SubmitPromptRequest, zettelv1.SubmitPromptResponse](
-		r.deps.Client, "http://"+address+zettelv1connect.ZettelSubmitPromptProcedure)
-	resp, err := client.CallUnary(ctx, req)
+	resp, err := daemonpeers.Ask[zettelv1.SubmitPromptRequest, zettelv1.SubmitPromptResponse](
+		ctx, r.deps.Client, address, zettelv1connect.ZettelSubmitPromptProcedure, r.deps.ForwardBound,
+		&zettelv1.SubmitPromptRequest{
+			Workspace: &workspacev1.WorkspaceRef{Id: string(ws)}, Said: said, IdempotencyKey: key, Origin: origin, Delivery: wire,
+		}, DaemonPromptHeader)
 	if err != nil {
 		return prompthandler.Outcome{}, fmt.Errorf("submit to %q at %s (bound %s): %w", ws, address, r.deps.ForwardBound, err)
 	}
-	if refused := resp.Msg.GetError(); refused != nil {
+	if refused := resp.GetError(); refused != nil {
 		switch refused.GetReason().(type) {
 		case *zettelv1.SubmitPromptError_TransferringAway, *zettelv1.SubmitPromptError_NotYetAdopted:
-			return prompthandler.Outcome{}, &movedError{arm: string(protoarm.Must(refused.ProtoReflect(), "reason", op))}
+			return prompthandler.Outcome{}, MovedAway(errors.New("the daemon asked refused the prompt: " + string(protoarm.Must(refused.ProtoReflect(), "reason", op))))
 		case *zettelv1.SubmitPromptError_WorkspaceDisabled:
 			// THE REFUSAL IS THE ONE THIS DAEMON'S OWN HANDLER ANSWERS, so a
 			// caller reads it alike wherever the workspace is served
@@ -249,7 +216,7 @@ func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID
 		arm, _ := protoarm.Name(refused.ProtoReflect(), "reason")
 		return prompthandler.Outcome{}, fmt.Errorf("submit to %q at %s: refused: %s", ws, address, arm)
 	}
-	turn := resp.Msg.GetSuccess().GetTurn().GetTurn().GetValue()
+	turn := resp.GetSuccess().GetTurn().GetTurn().GetValue()
 	if turn == "" {
 		return prompthandler.Outcome{}, fmt.Errorf("submit to %q at %s: the answer names no turn", ws, address)
 	}

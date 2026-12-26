@@ -118,7 +118,10 @@ func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm
 		} else {
 			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not queue the retarget's notice; undoing the retarget"), dlog.Context{"cause": err.Error()})
 		}
-		if undoErr := s.deps.Verbs.RestoreParent(ctx, change); undoErr != nil {
+		// UNDONE THOUGH THE CALLER HAS LEFT: a notice may wait out a move of the
+		// workspace longer than its caller waits, and a retarget left standing
+		// then is one the workspace was never told of.
+		if undoErr := s.deps.Verbs.RestoreParent(context.WithoutCancel(ctx), change); undoErr != nil {
 			return errors.Join(fmt.Errorf("retarget %s: notify: %w", ws, err), fmt.Errorf("retarget %s: undo: %w", ws, undoErr))
 		}
 		return fmt.Errorf("retarget %s: notify: %w", ws, err)

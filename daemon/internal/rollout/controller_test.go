@@ -205,6 +205,34 @@ func TestNewRefusesWithoutARestartRecorder(t *testing.T) {
 	}
 }
 
+func TestNewRefusesWithoutTheRostersFlush(t *testing.T) {
+	// Arrange
+	deps := newHarness(t).c.deps
+	deps.FlushRoster = nil
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "the roster's flush is required") {
+		t.Fatalf("New = %v, want the missing flush refused", err)
+	}
+}
+
+func TestNewRefusesWithoutTheFactsReleasedDeclaration(t *testing.T) {
+	// Arrange
+	deps := newHarness(t).c.deps
+	deps.FactsReleased = nil
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "the facts-released declaration is required") {
+		t.Fatalf("New = %v, want the missing declaration refused", err)
+	}
+}
+
 func TestNewRefusesWithoutAReconnectTracker(t *testing.T) {
 	// Arrange
 	deps := newHarness(t).c.deps

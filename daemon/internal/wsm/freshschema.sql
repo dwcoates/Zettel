@@ -1548,3 +1548,226 @@ CREATE TABLE stored_row_moves (
   layout      INTEGER PRIMARY KEY,
   finished_at INTEGER NOT NULL
 );
+
+-- table registry_revision
+CREATE TABLE registry_revision (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  revision INTEGER NOT NULL
+);
+INSERT INTO "registry_revision" ("id", "revision") VALUES (1, 0);
+
+-- trigger creation_jobs_move_registry_revision_insert
+CREATE TRIGGER creation_jobs_move_registry_revision_insert AFTER INSERT ON creation_jobs
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger creation_jobs_move_registry_revision_update
+CREATE TRIGGER creation_jobs_move_registry_revision_update AFTER UPDATE ON creation_jobs
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger creation_jobs_move_registry_revision_delete
+CREATE TRIGGER creation_jobs_move_registry_revision_delete AFTER DELETE ON creation_jobs
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger intake_workspaces_move_registry_revision_insert
+CREATE TRIGGER intake_workspaces_move_registry_revision_insert AFTER INSERT ON intake_workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger intake_workspaces_move_registry_revision_update
+CREATE TRIGGER intake_workspaces_move_registry_revision_update AFTER UPDATE ON intake_workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger intake_workspaces_move_registry_revision_delete
+CREATE TRIGGER intake_workspaces_move_registry_revision_delete AFTER DELETE ON intake_workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger merge_queue_move_registry_revision_insert
+CREATE TRIGGER merge_queue_move_registry_revision_insert AFTER INSERT ON merge_queue
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger merge_queue_move_registry_revision_update
+CREATE TRIGGER merge_queue_move_registry_revision_update AFTER UPDATE ON merge_queue
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger merge_queue_move_registry_revision_delete
+CREATE TRIGGER merge_queue_move_registry_revision_delete AFTER DELETE ON merge_queue
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger queue_bypass_holders_move_registry_revision_insert
+CREATE TRIGGER queue_bypass_holders_move_registry_revision_insert AFTER INSERT ON queue_bypass_holders
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger queue_bypass_holders_move_registry_revision_update
+CREATE TRIGGER queue_bypass_holders_move_registry_revision_update AFTER UPDATE ON queue_bypass_holders
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger queue_bypass_holders_move_registry_revision_delete
+CREATE TRIGGER queue_bypass_holders_move_registry_revision_delete AFTER DELETE ON queue_bypass_holders
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repositories_move_registry_revision_insert
+CREATE TRIGGER repositories_move_registry_revision_insert AFTER INSERT ON repositories
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repositories_move_registry_revision_update
+CREATE TRIGGER repositories_move_registry_revision_update AFTER UPDATE ON repositories
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repositories_move_registry_revision_delete
+CREATE TRIGGER repositories_move_registry_revision_delete AFTER DELETE ON repositories
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repository_blocks_move_registry_revision_insert
+CREATE TRIGGER repository_blocks_move_registry_revision_insert AFTER INSERT ON repository_blocks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repository_blocks_move_registry_revision_update
+CREATE TRIGGER repository_blocks_move_registry_revision_update AFTER UPDATE ON repository_blocks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger repository_blocks_move_registry_revision_delete
+CREATE TRIGGER repository_blocks_move_registry_revision_delete AFTER DELETE ON repository_blocks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sessions_move_registry_revision_insert
+CREATE TRIGGER sessions_move_registry_revision_insert AFTER INSERT ON sessions
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sessions_move_registry_revision_update
+CREATE TRIGGER sessions_move_registry_revision_update AFTER UPDATE ON sessions
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sessions_move_registry_revision_delete
+CREATE TRIGGER sessions_move_registry_revision_delete AFTER DELETE ON sessions
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sidebar_view_move_registry_revision_insert
+CREATE TRIGGER sidebar_view_move_registry_revision_insert AFTER INSERT ON sidebar_view
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sidebar_view_move_registry_revision_update
+CREATE TRIGGER sidebar_view_move_registry_revision_update AFTER UPDATE ON sidebar_view
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger sidebar_view_move_registry_revision_delete
+CREATE TRIGGER sidebar_view_move_registry_revision_delete AFTER DELETE ON sidebar_view
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger tasks_move_registry_revision_insert
+CREATE TRIGGER tasks_move_registry_revision_insert AFTER INSERT ON tasks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger tasks_move_registry_revision_update
+CREATE TRIGGER tasks_move_registry_revision_update AFTER UPDATE ON tasks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger tasks_move_registry_revision_delete
+CREATE TRIGGER tasks_move_registry_revision_delete AFTER DELETE ON tasks
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger turns_move_registry_revision_insert
+CREATE TRIGGER turns_move_registry_revision_insert AFTER INSERT ON turns
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger turns_move_registry_revision_update
+CREATE TRIGGER turns_move_registry_revision_update AFTER UPDATE ON turns
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger turns_move_registry_revision_delete
+CREATE TRIGGER turns_move_registry_revision_delete AFTER DELETE ON turns
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspace_originators_move_registry_revision_insert
+CREATE TRIGGER workspace_originators_move_registry_revision_insert AFTER INSERT ON workspace_originators
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspace_originators_move_registry_revision_update
+CREATE TRIGGER workspace_originators_move_registry_revision_update AFTER UPDATE ON workspace_originators
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspace_originators_move_registry_revision_delete
+CREATE TRIGGER workspace_originators_move_registry_revision_delete AFTER DELETE ON workspace_originators
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspaces_move_registry_revision_insert
+CREATE TRIGGER workspaces_move_registry_revision_insert AFTER INSERT ON workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspaces_move_registry_revision_update
+CREATE TRIGGER workspaces_move_registry_revision_update AFTER UPDATE ON workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
+-- trigger workspaces_move_registry_revision_delete
+CREATE TRIGGER workspaces_move_registry_revision_delete AFTER DELETE ON workspaces
+BEGIN
+  UPDATE registry_revision SET revision = revision + 1 WHERE id = 1;
+END;

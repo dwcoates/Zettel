@@ -218,7 +218,7 @@ func (v *verbs) recordFold(ctx context.Context, log dlog.Logger, spec foldTabsSp
 // broken lock, and fails.
 func (v *verbs) selectLeadOverCurrent(ctx context.Context, log dlog.Logger, spec foldTabsSpec, current ids.WorkspaceID) error {
 	// THE LEAD MAY BE ANOTHER DAEMON'S: the selection is the registry's, and
-	// that daemon follows the stored one (FollowStoredSelection).
+	// that daemon follows the stored one (FollowStoredRegistry).
 	_, leadLog, err := v.record(ctx, "SelectWorkspace", spec.lead)
 	if err != nil {
 		return err

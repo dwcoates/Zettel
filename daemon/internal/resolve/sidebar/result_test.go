@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
@@ -169,7 +171,7 @@ func TestLeavingADraftLowersTheViewedFactAndReportsIt(t *testing.T) {
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Act.
-	r.SetUnviewed(theWS)
+	r.SetUnviewed(theWS, afterTurnEnd)
 
 	// Assert: the row is unviewed and the durable record is told.
 	if row := onlyRow(t, r); row.GetViewed() != nil {
@@ -186,7 +188,7 @@ func TestLeavingADraftOnAnUnviewedRowReportsNothing(t *testing.T) {
 	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
 
 	// Act.
-	r.SetUnviewed(theWS)
+	r.SetUnviewed(theWS, afterTurnEnd)
 
 	// Assert.
 	if len(*reports) != 0 {
@@ -198,13 +200,40 @@ func TestInteractingAgainAfterLeavingADraftViewsTheRowAgain(t *testing.T) {
 	// Arrange.
 	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
 	r.SetInteracted(theWS, afterTurnEnd)
-	r.SetUnviewed(theWS)
+	r.SetUnviewed(theWS, afterTurnEnd)
 
 	// Act.
 	r.SetInteracted(theWS, afterTurnEnd.Add(time.Second))
 
 	// Assert.
 	want := []viewedReport{{ws: theWS, arm: "done"}, {ws: theWS, arm: ""}, {ws: theWS, arm: "done"}}
+	if !slices.Equal(*reports, want) {
+		t.Fatalf("viewed reports = %+v, want %+v", *reports, want)
+	}
+}
+
+// TestALinkFollowedBeforeADraftWasLeftViewsNothing: a followed link is told after
+// the switch it made, which reports the draft left behind.
+func TestALinkFollowedBeforeADraftWasLeftViewsNothing(t *testing.T) {
+	// Arrange.
+	r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
+	r.SetInteracted(theWS, afterTurnEnd)
+	r.SetUnviewed(theWS, afterTurnEnd.Add(time.Second))
+
+	// Act.
+	r.SetInteracted(theWS, afterTurnEnd.Add(time.Millisecond))
+
+	// Assert: it counts toward the recency alone, which the row's next fact
+	// carries.
+	r.FooterStatusChanged(theWS)
+	row := onlyRow(t, r)
+	if row.GetViewed() != nil {
+		t.Fatalf("row viewed = %v, want absent with a draft waiting", row.GetViewed())
+	}
+	if at := row.GetLastInteracted().GetAtMs(); at != afterTurnEnd.Add(time.Millisecond).UnixMilli() {
+		t.Fatalf("last interacted = %d, want the link's instant", at)
+	}
+	want := []viewedReport{{ws: theWS, arm: "done"}, {ws: theWS, arm: ""}}
 	if !slices.Equal(*reports, want) {
 		t.Fatalf("viewed reports = %+v, want %+v", *reports, want)
 	}
@@ -225,6 +254,424 @@ func TestALiveTurnBeforeTheRegistryIsNotOverwrittenByTheRecord(t *testing.T) {
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "thinking" {
 		t.Fatalf("status = %q, want thinking: the live turn outranks the stored result", got)
+	}
+}
+
+// mirrorRow has the incumbent serve the workspace, its row drawing ARM.
+func mirrorRow(r sidebar.Resolver, arm string) {
+	r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: arm}})
+}
+
+// TestAViewedFactAnotherDaemonRecordsIsTakenUntilOneIsDecidedHere: the roster
+// takes each move of the record while nothing live has decided the fact here,
+// and keeps its own otherwise.
+func TestAViewedFactAnotherDaemonRecordsIsTakenUntilOneIsDecidedHere(t *testing.T) {
+	mirrored := func(r sidebar.Resolver) { mirrorRow(r, "done") }
+	tests := []struct {
+		name          string
+		before, after string
+		here          func(r sidebar.Resolver)
+		wantViewed    bool
+	}{
+		{name: "viewed there", here: mirrored, after: "done", wantViewed: true},
+		{name: "a turn started there", here: mirrored, before: "done"},
+		{name: "viewed there before the mirror let go of the row", after: "done", here: func(r sidebar.Resolver) {
+			mirrored(r)
+			r.SetIncumbentArms(nil)
+		}, wantViewed: true},
+		{name: "viewed by the daemon it was handed to", here: func(sidebar.Resolver) {}, after: "done", wantViewed: true},
+		{name: "a turn started by the daemon it was handed to", here: func(sidebar.Resolver) {}, before: "done"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, tt.before)
+			tt.here(r)
+
+			// Act.
+			rec := workspace(string(theWS), "one")
+			rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+			rec.ViewedStatus = tt.after
+			r.SetRegistry(registry(rec))
+
+			// Assert: nothing the record moved is written back.
+			if got := onlyRow(t, r).GetViewed() != nil; got != tt.wantViewed {
+				t.Fatalf("viewed = %v, want %v", got, tt.wantViewed)
+			}
+			if len(*reports) != 0 {
+				t.Fatalf("viewed reports = %+v, want none", *reports)
+			}
+		})
+	}
+}
+
+// TestAnInteractionOnARowStillMirroredIsDecidedHere: only the daemon that serves
+// a workspace is told of the user's interactions with it, so a row the mirror
+// has not let go of yet is this daemon's by then, and the record it was adopted
+// with does not undo what the user did since.
+func TestAnInteractionOnARowStillMirroredIsDecidedHere(t *testing.T) {
+	tests := []struct {
+		name       string
+		recorded   string
+		interact   func(r sidebar.Resolver)
+		wantReport string
+	}{
+		{name: "a view", interact: func(r sidebar.Resolver) { r.SetInteracted(theWS, afterTurnEnd) }, wantReport: "done"},
+		{name: "a draft left", recorded: "done", interact: func(r sidebar.Resolver) { r.SetUnviewed(theWS, afterTurnEnd) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, tt.recorded)
+			mirrorRow(r, "done")
+			tt.interact(r)
+
+			// Act: the registry is read, and the mirror lets go of the row.
+			rec := workspace(string(theWS), "one")
+			rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+			rec.ViewedStatus = tt.recorded
+			r.SetRegistry(registry(rec))
+			r.SetIncumbentArms(nil)
+			r.SettleFacts(theWS)
+
+			// Assert
+			if got := onlyRow(t, r).GetViewed() != nil; got != (tt.wantReport != "") {
+				t.Fatalf("viewed = %v, want what the user did here", got)
+			}
+			if got := *reports; len(got) == 0 || got[len(got)-1].arm != tt.wantReport {
+				t.Fatalf("viewed reports = %+v, want the last %q", got, tt.wantReport)
+			}
+		})
+	}
+}
+
+// TestAnInteractionBeforeTheLastTurnStartedViewsNothing: a followed link is told
+// once the serving daemon is known, by when a turn the user has not seen may run.
+// It counts toward the user's recency all the same.
+func TestAnInteractionBeforeTheLastTurnStartedViewsNothing(t *testing.T) {
+	started := epoch.Add(time.Minute)
+	tests := []struct {
+		name  string
+		start func(r sidebar.Resolver)
+	}{
+		{name: "a turn heard here", start: func(r sidebar.Resolver) {
+			r.SetTurn(theWS, &footer.TurnStarted{At: started, Act: footer.ActPrompt})
+		}},
+		{name: "a turn running when its shim was adopted", start: func(r sidebar.Resolver) {
+			r.OnTurnRunningAtAttach(theWS, "turn-1", &started)
+		}},
+		{name: "a turn another daemon recorded", start: func(r sidebar.Resolver) {
+			rec := workspace(string(theWS), "one")
+			rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+			rec.LastTurnStartedAt = &started
+			r.SetRegistry(registry(rec))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, at := range []struct {
+				name       string
+				at         time.Time
+				wantViewed bool
+			}{
+				{name: "before it", at: started.Add(-time.Millisecond)},
+				{name: "as it started", at: started, wantViewed: true},
+			} {
+				t.Run(at.name, func(t *testing.T) {
+					// Arrange
+					r, _ := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
+					tt.start(r)
+
+					// Act
+					r.SetInteracted(theWS, at.at)
+
+					// Assert
+					row := onlyRow(t, r)
+					if got := row.GetViewed() != nil; got != at.wantViewed {
+						t.Fatalf("viewed = %v, want %v", got, at.wantViewed)
+					}
+					if got := row.GetLastInteracted().GetAtMs(); got != at.at.UnixMilli() {
+						t.Fatalf("last interacted = %d, want %d", got, at.at.UnixMilli())
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestAResultTheDaemonARowWasHandedToRecordsIsDrawnHere(t *testing.T) {
+	tests := []struct {
+		name          string
+		before, after *wsm.TurnResult
+		want          string
+	}{
+		{name: "a result cleared there", before: &wsm.TurnResult{End: wsm.TurnResultDone}, want: "ready"},
+		{name: "a turn that ended there", after: &wsm.TurnResult{End: wsm.TurnResultFailed}, want: "turn_failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a row drawn from this daemon's own facts, nothing
+			// mirroring it.
+			r, reports := resultResolver(t, tt.before)
+
+			// Act: the daemon that serves the workspace now records its turn.
+			rec := workspace(string(theWS), "one")
+			rec.Result = tt.after
+			r.SetRegistry(registry(rec))
+
+			// Assert: the row follows, and nothing is written back.
+			if got := statusName(onlyRow(t, r)); got != tt.want {
+				t.Fatalf("status = %q, want %q", got, tt.want)
+			}
+			if len(*reports) != 0 {
+				t.Fatalf("reports = %+v, want none", *reports)
+			}
+		})
+	}
+}
+
+func TestAResultAnotherDaemonRecordsStandsWhenItsRowIsLetGo(t *testing.T) {
+	tests := []struct {
+		name       string
+		before     *wsm.TurnResult
+		after      *wsm.TurnResult
+		wantStatus string
+	}{
+		{name: "a turn that ended there", after: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a turn that ended otherwise there", before: &wsm.TurnResult{End: wsm.TurnResultDone}, after: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a result cleared there", before: &wsm.TurnResult{End: wsm.TurnResultDone}, wantStatus: "ready"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the incumbent serves the workspace and records its turn.
+			r, reports := resultResolver(t, tt.before)
+			mirrorRow(r, "thinking")
+			rec := workspace(string(theWS), "one")
+			rec.Result = tt.after
+			r.SetRegistry(registry(rec))
+
+			// Act: the workspace is this daemon's, and its facts are settled.
+			r.SettleFacts(theWS)
+			r.SetIncumbentArms(nil)
+
+			// Assert.
+			if got := statusName(onlyRow(t, r)); got != tt.wantStatus {
+				t.Fatalf("status = %q, want %q", got, tt.wantStatus)
+			}
+			if len(*reports) != 0 {
+				t.Fatalf("reports = %+v, want none: the record already holds it", *reports)
+			}
+		})
+	}
+}
+
+func TestATurnHeardDuringTheAdoptionOutranksAnOlderRecord(t *testing.T) {
+	// Arrange: this daemon hears the adopted session's turn end while the
+	// mirror still holds the row.
+	r, _ := resultResolver(t, nil)
+	mirrorRow(r, "thinking")
+	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+
+	// Act: the registry brings a result recorded before that turn, and the
+	// mirror lets go of the row.
+	rec := workspace(string(theWS), "one")
+	rec.Result = &wsm.TurnResult{End: wsm.TurnResultInterrupted}
+	r.SetRegistry(registry(rec))
+	r.SettleFacts(theWS)
+	r.SetIncumbentArms(nil)
+
+	// Assert.
+	if got := statusName(onlyRow(t, r)); got != "done" {
+		t.Fatalf("status = %q, want done, how the turn heard here ended", got)
+	}
+}
+
+// TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere: the workspace is the next
+// daemon's, whose turns this one hears only through the registry.
+func TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere(t *testing.T) {
+	giveUp := func(r sidebar.Resolver) { r.ReleaseFacts(theWS) }
+	tests := []struct {
+		name       string
+		then       func(r sidebar.Resolver)
+		after      *wsm.TurnResult
+		wantStatus string
+	}{
+		{name: "a row still served here keeps its own", then: func(sidebar.Resolver) {}, after: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "done"},
+		{name: "a turn that ended there", then: giveUp, after: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "interrupted"},
+		{name: "a result cleared there", then: giveUp, wantStatus: "ready"},
+		{name: "a turn heard here since, as a taken-back row hears one", then: func(r sidebar.Resolver) {
+			giveUp(r)
+			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+		}, after: &wsm.TurnResult{End: wsm.TurnResultInterrupted}, wantStatus: "done"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a turn ended here.
+			r, _ := resultResolver(t, nil)
+			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+			tt.then(r)
+
+			// Act
+			rec := workspace(string(theWS), "one")
+			rec.Result = tt.after
+			r.SetRegistry(registry(rec))
+
+			// Assert
+			if got := statusName(onlyRow(t, r)); got != tt.wantStatus {
+				t.Fatalf("status = %q, want %q", got, tt.wantStatus)
+			}
+		})
+	}
+}
+
+func TestAGivenUpRowFollowsTheRecordOverAnInteractionHere(t *testing.T) {
+	// Arrange: the user viewed the row here, and the workspace was given up.
+	r, _ := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
+	r.SetInteracted(theWS, afterTurnEnd)
+	r.ReleaseFacts(theWS)
+
+	// Act: a turn started and ended there, clearing the fact.
+	rec := workspace(string(theWS), "one")
+	rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+	r.SetRegistry(registry(rec))
+
+	// Assert
+	if onlyRow(t, r).GetViewed() != nil {
+		t.Fatal("the row is viewed, want the record's cleared fact")
+	}
+}
+
+// TestAnInteractionOnAGivenUpRowIsNotDecidedHere: the daemon that serves the
+// workspace ran a turn since, and the row taken back must not undo it.
+func TestAnInteractionOnAGivenUpRowIsNotDecidedHere(t *testing.T) {
+	tests := []struct {
+		name       string
+		before     string
+		interact   func(r sidebar.Resolver)
+		wantViewed bool
+	}{
+		{name: "a view", interact: func(r sidebar.Resolver) { r.SetInteracted(theWS, afterTurnEnd) }},
+		{name: "a draft left", before: "done", interact: func(r sidebar.Resolver) { r.SetUnviewed(theWS, afterTurnEnd) }, wantViewed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: given up, then interacted with here.
+			r, reports := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, tt.before)
+			r.ReleaseFacts(theWS)
+			tt.interact(r)
+			*reports = nil
+			rec := workspace(string(theWS), "one")
+			rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+			rec.ViewedStatus = tt.before
+			r.SetRegistry(registry(rec))
+
+			// Act: the workspace is taken back.
+			r.SettleFacts(theWS)
+
+			// Assert
+			if got := onlyRow(t, r).GetViewed() != nil; got != tt.wantViewed {
+				t.Fatalf("viewed = %v, want the record's %v", got, tt.wantViewed)
+			}
+			if len(*reports) != 0 {
+				t.Fatalf("viewed reports = %+v, want none", *reports)
+			}
+		})
+	}
+}
+
+func TestAnInteractionOnAGivenUpRowIsDrawnUntilTheRegistryIsReadAgain(t *testing.T) {
+	// Arrange: given up, and followed since.
+	r, _ := viewedResolver(t, &wsm.TurnResult{End: wsm.TurnResultDone}, "")
+	r.ReleaseFacts(theWS)
+	rec := workspace(string(theWS), "one")
+	rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+	r.SetRegistry(registry(rec))
+
+	// Act: the user views the row, and the roster renders again.
+	r.SetInteracted(theWS, afterTurnEnd)
+	r.SetOpening(theWS, true)
+	r.SetOpening(theWS, false)
+
+	// Assert
+	if onlyRow(t, r).GetViewed() == nil {
+		t.Fatal("the row is not viewed, want the view just made drawn")
+	}
+}
+
+// TestAGivenUpRowStandsUntilTheRegistryIsReadAgain: the registry held here was
+// read before the result and the viewed fact this daemon wrote itself.
+func TestAGivenUpRowStandsUntilTheRegistryIsReadAgain(t *testing.T) {
+	// Arrange: a turn ended here and was viewed, over a registry holding neither.
+	r, _ := resultResolver(t, nil)
+	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetInteracted(theWS, afterTurnEnd)
+
+	// Act: the workspace is given up, and the roster renders again.
+	r.ReleaseFacts(theWS)
+	r.SetOpening(theWS, true)
+	r.SetOpening(theWS, false)
+
+	// Assert
+	row := onlyRow(t, r)
+	if got := statusName(row); got != "done" || row.GetViewed() == nil {
+		t.Fatalf("status = %q, viewed = %v, want the viewed done this daemon wrote", got, row.GetViewed() != nil)
+	}
+}
+
+// TestASettledRowHandsTheRecordAgainWhatWasDecidedHere: the store refused it
+// while another daemon held the row. What only the record decided stays there.
+func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
+	done := &wsm.TurnResult{End: wsm.TurnResultDone}
+	tests := []struct {
+		name        string
+		here        func(r sidebar.Resolver)
+		wantResults []*wsm.TurnResult
+		wantViewed  []string
+	}{
+		{name: "nothing decided here", here: func(sidebar.Resolver) {}},
+		{name: "a turn that ended here", here: func(r sidebar.Resolver) {
+			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+		}, wantResults: []*wsm.TurnResult{done}, wantViewed: []string{""}},
+		{name: "an interaction here", here: func(r sidebar.Resolver) { r.SetInteracted(theWS, afterTurnEnd) }, wantViewed: []string{"done"}},
+		{name: "a row given up since", here: func(r sidebar.Resolver) {
+			r.SetInteracted(theWS, afterTurnEnd)
+			r.ReleaseFacts(theWS)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var results []*wsm.TurnResult
+			var viewed []string
+			statuses := 0
+			r, _ := newResolver(t,
+				sidebar.WithResultSink(func(_ ids.WorkspaceID, result *wsm.TurnResult) { results = append(results, result) }),
+				sidebar.WithViewedSink(func(_ ids.WorkspaceID, arm string) { viewed = append(viewed, arm) }),
+				sidebar.WithStatusChangeSink(func(ids.WorkspaceID, time.Time) { statuses++ }))
+			rec := workspace(string(theWS), "one")
+			rec.Result = done
+			r.SetRegistry(registry(rec))
+			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
+			tt.here(r)
+			results, viewed, statuses = nil, nil, 0
+
+			// Act
+			r.SettleFacts(theWS)
+
+			// Assert
+			if !reflect.DeepEqual(results, tt.wantResults) || !slices.Equal(viewed, tt.wantViewed) {
+				t.Fatalf("handed over results %v and viewed facts %q, want %v and %q", results, viewed, tt.wantResults, tt.wantViewed)
+			}
+			if statuses != 0 {
+				t.Fatalf("status changes handed over = %d, want none: the row's next change writes a later one", statuses)
+			}
+		})
 	}
 }
 

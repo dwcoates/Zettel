@@ -863,7 +863,10 @@ func (r *resolver) selectedWorkspace() *wsm.Workspace {
 
 // ---- daemon-fact setters --------------------------------------------------
 
-// SetRegistry installs the durable half, whole.
+// SetRegistry installs the durable half, whole. ONE THAT MOVES NOTHING THE
+// ROSTER DRAWS RENDERS NOTHING, unless the clock owes a render: the follower of
+// the registry's revision installs one on every commit of another daemon's, and
+// some of those write only what no roster holds.
 //
 // A VIEW WHOSE GROUPING IS NONE OF THE THREE IS A DEFECT, never a state to
 // draw around: the store refuses one on write and on read, so a registry
@@ -872,8 +875,7 @@ func (r *resolver) SetRegistry(reg Registry) {
 	r.assertArrangement(reg)
 	r.mutateInstalling(reg.Workspaces, "daemon.sidebar.set_registry", logsite.Msg("the roster took a registry snapshot"),
 		registryContext(reg), func() bool {
-			r.installRegistry(reg)
-			return true
+			return r.installRegistry(reg) || r.clockOwes()
 		})
 	r.tellRegistry(reg)
 }
@@ -1019,7 +1021,16 @@ func (r *resolver) installSelected(ws ids.WorkspaceID, stamp SelectStamp) {
 func (r *resolver) moveSelection(ws ids.WorkspaceID) {
 	if prev := r.state.selected; prev == nil || *prev != ws {
 		if prev != nil {
-			noteDeparture(r.state.workspace(*prev), r.clock.Now())
+			left := r.state.workspace(*prev)
+			// ANOTHER DAEMON'S VIEW OF IT MAY ARRIVE WITH THIS VERY MOVE, in one
+			// registry or in the rows a select read back, and the render that
+			// takes every row's viewed fact comes after. The workspace arrived at
+			// keeps the fact it had: read as begun unviewed, its page is only
+			// kept longer.
+			if rec, ok := r.state.record(*prev); ok {
+				left.restoreViewed(*rec)
+			}
+			noteDeparture(left, r.clock.Now())
 		}
 		noteArrival(r.state.workspace(ws))
 	}
@@ -1061,8 +1072,19 @@ func registryContext(reg Registry) dlog.Context {
 }
 
 // installRegistry is the registry half of a mutation; it runs under the lock.
-func (r *resolver) installRegistry(reg Registry) {
-	r.setRegistry(reg)
+// It answers whether the install moved anything a roster is resolved from.
+func (r *resolver) installRegistry(reg Registry) bool {
+	selected, stamp := r.state.selected, r.state.stamp
+	moved := r.setRegistry(reg)
+	for ws, s := range r.state.workspaces {
+		if s.recordStale {
+			s.recordStale = false
+			// DERIVED AGAIN THOUGH THE RECORD IS THE SAME: what was drawn over it
+			// is no longer this daemon's.
+			r.state.touch(ws)
+			moved = true
+		}
+	}
 	r.state.regSeen = true
 	// The registry's selection is the durable one. A selection the daemon
 	// stamped a moment ago stands until WSM catches up, so a registry that
@@ -1077,6 +1099,12 @@ func (r *resolver) installRegistry(reg Registry) {
 		}
 	}
 	r.forgetNuked()
+	return moved || r.state.stamp != stamp || !sameSelection(selected, r.state.selected)
+}
+
+// sameSelection reports whether A and B name one workspace, or none.
+func sameSelection(a, b *ids.WorkspaceID) bool {
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 // forgetNuked drops the live half of every workspace the registry no longer
@@ -1316,6 +1344,12 @@ func (r *resolver) SetSelected(ws ids.WorkspaceID) {
 // interaction recency. It takes on every arm (frontend.v1.RosterRowViewed).
 // An interaction before the row's first arm views nothing, and says so.
 //
+// NOR DOES ONE BEFORE THE ROW'S LAST TURN STARTED, which AT says: a followed
+// link is told once the daemon that serves the workspace is known
+// (server.tellLinkFollowed), by when a turn the user has not seen may run. Nor
+// one before the user last left a draft in the composer, for the same reason:
+// the switch the link made reports the draft, and the link may be told after.
+//
 // A REPEAT THAT CHANGES NOTHING DRAWN PUBLISHES NOTHING. An interaction with a
 // row already viewed on its status, and already the newest interacted with,
 // moves only its instant, which reorders no client's recency: the roster is
@@ -1331,10 +1365,25 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 		dlog.Context{"at": at.UTC()}, func(s *wsState, log dlog.Logger) bool {
 			was := s.viewedArm
 			newest := r.newestInteracted(ws, s)
-			if !s.interacted(at) {
-				if r.countsFromInteraction(ws) {
-					r.noteDue(r.clock.Now())
-				}
+			s.interactedAtLeast(at)
+			if turn := r.precedesTurn(ws, s, at); turn != nil {
+				log.Info("daemon.sidebar.interaction_before_turn",
+					"the user interacted before the workspace's last turn started, so the turn stays unviewed", dlog.Context{
+						"at": at.UTC(), "turn_started_at": turn.UTC(),
+					})
+				r.restampUnrendered(ws)
+				return !newest
+			}
+			if left := s.draftLeftAt; left != nil && at.Before(*left) {
+				log.Info("daemon.sidebar.interaction_before_draft",
+					"the user interacted before they left a draft in the composer, so the row stays unviewed", dlog.Context{
+						"at": at.UTC(), "draft_left_at": left.UTC(),
+					})
+				r.restampUnrendered(ws)
+				return !newest
+			}
+			if !s.interacted(at, s.decidesViewed()) {
+				r.noteInteractionDue(ws)
 				if !s.lastArmSeen {
 					log.Info("daemon.sidebar.interaction_before_arm",
 						"the user interacted before the roster drew the row any status, so nothing is viewed yet", nil)
@@ -1356,17 +1405,47 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 		})
 }
 
+// noteInteractionDue has the clock owe a render for WS's moved interaction
+// instant when anything but its own row counts from it. Caller holds mu.
+func (r *resolver) noteInteractionDue(ws ids.WorkspaceID) {
+	if r.countsFromInteraction(ws) {
+		r.noteDue(r.clock.Now())
+	}
+}
+
+// restampUnrendered owes WS's row its moved interaction instant, for an
+// interaction that views nothing and may render nothing. Caller holds mu.
+func (r *resolver) restampUnrendered(ws ids.WorkspaceID) {
+	r.noteInteractionDue(ws)
+	r.state.restamped[ws] = struct{}{}
+}
+
+// precedesTurn answers when the workspace's last turn started, if an
+// interaction at AT came before it, nil otherwise: the later of the turn heard
+// here and the record's, which another daemon may have run. Caller holds mu.
+func (r *resolver) precedesTurn(ws ids.WorkspaceID, s *wsState, at time.Time) *time.Time {
+	started := s.turnStartedAt
+	if rec, ok := r.state.record(ws); ok {
+		started = laterOf(started, rec.LastTurnStartedAt)
+	}
+	if started == nil || !at.Before(*started) {
+		return nil
+	}
+	return started
+}
+
 // SetUnviewed lowers the workspace's viewed fact because the user switched
-// away with text still in its composer (zettel.v1.UserInteraction's
+// away, AT, with text still in its composer (zettel.v1.UserInteraction's
 // left_with_draft): the row is drawn unviewed again until the user's next
 // interaction. It is the one lowering that is not a status change or a turn's
 // start, and it leaves the interaction recency as it stands. A row that is
 // not viewed publishes nothing.
-func (r *resolver) SetUnviewed(ws ids.WorkspaceID) {
+func (r *resolver) SetUnviewed(ws ids.WorkspaceID, at time.Time) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_unviewed",
 		logsite.Msg("the roster lowered the workspace's viewed fact for the draft the user left in its composer"),
-		nil, func(s *wsState, log dlog.Logger) bool {
-			if !s.clearViewedForTurn() {
+		dlog.Context{"at": at.UTC()}, func(s *wsState, log dlog.Logger) bool {
+			s.draftLeftAt = laterOf(s.draftLeftAt, &at)
+			if !s.unview(s.decidesViewed()) {
 				log.Debug("daemon.sidebar.unviewed_already",
 					"the row was not viewed, so leaving a draft in its composer changes nothing", nil)
 				return false

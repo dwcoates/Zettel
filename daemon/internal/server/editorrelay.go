@@ -587,12 +587,8 @@ func (s *server) relayFocus(caller context.Context, address string, focused bool
 // runs, or whose build has no such call, has nothing to be told, and a caller
 // that left ends the telling; any other failure is recorded at ERROR under OP: that daemon keeps what it had.
 func tellPeer[Req, Resp any](caller context.Context, s *server, op, address, procedure string, msg *Req, fields dlog.Context) (*Resp, bool) {
-	ctx, cancel := clock.System{}.WithTimeout(caller, daemonpeers.CallBound)
-	defer cancel()
 	fields = dlog.Merge(fields, dlog.Context{"target": address, "bound": daemonpeers.CallBound.String()})
-	req := connect.NewRequest(msg)
-	req.Header().Set(ForwardedHeader, "1")
-	resp, err := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+address+procedure).CallUnary(ctx, req)
+	resp, err := daemonpeers.Ask[Req, Resp](caller, s.deps.Forward, address, procedure, daemonpeers.CallBound, msg)
 	switch {
 	case promptroute.TargetGone(err):
 		s.log.Info(op, "a daemon to tell what Emacs reported no longer runs", fields)
@@ -607,7 +603,7 @@ func tellPeer[Req, Resp any](caller context.Context, s *server, op, address, pro
 		s.log.Error(op, "another daemon was not told what Emacs reported; it goes on with what it had", dlog.WithCause(fields, err))
 		return nil, false
 	}
-	return resp.Msg, true
+	return resp, true
 }
 
 // tellPeers runs TELL for every other live daemon, all at once, and answers

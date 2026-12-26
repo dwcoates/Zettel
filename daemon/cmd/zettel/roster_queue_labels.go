@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -20,7 +20,7 @@ type queueLabelWriter interface {
 // counts the row's timer from the same instant. A write that fails is recorded
 // at ERROR; the roster already counts from the instant it reported, and only
 // the next daemon's restore misses it.
-func rosterQueueLabels(db queueLabelWriter, log dlog.Logger) sidebar.QueueLabelSink {
+func rosterQueueLabels(db queueLabelWriter, log dlog.Logger) func(ws ids.WorkspaceID, label *wsm.QueueLabel) error {
 	return rosterWrite(log, "daemon.cmd.roster_queue_labels", logsite.Msg("could not keep the workspace's merge queue label durable"),
 		db.SetQueueLabel,
 		func(label *wsm.QueueLabel) dlog.Context {

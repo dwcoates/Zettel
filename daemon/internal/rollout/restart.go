@@ -106,6 +106,11 @@ func (c *controller) beginRestart(ctx context.Context, ask Ask) (*handoverPlan, 
 		}
 		return nil, err
 	}
+	// SAID BEFORE ANY WORKSPACE STANDS DOWN, for whoever its queue then refuses
+	// (AwaitMoveSettled).
+	c.mu.Lock()
+	slot.restart = true
+	c.unlock()
 	fields := dlog.Context{"self_address": c.deps.SelfAddress, "forced": force, "restart": true}
 	if err := c.clearStaleManifest(fields); err != nil {
 		c.abandonHandover(ctx, slot, fields, err)

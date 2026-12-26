@@ -40,9 +40,12 @@ func TestRosterQueueLabelsWritesEachReportedLabel(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			rosterQueueLabels(db, log)("ws-1", tt.label)
+			err := rosterQueueLabels(db, log)("ws-1", tt.label)
 
-			// Assert
+			// Assert: the failure is answered, for a later write to make it again.
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("rosterQueueLabels = %v, want %v", err, tt.err)
+			}
 			if len(db.calls) != 1 || db.calls[0] != tt.label {
 				t.Fatalf("labels written = %v, want exactly the reported one", db.calls)
 			}

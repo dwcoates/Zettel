@@ -136,7 +136,9 @@ func Load(ctx context.Context, store Store, log dlog.Logger) (*Pacer, error) {
 		return nil, fmt.Errorf("revealpace: load the stored windows: %w", err)
 	}
 	p := &Pacer{store: store, log: log, windows: make(map[Key][]float64, len(stored))}
-	p.writes = latestwrite.New(p.writeOwed, mergeOwed)
+	// A FAILED WINDOW IS NOT KEPT FOR ANOTHER TRY: writeOwed tells whoever asked
+	// for it, and the next block that settles writes the whole window.
+	p.writes = latestwrite.New(func(ws ids.WorkspaceID, owed []owedWrite) error { p.writeOwed(ws, owed); return nil }, mergeOwed)
 	for _, w := range stored {
 		p.windows[Key{Model: w.Model, Kind: w.Kind}] = newest(w.CharsPerSecond)
 	}

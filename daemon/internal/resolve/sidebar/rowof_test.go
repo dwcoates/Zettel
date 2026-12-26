@@ -126,7 +126,7 @@ func TestAnIdenticalRenderKeepsTheRevision(t *testing.T) {
 	before := latestPush(t, r).GetRevision()
 
 	// Act.
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
+	renderAgain(r)
 
 	// Assert.
 	if _, got, _ := r.Row(theWS); got != before {

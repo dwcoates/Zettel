@@ -32,7 +32,7 @@ func TestSetViewedStatusRecordsTheViewedArm(t *testing.T) {
 
 			// Act
 			for _, arm := range tt.writes {
-				if err := s.SetViewedStatus(ctx, ws.ID, arm); err != nil {
+				if err := s.SetViewedStatus(ctx, ws.ID, thisDaemon, arm); err != nil {
 					t.Fatalf("SetViewedStatus(%q): %v", arm, err)
 				}
 			}
@@ -108,7 +108,7 @@ func TestTheInteractionWritesRefuseAnUnknownWorkspace(t *testing.T) {
 		write func(s *store) error
 	}{
 		{name: "SetViewedStatus", write: func(s *store) error {
-			return s.SetViewedStatus(context.Background(), WorkspaceID("absent"), "done")
+			return s.SetViewedStatus(context.Background(), WorkspaceID("absent"), thisDaemon, "done")
 		}},
 		{name: "SetInteractedAt", write: func(s *store) error {
 			return s.SetInteractedAt(context.Background(), WorkspaceID("absent"), earlierInteraction)

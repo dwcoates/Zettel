@@ -73,12 +73,14 @@ export type SelectInEditorRequest = Message<"zettel.v1.SelectInEditorRequest"> &
   /**
    * THE WORKSPACE WHOSE FEED LINK MADE THE CLICK: a feed's jump to another
    * workspace (a mention, a child bubble's name, a merge step's target)
-   * names the page it was clicked in. The daemon records the click as the
-   * user's interaction with that workspace (the effect of
-   * ReportUserInteraction) before either route switches, so it is viewed and
-   * most recent. Unset for a rail row or a thread, which are no
-   * workspace's page. Resolved as `workspace` is, and refused with the same
-   * arms.
+   * names the page it was clicked in. The click is the user's interaction
+   * with that workspace (UserInteraction.link_followed), so it is viewed. The
+   * daemon that serves it is told once this call's outcome is decided, as of
+   * the click's own instant: the switch waits for no other daemon, and a
+   * telling that fails changes nothing this call answers. Unset for a rail row
+   * or a thread, which are no workspace's page. Any daemon resolves it,
+   * whichever serves it: refused with `workspace`'s unknown_workspace and
+   * workspace_ref_mismatch arms, never for where it is served.
    *
    * @generated from field: optional workspace.v1.WorkspaceRef followed_from = 3;
    */

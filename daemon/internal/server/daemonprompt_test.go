@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,10 +12,12 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -86,6 +89,44 @@ func TestAnotherDaemonsPromptWaitsOutAnAdoptionUnderWay(t *testing.T) {
 			}
 			if h.Prompts.lastDelivery != wsm.DeliveryDeferred || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE {
 				t.Fatalf("submitted as %v with delivery %v, want the origin and delivery sent", h.Prompts.lastOrigin, h.Prompts.lastDelivery)
+			}
+		})
+	}
+}
+
+func TestAnotherDaemonsPromptWaitsOutAMoveUnderWay(t *testing.T) {
+	refused := fmt.Errorf("submit: %w", bounce.ErrMovedAway)
+	tests := []struct {
+		name        string
+		standing    rollout.Standing
+		settleErr   error
+		wantSubmits int
+		wantTaken   bool
+	}{
+		{name: "one undone has it taken here", standing: rollout.StandingOwned, wantSubmits: 2, wantTaken: true},
+		{name: "one that landed sends it on", standing: rollout.StandingTransferringAway, wantSubmits: 1},
+		{name: "one whose end is never seen refuses it", standing: rollout.StandingOwned, settleErr: errors.New("the bound fired"), wantSubmits: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.Prompts.err = refused
+			h.Rollout.awaitMoveSettled = func(ids.WorkspaceID) (rollout.Standing, error) {
+				h.Prompts.err, h.Prompts.outcome = nil, prompthandler.Outcome{Turn: "turn-1"}
+				return tt.standing, tt.settleErr
+			}
+
+			// Act
+			resp, err := h.Unmarked.SubmitPrompt(context.Background(), daemonPrompt())
+
+			// Assert
+			if err != nil || h.Prompts.submits != tt.wantSubmits {
+				t.Fatalf("SubmitPrompt error = %v with %d submits, want none with %d", err, h.Prompts.submits, tt.wantSubmits)
+			}
+			taken, sentOn := resp.Msg.GetSuccess() != nil, resp.Msg.GetError().GetTransferringAway() != nil
+			if taken != tt.wantTaken || sentOn == tt.wantTaken {
+				t.Fatalf("answer = %v, want it taken here = %v and transferring_away otherwise", resp.Msg, tt.wantTaken)
 			}
 		})
 	}

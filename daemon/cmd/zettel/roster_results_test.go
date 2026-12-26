@@ -11,11 +11,13 @@ import (
 
 // fakeResultWriter records SetResult calls and answers err.
 type fakeResultWriter struct {
-	calls []*wsm.TurnResult
-	err   error
+	daemon wsm.InstanceID
+	calls  []*wsm.TurnResult
+	err    error
 }
 
-func (f *fakeResultWriter) SetResult(_ context.Context, _ wsm.WorkspaceID, result *wsm.TurnResult) error {
+func (f *fakeResultWriter) SetResult(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, result *wsm.TurnResult) error {
+	f.daemon = daemon
 	f.calls = append(f.calls, result)
 	return f.err
 }
@@ -35,9 +37,15 @@ func TestRosterResultsWritesEachReportedResult(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act.
-			rosterResults(db, log)("ws-1", tt.result)
+			err := rosterResults(db, "daemon-this", log)("ws-1", tt.result)
 
 			// Assert.
+			if err != nil {
+				t.Fatalf("the write = %v, want nil", err)
+			}
+			if db.daemon != "daemon-this" {
+				t.Fatalf("written as daemon %q, want this one", db.daemon)
+			}
 			if len(db.calls) != 1 || db.calls[0] != tt.result {
 				t.Fatalf("SetResult calls = %v, want exactly the reported result", db.calls)
 			}
@@ -56,9 +64,12 @@ func TestRosterResultsRecordsAFailedWriteAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	rosterResults(db, log)("ws-1", &wsm.TurnResult{End: wsm.TurnResultInterrupted})
+	err := rosterResults(db, "daemon-this", log)("ws-1", &wsm.TurnResult{End: wsm.TurnResultInterrupted})
 
 	// Assert.
+	if !errors.Is(err, db.err) {
+		t.Fatalf("the write = %v, want its failure answered", err)
+	}
 	for _, r := range log.Records() {
 		if r.Level == dlog.LevelError && r.Operation == "daemon.cmd.roster_results" {
 			if r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["cause"] != "disk full" || r.Context["end"] != "interrupted" {

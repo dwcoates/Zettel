@@ -54,7 +54,8 @@ var workingArms = map[string]bool{
 }
 
 // VisibilitySink is told every change of a workspace's visibility a render
-// found, in one map per combined commit. The daemon keeps it durable
+// found, and the visibility of a row this daemon has just taken over
+// (resolveVisibility), in one map per combined commit. The daemon keeps it durable
 // (wsm.SetVisibilities). It is called off the resolver's lock, in the report
 // every caller of a combined commit waits for, so it returns at once: the
 // daemon's only submits the change.
@@ -131,14 +132,15 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 		}
 		s := r.state.workspace(rec.ID)
 		rowLog := r.logFor(rec.ID)
+		incumbent, source, held := r.heldArms(rec.ID, s)
 		if s.restoreResult(rec) {
 			rowLog.Info("daemon.sidebar.result_restored",
-				"the roster drew the last turn result from the durable record, as it stood before this daemon", dlog.Context{
+				"the roster drew the last turn result the durable record holds", dlog.Context{
 					"end": s.restoredEnd, "result": s.result.String(),
 				})
 		}
 		s.restoreViewed(rec)
-		if incumbent, source, held := r.heldArms(rec.ID, s); held {
+		if held {
 			// Kept for the page's rules and footerMoved alone, so what its
 			// projection records goes nowhere.
 			r.keepFooter(rec.ID, k, key, dlog.Nowhere())
@@ -243,6 +245,14 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 // value last handed to the sink (seeded from the registry's persisted one),
 // so only a real change is written. Each change is recorded once the commit
 // knows the roster it reaches (recordVisibilityMoves). The caller holds r.mu.
+//
+// A MIRRORED ROW IS THE OTHER DAEMON'S TO WRITE, so a change this one derives of
+// it is withheld and owed. The debt is paid once the mirror has let go of the
+// row, WHETHER OR NOT THE VALUE CHANGED (payRecord): what the store holds by
+// then is the other daemon's last value, not the one this roster last compared
+// with. A row's facts settling owes it as well (SettleFacts), for a row whose
+// value the other daemon alone moved. A row another daemon serves with no mirror
+// of it here is handed over, and the store refuses it.
 func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[ids.WorkspaceID]string) {
 	inputs := r.visibilityInputs(tree.spaces, rc, arms)
 	reasons := wsm.VisibilityReasons(inputs)
@@ -262,30 +272,62 @@ func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[id
 		r.state.visibilityKept = map[ids.WorkspaceID]wsm.Visibility{}
 	}
 	for _, rec := range r.state.reg.Workspaces {
-		v := derived[rec.ID]
+		v, s := derived[rec.ID], r.state.workspace(rec.ID)
+		_, mirrored := r.state.incumbentArms[rec.ID]
 		kept, ok := r.state.visibilityKept[rec.ID]
 		if !ok {
 			kept = rec.Visibility
 		}
+		r.state.visibilityKept[rec.ID] = v
+		switch {
+		case mirrored:
+			s.recordOwed = s.recordOwed || v != kept
+		case s.recordOwed:
+			r.payRecord(rec.ID, s, v)
+		case v != kept:
+			r.submitVisibility(rec.ID, v)
+		}
 		if v == kept {
-			r.state.visibilityKept[rec.ID] = v
 			continue
 		}
-		r.state.visibilityKept[rec.ID] = v
 		r.visibilityMoves = append(r.visibilityMoves, visibilityMove{
 			ws: rec.ID, to: v, from: kept, reason: reasons[rec.ID], in: inputOf[rec.ID], arm: arms[rec.ID], cause: rc.causeOf(rec.ID),
 		})
 		if r.telemetry != nil {
 			r.telemetry.CountVisibilityChange(kept, v, reasons[rec.ID])
 		}
-		if r.visibilities == nil {
-			continue
-		}
-		if r.pendingVisibilities == nil {
-			r.pendingVisibilities = map[ids.WorkspaceID]wsm.Visibility{}
-		}
-		r.pendingVisibilities[rec.ID] = v
 	}
+}
+
+// payRecord hands the sinks everything the durable record keeps of WS that this
+// roster decided: V, its visibility, always derived here, and its result and
+// viewed fact when something heard here decided them. One taken from the record
+// stays there: the record may have moved since it was read.
+//
+// THE STATUS CHANGE INSTANT IS NOT HANDED OVER AGAIN: the row's next change
+// writes a later one, and a joining daemon's own is the time it joined. The
+// caller holds r.mu.
+func (r *resolver) payRecord(ws ids.WorkspaceID, s *wsState, v wsm.Visibility) {
+	s.recordOwed = false
+	r.submitVisibility(ws, v)
+	if s.resultSettled {
+		r.submitResult(ws, s)
+	}
+	if s.viewedSettled {
+		r.submitViewed(ws, s)
+	}
+}
+
+// submitVisibility hands V, WS's visibility, to the sink with the commit being
+// rendered. The caller holds r.mu.
+func (r *resolver) submitVisibility(ws ids.WorkspaceID, v wsm.Visibility) {
+	if r.visibilities == nil {
+		return
+	}
+	if r.pendingVisibilities == nil {
+		r.pendingVisibilities = map[ids.WorkspaceID]wsm.Visibility{}
+	}
+	r.pendingVisibilities[ws] = v
 }
 
 // drawnIfCovered answers, per workspace, whether a fold covering it would

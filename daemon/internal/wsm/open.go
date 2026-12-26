@@ -1191,7 +1191,7 @@ func (s *store) read(ctx context.Context, op string, fields dlog.Context, fn fun
 // connection of the reads' own would get wrong without failing.
 //
 //   - `PRAGMA data_version` says whether ANOTHER connection has committed since
-//     this one last asked (DataVersion), so the reads' own connections would
+//     this one last asked (RegistryStamp), so the reads' own connections would
 //     take this daemon's writes for another's, and each has a count of its own.
 //   - `PRAGMA wal_checkpoint` writes the database, and runs in no transaction
 //     (copyLog).

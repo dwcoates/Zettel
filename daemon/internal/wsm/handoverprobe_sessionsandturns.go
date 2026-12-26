@@ -523,7 +523,7 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err := db.HoldMergeRestoreModel(ctx, bound.ID, "claude-opus"); err != nil {
 			return err
 		}
-		if err := db.SetViewedStatus(ctx, turns.ID, "needs_input"); err != nil {
+		if err := db.SetViewedStatus(ctx, turns.ID, "daemon-probe", "needs_input"); err != nil {
 			return err
 		}
 		if err := db.SetInteractedAt(ctx, turns.ID, now); err != nil {
@@ -532,7 +532,7 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err := db.SetQueueLabel(ctx, turns.ID, &QueueLabel{Word: "testing", Since: now}); err != nil {
 			return err
 		}
-		return db.SetStatusChangedAt(ctx, turns.ID, now)
+		return db.SetStatusChangedAt(ctx, turns.ID, "daemon-probe", now)
 	}},
 	{"a durable feed row, and a pinned one settled", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := c.named(ctx, db, stTurns)

@@ -130,7 +130,7 @@ func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKe
 		r.noteResult(rec.ID, s, rowLog)
 		// THE MARKER IS DERIVED FROM THE VIEWED FACT, in the same breath as
 		// the status, so the row's display mode cannot lag its status by a
-		// push (`wsState.viewedOn`).
+		// push (`wsState.viewed`).
 		wasViewed = s.viewed()
 		note := s.noteArm(armName)
 		r.noteViewed(rec.ID, s, !mirrored, rowLog)
@@ -640,18 +640,25 @@ func firstLine(text string) string {
 // differs from what the durable record holds, for mutate to hand the result
 // sink once the lock is released.
 func (r *resolver) noteResult(ws ids.WorkspaceID, s *wsState, log dlog.Logger) {
-	snapshot := s.resultSnapshot()
-	if sameResult(snapshot, s.persisted) {
+	if sameResult(s.resultSnapshot(), s.persisted) {
 		return
 	}
-	s.persisted = snapshot
+	if r.submitResult(ws, s) {
+		log.Debug("daemon.sidebar.result_changed", "the last turn result changed; the durable record is told", dlog.Context{
+			"result": s.result.String(), "end": s.turnEndArm(),
+		})
+	}
+}
+
+// submitResult hands WS's result standing now to the sink with the commit being
+// rendered, and answers whether there is a sink. The caller holds r.mu.
+func (r *resolver) submitResult(ws ids.WorkspaceID, s *wsState) bool {
+	s.persisted = s.resultSnapshot()
 	if r.results == nil {
-		return
+		return false
 	}
-	log.Debug("daemon.sidebar.result_changed", "the last turn result changed; the durable record is told", dlog.Context{
-		"result": s.result.String(), "end": s.turnEndArm(),
-	})
-	r.pendingResults = append(r.pendingResults, resultChange{ws: ws, result: snapshot})
+	r.pendingResults = append(r.pendingResults, resultChange{ws: ws, result: s.persisted})
+	return true
 }
 
 // noteViewed queues a report of the workspace's viewed fact when it differs
@@ -662,14 +669,22 @@ func (r *resolver) noteViewed(ws ids.WorkspaceID, s *wsState, durable bool, log 
 	if s.viewedArm == s.persistedViewed || !durable {
 		return
 	}
+	if r.submitViewed(ws, s) {
+		log.Debug("daemon.sidebar.viewed_changed", "the viewed fact changed; the durable record is told", dlog.Context{
+			"viewed_on": s.viewedArm,
+		})
+	}
+}
+
+// submitViewed hands WS's viewed fact to the sink with the commit being
+// rendered, and answers whether there is a sink. The caller holds r.mu.
+func (r *resolver) submitViewed(ws ids.WorkspaceID, s *wsState) bool {
 	s.persistedViewed = s.viewedArm
 	if r.viewedChanges == nil {
-		return
+		return false
 	}
-	log.Debug("daemon.sidebar.viewed_changed", "the viewed fact changed; the durable record is told", dlog.Context{
-		"viewed_on": s.viewedArm,
-	})
 	r.pendingViewed = append(r.pendingViewed, viewedChange{ws: ws, arm: s.viewedArm})
+	return true
 }
 
 // noteStatusChange stamps the workspace's live status change instant at the

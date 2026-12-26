@@ -37,7 +37,11 @@ func (v *fakeVerbs) SetParent(_ context.Context, _ ids.WorkspaceID, retarget wsm
 	return v.change, v.setErr
 }
 
-func (v *fakeVerbs) RestoreParent(_ context.Context, change wsm.ParentChange) error {
+// RestoreParent fails on an ended context, as the store does.
+func (v *fakeVerbs) RestoreParent(ctx context.Context, change wsm.ParentChange) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	*v.calls = append(*v.calls, "restore")
 	v.restored = append(v.restored, change)
 	return v.restoreErr
@@ -273,6 +277,24 @@ func TestRetargetUndoesTheRetargetWhenTheNoticeCannotBeQueued(t *testing.T) {
 				t.Fatalf("records = %+v, want the failed notice recorded at error", f.logs.Records())
 			}
 		})
+	}
+}
+
+// TestRetargetUndoesTheRetargetOfACallerThatLeft: a notice can wait longer than
+// the client that asked for the retarget does.
+func TestRetargetUndoesTheRetargetOfACallerThatLeft(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	f.prompts.err = context.Canceled
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+
+	// Act
+	err := f.svc.Retarget(ctx, "w1", wsm.ToParent(nil))
+
+	// Assert
+	if !errors.Is(err, context.Canceled) || len(f.verbs.restored) != 1 {
+		t.Fatalf("Retarget = %v with undos %+v, want the failed notice and the retarget undone", err, f.verbs.restored)
 	}
 }
 

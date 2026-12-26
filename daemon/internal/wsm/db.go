@@ -138,8 +138,11 @@ type DB interface {
 	// (childrenfolds.go).
 	ExpandChildrenWithAncestry(ctx context.Context, id WorkspaceID) ([]OpenedFold, error)
 	// SetVisibilities persists each named workspace's visibility
-	// (visibilitystate.go), in one write.
-	SetVisibilities(ctx context.Context, changes map[WorkspaceID]Visibility) error
+	// (visibilitystate.go), in one write. It, SetResult, SetViewedStatus and
+	// SetStatusChangedAt are what a roster derived about a workspace: DAEMON
+	// writes them only while it serves the workspace or no daemon does, and
+	// is otherwise answered a *ServingError, already recorded (servedwrite.go).
+	SetVisibilities(ctx context.Context, daemon InstanceID, changes map[WorkspaceID]Visibility) error
 	// MarkFinished records that a workspace finished: when, by whom and how its
 	// work ended; the first finish's record stands (see the store's doc).
 	MarkFinished(ctx context.Context, id WorkspaceID, finish Finish) error
@@ -197,13 +200,11 @@ type DB interface {
 	Select(ctx context.Context, id WorkspaceID, write SelectionWrite, narrowed *WorkspaceID, at time.Time) (Selection, error)
 	// Current reports the currently selected workspace, nil when none is.
 	Current(ctx context.Context) (*WorkspaceID, error)
-	// DataVersion answers SQLite's `PRAGMA data_version` on this handle's writing
-	// connection: a number that changes exactly when ANOTHER connection --
-	// another daemon sharing the file during a handover -- commits, and never
-	// for this handle's own writes. Compare two answers for equality only;
-	// the number itself means nothing, and a promotion (which swaps the
-	// connection) may change it with no peer commit at all.
-	DataVersion(ctx context.Context) (int64, error)
+	// RegistryStamp answers where the registry stands in the file: the
+	// revision that moves with every write to it, this handle's or another
+	// daemon's, and the mark that says whether another connection has
+	// committed since an earlier stamp of this handle (registryrevision.go).
+	RegistryStamp(ctx context.Context) (RegistryStamp, error)
 	// SetPriority sets or clears a workspace's priority; setting one moves the
 	// workspace to second-to-last within that priority.
 	SetPriority(ctx context.Context, id WorkspaceID, p *Priority) error
@@ -245,6 +246,10 @@ type DB interface {
 	// ReadArrangement reads the workspaces, repositories and subsections as
 	// ONE snapshot (arrange.go).
 	ReadArrangement(ctx context.Context) (Arrangement, error)
+	// InOneRead runs FN, whose reads of this handle made on the context it is
+	// given all see one state of the store, however many writes commit
+	// meanwhile. It answers fn's error as it is; fn makes no write.
+	InOneRead(ctx context.Context, fn func(context.Context) error) error
 	// OwedWorktrees loads every open workspace still owing a worktree the
 	// daemon has to make (worktreeowed.go).
 	OwedWorktrees(ctx context.Context) ([]Workspace, error)
@@ -284,16 +289,16 @@ type DB interface {
 	// SetAttention sets or clears the roster's attention marker.
 	SetAttention(ctx context.Context, id WorkspaceID, on bool) error
 	// SetResult records, or clears with nil, the roster's last turn result.
-	SetResult(ctx context.Context, id WorkspaceID, result *TurnResult) error
+	SetResult(ctx context.Context, id WorkspaceID, daemon InstanceID, result *TurnResult) error
 	// SetViewedStatus records the status arm the user is viewing the
 	// workspace on, or clears it when ARM is empty (interaction.go).
-	SetViewedStatus(ctx context.Context, id WorkspaceID, arm string) error
+	SetViewedStatus(ctx context.Context, id WorkspaceID, daemon InstanceID, arm string) error
 	// SetInteractedAt advances the instant the user last interacted with the
 	// workspace (interaction.go).
 	SetInteractedAt(ctx context.Context, id WorkspaceID, at time.Time) error
 	// SetStatusChangedAt advances the instant the roster's status arm for the
 	// workspace last moved; it never moves backward (see statuschanged.go).
-	SetStatusChangedAt(ctx context.Context, id WorkspaceID, at time.Time) error
+	SetStatusChangedAt(ctx context.Context, id WorkspaceID, daemon InstanceID, at time.Time) error
 	// SetQueueLabel records the word the sidebar draws the workspace's merge
 	// at work with and when it was given it, or clears it with nil
 	// (queuelabel.go).

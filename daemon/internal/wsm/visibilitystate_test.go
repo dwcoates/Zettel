@@ -233,7 +233,7 @@ func TestSetVisibilitiesPersistsEachChange(t *testing.T) {
 	a, b := testWorkspaceNamed(t, s, "a"), testWorkspaceNamed(t, s, "b")
 
 	// Act
-	err := s.SetVisibilities(context.Background(), map[WorkspaceID]Visibility{a.ID: Selected, b.ID: UnselectedVisible})
+	err := s.SetVisibilities(context.Background(), thisDaemon, map[WorkspaceID]Visibility{a.ID: Selected, b.ID: UnselectedVisible})
 
 	// Assert
 	if err != nil {
@@ -266,7 +266,7 @@ func TestSetVisibilitiesRefusesAnUnknownWorkspaceAndChangesNothing(t *testing.T)
 	a := testWorkspace(t, s)
 
 	// Act
-	err := s.SetVisibilities(context.Background(), map[WorkspaceID]Visibility{a.ID: Selected, "ws-nope": UnselectedVisible})
+	err := s.SetVisibilities(context.Background(), thisDaemon, map[WorkspaceID]Visibility{a.ID: Selected, "ws-nope": UnselectedVisible})
 
 	// Assert
 	if err == nil {
@@ -284,10 +284,10 @@ func TestVisibilitiesOnAReadOnlyHandleAreHeldAndWrittenAtThePromotion(t *testing
 	// Arrange
 	ctx := context.Background()
 	ro, id, log := readOnlyWithWorkspace(t)
-	if err := ro.SetVisibilities(ctx, map[WorkspaceID]Visibility{id: UnselectedVisible}); err != nil {
+	if err := ro.SetVisibilities(ctx, thisDaemon, map[WorkspaceID]Visibility{id: UnselectedVisible}); err != nil {
 		t.Fatalf("SetVisibilities on a read-only handle = %v, want held", err)
 	}
-	if err := ro.SetVisibilities(ctx, map[WorkspaceID]Visibility{id: Selected}); err != nil {
+	if err := ro.SetVisibilities(ctx, thisDaemon, map[WorkspaceID]Visibility{id: Selected}); err != nil {
 		t.Fatalf("SetVisibilities: %v", err)
 	}
 

@@ -12,6 +12,7 @@ const (
 	exitJoinStarts              exitStep = "join_starts"
 	exitJoinQueue               exitStep = "join_queue"
 	exitJoinLoops               exitStep = "join_loops"
+	exitJoinLinkTellings        exitStep = "join_link_tellings"
 	exitServerClose             exitStep = "server_close"
 	exitStopMergeNotices        exitStep = "stop_merge_notices"
 	exitCloseWatchers           exitStep = "close_watchers"
@@ -94,6 +95,12 @@ var exitOrder = []exitEntry{
 	// comes later, so the loops that wait on it take the whole bound and are
 	// reported as overrunning it.
 	{exitJoinLoops, true},
+	// THE LINKS STILL BEING TOLD OF are joined after the loops and before
+	// anything they write through closes. The serve's exit waited for them
+	// (serveExit.AwaitLinksTold) and then ended them. A LISTENER THAT FAILED ran
+	// no such exit, so this step closes the surface first, which ends them and is
+	// nothing when it already was closed.
+	{exitJoinLinkTellings, true},
 	// The Connect surface, once no loop is left to push into it.
 	{exitServerClose, true},
 	// THE MERGE QUEUE'S NOTICES STOP AFTER THE MERGE DRAIN: a merge landing

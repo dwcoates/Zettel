@@ -2069,10 +2069,10 @@ went to and which fact decided it."
 
 ;;; The viewed mode ------------------------------------------------------------
 ;;
-;; A workspace the user has interacted with since its status last changed is
+;; A workspace the user has interacted with since its last turn started is
 ;; drawn PARTIAL (only `[N]' keeps the status color).  The daemon decides it
 ;; from the user's interaction alone (zettel.v1.ReportUserInteraction) and
-;; lowers it on the row's next status change; the tab bar reads it back off
+;; lowers it when the next turn starts; the tab bar reads it back off
 ;; the roster row's `:viewed' marker and decides nothing of its own.
 
 (defun zettel-workspace--tab-viewed-p (ws)

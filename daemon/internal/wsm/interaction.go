@@ -2,6 +2,7 @@ package wsm
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -38,18 +39,20 @@ ALTER TABLE workspaces DROP COLUMN result_read;
 
 // SetViewedStatus records the status arm the user is viewing the workspace
 // on, or clears it when ARM is empty. The roster is its one writer: it sets
-// the arm when the user interacts with the workspace and clears it on the
-// workspace's next status change, so the record always says what the row
-// drew. An unknown workspace is refused rather than silently affecting no
-// rows.
-func (s *store) SetViewedStatus(ctx context.Context, id WorkspaceID, arm string) error {
+// the arm when the user interacts with the workspace and clears it when
+// the workspace's next turn starts or the user leaves a draft in its composer,
+// so the record always says what the row drew. An unknown workspace is refused rather than silently affecting no
+// rows, and so is a write by DAEMON while another serves it (writeServed).
+func (s *store) SetViewedStatus(ctx context.Context, id WorkspaceID, daemon InstanceID, arm string) error {
 	const op = "daemon.wsm.set_viewed_status"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "viewed_status": arm}
 	var value any
 	if arm != "" {
 		value = arm
 	}
-	return s.setWorkspaceColumns(ctx, op, id, fields, workspaceColumn{name: "viewed_status", value: value})
+	return s.setServedFact(ctx, op, fields, daemon, id, func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
+		return updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: "viewed_status", value: value})
+	})
 }
 
 // SetInteractedAt advances the workspace's interaction instant to AT.

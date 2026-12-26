@@ -287,6 +287,22 @@ func TestARestartStandDownCarriesTheQueueMemory(t *testing.T) {
 	}
 }
 
+func TestACallRefusedByARestartsStandDownIsNotHeldForIt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	runRestart(t, h)
+	h.registry.setMovedAway(ws, true)
+
+	// Act
+	_, err := h.c.AwaitMoveSettled(context.Background(), ws)
+
+	// Assert
+	if !errors.Is(err, ErrRestarting) {
+		t.Fatalf("AwaitMoveSettled = %v, want ErrRestarting", err)
+	}
+}
+
 func TestAnAbandonedRestartPutsEveryCarryBack(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

@@ -831,7 +831,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	exit.arm(exitServerClose, func() { srv.Close() })
 
 	leaveStep = steps.Enter("opening_views")
-	err = openSurface(startsteps.With(serving, steps), log, srv, built)
+	err = openSurface(startsteps.With(serving, steps), log, srv, built, report)
 	leaveStep()
 	if err != nil {
 		return err
@@ -893,6 +893,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 		}.run(serving)
 	})
 	exit.arm(exitJoinLoops, func() { joinBackgroundLoops(&loops, loopJoinBound, log) })
+	exit.arm(exitJoinLinkTellings, func() {
+		joinLinkTellings(func() { srv.Close() }, srv.AwaitLinksTold, loopJoinBound, log)
+	})
 	if built.DrainQueue != nil {
 		exit.arm(exitJoinQueue, func() { joinQueueWork(built.DrainQueue, loopJoinBound, log) })
 	}
@@ -930,6 +933,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	serveErr := h.Serve(serving, accept, server.H2C(srv, log), serveExit{
 		OnShuttingDown: beginShutdown(claim, accept, withdrawal, built.BeginMergeExit, log),
 		AwaitCreates:   built.AwaitCreates,
+		AwaitLinksTold: srv.AwaitLinksTold,
 		EndEvaluations: srv.EndEvaluations,
 		EndStreams:     endStreams,
 		Mark:           teardown.mark,
@@ -1096,6 +1100,12 @@ type serveExit struct {
 	// before any answer or stream is ended, so a create's outcome still
 	// reaches its client.
 	AwaitCreates func()
+	// AwaitLinksTold, when non-nil, waits within the bound it is given for every
+	// followed link a click began to tell of (server.Server). The shutdown runs
+	// it once the calls being answered are, since a click's answer goes before
+	// its telling, and the pushes owed were sent, and before EndStreams ends one
+	// still under way.
+	AwaitLinksTold func(bound time.Duration) bool
 	// EndEvaluations, when non-nil, ends the editor evaluations nobody has
 	// answered; the shutdown runs it right before it waits for the calls being
 	// answered, each of which such an evaluation is.
@@ -1245,6 +1255,19 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		start = time.Now()
 		gate.AwaitPushesSent(deadline)
 		mark("serve_pushes_sent", start)
+		// AND THE LINKS THE ANSWERED CALLS FOLLOWED, each told after its answer.
+		// AFTER THE PUSHES, because a telling may wait on another daemon far past
+		// this grace. One still under way is ended with the streams below, and
+		// records its own failure.
+		if exit.AwaitLinksTold != nil {
+			start = time.Now()
+			if !exit.AwaitLinksTold(time.Until(deadline)) {
+				exit.Log.Warn("daemon.cmd.serve", "the exit's grace expired with a followed link still being told; ending it", dlog.Context{
+					"grace_ms": grace.Milliseconds(),
+				})
+			}
+			mark("serve_await_links_told", start)
+		}
 		// EVERY STANDING STREAM ENDS WITH ITS END FRAME, BEFORE THE PROCESS
 		// CAN EXIT. `Shutdown` below cannot do it: it neither closes nor waits
 		// for a hijacked h2c connection, and the surface's own Close used to
@@ -1757,6 +1780,20 @@ func joinDetachedStarts(drain func(time.Duration) bool, bound time.Duration, log
 	})
 }
 
+// joinLinkTellings ends every telling of a followed link still under way (END,
+// the surface's close) and waits, bounded, for them to leave, saying so loudly when one does not leave, with a
+// goroutine dump as joinQueueWork records one.
+func joinLinkTellings(end func(), drain func(time.Duration) bool, bound time.Duration, log dlog.Logger) {
+	end()
+	if drain(bound) {
+		log.Debug("daemon.cmd.serve", "every followed link's telling left before the teardown", nil)
+		return
+	}
+	recordGoroutineDump(log, "daemon.cmd.serve", logsite.Msg("a followed link's telling outlived its serving context; tearing down under it"), dlog.Context{
+		"bound_ms": bound.Milliseconds(),
+	})
+}
+
 // standDownDisabled runs STANDDOWN, the boot's ending of the sessions it adopted
 // for disabled workspaces, under the serving lifetime CTX and records how it
 // failed. One the daemon's exit cut short is no failure: the next boot's own
@@ -1912,19 +1949,41 @@ func recordStartSteps(log dlog.Logger, steps *startsteps.Recorder) {
 	})
 }
 
-// openSurface completes the late bindings onto SRV and then publishes the
-// opening views.
+// openSurface completes the late bindings onto SRV, publishes the opening views,
+// and then settles the facts of each workspace whose serving row the boot
+// released (REPORT).
 //
 // THE LATE BINDINGS ARE COMPLETED BEFORE ANYTHING IS SERVED OR PUBLISHED: the
 // rollout's and the drain's pushes, and the workspace verbs' host relay, all
 // reach the surface that has just been built. A push before its binding is
 // dropped, so a standing shutdown schedule's banner published first would
 // never reach a client.
-func openSurface(serving context.Context, log dlog.Logger, srv server.Server, built *graph) error {
+//
+// THE ROWS ARE SETTLED AFTER THE OPENING VIEWS, because before them the roster
+// may know no workspace to settle. Views that cannot be published fail the
+// boot, with nothing settled.
+func openSurface(serving context.Context, log dlog.Logger, srv server.Server, built *graph, report boot.Report) error {
 	if built.Bind != nil {
 		built.Bind(srv)
 	}
-	return primeOpeningViews(serving, log, built.Prime)
+	if err := primeOpeningViews(serving, log, built.Prime); err != nil {
+		return err
+	}
+	settleReleasedRows(report, built.FactsSettled)
+	return nil
+}
+
+// settleReleasedRows declares the facts of each workspace whose serving row the
+// boot released (REPORT) established, through SETTLE. A step of the boot before
+// that release may have published the roster, whose writes for the workspace the
+// store then refused, naming the daemon that had died with the row.
+func settleReleasedRows(report boot.Report, settle func(ws ids.WorkspaceID)) {
+	for _, ws := range report.ClosedServingReleased {
+		settle(ws)
+	}
+	for _, row := range report.GoneServingReleased {
+		settle(row.Workspace)
+	}
 }
 
 // primeOpeningViews publishes what a client must be able to receive before it

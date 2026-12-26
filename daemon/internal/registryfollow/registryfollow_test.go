@@ -1,4 +1,4 @@
-package selectionfollow
+package registryfollow
 
 import (
 	"context"
@@ -9,48 +9,68 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
 var errScripted = errors.New("scripted failure")
 
-// fakeVersions answers scripted data_version reads.
-type fakeVersions struct {
-	mu      sync.Mutex
-	version int64
-	err     error
+// fakeStamps answers scripted registry stamps.
+type fakeStamps struct {
+	mu    sync.Mutex
+	stamp wsm.RegistryStamp
+	err   error
 }
 
-func (v *fakeVersions) DataVersion(context.Context) (int64, error) {
+func (v *fakeStamps) RegistryStamp(context.Context) (wsm.RegistryStamp, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.version, v.err
+	return v.stamp, v.err
 }
 
-func (v *fakeVersions) set(version int64) {
+// set stands the registry at REVISION under the others' mark OTHERS.
+func (v *fakeStamps) set(revision, others int64) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.version = version
+	v.stamp = stampAt(revision, others)
 }
 
-// fakeFollow counts follows and answers a scripted error. followed, when
-// set, is told of each follow.
+func stampAt(revision, others int64) wsm.RegistryStamp {
+	return wsm.RegistryStamp{Revision: revision, Others: wsm.OthersMark{DataVersion: others}}
+}
+
+// fakeFollow counts follows and answers the revision the registry was read at,
+// or a scripted error. followed, when set, is told of each follow.
 type fakeFollow struct {
-	mu       sync.Mutex
-	calls    int
+	mu    sync.Mutex
+	calls int
+	// stored is the revision the last follow was told stands.
+	stored   int64
+	stamps   *fakeStamps
 	err      error
 	followed chan struct{}
+	// during, when set, runs before the registry is read, as a commit that
+	// lands between a check's stamp and its follow does.
+	during func()
 }
 
-func (f *fakeFollow) follow(context.Context) error {
+func (f *fakeFollow) follow(ctx context.Context, stored int64) (int64, error) {
 	f.mu.Lock()
 	f.calls++
-	err, followed := f.err, f.followed
+	f.stored = stored
+	err, followed, during := f.err, f.followed, f.during
 	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if followed != nil {
 		followed <- struct{}{}
 	}
-	return err
+	if err != nil {
+		return 0, err
+	}
+	stamp, _ := f.stamps.RegistryStamp(ctx)
+	return stamp.Revision, nil
 }
 
 func (f *fakeFollow) count() int {
@@ -72,7 +92,7 @@ func (c *fakeChanges) source(context.Context) (<-chan error, func()) {
 }
 
 type world struct {
-	versions *fakeVersions
+	stamps   *fakeStamps
 	follow   *fakeFollow
 	changes  *fakeChanges
 	log      *dlog.TestLogger
@@ -82,12 +102,13 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{
-		versions: &fakeVersions{version: 7},
-		follow:   &fakeFollow{followed: make(chan struct{}, 8)},
-		changes:  &fakeChanges{commits: make(chan error), watching: make(chan struct{})},
-		log:      dlog.NewTestLogger(),
+		stamps:  &fakeStamps{stamp: stampAt(7, 1)},
+		follow:  &fakeFollow{followed: make(chan struct{}, 8)},
+		changes: &fakeChanges{commits: make(chan error), watching: make(chan struct{})},
+		log:     dlog.NewTestLogger(),
 	}
-	follower, err := New(Deps{Versions: w.versions, Follow: w.follow.follow, Changes: w.changes.source, Log: w.log})
+	w.follow.stamps = w.stamps
+	follower, err := New(Deps{Stamps: w.stamps, Follow: w.follow.follow, Changes: w.changes.source, Log: w.log})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -95,9 +116,48 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
+// check runs one check that must not fail.
+func (w *world) check(t *testing.T) {
+	t.Helper()
+	if err := w.follower.Check(context.Background()); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+}
+
 func (w *world) level(message string) string {
 	r, _ := dlog.FindRecord(w.log.Records(), dlog.RecordQuery{Message: message})
 	return r.Level
+}
+
+// TestCheckFollowsWhatAnotherDaemonMayHaveWritten covers every way the stamp
+// can move from the one the roster last answered for.
+func TestCheckFollowsWhatAnotherDaemonMayHaveWritten(t *testing.T) {
+	tests := []struct {
+		name             string
+		revision, others int64
+		want             bool
+	}{
+		{name: "nothing was committed", revision: 7, others: 1},
+		{name: "another daemon wrote elsewhere", revision: 7, others: 2},
+		{name: "this daemon wrote the registry", revision: 8, others: 1},
+		{name: "another daemon wrote the registry", revision: 8, others: 2, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one follow landed at revision 7.
+			w := newWorld(t)
+			w.check(t)
+			w.stamps.set(tt.revision, tt.others)
+
+			// Act.
+			w.check(t)
+
+			// Assert.
+			if got := w.follow.count() - 1; got != 0 != tt.want {
+				t.Fatalf("follows = %d, want any: %v", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestCheckFollowsBeforeAnyFollowHasLanded(t *testing.T) {
@@ -105,52 +165,63 @@ func TestCheckFollowsBeforeAnyFollowHasLanded(t *testing.T) {
 	w := newWorld(t)
 
 	// Act.
-	w.follower.Check(context.Background())
+	w.check(t)
 
-	// Assert.
-	if got := w.follow.count(); got != 1 {
-		t.Fatalf("follows = %d, want 1", got)
+	// Assert: it is told the revision that stands, for a roster that may
+	// already hold it.
+	if got := w.follow.count(); got != 1 || w.follow.stored != 7 {
+		t.Fatalf("follows = %d, the last of revision %d; want 1 of 7", got, w.follow.stored)
 	}
 }
 
-func TestCheckDoesNotFollowWhenNoOtherDaemonCommitted(t *testing.T) {
-	// Arrange: one follow landed at version 7.
-	w := newWorld(t)
-	w.follower.Check(context.Background())
-
-	// Act: data_version has not moved.
-	w.follower.Check(context.Background())
-
-	// Assert.
-	if got := w.follow.count(); got != 1 {
-		t.Fatalf("follows = %d, want 1", got)
-	}
-}
-
-func TestCheckFollowsWhenAnotherDaemonCommitted(t *testing.T) {
+// TestCheckRemembersWhatItPassedOver: another daemon's commit elsewhere, then
+// this daemon's own registry write, are two moves of which neither is another
+// daemon's registry write.
+func TestCheckRemembersWhatItPassedOver(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
-	w.follower.Check(context.Background())
+	w.check(t)
+	w.stamps.set(7, 2)
+	w.check(t)
 
 	// Act.
-	w.versions.set(8)
-	w.follower.Check(context.Background())
+	w.stamps.set(8, 2)
+	w.check(t)
 
 	// Assert.
-	if got := w.follow.count(); got != 2 {
-		t.Fatalf("follows = %d, want 2", got)
+	if got := w.follow.count(); got != 1 {
+		t.Fatalf("follows = %d, want the opening one alone", got)
+	}
+}
+
+func TestCheckDoesNotFollowAgainAWriteTheFollowAlreadyRead(t *testing.T) {
+	// Arrange: another daemon writes the registry between the stamp and the
+	// follow's read, so the follow published revision 8.
+	w := newWorld(t)
+	w.follow.during = func() { w.stamps.set(8, 2) }
+	w.check(t)
+	w.follow.during = nil
+
+	// Act.
+	w.check(t)
+
+	// Assert.
+	if got := w.follow.count(); got != 1 {
+		t.Fatalf("follows = %d, want 1", got)
 	}
 }
 
 func TestCheckRetriesAFollowThatDidNotLand(t *testing.T) {
-	// Arrange: the first follow fails at version 7.
+	// Arrange: the first follow fails.
 	w := newWorld(t)
 	w.follow.err = errScripted
-	w.follower.Check(context.Background())
+	if err := w.follower.Check(context.Background()); !errors.Is(err, errScripted) {
+		t.Fatalf("Check = %v, want the follow's failure", err)
+	}
 	w.follow.err = nil
 
-	// Act: data_version has not moved since.
-	w.follower.Check(context.Background())
+	// Act: the stamp has not moved since.
+	w.check(t)
 
 	// Assert.
 	if got := w.follow.count(); got != 2 {
@@ -158,19 +229,22 @@ func TestCheckRetriesAFollowThatDidNotLand(t *testing.T) {
 	}
 }
 
-func TestCheckRecordsAnUnreadableDataVersionAtErrorAndDoesNotFollow(t *testing.T) {
+func TestCheckRecordsAnUnreadableStampAtErrorAndDoesNotFollow(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
-	w.versions.err = errScripted
+	w.stamps.err = errScripted
 
 	// Act.
-	w.follower.Check(context.Background())
+	err := w.follower.Check(context.Background())
 
 	// Assert.
+	if !errors.Is(err, errScripted) {
+		t.Fatalf("Check = %v, want the read's failure", err)
+	}
 	if got := w.follow.count(); got != 0 {
 		t.Fatalf("follows = %d, want 0", got)
 	}
-	if got := w.level("could not read the state file's data_version; another daemon's selection is not followed on this commit"); got != "error" {
+	if got := w.level("could not read the registry's stamp; another daemon's registry write is not followed on this commit"); got != "error" {
 		t.Fatalf("the failed read was recorded at %q, want error", got)
 	}
 }
@@ -185,7 +259,7 @@ func TestRunChecksOnceAfterTakingItsWatch(t *testing.T) {
 	go func() { done <- w.follower.Run(ctx) }()
 	<-w.changes.watching
 	<-w.follow.followed
-	w.versions.set(8)
+	w.stamps.set(8, 2)
 	w.changes.commits <- nil
 	<-w.follow.followed
 	cancel()
@@ -209,9 +283,9 @@ func TestRunChecksAgainOnEveryCommit(t *testing.T) {
 	<-w.changes.watching
 	<-w.follow.followed
 
-	// Act: two commits that each moved data_version.
+	// Act: two commits that another daemon made to the registry.
 	for v := int64(8); v <= 9; v++ {
-		w.versions.set(v)
+		w.stamps.set(v, v)
 		w.changes.commits <- nil
 		<-w.follow.followed
 	}
@@ -232,10 +306,10 @@ func TestRunChecksAgainThroughAShortage(t *testing.T) {
 		// follows is how many follows the check and its retry make.
 		follows int
 	}{
-		{name: "at the data_version read", follows: 1, set: func(w *world, err error) {
-			w.versions.mu.Lock()
-			defer w.versions.mu.Unlock()
-			w.versions.err = err
+		{name: "at the stamp's read", follows: 1, set: func(w *world, err error) {
+			w.stamps.mu.Lock()
+			defer w.stamps.mu.Unlock()
+			w.stamps.err = err
 		}},
 		{name: "at the follow", follows: 2, set: func(w *world, err error) {
 			w.follow.mu.Lock()
@@ -302,20 +376,20 @@ func TestRunRecordsTheWatchsFailureAtError(t *testing.T) {
 	<-done
 
 	// Assert.
-	if got := w.level("the state file's commits could not be followed; another daemon's selection is no longer followed"); got != "error" {
+	if got := w.level("the state file's commits could not be followed; another daemon's registry writes are no longer followed"); got != "error" {
 		t.Fatalf("the failed watch was recorded at %q, want error", got)
 	}
 }
 
 func TestNewRefusesAnIncompleteDeps(t *testing.T) {
 	full := func() Deps {
-		return Deps{Versions: &fakeVersions{}, Follow: (&fakeFollow{}).follow, Changes: (&fakeChanges{}).source, Log: dlog.NewTestLogger()}
+		return Deps{Stamps: &fakeStamps{}, Follow: (&fakeFollow{}).follow, Changes: (&fakeChanges{}).source, Log: dlog.NewTestLogger()}
 	}
 	cases := []struct {
 		name   string
 		break_ func(*Deps)
 	}{
-		{name: "no versions", break_: func(d *Deps) { d.Versions = nil }},
+		{name: "no stamps", break_: func(d *Deps) { d.Stamps = nil }},
 		{name: "no follow", break_: func(d *Deps) { d.Follow = nil }},
 		{name: "no changes", break_: func(d *Deps) { d.Changes = nil }},
 		{name: "no log", break_: func(d *Deps) { d.Log = nil }},

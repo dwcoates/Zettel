@@ -25,13 +25,13 @@ import (
 
 // theWholeExit is the daemon's exit written out a second time, by hand, so a
 // step that moves in exitOrder fails here.
-const theWholeExit = "drain_merges join_landings join_starts join_queue join_loops server_close stop_merge_notices " +
+const theWholeExit = "drain_merges join_landings join_starts join_queue join_loops join_link_tellings server_close stop_merge_notices " +
 	"close_watchers close_banners close_headless settle_roster close_roster_writes close_pace_writes end_spent_schedule stop_serving metrics_close " +
 	"state_close addr_withdraw accept_close life_release claim_close stop_profiling close_boot_window " +
 	"metrics_close_without_state pprof_close disarm_goroutine_dump report_teardown record_end close_log"
 
 // theTimedExit is the part of theWholeExit the teardown's record reports.
-const theTimedExit = "drain_merges join_landings join_starts join_queue join_loops server_close stop_merge_notices " +
+const theTimedExit = "drain_merges join_landings join_starts join_queue join_loops join_link_tellings server_close stop_merge_notices " +
 	"close_watchers close_banners close_headless settle_roster close_roster_writes close_pace_writes end_spent_schedule metrics_close " +
 	"state_close addr_withdraw accept_close life_release claim_close"
 
@@ -120,6 +120,9 @@ func TestTheExitKeepsEveryReasonForItsOrder(t *testing.T) {
 		{"no loop pushes into a closed surface", exitJoinLoops, exitServerClose},
 		{"no loop runs under the watchers' close", exitJoinLoops, exitCloseWatchers},
 		{"a loop reads the state client", exitJoinLoops, exitStateClose},
+		{"no loop pushes into the surface a link's telling is ended by closing", exitJoinLoops, exitJoinLinkTellings},
+		{"a link's telling changes the roster before the roster settles", exitJoinLinkTellings, exitSettleRoster},
+		{"a link's telling reads the state client", exitJoinLinkTellings, exitStateClose},
 		{"the merges finish before the watchers close", exitDrainMerges, exitCloseWatchers},
 		{"a merge at its terminal writes the state client", exitDrainMerges, exitStateClose},
 		{"a landing inside the drain is still told", exitDrainMerges, exitStopMergeNotices},

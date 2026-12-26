@@ -40,10 +40,11 @@ func (v *verbs) Register(ctx context.Context, dir string, facts wsm.RegisterFact
 // THE DIRS ARE REGISTERED ONE AFTER ANOTHER AND THE ROSTER IS REPUBLISHED
 // ONCE. Emacs re-announces every workspace it holds at a link edge, and as one
 // RegisterWorkspace each that was dozens of concurrent registrations, each
-// republishing the roster: every republication re-reads the whole arrangement
-// on the state database's one connection, so the registrations queued behind
-// each other's republications until Emacs's budget ran out (2026-11-03,
-// `daemon.wsm.conn_pressure` led by `daemon.wsm.read_arrangement`). Here no
+// republishing the roster: every republication re-reads the whole arrangement,
+// on what was then the state database's one connection, so the registrations
+// queued behind each other's republications until Emacs's budget ran out
+// (2026-11-03, `daemon.wsm.conn_pressure` led by
+// `daemon.wsm.read_arrangement`). Here no
 // two registrations contend, and the roster is read once, after the last.
 func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 	answers := make([]Registered, 0, len(dirs))
@@ -1034,7 +1035,7 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 		return fmt.Errorf("publish the opening roster: %w", err)
 	}
 	defer steps.Enter("install_roster")()
-	err = v.installRegistry(ctx, log, opRegister, func(reg sidebar.Registry) {
+	_, err = v.installRegistry(ctx, log, opRegister, func(reg sidebar.Registry) {
 		v.deps.Sidebar.SetRegistry(reg)
 		log.Debug(opRegister, "published the opening roster", dlog.Context{
 			"workspaces": len(reg.Workspaces), "repositories": len(reg.Repositories), "tasks": len(reg.Tasks),

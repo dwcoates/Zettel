@@ -338,7 +338,7 @@ func New(deps Deps) (*Path, error) {
 	// the sink only submits and both take each workspace's latest columns on
 	// the writer's own goroutine. The lock order cannot invert.
 	columns := columnsFan{children: childrenRef.SetSharedColumns, title: sidebarResolver.SetTitle}
-	sharedColumns := latestwrite.New(columns.SetSharedColumns,
+	sharedColumns := latestwrite.New(func(ws ids.WorkspaceID, c topbar.SharedColumns) error { columns.SetSharedColumns(ws, c); return nil },
 		func(_, next topbar.SharedColumns) topbar.SharedColumns { return next })
 	topbarResolver.BindSharedColumns(sharedColumns.Submit)
 	views := Views{

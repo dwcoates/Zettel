@@ -14,8 +14,8 @@
 //
 // NO DAEMON-TO-DAEMON CHANNEL. The outgoing and incoming daemons coordinate
 // through three things only: the Emacs relay (the announcement and the adopt
-// verbs), WSM facts (serving ownership, and the user's selection, which
-// internal/selectionfollow carries to the other daemon's roster), and the
+// verbs), WSM facts (serving ownership, and the registry, whose writes
+// internal/registryfollow carries to the other daemon's roster), and the
 // shim-held kernel locks. The
 // INTENT MANIFEST is a WSM-adjacent file in the shared state root, not a
 // channel: the outgoing daemon writes it and then never reads it again.
@@ -326,6 +326,13 @@ type Controller interface {
 	// the adoption rather than being refused. A bound that fires is an
 	// ERROR, answered with the standing still not_yet_adopted.
 	AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Standing, error)
+	// AwaitMoveSettled waits, within Deps.AdoptionWaitBound, until the move of
+	// WS that has this daemon's queue refuse its requests (bounce.ErrMovedAway)
+	// has landed or was undone, and answers the standing then: owned means the
+	// requests are taken here again. With no such move it answers at once, and
+	// for a layout restart's ErrRestarting, at once too. A bound that fires is
+	// an ERROR; it and a daemon that ends first are answered as errors.
+	AwaitMoveSettled(ctx context.Context, ws ids.WorkspaceID) (Standing, error)
 	// SuccessorAddress answers the address a transferred workspace moved to,
 	// empty when no handover is in flight.
 	SuccessorAddress() string
@@ -545,6 +552,16 @@ type Deps struct {
 	// takeover starts once its start has ended; and a workspace the orphan
 	// pass starts nothing for once the pass decided so. Required.
 	FactsSettled func(ws ids.WorkspaceID)
+	// FlushRoster returns once every fact the roster derived of a workspace
+	// (its last result, viewed fact, status change, queue label and visibility)
+	// up to the call is in the store. It runs before this daemon gives the workspace's
+	// serving row up (giveUpServing), so the daemon that takes it reads all of
+	// it and none arrives behind the first write of its own. Required.
+	FlushRoster func(ctx context.Context, ws ids.WorkspaceID) error
+	// FactsReleased declares that a workspace's last result and viewed fact are
+	// no longer this daemon's to decide (sidebar.Resolver.ReleaseFacts): its
+	// serving row was given up. Required.
+	FactsReleased func(ws ids.WorkspaceID)
 	// OweFacts raises or lowers the fact that an adoption of a workspace
 	// under way owes its facts (sidebar.Resolver.OweFacts): raised as the
 	// adoption begins, lowered on every path that ends before ownership.
@@ -648,8 +665,8 @@ type Deps struct {
 	// case; it is a field so a hung shim is exercised without waiting the real
 	// bound out.
 	StandDownCallBound time.Duration
-	// AdoptionWaitBound bounds AwaitAdopted (DefaultAdoptionWaitBound when
-	// zero).
+	// AdoptionWaitBound bounds AwaitAdopted and AwaitMoveSettled
+	// (DefaultAdoptionWaitBound when zero).
 	AdoptionWaitBound time.Duration
 	// ReadyBound bounds the wait for a spawned successor to prove it is
 	// serving (Successor.Ready). Zero means DefaultReadyBound.
@@ -753,6 +770,10 @@ type BounceRegistry interface {
 	// workspace only in memory and the replacements the move carries; see
 	// promptqueue.Queue.SealMove.
 	SealMove(ctx context.Context, ws ids.WorkspaceID) (bounce.Handoff, []bounce.Request, error)
+	// MovedAway reports whether the queue refuses the workspace's requests as
+	// moved away, and answers a channel that closes once it takes requests
+	// again that it had refused; see promptqueue.Queue.MovedAway.
+	MovedAway(ws ids.WorkspaceID) (away bool, returned <-chan struct{})
 	// UnsealMove puts a seal's memory back for a move that did not land.
 	UnsealMove(ctx context.Context, ws ids.WorkspaceID, handoff bounce.Handoff) error
 	// AdoptHandoff installs the carried queue memory on the adopting daemon.
@@ -1082,6 +1103,9 @@ var (
 	// the workspace to a successor: the rendezvous it joins is the
 	// successor's, so the caller is lagging and is pointed onward at once.
 	ErrTransferredAway = errors.New("rollout: this daemon handed the workspace to a successor; adopt it there")
+	// ErrRestarting is AwaitMoveSettled's answer for a workspace stood down for
+	// a layout restart: no daemon takes its calls until this one has gone.
+	ErrRestarting = errors.New("rollout: this daemon stood the workspace down to restart; its replacement serves it")
 	// ErrReclaimed settles a rendezvous whose workspace the incumbent took
 	// back: its adoption window expired, or its transfer failed.
 	ErrReclaimed = errors.New("rollout: the incumbent took this workspace back; it is not being handed over")
@@ -1171,6 +1195,12 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.FactsSettled == nil {
 		return nil, errors.New("rollout: the facts-settled declaration is required; a successor must not draw an adopted row from facts it has not taken")
+	}
+	if deps.FlushRoster == nil {
+		return nil, errors.New("rollout: the roster's flush is required; a workspace must not be given up before what the roster derived of it is written")
+	}
+	if deps.FactsReleased == nil {
+		return nil, errors.New("rollout: the facts-released declaration is required; a row this daemon gave up must follow the daemon that takes it")
 	}
 	if deps.OweFacts == nil {
 		return nil, errors.New("rollout: the adoption's debt of facts is required; a start an adoption drains must not settle a row before its merges are taken")

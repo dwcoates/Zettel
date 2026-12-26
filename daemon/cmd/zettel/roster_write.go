@@ -21,24 +21,35 @@ import (
 // before the workspace was forgotten reaches the state database after its row
 // is gone (wsm.ErrNotFound): no daemon will restore that workspace, so nothing
 // is lost. It is recorded at INFO with the same fields.
+//
+// A WORKSPACE ANOTHER DAEMON SERVES KEEPS THAT DAEMON'S FACT
+// (*wsm.ServingError), which the store recorded as it refused this one.
+//
+// Only a write that failed answers an error: for either of the two above there
+// is nothing left to write.
 func rosterWrite[V any](
 	log dlog.Logger,
 	op string,
 	message logsite.Message,
 	write func(ctx context.Context, ws ids.WorkspaceID, v V) error,
 	fields func(v V) dlog.Context,
-) func(ws ids.WorkspaceID, v V) {
-	return func(ws ids.WorkspaceID, v V) {
+) func(ws ids.WorkspaceID, v V) error {
+	return func(ws ids.WorkspaceID, v V) error {
 		err := write(context.Background(), ws, v)
 		if err == nil {
-			return
+			return nil
+		}
+		var elsewhere *wsm.ServingError
+		if errors.As(err, &elsewhere) {
+			return nil
 		}
 		ctx := fields(v)
 		ctx[dlog.KeyWorkspaceID], ctx["cause"] = string(ws), err.Error()
 		if errors.Is(err, wsm.ErrNotFound) {
 			log.Info(op, "the workspace was forgotten before its change was kept durable; no daemon restores it, so nothing is lost", ctx)
-			return
+			return nil
 		}
 		log.Log(dlog.LevelError, op, message, ctx)
+		return err
 	}
 }

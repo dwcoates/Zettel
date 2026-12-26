@@ -34,7 +34,7 @@ const (
 	opKill             = "daemon.workspace.kill"
 	opRestart          = "daemon.workspace.restart"
 	opSelect           = "daemon.workspace.select"
-	opFollowSelected   = "daemon.workspace.follow_selection"
+	opFollowRegistry   = "daemon.workspace.follow_registry"
 	opInteraction      = "daemon.workspace.interaction"
 	opSetPriority      = "daemon.workspace.set_priority"
 	opChangeLinks      = "daemon.workspace.change_links"
@@ -93,10 +93,9 @@ type verbs struct {
 	// (takeStartBindings). The start runs the two one after the other, before
 	// anything else calls the verbs, so nothing guards it.
 	startBound *startBindings
-	// registryReads counts every whole registry read begun, and
-	// rosterRead is the one the roster holds, by that count; both
-	// guarded by selection.
-	registryReads, rosterRead uint64
+	// installedRevision is the revision of the registry the roster holds
+	// (sidebar.Registry.Revision); guarded by selection.
+	installedRevision int64
 	// mintSelection mints each select's id (wsm.NewSelectionID).
 	mintSelection func() string
 	// naming is the process ready to name the workspace the user is typing a
@@ -205,23 +204,24 @@ func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (wsm.
 
 // republishRegistry re-renders the roster from WSM. Every verb that changes a
 // durable registry fact calls it, which is what keeps the roster from needing
-// its own copy of the registry. A read that fails was recorded by
-// readRegistry and installs nothing.
+// its own copy of the registry. A read that fails was recorded where it failed
+// (readRegistry) and installs nothing.
 func (v *verbs) republishRegistry(ctx context.Context, log dlog.Logger, operation string) {
-	_ = v.installRegistry(ctx, log, operation, func(reg sidebar.Registry) {
+	_, _ = v.installRegistry(ctx, log, operation, func(reg sidebar.Registry) {
 		v.deps.Sidebar.SetRegistry(reg)
 		logRepublished(log, operation, reg)
 	})
 }
 
 // RepublishRoster implements Verbs: republishRegistry, answering the read's
-// failure, which readRegistry recorded.
+// failure, recorded where it failed (readRegistry).
 func (v *verbs) RepublishRoster(ctx context.Context, cause string) error {
 	log := v.deps.Log.Global().With(dlog.Context{"changed": cause})
-	return v.installRegistry(ctx, log, opRepublishRoster, func(reg sidebar.Registry) {
+	_, err := v.installRegistry(ctx, log, opRepublishRoster, func(reg sidebar.Registry) {
 		v.deps.Sidebar.SetRegistry(reg)
 		logRepublished(log, opRepublishRoster, reg)
 	})
+	return err
 }
 
 // opRepublishRoster is RepublishRoster's operation.
@@ -229,7 +229,7 @@ const opRepublishRoster = "daemon.workspace.republish_roster"
 
 // installRegistry reads the roster's registry from WSM and hands it to
 // INSTALL. Every whole registry install goes through here. A read that fails
-// is recorded by readRegistry, installs nothing, and is returned.
+// is recorded where it failed (readRegistry), installs nothing, and is returned.
 //
 // THE READ HOLDS NO LOCK; THE INSTALL HOLDS THE SELECTION LOCK. The read
 // walks every workspace row and its sessions (15-230ms with 86 tabs,
@@ -241,76 +241,55 @@ const opRepublishRoster = "daemon.workspace.republish_roster"
 // select's write and would put the selection it left back on the roster: it
 // is taken again, and only a read no select overtook is installed.
 //
-// A READ NEVER REPLACES ONE BEGUN AFTER IT. The store serves reads side by side,
-// and commits beside them, so a republish that began before a write can finish
-// after the republish that write made, and would put the roster back as it stood
-// before it. The later read holds everything the earlier one was made to
-// publish, since each write commits before its republish begins to read.
-func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) error {
+// A READ OLDER THAN THE ROSTER'S IS LEFT OUT (installUnlessOvertaken). It
+// answers the revision it read, which the roster then holds or is past.
+func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) (int64, error) {
 	for {
 		v.selection.Lock()
-		v.registryReads++
-		read := registryRead{begun: v.registryReads, selects: v.selectEpoch}
+		epoch := v.selectEpoch
 		v.selection.Unlock()
 		reg, err := v.readRegistry(ctx, log, operation)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		outcome := v.installUnlessOvertaken(read, reg, install)
-		if outcome == registrySuperseded {
-			log.Debug(operation, "a registry read begun after this one is installed already, so the roster is ahead of this read, which is dropped", dlog.Context{
-				"read": read.begun,
-			})
-		}
-		if outcome != registryOvertaken {
+		installed, overtaken := v.installUnlessOvertaken(log, operation, epoch, reg, install)
+		if installed {
 			// A WRITE THAT MADE A SPACE MADE ITS LEAD, which owes its
 			// worktree: every publish wakes the service that makes it.
 			v.deps.OwedWorktrees.Wake()
-			return nil
+			return reg.Revision, nil
 		}
 		log.Debug(operation, "a select landed while the registry was read, so the read may predate its selection; it is taken again", dlog.Context{
-			"read_from_epoch": read.selects,
+			"read_from_epoch": epoch, "select_epoch": overtaken,
 		})
 	}
 }
 
-// registryRead is one whole registry read, as it stood when it began.
-type registryRead struct {
-	// begun is its place among the reads (registryReads).
-	begun uint64
-	// selects is the selections counted by then (selectEpoch).
-	selects uint64
-}
-
-// registryOutcome is what became of a registry read.
-type registryOutcome int
-
-const (
-	// registryInstalled is a read the roster now holds.
-	registryInstalled registryOutcome = iota
-	// registrySuperseded is one the roster needs no more: it holds a read begun
-	// later.
-	registrySuperseded
-	// registryOvertaken is one a select landed during, to be taken again.
-	registryOvertaken
-)
-
-// installUnlessOvertaken installs REG, which READ read, under the selection lock,
-// unless the roster holds a later read or a select landed since. THE LOCK IS RELEASED BY DEFER, so an install that panics (a roster
+// installUnlessOvertaken installs REG under the selection lock unless a
+// select landed since EPOCH, answering whether it installed and the epoch it
+// found. THE LOCK IS RELEASED BY DEFER, so an install that panics (a roster
 // invariant) leaves it free: a create's undo republishes the registry on its
 // way out of that panic, and a lock the panic held made the undo wait forever.
-func (v *verbs) installUnlessOvertaken(read registryRead, reg sidebar.Registry, install func(sidebar.Registry)) registryOutcome {
+//
+// A REGISTRY OLDER THAN THE ONE INSTALLED ADDS NOTHING. Two reads made at once
+// may finish in either order, and the older, installed last, took a change the
+// roster already drew back off it until some later publish. The newer one holds
+// every write the older one's caller made, so the older is settled by it.
+func (v *verbs) installUnlessOvertaken(log dlog.Logger, operation string, epoch uint64, reg sidebar.Registry, install func(sidebar.Registry)) (bool, uint64) {
 	v.selection.Lock()
 	defer v.selection.Unlock()
-	if read.begun < v.rosterRead {
-		return registrySuperseded
+	if v.selectEpoch != epoch {
+		return false, v.selectEpoch
 	}
-	if read.selects != v.selectEpoch {
-		return registryOvertaken
+	if reg.Revision < v.installedRevision {
+		log.Debug(operation, "the roster already holds a newer registry than the one read, so it keeps it", dlog.Context{
+			"read_revision": reg.Revision, "installed_revision": v.installedRevision,
+		})
+		return true, epoch
 	}
 	install(reg)
-	v.rosterRead = read.begun
-	return registryInstalled
+	v.installedRevision = reg.Revision
+	return true, epoch
 }
 
 // selected counts a selection this daemon wrote or followed (selectEpoch).
@@ -320,41 +299,77 @@ func (v *verbs) selected() {
 }
 
 // readRegistry reads the roster's registry from WSM. A read that fails is
-// recorded here and returned; a cancelled context is this daemon going away
-// and is recorded at info.
+// recorded, here or by the store when it could not begin (wsm.DB.InOneRead),
+// and returned; a cancelled context is this daemon going away and is recorded
+// at info.
+//
+// EVERY PART IS OF ONE STATE OF THE STORE, the one its revision names, so two
+// reads are ordered whole by that number (installUnlessOvertaken). Read apart, a
+// part newer than its registry's revision was taken back off the roster by a
+// registry read later and holding an older one.
+//
+// THE REGISTRY IS COMPOSED AFTER THE STORE IS LET GO, since composing it asks
+// the filesystem for every repository's directory, and a volume that does not
+// answer would hold a connection every other read of the store needs.
 func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation string) (sidebar.Registry, error) {
+	var parts registryParts
+	err := v.deps.DB.InOneRead(ctx, func(ctx context.Context) (err error) {
+		parts, err = v.readRegistryParts(ctx, log, operation)
+		return err
+	})
+	if err != nil {
+		return sidebar.Registry{}, err
+	}
+	return sidebarRegistry(log, parts.arrangement, parts.tasks, parts.sessions, parts.current, parts.view), nil
+}
+
+// registryParts is what the store holds of the roster's registry, of one state.
+type registryParts struct {
+	arrangement wsm.Arrangement
+	tasks       []wsm.Task
+	sessions    []wsm.Session
+	current     *ids.WorkspaceID
+	view        wsm.SidebarView
+}
+
+// readRegistryParts is readRegistry's read, inside its one state.
+func (v *verbs) readRegistryParts(ctx context.Context, log dlog.Logger, operation string) (registryParts, error) {
+	// A CANCELLED CONTEXT IS THIS DAEMON GOING AWAY, not a read that broke, in
+	// each of the reads below: the exit cancels the serving context under
+	// whatever was in flight, and a roster nobody is left to receive is no
+	// loss. Every other refusal keeps its ERROR. The precedent is the state
+	// client's own read, which has always answered a cancellation at info.
 	arrangement, err := v.deps.DB.ReadArrangement(ctx)
 	if err != nil {
-		// A CANCELLED CONTEXT IS THIS DAEMON GOING AWAY, not a read that
-		// broke: the exit cancels the serving context under whatever was in
-		// flight, and a roster nobody is left to receive is no loss. Every
-		// other refusal keeps its ERROR. The precedent is the state client's
-		// own read, which has always answered a cancellation at info.
 		ctxend.Log(err, log, dlog.LevelInfo, operation, logsite.Msg("the roster read ended when its context was cancelled"),
 			logsite.Msg("could not read the workspaces, repositories and subsections for the roster"), dlog.Context{"cause": err.Error()})
-		return sidebar.Registry{}, fmt.Errorf("read the arrangement: %w", err)
+		return registryParts{}, fmt.Errorf("read the arrangement: %w", err)
 	}
 	tasks, err := v.deps.DB.Tasks(ctx)
 	if err != nil {
-		log.Error(operation, "could not list the tasks for the roster", dlog.Context{"cause": err.Error()})
-		return sidebar.Registry{}, fmt.Errorf("list the tasks: %w", err)
+		ctxend.Log(err, log, dlog.LevelInfo, operation, logsite.Msg("the roster's tasks read ended when its context was cancelled"),
+			logsite.Msg("could not list the tasks for the roster"), dlog.Context{"cause": err.Error()})
+		return registryParts{}, fmt.Errorf("list the tasks: %w", err)
 	}
 	current, err := v.deps.DB.Current(ctx)
 	if err != nil {
-		log.Error(operation, "could not read the current workspace for the roster", dlog.Context{"cause": err.Error()})
-		return sidebar.Registry{}, fmt.Errorf("read the current workspace: %w", err)
+		ctxend.Log(err, log, dlog.LevelInfo, operation, logsite.Msg("the roster's selection read ended when its context was cancelled"),
+			logsite.Msg("could not read the current workspace for the roster"), dlog.Context{"cause": err.Error()})
+		return registryParts{}, fmt.Errorf("read the current workspace: %w", err)
 	}
 	view, err := v.deps.DB.SidebarView(ctx)
 	if err != nil {
-		log.Error(operation, "could not read the sidebar's view state for the roster", dlog.Context{"cause": err.Error()})
-		return sidebar.Registry{}, fmt.Errorf("read the sidebar's view state: %w", err)
+		ctxend.Log(err, log, dlog.LevelInfo, operation, logsite.Msg("the roster's view state read ended when its context was cancelled"),
+			logsite.Msg("could not read the sidebar's view state for the roster"), dlog.Context{"cause": err.Error()})
+		return registryParts{}, fmt.Errorf("read the sidebar's view state: %w", err)
 	}
 	sessions, err := sessionRecords(ctx, v.deps.DB, arrangement.RosterWorkspaces())
 	if err != nil {
-		log.Error(operation, "could not read the session records for the roster", dlog.Context{"cause": err.Error()})
-		return sidebar.Registry{}, fmt.Errorf("read the session records: %w", err)
+		ctxend.Log(err, log, dlog.LevelInfo, operation, logsite.Msg("the roster's session records read ended when its context was cancelled"),
+			logsite.Msg("could not read the session records for the roster"), dlog.Context{"cause": err.Error()})
+		return registryParts{}, fmt.Errorf("read the session records: %w", err)
 	}
-	return sidebarRegistry(log, arrangement, tasks, sessions, current, view), nil
+	return registryParts{arrangement: arrangement, tasks: tasks, sessions: sessions, current: current, view: view}, nil
 }
 
 // logRepublished records a registry republish.

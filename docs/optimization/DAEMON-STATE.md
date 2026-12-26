@@ -86,10 +86,9 @@ The program held every new workspace, test run and measurement from 02:20 to 02:
 day. Each of the three now makes one collected run when its work is finished.
 
 `registry-follow-revision` (another team, reviewed 2026-12-24) adds a revision that
-triggers move with every write the sidebar's registry is read from. It takes layout step
-269, since item 4 holds 267 and 268. Its stamp must be read on the writer's connection,
-because on a read connection this daemon's own commits would look like another's. That
-branch or item 5 makes the change, whichever lands second.
+triggers move with every write the sidebar's registry is read from, in layout step 276.
+Its stamp is read on the writer's connection (`readOnWriter`), because on a read
+connection this daemon's own commits would look like another's.
 
 Found in that review, by reading only: a daemon writes a workspace's last result, viewed
 mark, status change and visibility in the background, and only its exit waits for them.
@@ -98,8 +97,7 @@ written on `registry-follow-revision` (912706c835, ce86e020c3 for this package):
 transfer waits for that workspace's writes, and a write changes the row only while this
 daemon or nobody serves it, read in the write's own transaction. A daemon hands over
 again what it decided once it takes a workspace, so a refused result, viewed mark or
-visibility is not lost. Reviewed on 2026-12-24 by reading only, with no fault found;
-none of its tests has run.
+visibility is not lost. Reviewed on 2026-12-24 by reading only, with no fault found.
 
 Found by item 2 and still open: a race finding's `first_seen` can be later than its
 first failure, when an older gate failure is promoted after a newer one.

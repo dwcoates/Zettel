@@ -146,6 +146,47 @@ func TestAVisitThatFirstViewedTheWorkspaceKeepsItsPageForTheFirstViewGrace(t *te
 	}
 }
 
+// TestAFollowedLinkToldAfterItsSwitchCountsAsTheVisitItWasMadeOn: a link's view is
+// told after the switch the link made.
+func TestAFollowedLinkToldAfterItsSwitchCountsAsTheVisitItWasMadeOn(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrived runs once the user stands on a.
+		arrived  func(rig *pageRig)
+		followed func(left time.Time) time.Time
+		want     string
+	}{
+		{name: "the visit's first view", arrived: func(*pageRig) {}, followed: func(left time.Time) time.Time { return left }, want: "loaded"},
+		{name: "a visit that began viewed", arrived: func(rig *pageRig) {
+			rig.SetInteracted("a", rig.clock.Now())
+			rig.SetSelected("b")
+			rig.SetSelected("a")
+			rig.SetUnviewed("a", rig.clock.Now())
+		}, followed: func(left time.Time) time.Time { return left }, want: "unloaded"},
+		{name: "an interaction made since the user left", arrived: func(*pageRig) {}, followed: func(left time.Time) time.Time { return left.Add(time.Second) }, want: "unloaded"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a's turn ended, unread, and the user stands on it.
+			rig := newPageRig(t)
+			turnFinished(rig.sidebarResolver, "a")
+			rig.SetSelected("a")
+			tt.arrived(rig)
+			left := rig.clock.Now()
+
+			// Act
+			rig.SetSelected("b")
+			rig.SetInteracted("a", tt.followed(left))
+			rig.clock.Advance(sidebar.PageLeaveGrace + time.Second)
+
+			// Assert
+			if got := rig.pageOf(t, "a"); got != tt.want {
+				t.Fatalf("page past the leave grace = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAFoldedUnreadWorkspaceKeepsItsPageWhileItsHopIsDown(t *testing.T) {
 	// Arrange: a folded workspace kept visible, page and all, by its unread
 	// result.
@@ -287,6 +328,56 @@ func TestEverySelectionPathBeginsAVisitForTheWorkspaceSelected(t *testing.T) {
 
 			// Act
 			path.apply(rig, "b", false)
+			rig.clock.Advance(sidebar.PageLeaveGrace)
+			kept := rig.pageOf(t, "a")
+			rig.clock.Advance(sidebar.PageFirstViewGrace)
+			gone := rig.pageOf(t, "a")
+
+			// Assert
+			if kept != "loaded" || gone != "unloaded" {
+				t.Fatalf("page past the leave grace = %s, past the first-view grace = %s; want loaded then unloaded", kept, gone)
+			}
+		})
+	}
+}
+
+// TestAViewArrivingWithTheNextSelectKeepsThePageForTheFirstViewGrace: another
+// daemon's view of a reaches this one with the select that leaves a, and a's
+// visit is still the one that first viewed it.
+func TestAViewArrivingWithTheNextSelectKeepsThePageForTheFirstViewGrace(t *testing.T) {
+	unread := func(ws *wsm.Workspace) { ws.Result = &wsm.TurnResult{End: wsm.TurnResultDone} }
+	recorded := func(viewed string) wsm.Workspace {
+		a := workspace("a", "a")
+		unread(&a)
+		a.ViewedStatus = viewed
+		return a
+	}
+	tests := []struct {
+		name string
+		// leave selects b with a's view recorded.
+		leave func(t *testing.T, rig *pageRig)
+	}{
+		{name: "in one registry", leave: func(_ *testing.T, rig *pageRig) {
+			reg := registry(recorded("done"), workspace("b", "b"))
+			reg.Current = ptr(ids.WorkspaceID("b"))
+			rig.SetRegistry(reg)
+		}},
+		{name: "in the rows a select read back", leave: func(t *testing.T, rig *pageRig) {
+			if !rig.SetSelection(selectionOf(workspace("b", "b"), recorded("done")), sidebar.SelectStamp{ID: "sel"}) {
+				t.Fatal("SetSelection refused")
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a's unread result is on screen.
+			rig := newPageRig(t, unread)
+			reg := registry(recorded(""), workspace("b", "b"))
+			reg.Current = ptr(ids.WorkspaceID("a"))
+			rig.SetRegistry(reg)
+
+			// Act
+			tt.leave(t, rig)
 			rig.clock.Advance(sidebar.PageLeaveGrace)
 			kept := rig.pageOf(t, "a")
 			rig.clock.Advance(sidebar.PageFirstViewGrace)

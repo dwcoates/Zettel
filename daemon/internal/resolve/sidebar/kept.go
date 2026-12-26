@@ -25,7 +25,8 @@ import (
 //     footer's status edge) moves that workspace's version alone;
 //   - a registry install moves the version of each workspace whose record or
 //     session record changed, and of its parent, whose detail lists it
-//     (diffRegistry); any other part of the registry moving moves the epoch;
+//     (diffRegistry); any other drawn part of the registry moving moves the
+//     epoch;
 //   - a merge queue's statement moves the version of what each row draws of
 //     the queues, for the rows it moved it for (keepRowQueues);
 //   - every other change (the version, incumbent arms, a repository's
@@ -192,30 +193,39 @@ func (r *resolver) rowKeyOf(ws ids.WorkspaceID, arm string, rc rowContext) rowKe
 
 // setRegistry installs REG as the registry the roster holds, with its index,
 // and moves the version of everything it changed (diffRegistry). Every
-// install of a registry goes through it. Caller holds mu.
-func (r *resolver) setRegistry(reg Registry) {
+// install of a registry goes through it. It answers whether REG differs from
+// the one before in anything a roster is resolved from. Caller holds mu.
+func (r *resolver) setRegistry(reg Registry) bool {
 	before, beforeIndex, seen := r.state.reg, r.state.index, r.state.regSeen
 	r.state.reg = reg
 	r.state.index = indexRegistry(reg)
-	r.state.installs++
 	if !seen {
+		r.state.installs++
 		r.state.touchAll()
-		return
+		return true
 	}
-	diffRegistry(r.state, before, beforeIndex, reg)
+	moved := diffRegistry(r.state, before, beforeIndex, reg)
+	if moved {
+		r.state.installs++
+	}
+	return moved
 }
 
 // diffRegistry moves the version of every workspace whose record or session
 // record differs between BEFORE and AFTER, and of each such workspace's
 // parent before and after (detail lists its children); a workspace AFTER no
 // longer carries moves its parent's. Any other part of the registry moving
-// moves the epoch. Caller holds mu.
-func diffRegistry(state *rosterState, before Registry, beforeIndex registryIndex, after Registry) {
+// moves the epoch. It answers whether anything differed but the revision: a
+// workspace that left, or one whose place among the records moved, is a
+// difference no version tells of. Caller holds mu.
+func diffRegistry(state *rosterState, before Registry, beforeIndex registryIndex, after Registry) bool {
 	if !sameArrangement(before, after) {
 		state.touchAll()
-		return
+		return true
 	}
+	moved := len(before.Workspaces) != len(after.Workspaces) || !sameSelection(before.Current, after.Current)
 	touchWithParent := func(ws wsm.Workspace) {
+		moved = true
 		state.touch(ws.ID)
 		if ws.Parent != nil {
 			state.touch(*ws.Parent)
@@ -230,6 +240,7 @@ func diffRegistry(state *rosterState, before Registry, beforeIndex registryIndex
 			touchWithParent(*rec)
 			continue
 		}
+		moved = moved || at != i
 		old := &before.Workspaces[at]
 		if !reflect.DeepEqual(*old, *rec) {
 			touchWithParent(*old)
@@ -245,11 +256,13 @@ func diffRegistry(state *rosterState, before Registry, beforeIndex registryIndex
 			state.touch(*old.Parent)
 		}
 	}
+	return moved
 }
 
 // sameArrangement reports whether BEFORE and AFTER agree on every part of a
 // registry but its workspaces, their sessions and its selection, which
-// diffRegistry and the row keys follow on their own.
+// diffRegistry and the row keys follow on their own, and its revision, which
+// no row draws.
 func sameArrangement(before, after Registry) bool {
 	return reflect.DeepEqual(before.Repositories, after.Repositories) &&
 		reflect.DeepEqual(before.Subsections, after.Subsections) &&

@@ -755,6 +755,12 @@ type fakeVerbs struct {
 	// interactionErr is what it answers.
 	interactions   []interactionCall
 	interactionErr error
+
+	// followed is handed the instant of every link RecordLinkFollowed was told
+	// of, which follows the click's own answer, so a test receives it;
+	// followErr, when set, is what it answers.
+	followed  chan followedLink
+	followErr func(ids.WorkspaceID) error
 	// backloggedSets records every SetWorkspaceBacklogged the verb received;
 	// setBackloggedErr is what it answers.
 	backloggedSets   []backloggedSet
@@ -1381,6 +1387,20 @@ func (f *fakeVerbs) UpdateTask(_ context.Context, _ ids.TaskID, change wsm.TaskC
 func (f *fakeVerbs) RecordInteraction(_ context.Context, ws ids.WorkspaceID, kind workspace.Interaction) error {
 	f.interactions = append(f.interactions, interactionCall{ws: ws, kind: kind})
 	return f.interactionErr
+}
+
+func (f *fakeVerbs) RecordLinkFollowed(_ context.Context, ws ids.WorkspaceID, at time.Time) error {
+	f.followed <- followedLink{ws: ws, at: at}
+	if f.followErr == nil {
+		return nil
+	}
+	return f.followErr(ws)
+}
+
+// followedLink is one followed link the fake verbs were told of.
+type followedLink struct {
+	ws ids.WorkspaceID
+	at time.Time
 }
 
 // interactionCall is one interaction the fake verbs took.
@@ -2428,9 +2448,25 @@ type fakeRollout struct {
 	adopting func()
 	// awaitAdopted, when set, answers AwaitAdopted; unset, it answers owned.
 	awaitAdopted func(ws ids.WorkspaceID) (rollout.Standing, error)
+	// awaitMoveSettled, when set, answers AwaitMoveSettled; unset, it answers
+	// the workspace's standing.
+	awaitMoveSettled func(ws ids.WorkspaceID) (rollout.Standing, error)
 	// rendezvousArmed answers RendezvousArmed.
 	rendezvousArmed bool
+	// standings answers Standing by workspace, owned for any it does not name,
+	// and successor answers SuccessorAddress.
+	standings map[ids.WorkspaceID]rollout.Standing
+	successor string
 }
+
+func (f *fakeRollout) Standing(ws ids.WorkspaceID) rollout.Standing {
+	if standing, named := f.standings[ws]; named {
+		return standing
+	}
+	return rollout.StandingOwned
+}
+
+func (f *fakeRollout) SuccessorAddress() string { return f.successor }
 
 // RendezvousArmed answers rendezvousArmed for every workspace.
 func (f *fakeRollout) RendezvousArmed(ids.WorkspaceID) bool { return f.rendezvousArmed }
@@ -2440,6 +2476,13 @@ func (f *fakeRollout) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (rollo
 		return rollout.StandingOwned, nil
 	}
 	return f.awaitAdopted(ws)
+}
+
+func (f *fakeRollout) AwaitMoveSettled(_ context.Context, ws ids.WorkspaceID) (rollout.Standing, error) {
+	if f.awaitMoveSettled == nil {
+		return f.Standing(ws), nil
+	}
+	return f.awaitMoveSettled(ws)
 }
 
 // fakeMakers answers which workspace spawned a subagent: the workspace
@@ -3520,7 +3563,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 			testWorkspaceID: {ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"},
 		}},
 		Ownership:    &fakeOwnership{standing: workspace.StandingOwned},
-		Verbs:        &fakeVerbs{},
+		Verbs:        &fakeVerbs{followed: make(chan followedLink, 8)},
 		Watcher:      &fakeWatcher{},
 		Remotes:      &fakeRemotes{},
 		Creates:      creategate.New(),

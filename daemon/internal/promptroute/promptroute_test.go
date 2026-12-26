@@ -55,6 +55,11 @@ type fakeServing struct {
 	awaitErr  error
 	awaits    int
 	successor string
+	// moveEnds are what each wait for a move's end does before it answers, in
+	// order; past the last a wait answers at once. settleErr is each one's error.
+	moveEnds  []func(*fakeServing)
+	settleErr error
+	settles   int
 }
 
 func (f *fakeServing) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
@@ -62,6 +67,16 @@ func (f *fakeServing) Standing(ids.WorkspaceID) rollout.Standing { return f.stan
 func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
 	f.awaits++
 	return f.adopted, f.awaitErr
+}
+
+func (f *fakeServing) AwaitMoveSettled(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+	f.settles++
+	if len(f.moveEnds) > 0 {
+		end := f.moveEnds[0]
+		f.moveEnds = f.moveEnds[1:]
+		end(f)
+	}
+	return f.standing, f.settleErr
 }
 
 func (f *fakeServing) SuccessorAddress() string { return f.successor }

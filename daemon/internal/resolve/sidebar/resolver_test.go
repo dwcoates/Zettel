@@ -149,8 +149,8 @@ func TestRosterDoesNotRepublishAnIdenticalRender(t *testing.T) {
 	r.SetRegistry(reg)
 	<-ch
 
-	// Act: the same registry again, then a change that must still arrive.
-	r.SetRegistry(reg)
+	// Act: the same roster rendered again, then a change that must still arrive.
+	renderAgain(r)
 	r.SetTitle(theWS, "a change")
 
 	// Assert: the duplicate never reached the wire.
@@ -1132,8 +1132,10 @@ func TestAnIdenticalRenderPublishesTheLastPushItself(t *testing.T) {
 	r.SetRegistry(reg)
 	before := latestPush(t, r)
 
-	// Act.
+	// Act: the same registry, read after a write that drew nothing, rendered.
+	reg.Revision++
 	r.SetRegistry(reg)
+	renderAgain(r)
 
 	// Assert.
 	if after := latestPush(t, r); after != before {
@@ -1545,6 +1547,40 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 			// Assert
 			if got := rowOf(t, latestPush(t, r), theWS).GetLastInteracted().GetAtMs(); got != tt.want.UnixMilli() {
 				t.Fatalf("the row states the interaction at %d, want %d", got, tt.want.UnixMilli())
+			}
+		})
+	}
+}
+
+// TestAnInteractionThatViewsNothingOwesItsRowTheInstant: one told after a turn
+// started or a draft was left, which it came before, moves the row's instant as
+// a repeat does, and its row states it with the next fact about it.
+func TestAnInteractionThatViewsNothingOwesItsRowTheInstant(t *testing.T) {
+	first, moved, since := epoch.Add(time.Minute), epoch.Add(2*time.Minute), epoch.Add(3*time.Minute)
+	tests := []struct {
+		name  string
+		since func(r sidebarResolver)
+	}{
+		{name: "before the last turn started", since: func(r sidebarResolver) {
+			r.SetTurn(theWS, &footer.TurnStarted{At: since, Act: footer.ActPrompt})
+		}},
+		{name: "before a draft was left", since: func(r sidebarResolver) { r.SetUnviewed(theWS, since) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+			r.SetInteracted(theWS, first)
+			tt.since(r)
+			r.SetInteracted(theWS, moved)
+
+			// Act
+			r.FooterStatusChanged(theWS)
+
+			// Assert
+			row := rowOf(t, latestPush(t, r), theWS)
+			if got := row.GetLastInteracted().GetAtMs(); row.GetViewed() != nil || got != moved.UnixMilli() {
+				t.Fatalf("the row is viewed = %v with the interaction at %d, want unviewed at %d", row.GetViewed() != nil, got, moved.UnixMilli())
 			}
 		})
 	}

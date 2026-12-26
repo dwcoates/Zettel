@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -304,7 +305,7 @@ func (s *server) refuse(log dlog.Logger, rpc string, resp proto.Message, r refus
 	// and the error's metadata carries the address its arm would have, so a
 	// client follows the handover the same way for every verb.
 	if address, ok := r.Fields["address"].(string); ok && address != "" && r.Arm == workspace.ArmTransferringAway {
-		err.Meta().Set(SuccessorHeader, address)
+		nameInMetadata(err, SuccessorHeader, address)
 	}
 	return err
 }
@@ -318,6 +319,30 @@ const SuccessorHeader = "Zettel-Successor"
 // that is not visible, which the editor is releasing, so a page reads it as
 // planned rather than as an outage (zettel.v1.PageSubscriptionWithheld).
 const WithheldHeader = "Zettel-Withheld"
+
+// RefusalAddressKey is the Connect error metadata a refused STREAM names the
+// daemon its refusal points at under: the successor of a transferring_away,
+// the daemon serving the workspace meanwhile of a not_yet_adopted. A unary
+// rpc carries that address in its arm's `address` field; a stream has no
+// error message, so the address rides here, and connect-go writes it into
+// the end-stream frame's `metadata` object, where a client reads it.
+const RefusalAddressKey = "Zettel-Refusal-Address"
+
+// refusalMetadata are the error metadata keys a refusal is read by, all of
+// them: a daemon that relays another's refusal carries these on, and nothing
+// else (relayedError). A key added above is added here, which nameInMetadata
+// holds every refusal to.
+var refusalMetadata = []string{SuccessorHeader, WithheldHeader, RefusalAddressKey}
+
+// nameInMetadata sets KEY of ERR's metadata to VALUE. A key refusalMetadata
+// does not list is a programming error and panics: a client would read it from
+// this daemon and lose it whenever another daemon relayed the refusal.
+func nameInMetadata(err *connect.Error, key, value string) {
+	if !slices.Contains(refusalMetadata, key) {
+		panic(fmt.Sprintf("server: the refusal metadata key %q is not listed in refusalMetadata", key))
+	}
+	err.Meta().Set(key, value)
+}
 
 // armNotVisible is the refusal arm of a page stream opened for a workspace
 // that is not visible (watchWebWorkspace).

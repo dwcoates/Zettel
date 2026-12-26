@@ -17,6 +17,8 @@ import (
 
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+	"zettel/protohelpers/carry"
 
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
@@ -1194,6 +1196,25 @@ func TestADaemonThatCannotTakeTheFocusLeavesTheReportStanding(t *testing.T) {
 				t.Fatalf("records = %+v, want one %s naming the daemon", log.Records(), tc.level)
 			}
 		})
+	}
+}
+
+func TestATellingWhoseMessageIsOfTheWrongTypeIsRecorded(t *testing.T) {
+	// Arrange
+	h, log := liveDaemon(t, "daemon-holder")
+	peer, _ := liveDaemon(t, "daemon-peer")
+
+	// Act: an answer that is no protobuf message, a defect of the caller's.
+	_, told := tellPeer[zettelv1.RelayEditorFocusRequest, struct{}](context.Background(), h.Server.(*server), opEditorFocus,
+		hostOf(t, peer), zettelv1connect.ZettelRelayEditorFocusProcedure, &zettelv1.RelayEditorFocusRequest{Focus: focusedEditor()}, nil)
+
+	// Assert
+	if told {
+		t.Fatal("tellPeer said the peer was told")
+	}
+	logged := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error", Operation: opEditorFocus})
+	if len(logged) != 1 || !strings.Contains(fmt.Sprint(logged[0].Context["cause"]), carry.ErrWrongMessage.Error()) {
+		t.Fatalf("records = %+v, want one ERROR naming the wrong message", log.Records())
 	}
 }
 

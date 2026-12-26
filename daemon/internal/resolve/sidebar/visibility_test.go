@@ -373,6 +373,70 @@ func TestEveryVisibilityChangeIsHandedToTheSink(t *testing.T) {
 	}
 }
 
+// of answers the visibilities of WS handed over, in order.
+func (s *visibilitySink) of(ws ids.WorkspaceID) []wsm.Visibility {
+	var handed []wsm.Visibility
+	for _, changes := range s.all() {
+		if v, ok := changes[ws]; ok {
+			handed = append(handed, v)
+		}
+	}
+	return handed
+}
+
+// TestTheVisibilityOfARowAnotherDaemonServesIsHandedOverOnceItIsLetGo: the
+// store may hold that daemon's last value by then, so it is handed over
+// whether or not this roster ever saw it change.
+func TestTheVisibilityOfARowAnotherDaemonServesIsHandedOverOnceItIsLetGo(t *testing.T) {
+	stored := func(v wsm.Visibility) sidebar.Registry {
+		rec := workspace(string(theWS), "one")
+		rec.Visibility = v
+		return registry(rec)
+	}
+	visible := []wsm.Visibility{wsm.UnselectedVisible}
+	tests := []struct {
+		name   string
+		stored wsm.Visibility
+		act    func(r sidebar.Resolver)
+		want   []wsm.Visibility
+	}{
+		{name: "a change while it is mirrored is withheld", stored: wsm.NotVisible, act: func(sidebar.Resolver) {}},
+		{name: "a withheld change is handed over as the mirror lets go", stored: wsm.NotVisible,
+			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil) }, want: visible},
+		{name: "no change, and its facts not settled", stored: wsm.UnselectedVisible,
+			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil) }},
+		{name: "no change, settled after the mirror lets go", stored: wsm.UnselectedVisible,
+			act: func(r sidebar.Resolver) { r.SetIncumbentArms(nil); r.SettleFacts(theWS) }, want: visible},
+		{name: "no change, settled while it is mirrored", stored: wsm.UnselectedVisible,
+			act: func(r sidebar.Resolver) { r.SettleFacts(theWS) }},
+		{name: "no change, settled before the mirror lets go", stored: wsm.UnselectedVisible,
+			act: func(r sidebar.Resolver) { r.SettleFacts(theWS); r.SetIncumbentArms(nil) }, want: visible},
+		{name: "settled again, as a taken-back row is", stored: wsm.UnselectedVisible,
+			act: func(r sidebar.Resolver) {
+				r.SetIncumbentArms(nil)
+				r.SettleFacts(theWS)
+				r.SettleFacts(theWS)
+			}, want: append(slices.Clone(visible), visible...)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a joining daemon's roster, whose row the incumbent serves.
+			sink := &visibilitySink{}
+			r, _ := newResolver(t, sidebar.WithVisibilitySink(sink.record))
+			mirrorRow(r, "done")
+			r.SetRegistry(stored(tt.stored))
+
+			// Act
+			tt.act(r)
+
+			// Assert
+			if got := sink.of(theWS); !slices.Equal(got, tt.want) {
+				t.Fatalf("handed over = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAnOpenOfAFoldedUnviewedWorkspaceHandsTheSinkNoChange(t *testing.T) {
 	// Arrange: kept visible only by its unread result. Each editor open raises
 	// the opening marker and lowers it once the open answers; on 2026-11-23 the
@@ -437,7 +501,7 @@ func TestAnUnchangedVisibilityIsNotHandedToTheSinkAgain(t *testing.T) {
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
 
 	// Act
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
+	renderAgain(r)
 
 	// Assert
 	if got := sink.all(); len(got) != 1 {
@@ -744,7 +808,7 @@ func TestAnUnchangedVisibilityCountIsNotSetAgain(t *testing.T) {
 	before := len(tel.counts)
 
 	// Act
-	r.SetRegistry(registry(workspace(string(theWS), "one")))
+	renderAgain(r)
 
 	// Assert
 	if len(tel.counts) != before {

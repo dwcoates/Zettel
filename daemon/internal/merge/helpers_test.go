@@ -4235,6 +4235,7 @@ func (q *fakeQueue) EndKeptDrain(ids.WorkspaceID) {}
 func (q *fakeQueue) SealMove(context.Context, ids.WorkspaceID) (bounce.Handoff, []bounce.Request, error) {
 	return bounce.Handoff{}, nil, errors.New("fakeQueue: the merge orchestrator never seals a move")
 }
+func (q *fakeQueue) MovedAway(ids.WorkspaceID) (bool, <-chan struct{}) { return false, nil }
 func (q *fakeQueue) UnsealMove(context.Context, ids.WorkspaceID, bounce.Handoff) error {
 	return errors.New("fakeQueue: the merge orchestrator never unseals a move")
 }
