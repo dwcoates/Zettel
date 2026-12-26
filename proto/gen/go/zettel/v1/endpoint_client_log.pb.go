@@ -223,7 +223,7 @@ type ClientLogRecord struct {
 	Runtime isClientLogRecord_Runtime `protobuf_oneof:"runtime"`
 	// The key of the log call that wrote the record: 12 lowercase hex, which
 	// the client derives from its runtime, the call's scope and its template
-	// (logging-contract.md "Log sites"). Required: a record with no site, or
+	// (docs/developer/logging-contract.md "Log sites"). Required: a record with no site, or
 	// one not 12 lowercase hex, is malformed (Connect InvalidArgument), since a
 	// record the production checks cannot count is a record they miss.
 	//

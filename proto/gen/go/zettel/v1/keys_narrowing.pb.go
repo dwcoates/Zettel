@@ -26,7 +26,7 @@ const (
 
 // NARROW THE NUMBER KEYS TO THE SELECTED SPACE, whatever space they are
 // narrowed to now: a shift-click on a member that is itself a space (B21 of
-// docs/PLAN-sidebar-spaces-and-leads.md). Without it a select narrows by the
+// docs/archive/PLAN-sidebar-spaces-and-leads.md). Without it a select narrows by the
 // one rule of the selection: a selection inside the narrowed space keeps the
 // narrowing, and any other narrows the keys to the selected workspace, which
 // numbers its members from 1 while it is an unfolded space with members and

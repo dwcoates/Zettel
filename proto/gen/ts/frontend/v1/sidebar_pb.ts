@@ -602,7 +602,7 @@ export const SidebarTextScaleSchema: GenMessage<SidebarTextScale> = /*@__PURE__*
 
 /**
  * THE ONE SECTION HEADING'S MENU (A6, A14, B25 of
- * docs/PLAN-sidebar-spaces-and-leads.md): Open, Recently Merged and Backlog
+ * docs/archive/PLAN-sidebar-spaces-and-leads.md): Open, Recently Merged and Backlog
  * are mutually exclusive, so one heading names the section shown and a click
  * on it drops this menu, drawn as the app switcher's is (RosterAppSwitcher):
  * a caret beside the heading, the three options, a check mark on the one
@@ -2659,7 +2659,7 @@ export const RosterOpenRowRepositoryDividerSchema: GenMessage<RosterOpenRowRepos
  * drawn open row is `unnumbered`: the keys number that section's rows.
  *
  * WHILE THE NUMBER KEYS ARE NARROWED TO A SPACE (B12, B31 of
- * docs/PLAN-sidebar-spaces-and-leads.md), only that space's members are
+ * docs/archive/PLAN-sidebar-spaces-and-leads.md), only that space's members are
  * numbered, from 1 at its first member in drawn order, at every depth, and
  * every other drawn row is `unnumbered`: the tab bar still draws it (B24), and
  * no `M-<number>` reaches it. The keys are narrowed while the selection sits

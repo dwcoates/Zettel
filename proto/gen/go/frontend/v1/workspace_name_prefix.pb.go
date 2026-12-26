@@ -20,7 +20,7 @@
 //
 // The two are independent: a workspace may wear either, both, or neither.
 // The emoji-ack glyph first landed as a glyph message of each name element
-// (design record docs/protobuf-design/2026-11-18-emoji-ack-name-glyph.md);
+// (design record docs/design/protobuf-design/2026-11-18-emoji-ack-name-glyph.md);
 // it lives here now, so both marks are decided, ordered and drawn as one.
 //
 // A name that wears no mark carries NO prefix at all: the field is UNSET,

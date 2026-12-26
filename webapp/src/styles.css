@@ -560,7 +560,7 @@
        ruling, 2026-10-17), sampled from a screenshot of it: near-pure gray (warmed a touch by owner ruling 2026-12-19)
        grounds, with the warmth carried by the text at a yellow-leaning hue.
        Each token takes the lightness of its Claude counterpart, named on it.
-       docs/archive/design-dark-palette-tuner.html beside this module tunes the set. */
+       docs/archive/design-dark-palette-tuner.html for this module tunes the set. */
     /* The shared panel fill, Claude's code block. */
     --panel-bg: #1f1c18;
     /* The tool card and --assistant: --panel-bg moved 60% of the way to --bg,
@@ -601,7 +601,7 @@
     --held-prompt-bg: var(--user);
     /* THE DARK ACCENTS ARE THE PASTEL SET (owner ruling, 2026-10-17): each hue
        kept, drawn at one lightness with its strength capped, as
-       docs/archive/design-dark-accent-tuner.html beside this module derives them. The six
+       docs/archive/design-dark-accent-tuner.html for this module derives them. The six
        status colors come from render-colors.json#color_values (src/vocab.ts),
        and EVERY PURPLE IS THE ONE PURPLE, the purple status --blocked, the
        tool title's purple. The greens are THE ONE GREEN, the green status
@@ -1974,7 +1974,7 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
    a hover (--card) still lifts the selected row; then the fill (45%) was
    taken a few steps less intense, with
    the Emacs tab bar's selected grey (owner ruling, 2026-10-18;
-   docs/archive/design-selection-less-intense.html beside this module). The fill was
+   docs/archive/design-selection-less-intense.html for this module). The fill was
    then taken down again to 30% (owner request, 2026-10-19: "a bit darker
    and less intense"), sitting closer still to the rail's ground, and then
    back up to 38% (owner request, 2026-10-20: "slightly lighter"). Then
