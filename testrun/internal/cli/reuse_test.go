@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"zettel/testrun/internal/reuse"
-	"zettel/testrun/runline"
 )
 
 func TestARunSkipsAReusedSuiteAndSaysSo(t *testing.T) {
@@ -33,7 +32,7 @@ func TestARunSkipsAReusedSuiteAndSaysSo(t *testing.T) {
 		"[zettel-tests] daemon: reused a green run (inputs ",
 		"reused an earlier green run of every unit, NOT run: daemon (--no-reuse runs them)",
 	} {
-		if !strings.Contains(runline.Unstamped(h.out.String()), want) {
+		if !strings.Contains(h.out.String(), want) {
 			t.Errorf("stdout lacks %q:\n%s", want, h.out)
 		}
 	}

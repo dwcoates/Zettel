@@ -19,7 +19,6 @@ import (
 	"time"
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/unitout"
-	"zettel/testrun/runline"
 	"zettel/testrun/testenv"
 
 	"zettel/logging/clock/census"
@@ -252,7 +251,7 @@ func newRunner(slots int, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
 
 func newRunnerOn(slots int, c *fakeCores, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-	return &Runner{Slots: slots, Plan: sched.SeatPool(slots), Cores: c, Exec: e, Clock: &tickClock{}, At: never, GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut, Now: time.Now}}, out, errOut
+	return &Runner{Slots: slots, Plan: sched.SeatPool(slots), Cores: c, Exec: e, Clock: &tickClock{}, At: never, GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut}}, out, errOut
 }
 
 // epoch is when every fake Go cache guard fixes a unit's deadline from.
@@ -387,13 +386,13 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 			if got.Outcome != tt.wantOutcome || got.Exit != tt.wantExit {
 				t.Fatalf("suite = %+v, want outcome %v exit %d", got, tt.wantOutcome, tt.wantExit)
 			}
-			if !strings.Contains(runline.Unstamped(out.String()), "[zettel-tests] "+tt.suite+": starting") {
+			if !strings.Contains(out.String(), "[zettel-tests] "+tt.suite+": starting") {
 				t.Fatalf("no starting line in:\n%s", out)
 			}
-			if tt.wantLine != "" && !strings.Contains(runline.Unstamped(out.String()), tt.wantLine) {
+			if tt.wantLine != "" && !strings.Contains(out.String(), tt.wantLine) {
 				t.Fatalf("stdout lacks %q:\n%s", tt.wantLine, out)
 			}
-			if tt.wantErrLine != "" && !strings.Contains(runline.Unstamped(errOut.String()), tt.wantErrLine) {
+			if tt.wantErrLine != "" && !strings.Contains(errOut.String(), tt.wantErrLine) {
 				t.Fatalf("stderr lacks %q:\n%s", tt.wantErrLine, errOut)
 			}
 		})
@@ -412,7 +411,7 @@ func TestRunSaysHowManyUnitsEachSuiteRunsAsItStarts(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{"[zettel-tests] a: 3 units planned", "[zettel-tests] b: 1 units planned"} {
-		if !strings.Contains(runline.Unstamped(out.String()), want) {
+		if !strings.Contains(out.String(), want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, out)
 		}
 	}
@@ -914,7 +913,7 @@ func TestRunBracketsEachUnitsOutputWithItsSuite(t *testing.T) {
 
 	// Assert
 	want := "[zettel-tests] unit ert#00 [ert] output:\nline one\nline two\n[zettel-tests] unit ert#00 [ert] ok, "
-	if !strings.Contains(runline.Unstamped(out.String()), want) {
+	if !strings.Contains(out.String(), want) {
 		t.Fatalf("the block is not bracketed by its unit lines:\n%s", out)
 	}
 }
@@ -971,7 +970,7 @@ func TestRunPrintsEveryVerdictInItsPlace(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r, out, _ := newRunner(1, &fakeExec{scripts: tt.scripts})
-			r.Log = &Log{Out: out, Err: out, Now: time.Now}
+			r.Log = &Log{Out: out, Err: out}
 
 			// Act
 			if _, _, err := r.Run(context.Background(), tt.specs); err != nil {
@@ -979,7 +978,7 @@ func TestRunPrintsEveryVerdictInItsPlace(t *testing.T) {
 			}
 
 			// Assert
-			if got := printedSeconds.ReplaceAllString(runline.Unstamped(out.String()), "Ns"); !strings.Contains(got, tt.want) {
+			if got := printedSeconds.ReplaceAllString(out.String(), "Ns"); !strings.Contains(got, tt.want) {
 				t.Errorf("the log lacks, in this order:\n%s\ngot:\n%s", tt.want, got)
 			}
 		})
@@ -1019,13 +1018,13 @@ func TestAUnitsBlockIsOneWriteFromItsOpeningLineToItsClosingOne(t *testing.T) {
 			// Arrange
 			w := &writesOf{}
 			r, _, _ := newRunner(1, &fakeExec{})
-			r.Log = &Log{Out: w, Err: w, Now: time.Now}
+			r.Log = &Log{Out: w, Err: w}
 
 			// Act
 			tt.report(r)
 
 			// Assert
-			if want := "[zettel-tests] unit u [s] output:\nstep\n" + tt.closing; len(w.writes) != 1 || !strings.HasPrefix(runline.Unstamped(w.writes[0]), want) {
+			if want := "[zettel-tests] unit u [s] output:\nstep\n" + tt.closing; len(w.writes) != 1 || !strings.HasPrefix(w.writes[0], want) {
 				t.Fatalf("writes = %q, want one starting %q", w.writes, want)
 			}
 		})
@@ -2251,7 +2250,7 @@ func TestReportStoppedShowsWhatTheUnitPrinted(t *testing.T) {
 	r.reportStopped(s, completion{id: "u", err: errors.New("wait refused"), output: bytes.NewBufferString("step 3")})
 
 	// Assert
-	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n[zettel-tests] unit u (s) was stopped with the run, so it has no verdict\n"; !strings.Contains(runline.Unstamped(out.String()), want) {
+	if want := "unit u [s] output:\ntrimmed, passed false: step 3\n[zettel-tests] unit u (s) was stopped with the run, so it has no verdict\n"; !strings.Contains(out.String(), want) {
 		t.Fatalf("log = %q, want %q", out, want)
 	}
 	if want := "ERROR: unit u (s) could not be waited on as the run was stopped: wait refused"; !strings.Contains(errOut.String(), want) {

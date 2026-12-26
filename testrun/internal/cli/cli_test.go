@@ -30,7 +30,6 @@ import (
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
-	"zettel/testrun/runline"
 	"zettel/testrun/testenv"
 
 	"google.golang.org/protobuf/proto"
@@ -430,7 +429,7 @@ func TestTheSummaryNamesAnUnpinnedUnitWhileSeatsCountWidths(t *testing.T) {
 			r := costed("u", 10, 30, 3, true)
 
 			// Act
-			printUnitSummary(&run.Log{Out: out, Err: out, Now: time.Now}, []run.Result{r}, tt.plan, r.Start, r.End, 10)
+			printUnitSummary(&run.Log{Out: out, Err: out}, []run.Result{r}, tt.plan, r.Start, r.End, 10)
 
 			// Assert
 			if got := strings.Contains(out.String(), "it is not pinned to its width"); got != tt.want {
@@ -459,7 +458,7 @@ func TestPrintMiscostedNamesTheUnitsFurthestOff(t *testing.T) {
 	out := &bytes.Buffer{}
 
 	// Act
-	printMiscosted(&run.Log{Out: out, Err: out, Now: time.Now}, results)
+	printMiscosted(&run.Log{Out: out, Err: out}, results)
 
 	// Assert
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -477,7 +476,7 @@ func TestPrintMiscostedSaysNothingWhenEveryUnitUsedWhatItWasGiven(t *testing.T) 
 	out := &bytes.Buffer{}
 
 	// Act
-	printMiscosted(&run.Log{Out: out, Err: out, Now: time.Now}, []run.Result{costed("right", 50, 50, 1, true)})
+	printMiscosted(&run.Log{Out: out, Err: out}, []run.Result{costed("right", 50, 50, 1, true)})
 
 	// Assert
 	if out.Len() != 0 {
@@ -661,7 +660,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 	e := &fakeExec{exits: exits}
 	gitCalls := &[]string{}
 	d := Deps{
-		Log:         &run.Log{Out: out, Err: errOut, Now: time.Now},
+		Log:         &run.Log{Out: out, Err: errOut},
 		Exec:        e,
 		Clock:       &tick{},
 		At:          func(time.Time) <-chan time.Time { return nil },
@@ -814,7 +813,7 @@ func TestCoreUsesTellsEachPartOfTheRunApart(t *testing.T) {
 	at := func(seconds int) time.Time { return time.Unix(int64(seconds), 0) }
 	out := &bytes.Buffer{}
 	var asked []cores.Span
-	d := Deps{Log: &run.Log{Out: out, Err: out, Now: time.Now}, CoreUses: func(spans ...cores.Span) ([]cores.Use, error) {
+	d := Deps{Log: &run.Log{Out: out, Err: out}, CoreUses: func(spans ...cores.Span) ([]cores.Use, error) {
 		asked = spans
 		uses, _ := unknownUses(spans...)
 		uses[1].Known, uses[1].Budget, uses[1].Tests, uses[1].UnderHalf = 100*time.Second, 12, 11.5, 0.02
@@ -890,7 +889,7 @@ func TestRunEverySuitePassing(t *testing.T) {
 		"[zettel-tests] timing: ert ",
 		"s of units over a ",
 	} {
-		if !strings.Contains(runline.Unstamped(h.out.String()), want) {
+		if !strings.Contains(h.out.String(), want) {
 			t.Errorf("stdout lacks %q", want)
 		}
 	}
@@ -1590,7 +1589,7 @@ func TestAPushLeavesOutACancelledUnit(t *testing.T) {
 	}
 	var got testtimes.Report
 	d := Deps{
-		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics:   testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:    fakeRoster,
 		Admission: noAdmission,
@@ -1614,7 +1613,7 @@ func TestAPushCarriesWhatFiredInEachUnit(t *testing.T) {
 	timers := []census.Count{{Kind: census.Timeout, Site: "zettel/x.ask", Fires: 1, Waited: time.Second}}
 	var got testtimes.Report
 	d := Deps{
-		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics:   testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:    fakeRoster,
 		Admission: noAdmission,
@@ -1645,7 +1644,7 @@ func fakeRoster(name string) (roster.Suite, bool) {
 func TestAPushPanicsOnASuiteTheRosterDoesNotHold(t *testing.T) {
 	// Arrange
 	d := Deps{
-		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics:   testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:    func(string) (roster.Suite, bool) { return roster.Suite{}, false },
 		Admission: noAdmission,
@@ -1683,7 +1682,7 @@ func TestAPushReportsTheWholeRunAndEachSuitesUnitsUnderItsBatching(t *testing.T)
 				Units: []reuse.UnitVerdict{{}, {}, {Reused: &reuse.Record{}}}}
 			var got testtimes.Report
 			d := Deps{
-				Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+				Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 				Metrics:   testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 				Roster:    fakeRoster,
 				Admission: noAdmission,
@@ -2324,7 +2323,7 @@ func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var stream, errs bytes.Buffer
-			log := &run.Log{Out: io.Discard, Err: &errs, Now: time.Now}
+			log := &run.Log{Out: io.Discard, Err: &errs}
 
 			// Act
 			code := Abort(context.Background(), log, events.New(&stream, log), tc.args, "make %s: %v", "the root", errors.New("no space"))
@@ -2347,7 +2346,7 @@ func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
 func TestAbortOfACutRunStatesTheCut(t *testing.T) {
 	// Arrange
 	var stream, errs bytes.Buffer
-	log := &run.Log{Out: io.Discard, Err: &errs, Now: time.Now}
+	log := &run.Log{Out: io.Discard, Err: &errs}
 	ctx, cut := context.WithCancel(context.Background())
 	cut()
 
@@ -2579,7 +2578,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 	var from, to time.Time
 	var got testtimes.Report
 	d := Deps{
-		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics: testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:  fakeRoster,
 		Admission: func(completed []cores.Completion, f, t time.Time) (cores.AdmissionReport, error) {
@@ -2636,7 +2635,7 @@ func TestAPushFailsWhenTheAdmissionCannotBeMeasured(t *testing.T) {
 	// Arrange
 	pushed := false
 	d := Deps{
-		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics: testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:  fakeRoster,
 		Admission: func([]cores.Completion, time.Time, time.Time) (cores.AdmissionReport, error) {
@@ -2698,7 +2697,7 @@ func TestAPushPanicsOnAnAdmittedUnitTheRunNeverReported(t *testing.T) {
 	// Arrange
 	at := time.Unix(100, 0)
 	d := Deps{
-		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now},
+		Log:     &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
 		Metrics: testtimes.Target{Root: "/m", Trigger: "merge_queue"},
 		Roster:  fakeRoster,
 		Admission: func([]cores.Completion, time.Time, time.Time) (cores.AdmissionReport, error) {

@@ -42,13 +42,13 @@ func TestMain(m *testing.M) {
 	case len(os.Args) > 1 && os.Args[1] == "warden":
 		os.Exit(helperWarden(os.Args[2:]))
 	case os.Getenv(envHelper) == "sentinel":
-		os.Exit(Sentinel(os.Args[0], nil, nil, os.Stdout, os.Stderr, &run.Log{Out: os.Stdout, Err: os.Stderr, Now: time.Now}))
+		os.Exit(Sentinel(os.Args[0], nil, nil, os.Stdout, os.Stderr, &run.Log{Out: os.Stdout, Err: os.Stderr}))
 	}
 	os.Exit(m.Run())
 }
 
 func helperRunner() int {
-	log := CutLog(os.Getenv(envRunLog), time.Now)
+	log := CutLog(os.Getenv(envRunLog))
 	os.Unsetenv(EnvRole)
 	r, err := StartRunner(reap.OSTable{}, reap.OSReap(log), WardenCommand{Name: os.Args[0], Args: []string{"warden"}}, log)
 	if err != nil {
@@ -91,7 +91,7 @@ func helperRunner() int {
 }
 
 func helperWarden(argv []string) int {
-	log := CutLog(os.Getenv(envRunLog), time.Now)
+	log := CutLog(os.Getenv(envRunLog))
 	var runner int
 	var since int64
 	var sentinel int

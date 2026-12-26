@@ -57,7 +57,7 @@ func showed(n int, changed ...int) Traced {
 // ready is a measurer of package p, whose faults these are.
 func ready(t *testing.T, faults ...redundancy.Fault) *Measurer {
 	t.Helper()
-	log := &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now}
+	log := &run.Log{Out: io.Discard, Err: io.Discard}
 	for i := range faults {
 		faults[i].ID, faults[i].File, faults[i].Line = i+1, "a.go", i+1
 	}

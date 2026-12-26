@@ -1,9 +1,6 @@
 package run
 
-import (
-	"sync"
-	"time"
-)
+import "sync"
 
 // Held is a Log whose lines are kept back until they are wanted: what a run
 // says of units that may never run (cli's two-phase runs).
@@ -33,11 +30,10 @@ func (s heldStream) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// NewHeld is an empty held log stamping its lines from now, so a line kept
-// back still says when it was said.
-func NewHeld(now func() time.Time) *Held {
+// NewHeld is an empty held log.
+func NewHeld() *Held {
 	h := &Held{}
-	h.Log = &Log{Out: heldStream{h: h}, Err: heldStream{h: h, err: true}, Now: now}
+	h.Log = &Log{Out: heldStream{h: h}, Err: heldStream{h: h, err: true}}
 	return h
 }
 

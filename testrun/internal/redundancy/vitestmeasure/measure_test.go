@@ -71,13 +71,13 @@ func shop(t *testing.T) (*vitest, Config) {
 		Tests:  func(string) ([]string, error) { return []string{"test/a.test.ts", "test/b.test.ts"}, nil }}
 }
 
-func quiet() *run.Log { return &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now} }
+func quiet() *run.Log { return &run.Log{Out: io.Discard, Err: io.Discard} }
 
 func unrefreshed(context.Context) error { return nil }
 
 func measured(f *vitest, cfg Config) (*measure.Matrix, string, error) {
 	var said bytes.Buffer
-	x, err := Measure(context.Background(), cfg, f.Exec, f.Exec, unrefreshed, &run.Log{Out: &said, Err: &said, Now: time.Now})
+	x, err := Measure(context.Background(), cfg, f.Exec, f.Exec, unrefreshed, &run.Log{Out: &said, Err: &said})
 	return x, said.String(), err
 }
 
@@ -398,7 +398,7 @@ func opened(t *testing.T, does func(test string, faults []int, served int) strin
 	f, cfg := shop(t)
 	f.does = does
 	var said bytes.Buffer
-	m := &measurer{cfg: cfg, configs: map[string]string{"test/a.test.ts": "vitest.config.ts", "test/b.test.ts": "vitest.config.ts"}, own: map[string]string{"vitest.config.ts": "node"}, whole: map[string]measure.Traced{}, Measurer: &measure.Measurer{Log: &run.Log{Out: &said, Err: &said, Now: time.Now}, Faults: make([]redundancy.Fault, 3)}}
+	m := &measurer{cfg: cfg, configs: map[string]string{"test/a.test.ts": "vitest.config.ts", "test/b.test.ts": "vitest.config.ts"}, own: map[string]string{"vitest.config.ts": "node"}, whole: map[string]measure.Traced{}, Measurer: &measure.Measurer{Log: &run.Log{Out: &said, Err: &said}, Faults: make([]redundancy.Fault, 3)}}
 	m.crew = newCrew(1, func(_ context.Context, n int, at place) (*worker, error) {
 		return hire(context.Background(), context.Background(), f.Exec, &crewWide{}, nil, "worker.mjs", workerDir(cfg.Scratch, n), plan{Package: cfg.Package, Config: at.config, Environment: at.environment, Layout: m.layoutFile()}, nil)
 	}, func() error { return nil })
@@ -547,7 +547,7 @@ func TestAWorkerThatHoldsSomethingIsLeft(t *testing.T) {
 	a, f := opened(t, pass)
 	f.holds = map[string]bool{"one": true}
 	var said bytes.Buffer
-	a.m.Log = &run.Log{Out: &said, Err: &said, Now: time.Now}
+	a.m.Log = &run.Log{Out: &said, Err: &said}
 
 	// Act
 	var errs []error
@@ -909,7 +909,7 @@ func TestOnlyWorkersAreFenced(t *testing.T) {
 	}
 
 	// Act
-	_, err := Measure(context.Background(), cfg, only("sysctl"), only("node"), unrefreshed, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Now: time.Now})
+	_, err := Measure(context.Background(), cfg, only("sysctl"), only("node"), unrefreshed, &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
 
 	// Assert
 	if err != nil {

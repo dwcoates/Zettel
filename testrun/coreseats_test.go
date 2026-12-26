@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
@@ -27,7 +26,7 @@ func TestAMeasurementSharesTheTestRunsCores(t *testing.T) {
 	var said bytes.Buffer
 
 	// Act
-	host, off, err := measurementHost(getenv, 16, dir, &run.Log{Out: &said, Err: &said, Now: time.Now})
+	host, off, err := measurementHost(getenv, 16, dir, &run.Log{Out: &said, Err: &said})
 
 	// Assert
 	seats, seatsErr := cores.PoolSeats(16)
@@ -64,7 +63,7 @@ func TestPlanHostReadsWhatIsInForce(t *testing.T) {
 			plan := cores.Plan{Seats: 11, Dir: filepath.Join(t.TempDir(), "cores"), Shared: tc.shared}
 
 			// Act
-			host, off, err := planHost(plan, 16, 19, &run.Log{Out: &said, Err: &said, Now: time.Now})
+			host, off, err := planHost(plan, 16, 19, &run.Log{Out: &said, Err: &said})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +86,7 @@ func TestPlanHostRefusesAnUngovernedRunAPoolItCannotMake(t *testing.T) {
 	var said bytes.Buffer
 
 	// Act
-	_, _, err := planHost(cores.Plan{Seats: 11, Dir: dir}, 16, 19, &run.Log{Out: &said, Err: &said, Now: time.Now})
+	_, _, err := planHost(cores.Plan{Seats: 11, Dir: dir}, 16, 19, &run.Log{Out: &said, Err: &said})
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "create the ungoverned run's own core pool") {
@@ -113,7 +112,7 @@ func TestAMeasurementIsRefusedSeatsItMayNotTake(t *testing.T) {
 			var said bytes.Buffer
 
 			// Act
-			_, _, err := measurementHost(func(name string) string { return tc.env[name] }, tc.numCPU, t.TempDir(), &run.Log{Out: &said, Err: &said, Now: time.Now})
+			_, _, err := measurementHost(func(name string) string { return tc.env[name] }, tc.numCPU, t.TempDir(), &run.Log{Out: &said, Err: &said})
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

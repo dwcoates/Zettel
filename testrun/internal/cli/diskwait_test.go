@@ -36,7 +36,7 @@ func TestDiskWaitStatesTheWaitAndItsEnd(t *testing.T) {
 			// Arrange: a second passes at every reading of the clock.
 			var buf bytes.Buffer
 			now := time.Unix(100, 0)
-			d := &DiskWait{Events: events.New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now}), Now: func() time.Time { now = now.Add(time.Second); return now }}
+			d := &DiskWait{Events: events.New(&buf, &run.Log{Out: io.Discard, Err: io.Discard}), Now: func() time.Time { now = now.Add(time.Second); return now }}
 
 			// Act
 			for _, w := range tc.waits {

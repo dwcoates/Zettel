@@ -1,8 +1,11 @@
 // Package runline is the ONE spelling of a line the test runner prints on a
 // run's log: the prefix, the wall time the line was written, and the message.
-// The runner writes its lines through it (internal/run.Log) and every reader
-// that needs the message alone, the daemon's included, reads them back
-// through it, so the two cannot drift.
+// Every reader that needs the message alone, the daemon's included, reads it
+// back through this package.
+//
+// THE READERS LAND BEFORE THE WRITER: a gate's runner is the merged branch's,
+// while the daemon reading it is the deployed one, so the runner stamps its
+// lines only once a daemon that reads a stamp is deployed.
 package runline
 
 import (
@@ -25,8 +28,8 @@ func Format(at time.Time, message string) string {
 // prefix and stamp, and whether it opens with the prefix.
 //
 // A LINE MAY CARRY NO STAMP: bin/test-all.sh prints its own prefixed lines
-// into the same log, and a tree cut before the runner stamped its lines runs
-// its own runner, which the daemon still reads.
+// into the same log, and a tree whose runner does not stamp its lines runs
+// that runner, which the daemon still reads.
 func Message(line string) (string, bool) {
 	rest, ok := strings.CutPrefix(line, Prefix+" ")
 	if !ok {

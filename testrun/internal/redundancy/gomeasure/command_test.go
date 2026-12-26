@@ -119,7 +119,7 @@ func TestCommandLogsAFailureOnce(t *testing.T) {
 			// Arrange
 			t.Setenv(redundancy.EnvBackground, tc.background)
 			var out, errs bytes.Buffer
-			log := &run.Log{Out: &out, Err: &errs, Now: time.Now}
+			log := &run.Log{Out: &out, Err: &errs}
 
 			// Act
 			code := Command(context.Background(), log, append([]string{"-module", module}, tc.argv...), never, nil)

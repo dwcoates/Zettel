@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/proc"
@@ -94,7 +93,7 @@ func TestCommandLogsAFailureOnce(t *testing.T) {
 			var said bytes.Buffer
 
 			// Act
-			code := Command(context.Background(), &run.Log{Out: &said, Err: &said, Now: time.Now}, tc.argv, proc.OSExec, nil)
+			code := Command(context.Background(), &run.Log{Out: &said, Err: &said}, tc.argv, proc.OSExec, nil)
 
 			// Assert
 			if code != tc.code || strings.Count(said.String(), tc.says) != 1 {
