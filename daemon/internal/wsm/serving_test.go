@@ -612,3 +612,89 @@ func TestReleaseEndedServingRefusesNoProof(t *testing.T) {
 		t.Fatalf("ReleaseEndedServing = %v, records %v; want ErrUnproven, recorded at error", err, log.Records())
 	}
 }
+
+func TestClaimUnownedServingEvenFinished(t *testing.T) {
+	claimant, other := NewInstanceID(), NewInstanceID()
+	tests := []struct {
+		name     string
+		finished bool
+		// holder is who the row names first, empty for none.
+		holder    InstanceID
+		want      ServingClaim
+		wantOwner InstanceID
+	}{
+		{name: "an open workspace is claimed", want: ServingClaim{Claimed: true}, wantOwner: claimant},
+		{name: "a finished workspace's free row is claimed", finished: true, want: ServingClaim{Claimed: true, Finished: true}, wantOwner: claimant},
+		{name: "a finished workspace's row another instance claimed is not taken", finished: true, holder: other, want: ServingClaim{Holder: other, Finished: true}, wantOwner: other},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx := context.Background()
+			s, _ := testStore(t)
+			ws := testLinkedWorkspace(t, s)
+			if tt.finished {
+				finishForClaim(t, s, ws.ID)
+			}
+			if tt.holder != "" {
+				if _, err := s.ClaimUnownedServingEvenFinished(ctx, ws.ID, tt.holder); err != nil {
+					t.Fatalf("ClaimUnownedServingEvenFinished(holder): %v", err)
+				}
+			}
+
+			// Act
+			claim, err := s.ClaimUnownedServingEvenFinished(ctx, ws.ID, claimant)
+
+			// Assert
+			if err != nil || claim != tt.want {
+				t.Fatalf("ClaimUnownedServingEvenFinished = (%+v, %v), want %+v", claim, err, tt.want)
+			}
+			if owner, err := s.Serving(ctx, ws.ID); err != nil || owner == nil || *owner != tt.wantOwner {
+				t.Fatalf("serving = %v (%v), want %s", owner, err, tt.wantOwner)
+			}
+		})
+	}
+}
+
+func TestReleaseFinishedServingClearsOnlyThisDaemonsFinishedRows(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	s, _ := testStore(t)
+	self, other := NewInstanceID(), NewInstanceID()
+	finished := testLinkedWorkspace(t, s)
+	open := testWorkspaceNamed(t, s, "open")
+	finishForClaim(t, s, finished.ID)
+	for _, ws := range []WorkspaceID{finished.ID, open.ID} {
+		if _, err := s.ClaimUnownedServingEvenFinished(ctx, ws, self); err != nil {
+			t.Fatalf("ClaimUnownedServingEvenFinished: %v", err)
+		}
+	}
+
+	// Act
+	others, othersErr := s.ReleaseFinishedServing(ctx, other)
+	released, err := s.ReleaseFinishedServing(ctx, self)
+
+	// Assert
+	if othersErr != nil || len(others) != 0 {
+		t.Fatalf("ReleaseFinishedServing(another daemon) = (%+v, %v), want nothing", others, othersErr)
+	}
+	if err != nil || !slices.Equal(released, []ServingRelease{{Workspace: finished.ID, Instance: self}}) {
+		t.Fatalf("ReleaseFinishedServing = (%+v, %v), want the finished workspace's row", released, err)
+	}
+	if owner, err := s.Serving(ctx, open.ID); err != nil || owner == nil || *owner != self {
+		t.Fatalf("serving of the open workspace = %v (%v), want it kept", owner, err)
+	}
+}
+
+func TestReleaseFinishedServingRefusesNoInstance(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+
+	// Act
+	_, err := s.ReleaseFinishedServing(context.Background(), "")
+
+	// Assert
+	if !errors.Is(err, errEmptyInstance) || !loggedOperation(log, "daemon.wsm.release_finished_serving", "error") {
+		t.Fatalf("ReleaseFinishedServing = %v, records %v; want errEmptyInstance at ERROR", err, log.Records())
+	}
+}

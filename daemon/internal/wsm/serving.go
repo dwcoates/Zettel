@@ -72,16 +72,16 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 	return nil
 }
 
-// ServingClaim is ClaimUnownedServing's answer.
+// ServingClaim is the answer of ClaimUnownedServing and of
+// ClaimUnownedServingEvenFinished.
 type ServingClaim struct {
-	// Claimed reports that the claim stands: the claimant serves the
-	// workspace.
+	// Claimed reports that the claim stands: the row names the claimant.
 	Claimed bool
 	// Holder is the other instance that serves the workspace, empty when none
 	// does.
 	Holder InstanceID
-	// Finished reports that the workspace is finished, so nobody claims it. A
-	// finished workspace has no holder: its finish freed the row.
+	// Finished reports that the workspace is finished. ClaimUnownedServing
+	// claims no such workspace, whose finish freed the row.
 	Finished bool
 }
 
@@ -105,7 +105,25 @@ type ServingClaim struct {
 // A LOST CLAIM IS AN ANSWER, NOT A FAILURE: it is recorded at DEBUG and
 // returned, never as an error.
 func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error) {
-	const op = "daemon.wsm.claim_unowned_serving"
+	return s.claimUnowned(ctx, "daemon.wsm.claim_unowned_serving", id, daemon, false)
+}
+
+// ClaimUnownedServingEvenFinished is ClaimUnownedServing that claims the free
+// row of a finished workspace too, answering Finished beside Claimed.
+//
+// IT IS FOR A SUCCESSOR WHOSE INCUMBENT IS OF AN OLDER BUILD, which reads the
+// serving row alone to learn that a workspace it handed over was taken up. A
+// workspace that finished on the way was claimed by nobody, so that incumbent
+// waited its whole window, took the workspace back, and never exited. THE CLAIM
+// SERVES NOTHING: the claimant dials no shim of the workspace, and gives the
+// row up once no older daemon runs (ReleaseFinishedServing).
+func (s *store) ClaimUnownedServingEvenFinished(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error) {
+	return s.claimUnowned(ctx, "daemon.wsm.claim_unowned_serving_even_finished", id, daemon, true)
+}
+
+// claimUnowned is the one arbitrated claim, of a finished workspace's row only
+// when EVENFINISHED.
+func (s *store) claimUnowned(ctx context.Context, op string, id WorkspaceID, daemon InstanceID, evenFinished bool) (ServingClaim, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a serving claim with no instance")); err != nil {
 		return ServingClaim{}, err
@@ -120,8 +138,8 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 		if err := scanWorkspaceRow(ctx, tx, id, "serving_instance, closed", &instance, &finished); err != nil {
 			return err
 		}
-		if finished {
-			claim.Finished = true
+		claim.Finished = finished
+		if finished && !evenFinished {
 			noteServing(ctx, id, false)
 			return nil
 		}
@@ -141,9 +159,10 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 		return ServingClaim{}, err
 	}
 	switch {
-	case claim.Finished:
+	case claim.Claimed:
+	case claim.Finished && claim.Holder == "":
 		s.log.Debug(op, "the workspace is finished and served by nobody; the claim did not stand", fields)
-	case !claim.Claimed:
+	default:
 		s.log.Debug(op, "another instance already serves the workspace; the claim did not stand",
 			dlog.Merge(fields, dlog.Context{"holder": string(claim.Holder)}))
 	}
@@ -271,13 +290,29 @@ func (s *store) ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended)
 	return s.releaseServingWhere(ctx, op, dlog.Context{"instance": ended.Instance()}, servedByNamed, InstanceID(ended.Instance()))
 }
 
-// The two sets of serving rows a release clears, each a condition taking one
+// ReleaseFinishedServing clears every finished workspace's serving row naming
+// DAEMON, in one transaction, and answers the rows it cleared: the end of
+// every claim ClaimUnownedServingEvenFinished made, once no older daemon reads
+// it.
+func (s *store) ReleaseFinishedServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error) {
+	const op = "daemon.wsm.release_finished_serving"
+	fields := dlog.Context{"instance": string(daemon)}
+	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a release of the finished workspaces' serving rows with no instance")); err != nil {
+		return nil, err
+	}
+	return s.releaseServingWhere(ctx, op, fields, finishedServedByNamed, daemon)
+}
+
+// The sets of serving rows a release clears, each a condition taking one
 // instance.
 const (
 	// servedByOther is every row naming an instance other than the one given.
 	servedByOther = `serving_instance IS NOT NULL AND serving_instance != '' AND serving_instance != ?`
 	// servedByNamed is every row naming the instance given.
 	servedByNamed = `serving_instance = ?`
+	// finishedServedByNamed is every finished workspace's row naming the
+	// instance given.
+	finishedServedByNamed = `closed != 0 AND serving_instance = ?`
 )
 
 // releaseServingWhere clears the serving rows WHERE selects for INSTANCE, in

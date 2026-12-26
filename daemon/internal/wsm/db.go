@@ -1579,6 +1579,13 @@ type DB interface {
 	// arbitration between an incumbent reclaiming a workspace and the
 	// successor adopting it.
 	ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error)
+	// ClaimUnownedServingEvenFinished is ClaimUnownedServing that claims the
+	// free row of a finished workspace too: what a successor tells an incumbent
+	// of an older build by that it took a finished workspace up.
+	ClaimUnownedServingEvenFinished(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error)
+	// ReleaseFinishedServing clears every finished workspace's serving row
+	// naming daemon and answers the rows it cleared.
+	ReleaseFinishedServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
 	// Serving reports which daemon instance serves a workspace, nil when none
 	// does.
 	Serving(ctx context.Context, id WorkspaceID) (*InstanceID, error)
