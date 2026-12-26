@@ -356,15 +356,16 @@ func TestBootReleasesAClosedWorkspacesServing(t *testing.T) {
 					t.Fatalf("MarkFinished: %v", err)
 				}
 			}
-			// The closed row carries the stale claim a leaked close path left
-			// behind. The open row is this daemon's own: one naming another
-			// instance is released whatever its standing (releaseGoneServing).
-			claimant := wsm.NewInstanceID()
+			// The closed row carries a stale claim, made by the one claim that
+			// still takes a finished workspace's row and never given up. The
+			// open row is this daemon's own: one naming another instance is
+			// released whatever its standing (releaseGoneServing).
+			claimant, claim := wsm.NewInstanceID(), h.db.ClaimUnownedServingEvenFinished
 			if !tt.closed {
-				claimant = testInstance
+				claimant, claim = testInstance, h.db.ClaimUnownedServing
 			}
-			if err := h.db.ClaimServing(ctx, ws.ID, claimant); err != nil {
-				t.Fatalf("ClaimServing: %v", err)
+			if claimed, err := claim(ctx, ws.ID, claimant); err != nil || !claimed.Claimed {
+				t.Fatalf("claim the serving row = %+v, %v; want it claimed", claimed, err)
 			}
 
 			// Act.
