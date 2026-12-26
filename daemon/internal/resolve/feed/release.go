@@ -104,6 +104,8 @@ func (r *resolver) release(ws ids.WorkspaceID) {
 	delete(r.loggers, ws)
 	delete(r.held, ws)
 	delete(r.pullKnown, ws)
+	delete(r.accounts, ws)
+	delete(r.networks, ws)
 	delete(r.responseLinksSeen, ws)
 	maps.DeleteFunc(r.tokens, func(_ string, t *watchToken) bool { return t.ws == ws })
 	r.releaseDeliveries(ws)

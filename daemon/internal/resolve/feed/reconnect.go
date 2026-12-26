@@ -58,19 +58,46 @@ func (r *resolver) reconnectedRow(s *wsState, f *feedState, row *frontendv1.Feed
 	return true
 }
 
+// networkStanding is what a workspace's network faults said of its connection.
+// A RESET KEEPS IT: the outage is the workspace's, so its end answers the
+// cards of whichever conversation drew them.
+type networkStanding struct {
+	// faults is the network faults standing, by record id: the last one
+	// closing is the connection back.
+	faults map[string]bool
+	// backAtMs is when the last network fault closed, epoch ms, 0 when none
+	// has closed in this process: a connection-failed ending that failed at or
+	// before it was answered by that return.
+	backAtMs int64
+}
+
+// networkBackAt is when WS's last network fault closed, epoch ms, 0 when none
+// has. Called with r.mu held.
+func (r *resolver) networkBackAt(ws ids.WorkspaceID) int64 {
+	network, told := r.networks[ws]
+	if !told {
+		return 0
+	}
+	return network.backAtMs
+}
+
 // NetworkFaultOpened takes a network fault standing for the workspace, by its
 // record id.
 func (r *resolver) NetworkFaultOpened(ws ids.WorkspaceID, id string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(ws)
-	if !ok {
+	if _, ok := r.factState(ws); !ok {
 		return
 	}
-	s.networkFaults[id] = true
+	network, told := r.networks[ws]
+	if !told {
+		network = &networkStanding{faults: map[string]bool{}}
+		r.networks[ws] = network
+	}
+	network.faults[id] = true
 	r.logger(ws).Debug(opReconnected, "the feed took a standing network fault",
-		dlog.Context{"fault": id, "standing": len(s.networkFaults)})
+		dlog.Context{"fault": id, "standing": len(network.faults)})
 }
 
 // NetworkFaultClosed retracts a network fault by id; one the feed does not
@@ -88,18 +115,19 @@ func (r *resolver) NetworkFaultClosed(ws ids.WorkspaceID, id string) {
 		return
 	}
 	log := r.logger(ws)
-	if !s.networkFaults[id] {
+	network, told := r.networks[ws]
+	if !told || !network.faults[id] {
 		log.Debug(opReconnected, "a fault the feed does not hold as a network fault closed; nothing changed",
 			dlog.Context{"fault": id})
 		return
 	}
-	delete(s.networkFaults, id)
-	if len(s.networkFaults) > 0 {
+	delete(network.faults, id)
+	if len(network.faults) > 0 {
 		log.Debug(opReconnected, "a network fault closed while another stands; the connection is not back yet",
-			dlog.Context{"fault": id, "standing": len(s.networkFaults)})
+			dlog.Context{"fault": id, "standing": len(network.faults)})
 		return
 	}
-	s.networkBackAtMs = r.deps.Now().UnixMilli()
+	network.backAtMs = r.deps.Now().UnixMilli()
 	answer := turnAnswer{
 		op:       opReconnected,
 		names:    unreachableEnding,
@@ -132,12 +160,13 @@ func (r *resolver) NetworkFaultClosed(ws ids.WorkspaceID, id string) {
 func (r *resolver) answerLateUnreachable(s *wsState, row *frontendv1.FeedRow) {
 	turn := ids.TurnID(row.GetTurn().GetValue())
 	endedAt := row.GetTurnEnded().GetEndedAtMs()
-	if !unreachableEnding(row) || s.networkBackAtMs == 0 || endedAt > s.networkBackAtMs || s.reconnected[turn] {
+	backAtMs := r.networkBackAt(s.id)
+	if !unreachableEnding(row) || backAtMs == 0 || endedAt > backAtMs || s.reconnected[turn] {
 		return
 	}
 	s.reconnected[turn] = true
 	log := r.logger(s.id)
-	fields := dlog.Context{"turn": string(turn), "failed_at_ms": endedAt, "network_back_at_ms": s.networkBackAtMs}
+	fields := dlog.Context{"turn": string(turn), "failed_at_ms": endedAt, "network_back_at_ms": backAtMs}
 	answered := func() {
 		log.Info(opReconnected, "a connection-failed card that failed before the network came back arrived late; it was answered and not drawn", fields)
 	}

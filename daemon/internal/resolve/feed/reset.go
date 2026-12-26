@@ -81,6 +81,10 @@ const opWorkspaceReset = "daemon.feed.workspace_reset"
 //     id must not be re-minted onto a row a slow reader may still be holding,
 //     and a stall window's number must not repeat while a timer of the old
 //     conversation is still in flight toward the mutex.
+//   - The ACCOUNT the session spends as, the standing NETWORK FAULTS and when
+//     the network last came back. They are the workspace's, not the
+//     conversation's: nothing states the account again after a bind, and an
+//     outage that began before one ends after it.
 //   - Each reader's walk, re-parked at the start of the now-empty feed. The
 //     walk is the connection's, not the conversation's, and a `next` after a
 //     reset answers "nothing older" rather than the refusal a dropped walk

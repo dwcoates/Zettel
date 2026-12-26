@@ -171,8 +171,8 @@ func (r *resolver) endingMarker(s *wsState, e ending) *frontendv1.FeedOutcomeMar
 		if live := s.plane == planeLive; live && s.model != "" {
 			expansion.Model = &frontendv1.FeedOutcomeModel{Name: s.model}
 		}
-		if live := s.plane == planeLive; live && s.accountKnown {
-			expansion.Account = &frontendv1.FeedOutcomeAccount{Email: s.account}
+		if live := s.plane == planeLive; live {
+			expansion.Account = r.accountOf(s.id)
 		}
 		if e.signIn {
 			expansion.SignIn = &frontendv1.FeedOutcomeSignIn{}
@@ -315,19 +315,32 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 }
 
 // SetAccount installs the account the workspace's session spends as: the
-// logged-in email, "" when the root is logged out.
+// logged-in email, "" when the root is logged out. It stands until it is
+// stated again, a reset included.
 func (r *resolver) SetAccount(ws ids.WorkspaceID, email string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(ws)
-	if !ok {
+	if _, ok := r.factState(ws); !ok {
 		return
 	}
-	s.account = email
-	s.accountKnown = email != ""
+	if email == "" {
+		delete(r.accounts, ws)
+	} else {
+		r.accounts[ws] = email
+	}
 	r.logger(ws).Debug("daemon.feed.set_account", "the feed took the session's account",
-		dlog.Context{"logged_in": s.accountKnown})
+		dlog.Context{"logged_in": email != ""})
+}
+
+// accountOf is the account a live ending of WS names, nil when its root is
+// logged out. Called with r.mu held.
+func (r *resolver) accountOf(ws ids.WorkspaceID) *frontendv1.FeedOutcomeAccount {
+	email, known := r.accounts[ws]
+	if !known {
+		return nil
+	}
+	return &frontendv1.FeedOutcomeAccount{Email: email}
 }
 
 // modelOf takes up a session update's model change.
@@ -350,9 +363,7 @@ func (r *resolver) compactionFailedMarker(s *wsState, reason string) *frontendv1
 		if s.model != "" {
 			expansion.Model = &frontendv1.FeedOutcomeModel{Name: s.model}
 		}
-		if s.accountKnown {
-			expansion.Account = &frontendv1.FeedOutcomeAccount{Email: s.account}
-		}
+		expansion.Account = r.accountOf(s.id)
 	}
 	if reason != "" {
 		expansion.Message = &frontendv1.FeedOutcomeVendorMessage{Text: reason}

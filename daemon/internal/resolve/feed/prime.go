@@ -55,9 +55,14 @@ type primedWorkspace struct {
 // primedBirth is the facts a workspace's feed state is restored from as it is
 // born (state).
 type primedBirth struct {
-	durable    []wsm.DurableFeedRow
-	durableErr error
-	turnSets   map[string]primedTurnSet
+	// THE DURABLE ROWS ARE DECODED HERE TOO, off the mutex (readBack): placing
+	// them is all a birth does under it. durableRead and durableDecode are how
+	// long each took.
+	durable       []restoredRow
+	durableErr    error
+	durableRead   time.Duration
+	durableDecode time.Duration
+	turnSets      map[string]primedTurnSet
 	// openTurns are the workspace's turns open when it was primed, as the
 	// prompt queue recorded them; openTurnsErr is that read's failure.
 	openTurns    []wsm.Turn
@@ -168,7 +173,11 @@ func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 	birth := &primedBirth{turnSets: map[string]primedTurnSet{}}
 	entry.birth, entry.pulls = birth, r.readPulls(ctx, ws)
 	if r.deps.DurableRows != nil {
-		birth.durable, birth.durableErr = r.deps.DurableRows.DurableFeedRows(ctx, ws)
+		asked := r.deps.Now()
+		stored, err := r.deps.DurableRows.DurableFeedRows(ctx, ws)
+		read := r.deps.Now()
+		birth.durable, birth.durableErr = r.readBack(stored), err
+		birth.durableRead, birth.durableDecode = read.Sub(asked), r.deps.Now().Sub(read)
 	}
 	for name, store := range map[string]func(context.Context, ids.WorkspaceID) ([]ids.TurnID, error){
 		turnSetRolledBack:  r.turnSetLoad(turnSetRolledBack),

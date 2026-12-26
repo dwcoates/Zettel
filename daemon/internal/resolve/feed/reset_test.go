@@ -2,6 +2,7 @@ package feed
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -403,4 +404,58 @@ func (h *harness) holdsRow(feed feedid.Feed, id string) bool {
 	h.t.Helper()
 	_, ok := h.findRow(feed, id)
 	return ok
+}
+
+func TestAResetKeepsTheAccountTheSessionSpendsAs(t *testing.T) {
+	// Arrange: nothing states the account again after a bind.
+	h := newHarness(t)
+	h.resolver.SetAccount(testWorkspace, "me@example.com")
+
+	// Act.
+	h.reset()
+
+	// Assert.
+	h.deliverPrompt("turn-9", "the newly bound conversation")
+	h.terminal("turn-9", nil, &conversationv1.AgentFailure{Failure: &conversationv1.AgentFailure_MaxTurns{MaxTurns: &conversationv1.AgentMaxTurnsReached{}}})
+	if got := h.markerOf("turn-9").GetVendorFault().GetExpansion().GetAccount().GetEmail(); got != "me@example.com" {
+		t.Fatalf("account = %q, want the one stated before the reset", got)
+	}
+}
+
+func TestAResetDuringAnOutageLeavesItsReturnToAnswerTheNewConversationsCards(t *testing.T) {
+	// Arrange: the outage opened before the bind.
+	store := &fakeTurnSet{}
+	h := newDurableHarness(t, durableStores{reconnected: store})
+	h.resolver.NetworkFaultOpened(testWorkspace, "f-1")
+
+	// Act.
+	h.reset()
+
+	// Assert.
+	h.connectionFailedTurn("t9")
+	h.resolver.NetworkFaultClosed(testWorkspace, "f-1")
+	if h.endingDrawn("t9") {
+		t.Fatal("the new conversation's connection-failed card outlived the network's return")
+	}
+	if !slices.Equal(store.turns, []ids.TurnID{"t9"}) {
+		t.Fatalf("recorded %v, want t9", store.turns)
+	}
+}
+
+func TestAResetAfterTheNetworksReturnStillAnswersACardThatFailedBeforeIt(t *testing.T) {
+	// Arrange: the outage ended before the bind.
+	h := newHarness(t)
+	h.resolver.NetworkFaultOpened(testWorkspace, "f-1")
+	failedAt := h.nowMs - 5_000
+	h.resolver.NetworkFaultClosed(testWorkspace, "f-1")
+
+	// Act.
+	h.reset()
+
+	// Assert.
+	h.deliverPrompt("t9", "question t9")
+	h.terminalAt("t9", nil, unreachableFailure(), failedAt)
+	if h.endingDrawn("t9") {
+		t.Fatal("a connection failure the network's return answered was drawn after a reset")
+	}
 }

@@ -183,7 +183,7 @@ func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recorded
 	readable = true
 	for _, stored := range recorded.rows {
 		if stored.RowID == id {
-			_, unread := r.drawRecorded(s, []wsm.DurableFeedRow{stored})
+			_, unread := r.drawRecorded(s, r.readBack([]wsm.DurableFeedRow{stored}))
 			readable = unread == 0
 			continue
 		}

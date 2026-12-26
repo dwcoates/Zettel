@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"sync/atomic"
+	"time"
 
-	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -141,35 +141,119 @@ func (r *recordedRow) holds(next *recordedRow) bool {
 	return r != nil && r.landed.Load() && next.claim != 0 && r.digest == next.digest && r.rank == next.rank && r.claim == next.claim
 }
 
+// restoredRow is one durable row read back from its record, or why it could
+// not be. IT KEEPS NONE OF THE ROW'S ENCODED BYTES.
+type restoredRow struct {
+	id   string
+	rank rowRank
+	// digest is the SHA-256 of the encoded row (recordedRow.digest).
+	digest [sha256.Size]byte
+	row    *frontendv1.FeedRow
+	ref    feedid.Ref
+	// fault is why the row is not drawn, faultNone for one that is, and err
+	// that fault's cause where it has one.
+	fault restoreFault
+	err   error
+}
+
+// restoreFault is why a recorded row is drawn nowhere.
+type restoreFault int
+
+const (
+	faultNone restoreFault = iota
+	// faultUndecodable is a row whose bytes do not decode.
+	faultUndecodable
+	// faultRetiredTab is a merge tab of a kind no client can draw. It is the
+	// one that is no error.
+	faultRetiredTab
+	// faultUnknownFields is a row carrying fields this build cannot describe.
+	faultUnknownFields
+	// faultNoFeed is a row whose id names no feed.
+	faultNoFeed
+)
+
+// readBack decodes the recorded rows STORED, in their order. IT NEEDS NO LOCK
+// AND READS NOTHING THAT CHANGES: a row is made of its own bytes alone, and it
+// is private to the caller until drawRecorded places it. Everything a row is
+// judged against (what was folded, rolled back or answered, the catalog, the
+// feed's own rows) is read as it is placed, under the lock. A fault is
+// recorded there too, so it is recorded once, by the one that draws.
+func (r *resolver) readBack(stored []wsm.DurableFeedRow) []restoredRow {
+	rows := make([]restoredRow, len(stored))
+	for i, s := range stored {
+		row, ref, fault, err := r.readRow(s.Row)
+		rows[i] = restoredRow{
+			id: s.RowID, rank: rowRank{plane: rowPlane(s.Plane), key: s.OrderKey}, digest: sha256.Sum256(s.Row),
+			row: row, ref: ref, fault: fault, err: err,
+		}
+	}
+	return rows
+}
+
+// readRow decodes one recorded row's bytes and the feed its id names.
+func (r *resolver) readRow(stored []byte) (*frontendv1.FeedRow, feedid.Ref, restoreFault, error) {
+	// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
+	// will rewrite it, so a head the layout step has not yet reached
+	// is drawn rather than refused.
+	row, raw, err := wsm.DecodeDurableFeedRow(stored)
+	if err != nil {
+		return nil, feedid.Ref{}, faultUndecodable, err
+	}
+	if retiredMergeTab(row) {
+		return nil, feedid.Ref{}, faultRetiredTab, nil
+	}
+	// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
+	// alone: served, the webapp refuses the whole page it is on. A retired
+	// shape is re-encoded by a wsm layout step, so one reaching here is a
+	// retirement no step carried over.
+	if carriesUnknownFields(raw, row) {
+		return nil, feedid.Ref{}, faultUnknownFields, nil
+	}
+	ref, err := r.deps.Decode(row.GetId())
+	if err != nil {
+		return nil, feedid.Ref{}, faultNoFeed, err
+	}
+	return row, ref, faultNone, nil
+}
+
 // restoreDurable draws a workspace's recorded durable rows again, each on its
 // own feed and at the order key it was first drawn at, so the rows stand where
 // they stood before this daemon. It runs once, as the workspace's feed state is
-// born, from the rows PRIMED read off the lock (prime.go). The caller holds
-// the lock.
+// born, from the rows PRIMED read and decoded off the lock (prime.go). The
+// caller holds the lock.
+//
+// ITS RECORD SAYS WHAT THE RESTORE COST AND WHO ASKED FOR IT: the entry point
+// that gave the state birth, and the milliseconds the read, the decoding and
+// the placing took. The placing is the part every workspace's feed waits for.
 func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 	if r.deps.DurableRows == nil {
 		return
 	}
 	log := r.logger(s.id)
-	rows, err := primed.durable, primed.durableErr
-	if err != nil {
+	if err := primed.durableErr; err != nil {
 		log.Error(opDurable, "the durable rows could not be read; none is drawn again", dlog.Context{"cause": err.Error()})
 		return
 	}
-	if drawn, _ := r.drawRecorded(s, rows); drawn > 0 {
-		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
+	began := r.deps.Now()
+	if drawn, _ := r.drawRecorded(s, primed.durable); drawn > 0 {
+		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{
+			"rows": drawn, "call": entryPointName(),
+			"read_ms": millis(primed.durableRead), "decode_ms": millis(primed.durableDecode), "place_ms": millis(r.deps.Now().Sub(began))})
 	}
 }
 
-// drawRecorded draws ROWS on S as they are recorded, each on its own feed, at
+// millis is D in milliseconds, to the microsecond.
+func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+
+// drawRecorded draws ROWS on S as they were read back, each on its own feed, at
 // its own order key and first drawn when it was, and answers how many it drew
 // and how many it could not read. The caller holds the lock.
 //
 // A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
 // are still drawn.
-func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) (drawn, unread int) {
-	for _, stored := range rows {
-		ok, unreadable := r.drawStored(s, stored)
+func (r *resolver) drawRecorded(s *wsState, rows []restoredRow) (drawn, unread int) {
+	for _, read := range rows {
+		ok, unreadable := r.drawStored(s, read)
 		if ok {
 			drawn++
 		}
@@ -180,56 +264,48 @@ func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) (drawn, u
 	return drawn, unread
 }
 
-// drawStored draws one durable row as the store records it, at the order key
-// recorded there, and reports whether it drew it, and whether it could not be
-// read back, which is recorded at ERROR here. A row standing here already
+// drawStored draws one durable row as it was read back from the store, at the
+// order key recorded there, and reports whether it drew it, and whether it could
+// not be read back, which is recorded at ERROR here. A row standing here already
 // takes the recorded content, and the recorded key when another daemon settled
 // it from its pin (pinAsRecorded). The caller holds the lock.
-func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) (drawn, unread bool) {
+func (r *resolver) drawStored(s *wsState, read restoredRow) (drawn, unread bool) {
 	log := r.logger(s.id)
-	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
-	fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
-	rank := rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey}
-	s.noteRecorded(stored.RowID, &recordedRow{digest: sha256.Sum256(stored.Row), rank: rank, restored: true})
-	// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
-	// will rewrite it, so a head the layout step has not yet reached
-	// is drawn rather than refused.
-	row, raw, err := wsm.DecodeDurableFeedRow(stored.Row)
-	if err != nil {
-		fields["cause"] = err.Error()
-		log.Log(dlog.LevelError, opDurable, undecodable, fields)
-		return false, true
+	fields := dlog.Context{"row": read.id, "key": read.rank.key}
+	s.noteRecorded(read.id, &recordedRow{digest: read.digest, rank: read.rank, restored: true})
+	if read.err != nil {
+		fields["cause"] = read.err.Error()
 	}
-	if retiredMergeTab(row) {
+	switch read.fault {
+	case faultNone:
+	case faultUndecodable:
+		log.Error(opDurable, "a durable row could not be decoded and is drawn nowhere", fields)
+		return false, true
+	case faultRetiredTab:
 		log.Info(opDurable, "a durable merge tab of a kind this daemon no longer draws is not drawn again", fields)
 		return false, false
-	}
-	// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
-	// alone: served, the webapp refuses the whole page it is on. A retired
-	// shape is re-encoded by a wsm layout step, so one reaching here is a
-	// retirement no step carried over.
-	if carriesUnknownFields(raw, row) {
+	case faultUnknownFields:
 		log.Error(opDurable, "a durable row carries fields this build has no descriptor for and is drawn nowhere", fields)
 		return false, true
-	}
-	ref, err := r.deps.Decode(row.GetId())
-	if err != nil {
-		fields["cause"] = err.Error()
+	case faultNoFeed:
 		log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
 		return false, true
+	default:
+		panic(fmt.Sprintf("feed: durable row %s was read back with fault %d, which names none", read.id, read.fault))
 	}
 	// A restored merge head is repainted with the daemon's default unless
 	// the reader folded it (mergefold.go).
-	r.resettleRestoredMergeFold(s, row)
-	if err := reserveOrder(r.feed(s, ref.Feed), stored.OrderKey); err != nil {
+	r.resettleRestoredMergeFold(s, read.row)
+	f := r.feed(s, read.ref.Feed)
+	if err := reserveOrder(f, read.rank.key); err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row's order key cannot be read and the row is drawn nowhere", fields)
 		return false, true
 	}
 	// The row keeps the instant it was first drawn, which its hover
 	// stamp recorded, rather than this daemon's (hover.go).
-	recordRestoredDrawn(r.feed(s, ref.Feed), row.GetId().GetValue(), row)
-	r.upsert(s, placement{feed: ref.Feed, inherit: &rank, pin: pinAsRecorded}, row, true)
+	recordRestoredDrawn(f, read.row.GetId().GetValue(), read.row)
+	r.upsert(s, placement{feed: read.ref.Feed, inherit: &read.rank, pin: pinAsRecorded}, read.row, true)
 	return true, false
 }
 
@@ -310,9 +386,10 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 		if published[stored.RowID] || ok && known.rank.key == stored.OrderKey && known.digest == sha256.Sum256(stored.Row) {
 			continue
 		}
-		if ok, _ := r.drawStored(s, stored); ok {
-			drawn++
-		}
+		// READ BACK UNDER THE LOCK, since only here is it known which rows
+		// differ, and they are few.
+		placed, _ := r.drawRecorded(s, r.readBack([]wsm.DurableFeedRow{stored}))
+		drawn += placed
 	}
 	for id, known := range s.recorded {
 		if held[id] || published[id] {
@@ -380,10 +457,6 @@ func reserveOrder(f *feedState, key string) error {
 	return nil
 }
 
-// retiredMergeTab reports whether ROW is a merge tab recorded with a kind
-// arm frontend.v1.FeedMergeTab has retired (the conflicts and fixes tabs, now
-// parts of a commit's and a run's subtabs): it decodes with no kind, and no
-// client can draw it.
 // carriesUnknownFields reports whether ROW, decoded from RAW, carries anywhere
 // in it a field this build has no descriptor for: proto.Equal compares unknown
 // fields, so the row differs from RAW decoded with them discarded.
@@ -395,6 +468,10 @@ func carriesUnknownFields(raw []byte, row *frontendv1.FeedRow) bool {
 	return !proto.Equal(row, known)
 }
 
+// retiredMergeTab reports whether ROW is a merge tab recorded with a kind
+// arm frontend.v1.FeedMergeTab has retired (the conflicts and fixes tabs, now
+// parts of a commit's and a run's subtabs): it decodes with no kind, and no
+// client can draw it.
 func retiredMergeTab(row *frontendv1.FeedRow) bool {
 	tab := row.GetMergeTab()
 	return tab != nil && tab.GetKind() == nil

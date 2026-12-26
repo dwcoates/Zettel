@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/commandcatalog/catalogtest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
@@ -611,6 +613,164 @@ func TestARedrawnRowCarryingAFieldThisBuildCannotDescribeIsAnErrorAndDrawsNothin
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDurable,
 		Message: "a durable row carries fields this build has no descriptor for and is drawn nowhere"}); !ok {
 		t.Fatalf("records = %+v, want the row refused at error for its unknown field", log.Records())
+	}
+}
+
+// steppedReads is a durable record whose every read of a workspace's rows
+// calls STEP.
+type steppedReads struct {
+	*fakeDurableRows
+	step func()
+}
+
+func (f steppedReads) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+	f.step()
+	return f.fakeDurableRows.DurableFeedRows(ctx, id)
+}
+
+// promptWithACommand records a user prompt naming /compact in STORE, as a
+// daemon whose session has stated no catalog drew it.
+func promptWithACommand(t *testing.T, store *fakeDurableRows) {
+	t.Helper()
+	row := promptRowWith("/compact now")
+	row.Id = promptRowID("t1")
+	first, _ := daemonOver(t, store)
+	first.UpsertDurable(testWorkspace, rootFeed(), row)
+}
+
+func TestDurableRowsAreDecodedBeforeTheMutexIsTaken(t *testing.T) {
+	// Arrange.
+	store := newFakeDurableRows()
+	first, _ := daemonOver(t, store)
+	first.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
+	decoded := 0
+	guard := storeGuard{t: t}
+	second, _ := daemonOverWith(t, store, func(d *Deps) {
+		d.Decode = func(id *frontendv1.FeedId) (feedid.Ref, error) {
+			guard.check("the decoding of a durable row")
+			decoded++
+			return testDecode(id)
+		}
+	})
+	guard.r = second
+
+	// Act.
+	second.prime(testWorkspace)
+
+	// Assert: read back already, and only placed by the birth.
+	if decoded != 1 {
+		t.Fatalf("priming decoded %d rows, want the one recorded", decoded)
+	}
+	if rows := feedRows(second, rootFeed()); len(rows) != 1 || decoded != 1 {
+		t.Fatalf("the birth drew %d rows and decoded %d in all, want 1 drawn and none decoded again", len(rows), decoded)
+	}
+}
+
+func TestARowThatDoesNotDecodeIsRecordedOnceAsItIsDrawn(t *testing.T) {
+	// Arrange.
+	store := newFakeDurableRows()
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+		Workspace: testWorkspace, RowID: "row|garbage", Plane: int(planeLive), OrderKey: "2zzzz", Row: []byte{0xff, 0xff, 0xff},
+	}); err != nil {
+		t.Fatalf("PutDurableFeedRow: %v", err)
+	}
+	r, log := daemonOver(t, store)
+	refusals := func() (n int) {
+		for _, record := range log.Records() {
+			if record.Level == "error" && record.Operation == opDurable {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Act.
+	r.prime(testWorkspace)
+	primed := refusals()
+	feedRows(r, rootFeed())
+	feedRows(r, rootFeed())
+
+	// Assert.
+	if primed != 0 || refusals() != 1 {
+		t.Fatalf("the row was refused %d times as it was read and %d in all, want once, as the feed is drawn", primed, refusals())
+	}
+}
+
+func TestAFactThatChangesAfterTheReadWinsOverIt(t *testing.T) {
+	// Arrange: the row is read back while the session has stated no catalog.
+	store := newFakeDurableRows()
+	promptWithACommand(t, store)
+	var catalog *conversationv1.SessionCommandCatalog
+	second, _ := daemonOverWith(t, store, func(d *Deps) {
+		d.Commands = func(ids.WorkspaceID) (*conversationv1.SessionCommandCatalog, bool) { return catalog, catalog != nil }
+	})
+	second.prime(testWorkspace)
+
+	// Act: the session states one before the feed is drawn.
+	catalog = catalogtest.Named("compact")
+	rows := feedRows(second, rootFeed())
+
+	// Assert.
+	if len(rows) != 1 || !slices.Equal(commandNames(rows[0]), []string{"compact"}) {
+		t.Fatalf("rows = %+v, want the prompt naming the command the catalog now holds", rows)
+	}
+}
+
+func TestAWorkspaceReleasedAfterTheReadDrawsNoneOfItsRows(t *testing.T) {
+	// Arrange.
+	store := newFakeDurableRows()
+	first, _ := daemonOver(t, store)
+	first.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
+	second, log := daemonOver(t, store)
+	second.prime(testWorkspace)
+
+	// Act.
+	second.ReleaseWorkspace(testWorkspace)
+	second.SetAccount(testWorkspace, "someone")
+
+	// Assert.
+	if hasRecordIn(log, "info", opDurable) || primedStands(second, testWorkspace) {
+		t.Fatalf("records = %+v, want nothing drawn and nothing read kept for a released workspace", log.Records())
+	}
+}
+
+// primedStands reports whether R keeps a primed entry for WS.
+func primedStands(r *resolver, ws ids.WorkspaceID) bool {
+	_, ok := r.primes.Load(ws)
+	return ok
+}
+
+func TestARestoreRecordsWhatAskedForItAndWhatItCost(t *testing.T) {
+	// Arrange: the read takes 7 ms, the decoding 3 and the placing 2.
+	store := newFakeDurableRows()
+	promptWithACommand(t, store)
+	now := time.UnixMilli(1_700_000_000_000)
+	takes := func(d time.Duration) { now = now.Add(d) }
+	second, log := daemonOverWith(t, steppedReads{store, func() { takes(7 * time.Millisecond) }}, func(d *Deps) {
+		d.Now = func() time.Time { return now }
+		d.Decode = func(id *frontendv1.FeedId) (feedid.Ref, error) {
+			takes(3 * time.Millisecond)
+			return testDecode(id)
+		}
+		d.Commands = func(ids.WorkspaceID) (*conversationv1.SessionCommandCatalog, bool) {
+			takes(2 * time.Millisecond)
+			return nil, false
+		}
+	})
+
+	// Act.
+	second.SetAccount(testWorkspace, "someone")
+
+	// Assert.
+	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opDurable})
+	if !ok {
+		t.Fatalf("records = %+v, want the restore recorded at info", log.Records())
+	}
+	want := dlog.Context{"rows": 1, "call": "resolve/feed.(*resolver).SetAccount", "read_ms": 7.0, "decode_ms": 3.0, "place_ms": 2.0}
+	for field, value := range want {
+		if record.Context[field] != value {
+			t.Errorf("the record's %s = %v, want %v", field, record.Context[field], value)
+		}
 	}
 }
 

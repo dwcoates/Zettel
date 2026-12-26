@@ -161,3 +161,23 @@ func functionAt(pc uintptr) string {
 	}
 	return strings.TrimPrefix(frame.Function, "zettel/daemon/internal/")
 }
+
+// resolverMethods opens the name of every method of the resolver.
+const resolverMethods = "zettel/daemon/internal/resolve/feed.(*resolver)."
+
+// entryPointName names the call that entered the resolver: the outermost of
+// its methods on the caller's stack.
+func entryPointName() string {
+	pcs := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	name := "unknown"
+	for {
+		frame, more := frames.Next()
+		if strings.HasPrefix(frame.Function, resolverMethods) {
+			name = strings.TrimPrefix(frame.Function, "zettel/daemon/internal/")
+		}
+		if !more {
+			return name
+		}
+	}
+}
