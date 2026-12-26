@@ -464,6 +464,18 @@ UNITS are as `zettel-workspace-stall-culprit-take' answers them; at most
              (seq-take units zettel-workspace-stall-culprit-report-top)
              ","))
 
+;;;; ---- Watched variables ----
+
+(defun zettel-workspace-stall-culprit-watch (variable watcher)
+  "Have WATCHER called for each change of VARIABLE, unless it is already.
+`add-variable-watcher' reads every symbol of the editor on each call, also
+for a watcher that is there: the three a reload added again were 10 to 17 ms
+of the piece that holds the editor (180,000 symbols, 2026-12-26).
+Returns non-nil when it added WATCHER."
+  (unless (memq watcher (get-variable-watchers variable))
+    (add-variable-watcher variable watcher)
+    t))
+
 (zettel-workspace--register-timer
  :allocation-report
  (run-at-time zettel-workspace-stall-culprit-report-interval zettel-workspace-stall-culprit-report-interval
@@ -476,8 +488,8 @@ UNITS are as `zettel-workspace-stall-culprit-take' answers them; at most
   (advice-add reload :around #'zettel-workspace-stall-culprit--around-reload))
 (add-hook 'pre-command-hook #'zettel-workspace-stall-culprit--hooks-begin -100)
 (add-hook 'post-command-hook #'zettel-workspace-stall-culprit--hooks-over 100)
-(add-variable-watcher 'inhibit-free-realized-faces #'zettel-workspace-stall-culprit--watch-redisplay)
-(add-variable-watcher 'last-nonmenu-event #'zettel-workspace-stall-culprit--watch-output)
+(zettel-workspace-stall-culprit-watch 'inhibit-free-realized-faces #'zettel-workspace-stall-culprit--watch-redisplay)
+(zettel-workspace-stall-culprit-watch 'last-nonmenu-event #'zettel-workspace-stall-culprit--watch-output)
 (add-hook 'minibuffer-setup-hook #'zettel-workspace-stall-culprit--minibuffer-entered)
 (add-hook 'minibuffer-exit-hook #'zettel-workspace-stall-culprit--minibuffer-exited)
 

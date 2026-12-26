@@ -96,6 +96,7 @@
 (declare-function zettel-workspace-stall-culprit-run "stall-culprit" (key fn &rest args))
 (declare-function zettel-workspace-stall-culprit-reloading-p "stall-culprit" ())
 (declare-function zettel-workspace-stall-culprit-units-text "stall-culprit" (units))
+(declare-function zettel-workspace-stall-culprit-watch "stall-culprit" (variable watcher))
 
 (defconst zettel-workspace-stall--central
   '(:zettel-workspace-central "the editor's command loop spans every workspace")
@@ -307,7 +308,7 @@ Runs as the debugger is entered (before `debug'), and once at load."
                       :from (prin1-to-string debug-on-quit) :to (prin1-to-string zettel-workspace-stall--debug-on-quit-lisp) :event (prin1-to-string debug-on-event))
     (setq debug-on-quit zettel-workspace-stall--debug-on-quit-lisp)))
 
-(add-variable-watcher 'debug-on-quit #'zettel-workspace-stall--note-debug-on-quit)
+(zettel-workspace-stall-culprit-watch 'debug-on-quit #'zettel-workspace-stall--note-debug-on-quit)
 (advice-add 'debug :before #'zettel-workspace-stall--restore-debug-on-quit)
 (zettel-workspace-stall--restore-debug-on-quit)
 
