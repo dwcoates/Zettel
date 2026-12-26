@@ -1883,6 +1883,11 @@ type fakeMerge struct {
 	productionPaused       merge.ProductionPaused
 	productionPauseErr     error
 	merge.Orchestrator
+	// entered is every run put under the test service's hold; enterErr refuses
+	// them, and restarts cuts each as a restart of the service does.
+	entered  []string
+	enterErr error
+	restarts chan struct{}
 	// observedRuns is every ObserveTestRun asked; observing, when set,
 	// receives each as it is asked.
 	observedRuns []fakeObservedRun
@@ -5079,4 +5084,22 @@ func (f *fakeForkPoints) ForkPointStands(_ context.Context, _ dlog.Logger, _ ids
 		f.onStands()
 	}
 	return f.standsErr
+}
+
+func (f *fakeMerge) EnterTestService(ctx context.Context, run string) (context.Context, func(), error) {
+	f.entered = append(f.entered, run)
+	if f.enterErr != nil {
+		return nil, nil, f.enterErr
+	}
+	on, cut := context.WithCancelCause(ctx)
+	if f.restarts != nil {
+		go func() {
+			select {
+			case <-f.restarts:
+				cut(merge.ErrTestServiceRestart)
+			case <-on.Done():
+			}
+		}()
+	}
+	return on, func() { cut(nil) }, nil
 }

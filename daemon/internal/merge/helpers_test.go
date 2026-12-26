@@ -6782,6 +6782,8 @@ type fakeStanding struct {
 	changed   chan struct{}
 	notServed map[ids.WorkspaceID]bool
 	standings map[ids.WorkspaceID]ServingStanding
+	// coming are the workspaces a handover is still bringing the merges of.
+	coming map[ids.WorkspaceID]bool
 	// standingErr fails every ServingStanding.
 	standingErr error
 }
@@ -6841,6 +6843,12 @@ func (f *fakeStanding) ServesWorkspace(ws ids.WorkspaceID) bool {
 
 // olderDaemon names the daemon serving every workspace not served here.
 const olderDaemon = "the-older-daemon"
+
+func (f *fakeStanding) MergesComing(ws ids.WorkspaceID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.coming[ws]
+}
 
 func (f *fakeStanding) WhoServes(ws ids.WorkspaceID) (string, bool) {
 	if f.ServesWorkspace(ws) {

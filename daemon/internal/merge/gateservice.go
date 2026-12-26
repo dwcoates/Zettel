@@ -149,7 +149,7 @@ func (g *gateRun) leaveOrStop(ctx context.Context, fields dlog.Context) {
 		return
 	}
 	retired := "the gate ended before its run did"
-	if errors.Is(context.Cause(ctx), errTestServiceRestart) {
+	if errors.Is(context.Cause(ctx), ErrTestServiceRestart) {
 		retired = whyTestServiceRestart
 	}
 	r.retireTestRun(ctx, retired)

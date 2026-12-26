@@ -41,7 +41,7 @@ func batching(t *testing.T, names ...string) *batched {
 	h.ownCheckout()
 	h.git.tagsMerged = []string{"0.4.7"}
 	checksDeploys(h)
-	h.briefs[BriefBatchChoose] = []string{"new", "left", "waiting", "must", "ended"}
+	h.briefs[BriefBatchChoose] = []string{"new", "left", "waiting", "passed", "must", "ended"}
 	h.briefs[BriefBatchChooseAgain] = []string{"waiting"}
 	h.briefs[BriefBatchRepair] = []string{"merge", "worktree_dir", "merges", "repair"}
 	withLead(t, h)

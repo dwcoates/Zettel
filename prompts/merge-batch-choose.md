@@ -1,4 +1,4 @@
-<!-- used by: daemon internal/merge/batchround.go (batchBrief); placeholders: {{new}}, {{left}}, {{waiting}}, {{must}}, {{ended}} -->
+<!-- used by: daemon internal/merge/batchround.go (batchBrief); placeholders: {{new}}, {{left}}, {{waiting}}, {{passed}}, {{must}}, {{ended}} -->
 The merge queue keeps two batches ready, one at its head and one behind it, and it is short of one. Choose which waiting merges land together, and in what order. ANSWER NOW, in this turn, with this one command:
 
 `zettel merge-queue batch NAME NAME ... -name <batch-name> -why "<why these land together>"`
@@ -27,6 +27,8 @@ New in the queue since you were last told, each with its parent, its size, where
 Gone from the queue since then: {{left}}
 
 Still waiting, told to you earlier: {{waiting}}
+
+In line, but no batch can take them now (parked, or their workspace is busy on an older daemon): {{passed}}
 
 A merge that joins the queue after you chose can still go into the batch until its tests begin: `zettel merge-queue batch -add NAME ... -to <batch-name> -why "<why it lands with them>"`.
 

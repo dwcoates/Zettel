@@ -635,7 +635,7 @@ func (g *gateRun) run(ctx context.Context, dir string, argv []string) (GateResul
 			return GateResult{}, err
 		}
 		measured, lost, err := g.runOnService(watch, dir, argv)
-		if err != nil && ctx.Err() == nil && errors.Is(context.Cause(watch), errTestServiceRestart) {
+		if err != nil && ctx.Err() == nil && errors.Is(context.Cause(watch), ErrTestServiceRestart) {
 			err := g.takenOff(ctx)
 			leave()
 			if err != nil {

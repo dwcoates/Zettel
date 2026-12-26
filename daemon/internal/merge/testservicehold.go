@@ -40,9 +40,9 @@ import (
 //     failure recorded at ERROR by the restart: a gate then finds the service
 //     down as any gate would, and that is the host's fault (hostFault).
 
-// errTestServiceRestart is the cause a restart of the test service cuts a
+// ErrTestServiceRestart is the cause a restart of the test service cuts a
 // run on it with.
-var errTestServiceRestart = errors.New("merge: the test service is restarting; the run is taken off it, and runs again from its start once the service answers")
+var ErrTestServiceRestart = errors.New("merge: the test service is restarting; the run is taken off it, and runs again from its start once the service answers")
 
 // whyTestServiceRestart is why a gate's run the restart took off the service
 // was stopped (retireTestRun).
@@ -75,6 +75,10 @@ type serviceGate struct {
 	// left closes once the gate let go of the run: it ended, or it was
 	// stopped and dropped from the merge's record.
 	left chan struct{}
+	// unwaited marks a run a restart cuts without waiting for it to let go: its
+	// caller may be blocked writing to a client that reads nothing, and it has
+	// nothing to undo, since the restarted service settles the run as lost.
+	unwaited bool
 }
 
 // TakeTestRunsOff implements Orchestrator. It cuts every gate's run on the
@@ -110,12 +114,15 @@ func (o *orchestrator) TakeTestRunsOff(ctx context.Context) (func(answered error
 	release := o.serviceRelease(hold)
 	log.Info(opTestService, "the test service is restarting: every gate's run is taken off it, and no gate runs on it until it answers again", dlog.Context{"gates": len(gates)})
 	for _, g := range gates {
-		g.cut(errTestServiceRestart)
+		g.cut(ErrTestServiceRestart)
 	}
 	bound := o.terminalDrainBound()
 	expired := clock.System{}.NewTimer(bound)
 	defer expired.Stop()
 	for _, g := range gates {
+		if g.unwaited {
+			continue
+		}
 		select {
 		case <-g.left:
 		case <-expired.C:
@@ -161,23 +168,23 @@ func (o *orchestrator) serviceRelease(hold *serviceHold) func(answered error) {
 // enters the gate's run on it, its records naming the gate's workspace and
 // round (orchestrator.enterTestService).
 func (g *gateRun) enterTestService(ctx context.Context) (context.Context, func(), error) {
-	return g.r.o.enterTestService(ctx, g.r.o.log(ctx, g.r.ws), dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n})
+	return g.r.o.enterTestService(ctx, false, g.r.o.log(ctx, g.r.ws), dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n})
 }
 
 // enterTestService waits out a restart's hold of the test service, then
 // enters a run of the orchestrator's on it: a gate's or a rule check's. It
 // answers the context the run's start and watch take, which a restart cuts
-// with errTestServiceRestart, and the leave the caller calls once it let go
-// of the run, however the run ended. LOG and FIELDS name the caller in the
+// with ErrTestServiceRestart, and the leave the caller calls once it let go
+// of the run, however the run ended. UNWAITED is serviceGate.unwaited. LOG and FIELDS name the caller in the
 // records of its wait.
-func (o *orchestrator) enterTestService(ctx context.Context, log dlog.Logger, fields dlog.Context) (context.Context, func(), error) {
+func (o *orchestrator) enterTestService(ctx context.Context, unwaited bool, log dlog.Logger, fields dlog.Context) (context.Context, func(), error) {
 	s := &o.serviceGates
 	for {
 		s.mu.Lock()
 		hold := s.hold
 		if hold == nil {
 			watch, cut := context.WithCancelCause(ctx)
-			on := &serviceGate{cut: cut, left: make(chan struct{})}
+			on := &serviceGate{cut: cut, left: make(chan struct{}), unwaited: unwaited}
 			s.on[on] = struct{}{}
 			s.mu.Unlock()
 			return watch, func() {
@@ -202,6 +209,12 @@ func (o *orchestrator) enterTestService(ctx context.Context, log dlog.Logger, fi
 			return nil, nil, context.Cause(ctx)
 		}
 	}
+}
+
+// EnterTestService implements Orchestrator. A RESTART WAITS FOR NO SUCH RUN TO LET GO
+// (serviceGate.unwaited).
+func (o *orchestrator) EnterTestService(ctx context.Context, run string) (context.Context, func(), error) {
+	return o.enterTestService(ctx, true, o.deps.Log.Global(), dlog.Context{"run": run})
 }
 
 // takenOff settles a gate whose run a restart of the test service took off

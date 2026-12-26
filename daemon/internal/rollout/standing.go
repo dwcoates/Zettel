@@ -349,6 +349,23 @@ func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	return namedDaemon(outgoing), false
 }
 
+// MergesComing implements Controller. Until the takeover this daemon knows of no
+// elder, so every workspace it neither owns nor created may be on its way.
+func (c *controller) MergesComing(ws ids.WorkspaceID) bool {
+	c.mu.Lock()
+	defer c.unlock()
+	if c.mergesHanded[ws] || c.transferred[ws] != "" {
+		return false
+	}
+	if c.joiningMode {
+		return c.joining[ws] || (!c.owned[ws] && !c.created[ws])
+	}
+	// ONE THE MANIFEST NAMED STAYS ON AN OLDER DAEMON until its work there ends,
+	// so only an adoption begun here brings its merges.
+	e, armed := c.rendezvous[ws]
+	return c.joining[ws] && (c.owned[ws] || armed && e.adopting)
+}
+
 // namedDaemon is NAME, or UnknownDaemon for an empty one.
 func namedDaemon(name string) string {
 	if name == "" {

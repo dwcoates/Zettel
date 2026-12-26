@@ -54,6 +54,7 @@ type fakeRedundancyTests struct {
 	lines    []string
 	end      testsclient.End
 	watchErr error
+	onStart  func(ctx context.Context) error
 	onWatch  func(ctx context.Context, onLine func(uint64, string)) (testsclient.End, error)
 	started  []testsclient.Spec
 	watched  []watchedRun
@@ -64,10 +65,13 @@ type watchedRun struct {
 	from uint64
 }
 
-func (f *fakeRedundancyTests) Start(_ context.Context, spec testsclient.Spec) (string, error) {
+func (f *fakeRedundancyTests) Start(ctx context.Context, spec testsclient.Spec) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.started = append(f.started, spec)
+	if f.onStart != nil {
+		return "", f.onStart(ctx)
+	}
 	if f.startErr != nil {
 		return "", f.startErr
 	}
@@ -323,7 +327,13 @@ func (k *keptSink) sink() redundancySink {
 
 // relay is one relay of run r9 on h's server.
 func relay(ctx context.Context, h *harness, log dlog.Logger, k *keptSink) error {
-	return h.Server.(*server).relayRedundancy(ctx, opWatchRedundancy, log, "r9", 1, k.sink())
+	s := h.Server.(*server)
+	on, leave, err := s.onTestService(ctx, "r9")
+	if err != nil {
+		return err
+	}
+	defer leave()
+	return s.relayRedundancy(ctx, on, opWatchRedundancy, log, "r9", 1, k.sink())
 }
 
 func TestADaemonsExitEndsTheRelayNotTheRun(t *testing.T) {
@@ -480,5 +490,99 @@ func TestRunRedundancyRefuses(t *testing.T) {
 			}
 			recorded(t, log, "", opRunRedundancy)
 		})
+	}
+}
+
+func TestADeploysRestartOfTheTestServiceEndsAMeasurementAsItsOwnAct(t *testing.T) {
+	// Arrange: the service restarts while the run is watched.
+	h, log := loggedHarness(t)
+	restarts := make(chan struct{})
+	h.Server.(*server).deps.Merge.(*fakeMerge).restarts = restarts
+	h.TestService.onWatch = func(ctx context.Context, _ func(uint64, string)) (testsclient.End, error) {
+		close(restarts)
+		<-ctx.Done()
+		return testsclient.End{}, ctx.Err()
+	}
+
+	// Act
+	frames := watchRedundancy(t, h, &zettelv1.WatchRedundancyRequest{Run: &zettelv1.RedundancyRunId{Value: "r9"}})
+
+	// Assert
+	if len(frames) != 2 || frames[1].GetFailure().GetLost() == nil || frames[1].GetFailure().GetDetail() != restartLostDetail {
+		t.Fatalf("frames = %v, want the run lost to the deploy's restart", frames)
+	}
+	recorded(t, log, "info", opWatchRedundancy)
+	if rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opWatchRedundancy}); found {
+		t.Fatalf("record %+v, want the daemon's own restart no error", rec)
+	}
+}
+
+func TestAMeasurementTheTestServicesHoldRefusesStartsNothing(t *testing.T) {
+	// Arrange: the daemon's exit ends the wait for the restarting service.
+	h, log := loggedHarness(t)
+	ref := testsWorkspace(t, h, testsDeploy)
+	h.Server.(*server).deps.Merge.(*fakeMerge).enterErr = context.Canceled
+
+	// Act
+	started := runRedundancy(t, h, &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
+	watched := watchRedundancy(t, h, &zettelv1.WatchRedundancyRequest{Run: &zettelv1.RedundancyRunId{Value: "r9"}})
+
+	// Assert
+	if len(started) != 1 || started[0].GetError().GetRunnerFailed() == nil || len(h.TestService.started) != 0 {
+		t.Fatalf("frames = %v, started %v; want the one refusal and nothing started", started, h.TestService.started)
+	}
+	if len(watched) != 2 || watched[1].GetFailure().GetTransferringAway() == nil || len(h.TestService.watched) != 0 {
+		t.Fatalf("frames = %v, watched %v; want the exit named and nothing watched", watched, h.TestService.watched)
+	}
+	recorded(t, log, "info", opRunRedundancy)
+	recorded(t, log, "info", opWatchRedundancy)
+}
+
+func TestARestartAsAMeasurementStartsTellsItsCallerToRunItAgain(t *testing.T) {
+	// Arrange
+	h, log := loggedHarness(t)
+	ref := testsWorkspace(t, h, testsDeploy)
+	restarts := make(chan struct{})
+	h.Server.(*server).deps.Merge.(*fakeMerge).restarts = restarts
+	h.TestService.onStart = func(ctx context.Context) error {
+		close(restarts)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	// Act
+	frames := runRedundancy(t, h, &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
+
+	// Assert
+	if len(frames) != 1 || frames[0].GetError().GetRunnerFailed().GetDetail() != restartLostDetail || len(h.TestService.watched) != 0 {
+		t.Fatalf("frames = %v, want the caller told to run it again", frames)
+	}
+	recorded(t, log, "info", opRunRedundancy)
+}
+
+func TestTheDaemonsExitAsAMeasurementStartsIsNoFailure(t *testing.T) {
+	// Arrange: the daemon closes while the service is asked for the run.
+	h, log := loggedHarness(t)
+	ref := testsWorkspace(t, h, testsDeploy)
+	closed := make(chan error, 1)
+	h.TestService.onStart = func(ctx context.Context) error {
+		go func() { closed <- h.Server.Close() }()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	// Act
+	frames := runRedundancy(t, h, &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: aReport()})
+
+	// Assert
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 1 || frames[0].GetError().GetRunnerFailed().GetDetail() != exitBeforeStartDetail {
+		t.Fatalf("frames = %v, want the caller told the daemon is stopping", frames)
+	}
+	recorded(t, log, "info", opRunRedundancy)
+	if rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opRunRedundancy}); found {
+		t.Fatalf("record %+v, want the daemon's exit no error", rec)
 	}
 }
