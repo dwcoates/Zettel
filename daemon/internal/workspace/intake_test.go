@@ -708,7 +708,7 @@ func TestAskAboutCardTriedAgainFindsTheIntakeThatHasItsQuestion(t *testing.T) {
 			if first, last := f.queue.submissions[0].Turn, f.queue.submissions[tt.wantPrompts-1].Turn; first != last {
 				t.Fatalf("handed over again as turn %s, want the first try's %s", last, first)
 			}
-			if !f.db.keyClaims[claimKey{made.ID, intakePromptKey}].accepted && tt.wantPrompts == 2 {
+			if tt.wantPrompts == 2 && !f.db.keyClaims[claimKey{made.ID, intakePromptKey}].accepted {
 				t.Fatal("the question handed over again was not recorded accepted")
 			}
 		})
