@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -20,6 +19,7 @@ import (
 	"time"
 	"zettel/shim-store/internal/testclose"
 
+	"zettel/logging/repeats/repeatstest"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
@@ -46,12 +46,16 @@ func TestMain(m *testing.M) {
 
 // syncBuffer is a log sink safe to read from the test goroutine while server
 // goroutines write to it.
+//
+// A repeated record is a line of its own in it (repeatstest.Capture), so what
+// is recorded twice reads as twice.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-	// forgotten is what Reset dropped from buf: no assertion of the test reads
-	// it again, and its error records still have to be expected.
-	forgotten bytes.Buffer
+	repeatstest.Capture
+	// mu guards what follows.
+	mu sync.Mutex
+	// forgotten is how many lines Reset put behind the test: no assertion of it
+	// reads them again, and their error records still have to be expected.
+	forgotten int
 	// expectedErrors are the operations whose error records the test provokes
 	// on purpose.
 	expectedErrors []string
@@ -73,9 +77,8 @@ func (b *syncBuffer) failOnUnexpectedErrors(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
 		b.mu.Lock()
-		log := b.forgotten.String() + b.buf.String()
-		b.mu.Unlock()
-		for _, rec := range decodeRecords(t, log) {
+		defer b.mu.Unlock()
+		for _, rec := range decodeRecords(t, strings.Join(b.Lines(), "")) {
 			if rec.Level == "error" && !slices.Contains(b.expectedErrors, rec.Operation) {
 				t.Errorf("an error record nothing expected: %+v", rec)
 			}
@@ -83,25 +86,19 @@ func (b *syncBuffer) failOnUnexpectedErrors(t *testing.T) {
 	})
 }
 
-// Reset drops everything recorded so far, so a test asserts only what its
-// own act wrote.
+// Reset puts everything recorded so far behind the test, so it asserts only
+// what its own act wrote.
 func (b *syncBuffer) Reset() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.forgotten.Write(b.buf.Bytes())
-	b.buf.Reset()
+	b.forgotten = len(b.Lines())
 }
 
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
+// String answers the lines written since Reset.
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.String()
+	return strings.Join(b.Lines()[b.forgotten:], "")
 }
 
 type logRecord struct {
@@ -4549,7 +4546,8 @@ func TestASendThatFailsIsAWarningUnlessTheWatcherLeft(t *testing.T) {
 			// Arrange
 			sink := &syncBuffer{}
 			sink.failOnUnexpectedErrors(t)
-			srv := New(newFakeStore(), logging.New(sink, io.Discard, true), 0)
+			log := logging.New(sink, io.Discard, true)
+			srv := New(newFakeStore(), log, 0)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tc.cancelled {
@@ -4561,7 +4559,7 @@ func TestASendThatFailsIsAWarningUnlessTheWatcherLeft(t *testing.T) {
 			line := LineWritten{AgentID: "a1", WriteSeq: 7, Line: &storev1.StoreLineAt{}}
 
 			// Act
-			err := srv.send(ctx, logging.New(sink, io.Discard, true), deliver, line, false, nil)
+			err := srv.send(ctx, log, deliver, line, false, nil)
 
 			// Assert
 			if (err != nil) != tc.wantErr {

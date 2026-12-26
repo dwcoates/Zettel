@@ -290,7 +290,7 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 				clock.advance(wait)
 				close(queued)
 			}
-			s.file.Reset()
+			s.forget()
 
 			// Act
 			done := make(chan error, 1)
@@ -587,7 +587,7 @@ func TestEndTxAfterACommitWritesNoRecord(t *testing.T) {
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
 
 	// Assert
-	if s.file.Len() != 0 {
+	if s.file.String() != "" {
 		t.Fatalf("endTx after a Commit wrote a record:\n%s", s.file.String())
 	}
 }
@@ -605,7 +605,7 @@ func TestEndTxOfAnOpenReadWritesNoRecord(t *testing.T) {
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
 
 	// Assert
-	if s.file.Len() != 0 {
+	if s.file.String() != "" {
 		t.Fatalf("a clean rollback wrote a record:\n%s", s.file.String())
 	}
 }

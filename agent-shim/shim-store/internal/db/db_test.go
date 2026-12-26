@@ -19,6 +19,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 	"modernc.org/sqlite/vfs"
 
+	"zettel/logging/repeats/repeatstest"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -47,15 +48,27 @@ func TestMain(m *testing.M) {
 // branch was required to emit. An ERROR record no test expects fails the test
 // it was written in (newSink).
 type sink struct {
-	file   bytes.Buffer
+	file   logFile
 	stderr bytes.Buffer
-	// forgotten is what forget dropped from file: no assertion of the test
-	// reads it again, and its error records still have to be expected.
-	forgotten bytes.Buffer
 	// expectedErrors is a part of the message of every error record the test
 	// provokes on purpose.
 	expectedErrors []string
 }
+
+// logFile is the durable log a test reads. A repeated record is a line of its
+// own in it (repeatstest.Capture), so what is recorded twice reads as twice.
+type logFile struct {
+	repeatstest.Capture
+	// forgotten is how many lines Forget put behind the test: no assertion of
+	// it reads them again, and their error records still have to be expected.
+	forgotten int
+}
+
+// Forget puts every line so far behind the test.
+func (f *logFile) Forget() { f.forgotten = len(f.Lines()) }
+
+// String answers the lines written since Forget.
+func (f *logFile) String() string { return strings.Join(f.Lines()[f.forgotten:], "") }
 
 // expectError declares that the test provokes an error record mentioning
 // SUBSTRING. assertLogged at "error" declares the record it asserts.
@@ -65,17 +78,14 @@ func (s *sink) expectError(substring string) {
 
 // forget drops everything recorded so far, so a test asserts only what its own
 // act wrote.
-func (s *sink) forget() {
-	s.forgotten.Write(s.file.Bytes())
-	s.file.Reset()
-}
+func (s *sink) forget() { s.file.Forget() }
 
 // assertNoUnexpectedError fails the test for every error record it did not
 // expect: a store that succeeds and still records an error is lying in one of
 // the two.
 func (s *sink) assertNoUnexpectedError(t *testing.T) {
 	t.Helper()
-	for _, record := range append(decodeRecords(t, s.forgotten.String()), s.records(t)...) {
+	for _, record := range decodeRecords(t, strings.Join(s.file.Lines(), "")) {
 		message, _ := record["message"].(string)
 		if record["level"] == "error" && !slices.ContainsFunc(s.expectedErrors, func(part string) bool { return strings.Contains(message, part) }) {
 			t.Errorf("an error record nothing expected: %s", message)
