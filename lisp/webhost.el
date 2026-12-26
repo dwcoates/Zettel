@@ -317,7 +317,42 @@ the generation it was loaded at."
   (setq zettel-workspace--webhost-reload-generation (1+ zettel-workspace--webhost-reload-generation))
   (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.load generation={generation}"
                     :generation zettel-workspace--webhost-reload-generation)
-  (zettel-workspace--frontend-webview-navigate-widget xw (zettel-workspace-webhost-document-url zettel-workspace--webhost-url)))
+  (zettel-workspace--webview-load-document xw zettel-workspace--webhost-url))
+
+(defun zettel-workspace--webview-replaceable-p (xw url)
+  "Non-nil when XW shows a document of URL's origin that can replace itself.
+That takes a live web content process and a page of Emacs's own.  A foreign
+page may refuse the script (Emacs runs none in one whose policy is
+`sandbox'), and a process that ended has no document to replace."
+  (when (zettel-workspace--frontend-webview-process-id xw)
+    (let ((uri (zettel-workspace--frontend-webview-uri xw)))
+      (and (stringp uri)
+           (not (string-empty-p uri))
+           (not (zettel-workspace--webhost-blank-uri-p uri))
+           (not (zettel-workspace--webview-strayed-uri url uri))))))
+
+(defun zettel-workspace--webview-load-document (xw url)
+  "Load URL, the chrome view's or the sidebar's page, again in XW.
+Every load of either document after its creation goes through here, at the
+current reload generation (`zettel-workspace-webhost-document-url').
+
+THE NEW DOCUMENT TAKES THE OLD ONE'S PLACE IN THE HISTORY, by the page's own
+`location.replace'.  The generation makes each load a new address, and WebKit
+keeps the last two documents a view left for another address, whole, for
+going back to: measured 2026-12-26 after five loads, a sidebar held three
+documents and 316 MB, against one and 190 with each load replacing
+the last (docs/optimization/STANDING-VIEWS.md).  Nobody goes back in these
+views.  A workspace page needs none of this: it loads
+again at its own address, and WebKit keeps no document left for itself."
+  (let ((address (zettel-workspace-webhost-document-url url))
+        (replace (zettel-workspace--webview-replaceable-p xw url)))
+    (zettel-workspace--info zettel-workspace--webhost-central "elisp.webview.document-load url={url} how={how}"
+                      :url address :how (if replace "replaced" "navigated"))
+    (if replace
+        ;; NO CALLBACK: the document that would answer is the one leaving.
+        (zettel-workspace--frontend-webview-execute-script-value
+         xw (format "location.replace(%s)" (json-encode address)) nil)
+      (zettel-workspace--frontend-webview-navigate-widget xw address))))
 
 (defun zettel-workspace-webhost-daemon-conn ()
   "Return the connection to the daemon the host and the sidebar belong on, or nil.

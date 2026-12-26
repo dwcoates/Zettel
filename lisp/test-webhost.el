@@ -1962,6 +1962,52 @@ again."
       (should (equal zettel-workspace--webhost-url "http://host.localhost:3/?host=1"))
       (kill-buffer zettel-workspace--webhost-buffer))))
 
+;;;; ---- A document's load takes the last one's place ----
+
+(defmacro zettel-workspace-test-wh--with-shown-document (pid uri &rest body)
+  "Run BODY with the chrome view in process PID (nil for none) showing URI."
+  (declare (indent 2))
+  `(zettel-workspace-test-wh--with-host
+     (setf (alist-get 'host-xwidget zettel-workspace-test-wh--pids) ,pid)
+     (cl-letf (((symbol-function 'zettel-workspace--frontend-webview-uri) (lambda (_xw) ,uri)))
+       ,@body)))
+
+(ert-deftest zettel-workspace-test-wh-a-load-replaces-the-document-the-view-shows ()
+  "A view showing Emacs's own document has it replace itself, so WebKit keeps
+no copy to go back to.  Nothing is asked to answer: that document is leaving."
+  ;; Arrange
+  (zettel-workspace-test-wh--with-shown-document 4242 "http://host.localhost:1/?host=1&reload=0"
+    (setq zettel-workspace--webhost-reload-generation 3)
+    ;; Act
+    (zettel-workspace-test-wh--capturing
+      (zettel-workspace--webview-load-document 'host-xwidget "http://host.localhost:1/?host=1")
+      ;; Assert
+      (should (equal zettel-workspace-test-wh--calls
+                     (list (list (format "location.replace(%s)" (json-encode "http://host.localhost:1/?host=1&reload=3"))
+                                 nil 'host-xwidget))))
+      (should-not zettel-workspace-test-wh--navigated)
+      (should (zettel-workspace-test-wh--logged-p
+               'info "elisp.webview.document-load url=http://host.localhost:1/?host=1&reload=3 how=replaced")))))
+
+(ert-deftest zettel-workspace-test-wh-a-load-navigates-a-view-with-no-document-of-its-own ()
+  "A view that cannot replace its own document is navigated, and runs no script."
+  (dolist (row '(("no process" nil "http://host.localhost:1/?host=1")
+                 ("no address" 4242 nil)
+                 ("an empty address" 4242 "")
+                 ("the blank document" 4242 "about:blank")
+                 ("a site it strayed to" 4242 "https://example.com/")))
+    (ert-info ((car row))
+      ;; Arrange
+      (zettel-workspace-test-wh--with-shown-document (nth 1 row) (nth 2 row)
+        (zettel-workspace-test-wh--capturing
+          ;; Act
+          (zettel-workspace--webview-load-document 'host-xwidget "http://host.localhost:1/?host=1")
+          ;; Assert
+          (should (equal zettel-workspace-test-wh--navigated
+                         '((host-xwidget . "http://host.localhost:1/?host=1&reload=0"))))
+          (should-not zettel-workspace-test-wh--calls)
+          (should (zettel-workspace-test-wh--logged-p 'info "how=navigated")))))))
+
 ;;;; ---- An outward link never opens in the host ----
 
 (defmacro zettel-workspace-test-wh--with-committed-uri (uri &rest body)

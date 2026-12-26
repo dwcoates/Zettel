@@ -595,7 +595,9 @@ webhost.el reads two: the chrome view's and each page view's."
 A load that did would state no generation, and the daemon could not tell a
 chrome view that has not reloaded yet from one that ignored its reload.
 A workspace page view loads at its workspace's own URL, which carries no
-generation: the loads of `zettel-workspace--webhost-page-view-loads' are its."
+generation: the loads of `zettel-workspace--webhost-page-view-loads' are its.
+Every load after a view's creation is `zettel-workspace--webview-load-document's,
+which states the generation and leaves WebKit no old document to keep."
   ;; Arrange
   (let (offenders)
     (dolist (file '("webhost.el" "sidebar-view.el"))
@@ -607,11 +609,13 @@ generation: the loads of `zettel-workspace--webhost-page-view-loads' are its."
           (let ((call (save-excursion
                         (goto-char (match-beginning 0))
                         (buffer-substring-no-properties (point) (progn (forward-sexp) (point))))))
-            (unless (or (string-match-p "zettel-workspace-webhost-document-url" call)
+            (unless (or (and (string-prefix-p "(zettel-workspace--webview-make-hidden" call)
+                             (string-match-p "zettel-workspace-webhost-document-url" call))
                         (save-excursion (beginning-of-defun)
                                         (or (looking-at "(defun zettel-workspace--webview-make-hidden ")
                                             (seq-some (lambda (fn) (looking-at (format "(defun %s " fn)))
-                                                      zettel-workspace--webhost-page-view-loads))))
+                                                      (cons 'zettel-workspace--webview-load-document
+                                                            zettel-workspace--webhost-page-view-loads)))))
               (push (format "%s:%d" file (line-number-at-pos)) offenders))))))
     ;; Assert
     (should-not offenders)))

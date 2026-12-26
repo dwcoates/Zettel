@@ -27,6 +27,9 @@
 (defvar zettel-workspace-test-sv--xw 'sidebar-xwidget
   "What the stubbed sidebar lookup answers: the xwidget, or nil.")
 
+(defvar zettel-workspace-test-sv--pid nil
+  "The pid of the stubbed sidebar's web content process, or nil for none.")
+
 (defmacro zettel-workspace-test-sv--with-sidebar (&rest body)
   "Run BODY with a sidebar present, its scripts and navigations recorded.
 Binds `records' to every central log record, as (LEVEL . TEXT), newest first."
@@ -35,6 +38,7 @@ Binds `records' to every central log record, as (LEVEL . TEXT), newest first."
      (let ((zettel-workspace-test-sv--calls nil)
            (zettel-workspace-test-sv--navigated nil)
            (zettel-workspace-test-sv--xw 'sidebar-xwidget)
+           (zettel-workspace-test-sv--pid nil)
            (zettel-workspace--sidebar-view-url "http://host.localhost:1/?sidebar=1")
            ;; THE HOST'S RELOAD GENERATION every sidebar load states: not 0,
            ;; so a load that drops it is told apart from the first.
@@ -45,6 +49,10 @@ Binds `records' to every central log record, as (LEVEL . TEXT), newest first."
                   (lambda () zettel-workspace-test-sv--xw))
                  ((symbol-function 'zettel-workspace--frontend-webview-execute-script-value)
                   (lambda (_xw script callback) (push (cons script callback) zettel-workspace-test-sv--calls)))
+                 ((symbol-function 'zettel-workspace--frontend-webview-process-id)
+                  (lambda (_xw) zettel-workspace-test-sv--pid))
+                 ((symbol-function 'zettel-workspace--frontend-webview-uri)
+                  (lambda (_xw) zettel-workspace--sidebar-view-url))
                  ((symbol-function 'zettel-workspace--frontend-webview-navigate-widget)
                   (lambda (_xw url) (push url zettel-workspace-test-sv--navigated)))
                  ((symbol-function 'zettel-workspace--emit-info)
@@ -299,6 +307,15 @@ followed."
     (zettel-workspace-sidebar-view-navigate (zettel-workspace-test-sv--conn "127.0.0.1:3"))
     (should (equal zettel-workspace-test-sv--navigated '("http://host.localhost:3/?sidebar=1&reload=2")))
     (should-not zettel-workspace--sidebar-view-daemon-origin)))
+
+(ert-deftest zettel-workspace-test-sv-navigating-replaces-the-document-the-sidebar-shows ()
+  "A reload of a sidebar that is up takes its document's place in the history."
+  (zettel-workspace-test-sv--with-sidebar
+    (setq zettel-workspace-test-sv--pid 4242)
+    (zettel-workspace-sidebar-view-navigate (zettel-workspace-test-sv--conn "127.0.0.1:1"))
+    (should (equal (mapcar #'car zettel-workspace-test-sv--calls)
+                   (list (format "location.replace(%s)" (json-encode "http://host.localhost:1/?sidebar=1&reload=2")))))
+    (should-not zettel-workspace-test-sv--navigated)))
 
 (ert-deftest zettel-workspace-test-sv-navigating-without-a-sidebar-loads-nothing ()
   "With no sidebar a reload has nothing to load, and says so."
