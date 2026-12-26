@@ -3,9 +3,11 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
 )
@@ -64,6 +66,20 @@ func (v *verbs) endSteps(log dlog.Logger, steps *workspacesteps.Timer, outcome w
 		"worktree": string(timing.Worktree), "held": string(timing.Hold),
 		"total_ms": timing.Total.Milliseconds(), "steps_ms": took,
 	})
+}
+
+// worktreeSource is the timing's word for a worktree that came by ORIGIN: taken
+// for a ready one, and otherwise CHECKEDOUT, which says what the operation had
+// git check a whole tree out for.
+func worktreeSource(origin readyworktrees.Origin, checkedOut workspacesteps.WorktreeSource) workspacesteps.WorktreeSource {
+	switch origin {
+	case readyworktrees.Taken:
+		return workspacesteps.WorktreeTaken
+	case readyworktrees.Made:
+		return checkedOut
+	default:
+		panic(fmt.Sprintf("workspace: a worktree came by %q, which is no origin", origin))
+	}
 }
 
 // stepsOutcome is the timing's outcome of an operation that ended in ERR: a

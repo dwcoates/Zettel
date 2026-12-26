@@ -573,7 +573,8 @@ environment. Every flag is optional.
    `repositories_retired`; a stat that does not say "not exist" is never read
    as gone, and a gone repository that still has an OPEN workspace, or whose
    closed workspaces still hold a held prompt, lease or merge-queue entry, is
-   KEPT at WARN), and — for a successor
+   KEPT at WARN; its ready-made worktrees go first, and one whose trees cannot
+   be removed is KEPT at ERROR), and — for a successor
    — `rollout.Controller.Join`. ALL OF THIS TAKES THE PROOF THAT NO OTHER
    DAEMON RUNS: a boot that finds an older daemon running joins it instead ("Only
    a proof lets a daemon act as the last one"). A JOINING SUCCESSOR RECONCILES
@@ -806,6 +807,7 @@ ending row, live and on replay.
 | `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
+| `ZETTEL_READY_WORKTREES` | operator | how many ready-made worktrees the daemon keeps for each repository in use (default 2; `0` keeps and takes none, and removes those standing). A malformed or negative value is a BOOT REFUSAL. The integration harness runs every daemon at `0`; the case whose subject is the pool sets its own. See "Ready-made worktrees" |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `ZETTEL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
@@ -3141,7 +3143,8 @@ renamed and no history is orphaned. Only a new target gets the minted name.
 
 A WORKTREE THE DAEMON REMOVES IS DETACHED FROM ITS SINKS FIRST.
 `gitclient.RemoveWorktree` calls `Surfaces.DetachDir` before `git worktree
-remove`, and `CreateWorktree` calls `AttachDir` after `git worktree add`. A
+remove`, and `CreateWorktree`, `RestoreWorktree` and `HandOverReadyWorktree`
+call `AttachDir` once the worktree is at its directory. A
 detached directory's sinks create, re-point and read nothing inside it; their
 records keep landing in the same targets under `<state>/logs/`. Before this, a
 late sidecar record opening the merged workspace's first `sidecar.log` re-created
@@ -3229,7 +3232,7 @@ worse than no stage at all.
 A create's stages, in order, are `deriving_name` (only when the daemon mints
 the name), `creating_worktree`, and `starting_session`. EVERY create that gets
 past the worktree enters `starting_session`, with or without an initial
-prompt: it is reported the moment `worktree add` returns, before
+prompt: it is reported the moment the worktree is there, before
 registration, and covers registration, a fork's record, the shim
 spawn and vendor bring-up, and the initial prompt's submission to the queue.
 It ends at the terminal step -- `succeeded` once the session is up and any
@@ -3280,8 +3283,9 @@ entry. NOT `git worktree prune` (it retires every missing registration in the
 repository, others' included) and NOT `worktree add -f` (it also overrides
 git's refusal to check out a branch another live worktree holds). A LOCKED
 registration is never forced: the restore fails at ERROR naming the lock.
-Then `git worktree add <dir> <branch>` (`gitclient.RestoreWorktree`, which
-re-attaches the directory to its log sinks), INFO with the directory and
+Then the worktree is taken ready-made, or made with `git worktree add <dir>
+<branch>` when none is ready (`readyworktrees.Pool.Restore`; either way the
+directory is re-attached to its log sinks), INFO with the directory and
 branch, and the views boot passed over are bound (`bindResolvers`,
 `publishNaming`).
 
@@ -3304,13 +3308,87 @@ merged row a crash left open) brings it back as an ordinary open workspace:
    its branch's tip, at INFO saying why, when no parent branch was recorded,
    the parent branch is gone, the worktree is dirty, or the branch holds
    commits its parent does not. A git that cannot answer or act fails the open
-   at ERROR, before any session comes up.
+   at ERROR, before any session comes up. The advance is SKIPPED when the
+   restore had just cut the branch again (its branch was deleted) and the
+   commit it was cut at is the parent branch's tip: there is nothing to
+   advance to (`workspace.recutAtParentTip`). A parent that has moved on since
+   the merge is still advanced to.
 3. `wsm.Reopen` clears the close AND the merge's settlement in one statement:
    `merged_at`, the landed `commit_count` (back to "never counted"; the next
    turn close recounts it live), and nothing else. AN OPEN WORKSPACE IS NEVER
    MERGED. A row that is not merged keeps all of those as they stand.
 4. `merge.Orchestrator.RetireConcluded` drops the landed merge's standing
    facts, so the row and the footer stop drawing it merged.
+
+## Ready-made worktrees (`internal/readyworktrees`)
+
+`git worktree add` writes a checkout file by file, 0.9 to 6 s for this
+repository (76 creates, 2026-12-21 to 2026-12-23). So the daemon keeps up to
+two worktrees made ahead for each repository in use, and a workspace TAKES one
+with a branch switch and a rename. EVERY WORKTREE MADE FOR A WORKSPACE GOES
+THROUGH `readyworktrees.Pool` (`Create`, `Restore`): a create, an open's restore
+and re-cut, and a lead's owed worktree. None of them calls
+`gitclient.CreateWorktree` or `RestoreWorktree` itself.
+
+- **Where.** `<repo>-worktrees/.zettel-ready/<random id>` (`worktreedir`),
+  detached at the primary branch's tip and LOCKED in git, so no `worktree
+  prune` retires it. `gitclient.ListWorktrees` leaves them out, so nothing that
+  lists, reaps or adopts worktrees sees one. A new reader of git's own worktree
+  list asks `worktreedir.IsReady`.
+- **The state file.** `<id>.filling`, `<id>.ready` or `<id>.<dir>.taken` beside
+  the tree says what it is, `<dir>` being the hash of the workspace directory a
+  take is headed for. Whoever works on the tree holds the record lock on that
+  file, and a change of state is a rename of it. Two takes both name
+  `<id>.ready` and one rename finds it; a half-made tree has no `<id>.ready`.
+- **A take**, in order: claim, check, switch to the branch inside the hidden
+  directory, move to the workspace's directory, unlock and attach the log
+  sinks. The move is last, so a tree at a workspace's directory is always
+  whole. What a daemon that died in a take left behind is finished when the
+  tree had moved and removed when it had not, by `Settle` and by each filling.
+  When `Settle` answers, nothing of a take of that directory is left: it waits
+  for whoever is still at work on one.
+- **Undoing a failed take** removes only the take's own tree, known by its id,
+  and only the branch that tree is on. Never remove by the workspace's directory
+  or by a branch's name there: another workspace may hold either. A branch a
+  failed switch made without moving the tree onto it is removed by the switch
+  itself (`gitclient.SwitchToNewBranch`), which knows that none stood before.
+- **None ready is ordinary.** The worktree is then made with `worktree add`,
+  recorded as `origin` `made` with its reason. A take that FAILS after its claim
+  removes its tree and fails the create at ERROR; it never falls back to a make.
+- **Eligible repositories** have no `post-checkout` hook, no submodules, no
+  sparse checkout, no `extensions.worktreeConfig` and no worktrees linked by
+  relative paths, since a ready tree would differ there from what `worktree add`
+  makes. It is judged when filling and again when taking, and a tree is dropped
+  when the settings or the attributes files outside the tree have changed since.
+- **Filling** is the state root's last daemon's alone, one tree at a time, for
+  repositories that had a worktree made in the last day
+  (`readyworktrees.RecentFor`), and never while a worktree is being made there
+  for somebody. It is woken by a make or a take, by a landing (a ready tree is
+  brought up to the new tip), by the daemon's start, and once when the first
+  repository in use will have gone a day unused, whose trees are then removed.
+  A look that failed is taken again within the hour. Nothing else polls.
+- **Filling yields to everything.** The git that makes and refreshes a ready
+  tree runs at niceness 19, the test runs' own (`gitclient.yielding`), because a
+  landing wakes it just as that landing's deploy begins and the next gate runs. A
+  take's git, which somebody waits for, runs as any other.
+- **A repository let go keeps none.** Whatever deletes a repository's record
+  calls `Vacate` first and its release after: `workspace.ForgetRepository` and
+  the boot's `retireGoneRepositories`. A repository whose trees cannot be
+  removed stays registered. One gone from the disk, or without its `.git`, has
+  its ready directory deleted without git.
+- **Bound.** A take, its undo, and the making or refreshing of one tree are each
+  bounded by `workspace.DefaultWorktreeBound`, since none does more than a create,
+  and each of their checkouts is stopped once it shows no progress, as every
+  `worktree add` is (`gitclient.checkOut`).
+- **Cost.** One ready tree of this repository is 152 MB on disk, so 304 MB for a
+  repository in use.
+- **Records.** `daemon.ready_worktrees.make` (`origin`, `why`),
+  `daemon.ready_worktrees.take` and `daemon.ready_worktrees.fill`, each with the
+  milliseconds of every step; the metric is `zettel_ready_worktrees_total`.
+
+Every `worktree add` that writes files runs with `-c checkout.workers=4`
+(`gitclient.checkingOut`), given on the command and never written to a user's
+config. Four was the fastest of 1, 4, 8 and 16 on 2026-12-23.
 
 ## Every headless call states its kind
 
@@ -4496,8 +4574,9 @@ one commit on top of HEAD -- at a create-only ref:
 names (the id outlives the worktree, so the open that restores the worktree
 from its kept branch lists them with `worktreereap.PreservedRefs` and names
 them at INFO under `daemon.workspace.open`, reapplying none; an open with no
-branch left to restore from is refused, `OpenWorkspaceWorktreeUnrestorable`), `refs/zettel/reaped/<worktree id>/<UTC
-instant>` for a tree no workspace names. The expiry's INFO record carries the
+branch left to restore from is refused, `OpenWorkspaceWorktreeUnrestorable`), `refs/zettel/reaped/<worktree name>/<UTC
+instant>` for a tree no workspace names (the name goes on with git's own id for
+the worktree when the two differ, as for one taken ready-made). The expiry's INFO record carries the
 workspace's id and name, the worktree, its branch, the rule
 (`expiry_rule`) and the ref. Only then is the tree
 removed: a tree judged clean through `RemoveCleanWorktree` (so one dirtied
@@ -4517,7 +4596,9 @@ never their targets under the state root). That is what a runtime re-making
 its log link inside a worktree mid-removal left behind (eight under
 `~/.config/doom-worktrees` on 2026-10-25). A directory holding anything else,
 holding nothing, or named by an OPEN workspace is kept (`not_only_log_links`,
-`open_workspace`). INFO `daemon.worktreereap.leftover` per removal.
+`open_workspace`). INFO `daemon.worktreereap.leftover` per removal. The
+directory of ready-made worktrees (`worktreedir.ReadyDirName`) is passed over
+by name: `internal/readyworktrees` alone empties it.
 
 **On request** (`ReapWorktrees`, `zettel runtime reap-worktrees
 [-preview] [-force]`): `SweepWith` runs one sweep now under the same guard
@@ -4554,8 +4635,8 @@ daemon's own.
 
 `workspace create ... -source-branch BRANCH -one-shot` is the one way a workspace
 lands a branch it does not stand on. When agents may use it is
-`/zettel-merge-queue`'s (a rescue, or the user's ask). The new workspace's own branch is cut with
-`git worktree add -b` at BRANCH's tip when the create runs
+`/zettel-merge-queue`'s (a rescue, or the user's ask). The new workspace's own branch is cut
+at BRANCH's tip when the create runs, as any create's is ("Ready-made worktrees")
 (`CreateSpec.SourceBranch`), so what lands is fixed then. It is an ordinary
 one-shot child: never hidden, no request record, no name reservation beyond a
 create's own (`name_reserved`), and its merge is the workspace's own finish in

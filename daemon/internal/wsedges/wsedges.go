@@ -100,6 +100,8 @@ type Observers struct {
 	TurnLatches Observer
 	// Gathers resolves a gather's target that closes.
 	Gathers Observer
+	// ReadyWorktrees brings the ready worktrees to a primary branch that moved.
+	ReadyWorktrees Observer
 }
 
 // named answers every observer with its name, in the order they are told.
@@ -113,6 +115,7 @@ func (o Observers) named() []namedObserver {
 		{"bypass turn ends", o.BypassTurnEnds},
 		{"turn latches", o.TurnLatches},
 		{"gathers", o.Gathers},
+		{"ready worktrees", o.ReadyWorktrees},
 	}
 }
 

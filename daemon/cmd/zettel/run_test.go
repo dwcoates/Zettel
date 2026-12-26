@@ -3807,6 +3807,7 @@ func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
 		EnsureSidecar:          never,
 		EnsureStandalones:      never,
 		SettleMissingDirectory: func(context.Context, string, workspacestate.Workspace, error) (bool, error) { return false, past },
+		VacateRepository:       func(context.Context, string) (func(), error) { return nil, past },
 		Adopted:                func(context.Context, ids.WorkspaceID, shimclient.Client) error { return past },
 		SessionAdopted:         func(ids.WorkspaceID) {},
 		StartSession:           func(context.Context, ids.WorkspaceID) error { return past },

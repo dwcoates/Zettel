@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +87,7 @@ import (
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/popuprelay"
 	"zettel/daemon/internal/procmetrics"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/registryfollow"
 	"zettel/daemon/internal/watcherpass"
 	"zettel/daemon/internal/watcherrpc"
@@ -402,12 +404,37 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// one that joins waits until none runs (the rollout controller's
 	// elders-gone signal, bound below once the controller exists).
 	var lastDaemon func() <-chan struct{}
+	// EVERY WORKSPACE'S WORKTREE COMES FROM THE READY WORKTREES' POOL
+	// (internal/readyworktrees), which alone holds the git that makes one; and
+	// the pool, too, is filled only by the last daemon.
+	readyCount, err := resolveReadyWorktrees(os.Getenv(envReadyWorktrees))
+	if err != nil {
+		return nil, err
+	}
+	worktreeGit, err := gitclient.NewWorkspaceWorktrees(p.Surfaces, p.Metrics)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the workspaces' worktree git: %w", err)
+	}
+	worktrees, err := readyworktrees.New(readyworktrees.Deps{
+		DB:      p.DB,
+		Git:     worktreeGit,
+		Begin:   func() <-chan struct{} { return lastDaemon() },
+		Count:   readyCount,
+		Bound:   workspace.DefaultWorktreeBound,
+		Clock:   clock.System{},
+		Metrics: p.Metrics,
+		Log:     p.Surfaces,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the ready worktrees' pool: %w", err)
+	}
 	owedWorktrees, err := owedworktrees.New(owedworktrees.Deps{
-		DB:    p.DB,
-		Git:   git,
-		Begin: func() <-chan struct{} { return lastDaemon() },
-		Bound: workspace.DefaultWorktreeBound,
-		Log:   p.Surfaces,
+		DB:        p.DB,
+		Git:       git,
+		Worktrees: worktrees,
+		Begin:     func() <-chan struct{} { return lastDaemon() },
+		Bound:     workspace.DefaultWorktreeBound,
+		Log:       p.Surfaces,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the owed worktrees' maker: %w", err)
@@ -522,6 +549,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		BypassTurnEnds:    bypassTurnEnds,
 		TurnLatches:       turnEnds,
 		Gathers:           gathers.Edges(),
+		ReadyWorktrees:    worktrees.Edges(),
 	}, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: connect the lifecycle edges: %w", err)
@@ -1851,6 +1879,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	verbs, err := workspace.New(workspace.Deps{
 		OwedWorktrees: owedWorktrees,
+		Worktrees:     worktrees,
 		Lifecycle:     deployConfig,
 		Instance:      p.Instance,
 		FlushRoster:   flushRosterOf,
@@ -2175,6 +2204,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		{Name: "branch_commits", Run: commitRecounter.Run},
 		{Name: "cache_lapse", Run: cacheKeeper.Run},
 		{Name: "owed_worktrees", Run: owedWorktrees.Run},
+		{Name: "ready_worktrees", Run: worktrees.Run},
 		// THE PURGE IS THE SERVING DAEMON'S: background loops run only while
 		// this daemon serves, so no two daemons purge at once.
 		{Name: "purge", Run: func(ctx context.Context) error {
@@ -2342,6 +2372,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			FinishMovingMoves:      verbs.FinishMovingMoves,
 			OpenThreads:            verbs.OpenThreads,
 			SettleMissingDirectory: verbs.SettleMissingDirectory,
+			VacateRepository:       worktrees.Vacate,
 			Layout:                 p.Layout,
 			DB:                     p.DB,
 			Instance:               p.Instance,
@@ -2714,6 +2745,23 @@ const envStartSessionBound = "ZETTEL_START_SESSION_BOUND"
 // set for report a bound it never used.
 func resolveStartBound(value string) (time.Duration, error) {
 	return resolveDurationKnob(envStartSessionBound, value, workspace.DefaultStartSessionBound)
+}
+
+// envReadyWorktrees is how many ready worktrees each repository in use keeps
+// (internal/readyworktrees).
+const envReadyWorktrees = "ZETTEL_READY_WORKTREES"
+
+// resolveReadyWorktrees reads envReadyWorktrees: a whole number of zero or
+// more, zero turning the pool off. Any other value is a REFUSAL.
+func resolveReadyWorktrees(value string) (int, error) {
+	if value == "" {
+		return readyworktrees.DefaultCount, nil
+	}
+	count, err := strconv.Atoi(value)
+	if err != nil || count < 0 {
+		return 0, fmt.Errorf("zettel: %s=%q is not a whole number of zero or more", envReadyWorktrees, value)
+	}
+	return count, nil
 }
 
 // resolveAdoptAwaitsParticipants reads the rollout's test-run seam

@@ -119,6 +119,15 @@ func gitDirs(dir string) (own, common string, err error) {
 	return filepath.Clean(own), filepath.Clean(common), nil
 }
 
+// LinkedGitDir answers the administrative directory the `.git` FILE of the
+// linked worktree whose top is at DIR names, an absolute path when DIR is one.
+// It reads that file alone and checks nothing else, so it answers for a tree
+// whose repository's record of it is stale or half written; GitDir answers for
+// a whole one.
+func LinkedGitDir(dir string) (string, error) {
+	return gitDirNamedBy(dir, filepath.Join(dir, ".git"))
+}
+
 // gitDirNamedBy answers the git directory the `.git` file FILE of the worktree
 // DIR names, a relative one read from DIR.
 func gitDirNamedBy(dir, file string) (string, error) {

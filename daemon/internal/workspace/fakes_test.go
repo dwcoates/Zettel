@@ -48,6 +48,7 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
@@ -2960,6 +2961,41 @@ func (g *fakeGit) RestoreWorktree(_ context.Context, repoDir, worktreeDir, branc
 	return nil
 }
 
+// fakeWorktrees is the WorktreeMaker over the fake git: every worktree is made
+// the ordinary way, unless taken says it came from a ready one.
+type fakeWorktrees struct {
+	git   *fakeGit
+	taken bool
+	// vacated records every Vacate, vacateErr fails it, and released counts
+	// the releases.
+	vacated   []string
+	vacateErr error
+	released  int
+}
+
+func (w *fakeWorktrees) origin() readyworktrees.Origin {
+	if w.taken {
+		return readyworktrees.Taken
+	}
+	return readyworktrees.Made
+}
+
+func (w *fakeWorktrees) Create(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) (readyworktrees.Origin, error) {
+	return w.origin(), w.git.CreateWorktree(ctx, repoDir, branch, baseRef, worktreeDir)
+}
+
+func (w *fakeWorktrees) Restore(ctx context.Context, repoDir, worktreeDir, branch string) (readyworktrees.Origin, error) {
+	return w.origin(), w.git.RestoreWorktree(ctx, repoDir, worktreeDir, branch)
+}
+
+func (w *fakeWorktrees) Vacate(_ context.Context, repoDir string) (func(), error) {
+	w.vacated = append(w.vacated, repoDir)
+	if w.vacateErr != nil {
+		return nil, w.vacateErr
+	}
+	return func() { w.released++ }, nil
+}
+
 func (g *fakeGit) ListRefs(_ context.Context, _, prefix string) ([]string, error) {
 	g.listedRefs = append(g.listedRefs, prefix)
 	if g.listRefsErr != nil {
@@ -5149,6 +5185,8 @@ type fixture struct {
 	flushRoster func(ws ids.WorkspaceID) error
 	// owedWorktrees is woken after every roster publish.
 	owedWorktrees *fakeOwedWorktrees
+	// worktrees makes every worktree, over git.
+	worktrees *fakeWorktrees
 	// remoteEdges are the remote-control edges handed to the cache keeper.
 	remoteEdges []ids.WorkspaceID
 	// gateAnswers records every cold gate answer the verbs counted.
@@ -5361,8 +5399,10 @@ func newFixture(t *testing.T) *fixture {
 	life, endLife := context.WithCancel(context.Background())
 	t.Cleanup(endLife)
 	f.life = life
+	f.worktrees = &fakeWorktrees{git: f.git}
 	verbs, err := New(Deps{
 		OwedWorktrees: f.owedWorktrees,
+		Worktrees:     f.worktrees,
 		Instance:      fixtureInstance,
 		FlushRoster: func(_ context.Context, ws ids.WorkspaceID) error {
 			if f.flushRoster == nil {

@@ -41,6 +41,7 @@ var freshDaemonTests = map[string]string{
 	"TestAFinishedWorkflowRunIsToldThroughTheRealWatcher":                               "a real Watcher attaches its state file, a boot option, since the shared daemons keep their state in memory",
 	"TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes":                                 "it removes its daemon's state root",
 	"TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest":                            "the reaper's schedule is a boot option, and its sweeps cover every repository",
+	"TestACreateTakesTheWorktreeTheDaemonMadeAhead":                                     "how many worktrees a daemon makes ahead is a boot option, and the shared daemons make none",
 }
 
 // harnessImport is the daemon integration harness, whose StartDaemon starts a

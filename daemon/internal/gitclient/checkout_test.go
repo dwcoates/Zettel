@@ -1,6 +1,7 @@
 package gitclient
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -223,9 +224,11 @@ type failedAdd struct {
 	before func(t *testing.T, dir string)
 	// registered and branchStood say git already held them.
 	registered, branchStood bool
-	wantDir                 string // "gone", "empty" or "kept"
-	wantUnregister          bool
-	wantBranchDelete        bool
+	// spelled is the name git lists the worktree under, "wt" when empty.
+	spelled          string
+	wantDir          string // "gone", "empty" or "kept"
+	wantUnregister   bool
+	wantBranchDelete bool
 }
 
 func TestAFailedAddRemovesOnlyWhatItMade(t *testing.T) {
@@ -246,6 +249,7 @@ func TestAFailedAddRemovesOnlyWhatItMade(t *testing.T) {
 		{name: "an occupied directory that stood", before: occupied, wantDir: "kept", wantBranchDelete: true},
 		{name: "a branch that stood", before: absent, branchStood: true, wantDir: "gone", wantUnregister: true},
 		{name: "a registration that stood", before: absent, registered: true, wantDir: "gone", wantBranchDelete: true},
+		{name: "a registration that stood under another case", before: absent, registered: true, spelled: "WT", wantDir: "gone", wantBranchDelete: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,7 +260,7 @@ func TestAFailedAddRemovesOnlyWhatItMade(t *testing.T) {
 			tt.before(t, dir)
 			add := fails(128, "fatal: the hook failed\n", "worktree", "add")
 			add.MakeDir, add.MakeAlso = filepath.Join(dir, "half"), made
-			listed := registers(dir, made)
+			listed := registers(filepath.Join(root, cmp.Or(tt.spelled, "wt")), made)
 			if tt.registered {
 				listed.IfPresent = ""
 			}
@@ -476,4 +480,14 @@ func TestTheWatchedAddIsCountedAsEveryGitIs(t *testing.T) {
 	if !hasPrefix(calls[len(calls)-1].subject(), []string{"worktree", "add"}) || last.operation != "daemon.gitclient.create_worktree" || last.outcome != ProcessOK {
 		t.Fatalf("the last call, %v, is counted as %+v, want the add as %q", calls[len(calls)-1].subject(), last, ProcessOK)
 	}
+}
+
+// resolvedPath is path with its parent's links resolved, as git prints a
+// worktree's directory; the path itself may not exist.
+func resolvedPath(path string) string {
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(parent, filepath.Base(path))
 }

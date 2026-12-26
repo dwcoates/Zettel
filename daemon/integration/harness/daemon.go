@@ -934,6 +934,10 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		// The state database is thrown away with the test: no forced flushes.
 		wsm.EnvTestUnsyncedWrites+"=1",
 		"ZETTEL_LOCK_DIR="+d.LockDir,
+		// NO WORKTREE IS MADE AHEAD of the one a case asks for: a case counts a
+		// repository's worktrees and its git's invocations. The case whose
+		// subject is the ready worktrees states its own count.
+		"ZETTEL_READY_WORKTREES=0",
 		"ZETTEL_STORE_SOCKET="+filepath.Join(sockRoot, "unused-store.sock"),
 		UnservedLearnEnv(sockRoot),
 		"MULTI_REPO_ROOT="+multiRoot,

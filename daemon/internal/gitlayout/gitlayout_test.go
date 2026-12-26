@@ -381,3 +381,58 @@ func TestGitDirLeavesToGitWhatTheLayoutDoesNotSettle(t *testing.T) {
 		t.Fatalf("GitDir = %q, %v; want why only git settles it", got, err)
 	}
 }
+
+func TestLinkedGitDir(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, linked, admin string) (want string)
+		wantErr string
+	}{
+		{name: "an absolute gitdir", arrange: func(t *testing.T, linked, admin string) string {
+			write(t, linked+"/.git", "gitdir: "+admin+"\n")
+			return admin
+		}},
+		{name: "a relative gitdir", arrange: func(t *testing.T, linked, _ string) string {
+			write(t, linked+"/.git", "gitdir: ../admin\n")
+			return linked + "/../admin"
+		}},
+		{name: "an admin directory that is gone", arrange: func(t *testing.T, linked, admin string) string {
+			write(t, linked+"/.git", "gitdir: "+admin+"\n")
+			remove(t, admin)
+			return admin
+		}},
+		{name: "no .git file", arrange: func(t *testing.T, linked, _ string) string {
+			remove(t, linked+"/.git")
+			return ""
+		}, wantErr: "cannot be read"},
+		{name: "a .git file with no gitdir line", arrange: func(t *testing.T, linked, _ string) string {
+			write(t, linked+"/.git", "nonsense\n")
+			return ""
+		}, wantErr: "names no gitdir"},
+		{name: "a .git file with an empty gitdir", arrange: func(t *testing.T, linked, _ string) string {
+			write(t, linked+"/.git", "gitdir: \n")
+			return ""
+		}, wantErr: "names no gitdir"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			_, linked, admin := wholeRepo(t)
+			want := tt.arrange(t, linked, admin)
+
+			// Act
+			got, err := LinkedGitDir(linked)
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("LinkedGitDir = %q, %v; want an error saying %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != want {
+				t.Fatalf("LinkedGitDir = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

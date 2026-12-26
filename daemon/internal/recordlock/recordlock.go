@@ -45,6 +45,7 @@
 package recordlock
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -347,6 +348,62 @@ func BlockExclusive(f *os.File, path string) (*Record, error) {
 		return nil, err
 	}
 	return &Record{f: f, gate: gate, path: path}, nil
+}
+
+// AwaitExisting waits for the exclusive lock on the STANDING lock file at PATH,
+// until CTX ends, and never creates the file. A file that was gone, or that its
+// holder removed or renamed before letting it go, answers an error wrapping
+// os.ErrNotExist: what the caller waited for is over.
+//
+// A DAEMON WAITED ON BY ITS HOLDER IS REFUSED with EDEADLK: the kernel judges a
+// deadlock by process, not by thread, and a handover's successor waits on locks
+// its elder holds. The refusal is an error like any other. So this is for a lock
+// two daemons do not contend for in a healthy handover; one they do is waited
+// for by a helper process (gitclient/fetchlock.go).
+func AwaitExisting(ctx context.Context, path string) (*Record, error) {
+	f, err := OpenExisting(path)
+	if err != nil {
+		return nil, err
+	}
+	return awaitOpened(ctx, f, path)
+}
+
+// awaitOpened is AwaitExisting past its open, and takes ownership of F.
+func awaitOpened(ctx context.Context, f *os.File, path string) (*Record, error) {
+	type answer struct {
+		rec *Record
+		err error
+	}
+	granted := make(chan answer)
+	// A BLOCKED WAIT CANNOT BE INTERRUPTED: one CTX ends goes on until it is
+	// granted, and lets go of what it was granted at once.
+	inflight.Standing(func() {
+		rec, err := BlockExclusive(f, path)
+		select {
+		case granted <- answer{rec, err}:
+		case <-ctx.Done():
+			_ = rec.Release()
+		}
+	})
+	select {
+	case got := <-granted:
+		if got.err != nil {
+			return nil, fmt.Errorf("waiting for the lock %s: %w", path, got.err)
+		}
+		held, err := got.rec.Stat()
+		if err == nil {
+			var named os.FileInfo
+			if named, err = os.Stat(path); err == nil && !os.SameFile(held, named) {
+				err = fmt.Errorf("%s names another file now: %w", path, os.ErrNotExist)
+			}
+		}
+		if err != nil {
+			return nil, errors.Join(err, got.rec.Release())
+		}
+		return got.rec, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("waiting for the lock %s: %w", path, ctx.Err())
+	}
 }
 
 // HoldAcrossExec takes the exclusive lock on the file at PATH, creating it

@@ -3365,11 +3365,6 @@ func (g *fakeGit) fixCommitted() {
 	}
 }
 
-func (g *fakeGit) CreateWorktree(context.Context, string, string, string, string) error {
-	g.record("create_worktree")
-	return nil
-}
-
 func (g *fakeGit) RemoveWorktree(_ context.Context, _, worktreeDir string) error {
 	g.record("remove_worktree")
 	g.mu.Lock()
@@ -3854,13 +3849,6 @@ func (g *fakeGit) AddWorktree(_ context.Context, _, worktreeDir, branch string) 
 	g.addedWorktrees = append(g.addedWorktrees, worktreeDir)
 	g.branches[worktreeDir] = branch
 	return nil
-}
-
-// RestoreWorktree is never the merge's to call: a restore belongs to
-// OpenWorkspace. Reaching it here is a test failure, not an answer.
-func (g *fakeGit) RestoreWorktree(context.Context, string, string, string) error {
-	g.record("restore_worktree")
-	return errors.New("fakeGit: the merge never restores a workspace's worktree")
 }
 
 // UnregisterMissingWorktree is never the merge's to call either.

@@ -30,6 +30,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
@@ -47,19 +48,27 @@ type DB interface {
 	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
 }
 
-// Git cuts a worktree (`git worktree add -b BRANCH WORKTREEDIR BASEREF` in
-// the repository at REPODIR), tells whether a branch stands, and removes a
-// worktree with its branch (the leftovers of a cut that was interrupted).
+// Git tells whether a branch stands, and removes a worktree with its branch
+// (the leftovers of a cut that was interrupted).
 type Git interface {
-	CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error
 	BranchExists(ctx context.Context, repoDir, branch string) (bool, error)
 	Nuke(ctx context.Context, repoDir, worktreeDir, branch string) error
+}
+
+// Worktrees cuts a worktree of a new branch, from a ready one when there is
+// one, and ends what a take that died left for a directory
+// (readyworktrees.Pool).
+type Worktrees interface {
+	Create(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) (readyworktrees.Origin, error)
+	Settle(ctx context.Context, repoDir, worktreeDir string) error
 }
 
 // Deps are the service's collaborators.
 type Deps struct {
 	DB  DB
 	Git Git
+	// Worktrees makes the worktrees. REQUIRED.
+	Worktrees Worktrees
 	// Begin answers the latch the service waits on before it makes any
 	// worktree: closed once this daemon is its state root's last daemon
 	// (rollout's elders-gone signal for a joining successor, at once for a
@@ -92,8 +101,8 @@ type Service struct {
 
 // New builds the service. A non-positive bound is a defect, refused loudly.
 func New(deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Git == nil || deps.Log == nil || deps.Begin == nil || deps.Bound <= 0 {
-		return nil, fmt.Errorf("owedworktrees: a store, git, a log, a begin latch and a positive bound are required (bound %s)", deps.Bound)
+	if deps.DB == nil || deps.Git == nil || deps.Worktrees == nil || deps.Log == nil || deps.Begin == nil || deps.Bound <= 0 {
+		return nil, fmt.Errorf("owedworktrees: a store, git, a worktree maker, a log, a begin latch and a positive bound are required (bound %s)", deps.Bound)
 	}
 	return &Service{deps: deps, clock: clock.System{}, wake: make(chan struct{}, 1), latches: map[ids.WorkspaceID]chan struct{}{}}, nil
 }
@@ -235,7 +244,14 @@ func (s *Service) make(ctx context.Context, lead workspacestate.Workspace, repos
 // cut is made whole again from BASEREF, so a cut can be interrupted any number
 // of times and still end made or honestly failed, never failed for its own
 // earlier attempt.
+//
+// AN INTERRUPTED TAKE'S TREE GOES FIRST (Worktrees.Settle): it still holds the
+// branch checked out in the ready directory, and git deletes no branch a
+// worktree holds.
 func (s *Service) cut(ctx context.Context, log dlog.Logger, repoDir string, lead workspacestate.Workspace, fields dlog.Context) error {
+	if err := s.deps.Worktrees.Settle(ctx, repoDir, lead.Dir); err != nil {
+		return fmt.Errorf("end an interrupted take of the lead's worktree: %w", err)
+	}
 	exists, err := s.deps.Git.BranchExists(ctx, repoDir, lead.Branch)
 	if err != nil {
 		return fmt.Errorf("tell whether the lead's branch stands: %w", err)
@@ -246,7 +262,9 @@ func (s *Service) cut(ctx context.Context, log dlog.Logger, repoDir string, lead
 			return fmt.Errorf("remove the leftovers of the interrupted cut: %w", err)
 		}
 	}
-	return s.deps.Git.CreateWorktree(ctx, repoDir, lead.Branch, lead.ParentBranch, lead.Dir)
+	origin, err := s.deps.Worktrees.Create(ctx, repoDir, lead.Branch, lead.ParentBranch, lead.Dir)
+	fields["origin"] = string(origin)
+	return err
 }
 
 // latch answers WS's latch, made on first ask.

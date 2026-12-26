@@ -117,7 +117,7 @@ func TestCommitMergePropagatesEachGitFailure(t *testing.T) {
 			return []gitFixture{ok("", "merge-base"), fails(1, "", "config"), fails(128, "fatal: broken\n", "rev-parse")}
 		}},
 		{name: "a head with no good signature", fixtures: func(*testing.T) []gitFixture {
-			return []gitFixture{ok("", "merge-base"), ok("merge.verifysignatures true\n", "config", "--type=bool"), fails(1, "", "config", "--get"), fails(1, "fatal: broken\n", "-c")}
+			return []gitFixture{ok("", "merge-base"), ok("merge.verifysignatures true\n", "config", "--type=bool"), fails(1, "", "config", "--get"), fails(1, "fatal: broken\n", "verify-commit")}
 		}},
 		{name: "the trust level read", fixtures: func(*testing.T) []gitFixture {
 			return []gitFixture{ok("", "merge-base"), ok("merge.verifysignatures true\n", "config", "--type=bool"), fails(3, "fatal: broken\n", "config", "--get")}
@@ -161,13 +161,15 @@ func TestCommitMergeKeepsTheRepositorysSettings(t *testing.T) {
 		// trust answers gpg.minTrustLevel's read, which only a check makes.
 		trust      gitFixture
 		wantSigned bool
-		// wantVerify is the whole signature check, nil for none.
+		// wantVerify is the whole signature check, nil for none, and
+		// wantTrust the settings it is given for itself.
 		wantVerify []string
+		wantTrust  []string
 	}{
 		{name: "neither set", config: "commit.gpgsign false\n"},
 		{name: "commits are signed", config: "commit.gpgsign true\n", wantSigned: true},
 		{name: "merged heads are verified", config: "merge.verifysignatures true\n", trust: fails(1, "", "config", "--get"),
-			wantVerify: []string{"-c", "gpg.minTrustLevel=marginal", "verify-commit", "thehead"}},
+			wantVerify: []string{"verify-commit", "thehead"}, wantTrust: []string{"gpg.minTrustLevel=marginal"}},
 		{name: "merged heads are verified at the trust the repository names", config: "merge.verifysignatures true\n", trust: ok("fully\n", "config", "--get"),
 			wantVerify: []string{"verify-commit", "thehead"}},
 		{name: "the last file that sets a key counts", config: "commit.gpgsign true\ncommit.gpgsign false\n"},
@@ -176,7 +178,7 @@ func TestCommitMergeKeepsTheRepositorysSettings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			git, _ := newTestClient(t)
-			fake := newFakeGit(t, ok("", "merge-base"), ok(tt.config, "config", "--type=bool"), ok("", "verify-commit"), ok("", "-c"),
+			fake := newFakeGit(t, ok("", "merge-base"), ok(tt.config, "config", "--type=bool"), ok("", "verify-commit"),
 				mergeHookPaths(t.TempDir()), ok("0f0f0f\n", "commit-tree"), tt.trust)
 
 			// Act.
@@ -188,14 +190,14 @@ func TestCommitMergeKeepsTheRepositorysSettings(t *testing.T) {
 			if _, signed := fake.find("commit-tree", "-S"); signed != tt.wantSigned {
 				t.Errorf("signed = %v, want %v: %v", signed, tt.wantSigned, subjects(fake.calls()))
 			}
-			var verified []string
+			var verified, trust []string
 			for _, call := range fake.calls() {
 				if slices.Contains(call.subject(), "verify-commit") {
-					verified = call.subject()
+					verified, trust = call.subject(), call.settings()
 				}
 			}
-			if !slices.Equal(verified, tt.wantVerify) {
-				t.Errorf("verified by %v, want %v", verified, tt.wantVerify)
+			if !slices.Equal(verified, tt.wantVerify) || !slices.Equal(trust, tt.wantTrust) {
+				t.Errorf("verified by %v with the settings %v, want %v with %v", verified, trust, tt.wantVerify, tt.wantTrust)
 			}
 		})
 	}

@@ -49,6 +49,7 @@
         "internal/noticeloop",
         "internal/owedworktrees",
         "internal/prioritywire",
+        "internal/readyworktrees",
         "internal/replyquote",
         "internal/retarget",
         "internal/revision",
@@ -63,7 +64,6 @@
         "internal/workspacefind",
         "internal/workspacenotice",
         "internal/workspacesubs",
-        "internal/worktreedir",
         "internal/wsedges",
         "internal/wssummary"
       ]
@@ -333,7 +333,8 @@
         "internal/tempdirs",
         "internal/tempdirs/tempdirstest",
         "internal/textline",
-        "internal/watchkeys"
+        "internal/watchkeys",
+        "internal/worktreedir"
       ]
     },
     "service-watcher": {

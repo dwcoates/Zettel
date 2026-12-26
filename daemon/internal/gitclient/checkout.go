@@ -24,8 +24,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -187,6 +185,12 @@ func (c *client) watchCheckout(operation string, args []string, pgid int, output
 // making progress (*Stalled), so no hook it started is left writing into a tree
 // about to be removed. Its caller's context is the outer bound.
 func (c *client) checkOut(ctx context.Context, operation, dir string, args ...string) (string, error) {
+	return c.watched(ctx, operation, dir, nil, args)
+}
+
+// watched is checkOut, with BEGUN, when set, called with the git's process group
+// as soon as it runs.
+func (c *client) watched(ctx context.Context, operation, dir string, begun func(pgid int), args []string) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	spec := gitSpec(gitBinary, dir, nil, args)
@@ -194,6 +198,9 @@ func (c *client) checkOut(ctx context.Context, operation, dir string, args ...st
 
 	var longestQuiet time.Duration
 	spec.watch = func(pgid int, output func() (int64, error)) (finished func()) {
+		if begun != nil {
+			begun(pgid)
+		}
 		stop, done := make(chan struct{}), make(chan struct{})
 		// inflight: joined: the function returned below waits for it.
 		go func() {
@@ -262,44 +269,30 @@ func (c *client) beforeAdd(ctx context.Context, operation, repoDir, worktreeDir,
 		})
 		return added{}, fmt.Errorf("gitclient: read %s before the add: %w", worktreeDir, err)
 	}
-	if before.registered, err = c.worktreeRegistered(ctx, repoDir, worktreeDir); err != nil {
+	if before.registered, err = c.WorktreeRegistered(ctx, repoDir, worktreeDir); err != nil {
 		return added{}, err
 	}
 	if branch == "" {
 		return before, nil
 	}
-	stood, err := c.branchExists(ctx, operation, repoDir, branch)
-	if err != nil || stood {
-		// A branch that stands is not this add's to remove; git refuses the add.
-		return before, err
-	}
-	head, err := c.ResolveRef(ctx, repoDir, baseRef)
-	if err != nil {
+	if before.branch, before.head, err = c.branchToMake(ctx, operation, repoDir, branch, baseRef); err != nil {
 		return added{}, err
 	}
-	before.branch, before.head = branch, head
 	return before, nil
 }
 
-// worktreeRegistered reports whether git holds a registration in repoDir for a
-// worktree at worktreeDir, whether or not the directory stands.
-func (c *client) worktreeRegistered(ctx context.Context, repoDir, worktreeDir string) (bool, error) {
-	worktrees, err := c.ListWorktrees(ctx, repoDir)
-	if err != nil {
-		return false, err
+// branchToMake answers the branch a git run in dir is about to create at
+// baseRef, and the commit it will be at. The name is empty when branch already
+// stands: it is not that git's to remove, and git refuses to make it.
+func (c *client) branchToMake(ctx context.Context, operation, dir, branch, baseRef string) (made, head string, err error) {
+	stood, err := c.branchExists(ctx, operation, dir, branch)
+	if err != nil || stood {
+		return "", "", err
 	}
-	want := resolvedPath(worktreeDir)
-	return slices.ContainsFunc(worktrees, func(wt Worktree) bool { return resolvedPath(wt.Dir) == want }), nil
-}
-
-// resolvedPath is path with its parent's links resolved, as git prints a
-// worktree's directory; the path itself may not exist.
-func resolvedPath(path string) string {
-	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
-	if err != nil {
-		return filepath.Clean(path)
+	if head, err = c.ResolveRef(ctx, dir, baseRef); err != nil {
+		return "", "", err
 	}
-	return filepath.Join(parent, filepath.Base(path))
+	return branch, head, nil
 }
 
 // discardFailedAdd removes what the add that failed with cause made, and
@@ -348,7 +341,7 @@ func (c *client) discardTree(ctx context.Context, before added) (bool, error) {
 	// AN ADD CUT BEFORE IT REGISTERED ANYTHING LEFT NOTHING TO REMOVE, and git
 	// refuses to remove what it does not hold, which is recorded as a failed
 	// git: so the registration is looked for first.
-	registered, err := c.worktreeRegistered(ctx, before.repoDir, before.worktreeDir)
+	registered, err := c.WorktreeRegistered(ctx, before.repoDir, before.worktreeDir)
 	if err != nil {
 		return removed, fmt.Errorf("look for the registration: %w", err)
 	}

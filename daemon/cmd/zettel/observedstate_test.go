@@ -58,7 +58,7 @@ func edgesTo(writes *toldWrites) wsedges.Observers {
 	silent := silentEdge{}
 	return wsedges.Observers{
 		DerivedNotices: finishEdge{toldWrites: writes}, FollowNotices: silent, IntakeRetirements: silent, StandingFinishes: silent,
-		Purger: silent, BypassTurnEnds: silent, TurnLatches: silent, Gathers: silent,
+		Purger: silent, BypassTurnEnds: silent, TurnLatches: silent, Gathers: silent, ReadyWorktrees: silent,
 	}
 }
 

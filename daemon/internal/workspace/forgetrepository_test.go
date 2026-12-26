@@ -65,7 +65,39 @@ func TestForgetRepositoryDeletesTheRepositoryAndAnswersItsWorkspaces(t *testing.
 	if forgotten.Repository.ID != repo.ID || len(forgotten.Workspaces) != len(workspaces) {
 		t.Fatalf("ForgetRepository = %+v, want repo-a and its %d workspaces", forgotten, len(workspaces))
 	}
-	requireRecord(t, f, "info", opForgetRepository, "forgot the repository; no file was touched")
+	requireRecord(t, f, "info", opForgetRepository, "forgot the repository; no file of the user's was touched")
+}
+
+func TestForgetRepositoryRemovesItsReadyWorktreesBeforeItsRecord(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	repo, _ := forgettableRepository(t, f, "repo-a", "", 1)
+	pointGitAt(f, repo.Dir)
+
+	// Act
+	_, err := f.verbs.ForgetRepository(context.Background(), repoFile(t, repo.Dir))
+
+	// Assert
+	if err != nil || !slices.Equal(f.worktrees.vacated, []string{repo.Dir}) || f.worktrees.released != 1 {
+		t.Fatalf("ForgetRepository = %v, vacated %v, released %d; want %s vacated and let go", err, f.worktrees.vacated, f.worktrees.released, repo.Dir)
+	}
+}
+
+func TestForgetRepositoryWhoseReadyWorktreesStandForgetsNothing(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	repo, _ := forgettableRepository(t, f, "repo-a", "", 1)
+	pointGitAt(f, repo.Dir)
+	f.worktrees.vacateErr = errors.New("git exploded")
+
+	// Act
+	_, err := f.verbs.ForgetRepository(context.Background(), repoFile(t, repo.Dir))
+
+	// Assert
+	if !errors.Is(err, f.worktrees.vacateErr) || len(f.db.forgottenRepositories) != 0 {
+		t.Fatalf("ForgetRepository = %v, forgotten %v; want the failure and the record kept", err, f.db.forgottenRepositories)
+	}
+	requireRecord(t, f, "error", opForgetRepository, "the repository's ready-made worktrees could not be removed; the repository was not forgotten")
 }
 
 func TestForgetRepositoryTellsTheMergeQueueEachForgottenWorkspaceEnded(t *testing.T) {

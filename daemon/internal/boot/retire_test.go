@@ -216,6 +216,44 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 	}
 }
 
+func TestARetiredRepositorysReadyWorktreesGoBeforeItsRow(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		vacateErr   error
+		wantRetired bool
+		wantLevel   string
+	}{
+		{"they are removed", nil, true, "info"},
+		{"they cannot be removed", errors.New("disk on fire"), false, "error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.vacateErr = tc.vacateErr
+			repoDir := t.TempDir()
+			repo := h.registerMain(t, repoDir)
+			mustRemove(t, repoDir)
+
+			// Act.
+			report, err := h.seq.Run(context.Background())
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("Run = error %v, want a completed boot", err)
+			}
+			if len(h.vacated) != 1 || (h.vacationsReleased == 1) != tc.wantRetired {
+				t.Fatalf("vacated %v, released %d; want the one gone repository, let go once retired", h.vacated, h.vacationsReleased)
+			}
+			if (len(report.RetiredRepositories) == 1) != tc.wantRetired || (repositoryRows(t, h, repo.Repo) == 0) != tc.wantRetired {
+				t.Fatalf("report.RetiredRepositories = %v, want retired=%v", report.RetiredRepositories, tc.wantRetired)
+			}
+			if !h.hasRecord(tc.wantLevel, opRetire) {
+				t.Fatalf("no %s record under %s", tc.wantLevel, opRetire)
+			}
+		})
+	}
+}
+
 func TestARetirementTheStoreCannotWriteFailsTheBoot(t *testing.T) {
 	// Arrange.
 	errBoom := errors.New("disk on fire")

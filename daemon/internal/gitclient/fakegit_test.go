@@ -81,13 +81,30 @@ type gitCall struct {
 	Pid int `json:"pid"`
 }
 
-// subject is the argument vector with the leading `-C dir` removed: the
-// method's own git command, which is what fixtures and assertions key on.
+// subject is the argument vector with the leading `-C dir` and the settings
+// given for the one command (`-c key=value`) removed: the method's own git
+// command, which is what fixtures and assertions key on.
 func (c gitCall) subject() []string {
-	if len(c.Args) >= 2 && c.Args[0] == "-C" {
-		return c.Args[2:]
+	_, _, subject := splitGlobals(c.Args)
+	return subject
+}
+
+// settings are the settings the call was given for itself (`-c`).
+func (c gitCall) settings() []string {
+	_, settings, _ := splitGlobals(c.Args)
+	return settings
+}
+
+// splitGlobals takes git's own leading options off ARGS: the `-C` directory and
+// each `-c` setting.
+func splitGlobals(args []string) (dir string, settings, subject []string) {
+	if len(args) >= 2 && args[0] == "-C" {
+		dir, args = args[1], args[2:]
 	}
-	return c.Args
+	for len(args) >= 2 && args[0] == "-c" {
+		settings, args = append(settings, args[1]), args[2:]
+	}
+	return dir, settings, args
 }
 
 // dashCDir is the directory the call selected with `-C`.
@@ -803,7 +820,7 @@ func (s *testSurfaces) records() []dlog.Record { return s.global.Records() }
 // newTestClient builds the client under test. Its children go to the in-process
 // fake while one is installed (newFakeGit), and otherwise to the runChild New
 // itself set, so the tests on a real child prove what New builds.
-func newTestClient(t *testing.T) (Git, *testSurfaces) {
+func newTestClient(t *testing.T) (testGit, *testSurfaces) {
 	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 
@@ -820,7 +837,14 @@ func newTestClient(t *testing.T) (Git, *testSurfaces) {
 		}
 		return built(ctx, spec)
 	}
-	return git, surfaces
+	return git.(testGit), surfaces
+}
+
+// testGit is the whole leaf: what the daemon's services ask of git, and what
+// the workspaces' worktrees are made with.
+type testGit interface {
+	Git
+	WorkspaceWorktrees
 }
 
 // recordFor finds the first captured record with that level and operation.

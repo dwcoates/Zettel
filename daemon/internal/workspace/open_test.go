@@ -1145,6 +1145,67 @@ func TestOpenAdvancesAReopenedMergedWorkspaceToItsParentsTip(t *testing.T) {
 	}
 }
 
+// recutWorkspace is mergedWorkspace whose landed branch was deleted, so its open
+// cuts the branch again; the two branches name BRANCH and PARENT.
+func recutWorkspace(t *testing.T, f *fixture, branch, parent string) workspacestate.Workspace {
+	t.Helper()
+	ws := mergedWorkspace(t, f)
+	delete(f.git.existingBranches, ws.Branch)
+	f.git.refs = map[string]string{"refs/heads/" + ws.Branch: branch, "refs/heads/" + ws.ParentBranch: parent}
+	return ws
+}
+
+func TestOpenOfAWorkspaceRecutAtItsParentsTipAsksNothingMoreOfIt(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	recutWorkspace(t, f, "tip", "tip")
+
+	// Act.
+	err := f.verbs.Open(context.Background(), "w1", nil)
+
+	// Assert.
+	if err != nil || len(f.git.created) != 1 || len(f.git.ancestorChecks) != 0 || len(f.git.fastForwarded) != 0 {
+		t.Fatalf("Open = %v, cuts %v, ancestry %v, fast-forwards %v; want one cut and no advance", err, f.git.created, f.git.ancestorChecks, f.git.fastForwarded)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opOpen,
+		Message: "the reopened merged workspace's branch was just cut at its parent's tip; there is nothing to advance"}); !ok {
+		t.Fatalf("no INFO record of the skipped advance: %+v", f.log.logger.Records())
+	}
+}
+
+func TestOpenOfAWorkspaceWhoseParentMovedPastItsRecutStillAdvances(t *testing.T) {
+	// Arrange: the parent moved between the cut and the open's next step.
+	f := newFixture(t)
+	ws := recutWorkspace(t, f, "tip", "later-tip")
+
+	// Act.
+	err := f.verbs.Open(context.Background(), "w1", nil)
+
+	// Assert.
+	if err != nil || !slices.Equal(f.git.fastForwarded, []string{ws.Dir + "->" + ws.ParentBranch}) {
+		t.Fatalf("Open = %v, fast-forwards %v; want the advance", err, f.git.fastForwarded)
+	}
+}
+
+func TestOpenThatCannotReadARecutBranchsTipFailsLoudly(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	ws := recutWorkspace(t, f, "tip", "tip")
+	f.git.resolveErrFor = map[string]error{"refs/heads/" + ws.ParentBranch: errors.New("git exploded")}
+
+	// Act.
+	err := f.verbs.Open(context.Background(), "w1", nil)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "git exploded") || len(f.db.reopened) != 0 {
+		t.Fatalf("Open = %v, reopened %v; want the failure and nothing reopened", err, f.db.reopened)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opOpen,
+		Message: "could not read whether the recut branch is at its parent's tip"}); !ok {
+		t.Fatalf("no ERROR record: %+v", f.log.logger.Records())
+	}
+}
+
 func TestOpenAdvancesAMergedWorkspaceOnlyFromInsideItsParent(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

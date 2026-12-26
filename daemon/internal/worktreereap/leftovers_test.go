@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/worktreedir"
 	"zettel/daemon/internal/wsrecord"
 )
 
@@ -51,6 +52,21 @@ func TestALeftoverHoldingOnlyLogLinksIsRemoved(t *testing.T) {
 	}
 	if len(w.records("info", opLeftover)) != 1 {
 		t.Fatalf("leftover INFO records = %v, want one", w.records("info", opLeftover))
+	}
+}
+
+func TestTheReadyWorktreesDirectoryIsNeverALeftover(t *testing.T) {
+	// Arrange: even one shaped exactly like a leftover.
+	w := newWorld(t)
+	w.addRepo("repo")
+	dir := w.leftover(worktreedir.ReadyDirName, ".claude/emacs/daemon.log")
+
+	// Act.
+	report := w.sweep()
+
+	// Assert.
+	if _, err := os.Lstat(dir); err != nil || len(report.Leftovers) != 0 || report.Kept[keepNotLeftover] != 0 {
+		t.Fatalf("the ready worktrees' directory = %v, report %+v; want it passed over", err, report)
 	}
 }
 

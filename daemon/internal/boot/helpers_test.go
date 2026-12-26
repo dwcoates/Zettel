@@ -374,6 +374,11 @@ type harness struct {
 	// settleLeavesOpen has the settlement close nothing, as it does while an
 	// interrupted move of the workspace stands.
 	settleLeavesOpen bool
+	// vacated are the repositories whose ready worktrees the boot removed, and
+	// vacationsReleased how many of them it let go again; vacateErr fails it.
+	vacated           []string
+	vacationsReleased int
+	vacateErr         error
 	// repoDir is the repository every registered workspace belongs to. It is
 	// a directory of its own that outlives every workspace directory a test
 	// removes: a worktree's removal is not its repository's, and a
@@ -548,6 +553,10 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 				return false, nil
 			}
 			return false, db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned})
+		},
+		VacateRepository: func(_ context.Context, repoDir string) (func(), error) {
+			h.vacated = append(h.vacated, repoDir)
+			return func() { h.vacationsReleased++ }, h.vacateErr
 		},
 		Layout:     layout,
 		DB:         db,

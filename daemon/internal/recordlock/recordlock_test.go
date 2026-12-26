@@ -670,3 +670,110 @@ func TestAHeldFileIsWrittenAndReadWithoutDroppingItsLock(t *testing.T) {
 		t.Fatalf("held by %d after the write and read, want this process (%d)", holder, os.Getpid())
 	}
 }
+
+func TestAwaitExistingTakesTheLockOnceItsHolderLetsGo(t *testing.T) {
+	// Arrange
+	path := lockPath(t)
+	held := mustTake(t, path)
+	type answer struct {
+		rec *Record
+		err error
+	}
+	got := make(chan answer, 1)
+
+	// Act
+	go func() {
+		rec, err := AwaitExisting(context.Background(), path)
+		got <- answer{rec, err}
+	}()
+	if err := held.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	taken := <-got
+	if taken.err != nil {
+		t.Fatalf("AwaitExisting = %v, want the lock", taken.err)
+	}
+	if _, _, err := TryExistingExclusive(path); !errors.Is(err, ErrWouldBlock) {
+		t.Fatalf("a second take = %v, want it refused while the awaited lock is held", err)
+	}
+	if err := taken.rec.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAwaitExistingOfAFileThatIsGoneIsNotExist(t *testing.T) {
+	tests := []struct {
+		name string
+		// end is what the holder does to its file before it lets go; nil for a
+		// file that never stood.
+		end func(path string) error
+	}{
+		{name: "it never stood"},
+		{name: "its holder removed it", end: os.Remove},
+		{name: "its holder renamed it", end: func(path string) error { return os.Rename(path, path+".next") }},
+		{name: "another file took its name", end: func(path string) error {
+			return errors.Join(os.Remove(path), os.WriteFile(path, nil, 0o644))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the wait opens the file before the holder ends it, by
+			// blocking on the descriptor the package opens first.
+			path := lockPath(t)
+			if tt.end == nil {
+				if rec, err := AwaitExisting(context.Background(), path); !errors.Is(err, os.ErrNotExist) || rec != nil {
+					t.Fatalf("AwaitExisting = %v, %v; want os.ErrNotExist", rec, err)
+				}
+				return
+			}
+			held := mustTake(t, path)
+			f, err := OpenExisting(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got := make(chan error, 1)
+			go func() {
+				rec, err := awaitOpened(context.Background(), f, path)
+				got <- errors.Join(err, rec.Release())
+			}()
+			if err := errors.Join(tt.end(path), held.Release()); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			if err := <-got; !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("AwaitExisting = %v, want os.ErrNotExist", err)
+			}
+		})
+	}
+}
+
+func TestAwaitExistingGivesUpAtItsContextsEndAndKeepsNothing(t *testing.T) {
+	// Arrange
+	path := lockPath(t)
+	held := mustTake(t, path)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	rec, err := AwaitExisting(ctx, path)
+
+	// Assert: what the abandoned wait is granted later it lets go of.
+	if !errors.Is(err, context.Canceled) || rec != nil {
+		t.Fatalf("AwaitExisting = %v, %v; want its context's end", rec, err)
+	}
+	if err := held.Release(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := AwaitExisting(context.Background(), path)
+	if err != nil {
+		t.Fatalf("a later wait = %v, want the lock", err)
+	}
+	if err := next.Release(); err != nil {
+		t.Fatal(err)
+	}
+}

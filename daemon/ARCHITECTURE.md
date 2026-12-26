@@ -353,7 +353,6 @@ wave (kicked).
 type Git interface {
   DefaultBranch(ctx, repoDir string) (string, error)
   ResolveRef(ctx, repoDir, ref string) (sha string, err error)
-  CreateWorktree(ctx, repoDir, branch, baseRef, worktreeDir string) error
   RemoveWorktree(ctx, repoDir, worktreeDir string) error
   Nuke(ctx, repoDir, worktreeDir, branch string) error         // force both
   CommonDir(ctx, dir string) (string, error)                    // canonicalized (symlinks resolved)
@@ -693,11 +692,12 @@ idempotent by the resolved main-worktree dir, answering whether the registry
 already held it; it republishes the roster so the new repository's EMPTY
 section draws), `ForgetRepository` and `ForgetRepositoriesUnder` (the undo for
 it: every refusal judged first, then each repository's sessions stood down
-and its records deleted in one `wsm.ForgetRepository` transaction, sharing
-`RetireRepository`'s body; no file touched), `CreateProject` (a NEW project from the sidebar's form:
+and its ready-made worktrees removed, then its records deleted in one
+`wsm.ForgetRepository` transaction, sharing `RetireRepository`'s body; no file
+of the user's touched), `CreateProject` (a NEW project from the sidebar's form:
 the directory under `~/workspace` or `$MULTI_REPO_ROOT`, `gitclient.Init`
 and `CommitEmpty`, then `RegisterRepository`; any refusal or failure after
-the directory exists removes it), `Create` (standard + one-shot; a one-shot with `SourceBranch` is a LANDING CHILD, its branch cut with `git worktree add -b` at that branch's tip, carrying its `wsm.LandingEffects`; slug from the
+the directory exists removes it), `Create` (standard + one-shot; a one-shot with `SourceBranch` is a LANDING CHILD, its branch cut at that branch's tip, carrying its `wsm.LandingEffects`; slug from the
 initial prompt via the naming rule; branch; worktree; layout facts recorded;
 registration only after materialization; the shim spawned beside the admission,
 the roster and the prompt's composing (`internal/workspace/spawnahead.go`)
