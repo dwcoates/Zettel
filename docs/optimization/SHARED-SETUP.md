@@ -57,9 +57,10 @@ samples). The rows overlap.
    tests" below.
 5. **Fewer fresh daemons, among the tests that stay.** Done 2026-12-26. The
    daemon integration units cost about 390 CPU-seconds a gate run before the
-   tier moves landed, 53 to 88 after them, and 39 in the first reading after
-   `cheap-test-harness`. Most of that fall is `test-tier-moves`'s. The goal is
-   under 20, not yet read after this item.
+   tier moves landed, 46 to 61 after them, 36 to 39 after `cheap-test-harness`,
+   and 23 to 27 after this item. Most of that fall is `test-tier-moves`'s. The
+   goal of under 20 is not met: about 15 is the daemons', whose profile is below,
+   and no single cause is left to take.
    - Share the canonical daemon: the scenario goldens' one case, and the feed
      paging, login terminal and fork cases, which `test-tier-moves` moved there.
    - Share one group daemon, one at a time: the desktop banner, the persistent
