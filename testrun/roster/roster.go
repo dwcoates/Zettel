@@ -339,8 +339,7 @@ type Program struct {
 	// Module is the Go module directory, relative to the Zettel module
 	// root; Package is the package built, relative to Module.
 	Module, Package string
-	// Links are the -X bindings the build sets, each pointing a variable at
-	// another program of the same run.
+	// Links are the -X bindings the build sets.
 	Links []ProgramLink
 	// Fake marks harness scaffolding rather than a system under test. A
 	// coverage run never instruments one: a fake inherits the environment of
@@ -350,18 +349,39 @@ type Program struct {
 }
 
 // ProgramLink binds the package variable Var, at link time, to the path of the
-// run's program Program.
+// run's program Program, or to Value. Exactly one of the two is set.
 type ProgramLink struct {
 	Var     string
 	Program string
+	// Value is what Var holds when it names no program of the run: a path no
+	// file can hold, which keeps a build off a host tool, or the bare name of
+	// a stand-in only a test's own PATH holds.
+	Value string
 }
 
+// Flag is the link as the linker's -X flag, for a run that keeps its programs
+// in PROGRAMSDIR.
+func (l ProgramLink) Flag(programsDir string) string {
+	if l.Program != "" {
+		return "-X " + l.Var + "=" + filepath.Join(programsDir, l.Program)
+	}
+	return "-X " + l.Var + "=" + l.Value
+}
+
+// noGitHub and noSlack keep a test build's `gh` and `gns` off the host: each
+// is a path no file can hold.
+var (
+	noGitHub = ProgramLink{Var: "zettel/daemon/internal/ghclient.ghBinary", Value: "/dev/null/no-github-in-tests"}
+	noSlack  = ProgramLink{Var: "zettel/daemon/internal/gnsclient.gnsBinary", Value: "/dev/null/no-slack-in-tests"}
+)
+
 // Programs is every program a run may build. A test build of the daemon runs
-// the mocked git by construction (its gitclient seam, the daemon's integration
-// harness's MockedGitLink).
+// the mocked git and reaches neither GitHub nor Slack by construction. Each
+// program's links are the ones the daemon's integration harness gives its own
+// build of it (harness.MockedGitLink and its neighbors), which its tests hold.
 var Programs = []Program{
 	{Name: "zettel", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel",
-		Links: []ProgramLink{{Var: "zettel/daemon/internal/gitclient.gitBinary", Program: "git"}}},
+		Links: []ProgramLink{{Var: "zettel/daemon/internal/gitclient.gitBinary", Program: "git"}, noGitHub, noSlack}},
 	{Name: "fakeshim", Owner: "daemon", Module: "daemon", Package: "./integration/fakeshim", Fake: true},
 	{Name: "git", Owner: "daemon", Module: "daemon", Package: "./integration/fakegit/git", Fake: true},
 	{Name: "shim-store", Owner: "store", Module: "agent-shim/shim-store", Package: "."},
@@ -378,6 +398,11 @@ var Programs = []Program{
 	// git as the daemon is.
 	{Name: "zettel-resources", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-resources",
 		Links: []ProgramLink{{Var: "zettel/daemon/internal/gitclient.gitBinary", Program: "git"}}},
+	// The Watcher's gh is a script its test writes and puts on its PATH
+	// (harness.ScriptedGitHub), under a name no host holds, so a Watcher given
+	// no script reaches nothing.
+	{Name: "zettel-watcher", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-watcher",
+		Links: []ProgramLink{{Var: "zettel/daemon/internal/ghclient.ghBinary", Value: "zettel-scripted-gh"}, noSlack}},
 }
 
 // CoverageSystems are the suites whose code is a system the coverage
@@ -546,7 +571,7 @@ var Suites = []Suite{
 	{Name: "daemon", Kind: GoModule, Path: "daemon",
 		IntegrationTags: "integration", IntegrationPackages: "./integration",
 		TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
-		Programs:     map[string][]string{"integration": {"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
+		Programs:     map[string][]string{"integration": {"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources", "zettel-watcher"}},
 		// EACH PACKAGE IS REUSED ON ITS OWN, keyed on the build graph `go list
 		// -deps -test` names for it; what its tests read beyond that graph is
 		// declared per package, and every other read in the checkout is
@@ -554,7 +579,7 @@ var Suites = []Suite{
 		Reuse: &Reuse{Units: daemonUnitInputs,
 			// The mocked git's link is tested on a main package that only the
 			// build's overlay holds, and go looks for its directory on disk
-			// (integration/harness, TestTheMockedGitLinkReachesTheSeam).
+			// (integration/harness, TestTheTestLinksReachTheirSeams).
 			Lookups: []string{"daemon/seamprobe"}}},
 	{Name: "sidecar", Kind: GoModule, Path: "agent-shim/claude/shim-sidecar", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs: map[string][]string{"integration": {"shim-claude-sidecar"}},

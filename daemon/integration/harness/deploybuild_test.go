@@ -30,6 +30,7 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 		realChess      bool
 		realNewsDigest bool
 		realResources  bool
+		realWatcher    bool
 		service        string
 		want           func(store, sidecar, tests string) string
 	}{
@@ -41,6 +42,10 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 			want: func(_, _, _ string) string { return fakeServiceBinary("shim-store") }},
 		{name: "no real sidecar stages the placeholder", service: "shim-claude-sidecar",
 			want: func(_, _, _ string) string { return fakeServiceBinary("shim-claude-sidecar") }},
+		{name: "a real Watcher is staged as a link to its binary", realWatcher: true, service: "zettel-watcher",
+			want: func(_, _, _ string) string { return "the real Watcher\n" }},
+		{name: "no real Watcher stages the placeholder", service: "zettel-watcher",
+			want: func(_, _, _ string) string { return fakeServiceBinary("zettel-watcher") }},
 		{name: "learn stages the placeholder beside real services", real: true, service: "learn",
 			want: func(_, _, _ string) string { return fakeServiceBinary("learn") }},
 		{name: "a real test service is staged as a link to its binary", realTests: true, service: "zettel-tests",
@@ -109,6 +114,9 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 			if tc.realResources {
 				src.Resources = writeStandIn(t, dir, "real-resources", "the real Resource Manager\n")
 			}
+			if tc.realWatcher {
+				src.Watcher = writeStandIn(t, dir, "real-watcher", "the real Watcher\n")
+			}
 			b := NewFakeDeployBuilder(t, filepath.Join(dir, "bin"), src)
 			b.Stage(DeployCurrent)
 			out := filepath.Join(dir, "staging")
@@ -152,6 +160,7 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 		Chessboard: writeStandIn(t, dir, "real-chessboard", "the real chess board service\n"),
 		NewsDigest: writeStandIn(t, dir, "real-newsdigest", "the real news digest service\n"),
 		Resources:  writeStandIn(t, dir, "real-resources", "the real Resource Manager\n"),
+		Watcher:    writeStandIn(t, dir, "real-watcher", "the real Watcher\n"),
 	}
 	b := NewFakeDeployBuilder(t, filepath.Join(dir, "bin"), src)
 	b.Stage(DeployCurrent)
@@ -173,6 +182,7 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 		filepath.Join(out, "cache-bin", buildreport.ServiceChessboard):     src.Chessboard,
 		filepath.Join(out, "cache-bin", buildreport.ServiceNewsDigest):     src.NewsDigest,
 		filepath.Join(out, "cache-bin", buildreport.ServiceResources):      src.Resources,
+		filepath.Join(out, "cache-bin", buildreport.ServiceWatcher):        src.Watcher,
 	} {
 		a, err := os.Stat(staged)
 		if err != nil {
@@ -295,7 +305,8 @@ func TestPlaceholderServicesAreTheOnesNoWorldRunsForReal(t *testing.T) {
 		{name: "a real chess board service", sources: DeploySources{Chessboard: "/bin/chessboard"}, want: []string{buildreport.ServiceStore, buildreport.ServiceSidecar, buildreport.ServiceLearn, buildreport.ServiceWatcher, buildreport.ServiceTests, buildreport.ServicePersistentWifi, buildreport.ServiceLogin, buildreport.ServiceNewsDigest, buildreport.ServiceResources}},
 		{name: "a real news digest service", sources: DeploySources{NewsDigest: "/bin/newsdigest"}, want: []string{buildreport.ServiceStore, buildreport.ServiceSidecar, buildreport.ServiceLearn, buildreport.ServiceWatcher, buildreport.ServiceTests, buildreport.ServicePersistentWifi, buildreport.ServiceLogin, buildreport.ServiceChessboard, buildreport.ServiceResources}},
 		{name: "a real Resource Manager", sources: DeploySources{Resources: "/bin/resources"}, want: []string{buildreport.ServiceStore, buildreport.ServiceSidecar, buildreport.ServiceLearn, buildreport.ServiceWatcher, buildreport.ServiceTests, buildreport.ServicePersistentWifi, buildreport.ServiceLogin, buildreport.ServiceChessboard, buildreport.ServiceNewsDigest}},
-		{name: "every service real but learn and the Watcher", sources: DeploySources{Store: "/bin/store", Sidecar: "/bin/sidecar", Tests: "/bin/tests", Wifi: "/bin/wifi", Login: "/bin/login", Chessboard: "/bin/chessboard", NewsDigest: "/bin/newsdigest", Resources: "/bin/resources"}, want: []string{buildreport.ServiceLearn, buildreport.ServiceWatcher}},
+		{name: "a real Watcher", sources: DeploySources{Watcher: "/bin/watcher"}, want: []string{buildreport.ServiceStore, buildreport.ServiceSidecar, buildreport.ServiceLearn, buildreport.ServiceTests, buildreport.ServicePersistentWifi, buildreport.ServiceLogin, buildreport.ServiceChessboard, buildreport.ServiceNewsDigest, buildreport.ServiceResources}},
+		{name: "every service real but learn", sources: DeploySources{Store: "/bin/store", Sidecar: "/bin/sidecar", Tests: "/bin/tests", Wifi: "/bin/wifi", Login: "/bin/login", Chessboard: "/bin/chessboard", NewsDigest: "/bin/newsdigest", Resources: "/bin/resources", Watcher: "/bin/watcher"}, want: []string{buildreport.ServiceLearn}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -102,6 +102,8 @@ daemon/
                    polls, sha256 fired ledger, first-read baseline, one backlogged intake per fired binding)
     prwatch/       [the Watcher service's] pull requests, GitHub merge queues and workflow runs followed by
                    polling, each notice submitted through the daemon's host service
+    sqlfile/       makes a SQLite file whole, one process at a time: filled at a name beside its own, then
+                   moved there
     watcherstore/  [the Watcher service's] its own watcher.db, the daemon's wsm.db attached read-only
     watcherserver/ [the Watcher service's] watcher.v1.Watcher, the API the daemon passes verbs through to
     watcherhost/   [the Watcher service's] the daemon's host service as the Watcher calls it (composer, ids)
@@ -172,6 +174,7 @@ lease) and at the shim client.
   listener is bound, removed on orderly exit. A joining daemon writes it only
   once it owns every workspace.
 - `wsm.db` — the fresh WSM database (old `state.db` is abandoned in place).
+  The daemon makes it whole, so the file never appears before its tables do.
 - `logs/daemon.run.log` (+ rotated backups) — the restart-scoped run log.
 - `sock/<workspace-id>.sock` — per-workspace shim UDS. Keep the path short
   (macOS `sun_path` is 104 bytes): the state root may be long, so the daemon

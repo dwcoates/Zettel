@@ -56,6 +56,8 @@ func startProfiled(t *testing.T, dir, onSignal string) *exec.Cmd {
 	t.Helper()
 	script := fmt.Sprintf(`p="$1/daemon-$$.cpu.pprof"; trap '%s' WINCH; : > "$p.unfinished"; echo ready; while read x; do :; done`, onSignal)
 	cmd := exec.Command("/bin/bash", "-c", script, "bash", dir)
+	// It leads a process group, as the daemon does, which is what Kill kills.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +147,26 @@ func TestFinishExitProfilesHasEachProcessWriteItsOwn(t *testing.T) {
 				t.Fatalf("the finished profile stands: %v", err == nil)
 			}
 		})
+	}
+}
+
+// A KILLED DAEMON KEEPS ITS PROFILE: Go writes nothing of a CPU profile before
+// its stop, so a kill used to leave an empty file.
+func TestKillKeepsTheProfileOfTheDaemonItKills(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	d := &Daemon{t: t, daemonProc: newDaemonProc(startProfiled(t, dir, `mv "$p.unfinished" "$p"`))}
+	d.exitProfileDir = dir
+
+	// Act
+	d.Kill()
+
+	// Assert
+	if !d.reaped() {
+		t.Fatal("the daemon still stands, want it killed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", d.PID()))); err != nil {
+		t.Fatalf("the killed daemon's finished profile: %v", err)
 	}
 }
 

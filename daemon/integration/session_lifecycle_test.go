@@ -3,9 +3,11 @@
 package integration
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
@@ -17,8 +19,9 @@ import (
 // the daemon was SIGKILLed, so it handed nothing over and wrote no intent
 // manifest. One workspace's shim survived it, its turn still running, and is
 // adopted as it stands; the other's shim died with the daemon, and its
-// conversation is brought back unasked. What each workspace is owed is a case
-// of its own.
+// conversation is brought back unasked. The state it left is one no daemon has
+// stated it is alone on, as an older build leaves it. What each workspace is
+// owed is a case of its own.
 func TestCrashBootAdoptsARunningShimWithoutASecondSpawn(t *testing.T) {
 	t.Parallel()
 	// Arrange: a workspace mid-turn, and one whose only turn ended.
@@ -38,6 +41,11 @@ func TestCrashBootAdoptsARunningShimWithoutASecondSpawn(t *testing.T) {
 	// a successor boots with the streams a running Emacs and page hold.
 	survivor.d.Kill()
 	killShim(t, dead, dead.shim)
+	survivor.d.WithDB(func(db *sql.DB) {
+		if _, err := db.Exec(`UPDATE layout SET alone_through = NULL; DELETE FROM stored_row_moves`); err != nil {
+			t.Fatalf("take back the statement that a daemon is alone: %v", err)
+		}
+	})
 	d := harness.StartDaemon(t, survivor.d.SuccessorOpts())
 	for _, f := range []*fixture{survivor, dead} {
 		f.d, f.host, f.web = d, d.WatchHost(f.ws), d.WatchWeb(f.ws)
@@ -88,6 +96,13 @@ func TestCrashBootAdoptsARunningShimWithoutASecondSpawn(t *testing.T) {
 		awaitRoster(t, d, roster, "the roster row serving", rosterServing(dead))
 		expectSessionHealthy(t, d, dead)
 	})
+	// What the move does to each row is internal/wsm's to prove; that a boot
+	// says it is alone and then runs the move is proven here alone.
+	t.Run("the boot states it is alone and moves the rows an older build stored", func(t *testing.T) {
+		d.AwaitOwnRunLogRecord("the finished move of the stored rows", func(r harness.LogRecord) bool {
+			return r.Operation == "daemon.wsm.move_merge_tests_run_outputs" && r.Message == "moved every stored feed row to its newer form"
+		})
+	})
 }
 
 func TestRestartWorkspaceReapsTheOldShimBeforeResumingOnTheNew(t *testing.T) {
@@ -98,6 +113,11 @@ func TestRestartWorkspaceReapsTheOldShimBeforeResumingOnTheNew(t *testing.T) {
 	f.d.ExpectWorkspaceRestartWarnings()
 	f.shim.ExpectStartSession()
 	oldPID := f.shim.Info().PID
+	const high = conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH
+	picked, err := f.d.Client().SetEffort(f.d.Ctx(), connect.NewRequest(&zettelv1.SetEffortRequest{Workspace: f.ws, Effort: high}))
+	if err != nil || picked.Msg.GetSuccess() == nil {
+		t.Fatalf("SetEffort(high) = (%v, %v), want a success", picked, err)
+	}
 
 	// Act: a restart is immediate, with nothing to wait on.
 	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
@@ -109,6 +129,12 @@ func TestRestartWorkspaceReapsTheOldShimBeforeResumingOnTheNew(t *testing.T) {
 	resume := f.d.ShimAt(prelaunchControlSocket(f.d, f.ws, 1)).ExpectStartSession()
 	if resume.GetResume() == nil {
 		t.Fatalf("StartSession on the prelaunched shim = %v, want a resume source", resume)
+	}
+
+	// Assert: the topbar's resolver recorded the pick and the session start read
+	// it, two components joined by the record alone.
+	if resume.GetEffort() != high {
+		t.Fatalf("the resume states effort %v, want the picked high", resume.Effort)
 	}
 
 	// Assert: by the time that resume arrived, the old process was ALREADY

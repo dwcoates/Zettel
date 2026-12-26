@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -88,10 +87,9 @@ func Open(ctx context.Context, path, daemonPath string, log dlog.Logger) (*Store
 	}
 	fresh := false
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if err := create(ctx, path, daemonPath, log); err != nil {
+		if fresh, err = create(ctx, path, daemonPath, log); err != nil {
 			return nil, err
 		}
-		fresh = true
 	} else if err != nil {
 		return nil, fmt.Errorf("watcherstore: stat %s: %w", path, err)
 	}
@@ -219,9 +217,6 @@ func requireOpenSubscriber(ctx context.Context, tx *sql.Tx, ws WorkspaceID, life
 	}
 	return nil
 }
-
-// stateDir is where the file lives, for the temporary build (create.go).
-func stateDir(path string) string { return filepath.Dir(path) }
 
 // dropDeadInTx deletes SUBSCRIBER's rows of TABLE that WHERE (over ARGS)
 // selects and that belong to a life other than LIFE, the subscriber's current

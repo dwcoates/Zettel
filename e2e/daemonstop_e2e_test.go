@@ -16,20 +16,16 @@
 //     since removed).
 //
 // This file covers (1) against the real thing: the real store, the real
-// sidecar, a real daemon and the real Node shim with its real `shim-lock`
-// children. It deliberately does NOT drive Emacs — the leak belongs to the
+// sidecar, a real daemon and the real Node shim holding its real kernel
+// locks. It deliberately does NOT drive Emacs — the leak belongs to the
 // daemon, and asserting it here isolates the subject from the editor.
 package e2e
 
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -79,7 +75,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 		return r.GetPermission().GetOpen() != nil
 	})
 	before := w.StrayPIDs()
-	holders := lockHolders(t, w)
+	locks := heldLocks(t, w)
 	if len(before) < 2 {
 		t.Fatalf("only %d process(es) name this world's state root before the stop (%v); the daemon and at least one shim were expected, so this test could pass without reclaiming anything", len(before), before)
 	}
@@ -113,13 +109,15 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	if left := awaitWorldStraysGone(t, w, straySettleBound); len(left) > 0 {
 		t.Fatalf("the host's stop left %d process(es) alive: %v — a shim outliving its daemon keeps ~95 MiB resident and holds the workspace lock that refuses the next session", len(left), left)
 	}
-	// THE LOCK HOLDERS ARE NO STRAY: they name the lock directory, which is
-	// beside the state root and not in it, so the listing above cannot see one
-	// that outlived its shim.
+	// THE LOCKS ARE ASKED FOR THEMSELVES: the shim holds them on descriptors of
+	// its own, so a process that inherited one would keep the lock past the
+	// shim's end, and the listing above names no lock.
 	settling, cancelSettling := grantedclock.WithBound(context.Background(), straySettleBound)
 	defer cancelSettling()
-	if err := stack.AwaitPIDsGone(settling, holders); err != nil {
-		t.Fatalf("the host's stop left a lock holder of the shim's alive, which refuses the next session: %v", err)
+	for _, lock := range locks {
+		if err := harness.AwaitShimLockFree(settling, lock); err != nil {
+			t.Fatalf("the host's stop left a lock of the shim's held, which refuses the next session: %v", err)
+		}
 	}
 	// The store and the sidecar are the test's OWN and were spared from the
 	// stray key, so their survival has to be stated separately: a stop that
@@ -135,25 +133,22 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	assertNoWarningInAnySystemLog(t, w)
 }
 
-// lockHolders answers the `shim-lock` processes holding W's kernel locks: the
-// real shim's children, one for its workspace and one for its session.
-func lockHolders(t *testing.T, w *stack.World) []int {
+// heldLocks answers the kernel locks the real shim of W's live session holds:
+// its workspace's and its session's.
+func heldLocks(t *testing.T, w *stack.World) []string {
 	t.Helper()
-	var pids []int
-	for _, lock := range []string{"workspace", "session"} {
-		out, err := exec.Command("pgrep", "-f", regexp.QuoteMeta(w.LockDir)+"/"+lock+"-").Output()
+	var locks []string
+	for _, kind := range []string{"workspace", "session"} {
+		held, err := harness.HeldShimLocks(w.LockDir, kind)
 		if err != nil {
-			t.Fatalf("no process holds the %s lock of a live session in %s: %v", lock, w.LockDir, err)
+			t.Fatalf("read the %s locks: %v", kind, err)
 		}
-		for _, field := range strings.Fields(string(out)) {
-			pid, err := strconv.Atoi(field)
-			if err != nil {
-				t.Fatalf("pgrep answered %q, want pids: %v", out, err)
-			}
-			pids = append(pids, pid)
+		if len(held) == 0 {
+			t.Fatalf("no %s lock of a live session is held in %s", kind, w.LockDir)
 		}
+		locks = append(locks, held...)
 	}
-	return pids
+	return locks
 }
 
 // assertNoWarningInAnySystemLog fails the test on every WARN or worse in ANY

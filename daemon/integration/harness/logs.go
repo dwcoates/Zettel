@@ -74,14 +74,10 @@ func (d *Daemon) WifiRunLogPath() string {
 }
 
 // WifiRunLog reads every record the persistent-wifi service wrote to its run
-// log. The service outlives the daemons over its state root, so unlike the
-// daemon's run log it is not scoped to one process.
+// log (serviceRunLog).
 func (d *Daemon) WifiRunLog() []LogRecord {
 	d.t.Helper()
-	if _, err := os.Stat(d.WifiRunLogPath()); err != nil {
-		return nil
-	}
-	return readLog(d.t, d.WifiRunLogPath())
+	return d.serviceRunLog(d.WifiRunLogPath())
 }
 
 // ResourcesRunLogPath is the Resource Manager's run log, under the state
@@ -91,14 +87,35 @@ func (d *Daemon) ResourcesRunLogPath() string {
 }
 
 // ResourcesRunLog reads every record the Resource Manager wrote to its run
-// log. The service outlives the daemons over its state root, so unlike the
-// daemon's run log it is not scoped to one process.
+// log (serviceRunLog).
 func (d *Daemon) ResourcesRunLog() []LogRecord {
 	d.t.Helper()
-	if _, err := os.Stat(d.ResourcesRunLogPath()); err != nil {
+	return d.serviceRunLog(d.ResourcesRunLogPath())
+}
+
+// WatcherRunLogPath is the Watcher's run log, under the state root's logs
+// directory beside the daemon's.
+func (d *Daemon) WatcherRunLogPath() string {
+	return filepath.Join(d.StateDir, "logs", "watcher.run.log")
+}
+
+// WatcherRunLog reads every record the Watcher wrote to its run log
+// (serviceRunLog); none for a test that starts no Watcher.
+func (d *Daemon) WatcherRunLog() []LogRecord {
+	d.t.Helper()
+	return d.serviceRunLog(d.WatcherRunLogPath())
+}
+
+// serviceRunLog reads every record one of the daemon's services wrote to its
+// run log at PATH, none when it wrote no log. A service outlives the daemons
+// over its state root, so unlike the daemon's run log it is not scoped to one
+// process.
+func (d *Daemon) serviceRunLog(path string) []LogRecord {
+	d.t.Helper()
+	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	return readLog(d.t, d.ResourcesRunLogPath())
+	return readLog(d.t, path)
 }
 
 // WorkspaceLogPath is one of a workspace's per-workspace log sinks
@@ -735,25 +752,6 @@ func ShimLoggedRequest(t testing.TB, workspaceDir, rpc string, into proto.Messag
 		found = true
 	}
 	return found
-}
-
-// AwaitShimLoggedRequestMatching waits for the LAST request the fake shim
-// recorded for a verb to satisfy the predicate, leaving it decoded in `into`.
-//
-// It exists for the verbs a workspace sees TWICE — a session started, parked,
-// and started again — where "a request was logged" is already true of the
-// EARLIER one, and only the request's own content tells the two apart. Waiting
-// on the durable log rather than on a live control socket is also what makes
-// such a wait survive a shim whose second life the daemon may end at any
-// moment.
-func (d *Daemon) AwaitShimLoggedRequestMatching(workspaceDir, rpc, what string, into proto.Message, pred func() bool) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	check := func() bool { return ShimLoggedRequest(d.t, workspaceDir, rpc, into) && pred() }
-	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
-		d.t.Fatalf("waiting for %s (the shim's last logged %s request): %v", what, rpc, grantedclock.Explain(wait))
-	}
 }
 
 // ClientLogPath is the sink ClientLog persists a webview's records to.

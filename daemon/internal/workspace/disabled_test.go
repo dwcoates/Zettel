@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -46,6 +47,9 @@ func TestSetDisabledDisableEndsTheSessionAndDrawsTheRow(t *testing.T) {
 			}
 			if len(f.feed.synthesized) == 0 || f.feed.synthesized[0].GetWorkspaceDisabled().GetNotice().GetText() != DisabledNotice {
 				t.Fatalf("rows = %v, want the disabled notice", f.feed.synthesized)
+			}
+			if !slices.Equal(f.fleet.fences, []string{"fence w1", "release w1"}) {
+				t.Fatalf("fences = %v, want the starts fenced for the stop and released, or an enabled workspace never starts again", f.fleet.fences)
 			}
 			if len(f.disabledEdges) != 1 {
 				t.Fatalf("keeper edges = %v, want one", f.disabledEdges)

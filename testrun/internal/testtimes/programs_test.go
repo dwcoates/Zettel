@@ -23,6 +23,7 @@ func TestProgramFoldsEveryExecutableIntoTheClosedVocabulary(t *testing.T) {
 		{"zettel-login", ProgramDaemon},
 		{"zettel-chessboard", ProgramDaemon},
 		{"zettel-resources", ProgramDaemon},
+		{"zettel-watcher", ProgramDaemon},
 		{"lsregister", ProgramOther},
 		{"", ProgramOther},
 	}

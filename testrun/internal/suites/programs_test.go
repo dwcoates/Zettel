@@ -44,7 +44,9 @@ func TestTheDaemonProgramIsLinkedToTheRunsMockedGit(t *testing.T) {
 	if err != nil || len(specs) != 1 {
 		t.Fatalf("specs = %v, %v", specs, err)
 	}
-	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git",
+	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git" +
+		" -X zettel/daemon/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" +
+		" -X zettel/daemon/internal/gnsclient.gnsBinary=/dev/null/no-slack-in-tests",
 		"-o", "/w/programs/zettel", "./cmd/zettel"}
 	if !reflect.DeepEqual(specs[0].Argv, want) || specs[0].Dir != "/m/daemon" {
 		t.Fatalf("spec = %v in %s, want %v in /m/daemon", specs[0].Argv, specs[0].Dir, want)
@@ -197,8 +199,8 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 			[]string{"go", "build", "-buildvcs=false", "-ldflags=-w", "-o", "/w/programs/shim-store", "."}},
 		{"a program without links keeps DWARF on request, with no -ldflags", "shim-store", true,
 			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-o", "/w/programs/shim-store", "."}},
-		{"a linked program keeps its links and DWARF on request", "zettel", true,
-			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel", "./cmd/zettel"}},
+		{"a linked program keeps its links and DWARF on request", "zettel-resources", true,
+			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel-resources", "./cmd/zettel-resources"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,7 +229,7 @@ func TestEveryLinkInARunTakesItsFlagsFromLinkFlags(t *testing.T) {
 			// Arrange
 			var links []string
 			for _, link := range p.Links {
-				links = append(links, "-X "+link.Var+"=/w/programs/"+link.Program)
+				links = append(links, link.Flag("/w/programs"))
 			}
 
 			// Act

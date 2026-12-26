@@ -430,6 +430,10 @@ type Opts struct {
 	// e2e suite sets it; a successor daemon on its predecessor's fake store
 	// leaves it unset and shares that fake face.
 	RealStore bool
+	// GitHub starts the real Watcher beside this daemon, and is what its
+	// scripted `gh` answers (watcherservice.go). It needs DurableState. Nil
+	// starts none: the daemon's Watcher socket is served by nothing.
+	GitHub GitHubAnswers
 }
 
 // Daemon is one running zettel process and the client dialed to it.
@@ -818,6 +822,10 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		mainJS = opts.ShimMain
 	}
 	fakeBin := filepath.Join(root, "bin")
+	watcher := ""
+	if opts.GitHub != nil {
+		watcher = WatcherServiceBinary(t)
+	}
 	d.Deploy = NewFakeDeployBuilder(t, fakeBin, DeploySources{
 		ShimMain: mainJS, WebappDist: d.WebappDir,
 		Store: opts.ServiceBinaries.Store, Sidecar: opts.ServiceBinaries.Sidecar,
@@ -827,6 +835,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		Chessboard: ChessboardServiceBinary(t),
 		NewsDigest: NewsDigestServiceBinary(t),
 		Resources:  ResourcesServiceBinary(t),
+		Watcher:    watcher,
 	})
 	fakeClaude := NewFakeClaude(t, fakeBin)
 	d.LoginSocket = ensureLoginService(t, d, fakeClaude)
@@ -837,6 +846,9 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	d.Git.tagPinnedCheckout(d.Checkout)
 	InstallFakeGit(t, fakeBin)
 	d.ResourcesSocket = ensureResourcesService(t, d, root, fakeBin, opts.ExtraEnv)
+	if opts.GitHub != nil {
+		startWatcherService(t, d, root, opts.GitHub)
+	}
 
 	multiRoot := opts.MultiRepoRoot
 	if multiRoot == "" {
@@ -885,8 +897,8 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"--wifi-socket", d.WifiSocket,
 		// NO TEST DAEMON EVER DIALS THE OWNER'S WATCHER
 		// ($ZETTEL_HOME/sock/watcher.sock): its socket is a path of
-		// the state root's that no service serves, so a passed-through call
-		// is answered Unavailable, as a Watcher that is down is.
+		// the state root's, which only a test that scripts GitHub serves
+		// (watcherservice.go).
 		"--watcher-socket", WatcherSocketFor(d.StateDir),
 		"--login-socket", d.LoginSocket,
 		"--chessboard-socket", d.ChessboardSocket,
@@ -1067,11 +1079,11 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 }
 
 // awaitServing blocks until the daemon is actually SERVING, not merely
-// advertising. `daemon.addr` is written at boot step 6 and the state client is
-// opened at step 7, so a test that acts the instant the address appears can
-// reach a daemon whose wsm.db has no schema yet — which is how
-// `no such table: layout` surfaces from a WithDB read after an immediate Stop.
-// The run log's own serving record is the first moment every boot step is done.
+// advertising. `daemon.addr` is written at boot step 6 and the state is opened
+// at step 7, so a test that acts the instant the address appears can reach a
+// daemon that has no wsm.db yet, which a WithDB read after an immediate Stop
+// then does not find. The run log's own serving record is the first moment
+// every boot step is done.
 func (d *Daemon) awaitServing() {
 	d.t.Helper()
 	d.AwaitLogRecord(d.RunLogPath(), "the daemon's serving record", func(r LogRecord) bool {

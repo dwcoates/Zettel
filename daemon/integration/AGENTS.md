@@ -12,6 +12,7 @@ The daemon's integration suite. Two module-wide rules govern every test here (`A
 - Shim: the fake shim built from `fakeshim/`.
 - Store and sidecar: never started. `harness.Opts.ServiceBinaries` stays empty, and the harness states the services' build reports itself.
 - The store's read-only face: `fakestore/`, served by the harness on the read-only socket beside each daemon's store socket (`harness.serveFakeStore`), from the books the fake shims keep beside it. Every fake shim keeps its books there whenever they change and names its book (`main@<workspace>`) on every StartSession answer, so a workspace with no shim -- one at its cold gate -- shows its conversation as it does in production. A successor daemon carries its predecessor's store socket (`SuccessorOpts`), as the real store outlives every daemon.
+- The Watcher: started only for a test that sets `harness.Opts.GitHub`, since a daemon in memory has no state file for it to attach. It is then the real `zettel-watcher` over the daemon's own state file, linked with Slack off, and its `gh` answers from that option alone (`harness/watcherservice.go`).
 - Vendor: never reached. The fake shim speaks for it.
 
 A test that needs a real shim, store or sidecar belongs in `e2e/`.

@@ -57,7 +57,7 @@ func ProgramBuild(l Layout, p roster.Program, extra ...string) ([]string, string
 	argv = append(argv, gobuild.CompileFlags(l.DebugInfo)...)
 	var links []string
 	for _, link := range p.Links {
-		links = append(links, "-X "+link.Var+"="+filepath.Join(l.ProgramsDir(), link.Program))
+		links = append(links, link.Flag(l.ProgramsDir()))
 	}
 	argv = append(argv, gobuild.LinkFlags(l.DebugInfo, links...)...)
 	dir := filepath.Join(l.Repo, p.Module)

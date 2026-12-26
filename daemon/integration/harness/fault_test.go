@@ -167,14 +167,14 @@ func TestRecordFaultFailsExactlyWhatTheSweepFails(t *testing.T) {
 			// Arrange
 			d := newOwnerForViews(t, t)
 			d.ExpectWarnings(tc.declared...)
-			pid := viewPID
+			writer := viewPID
 			if tc.otherPID {
-				pid++
+				writer++
 			}
 			tc.record.PID = viewPID
 
 			// Act
-			cause := d.recordFault(pid, []LogRecord{tc.record})
+			cause := d.recordFault(map[int]string{writer: "the daemon"}, []LogRecord{tc.record})
 
 			// Assert
 			if tc.wantFault != (cause != nil) {

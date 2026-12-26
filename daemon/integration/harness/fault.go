@@ -19,10 +19,11 @@ import (
 //     closes when the daemon exits without the harness asking it to and not
 //     cleanly (a crash, a panic, a refused boot): no wait on that process can
 //     be satisfied any more;
-//   - each sweeper's RECORD latch (watchRecords, recordlatch.go) closes when the daemon writes
-//     a WARN or ERROR record that sweeper answers for and its test did not
-//     declare (ExpectWarnings): the test would fail at its cleanup sweep
-//     anyway, and the record is the failure's cause.
+//   - each sweeper's RECORD latch (watchRecords, recordlatch.go) closes when
+//     the daemon, or the Watcher a test started beside it, writes a WARN or
+//     ERROR record that sweeper answers for and its test did not declare
+//     (ExpectWarnings): the test would fail at its cleanup sweep anyway, and
+//     the record is the failure's cause.
 //
 // A closed latch cancels the context with its cause, so every wait ends at
 // once and grantedclock.Explain names the daemon's own record or exit rather

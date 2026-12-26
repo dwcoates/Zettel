@@ -99,11 +99,6 @@ type Profile struct {
 	// run out of either.
 	HibernateFailure      string `json:"hibernate_failure,omitempty"`
 	HibernateTurnInFlight bool   `json:"hibernate_turn_in_flight,omitempty"`
-	// HangStartSession makes StartSession never answer, waiting out the
-	// caller's context instead. It is a PROFILE rather than a scripted answer
-	// because the daemon's boot bring-up sends StartSession as its very first
-	// request, which a control-socket script would race.
-	HangStartSession bool `json:"hang_start_session,omitempty"`
 	// ResumeHistory is the conversation a RESUMED session already holds: each
 	// element is one binary-encoded conversation.v1 HistoryEntry, stated
 	// NEWEST FIRST as a producer serves a page. They seed the main agent's

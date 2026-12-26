@@ -166,7 +166,7 @@ func buildTemplate(ctx context.Context) (*sql.DB, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("wsm: open the in-memory schema template: %w", err), keeper.Close())
 	}
-	if err := s.createSchema(ctx); err != nil {
+	if err := s.createSchema(ctx, s.db()); err != nil {
 		return nil, errors.Join(fmt.Errorf("wsm: create the in-memory schema template: %w", err), s.db().Close(), keeper.Close())
 	}
 	templateKeeper = keeper
