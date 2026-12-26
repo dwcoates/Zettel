@@ -73,3 +73,44 @@ here. Focus, drag and drop and what a page reports as seen were not tried.
 The goal is less memory with no switch slower. The stop is WebKit's own wait at
 the moment a view joins a window, so no change to when Emacs asks for it removes
 it: put back early, it interrupts typing in place of the switch.
+
+## The two goals, read from the live system on 2026-12-26
+
+Every figure in this section is live, from the daemon's once-a-minute record of
+each web content process (`daemon.webfootprint`). Everything above is from a
+bench. The freed children landed at 08:18 on 2026-12-26 and the spare page, the
+last of this work's neighbors, at 09:26.
+
+| | 2026-12-17 to 12-23 | the 24 h before the landing | 08:30 to 10:18, after it |
+| --- | --- | --- | --- |
+| all web content processes, mean | 1.58 GB | 2.32 GB | 3.01 GB |
+| the same, p95 | 4.11 GB | 6.15 GB | 5.17 GB |
+| processes, mean | 10.6 | 12.8 | 16.4 |
+| workspace pages loaded over 10 min, mean | 181 MB | 188 MB | 212 MB |
+| the same, readings under 125 MB | 30% | 21% | none of 414 |
+
+A page loaded over 10 minutes includes the one shown, since the records before
+the landing do not tell it apart. After the landing it can be: pages hidden for
+over 10 minutes held 214 MB on average, and 169 MB from 09:38 on. None of the 371
+readings was under 125 MB.
+
+- **All pages together under 0.7 GB: NOT MET.** The mean went up, not down.
+- **A page not shown under 125 MB: NOT MET.**
+- **What of it is this work's: nothing that can be seen.** The freed children save
+  61 MB on a bench page after 1,200 pushes in an inactive window, and no live
+  figure shows it.
+- **How far the last column can be trusted.** It is under two hours, in which the
+  webapp was reloaded five times. Each reload loads pages anew, and 9.9 of the
+  16.4 processes were under 10 minutes old. So it does not show that the landing
+  made pages heavier. It does show that neither goal is near.
+
+What holds the rest:
+
+- **Two views that are never ended** held 0.6 GB between them from 09:38 on, most of
+  the goal by themselves: 488 and 209 MB at 10:18, both 20 hours old. They belong
+  to no workspace, so they are taken to be the sidebar and the view behind the
+  pages. A webapp reload keeps their process, and so its memory.
+- **The number of pages**: 11 loaded on average. At 125 MB each they alone would
+  be 1.4 GB, so the first goal cannot be met by smaller pages without fewer of
+  them.
+- **Pages just loaded**, 1.6 GB of the 3.0 in that window, from the day's landings.
