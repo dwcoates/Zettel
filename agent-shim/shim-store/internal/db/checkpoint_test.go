@@ -1831,6 +1831,35 @@ func TestCloseReportsADatabaseDescriptorThatWillNotClose(t *testing.T) {
 	s.assertLogged(t, "error", "closing the database file's descriptor failed")
 }
 
+// TestACommitBetweenTheReadingAndThePassDoesNotRestartTheLog pins what keeps
+// SQLite's WAL-reset bug out once a reading has found frames waiting: a commit in
+// the gap where the bug needs a restart is added to the same log, and the pass
+// copies it with the rest.
+func TestACommitBetweenTheReadingAndThePassDoesNotRestartTheLog(t *testing.T) {
+	// Arrange
+	d, _ := newFileStore(t)
+	writeOne(t, d, "waiting")
+	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
+		writeOne(t, d, "in-the-gap")
+		return d.passiveCheckpoint(c)
+	}
+
+	// Act
+	result, err := d.Checkpoint(ctx(), TriggerGrowth)
+
+	// Assert
+	if err != nil || result.restarted() || result.after.frames <= result.before.frames {
+		t.Fatalf("Checkpoint = %+v err=%v, want the commit added to the log the reading found", result, err)
+	}
+	if result.after.pending() != 0 || result.Checkpointed != int64(result.after.frames) {
+		t.Fatalf("the pass copied %d of %d frames, want every one", result.Checkpointed, result.after.frames)
+	}
+	var verdict string
+	if err := d.read.QueryRowContext(ctx(), `PRAGMA integrity_check`).Scan(&verdict); err != nil || verdict != "ok" {
+		t.Fatalf("integrity_check = %q err=%v, want ok", verdict, err)
+	}
+}
+
 // A second path that checkpoints would let the log restart under a pass, which
 // is SQLite's WAL-reset bug (see the top of checkpoint.go).
 func TestOnlyTheCheckpointJobsStatementCheckpoints(t *testing.T) {
