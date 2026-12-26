@@ -13,7 +13,7 @@
 // each switch it makes.
 //
 // A FIRST SWITCH MAY TAKE A SPARE (docs/optimization/SPARE-PAGE.md): a view
-// already loaded for no page, its bundle run and its boot held (spare.ts),
+// already loaded for no page, its bundle run and its boot held (src/host/spare.ts),
 // which the switch hands the page's address. The plan says which case runs.
 // "ready": every first switch finds the spare standing, and what the spare
 // costs while it stands idle is printed once. "starting": every first switch
@@ -107,6 +107,8 @@ final class PageView: NSObject, WKScriptMessageHandler {
       drawn = true
     } else if kind == "spareReady" {
       spareReady = true
+    } else if kind == "spareLost" {
+      fail("\(id) was lost: \(told["cause"] ?? "it said no cause")")
     }
   }
 
@@ -116,7 +118,8 @@ final class PageView: NSObject, WKScriptMessageHandler {
     spareReady = false
     id = page.id
     let query = URLComponents(string: page.url)!.percentEncodedQuery!
-    web.evaluateJavaScript("window.zettelSpare.assign(\(json(["query": "?" + query])).query)") { _, error in
+    let message = ["channel": "zettel-workspace-host", "kind": "assign", "query": "?" + query]
+    web.evaluateJavaScript("window.zettelPage.post(\(json(message)))") { _, error in
       if let error { fail("assigning \(page.id) threw: \(error)") }
     }
   }
