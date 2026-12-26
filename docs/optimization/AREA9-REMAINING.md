@@ -12,8 +12,8 @@ with its own.
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
-| `store-file-rewrite`, at work since 2026-12-26 07:41 | nothing |
-| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so these two are the two at work | nothing |
+| `store-file-rewrite`, queued 2026-12-26 | nothing |
+| `store-live-fragments`, the same. Its prompt and the one above were freed by the deploy of `gate-pass-awaits-adoption`, so it alone is at work | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 | `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
