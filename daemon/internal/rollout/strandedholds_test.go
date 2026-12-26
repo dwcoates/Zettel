@@ -158,7 +158,7 @@ func TestAStrandedHoldThatCannotBeReleasedIsRecorded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			db := tt.db
-			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
+			h := newFileHarness(t, func(d *Deps) { db.State = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
 			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 
@@ -390,7 +390,7 @@ func TestAHoldThatCannotBeReadKeepsTheCarryThatNamesIt(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps) {
 		d.AdoptAwaitsParticipants = true
-		d.DB = &leftDB{DB: d.DB, leaseErr: errFake}
+		d.DB = &leftDB{State: d.DB, leaseErr: errFake}
 	})
 	ws, _ := h.workspace(t)
 	hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
@@ -428,7 +428,7 @@ func TestDrainAdoptedFailsWithItsStep(t *testing.T) {
 			// Arrange
 			db := tt.db
 			h := newFileHarness(t, func(d *Deps) {
-				db.DB = d.DB
+				db.State = d.DB
 				d.DB = &db
 				if tt.drainErr != nil {
 					d.DrainIntake = func(context.Context, ids.WorkspaceID, *ids.LeaseID) error { return tt.drainErr }
@@ -523,7 +523,7 @@ func TestARelaunchFailsOnAHoldThatIsNotStranded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			db := tt.db
-			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
+			h := newFileHarness(t, func(d *Deps) { db.State = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
 			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 			tt.arrange(t, h, ws)
@@ -542,18 +542,18 @@ func TestARelaunchFailsOnAHoldThatIsNotStranded(t *testing.T) {
 
 // releasingDB releases the stranded hold itself just before each judgement of
 // it, as a takeover's own release does beside a relaunch.
-type releasingDB struct{ wsm.DB }
+type releasingDB struct{ State }
 
 func (d *releasingDB) ReleaseStrandedHold(ctx context.Context, hold ids.LeaseID, daemon ids.InstanceID, gone lastdaemon.Departed) (bool, error) {
-	if _, err := d.DB.ReleaseStrandedHold(ctx, hold, daemon, gone); err != nil {
+	if _, err := d.State.ReleaseStrandedHold(ctx, hold, daemon, gone); err != nil {
 		return false, err
 	}
-	return d.DB.ReleaseStrandedHold(ctx, hold, daemon, gone)
+	return d.State.ReleaseStrandedHold(ctx, hold, daemon, gone)
 }
 
 func TestARelaunchTakesAWorkspaceWhoseStrandedHoldWasReleasedMeanwhile(t *testing.T) {
 	// Arrange
-	h := newFileHarness(t, func(d *Deps) { d.DB = &releasingDB{DB: d.DB} })
+	h := newFileHarness(t, func(d *Deps) { d.DB = &releasingDB{State: d.DB} })
 	ws, _ := h.workspace(t)
 	leaveHold(t, h, ws, sessionstate.HolderRestart)
 

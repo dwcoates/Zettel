@@ -110,7 +110,7 @@ func TestAWorkspaceIsReleasedOnlyOnceNothingCanTakeItBack(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			fail := &atomic.Bool{}
-			h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: fail} })
+			h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{State: d.DB, fail: fail} })
 			ws, _ := h.workspace(t)
 			fail.Store(tc.failRelease)
 
@@ -151,7 +151,7 @@ func TestAnAdoptionWindowsUnclearEndsReleaseOnlyALanding(t *testing.T) {
 			// Arrange.
 			h := newHarness(t, func(d *Deps) {
 				if tc.claimFails {
-					d.DB = claimFailingDB{DB: d.DB, err: errFake}
+					d.DB = claimFailingDB{State: d.DB, err: errFake}
 				}
 			})
 			ws, _ := h.workspace(t)

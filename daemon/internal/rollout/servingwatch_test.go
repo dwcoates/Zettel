@@ -8,13 +8,12 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/wsm"
 )
 
 // servingCountDB records every serving read the controller makes, and can
 // fail the change watch.
 type servingCountDB struct {
-	wsm.DB
+	State
 	mu       sync.Mutex
 	batches  [][]ids.WorkspaceID
 	singles  int
@@ -25,19 +24,19 @@ func (d *servingCountDB) ServingOf(ctx context.Context, workspaces []ids.Workspa
 	d.mu.Lock()
 	d.batches = append(d.batches, append([]ids.WorkspaceID(nil), workspaces...))
 	d.mu.Unlock()
-	return d.DB.ServingOf(ctx, workspaces)
+	return d.State.ServingOf(ctx, workspaces)
 }
 
 func (d *servingCountDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	d.mu.Lock()
 	d.singles++
 	d.mu.Unlock()
-	return d.DB.Serving(ctx, ws)
+	return d.State.Serving(ctx, ws)
 }
 
 func (d *servingCountDB) Changes(ctx context.Context) (<-chan error, func()) {
 	if d.watchErr == nil {
-		return d.DB.Changes(ctx)
+		return d.State.Changes(ctx)
 	}
 	out := make(chan error, 1)
 	out <- d.watchErr
@@ -56,7 +55,7 @@ func newServingWatchHarness(t *testing.T, watchErr error) (*harness, *servingCou
 	t.Helper()
 	var db *servingCountDB
 	h := newHarness(t, func(d *Deps) {
-		db = &servingCountDB{DB: d.DB, watchErr: watchErr}
+		db = &servingCountDB{State: d.DB, watchErr: watchErr}
 		d.DB = db
 	})
 	return h, db

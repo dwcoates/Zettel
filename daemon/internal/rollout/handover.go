@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -2309,11 +2309,12 @@ func (c *controller) manifest(ctx context.Context, successor string, workspaces 
 	// other reader on the one connection the store then had. A failed read is recorded
 	// once and leaves every entry without its session, as a failed read per
 	// workspace always left that workspace's.
-	sessions, err := wsm.SessionsByWorkspace(ctx, c.deps.DB)
+	recorded, err := c.deps.DB.Sessions(ctx)
 	if err != nil {
 		c.log.Error(opManifest, "could not read the sessions for the intent manifest",
 			dlog.WithCause(dlog.Context{"workspaces": len(workspaces)}, err))
 	}
+	sessions := sessionstate.ByWorkspace(recorded)
 	for _, ws := range workspaces {
 		record := ManifestSession{
 			Workspace:    ws.ID,

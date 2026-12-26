@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/wsm"
 )
 
 // elderInstance is the older daemon withElder keeps running.
@@ -19,7 +18,7 @@ const elderInstance = ids.InstanceID("elder")
 
 // servingDB is a state database whose read of who serves what can fail.
 type servingDB struct {
-	wsm.DB
+	State
 	servingErr error
 }
 
@@ -27,7 +26,7 @@ func (d *servingDB) ServingOf(ctx context.Context, all []ids.WorkspaceID) (map[i
 	if d.servingErr != nil {
 		return nil, d.servingErr
 	}
-	return d.DB.ServingOf(ctx, all)
+	return d.State.ServingOf(ctx, all)
 }
 
 // tookOverBesideAnElder answers a daemon that took over while the elder still
@@ -244,7 +243,7 @@ func TestATakeoverThatCannotReadWhoServesWhatSaysSo(t *testing.T) {
 	release := make(chan struct{})
 	db := &servingDB{servingErr: errors.New("the rows are unreadable")}
 	h := newHarness(t, withElder(t, release), func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 	})
 	t.Cleanup(func() { close(release) })
@@ -268,14 +267,14 @@ func TestATakeoverThatCannotReadWhoServesWhatTakesUpNoMergeOfAnElders(t *testing
 		name string
 		// locks and db are how the takeover fails to read it.
 		locks func(t *testing.T, end <-chan struct{}) func(*Deps)
-		db    func(real wsm.DB) wsm.DB
+		db    func(real State) State
 		// known is whether the look named the elder, so its end answers.
 		known bool
 	}{
 		{name: "the workspaces the elder serves", locks: func(t *testing.T, end <-chan struct{}) func(*Deps) { return withElder(t, end) },
-			db: func(real wsm.DB) wsm.DB { return &servingDB{DB: real, servingErr: errFake} }, known: true},
+			db: func(real State) State { return &servingDB{State: real, servingErr: errFake} }, known: true},
 		{name: "which daemons run, nor which the rows name", locks: func(t *testing.T, _ <-chan struct{}) func(*Deps) { return withLocks(t, unreadableLocks(nil)) },
-			db: func(real wsm.DB) wsm.DB { return &leftDB{DB: real, othersErr: errFake} }},
+			db: func(real State) State { return &leftDB{State: real, othersErr: errFake} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

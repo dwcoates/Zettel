@@ -19,7 +19,6 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE TAKEOVER RECOVERS WHAT NOTHING ADOPTED. A cold-started daemon's handover
@@ -279,7 +278,7 @@ func TestTheTakeoverClaimsAnOrphanOnTheJoiningReadOnlyHandle(t *testing.T) {
 }
 
 // refusingPromote is a state client whose promotion fails.
-type refusingPromote struct{ wsm.DB }
+type refusingPromote struct{ State }
 
 func (refusingPromote) Promote(context.Context) error {
 	return errors.New("arranged: the writing handle could not be opened")
@@ -289,7 +288,7 @@ func TestATakeoverThatCannotPromoteRecoversNoOrphan(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	orphan(t, h)
-	h.c.deps.DB = refusingPromote{DB: h.db}
+	h.c.deps.DB = refusingPromote{State: h.db}
 
 	// Act
 	takeOver(h)
@@ -338,7 +337,7 @@ func TestTheTakeoverStartsTheSessionOfAFreeLockAtAColdGate(t *testing.T) {
 	h := newHarness(t)
 	ws := orphan(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
 	takeOver(h)
@@ -434,7 +433,7 @@ func TestTheTakeoverSettlesEachRowItDecidesOnce(t *testing.T) {
 		{name: "a row at a cold gate after its start raised the gate", started: true, arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := orphan(t, h)
 			lockOf(t, h, ws, sessionlock.StateFree)
-			h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+			h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 			return ws
 		}},
 		{name: "a row whose shim was not up at once", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
@@ -515,7 +514,7 @@ func TestATakeoverWithAnElderRunningSettlesNoRowUntilTheOrphanPassDecidesIt(t *t
 	h := newHarness(t, withElder(t, release))
 	ws := orphan(t, h)
 	lockOf(t, h, ws, sessionlock.StateFree)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act: the takeover settles with the elder still running.
 	takeOver(h)
@@ -549,7 +548,7 @@ func TestARowTheOrphanPassWillNotDecideIsSettledOnTheEventThatSaysSo(t *testing.
 	}{
 		{
 			name:    "a takeover that cannot promote its state handle",
-			arrange: func(h *harness) { h.c.deps.DB = refusingPromote{DB: h.db} },
+			arrange: func(h *harness) { h.c.deps.DB = refusingPromote{State: h.db} },
 			record:  "the state handle could not be promoted to writing",
 		},
 		{
@@ -620,7 +619,7 @@ func TestARowTheOrphanPassWillNotDecideIsSettledOnTheEventThatSaysSo(t *testing.
 // and roster read recorded in order; retired and retireErr, when set, answer
 // the retire in place of the store.
 type retireRecordingDB struct {
-	wsm.DB
+	State
 	mu        sync.Mutex
 	calls     []string
 	retired   []ids.WorkspaceID
@@ -637,14 +636,14 @@ func (d *retireRecordingDB) RetireParksInRemoteControl(ctx context.Context) ([]i
 	if d.retired != nil {
 		return d.retired, nil
 	}
-	return d.DB.RetireParksInRemoteControl(ctx)
+	return d.State.RetireParksInRemoteControl(ctx)
 }
 
 func (d *retireRecordingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	d.mu.Lock()
 	d.calls = append(d.calls, "list")
 	d.mu.Unlock()
-	return d.DB.ListWorkspaces(ctx)
+	return d.State.ListWorkspaces(ctx)
 }
 
 func (d *retireRecordingDB) Calls() []string {
@@ -659,7 +658,7 @@ func retireRecordingHarness(t *testing.T, arrange func(*retireRecordingDB)) (*ha
 	t.Helper()
 	recording := &retireRecordingDB{}
 	h := newHarness(t, func(d *Deps) {
-		recording.DB = d.DB
+		recording.State = d.DB
 		arrange(recording)
 		d.DB = recording
 	})
@@ -798,7 +797,7 @@ func TestTheTakeoverKeepsThisDaemonsOwnServingRows(t *testing.T) {
 // failingReleaseDB is a store whose release of the other instances' serving
 // rows fails.
 type failingReleaseDB struct {
-	wsm.DB
+	State
 }
 
 func (failingReleaseDB) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]sessionstate.ServingRelease, error) {
@@ -807,7 +806,7 @@ func (failingReleaseDB) ReleaseOthersServing(context.Context, lastdaemon.Last) (
 
 func TestATakeoverWhoseReleaseOfGoneServingRowsFailsIsLoggedAndGoesOn(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = failingReleaseDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = failingReleaseDB{State: d.DB} })
 	ws := orphan(t, h)
 
 	// Act
@@ -831,12 +830,12 @@ func TestATakeoverWhoseReleaseOfGoneServingRowsFailsIsLoggedAndGoesOn(t *testing
 
 // claimedThenDB runs THEN once an unconditional claim is made.
 type claimedThenDB struct {
-	wsm.DB
+	State
 	then func()
 }
 
 func (d claimedThenDB) ClaimServing(ctx context.Context, ws ids.WorkspaceID, instance ids.InstanceID) error {
-	if err := d.DB.ClaimServing(ctx, ws, instance); err != nil {
+	if err := d.State.ClaimServing(ctx, ws, instance); err != nil {
 		return err
 	}
 	d.then()
@@ -851,7 +850,7 @@ func withBootClaimHeld(d *Deps) {
 
 // unreadableDB fails every read of one workspace's record.
 type unreadableDB struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -888,7 +887,7 @@ func TestALookForALeftoverShimWaitsForNothingUnlessTheWorkspaceIsFinished(t *tes
 				finishAsALandingDoes(t, h, ws)
 			}
 			if tt.readErr != nil {
-				h.c.deps.DB = unreadableDB{DB: h.c.deps.DB, err: tt.readErr}
+				h.c.deps.DB = unreadableDB{State: h.c.deps.DB, err: tt.readErr}
 			}
 
 			// Act
@@ -922,7 +921,7 @@ func TestAnOrphanWhoseWorkspaceFinishesHasItsShimStopped(t *testing.T) {
 		adopted bool
 	}{
 		{name: "the finish comes after both claims", adopted: true, meet: func(h *harness, d *Deps, ws ids.WorkspaceID) {
-			d.DB = claimedThenDB{DB: d.DB, then: func() { finishAsALandingDoes(t, h, ws) }}
+			d.DB = claimedThenDB{State: d.DB, then: func() { finishAsALandingDoes(t, h, ws) }}
 		}},
 		{name: "the fleet's claim is refused", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }

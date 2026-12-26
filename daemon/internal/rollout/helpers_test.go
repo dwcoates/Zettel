@@ -1350,6 +1350,9 @@ type harness struct {
 	order        *steps
 	log          *dlog.TestSurfaces
 	state        string
+	// beforeQuiesce runs as a transfer asks for a workspace's hold, before the
+	// hold is taken. Set before the act.
+	beforeQuiesce func(ws ids.WorkspaceID)
 	// onFile is whether db is a real wsm.db under state (newFileHarness).
 	onFile bool
 
@@ -1580,7 +1583,17 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 	h.reports = &fakeReports{registry: h.registry}
 	h.rosterDials = make(chan *rostermirrortest.Stream, 4)
 	h.incumbentArms = make(chan map[ids.WorkspaceID]ladder.RowArms, 64)
-	deps := Deps{
+	var deps Deps
+	deps = Deps{
+		// AS THE COMPOSITION WIRES IT, over the state the controller was given
+		// when a test counts or fails the statement there (contractsDB).
+		StateAlone: func(ctx context.Context, last lastdaemon.Last, operation string, fields dlog.Context) {
+			recorder, stands := deps.DB.(wsm.AloneRecorder)
+			if !stands {
+				recorder = db
+			}
+			wsm.StateAlone(ctx, recorder, last, log.Global(), operation, fields)
+		},
 		SharedAddress: func() string { return h.sharedAddress },
 		DialIncumbentRoster: func(ctx context.Context, _ string) (rostermirror.Stream, error) {
 			stream := rostermirrortest.New(ctx)
@@ -1618,6 +1631,9 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		// or a reclaim left behind. A lease already standing is another
 		// holder's, and the transfer is handed none of its own.
 		Quiesce: func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
+			if h.beforeQuiesce != nil {
+				h.beforeQuiesce(ws)
+			}
 			order.record("quiesce")
 			h.mu.Lock()
 			h.quiesced = append(h.quiesced, ws)

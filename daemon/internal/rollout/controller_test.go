@@ -191,6 +191,20 @@ func TestNewRefusesWithoutTheOwedLandingReports(t *testing.T) {
 	}
 }
 
+func TestNewRefusesWithoutTheStatementThatItIsAlone(t *testing.T) {
+	// Arrange
+	deps := newHarness(t).c.deps
+	deps.StateAlone = nil
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "alone on the state database is required") {
+		t.Fatalf("New = %v, want the missing statement refused", err)
+	}
+}
+
 func TestNewRefusesWithoutARestartRecorder(t *testing.T) {
 	// Arrange
 	deps := newHarness(t).c.deps
