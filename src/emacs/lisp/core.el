@@ -423,9 +423,11 @@ no-op while it is set:
 ;; A value two runtimes must agree on lives in one JSON file under
 ;; src/proto/vocab/, and the elisp side reads it at load rather than spelling it.
 
-(defvar zettel-workspace--vocab-dir nil
+(defvar zettel-workspace--vocab-dir-override nil
   "A directory to read the vocabulary from, or nil for the checkout's own.
-The checkout's is asked of its layout at each read (checkout-layout.el).")
+The checkout's is asked of its layout at each read (checkout-layout.el).
+A new name on purpose: an Emacs running since before the layout holds a
+compiled path under the old one, which a reload would not replace.")
 
 (defun zettel-workspace-vocab-read (file &rest keys)
   "The value at KEYS in the shared vocabulary FILE of the checkout.
@@ -433,7 +435,7 @@ FILE is the file\='s name, e.g. \"image-thumbnail.json\"; each of KEYS names one
 object member deeper.  The files are checked in, so a missing member is a
 broken contract and signals."
   (let ((value (with-temp-buffer
-                 (insert-file-contents (expand-file-name file (or zettel-workspace--vocab-dir
+                 (insert-file-contents (expand-file-name file (or zettel-workspace--vocab-dir-override
                                                            (zettel-checkout-source "vocab"))))
                  (json-parse-buffer)))
         (path nil))

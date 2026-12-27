@@ -1414,8 +1414,10 @@ declares one.  On a text frame, the character itself, in that ink."
 ;;
 ;; The two are independent: a name may wear either, both, or neither.
 
-(defvar zettel-workspace-status--priority-dir nil
-  "A directory of priority pictures, one PNG per level, or nil for the checkout's.")
+(defvar zettel-workspace-status--priority-dir-override nil
+  "A directory of priority pictures, one PNG per level, or nil for the checkout's.
+A new name on purpose: an Emacs running since before the layout holds a
+compiled path under the old one, which a reload would not replace.")
 
 (defconst zettel-workspace-status--priority-labels
   (let (labels)
@@ -1432,7 +1434,7 @@ picture shows.")
   "Return the path of priority LEVEL\='s picture, images/LEVEL.png.
 A missing file is a checkout this build ships broken, so it fails hard."
   (let ((file (expand-file-name (concat level ".png")
-                                (or zettel-workspace-status--priority-dir
+                                (or zettel-workspace-status--priority-dir-override
                                     (zettel-checkout-source "images")))))
     (unless (file-exists-p file)
       (zettel-workspace-status--glyph-fail (zettel-workspace--log-msg "elisp.status.priority-file: priority {level} has no picture at {file}"
