@@ -443,7 +443,7 @@ deploy_stamp_system_files() {
                                  --extra index.html --extra package.json --extra package-lock.json --extra tsconfig.json ;;
         # Its build script and bundle plist belong to it; the bindings it
         # links come out of the package's own source list.
-        launcher)            files="$(deploy_stamp_swift_files "$repo" "$mod/launcher" \
+        launcher)            files="$(deploy_stamp_swift_files "$repo" "$mod/src/launcher" \
                                  --extra Package.swift --extra Package.resolved --extra Bundle/Info.plist)" || return 1
                              printf '%s\n%s\n' "$files" "$(deploy_stamp_prefix bin/build-launcher.sh "$rel")" ;;
         *) return 1 ;;

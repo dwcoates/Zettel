@@ -91,7 +91,7 @@ system_source_file() {
         daemon)                      printf 'daemon/cmd/zettel/main.go' ;;
         webapp)                      printf 'webapp/src/main.ts' ;;
         agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
-        launcher)                    printf 'launcher/Sources/Zettel/main.swift' ;;
+        launcher)                    printf 'src/launcher/Sources/Zettel/main.swift' ;;
         agent-shim/claude/shim-sidecar|agent-shim/shim-store|agent-shim/shim-lock|agent-shim/vendor-holder|src/services/*)
                                      printf '%s/main.go' "$1" ;;
     esac
@@ -121,7 +121,7 @@ make_repo() {
              "$root/agent-shim/shim-store" \
              "$root/agent-shim/claude/shim/dist" \
              "$root/agent-shim/claude/shim-sidecar" \
-             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/launcher" \
+             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
              "$root/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
@@ -144,8 +144,8 @@ make_repo() {
         mkdir -p "$(dirname "$root/$f")"
         echo "rev0" > "$root/$f"
         if [ "$d" = launcher ]; then
-            mkdir -p "$root/launcher/Bundle"
-            : > "$root/launcher/Package.swift"; : > "$root/launcher/Package.resolved"; : > "$root/launcher/Bundle/Info.plist"
+            mkdir -p "$root/src/launcher/Bundle"
+            : > "$root/src/launcher/Package.swift"; : > "$root/src/launcher/Package.resolved"; : > "$root/src/launcher/Bundle/Info.plist"
         fi
         case "$d" in
             daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|src/services/*)

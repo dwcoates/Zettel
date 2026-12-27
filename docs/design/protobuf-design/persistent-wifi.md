@@ -707,7 +707,7 @@ the Mac is on the hotspot, and paces a job between its normal cadence and a
 slower hotspot one. A wait starts again the moment the pace changes, so
 leaving the hotspot never waits out a slow interval. The daemon's standing
 receiver moves the daemon's pace. The Watcher service links no core proto
-(`services/AGENTS.md`), so it follows the daemon's reading rather than the
+(`src/services/AGENTS.md`), so it follows the daemon's reading rather than the
 service's standing: `watcher.v1.WatcherHost.WatchHotspot`, a stream scoped to
 its connection that sends the current reading first and then every change.
 The Watcher reopens it after a daemon restart, and while none is open its

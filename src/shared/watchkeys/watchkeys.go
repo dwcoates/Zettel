@@ -2,7 +2,7 @@
 // a GitHub pull request, merge queue and workflow run, a Slack thread, and
 // how a pull request stands. It is a leaf both sides import, proto-free, so
 // the Watcher's closure carries no core proto through it
-// (services/AGENTS.md, "An auxiliary service is isolated from the daemon"),
+// (src/services/AGENTS.md, "An auxiliary service is isolated from the daemon"),
 // and a key spelled in a record by one side is read back by the other with
 // the same rule.
 package watchkeys

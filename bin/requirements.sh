@@ -2421,7 +2421,7 @@ prune_zettel_emacs_backups() {
 
 # The program the app opens with (its CFBundleExecutable), which starts the
 # app's Emacs on Zettel's init directory.
-EMACS_STARTER_SOURCE="$THIS_DIR/../launcher/EmacsStarter/starter.c"
+EMACS_STARTER_SOURCE="$THIS_DIR/../src/launcher/EmacsStarter/starter.c"
 EMACS_STARTER_NAME="zettel-starter"
 
 # emacs_starter_current APP: 0 when APP opens with the starter built from this

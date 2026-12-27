@@ -813,7 +813,7 @@ EOF
 }
 
 # starter_source_hash: the sha256 of the starter's source, as the app records it.
-starter_source_hash() { shasum -a 256 "$MODULE/launcher/EmacsStarter/starter.c" | cut -d' ' -f1; }
+starter_source_hash() { shasum -a 256 "$MODULE/src/launcher/EmacsStarter/starter.c" | cut -d' ' -f1; }
 
 test_an_emacs_with_its_features_is_ok() {
   new_case; manifest "[$EMACS_ENTRY]"; fake_emacs 30.2 ""

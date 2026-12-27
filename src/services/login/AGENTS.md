@@ -1,12 +1,12 @@
 # The login service (`src/services/login`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## The login terminal is its own service (`src/services/login`, `src/services/login/internal/loginpty`, `src/services/login/internal/loginrpc`, `daemon/internal/loginroute`, `daemon/internal/loginrpc`)
 
 - THE DAEMON DOES NOT RUN THE LOGIN PTY. The vendor's login terminal per account
   root (the pty, its scrollback and its viewers) runs in the Login service,
-  `com.zettel.login` (`services/AGENTS.md`), a Go module of its own, so a
+  `com.zettel.login` (`src/services/AGENTS.md`), a Go module of its own, so a
   daemon restart or deploy never ends a login in progress and a change to the
   daemon never rebuilds the service. `docs/design/protobuf-design/login.md` is the
   record.

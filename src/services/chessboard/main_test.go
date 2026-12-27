@@ -79,7 +79,7 @@ func TestRunLogIsInTheStateRootsLogsDir(t *testing.T) {
 }
 
 // TestTheServicesClosureImportsOnlyItsOwnProtoPackage pins the isolation
-// contract (services/AGENTS.md, "An auxiliary service is isolated from the
+// contract (src/services/AGENTS.md, "An auxiliary service is isolated from the
 // daemon"): the command's dependency closure holds chessboard.v1 and its
 // Connect package, and no core proto package, so a core proto change never
 // rebuilds the service.

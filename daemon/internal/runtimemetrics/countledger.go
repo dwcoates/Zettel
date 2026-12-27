@@ -42,7 +42,7 @@ import (
 const countLedgerDir = "shim-counted"
 
 // countRetention is how long an unwritten mark is kept: the metrics store's
-// own retention (metrics/requirements.json, -retentionPeriod=30d), past which
+// own retention (src/metrics/requirements.json, -retentionPeriod=30d), past which
 // the samples it stands for are gone too.
 const countRetention = 30 * 24 * time.Hour
 

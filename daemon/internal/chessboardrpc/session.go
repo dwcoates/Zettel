@@ -7,7 +7,7 @@
 // the feed's frontend.v1.FeedChessBoard, mints and reads the square token a
 // frontend echoes back, composes the board's heading, and serves the widget
 // bundle the service reads for it on the daemon's own origin. It is the
-// passthrough services/AGENTS.md describes: its messages mirror the
+// passthrough src/services/AGENTS.md describes: its messages mirror the
 // service's on purpose and are not a consolidation candidate.
 //
 // Design record: docs/design/protobuf-design/chessboard.md.

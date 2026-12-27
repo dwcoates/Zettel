@@ -4,7 +4,7 @@
 // state of every linked pull request, and the Slack reaction initiator's
 // settings and ledger.
 //
-// ITS FILE IS ITS OWN (services/AGENTS.md, "An auxiliary service is isolated
+// ITS FILE IS ITS OWN (src/services/AGENTS.md, "An auxiliary service is isolated
 // from the daemon"): `watcher.db`, beside the daemon's state file, written
 // only by this package through one connection. The daemon reads it only
 // through a read-only attach of its own (wsm).

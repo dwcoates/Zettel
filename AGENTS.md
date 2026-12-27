@@ -18,8 +18,8 @@ it is the one word for its concept in code, protos and docs alike: see
 `docs/plans/knowledge-graph/PLAN.md`.
 
 On macOS the desktop notifications are posted by Zettel.app, a Swift app of
-this repository (`launcher/`), the launcher, not by the daemon or any Homebrew
-tool: see `launcher/AGENTS.md`. The knowledge-graph service in `src/services/learn/` is a different
+this repository (`src/launcher/`), the launcher, not by the daemon or any Homebrew
+tool: see `src/launcher/AGENTS.md`. The knowledge-graph service in `src/services/learn/` is a different
 system.
 
 Zettel's metaprompt (`metaprompt.md`) governs every session here, then the
@@ -2110,8 +2110,8 @@ like an improvement still needs that conversation. Code:
   - the briefs (`prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
     placeholders;
-  - documentation runs `repo-scans` alone, whose layout scan holds the root's
-    and `docs/`'s entries to their approved list: the module's `docs/` and every
+  - documentation runs `repo-scans` alone, whose layout scan holds the entries of
+    the root, `docs/`, `src/` and `src/services/` to their approved list: the module's `docs/` and every
     Markdown file at the module root. The exceptions are the user guide
     (`docs/user/USER-GUIDE.md`), whose Setup table `requirements-manifests-harness`
     also reads, and `metaprompt.md` and its two
@@ -3068,7 +3068,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 - **The runner names no requirement.** It knows only the kinds an entry may be (`program`, `emacs`, `env`, `freeze_apps`, `hotspot_low_data`, `group`, `app_permission`, `app_build`, `location_permission`, `sudo_grant`, `skill_link`, `command_link`, `git_hook`, `service`, `socket_holder`, `signing_identity`, `emacs_packages`, `env_file`, `download`, `playwright_browser`), and checks and installs each kind one way.
   - A new dependency is a manifest entry, never a script edit.
   - A dependency no kind can express is a new kind, added to the runner with its tests in `bin/test-requirements.sh`. It is never shell embedded in a manifest.
-- **A `service` is one entry the runner renders for the platform's service manager**: a launchd plist on macOS, a systemd user unit on Linux (`services/AGENTS.md`). No plist or unit is checked in.
+- **A `service` is one entry the runner renders for the platform's service manager**: a launchd plist on macOS, a systemd user unit on Linux (`src/services/AGENTS.md`). No plist or unit is checked in.
   - `build_target` and `binary`: its program is built here by `bin/build-frontend.sh` into the cache (the store, the sidecar, learn).
   - `command`: its program is an installed one, declared by its own `program` entry that installs it (VictoriaMetrics, `victoria-metrics`), and found on a `PATH` the renderer states.
   - `args`, `env` and `log`: its arguments, environment and log files, each `~/` made absolute.
@@ -3313,7 +3313,7 @@ A service connected to a frontend directly would rebuild and redeploy on each
 of those changes, which is the cost moving code out of the daemon exists to
 remove. How a service is cut off from the core protos is `proto/AGENTS.md`'s
 "An auxiliary service's protos are its own, and import no core package"; the
-rest of its isolation is `services/AGENTS.md`'s "An auxiliary service is
+rest of its isolation is `src/services/AGENTS.md`'s "An auxiliary service is
 isolated from the daemon". Moving code out of the daemon follows
 `/zettel-extract-service`.
 

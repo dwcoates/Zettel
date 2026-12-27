@@ -58,12 +58,14 @@ Places one harness change in its one home and lands it. Every instruction to age
 
 The rules for this repository's directory tree. A new file goes where the table
 says, and `daemon/reposcans/layout_test.go` fails a landing that adds an
-unlisted entry to the root or directly to `docs/`.
+unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 
 | Directory (as it is today) | Holds |
 |---|---|
-| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `launcher/`, `metrics/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
+| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `src/launcher/`, `metrics/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
 | `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
+| `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
+| `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |
 | `src/shared/` | the Go module the daemon and the services share |
 | `wifi-helper/` | only the forwarder an older daemon's deploy runs |
 | `agent-shim/` | the shim, the store, the sidecar and the processes beside them, one directory each |
@@ -74,7 +76,6 @@ unlisted entry to the root or directly to `docs/`.
 | `skills/` | every skill, one copy, linked for each vendor |
 | `hooks/`, `.githooks/` | the hooks Zettel installs, and this repository's own |
 | `images/` | images |
-| `services/` | `AGENTS.md` for the auxiliary services |
 | `docs/user/` | the user guide |
 | `docs/developer/` | how each system works today, the logging contract included |
 | `docs/design/` | design records: `protobuf-design/` and the `design-*.md` files |
@@ -89,7 +90,7 @@ unlisted entry to the root or directly to `docs/`.
 
 - A NEW SYSTEM GETS ITS OWN DIRECTORY, never a corner of another system's.
 - A plan moves from `docs/plans/` to `docs/archive/` once the code shows it built.
-- A new root or `docs/` entry is added to the scan's approved list only when
+- A new root, `docs/`, `src/` or `src/services/` entry is added to the scan's approved list only when
   these rules give it that place.
 
 The agreed TARGET tree, which later landings move the code to and which DOES NOT
@@ -98,7 +99,7 @@ moves need a version deployed first.
 
 | Target | Holds |
 |---|---|
-| `src/` | one directory per system (`src/services/` and `src/shared/` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
+| `src/` | one directory per system (`src/services/`, `src/shared/`, `src/launcher/` and `src/metrics/` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
 | `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
 | `tests/` | `e2e`, and `testdata` that belongs to no single system |
 | `tools/` | `build`, `deploy`, `install`, `diagnose`, `lint`, `test`, `lib` |

@@ -4,7 +4,7 @@
     {
       "id": "swift",
       "kind": "program",
-      "why": "builds Zettel.app, the launcher (launcher/, bin/build-launcher.sh), and its protoc-gen-swift",
+      "why": "builds Zettel.app, the launcher (src/launcher/, bin/build-launcher.sh), and its protoc-gen-swift",
       "profile": "run",
       "platforms": [
         "darwin"

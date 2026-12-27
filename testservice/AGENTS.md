@@ -6,7 +6,7 @@ every merge queue gate's run and every redundancy measurement, and serves
 `testservice.v1.Tests`
 (`proto/src/testservice/v1/`) over Connect on a unix socket. The daemon is
 its only caller (`daemon/internal/testsclient`). Its service entry is
-`requirements.json`, rendered as `services/AGENTS.md` says.
+`requirements.json`, rendered as `src/services/AGENTS.md` says.
 
 ## Why it exists
 

@@ -5,7 +5,7 @@
 // daemon over a unix socket a socket holder owns, so the daemon's connects
 // queue until the service accepts.
 //
-// Its closure imports no core proto package (services/AGENTS.md, "An
+// Its closure imports no core proto package (src/services/AGENTS.md, "An
 // auxiliary service is isolated from the daemon"): the daemon translates the
 // service's chessboard.v1 messages into the feed's.
 //

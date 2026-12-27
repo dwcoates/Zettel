@@ -59,7 +59,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "checkoutscans", "goscans"}},
 		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
 		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},
-		{name: "the metrics store's address", change: "metrics/store.json", want: []string{".", "agreements", "checkoutscans"}},
+		{name: "the metrics store's address", change: "src/metrics/store.json", want: []string{".", "agreements", "checkoutscans"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

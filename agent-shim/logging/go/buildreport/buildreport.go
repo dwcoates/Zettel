@@ -64,7 +64,7 @@ const (
 	// (src/services/resources): the process collector, the storage
 	// sweep and the landed-worktree reaper.
 	ServiceResources = "zettel-resources"
-	// ServiceLauncher is the launcher, Zettel.app (launcher/), which writes
+	// ServiceLauncher is the launcher, Zettel.app (src/launcher/), which writes
 	// its report from Swift in this same shape (Sources/ZettelLauncher/
 	// BuildReport.swift).
 	ServiceLauncher = "launcher"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build-launcher.sh — build Zettel.app, the launcher, which opens Emacs and posts
-# every macOS desktop banner (launcher/), into a complete bundle, signed with the local identity, at OUT (default
+# every macOS desktop banner (src/launcher/), into a complete bundle, signed with the local identity, at OUT (default
 # $ZETTEL_HOME/bin/Zettel.app.staged), then, unless --no-install, install it
 # at ~/Applications/Zettel.app, register it with LaunchServices, and restart
 # its launchd agent (app.zettel.launcher) onto the new build.
@@ -14,14 +14,14 @@
 # revision, reads it there; that OUT is never removed as its own stray.
 #
 # THE BUNDLE IS ASSEMBLED, NEVER COMMITTED: the executable is SwiftPM's
-# release build, the Info.plist is launcher/Bundle/Info.plist, and the icon is
+# release build, the Info.plist is src/launcher/Bundle/Info.plist, and the icon is
 # rendered from source by the ZettelIcon target at every size iconutil packs.
 #
 # THE INFO.PLIST CARRIES THE PINNED EMACS APP (ZettelEmacsApplication): the
 # `emacs` requirement's install.source.darwin.app in requirements.json, the one
 # app a banner click or an open by hand brings forward. The launcher never
 # resolves Emacs by its bundle ID, which every Emacs build shares
-# (launcher/Sources/ZettelLauncher/Emacs.swift).
+# (src/launcher/Sources/ZettelLauncher/Emacs.swift).
 #
 # INSTALLING REPLACES THE WHOLE BUNDLE BY RENAME, so a click on a banner never
 # finds a half-copied app: the new bundle is copied beside the old one, and
@@ -37,7 +37,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-LAUNCHER="$ROOT/launcher"
+LAUNCHER="$ROOT/src/launcher"
 # shellcheck source=lib-home.sh
 . "$ROOT/bin/lib-home.sh"
 ZETTEL_DIR="$(zettel_home)"

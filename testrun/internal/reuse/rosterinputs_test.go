@@ -34,7 +34,7 @@ func declaredTree(t *testing.T, s roster.Suite, scripts ...string) fixture {
 		body += ". " + path.Base(p) + "\n"
 	}
 	// There from the start: a key holds the names beside each file it reads.
-	write(t, f.d.Repo, "launcher/AGENTS.md", "prose")
+	write(t, f.d.Repo, "src/launcher/AGENTS.md", "prose")
 	write(t, f.d.Repo, "bin/unnamed.sh", "echo unnamed")
 	write(t, f.d.Repo, s.Path, body)
 	for _, p := range s.Reuse.Imports {
@@ -66,18 +66,18 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 		{suite: "personal-values-harness", scripts: []string{"bin/lib-harness-report.sh"},
 			moves: []string{"bin/test-check-personal-values.sh", "bin/check-personal-values.mjs", "bin/imported.mjs"}, stays: "bin/unnamed.sh"},
 		{suite: "requirements-harness", scripts: []string{"bin/requirements.sh"},
-			moves: []string{"bin/test-requirements.sh", "bin/requirements.sh", "launcher/EmacsStarter/starter.c"}, stays: "bin/unnamed.sh"},
+			moves: []string{"bin/test-requirements.sh", "bin/requirements.sh", "src/launcher/EmacsStarter/starter.c"}, stays: "bin/unnamed.sh"},
 		{suite: "requirements-manifests-harness", scripts: []string{"bin/requirements.sh"},
 			moves: []string{"bin/requirements.sh", "requirements.json", "daemon/requirements.json", "docs/user/USER-GUIDE.md", ".githooks/stub",
 				"skills/stub", "emacs/packages.json", "doom/app/zettel/packages.el"}, stays: "bin/unnamed.sh"},
 		{suite: "proto",
 			moves: []string{"proto/Makefile", "proto/package-lock.json", "proto/src/stub", "proto/gen/stub", "proto/scripts/generator-id.sh",
 				"bin/background.sh", "bin/swift-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh",
-				"launcher/Package.swift", "launcher/Package.resolved"}, stays: "bin/unnamed.sh"},
+				"src/launcher/Package.swift", "src/launcher/Package.resolved"}, stays: "bin/unnamed.sh"},
 		{suite: "launcher",
-			moves: []string{"launcher/test.sh", "launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/stub", "launcher/Tests/stub",
-				"launcher/Bundle/Info.plist", "proto/gen/swift/stub", "proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
-			stays: "launcher/AGENTS.md"},
+			moves: []string{"src/launcher/test.sh", "src/launcher/Package.swift", "src/launcher/Package.resolved", "src/launcher/Sources/stub", "src/launcher/Tests/stub",
+				"src/launcher/Bundle/Info.plist", "proto/gen/swift/stub", "proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
+			stays: "src/launcher/AGENTS.md"},
 	}
 	for _, tt := range tests {
 		s, ok := roster.Lookup(tt.suite)

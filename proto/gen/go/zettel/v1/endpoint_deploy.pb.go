@@ -75,7 +75,7 @@ const (
 	DeployComponent_DEPLOY_COMPONENT_ELISP       DeployComponent = 6
 	DeployComponent_DEPLOY_COMPONENT_LEARN       DeployComponent = 7
 	DeployComponent_DEPLOY_COMPONENT_TESTS       DeployComponent = 8
-	// The launcher, Zettel.app (launcher/), which posts every macOS desktop
+	// The launcher, Zettel.app (src/launcher/), which posts every macOS desktop
 	// banner: installed at ~/Applications/Zettel.app and run by launchd as
 	// app.zettel.launcher.
 	DeployComponent_DEPLOY_COMPONENT_LAUNCHER DeployComponent = 9

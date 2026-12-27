@@ -12,7 +12,7 @@ import (
 	"zettel/shared/sqlrows"
 )
 
-// THE WATCHER'S TABLES ARE ITS OWN (services/AGENTS.md, "An auxiliary service
+// THE WATCHER'S TABLES ARE ITS OWN (src/services/AGENTS.md, "An auxiliary service
 // is isolated from the daemon"). Every subscription, owed notice, cursor and
 // pull-request state lives in the Watcher service's own file (`watcher.db`,
 // src/services/watcher/internal/watcherstore), which this store never writes. The tables of the

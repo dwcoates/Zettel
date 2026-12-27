@@ -385,7 +385,7 @@ func TestRegisterPeerMessages(t *testing.T) {
 	})
 }
 
-// scraperTimeout is metrics/scrape.yml's scrape_timeout. The gate's sandbox
+// scraperTimeout is src/metrics/scrape.yml's scrape_timeout. The gate's sandbox
 // refuses reads outside this package, so the file cannot be read here.
 const scraperTimeout = 10 * time.Second
 

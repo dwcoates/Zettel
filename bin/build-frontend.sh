@@ -1185,7 +1185,7 @@ build_service() {
     report_outcome "$name" built
 }
 
-# build_launcher — Zettel.app, the launcher (launcher/, Swift), which posts every macOS banner,
+# build_launcher — Zettel.app, the launcher (src/launcher/, Swift), which posts every macOS banner,
 # by bin/build-launcher.sh. In place it installs the app too, as every in-place
 # artifact is the live one; staged (--out) it only builds, and the deploy
 # installs it.

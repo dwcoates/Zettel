@@ -29,9 +29,9 @@ EXECUTABLE="$(jq -er '.launcher_executable' "$MODULE_DIR/proto/vocab/staged-buil
 # libraries, a launcher package with a bundle plist, and a signing manifest.
 case_root() {
   local root="$TMP/$1"
-  mkdir -p "$root/bin" "$root/launcher/Bundle" "$root/stubs" "$root/home"
+  mkdir -p "$root/bin" "$root/src/launcher/Bundle" "$root/stubs" "$root/home"
   cp "$THIS_DIR/build-launcher.sh" "$THIS_DIR/lib-signing.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-service.sh" "$root/bin/"
-  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.zettel</string></dict></plist>\n' >"$root/launcher/Bundle/Info.plist"
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.zettel</string></dict></plist>\n' >"$root/src/launcher/Bundle/Info.plist"
   printf '{"requirements": [{"id": "local-signing", "kind": "signing_identity", "name": "case signing"}, {"id": "emacs", "install": {"source": {"darwin": {"app": "/Applications/Case Emacs.app"}}}}]}\n' >"$root/requirements.json"
   cat >"$root/stubs/swift" <<'STUB'
 #!/usr/bin/env bash
@@ -86,9 +86,9 @@ test_the_bundle_carries_the_zettel_this_run_built() {
 test_a_zettel_left_by_an_earlier_build_is_never_bundled() {
   local root
   root="$(case_root stale)"
-  mkdir -p "$root/launcher/.build/release"
-  echo "stale zettel from an earlier build" >"$root/launcher/.build/release/Zettel"
-  chmod +x "$root/launcher/.build/release/Zettel"
+  mkdir -p "$root/src/launcher/.build/release"
+  echo "stale zettel from an earlier build" >"$root/src/launcher/.build/release/Zettel"
+  chmod +x "$root/src/launcher/.build/release/Zettel"
   run_build "$root"
   if [ "$(cat "$root/rc")" = 0 ] && grep -q 'built by run' "$root/out/Zettel.app/Contents/MacOS/Zettel"; then
     pass "a Zettel left in .build/release by an earlier build is replaced by this run's"

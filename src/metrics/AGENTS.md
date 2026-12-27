@@ -1,15 +1,15 @@
-# metrics/
+# src/metrics/
 
 The always-on metrics store: VictoriaMetrics, run by the platform's service
-manager (the `service-victoriametrics` entry of `metrics/requirements.json`,
-rendered per `services/AGENTS.md`), scraping the daemon, the
+manager (the `service-victoriametrics` entry of `src/metrics/requirements.json`,
+rendered per `src/services/AGENTS.md`), scraping the daemon, the
 store and the sidecar every 15 seconds and keeping 30 days. The plan is
 `docs/archive/PLAN-runtime-metrics.md`; the calls made building it are
 `docs/decisions/METRICS-JUDGEMENT-CALLS.md`. How to query it, add a metric, and when to
 offer one: the `zettel-metrics` skill (`skills/zettel-metrics/`).
 
 Its program is Homebrew's `victoria-metrics` on macOS and, on Linux, the
-publisher's release pinned by sha256 in `metrics/requirements.json`
+publisher's release pinned by sha256 in `src/metrics/requirements.json`
 (`install.release`), installed into `~/.local/bin`. A new version is a new pin
 for both machines, in one change.
 
@@ -31,7 +31,7 @@ for both machines, in one change.
 
 VictoriaMetrics sizes its caches from the machine's memory: 60% of it, 31 GB on
 a 48 GB Mac. Two of them grow with the queries of a burst, so the service entry
-caps each with its own flag (`metrics/requirements.json`):
+caps each with its own flag (`src/metrics/requirements.json`):
 
 - `-storage.cacheSizeIndexDBDataBlocks=512MB`: the index blocks a query reads
   to find its series. Uncapped, a burst of 30-day queries took it to 1.3 GB.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hermetic tests for bin/zettel-emacs, bin/zettel-emacs-refresh, the order
-# emacs/init.el loads in, and the app's starter (launcher/EmacsStarter/starter.c).
+# emacs/init.el loads in, and the app's starter (src/launcher/EmacsStarter/starter.c).
 #
 # NO WINDOW OPENS AND NO DAEMON STARTS: a case that starts one starts a stand-in
 # that says how it was started and ends. Each case has a checkout and a home of
@@ -419,7 +419,7 @@ echo "the app'"'"'s own"
 }
 
 starter_tests() {
-  cc -O2 -Wall -Wextra -Werror -o "$TMP/starter" "$THIS_DIR/../launcher/EmacsStarter/starter.c"
+  cc -O2 -Wall -Wextra -Werror -o "$TMP/starter" "$THIS_DIR/../src/launcher/EmacsStarter/starter.c"
 
   starter_app
   run env -u ZETTEL_HOME -u ZETTEL_EMACS_PROGRAM "$STARTER" --eval "(a b)"

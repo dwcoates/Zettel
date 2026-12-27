@@ -918,17 +918,17 @@ func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 		{"directories sharing only a name prefix",
 			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"a/.build/"}}, {Name: "b", NeverReused: "x", Builds: []string{"a/.build-swift/"}}}, ""},
 		{"two suites in one directory",
-			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"launcher/.build/"}}, {Name: "b", NeverReused: "x", Builds: []string{"launcher/.build/"}}},
-			"a and b both write the build directory launcher/.build/"},
+			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"src/launcher/.build/"}}, {Name: "b", NeverReused: "x", Builds: []string{"src/launcher/.build/"}}},
+			"a and b both write the build directory src/launcher/.build/"},
 		{"a directory inside another suite's",
-			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"launcher/.build/"}}, {Name: "b", NeverReused: "x", Builds: []string{"launcher/.build/release/"}}},
-			"a and b both write the build directory launcher/.build/release/ (launcher/.build/)"},
+			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"src/launcher/.build/"}}, {Name: "b", NeverReused: "x", Builds: []string{"src/launcher/.build/release/"}}},
+			"a and b both write the build directory src/launcher/.build/release/ (src/launcher/.build/)"},
 		{"a directory holding another suite's",
-			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"launcher/.build/release/"}}, {Name: "b", NeverReused: "x", Builds: []string{"launcher/"}}},
-			"a and b both write the build directory launcher/ (launcher/.build/release/)"},
+			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"src/launcher/.build/release/"}}, {Name: "b", NeverReused: "x", Builds: []string{"src/launcher/"}}},
+			"a and b both write the build directory src/launcher/ (src/launcher/.build/release/)"},
 		{"a build directory not ending in a slash",
-			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"launcher/.build"}}},
-			`a declares the build directory "launcher/.build", which does not end in "/"`},
+			[]Suite{{Name: "a", NeverReused: "x", Builds: []string{"src/launcher/.build"}}},
+			`a declares the build directory "src/launcher/.build", which does not end in "/"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -950,7 +950,7 @@ func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 }
 
 // TestSwiftProtobufIsBuiltInTheHostsStoreAlone pins the Swift builds apart: a
-// build of protoc-gen-swift in launcher/.build while the launcher suite built
+// build of protoc-gen-swift in src/launcher/.build while the launcher suite built
 // there failed on SwiftPM's locked build.db (2026-11-24). The plugin is built
 // by bin/swift-store.sh, in scratch no other build uses, so the proto suite
 // builds nothing with SwiftPM and declares no build directory.
@@ -986,8 +986,8 @@ func TestSwiftProtobufIsBuiltInTheHostsStoreAlone(t *testing.T) {
 	if len(proto.Builds) != 0 {
 		t.Errorf("proto suite Builds = %v, want none", proto.Builds)
 	}
-	if !slices.Equal(launcher.Builds, []string{"launcher/.build/"}) {
-		t.Errorf("launcher suite Builds = %v, want SwiftPM's default launcher/.build/", launcher.Builds)
+	if !slices.Equal(launcher.Builds, []string{"src/launcher/.build/"}) {
+		t.Errorf("launcher suite Builds = %v, want SwiftPM's default src/launcher/.build/", launcher.Builds)
 	}
 }
 
@@ -1072,7 +1072,7 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 		{unit: ".", reads: []string{"./"}},
 		{unit: "goscans", reads: GoTrees},
 		{unit: "selection", reads: append([]string{"webapp/src/", "webapp/test/", "lisp/", "daemon/integration/"}, ShellcheckRoots...)},
-		{unit: "agreements", reads: []string{"lisp/core.el", "metrics/store.json", "skills/zettel-workspaces/"}},
+		{unit: "agreements", reads: []string{"lisp/core.el", "src/metrics/store.json", "skills/zettel-workspaces/"}},
 		{unit: "wiredecoders", reads: []string{"lisp/"}},
 		{unit: "daemonrules", reads: []string{"daemon/"}},
 	}

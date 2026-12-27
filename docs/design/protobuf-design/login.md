@@ -6,7 +6,7 @@ the Login service, plan section 5.3 of
 `/zettel-extract-service`; the contracts are the repository `AGENTS.md`
 ("Frontends connect only to the daemon; auxiliary services sit behind it"),
 `proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no
-core package") and `services/AGENTS.md` ("An auxiliary service is isolated from
+core package") and `src/services/AGENTS.md` ("An auxiliary service is isolated from
 the daemon").
 
 ## 1. Inventory (2026-11-27)

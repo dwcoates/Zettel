@@ -21,7 +21,7 @@ let launcherLabel: String = {
 }()
 
 /// The name the launcher's socket holder holds its socket under
-/// (launcher/requirements.json, socket-holder-launcher).
+/// (src/launcher/requirements.json, socket-holder-launcher).
 let heldSocketName = "launcher"
 
 enum Op {
