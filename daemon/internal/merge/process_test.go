@@ -326,7 +326,7 @@ func TestGatePassesNoNarrowingForTheFullSet(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"tools/unknown/main.go"}
+	h.git.changed = []string{"unknown/main.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
