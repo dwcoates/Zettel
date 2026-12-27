@@ -138,6 +138,16 @@ type cliDeps struct {
 // Emacs leaves a handover's refusal (host.el, 0.2s).
 const movedAskPause = 200 * time.Millisecond
 
+// redialAfterHandover waits movedAskPause and dials the advertised daemon
+// again, for a request a handover handed back. It answers the wait's error, and
+// false when no daemon could be dialed, which it has already said.
+func (c *cliCall) redialAfterHandover(stateDir string) (bool, error) {
+	if err := c.deps.pause(c.ctx, movedAskPause); err != nil {
+		return false, err
+	}
+	return c.dial(stateDir), nil
+}
+
 // productionCLIDeps reaches the real serving daemon.
 func productionCLIDeps() cliDeps {
 	return cliDeps{
@@ -2044,10 +2054,12 @@ func workspaceModel(c *cliCall, args []string) int {
 	req := &zettelv1.SetWorkspaceModelRequest{Workspace: ref, Requester: requester, Model: &conversationv1.AgentModel{Name: *model}, IdempotencyKey: key}
 	resp, err := c.client.SetWorkspaceModel(c.ctx, connect.NewRequest(req))
 	for err == nil && resp.Msg.GetError().GetTransferringAway() != nil {
-		if err = c.deps.pause(c.ctx, movedAskPause); err != nil {
+		dialed, waitErr := c.redialAfterHandover(*stateDir)
+		if waitErr != nil {
+			err = waitErr
 			break
 		}
-		if !c.dial(*stateDir) {
+		if !dialed {
 			return exitFailure
 		}
 		resp, err = c.client.SetWorkspaceModel(c.ctx, connect.NewRequest(req))

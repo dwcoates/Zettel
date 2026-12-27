@@ -256,11 +256,12 @@ func streamTestRun(c *cliCall, stateDir string, req *zettelv1.RunTestsRequest) i
 			return exitFailure
 		}
 		c.noted("the daemon handed over before the run ended; sending the run again")
-		if err := c.deps.pause(c.ctx, movedAskPause); err != nil {
+		dialed, err := c.redialAfterHandover(stateDir)
+		if err != nil {
 			c.failed("stopped before the run was sent again: %v", err)
 			return exitFailure
 		}
-		if !c.dial(stateDir) {
+		if !dialed {
 			return exitFailure
 		}
 	}
