@@ -67,7 +67,7 @@ export function readHoverStamp(stamp: FeedHoverStamp, path: string): HoverStamp 
       ? null
       : {
           text: stamp.tokens.text,
-          color: heatColor(requireMessage(stamp.tokens.heat, `${path}.tokens.heat`).position, `${path}.tokens.heat.position`),
+          color: heatColor(requireMessage(stamp.tokens.heat, `${path}.tokens.heat`), `${path}.tokens.heat`),
         };
   return { label: requireMessage(stamp.label, `${path}.label`).text, tokens, atMs, startedAtMs };
 }

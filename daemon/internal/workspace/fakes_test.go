@@ -5714,7 +5714,6 @@ type stubTopbar struct {
 	namePrefixes *[]*frontendv1.WorkspaceNamePrefix
 	// window is the context window the strip answers; nil answers none and
 	// nil-panics, as every seam a test did not wire does.
-	window *int64
 	// dirs records the directory each workspace was bound to
 	// (SetWorkspaceDir); nil records none.
 	dirs *map[ids.WorkspaceID]string
@@ -5728,10 +5727,6 @@ func (s stubTopbar) SetColdGate(_ ids.WorkspaceID, gate viewapi.TopbarColdGate) 
 
 func (s stubTopbar) ContextTokens(ws ids.WorkspaceID) int64 {
 	return s.contextTokens[ws]
-}
-
-func (s stubTopbar) ContextWindow(ids.WorkspaceID) int64 {
-	return *s.window
 }
 
 func (s stubTopbar) SetParked(_ ids.WorkspaceID, parked bool) {

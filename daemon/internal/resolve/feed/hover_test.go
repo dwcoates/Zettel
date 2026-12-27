@@ -45,7 +45,7 @@ func mergeCard(started int64, result any) *frontendv1.FeedMerge {
 }
 
 func TestHoverOfStampsEveryHoverableKind(t *testing.T) {
-	heat := &frontendv1.TokenHeat{Position: 0.25}
+	heat := &frontendv1.TokenHeat{Band: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN}
 	tests := []struct {
 		name string
 		row  *frontendv1.FeedRow

@@ -1,33 +1,33 @@
 package figures
 
 import (
-	"math"
 	"testing"
+
+	frontendv1 "zettel/proto/frontend/v1"
 )
 
-func TestTokenHeatPlacesAFigureOnTheGradient(t *testing.T) {
+func TestTokenHeatClassifiesACountIntoItsBand(t *testing.T) {
 	tests := []struct {
-		name  string
-		fresh uint64
-		want  float64
+		name   string
+		tokens uint64
+		want   frontendv1.TokenHeatBand
 	}{
-		{name: "nothing is green", fresh: 0, want: 0},
-		{name: "halfway to yellow", fresh: 15_000, want: 1.0 / 6},
-		{name: "yellow at 30k", fresh: 30_000, want: 1.0 / 3},
-		{name: "halfway from yellow to orange", fresh: 40_000, want: 0.5},
-		{name: "orange at 50k", fresh: 50_000, want: 2.0 / 3},
-		{name: "halfway from orange to red", fresh: 75_000, want: 5.0 / 6},
-		{name: "red at 100k", fresh: 100_000, want: 1},
-		{name: "held at red past the last stop", fresh: 250_000, want: 1},
+		{name: "nothing is green", tokens: 0, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN},
+		{name: "green through 150k", tokens: 150_000, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN},
+		{name: "yellow past 150k", tokens: 150_001, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_YELLOW},
+		{name: "yellow through 250k", tokens: 250_000, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_YELLOW},
+		{name: "orange past 250k", tokens: 250_001, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_ORANGE},
+		{name: "orange through 400k", tokens: 400_000, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_ORANGE},
+		{name: "red past 400k", tokens: 400_001, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_RED},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := TokenHeat(tc.fresh)
+			got := TokenHeat(tc.tokens).GetBand()
 
 			// Assert
-			if math.Abs(got-tc.want) > 1e-9 {
-				t.Fatalf("TokenHeat(%d) = %v, want %v", tc.fresh, got, tc.want)
+			if got != tc.want {
+				t.Fatalf("TokenHeat(%d) = %v, want %v", tc.tokens, got, tc.want)
 			}
 		})
 	}

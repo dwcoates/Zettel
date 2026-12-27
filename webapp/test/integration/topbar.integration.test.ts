@@ -23,7 +23,7 @@ import {
 import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
 import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 
-import { pressurePercentColor } from "../../src/pressure-color.js";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
 import { MODEL_PLACEHOLDER, MODEL_TOOLTIP } from "../../src/topbar/model";
@@ -694,13 +694,13 @@ describe("the context chip", () => {
     // two once disagreed: a later same-specificity topbar-button rule painted
     // the one colored number in the strip GREY in the running application
     // while every class assertion stayed green. This keeps that caught for the
-    // fill's color, which is the footer percentages' own rule.
+    // figure's heat color.
     // Arrange
     const remove = installStylesheet();
     const probe = document.createElement("span");
-    probe.style.color = pressurePercentColor(72);
+    probe.style.color = "var(--token-heat-2)";
     // Act
-    await withTopbar({ contextText: "184k", windowFill: 0.72 });
+    await withTopbar({ contextText: "300k", heatBand: TokenHeatBand.ORANGE });
     // Assert
     expect(cascadedValue(harness.$(".topbar-context-figure") as Element, "color")).toBe(
       probe.style.color,

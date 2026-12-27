@@ -1318,6 +1318,21 @@ either old key is an unknown field."
                     zettel-workspace-test-wire-common--oneof-arms t))
                  nil)))
 
+(ert-deftest zettel-workspace-test-wire-common-token-heat-decodes-each-band ()
+  "Every band name decodes to its keyword."
+  (dolist (case '(("TOKEN_HEAT_BAND_GREEN" :green) ("TOKEN_HEAT_BAND_YELLOW" :yellow)
+                  ("TOKEN_HEAT_BAND_ORANGE" :orange) ("TOKEN_HEAT_BAND_RED" :red)))
+    (should (eq (zettel-workspace-wire-decode-token-heat
+                 (zettel-workspace-test-wire-common--parse
+                  (format "{\"band\":\"%s\"}" (car case))))
+                (cadr case)))))
+
+(ert-deftest zettel-workspace-test-wire-common-token-heat-refuses-an-unspecified-band ()
+  "An absent or unspecified band is a contract breach."
+  (dolist (json '("{}" "{\"band\":\"TOKEN_HEAT_BAND_UNSPECIFIED\"}"))
+    (should-error (zettel-workspace-wire-decode-token-heat
+                   (zettel-workspace-test-wire-common--parse json)))))
+
 (provide 'test-wire-common)
 
 ;;; test-wire-common.el ends here

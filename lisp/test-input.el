@@ -4392,10 +4392,10 @@ WARN."
 
 ;;;; ---- The stop key's second press: the rollback offer -----------------
 
-(defun zettel-workspace-test-input--entry (row text &optional sent-at-ms tokens fill)
+(defun zettel-workspace-test-input--entry (row text &optional sent-at-ms tokens heat)
   "A decoded RollbackPromptEntry for ROW."
   (list :prompt (list :value row) :text text
-        :sent-at-ms sent-at-ms :context-tokens tokens :window-fill fill))
+        :sent-at-ms sent-at-ms :context-tokens tokens :heat heat))
 
 (defun zettel-workspace-test-input--listed (&rest entries)
   "A ListRollbackPrompts success answering ENTRIES."
@@ -4641,19 +4641,19 @@ is never raised."
                  " 1  -                  -  fix it then test")))
 
 (ert-deftest zettel-workspace-test-input-rollback-candidate-colors-only-the-tokens ()
-  "A prompt with a context figure wears its fill's pressure color on the figure
+  "A prompt with a context figure wears its heat color on the figure
 alone."
   (let* ((line (zettel-workspace--input-rollback-candidate
-                1 (zettel-workspace-test-input--entry "p" "fix it" nil 950000 0.95) 1000.0))
+                1 (zettel-workspace-test-input--entry "p" "fix it" nil 950000 :red) 1000.0))
          (tokens (string-match "950k" line)))
     (should (equal (get-text-property tokens 'face line)
-                   (list :foreground (zettel-workspace--input-window-fill-color 0.95))))
+                   (list :foreground (zettel-workspace--input-token-heat-color :red))))
     (should-not (get-text-property (string-match "fix it" line) 'face line))))
 
 (ert-deftest zettel-workspace-test-input-rollback-candidate-dims-the-index-and-time ()
   "The index and the time since sent are dimmed metadata."
   (let ((line (zettel-workspace--input-rollback-candidate
-               7 (zettel-workspace-test-input--entry "p" "x" (* 1000 (- 1000 600)) 42000 0.1) 1000.0)))
+               7 (zettel-workspace-test-input--entry "p" "x" (* 1000 (- 1000 600)) 42000 :green) 1000.0)))
     (should (eq (get-text-property (string-match "7" line) 'face line) 'shadow))
     (should (eq (get-text-property (string-match "10m ago" line) 'face line) 'shadow))))
 
@@ -4692,21 +4692,16 @@ color exists."
     (should (equal (funcall format '("a" "b"))
                    (concat zettel-workspace--input-rollback-header "\na\nb")))))
 
-(ert-deftest zettel-workspace-test-input-pressure-hue-follows-the-chip-stops ()
-  "The hue is green below 15, yellow at 30, orange at 50, red at 100."
-  (dolist (case '((0 140) (14 140) (15 140) (30 60) (40 45.0) (50 30)
-                  (75 15.0) (90 6.0) (100 0)))
-    (should (= (zettel-workspace--input-pressure-hue (car case)) (cadr case)))))
+(ert-deftest zettel-workspace-test-input-token-heat-color-is-the-bands ()
+  "Each token-heat band has its own color."
+  (dolist (case '((:green "#16ce54") (:yellow "#cece16")
+                  (:orange "#ce7216") (:red "#ce1616")))
+    (should (equal (zettel-workspace--input-token-heat-color (car case)) (cadr case)))))
 
-(ert-deftest zettel-workspace-test-input-window-fill-color-is-the-chip-hsl ()
-  "A fill's color is its whole percent's hue at 80% saturation, 45% lightness."
-  (dolist (case '((0.0 "#16ce54") (0.3 "#cece16") (0.75 "#ce4416") (1.0 "#ce1616")))
-    (should (equal (zettel-workspace--input-window-fill-color (car case)) (cadr case)))))
-
-(ert-deftest zettel-workspace-test-input-window-fill-color-refuses-an-out-of-range-fill ()
-  "A fill outside [0, 1] breaks the daemon's contract and signals."
-  (should-error (zettel-workspace--input-window-fill-color 1.5))
-  (should-error (zettel-workspace--input-window-fill-color -0.1)))
+(ert-deftest zettel-workspace-test-input-token-heat-color-refuses-an-unknown-band ()
+  "A band outside the four breaks the daemon's contract and signals."
+  (should-error (zettel-workspace--input-token-heat-color :blue))
+  (should-error (zettel-workspace--input-token-heat-color nil)))
 
 (ert-deftest zettel-workspace-test-input-rollback-read-entry-asks-plainly ()
   "The picker's prompt is the plain question."

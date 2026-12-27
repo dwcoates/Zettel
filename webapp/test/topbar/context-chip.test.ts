@@ -16,7 +16,7 @@ import {
   formatSharePermille,
   formatTokenCount,
 } from "../../src/topbar/context-chip.js";
-import { pressurePercentColor } from "../../src/pressure-color.js";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { openPanel, topbarContext } from "./fixtures.js";
 
@@ -29,11 +29,11 @@ const row = (init: Partial<{ label: string; tokens: number; sharePermille: numbe
     depth: init.depth ?? 0,
   });
 
-const chip = (text: string, sections: unknown[] = [], windowFill = 0, sessionTotal = "1.3m") =>
+const chip = (text: string, sections: unknown[] = [], band = TokenHeatBand.GREEN, sessionTotal = "1.3m") =>
   create(TopbarContextChipSchema, {
     text,
     breakdown: create(TokenBreakdownViewSchema, { sections: sections as never }),
-    windowFill,
+    heat: { band },
     sessionTotalText: sessionTotal,
   });
 
@@ -43,32 +43,25 @@ describe("drawTopbarContextChip", () => {
     expect(drawTopbarContextChip(chip("142.3k"), tc).textContent).toBe("142.3k");
   });
 
-  it.each([
-    ["green well inside the window", 0.1, 10],
-    ["between yellow and orange at 40%", 0.4, 40],
-    ["not yet red at 78%", 0.78, 78],
-    ["red only at 100%", 1, 100],
-  ])("paints the figure %s, by the footer's own rule", (_name, fill, percent) => {
+  it("paints the figure in its heat band's color", () => {
     // ARRANGE
     const { tc } = topbarContext();
-    const probe = document.createElement("span");
-    probe.style.color = pressurePercentColor(percent);
     // ACT
-    const drawn = drawTopbarContextChip(chip("142.3k", [], fill), tc);
+    const drawn = drawTopbarContextChip(chip("300k", [], TokenHeatBand.ORANGE), tc);
     // ASSERT
     const figure = drawn.querySelector<HTMLElement>(".topbar-context-figure");
-    expect(figure?.style.color).toBe(probe.style.color);
+    expect(figure?.style.color).toBe("var(--token-heat-2)");
   });
 
-  it("lets the fill's color WIN the cascade over the stylesheet", () => {
+  it("lets the figure's color WIN the cascade over the stylesheet", () => {
     // A stylesheet rule once painted the strip's one colored number grey while
     // every class assertion stayed green; the color is inline so no rule can.
     // ARRANGE
     const remove = installStylesheet();
     const { host, tc } = topbarContext();
     const probe = document.createElement("span");
-    probe.style.color = pressurePercentColor(55);
-    host.append(drawTopbarContextChip(chip("142.3k", [], 0.55), tc));
+    probe.style.color = "var(--token-heat-1)";
+    host.append(drawTopbarContextChip(chip("142.3k", [], TokenHeatBand.YELLOW), tc));
     // ACT
     const figure = host.querySelector(".topbar-context-figure");
     // ASSERT
@@ -76,11 +69,11 @@ describe("drawTopbarContextChip", () => {
     remove();
   });
 
-  it("refuses a window fill outside [0, 1] as a malformed view", () => {
+  it("refuses an unspecified heat band as a malformed view", () => {
     // ARRANGE
     const { tc } = topbarContext();
     // ACT / ASSERT
-    expect(() => drawTopbarContextChip(chip("142.3k", [], 1.5), tc)).toThrow(MalformedView);
+    expect(() => drawTopbarContextChip(chip("142.3k", [], TokenHeatBand.UNSPECIFIED), tc)).toThrow(MalformedView);
   });
 
   it("leaves the quiet controls beside it quiet", () => {
@@ -132,7 +125,7 @@ describe("the total session context row", () => {
 
   it("is the dropdown's first row, labelled and carrying the daemon's text verbatim", () => {
     // ARRANGE
-    const drawn = chip("500k", [{ heading: { text: "session" }, rows: [row({ label: "fresh input" })] }], 0, "1.3m");
+    const drawn = chip("500k", [{ heading: { text: "session" }, rows: [row({ label: "fresh input" })] }], TokenHeatBand.GREEN, "1.3m");
     // ACT
     const first = open(drawn)?.querySelector(".token-breakdown")?.firstElementChild;
     // ASSERT
@@ -144,12 +137,12 @@ describe("the total session context row", () => {
     // ARRANGE
     const { tc } = topbarContext();
     // ACT / ASSERT
-    expect(drawTopbarContextChip(chip("500k", [], 0, "1.3m"), tc).textContent).toBe("500k");
+    expect(drawTopbarContextChip(chip("500k", [], TokenHeatBand.GREEN, "1.3m"), tc).textContent).toBe("500k");
   });
 
   it("refuses an empty total, which the proto says is always set", () => {
     // ARRANGE
-    const drawn = chip("1k", [], 0, "");
+    const drawn = chip("1k", [], TokenHeatBand.GREEN, "");
     // ACT / ASSERT
     expect(() => drawContextDropdown(drawn, drawn.breakdown!)).toThrow(MalformedView);
   });

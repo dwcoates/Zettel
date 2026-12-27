@@ -917,10 +917,6 @@ type TopbarViews interface {
 	// this workspace's WatchHostWorkspace and WatchWebWorkspace streams are held
 	// right now.
 	SetParticipants(ws ids.WorkspaceID, host, web bool)
-	// ContextWindow answers the window, in tokens, the context chip measures the
-	// workspace's figure against: the vendor's stated window, else the assumed
-	// 1,000,000.
-	ContextWindow(ws ids.WorkspaceID) int64
 	// Topic is the workspace's topbar publication.
 	Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.TopbarView]
 	// StatusFacts answers the session facts the /status panel splices —

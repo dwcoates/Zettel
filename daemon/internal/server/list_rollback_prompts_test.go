@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/viewapi"
+	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -32,7 +33,6 @@ func listRollbackPrompts(t *testing.T, h *harness) (*zettelv1.ListRollbackPrompt
 func TestListRollbackPromptsAnswersNewestFirstWithWhatTellsThemApart(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Topbar.contextWindow = 200_000
 	tokens := uint64(42_000)
 	h.Feed.rollbackChoices = []viewapi.RollbackChoice{
 		{Row: feedIDs("p1")[0], Turn: "t1", Said: said("the first prompt")},
@@ -55,18 +55,17 @@ func TestListRollbackPromptsAnswersNewestFirstWithWhatTellsThemApart(t *testing.
 		got[0].GetSentAtMs() != 2_000 || got[0].ContextTokens == nil || got[0].GetContextTokens() != 42_000 {
 		t.Fatalf("newest entry = %v, want p2 sent at 2000 with 42000 tokens", got[0])
 	}
-	if got[0].WindowFill == nil || got[0].GetWindowFill() != 0.21 {
-		t.Fatalf("newest window_fill = %v, want 0.21 of the chip's 200000 window", got[0].WindowFill)
+	if got[0].GetHeat().GetBand() != frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN {
+		t.Fatalf("newest heat = %v, want green for 42000 tokens", got[0].Heat)
 	}
-	if got[1].GetPrompt().GetValue() != "p1" || got[1].ContextTokens != nil || got[1].WindowFill != nil {
-		t.Fatalf("oldest entry = %v, want p1 with no context figure and no window fill", got[1])
+	if got[1].GetPrompt().GetValue() != "p1" || got[1].ContextTokens != nil || got[1].Heat != nil {
+		t.Fatalf("oldest entry = %v, want p1 with no context figure and no heat", got[1])
 	}
 }
 
 func TestListRollbackPromptsAnswersALongPromptsTextInFull(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Topbar.contextWindow = 200_000
 	long := strings.Repeat("every word counts ", 20)
 	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said(long)}}
 	h.DB.turnStarted = map[ids.TurnID]time.Time{"t1": time.UnixMilli(1_000)}
@@ -86,7 +85,6 @@ func TestListRollbackPromptsAnswersALongPromptsTextInFull(t *testing.T) {
 func TestListRollbackPromptsLeavesAnAdoptedPromptsSendTimeUnset(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Topbar.contextWindow = 200_000
 	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("adopted")}}
 	h.DB.turnStartedErr = state.ErrNotFound
 
@@ -105,7 +103,6 @@ func TestListRollbackPromptsLeavesAnAdoptedPromptsSendTimeUnset(t *testing.T) {
 func TestListRollbackPromptsWithNoneAnswersAnEmptySuccess(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Topbar.contextWindow = 200_000
 
 	// Act.
 	msg, err := listRollbackPrompts(t, h)
@@ -124,7 +121,6 @@ func TestListRollbackPromptsSurfacesATurnReadFailure(t *testing.T) {
 	log := dlog.NewTestLogger()
 	h := newHarness(t)
 	h.Surfaces.workspace = log
-	h.Topbar.contextWindow = 200_000
 	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: said("x")}}
 	h.DB.turnStartedErr = errors.New("database is locked")
 
@@ -165,7 +161,6 @@ func TestListRollbackPromptsRequiresAValidWorkspace(t *testing.T) {
 func TestListRollbackPromptsNamesEachPromptWithoutInjectedSpans(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Topbar.contextWindow = 200_000
 	h.Feed.rollbackChoices = []viewapi.RollbackChoice{{Row: feedIDs("p1")[0], Turn: "t1", Said: injected("my words")}}
 
 	// Act.

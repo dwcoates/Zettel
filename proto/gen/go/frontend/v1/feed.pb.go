@@ -19655,12 +19655,8 @@ type FeedColdGateContextTokens struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The count, raw.
 	Tokens int64 `protobuf:"varint,1,opt,name=tokens,proto3" json:"tokens,omitempty"`
-	// How full the model's context window this count is, in [0, 1] (the daemon
-	// clamps): what the figure is COLORED by, through the cold-gate gradient
-	// (green below 20%, yellow at 35%, orange at 50%, red at 70%; owner,
-	// 2026-10-06) -- a warning of how costly paying to pass the gate is, which
-	// is why it is not the context chip's pressure gradient.
-	WindowFill    float64 `protobuf:"fixed64,2,opt,name=window_fill,json=windowFill,proto3" json:"window_fill,omitempty"`
+	// The color the figure wears, by the count. ALWAYS SET.
+	Heat          *TokenHeat `protobuf:"bytes,3,opt,name=heat,proto3" json:"heat,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -19702,11 +19698,11 @@ func (x *FeedColdGateContextTokens) GetTokens() int64 {
 	return 0
 }
 
-func (x *FeedColdGateContextTokens) GetWindowFill() float64 {
+func (x *FeedColdGateContextTokens) GetHeat() *TokenHeat {
 	if x != nil {
-		return x.WindowFill
+		return x.Heat
 	}
-	return 0
+	return nil
 }
 
 // The lapse element.
@@ -33427,11 +33423,10 @@ const file_frontend_v1_feed_proto_rawDesc = "" +
 	"\x05model\x18\x03 \x01(\v2\x1e.frontend.v1.FeedColdGateModelR\x05model\x12C\n" +
 	"\acompact\x18\x04 \x01(\v2$.frontend.v1.FeedColdGateCompactMenuH\x00R\acompact\x88\x01\x01B\n" +
 	"\n" +
-	"\b_compactJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x12compact_and_resumeR\asign_in\"T\n" +
+	"\b_compactJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x12compact_and_resumeR\asign_in\"r\n" +
 	"\x19FeedColdGateContextTokens\x12\x16\n" +
-	"\x06tokens\x18\x01 \x01(\x03R\x06tokens\x12\x1f\n" +
-	"\vwindow_fill\x18\x02 \x01(\x01R\n" +
-	"windowFill\".\n" +
+	"\x06tokens\x18\x01 \x01(\x03R\x06tokens\x12*\n" +
+	"\x04heat\x18\x03 \x01(\v2\x16.frontend.v1.TokenHeatR\x04heatJ\x04\b\x02\x10\x03R\vwindow_fill\".\n" +
 	"\x17FeedColdGateLastRequest\x12\x13\n" +
 	"\x05at_ms\x18\x01 \x01(\x03R\x04atMs\"F\n" +
 	"\x11FeedColdGateModel\x121\n" +
@@ -35024,272 +35019,273 @@ var file_frontend_v1_feed_proto_depIdxs = []int32{
 	309, // 380: frontend.v1.FeedColdGateStanding.last_request:type_name -> frontend.v1.FeedColdGateLastRequest
 	310, // 381: frontend.v1.FeedColdGateStanding.model:type_name -> frontend.v1.FeedColdGateModel
 	311, // 382: frontend.v1.FeedColdGateStanding.compact:type_name -> frontend.v1.FeedColdGateCompactMenu
-	515, // 383: frontend.v1.FeedColdGateModel.model:type_name -> conversation.v1.AgentModel
-	312, // 384: frontend.v1.FeedColdGateCompactMenu.models:type_name -> frontend.v1.FeedColdGateModelOption
-	516, // 385: frontend.v1.FeedColdGateCompactMenu.scopes:type_name -> conversation.v1.SessionCompactScope
-	515, // 386: frontend.v1.FeedColdGateModelOption.model:type_name -> conversation.v1.AgentModel
-	314, // 387: frontend.v1.FeedColdGateResolved.pay:type_name -> frontend.v1.FeedColdGateResolvedPay
-	315, // 388: frontend.v1.FeedColdGateResolved.clear:type_name -> frontend.v1.FeedColdGateResolvedClear
-	316, // 389: frontend.v1.FeedColdGateResolved.compact:type_name -> frontend.v1.FeedColdGateResolvedCompact
-	310, // 390: frontend.v1.FeedColdGateResolvedCompact.model:type_name -> frontend.v1.FeedColdGateModel
-	516, // 391: frontend.v1.FeedColdGateResolvedCompact.scope:type_name -> conversation.v1.SessionCompactScope
-	318, // 392: frontend.v1.FeedSessionSeparation.label:type_name -> frontend.v1.FeedSessionSeparationLabel
-	322, // 393: frontend.v1.FeedSessionSeparation.cleared:type_name -> frontend.v1.FeedContextCutCleared
-	323, // 394: frontend.v1.FeedSessionSeparation.compacted:type_name -> frontend.v1.FeedContextCutCompacted
-	326, // 395: frontend.v1.FeedSessionSeparation.worktree_entered:type_name -> frontend.v1.FeedWorktreeEntered
-	327, // 396: frontend.v1.FeedSessionSeparation.worktree_left:type_name -> frontend.v1.FeedWorktreeLeft
-	382, // 397: frontend.v1.FeedSessionSeparation.compaction_failed:type_name -> frontend.v1.FeedContextCutCompactionFailed
-	320, // 398: frontend.v1.FeedSessionSeparation.forked:type_name -> frontend.v1.FeedContextForked
-	319, // 399: frontend.v1.FeedSessionSeparation.tokens:type_name -> frontend.v1.FeedContextCutTokens
-	321, // 400: frontend.v1.FeedContextForked.source:type_name -> frontend.v1.FeedContextForkedSource
-	517, // 401: frontend.v1.FeedContextForkedSource.workspace:type_name -> workspace.v1.WorkspaceRef
-	325, // 402: frontend.v1.FeedContextCutCompacted.summary:type_name -> frontend.v1.FeedContextCutSummary
-	324, // 403: frontend.v1.FeedContextCutCompacted.cold_read:type_name -> frontend.v1.FeedContextCutColdRead
-	518, // 404: frontend.v1.FeedContextCutColdRead.evidence:type_name -> frontend.v1.FailureCompactionColdRead
-	502, // 405: frontend.v1.FeedContextCutSummary.prose:type_name -> frontend.v1.ParsedProse
-	331, // 406: frontend.v1.FeedWorktreeEntered.path:type_name -> frontend.v1.FeedWorktreePath
-	332, // 407: frontend.v1.FeedWorktreeEntered.branch:type_name -> frontend.v1.FeedWorktreeBranch
-	328, // 408: frontend.v1.FeedWorktreeLeft.kept:type_name -> frontend.v1.FeedWorktreeKept
-	329, // 409: frontend.v1.FeedWorktreeLeft.removed:type_name -> frontend.v1.FeedWorktreeRemoved
-	331, // 410: frontend.v1.FeedWorktreeKept.path:type_name -> frontend.v1.FeedWorktreePath
-	330, // 411: frontend.v1.FeedWorktreeRemoved.discarded:type_name -> frontend.v1.FeedWorktreeDiscarded
-	334, // 412: frontend.v1.FeedChild.head:type_name -> frontend.v1.FeedChildHead
-	357, // 413: frontend.v1.FeedChild.summary:type_name -> frontend.v1.FeedChildSummary
-	335, // 414: frontend.v1.FeedChildHead.mark:type_name -> frontend.v1.FeedChildMark
-	340, // 415: frontend.v1.FeedChildHead.name:type_name -> frontend.v1.FeedChildName
-	342, // 416: frontend.v1.FeedChildHead.target:type_name -> frontend.v1.FeedChildTarget
-	344, // 417: frontend.v1.FeedChildHead.standing:type_name -> frontend.v1.FeedChildStanding
-	356, // 418: frontend.v1.FeedChildHead.runtime:type_name -> frontend.v1.FeedChildRuntime
-	336, // 419: frontend.v1.FeedChildMark.arm:type_name -> frontend.v1.FeedChildMarkArm
-	337, // 420: frontend.v1.FeedChildMark.one_shot:type_name -> frontend.v1.FeedChildMarkOneShot
-	338, // 421: frontend.v1.FeedChildMark.merge_turn:type_name -> frontend.v1.FeedChildMarkMergeTurn
-	339, // 422: frontend.v1.FeedChildMark.merge_paused:type_name -> frontend.v1.FeedChildMarkMergePaused
-	341, // 423: frontend.v1.FeedChildName.select:type_name -> frontend.v1.FeedChildNameSelect
-	517, // 424: frontend.v1.FeedChildNameSelect.target:type_name -> workspace.v1.WorkspaceRef
-	343, // 425: frontend.v1.FeedChildTarget.pull_request:type_name -> frontend.v1.FeedChildTargetPullRequest
-	345, // 426: frontend.v1.FeedChildStanding.open:type_name -> frontend.v1.FeedChildStandingOpen
-	346, // 427: frontend.v1.FeedChildStanding.merging:type_name -> frontend.v1.FeedChildStandingMerging
-	349, // 428: frontend.v1.FeedChildStanding.merged:type_name -> frontend.v1.FeedChildStandingMerged
-	350, // 429: frontend.v1.FeedChildStanding.finished:type_name -> frontend.v1.FeedChildStandingFinished
-	351, // 430: frontend.v1.FeedChildStanding.removed:type_name -> frontend.v1.FeedChildStandingRemoved
-	347, // 431: frontend.v1.FeedChildStandingMerging.waiting:type_name -> frontend.v1.FeedChildStandingMergingWaiting
-	348, // 432: frontend.v1.FeedChildStandingMerging.merging:type_name -> frontend.v1.FeedChildStandingMergingMerging
-	352, // 433: frontend.v1.FeedChildStandingMerged.version:type_name -> frontend.v1.FeedChildVersion
-	353, // 434: frontend.v1.FeedChildVersion.leading:type_name -> frontend.v1.FeedChildVersionLeading
-	354, // 435: frontend.v1.FeedChildVersion.incremented:type_name -> frontend.v1.FeedChildVersionIncremented
-	355, // 436: frontend.v1.FeedChildVersion.trailing:type_name -> frontend.v1.FeedChildVersionTrailing
-	358, // 437: frontend.v1.FeedChildSummary.short_summary:type_name -> frontend.v1.FeedChildShortSummary
-	359, // 438: frontend.v1.FeedChildSummary.long_summary:type_name -> frontend.v1.FeedChildLongSummary
-	363, // 439: frontend.v1.FeedMerge.head:type_name -> frontend.v1.FeedMergeHead
-	376, // 440: frontend.v1.FeedMerge.update:type_name -> frontend.v1.FeedMergeUpdate
-	377, // 441: frontend.v1.FeedMerge.success:type_name -> frontend.v1.FeedMergeSuccess
-	379, // 442: frontend.v1.FeedMerge.error:type_name -> frontend.v1.FeedMergeError
-	361, // 443: frontend.v1.FeedMerge.queue_offer:type_name -> frontend.v1.FeedMergeQueueOffer
-	362, // 444: frontend.v1.FeedMergeQueueOffer.headline:type_name -> frontend.v1.FeedMergeQueueOfferHeadline
-	369, // 445: frontend.v1.FeedMergeHead.glyph:type_name -> frontend.v1.FeedMergeGlyph
-	375, // 446: frontend.v1.FeedMergeHead.runtime:type_name -> frontend.v1.FeedMergeRuntime
-	383, // 447: frontend.v1.FeedMergeHead.fold:type_name -> frontend.v1.FeedMergeFold
-	365, // 448: frontend.v1.FeedMergeHead.version:type_name -> frontend.v1.FeedMergeVersion
-	370, // 449: frontend.v1.FeedMergeHead.branch_line:type_name -> frontend.v1.FeedMergeBranchLine
-	364, // 450: frontend.v1.FeedMergeHead.shared_bubble:type_name -> frontend.v1.FeedMergeSharedBubble
-	519, // 451: frontend.v1.FeedMergeHead.record:type_name -> frontend.v1.MergeRecord
-	517, // 452: frontend.v1.FeedMergeSharedBubble.workspace:type_name -> workspace.v1.WorkspaceRef
-	0,   // 453: frontend.v1.FeedMergeSharedBubble.feed:type_name -> frontend.v1.FeedId
-	366, // 454: frontend.v1.FeedMergeVersion.leading:type_name -> frontend.v1.FeedMergeVersionLeading
-	367, // 455: frontend.v1.FeedMergeVersion.incremented:type_name -> frontend.v1.FeedMergeVersionIncremented
-	368, // 456: frontend.v1.FeedMergeVersion.trailing:type_name -> frontend.v1.FeedMergeVersionTrailing
-	371, // 457: frontend.v1.FeedMergeBranchLine.source:type_name -> frontend.v1.FeedMergeBranchLineSource
-	372, // 458: frontend.v1.FeedMergeBranchLine.target:type_name -> frontend.v1.FeedMergeBranchLineTarget
-	373, // 459: frontend.v1.FeedMergeBranchLineTarget.pull_request:type_name -> frontend.v1.FeedMergeBranchLineTargetPullRequest
-	378, // 460: frontend.v1.FeedMergeSuccess.landed_on:type_name -> frontend.v1.FeedMergeLandedOn
-	380, // 461: frontend.v1.FeedMergeError.failed:type_name -> frontend.v1.FeedMergeFailed
-	381, // 462: frontend.v1.FeedMergeError.abandoned:type_name -> frontend.v1.FeedMergeAbandoned
-	176, // 463: frontend.v1.FeedContextCutCompactionFailed.marker:type_name -> frontend.v1.FeedOutcomeMarker
-	384, // 464: frontend.v1.FeedMergeFold.daemon:type_name -> frontend.v1.FeedMergeFoldByDaemon
-	385, // 465: frontend.v1.FeedMergeFold.reader:type_name -> frontend.v1.FeedMergeFoldByReader
-	387, // 466: frontend.v1.FeedMergeTab.label:type_name -> frontend.v1.FeedMergeTabLabel
-	394, // 467: frontend.v1.FeedMergeTab.queue:type_name -> frontend.v1.FeedMergeTabQueue
-	395, // 468: frontend.v1.FeedMergeTab.rebasing:type_name -> frontend.v1.FeedMergeTabRebasing
-	400, // 469: frontend.v1.FeedMergeTab.rebase_commit:type_name -> frontend.v1.FeedMergeTabRebaseCommit
-	406, // 470: frontend.v1.FeedMergeTab.tests:type_name -> frontend.v1.FeedMergeTabTests
-	407, // 471: frontend.v1.FeedMergeTab.tests_run:type_name -> frontend.v1.FeedMergeTabTestsRun
-	448, // 472: frontend.v1.FeedMergeTab.tests_run_fixing:type_name -> frontend.v1.FeedMergeTabTestsRunFixing
-	403, // 473: frontend.v1.FeedMergeTab.resolving_conflicts:type_name -> frontend.v1.FeedMergeTabResolvingConflicts
-	404, // 474: frontend.v1.FeedMergeTab.conflict_resolution:type_name -> frontend.v1.FeedMergeTabConflictResolution
-	447, // 475: frontend.v1.FeedMergeTab.fixing_tests:type_name -> frontend.v1.FeedMergeTabFixingTests
-	469, // 476: frontend.v1.FeedMergeTab.committing:type_name -> frontend.v1.FeedMergeTabCommitting
-	471, // 477: frontend.v1.FeedMergeTab.updating_main:type_name -> frontend.v1.FeedMergeTabUpdatingMain
-	475, // 478: frontend.v1.FeedMergeTab.hook_prompt:type_name -> frontend.v1.FeedMergeTabHookPrompt
-	476, // 479: frontend.v1.FeedMergeTab.hook_script:type_name -> frontend.v1.FeedMergeTabHookScript
-	402, // 480: frontend.v1.FeedMergeTabLabel.commit:type_name -> frontend.v1.FeedMergeRebaseCommitIdentity
-	391, // 481: frontend.v1.FeedMergeTabSettled.succeeded:type_name -> frontend.v1.FeedMergeTabSucceeded
-	393, // 482: frontend.v1.FeedMergeTabSettled.failed:type_name -> frontend.v1.FeedMergeTabFailed
-	388, // 483: frontend.v1.FeedMergeTabQueue.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 484: frontend.v1.FeedMergeTabQueue.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 485: frontend.v1.FeedMergeTabQueue.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	483, // 486: frontend.v1.FeedMergeTabQueue.queue:type_name -> frontend.v1.FeedMergeQueue
-	388, // 487: frontend.v1.FeedMergeTabRebasing.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 488: frontend.v1.FeedMergeTabRebasing.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	392, // 489: frontend.v1.FeedMergeTabRebasing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 490: frontend.v1.FeedMergeTabRebasing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	396, // 491: frontend.v1.FeedMergeTabRebasing.progress:type_name -> frontend.v1.FeedMergeRebaseProgress
-	397, // 492: frontend.v1.FeedMergeTabRebasing.lines:type_name -> frontend.v1.FeedMergeRebaseLine
-	398, // 493: frontend.v1.FeedMergeRebaseLine.replaying:type_name -> frontend.v1.FeedMergeRebaseReplaying
-	399, // 494: frontend.v1.FeedMergeRebaseReplaying.target:type_name -> frontend.v1.FeedMergeRebaseTarget
-	517, // 495: frontend.v1.FeedMergeRebaseTarget.workspace:type_name -> workspace.v1.WorkspaceRef
-	401, // 496: frontend.v1.FeedMergeTabRebaseCommit.pending:type_name -> frontend.v1.FeedMergeRebaseCommitPending
-	388, // 497: frontend.v1.FeedMergeTabRebaseCommit.live:type_name -> frontend.v1.FeedMergeTabLive
-	392, // 498: frontend.v1.FeedMergeTabRebaseCommit.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	389, // 499: frontend.v1.FeedMergeTabRebaseCommit.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 500: frontend.v1.FeedMergeTabRebaseCommit.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	397, // 501: frontend.v1.FeedMergeTabRebaseCommit.lines:type_name -> frontend.v1.FeedMergeRebaseLine
-	388, // 502: frontend.v1.FeedMergeTabResolvingConflicts.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 503: frontend.v1.FeedMergeTabResolvingConflicts.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	392, // 504: frontend.v1.FeedMergeTabResolvingConflicts.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 505: frontend.v1.FeedMergeTabResolvingConflicts.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	388, // 506: frontend.v1.FeedMergeTabConflictResolution.live:type_name -> frontend.v1.FeedMergeTabLive
-	392, // 507: frontend.v1.FeedMergeTabConflictResolution.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	389, // 508: frontend.v1.FeedMergeTabConflictResolution.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 509: frontend.v1.FeedMergeTabConflictResolution.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	405, // 510: frontend.v1.FeedMergeTabConflictResolution.files:type_name -> frontend.v1.FeedMergeConflictFile
-	388, // 511: frontend.v1.FeedMergeTabTests.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 512: frontend.v1.FeedMergeTabTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	392, // 513: frontend.v1.FeedMergeTabTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 514: frontend.v1.FeedMergeTabTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	388, // 515: frontend.v1.FeedMergeTabTestsRun.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 516: frontend.v1.FeedMergeTabTestsRun.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 517: frontend.v1.FeedMergeTabTestsRun.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	408, // 518: frontend.v1.FeedMergeTabTestsRun.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
-	452, // 519: frontend.v1.FeedMergeTestsRunOutput.suites:type_name -> frontend.v1.FeedMergeTestSuite
-	449, // 520: frontend.v1.FeedMergeTestsRunOutput.log:type_name -> frontend.v1.FeedMergeTestLog
-	440, // 521: frontend.v1.FeedMergeTestsRunOutput.seat_wait:type_name -> frontend.v1.FeedMergeTestsRunSeatWait
-	410, // 522: frontend.v1.FeedLanding.head:type_name -> frontend.v1.FeedLandingHead
-	388, // 523: frontend.v1.FeedLanding.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 524: frontend.v1.FeedLanding.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	413, // 525: frontend.v1.FeedLanding.tabs:type_name -> frontend.v1.FeedLandingTab
-	411, // 526: frontend.v1.FeedLandingHead.label:type_name -> frontend.v1.FeedLandingLabel
-	412, // 527: frontend.v1.FeedLandingHead.badge:type_name -> frontend.v1.FeedLandingBadge
-	414, // 528: frontend.v1.FeedLandingTab.id:type_name -> frontend.v1.FeedLandingTabId
-	415, // 529: frontend.v1.FeedLandingTab.testing:type_name -> frontend.v1.FeedFixGate
-	417, // 530: frontend.v1.FeedLandingTab.reloading:type_name -> frontend.v1.FeedHotReload
-	416, // 531: frontend.v1.FeedFixGate.head:type_name -> frontend.v1.FeedFixGateHead
-	388, // 532: frontend.v1.FeedFixGate.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 533: frontend.v1.FeedFixGate.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	408, // 534: frontend.v1.FeedFixGate.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
-	374, // 535: frontend.v1.FeedFixGateHead.label:type_name -> frontend.v1.FeedFixGateLabel
-	418, // 536: frontend.v1.FeedHotReload.head:type_name -> frontend.v1.FeedHotReloadHead
-	388, // 537: frontend.v1.FeedHotReload.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 538: frontend.v1.FeedHotReload.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	427, // 539: frontend.v1.FeedHotReload.steps:type_name -> frontend.v1.FeedHotReloadStep
-	420, // 540: frontend.v1.FeedHotReload.services:type_name -> frontend.v1.FeedHotReloadService
-	419, // 541: frontend.v1.FeedHotReloadHead.label:type_name -> frontend.v1.FeedHotReloadLabel
-	421, // 542: frontend.v1.FeedHotReloadService.name:type_name -> frontend.v1.FeedHotReloadServiceName
-	431, // 543: frontend.v1.FeedHotReloadService.state:type_name -> frontend.v1.FeedHotReloadState
-	422, // 544: frontend.v1.FeedHotReloadService.summary:type_name -> frontend.v1.FeedHotReloadServiceSummary
-	423, // 545: frontend.v1.FeedHotReloadService.about:type_name -> frontend.v1.FeedHotReloadServiceAbout
-	424, // 546: frontend.v1.FeedHotReloadService.builds:type_name -> frontend.v1.FeedHotReloadBuilds
-	427, // 547: frontend.v1.FeedHotReloadService.steps:type_name -> frontend.v1.FeedHotReloadStep
-	429, // 548: frontend.v1.FeedHotReloadService.instances:type_name -> frontend.v1.FeedHotReloadInstance
-	425, // 549: frontend.v1.FeedHotReloadBuilds.previous:type_name -> frontend.v1.FeedHotReloadBuildPrevious
-	426, // 550: frontend.v1.FeedHotReloadBuilds.fresh:type_name -> frontend.v1.FeedHotReloadBuildFresh
-	428, // 551: frontend.v1.FeedHotReloadStep.name:type_name -> frontend.v1.FeedHotReloadStepName
-	431, // 552: frontend.v1.FeedHotReloadStep.state:type_name -> frontend.v1.FeedHotReloadState
-	430, // 553: frontend.v1.FeedHotReloadInstance.name:type_name -> frontend.v1.FeedHotReloadInstanceName
-	431, // 554: frontend.v1.FeedHotReloadInstance.state:type_name -> frontend.v1.FeedHotReloadState
-	433, // 555: frontend.v1.FeedHotReloadState.scheduled:type_name -> frontend.v1.FeedHotReloadScheduled
-	434, // 556: frontend.v1.FeedHotReloadState.running:type_name -> frontend.v1.FeedHotReloadRunning
-	435, // 557: frontend.v1.FeedHotReloadState.waiting:type_name -> frontend.v1.FeedHotReloadWaiting
-	436, // 558: frontend.v1.FeedHotReloadState.done:type_name -> frontend.v1.FeedHotReloadDone
-	437, // 559: frontend.v1.FeedHotReloadState.unchanged:type_name -> frontend.v1.FeedHotReloadUnchanged
-	438, // 560: frontend.v1.FeedHotReloadState.failed:type_name -> frontend.v1.FeedHotReloadFailed
-	439, // 561: frontend.v1.FeedHotReloadState.skipped:type_name -> frontend.v1.FeedHotReloadSkipped
-	432, // 562: frontend.v1.FeedHotReloadScheduled.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 563: frontend.v1.FeedHotReloadRunning.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 564: frontend.v1.FeedHotReloadWaiting.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 565: frontend.v1.FeedHotReloadDone.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 566: frontend.v1.FeedHotReloadUnchanged.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 567: frontend.v1.FeedHotReloadFailed.words:type_name -> frontend.v1.FeedHotReloadWords
-	432, // 568: frontend.v1.FeedHotReloadSkipped.words:type_name -> frontend.v1.FeedHotReloadWords
-	441, // 569: frontend.v1.FeedMergeTestsRunSeatWait.ceiling:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitCeiling
-	442, // 570: frontend.v1.FeedMergeTestsRunSeatWait.memory:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitMemory
-	443, // 571: frontend.v1.FeedMergeTestsRunSeatWait.outranked:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitOutranked
-	444, // 572: frontend.v1.FeedMergeTestsRunSeatWait.holders:type_name -> frontend.v1.FeedMergeTestsRunSeatHolder
-	445, // 573: frontend.v1.FeedMergeTestsRunSeatHolder.workspace:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
-	446, // 574: frontend.v1.FeedMergeTestsRunSeatHolder.outside:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderOutside
-	388, // 575: frontend.v1.FeedMergeTabFixingTests.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 576: frontend.v1.FeedMergeTabFixingTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	392, // 577: frontend.v1.FeedMergeTabFixingTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 578: frontend.v1.FeedMergeTabFixingTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	388, // 579: frontend.v1.FeedMergeTabTestsRunFixing.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 580: frontend.v1.FeedMergeTabTestsRunFixing.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	392, // 581: frontend.v1.FeedMergeTabTestsRunFixing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
-	390, // 582: frontend.v1.FeedMergeTabTestsRunFixing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	468, // 583: frontend.v1.FeedMergeTabTestsRunFixing.attempt:type_name -> frontend.v1.FeedMergeFixAttempt
-	450, // 584: frontend.v1.FeedMergeTestLog.token:type_name -> frontend.v1.FeedMergeTestLogToken
-	451, // 585: frontend.v1.FeedMergeTestLog.label:type_name -> frontend.v1.FeedMergeTestLogLabel
-	457, // 586: frontend.v1.FeedMergeTestSuite.running:type_name -> frontend.v1.FeedMergeTestSuiteRunning
-	461, // 587: frontend.v1.FeedMergeTestSuite.passed:type_name -> frontend.v1.FeedMergeTestSuitePassed
-	462, // 588: frontend.v1.FeedMergeTestSuite.failed:type_name -> frontend.v1.FeedMergeTestSuiteFailed
-	465, // 589: frontend.v1.FeedMergeTestSuite.reused:type_name -> frontend.v1.FeedMergeTestSuiteReused
-	463, // 590: frontend.v1.FeedMergeTestSuite.waiting:type_name -> frontend.v1.FeedMergeTestSuiteWaiting
-	464, // 591: frontend.v1.FeedMergeTestSuite.not_run:type_name -> frontend.v1.FeedMergeTestSuiteNotRun
-	467, // 592: frontend.v1.FeedMergeTestSuite.output:type_name -> frontend.v1.FeedMergeTestSpan
-	456, // 593: frontend.v1.FeedMergeTestSuite.counts:type_name -> frontend.v1.FeedMergeTestCounts
-	453, // 594: frontend.v1.FeedMergeTestSuite.output_stored:type_name -> frontend.v1.FeedMergeTestSuiteOutputStored
-	455, // 595: frontend.v1.FeedMergeTestsRunPaintedOutput.suites:type_name -> frontend.v1.FeedMergeTestSuitePaintedOutput
-	467, // 596: frontend.v1.FeedMergeTestSuitePaintedOutput.spans:type_name -> frontend.v1.FeedMergeTestSpan
-	458, // 597: frontend.v1.FeedMergeTestSuiteRunning.unreported:type_name -> frontend.v1.FeedMergeTestSuiteRunningUnreported
-	459, // 598: frontend.v1.FeedMergeTestSuiteRunning.passing:type_name -> frontend.v1.FeedMergeTestSuiteRunningPassing
-	460, // 599: frontend.v1.FeedMergeTestSuiteRunning.failing:type_name -> frontend.v1.FeedMergeTestSuiteRunningFailing
-	466, // 600: frontend.v1.FeedMergeTestSuiteReused.source:type_name -> frontend.v1.FeedMergeTestSuiteReusedSource
-	388, // 601: frontend.v1.FeedMergeTabCommitting.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 602: frontend.v1.FeedMergeTabCommitting.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 603: frontend.v1.FeedMergeTabCommitting.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	470, // 604: frontend.v1.FeedMergeTabCommitting.subject:type_name -> frontend.v1.FeedMergeCommitSubject
-	388, // 605: frontend.v1.FeedMergeTabUpdatingMain.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 606: frontend.v1.FeedMergeTabUpdatingMain.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 607: frontend.v1.FeedMergeTabUpdatingMain.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	472, // 608: frontend.v1.FeedMergeTabUpdatingMain.step:type_name -> frontend.v1.FeedMergeUpdatingMainStep
-	473, // 609: frontend.v1.FeedMergeUpdatingMainStep.fetching:type_name -> frontend.v1.FeedMergeUpdatingMainFetching
-	474, // 610: frontend.v1.FeedMergeUpdatingMainStep.fast_forwarding:type_name -> frontend.v1.FeedMergeUpdatingMainFastForwarding
-	388, // 611: frontend.v1.FeedMergeTabHookPrompt.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 612: frontend.v1.FeedMergeTabHookPrompt.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 613: frontend.v1.FeedMergeTabHookPrompt.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	388, // 614: frontend.v1.FeedMergeTabHookScript.live:type_name -> frontend.v1.FeedMergeTabLive
-	389, // 615: frontend.v1.FeedMergeTabHookScript.settled:type_name -> frontend.v1.FeedMergeTabSettled
-	390, // 616: frontend.v1.FeedMergeTabHookScript.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
-	477, // 617: frontend.v1.FeedMergeTabHookScript.path:type_name -> frontend.v1.FeedMergeHookScriptPath
-	478, // 618: frontend.v1.FeedMergeTabHookScript.log:type_name -> frontend.v1.FeedMergeHookScriptLog
-	479, // 619: frontend.v1.FeedMergeTabHookScript.tail:type_name -> frontend.v1.FeedMergeHookScriptLine
-	480, // 620: frontend.v1.FeedMergeTabHookScript.exit:type_name -> frontend.v1.FeedMergeHookScriptExit
-	481, // 621: frontend.v1.FeedMergeHookScriptExit.exited:type_name -> frontend.v1.FeedMergeHookScriptExited
-	482, // 622: frontend.v1.FeedMergeHookScriptExit.timed_out:type_name -> frontend.v1.FeedMergeHookScriptTimedOut
-	485, // 623: frontend.v1.FeedMergeQueue.ahead:type_name -> frontend.v1.FeedMergeQueueEntry
-	485, // 624: frontend.v1.FeedMergeQueue.current:type_name -> frontend.v1.FeedMergeQueueEntry
-	485, // 625: frontend.v1.FeedMergeQueue.behind:type_name -> frontend.v1.FeedMergeQueueEntry
-	484, // 626: frontend.v1.FeedMergeQueue.paused:type_name -> frontend.v1.FeedMergeQueuePaused
-	487, // 627: frontend.v1.FeedMergeQueueEntry.workspace:type_name -> frontend.v1.FeedMergeQueueWorkspace
-	488, // 628: frontend.v1.FeedMergeQueueEntry.label:type_name -> frontend.v1.FeedMergeQueueLabel
-	489, // 629: frontend.v1.FeedMergeQueueEntry.merging:type_name -> frontend.v1.FeedMergeQueueMerging
-	490, // 630: frontend.v1.FeedMergeQueueEntry.waiting:type_name -> frontend.v1.FeedMergeQueueWaiting
-	486, // 631: frontend.v1.FeedMergeQueueEntry.target:type_name -> frontend.v1.FeedMergeQueueTarget
-	517, // 632: frontend.v1.FeedMergeQueueWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
-	387, // 633: frontend.v1.FeedMergeQueueMerging.active_tab:type_name -> frontend.v1.FeedMergeTabLabel
-	492, // 634: frontend.v1.FeedResponseQuestion.none:type_name -> frontend.v1.FeedResponseQuestionNone
-	493, // 635: frontend.v1.FeedResponseQuestion.asking:type_name -> frontend.v1.FeedResponseQuestionAsking
-	0,   // 636: frontend.v1.FeedResponseQuestionAsking.row:type_name -> frontend.v1.FeedId
-	495, // 637: frontend.v1.FeedResponseHighlight.none:type_name -> frontend.v1.FeedResponseHighlightNone
-	496, // 638: frontend.v1.FeedResponseHighlight.held:type_name -> frontend.v1.FeedResponseHighlightWords
-	496, // 639: frontend.v1.FeedResponseHighlight.taken:type_name -> frontend.v1.FeedResponseHighlightWords
-	0,   // 640: frontend.v1.FeedResponseHighlightWords.row:type_name -> frontend.v1.FeedId
-	498, // 641: frontend.v1.FeedComposerEntry.none:type_name -> frontend.v1.FeedComposerEntryNone
-	499, // 642: frontend.v1.FeedComposerEntry.node:type_name -> frontend.v1.FeedComposerEntryNode
-	0,   // 643: frontend.v1.FeedComposerEntryNode.row:type_name -> frontend.v1.FeedId
-	644, // [644:644] is the sub-list for method output_type
-	644, // [644:644] is the sub-list for method input_type
-	644, // [644:644] is the sub-list for extension type_name
-	644, // [644:644] is the sub-list for extension extendee
-	0,   // [0:644] is the sub-list for field type_name
+	501, // 383: frontend.v1.FeedColdGateContextTokens.heat:type_name -> frontend.v1.TokenHeat
+	515, // 384: frontend.v1.FeedColdGateModel.model:type_name -> conversation.v1.AgentModel
+	312, // 385: frontend.v1.FeedColdGateCompactMenu.models:type_name -> frontend.v1.FeedColdGateModelOption
+	516, // 386: frontend.v1.FeedColdGateCompactMenu.scopes:type_name -> conversation.v1.SessionCompactScope
+	515, // 387: frontend.v1.FeedColdGateModelOption.model:type_name -> conversation.v1.AgentModel
+	314, // 388: frontend.v1.FeedColdGateResolved.pay:type_name -> frontend.v1.FeedColdGateResolvedPay
+	315, // 389: frontend.v1.FeedColdGateResolved.clear:type_name -> frontend.v1.FeedColdGateResolvedClear
+	316, // 390: frontend.v1.FeedColdGateResolved.compact:type_name -> frontend.v1.FeedColdGateResolvedCompact
+	310, // 391: frontend.v1.FeedColdGateResolvedCompact.model:type_name -> frontend.v1.FeedColdGateModel
+	516, // 392: frontend.v1.FeedColdGateResolvedCompact.scope:type_name -> conversation.v1.SessionCompactScope
+	318, // 393: frontend.v1.FeedSessionSeparation.label:type_name -> frontend.v1.FeedSessionSeparationLabel
+	322, // 394: frontend.v1.FeedSessionSeparation.cleared:type_name -> frontend.v1.FeedContextCutCleared
+	323, // 395: frontend.v1.FeedSessionSeparation.compacted:type_name -> frontend.v1.FeedContextCutCompacted
+	326, // 396: frontend.v1.FeedSessionSeparation.worktree_entered:type_name -> frontend.v1.FeedWorktreeEntered
+	327, // 397: frontend.v1.FeedSessionSeparation.worktree_left:type_name -> frontend.v1.FeedWorktreeLeft
+	382, // 398: frontend.v1.FeedSessionSeparation.compaction_failed:type_name -> frontend.v1.FeedContextCutCompactionFailed
+	320, // 399: frontend.v1.FeedSessionSeparation.forked:type_name -> frontend.v1.FeedContextForked
+	319, // 400: frontend.v1.FeedSessionSeparation.tokens:type_name -> frontend.v1.FeedContextCutTokens
+	321, // 401: frontend.v1.FeedContextForked.source:type_name -> frontend.v1.FeedContextForkedSource
+	517, // 402: frontend.v1.FeedContextForkedSource.workspace:type_name -> workspace.v1.WorkspaceRef
+	325, // 403: frontend.v1.FeedContextCutCompacted.summary:type_name -> frontend.v1.FeedContextCutSummary
+	324, // 404: frontend.v1.FeedContextCutCompacted.cold_read:type_name -> frontend.v1.FeedContextCutColdRead
+	518, // 405: frontend.v1.FeedContextCutColdRead.evidence:type_name -> frontend.v1.FailureCompactionColdRead
+	502, // 406: frontend.v1.FeedContextCutSummary.prose:type_name -> frontend.v1.ParsedProse
+	331, // 407: frontend.v1.FeedWorktreeEntered.path:type_name -> frontend.v1.FeedWorktreePath
+	332, // 408: frontend.v1.FeedWorktreeEntered.branch:type_name -> frontend.v1.FeedWorktreeBranch
+	328, // 409: frontend.v1.FeedWorktreeLeft.kept:type_name -> frontend.v1.FeedWorktreeKept
+	329, // 410: frontend.v1.FeedWorktreeLeft.removed:type_name -> frontend.v1.FeedWorktreeRemoved
+	331, // 411: frontend.v1.FeedWorktreeKept.path:type_name -> frontend.v1.FeedWorktreePath
+	330, // 412: frontend.v1.FeedWorktreeRemoved.discarded:type_name -> frontend.v1.FeedWorktreeDiscarded
+	334, // 413: frontend.v1.FeedChild.head:type_name -> frontend.v1.FeedChildHead
+	357, // 414: frontend.v1.FeedChild.summary:type_name -> frontend.v1.FeedChildSummary
+	335, // 415: frontend.v1.FeedChildHead.mark:type_name -> frontend.v1.FeedChildMark
+	340, // 416: frontend.v1.FeedChildHead.name:type_name -> frontend.v1.FeedChildName
+	342, // 417: frontend.v1.FeedChildHead.target:type_name -> frontend.v1.FeedChildTarget
+	344, // 418: frontend.v1.FeedChildHead.standing:type_name -> frontend.v1.FeedChildStanding
+	356, // 419: frontend.v1.FeedChildHead.runtime:type_name -> frontend.v1.FeedChildRuntime
+	336, // 420: frontend.v1.FeedChildMark.arm:type_name -> frontend.v1.FeedChildMarkArm
+	337, // 421: frontend.v1.FeedChildMark.one_shot:type_name -> frontend.v1.FeedChildMarkOneShot
+	338, // 422: frontend.v1.FeedChildMark.merge_turn:type_name -> frontend.v1.FeedChildMarkMergeTurn
+	339, // 423: frontend.v1.FeedChildMark.merge_paused:type_name -> frontend.v1.FeedChildMarkMergePaused
+	341, // 424: frontend.v1.FeedChildName.select:type_name -> frontend.v1.FeedChildNameSelect
+	517, // 425: frontend.v1.FeedChildNameSelect.target:type_name -> workspace.v1.WorkspaceRef
+	343, // 426: frontend.v1.FeedChildTarget.pull_request:type_name -> frontend.v1.FeedChildTargetPullRequest
+	345, // 427: frontend.v1.FeedChildStanding.open:type_name -> frontend.v1.FeedChildStandingOpen
+	346, // 428: frontend.v1.FeedChildStanding.merging:type_name -> frontend.v1.FeedChildStandingMerging
+	349, // 429: frontend.v1.FeedChildStanding.merged:type_name -> frontend.v1.FeedChildStandingMerged
+	350, // 430: frontend.v1.FeedChildStanding.finished:type_name -> frontend.v1.FeedChildStandingFinished
+	351, // 431: frontend.v1.FeedChildStanding.removed:type_name -> frontend.v1.FeedChildStandingRemoved
+	347, // 432: frontend.v1.FeedChildStandingMerging.waiting:type_name -> frontend.v1.FeedChildStandingMergingWaiting
+	348, // 433: frontend.v1.FeedChildStandingMerging.merging:type_name -> frontend.v1.FeedChildStandingMergingMerging
+	352, // 434: frontend.v1.FeedChildStandingMerged.version:type_name -> frontend.v1.FeedChildVersion
+	353, // 435: frontend.v1.FeedChildVersion.leading:type_name -> frontend.v1.FeedChildVersionLeading
+	354, // 436: frontend.v1.FeedChildVersion.incremented:type_name -> frontend.v1.FeedChildVersionIncremented
+	355, // 437: frontend.v1.FeedChildVersion.trailing:type_name -> frontend.v1.FeedChildVersionTrailing
+	358, // 438: frontend.v1.FeedChildSummary.short_summary:type_name -> frontend.v1.FeedChildShortSummary
+	359, // 439: frontend.v1.FeedChildSummary.long_summary:type_name -> frontend.v1.FeedChildLongSummary
+	363, // 440: frontend.v1.FeedMerge.head:type_name -> frontend.v1.FeedMergeHead
+	376, // 441: frontend.v1.FeedMerge.update:type_name -> frontend.v1.FeedMergeUpdate
+	377, // 442: frontend.v1.FeedMerge.success:type_name -> frontend.v1.FeedMergeSuccess
+	379, // 443: frontend.v1.FeedMerge.error:type_name -> frontend.v1.FeedMergeError
+	361, // 444: frontend.v1.FeedMerge.queue_offer:type_name -> frontend.v1.FeedMergeQueueOffer
+	362, // 445: frontend.v1.FeedMergeQueueOffer.headline:type_name -> frontend.v1.FeedMergeQueueOfferHeadline
+	369, // 446: frontend.v1.FeedMergeHead.glyph:type_name -> frontend.v1.FeedMergeGlyph
+	375, // 447: frontend.v1.FeedMergeHead.runtime:type_name -> frontend.v1.FeedMergeRuntime
+	383, // 448: frontend.v1.FeedMergeHead.fold:type_name -> frontend.v1.FeedMergeFold
+	365, // 449: frontend.v1.FeedMergeHead.version:type_name -> frontend.v1.FeedMergeVersion
+	370, // 450: frontend.v1.FeedMergeHead.branch_line:type_name -> frontend.v1.FeedMergeBranchLine
+	364, // 451: frontend.v1.FeedMergeHead.shared_bubble:type_name -> frontend.v1.FeedMergeSharedBubble
+	519, // 452: frontend.v1.FeedMergeHead.record:type_name -> frontend.v1.MergeRecord
+	517, // 453: frontend.v1.FeedMergeSharedBubble.workspace:type_name -> workspace.v1.WorkspaceRef
+	0,   // 454: frontend.v1.FeedMergeSharedBubble.feed:type_name -> frontend.v1.FeedId
+	366, // 455: frontend.v1.FeedMergeVersion.leading:type_name -> frontend.v1.FeedMergeVersionLeading
+	367, // 456: frontend.v1.FeedMergeVersion.incremented:type_name -> frontend.v1.FeedMergeVersionIncremented
+	368, // 457: frontend.v1.FeedMergeVersion.trailing:type_name -> frontend.v1.FeedMergeVersionTrailing
+	371, // 458: frontend.v1.FeedMergeBranchLine.source:type_name -> frontend.v1.FeedMergeBranchLineSource
+	372, // 459: frontend.v1.FeedMergeBranchLine.target:type_name -> frontend.v1.FeedMergeBranchLineTarget
+	373, // 460: frontend.v1.FeedMergeBranchLineTarget.pull_request:type_name -> frontend.v1.FeedMergeBranchLineTargetPullRequest
+	378, // 461: frontend.v1.FeedMergeSuccess.landed_on:type_name -> frontend.v1.FeedMergeLandedOn
+	380, // 462: frontend.v1.FeedMergeError.failed:type_name -> frontend.v1.FeedMergeFailed
+	381, // 463: frontend.v1.FeedMergeError.abandoned:type_name -> frontend.v1.FeedMergeAbandoned
+	176, // 464: frontend.v1.FeedContextCutCompactionFailed.marker:type_name -> frontend.v1.FeedOutcomeMarker
+	384, // 465: frontend.v1.FeedMergeFold.daemon:type_name -> frontend.v1.FeedMergeFoldByDaemon
+	385, // 466: frontend.v1.FeedMergeFold.reader:type_name -> frontend.v1.FeedMergeFoldByReader
+	387, // 467: frontend.v1.FeedMergeTab.label:type_name -> frontend.v1.FeedMergeTabLabel
+	394, // 468: frontend.v1.FeedMergeTab.queue:type_name -> frontend.v1.FeedMergeTabQueue
+	395, // 469: frontend.v1.FeedMergeTab.rebasing:type_name -> frontend.v1.FeedMergeTabRebasing
+	400, // 470: frontend.v1.FeedMergeTab.rebase_commit:type_name -> frontend.v1.FeedMergeTabRebaseCommit
+	406, // 471: frontend.v1.FeedMergeTab.tests:type_name -> frontend.v1.FeedMergeTabTests
+	407, // 472: frontend.v1.FeedMergeTab.tests_run:type_name -> frontend.v1.FeedMergeTabTestsRun
+	448, // 473: frontend.v1.FeedMergeTab.tests_run_fixing:type_name -> frontend.v1.FeedMergeTabTestsRunFixing
+	403, // 474: frontend.v1.FeedMergeTab.resolving_conflicts:type_name -> frontend.v1.FeedMergeTabResolvingConflicts
+	404, // 475: frontend.v1.FeedMergeTab.conflict_resolution:type_name -> frontend.v1.FeedMergeTabConflictResolution
+	447, // 476: frontend.v1.FeedMergeTab.fixing_tests:type_name -> frontend.v1.FeedMergeTabFixingTests
+	469, // 477: frontend.v1.FeedMergeTab.committing:type_name -> frontend.v1.FeedMergeTabCommitting
+	471, // 478: frontend.v1.FeedMergeTab.updating_main:type_name -> frontend.v1.FeedMergeTabUpdatingMain
+	475, // 479: frontend.v1.FeedMergeTab.hook_prompt:type_name -> frontend.v1.FeedMergeTabHookPrompt
+	476, // 480: frontend.v1.FeedMergeTab.hook_script:type_name -> frontend.v1.FeedMergeTabHookScript
+	402, // 481: frontend.v1.FeedMergeTabLabel.commit:type_name -> frontend.v1.FeedMergeRebaseCommitIdentity
+	391, // 482: frontend.v1.FeedMergeTabSettled.succeeded:type_name -> frontend.v1.FeedMergeTabSucceeded
+	393, // 483: frontend.v1.FeedMergeTabSettled.failed:type_name -> frontend.v1.FeedMergeTabFailed
+	388, // 484: frontend.v1.FeedMergeTabQueue.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 485: frontend.v1.FeedMergeTabQueue.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 486: frontend.v1.FeedMergeTabQueue.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	483, // 487: frontend.v1.FeedMergeTabQueue.queue:type_name -> frontend.v1.FeedMergeQueue
+	388, // 488: frontend.v1.FeedMergeTabRebasing.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 489: frontend.v1.FeedMergeTabRebasing.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	392, // 490: frontend.v1.FeedMergeTabRebasing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	390, // 491: frontend.v1.FeedMergeTabRebasing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	396, // 492: frontend.v1.FeedMergeTabRebasing.progress:type_name -> frontend.v1.FeedMergeRebaseProgress
+	397, // 493: frontend.v1.FeedMergeTabRebasing.lines:type_name -> frontend.v1.FeedMergeRebaseLine
+	398, // 494: frontend.v1.FeedMergeRebaseLine.replaying:type_name -> frontend.v1.FeedMergeRebaseReplaying
+	399, // 495: frontend.v1.FeedMergeRebaseReplaying.target:type_name -> frontend.v1.FeedMergeRebaseTarget
+	517, // 496: frontend.v1.FeedMergeRebaseTarget.workspace:type_name -> workspace.v1.WorkspaceRef
+	401, // 497: frontend.v1.FeedMergeTabRebaseCommit.pending:type_name -> frontend.v1.FeedMergeRebaseCommitPending
+	388, // 498: frontend.v1.FeedMergeTabRebaseCommit.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 499: frontend.v1.FeedMergeTabRebaseCommit.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	389, // 500: frontend.v1.FeedMergeTabRebaseCommit.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 501: frontend.v1.FeedMergeTabRebaseCommit.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	397, // 502: frontend.v1.FeedMergeTabRebaseCommit.lines:type_name -> frontend.v1.FeedMergeRebaseLine
+	388, // 503: frontend.v1.FeedMergeTabResolvingConflicts.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 504: frontend.v1.FeedMergeTabResolvingConflicts.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	392, // 505: frontend.v1.FeedMergeTabResolvingConflicts.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	390, // 506: frontend.v1.FeedMergeTabResolvingConflicts.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	388, // 507: frontend.v1.FeedMergeTabConflictResolution.live:type_name -> frontend.v1.FeedMergeTabLive
+	392, // 508: frontend.v1.FeedMergeTabConflictResolution.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	389, // 509: frontend.v1.FeedMergeTabConflictResolution.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 510: frontend.v1.FeedMergeTabConflictResolution.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	405, // 511: frontend.v1.FeedMergeTabConflictResolution.files:type_name -> frontend.v1.FeedMergeConflictFile
+	388, // 512: frontend.v1.FeedMergeTabTests.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 513: frontend.v1.FeedMergeTabTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	392, // 514: frontend.v1.FeedMergeTabTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	390, // 515: frontend.v1.FeedMergeTabTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	388, // 516: frontend.v1.FeedMergeTabTestsRun.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 517: frontend.v1.FeedMergeTabTestsRun.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 518: frontend.v1.FeedMergeTabTestsRun.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	408, // 519: frontend.v1.FeedMergeTabTestsRun.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
+	452, // 520: frontend.v1.FeedMergeTestsRunOutput.suites:type_name -> frontend.v1.FeedMergeTestSuite
+	449, // 521: frontend.v1.FeedMergeTestsRunOutput.log:type_name -> frontend.v1.FeedMergeTestLog
+	440, // 522: frontend.v1.FeedMergeTestsRunOutput.seat_wait:type_name -> frontend.v1.FeedMergeTestsRunSeatWait
+	410, // 523: frontend.v1.FeedLanding.head:type_name -> frontend.v1.FeedLandingHead
+	388, // 524: frontend.v1.FeedLanding.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 525: frontend.v1.FeedLanding.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	413, // 526: frontend.v1.FeedLanding.tabs:type_name -> frontend.v1.FeedLandingTab
+	411, // 527: frontend.v1.FeedLandingHead.label:type_name -> frontend.v1.FeedLandingLabel
+	412, // 528: frontend.v1.FeedLandingHead.badge:type_name -> frontend.v1.FeedLandingBadge
+	414, // 529: frontend.v1.FeedLandingTab.id:type_name -> frontend.v1.FeedLandingTabId
+	415, // 530: frontend.v1.FeedLandingTab.testing:type_name -> frontend.v1.FeedFixGate
+	417, // 531: frontend.v1.FeedLandingTab.reloading:type_name -> frontend.v1.FeedHotReload
+	416, // 532: frontend.v1.FeedFixGate.head:type_name -> frontend.v1.FeedFixGateHead
+	388, // 533: frontend.v1.FeedFixGate.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 534: frontend.v1.FeedFixGate.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	408, // 535: frontend.v1.FeedFixGate.output:type_name -> frontend.v1.FeedMergeTestsRunOutput
+	374, // 536: frontend.v1.FeedFixGateHead.label:type_name -> frontend.v1.FeedFixGateLabel
+	418, // 537: frontend.v1.FeedHotReload.head:type_name -> frontend.v1.FeedHotReloadHead
+	388, // 538: frontend.v1.FeedHotReload.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 539: frontend.v1.FeedHotReload.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	427, // 540: frontend.v1.FeedHotReload.steps:type_name -> frontend.v1.FeedHotReloadStep
+	420, // 541: frontend.v1.FeedHotReload.services:type_name -> frontend.v1.FeedHotReloadService
+	419, // 542: frontend.v1.FeedHotReloadHead.label:type_name -> frontend.v1.FeedHotReloadLabel
+	421, // 543: frontend.v1.FeedHotReloadService.name:type_name -> frontend.v1.FeedHotReloadServiceName
+	431, // 544: frontend.v1.FeedHotReloadService.state:type_name -> frontend.v1.FeedHotReloadState
+	422, // 545: frontend.v1.FeedHotReloadService.summary:type_name -> frontend.v1.FeedHotReloadServiceSummary
+	423, // 546: frontend.v1.FeedHotReloadService.about:type_name -> frontend.v1.FeedHotReloadServiceAbout
+	424, // 547: frontend.v1.FeedHotReloadService.builds:type_name -> frontend.v1.FeedHotReloadBuilds
+	427, // 548: frontend.v1.FeedHotReloadService.steps:type_name -> frontend.v1.FeedHotReloadStep
+	429, // 549: frontend.v1.FeedHotReloadService.instances:type_name -> frontend.v1.FeedHotReloadInstance
+	425, // 550: frontend.v1.FeedHotReloadBuilds.previous:type_name -> frontend.v1.FeedHotReloadBuildPrevious
+	426, // 551: frontend.v1.FeedHotReloadBuilds.fresh:type_name -> frontend.v1.FeedHotReloadBuildFresh
+	428, // 552: frontend.v1.FeedHotReloadStep.name:type_name -> frontend.v1.FeedHotReloadStepName
+	431, // 553: frontend.v1.FeedHotReloadStep.state:type_name -> frontend.v1.FeedHotReloadState
+	430, // 554: frontend.v1.FeedHotReloadInstance.name:type_name -> frontend.v1.FeedHotReloadInstanceName
+	431, // 555: frontend.v1.FeedHotReloadInstance.state:type_name -> frontend.v1.FeedHotReloadState
+	433, // 556: frontend.v1.FeedHotReloadState.scheduled:type_name -> frontend.v1.FeedHotReloadScheduled
+	434, // 557: frontend.v1.FeedHotReloadState.running:type_name -> frontend.v1.FeedHotReloadRunning
+	435, // 558: frontend.v1.FeedHotReloadState.waiting:type_name -> frontend.v1.FeedHotReloadWaiting
+	436, // 559: frontend.v1.FeedHotReloadState.done:type_name -> frontend.v1.FeedHotReloadDone
+	437, // 560: frontend.v1.FeedHotReloadState.unchanged:type_name -> frontend.v1.FeedHotReloadUnchanged
+	438, // 561: frontend.v1.FeedHotReloadState.failed:type_name -> frontend.v1.FeedHotReloadFailed
+	439, // 562: frontend.v1.FeedHotReloadState.skipped:type_name -> frontend.v1.FeedHotReloadSkipped
+	432, // 563: frontend.v1.FeedHotReloadScheduled.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 564: frontend.v1.FeedHotReloadRunning.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 565: frontend.v1.FeedHotReloadWaiting.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 566: frontend.v1.FeedHotReloadDone.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 567: frontend.v1.FeedHotReloadUnchanged.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 568: frontend.v1.FeedHotReloadFailed.words:type_name -> frontend.v1.FeedHotReloadWords
+	432, // 569: frontend.v1.FeedHotReloadSkipped.words:type_name -> frontend.v1.FeedHotReloadWords
+	441, // 570: frontend.v1.FeedMergeTestsRunSeatWait.ceiling:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitCeiling
+	442, // 571: frontend.v1.FeedMergeTestsRunSeatWait.memory:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitMemory
+	443, // 572: frontend.v1.FeedMergeTestsRunSeatWait.outranked:type_name -> frontend.v1.FeedMergeTestsRunSeatWaitOutranked
+	444, // 573: frontend.v1.FeedMergeTestsRunSeatWait.holders:type_name -> frontend.v1.FeedMergeTestsRunSeatHolder
+	445, // 574: frontend.v1.FeedMergeTestsRunSeatHolder.workspace:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderWorkspace
+	446, // 575: frontend.v1.FeedMergeTestsRunSeatHolder.outside:type_name -> frontend.v1.FeedMergeTestsRunSeatHolderOutside
+	388, // 576: frontend.v1.FeedMergeTabFixingTests.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 577: frontend.v1.FeedMergeTabFixingTests.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	392, // 578: frontend.v1.FeedMergeTabFixingTests.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	390, // 579: frontend.v1.FeedMergeTabFixingTests.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	388, // 580: frontend.v1.FeedMergeTabTestsRunFixing.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 581: frontend.v1.FeedMergeTabTestsRunFixing.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	392, // 582: frontend.v1.FeedMergeTabTestsRunFixing.waiting_on_user:type_name -> frontend.v1.FeedMergeTabWaitingOnUser
+	390, // 583: frontend.v1.FeedMergeTabTestsRunFixing.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	468, // 584: frontend.v1.FeedMergeTabTestsRunFixing.attempt:type_name -> frontend.v1.FeedMergeFixAttempt
+	450, // 585: frontend.v1.FeedMergeTestLog.token:type_name -> frontend.v1.FeedMergeTestLogToken
+	451, // 586: frontend.v1.FeedMergeTestLog.label:type_name -> frontend.v1.FeedMergeTestLogLabel
+	457, // 587: frontend.v1.FeedMergeTestSuite.running:type_name -> frontend.v1.FeedMergeTestSuiteRunning
+	461, // 588: frontend.v1.FeedMergeTestSuite.passed:type_name -> frontend.v1.FeedMergeTestSuitePassed
+	462, // 589: frontend.v1.FeedMergeTestSuite.failed:type_name -> frontend.v1.FeedMergeTestSuiteFailed
+	465, // 590: frontend.v1.FeedMergeTestSuite.reused:type_name -> frontend.v1.FeedMergeTestSuiteReused
+	463, // 591: frontend.v1.FeedMergeTestSuite.waiting:type_name -> frontend.v1.FeedMergeTestSuiteWaiting
+	464, // 592: frontend.v1.FeedMergeTestSuite.not_run:type_name -> frontend.v1.FeedMergeTestSuiteNotRun
+	467, // 593: frontend.v1.FeedMergeTestSuite.output:type_name -> frontend.v1.FeedMergeTestSpan
+	456, // 594: frontend.v1.FeedMergeTestSuite.counts:type_name -> frontend.v1.FeedMergeTestCounts
+	453, // 595: frontend.v1.FeedMergeTestSuite.output_stored:type_name -> frontend.v1.FeedMergeTestSuiteOutputStored
+	455, // 596: frontend.v1.FeedMergeTestsRunPaintedOutput.suites:type_name -> frontend.v1.FeedMergeTestSuitePaintedOutput
+	467, // 597: frontend.v1.FeedMergeTestSuitePaintedOutput.spans:type_name -> frontend.v1.FeedMergeTestSpan
+	458, // 598: frontend.v1.FeedMergeTestSuiteRunning.unreported:type_name -> frontend.v1.FeedMergeTestSuiteRunningUnreported
+	459, // 599: frontend.v1.FeedMergeTestSuiteRunning.passing:type_name -> frontend.v1.FeedMergeTestSuiteRunningPassing
+	460, // 600: frontend.v1.FeedMergeTestSuiteRunning.failing:type_name -> frontend.v1.FeedMergeTestSuiteRunningFailing
+	466, // 601: frontend.v1.FeedMergeTestSuiteReused.source:type_name -> frontend.v1.FeedMergeTestSuiteReusedSource
+	388, // 602: frontend.v1.FeedMergeTabCommitting.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 603: frontend.v1.FeedMergeTabCommitting.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 604: frontend.v1.FeedMergeTabCommitting.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	470, // 605: frontend.v1.FeedMergeTabCommitting.subject:type_name -> frontend.v1.FeedMergeCommitSubject
+	388, // 606: frontend.v1.FeedMergeTabUpdatingMain.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 607: frontend.v1.FeedMergeTabUpdatingMain.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 608: frontend.v1.FeedMergeTabUpdatingMain.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	472, // 609: frontend.v1.FeedMergeTabUpdatingMain.step:type_name -> frontend.v1.FeedMergeUpdatingMainStep
+	473, // 610: frontend.v1.FeedMergeUpdatingMainStep.fetching:type_name -> frontend.v1.FeedMergeUpdatingMainFetching
+	474, // 611: frontend.v1.FeedMergeUpdatingMainStep.fast_forwarding:type_name -> frontend.v1.FeedMergeUpdatingMainFastForwarding
+	388, // 612: frontend.v1.FeedMergeTabHookPrompt.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 613: frontend.v1.FeedMergeTabHookPrompt.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 614: frontend.v1.FeedMergeTabHookPrompt.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	388, // 615: frontend.v1.FeedMergeTabHookScript.live:type_name -> frontend.v1.FeedMergeTabLive
+	389, // 616: frontend.v1.FeedMergeTabHookScript.settled:type_name -> frontend.v1.FeedMergeTabSettled
+	390, // 617: frontend.v1.FeedMergeTabHookScript.on_hold:type_name -> frontend.v1.FeedMergeTabHeld
+	477, // 618: frontend.v1.FeedMergeTabHookScript.path:type_name -> frontend.v1.FeedMergeHookScriptPath
+	478, // 619: frontend.v1.FeedMergeTabHookScript.log:type_name -> frontend.v1.FeedMergeHookScriptLog
+	479, // 620: frontend.v1.FeedMergeTabHookScript.tail:type_name -> frontend.v1.FeedMergeHookScriptLine
+	480, // 621: frontend.v1.FeedMergeTabHookScript.exit:type_name -> frontend.v1.FeedMergeHookScriptExit
+	481, // 622: frontend.v1.FeedMergeHookScriptExit.exited:type_name -> frontend.v1.FeedMergeHookScriptExited
+	482, // 623: frontend.v1.FeedMergeHookScriptExit.timed_out:type_name -> frontend.v1.FeedMergeHookScriptTimedOut
+	485, // 624: frontend.v1.FeedMergeQueue.ahead:type_name -> frontend.v1.FeedMergeQueueEntry
+	485, // 625: frontend.v1.FeedMergeQueue.current:type_name -> frontend.v1.FeedMergeQueueEntry
+	485, // 626: frontend.v1.FeedMergeQueue.behind:type_name -> frontend.v1.FeedMergeQueueEntry
+	484, // 627: frontend.v1.FeedMergeQueue.paused:type_name -> frontend.v1.FeedMergeQueuePaused
+	487, // 628: frontend.v1.FeedMergeQueueEntry.workspace:type_name -> frontend.v1.FeedMergeQueueWorkspace
+	488, // 629: frontend.v1.FeedMergeQueueEntry.label:type_name -> frontend.v1.FeedMergeQueueLabel
+	489, // 630: frontend.v1.FeedMergeQueueEntry.merging:type_name -> frontend.v1.FeedMergeQueueMerging
+	490, // 631: frontend.v1.FeedMergeQueueEntry.waiting:type_name -> frontend.v1.FeedMergeQueueWaiting
+	486, // 632: frontend.v1.FeedMergeQueueEntry.target:type_name -> frontend.v1.FeedMergeQueueTarget
+	517, // 633: frontend.v1.FeedMergeQueueWorkspace.ref:type_name -> workspace.v1.WorkspaceRef
+	387, // 634: frontend.v1.FeedMergeQueueMerging.active_tab:type_name -> frontend.v1.FeedMergeTabLabel
+	492, // 635: frontend.v1.FeedResponseQuestion.none:type_name -> frontend.v1.FeedResponseQuestionNone
+	493, // 636: frontend.v1.FeedResponseQuestion.asking:type_name -> frontend.v1.FeedResponseQuestionAsking
+	0,   // 637: frontend.v1.FeedResponseQuestionAsking.row:type_name -> frontend.v1.FeedId
+	495, // 638: frontend.v1.FeedResponseHighlight.none:type_name -> frontend.v1.FeedResponseHighlightNone
+	496, // 639: frontend.v1.FeedResponseHighlight.held:type_name -> frontend.v1.FeedResponseHighlightWords
+	496, // 640: frontend.v1.FeedResponseHighlight.taken:type_name -> frontend.v1.FeedResponseHighlightWords
+	0,   // 641: frontend.v1.FeedResponseHighlightWords.row:type_name -> frontend.v1.FeedId
+	498, // 642: frontend.v1.FeedComposerEntry.none:type_name -> frontend.v1.FeedComposerEntryNone
+	499, // 643: frontend.v1.FeedComposerEntry.node:type_name -> frontend.v1.FeedComposerEntryNode
+	0,   // 644: frontend.v1.FeedComposerEntryNode.row:type_name -> frontend.v1.FeedId
+	645, // [645:645] is the sub-list for method output_type
+	645, // [645:645] is the sub-list for method input_type
+	645, // [645:645] is the sub-list for extension type_name
+	645, // [645:645] is the sub-list for extension extendee
+	0,   // [0:645] is the sub-list for field type_name
 }
 
 func init() { file_frontend_v1_feed_proto_init() }

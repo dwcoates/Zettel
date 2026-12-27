@@ -939,9 +939,6 @@ type fleetFixture struct {
 	// cold-gated workspace starts no session, so the topbar's own state is
 	// the only thing standing between the reader and a blank strip.
 	topbarGates []viewapi.TopbarColdGate
-	// topbarWindow is the context window the STRIP answers the gate's figure
-	// is measured against; the fixture starts it at the assumed 1,000,000.
-	topbarWindow int64
 	// picked is the effort level the topbar holds as picked.
 	picked conversationv1.AgentEffortLevel
 	// topbarRemote is every remote-control mode the fleet stated to the strip.
@@ -1018,21 +1015,20 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 	t.Helper()
 	order := &[]string{}
 	f := &fleetFixture{
-		owed:         &fakeOwedWorktrees{},
-		paid:         make(chan paidGate, 8),
-		topbarWindow: 1_000_000,
-		standDown:    order,
-		db:           newFakeDB(),
-		store:        &fakeStoreHistory{},
-		accounts:     &fakeAccounts{configDir: "/config", transcript: account.Transcript{Path: "/transcripts/vendor-1.jsonl", ConfigDir: "/config"}},
-		client:       &fakeClient{response: startedResponse("vendor-1"), pid: 4242, standDown: order},
-		feed:         &fakeFeed{},
-		footer:       newFakeFooter(),
-		log:          newFakeSurfaces(),
-		watcher:      &fakeWatcher{standDown: order},
-		probeState:   shimapi.StateFree,
-		clock:        clocktest.NewElapsing(t, fixedNow),
-		adoptBound:   adoptBound,
+		owed:       &fakeOwedWorktrees{},
+		paid:       make(chan paidGate, 8),
+		standDown:  order,
+		db:         newFakeDB(),
+		store:      &fakeStoreHistory{},
+		accounts:   &fakeAccounts{configDir: "/config", transcript: account.Transcript{Path: "/transcripts/vendor-1.jsonl", ConfigDir: "/config"}},
+		client:     &fakeClient{response: startedResponse("vendor-1"), pid: 4242, standDown: order},
+		feed:       &fakeFeed{},
+		footer:     newFakeFooter(),
+		log:        newFakeSurfaces(),
+		watcher:    &fakeWatcher{standDown: order},
+		probeState: shimapi.StateFree,
+		clock:      clocktest.NewElapsing(t, fixedNow),
+		adoptBound: adoptBound,
 
 		socketState: shimsocket.StateAbsent,
 		network:     newFakeNetwork(),
@@ -1066,7 +1062,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		},
 		Lifecycles: fixtureLifecycles{f: f},
 		DB:         f.db, Instance: fixtureInstance, Accounts: f.accounts, Supervisor: f.supervisor, ShimBundle: f.bundle,
-		Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{signIns: &f.signIns, coldGates: &f.topbarGates, picked: &f.picked, window: &f.topbarWindow, remoteControl: &f.topbarRemote, dirs: &f.topbarDirs}, Log: f.log,
+		Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{signIns: &f.signIns, coldGates: &f.topbarGates, picked: &f.picked, remoteControl: &f.topbarRemote, dirs: &f.topbarDirs}, Log: f.log,
 		LinkStated: func(_ ids.WorkspaceID, link shimapi.LinkState) { f.links = append(f.links, link) },
 		SocketPath: func(ws ids.WorkspaceID) string {
 			if f.socketDir != "" {

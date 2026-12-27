@@ -5223,36 +5223,36 @@ label."
     (should (equal (zettel-workspace-wire-decode-list-rollback-prompts-response
                     (zettel-workspace-test-wire-verbs--parse
                      (concat "{\"success\":{\"prompts\":["
-                             "{\"prompt\":{\"value\":\"p2\"},\"text\":\"newer\",\"sentAtMs\":\"1700000000000\",\"contextTokens\":\"42000\",\"windowFill\":0.21},"
+                             "{\"prompt\":{\"value\":\"p2\"},\"text\":\"newer\",\"sentAtMs\":\"1700000000000\",\"contextTokens\":\"42000\",\"heat\":{\"band\":\"TOKEN_HEAT_BAND_GREEN\"}},"
                              "{\"prompt\":{\"value\":\"p1\"},\"text\":\"older\"}]}}")))
                    '(:arm :success :value
                      (:prompts ((:prompt (:value "p2") :text "newer"
-                                 :sent-at-ms 1700000000000 :context-tokens 42000 :window-fill 0.21)
+                                 :sent-at-ms 1700000000000 :context-tokens 42000 :heat :green)
                                 (:prompt (:value "p1") :text "older"
-                                 :sent-at-ms nil :context-tokens nil :window-fill nil))))))))
+                                 :sent-at-ms nil :context-tokens nil :heat nil))))))))
 
-(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-fill-without-tokens-refused ()
-  "A window fill with no context figure to be the fill of is a contract breach."
+(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-heat-without-tokens-refused ()
+  "A heat with no context figure to be the color of is a contract breach."
   (zettel-workspace-test-wire-verbs--with-common
     (should-error (zettel-workspace-wire-decode-list-rollback-prompts-response
                    (zettel-workspace-test-wire-verbs--parse
-                    "{\"success\":{\"prompts\":[{\"prompt\":{\"value\":\"p\"},\"windowFill\":0.5}]}}"))
+                    "{\"success\":{\"prompts\":[{\"prompt\":{\"value\":\"p\"},\"heat\":{\"band\":\"TOKEN_HEAT_BAND_GREEN\"}}]}}"))
                   :type 'zettel-workspace-wire-error)))
 
-(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-tokens-without-fill-refused ()
-  "A context figure with no window fill cannot be colored: a contract breach."
+(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-tokens-without-heat-refused ()
+  "A context figure with no heat cannot be colored: a contract breach."
   (zettel-workspace-test-wire-verbs--with-common
     (should-error (zettel-workspace-wire-decode-list-rollback-prompts-response
                    (zettel-workspace-test-wire-verbs--parse
                     "{\"success\":{\"prompts\":[{\"prompt\":{\"value\":\"p\"},\"contextTokens\":\"5\"}]}}"))
                   :type 'zettel-workspace-wire-error)))
 
-(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-fill-out-of-range-refused ()
-  "A window fill outside [0, 1] is a contract breach: the daemon clamps."
+(ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-unspecified-heat-refused ()
+  "An unspecified heat band is a contract breach."
   (zettel-workspace-test-wire-verbs--with-common
     (should-error (zettel-workspace-wire-decode-list-rollback-prompts-response
                    (zettel-workspace-test-wire-verbs--parse
-                    "{\"success\":{\"prompts\":[{\"prompt\":{\"value\":\"p\"},\"contextTokens\":\"5\",\"windowFill\":1.5}]}}"))
+                    "{\"success\":{\"prompts\":[{\"prompt\":{\"value\":\"p\"},\"contextTokens\":\"5\",\"heat\":{\"band\":\"TOKEN_HEAT_BAND_UNSPECIFIED\"}}]}}"))
                   :type 'zettel-workspace-wire-error)))
 
 (ert-deftest zettel-workspace-test-wire-verbs-list-rollback-prompts-empty ()

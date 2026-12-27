@@ -798,40 +798,18 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 	}
 }
 
-func TestTheCellsHeatFollowsTheGradientStops(t *testing.T) {
-	tests := []struct {
-		name  string
-		fresh uint64
-		want  float64
-	}{
-		{name: "zero is green", fresh: 0, want: 0},
-		{name: "halfway to the yellow stop", fresh: 15_000, want: 1.0 / 6},
-		{name: "the yellow stop", fresh: 30_000, want: 1.0 / 3},
-		{name: "halfway from yellow to orange", fresh: 40_000, want: 0.5},
-		{name: "the orange stop", fresh: 50_000, want: 2.0 / 3},
-		{name: "halfway from orange to red", fresh: 75_000, want: 5.0 / 6},
-		{name: "the red stop", fresh: 100_000, want: 1},
-		{name: "past the red stop holds at red", fresh: 400_000, want: 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			connected(h)
-			h.r.SetTurn(testWS, &TurnStarted{At: instant})
+func TestTheCellsHeatIsTheColorOfTheTurnsFreshInput(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	connected(h)
+	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 
-			// Act
-			h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, tt.fresh, 0, 0, 0)))
+	// Act
+	h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 260_000, 0, 0, 0)))
 
-			// Assert
-			heat := cellHeat(t, h)
-			if heat == nil {
-				t.Fatal("heat = unset, want a position while the turn runs")
-			}
-			if diff := heat.GetPosition() - tt.want; diff > 1e-9 || diff < -1e-9 {
-				t.Fatalf("heat = %v, want %v", heat.GetPosition(), tt.want)
-			}
-		})
+	// Assert
+	if got := cellHeat(t, h).GetBand(); got != frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_ORANGE {
+		t.Fatalf("heat band = %v, want orange for 260k", got)
 	}
 }
 
@@ -1080,14 +1058,14 @@ func TestTheStandingFigureKeepsItsHeat(t *testing.T) {
 	connected(h)
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 	h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 18_200, 0, 0, 0)))
-	running := cellHeat(t, h).GetPosition()
+	running := cellHeat(t, h).GetBand()
 
 	// Act
 	h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
 
 	// Assert
 	heat := cellHeat(t, h)
-	if heat == nil || heat.GetPosition() != running {
+	if heat.GetBand() != running {
 		t.Fatalf("standing heat = %v, want the running turn's %v", heat, running)
 	}
 }

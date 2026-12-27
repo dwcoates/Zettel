@@ -1,28 +1,28 @@
 /**
- * heat — the ONE green-to-red gradient a figure takes by how hot it is. A token
- * figure takes it by its frontend.v1.TokenHeat (the footer's tokens cell and a
- * hovered response's figure in the activity cell draw it alike), and a backlogged workspace's
- * cache countdown by how near its lapse is, so every heated figure reads on
- * the same gradient wherever it is drawn.
+ * heat — the ONE color a token count takes, wherever it is drawn: the topbar's
+ * context chip, the footer's tokens cell, a hovered response's figure, a
+ * sidebar row's duration and the cold gate's figure. The daemon classifies the
+ * count into a band (frontend.v1.TokenHeat); the stylesheet owns the four
+ * colors (`--token-heat-0` … `-3`), so this only maps a band onto one.
  */
+import { TokenHeatBand, type TokenHeat } from "../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "./rpc/malformed.js";
 
-/** How many colors the heat gradient runs through (`--token-heat-0` … `-3`). */
-const HEAT_COLORS = 4;
+const BAND_COLORS: ReadonlyMap<TokenHeatBand, string> = new Map([
+  [TokenHeatBand.GREEN, "var(--token-heat-0)"],
+  [TokenHeatBand.YELLOW, "var(--token-heat-1)"],
+  [TokenHeatBand.ORANGE, "var(--token-heat-2)"],
+  [TokenHeatBand.RED, "var(--token-heat-3)"],
+]);
 
 /**
- * The color at POSITION on the heat gradient: the two theme colors bracketing
- * it, mixed by how far between them it sits. The daemon owns where a figure
- * falls (TokenHeat); the stylesheet owns the four colors, so this only
- * interpolates. A position outside [0, 1] is a caller's contract breach and is
- * refused.
+ * The color of HEAT's band. An unspecified or unknown band is a producer's
+ * contract breach and is refused at PATH.
  */
-export function heatColor(position: number, path: string): string {
-  if (!Number.isFinite(position) || position < 0 || position > 1) {
-    throw new MalformedView(path, `heat position ${String(position)} is outside [0, 1]`);
+export function heatColor(heat: TokenHeat, path: string): string {
+  const color = BAND_COLORS.get(heat.band);
+  if (color === undefined) {
+    throw new MalformedView(`${path}.band`, `token heat band ${String(heat.band)} is not one of the four`);
   }
-  const segments = HEAT_COLORS - 1;
-  const lower = Math.min(Math.floor(position * segments), segments - 1);
-  const upperShare = Math.round((position * segments - lower) * 100);
-  return `color-mix(in oklab, var(--token-heat-${String(lower)}), var(--token-heat-${String(lower + 1)}) ${String(upperShare)}%)`;
+  return color;
 }

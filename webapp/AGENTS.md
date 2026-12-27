@@ -667,17 +667,15 @@ hand any more:
   one. A bubble the daemon will not
   open for a jump is ERROR `feed.jump-expand-failed` and a
   `controlPlaneFailed` on the chip.
-- **ONE HEAT RULE FOR EVERY TOKEN FIGURE AND PERCENTAGE** (owner rulings,
-  2026-09-30). A footer percentage is painted by `pressurePercentColor`
-  (`src/pressure-color.ts`): green below 40%, yellow by 70%, orange by 90%, red
-  from 90%, a continuous gradient between the stops (`src/percent-gradient.ts`).
-  The topbar's context figure is painted by the SAME helper over the daemon's
-  `TopbarContextChip.window_fill` (owner, 2026-10-01), inline so no stylesheet
-  rule can override it; `test/pressure-color-call-sites.test.ts` fails either
-  surface that stops calling it. The
-  response bubble's token stamp and the footer's token count share
-  `tokenHeatColor` (`src/token-heat.ts`) over the daemon's
-  `frontend.v1.TokenHeat` position; neither is re-derived locally.
+- **ONE COLOR RULE FOR EVERY TOKEN COUNT** (owner, 2026-12-27): green through
+  150k, yellow through 250k, orange through 400k, red above. The daemon
+  classifies the count (`frontend.v1.TokenHeat`, `daemon/internal/figures`),
+  and every surface draws the band through `heatColor` (`src/heat.ts`): the
+  topbar's context figure (inline, so no stylesheet rule can override it), the
+  footer's token count, the response's hover stamp, the sidebar row's duration
+  and the cold gate's figure. No surface re-derives a threshold. A percentage is
+  not a token count: a footer percentage is painted by `pressurePercentColor`
+  (`src/pressure-color.ts`) over `src/percent-gradient.ts`.
   `test/bubble/consolidation.test.ts` fails any bubble, box, body, wrap, paint,
   has-more or toggle logic built anywhere else. Three rulings of 2026-09-23 ride
   it: "more below" is the FADE (or the ellipsis a spec chooses), never a chevron, and `has-more` means the

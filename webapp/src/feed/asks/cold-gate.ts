@@ -60,7 +60,7 @@ import { queryAll } from "../../dom.js";
 import { formatTickedAge } from "../../duration.js";
 import { onCompactionProgress } from "../../footer/progress.js";
 import { formatTokens } from "../../format.js";
-import { coldGateFigureColor } from "../../pressure-color.js";
+import { heatColor } from "../../heat.js";
 import { createLogger } from "../../log.js";
 import {
   AnswerColdGateResponseSchema,
@@ -256,9 +256,8 @@ function drawLead(figure: HTMLElement, model: string): HTMLElement {
 }
 
 /**
- * The token figure, formatted client-side from the raw count, colored by its
- * window fill on the cold-gate gradient (`coldGateFigureColor`, the same call
- * the footer's cold-gate line makes): how dear paying to pass the gate is.
+ * The token figure, formatted client-side from the raw count, in the color
+ * every token count wears (heat.ts).
  */
 export function drawFeedColdGateContextTokens(
   u: FeedColdGateContextTokens,
@@ -266,14 +265,14 @@ export function drawFeedColdGateContextTokens(
 ): HTMLElement {
   log.debug("reading a cold gate's context size", {
     operation: "feed.asks.cold-gate.tokens",
-    context: { path, window_fill: u.windowFill },
+    context: { path, heat_band: u.heat?.band },
   });
   const figure = document.createElement("span");
   figure.className = "cold-gate-tokens";
   figure.setAttribute("data-context-tokens", "");
   figure.textContent = formatTokens(tokenCountOf(u.tokens, `${path}.tokens`));
   // INLINE: the figure's color IS its reading (as the context chip's).
-  figure.style.color = coldGateFigureColor(u.windowFill, `${path}.window_fill`);
+  figure.style.color = heatColor(requireMessage(u.heat, `${path}.heat`), `${path}.heat`);
   return figure;
 }
 

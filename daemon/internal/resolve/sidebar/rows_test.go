@@ -1935,18 +1935,17 @@ func TestARowsRecordsGoToItsOwnWorkspacesSink(t *testing.T) {
 	}
 }
 
-// THE CONTEXT-HEAT MARKER (frontend.v1.RosterRowContextHeat) stands exactly
-// while the context holds sidebar.ContextHeatTokens or more, carrying the window fill.
-func TestContextHeatMarkerStandsFromTheThreshold(t *testing.T) {
+// The context-heat marker (frontend.v1 RosterRowContextHeat): present while
+// the workspace's context size is known, carrying that size's color.
+func TestContextHeatMarkerWearsTheContextSizesColor(t *testing.T) {
 	cases := []struct {
-		name     string
-		tokens   int64
-		fill     float64
-		wantHeat bool
+		name   string
+		tokens int64
+		want   frontendv1.TokenHeatBand
 	}{
-		{name: "just below the threshold carries no marker", tokens: sidebar.ContextHeatTokens - 1, fill: 0.399, wantHeat: false},
-		{name: "exactly the threshold carries the marker", tokens: sidebar.ContextHeatTokens, fill: 0.4, wantHeat: true},
-		{name: "a cleared context carries no marker", tokens: 0, fill: 0, wantHeat: false},
+		{name: "a known size carries the marker", tokens: 20_000, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN},
+		{name: "a long context is colored by its size", tokens: 400_001, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_RED},
+		{name: "an unknown size carries no marker", tokens: 0, want: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_UNSPECIFIED},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1954,31 +1953,27 @@ func TestContextHeatMarkerStandsFromTheThreshold(t *testing.T) {
 			r := live(t, arrange(t, workspace(string(theWS), "one")))
 
 			// Act.
-			r.SetContextFill(theWS, tc.tokens, tc.fill)
+			r.SetContextTokens(theWS, tc.tokens)
 
 			// Assert.
-			heat := onlyRow(t, r).GetContextHeat()
-			if (heat != nil) != tc.wantHeat {
-				t.Fatalf("context_heat present = %v, want %v", heat != nil, tc.wantHeat)
-			}
-			if heat != nil && heat.GetWindowFill() != tc.fill {
-				t.Fatalf("window_fill = %v, want %v", heat.GetWindowFill(), tc.fill)
+			if got := onlyRow(t, r).GetContextHeat().GetHeat().GetBand(); got != tc.want {
+				t.Fatalf("context_heat band = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestContextHeatMarkerLeavesWhenTheContextShrinks(t *testing.T) {
+func TestContextHeatMarkerLeavesWhenTheContextIsCleared(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t, workspace(string(theWS), "one")))
-	r.SetContextFill(theWS, 500_000, 0.5)
+	r.SetContextTokens(theWS, 500_000)
 
 	// Act.
-	r.SetContextFill(theWS, 20_000, 0.02)
+	r.SetContextTokens(theWS, 0)
 
 	// Assert.
 	if onlyRow(t, r).GetContextHeat() != nil {
-		t.Fatal("context_heat still present after the context shrank below the threshold")
+		t.Fatal("context_heat still present after the context was cleared")
 	}
 }
 

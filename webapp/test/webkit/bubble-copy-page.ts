@@ -4,6 +4,7 @@
  * modules over the real stylesheet, selected or not and folded or opened, with
  * their copy control measured against the bubble's own edges and its text.
  */
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { create } from "@bufbuild/protobuf";
 import { FeedResponseSchema, FeedUserPromptSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawFeedUserPrompt } from "../../src/feed/rows/user-prompt.js";
@@ -174,7 +175,7 @@ window.bubbleCopy = {
     const bubble = drawFeedResponse(
       create(FeedResponseSchema, {
         finalAnswer: true,
-        usage: { text: "12.3k", atMs: 1_000n, heat: { position: 0.5 } },
+        usage: { text: "12.3k", atMs: 1_000n, heat: { band: TokenHeatBand.GREEN } },
         result: { case: "success", value: { prose: { prose: servedProse(c.text) } } },
       }),
       pagedRowContext("bubble-copy-response"),

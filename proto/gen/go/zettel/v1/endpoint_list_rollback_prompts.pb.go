@@ -231,11 +231,9 @@ type RollbackPromptEntry struct {
 	// since the conversation's last clear or compaction, so no honest figure
 	// exists; never a zero standing in for one.
 	ContextTokens *uint64 `protobuf:"varint,4,opt,name=context_tokens,json=contextTokens,proto3,oneof" json:"context_tokens,omitempty"`
-	// context_tokens over the context window the topbar's context chip measures
-	// against (TopbarContextChip.window_fill's window), clamped to [0, 1], so a
-	// frontend colors the figure as the chip would color the same count. SET
-	// exactly when context_tokens is.
-	WindowFill    *float64 `protobuf:"fixed64,6,opt,name=window_fill,json=windowFill,proto3,oneof" json:"window_fill,omitempty"`
+	// The color of context_tokens, the one the topbar's context chip gives the
+	// same count. SET exactly when context_tokens is.
+	Heat          *v11.TokenHeat `protobuf:"bytes,7,opt,name=heat,proto3,oneof" json:"heat,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -298,11 +296,11 @@ func (x *RollbackPromptEntry) GetContextTokens() uint64 {
 	return 0
 }
 
-func (x *RollbackPromptEntry) GetWindowFill() float64 {
-	if x != nil && x.WindowFill != nil {
-		return *x.WindowFill
+func (x *RollbackPromptEntry) GetHeat() *v11.TokenHeat {
+	if x != nil {
+		return x.Heat
 	}
-	return 0
+	return nil
 }
 
 // Arms derived from the daemon's refusal sites, mirroring PlanRollback.
@@ -608,7 +606,7 @@ var File_zettel_v1_endpoint_list_rollback_prompts_proto protoreflect.FileDescrip
 
 const file_zettel_v1_endpoint_list_rollback_prompts_proto_rawDesc = "" +
 	"\n" +
-	".zettel/v1/endpoint_list_rollback_prompts.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x16frontend/v1/feed.proto\"V\n" +
+	".zettel/v1/endpoint_list_rollback_prompts.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cfrontend/v1/token_heat.proto\"V\n" +
 	"\x1aListRollbackPromptsRequest\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\"\xa7\x01\n" +
 	"\x1bListRollbackPromptsResponse\x12A\n" +
@@ -616,18 +614,17 @@ const file_zettel_v1_endpoint_list_rollback_prompts_proto_rawDesc = "" +
 	"\x05error\x18\x02 \x01(\v2#.zettel.v1.ListRollbackPromptsErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"V\n" +
 	"\x1aListRollbackPromptsSuccess\x128\n" +
-	"\aprompts\x18\x01 \x03(\v2\x1e.zettel.v1.RollbackPromptEntryR\aprompts\"\x8c\x02\n" +
+	"\aprompts\x18\x01 \x03(\v2\x1e.zettel.v1.RollbackPromptEntryR\aprompts\"\xa3\x02\n" +
 	"\x13RollbackPromptEntry\x12+\n" +
 	"\x06prompt\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x06prompt\x12\x12\n" +
 	"\x04text\x18\x05 \x01(\tR\x04text\x12!\n" +
 	"\n" +
 	"sent_at_ms\x18\x03 \x01(\x03H\x00R\bsentAtMs\x88\x01\x01\x12*\n" +
-	"\x0econtext_tokens\x18\x04 \x01(\x04H\x01R\rcontextTokens\x88\x01\x01\x12$\n" +
-	"\vwindow_fill\x18\x06 \x01(\x01H\x02R\n" +
-	"windowFill\x88\x01\x01B\r\n" +
+	"\x0econtext_tokens\x18\x04 \x01(\x04H\x01R\rcontextTokens\x88\x01\x01\x12/\n" +
+	"\x04heat\x18\a \x01(\v2\x16.frontend.v1.TokenHeatH\x02R\x04heat\x88\x01\x01B\r\n" +
 	"\v_sent_at_msB\x11\n" +
-	"\x0f_context_tokensB\x0e\n" +
-	"\f_window_fillJ\x04\b\x02\x10\x03R\aexcerpt\"\xa4\x03\n" +
+	"\x0f_context_tokensB\a\n" +
+	"\x05_heatJ\x04\b\x02\x10\x03J\x04\b\x06\x10\aR\aexcerptR\vwindow_fill\"\xa4\x03\n" +
 	"\x18ListRollbackPromptsError\x12]\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2..zettel.v1.ListRollbackPromptsUnknownWorkspaceH\x00R\x10unknownWorkspace\x12j\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v22.zettel.v1.ListRollbackPromptsWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12]\n" +
@@ -669,6 +666,7 @@ var file_zettel_v1_endpoint_list_rollback_prompts_proto_goTypes = []any{
 	(*ListRollbackPromptsNotYetAdopted)(nil),        // 8: zettel.v1.ListRollbackPromptsNotYetAdopted
 	(*v1.WorkspaceRef)(nil),                         // 9: workspace.v1.WorkspaceRef
 	(*v11.FeedId)(nil),                              // 10: frontend.v1.FeedId
+	(*v11.TokenHeat)(nil),                           // 11: frontend.v1.TokenHeat
 }
 var file_zettel_v1_endpoint_list_rollback_prompts_proto_depIdxs = []int32{
 	9,  // 0: zettel.v1.ListRollbackPromptsRequest.workspace:type_name -> workspace.v1.WorkspaceRef
@@ -676,15 +674,16 @@ var file_zettel_v1_endpoint_list_rollback_prompts_proto_depIdxs = []int32{
 	4,  // 2: zettel.v1.ListRollbackPromptsResponse.error:type_name -> zettel.v1.ListRollbackPromptsError
 	3,  // 3: zettel.v1.ListRollbackPromptsSuccess.prompts:type_name -> zettel.v1.RollbackPromptEntry
 	10, // 4: zettel.v1.RollbackPromptEntry.prompt:type_name -> frontend.v1.FeedId
-	5,  // 5: zettel.v1.ListRollbackPromptsError.unknown_workspace:type_name -> zettel.v1.ListRollbackPromptsUnknownWorkspace
-	6,  // 6: zettel.v1.ListRollbackPromptsError.workspace_ref_mismatch:type_name -> zettel.v1.ListRollbackPromptsWorkspaceRefMismatch
-	7,  // 7: zettel.v1.ListRollbackPromptsError.transferring_away:type_name -> zettel.v1.ListRollbackPromptsTransferringAway
-	8,  // 8: zettel.v1.ListRollbackPromptsError.not_yet_adopted:type_name -> zettel.v1.ListRollbackPromptsNotYetAdopted
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	11, // 5: zettel.v1.RollbackPromptEntry.heat:type_name -> frontend.v1.TokenHeat
+	5,  // 6: zettel.v1.ListRollbackPromptsError.unknown_workspace:type_name -> zettel.v1.ListRollbackPromptsUnknownWorkspace
+	6,  // 7: zettel.v1.ListRollbackPromptsError.workspace_ref_mismatch:type_name -> zettel.v1.ListRollbackPromptsWorkspaceRefMismatch
+	7,  // 8: zettel.v1.ListRollbackPromptsError.transferring_away:type_name -> zettel.v1.ListRollbackPromptsTransferringAway
+	8,  // 9: zettel.v1.ListRollbackPromptsError.not_yet_adopted:type_name -> zettel.v1.ListRollbackPromptsNotYetAdopted
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_list_rollback_prompts_proto_init() }

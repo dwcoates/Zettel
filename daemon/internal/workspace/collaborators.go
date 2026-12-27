@@ -458,10 +458,6 @@ type Topbar interface {
 	// session starts at, false when none is known. MODEL is the model the
 	// workspace is recorded under, read while no session has stated its own.
 	EffortInForce(ws ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool)
-	// ContextWindow answers the window, in tokens, the context chip measures
-	// the workspace's figure against: the vendor's stated window, else the
-	// assumed 1,000,000. The cold gate's figure is measured against it too.
-	ContextWindow(ws ids.WorkspaceID) int64
 	// ContextTokens answers the tokens of context the chip states for the
 	// workspace: the standing cold gate's count, else the last context usage
 	// the vendor reported, 0 when it reported none.

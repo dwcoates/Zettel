@@ -40,14 +40,5 @@ func sourceEdges(s *wsState, view *frontendv1.TopbarView) []sourceEdge {
 			},
 		})
 	}
-	window, source := contextWindow(s)
-	if source != s.windowSourceLogged {
-		s.windowSourceLogged = source
-		edges = append(edges, sourceEdge{
-			operation: "daemon.topbar.context_window_source",
-			message:   logsite.Msg("the context chip's window size changed source"),
-			ctx:       dlog.Context{"source": source, "window_tokens": window},
-		})
-	}
 	return edges
 }

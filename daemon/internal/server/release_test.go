@@ -512,7 +512,6 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			return resp.Msg.GetError().GetTransferringAway(), nil
 		}},
 		{"the prompts a rollback reaches", func(h *harness) (any, error) {
-			h.Topbar.contextWindow = 200_000
 			resp, err := h.Client.ListRollbackPrompts(ctx, connect.NewRequest(&zettelv1.ListRollbackPromptsRequest{Workspace: ref()}))
 			if err != nil {
 				return nil, err

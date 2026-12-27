@@ -163,21 +163,21 @@ func TestAColdWorkspacesFirstPromptWalksItsRowStraightToThinking(t *testing.T) {
 	}
 }
 
-// TestTheTopbarsContextFillHeatsTheRosterRow proves topbar.BindContextFill.
-func TestTheTopbarsContextFillHeatsTheRosterRow(t *testing.T) {
+// TestTheTopbarsContextTokensHeatTheRosterRow proves topbar.BindContextTokens.
+func TestTheTopbarsContextTokensHeatTheRosterRow(t *testing.T) {
 	// Arrange
 	d := turnpathtest.New(t)
 	ws := d.OpenWorkspace("feature")
-	if heat := ws.Row().GetContextHeat(); heat != nil {
-		t.Fatalf("the row is heated by %v with a small context, want none", heat)
+	if got := ws.Row().GetContextHeat().GetHeat().GetBand(); got != frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN {
+		t.Fatalf("the row's heat band = %v with a small context, want green", got)
 	}
 
 	// Act
-	ws.ServeUpdate(turnpathtest.ContextUsage(sidebar.ContextHeatTokens))
+	ws.ServeUpdate(turnpathtest.ContextUsage(400_000))
 
 	// Assert
-	if got := ws.Row().GetContextHeat().GetWindowFill(); got != 0.4 {
-		t.Fatalf("the row's window fill = %v, want the 0.4 the topbar states", got)
+	if got := ws.Row().GetContextHeat().GetHeat().GetBand(); got != frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_ORANGE {
+		t.Fatalf("the row's heat band = %v, want orange for the 400000 the topbar states", got)
 	}
 }
 
