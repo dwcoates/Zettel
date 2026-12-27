@@ -33,10 +33,6 @@ post_deploy:
             text: "Your work has landed on master. Post one brief reply in the thread of the Slack message this workspace was created for ({{slack_thread}}), in your own words, saying the work is done and what it changed. Post it with the send-to-slack skill."
         runs_for:
           main: {}
-# Once the queue fully depletes, master is pushed to origin as a release.
-queue_drained:
-  - path: bin/push-release.sh
-    timeout_seconds: 120
 # Every deploy holds the merge queue's head until it is checked
 # (repoconfig.v1.LifecycleConfig.deploy_checks;
 # docs/investigations/2026-11-14-deploy-intake-plan.md). The repository's

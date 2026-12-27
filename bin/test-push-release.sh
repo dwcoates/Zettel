@@ -18,6 +18,8 @@ set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
 clear_live_git_bindings
+# The harness may itself run in an agent session: each case states its own.
+unset ZETTEL_WORKSPACE_DIR ZETTEL_OWNED ZETTEL_PUSH_ASKED_FOR
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$THIS_DIR/push-release.sh"
@@ -42,12 +44,51 @@ mkrepo() {
 
 label() { git -C "$REPO" tag "$1" "$2"; }
 
-# release — run the script from the fixture. RUN_RC and RUN_OUT hold its outcome.
-release() {
+# at_a_terminal CMD... — run CMD with a new pseudo-terminal on stdin, as the
+# user's own terminal gives it.
+at_a_terminal() {
+  python3 -c 'import os, subprocess, sys
+_, terminal = os.openpty()
+sys.exit(subprocess.run(sys.argv[1:], stdin=terminal).returncode)' "$@"
+}
+
+# run_release CMD... — run CMD from the fixture. RUN_RC and RUN_OUT hold its
+# outcome.
+run_release() {
   set +e
-  RUN_OUT="$(cd "$REPO" && "$SCRIPT" 2>&1)"
+  RUN_OUT="$(cd "$REPO" && "$@" 2>&1)"
   RUN_RC=$?
   set -e
+}
+
+# release — the user running the script at their terminal.
+release() { run_release at_a_terminal "$SCRIPT"; }
+
+# tagged_repo — a fixture whose master tip carries one version label.
+tagged_repo() {
+  mkrepo
+  label 0.2.0 "$SECOND"
+}
+
+# expect_pushed NAME — the script succeeded and origin holds master and its tag.
+expect_pushed() {
+  local name="$1" want
+  want="$(printf '%s\trefs/heads/master\n%s\trefs/tags/release-0.2.0' "$SECOND" "$SECOND")"
+  if [ "$RUN_RC" -eq 0 ] && [ "$(remote)" = "$want" ]; then
+    pass "$name"
+  else
+    fail "$name" "exit=$RUN_RC" "$RUN_OUT" "origin holds: $(remote)"
+  fi
+}
+
+# expect_untouched NAME WHY — refused as above, and no release tag was made.
+expect_untouched() {
+  expect_refused "$1" "$2"
+  if [ -z "$(local_tag release-0.2.0)" ]; then
+    pass "$1: no release tag is made"
+  else
+    fail "$1: no release tag is made"
+  fi
 }
 
 remote() { git -C "$REPO" ls-remote origin; }
@@ -133,6 +174,50 @@ test_a_refused_push_reaches_origin_with_neither() {
   printf '#!/usr/bin/env bash\necho "[pre-push] REFUSED by the fixture" >&2\nexit 1\n' >"$REPO/.fakegit/hooks/pre-push"
   release
   expect_refused "a push the remote side refuses is reported, with origin taking neither ref" "pushing master and release-0.2.0 to origin failed; origin took neither"
+}
+
+test_an_agent_session_without_the_statement_is_refused() {
+  local marker
+  for marker in ZETTEL_WORKSPACE_DIR ZETTEL_OWNED; do
+    tagged_repo
+    run_release at_a_terminal env "$marker=x" "$SCRIPT"
+    expect_untouched "an agent session ($marker) is refused without --user-asked, terminal or not" "REFUSED: this is a Zettel agent session."
+    if grep_in "$RUN_OUT" -qF "only when the user explicitly requests it in the current conversation"; then
+      pass "the refusal to $marker quotes the rule"
+    else
+      fail "the refusal to $marker quotes the rule" "$RUN_OUT"
+    fi
+  done
+}
+
+test_an_agent_session_with_the_statement_pushes() {
+  tagged_repo
+  run_release env ZETTEL_OWNED=1 ZETTEL_WORKSPACE_DIR="$REPO" "$SCRIPT" --user-asked </dev/null
+  expect_pushed "an agent session that states the user asked pushes, past the pre-push hook"
+}
+
+test_an_inherited_statement_states_nothing() {
+  tagged_repo
+  run_release env ZETTEL_OWNED=1 ZETTEL_PUSH_ASKED_FOR="$SECOND" "$SCRIPT" </dev/null
+  expect_untouched "a statement in the environment is no flag" "REFUSED: this is a Zettel agent session."
+}
+
+test_a_run_with_no_terminal_and_no_statement_is_refused() {
+  tagged_repo
+  run_release bash "$SCRIPT" </dev/null
+  expect_untouched "a daemon's drain, a hook or a schedule pushes nothing" "REFUSED: no one is at a terminal"
+}
+
+test_the_emacs_command_pushes() {
+  tagged_repo
+  run_release "$SCRIPT" --user-asked </dev/null
+  expect_pushed "the Emacs command, which states the user asked and has no terminal, pushes"
+}
+
+test_an_unknown_argument_is_refused() {
+  tagged_repo
+  run_release at_a_terminal "$SCRIPT" --user-ask
+  expect_untouched "an unknown argument is refused" "usage: push-release.sh [--user-asked]"
 }
 
 echo "test-push-release.sh"

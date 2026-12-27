@@ -17,13 +17,22 @@
 #     commit, and only when that commit's version label is <version>.
 #   Deleting a remote ref is never refused.
 #
-# bin/push-release.sh makes such a push: it tags master's
+# AND WHO PUSHES (AGENTS.md "A release is pushed only when the user asks for
+# it"): in a Zettel agent session, a push of master or of a release tag is
+# refused unless the statement ZETTEL_PUSH_ASKED_FOR names the very commit
+# master moves to. `bin/push-release.sh --user-asked` makes that statement, for
+# its one `git push` alone; it is never set in an environment a session
+# inherits, and naming the commit means a copy left behind states nothing about
+# the next release. A push from the user's own terminal is not an agent's.
+#
+# bin/push-release.sh makes a release push: it tags master's
 # tip and pushes master and the tag in ONE atomic push, so the remote takes both
 # or neither. A hook cannot tell an atomic push from another one, so a hand push
 # that carries both refs passes it too.
 #
-# The wrapper sources this file for version_label (one lookup, shared); the
-# guard below the functions stops a sourced copy before it reads stdin.
+# The wrapper sources this file for version_label, agent_session and
+# RELEASE_RULE (one of each, shared); the guard below the functions stops a
+# sourced copy before it reads stdin.
 #
 # Installed through `git config core.hooksPath .githooks`, or as a copy in the
 # repository's hooks directory (requirements.json pre-push-hook).
@@ -34,6 +43,22 @@ readonly MASTER_REF="refs/heads/master"
 readonly RELEASE_PREFIX="refs/tags/release-"
 readonly ZERO_OID="0000000000000000000000000000000000000000"
 readonly WRAPPER="bin/push-release.sh"
+readonly RELEASE_RULE='The rule (AGENTS.md "A release is pushed only when the user asks for it"): a workspace pushes a release only when the user explicitly requests it in the current conversation, and nothing pushes one automatically.'
+
+# agent_session succeeds in a Zettel agent session: the daemon stamps every
+# session it spawns with these, and everything the session runs inherits them.
+agent_session() {
+  [ -n "${ZETTEL_WORKSPACE_DIR:-}${ZETTEL_OWNED:-}" ]
+}
+
+# common_git_dir DIR prints the absolute common git directory of the repository
+# holding DIR, whatever repository git bound this hook's environment to.
+common_git_dir() {
+  local common
+  common="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$1" rev-parse --git-common-dir)"
+  [[ "$common" == /* ]] || common="$1/$common"
+  (cd "$common" && pwd -P)
+}
 
 # version_label SHA prints the one version label on SHA. It fails, naming why,
 # when SHA carries none or more than one.
@@ -57,7 +82,9 @@ version_label() {
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 # An absolute core.hooksPath can be inherited by nested fixture repositories.
-# Scope the hook to the repository that owns it (pre-commit does the same).
+# Scope the hook to the repository that owns it, EVERY WORKTREE OF IT: an
+# agent session works in a linked worktree, whose top is never the hooks
+# directory's checkout, so only the shared git directory says whose push it is.
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 COMMON_DIR="$(git rev-parse --git-common-dir)"
@@ -66,7 +93,7 @@ if [[ "$COMMON_DIR" != /* ]]; then
 fi
 COMMON_DIR="$(cd "$COMMON_DIR" && pwd -P)"
 if [ "$(basename "$HOOK_DIR")" = ".githooks" ]; then
-  [ "$(cd "$REPO_ROOT" && pwd -P)" = "$(cd "$HOOK_DIR/.." && pwd -P)" ] || exit 0
+  [ "$COMMON_DIR" = "$(common_git_dir "$(cd "$HOOK_DIR/.." && pwd -P)")" ] || exit 0
 elif [ "$(basename "$HOOK_DIR")" = "hooks" ]; then
   [ "$COMMON_DIR" = "$(cd "$HOOK_DIR/.." && pwd -P)" ] || exit 0
 fi
@@ -83,6 +110,17 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
 " ;;
   esac
 done
+
+# WHO PUSHES IS JUDGED FIRST: an agent without the user's statement is told the
+# rule, not how to shape the push.
+if [ -n "$master_sha$releases" ] && agent_session; then
+  if [ -z "$master_sha" ] || [ "${ZETTEL_PUSH_ASKED_FOR:-}" != "$master_sha" ]; then
+    echo "[pre-push] REFUSED push to $remote: a Zettel agent session pushes no master and no release tag on its own." >&2
+    echo "[pre-push] $RELEASE_RULE" >&2
+    echo "[pre-push] Only when the user asked for this push in the current conversation, run: $WRAPPER --user-asked" >&2
+    exit 1
+  fi
+fi
 
 refuse() {
   echo "[pre-push] REFUSED push to $remote: $1" >&2

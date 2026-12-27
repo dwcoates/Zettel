@@ -3,6 +3,7 @@ module zettel/daemon/reposcans
 go 1.24.0
 
 require (
+	go.yaml.in/yaml/v3 v3.0.4
 	google.golang.org/protobuf v1.36.11
 	zettel/daemon v0.0.0
 	zettel/logging v0.0.0-00010101000000-000000000000

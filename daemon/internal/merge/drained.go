@@ -18,8 +18,10 @@ import (
 )
 
 // This file is a repository's QUEUE DRAIN: the scripts its deploy config runs
-// once its merge queue fully depletes (repoconfig.v1.LifecycleConfig.queue_drained),
-// which for Zettel push master to origin as a release.
+// once its merge queue fully depletes (repoconfig.v1.LifecycleConfig.queue_drained).
+// Zettel's own config names none, and nothing pushes a release from here
+// (AGENTS.md, "A release is pushed only when the user asks for it"). A debt
+// owed under a config that names no script is cleared with nothing run.
 //
 // THE DEBT IS DURABLE. The store owes a repository its drain in the write that
 // admits each of its merges (wsm's AdmitMerge), and clears it only once every
@@ -29,8 +31,8 @@ import (
 // all again. The boot offers every registered repository's queue to its pump
 // (Recover), so a successor that inherits an empty queue still finds the debt.
 //
-// A FAILED DRAIN IS OFFERED AGAIN ON ITS OWN. A script that failed (a release
-// push while GitHub was unreachable, 2026-11-25) leaves the queue empty, and
+// A FAILED DRAIN IS OFFERED AGAIN ON ITS OWN. A script that failed (one that
+// reached GitHub while it was unreachable, 2026-11-25) leaves the queue empty, and
 // an empty queue is otherwise looked at again only once another merge lands:
 // the debt then stood for eleven hours. So the failure arms a re-offer of the
 // queue to its pump (retryDrain), after a wait that doubles with each failure
@@ -46,9 +48,8 @@ const opQueueDrained = "daemon.merge.queue_drained"
 
 // The waits before a failed drain's queue is offered to its pump again: the
 // first after one failure, doubling with each failure in a row up to the
-// most. The scripts that fail on their own are the ones that reach a remote
-// (Zettel's release push to GitHub), whose outages run from minutes to
-// hours, so the first re-offer comes soon, and the most bounds a long
+// most. The scripts that fail on their own are the ones that reach a remote,
+// whose outages run from minutes to hours, so the first re-offer comes soon, and the most bounds a long
 // outage's failure records to one an hour.
 const (
 	DrainRetryFirst = 5 * time.Minute

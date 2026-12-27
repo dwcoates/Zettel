@@ -517,7 +517,10 @@ thing, which is worse than not rebasing."
 ;; Every push of master is a release: `bin/push-release.sh' tags master's tip
 ;; release-<version> and pushes both in one atomic push, which is the only
 ;; push the repository's pre-push hook accepts.  It pushes the repository
-;; this module is loaded from, whichever workspace is shown.
+;; this module is loaded from, whichever workspace is shown.  Only the user
+;; pushes a release (AGENTS.md "A release is pushed only when the user asks
+;; for it"): the command refuses a call from Lisp, and states to the script
+;; that the user asked.
 
 (defconst zettel-workspace--push-release-log-scope
   '(:zettel-workspace-central "a release push is of the module's repository, not a workspace")
@@ -538,15 +541,21 @@ echo area shows either way.  A script killed before it printed has none."
                          "elisp.commands.push-release-failed output={output}" :output (prin1-to-string output))
       (message "zettel: release push failed: %s" verdict))))
 
-(defun zettel-workspace-push-release ()
-  "Push master to origin as a release, with `bin/push-release.sh'."
-  (interactive)
+(defun zettel-workspace-push-release (&optional asked)
+  "Push master to origin as a release, with `bin/push-release.sh'.
+ASKED is non-nil when the user ran the command themself; a call from Lisp is
+refused."
+  (interactive (list t))
+  (unless asked
+    (zettel-workspace--info zettel-workspace--push-release-log-scope
+                      "elisp.commands.push-release-refused reason={reason}" :reason "not-run-by-the-user")
+    (user-error "zettel: only the user pushes a release; run it with M-x or its key"))
   (let* ((dir zettel-workspace--checkout-root)
          (script (expand-file-name "bin/push-release.sh" dir)))
     (zettel-workspace--info zettel-workspace--push-release-log-scope
                       "elisp.commands.push-release-start script={script}" :script script)
     (message "zettel: pushing master to origin as a release...")
-    (zettel-workspace--async-command "push-release" dir (list script)
+    (zettel-workspace--async-command "push-release" dir (list script "--user-asked")
                                #'zettel-workspace--push-release-callback)))
 
 (defun zettel-workspace--exclusion-symbol-to-flag (sym &optional ws)

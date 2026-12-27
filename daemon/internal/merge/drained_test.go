@@ -186,6 +186,26 @@ func TestAConfigWithNoDrainScriptsClearsTheDebt(t *testing.T) {
 	}
 }
 
+func TestADrainOwedAtAHandoverWithNoScriptsIsDroppedQuietly(t *testing.T) {
+	// Arrange: the successor's config names no drain script, and its pump
+	// settles each queue offered to it.
+	h := drainOwedHarness(t)
+	h.o.onKick = func(repo mergestate.RepoKey) { h.o.settleDrained(context.Background(), repo) }
+
+	// Act
+	err := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", nil)
+
+	// Assert
+	if ran := h.scriptsRan(); err != nil || len(ran) != 0 || h.drainStillOwed() {
+		t.Fatalf("offerOwedDrains = %v, scripts ran = %v, owed = %v; want nothing run and the debt dropped", err, ran, h.drainStillOwed())
+	}
+	for _, r := range h.logs.Records() {
+		if r.Level == dlog.LevelWarn || r.Level == dlog.LevelError {
+			t.Fatalf("record = %+v, want the debt dropped quietly", r)
+		}
+	}
+}
+
 func TestAFailedDrainScriptStopsTheRestAndLeavesTheDebtOwed(t *testing.T) {
 	tests := []struct {
 		name    string

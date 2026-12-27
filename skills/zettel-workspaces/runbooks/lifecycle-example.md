@@ -31,10 +31,15 @@ post_deploy:
             text: "Your work has landed on master. Post one brief reply in the thread of the Slack message this workspace was created for ({{slack_thread}}), in your own words, saying the work is done and what it changed. Post it with the send-to-slack skill."
         runs_for:
           main: {}
-# Once the queue fully depletes, master is pushed to origin as a release.
+```
+
+- Zettel's config runs nothing once its queue depletes. A repository that wants
+  to names its scripts, for example:
+
+```yaml
 queue_drained:
-  - path: bin/push-release.sh
-    timeout_seconds: 120
+  - path: bin/report-queue-empty.sh
+    timeout_seconds: 30
 ```
 
 - WHAT THE CONFIG DECIDES, AND WHAT THE DAEMON ALWAYS DOES:
