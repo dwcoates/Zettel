@@ -1331,7 +1331,8 @@ func TestAQueueIsRedrawnOnlyThroughRedrawQueue(t *testing.T) {
 // THE MERGE'S VIEW IS DRAWN THROUGH ONE PATH (owner ruling, 2026-11-16): a
 // tab row is written only by upsertTab, which only drawTab and drawBubbleIn
 // (settling what still ran in the bubble a merge leaves for its batch's, or its
-// batch's for its own) call; drawTab is asked only by publishTab (each step's
+// batch's for its own) call, and upsertLeadTab for a lead's landing or a deploy's
+// reload, which no hold holds; drawTab is asked only by publishTab (each step's
 // tab, drawn under the bubble's hold) and moveHold (the redraw when the hold
 // moves); and a
 // step's hold is set only where facts are installed (install, and a redraw's
@@ -1344,7 +1345,7 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 		want   []string
 	}{
 		{needle: "tabRow(ws, lease, key, tab)", want: []string{"tabs.go:upsertTab"}},
-		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "tabs.go:drawTab"}},
+		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "leadbubble.go:upsertLeadTab", "tabs.go:drawTab"}},
 		{needle: "o.drawTab(", want: []string{"bubbleview.go:moveHold", "tabs.go:publishTab", "tabs.go:drawTab"}},
 		{needle: "renderTab(", want: []string{"tabs.go:drawTab"}},
 		{needle: "FeedMergeTabHeld{", want: []string{"bubbleview.go:renderTab"}},

@@ -248,7 +248,8 @@ func (o *orchestrator) settleReloads(ctx context.Context, id string, history mer
 		if inner.GetLive() == nil {
 			return false
 		}
-		inner.State = &frontendv1.FeedMergeTabHotReload_Settled{Settled: succeededAt(inner.GetLive().GetStartedAtMs(), o.nowMS())}
+		_, settled := tabState{startedMS: inner.GetLive().GetStartedAtMs(), settled: true, endedMS: o.nowMS()}.badge()
+		inner.State = &frontendv1.FeedMergeTabHotReload_Settled{Settled: settled}
 		for _, svc := range inner.GetReload().GetServices() {
 			leaveReloading(svc.GetState())
 			for _, step := range svc.GetSteps() {
@@ -260,12 +261,6 @@ func (o *orchestrator) settleReloads(ctx context.Context, id string, history mer
 		}
 		return true
 	})
-}
-
-// succeededAt is a row that succeeded, from STARTEDMS to ENDEDMS.
-func succeededAt(startedMS, endedMS int64) *frontendv1.FeedMergeTabSettled {
-	return &frontendv1.FeedMergeTabSettled{StartedAtMs: startedMS, EndedAtMs: endedMS,
-		Outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}}
 }
 
 // leaveReloading has STATE, when it is still at work, say it went on after the
