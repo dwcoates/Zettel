@@ -4532,6 +4532,12 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
   line-break: auto;
   overflow-wrap: anywhere;
 }
+/* THE CLAMP LIFTED FOR ONE LAYOUT, so WebKit counts the lines again
+   (`reclamp`, src/feed/bubble-more.ts); no frame paints it. */
+.title-fold[data-clamp-lifted],
+.bubble[data-more="ellipsis"] > .bubble-scroll:not(.expanded) > .bubble-body[data-clamp-lifted] {
+  -webkit-line-clamp: none;
+}
 /* ...and the fade is never drawn on it: the ellipsis is its whole signal. Not
    keyed on `has-more`, so the class still toggles nothing; the role attribute
    every bubble wears lifts it to (0,4,1), over the fade's own (0,3,1) selector

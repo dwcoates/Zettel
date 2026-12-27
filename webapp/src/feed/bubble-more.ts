@@ -423,20 +423,24 @@ function measureAll(boxes: Iterable<HTMLElement>): unknown[] {
   return failures;
 }
 
+/** Worn by a clamp for the one layout `reclamp` lifts it in (styles.css). */
+const CLAMP_LIFTED_ATTRIBUTE = "data-clamp-lifted";
+
 /**
  * MAKE THE ENGINE CLAMP AGAIN, for each clamp of PASS holding a hard break.
  * WebKit keeps its old line count when text after a `<br>` grows in place (a
  * type-out, a streamed push), so a clamp showed a line past its cap (measured
  * in WebKit, 2026-12-27). Its clamp is lifted and put back around one layout,
- * which all of them share. The resize observer runs this before the frame
+ * which all of them share; the lift itself is the stylesheet's, keyed on
+ * CLAMP_LIFTED_ATTRIBUTE. The resize observer runs this before the frame
  * paints (the body grew).
  */
 function reclamp(pass: readonly Measuring[]): void {
   const broken = pass.flatMap((m) => (m.clamp !== null && m.clamp.querySelector("br") !== null ? [m.clamp] : []));
   if (broken.length === 0) return;
-  for (const clamp of broken) clamp.style.setProperty("-webkit-line-clamp", "999");
+  for (const clamp of broken) clamp.setAttribute(CLAMP_LIFTED_ATTRIBUTE, "");
   void broken[0].offsetHeight;
-  for (const clamp of broken) clamp.style.removeProperty("-webkit-line-clamp");
+  for (const clamp of broken) clamp.removeAttribute(CLAMP_LIFTED_ATTRIBUTE);
 }
 
 /** `refreshAllHasMore` of one box: a fold's toggle, which draws its own section alone. */
