@@ -164,13 +164,14 @@ type BatchStep int
 const (
 	// BatchNone is no batch.
 	BatchNone BatchStep = iota
-	// BatchRunning: it is at the head, and stands at the step of the merge of it
-	// that runs.
+	// BatchRunning: it is at the head, whatever it does there, a wait for the last
+	// deploy included.
 	BatchRunning
-	// BatchFixingTests: its tests are being fixed while others run.
+	// BatchFixingTests: it is behind the head, its tests being fixed while others
+	// run.
 	BatchFixingTests
-	// BatchWaiting: nothing of it is at work, and it takes more merges unless its
-	// tests passed.
+	// BatchWaiting: it is behind the head, nothing of it is at work, and it takes
+	// more merges unless its tests passed.
 	BatchWaiting
 	// BatchRebasing: its merges are rebased while another batch holds the head.
 	BatchRebasing

@@ -360,13 +360,10 @@ func rosterBatches(mode mergestate.QueueBatching, view batchView) map[ids.Worksp
 		}
 	}
 	if mode.Batch != nil {
-		// AT WORK AT THE HEAD it is drawn at the step of the merge that runs.
-		step := mergeapi.BatchRunning
-		if stage, _ := view.stageOf(mode, *mode.Batch); stage == BatchWaiting {
-			step = mergeapi.BatchWaiting
-		}
+		// THE BATCH AT THE HEAD IS THE ACTIVE ONE, whatever it does there, a wait
+		// for the last deploy included.
 		for _, m := range mode.Batch.Members {
-			out[m.Workspace] = rosterBatch{step: step, mediator: mode.Batch.Mediator}
+			out[m.Workspace] = rosterBatch{step: mergeapi.BatchRunning, mediator: mode.Batch.Mediator}
 		}
 	}
 	return out

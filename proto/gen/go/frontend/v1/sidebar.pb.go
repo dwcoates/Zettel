@@ -12593,9 +12593,11 @@ type RosterRowQueue_Github struct {
 type RosterRowQueue_AwaitingRepair struct {
 	// The merge is past its place in line, and the queue does nothing for it now:
 	// out of line for its turn to fix its tests while another merge fixes its own,
-	// suspended at its step while the queue's last deploy is checked, or in a batch
-	// whose tests or conflict are being repaired. A merge drawn beneath its batch's
-	// mediator stands here always: the mediator's row alone says the batch is at work.
+	// suspended behind the head at its step while the queue's last deploy is
+	// checked, or in a batch behind the head. THE BATCH OR MERGE AT THE HEAD NEVER
+	// STANDS HERE: it is `active` whatever it does (owner ruling, 2026-12-27). A
+	// merge drawn beneath its batch's mediator stands here always: the mediator's
+	// row alone says the batch is at work.
 	// Its row is drawn grey, dot, name and word, as a waiting merge's is. It draws no
 	// place and is never dragged.
 	AwaitingRepair *RosterRowQueueAwaitingRepair `protobuf:"bytes,5,opt,name=awaiting_repair,json=awaitingRepair,proto3,oneof"`
