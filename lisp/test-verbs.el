@@ -2998,6 +2998,7 @@ ERROR records land in `zettel-workspace-test-verbs--logged\='."
 (defconst zettel-workspace-test-verbs--creation-commands
   '(zettel-workspace-create-workspace
     zettel-workspace-create-workspace-in-favorite-repository
+    zettel-workspace-create-workspace-with-model
     zettel-workspace-create-workspace-in-repository
     zettel-workspace-fork-workspace
     zettel-workspace-fork-workspace-static
@@ -3052,6 +3053,7 @@ A fork that left no trace was indistinguishable from one never run."
   ;; Arrange: each command, and the question it is quit out of.
   (dolist (case '((zettel-workspace-create-workspace prompt)
                   (zettel-workspace-create-workspace-in-favorite-repository prompt)
+                  (zettel-workspace-create-workspace-with-model prompt)
                   (zettel-workspace-create-workspace-in-repository prompt)
                   (zettel-workspace-fork-workspace prompt)
                   (zettel-workspace-fork-workspace-static name)
@@ -3073,7 +3075,7 @@ A fork that left no trace was indistinguishable from one never run."
                        (lambda () (zettel-workspace-test-verbs--repo-ref)))
                       ((symbol-function 'zettel-workspace-verbs--favorite-repository)
                        (lambda () (zettel-workspace-test-verbs--repo-ref)))
-                      ;; The model is answered, so `SPC TAB C-n' reaches its prompt.
+                      ;; The model is answered, so a model-picking create reaches its prompt.
                       ((symbol-function 'zettel-workspace-verbs--read-model) (lambda (_repository) nil))
                       ((symbol-function 'zettel-workspace-verbs--read-prompt)
                        (lambda (_p &optional _history-file _unseeded) (signal 'quit nil)))
@@ -4301,8 +4303,30 @@ logs a warning."
           (should (member "elisp.verbs.report-unconfigured-feature-skipped feature=chesscom_features cause=no-current-workspace"
                           logged)))))))
 
+(ert-deftest zettel-workspace-verbs-create-workspace-with-model-asks-model-then-prompt-on-zettel ()
+  "`SPC TAB C-n\=' asks the model then the prompt, and never a repository."
+  ;; Arrange.
+  (let (asked)
+    (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--zettel-repository)
+                 (lambda () (zettel-workspace-test-verbs--repo-ref "doom" "/tmp/zettel-workspace-test/doom")))
+                ((symbol-function 'zettel-workspace-verbs--read-repository)
+                 (lambda () (push 'repository asked) (zettel-workspace-test-verbs--repo-ref)))
+                ((symbol-function 'zettel-workspace-verbs--read-prompt)
+                 (lambda (&rest _) (push 'prompt asked) "do a thing"))
+                ((symbol-function 'zettel-workspace-verbs--read-model)
+                 (lambda (_repository) (push 'model asked) "haiku")))
+        ;; Act.
+        (zettel-workspace-create-workspace-with-model)
+        ;; Assert.
+        (should (equal (reverse asked) '(model prompt)))
+        (let ((request (zettel-workspace-test-verbs--request :create)))
+          (should (equal (plist-get request :repository)
+                         (zettel-workspace-test-verbs--repo-ref "doom" "/tmp/zettel-workspace-test/doom")))
+          (should (equal (plist-get request :model) "haiku")))))))
+
 (ert-deftest zettel-workspace-verbs-create-workspace-in-repository-sends-repository-prompt-and-model ()
-  "`SPC TAB C-n\=' sends the picked repository, the prompt and the picked model."
+  "`SPC TAB M-n\=' sends the picked repository, the prompt and the picked model."
   ;; Arrange.
   (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
     (cl-letf (((symbol-function 'zettel-workspace-verbs--read-repository)
@@ -4324,7 +4348,7 @@ logs a warning."
         (should (equal (zettel-workspace-test-verbs--relationship request) '(:arm :peer)))))))
 
 (ert-deftest zettel-workspace-verbs-create-workspace-in-repository-asks-repository-then-model-then-prompt ()
-  "`SPC TAB C-n\=' asks its three questions in that order."
+  "`SPC TAB M-n\=' asks its three questions in that order."
   ;; Arrange.
   (let (asked)
     (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
@@ -4389,6 +4413,7 @@ under its own name."
   (dolist (case '((zettel-workspace-create-workspace zettel-workspace-verbs--zettel-repository nil)
                   (zettel-workspace-create-workspace-in-favorite-repository
                    zettel-workspace-verbs--favorite-repository nil)
+                  (zettel-workspace-create-workspace-with-model zettel-workspace-verbs--zettel-repository t)
                   (zettel-workspace-create-workspace-in-repository zettel-workspace-verbs--read-repository t)))
     (pcase-let ((`(,command ,repository-fn ,pick-model) case))
       (ert-info ((symbol-name command))
@@ -4433,6 +4458,7 @@ name are fixed."
 (defconst zettel-workspace-test-verbs--standard-creation-commands
   '(zettel-workspace-create-workspace
     zettel-workspace-create-workspace-in-favorite-repository
+    zettel-workspace-create-workspace-with-model
     zettel-workspace-create-workspace-in-repository
     zettel-workspace-fork-workspace
     zettel-workspace-fork-workspace-static

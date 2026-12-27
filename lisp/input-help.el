@@ -156,6 +156,7 @@
      :title "Creating workspaces"
      :bindings ((zettel-workspace-create-workspace "New workspace on Zettel, from a prompt.")
                 (zettel-workspace-create-workspace-in-favorite-repository "New workspace in your favorite repository, from a prompt.")
+                (zettel-workspace-create-workspace-with-model "New workspace on Zettel, from a prompt and a model.")
                 (zettel-workspace-create-workspace-in-repository "New workspace in a picked repository, from a prompt and a model.")
                 (zettel-workspace-create-oneshot "New one-shot workspace, from a commission.")
                 (zettel-workspace-create-oneshot-with-model "New one-shot workspace, from a commission and a model.")

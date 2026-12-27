@@ -52,6 +52,7 @@
                  zettel-workspace-restart-workspace
                  zettel-workspace-create-workspace
                  zettel-workspace-create-workspace-in-favorite-repository
+                 zettel-workspace-create-workspace-with-model
                  zettel-workspace-create-workspace-in-repository
                  zettel-workspace-fork-workspace-into-primary
                  zettel-workspace-fork-workspace-into-primary-static
@@ -477,9 +478,14 @@ backlog."
   (should (eq (zettel-workspace-test-keybindings--leader "TAB N")
               'zettel-workspace-create-workspace-in-favorite-repository)))
 
-(ert-deftest zettel-workspace-test-keybindings-spc-tab-ctrl-n-creates-in-a-picked-repository ()
-  "`SPC TAB C-n\=' creates a workspace in a picked repository with a model."
+(ert-deftest zettel-workspace-test-keybindings-spc-tab-ctrl-n-creates-with-a-picked-model ()
+  "`SPC TAB C-n\=' creates a workspace in Zettel's repository with a picked model."
   (should (eq (zettel-workspace-test-keybindings--leader "TAB C-n")
+              'zettel-workspace-create-workspace-with-model)))
+
+(ert-deftest zettel-workspace-test-keybindings-spc-tab-meta-n-creates-in-a-picked-repository ()
+  "`SPC TAB M-n\=' creates a workspace in a picked repository with a model."
+  (should (eq (zettel-workspace-test-keybindings--leader "TAB M-n")
               'zettel-workspace-create-workspace-in-repository)))
 
 (ert-deftest zettel-workspace-test-keybindings-the-swap-has-no-key ()

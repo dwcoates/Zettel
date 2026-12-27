@@ -2600,11 +2600,11 @@ sits in, and
 never picked.  The exceptions are the creations bound to FIXED
 repositories: `SPC TAB n\=' and `SPC TAB o\=' always land in Zettel\='s own
 repository, `SPC TAB N\=' and `SPC TAB O\=' in the favorite repository\='s, and
-`SPC TAB C-n\=' picks one by hand; `SPC TAB M-o\=' derives.
+`SPC TAB M-n\=' picks one by hand; `SPC TAB M-o\=' derives.
 
 COMMAND names the mode in the refusal, which is raised when the current
 buffer has no workspace to derive from -- a dynamic create has nothing to
-derive from then, and `SPC TAB C-n\=' is where a repository is named
+derive from then, and `SPC TAB M-n\=' is where a repository is named
 by hand."
   (let* ((lead (zettel-workspace-verbs--repo-space-of-ws (zettel-workspace-roster-selected-workspace)))
          (repository (and lead (zettel-workspace-verbs--repo-space-ref lead))))
@@ -3195,7 +3195,8 @@ The repository is ALWAYS Zettel\='s own
 \(or none) this runs from, off its main branch; the daemon mints the
 name.  The only question is the prompt, which defaults to
 the composer\='s text.  `SPC TAB N\=' is the favorite repository's counterpart
-and `SPC TAB C-n\=' picks the repository and the model.
+`SPC TAB C-n\=' is this command asking for the model too, and
+`SPC TAB M-n\=' picks the repository and the model.
 
 It never makes a child: the child fork (`zettel-workspace-fork-workspace\=') is
 the one way to make a workspace that merges into another.
@@ -3214,9 +3215,18 @@ the favorite repository (`zettel-workspace-verbs--favorite-repository\=')."
    'zettel-workspace-create-workspace-in-favorite-repository
    #'zettel-workspace-verbs--favorite-repository nil))
 
+(defun zettel-workspace-create-workspace-with-model ()
+  "Create a workspace in Zettel\='s repository, asking for the model.
+Bound to `SPC TAB C-n\='.  Exactly `zettel-workspace-create-workspace\=',
+except the model is asked for before the initial prompt
+(`zettel-workspace-verbs--read-model\=', blank for the daemon\='s default)."
+  (interactive)
+  (zettel-workspace-verbs--create-standard
+   'zettel-workspace-create-workspace-with-model #'zettel-workspace-verbs--zettel-repository t))
+
 (defun zettel-workspace-create-workspace-in-repository ()
   "Create a workspace in a picked repository with a prompt and model.
-Bound to `SPC TAB C-n='.
+Bound to `SPC TAB M-n='.
 The one creation that asks for the repository
 (`zettel-workspace-verbs--read-repository=', defaulting to the current
 workspace='s), then the model (`zettel-workspace-verbs--read-model=', blank

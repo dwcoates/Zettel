@@ -2738,7 +2738,7 @@ two are easy to confuse:
 | `SPC j .` | `zettel-workspace-register-repository` ("Register repository from file") | `RegisterRepository` | a REPOSITORY resolved from any path inside it, PLUS a workspace at its main worktree |
 
 It exists because a repository had exactly one way in — that side effect — so
-`zettel-workspace-verbs--read-repository` (the picker of `SPC TAB C-n`, `zettel-workspace-create-workspace-in-repository`)
+`zettel-workspace-verbs--read-repository` (the picker of `SPC TAB M-n`, `zettel-workspace-create-workspace-in-repository`)
 could offer only repositories some workspace had already minted, and a checkout
 nobody had worked in yet could not be named at all.
 

@@ -149,7 +149,8 @@ Zettel was loaded from.  Any other workspace reloads the latter."
    '(("TAB C-S-o" "New one-shot in explanation-engine (pick model)" zettel-workspace-create-explanation-engine-oneshot-with-model))))
 
 (zettel-keys-leader
- '(("TAB C-n" "New workspace in a picked repository (prompt and model)" zettel-workspace-create-workspace-in-repository)
+ '(("TAB C-n" "New workspace on Zettel (pick model)" zettel-workspace-create-workspace-with-model)
+   ("TAB M-n" "New workspace in a picked repository (prompt and model)" zettel-workspace-create-workspace-in-repository)
    ("TAB n" "New workspace on Zettel (prompt)" zettel-workspace-create-workspace)
    ("TAB c" "Child fork (merges back here)" zettel-workspace-fork-workspace)
    ("TAB C" "Child fork, named (no prompt)" zettel-workspace-fork-workspace-static)
