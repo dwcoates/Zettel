@@ -53,7 +53,7 @@ export type CreateIntakeRequest = Message<"watcher.v1.CreateIntakeRequest"> & {
   name: string;
 
   /**
-   * The brief the intake is handed (prompts/<brief>.md), which the daemon
+   * The brief the intake is handed (harness/prompts/<brief>.md), which the daemon
    * composes at use time.
    *
    * @generated from field: string brief = 4;

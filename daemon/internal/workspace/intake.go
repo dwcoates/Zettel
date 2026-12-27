@@ -30,7 +30,7 @@ const (
 )
 
 // BriefQuestionIntake is the brief a feed card's `?` question hands its
-// intake workspace (prompts/question-intake.md).
+// intake workspace (harness/prompts/question-intake.md).
 const BriefQuestionIntake = "question-intake"
 
 // CreateIntake implements Verbs. ONE REQUEST HAS ONE INTAKE, HOWEVER OFTEN IT IS
@@ -96,7 +96,7 @@ func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (workspacesta
 //   - else an intake workspace created for it in the repository Zettel's
 //     own checkout is in, recorded with the card. The intake acknowledges the
 //     asker, then answers it or creates the workspace that makes the change
-//     asked for (prompts/question-intake.md).
+//     asked for (harness/prompts/question-intake.md).
 //
 // A QUESTION SENT TO AN OPEN INTAKE NEVER MEETS ITS RETIREMENT: the lookup
 // and the send run under intakeHandoffs, which retireIntake holds from its

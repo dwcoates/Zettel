@@ -27,7 +27,7 @@ note must name that workspace as the one the cited issue corresponds to.
   the parent's branch. The fix belongs on the primary branch like every other
   one-shot; the context workspace is only what the commission is about.
 - **Consequences (accepted):** the note is a daemon brief
-  (`prompts/workspace-oneshot-context-preamble.md`), loaded from the daemon's
+  (`harness/prompts/workspace-oneshot-context-preamble.md`), loaded from the daemon's
   own corpus like the fork-into-primary note, because it is the daemon's
   statement of fact about Zettel workspaces rather than repository policy.
   Every client that decodes `CreateWorkspaceError` (`lisp/wire-verbs.el`,
@@ -38,7 +38,7 @@ note must name that workspace as the one the cited issue corresponds to.
 - **What:** when the context workspace's feed has a bubble selected as the
   create request arrives, the daemon quotes it after the context note: its
   kind, its `frontend.v1.FeedId` value and its text, through the brief
-  `prompts/workspace-oneshot-context-selection.md` and `replyquote.Fenced`.
+  `harness/prompts/workspace-oneshot-context-selection.md` and `replyquote.Fenced`.
   `zettel.v1.CreateWorkspaceOneShot.context`'s comment says so. No field
   is added.
 - **Why no field:** the daemon is the only holder of a workspace's feed

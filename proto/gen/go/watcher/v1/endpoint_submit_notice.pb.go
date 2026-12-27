@@ -48,7 +48,7 @@ type SubmitNoticeRequest struct {
 	Delivery *SubmitNoticeDelivery `protobuf:"bytes,4,opt,name=delivery,proto3" json:"delivery,omitempty"`
 	// The notice's whole text, composed from its brief.
 	Text string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
-	// The brief the notice was composed from (prompts/<brief>.md), the label
+	// The brief the notice was composed from (harness/prompts/<brief>.md), the label
 	// the daemon's notice metrics count it under.
 	Brief         string `protobuf:"bytes,6,opt,name=brief,proto3" json:"brief,omitempty"`
 	unknownFields protoimpl.UnknownFields

@@ -2987,28 +2987,31 @@ func TestAFailedDeployOfMovedArtifactsStaysOnTheOldPlaces(t *testing.T) {
 
 func TestADeployAppliesTheDefinitionOfAnUpToDateServiceThatReadsTheLayout(t *testing.T) {
 	cases := []struct {
-		name    string
-		err     error
-		wantErr bool
+		name      string
+		component Component
+		err       error
+		wantErr   bool
 	}{
-		{name: "a changed definition is applied"},
-		{name: "a definition that cannot be applied fails the deploy", err: errors.New("bootstrap refused"), wantErr: true},
+		{name: "the watcher's changed definition is applied", component: ComponentWatcher},
+		{name: "the news digest's changed definition is applied", component: ComponentNewsDigest},
+		{name: "a definition that cannot be applied fails the deploy", component: ComponentWatcher,
+			err: errors.New("bootstrap refused"), wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.services.redefined = map[Component]bool{ComponentWatcher: true}
+			h.services.redefined = map[Component]bool{tc.component: true}
 			if tc.err != nil {
-				h.services.standaloneErr = map[Component]error{ComponentWatcher: tc.err}
+				h.services.standaloneErr = map[Component]error{tc.component: tc.err}
 			}
 
 			// Act
 			_, err := h.d.Deploy(context.Background(), false)
 
 			// Assert
-			if got := h.services.Calls(); !slices.Contains(got, "apply:"+string(ComponentWatcher)) {
-				t.Fatalf("service calls = %v, want the watcher's definition applied", got)
+			if got := h.services.Calls(); !slices.Contains(got, "apply:"+string(tc.component)) {
+				t.Fatalf("service calls = %v, want the %s definition applied", got, tc.component)
 			}
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Deploy = %v, want a failure: %v", err, tc.wantErr)

@@ -36,12 +36,16 @@ func moveEveryEntry(t *testing.T, checkout string) {
 	if err := os.MkdirAll(filepath.Join(moved, "lisp"), 0o755); err != nil {
 		t.Fatalf("mkdir the moved tree: %v", err)
 	}
-	for _, link := range []string{"proto", "prompts"} {
+	for _, link := range []string{"proto", "harness/prompts"} {
 		target, err := os.Readlink(filepath.Join(checkout, link))
 		if err != nil {
 			t.Fatalf("read the %s link: %v", link, err)
 		}
-		if err := os.Symlink(target, filepath.Join(moved, link)); err != nil {
+		at := filepath.Join(moved, link)
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatalf("mkdir the moved %s's parent: %v", link, err)
+		}
+		if err := os.Symlink(target, at); err != nil {
 			t.Fatalf("move %s: %v", link, err)
 		}
 	}
@@ -61,7 +65,7 @@ func moveEveryEntry(t *testing.T, checkout string) {
 		t.Fatalf("write the moved module: %v", err)
 	}
 	layouttest.WriteEntries(t, checkout, layouttest.Moved())
-	for _, old := range []string{"proto", "prompts", "requirements.json", "lisp"} {
+	for _, old := range []string{"proto", "harness", "requirements.json", "lisp"} {
 		if err := os.RemoveAll(filepath.Join(checkout, old)); err != nil {
 			t.Fatalf("remove the old %s: %v", old, err)
 		}

@@ -300,7 +300,7 @@ What landed, by system. The contract decisions are in
     repository feature sees it;
   - `CreateThread` names the thread from its question (the naming call),
     starts a chat session (`SessionProfile.chat`: no tools, no settings, the
-    corpus's `prompts/chat-thread-system.md`), submits the question and
+    corpus's `harness/prompts/chat-thread-system.md`), submits the question and
     selects the thread;
   - a thread's question carries where it was asked from on its submission,
     hold and turn row (`ThreadAsk`, `ThreadQuestion`), so every copy the

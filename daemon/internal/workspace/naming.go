@@ -15,7 +15,7 @@ import (
 
 // The naming rule's constants. The rule itself — lowercase, hyphenated, at
 // most four words — is stated to the model by
-// prompts/workspace-name-from-prompt.md and checked here on its answer: a
+// harness/prompts/workspace-name-from-prompt.md and checked here on its answer: a
 // name is validated, never repaired.
 const (
 	// UnnamedSlugPrefix leads the name a create with neither a supplied name

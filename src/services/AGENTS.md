@@ -164,7 +164,7 @@ passed; every other flag keeps its default.
   it takes the listening socket, so the daemon's calls queue while it
   restarts), `--state-dir` (`$ZETTEL_HOME/state`, where its `watcher.db` sits
   beside the daemon's `wsm.db`, which it attaches read-only, and whose
-  `logs/` holds its run log), `--prompts-dir` (`{module}/prompts`, the briefs
+  `logs/` holds its run log), `--prompts-dir` (`{module}/harness/prompts`, the briefs
   it composes notices from) and `--metrics-root`. It follows pull requests,
   GitHub merge queues and workflow runs, and Slack threads, posts on GitHub
   and Slack itself, and reaches workspaces only through the daemon's

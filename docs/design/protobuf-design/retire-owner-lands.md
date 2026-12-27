@@ -63,7 +63,7 @@ because of it, file by file.
 - CONSEQUENCES: the CLI `-owner-notice` flag, `CreateSpec.OwnerNotice`, the
   pending-create journal's `owner_notice` field (an old journal entry with it
   still decodes; the field is ignored), `workspacenotice.BriefOwner`, the
-  `prompts/workspace-owner-notice.md` brief, and the lisp encoder/decoders
+  `harness/prompts/workspace-owner-notice.md` brief, and the lisp encoder/decoders
   all go.
 
 ### 4. `conversation.v1.PromptOrigin.PROMPT_ORIGIN_OWNER_NOTICE` kept, no longer sent
@@ -90,7 +90,7 @@ because of it, file by file.
 - `promptqueue.waitsOutColdGate` drops `PROMPT_ORIGIN_OWNER_NOTICE`: no such
   prompt is submitted any more.
 - An owner told of a fresh child's creation now gets the brief
-  derived-workspace notice (`prompts/derived-workspace-notice.md`), as every
+  derived-workspace notice (`harness/prompts/derived-workspace-notice.md`), as every
   other source does, unless it asked for the create itself.
 - A `workspace subscribe` status line no longer says "and is landed by its
   owner" (`daemon/internal/workspacesubs`).

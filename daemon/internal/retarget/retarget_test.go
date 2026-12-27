@@ -112,7 +112,7 @@ func newFixture(t *testing.T) *fixture {
 	f.verbs = &fakeVerbs{change: toParent(), calls: &f.calls}
 	f.prompts = &fakePrompts{calls: &f.calls}
 	f.family = &fakeFamily{}
-	f.briefs = prompts.Splicer("../../../prompts")
+	f.briefs = prompts.Splicer("../../../harness/prompts")
 	f.svc = New(Deps{
 		Verbs: f.verbs, Prompts: f.prompts, Family: f.family, Log: f.logs,
 		Briefs: func(name string, values map[string]string) (string, error) { return f.briefs(name, values) },

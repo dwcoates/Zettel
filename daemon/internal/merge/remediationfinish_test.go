@@ -727,7 +727,7 @@ func TestTheRemediationsResumeBriefsTakeTheValuesTheResumeSupplies(t *testing.T)
 			tt.values["attempt"], tt.values["max_attempts"] = "1", fmt.Sprint(MaxFixAttempts)
 
 			// Act
-			_, err := BriefsFrom(prompts.Fixed("../../../prompts"))(tt.brief, tt.values)
+			_, err := BriefsFrom(prompts.Fixed("../../../harness/prompts"))(tt.brief, tt.values)
 
 			// Assert
 			if err != nil {

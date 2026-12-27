@@ -15,7 +15,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `ZETTEL_STATE_DIR`, `ZETTEL_FORBID_VENDOR_CALLS=1`; flags `-fake`,
   `-node <fakeshim>`, `-shim <tmp>/main.js` (a placeholder file), `-webapp
   <tmp dist with index.html + assets/app.js>`, `-store-socket <tmp>/store.sock`
-  (nothing listens), `-prompts-dir <copy of prompts/>`, `-default-config-dir
+  (nothing listens), `-prompts-dir <copy of harness/prompts/>`, `-default-config-dir
   <tmp root A with .claude.json {oauthAccount:{emailAddress:"a@x"}}>`,
   `-multi-repo-config-dir <tmp root B>`, env `MULTI_REPO_ROOT=<tmp>/multi`.
   Wait for `daemon.addr` to appear (poll the file, bounded by the test

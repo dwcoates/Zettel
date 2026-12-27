@@ -1530,7 +1530,7 @@ func TestAFailedRestoreOfTheContextSummaryIsLogged(t *testing.T) {
 
 func TestTheContextSummaryBriefSplicesItsSummary(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "prompts")
+	dir := filepath.Join("..", "..", "..", "harness", "prompts")
 
 	// Act
 	note, err := contextSummaryNote(prompts.Fixed(dir), "SUMMARY-TEXT")
@@ -1753,7 +1753,7 @@ func TestAFailedRestoreOfTheRevisionsIsLogged(t *testing.T) {
 
 func TestTheRevisionsBriefSplicesItsRevisions(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "prompts")
+	dir := filepath.Join("..", "..", "..", "harness", "prompts")
 
 	// Act
 	note, err := revisionsNote(prompts.Fixed(dir), []promptstate.OwedRevision{owedRevision})
@@ -1871,7 +1871,7 @@ func TestAPromptTheQueueRefusesPutsTheNameBack(t *testing.T) {
 
 func TestTheRenameBriefSplicesItsName(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "prompts")
+	dir := filepath.Join("..", "..", "..", "harness", "prompts")
 
 	// Act
 	note, err := renameNote(prompts.Fixed(dir), "footer-fix")

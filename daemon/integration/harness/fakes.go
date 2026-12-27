@@ -353,7 +353,7 @@ func NewConfigRoot(t testing.TB, dir, email string) string {
 	return dir
 }
 
-// LinkPrompts stages prompts/ at dst as a symbolic link to the one read-only
+// LinkPrompts stages harness/prompts/ at dst as a symbolic link to the one read-only
 // copy this test process made (promptsTemplateDir), and answers dst.
 //
 // THE PROMPTS ARE A FIXTURE, NOT THE SUBJECT, so they are copied once per
@@ -383,7 +383,7 @@ const (
 	promptsTemplateName   = "prompts"
 )
 
-// promptsTemplate is the one read-only copy of prompts/ a test process
+// promptsTemplate is the one read-only copy of harness/prompts/ a test process
 // stages (promptsTemplateDir).
 var promptsTemplate struct {
 	once sync.Once
@@ -391,11 +391,11 @@ var promptsTemplate struct {
 	err  error
 }
 
-// promptsTemplateDir answers the read-only copy of the repository's prompts/
+// promptsTemplateDir answers the read-only copy of the repository's harness/prompts/
 // this process made at its first use.
 func promptsTemplateDir(t testing.TB) string {
 	t.Helper()
-	src := filepath.Join(RepoRoot(t), "prompts")
+	src := filepath.Join(RepoRoot(t), "harness", "prompts")
 	promptsTemplate.once.Do(func() {
 		promptsTemplate.dir, promptsTemplate.err = stagePromptsTemplate(src)
 	})

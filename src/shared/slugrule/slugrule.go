@@ -1,7 +1,7 @@
 // Package slugrule holds the limits of a workspace name's slug: the one place
 // the daemon's naming call, its validator and the names the daemon mints
 // itself (the repository lead's children) read them from. The rule's
-// wording is prompts/workspace-name-rule.md, which every brief that asks an
+// wording is harness/prompts/workspace-name-rule.md, which every brief that asks an
 // agent for a workspace name splices in.
 package slugrule
 

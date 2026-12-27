@@ -71,7 +71,7 @@ var (
 	ErrDaemonAway = errors.New("no daemon was up to make the intake")
 )
 
-// The briefs a fired binding's intake is composed from (prompts/).
+// The briefs a fired binding's intake is composed from (harness/prompts/).
 const (
 	BriefIntake           = "slack-reaction-intake"
 	BriefNameRule         = "workspace-name-rule"
@@ -91,7 +91,7 @@ type IntakeRequest struct {
 	// Name is its name, unique per trigger.
 	Name string
 	// Brief names the brief its first prompt is composed from
-	// (prompts/<Brief>.md), always BriefIntake, and Values fills it. The
+	// (harness/prompts/<Brief>.md), always BriefIntake, and Values fills it. The
 	// creator composes it (workspace.CreateIntake), so every intake's prompt
 	// is composed in one place.
 	Brief  string

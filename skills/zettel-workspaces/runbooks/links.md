@@ -61,6 +61,6 @@
       and nothing is stored.
   - The daemon stores each web link a settled response names as a
     reference link, titled by a Haiku call from the response
-    (`prompts/workspace-link-titles.md`). That call may retitle the
+    (`harness/prompts/workspace-link-titles.md`). That call may retitle the
     workspace's other links in the same write, but never a label the agent
     changed while it ran.

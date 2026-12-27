@@ -148,7 +148,7 @@ func TestFakeLidIsAStateSocketNamedLidStartingOpen(t *testing.T) {
 
 func TestLinkPromptsStagesEveryShippedPrompt(t *testing.T) {
 	// Arrange
-	src := filepath.Join(RepoRoot(t), "prompts")
+	src := filepath.Join(RepoRoot(t), "harness", "prompts")
 	want, err := os.ReadDir(src)
 	if err != nil {
 		t.Fatalf("read %s: %v", src, err)

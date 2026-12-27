@@ -45,7 +45,7 @@ const (
 // switches to its bypass conversation, whose start reads the hold and so
 // comes up with the bypass landing (sessionProfile). THE QUEUE KEEPS RUNNING
 // (owner ruling, 2026-11-14): the holder pauses it only to land a change and
-// resumes it at once (metaprompt-queue-bypass.md), and the end of each of
+// resumes it at once (harness/metaprompt/queue-bypass.md), and the end of each of
 // its turns lets through a pause of its own left standing
 // (LetQueueThroughAfterBypassTurn).
 //
@@ -370,7 +370,7 @@ func NewBypassTurnEnds(carry func(ctx context.Context, ws ids.WorkspaceID) error
 // THE QUEUE RUNS WHILE THE BYPASS SESSION IS IDLE (owner request,
 // 2026-11-13: the user watches the queue work while bypass mode is on). The
 // holder's agent pauses the queue before it changes anything
-// (metaprompt-queue-bypass.md), and taking the mode stops it in the holder's
+// (harness/metaprompt/queue-bypass.md), and taking the mode stops it in the holder's
 // name, so the main branch the session lands on stands still while it works.
 // At the end of each of the holder's turns the queue is resumed, but only
 // when the pause standing on it is the holder's own: a pause by the user or by

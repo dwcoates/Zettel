@@ -752,7 +752,7 @@ func TestTheBatchBriefsHoldThePlacesTheirRequestsFill(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange: the harness holds each brief to the values its request gives.
 			want := slices.Sorted(slices.Values(batching(t).h.briefs[name]))
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "prompts"), name)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), name)
 			if err != nil {
 				t.Fatal(err)
 			}

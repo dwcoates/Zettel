@@ -219,7 +219,7 @@ type Verbs interface {
 	CreateBatchMediator(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, cfg *repoconfigv1.LeadAgent) (workspacestate.Workspace, error)
 	CloseBatchMediator(ctx context.Context, ws ids.WorkspaceID) error
 	// RequestCommandSupport composes the add-support brief from
-	// prompts/add-support-slash-command.md — LOUD when the brief is absent —
+	// harness/prompts/add-support-slash-command.md — LOUD when the brief is absent —
 	// and creates a support workspace through the ordinary standard form with
 	// that brief as its initial prompt.
 	RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (workspacestate.Workspace, error)

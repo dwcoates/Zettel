@@ -72,7 +72,7 @@ export type SubmitNoticeRequest = Message<"watcher.v1.SubmitNoticeRequest"> & {
   text: string;
 
   /**
-   * The brief the notice was composed from (prompts/<brief>.md), the label
+   * The brief the notice was composed from (harness/prompts/<brief>.md), the label
    * the daemon's notice metrics count it under.
    *
    * @generated from field: string brief = 6;

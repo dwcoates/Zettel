@@ -102,7 +102,7 @@ func TestATreeWrapNoteWhoseBriefIsMissingForwardsNothing(t *testing.T) {
 
 func TestTheTreeWrapBriefSplicesItsColumns(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "prompts")
+	dir := filepath.Join("..", "..", "..", "harness", "prompts")
 
 	// Act
 	note, err := treeWrapNote(prompts.Fixed(dir), 40)

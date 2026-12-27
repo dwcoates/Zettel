@@ -32,6 +32,6 @@ writes trees that fit.
 ## How the agent sees it
 
 While a width is set, every prompt that carries a workspace note opens with the
-`prompts/tree-wrap-width.md` note (`prompthandler.openWithTreeWrap`), read from
+`harness/prompts/tree-wrap-width.md` note (`prompthandler.openWithTreeWrap`), read from
 the standing setting and never owed, so it neither outlives the setting nor
 misses a prompt. The metaprompt's TLDR spec tells the agent what to do with it.

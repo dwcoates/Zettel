@@ -23,13 +23,15 @@ var approvedEntries = map[string][]string{
 	"": {
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
-		"agent-shim", "bin", "daemon", "docs", "doom", "emacs", "hooks", "images",
-		"lisp", "prompts", "proto", "scripts", "skills", "src", "tests", "tools",
+		"agent-shim", "bin", "daemon", "docs", "doom", "emacs", "harness", "hooks", "images",
+		"lisp", "proto", "scripts", "skills", "src", "tests", "tools",
 		"tree-sitter-tldr", "webapp", "wifi-helper",
 		// Loose files a later move takes elsewhere.
 		"config.el", "doctor.el", "packages.el",
-		"metaprompt.md", "metaprompt-lead.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md",
+		// Forwarders to harness/, for what a version already running names.
+		"metaprompt.md", "prompts",
 	},
+	"harness":    {"metaprompt", "prompts"},
 	"tests":      {"e2e", "testdata"},
 	"tools":      {"test"},
 	"tools/test": {"runner", "service", "test_time.csv"},

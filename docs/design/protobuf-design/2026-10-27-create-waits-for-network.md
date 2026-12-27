@@ -79,4 +79,4 @@ in-flight create. The contract change was pre-approved (owner, 2026-10-27:
 - **Reports.** The main-worktree create-failure report is made per attempt and
   skipped for a network hold; a held create that later fails for another cause
   (or cannot be recorded) is reported. Its requester is told the outcome
-  through `prompts/workspace-create-dequeued.md`.
+  through `harness/prompts/workspace-create-dequeued.md`.

@@ -162,7 +162,7 @@ func TestEveryCommandASkillNamesExists(t *testing.T) {
 }
 
 func TestEveryCommandADaemonBriefNamesExists(t *testing.T) {
-	paths, err := filepath.Glob(filepath.Join(moduleDir, "prompts", "*.md"))
+	paths, err := filepath.Glob(filepath.Join(moduleDir, "harness", "prompts", "*.md"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("glob the daemon's briefs: %v (%d found)", err, len(paths))
 	}

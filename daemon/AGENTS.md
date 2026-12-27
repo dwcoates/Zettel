@@ -3288,14 +3288,14 @@ which kind the call is, and never picks one itself.
 ## Workspace naming: one call, and a fork brings its conversation
 
 A create with no supplied name is named by ONE headless Haiku call
-(`mintName`, brief `prompts/workspace-name-from-prompt.md`), validated by
+(`mintName`, brief `harness/prompts/workspace-name-from-prompt.md`), validated by
 `ValidateSlug` and never repaired. The brief asks for a name and a shorter
 second under it, and the first of the two that keeps the rule is taken
 (`pickName`), so a name one word too long costs no second call; the record of
 the answer names the one passed over and why. An answer with neither is
 rejected, and its second name, or its first when the second has not the slug's
 shape, is handed back to the model ONCE to rewrite (brief
-`prompts/workspace-name-shorten.md`), not asked the naming question again; a call that did not answer at all is asked the
+`harness/prompts/workspace-name-shorten.md`), not asked the naming question again; a call that did not answer at all is asked the
 question again. Once that retry is spent, the last answer with the slug's
 shape (`ValidateSlugShape`) is taken even over the word or length limits
 (owner ruling, 2026-10-14). Only when no attempt produced a well-shaped
@@ -3421,7 +3421,7 @@ An agent's prompt never takes it.
 - **`internal/revision` runs the revision**, one lane per workspace, so a
   second revision of a response revises the first's result. It marks the row
   pending before `SubmitPrompt` answers, composes
-  `prompts/response-revision-from-highlight.md` ahead of what the user said,
+  `harness/prompts/response-revision-from-highlight.md` ahead of what the user said,
   and asks the shim's `ReviseResponse`. Any refusal or transport failure marks
   the row failed with its cause and is recorded once at ERROR.
 - **The feed files each `response_revision` page line by its response unit**
@@ -3829,7 +3829,7 @@ Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
   queued ahead is what it is judged against; nothing held ahead means the
   running turn is.
 - **THE CLASSIFIER ROUTES THREE WAYS** (`classifier.Route`; brief
-  `prompts/queue-routing-classifier.md`): `queue` waits for the running turn;
+  `harness/prompts/queue-routing-classifier.md`): `queue` waits for the running turn;
   `after_tool_call` (the common case, and the default: the answer on any
   doubt, never `queue`) joins it; `interrupt` (the prompt makes the running
   work wrong or wasted) interrupts it. `queue` is only for a prompt the brief
@@ -3844,7 +3844,7 @@ Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
 - **THE USER CAN REWRITE THE CLASSIFIER'S BRIEF FROM A HELD CARD**
   (`UpdateClassifierPrompt`, `internal/classifierupdate`): a headless Sonnet
   run (guard site `classifier_update`, brief
-  `prompts/queue-routing-classifier-update.md`) rewrites the routing brief to
+  `harness/prompts/queue-routing-classifier-update.md`) rewrites the routing brief to
   carry the user's instruction, shown the brief with its placeholders as
   `⟦name⟧` slots. The daemon puts the brief's own header back, refuses an
   answer `prompts.Parse` rejects, writes the file, and commits that path
@@ -4183,7 +4183,7 @@ and `landing_profile_gate`), and each is honored where it belongs:
   holds no uncommitted changes.
 - `-profile-gate` in `merge.Enqueue`, which profiles that merge's gate.
 - `-compact-requester-after` in `internal/workspacesubs`: the parent's one-line
-  landing notice (`prompts/workspace-child-deployed.md`) goes first, then
+  landing notice (`harness/prompts/workspace-child-deployed.md`) goes first, then
   `compactRequester` sends `/compact`. For a landing in a repository whose
   deploys the merge queue lead checks, both wait for the check's release
   (`merge.DeployJudgments`): approved tells the notice, a check released as

@@ -59,7 +59,7 @@ import (
 const opPendingCreate = "daemon.workspace.pending_create"
 
 // BriefCreateDequeued is the notice a held create's requester is told its
-// outcome by (prompts/workspace-create-dequeued.md).
+// outcome by (harness/prompts/workspace-create-dequeued.md).
 const BriefCreateDequeued = "workspace-create-dequeued"
 
 // newPendingCreateID mints a pending create's identity.

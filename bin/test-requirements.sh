@@ -1570,7 +1570,7 @@ X={brew:tree-sitter}/lib/a.a|X=/hb/opt/tree-sitter/lib/a.a
 {brew}:{brew:gmp}|/hb:/hb/opt/gmp
 --prefix={home}/.local|--prefix=/h/.local
 libgccjit-{gcc-major}-dev|libgccjit-15-dev
-{module}/prompts|/m/prompts
+{module}/harness/prompts|/m/harness/prompts
 CASES
   unset -f brew gcc
   if [ -z "$bad" ]; then pass "expand_placeholders replaces every placeholder"; else fail "expand_placeholders:$bad"; fi

@@ -147,7 +147,7 @@ type WorkspaceVerbs interface {
 	// and brings its session up (thread.go); the caller submits the question.
 	CreateThread(ctx context.Context, question string) (workspacestate.Workspace, error)
 	// RequestCommandSupport composes the add-support brief from
-	// prompts/add-support-slash-command.md — LOUD when the brief is absent —
+	// harness/prompts/add-support-slash-command.md — LOUD when the brief is absent —
 	// and creates a support workspace through the ordinary standard form with
 	// that brief as its initial prompt.
 	RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (workspacestate.Workspace, error)

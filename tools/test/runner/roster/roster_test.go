@@ -788,13 +788,13 @@ func TestTheERTSuitesFakeDaemonModuleIsASuite(t *testing.T) {
 // be unreadable to the shim's suite and missing from every run's regions.
 func TestMetapromptFilesAreEveryMetapromptOnDisk(t *testing.T) {
 	// Arrange
-	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "metaprompt*.md"))
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "harness", "metaprompt", "*.md"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("glob the module's metaprompts: %v (%d found)", err, len(paths))
 	}
 	var onDisk []string
 	for _, p := range paths {
-		onDisk = append(onDisk, filepath.Base(p))
+		onDisk = append(onDisk, "harness/metaprompt/"+filepath.Base(p))
 	}
 
 	// Act
@@ -1038,7 +1038,7 @@ func TestTheE2ESuiteDeclaresEveryKindOfInputItsWorldsRead(t *testing.T) {
 		t.Fatal("the e2e suite declares no inputs")
 	}
 	kinds := []string{"tests/e2e/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/package-lock.json",
-		"webapp/src/", "webapp/package-lock.json", "prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
+		"webapp/src/", "webapp/package-lock.json", "harness/prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
 
 	// Act, Assert
 	for _, want := range kinds {

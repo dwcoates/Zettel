@@ -1,11 +1,11 @@
-// Package prompts reads the prompts/ directory: the briefs the daemon splices
+// Package prompts reads the harness/prompts/ directory: the briefs the daemon splices
 // and sends as prompts.
 //
 // Briefs are read AT USE TIME, never cached across a use, so editing one takes
 // effect without a daemon bounce. A missing or malformed brief is LOUD: the
 // caller refuses rather than sending an unspliced or partial prompt. See
 // ARCHITECTURE.md "merge (internal/merge)" and the RequestCommandSupport
-// ruling (`prompts/add-support-slash-command.md`).
+// ruling (`harness/prompts/add-support-slash-command.md`).
 package prompts
 
 import (
@@ -20,7 +20,7 @@ import (
 // Suffix is the extension every brief carries. Load takes a name without it.
 const Suffix = ".md"
 
-// HeaderUsedBy and HeaderPlaceholders are the header keys prompts/README.md
+// HeaderUsedBy and HeaderPlaceholders are the header keys harness/prompts/README.md
 // pins: the call site and the declared placeholder list.
 const (
 	HeaderUsedBy       = "used by"

@@ -55,7 +55,7 @@ daemon/
     feedid/        FeedId encode/decode (no table)
     apiresponses/  the unit -> API RESPONSE filing every token reconciliation runs over
                    (usage rides exactly one unit per response; shared by footer + topbar)
-    prompts/       prompts/ directory reader: header parse, placeholder validation, splice
+    prompts/       harness/prompts/ directory reader: header parse, placeholder validation, splice
     wsm/           the state client (SQLite; the durable fact inventory; lease policy metadata)
     sessionlock/   shim-held kernel lock PROBES (path derivation + flock probe); daemon never holds
     shimclient/    spawn/supervise/redial/adopt + every shim.v1 verb + watch streams + occupancy mutex
@@ -593,7 +593,7 @@ can still read the file, the run keeps its output inline, and the runs stored so
 are moved in the background once none can (`internal/wsm/alone.go`,
 `rowmove.go`). A held prompt keeps the requester open past the landing
 (`wsm.bindMergeHold`). Briefs are read
-from `prompts/` at use time (`merge-conflict-resolve.md`,
+from `harness/prompts/` at use time (`merge-conflict-resolve.md`,
 `merge-test-failure-resolve.md`). A merge always runs in the workspace that
 asked for it, and its bubble lives in that workspace's feed; a branch no
 workspace can land by finishing is landed by a landing child while its parent
@@ -659,7 +659,7 @@ land is handed back, in place, to its own open workspace; `CoverLandings` and
 `DeployEnded` cover and settle the landings a deploy carries. A landed merge
 hands nothing back: its workspace closed, and the child's deployed change
 reaches its parent as one line
-(`prompts/workspace-child-deployed.md`, `internal/workspacesubs`), when its merge leaves the deploy queue, or,
+(`harness/prompts/workspace-child-deployed.md`, `internal/workspacesubs`), when its merge leaves the deploy queue, or,
 for a landing in a repository whose deploys the merge queue lead checks (Zettel's
 own), once the check that covers it is released (`merge.DeployJudgments`, from
 `releaseCheck`): an approval tells the line, a check released as escalated tells a
@@ -809,7 +809,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
 - LANDED at overhaul/integration 80a7a0322 (merged): see docs/archive/overhaul/daemon.md
   "Kickoff increments and rulings". Additions beyond the list below:
   `RequestCommandSupport{workspace, command}` → `{WorkspaceRef}` composes the
-  add-support brief from `prompts/add-support-slash-command.md` (loud on
+  add-support brief from `harness/prompts/add-support-slash-command.md` (loud on
   absence) and creates via the ordinary standard form with initial_prompt;
   `SubmitPromptRequest.origin` is REQUIRED (UNSPECIFIED refused; persisted
   onto the turn via StartTurn); `UpdateHeldPrompt` is release or drop only;
@@ -1062,7 +1062,7 @@ Rulings already binding; code swaps to the generated arms when it lands:
 - `gitclient.Git` gains `Commit(ctx, dir, message string) (sha string, err
   error)` (`commit --no-edit -m <message>`; the fake-git tests cover argv
   only) — the merge orchestrator completes a resolved conflict through it.
-- `prompts/merge-conflict-resolve.md` and `merge-test-failure-resolve.md`
+- `harness/prompts/merge-conflict-resolve.md` and `merge-test-failure-resolve.md`
   still describe the retired rebase-worktree/cherry-pick flow: the prompts
   agent rewrites their BODIES for the no-ff-merge-in-target flow with the
   placeholder sets unchanged.

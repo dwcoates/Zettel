@@ -15,7 +15,7 @@ import (
 
 // RequestCommandSupport answers the add-support offer on an unsupported slash
 // command's refusal card: it composes the brief from
-// prompts/add-support-slash-command.md and creates a SUPPORT WORKSPACE through
+// harness/prompts/add-support-slash-command.md and creates a SUPPORT WORKSPACE through
 // the ORDINARY standard creation form with that brief as its initial prompt.
 //
 // There is no second creation path — the support workspace is an ordinary one,

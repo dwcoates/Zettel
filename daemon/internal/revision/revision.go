@@ -62,7 +62,7 @@ import (
 // 53.5s; the bound is 2.2 times the slowest.
 const Bound = 120 * time.Second
 
-// Brief is the brief a revision is composed from (prompts/).
+// Brief is the brief a revision is composed from (harness/prompts/).
 const Brief = "response-revision-from-highlight"
 
 // The records' operations.

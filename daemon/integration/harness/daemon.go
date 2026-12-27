@@ -507,7 +507,7 @@ type Daemon struct {
 	// (ZETTEL_PERSISTENT_WIFI_POWER_SOURCE), starting on AC power, so no
 	// test ever hears the real machine's.
 	PowerSource *FakePowerSource
-	// PromptsDir is the copy of prompts/ the daemon reads its briefs from.
+	// PromptsDir is the copy of harness/prompts/ the daemon reads its briefs from.
 	PromptsDir string
 	// WebappDir is the served dist.
 	WebappDir string

@@ -83,6 +83,15 @@ old places, and the next deploy tries again.
   with `--prompts-dir`) has its definition applied again by every deploy, so a
   moved source reaches it.
 
+## Forwarders
+
+A running process can hold a location it read before the landing: the Watcher
+and the news digest hold `--prompts-dir` until the deploy applies their
+definitions, and an Emacs older than the move holds the metaprompt's path until
+it restarts. The root's `prompts` and `metaprompt.md` are symbolic links into
+`harness/` for them, held to the layout by
+`daemon/reposcans/harnessforwarders_test.go`. A later landing removes them.
+
 ## Each runtime
 
 - The shim finds its checkout by the layout file above its own bundle, and

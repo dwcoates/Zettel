@@ -1611,7 +1611,7 @@ func TestForkCommand(t *testing.T) {
 func TestEveryBriefComposesFromTheShippedPrompts(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "prompts"))
+	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "harness", "prompts"))
 	p1 := watchkeys.PriorityP1
 	r.subscribe(t, watcherstore.SlackThreadModeListen)
 	r.pend(t, "hi")
@@ -1639,7 +1639,7 @@ func TestEveryBriefComposesFromTheShippedPrompts(t *testing.T) {
 func TestTheIntakeBriefSplicesTheSharedNamingRule(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "prompts"))
+	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "harness", "prompts"))
 	rule, err := r.w.deps.Briefs(BriefNameRule, nil)
 	if err != nil {
 		t.Fatalf("compose the rule: %v", err)

@@ -10,7 +10,7 @@ Design mode: autonomous.
 
 ## Assumptions
 
-- The text the daemon appends to a workspace's prompt while it owes a summary is the `workspace-summary-owed` brief (`prompts/workspace-summary-owed.md`, read by `daemon/internal/wssummary`). It is the "initial prompt" text the owner referred to. Evidence tier: code.
+- The text the daemon appends to a workspace's prompt while it owes a summary is the `workspace-summary-owed` brief (`harness/prompts/workspace-summary-owed.md`, read by `daemon/internal/wssummary`). It is the "initial prompt" text the owner referred to. Evidence tier: code.
 - A workspace whose agent set a short summary before this change has no long summary. It keeps its short summary on the topbar and owes a summary again, so its next prompt carries the owed brief and the agent sets both parts. Evidence tier: decision.
 
 ## Iteration sequence

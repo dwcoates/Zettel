@@ -88,7 +88,7 @@ ruled every case this record rests on, on 2026-12-05.
 
 - What:
   - Standing arm `lead` names the kind of space the workspace leads.
-  - Landing arm `lead` takes the one lead prescription (`metaprompt-lead.md`).
+  - Landing arm `lead` takes the one lead prescription (`harness/metaprompt/lead.md`).
   - `auto_compaction` sets whether the vendor compacts a full context on its
     own, and new rpc `shim.v1.SetSessionAutoCompaction` switches it live
     through the SDK's flag settings (`autoCompactEnabled`), the path the

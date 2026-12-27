@@ -680,7 +680,7 @@ func TestEveryBriefTheQueueNamesIsCheckedIn(t *testing.T) {
 
 	// Act, Assert
 	for _, name := range names {
-		if _, err := prompts.Load("../../../prompts", name); err != nil {
+		if _, err := prompts.Load("../../../harness/prompts", name); err != nil {
 			t.Errorf("brief %q: %v", name, err)
 		}
 	}

@@ -22,7 +22,7 @@ this repository (`src/launcher/`), the launcher, not by the daemon or any Homebr
 tool: see `src/launcher/AGENTS.md`. The knowledge-graph service in `src/services/learn/` is a different
 system.
 
-Zettel's metaprompt (`metaprompt.md`) governs every session here, then the
+Zettel's metaprompt (`harness/metaprompt/base.md`) governs every session here, then the
 person's own rules from their configuration directory.
 
 ## Developer docs: `docs/developer/`
@@ -155,8 +155,9 @@ the Doom adapter in `doom/app/zettel/` sets it (`adapter-ui.el` sets the ones
 for the dashboard, popups, the terminal, escape and the environment file).
 `M-x zettel-doctor` (`lisp/doctor.el`) runs the checks `doom doctor` reports.
 
-Sources resolve module-root siblings (`prompts/`, `images/`, `hooks/`, `bin/`,
-`skills/`, `metaprompt.md`, `webapp/`) by climbing one level out of `lisp/`.
+Sources resolve module-root siblings (`images/`, `hooks/`, `bin/`, `skills/`,
+`webapp/`) by climbing one level out of `lisp/`; the metaprompts and briefs under
+`harness/` are found through `.zettel/layout.json`.
 
 An agent runs ERT tests through the daemon (`zettel test run -ert
 lisp/test-<module>.el[=test-a,test-b]`); the `zettel-tests` skill says how.
@@ -243,7 +244,7 @@ does.
 
 Tests are not free: every suite here is sized to fill the machine, and runs
 from several agents multiply. How broad a run is, at every stage, is the
-metaprompt's rule (`metaprompt-merge-queue.md`, "When to run which tests"): only the tests the change
+metaprompt's rule (`harness/metaprompt/merge-queue.md`, "When to run which tests"): only the tests the change
 added or changed, and the workspace's own recorded cases (`zettel test run -rerun`);
 every other test runs only in the merge queue's gate. How an agent
 names those tests and runs them through the daemon is the `zettel-tests`
@@ -1329,14 +1330,14 @@ The rules:
 
 Code: `agent-shim/claude/shim/src/metaprompt.ts`.
 
-- `metaprompt.md` and its companions (`metaprompt-*.md`) hold ZETTEL'S rules:
+- `harness/metaprompt/base.md` and its companions (`harness/metaprompt/*.md`) hold ZETTEL'S rules:
   how a workspace works with the daemon, the queue and other workspaces, and how
   a response is laid out. The shim reads them from the module it was built in,
   and a module without them fails the session.
 - The user's own rules (their git, testing and writing preferences) are
   `config/metaprompt.md` in Zettel's home, appended after Zettel's. A user need
   not keep any. A file that stands there and cannot be read fails the session.
-- A rule goes in `metaprompt.md` only when every user of Zettel needs it for
+- A rule goes in `harness/metaprompt/base.md` only when every user of Zettel needs it for
   Zettel to work. One person's preference goes in their own file, never here.
 - Zettel's rules never point at the user's, because another user has none.
 
@@ -1869,7 +1870,7 @@ operation writes a command file; that ingress is retired.
   `bin/zettel`**, and names the INSTALLED link
   (`~/.claude/skills/<skill>/zettel`). The installed skill links into
   the main checkout, so a call always runs the main checkout's build of the
-  daemon. The daemon's briefs (`prompts/`) name commands the same way.
+  daemon. The daemon's briefs (`harness/prompts/`) name commands the same way.
 - **One question to many workspaces is a gather, never a fan of prompts that
   ask for replies.** `zettel workspace gather` and `workspace
   gather-status` (`internal/gather`, `zettel.v1.GatherWorkspaces`) bring
@@ -1889,9 +1890,9 @@ operation writes a command file; that ingress is retired.
 
 Owner plan, 2026-09-28 (`docs/investigations/2026-09-28-merge-queue-plan.md`,
 fixes 6-8). The rule that every agent lands only through the queue is the
-metaprompt's merge-queue landing section (`metaprompt-merge-queue.md`, "Master
+metaprompt's merge-queue landing section (`harness/metaprompt/merge-queue.md`, "Master
 moves only through the merge queue"; a workspace holding the queue bypass mode
-reads `metaprompt-queue-bypass.md` in its place), and how an agent
+reads `harness/metaprompt/queue-bypass.md` in its place), and how an agent
 lands is `/zettel-merge-queue`'s. This section is the code that holds it.
 
 - A workspace's own merge lands in the target recorded at its creation: master
@@ -1952,8 +1953,8 @@ Code: `daemon/internal/merge/finish.go` (`withdrawUnqueued`),
 
 Owner request, 2026-11-30. Code: `daemon/internal/prompthandler/handler.go`
 (`openWithStepAside`), `daemon/internal/merge/stepaside.go`,
-`daemon/internal/classifier/imperative.go`, `prompts/queue-step-aside.md`,
-`prompts/imperative-prompt-classifier.md`.
+`daemon/internal/classifier/imperative.go`, `harness/prompts/queue-step-aside.md`,
+`harness/prompts/imperative-prompt-classifier.md`.
 
 - A prompt that carries a directive (the user's, or another workspace's agent's)
   to a workspace whose own-branch merge WAITS in line is judged by the
@@ -2113,15 +2114,15 @@ like an improvement still needs that conversation. Code:
     (`daemon/reposcans/doc.go` says where a new scan goes);
   - the runner itself (`tools/test/runner/`, `bin/test-all.sh` and the two report
     scripts it delegates to) runs every suite;
-  - the briefs (`prompts/`) run `daemon` and `e2e`: the daemon
+  - the briefs (`harness/prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
     placeholders;
   - documentation runs `repo-scans` alone, whose layout scan holds the entries of
     the root, `docs/`, `src/` and `src/services/` to their approved list: the module's `docs/` and every
     Markdown file at the module root. The exceptions are the user guide
     (`docs/user/USER-GUIDE.md`), whose Setup table `requirements-manifests-harness`
-    also reads, and `metaprompt.md` and its two
-    landing sections (`metaprompt-merge-queue.md`, `metaprompt-queue-bypass.md`),
+    also reads, and `harness/metaprompt/base.md` and its two
+    landing sections (`harness/metaprompt/merge-queue.md`, `harness/metaprompt/queue-bypass.md`),
     which the shim's own suite reads back and so run `shim`, `sidecar` and `e2e`;
   - outside the module, the paths a roster harness reads run exactly the
     suites that read them: the git hooks and the `.claude` scripts (every
@@ -2158,7 +2159,7 @@ like an improvement still needs that conversation. Code:
 - **A fixing turn never hands the merge back with uncommitted work.** When
   the turn ends, the daemon reads whether the worktree is clean
   (`run.requireCommitted`). If it is not, the merge keeps its place in the
-  queue and prompts the workspace to commit (`prompts/merge-fix-commit.md`), up
+  queue and prompts the workspace to commit (`harness/prompts/merge-fix-commit.md`), up
   to `MaxCommitPrompts` times, and fails the merge only if the worktree is
   still dirty after the last prompt. This covers fixing turns in line, out of
   line and resumed after a restart, since every one ends in `fixSettled`.
@@ -2186,7 +2187,7 @@ like an improvement still needs that conversation. Code:
   at once as an eviction takes it (`orchestrator.GiveUp`, cause `gave_up`), a
   standing rebase is aborted, and no test run starts. A give-up from a
   workspace running no repair turn is refused `no_repair_turn`. The briefs
-  (`prompts/merge-conflict-resolve.md`, `prompts/merge-test-failure-resolve.md`)
+  (`harness/prompts/merge-conflict-resolve.md`, `harness/prompts/merge-test-failure-resolve.md`)
   forbid leaving a repair broken, unresolved or uncommitted to make the merge
   fail, and say what the give-up leaves the agent (`run.afterGiveUp`).
 - **A branch whose work is already on the target is declared, never dropped
@@ -2204,7 +2205,7 @@ like an improvement still needs that conversation. Code:
 - **A rebase never fails on uncommitted changes it meets.** When the
   worktree is dirty at the rebase's clean check, or git refuses to start the
   rebase over changes (`gitclient.ErrDirtyWorktree`), the merge keeps its
-  place and prompts the workspace to commit (`prompts/merge-rebase-commit.md`,
+  place and prompts the workspace to commit (`harness/prompts/merge-rebase-commit.md`,
   `run.untilCommitted`), up to `MaxCommitPrompts` times for the whole rebase,
   then rebases afresh; a git-only waiting rebase prompts nothing and keeps its
   base. Nothing but the merge writes the tree while it holds it: a background
@@ -2733,7 +2734,7 @@ looks real, to surface to the user rather than land silently.
 ## A repository's one-shot policy is its own
 
 Owner ruling, 2026-09-12. A repository states its one-shot and merge policy in
-`.zettel/prompts/` at its main checkout root. This module's own `prompts/`
+`.zettel/prompts/` at its main checkout root. This module's own `harness/prompts/`
 corpus is the policy of exactly ONE repository — the one this checkout lives in
 — and is never a fallback for another. A repository that states none has its
 one-shot creates REFUSED by the daemon (`CreateWorkspaceError`'s
@@ -3682,7 +3683,7 @@ drops it at a `/clear`, which ends the conversation it described (a
 workspace's first message (`internal/workspace/create.go`) and every user's
 or agent's prompt after it (`internal/prompthandler`, never a daemon brief,
 a thread question or a bubble-addressed prompt) close with the meta-wrapped
-`prompts/workspace-summary-owed.md` note, which holds the format. The verb
+`harness/prompts/workspace-summary-owed.md` note, which holds the format. The verb
 refuses any summary that is not one plain imperative sentence of two to
 fifteen words (`wssummary.Validate`, which shares `textline.OneSentence`
 with the link label's rule). The resolver composes `TopbarTitle.text` from

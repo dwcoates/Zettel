@@ -10,7 +10,7 @@ import (
 // tree. Owner ruling, 2026-09-12
 // (docs/decisions/REALTEST-JUDGEMENT-CALLS.md, "one-shot policy is the repository's").
 //
-// The daemon's prompt corpus (the module's `prompts/`) is the policy of
+// The daemon's prompt corpus (the module's `harness/prompts/`) is the policy of
 // EXACTLY ONE repository — the one the daemon's own checkout lives in — and is
 // never a fallback for any other. Every other repository states its policy in
 // `.zettel/prompts/` at its main checkout root, in the same brief format

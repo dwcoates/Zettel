@@ -147,7 +147,7 @@ switched off. Designed autonomously (owner request, 2026-11-10).
     conversation owes nothing. An existing option with nothing parked is
     refused `no_bypass_conversation` before anything changes.
   - Prompt handler: the carried summary opens the next prompt that carries a
-    workspace note, meta-wrapped through `prompts/queue-bypass-context-summary.md`;
+    workspace note, meta-wrapped through `harness/prompts/queue-bypass-context-summary.md`;
     taken once, put back when the queue refuses the prompt.
   - Topbar resolver: the off chip serves the options with daemon-composed
     labels, the existing two only while the bypass conversation is parked.
@@ -169,7 +169,7 @@ is on, so the mode no longer keeps the queue stopped for as long as it is held.
 - Taking the mode hard-stops the queue in the holder's name
   (`wsm.MergeQueuePauser.Workspace` is the holder's id).
 - The holder's agent pauses the queue before it changes anything
-  (`metaprompt-queue-bypass.md`).
+  (`harness/metaprompt/queue-bypass.md`).
 - The end of each of the holder's turns resumes the queue, but only when the
   pause standing on it is the holder's own
   (`merge.Orchestrator.ResumeOwnPause`, run by `workspace.NewBypassTurnEnds`).

@@ -327,7 +327,7 @@ func TestSummarizeRecordsTheModelItAsked(t *testing.T) {
 func TestTheShippedBriefAsksForOneDeclarativeSentence(t *testing.T) {
 	// Arrange
 	h := &fakeHeadless{text: "ok"}
-	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "prompts"))
+	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "harness", "prompts"))
 
 	// Act
 	s.Summarize(context.Background(), "ws1", "THE-ANSWER")
@@ -451,7 +451,7 @@ func TestSummarizeCommentOfABlankCommentMakesNoCall(t *testing.T) {
 func TestSummarizeCommentCapsTheCommentItSends(t *testing.T) {
 	// Arrange
 	h := &fakeHeadless{text: "ok"}
-	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "prompts"))
+	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "harness", "prompts"))
 
 	// Act
 	s.SummarizeComment(context.Background(), "ws1", strings.Repeat("a", MaxCommentRunes)+"TAIL")
@@ -467,7 +467,7 @@ func TestSummarizeCommentCapsTheCommentItSends(t *testing.T) {
 func TestTheShippedCommentBriefAsksForOneShortSentence(t *testing.T) {
 	// Arrange
 	h := &fakeHeadless{text: "ok"}
-	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "prompts"))
+	s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, filepath.Join("..", "..", "..", "harness", "prompts"))
 
 	// Act
 	s.SummarizeComment(context.Background(), "ws1", "THE-COMMENT")

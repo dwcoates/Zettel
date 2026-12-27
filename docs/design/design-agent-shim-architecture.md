@@ -32,7 +32,7 @@ Goals:
    reconnects replay exactly.
 4. **Loud validation everywhere.** Converters hard-error on missing expected
    fields and log-and-capture unexpected new fields. No silent drops, no
-   silent fallbacks (see AGENTS.md and `metaprompt.md` no-fallbacks rules).
+   silent fallbacks (see AGENTS.md and `harness/metaprompt/base.md` no-fallbacks rules).
 5. **One-change cutover.** The old mechanisms (Emacs sentinel hooks, the
    `:pending-subagents` counter, the daemon tailer, managed settings hooks)
    are deleted in the same change that lands the new system. No phases, no
@@ -736,7 +736,7 @@ Zettel/
 ├── AGENTS.md                                                M ✓ (protocol gate, doctrine, shim scope)
 ├── bin/zettel-install                                          M ✓ (build + launchctl bootstrap both services)
 ├── docs/design/design-agent-shim-architecture.md                    A ✓
-├── metaprompt.md                                        M ✓ (no-fallbacks rule)
+├── harness/metaprompt/base.md                                        M ✓ (no-fallbacks rule)
 ├── bin/build-frontend.sh                                M ✓ (SHIM_DIR → agent-shim/claude/shim; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
 ├── proto/                                                 ✓ (G1)
 │   ├── AGENTS.md                                        A ✓
@@ -1111,5 +1111,5 @@ corpus.
 One change, no phases, no backward compatibility, no shadow modes: the
 branch lands the new system AND deletes every superseded mechanism (§9.1,
 §10 deletions) together. If something breaks after the cutover, we fix
-forward. The `metaprompt.md` no-fallbacks rule and the AGENTS.md
+forward. The `harness/metaprompt/base.md` no-fallbacks rule and the AGENTS.md
 no-redundant-mechanisms rule are the governing policies.

@@ -3,7 +3,7 @@
 # workspace holding the repository's queue bypass mode
 # (zettel.v1.UpdateQueueBypassMode), and for the merge queue lead. The
 # workspace's agent has paused the queue before landing
-# (metaprompt-queue-bypass.md); this script gates and lands.
+# (harness/metaprompt/queue-bypass.md); this script gates and lands.
 #
 # Usage: land-direct.sh [--gated-at COMMIT] [--major] REPO LINE BRANCH
 #   --gated-at COMMIT: the caller's own full suite already passed on BRANCH at

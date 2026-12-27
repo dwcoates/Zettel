@@ -11,7 +11,7 @@ import (
 
 // repoPromptsDir is the checked-in prompts directory, which is the contract
 // every brief in the repository is asserted against.
-const repoPromptsDir = "../../../prompts"
+const repoPromptsDir = "../../../harness/prompts"
 
 // write puts one brief in a temp dir and answers the dir.
 func write(t *testing.T, name, content string) string {

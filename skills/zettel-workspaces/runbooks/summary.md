@@ -14,7 +14,7 @@
     daemon closes each user or agent prompt with a note asking for one. A
     summary set before the two-part form has no long part and is owed again
     until both parts are set.
-  - The format is the daemon brief `prompts/workspace-summary-owed.md`'s. A
+  - The format is the daemon brief `harness/prompts/workspace-summary-owed.md`'s. A
     part that breaks it is refused `invalid_summary`, naming the part
     (`long_summary` or `short_summary`) and the reason: reword and retry.
   - `workspace status WS` answers `shortSummary` and `longSummary` (unset

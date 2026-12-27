@@ -24,8 +24,8 @@ read and written. Finished work lands on master through a **merge queue**.
 | Contract | `proto/src/` | The protobuf messages between all of the above. Its comments are normative documentation. |
 
 Workspace prompts the system sends on its own (one-shot directives, merge
-repair briefs, workspace naming) are plain files in `prompts/`. The agent's
-standing instructions are `metaprompt.md`.
+repair briefs, workspace naming) are plain files in `harness/prompts/`. The agent's
+standing instructions are `harness/metaprompt/base.md`.
 
 ## Where each kind of answer lives
 
@@ -40,7 +40,7 @@ standing instructions are `metaprompt.md`.
 
 - `lisp/verbs.el` — every workspace command (create, fork, one-shot, help, close, kill, merge).
 - `docs/archive/DYNAMIC-WORKSPACE-CREATION.md` — the creation modes and their rulings.
-- `docs/decisions/ONE-SHOT-POLICY.md` and `prompts/README.md` — a repository's one-shot policy and the prompt files.
+- `docs/decisions/ONE-SHOT-POLICY.md` and `harness/prompts/README.md` — a repository's one-shot policy and the prompt files.
 - `.claude/skills/merge-queue/SKILL.md` at the repository root — how work lands on master.
 - `daemon/internal/workspace/` and `daemon/internal/merge/` — the daemon side.
 

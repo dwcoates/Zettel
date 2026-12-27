@@ -33,7 +33,7 @@ message SubmitNoticeRequest {
   SubmitNoticeDelivery delivery = 4;
   // The notice's whole text, composed from its brief.
   string text = 5;
-  // The brief the notice was composed from (prompts/<brief>.md), the label
+  // The brief the notice was composed from (harness/prompts/<brief>.md), the label
   // the daemon's notice metrics count it under.
   string brief = 6;
 }

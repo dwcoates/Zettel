@@ -285,7 +285,7 @@ These clicks jump to an entry in the feed:
 
 Every agent knows which workspace it runs in.
 - Its system prompt ends by saying it runs in a Zettel workspace, and gives that workspace's name.
-- That part is added when the session starts, after `metaprompt.md`, and is not in the file.
+- That part is added when the session starts, after `harness/metaprompt/base.md`, and is not in the file.
 
 Agents work with Zettel through the `zettel` command line and four skills:
 
@@ -1048,7 +1048,7 @@ A workspace that fails to be created is reported in two places.
   - It waits behind a turn the main worktree is already running, and never interrupts it.
 - This holds however the workspace was asked for: an Emacs key, an agent's `zettel workspace create` (`/zettel-workspaces`), or a support workspace.
 - Nothing is reported for a create handed to a new daemon during a restart.
-- The request's wording is `prompts/workspace-create-failed.md`.
+- The request's wording is `harness/prompts/workspace-create-failed.md`.
 - A name you type for a workspace (`SPC TAB N`, `SPC TAB C`, `SPC TAB F`) is checked before anything is built.
   - The last part must be lowercase words joined by single hyphens, such as `fix-login`.
   - It may follow a prefix such as `ABC/`, made of letters and digits joined by single `.`, `_` or `-`.

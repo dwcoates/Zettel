@@ -22,9 +22,9 @@ type Entries struct {
 func Standard() Entries {
 	return Entries{
 		Sources: map[string]string{
-			"vocab": "proto/vocab", "prompts": "prompts", "metaprompt": "metaprompt.md",
-			"metaprompt_lead": "metaprompt-lead.md", "metaprompt_merge_queue": "metaprompt-merge-queue.md",
-			"metaprompt_queue_bypass": "metaprompt-queue-bypass.md", "elisp": "lisp", "emacs_init": "emacs",
+			"vocab": "proto/vocab", "prompts": "harness/prompts", "metaprompt": "harness/metaprompt/base.md",
+			"metaprompt_lead": "harness/metaprompt/lead.md", "metaprompt_merge_queue": "harness/metaprompt/merge-queue.md",
+			"metaprompt_queue_bypass": "harness/metaprompt/queue-bypass.md", "elisp": "lisp", "emacs_init": "emacs",
 			"doom": "doom", "images": "images", "tldr_grammar": "tree-sitter-tldr/tldr_prompt/src",
 			"commit_hook": "hooks/prepare-commit-msg-emoji.sh", "build_script": "bin/build-frontend.sh",
 			"requirements_script": "bin/requirements.sh", "requirements_manifest": "requirements.json",
