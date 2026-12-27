@@ -229,7 +229,9 @@ make_tree() {
              "$root/proto/helpers/go" \
              "$root/webapp/src" "$root/webapp/dist" \
              "$root/tree-sitter-tldr" \
-             "$root/daemon/cmd/zettel" "$root/daemon/bin"
+             "$root/daemon/cmd/zettel" "$root/daemon/bin" "$root/.zettel"
+    cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/layout.json"
+    cp "$THIS_DIR/lib-layout.sh" "$root/bin/lib-layout.sh"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
     cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
     cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-bounded.sh" "$root/bin/"
@@ -309,7 +311,7 @@ commit_tree() {
     # (daemon/.gitignore, webapp/.gitignore, shim/.gitignore). Without this the
     # artifact a build just produced would itself make the tree "dirty" and
     # every build would read as stale forever.
-    printf 'bin/\ndist/\nstore/\nstubs/\nhome/\nnode_modules/\nstaging/\n*.log\nout\nerr\n.source-tree\n.generators\n' > "$root/.gitignore"
+    printf 'bin/\ndist/\nstore/\nstubs/\nhome/\nnode_modules/\nstaging/\n*.log\nout\nerr\n.source-tree\n.generators\ninstalled.json\n' > "$root/.gitignore"
     git -C "$root" init -q
     git -C "$root" add -A
     git -C "$root" commit -qm seed
@@ -428,7 +430,7 @@ fake_go_inputs() {
           -not -path '*/bin/*' -not -path '*/dist/*' -not -name '*.log' \
           -not -name '.source-tree' -not -name '.generators' -not -name '.built-sha' \
           -not -name '.*.source-tree' -not -name '.*.built-sha' -not -name '.build-id' \
-          -not -path './out' -not -path './err' -print0 | LC_ALL=C sort -z |
+          -not -path './out' -not -path './err' -not -path './.zettel/installed.json' -print0 | LC_ALL=C sort -z |
           xargs -0 "${sum[@]}" | "${sum[@]}" | cut -c1-16 )
 }
 
@@ -4013,6 +4015,59 @@ build_group_dependencies() {
     t_e2e_runners_share_ensure_e2e_deps
 }
 
+# --- the installed record (lib-layout.sh) -----------------------------------
+
+# A staging run reuses from where the checkout's installed record says an
+# artifact stands, which after a landing that moves it is not where the tree
+# builds it.
+t_out_reuses_from_the_installed_record() {
+    local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
+    mkdir -p "$root/bin/was"
+    mv "$root/daemon/bin/zettel" "$root/daemon/bin/.source-tree" "$root/bin/was/"
+    printf '{"daemon":"bin/was/zettel","shim":"agent-shim/claude/shim/dist/main.js","webapp":"webapp/dist"}\n' \
+        >"$root/.zettel/installed.json"
+    out="$root/staging"
+    log="$(run_script "$root" --out "$out" daemon)"
+    if [ "$(outcome_of "$log" daemon)" = reused ] && cmp -s "$root/bin/was/zettel" "$out/daemon/bin/zettel"; then
+        pass "record: a staging run reuses the artifact from where it is recorded as installed"
+    else
+        fail "record: a staging run reuses the artifact from where it is recorded as installed" "log: $log"
+    fi
+    rm -rf "$root"
+}
+
+# A build in place installs what it built where the layout names it, so the
+# record follows; what it did not build keeps its recorded place.
+t_in_place_records_what_it_built() {
+    local root recorded; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
+    printf '{"daemon":"bin/was/zettel","shim":"bin/was/main.js","webapp":"bin/was/dist"}\n' \
+        >"$root/.zettel/installed.json"
+    run_script "$root" daemon webapp >/dev/null
+    recorded="$(jq -c . "$root/.zettel/installed.json")"
+    if [ "$recorded" = '{"daemon":"daemon/bin/zettel","shim":"bin/was/main.js","webapp":"webapp/dist"}' ]; then
+        pass "record: a build in place records where it installed what it built"
+    else
+        fail "record: a build in place records where it installed what it built" "record: $recorded"
+    fi
+    rm -rf "$root"
+}
+
+# A layout naming a place the build does not install to is refused, and no
+# record claims an artifact stands there.
+t_in_place_refuses_a_layout_naming_an_empty_place() {
+    local root out rc=0; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
+    jq '.artifacts.daemon = "daemon/elsewhere/zettel"' "$root/.zettel/layout.json" >"$root/.zettel/layout.next"
+    mv "$root/.zettel/layout.next" "$root/.zettel/layout.json"
+    out="$(run_script "$root" daemon 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ] && [[ "$out" == *"daemon/elsewhere/zettel, where nothing stands"* ]] &&
+           [ ! -e "$root/.zettel/installed.json" ]; then
+        pass "record: a layout naming a place nothing was built is refused"
+    else
+        fail "record: a layout naming a place nothing was built is refused" "rc=$rc out: $out"
+    fi
+    rm -rf "$root"
+}
+
 build_group_staging() {
     t_the_script_takes_the_vocabularys_targets
     t_out_stages_the_shim
@@ -4032,6 +4087,9 @@ build_group_staging() {
     t_out_go_builds_link_without_dwarf
     t_out_refuses_a_relative_dir
     t_out_creates_an_absent_dir
+    t_out_reuses_from_the_installed_record
+    t_in_place_records_what_it_built
+    t_in_place_refuses_a_layout_naming_an_empty_place
 }
 
 build_group_staging_reuse() {

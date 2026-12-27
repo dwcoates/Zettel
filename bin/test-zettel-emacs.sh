@@ -27,7 +27,9 @@ new_case() {
   local case_dir; case_dir="$(mktemp -d "$TMP/case.XXXXXX")"
   CHECKOUT="$case_dir/the checkout"; HOME_DIR="$case_dir/the home"; FAKE_EMACS="$case_dir/an emacs"
   mkdir -p "$CHECKOUT/bin" "$CHECKOUT/emacs" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
-  cp "$THIS_DIR"/{zettel-emacs,zettel-emacs-refresh,lib-home.sh,lib-emacs.sh} "$CHECKOUT/bin/"
+  cp "$THIS_DIR"/{zettel-emacs,zettel-emacs-refresh,lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/bin/"
+  mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/daemon/bin"
+  cp "$THIS_DIR/../.zettel/layout.json" "$CHECKOUT/.zettel/"
   echo '("PATH=/bin")' >"$HOME_DIR/state/env"
   cat >"$FAKE_EMACS" <<'EOF'
 #!/bin/bash
@@ -356,7 +358,7 @@ EOF
   printf '("PATH=%s" "SHELL_SAYS=hi")\n' "$PATH" >"$HOME_DIR/state/env"
   run "$emacs" -Q --batch -f batch-byte-compile "$dir/stand-in/zt-evil.el" "$dir/doom-themes/doom-themes.el"
   # shellcheck source=lib-emacs.sh disable=SC2016 # the inner shell's own variables
-  run bash -c '. "$1/bin/lib-home.sh"; . "$1/bin/lib-emacs.sh"; emacs_start "$2" "$1" zettel-prepare-command' - "$CHECKOUT" "$emacs"
+  run bash -c '. "$1/bin/lib-home.sh"; . "$1/bin/lib-layout.sh"; . "$1/bin/lib-emacs.sh"; emacs_start "$2" "$1" zettel-prepare-command' - "$CHECKOUT" "$emacs"
   PREPARE_RC="$RC"; PREPARE_OUT="$OUT"
 }
 

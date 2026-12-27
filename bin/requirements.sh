@@ -361,6 +361,8 @@ packages() {
 . "$THIS_DIR/lib-worktrees.sh"
 # shellcheck source=lib-service.sh
 . "$THIS_DIR/lib-service.sh"
+# shellcheck source=lib-layout.sh
+. "$THIS_DIR/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
 . "$THIS_DIR/lib-emacs.sh"
 SERVICE_PLATFORM="$THIS_PLATFORM"
@@ -2318,7 +2320,8 @@ install_env_file() {
 # (claude_config_roots), `{metrics-port}` the port of this install's metrics
 # store (zettel_metrics_port), and `{module}` this Zettel module's directory
 # (MODULE_DIR), for a service that reads a file the checkout ships (the
-# Watcher's prompts).
+# Watcher's prompts); and `{layout:NAME}` where the checkout's layout puts its
+# source NAME, so a service is re-pointed when a landing moves what it reads.
 expand_placeholders() {
   local arg="$1" out="" name
   if [[ "$arg" == *"{claude-config-roots}"* ]]; then
@@ -2336,6 +2339,12 @@ expand_placeholders() {
   arg="${arg//\{state\}/$STATE_DIR}"
   arg="${arg//\{module\}/$MODULE_DIR}"
   arg="${arg//\{metrics-port\}/$METRICS_PORT}"
+  local layout_name layout_at layout_re='[{]layout:([a-z_]+)[}]'
+  while [[ "$arg" =~ $layout_re ]]; do
+    layout_name="${BASH_REMATCH[1]}"
+    layout_at="$(zettel_source "$MODULE_DIR" "$layout_name")" || { err "expand: $arg names {layout:$layout_name}, and the layout does not"; return 1; }
+    arg="${arg//\{layout:$layout_name\}/$layout_at}"
+  done
   while [[ "$arg" == *"{brew"* ]]; do
     out="$out${arg%%\{brew*}"
     arg="${arg#*\{brew}"

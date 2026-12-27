@@ -477,7 +477,7 @@ var Suites = []Suite{
 	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
-		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "testrun/internal/reuse/testdata/npm-records.json",
+		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "testrun/internal/reuse/testdata/npm-records.json", ".zettel/layout.json",
 			"webapp/vite-cache.ts", "agent-shim/claude/shim/vite-cache.ts")},
 	// The cases of bin/background.sh itself. That every test entry point runs
 	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
@@ -491,10 +491,11 @@ var Suites = []Suite{
 	{Name: "cpu-load-harness", Kind: Script, Path: "bin/test-with-cpu-load.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "store-reset-harness", Kind: Script, Path: "bin/test-store-reset.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/home.json")},
+	{Name: "layout-lib-harness", Kind: Script, Path: "bin/test-lib-layout.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/layout.json", ".zettel/layout.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
-			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
-	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json")},
+			"emacs/", ".zettel/layout.json", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
+	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json", ".zettel/layout.json")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes
 	// it is found by repo-scans' checkoutscans.
@@ -505,10 +506,10 @@ var Suites = []Suite{
 	{Name: "deploy-stamp-lib-harness", Kind: Script, Path: "bin/test-lib-deploy-stamp.sh", Harness: true, NpmDeps: "agent-shim/claude/shim", Reuse: scripts(fakeGitScripts)},
 	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/", "proto/vocab/staged-build.json")},
+	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/", "proto/vocab/staged-build.json", ".zettel/layout.json")},
 	{Name: "bounded-lib-harness", Kind: Script, Path: "bin/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "swift-store-harness", Kind: Script, Path: "bin/test-swift-store.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/", "src/services/wifi/helper/")},
+	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/", "src/services/wifi/helper/", ".zettel/layout.json")},
 	{Name: "service-lib-harness", Kind: Script, Path: "bin/test-lib-service.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "linux-vm-harness", Kind: Script, Path: "bin/test-linux-vm.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "worktrees-lib-harness", Kind: Script, Path: "bin/test-lib-worktrees.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
@@ -516,9 +517,9 @@ var Suites = []Suite{
 	{Name: "wifi-helper-harness", Kind: Script, Path: "bin/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "src/services/wifi/helper/", "proto/vocab/staged-build.json")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "bin/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "bin/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el")},
+	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el", ".zettel/layout.json")},
 	{Name: "contract-check-harness", Kind: Script, Path: "bin/test-daemon-contract-current.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "readiness-harness", Kind: SplitScript, Path: "bin/test-readiness-report.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/staged-build.json")},
+	{Name: "readiness-harness", Kind: SplitScript, Path: "bin/test-readiness-report.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/staged-build.json", ".zettel/layout.json")},
 	{Name: "test-split-harness", Kind: Script, Path: "bin/test-lib-test-split.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "logs-harness", Kind: Script, Path: "bin/test-logs.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/log-repeats.json")},
 	{Name: "deploy-hook-probe-harness", Kind: Script, Path: "bin/test-deploy-hook-probe.sh", Harness: true, Reuse: scripts(moduleScripts)},
@@ -541,14 +542,14 @@ var Suites = []Suite{
 	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/elisp-cache.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
-	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
+	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"}, ".zettel/layout.json")},
 	{Name: "log-discovery-harness", Kind: Script, Path: "scripts/test-zettel-log-discovery.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "second-install-harness", Kind: Script, Path: "scripts/second-install/test-second-install.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "precommit-harness", Kind: Script, Path: ".githooks/test-pre-commit.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "safe-test-run-harness", Kind: Script, Path: ".claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el")},
 	{Name: "merge-queue-hook-harness", Kind: Script, Path: ".githooks/test-reference-transaction.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "release-tag-hook-harness", Kind: Script, Path: ".githooks/test-pre-push.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "install-harness", Kind: Script, Path: "bin/test-zettel-install.sh", Reuse: scripts(fakeGitScripts)},
+	{Name: "install-harness", Kind: Script, Path: "bin/test-zettel-install.sh", Reuse: scripts(fakeGitScripts, ".zettel/layout.json")},
 	{Name: "workspace-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "workspace-open-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
@@ -999,7 +1000,7 @@ var moduleScripts = []string{"bin/"}
 // files their cases check them against: the skills they link, the hooks they
 // install, the user guide's setup table and Doom's package pins.
 var manifestInputs = []string{
-	"requirements.json",
+	"requirements.json", ".zettel/layout.json",
 	"proto/requirements.json", "daemon/requirements.json", "agent-shim/claude/shim/requirements.json",
 	"agent-shim/shim-lock/requirements.json", "agent-shim/vendor-holder/requirements.json",
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
@@ -1189,7 +1190,8 @@ var sharedUnitInputs = map[string][]string{
 	// The vocabulary, read as data.
 	"dlog": {"proto/vocab/"},
 	// The layout resolver's contract, and this checkout's own layout file.
-	"layout": {"proto/vocab/layout.json", ".zettel/layout.json"},
+	"layout":            {"proto/vocab/layout.json", ".zettel/layout.json"},
+	"layout/layouttest": {".zettel/layout.json"},
 	// gitclient pins the markers the merge queue's hook spells.
 	"gitclient": {".githooks/reference-transaction"},
 }
@@ -1218,7 +1220,7 @@ var daemonUnitInputs = map[string][]string{
 	"internal/workspace":        {"prompts/"},
 	// The vocabulary, read as data.
 	"internal/buildid":         {"proto/vocab/"},
-	"internal/deploy":          {"proto/vocab/staged-build.json"},
+	"internal/deploy":          {"proto/vocab/staged-build.json", "daemon/requirements.json"},
 	"internal/paint":           {"proto/vocab/"},
 	"internal/resolve/footer":  {"proto/vocab/"},
 	"internal/resolve/sidebar": {"proto/vocab/"},
@@ -1236,7 +1238,7 @@ var daemonUnitInputs = map[string][]string{
 	// names, and that each API skill links the front door.
 	// Its successor-environment test reads the real module root's requirements
 	// manifest, the path paths.Checkout names.
-	"cmd/zettel": {"skills/", "prompts/", "bin/zettel", "requirements.json"},
+	"cmd/zettel": {"skills/", "prompts/", "bin/zettel", "requirements.json", ".zettel/layout.json"},
 	// emacsapp reads the module's own requirements manifest, so the Emacs app
 	// every merge gate runs is held to the manifest as it is written.
 	"internal/emacsapp": {"requirements.json"},

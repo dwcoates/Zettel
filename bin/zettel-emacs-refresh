@@ -11,6 +11,8 @@ set -euo pipefail
 MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 # shellcheck source=lib-home.sh
 . "$MODULE/bin/lib-home.sh"
+# shellcheck source=lib-layout.sh
+. "$MODULE/bin/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
 . "$MODULE/bin/lib-emacs.sh"
 

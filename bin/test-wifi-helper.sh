@@ -50,6 +50,8 @@ run_tests() {
 CHECKOUT="$(cd "$HELPER_DIR/../../../.." && pwd)"
 VOCAB="$CHECKOUT/proto/vocab/staged-build.json"
 HELPER_COMMAND="$(jq -er '.wifi_helper_command' "$VOCAB")"
+# What a daemon built before the layout file still runs.
+RETIRED_COMMAND="$(jq -er '.wifi_helper_retired_commands[0]' "$VOCAB")"
 SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$VOCAB")"
 
 # deploy_build MODULE OUT INSTALLED: MODULE's helper built into OUT as the
@@ -57,7 +59,7 @@ SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$VOCAB")"
 # writes the app in use.
 deploy_build() {
   local words argv=() word
-  read -ra words <<<"$HELPER_COMMAND"
+  read -ra words <<<"${DEPLOY_COMMAND:-$HELPER_COMMAND}"
   for word in "${words[@]:1}"; do
     case "$word" in
       "{out}") argv+=("$2") ;;
@@ -109,7 +111,7 @@ rm -rf "$TMP/stubs" "$TMP/out.app"
 mkdir -p "$module/bin" "$TMP/stubs"
 mkdir -p "$module/src/services/wifi"
 cp -R "$HELPER_DIR" "$module/src/services/wifi/helper"
-# The deploy's command names wifi-helper/build.sh, which forwards to the helper.
+# An older daemon's command names wifi-helper/build.sh, which forwards to the helper.
 mkdir -p "$module/wifi-helper"
 cp "$CHECKOUT/wifi-helper/build.sh" "$module/wifi-helper/build.sh"
 cp "$CHECKOUT/bin/lib-home.sh" "$CHECKOUT/bin/lib-signing.sh" "$module/bin/"
@@ -124,6 +126,13 @@ if out="$(ZETTEL_SIGNING_IDENTITY="" PATH="$TMP/stubs:$PATH" deploy_build "$modu
   pass "a build writes the hash of its sources where the daemon reads it"
 else
   fail "a build writes the hash of its sources where the daemon reads it" "$out" "$(find "$TMP/out.app" -type f 2>&1)"
+fi
+
+if out="$(DEPLOY_COMMAND="$RETIRED_COMMAND" ZETTEL_SIGNING_IDENTITY="" PATH="$TMP/stubs:$PATH" deploy_build "$module" "$TMP/retired.app" "$TMP/not-installed.app" 2>&1)" \
+  && [ "$(cat "$TMP/retired.app/$SOURCE_HASH_FILE" 2>&1)" = "$current" ]; then
+  pass "an older daemon's command still builds the helper"
+else
+  fail "an older daemon's command still builds the helper" "$out" "$(find "$TMP/retired.app" -type f 2>&1)"
 fi
 
 # THE WHOLE APP COMPILES AS THE DEPLOY BUILDS IT (build.sh --compile-only, the

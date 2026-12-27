@@ -125,7 +125,9 @@ make_repo() {
              "$root/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-stat.sh" "$THIS_DIR/lib-home.sh" "$root/bin/"
+    cp "$THIS_DIR/lib-stat.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-layout.sh" "$root/bin/"
+    mkdir -p "$root/.zettel"
+    cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/"
     cp "$THIS_DIR/source-files.mjs" "$root/bin/source-files.mjs"
 
     # Mirror the real repo, where every build output is ignored. Without this a

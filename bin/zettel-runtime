@@ -72,7 +72,7 @@ DOCTOR="${ZETTEL_RUNTIME_DOCTOR:-$MODULE_DIR/scripts/agent-shim-doctor.sh}"
 READINESS="${ZETTEL_RUNTIME_READINESS:-$MODULE_DIR/bin/readiness-report.sh}"
 CONTRACT_CHECK="${ZETTEL_RUNTIME_CONTRACT_CHECK:-$MODULE_DIR/bin/daemon-contract-current.sh}"
 LOGS="${ZETTEL_RUNTIME_LOGS:-$MODULE_DIR/bin/logs.sh}"
-ZETTELD="${ZETTEL_RUNTIME_ZETTELD:-$MODULE_DIR/daemon/bin/zettel}"
+ZETTELD="${ZETTEL_RUNTIME_ZETTELD:-}"
 EMACSCLIENT="${ZETTEL_RUNTIME_EMACSCLIENT:-/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient}"
 OPEN="${ZETTEL_RUNTIME_OPEN:-open}"
 EMACS_APP="${ZETTEL_RUNTIME_EMACS_APP:-/Applications/Zettel Emacs.app}"
@@ -84,10 +84,20 @@ PGREP="${ZETTEL_RUNTIME_PGREP:-pgrep}"
 say() { printf '[zettel-runtime] %s\n' "$*"; }
 die() { printf '[zettel-runtime] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# shellcheck source=lib-layout.sh
+. "$MODULE_DIR/bin/lib-layout.sh"
 # shellcheck source=lib-poll.sh
 . "$MODULE_DIR/bin/lib-poll.sh"
 
 usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+# daemon_bin leaves in ZETTELD the daemon binary to run: the installed one.
+daemon_bin() {
+    if [ -z "$ZETTELD" ]; then
+        ZETTELD="$(zettel_installed "$MODULE_DIR" daemon)" || die "the checkout does not say where the daemon is installed"
+    fi
+    [ -x "$ZETTELD" ] || die "no daemon binary at $ZETTELD; run: $0 build"
+}
 
 # emacs_running answers whether the running Emacs answers its server.
 emacs_running() {
@@ -169,8 +179,10 @@ reload_form() {
 # THE FUNCTION is exactly the one that most needs it, so the form loads its
 # defining file first when it is missing.
 elisp_build_form() {
-    printf '(progn (unless (fboundp (quote %s)) (load "%s/lisp/elisp-build.el" nil t)) (%s %s))' \
-        "$1" "$MODULE_DIR" "$1" "$2"
+    local lisp
+    lisp="$(zettel_source "$MODULE_DIR" elisp)" || return
+    printf '(progn (unless (fboundp (quote %s)) (load "%s/elisp-build.el" nil t)) (%s %s))' \
+        "$1" "$lisp" "$1" "$2"
 }
 
 # hot_load_form loads FILES (a string of quoted paths) through the reload's
@@ -180,8 +192,9 @@ hot_load_form() {
 }
 
 reload_stale_elisp() {
-    local outcome
-    outcome="$("$EMACSCLIENT" --eval "$(reload_form)")" ||
+    local outcome form
+    form="$(reload_form)" || die "the checkout does not say where its elisp is; nothing was stopped"
+    outcome="$("$EMACSCLIENT" --eval "$form")" ||
         die "the running Emacs could not be asked to reload its elisp; nothing was stopped"
     outcome="${outcome//\"/}"
     case "$outcome" in
@@ -242,11 +255,11 @@ case "$verb" in
     readiness)    exec "$READINESS" "$@" ;;
     logs)         exec "$LOGS" "$@" ;;
     call)
-        [ -x "$ZETTELD" ] || die "no daemon binary at $ZETTELD; run: $0 build"
+        daemon_bin
         exec "$ZETTELD" call "$@"
         ;;
     deploy)
-        [ -x "$ZETTELD" ] || die "no daemon binary at $ZETTELD; run: $0 build"
+        daemon_bin
         exec "$ZETTELD" deploy "$@"
         ;;
     hot-reload)
@@ -268,7 +281,8 @@ case "$verb" in
             case "$abs" in *[\"\\]*) die "refusing $abs: its path holds a quote or a backslash" ;; esac
             files="$files \"$abs\""
         done
-        "$EMACSCLIENT" --eval "$(hot_load_form "$files")" >/dev/null || die "loading$files failed in the running Emacs"
+        form="$(hot_load_form "$files")" || die "the checkout does not say where its elisp is; nothing was loaded"
+        "$EMACSCLIENT" --eval "$form" >/dev/null || die "loading$files failed in the running Emacs"
         for file in "$@"; do say "hot-reload: loaded $file"; done
         ;;
     help|-h|--help) usage ;;
