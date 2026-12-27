@@ -167,7 +167,7 @@ func TestReadFailingTestsRunsTheCrossSystemSuiteFromItsDirectory(t *testing.T) {
 	s := suiteOf(t, readFailing(t, out, testWorktree), "e2e")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/e2e=TestWebappLayerSurfaces'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/tests/e2e=TestWebappLayerSurfaces'" {
 		t.Fatalf("command = %q, want the e2e package by its directory", got)
 	}
 }

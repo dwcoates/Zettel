@@ -151,7 +151,7 @@ make_repo() {
             daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|src/services/*)
                 printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
-                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" testrun)" >> "$root/daemon/go.mod" ;;
+                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/daemon/go.mod" ;;
         esac
         git_c "$root" add -A
         n=$((n + 1))
@@ -341,9 +341,9 @@ t_every_artifact_is_read_from_its_listed_stamps() {
     local root want="" name stamp n=0 at; root="$(new_root)"
     # The report compares a system's source tree only when it can list the
     # system's sources, and the shared fixture holds none for the test service.
-    mkdir -p "$root/testservice"; echo rev0 > "$root/tools/test/service/main.go"
+    mkdir -p "$root/tools/test/service"; echo rev0 > "$root/tools/test/service/main.go"
     git_c "$root" add -A
-    git_c "$root" commit -qm "seed testservice"
+    git_c "$root" commit -qm "seed the test service"
     while IFS=$'\t' read -r name stamp; do
         [ "$name" != sockethold ] || continue
         # The launcher is reported on macOS alone.

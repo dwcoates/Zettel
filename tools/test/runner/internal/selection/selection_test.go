@@ -96,7 +96,7 @@ func TestResolveFindsTheSuiteThatOwnsEachTarget(t *testing.T) {
 		want string
 	}{
 		{name: "a daemon package", sel: goAll("daemon/internal/merge"), want: "daemon"},
-		{name: "the e2e module's root package", sel: goAll("e2e"), want: "e2e"},
+		{name: "the e2e module's root package", sel: goAll("tests/e2e"), want: "e2e"},
 		{name: "a webapp vitest file", sel: vitestNamed("webapp/src/a.test.ts", "a test"), want: "webapp"},
 		{name: "a webapp rule test file", sel: vitestNamed("webapp/rules/feed/a.rules.test.ts", "a rule"), want: "webapp-rules"},
 		{name: "a webapp webkit test file", sel: vitestNamed("webapp/test/webkit/a.webkit.test.ts", "a case"), want: "webapp-webkit"},
