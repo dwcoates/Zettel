@@ -7,7 +7,8 @@
 // served while a create was still materializing one, and the exit then cut the
 // create off wherever it stood, leaving a worktree and a branch with no
 // workspace and no record of how it ended. The gate makes that ordering
-// structural. Every create holds a ticket for its whole run; a stand-down
+// structural. Every create holds a ticket for its whole run, and whatever it
+// leaves running takes its own (Extend); a stand-down
 // closes the gate, which refuses or holds every create not yet admitted, and
 // then waits for the tickets out, so the snapshot and the exit only ever see a
 // create that has finished.
@@ -94,6 +95,22 @@ func (g *Gate) Hold(ctx context.Context) (context.Context, func(), error) {
 			return ctx, func() {}, fmt.Errorf("creategate: the daemon stood down before the create could start: %w", ctx.Err())
 		}
 	}
+}
+
+// Extend counts work a create in flight leaves behind it, such as the report of
+// its failure, so a stand-down waits for that work as it waits for the create.
+// CTX must carry the create's ticket, which its caller still holds, so the
+// count never touches zero between the two. A closed gate counts it too: the
+// work is an admitted create's own. release ends it and is safe to call more
+// than once.
+func (g *Gate) Extend(ctx context.Context) (release func()) {
+	if !Held(ctx) {
+		panic("creategate: work was left behind by a create that holds no ticket")
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, release, _ = g.enterLocked(ctx)
+	return release
 }
 
 // enterLocked counts one create in. The caller holds g.mu.

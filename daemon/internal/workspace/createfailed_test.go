@@ -73,7 +73,7 @@ func TestAFailedCreateIsReportedToTheMainWorktree(t *testing.T) {
 
 			// Act.
 			_, err := f.verbs.Create(context.Background(), spec)
-			f.verbs.(*verbs).createFailureReports.Wait()
+			f.awaitCreates()
 
 			// Assert.
 			if err == nil {
@@ -126,13 +126,12 @@ func TestARequestsFailedCreateIsReportedOnceHoweverOftenItIsTried(t *testing.T) 
 			f := newFixture(t)
 			spec := failingCreate(t, f, false)
 			f.fleet.live[mainWorkspaceID] = true
-			v := f.verbs.(*verbs)
 
 			// Act
 			for _, request := range tc.requests {
 				spec.Request = request
-				v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-				v.createFailureReports.Wait()
+				f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+				f.awaitCreates()
 			}
 
 			// Assert
@@ -177,15 +176,14 @@ func TestARequestsReportThatDidNotHoldIsMadeAgain(t *testing.T) {
 			spec := failingCreate(t, f, false)
 			spec.Request = &intakeRequest
 			f.fleet.live[mainWorkspaceID] = true
-			v := f.verbs.(*verbs)
 			tc.fail(f)
-			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+			f.awaitCreates()
 			tc.mend(f)
 
 			// Act
-			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+			f.awaitCreates()
 
 			// Assert
 			if got := len(f.queue.submissions); got != tc.want {
@@ -208,7 +206,7 @@ func TestASucceededCreateReportsNothing(t *testing.T) {
 	if _, err := f.verbs.Create(context.Background(), spec); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	f.verbs.(*verbs).createFailureReports.Wait()
+	f.awaitCreates()
 
 	// Assert.
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Operation: opCreateFailedReport}); ok {
@@ -220,10 +218,9 @@ func TestAHandedOverCreateIsNotReported(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	spec := failingCreate(t, f, true)
-	v := f.verbs.(*verbs)
 
 	// Act.
-	v.reportCreateFailure(context.Background(), spec, fmt.Errorf("create: start the session: %w", shimapi.ErrStandingDown))
+	f.reportFailure(spec, fmt.Errorf("create: start the session: %w", shimapi.ErrStandingDown))
 
 	// Assert.
 	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelDebug, Operation: opCreateFailedReport})
@@ -312,11 +309,10 @@ func TestANameBranchExistsRefusalIsReportedOnlyForALandedBranch(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			spec := failingCreate(t, f, true)
-			v := f.verbs.(*verbs)
 
 			// Act.
-			v.reportCreateFailure(context.Background(), spec, &Refusal{Rpc: "CreateWorkspace", Arm: ArmNameBranchExists, Reason: "exists", Fields: tc.fields})
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, &Refusal{Rpc: "CreateWorkspace", Arm: ArmNameBranchExists, Reason: "exists", Fields: tc.fields})
+			f.awaitCreates()
 
 			// Assert.
 			reported := len(f.queue.submissions) == 1 && f.queue.submissions[0].WS == mainWorkspaceID
@@ -338,11 +334,10 @@ func TestACreateRefusedForTheCallersInputIsNotReported(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			spec := failingCreate(t, f, true)
-			v := f.verbs.(*verbs)
 
 			// Act.
-			v.reportCreateFailure(context.Background(), spec, fmt.Errorf("create: %w", &Refusal{Rpc: "CreateWorkspace", Arm: arm}))
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, fmt.Errorf("create: %w", &Refusal{Rpc: "CreateWorkspace", Arm: arm}))
+			f.awaitCreates()
 
 			// Assert.
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelDebug, Operation: opCreateFailedReport})
@@ -365,11 +360,10 @@ func TestACreateRefusedForAFaultIsStillReported(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			spec := failingCreate(t, f, true)
-			v := f.verbs.(*verbs)
 
 			// Act.
-			v.reportCreateFailure(context.Background(), spec, &Refusal{Rpc: "CreateWorkspace", Arm: arm, Reason: "a fault"})
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, &Refusal{Rpc: "CreateWorkspace", Arm: arm, Reason: "a fault"})
+			f.awaitCreates()
 
 			// Assert.
 			if len(f.queue.submissions) != 1 || f.queue.submissions[0].WS != mainWorkspaceID {
@@ -383,11 +377,10 @@ func TestAnyOtherRefusedCreateIsStillReported(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	spec := failingCreate(t, f, true)
-	v := f.verbs.(*verbs)
 
 	// Act.
-	v.reportCreateFailure(context.Background(), spec, &Refusal{Rpc: "CreateWorkspace", Arm: ArmNamingFailed, Reason: "the naming call failed"})
-	v.createFailureReports.Wait()
+	f.reportFailure(spec, &Refusal{Rpc: "CreateWorkspace", Arm: ArmNamingFailed, Reason: "the naming call failed"})
+	f.awaitCreates()
 
 	// Assert.
 	if len(f.queue.submissions) != 1 || f.queue.submissions[0].WS != mainWorkspaceID {
@@ -458,11 +451,10 @@ func TestAFailedCreateWithNowhereToReportIsRecordedAtInfo(t *testing.T) {
 			f := newFixture(t)
 			spec := failingCreate(t, f, true)
 			tc.arrange(f)
-			v := f.verbs.(*verbs)
 
 			// Act.
-			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+			f.awaitCreates()
 
 			// Assert.
 			record, _ := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opCreateFailedReport})
@@ -529,11 +521,10 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 			spec := failingCreate(t, f, true)
 			spec.Request = tc.request
 			tc.arrange(f)
-			v := f.verbs.(*verbs)
 
 			// Act.
-			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-			v.createFailureReports.Wait()
+			f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+			f.awaitCreates()
 
 			// Assert.
 			record, _ := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opCreateFailedReport})
@@ -561,11 +552,10 @@ func TestAFailedCreatesMissingBriefRaisesThePromptsFault(t *testing.T) {
 	f := newFixture(t)
 	spec := failingCreate(t, f, true)
 	delete(f.briefs, BriefCreateFailed)
-	v := f.verbs.(*verbs)
 
 	// Act.
-	v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
-	v.createFailureReports.Wait()
+	f.reportFailure(spec, errors.New("fatal: worktree add failed"))
+	f.awaitCreates()
 
 	// Assert.
 	if len(f.health.opened) != 1 || f.health.opened[0].Kind != health.KindPromptsDirMissing {
@@ -655,4 +645,59 @@ func TestTheShippedCreateFailedBriefHandsTheFixToAChild(t *testing.T) {
 
 	// Assert.
 	assertBriefHandsTheFixToAChild(t, body)
+}
+
+// TestAFailedCreatesReportKeepsTheCreateGateBusy pins that the daemon's exit,
+// which waits for the gate, waits for the report too: the report writes under
+// the state root after the create has answered.
+func TestAFailedCreatesReportKeepsTheCreateGateBusy(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T) (*fixture, CreateSpec)
+	}{
+		{name: "a failed attempt", arrange: func(t *testing.T) (*fixture, CreateSpec) {
+			f := newFixture(t)
+			spec := failingCreate(t, f, false)
+			f.fleet.live[mainWorkspaceID] = true
+			return f, spec
+		}},
+		{name: "a hold that could not be recorded", arrange: func(t *testing.T) (*fixture, CreateSpec) {
+			f, spec := heldCreateFixture(t)
+			f.db.queuedPutErr = errors.New("database is locked")
+			return f, spec
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the report stops at its brief until released.
+			f, spec := tc.arrange(t)
+			release := make(chan struct{})
+			load := f.mutable(t).deps.LoadPrompt
+			f.mutable(t).deps.LoadPrompt = func(dir prompts.Dir, name string) (prompts.Prompt, error) {
+				if name == BriefCreateFailed {
+					<-release
+				}
+				return load(dir, name)
+			}
+
+			// Act.
+			_, err := f.verbs.Create(context.Background(), spec)
+			idle := f.creates.Idle()
+
+			// Assert.
+			if err == nil {
+				t.Fatal("Create = nil error, want its failure")
+			}
+			select {
+			case <-idle:
+				t.Error("the create gate is idle with the failed create's report undelivered")
+			default:
+			}
+			close(release)
+			<-idle
+			if len(f.queue.submissions) != 1 {
+				t.Fatalf("submissions = %+v, want the one report", f.queue.submissions)
+			}
+		})
+	}
 }

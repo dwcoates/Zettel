@@ -75,7 +75,7 @@ func holdCreate(t *testing.T, f *fixture, spec CreateSpec, op string) (*NetworkW
 }
 
 func reportsMade(f *fixture) int {
-	f.verbs.(*verbs).createFailureReports.Wait()
+	f.awaitCreates()
 	n := 0
 	for _, sub := range f.queue.submissions {
 		if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATE_FAILED {

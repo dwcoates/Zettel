@@ -5443,6 +5443,10 @@ func newFixture(t *testing.T) *fixture {
 	life, endLife := context.WithCancel(context.Background())
 	t.Cleanup(endLife)
 	f.life = life
+	// NOTHING A CREATE STARTED OUTLIVES ITS TEST: a failed create's report
+	// writes under the fixture's temporary directories, which are removed
+	// after this cleanup.
+	t.Cleanup(f.awaitCreates)
 	f.worktrees = &fakeWorktrees{git: f.git}
 	verbs, err := New(Deps{
 		OwedWorktrees: f.owedWorktrees,
@@ -5581,6 +5585,22 @@ func (p fixturePolicy) Text(_ string, name string) (string, error) {
 func (f *fixture) ownRepository(t *testing.T, dir string) {
 	t.Helper()
 	f.mutable(t).deps.CheckoutRoot = dir
+}
+
+// awaitCreates waits until no create, and no failed create's report, is in
+// flight, as the daemon's exit does. A wait that never ends is ended by the
+// unit's own bound.
+func (f *fixture) awaitCreates() { <-f.creates.Idle() }
+
+// reportFailure reports CAUSE as SPEC's failed create, as an attempt does:
+// under a create-gate ticket given back once the report has its own.
+func (f *fixture) reportFailure(spec CreateSpec, cause error) {
+	ctx, release, err := f.creates.Admit(context.Background())
+	if err != nil {
+		panic(err)
+	}
+	defer release()
+	f.verbs.(*verbs).reportCreateFailure(ctx, spec, cause)
 }
 
 // mutable exposes the concrete verbs so a test can rearrange a collaborator

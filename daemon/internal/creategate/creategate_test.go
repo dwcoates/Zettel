@@ -267,3 +267,52 @@ func TestHeldSaysWhetherTheContextCarriesATicket(t *testing.T) {
 		t.Fatalf("Admit = %v, Held = %v with a ticket and %v without; want true and false", err, Held(ticket), Held(context.Background()))
 	}
 }
+
+func TestExtendCountsWorkACreateLeavesBehind(t *testing.T) {
+	tests := []struct {
+		name  string
+		close bool
+	}{
+		{name: "while the gate is open"},
+		{name: "once the gate is closed", close: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			g := New()
+			ticket, release, err := g.Admit(context.Background())
+			if err != nil {
+				t.Fatalf("Admit: %v", err)
+			}
+			if tc.close {
+				g.Close("")
+			}
+
+			// Act
+			done := g.Extend(ticket)
+			release()
+			left := g.InFlight()
+			done()
+			done()
+
+			// Assert
+			if left != 1 || g.InFlight() != 0 {
+				t.Fatalf("in flight = %d after the create left and %d once its work ended, want 1 and 0", left, g.InFlight())
+			}
+		})
+	}
+}
+
+func TestExtendWithoutATicketPanics(t *testing.T) {
+	// Arrange
+	g := New()
+	defer func() {
+		// Assert
+		if recover() == nil || g.InFlight() != 0 {
+			t.Fatalf("in flight = %d, want a panic that counted nothing", g.InFlight())
+		}
+	}()
+
+	// Act
+	g.Extend(context.Background())
+}
