@@ -14,12 +14,12 @@ import (
 // macOS knows that are visible now, then the hotspot. macOS names Wi-Fi
 // networks only to an app allowed Location Services (`ipconfig` and
 // `system_profiler` print "<redacted>"), so the names come from Zettel's
-// Wi-Fi helper app (wifi-helper/), launched with `open` so the permission is
+// Wi-Fi helper app (src/services/wifi/helper/), launched with `open` so the permission is
 // the helper's own, and answering in a file, since `open` hands back no
 // output.
 
 // scanBound bounds one scan: the helper's launch, its wait for the client
-// seat (wifi-helper/seats.swift) behind at most one scan ahead of it, and its
+// seat (src/services/wifi/helper/seats.swift) behind at most one scan ahead of it, and its
 // own CoreWLAN scan. One scan measured 3.9s (2026-11-14, `open -W` of the
 // helper on this host, lid open), so two back to back are 7.8s; the bound is
 // 2.5 times that. The helper bounds its own seat wait inside it (seatBound,
@@ -29,7 +29,7 @@ const scanBound = 20 * time.Second
 // scanMeasured is the scan's measured healthy time scanBound is sized from.
 const scanMeasured = "7.8s"
 
-// wifiScan is the helper's answer (wifi-helper/main.swift's Answer).
+// wifiScan is the helper's answer (src/services/wifi/helper/main.swift's Answer).
 type wifiScan struct {
 	// Authorization is the helper's Location Services standing:
 	// "authorized", or why it names no networks ("not_determined",
@@ -107,7 +107,7 @@ const (
 	helperLeftRunning helperWait = false
 )
 
-// The helper's verbs (wifi-helper/main.swift).
+// The helper's verbs (src/services/wifi/helper/main.swift).
 const (
 	verbScan      = "scan"
 	verbAuthorize = wifiapp.VerbAuthorize
@@ -167,7 +167,7 @@ const standingNotDetermined = "not_determined"
 
 // askAuthorization asks macOS, once per standing never asked for, to show the owner the helper's
 // Location Services prompt, through the helper's authorize verb
-// (wifi-helper/main.swift).
+// (src/services/wifi/helper/main.swift).
 //
 // A STANDING NO ONE WAS ASKED FOR IS ASKED FOR HERE. The installer asks once
 // (tools/install/requirements.sh, install_location_permission), but macOS forgets an ad

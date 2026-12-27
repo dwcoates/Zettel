@@ -44,7 +44,7 @@ const EnvToolsDir = wifiapp.EnvToolsDir
 // with the lid closed and the mode on. It is per-user and has no default:
 // unset leaves the failover nothing to join, which it records at ERROR
 // pointing at the user guide. Either apostrophe spelling joins: the Wi-Fi
-// helper matches the phone's name either way (wifi-helper/hotspot.swift), as
+// helper matches the phone's name either way (src/services/wifi/helper/hotspot.swift), as
 // Linux matches the saved connections (linuxHost.JoinHotspot).
 const EnvHotspot = "ZETTEL_PERSISTENT_WIFI_HOTSPOT"
 
@@ -83,7 +83,7 @@ type Tools struct {
 	// Log reads macOS's unified log: a failed hotspot join's record carries
 	// macOS's own DHCP lines for its window.
 	Log string
-	// WifiApp is Zettel's Wi-Fi helper app (wifi-helper/), the one
+	// WifiApp is Zettel's Wi-Fi helper app (src/services/wifi/helper/), the one
 	// reader of the joined network's name and the visible networks' names:
 	// macOS names Wi-Fi networks only to an app allowed Location Services.
 	WifiApp string

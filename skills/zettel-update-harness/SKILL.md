@@ -58,30 +58,31 @@ Places one harness change in its one home and lands it. Every instruction to age
 
 The rules for this repository's directory tree. A new file goes where the table
 says, and `src/daemon/reposcans/layout_test.go` fails a landing that adds an
-unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
+unlisted entry to a directory it lists.
 
-| Directory (as it is today) | Holds |
+| Directory | Holds |
 |---|---|
-| `src/daemon/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `src/proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
-| `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
-| `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
-| `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |
-| `src/shared/` | the Go module the daemon and the services share |
-| `wifi-helper/` | only the forwarder an older daemon's deploy runs |
+| `src/` | one directory per system, each with its tests |
+| `src/daemon/` | the resident Go daemon and the `zettel` command |
+| `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/` | the Emacs frontend, the init directory Zettel Emacs starts with, and what loads Zettel in a Doom configuration of the user's own; `src/emacs/` itself holds only these and the commit hook the Lisp installs (`prepare-commit-msg-emoji.sh`) |
 | `src/shim/claude/`, `src/webapp/` | the shim that drives the Claude SDK, and the browser interface |
 | `src/shim/AGENTS.md` | what every vendor's shim keeps |
-| `src/store/`, `src/sidecar/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/sockethold/` | the store, the sidecar and the processes beside the shim and the daemon, one Go module each |
+| `src/store/`, `src/sidecar/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/sockethold/` | the record store, the file-plane sidecar and the processes beside the shim and the daemon, one Go module each |
+| `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
+| `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
+| `src/shared/` | the Go module the daemon and the services share |
 | `src/logging/` | the logging library every runtime records through (`go/`, `ts/`) |
+| `src/proto/` | the wire contract, and the code generated from it |
+| `src/tree-sitter-tldr/` | the grammars of the TLDR tree |
+| `src/launcher/`, `src/metrics/` | the macOS app, and the metrics store's manifest and scrape config |
 | `tests/e2e/`, `tests/testdata/` | the end-to-end suite, and the test data several systems share; one system's own test data goes beside that system |
 | `tools/{build,deploy,install,diagnose,lint,test}/`, `tools/lib/` | the scripts, grouped by what they do, and the shell libraries, each script's test and private fixtures beside it |
 | `tools/test/` | also the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
-| `bin/` | commands only: `zettel`, `zettel-install`, `zettel-runtime`, `zettel-emacs`, `zettel-emacs-refresh`, `logs.sh`, beside the temporary forwarders of `docs/developer/checkout-layout.md` |
-| `harness/metaprompt/`, `harness/prompts/` | the metaprompts and the daemon's briefs |
-| `metaprompt.md`, `prompts` (at the root) | only the forwarding links to `harness/` for a version already running |
+| `bin/` | commands only: `zettel`, `zettel-install`, `zettel-runtime`, `zettel-emacs`, `zettel-emacs-refresh`, `logs.sh` |
+| `harness/metaprompt/`, `harness/prompts/` | the metaprompts (`base`, `lead`, `merge-queue`, `queue-bypass`) and the daemon's prompt briefs |
 | `skills/` | every skill, one copy, linked for each vendor |
-| `src/emacs/` | the three Emacs directories above, and the commit hook the Lisp installs (`prepare-commit-msg-emoji.sh`) |
 | `.githooks/` | this repository's own hooks |
-| `assets/` | images |
+| `assets/` | the images Emacs and the webapp draw |
 | `docs/user/` | the user guide |
 | `docs/developer/` | how each system works today, the logging contract included |
 | `docs/design/` | design records: `protobuf-design/` and the `design-*.md` files |
@@ -92,24 +93,12 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `docs/archive/` | finished and superseded plans, audits, status files and mockups; archive, never delete |
 | `docs/optimization/` | the optimization program's records |
 | `docs/todo.md` | deficiencies whose fix cannot start yet |
-| the root | `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `requirements.json`, `go.work`, `go.work.sum`, dotfiles, and the loose files a later move takes away |
+| the root | `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `requirements.json`, `go.work`, `go.work.sum`, dotfiles, and `config.el`, `packages.el` and `doctor.el`, which a Doom configuration of the user's own loads |
 
 - A NEW SYSTEM GETS ITS OWN DIRECTORY, never a corner of another system's.
 - A plan moves from `docs/plans/` to `docs/archive/` once the code shows it built.
-- A new root, `docs/`, `src/` or `src/services/` entry is added to the scan's approved list only when
-  these rules give it that place.
-
-The agreed TARGET tree, which landings are still moving the code to: the table
-above is where things are today. `docs/investigations/2026-12-26-directory-move-trace.md` says which
-moves need a version deployed first.
-
-| Target | Holds |
-|---|---|
-| `src/` | one directory per system (`services`, `shared`, `launcher`, `metrics`, `store`, `sidecar`, `shim`, `sockethold`, `logging`, `daemon` and `proto` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
-| `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
-| `tests/` | `e2e`, and `testdata` that belongs to no single system |
-| `harness/` | `metaprompt/{base,lead,merge-queue,queue-bypass}.md` and `prompts/` |
-| `assets/` | images |
+- A new entry is added to the scan's approved list only when these rules give it that place.
+- Moving a directory a running version reads is "Moving a directory" in `docs/developer/checkout-layout.md`.
 
 ## Notes
 

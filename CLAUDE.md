@@ -33,8 +33,7 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
   share (`testdata/`).
 - `skills/`: the skills Zettel installs.
 - `harness/`: the metaprompts (`metaprompt/`) and the daemon's prompt briefs
-  (`prompts/`). The root `metaprompt.md` and `prompts` only forward there for a
-  version already running.
+  (`prompts/`).
 - `bin/`: the commands, the installer (`bin/zettel-install`) among them.
 - `docs/`: `user/` (the user guide), `developer/` (how each system works),
   `design/`, `plans/` (unfinished), `decisions/`, `operations/`,

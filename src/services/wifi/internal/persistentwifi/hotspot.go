@@ -9,7 +9,7 @@ import (
 )
 
 // hotspotAnswer is the Wi-Fi helper's hotspot verb's answer
-// (wifi-helper/main.swift's Answer, its hotspot field hotspot.swift's
+// (src/services/wifi/helper/main.swift's Answer, its hotspot field hotspot.swift's
 // HotspotAnswer). It names the network only: the hotspot's password never
 // leaves the helper.
 type hotspotAnswer struct {
@@ -46,7 +46,7 @@ const hotspotJoined = "joined"
 
 // helperJoinStopped is the stage of a join the helper refused because the
 // interface was on a network other than the one the daemon named
-// (wifi-helper/hotspot.swift's joinGuard).
+// (src/services/wifi/helper/hotspot.swift's joinGuard).
 const helperJoinStopped = "on_other_network"
 
 // hotspotJoinFailed is why the helper's hotspot join J of HOTSPOT did not take,

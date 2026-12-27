@@ -24,7 +24,7 @@ import (
 //   - Every hotspot join names the network the controller read the interface
 //     on when it chose the join, and the helper associates only while the
 //     interface is still on it or on none (Host.JoinHotspot's guard,
-//     wifi-helper/hotspot.swift's joinGuard).
+//     src/services/wifi/helper/hotspot.swift's joinGuard).
 //
 // ZETTEL NEVER JOINS A KNOWN NETWORK ITSELF (owner rulings and evidence,
 // 2026-12-02 and 2026-12-04). The saved passwords sit in the System keychain,

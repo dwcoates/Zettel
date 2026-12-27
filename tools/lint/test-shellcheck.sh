@@ -307,9 +307,9 @@ ROWS
 test_a_missing_root_is_an_error_naming_it() {
   local module
   module="$(fixture)"
-  rmdir "$module/wifi-helper"
+  rmdir "$module/skills"
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF 'the root wifi-helper/' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF 'the root skills/' <<<"$OUT"; then
     pass "a root that is not a directory fails the gate, naming the root"
   else
     fail "a root that is not a directory fails the gate, naming the root" "rc=$RC" "$OUT"

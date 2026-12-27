@@ -298,14 +298,10 @@ var suiteRules = []suiteRule{
 	// Every metaprompt the shim composes a session's metaprompt from, which its suite,
 	// the sidecar's and the e2e suites read back.
 	{Kind: matchSubtree, Path: "harness/metaprompt/", Suites: []string{"shim", "sidecar", "e2e"}},
-	// The forwarders to harness/, at the places a version already running
-	// names (src/daemon/reposcans/harnessforwarders_test.go).
-	{Kind: matchExact, Path: "metaprompt.md", Suites: []string{repoScans}},
-	{Kind: matchExact, Path: "prompts", Suites: []string{repoScans}},
 	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{repoScans}},
 
 	// The module's elisp: every source and suite lives in src/emacs/lisp/, while the
-	// files a Doom configuration reads stand at the root and in doom/. `ert` carries Emacs's unit
+	// files a Doom configuration reads stand at the root and in src/emacs/doom/. `ert` carries Emacs's unit
 	// and integration tests both.
 	{Kind: matchDirFile, Path: "", Suffix: ".el", Suites: []string{"ert", "ert-rules"}},
 	// The repo scans read the wire decoders against the schema

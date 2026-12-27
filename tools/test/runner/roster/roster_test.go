@@ -745,17 +745,17 @@ func TestTheWifiHelperIsReadByTheShellcheckGateAndItsOwnHarness(t *testing.T) {
 	// Assert: shellcheck lints its build.sh, signing-lib-harness checks that
 	// build.sh takes its identity from lib-signing.sh, and wifi-helper-harness
 	// tests its standing.swift; no suite builds or runs the app.
-	if slices.Contains(ReadByNoSuite, "wifi-helper/") {
-		t.Fatalf("ReadByNoSuite = %v, but the shellcheck gate reads wifi-helper/", ReadByNoSuite)
+	if slices.Contains(ReadByNoSuite, "src/services/wifi/helper/") {
+		t.Fatalf("ReadByNoSuite = %v, but the shellcheck gate reads src/services/wifi/helper/", ReadByNoSuite)
 	}
 	var readers []string
 	for _, s := range Suites {
-		if s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "wifi-helper/") || s.Sources != nil && slices.Contains(s.Sources.Dirs, "wifi-helper/") {
+		if s.Reuse != nil && slices.Contains(s.Reuse.Inputs, "src/services/wifi/helper/") || s.Sources != nil && slices.Contains(s.Sources.Dirs, "src/services/wifi/helper/") {
 			readers = append(readers, s.Name)
 		}
 	}
 	if !slices.Equal(readers, []string{"signing-lib-harness", "wifi-helper-harness", "shellcheck"}) {
-		t.Fatalf("suites reading wifi-helper/ = %v, want signing-lib-harness, wifi-helper-harness and shellcheck", readers)
+		t.Fatalf("suites reading src/services/wifi/helper/ = %v, want signing-lib-harness, wifi-helper-harness and shellcheck", readers)
 	}
 }
 

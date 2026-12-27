@@ -1,1 +1,0 @@
-harness/metaprompt/base.md

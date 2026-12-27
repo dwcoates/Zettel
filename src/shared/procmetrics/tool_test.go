@@ -17,7 +17,7 @@ func TestToolOf(t *testing.T) {
 		{"the test script being reniced", "nice", []string{"nice", "-n", "5", "bash", "/w/tools/test/test-all.sh"}, ToolTests},
 		{"the test runner", "testrun", nil, ToolTests},
 		{"a deploy's build step", "bash", []string{"bash", "/m/tools/build/build-frontend.sh", "--out", "/s", "daemon"}, ToolBuilds},
-		{"the Wi-Fi helper's build", "bash", []string{"bash", "/m/wifi-helper/build.sh"}, ToolBuilds},
+		{"the Wi-Fi helper's build", "bash", []string{"bash", "/m/src/services/wifi/helper/build.sh"}, ToolBuilds},
 		{"the go command", "go", nil, ToolBuilds},
 		{"npm by its process title", "node", []string{"npm ci"}, ToolBuilds},
 		{"vite under node", "node", []string{"node", "/m/node_modules/.bin/vite", "build"}, ToolBuilds},

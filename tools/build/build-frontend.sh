@@ -849,7 +849,7 @@ protected_keys() {
     local wt dir package manifest target
     while read -r wt; do
         [ -n "$wt" ] || continue
-        for package in "${NODE_STORE_PACKAGES[@]}" "${NODE_STORE_RETIRED_PACKAGES[@]}"; do
+        for package in "${NODE_STORE_PACKAGES[@]}"; do
             dir="$wt/${REL_ROOT:+$REL_ROOT/}$package"
             [ -d "$dir" ] || continue
             manifest="$dir/package-lock.json"

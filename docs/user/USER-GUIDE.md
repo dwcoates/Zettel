@@ -45,17 +45,39 @@ Emacs, so Emacs and the daemon it starts see them.
 | `ZETTEL_SLACK_TEAMS` | Optional. The team ID of each Slack workspace whose links should open in the Slack app, as comma-separated `<subdomain>=<team-id>` pairs, such as `acme=T0123ABCD`, in your shell profile. The subdomain is the part before `.slack.com`. The team ID starts with `T` (or `E` for an Enterprise Grid organization), and is the first ID in the address of Slack open in a browser, `app.slack.com/client/<team-id>/...`. | Every Slack message or channel link Zettel opens. A permalink on a named subdomain opens in the Slack desktop app, and no browser tab is made. When exactly one team is named, each `#<channel-name>` of yours in a prompt or response links to that channel on its subdomain. | Slack links open in Chrome like any other link, and Slack's redirect page leaves its tab behind. A pair that does not parse, or names a subdomain twice, stops the daemon from starting, naming the pair. |
 | `AGENT_WORKSPACE_PREFIX` | Optional. A prefix for new workspace branches, such as your initials, in your shell profile. The older `CLAUDE_WORKSPACE_PREFIX` is still read when this one is unset. | Workspace creation, which names a branch `<prefix>/<name>`. | Branches get no prefix. |
 
-### Updating across the move of Zettel's directories
+### Updating an install from before Zettel's directories moved
 
-Zettel's directories are due to move within its repository. The first version
-whose checkout holds `.zettel/layout.json` is the oldest one that can deploy
-those moves itself. From an older install, do one of these:
+Zettel's directories moved within its repository. Version 0.739.2 is the oldest
+one that can deploy the moved tree. An install at 0.739.2 or later updates as
+usual: pull, then run `zettel deploy` at once.
 
-- Pull to that version and deploy it (`zettel deploy`) before pulling
-  anything newer.
+An older install cannot deploy anything newer than 0.739.2. Do one of these:
+
+- Deploy 0.739.2 (the version tagged `0.739.2`, commit `0a1c149296`) first,
+  and only then pull anything newer. A published checkout may not carry that
+  tag, so the command names the commit. In the checkout:
+
+  ```bash
+  git fetch origin && git merge --ff-only 0a1c149296 && zettel deploy
+  ```
+
+  Once that deploy has finished, pull and run `zettel deploy` again.
 - Or stop Zettel, pull, run `bash bin/zettel-install`, and start it again.
 
-After a move of `src/emacs/init/` or `src/emacs/doom/`, restart Emacs.
+Restart Emacs after either route.
+
+git moves only the files it tracks, so an updated checkout keeps its old
+directories (`daemon`, `proto`, `webapp`, `agent-shim` and others), holding old
+build output. Once the deploy has finished and Zettel has been restarted, delete
+them from the checkout:
+
+```bash
+bash tools/install/remove-old-directories.sh
+```
+
+It deletes only that build output and the directories left empty. A file it does
+not recognize is kept and listed, and nothing is deleted while Zettel is still
+installed in an old directory.
 
 ### Zettel Emacs
 
