@@ -45,6 +45,7 @@ import {
   QUEUE_LAST_MERGE_CLASS,
   QUEUE_MERGES_TODAY_CLASS,
   QUEUE_PAUSED_ATTRIBUTE,
+  QUEUE_PAUSED_MARK_CLASS,
   QUEUE_PLACE_CLASS,
   QUEUE_WAITING_ATTRIBUTE,
   QUEUE_WORD_ATTRIBUTE,
@@ -58,6 +59,7 @@ import { appContext, fakeTicker, roster, row, sidebarContext } from "./harness.j
 import { settle } from "../settled.js";
 import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
+import { PAUSED_MARK_CLASS } from "../../src/feed/merge/paused.js";
 
 const MERGE = { id: "w-merge", dir: "/repos/one/w-merge" };
 
@@ -258,9 +260,9 @@ describe("a row's merge record", () => {
     expect(carrying("finishing").querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)?.textContent).toBe("finishing");
   });
 
-  it("marks a paused merge beside its word", () => {
-    const word = carrying("testing", { paused: true }).querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`);
-    expect([word?.getAttribute(QUEUE_WORD_ATTRIBUTE), word?.querySelector(".sb-mq-paused")?.textContent]).toEqual(["testing", "paused"]);
+  it("draws no paused mark on a paused merge's row", () => {
+    const drawn = carrying("testing", { paused: true });
+    expect([drawn.querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)?.textContent, drawn.querySelector(`.${PAUSED_MARK_CLASS}`)]).toEqual(["testing", null]);
   });
 
   it("draws nothing for an ended merge", () => {
@@ -325,7 +327,33 @@ describe("the merge queue's header", () => {
       box.getAttribute(QUEUE_PAUSED_ATTRIBUTE),
       [...box2.children].map((el) => el.textContent),
       box2.hasAttribute(QUEUE_PAUSED_ATTRIBUTE),
-    ]).toEqual([["sb-mq-glyph", "sb-subsection-label", "sb-space-count"], "pause", [MERGE_GLYPH, "", "(6)", `last merge ${formatAge(sc.ctx.ticker.now() - 1_000)} ago - 3 today`], false]);
+    ]).toEqual([["sb-mq-glyph", "sb-subsection-label", "sb-space-count", PAUSED_MARK_CLASS], "pause", [MERGE_GLYPH, "", "(6)", `last merge ${formatAge(sc.ctx.ticker.now() - 1_000)} ago - 3 today`], false]);
+  });
+
+  it.each([
+    ["paused", paused(), ["paused"]],
+    ["stopped", paused(true), ["paused"]],
+    ["held for its deploy check", paused(false, "deployCheck"), ["paused"]],
+    ["running", running, []],
+  ])("draws the header's paused mark on a queue that is %s", (_name, queue, want) => {
+    // Arrange
+    const box = document.createElement("div");
+    const head = document.createElement("div");
+    const label = document.createElement("span");
+    head.appendChild(label);
+    box.appendChild(head);
+
+    // Act
+    decorateQueueHeader(box, label, queue, sidebarContext(), "h");
+
+    // Assert
+    expect([...head.querySelectorAll(`:scope > .${QUEUE_PAUSED_MARK_CLASS}`)].map((el) => el.textContent)).toEqual(want);
+  });
+
+  it("refuses a paused queue's label that stands in no header", () => {
+    const draw = (): void => decorateQueueHeader(document.createElement("div"), document.createElement("span"), paused(), sidebarContext(), "h");
+
+    expect(draw).toThrow("h's label stands in no header");
   });
 
   it("draws what the last deploy is at right after the name and count", () => {

@@ -42,7 +42,7 @@ The settled rulings and their reasons are in
   merge's place before its name, an active or evicted one's one word after
   it, an evicted one's re-enqueue control and its discard in the row menu)
   and on the header (`RosterOpenRowSpaceMergeQueue`: the glyph that pauses
-  and resumes it, the paused look, a folded queue's head word); a drag of a
+  and resumes it, the paused look and its mark in the ring's top right corner, a folded queue's head word); a drag of a
   waiting member reorders the real queue. The retired Merge Queue section's
   stream (`RosterPush.merge_queue`) is reserved and no longer sent. On the
   header's last merge words, a click on the duration selects the workspace

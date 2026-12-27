@@ -1161,6 +1161,16 @@ body {
 #ws-sidebar .sb-mq-merges-today { cursor: pointer; }
 #ws-sidebar .sb-subsection.folded > .sb-subsection-head > .sb-mq-last-merge,
 #ws-sidebar .sb-subsection[data-empty] > .sb-subsection-head > .sb-mq-last-merge { color: var(--repo-head-collapsed); }
+/* A PAUSED QUEUE'S MARK STANDS IN THE TOP RIGHT CORNER OF ITS RING (owner
+   request, 2026-12-27): at the right end of the name's line and its top, inside
+   the header's padding. */
+#ws-sidebar .sb-subsection-head > .sb-mq-paused {
+  flex: none; align-self: flex-start; margin-left: auto;
+  font-size: 0.85em; font-weight: 400; letter-spacing: normal; text-transform: none;
+}
+/* The deploy's word gives way to the mark rather than wrapping it off the
+   name's line. */
+#ws-sidebar .sb-subsection[data-paused] > .sb-subsection-head > .sb-mq-deploy { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #ws-sidebar .sb-subsection-head > .sb-mq-head-word { margin-left: 0.5em; letter-spacing: normal; font-weight: 400; text-transform: none; }
 /* A PAUSED QUEUE INKS ITS HEADER AND ITS HEAD'S WORD ORANGE, and no other row
    changes (mock B): a member's "testing", "fixing tests" or "evicted" keeps the
