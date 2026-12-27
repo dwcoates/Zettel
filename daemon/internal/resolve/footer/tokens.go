@@ -35,13 +35,15 @@ const mainGroup = "\x00main"
 //
 // IT HOLDS TWO DIFFERENT FACTS, and they never feed each other:
 //   - the per-unit usage (usage below), per agent and summed, subagents and
-//     detached agents included. The CELL's figure is the MAIN agent's share of
-//     it — its fresh input (freshinput.Of) — and the PANEL draws every agent's.
-//     The expensive-turn alarm reads the whole spend, never the growth: a cold
-//     cache re-bills the whole prefix without growing the context at all;
+//     detached agents included. The CELL's new-input figure is the MAIN agent's
+//     share of it — its fresh input (freshinput.Of) — and the PANEL draws every
+//     agent's. The expensive-turn alarm reads the whole spend, never the
+//     growth: a cold cache re-bills the whole prefix without growing the
+//     context at all;
 //   - the main agent's context growth (ctx below), read from
 //     `SessionContextUsage.total_tokens` — the same fact the topbar's context
-//     chip draws — which only the panel's context-growth line shows.
+//     chip draws — which the cell's context element and the panel's
+//     context-growth line show.
 //
 // DOUBLE-COUNT PREVENTION IS STRUCTURAL HERE: usage is stamped on exactly one
 // unit per API response, and a unit's frames UPSERT, so the same usage arrives
@@ -75,7 +77,13 @@ type tokenState struct {
 	// opened reports whether a turn has opened on this accounting (reset sets
 	// it); together with settled it says whether a turn is open right now.
 	opened bool
-	// ctx is the main agent's context growth, the panel's context-growth line.
+	// turn is the turn accounted for, the last one installed.
+	turn ids.TurnID
+	// carriedRevision counts the reports taken for carried units, which the
+	// turn record states.
+	carriedRevision int
+	// ctx is the main agent's context growth, the cell's context element and
+	// the panel's context-growth line.
 	ctx contextGrowth
 	// responses files this turn's units under the API RESPONSE each arrived
 	// in, and is the verdict's denominator. THE RECONCILIATION IS PER API
@@ -365,6 +373,9 @@ func (t *tokenState) observeUsage(unit string, agent usageAgent, u *conversation
 	}
 	if decision.Take {
 		t.usage[unit] = u
+		if _, carried := t.carried[unit]; carried {
+			t.carriedRevision++
+		}
 	}
 	if agent.id != "" {
 		t.unitAgent[unit] = agent.id
@@ -506,8 +517,8 @@ func (t *tokenState) mainFresh() (uint64, bool) {
 	return sums.misses, true
 }
 
-// cell renders the strip's tokens cell: the main agent's fresh input, with its
-// heat. The glyphs keep their own lifetimes, so an idle cell still carries the
+// cell renders the strip's tokens cell: the context growth, and the main
+// agent's fresh input with its heat ("+82k context · 667k new input"). The glyphs keep their own lifetimes, so an idle cell still carries the
 // most recent turn's alarm and verdict.
 //
 // THE FIGURE OUTLIVES ITS TURN (owner ruling, 2026-10-08): a turn's figure
@@ -518,14 +529,18 @@ func (t *tokenState) mainFresh() (uint64, bool) {
 // only when the most recent turn's main agent stated usage; otherwise (no turn
 // has run, a turn that spent nothing such as a /clear, a refused submission
 // whose reset left nothing) the cell is the uncolored idle figure, never a
-// `0 in` that no turn spent.
+// `0 new input` that no turn spent. The context growth stands with the figure,
+// and is omitted when no reading states one.
 func (t *tokenState) cell(inFlight bool) *frontendv1.FooterTokensCell {
 	input := &frontendv1.FooterTokensCellInput{Text: idleFigure}
 	if fresh, stated := t.mainFresh(); inFlight || stated {
-		input.Text = figures.Tokens(fresh) + " in"
+		input.Text = figures.Tokens(fresh) + " new input"
 		input.Heat = &frontendv1.TokenHeat{Position: figures.TokenHeat(fresh)}
 	}
 	out := &frontendv1.FooterTokensCell{Input: input}
+	if growth, ok := t.ctx.value(); ok && input.Heat != nil {
+		out.Context = &frontendv1.FooterTokensCellContext{Text: growthFigure(growth) + " context"}
+	}
 	if t.alarmTripped {
 		out.Alarm = &frontendv1.FooterTokensCellAlarm{}
 	}
@@ -569,7 +584,7 @@ func (t *tokenState) panel() *frontendv1.FooterExpandedTokens {
 		Agents:        t.agentEntries(),
 	}
 	if growth, ok := t.ctx.value(); ok {
-		v := figures.Tokens(growth)
+		v := growthFigure(growth)
 		out.ContextGrowth.Value = &v
 	}
 	if t.ctx.sinceCut {
@@ -638,6 +653,9 @@ func (t *tokenState) agentEntries() []*frontendv1.FooterTokensAgent {
 	}
 	return out
 }
+
+// growthFigure renders a context growth as the cell and the panel both draw it.
+func growthFigure(growth uint64) string { return "+" + figures.Tokens(growth) }
 
 // figure renders a panel line's value, UNSET while nothing is known yet.
 func figure(known bool, n uint64) *string {

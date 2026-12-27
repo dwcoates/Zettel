@@ -57,6 +57,9 @@ type resolver struct {
 	// persistMu orders the usage writes, which run outside mu; persisted is
 	// the generation each root last wrote.
 	persistMu sync.Mutex
+	// recordMu orders the turn record writes, which run outside mu
+	// (turnrecord.go).
+	recordMu sync.Mutex
 	persisted map[string]uint64
 }
 
@@ -264,6 +267,9 @@ func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation 
 		ctx = dlog.Context{}
 	}
 	c.own.log(operation, message, ctx)
+	if c.recordOwed {
+		r.persistTurnRecord(ws)
+	}
 	for _, peer := range c.peers {
 		peer.log(operation, logsite.Msg("the footer redrew the account's usage another workspace on the root learned"), ctx)
 	}
@@ -302,6 +308,8 @@ type takenChange struct {
 	write                        *usageWrite
 	served                       []vendorServed
 	spent                        *TurnSpent
+	// recordOwed says the change moved the open turn's record.
+	recordOwed bool
 }
 
 // takeChange applies a change to WS from ORIGIN and publishes what it moved, all
@@ -321,6 +329,7 @@ func (r *resolver) takeChange(ws ids.WorkspaceID, origin viewbind.Origin, apply 
 	usageBefore, generationBefore, armBefore := s.usage, s.usage.generation, s.usage.arm()
 	apply(s)
 	var c takenChange
+	c.recordOwed = r.noteTurnRecord(s)
 	if edge, ok := servedEdge(ws, blockBefore, s, r.logOf(ws, s)); ok {
 		c.served = []vendorServed{edge}
 	}
@@ -764,6 +773,15 @@ func (r *resolver) AckTurn(ws ids.WorkspaceID) {
 // from now when the daemon holds no row for it. OPEN is the main agent's items
 // of the turn the shim states still open (restoreOpenActivity).
 func (r *resolver) OnTurnRunningAtAttach(ws ids.WorkspaceID, turn ids.TurnID, startedAt *time.Time, open []*conversationv1.SessionOpenActivity) {
+	// READ BEFORE THE LOCK: the record the predecessor kept is this turn's
+	// context baseline and alarm (turnrecord.go).
+	record := r.loadTurnRecord(ws, turn)
+	var stoodAt *time.Time
+	defer func() {
+		if stoodAt != nil {
+			r.recoverRunningTurn(ws, turn, *stoodAt, record)
+		}
+	}()
 	r.mutateFrame(ws, "daemon.footer.on_turn_running_at_attach", logsite.Msg("the footer took a turn the adopted shim is running"),
 		dlog.Context{"turn_id": string(turn), "row_known": startedAt != nil, "open_activity": len(open)}, func(s *wsState) {
 			if s.turn != nil {
@@ -776,6 +794,10 @@ func (r *resolver) OnTurnRunningAtAttach(ws ids.WorkspaceID, turn ids.TurnID, st
 				at = *startedAt
 			}
 			r.applyTurnStarted(ws, s, &TurnStarted{ID: turn, At: at, Act: ActPrompt})
+			if record != nil {
+				r.restoreTurnRecord(ws, s, record)
+			}
+			stoodAt = &at
 			s.sawActivity = true
 			r.restoreOpenActivity(ws, s, open)
 		})
@@ -894,6 +916,7 @@ func (r *resolver) applyTurnStarted(ws ids.WorkspaceID, s *wsState, turn *TurnSt
 	s.retrying = nil
 	r.startTurnMotion(s)
 	s.tok.reset(liveDetachedAgents(s))
+	s.tok.turn = turn.ID
 	r.cancelMomentary(s)
 }
 

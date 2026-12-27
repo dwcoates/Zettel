@@ -102,7 +102,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 					pageEntry{turn: "turn-2", agent: mainAgent, unit: "u-2", usage: usage(90_000, 10_000, 0, 500, 0)},
 				))
 			},
-			want: "18.2k in",
+			want: "18.2k new input",
 		},
 		{
 			name: "an older turn on the page is not counted",
@@ -112,7 +112,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 					pageEntry{turn: "turn-1", agent: mainAgent, unit: "u-1", usage: usage(0, 40_000, 0, 0, 0)},
 				))
 			},
-			want: "18.2k in",
+			want: "18.2k new input",
 		},
 		{
 			name: "another agent's frame on the page is left out",
@@ -122,7 +122,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 					pageEntry{turn: "turn-2", agent: mainAgent, unit: "u-2", usage: usage(0, 18_200, 0, 0, 0)},
 				))
 			},
-			want: "18.2k in",
+			want: "18.2k new input",
 		},
 		{
 			name: "an entry naming no turn is skipped",
@@ -132,7 +132,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 					pageEntry{turn: "turn-2", agent: mainAgent, unit: "u-2", usage: usage(0, 18_200, 0, 0, 0)},
 				))
 			},
-			want: "18.2k in",
+			want: "18.2k new input",
 		},
 		{
 			name: "a newest turn that stated no usage leaves the cell idle",
@@ -171,7 +171,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 				h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
 				h.r.OnHistoryPage(testWS, mainAgent, restoringPage())
 			},
-			want: "1k in",
+			want: "1k new input",
 		},
 		{
 			name: "the next submission clears the restored figure",
@@ -179,7 +179,7 @@ func TestARelaunchedDaemonStandsTheLastTurnsFigure(t *testing.T) {
 				h.r.OnHistoryPage(testWS, mainAgent, restoringPage())
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			},
-			want: "0 in",
+			want: "0 new input",
 		},
 	}
 	for _, tt := range tests {

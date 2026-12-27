@@ -275,6 +275,12 @@ type options struct {
 	// turnSpent is told what each main turn spent at its end
 	// (WithTurnSpent); nil tells no one.
 	turnSpent func(ws ids.WorkspaceID, spent TurnSpent)
+	// turnRecords keeps the open turn's record durable (WithTurnRecords);
+	// nil keeps none.
+	turnRecords TurnRecords
+	// turnHistory is what a running turn's usage is read back from
+	// (WithTurnHistory); nil reads nothing back.
+	turnHistory TurnHistory
 }
 
 // WithTurnSpent sets who is told, off the resolver's lock, what each main
