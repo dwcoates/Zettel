@@ -6,6 +6,8 @@
 package figures
 
 import (
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -41,4 +43,28 @@ func scale(n uint64, unit float64) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSuffix(rendered, ".0"), true
+}
+
+// ParseTokens reads a figure Tokens rendered back into the count it states,
+// exact to the figure's own rounding (one fractional digit of its unit). A
+// text Tokens never renders is an error.
+func ParseTokens(text string) (uint64, error) {
+	digits, unit := text, 1.0
+	if scaled, ok := strings.CutSuffix(text, "k"); ok {
+		digits, unit = scaled, 1_000
+	} else if scaled, ok := strings.CutSuffix(text, "M"); ok {
+		digits, unit = scaled, 1_000_000
+	}
+	value, err := strconv.ParseFloat(digits, 64)
+	if err != nil {
+		return 0, fmt.Errorf("figures: %q is no token figure: %w", text, err)
+	}
+	if !(value >= 0 && value < math.MaxUint32) {
+		return 0, fmt.Errorf("figures: %q is no token figure", text)
+	}
+	n := uint64(math.Round(value * unit))
+	if Tokens(n) != text {
+		return 0, fmt.Errorf("figures: %q is not how a token figure of %d is rendered", text, n)
+	}
+	return n, nil
 }

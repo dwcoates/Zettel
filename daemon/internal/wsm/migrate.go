@@ -534,6 +534,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: a nullable column the previous build never names
 	// (footerturn.go).
 	{To: 282, Name: "footer_turn", Kind: MigrationAdditive, DDL: footerTurnDDL},
+	// IT IS ADDITIVE: stored token figures gain the band the previous build
+	// draws (retiredtokenheat.go).
+	{To: 283, Name: "durable_rows_token_heat_band", Kind: MigrationAdditive, Rewrite: bandStoredTokenHeatRows},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

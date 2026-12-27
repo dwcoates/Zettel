@@ -104,6 +104,11 @@ up for EVERY breaking change and ONLY for one:
   removed without `reserved`, anything an older peer would misread.
 - Not breaking, so the version stays: a new message, field or oneof arm, and a
   field retired with `reserved`. These are frequent and are hot reloaded.
+- A field retired in a message `frontend.v1.FeedRow` reaches also owes the
+  stored feed rows a layout step that rewrites them, or they are drawn nowhere
+  after the next boot. `TestEveryRetiredFeedFieldAnswersForItsStoredRows`
+  (`daemon/internal/wsm/retiredfields_test.go`) fails until the retirement names
+  its step.
 - A version change is never hot reloaded: a deploy that finds one is blocked,
   and the footer asks for a full Emacs restart.
 - The daemon database follows the same rule with its `wsm schema version`

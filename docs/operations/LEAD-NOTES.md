@@ -173,7 +173,9 @@ Its brief names this file, and it is the lead's to write.
   second landing.
 - A `daemon.feed.durable` record "a durable row carries fields this build has
   no descriptor for" after a landing that retires a proto field means that
-  landing's layout row edit missed a stored shape; the fix is a NEW additive
+  landing's layout row edit missed a stored shape (since
+  2026-12-27 `wsm.TestEveryRetiredFeedFieldAnswersForItsStoredRows` fails a
+  landing that names no step at all); the fix is a NEW additive
   layout step with a row edit (the stamp already stands past the landing's
   step), never an edit of the landed step. The same holds for a
   `daemon.wsm.turn_starts` refusal naming a retired `PROMPT_ORIGIN_*`: the

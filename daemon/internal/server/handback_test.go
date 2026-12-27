@@ -241,26 +241,31 @@ func TestAHandedBackConnectionLeavesItsSocketToTheNextDaemon(t *testing.T) {
 	}
 }
 
+// announcedRead is a connection whose one Read closes ENTERED as it begins,
+// once the sharedConn over it has marked itself reading. The sharedConn's own
+// cond cannot say so: it is signaled when a Read ends, never when one begins.
+type announcedRead struct {
+	*net.TCPConn
+	entered chan struct{}
+}
+
+func (a *announcedRead) Read(p []byte) (int, error) {
+	close(a.entered)
+	return a.TCPConn.Read(p)
+}
+
 func TestAReadInTheKernelIsCutAndTheConnectionHandedBack(t *testing.T) {
 	// Arrange: the server is blocked reading a connection its client has not
 	// written to yet.
 	client, accepted := tcpPair(t)
-	c := newSharedConn(accepted)
+	kernel := &announcedRead{TCPConn: accepted.(*net.TCPConn), entered: make(chan struct{})}
+	c := newSharedConn(kernel)
 	readErr := make(chan error, 1)
-	inKernel := make(chan struct{})
-	go func() {
-		c.mu.Lock()
-		for !c.reading {
-			c.cond.Wait()
-		}
-		c.mu.Unlock()
-		close(inKernel)
-	}()
 	go func() {
 		_, err := c.Read(make([]byte, 1))
 		readErr <- err
 	}()
-	<-inKernel
+	<-kernel.entered
 	var next net.Conn
 
 	// Act
