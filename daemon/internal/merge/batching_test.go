@@ -625,7 +625,7 @@ func TestTheRosterDrawsEachBatchWhereItStands(t *testing.T) {
 		want  rosterBatch
 	}{
 		{name: "at the head", mode: mergestate.QueueBatching{Batch: &atHead}, ws: "ws-a", want: rosterBatch{step: mergeapi.BatchRunning}},
-		{name: "at the head, held for the last deploy with its tests passed", mode: mergestate.QueueBatching{Batch: &passed}, view: batchView{hold: batchHold{deploy: true}}, ws: "ws-a", want: rosterBatch{step: mergeapi.BatchWaiting}},
+		{name: "at the head, held for the last deploy with its tests passed", mode: mergestate.QueueBatching{Batch: &passed}, view: batchView{hold: batchHold{deploy: true}}, ws: "ws-a", want: rosterBatch{step: mergeapi.BatchRunning}},
 		{name: "behind the head, rebased", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{behind}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchWaiting, mediator: "m-b"}},
 		{name: "behind the head, not rebased yet", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchRebasing}},
 		{name: "behind the head, resolving a conflict", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b",

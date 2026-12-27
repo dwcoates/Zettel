@@ -331,7 +331,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 		// the header (deployWord). A landed batch's merges wait only for their
 		// turn to conclude, and are drawn as any merge in line.
 		place := 0
-		batch := r.batchAt(q)
+		batch := r.batchProgress(q)
 		for i, entry := range q.line {
 			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
 				out.standBatched(repo, i, entry, batch)
@@ -345,11 +345,12 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 				continue
 			}
 			progress := r.mergeProgress(entry.Workspace)
-			// A DEPLOY CHECK'S HOLD SUSPENDS A MERGE AT ITS STEP, where it does
-			// nothing until the check ends: it is drawn waiting, never at work
-			// (owner ruling, 2026-12-25). A pause is drawn over the hold, by the
-			// record's paused mark.
-			if q.deployCheck != nil && q.pause == nil {
+			// THE MERGE AT THE HEAD IS DRAWN ACTIVE WHATEVER HOLDS IT (owner
+			// ruling, 2026-12-27). A DEPLOY CHECK'S HOLD SUSPENDS EVERY OTHER
+			// MERGE AT ITS STEP, where it does nothing until the check ends: it is
+			// drawn waiting, never at work (owner ruling, 2026-12-25). A pause is
+			// drawn over the hold, by the record's paused mark.
+			if i > 0 && q.deployCheck != nil && q.pause == nil {
 				out.standings[entry.Workspace] = greyStanding(repo, progress, i)
 				continue
 			}
@@ -529,33 +530,23 @@ func activeStanding(repo ids.RepoID, seq, progress int) queueStanding {
 		Standing: &frontendv1.RosterRowQueue_Active{Active: &frontendv1.RosterRowQueueActive{}}}}
 }
 
-// batchAt is where the batch at a queue's head stands, and whether the queue is
-// at work on it.
-type batchAt struct {
-	progress int
-	active   bool
-}
-
-// batchAt is where the batch at Q's head stands: the step of the merge of it
-// that runs, held by the queue's pause or its deploy check.
-func (r *resolver) batchAt(q repoQueue) batchAt {
-	progress, repairing := mergerecord.Progress(nil), false
+// batchProgress is how far along the batch at Q's head stands: the step of the
+// merge of it that runs.
+func (r *resolver) batchProgress(q repoQueue) int {
 	for _, entry := range q.line {
 		if entry.Admitted && entry.Batch == BatchRunning {
-			progress = r.mergeProgress(entry.Workspace)
-			repairing = mergerecord.Repairing(r.state.workspace(entry.Workspace).merge.record)
-			break
+			return r.mergeProgress(entry.Workspace)
 		}
 	}
-	return batchAt{progress: progress, active: !repairing && q.pause == nil && q.deployCheck == nil}
+	return mergerecord.Progress(nil)
 }
 
 // standBatched gives ENTRY, a merge of a batch of REPO's queue, its standing, and
 // the batch's to its mediator: THE MEDIATOR'S ROW ALONE IS PURPLE (owner ruling,
 // 2026-12-25), so its merges are drawn grey beneath it. A batch with no
 // mediator has no row of its own, and each of its merges draws the batch's standing.
-func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) {
-	standing := batchStanding(repo, seq, entry, at)
+func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, progress int) {
+	standing := batchStanding(repo, seq, entry, progress)
 	if entry.Mediator == "" {
 		q.standings[entry.Workspace] = standing
 		return
@@ -572,19 +563,16 @@ func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at 
 }
 
 // batchStanding is the standing of ENTRY's batch, drawn by the batch's
-// mediator, or by each of its merges when it has none. ONLY THE BATCH THE QUEUE
-// WORKS ON IS PURPLE (owner ruling, 2026-12-25): one whose tests are fixed,
-// whose conflict is resolved, that is rebased behind the head or that waits is
-// grey. AT is where the batch at the head stands (resolver.batchAt).
-func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) queueStanding {
+// mediator, or by each of its merges when it has none. ONLY THE BATCH AT THE
+// HEAD IS PURPLE, AND IT ALWAYS IS (owner ruling, 2026-12-27): under test, with
+// its tests or a conflict being repaired, paused or held for the last deploy. A
+// batch behind it is grey. PROGRESS is how far along the batch at the head
+// stands (resolver.batchProgress).
+func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, progress int) queueStanding {
 	var standing queueStanding
 	switch entry.Batch {
 	case BatchRunning:
-		if at.active {
-			standing = activeStanding(repo, seq, at.progress)
-		} else {
-			standing = greyStanding(repo, at.progress, seq)
-		}
+		standing = activeStanding(repo, seq, progress)
 	case BatchFixingTests, BatchRebasing, BatchResolvingConflicts, BatchWaiting:
 		standing = greyStanding(repo, 0, seq)
 	default:

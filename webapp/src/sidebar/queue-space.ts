@@ -8,7 +8,8 @@
  *
  *   - on a member's row, its standing (frontend.v1.RosterRow.queue): a
  *     waiting merge's place before its name, an active one's one word after
- *     it, purple while the queue is at work on it and grey otherwise, and an
+ *     it, purple at the head of the queue and grey where the queue does nothing
+ *     for it, and an
  *     evicted one's word and re-enqueue control, its discard in the row's
  *     menu, drawn with its own family rather than in this space;
  *   - on the header, the merge glyph that pauses or resumes the queue, the

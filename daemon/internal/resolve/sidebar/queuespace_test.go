@@ -112,7 +112,7 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 		check *sidebar.DeployCheckHold
 		want  string
 	}{
-		{name: "a merge suspended at its step by a deploy check waits", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "awaiting repair"},
+		{name: "the merge at the head stays active in a queue held for its deploy check", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "active"},
 		{name: "a pause is drawn over the deploy check's hold", ws: "w-testing", pause: &mergestate.MergeQueuePause{}, check: &sidebar.DeployCheckHold{}, want: "active"},
 		{name: "a merge at work is active", ws: "w-testing", want: "active"},
 		{name: "a merge resolving its conflicts is active", ws: "w-rebasing", want: "active"},
@@ -140,6 +140,33 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 	}
 }
 
+func TestADeployChecksHoldSuspendsOnlyTheMergesBehindTheHead(t *testing.T) {
+	tests := []struct {
+		name string
+		ws   ids.WorkspaceID
+		want string
+	}{
+		{name: "the merge at the head", ws: "w-testing", want: "active"},
+		{name: "a merge at its step behind the head", ws: "w-wait-1", want: "awaiting repair"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			r.SetRegistry(newQueueFixture().reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{DeployCheck: &sidebar.DeployCheckHold{},
+				Line: []sidebar.QueueEntry{{Workspace: "w-testing", Admitted: true}, {Workspace: "w-wait-1", Admitted: true}}})
+
+			// Assert
+			if got := standingName(openRowOf(t, latest(t, r), tt.ws).GetRow().GetQueue()); got != tt.want {
+				t.Fatalf("standing = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAMergeInABatchStandsWhereTheBatchStands(t *testing.T) {
 	tests := []struct {
 		name string
@@ -154,10 +181,10 @@ func TestAMergeInABatchStandsWhereTheBatchStands(t *testing.T) {
 		{name: "being rebased", step: sidebar.BatchRunning, at: mergefacts.StepRebasing, want: "active"},
 		{name: "between two of its merges", step: sidebar.BatchRunning, want: "active"},
 		{name: "being tested", step: sidebar.BatchRunning, at: mergefacts.StepTesting, want: "active"},
-		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: mergefacts.StepTesting, pause: &mergestate.MergeQueuePause{}, want: "awaiting repair"},
-		{name: "held for the last deploy", step: sidebar.BatchRunning, at: mergefacts.StepTesting, check: &sidebar.DeployCheckHold{}, want: "awaiting repair"},
-		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: mergefacts.StepConflictResolution, want: "awaiting repair"},
-		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: mergefacts.StepFixing, want: "awaiting repair"},
+		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: mergefacts.StepTesting, pause: &mergestate.MergeQueuePause{}, want: "active"},
+		{name: "held for the last deploy", step: sidebar.BatchRunning, at: mergefacts.StepTesting, check: &sidebar.DeployCheckHold{}, want: "active"},
+		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: mergefacts.StepConflictResolution, want: "active"},
+		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: mergefacts.StepFixing, want: "active"},
 		{name: "with the lead for its tests while another runs", step: sidebar.BatchFixingTests, want: "awaiting repair"},
 		{name: "waiting", step: sidebar.BatchWaiting, want: "awaiting repair"},
 		{name: "rebased behind the head", step: sidebar.BatchRebasing, want: "awaiting repair"},
@@ -224,7 +251,7 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 		{name: "at work", at: mergefacts.StepTesting, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
 			wantMediator: "active", wantMember: "awaiting repair"},
 		{name: "with a conflict to resolve", at: mergefacts.StepConflictResolution, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
-			wantMediator: "awaiting repair", wantMember: "awaiting repair"},
+			wantMediator: "active", wantMember: "awaiting repair"},
 		{name: "out of line", queue: sidebar.MergeQueue{Remediating: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchFixingTests), mediated("w-testing", sidebar.BatchFixingTests)}},
 			wantMediator: "awaiting repair", wantMember: "awaiting repair"},
 	}

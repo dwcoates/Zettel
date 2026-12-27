@@ -2380,8 +2380,10 @@ bubble a batch's merges share),
   lead's next request says why. A batch of one fails as any merge does.
 - **A BATCH IS ONE ROW IN THE SIDEBAR**, its mediator's, with its merges folded
   beneath it, or, for a batch of one, its merge's own. Only that row carries a
-  purple word, and only while the queue is at work on the batch (rebasing, testing, landing); in repair or waiting it is grey,
-  as its merges' words always are.
+  purple word, and the row of the batch at the head always does, whatever the
+  batch does there (testing, repair, a pause or a deploy check's hold; owner
+  ruling, 2026-12-27). A batch behind the head is grey, as a batch's merges'
+  words always are.
 - **A BATCH HAS ONE MERGE BUBBLE**, its mediator's (owner ruling, 2026-12-25): each
   of its merges opens that one in place of its own
   (`frontend.v1.FeedMergeHead.shared_bubble`), so all read the same. Every tab a
