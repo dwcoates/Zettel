@@ -660,7 +660,8 @@ hand any more:
   and every surface draws the band through `heatColor` (`src/heat.ts`): the
   topbar's context figure (inline, so no stylesheet rule can override it), the
   footer's token count, the response's hover stamp, the sidebar row's duration
-  and the cold gate's figure. No surface re-derives a threshold. A percentage is
+  and the cold gate's figure. The sidebar row's duration alone takes no color
+  for a green count (owner, 2026-12-27). No surface re-derives a threshold. A percentage is
   not a token count: a footer percentage is painted by `pressurePercentColor`
   (`src/pressure-color.ts`) over `src/percent-gradient.ts`.
   `test/bubble/consolidation.test.ts` fails any bubble, box, body, wrap, paint,

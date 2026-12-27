@@ -71,6 +71,7 @@ import type {
 import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { formatTickedAge } from "../duration.js";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { heatColor } from "../heat.js";
 import { sameLocalDate } from "../clock.js";
 import { liveElapsedReading, settledElapsedClock } from "../elapsed-clock.js";
@@ -436,12 +437,16 @@ export function drawRosterRow(
     duration.setAttribute("data-open-owned-pull-request", "");
   }
   // THE CONTEXT'S SIZE INKS THE DURATION, in the color the topbar chip gives
-  // the same count (owner request, 2026-11-21; every size since 2026-12-27).
-  // Absent means no size is known, and the ordinary ink. Inline, so it wins
-  // over the green an open pull request gives.
+  // the same count (owner request, 2026-11-21), but NEVER IN GREEN (owner
+  // request, 2026-12-27): a green size, like an unknown one, leaves the
+  // duration the ink it has. Inline, so it wins over the green an open pull
+  // request gives.
   if (u.contextHeat !== undefined) {
-    duration.setAttribute("data-context-heat", "");
-    duration.style.color = drawRosterRowContextHeat(u.contextHeat, `${path}.contextHeat`);
+    const color = drawRosterRowContextHeat(u.contextHeat, `${path}.contextHeat`);
+    if (color !== undefined) {
+      duration.setAttribute("data-context-heat", "");
+      duration.style.color = color;
+    }
   }
   line.appendChild(duration);
   const target: VerbTarget = { sc, workspace, name, kind: "workspace" };
@@ -761,10 +766,13 @@ export function drawRosterRowOpenOwnedPullRequest(u: RosterRowOpenOwnedPullReque
 
 /**
  * The CONTEXT-HEAT marker: the workspace's context size is known. Answers the
- * color the duration wears for it.
+ * color the duration wears for it, and `undefined` for the green band, which
+ * the duration does not wear.
  */
-export function drawRosterRowContextHeat(u: RosterRowContextHeat, path: string): string {
-  return heatColor(requireMessage(u.heat, `${path}.heat`), `${path}.heat`);
+export function drawRosterRowContextHeat(u: RosterRowContextHeat, path: string): string | undefined {
+  const heat = requireMessage(u.heat, `${path}.heat`);
+  const color = heatColor(heat, `${path}.heat`);
+  return heat.band === TokenHeatBand.GREEN ? undefined : color;
 }
 
 /**
