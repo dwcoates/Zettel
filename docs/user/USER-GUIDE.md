@@ -1107,7 +1107,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Picking one shows it in every workspace's page; the other two are not drawn at all.
   - Nothing switches back to Open on its own, not even when the focus leaves the sidebar.
   - The heading never folds.
-  - The merge queue stays drawn below whichever section is shown.
+  - The merge queues are part of "Open", so they are drawn only while it is the section shown.
   - While Recently Merged or Backlog is shown, its rows carry the numbers `M-<number>` selects them by, in the tab number's place; the open workspaces then show no number, and their tabs stay on the tab bar.
 - **Every section draws a workspace the same way.**
   - Its status mark, its name and its duration, with the markers its state carries.
@@ -1117,19 +1117,17 @@ The top bar's phone chip, on the left after the account and just left of the wif
     - in "BACKLOG" it shows the workspace again, then selects it;
     - on a merged workspace it offers "Reopen" and "Reopen and revert the merge".
 - **The sidebar itself never scrolls; a section too long for its room scrolls its own rows.**
-  - The section shown takes the room first, down to the merge queue's share below it.
-  - Dragging the rule above the merge queue moves room between the two; the section shown is never sized itself.
+  - The section shown takes the whole of that room.
 - **`SPC j R` sends every backlogged workspace one keep-alive.**
   - A backlogged workspace's cache is otherwise left to lapse, and its session stops when it does.
   - The keep-alive moves each lapse later.
   - The echo area counts the keep-alives sent and names each workspace that got none, with why.
-- **A click on the merge queue's heading folds or unfolds it.**
-  - Every workspace's page shows the same folds.
 - **A repository, a subsection and a workspace with children are each a space, and one click rule selects and folds every one.**
-  - A click on a repository's or a subsection's header that is not selected selects it: its agent's feed shows, and the header takes the selected row's highlight.
+  - A click on a repository's, a subsection's or a merge queue's header that is not selected selects it: its agent's feed shows, and the header takes the selected row's highlight.
   - A click on the selected header folds the space, and a second click unfolds it.
   - A workspace with children folds the same way: click it once to select it, then again to fold or unfold its children.
   - A space with nothing in it does not fold: a click on it while it is selected selects it again.
+  - Every workspace's page shows the same folds.
   - Any space folds, the one holding the workspace you are in included: folding it selects the space itself.
     - Folding stands the hidden workspaces' sessions down and hides their tabs.
   - A workspace's status dot is not a control: clicking it neither selects nor folds.
@@ -1139,7 +1137,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Shift-clicking the selected space narrows to it too, and never folds it.
   - A repository's own workspaces stand at its left edge, level with its subsections' headers, and always above all its subsections; a subsection's workspaces, and a workspace's children, stand one step in under it, along a line.
     - Dragging reorders a repository's own workspaces among themselves and its subsections among themselves; a workspace dropped on a subsection joins it.
-  - A subsection, the one-shots space and the merge queue show how many workspaces they hold after their name, folded or not, as in "Release notes 2"; a repository shows no count.
+  - A subsection, the one-shots space and the merge queue show how many of their workspaces a fold hides after their name, as in "Release notes (2)"; none hidden shows no count, and a repository shows none.
   - A folded space (a repository, a subsection, the one-shots space or the merge queue) always has its name struck through, even when its fold hides nothing.
   - A folded workspace with children always has its name struck through too, even when its fold hides nothing.
     - While its fold hides a workspace, it also shows "(N)" beside its name: the workspaces its fold hides, at every depth, a hidden child's own hidden children included.
@@ -1150,34 +1148,42 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Its heading opens no section menu, and nothing in the rail folds, until then.
 - **"OPEN" shows how many workspaces it lists, folded or not.**
   - The number counts every row, children of other workspaces included, and the rows of a folded repository too.
-- **"DEPLOYS", below "OPEN", shows every repository's merge queue, then what recently deployed.**
-  - The queues are listed under "DEPLOY QUEUE", which shows even while no merge is queued.
-  - Each repository with a merge in its queue is listed under its name, between two grey rules.
-    - The number beside the name counts the merges in that repository's line.
-    - A repository leaves the list as soon as its line is empty.
-    - The merge at the head comes first, as a small merge bubble: its stages and the step it stands on.
-    - Each waiting merge follows, in the order it will run.
-    - Clicking a merge selects its workspace and opens the merge's bubble.
-    - Dragging a waiting merge to another place in its line moves it there.
-    - Each merge that left the queue without landing (evicted, failed, or stopped by a restart) follows, marked `evicted`.
-      - `merge-queue status` still names the exact cause.
-      - A merge is left out once any of its branch's commits is on master, by ancestry or as an equivalent patch, or once its branch is gone; its request stays and can still be requeued by name.
-      - Its request stays: its branch, changelog line, requested major version, hooks and cleanup are kept.
-      - `↺` puts it back in line, at the back, as itself; no new workspace is made.
-      - `✕` discards it; the worktree it asked to clean up is removed when it holds no uncommitted changes. No branch is deleted.
-      - A repository with only such merges is still listed.
-  - A paused queue shows on its own repository.
-    - The repository's name turns red, and its merge icons amber.
-    - The head's clock stops at the moment of the pause.
-    - The head's running stage shows a still grey dot once nothing of its work runs.
-    - Resting the pointer on the name says who paused the queue and how long ago.
-    - Clicking the name resumes the queue.
-  - The workspaces that merged recently are listed below a grey rule, under "RECENTLY DEPLOYED".
-    - The number beside "RECENTLY DEPLOYED" counts today's merges.
-    - Its workspaces show while it is the section shown, picked from the section heading's menu.
-    - Selecting a workspace, or a selected workspace's landing, backlogging or reopening, moves the shown section to the one that workspace is in, so the selected workspace is always drawn selected.
-    - Picking another section by hand while a workspace is selected shows it until the next such move.
-  - The "DEPLOYS" heading is always purple.
+- **Each repository's merge queue is a space at the bottom of that repository in "OPEN", headed "Merge queue".**
+  - A ring is drawn around its header and its rows, purple while the queue runs and orange while it is held.
+  - It is drawn only while it holds a merge's row, while the queue is paused or its deploy check holds it, or while that check is escalated to you.
+  - Its header selects and folds like any other space's.
+- **The merges in line are workspace rows under the header.**
+  - The merges being worked on come first, the one furthest along highest, then the waiting ones in the order they will run.
+  - A merge being worked on says what it is doing after its name, such as "testing".
+    - The word is purple while the queue is at work on the merge, and grey while it is not.
+  - A waiting merge shows its place in line before its name.
+    - Dragging a waiting row among the waiting rows moves its merge in the line.
+  - A batch of merges is one row, with its merges folded beneath it.
+  - A landed merge leaves the space, and its workspace is listed under "Recently Merged".
+  - A click on a row selects its workspace, as any row's does.
+  - A workspace whose pull request is in a GitHub merge queue stays in its own place, with its place in that queue before its name, as in "#2 of 5".
+- **A merge that left the queue without landing (evicted, failed, or stopped by a restart) is marked `evicted` on its workspace's row, in the workspace's own place.**
+  - `merge-queue status` names the exact cause.
+  - A merge is left unmarked once any of its branch's commits is on master, by ancestry or as an equivalent patch, or once its branch is gone; its request stays and can still be requeued by name.
+  - Its request stays: its branch, changelog line, requested major version, hooks and cleanup are kept.
+  - `↻` on the row puts it back in line, at the back, as itself; no new workspace is made.
+    - While the workspace waits at its cold gate, `↻` selects it instead, so the gate can be answered.
+  - "discard merge" in the row's menu ends the request; the workspace, its worktree and its branch stay.
+- **The merge glyph on the header pauses or resumes the queue.**
+  - A paused queue's ring and header turn orange, and one "paused" mark stands in the ring's top right corner.
+  - Resting the pointer on the glyph says who paused the queue and how long ago, and what a click does.
+  - A queue held only for its deploy check looks paused too.
+    - The merge queue lead's approval releases it, and a click on the glyph pauses the queue.
+- **The header also says what the queue's last deploy is at, and when its last merge landed.**
+  - The deploy reads "deploying", "checking deploy", "fixing deploy" or "testing deploy fix" while it holds the queue.
+  - A deploy check escalated to you shows "release" on the header, which releases it.
+  - "last merge 5m 30s ago - 3 today" stands under the name.
+    - A click on the duration selects the workspace whose merge that was.
+    - A click on "3 today" shows "Recently Merged".
+- **"Recently Merged" lists the merged workspaces, grouped by repository.**
+  - A click on a repository's header folds or unfolds its group.
+  - Selecting a workspace, or a selected workspace's landing, backlogging or reopening, moves the shown section to the one that workspace is in, so the selected workspace is always drawn selected.
+  - Picking another section by hand while a workspace is selected shows it until the next such move.
 - **The time at the right of an open workspace's row is its running turn's duration.**
   - It reads the same number as the footer's turn clock.
   - It takes the color of the workspace's context size once that size is past green: yellow, orange or red.
@@ -1219,7 +1225,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
 - **Drag a workspace's row to move it.**
   - Drop it among the repository's own rows, just above a subsection included, or into any of its subsections, an empty one included.
   - While the row is over a subsection, the subsection lights up: dropping there files the workspace into it.
-  - A row in a repository's merge queue subsection does not drag, and nothing is dropped into it: the queue's order is changed in "DEPLOYS".
+  - In a repository's merge queue only a waiting merge's row drags, to reorder the line, and nothing is dropped into the queue.
   - The "One-shots" and merge queue subsections stay where the daemon draws them: their headers do not drag.
   - Drop it on the middle of another workspace's row to make it that workspace's child.
     - The row it would join lights up the same way, and the dragged row stands among that row's children.
