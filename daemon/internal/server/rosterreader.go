@@ -23,16 +23,22 @@ func rosterTrimFor(req *zettelv1.WatchWorkspaceRosterRequest) rosterTrim {
 }
 
 // trimForEditor clears the fields only a sidebar draws, the list
-// zettel.v1.WatchWorkspaceRosterReaderEditor states. The daemon publishes a
-// roster whenever a fold covers a row, several times
-// a minute, and each such tree cost the editor a walk of every workspace for a
-// value it never read.
+// zettel.v1.WatchWorkspaceRosterReaderEditor states, so a change to nothing but
+// these costs the editor no walk of every workspace. A ROW'S FOLD COVER ARM IS
+// KEPT: the editor's workspace chords pass over the rows a fold hides, and only
+// the arm says which those are. Its drawn_if_covered paints a sidebar's fold
+// gesture and is cut.
 func trimForEditor(tree *frontendv1.WorkspaceRoster) {
 	tree.ColdGates = nil
 	if backlog := tree.GetBacklog(); backlog != nil {
 		backlog.Spaces = nil
 	}
 	for _, row := range rosterwalk.OpenRows(tree) {
-		row.FoldCover, row.FoldHides = nil, nil
+		row.FoldHides = nil
+		// A new message, because the cover is shared with the resolver's roster
+		// (rosterTrim).
+		if cover := row.FoldCover; cover != nil {
+			row.FoldCover = &frontendv1.RosterOpenRowFoldCover{Cover: cover.Cover}
+		}
 	}
 }

@@ -1444,8 +1444,8 @@ drawn order; BLOCKS are
 its children of other repositories, one `RosterOpenRowRepositoryBlock' per
 repository, drawn after CHILDREN.  FOLD is set exactly when the row has a
 child of either kind, and folds them all.  COVER is the row's standing under
-the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover'), nil in
-every tree the daemon sends an editor, as HIDES is
+the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover'), whose
+`:drawn-if-covered' is nil in every tree the daemon sends an editor
 \(`zettel.v1.WatchWorkspaceRosterReaderEditor').  HIDES is the
 row's fold indicator (`zettel-workspace-wire-decode-roster-fold-hides'), nil
 unless its collapsed children fold hides a workspace.  SPACE is the space
