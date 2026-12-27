@@ -152,8 +152,7 @@ export type LifecycleConfig = Message<"repoconfig.v1.LifecycleConfig"> & {
   /**
    * Scripts run, in order, when the repository's queue FULLY DEPLETES: no
    * deploy waits in it or runs, it is not paused, and a deploy was admitted
-   * since these scripts last all succeeded (Zettel's: push master to
-   * origin as a release).
+   * since these scripts last all succeeded.
    *
    * THEY ARE OWED DURABLY from each deploy's admission, in the write that
    * admits it, so a restart between a landing and the queue emptying (the
