@@ -65,3 +65,44 @@ func TestTokensPicksTheUnitByTheRenderedValueAtTheMillionBoundary(t *testing.T) 
 		t.Fatalf("boundary = %q/%q, want %q/%q", below, at, "999.9k", "1M")
 	}
 }
+
+func TestParseTokensReadsBackEveryFigureTokensRenders(t *testing.T) {
+	tests := []struct {
+		text string
+		want uint64
+	}{
+		{text: "0", want: 0},
+		{text: "999", want: 999},
+		{text: "1k", want: 1_000},
+		{text: "18.2k", want: 18_200},
+		{text: "150.1k", want: 150_100},
+		{text: "999.9k", want: 999_900},
+		{text: "1M", want: 1_000_000},
+		{text: "2.4M", want: 2_400_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			// Act
+			got, err := ParseTokens(tt.text)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("ParseTokens(%q) = (%d, %v), want %d", tt.text, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseTokensRefusesATextTokensNeverRenders(t *testing.T) {
+	for _, text := range []string{"", "k", "many", "-1", "NaN", "Inf", "1e99", "1000k", "1.0k", "1.25k", "18.2k tokens"} {
+		t.Run(text, func(t *testing.T) {
+			// Act
+			got, err := ParseTokens(text)
+
+			// Assert
+			if err == nil {
+				t.Fatalf("ParseTokens(%q) = %d, want an error", text, got)
+			}
+		})
+	}
+}
