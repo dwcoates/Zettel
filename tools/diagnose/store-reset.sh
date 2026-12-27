@@ -38,7 +38,7 @@ die()  { echo "[store-reset] $*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
 Usage:
-  ZETTEL_STORE_RESET=1 bin/store-reset.sh [--keep-down]
+  ZETTEL_STORE_RESET=1 tools/diagnose/store-reset.sh [--keep-down]
 
 Stops the sidecar and the store, removes events.db, its -wal/-shm siblings
 and the copies a rewrite of it keeps, then starts the store, waits for its socket, and starts the
@@ -78,8 +78,8 @@ if [ "${ZETTEL_STORE_RESET:-}" != "1" ]; then
     die "refusing: this deletes every stored record. Re-run with ZETTEL_STORE_RESET=1 to confirm."
 fi
 
-# shellcheck source=lib-home.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-home.sh"
 ZETTEL_DIR="$(zettel_home)"
 STORE_DIR="$ZETTEL_DIR/store"
 STORE_DB="$STORE_DIR/events.db"
@@ -93,10 +93,10 @@ SOCK_MAX="${ZETTEL_STORE_SOCK_MAX:-180}"
 # `systemd --user' on Linux, each overridable (ZETTEL_LAUNCHCTL,
 # ZETTEL_SYSTEMCTL) so the hermetic harness substitutes its stub: reaching
 # the LIVE service manager from a test run is exactly what must never happen.
-# shellcheck source=lib-service.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-service.sh"
-# shellcheck source=lib-poll.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-poll.sh"
+# shellcheck source=../lib/lib-service.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-service.sh"
+# shellcheck source=../lib/lib-poll.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-poll.sh"
 SERVICE_PLATFORM="$(service_host_platform)" || die "this host has no service manager the reset drives"
 
 # STOP MEANS STOPPED. Both services are kept alive, so on macOS launchd

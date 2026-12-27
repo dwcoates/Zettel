@@ -3,11 +3,11 @@
 # shellcheck disable=SC2034  # the script that sources this reads what it sets
 EMACS_APP="/Applications/Zettel Emacs.app"
 SERVICE_PLATFORM=darwin
-HERE_MODULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-# shellcheck source=../../bin/lib-home.sh
-. "$HERE_MODULE/bin/lib-home.sh"
-# shellcheck source=../../bin/lib-service.sh
-. "$HERE_MODULE/bin/lib-service.sh"
+HERE_MODULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+# shellcheck source=../../tools/lib/lib-home.sh
+. "$HERE_MODULE/tools/lib/lib-home.sh"
+# shellcheck source=../../tools/lib/lib-service.sh
+. "$HERE_MODULE/tools/lib/lib-service.sh"
 
 say() { printf '[second-install %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf '[second-install %s] FAILED: %s\n' "$(date +%H:%M:%S)" "$*" >&2; exit 1; }

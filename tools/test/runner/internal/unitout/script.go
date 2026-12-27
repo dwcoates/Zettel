@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The lines a shell harness reports its cases on (bin/lib-harness-report.sh):
+// The lines a shell harness reports its cases on (tools/lib/lib-harness-report.sh):
 // a failed case's evidence follows it, indented eight spaces.
 var caseLine = regexp.MustCompile(`^  (PASS|FAIL): (.*)$`)
 
@@ -46,7 +46,7 @@ func NewCasesReader(suite string) Reader { return &casesReader{suite: suite} }
 // ParseHarnessCases reads a shell harness's cases. A case says its verdict only
 // once it has one, so a harness that died names no case it was running. A
 // harness that PASSED while it says a case failed is an error: its exit is
-// that of its cases (bin/lib-harness-report.sh).
+// that of its cases (tools/lib/lib-harness-report.sh).
 func ParseHarnessCases(suite string, out []byte, passed bool) ([]Test, error) {
 	return read(NewCasesReader(suite), out, passed)
 }
@@ -92,7 +92,7 @@ func (r *casesReader) Done(passed bool) ([]Test, error) {
 }
 
 // groupStartMarker and groupFailMarker are the lines a split harness
-// (bin/lib-test-split.sh) writes as a group starts and for a group that
+// (tools/lib/lib-test-split.sh) writes as a group starts and for a group that
 // recorded a failing case.
 const (
 	groupStartMarker = "TESTRUN-START "
@@ -193,8 +193,8 @@ func (r *groupsReader) Done(passed bool) ([]Test, error) {
 	return sortedByName(r.tests), nil
 }
 
-// sourceFailMarker opens the line a source check (bin/byte-compile.sh,
-// bin/shellcheck.sh) writes for a source that fails it: "FAIL: <file>".
+// sourceFailMarker opens the line a source check (tools/lint/byte-compile.sh,
+// tools/lint/shellcheck.sh) writes for a source that fails it: "FAIL: <file>".
 // sourceHeader opens what byte-compile says of one source.
 const (
 	sourceFailMarker = "FAIL: "

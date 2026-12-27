@@ -13,7 +13,7 @@ publisher's release pinned by sha256 in `src/metrics/requirements.json`
 (`install.release`), installed into `~/.local/bin`. A new version is a new pin
 for both machines, in one change.
 
-- `scrape.yml` is the scrape config, copied by `bin/requirements.sh` into
+- `scrape.yml` is the scrape config, copied by `tools/install/requirements.sh` into
   `$ZETTEL_HOME/metrics/scrape.yml`. Its only targets are the files
   each runtime advertises under `$ZETTEL_HOME/metrics/targets/`
   (`zettel/logging/metrics`): no runtime has a fixed port.
@@ -62,7 +62,7 @@ series a day), the same queries on each:
 - `daemon/reposcans` holds the entry to both rules.
 - A service already installed takes a changed flag at its next install, since
   no deploy restarts the metrics store:
-  `bin/requirements.sh install --only service-victoriametrics`.
+  `tools/install/requirements.sh install --only service-victoriametrics`.
 
 ## Where each series comes from
 

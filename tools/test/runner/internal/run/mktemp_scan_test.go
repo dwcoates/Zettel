@@ -23,7 +23,7 @@ func TestNoSuiteScriptMakesATempFileWithoutNamingItsParent(t *testing.T) {
 	// Arrange
 	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	var scripts []string
-	for _, dir := range []string{filepath.Join(module, "bin"), filepath.Join(module, "scripts"), filepath.Join(repo, ".githooks"), filepath.Join(repo, ".claude"), filepath.Join(repo, "bin")} {
+	for _, dir := range []string{filepath.Join(module, "tools", "*"), filepath.Join(module, "tools", "*", "*"), filepath.Join(repo, ".githooks"), filepath.Join(repo, ".claude"), filepath.Join(repo, "bin")} {
 		matches, err := filepath.Glob(filepath.Join(dir, "*.sh"))
 		if err != nil {
 			t.Fatal(err)

@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import { layerChunks, type ModuleGraph } from "./app-layers";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir } from "./vite-cache";
-import { zettelViteServer } from "../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../tools/build/vite-server.mjs";
 import { viteRegistryGuard } from "../../proto/ts/registry-guard.mjs";
 
 /**

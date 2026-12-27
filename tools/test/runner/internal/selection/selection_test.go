@@ -105,7 +105,7 @@ func TestResolveFindsTheSuiteThatOwnsEachTarget(t *testing.T) {
 		{name: "a rule test file", sel: ertAll("src/emacs/lisp/test-rules-scan.el"), want: "ert-rules"},
 		{name: "a rule test file by its bare name", sel: ertAll("test-rules-scan.el"), want: "ert-rules"},
 		{name: "the shared helpers", sel: ertAll("src/emacs/lisp/test-helpers.el"), want: "ert"},
-		{name: "a whole harness", sel: harness("bin/test-test-all.sh"), want: "orchestrator-harness"},
+		{name: "a whole harness", sel: harness("tools/test/test-test-all.sh"), want: "orchestrator-harness"},
 		{name: "a whole suite", sel: suiteSel("webapp"), want: "webapp"},
 	}
 	for _, tc := range cases {
@@ -139,7 +139,7 @@ func TestResolveRefuses(t *testing.T) {
 		{name: "a test saying neither whole nor subtests", req: request(goNamed("daemon", &testrunv1.TestSelectionGoTest{Name: "TestA"})), want: "neither whole nor which subtests"},
 		{name: "a vitest file naming an empty test", req: request(vitestNamed("src/webapp/src/a.test.ts", " ")), want: "names an empty test"},
 		{name: "a suite the roster lacks", req: request(goAll("daemon"), suiteSel("nope")), want: `suite "nope": no such suite`},
-		{name: "a script several suites run", req: request(harness("bin/coverage-honesty.sh")), want: "several suites run it (webapp-coverage-honesty, shim-coverage-honesty); select one by its suite"},
+		{name: "a script several suites run", req: request(harness("tools/test/coverage-honesty.sh")), want: "several suites run it (webapp-coverage-honesty, shim-coverage-honesty); select one by its suite"},
 		{name: "every suite beside a narrowed target", req: request(goAll("daemon"), everySuite()), want: "the request's one selection"},
 	}
 	for _, tc := range cases {
@@ -294,8 +294,8 @@ func TestNarrowRefuses(t *testing.T) {
 		{name: "a test the package does not define", sel: goNamed("daemon/internal/merge", whole("TestNope")), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "defines no test TestNope"},
 		{name: "a package with no tests", sel: goAll("daemon/internal/empty"), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "holds no test in it"},
 		{name: "a vitest file its suite does not run", sel: vitestNamed("src/webapp/src/nope.test.ts", "x"), suite: "webapp", units: suites.Units{Splits: []suites.Split{{Group: "webapp", Items: []string{"src/a.test.ts"}}}}, want: "its suite does not run it"},
-		{name: "groups of a harness that has none", sel: harness("bin/test-test-all.sh", "g"), suite: "orchestrator-harness", units: suites.Units{Atomic: []run.Spec{{Unit: sched.Unit{ID: "orchestrator-harness"}}}}, want: "has no groups to name"},
-		{name: "a group the harness does not list", sel: harness("bin/test-build-frontend.sh", "nope"), suite: "build-frontend-harness", units: suites.Units{Splits: []suites.Split{{Group: "build-frontend-harness", Items: []string{"a", "b"}}}}, want: "has no group nope"},
+		{name: "groups of a harness that has none", sel: harness("tools/test/test-test-all.sh", "g"), suite: "orchestrator-harness", units: suites.Units{Atomic: []run.Spec{{Unit: sched.Unit{ID: "orchestrator-harness"}}}}, want: "has no groups to name"},
+		{name: "a group the harness does not list", sel: harness("tools/build/test-build-frontend.sh", "nope"), suite: "build-frontend-harness", units: suites.Units{Splits: []suites.Split{{Group: "build-frontend-harness", Items: []string{"a", "b"}}}}, want: "has no group nope"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestNarrowRunsAWholeSuiteBesideANamedTestOfIt(t *testing.T) {
 
 func TestNarrowKeepsAWholeHarnessUnit(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(harness("bin/test-test-all.sh")), layout)
+	r, err := Resolve(request(harness("tools/test/test-test-all.sh")), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestNarrowKeepsAWholeHarnessUnit(t *testing.T) {
 
 func TestNarrowRunsNamedHarnessGroups(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(harness("bin/test-build-frontend.sh", "b")), layout)
+	r, err := Resolve(request(harness("tools/build/test-build-frontend.sh", "b")), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ func TestNarrowRunsNamedSourcesOfTheByteCompiler(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, err := Resolve(request(harness("bin/byte-compile.sh", tt.names...)), layout)
+			r, err := Resolve(request(harness("tools/lint/byte-compile.sh", tt.names...)), layout)
 			if err != nil {
 				t.Fatal(err)
 			}

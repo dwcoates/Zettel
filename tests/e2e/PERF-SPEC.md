@@ -1164,7 +1164,7 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    row sizes — but it is the mechanism row 3b's growth check exists to watch,
    and it should be a deliberate choice rather than an unnoticed one.
 
-10. `e2e` is in neither `bin/test-all.sh`'s `ALL_SUITES` nor
+10. `e2e` is in neither `tools/test/test-all.sh`'s `ALL_SUITES` nor
    `daemon/internal/workspace/merge/suiteselect.go`'s path map
    (`EMACS-LAYER-SPEC.md`, "Registration"). A perf phase added to a suite
    outside the merge gate is a perf phase that stops being true; whatever

@@ -236,7 +236,7 @@ func buildShimBundle(node string) (string, error) {
 const sdkProbe = "@anthropic-ai/claude-agent-sdk/package.json"
 
 // stageShimSiblings reproduces, beside the staged bundle, the sibling layout
-// bin/build-frontend.sh gives the production shim: a node_modules the bundle's
+// tools/build/build-frontend.sh gives the production shim: a node_modules the bundle's
 // runtime `require.resolve` walks into, and the package.json it reads its own
 // version from. Both are staged at BOTH levels the bundle can reach —
 // alongside main.js (Node's resolver walks up from the bundle's own

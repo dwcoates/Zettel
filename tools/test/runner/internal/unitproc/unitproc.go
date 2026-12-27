@@ -57,7 +57,7 @@ func withoutInstall(environ []string) []string {
 // A UNIT'S BASH NEVER WAITS TO WRITE ITS OWN HERE-DOCUMENT. Later versions
 // write a short one into a pipe before its reader starts, and that write never
 // returns when macOS, short of pipe memory, hands out a pipe smaller than the
-// text. On 2026-12-24 bin/test-build-frontend.sh stood 29 minutes in a merge
+// text. On 2026-12-24 tools/build/test-build-frontend.sh stood 29 minutes in a merge
 // gate so, on 0.1s of CPU, and the whole queue behind it.
 //
 // Command sets it for every unit, and confine's canonicalEnv again for a

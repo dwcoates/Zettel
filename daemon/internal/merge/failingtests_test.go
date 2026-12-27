@@ -490,7 +490,7 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 		line string
 		want string
 	}{
-		{name: "the dash form", line: "FAIL - scan: every test entry point routes through bin/background.sh", want: "scan: every test entry point routes through bin/background.sh"},
+		{name: "the dash form", line: "FAIL - scan: every test entry point routes through tools/test/background.sh", want: "scan: every test entry point routes through tools/test/background.sh"},
 		{name: "the colon form", line: "  FAIL: the lock is released", want: "the lock is released"},
 	}
 	for _, tt := range tests {
@@ -502,7 +502,7 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 			s := suiteOf(t, readFailing(t, out, testWorktree), "background-harness")
 
 			// Assert.
-			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/bin/test-background.sh'" {
+			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/tools/test/test-background.sh'" {
 				t.Fatalf("group = %+v, want %q run through its harness", s.groups[0], tt.want)
 			}
 		})
@@ -519,11 +519,11 @@ func TestReadFailingTestsChecksTheSourcesThatFailedAlone(t *testing.T) {
 		{suite: "byte-compile", unit: "byte-compile/lisp/core.el#00",
 			lines:   []string{"=== lisp/core.el", "core.el:3:1: Warning: unused", "FAIL: lisp/core.el", "FAIL: emacs/init.el"},
 			shown:   []string{"lisp/core.el", "emacs/init.el"},
-			command: " -harness '/wt/bin/byte-compile.sh=lisp/core.el,emacs/init.el'"},
+			command: " -harness '/wt/tools/lint/byte-compile.sh=lisp/core.el,emacs/init.el'"},
 		{suite: "shellcheck", unit: "shellcheck/bin/a.sh#00",
 			lines:   []string{"bin/a.sh:2:1: warning: unused. [SC2034]", "FAIL: bin/a.sh"},
 			shown:   []string{"bin/a.sh"},
-			command: " -harness '/wt/bin/shellcheck.sh=bin/a.sh'"},
+			command: " -harness '/wt/tools/lint/shellcheck.sh=bin/a.sh'"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.suite, func(t *testing.T) {
@@ -1459,7 +1459,7 @@ func TestDeepest(t *testing.T) {
 	}
 }
 
-// THE FIXING AGENT IS NEVER HANDED A HAND-RUN TEST COMMAND: bin/background.sh
+// THE FIXING AGENT IS NEVER HANDED A HAND-RUN TEST COMMAND: tools/test/background.sh
 // refuses every test run the daemon did not start.
 func TestNoFailingTestCommandRunsATestByHand(t *testing.T) {
 	// Arrange: a failure of every kind of suite.
@@ -1507,7 +1507,7 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12"),
 			want: []*testrunv1.TestSelection{testcases.ErtFile("src/emacs/lisp/test-core.el", []string{"zettel-workspace-a"})}},
 		{name: "a failing harness, whole", out: failedUnit("background-harness", "background-harness", "FAIL - the pipe"),
-			want: []*testrunv1.TestSelection{testcases.Harness("bin/test-background.sh", nil)}},
+			want: []*testrunv1.TestSelection{testcases.Harness("tools/test/test-background.sh", nil)}},
 		{name: "an unnamed unit of a Go package in the tree, as its package", out: failedUnit("daemon:internal/merge:vet", "daemon", "vet: broken"),
 			want: []*testrunv1.TestSelection{testcases.GoPackage(merge, nil)}},
 		{name: "an unnamed unit naming no package in the tree, as its suite", out: failedUnit("daemon:build", "daemon", "build: broken"),

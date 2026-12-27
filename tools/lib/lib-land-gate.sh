@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # lib-land-gate.sh — the gate a direct landing passes before it merges
-# (bin/land-direct.sh), so a landing that skips the merge queue still lands
+# (tools/deploy/land-direct.sh), so a landing that skips the merge queue still lands
 # only what the full suite passed.
 #
 # land_gate MAIN BRANCH refuses, with one line on stdout naming why, unless:

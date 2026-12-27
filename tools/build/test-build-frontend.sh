@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # shellcheck disable=SC2250,SC2292,SC2312,SC2310
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
@@ -22,25 +22,25 @@
 # built artifacts PLUS the `.source-tree` stamps that say what they came from,
 # which is what make_fresh_artifacts writes.
 #
-# NO REAL GIT RUNS HERE (owner rule). The repository is bin/fake-git.sh's model
+# NO REAL GIT RUNS HERE (owner rule). The repository is tools/test/fake-git.sh's model
 # (history, index and working tree as files under <root>/.fakegit), installed as
 # the only `git` on PATH for the harness AND every script it runs; the harness
 # refuses to start if any other `git` would answer.
 #
-# Run with:   bash bin/test-build-frontend.sh
+# Run with:   bash tools/build/test-build-frontend.sh
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 
-# shellcheck source=lib-test-split.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib-test-split.sh"
+# shellcheck source=../lib/lib-test-split.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-test-split.sh"
 test_split_init "${BASH_SOURCE[0]}" "$@"
 
 # A pre-commit hook exports its live index to children. The fake git ignores
 # them, but nothing here should carry a binding to the caller's repository.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,7 +56,7 @@ HARNESS_TMP="$(cd "$HARNESS_TMP" && pwd -P)"
 # in_node_store COMMAND ARG...: run COMMAND, one of the node store library's
 # functions or one here that uses them, in a subshell that sources the library.
 # It is sourced here alone: shellcheck analyzes it again at each source.
-in_node_store() ( . "$THIS_DIR/lib-node-store.sh"; "$@" )
+in_node_store() ( . "$THIS_DIR/../lib/lib-node-store.sh"; "$@" )
 
 # scrap PATH... — remove fixtures, whose store trees are read-only
 # (lib-node-store.sh's node_store_remove).
@@ -71,7 +71,7 @@ export TMPDIR="$HARNESS_TMP"
 # recorded in FAKE_GIT_LOG.
 FAKE_GIT_BIN="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 # The compiled model itself, not the launcher: no shell per call.
-"$THIS_DIR/fake-git.sh" --install "$FAKE_GIT_BIN/git"
+"$THIS_DIR/../test/fake-git.sh" --install "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 export FAKE_GIT_LOG="$FAKE_GIT_BIN/argv.log"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
@@ -82,13 +82,13 @@ fi
 # The fixtures stamp themselves with the SAME functions the script under test
 # stamps with. Reimplementing the id here would let the harness agree with a
 # broken script, which is the one thing a staleness harness must not do.
-# shellcheck source=lib-deploy-stamp.sh
-. "$THIS_DIR/lib-deploy-stamp.sh"
+# shellcheck source=../lib/lib-deploy-stamp.sh
+. "$THIS_DIR/../lib/lib-deploy-stamp.sh"
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
-# shellcheck source=lib-source-set-stubs.sh
-. "$THIS_DIR/lib-source-set-stubs.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
+# shellcheck source=../lib/lib-source-set-stubs.sh
+. "$THIS_DIR/../lib/lib-source-set-stubs.sh"
 
 # write_npm_record TREE [LOCK] — write node_modules tree TREE's
 # .package-lock.json as npm does: the entries of LOCK (default: the lockfile
@@ -176,7 +176,7 @@ make_fresh_tree() {
 # line the daemon's deploy reads from the script. The daemon's own tests hold
 # the daemon to it (daemon/internal/deploy). The staging cases below hold the
 # script to it: they read each target's path, stamps and outcome line from it.
-VOCAB="$THIS_DIR/../proto/vocab/staged-build.json"
+VOCAB="$THIS_DIR/../../proto/vocab/staged-build.json"
 VOCAB_ARTIFACTS="$(jq -r '.artifacts[] | [.target, .name, .path, .stamp] | @tsv' "$VOCAB")"
 VOCAB_STAMP_KINDS="$(jq -r '.stamp_kinds[]' "$VOCAB")"
 VOCAB_OUTCOME_LINE="$(jq -er '.outcome_line' "$VOCAB")"
@@ -212,7 +212,7 @@ outcome_line() {
 # checkout that is not a checkout at all.
 make_tree() {
     local root="$1" nogit="${2:-}"
-    mkdir -p "$root/bin" \
+    mkdir -p "$root/bin" "$root/tools/build" "$root/tools/lib" "$root/tools/test" \
              "$root/src/shim/claude/src" \
              "$root/src/shim/claude/dist" \
              "$root/src/sidecar/claude" \
@@ -230,13 +230,13 @@ make_tree() {
              "$root/src/webapp/src" "$root/src/webapp/dist" \
              "$root/src/tree-sitter-tldr" \
              "$root/daemon/cmd/zettel" "$root/daemon/bin" "$root/.zettel"
-    cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/layout.json"
-    cp "$THIS_DIR/lib-layout.sh" "$root/bin/lib-layout.sh"
-    cp "$SCRIPT_UNDER_TEST" "$root/bin/build-frontend.sh"
-    cp "$THIS_DIR/lib-deploy-stamp.sh" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-node-store.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-bounded.sh" "$root/bin/"
-    cp "$THIS_DIR/source-files.mjs" "$root/bin/source-files.mjs"
-    cp "$THIS_DIR/lib-worktrees.sh" "$root/bin/lib-worktrees.sh"
+    cp "$THIS_DIR/../../.zettel/layout.json" "$root/.zettel/layout.json"
+    cp "$THIS_DIR/../lib/lib-layout.sh" "$root/tools/lib/lib-layout.sh"
+    cp "$SCRIPT_UNDER_TEST" "$root/tools/build/build-frontend.sh"
+    cp "$THIS_DIR/../lib/lib-deploy-stamp.sh" "$root/tools/lib/lib-deploy-stamp.sh"
+    cp "$THIS_DIR/../lib/lib-node-store.sh" "$THIS_DIR/../lib/lib-home.sh" "$THIS_DIR/../lib/lib-bounded.sh" "$root/tools/lib/"
+    cp "$THIS_DIR/source-files.mjs" "$root/tools/build/source-files.mjs"
+    cp "$THIS_DIR/../lib/lib-worktrees.sh" "$root/tools/lib/lib-worktrees.sh"
 
     # Sources.
     echo "export const x = 1" > "$root/src/shim/claude/src/main.ts"
@@ -311,7 +311,7 @@ commit_tree() {
     # (daemon/.gitignore, webapp/.gitignore, shim/.gitignore). Without this the
     # artifact a build just produced would itself make the tree "dirty" and
     # every build would read as stale forever.
-    printf 'bin/\ndist/\nstore/\nstubs/\nhome/\nnode_modules/\nstaging/\n*.log\nout\nerr\n.source-tree\n.generators\ninstalled.json\n' > "$root/.gitignore"
+    printf 'bin/\nbuild/\nlib/\ndist/\nstore/\nstubs/\nhome/\nnode_modules/\nstaging/\n*.log\nout\nerr\n.source-tree\n.generators\ninstalled.json\n' > "$root/.gitignore"
     git -C "$root" init -q
     git -C "$root" add -A
     git -C "$root" commit -qm seed
@@ -586,7 +586,7 @@ run_script() {
         ZETTEL_NODE_STORE_GRACE_MINS="${GRACE_MINS:-60}" \
         HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" \
         PATH="$root/stubs:$PATH" \
-        "${SCRIPT_BASH:-bash}" "$root/bin/build-frontend.sh" "$@"
+        "${SCRIPT_BASH:-bash}" "$root/tools/build/build-frontend.sh" "$@"
 }
 
 # --- gc helpers -------------------------------------------------------------
@@ -1595,7 +1595,7 @@ config_tree() {
     printf '#!/usr/bin/env bash\nexport GOCACHE=%q GOWORK=off GOFLAGS=\nexec %q "$@"\n' \
         "$(go env GOCACHE)" "$(command -v go)" > "$root/stubs/go"
     mkdir -p "$root/daemon/internal/builtconfig"
-    cp "$THIS_DIR/../daemon/internal/builtconfig/"*.go "$root/daemon/internal/builtconfig/"
+    cp "$THIS_DIR/../../daemon/internal/builtconfig/"*.go "$root/daemon/internal/builtconfig/"
     printf 'module zettel/daemon\n\ngo 1.23.0\n' > "$root/daemon/go.mod"
     cat > "$root/daemon/cmd/zettel/main.go" <<'EOF'
 package main
@@ -1855,7 +1855,7 @@ t_a_symlinked_checkout_builds_under_its_real_path() {
 # declares for its stamp, read from the real source.
 checkout_stamp_symbol() {
     sed -n 's/^const builtFromSymbol = "\(.*\)"$/\1/p' \
-        "$THIS_DIR/../daemon/internal/checkout/checkout.go"
+        "$THIS_DIR/../../daemon/internal/checkout/checkout.go"
 }
 
 t_daemon_build_stamps_its_checkout() {
@@ -1988,16 +1988,16 @@ t_out_stages_a_go_binary() {
     rm -rf "$root"
 }
 
-# launcher_case ROOT — a stand-in bin/build-launcher.sh in ROOT that logs its
+# launcher_case ROOT — a stand-in tools/build/build-launcher.sh in ROOT that logs its
 # argv into the stub log and builds a bundle at its --out, and a swift on PATH.
 launcher_case() {
     local root="$1"
-    cat > "$root/bin/build-launcher.sh" <<'STUB'
+    cat > "$root/tools/build/build-launcher.sh" <<'STUB'
 #!/bin/bash
 printf 'build-launcher %s\n' "$*" >> "$STUB_LOG"
 mkdir -p "$2/Contents/MacOS" && printf 'learn\n' > "$2/Contents/MacOS/Zettel"
 STUB
-    chmod +x "$root/bin/build-launcher.sh"
+    chmod +x "$root/tools/build/build-launcher.sh"
 }
 
 # The launcher (macOS only): staged, it is built into cache-bin and NOT
@@ -2590,7 +2590,7 @@ t_the_cleared_vitest_cache_is_the_one_every_package_uses() {
     # The value each module exports, never its source text: how a package
     # spells the path is its own.
     for pkg in src/webapp src/shim/claude; do
-        dir="$(cd "$THIS_DIR/../$pkg" && pwd -P)"
+        dir="$(cd "$THIS_DIR/../../$pkg" && pwd -P)"
         named="$(node --disable-warning=ExperimentalWarning --input-type=module -e '
             const { vitestModuleCacheDir } = await import(process.argv[1]);
             console.log(vitestModuleCacheDir);' "$dir/vite-cache.ts" 2>&1)"
@@ -2771,9 +2771,9 @@ eed_fixture() {
     # /var/folders/.../T/) made this root carry a "//" the scripts' paths do
     # not, and EED_ROOT then stripped nothing.
     root="$(cd "$root" && pwd)"
-    mkdir -p "$root/bin" "$root/src/shim/claude" "$root/src/webapp" "$root/tests/e2e"
-    cp "$THIS_DIR/ensure-e2e-deps.sh" "$THIS_DIR/test-e2e.sh" "$root/bin/"
-    cat > "$root/bin/ensure-deps.sh" <<'EOF'
+    mkdir -p "$root/bin" "$root/tools/build" "$root/tools/test" "$root/src/shim/claude" "$root/src/webapp" "$root/tests/e2e"
+    cp "$THIS_DIR/../test/ensure-e2e-deps.sh" "$THIS_DIR/../test/test-e2e.sh" "$root/tools/test/"
+    cat > "$root/tools/build/ensure-deps.sh" <<'EOF'
 #!/bin/bash
 echo "ensure-deps ${1#"$EED_ROOT"/}" >> "$EED_LOG"
 [ "${1#"$EED_ROOT"/}" = "${EED_FAIL_PACKAGE:-}" ] && exit "$EED_FAIL_STATUS"
@@ -2784,7 +2784,7 @@ EOF
 #!/bin/bash
 echo "go $* in ${PWD##*/}" >> "$EED_LOG"
 EOF
-    chmod +x "$root/bin/ensure-deps.sh" "$root/stubs/go"
+    chmod +x "$root/tools/build/ensure-deps.sh" "$root/stubs/go"
     echo "$root"
 }
 
@@ -2797,7 +2797,7 @@ eed_run() {
 t_ensure_e2e_deps_ensures_every_e2e_package() {
     local root; root="$(eed_fixture)"
     local rc=0
-    eed_run "$root" bash "$root/bin/ensure-e2e-deps.sh" || rc=$?
+    eed_run "$root" bash "$root/tools/test/ensure-e2e-deps.sh" || rc=$?
     if [ "$rc" -eq 0 ] &&
         [ "$(cat "$root/log")" = "$(printf 'ensure-deps src/shim/claude\nensure-deps src/webapp')" ]; then
         pass "ensure-e2e-deps: the shim and the webapp are both ensured through ensure-deps.sh"
@@ -2811,7 +2811,7 @@ t_ensure_e2e_deps_fails_naming_the_package() {
     local root; root="$(eed_fixture)"
     local rc=0
     EED_FAIL_PACKAGE=src/shim/claude EED_FAIL_STATUS=5 \
-        eed_run "$root" bash "$root/bin/ensure-e2e-deps.sh" || rc=$?
+        eed_run "$root" bash "$root/tools/test/ensure-e2e-deps.sh" || rc=$?
     if [ "$rc" -eq 5 ] &&
         grep -q 'ERROR: ensuring the npm deps of src/shim/claude .* failed with exit 5' "$root/stderr" &&
         ! grep -q 'ensure-deps src/webapp' "$root/log"; then
@@ -2825,7 +2825,7 @@ t_ensure_e2e_deps_fails_naming_the_package() {
 t_test_e2e_ensures_deps_before_the_suite() {
     local root; root="$(eed_fixture)"
     local rc=0
-    eed_run "$root" bash "$root/bin/test-e2e.sh" >/dev/null || rc=$?
+    eed_run "$root" bash "$root/tools/test/test-e2e.sh" >/dev/null || rc=$?
     if [ "$rc" -eq 0 ] &&
         [ "$(cat "$root/log")" = "$(printf 'ensure-deps src/shim/claude\nensure-deps src/webapp\ngo test ./... in e2e')" ]; then
         pass "test-e2e: the suite's npm deps are ensured before go test runs"
@@ -2839,7 +2839,7 @@ t_test_e2e_never_runs_the_suite_without_its_deps() {
     local root; root="$(eed_fixture)"
     local rc=0
     EED_FAIL_PACKAGE=src/webapp EED_FAIL_STATUS=4 \
-        eed_run "$root" bash "$root/bin/test-e2e.sh" >/dev/null || rc=$?
+        eed_run "$root" bash "$root/tools/test/test-e2e.sh" >/dev/null || rc=$?
     if [ "$rc" -eq 4 ] && ! grep -q '^go ' "$root/log"; then
         pass "test-e2e: deps that cannot be ensured fail the suite before go test runs"
     else
@@ -2853,8 +2853,8 @@ t_test_e2e_never_runs_the_suite_without_its_deps() {
 t_e2e_runners_share_ensure_e2e_deps() {
     local runner bad=""
     for runner in test-e2e.sh e2e-perf.sh; do
-        grep -q '"\$THIS_DIR/ensure-e2e-deps.sh"' "$THIS_DIR/$runner" || bad="$bad $runner(no helper)"
-        grep -Eq '/ensure-deps\.sh"|^[[:space:]]*npm[[:space:]]' "$THIS_DIR/$runner" && bad="$bad $runner(hand-rolled)"
+        grep -q '"\$THIS_DIR/ensure-e2e-deps.sh"' "$THIS_DIR/../test/$runner" || bad="$bad $runner(no helper)"
+        grep -Eq '/ensure-deps\.sh"|^[[:space:]]*npm[[:space:]]' "$THIS_DIR/../test/$runner" && bad="$bad $runner(hand-rolled)"
     done
     if [ -z "$bad" ]; then
         pass "e2e runners: every runner provisions npm deps through ensure-e2e-deps.sh"
@@ -3116,7 +3116,7 @@ t_heal_record_rule_agrees_with_the_test_runners() {
             fs.writeFileSync(path.join(dir, "agree"), c.agree ? "0" : "1");
             fs.writeFileSync(path.join(dir, "mismatch"), c.mismatch ?? "");
         });
-    ' "$THIS_DIR/../tools/test/runner/internal/reuse/testdata/npm-records.json" "$root"
+    ' "$THIS_DIR/../test/runner/internal/reuse/testdata/npm-records.json" "$root"
     for dir in "$root"/case-*; do
         count=$((count + 1)); rc=0
         got="$(in_node_store node_tree_record_mismatch "$dir")" || true
@@ -3816,7 +3816,7 @@ looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
     mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/assets/glyphs" "$ROOT/.zettel"
-    : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/bin/vite-server.d.mts"; : > "$ROOT/bin/require-background.mjs"
+    : > "$ROOT/tools/build/vite-server.mjs"; : > "$ROOT/tools/build/vite-server.d.mts"; : > "$ROOT/tools/test/require-background.mjs"
     : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
     local name
@@ -3850,8 +3850,8 @@ the page itself|1|later "$ROOT/src/webapp/index.html"
 a shim configuration file|1|later "$ROOT/src/shim/claude/build-options.mjs"
 the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts"
 the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
-the server helper the page's configuration imports|1|later "$ROOT/bin/vite-server.mjs"
-a helper of that helper|1|later "$ROOT/bin/require-background.mjs"
+the server helper the page's configuration imports|1|later "$ROOT/tools/build/vite-server.mjs"
+a helper of that helper|1|later "$ROOT/tools/test/require-background.mjs"
 an image the page draws|1|later "$ROOT/assets/glyphs/idle.svg"
 the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
 no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"

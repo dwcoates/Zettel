@@ -10,7 +10,7 @@
  * vendor drive, a session, a store socket) and few of them removed theirs. On
  * the host that measured it, the user temp directory had grown to 856,127
  * entries, 391,496 of them `shim-session-*` and 232,634 `fake-drive-*`, and it
- * is the directory every other suite in `bin/test-all.sh` creates in too. A
+ * is the directory every other suite in `tools/test/test-all.sh` creates in too. A
  * create in that directory measured 0.07ms median on a quiet host and 42ms
  * median with the e2e suite running beside it (0.25ms in a small directory
  * under the same load), with stalls of several seconds: a single fake drive

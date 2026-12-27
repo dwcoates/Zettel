@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-home.sh, asserted against proto/vocab/home.json,
+# Hermetic tests for tools/lib/lib-home.sh, asserted against proto/vocab/home.json,
 # the contract every runtime's resolver shares. The scan that keeps every
 # default path in those resolvers reads the whole checkout, so it is a
 # repository scan (daemon/reposcans/checkoutscans, homepaths_test.go).
@@ -8,13 +8,13 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 CONTRACT="$MODULE_DIR/proto/vocab/home.json"
 
 # shellcheck source=lib-home.sh

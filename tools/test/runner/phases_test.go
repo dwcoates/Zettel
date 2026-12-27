@@ -24,13 +24,13 @@ func TestARunCutWhileItMakesTheCheckoutReadyGoesNoFurther(t *testing.T) {
 	stopped := errors.New("a signal")
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	for _, dir := range []string{"bin", "webapp"} {
-		if err := os.Mkdir(filepath.Join(repo, dir), 0o755); err != nil {
+	for _, dir := range []string{"tools/build", "webapp"} {
+		if err := os.MkdirAll(filepath.Join(repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	script := "#!/bin/sh\n" + scripttest.Hangs(t, func() { cancel(stopped) }) + "\n"
-	if err := os.WriteFile(filepath.Join(repo, "bin", "ensure-deps.sh"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "tools", "build", "ensure-deps.sh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

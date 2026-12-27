@@ -118,12 +118,12 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$THIS_DIR/.." && pwd)"
+ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 
-# shellcheck source=lib-deploy-stamp.sh
-. "$THIS_DIR/lib-deploy-stamp.sh"
-# shellcheck source=lib-stat.sh
-. "$THIS_DIR/lib-stat.sh"
+# shellcheck source=../lib/lib-deploy-stamp.sh
+. "$THIS_DIR/../lib/lib-deploy-stamp.sh"
+# shellcheck source=../lib/lib-stat.sh
+. "$THIS_DIR/../lib/lib-stat.sh"
 
 usage() {
     echo "usage: readiness-report.sh [--require-ready SYSTEM]" >&2
@@ -171,10 +171,10 @@ REPO_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null)" || {
 # reads as "fully deployed".
 REL_ROOT="$(deploy_stamp_rel_root "$REPO_ROOT" "$ROOT")"
 
-# shellcheck source=lib-home.sh
-. "$THIS_DIR/lib-home.sh"
-# shellcheck source=lib-layout.sh
-. "$THIS_DIR/lib-layout.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$THIS_DIR/../lib/lib-home.sh"
+# shellcheck source=../lib/lib-layout.sh
+. "$THIS_DIR/../lib/lib-layout.sh"
 # Where the built artifacts are installed: what runs, and what carries the
 # stamps.
 INSTALLED_DAEMON="$(zettel_installed "$ROOT" daemon)" || exit 2

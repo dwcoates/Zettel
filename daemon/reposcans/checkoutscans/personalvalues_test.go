@@ -9,8 +9,8 @@ import (
 // checkout, 7.1s at a load average of 73-100 (2026-12-23).
 const personalValuesBound = 21 * time.Second
 
-// No file of Zettel names a person: bin/check-personal-values.mjs, whose own
-// cases are bin/test-check-personal-values.sh, says what is looked for and why.
+// No file of Zettel names a person: tools/lint/check-personal-values.mjs, whose own
+// cases are tools/lint/test-check-personal-values.sh, says what is looked for and why.
 // Its verdict is this machine's too, since it looks for the values of whoever
 // is signed in here, so the suite keys this package on them (tools/test/runner/roster,
 // HostFacts).
@@ -19,7 +19,7 @@ func TestNoSourceCarriesAPersonalValue(t *testing.T) {
 	root, files := realSources(t)
 
 	// Act
-	out, err := runCheck(t, root, files, personalValuesBound, "node", "bin/check-personal-values.mjs", "--files-from")
+	out, err := runCheck(t, root, files, personalValuesBound, "node", "tools/lint/check-personal-values.mjs", "--files-from")
 
 	// Assert
 	if err != nil {

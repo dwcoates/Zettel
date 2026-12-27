@@ -35,7 +35,7 @@
     as an owned link announcing the pull request: `zettel workspace
     link here -url <permalink> -label <two to eight words> -owned -announces
     <PR url>`. It posts nothing if no pull request was opened.
-  - `post_deploy`: the script `bin/hooks/slack-merged-reaction.sh` in the
+  - `post_deploy`: the script `tools/deploy/hooks/slack-merged-reaction.sh` in the
     daemon's Zettel checkout. It adds `:merged:` to every Slack message
     whose stored owned link announces a pull request GitHub reports merged,
     found through the workspace's links alone, never by searching the

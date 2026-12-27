@@ -1,10 +1,10 @@
 // fakegit is the `git` the bin/ harnesses put on PATH. TEST SUPPORT ONLY.
 //
-// It is bin/fake-git.sh's model, compiled: bin/fake-git.sh builds this
+// It is tools/test/fake-git.sh's model, compiled: tools/test/fake-git.sh builds this
 // program (keyed by its source's checksum) and execs it, and the heavy
 // harnesses install the binary as `git` directly. The model, its on-disk
 // layout under <top>/.fakegit, its outputs and its exit statuses are the
-// script's own; see bin/fake-git.sh's header for what is modelled.
+// script's own; see tools/test/fake-git.sh's header for what is modelled.
 //
 // WHY COMPILED. Every call of the script was bash plus find, xargs, shasum,
 // awk and sort: ~25ms and six processes a call. The build-frontend and

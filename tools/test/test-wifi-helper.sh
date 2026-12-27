@@ -6,17 +6,17 @@
 # its tests (src/services/wifi/helper/test-<source>.swift) and run here, each of their cases
 # reported through lib-harness-report.sh.
 #
-# Run with:   bash bin/test-wifi-helper.sh
+# Run with:   bash tools/test/test-wifi-helper.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
-HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../src/services/wifi/helper" && pwd)"
+HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src/services/wifi/helper" && pwd)"
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -108,13 +108,13 @@ fi
 # is compiled or signed.
 module="$TMP/module"
 rm -rf "$TMP/stubs" "$TMP/out.app"
-mkdir -p "$module/bin" "$TMP/stubs"
+mkdir -p "$module/tools/lib" "$TMP/stubs"
 mkdir -p "$module/src/services/wifi"
 cp -R "$HELPER_DIR" "$module/src/services/wifi/helper"
 # An older daemon's command names wifi-helper/build.sh, which forwards to the helper.
 mkdir -p "$module/wifi-helper"
 cp "$CHECKOUT/wifi-helper/build.sh" "$module/wifi-helper/build.sh"
-cp "$CHECKOUT/bin/lib-home.sh" "$CHECKOUT/bin/lib-signing.sh" "$module/bin/"
+cp "$CHECKOUT/tools/lib/lib-home.sh" "$CHECKOUT/tools/lib/lib-signing.sh" "$module/tools/lib/"
 printf '{"requirements": [{"id": "local-signing", "name": "case signing"}]}\n' >"$module/requirements.json"
 # shellcheck disable=SC2016 # the stub's own variables, expanded when it runs
 printf '#!/bin/sh\nwhile [ $# -gt 2 ] && [ "$1" != -o ]; do shift; done\n[ "$1" = -o ] && echo built >"$2"\n' >"$TMP/stubs/swiftc"

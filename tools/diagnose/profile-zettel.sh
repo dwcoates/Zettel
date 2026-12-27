@@ -2,11 +2,11 @@
 # profile-zettel.sh -- system-wide runtime profiling of a live Zettel.
 #
 # Usage:
-#   bin/profile-zettel.sh start [--interval SECONDS] [--log-level LEVEL]
-#   bin/profile-zettel.sh stop
-#   bin/profile-zettel.sh status
-#   bin/profile-zettel.sh report [SESSION] [--startup RFC3339] [--level LEVEL]
-#   bin/profile-zettel.sh switch-bench [--slow N:SECONDS] [--fast N:SECONDS]
+#   tools/diagnose/profile-zettel.sh start [--interval SECONDS] [--log-level LEVEL]
+#   tools/diagnose/profile-zettel.sh stop
+#   tools/diagnose/profile-zettel.sh status
+#   tools/diagnose/profile-zettel.sh report [SESSION] [--startup RFC3339] [--level LEVEL]
+#   tools/diagnose/profile-zettel.sh switch-bench [--slow N:SECONDS] [--fast N:SECONDS]
 #
 # start opens a session under the profiles root (ZETTEL_PROFILE_ROOT, else
 # $ZETTEL_HOME/profiles): it names the session in <root>/active, sends
@@ -60,14 +60,14 @@ set -euo pipefail
 BASH_COMPAT=50
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-# shellcheck source=lib-home.sh
-. "$THIS_DIR/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$THIS_DIR/../lib/lib-home.sh"
 ROOT="${ZETTEL_PROFILE_ROOT:-}"
 [ -n "$ROOT" ] || ROOT="$(zettel_home)/profiles"
 ACTIVE="$ROOT/active"
 ARMED="$ROOT/armed"
 # THE WINDOW every runtime stops profiling by itself after, the contract's.
-MAX_SECONDS="$(sed -n 's/^ *"max_seconds": *\([0-9][0-9]*\).*/\1/p' "$THIS_DIR/../proto/vocab/profile-session.json")"
+MAX_SECONDS="$(sed -n 's/^ *"max_seconds": *\([0-9][0-9]*\).*/\1/p' "$THIS_DIR/../../proto/vocab/profile-session.json")"
 
 die() {
     printf 'profile-zettel: %s\n' "$*" >&2
@@ -377,8 +377,8 @@ cmd_report() {
     logs="$dir/logs.jsonl"
     local args=(--all --json --level "$level" --since "$since")
     [ -z "$until" ] || args+=(--until "$until")
-    "${ZETTEL_PROFILE_LOGS_SH:-$THIS_DIR/logs.sh}" "${args[@]}" >"$logs" 2>"$dir/logs.err" || die "bin/logs.sh failed; see $dir/logs.err"
-    local report_args=(--session "$dir" --logs "$logs" --latencies "$THIS_DIR/../proto/vocab/latencies.json")
+    "${ZETTEL_PROFILE_LOGS_SH:-$THIS_DIR/../../bin/logs.sh}" "${args[@]}" >"$logs" 2>"$dir/logs.err" || die "bin/logs.sh failed; see $dir/logs.err"
+    local report_args=(--session "$dir" --logs "$logs" --latencies "$THIS_DIR/../../proto/vocab/latencies.json")
     [ -z "$startup" ] || report_args+=(--startup "$startup")
     "$helper" "${report_args[@]}" | tee "$dir/summary.md"
 }

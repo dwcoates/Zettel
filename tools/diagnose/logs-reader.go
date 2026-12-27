@@ -117,7 +117,7 @@ type sink struct {
 // (src/logging/go/warnings.go) inserts ".warn" before a final ".log".
 // This reader is one standalone file built without the module, so the rule
 // is restated here; proto/vocab/log-warnings-sink.json is the contract and
-// bin/test-logs.sh reads fixtures named by it.
+// tools/diagnose/test-logs.sh reads fixtures named by it.
 const warningsSuffix = ".warn.log"
 
 // warningsPath names the warnings file of the log at PATH.

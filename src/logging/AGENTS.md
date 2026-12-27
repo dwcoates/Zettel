@@ -57,7 +57,7 @@ root, the `active` file naming the open session, the `armed/` marker of each
 signaled runtime, SIGWINCH, and the 30-minute window after which a runtime
 stops by itself. Go asserts from `go/profiling/profiling_test.go`,
 TypeScript from `src/shim/claude/test/profile-session.test.ts`, and
-elisp from `test-profiling.el`; `bin/profile-zettel.sh` is the collector.
+elisp from `test-profiling.el`; `tools/diagnose/profile-zettel.sh` is the collector.
 
 `proto/vocab/log-repeats.json` does the same for counting repeated records
 (`go/repeats`, `../../docs/developer/logging-contract.md` "Repeated records"): the window, what
@@ -89,9 +89,9 @@ that runtime. A convention every runtime happens to follow but whose divergence
 is harmless belongs in `docs/developer/logging-contract.md` as prose, not here as code.
 
 New Go packages here are registered as the `logging` component in
-`tools/test/runner/roster`, `bin/report-logging-density.sh` and
-`bin/test-all.sh`, and as a service prerequisite in `bin/build-frontend.sh` and
-`bin/readiness-report.sh`.
+`tools/test/runner/roster`, `tools/lint/report-logging-density.sh` and
+`tools/test/test-all.sh`, and as a service prerequisite in `tools/build/build-frontend.sh` and
+`tools/diagnose/readiness-report.sh`.
 
 Read the records produced through this shared contract with `../../bin/logs.sh`;
 the full path, rotation, attribution, and level-switch table is in

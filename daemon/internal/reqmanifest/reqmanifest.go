@@ -1,6 +1,6 @@
 // Package reqmanifest reads the shape of Zettel's requirements manifests
 // that the daemon and its harness share: the root manifest (requirements.json
-// at the module root) and the manifests it includes, as bin/requirements.sh
+// at the module root) and the manifests it includes, as tools/install/requirements.sh
 // loads them. Every reader of a manifest in the daemon reads it through
 // Read, so each reads the file and names its failures the same way:
 // holderensure its includes, userenv its `env` requirements, emacsapp its

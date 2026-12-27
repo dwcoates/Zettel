@@ -72,8 +72,8 @@ func TestSetEnables(t *testing.T) {
 }
 
 // TestNamesAreTheInstallersFeatures pins the one list of features the daemon
-// and bin/requirements.sh share, so a feature added to one is added to both.
-// The installer's side is pinned by bin/test-requirements.sh, whose refusal of
+// and tools/install/requirements.sh share, so a feature added to one is added to both.
+// The installer's side is pinned by tools/install/test-requirements.sh, whose refusal of
 // an unknown enabled_by names the same two features; this test reads no
 // checkout file, because a unit's inputs are declared by the roster.
 func TestNamesAreTheInstallersFeatures(t *testing.T) {

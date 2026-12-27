@@ -21,10 +21,10 @@
 #   ZETTEL_UNIT_SLOTS  how many modules to compile at once, 1 when unset
 #   ZETTEL_UNIT_KEPT   a directory whose compiled modules outlive the run, so
 #                      the next compiles only what changed. None that warned
-#                      ever reaches it (bin/compiled-modules.el).
+#                      ever reaches it (tools/lint/compiled-modules.el).
 #
 # With no argument it does all of that. The suite `compiled-modules' is the
-# modules' part alone (bin/compiled-modules.sh), since loading them reads them
+# modules' part alone (tools/lint/compiled-modules.sh), since loading them reads them
 # all:
 #   --modules          compile loader.el's modules through the cache and load them
 # The suite `byte-compile' gives each source a verdict of its own, by the
@@ -35,7 +35,7 @@
 # A source that fails prints `FAIL: <file>`, the harnesses' failure line.
 set -uo pipefail
 
-MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$MODULE_DIR" || exit 1
 
 # is_source FILE: whether FILE is one of the sources, by its name alone.
@@ -115,7 +115,7 @@ MODULES=""   # the modules the cache compiled, one a line
 
 if [ "$THROUGH_CACHE" -eq 1 ]; then
   rc=0
-  answer="$(emacs -Q --batch -l src/emacs/lisp/home.el -l src/emacs/lisp/elisp-cache.el -l bin/compiled-modules.el \
+  answer="$(emacs -Q --batch -l src/emacs/lisp/home.el -l src/emacs/lisp/elisp-cache.el -l tools/lint/compiled-modules.el \
                   -f zettel-compiled-modules-compile "$MODULE_DIR/" "$JOBS" 2>&1)" || rc=$?
   # elisp-cache.el heads a module's warnings `=== lisp/NAME.el', the marker the
   # running editor reads; the gate names each source by its path.
@@ -138,7 +138,7 @@ if [ "$THROUGH_CACHE" -eq 1 ]; then
     # The editor's perspectives package is not part of a batch Emacs.
     loaded="$(ZETTEL_COMPILED="$answer" emacs -Q --batch --eval '(defvar zettel-perspectives-external t)' \
                     -l src/emacs/lisp/home.el -l src/emacs/lisp/elisp-cache.el -l src/emacs/lisp/loader.el \
-                    -l bin/compiled-modules.el -f zettel-compiled-modules-load 2>&1)" || rc=$?
+                    -l tools/lint/compiled-modules.el -f zettel-compiled-modules-load 2>&1)" || rc=$?
     if [ "$rc" -ne 0 ]; then
       printf '=== the compiled modules, loaded in order\nemacs exited %d\n%s\n' "$rc" "$loaded"
       if grep -q '^=== ' <<<"$loaded"; then

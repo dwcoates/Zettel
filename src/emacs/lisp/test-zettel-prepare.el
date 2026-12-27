@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; What a start makes of what is prepared here is bin/test-zettel-emacs.sh's.
+;; What a start makes of what is prepared here is tools/install/test-zettel-emacs.sh's.
 
 ;;; Code:
 

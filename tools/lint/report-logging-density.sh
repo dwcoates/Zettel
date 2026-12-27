@@ -13,7 +13,7 @@ set -euo pipefail
 BASH_COMPAT=50
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$THIS_DIR/.." && pwd)"
+ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 
 # component;language;directory;canonical;debug;info;warn;error;verbose;zero policy
 #

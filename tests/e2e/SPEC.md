@@ -230,7 +230,7 @@ deploy judges what really runs").
 shim build deliberately leaves `@anthropic-ai/claude-agent-sdk` EXTERNAL
 (`build.mjs`), so the bundle resolves it at RUNTIME by walking up from its own
 URL — `build-identity.ts`'s `sdkPackageDir()` does that on the `main` path,
-before anything else runs. `bin/build-frontend.sh` satisfies that by writing
+before anything else runs. `tools/build/build-frontend.sh` satisfies that by writing
 `shim/dist/main.js` beside `shim/node_modules` and `shim/package.json`; the
 staged e2e bundle MUST reproduce the same siblings, or every shim dies in its
 first millisecond with `Cannot find module '@anthropic-ai/claude-agent-sdk'`
@@ -312,7 +312,7 @@ go test -count=1 -timeout 45m -parallel 8 ./...
 ```
 
 That is the direct, focused invocation. The canonical all-module gate is
-`../bin/test-all.sh`: its generic Go splitter compiles this package once,
+`../tools/test/test-all.sh`: its generic Go splitter compiles this package once,
 runs one prebuild process for the daemon/store/sidecar/lock/shim artifacts,
 and distributes top-level tests across scheduler chunks. Each chunk carries
 `GOMAXPROCS=2` and `-test.parallel=1`; the scheduler, not `go test`, owns the

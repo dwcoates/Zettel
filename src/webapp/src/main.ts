@@ -637,7 +637,7 @@ function reportBootFailure(err: unknown, failures: LocalFailures | null): void {
 // THE HOST PAGE IS THIS SAME BUNDLE AT `?host=1` (src/host/host.ts), loaded
 // through a dynamic import so it reaches nothing of the workspace page it does
 // not need, while staying reachable from this one entry: the entry's hash is
-// the build's identity (bin/build-frontend.sh), and it covers the host too.
+// the build's identity (tools/build/build-frontend.sh), and it covers the host too.
 // THE SIDEBAR PAGE, `?sidebar=1` (src/host/sidebar-page.ts), is reached the
 // same way: the rail in Emacs's second web view.
 // Each installs its logger before that import (src/host/boot.ts).

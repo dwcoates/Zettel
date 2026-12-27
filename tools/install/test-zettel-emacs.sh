@@ -12,24 +12,25 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 # new_case: CHECKOUT and HOME_DIR (Zettel's home), with what the installer
 # leaves in it, and FAKE_EMACS, which prints its argv and the home it was given.
 new_case() {
   local case_dir; case_dir="$(mktemp -d "$TMP/case.XXXXXX")"
   CHECKOUT="$case_dir/the checkout"; HOME_DIR="$case_dir/the home"; FAKE_EMACS="$case_dir/an emacs"
-  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/src/emacs/init" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
-  cp "$THIS_DIR"/{zettel-emacs,zettel-emacs-refresh,lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/bin/"
+  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/tools/lib" "$CHECKOUT/tools/install" "$CHECKOUT/src/emacs/init" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
+  cp "$THIS_DIR"/../../bin/{zettel-emacs,zettel-emacs-refresh} "$CHECKOUT/bin/"
+  cp "$THIS_DIR"/../lib/{lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/tools/lib/"
   mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/daemon/bin"
-  cp "$THIS_DIR/../.zettel/layout.json" "$CHECKOUT/.zettel/"
+  cp "$THIS_DIR/../../.zettel/layout.json" "$CHECKOUT/.zettel/"
   echo '("PATH=/bin")' >"$HOME_DIR/state/env"
   cat >"$FAKE_EMACS" <<'EOF'
 #!/bin/bash
@@ -197,7 +198,7 @@ test_emacs_starts_when_no_daemon_could_be() {
 # installer_stub: the checkout's installer, which prints what it was asked for.
 installer_stub() {
   # shellcheck disable=SC2016 # the stub's own words
-  printf '#!/bin/bash\necho "installer: $*"\nexit 7\n' >"$CHECKOUT/bin/requirements.sh"; chmod +x "$CHECKOUT/bin/requirements.sh"
+  printf '#!/bin/bash\necho "installer: $*"\nexit 7\n' >"$CHECKOUT/tools/install/requirements.sh"; chmod +x "$CHECKOUT/tools/install/requirements.sh"
 }
 
 test_refresh_writes_the_environment_then_installs_the_packages() {
@@ -231,9 +232,9 @@ init_case() {
   new_case
   local dir="$HOME_DIR/emacs/packages"
   mkdir -p "$CHECKOUT/src/emacs/lisp" "$CHECKOUT/.zettel" "$HOME_DIR/config"
-  cp "$THIS_DIR"/../.zettel/layout.json "$CHECKOUT/.zettel/"
-  cp "$THIS_DIR"/../src/emacs/init/*.el "$CHECKOUT/src/emacs/init/"
-  cp "$THIS_DIR"/../src/emacs/lisp/{checkout-layout,home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/src/emacs/lisp/"
+  cp "$THIS_DIR"/../../.zettel/layout.json "$CHECKOUT/.zettel/"
+  cp "$THIS_DIR"/../../src/emacs/init/*.el "$CHECKOUT/src/emacs/init/"
+  cp "$THIS_DIR"/../../src/emacs/lisp/{checkout-layout,home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/src/emacs/lisp/"
   # shellcheck disable=SC2016 # Lisp's own quotes
   echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/src/emacs/lisp/zettel.el"
   echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/src/emacs/init/packages.json"
@@ -275,7 +276,7 @@ AT zettel, leader M-SPC SPC" ]; then pass "init.el loads the environment, the pa
 test_init_writes_under_the_home_alone() {
   init_case; run_init
   if [ "$RC" -eq 0 ] && has "WROTE $HOME_DIR/emacs/ $HOME_DIR/config/custom.el" && [ ! -e "$TMP/user" ] \
-    && [ "$(ls "$CHECKOUT/src/emacs/init")" = "$(cd "$THIS_DIR/../src/emacs/init" && ls)" ]; then
+    && [ "$(ls "$CHECKOUT/src/emacs/init")" = "$(cd "$THIS_DIR/../../src/emacs/init" && ls)" ]; then
     pass "Emacs keeps its files under Zettel's home, never in the checkout or the user's home"
   else fail "where Emacs writes" "rc=$RC" "$OUT" "$(ls -A "$TMP/user" "$CHECKOUT/src/emacs/init" 2>&1)"; fi
 }
@@ -358,8 +359,8 @@ EOF
   # Compiling the stub takes the compiler on the harness's own PATH.
   printf '("PATH=%s" "SHELL_SAYS=hi")\n' "$PATH" >"$HOME_DIR/state/env"
   run "$emacs" -Q --batch -f batch-byte-compile "$dir/stand-in/zt-evil.el" "$dir/doom-themes/doom-themes.el"
-  # shellcheck source=lib-emacs.sh disable=SC2016 # the inner shell's own variables
-  run bash -c '. "$1/bin/lib-home.sh"; . "$1/bin/lib-layout.sh"; . "$1/bin/lib-emacs.sh"; emacs_start "$2" "$1" zettel-prepare-command' - "$CHECKOUT" "$emacs"
+  # shellcheck source=../lib/lib-emacs.sh disable=SC2016 # the inner shell's own variables
+  run bash -c '. "$1/tools/lib/lib-home.sh"; . "$1/tools/lib/lib-layout.sh"; . "$1/tools/lib/lib-emacs.sh"; emacs_start "$2" "$1" zettel-prepare-command' - "$CHECKOUT" "$emacs"
   PREPARE_RC="$RC"; PREPARE_OUT="$OUT"
 }
 
@@ -422,7 +423,7 @@ echo "the app'"'"'s own"
 }
 
 starter_tests() {
-  cc -O2 -Wall -Wextra -Werror -o "$TMP/starter" "$THIS_DIR/../src/launcher/EmacsStarter/starter.c"
+  cc -O2 -Wall -Wextra -Werror -o "$TMP/starter" "$THIS_DIR/../../src/launcher/EmacsStarter/starter.c"
 
   starter_app
   run env -u ZETTEL_HOME -u ZETTEL_EMACS_PROGRAM "$STARTER" --eval "(a b)"

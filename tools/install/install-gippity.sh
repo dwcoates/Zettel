@@ -2,7 +2,7 @@
 # install-gippity.sh — build Gippity.app: a launcher that brings Emacs to the
 # front on Zettel's Chats, opening the most recent chat thread.
 #
-#   bin/install-gippity.sh [--icon ICNS] [DEST]
+#   tools/install/install-gippity.sh [--icon ICNS] [DEST]
 #
 # DEST defaults to /Applications/Gippity.app and is REPLACED. The app only
 # runs `open -a Emacs` on this checkout's launch file (src/emacs/lisp/open-chats.zettel-
@@ -21,7 +21,7 @@ if [[ "${1:-}" == "--icon" ]]; then
   shift 2
 fi
 dest="${1:-/Applications/Gippity.app}"
-launch_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/src/emacs/lisp/open-chats.zettel-workspace-chats"
+launch_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/src/emacs/lisp/open-chats.zettel-workspace-chats"
 
 if [[ -n "$icon" && ! -f "$icon" ]]; then
   echo "install-gippity: no icon at $icon" >&2

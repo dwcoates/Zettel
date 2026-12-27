@@ -6,7 +6,7 @@ The end-to-end suite: the one place several real Zettel systems (daemon, shim, s
 
 The module-wide rule "Tests NEVER run real git or a real vendor" applies here in full, including to harness bookkeeping such as reading a commit for a perf baseline.
 
-- Git: the fake git executable (`daemon/integration/fakegit`, `bin/fake-git.sh`). No test, helper or harness in this tree runs the host's `git`.
+- Git: the fake git executable (`daemon/integration/fakegit`, `tools/test/fake-git.sh`). No test, helper or harness in this tree runs the host's `git`.
 - Vendor: the shim's mocked SDK (`src/shim/claude/src/fake/`).
 
 ## Every world-building test is a step of a scenario

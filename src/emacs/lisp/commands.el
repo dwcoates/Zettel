@@ -515,7 +515,7 @@ thing, which is worse than not rebasing."
 
 ;;;; ---- Release push --------------------------------------------------------
 ;;
-;; Every push of master is a release: `bin/push-release.sh' tags master's tip
+;; Every push of master is a release: `tools/deploy/push-release.sh' tags master's tip
 ;; release-<version> and pushes both in one atomic push, which is the only
 ;; push the repository's pre-push hook accepts.  It pushes the repository
 ;; this module is loaded from, whichever workspace is shown.  Only the user

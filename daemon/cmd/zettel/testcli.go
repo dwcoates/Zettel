@@ -19,7 +19,7 @@ import (
 )
 
 // testcli.go — `zettel test`: every test run on the host goes through
-// the daemon, the one runner of tests (bin/background.sh refuses any other).
+// the daemon, the one runner of tests (tools/test/background.sh refuses any other).
 //
 //	zettel test run [-workspace WS] [-worktree DIR] SELECTION... [OPTIONS]
 //	zettel test run [-workspace WS] -rerun [OPTIONS]

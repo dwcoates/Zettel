@@ -20,7 +20,7 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$THIS_DIR/.." && pwd)"
+ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 
 # The npm packages the e2e suite consumes, relative to the repository.
 E2E_NPM_PACKAGES=(
@@ -30,7 +30,7 @@ E2E_NPM_PACKAGES=(
 
 for package in "${E2E_NPM_PACKAGES[@]}"; do
     status=0
-    "$THIS_DIR/ensure-deps.sh" "$ROOT/$package" || status=$?
+    "$THIS_DIR/../build/ensure-deps.sh" "$ROOT/$package" || status=$?
     if [ "$status" -ne 0 ]; then
         printf '[e2e-deps] ERROR: ensuring the npm deps of %s (%s) failed with exit %d; the e2e suite cannot run without them\n' \
             "$package" "$ROOT/$package" "$status" >&2

@@ -28,7 +28,7 @@ against it:
 | Go | `src/shared/layout` (fixtures: `src/shared/layout/layouttest`) |
 | TypeScript | `src/shim/claude/src/layout.ts` |
 | Emacs Lisp | `src/emacs/lisp/checkout-layout.el` |
-| shell | `bin/lib-layout.sh` |
+| shell | `tools/lib/lib-layout.sh` |
 
 - `daemon/reposcans/layoutcopies_test.go` fails a compiled copy of a listed
   location in a running component. Build, test and lint scripts are exempt,
@@ -91,6 +91,27 @@ definitions, and an Emacs older than the move holds the metaprompt's path until
 it restarts. The root's `prompts` and `metaprompt.md` are symbolic links into
 `harness/` for them, held to the layout by
 `daemon/reposcans/harnessforwarders_test.go`. A later landing removes them.
+
+The scripts moved from `bin/` and `scripts/` into `tools/`. What a running or
+installed version names without reading the layout keeps a forwarder at its old
+place, which execs the new script with the same arguments and environment
+(`tools/test/test-forwarders.sh`). All are temporary for the reorganization,
+and one later landing removes them together:
+
+| Old place | Who names it |
+|---|---|
+| `bin/test-all.sh`, `bin/test-all.sh.accepts` | the merge gate of a daemon already running, and the flags it reads beside the runner |
+| `bin/with-cpu-load.sh` | a daemon already running, which looks for it beside the runner |
+| `bin/deploy-landing.sh` | the lifecycle a daemon already running compiled in |
+| `bin/hooks/slack-merged-reaction.sh` | the default hook a daemon already running compiled in |
+| `bin/build-frontend.sh`, `bin/requirements.sh` | installs older than the layout |
+
+The same later landing removes, with them:
+
+- the `/scripts/` block of the root `.gitignore`, which keeps a checkout clean
+  of what it still held untracked there;
+- `tools/test/test-forwarders.sh`, its roster entries, and the forwarders'
+  names in `daemon/reposcans/layout_test.go`.
 
 ## Each runtime
 

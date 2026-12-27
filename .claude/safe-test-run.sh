@@ -39,7 +39,7 @@
 # Defaults to running the full suite via test-zettel.el.
 #
 # `--` wraps an arbitrary COMMAND in the same before/after git-state check
-# instead of the ERT suite.  bin/test-all.sh runs its whole parallel run
+# instead of the ERT suite.  tools/test/test-all.sh runs its whole parallel run
 # this way, so every suite's units (not only ERT's) sit inside the net.
 #
 # Exit codes:
@@ -52,8 +52,8 @@
 # Designed for manual invocation and (eventually) CI; no interactive
 # prompts.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -136,7 +136,7 @@ prove_journal() {
   if [ -z "$journaled" ]; then
     echo "[safe-test-run] FATAL: the reference-transaction hook did not journal this run's canary ref $CANARY_REF," >&2
     echo "[safe-test-run] so no ref the run moves could be attributed to it. Install .githooks/reference-transaction:" >&2
-    echo "[safe-test-run] core.hooksPath set to .githooks, or bin/requirements.sh (requirement reference-transaction-hook)." >&2
+    echo "[safe-test-run] core.hooksPath set to .githooks, or tools/install/requirements.sh (requirement reference-transaction-hook)." >&2
     exit 3
   fi
 }

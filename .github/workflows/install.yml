@@ -29,6 +29,6 @@ jobs:
         run: bin/zettel-install || [ $? -eq 1 ]
       - name: Every requirement is met
         run: |
-          bin/requirements.sh check --json >"$RUNNER_TEMP/check.json" || [ $? -eq 1 ]
+          tools/install/requirements.sh check --json >"$RUNNER_TEMP/check.json" || [ $? -eq 1 ]
           unmet="$(jq -r '.[] | select(.status != "ok" and (.optional | not)) | "\(.id): \(.detail)"' "$RUNNER_TEMP/check.json")"
           [ -z "$unmet" ] || { printf 'unmet: %s\n' "$unmet"; exit 1; }

@@ -103,7 +103,7 @@ func TestNextForNeverAnswersAnEdgeBeforeItsStart(t *testing.T) {
 
 func TestLoadBudgetsReadsEveryProfileKindFromTheVocabulary(t *testing.T) {
 	// Act
-	budgets, err := loadBudgets("../proto/vocab/latencies.json")
+	budgets, err := loadBudgets("../../proto/vocab/latencies.json")
 
 	// Assert
 	if err != nil {
@@ -460,7 +460,7 @@ func TestReadRecordsLeavesOutCountsOfRepeats(t *testing.T) {
 // TestIsCountReadsTheContractsFields holds the fields to the shared contract.
 func TestIsCountReadsTheContractsFields(t *testing.T) {
 	// Arrange
-	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")
+	raw, err := os.ReadFile("../../proto/vocab/log-repeats.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -659,7 +659,7 @@ func TestTwoToursOfOneLabelAreTwoTours(t *testing.T) {
 // (src/emacs/lisp/test-log-repeats.el) drives each of.
 func TestEveryEmacsEdgeIsOneTheContractTellsApart(t *testing.T) {
 	// Arrange
-	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")
+	raw, err := os.ReadFile("../../proto/vocab/log-repeats.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,8 +5,8 @@
 # hold a pipe's one writing end, so its end of file proves that every one of
 # them is gone.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 

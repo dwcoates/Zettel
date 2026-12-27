@@ -4,7 +4,7 @@
 //
 // THE CONFIGURED APP IS THE ONE EMACS THAT COUNTS where the platform names
 // one (macOS's install.source.darwin.app), as the installer's own check
-// says (bin/requirements.sh check_emacs). The daemon's PATH is Emacs's,
+// says (tools/install/requirements.sh check_emacs). The daemon's PATH is Emacs's,
 // loaded from the env file `zettel-emacs-refresh` wrote (`doom env`, in a Doom
 // Emacs), so it names the Emacs app's directory as it stood then: renaming
 // the app (2026-12-19, /Applications/Emacs.app became

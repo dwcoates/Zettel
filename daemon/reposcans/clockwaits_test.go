@@ -65,7 +65,7 @@ var ownWaits = map[string]excuse{
 	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
 	"daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
 	"src/emacs/lisp/testsupport/":               {why: "the fake daemon of the elisp tests"},
-	"bin/logs-reader.go":                        {why: "built as one file outside every module, so it can import nothing of the repository"},
+	"tools/diagnose/logs-reader.go":             {why: "built as one file outside every module, so it can import nothing of the repository"},
 }
 
 // ownPolls are the test files, or with a trailing slash the directories, that
@@ -504,7 +504,7 @@ func TestExcuseNamesTheEntryAFileFallsUnder(t *testing.T) {
 		{"src/logging/go/clock/system.go", "src/logging/go/clock/"},
 		{"src/logging/go/clockwork/x.go", ""},
 		{"daemon/internal/merge/transfer.go", ""},
-		{"bin/logs-reader.go", "bin/logs-reader.go"},
+		{"tools/diagnose/logs-reader.go", "tools/diagnose/logs-reader.go"},
 		{"daemon/bin/logs-reader.go", ""},
 	} {
 		t.Run(tc.file, func(t *testing.T) {

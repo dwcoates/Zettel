@@ -65,7 +65,7 @@ type RemediationFinish struct {
 	// before one; LandedPaths every path the workspace's landings changed.
 	LandedHead string
 	// GatedHead is the commit the finish's full gate passed on, which its
-	// landing lands without running the suite again (bin/land-direct.sh
+	// landing lands without running the suite again (tools/deploy/land-direct.sh
 	// --gated-at); empty until a gate passes.
 	GatedHead   string
 	LandedPaths []string

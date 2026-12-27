@@ -171,14 +171,14 @@ root."
   (should-error (zettel-workspace-test--require-background-priority "" t)))
 
 (ert-deftest zettel-workspace-test-helpers-background-gate-names-the-helper ()
-  "The refusal tells the reader how to run the suite: through bin/background.sh."
+  "The refusal tells the reader how to run the suite: through tools/test/background.sh."
   ;; Arrange / Act
   (let ((err (should-error (zettel-workspace-test--require-background-priority nil t))))
     ;; Assert
     (should (string-match-p "bin/background\\.sh" (error-message-string err)))))
 
 (ert-deftest zettel-workspace-test-helpers-background-gate-admits-marked-batch-run ()
-  "A batch run carrying the marker bin/background.sh exports is admitted."
+  "A batch run carrying the marker tools/test/background.sh exports is admitted."
   ;; Arrange / Act / Assert
   (should-not (zettel-workspace-test--require-background-priority "nice-19" t)))
 

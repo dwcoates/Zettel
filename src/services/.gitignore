@@ -1,6 +1,6 @@
 # Build output of a bare `go build` run inside a service's directory, which
 # names the binary after that directory and drops it there. Platform-specific
-# artifacts, never committed (bin/build-frontend.sh builds into the cache).
+# artifacts, never committed (tools/build/build-frontend.sh builds into the cache).
 /chessboard/chessboard
 /login/login
 /news-digest/news-digest

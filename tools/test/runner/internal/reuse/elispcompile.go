@@ -18,7 +18,7 @@ import (
 // Emacs starting.
 
 // elispLibraryDir is the source directory the compile searches for what a source
-// requires, after Emacs's own libraries (bin/byte-compile.sh).
+// requires, after Emacs's own libraries (tools/lint/byte-compile.sh).
 const elispLibraryDir = "src/emacs/lisp"
 
 // dirLocals are the files whose settings Emacs applies to every file at or

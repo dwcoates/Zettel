@@ -416,7 +416,7 @@ func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
 // THE SERVING DAEMON ACTS ON THE CONFIG IT CARRIES (internal/builtconfig). A
 // graph wired to anything else would read the live checkout's file, which a
 // landing changes under it (2026-11-15), and no other test runs a daemon that
-// carries one: a test's daemon is built without bin/build-frontend.sh.
+// carries one: a test's daemon is built without tools/build/build-frontend.sh.
 func TestTheGraphReadsTheDeployConfigItsBuildCarries(t *testing.T) {
 	// Act
 	wired := sourcescan.Count(t, cmdZetteldDir, "deployConfigFiles(paths, builtconfig.Lifecycle, ")

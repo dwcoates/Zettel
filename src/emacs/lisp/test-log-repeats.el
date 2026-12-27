@@ -1218,7 +1218,7 @@ In an interactive Emacs it registers the exit, after every other hook."
 
 ;;;; ---- The records a report pairs ----
 
-;; bin/profile-report.go pairs a switch with what it led to, by records Emacs
+;; tools/diagnose/profile-report.go pairs a switch with what it led to, by records Emacs
 ;; writes in full.  Each function here is the production one that writes them,
 ;; with what it does to the frame and to the web views stubbed.
 

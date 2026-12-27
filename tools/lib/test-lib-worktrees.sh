@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-worktrees.sh, the one reading of a repository's
+# Hermetic tests for tools/lib/lib-worktrees.sh, the one reading of a repository's
 # worktree list, run against the fake git (no test runs real git).
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-REPO_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+REPO_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
-ln -s "$THIS_DIR/fake-git.sh" "$TMP/bin/git"
+ln -s "$THIS_DIR/../test/fake-git.sh" "$TMP/bin/git"
 export PATH="$TMP/bin:$PATH"
 [ "$(command -v git)" = "$TMP/bin/git" ] || { echo "test-lib-worktrees.sh: the fake git is not the git on PATH; refusing to run real git" >&2; exit 2; }
 
@@ -79,7 +79,7 @@ test_roots_main_and_roots_linked_split_a_worktree_list() {
 }
 
 test_every_split_of_a_worktree_list_goes_through_roots_main_and_roots_linked() {
-  local req="$REPO_DIR/bin/requirements.sh" bad=""
+  local req="$REPO_DIR/tools/install/requirements.sh" bad=""
   # requirements.sh keeps its run's list (WORKTREE_ROOTS) and splits it here,
   # never by hand.
   grep -q 'roots_main "\$WORKTREE_ROOTS"' "$req" || bad="$bad [requirements.sh main]"

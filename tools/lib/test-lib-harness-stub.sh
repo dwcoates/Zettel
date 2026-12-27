@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-harness-stub.sh, the one recording stub a script
+# Hermetic tests for tools/lib/lib-harness-stub.sh, the one recording stub a script
 # harness puts on PATH.
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

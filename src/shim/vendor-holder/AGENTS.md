@@ -100,7 +100,7 @@ turn:
 
 ## Where the binary lives
 
-`bin/build-frontend.sh vendor-holder` builds it to `$ZETTEL_HOME/bin/vendor-holder`.
+`tools/build/build-frontend.sh vendor-holder` builds it to `$ZETTEL_HOME/bin/vendor-holder`.
 
 ## Tests
 

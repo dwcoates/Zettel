@@ -41,9 +41,9 @@ var layoutCopies = map[string]struct {
 // checkout under an install. The build, lint and test scripts run from the one
 // commit they are part of, so the landing that moves a path rewrites them.
 var layoutScripts = []string{
-	"bin/zettel", "bin/zettel-emacs", "bin/zettel-emacs-refresh", "bin/lib-emacs.sh",
-	"bin/zettel-runtime", "bin/requirements.sh", "bin/readiness-report.sh",
-	"scripts/bounce-zettel-forcefully.sh",
+	"bin/zettel", "bin/zettel-emacs", "bin/zettel-emacs-refresh", "tools/lib/lib-emacs.sh",
+	"bin/zettel-runtime", "tools/install/requirements.sh", "tools/diagnose/readiness-report.sh",
+	"tools/deploy/bounce-zettel-forcefully.sh",
 }
 
 // layoutScanned reports whether rel is a source of a running component: Go,
@@ -68,7 +68,7 @@ func layoutScanned(rel string) bool {
 	case ".go":
 		return !strings.HasSuffix(name, "_test.go")
 	case ".el":
-		return !strings.HasPrefix(name, "test-") && !strings.HasPrefix(rel, "bin/")
+		return !strings.HasPrefix(name, "test-") && !strings.HasPrefix(rel, "tools/")
 	case ".ts":
 		return strings.HasPrefix(rel, "src/shim/claude/src/")
 	}

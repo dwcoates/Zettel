@@ -35,7 +35,7 @@ const LOGGER = bindLog("shim.store.retry", { component: "shim-store-retry", oper
  * SIZED TO THE STORE'S RESTART, NOT THE WRITER'S. A write that outlives its
  * schedule is HELD and retried; a read that outlives its schedule fails its
  * caller. launchd relaunches a service no sooner than its ThrottleInterval
- * (10s, bin/requirements.sh SERVICE_RESTART_SECONDS) after its last start, so
+ * (10s, tools/install/requirements.sh SERVICE_RESTART_SECONDS) after its last start, so
  * two store restarts close together leave the socket down for up to 10s:
  * measured 8.0s on 2026-11-16 (19:39:58.62 to 19:40:06.65, a rollback 2s
  * after the deploy's own restart), when the writer's 4s schedule gave up every

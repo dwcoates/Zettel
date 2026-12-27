@@ -19,7 +19,7 @@
 #
 # EVERY INSTALL IS BOUNDED (node_store_bounded), so a hung one fails loudly.
 #
-# WHY IT EXISTS. bin/build-frontend.sh links each checkout's node_modules into
+# WHY IT EXISTS. tools/build/build-frontend.sh links each checkout's node_modules into
 # ONE shared store entry per lockfile hash ($ZETTEL_HOME/node-store), so
 # every worktree with that lockfile shares one tree. The old script was
 # `npm ls --depth=0 || npm ci`, and `npm ci` deletes node_modules before it
@@ -55,8 +55,8 @@
 # against a half-extracted esbuild binary (2026-10-12).
 set -euo pipefail
 
-# shellcheck source=lib-node-store.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-node-store.sh"
+# shellcheck source=../lib/lib-node-store.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/lib-node-store.sh"
 
 dir="${1:-$PWD}"
 cd "$dir"

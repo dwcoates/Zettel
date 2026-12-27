@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-layout.sh, asserted against proto/vocab/layout.json,
+# Hermetic tests for tools/lib/lib-layout.sh, asserted against proto/vocab/layout.json,
 # the contract every runtime's resolver shares.
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 CONTRACT="$MODULE_DIR/proto/vocab/layout.json"
 
 # shellcheck source=lib-layout.sh

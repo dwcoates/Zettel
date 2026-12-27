@@ -1,5 +1,5 @@
 // Command testrun runs the Zettel test suites spread across the host's
-// cores. bin/test-all.sh is its entry point; see that script and AGENTS.md.
+// cores. tools/test/test-all.sh is its entry point; see that script and AGENTS.md.
 //
 //	testrun run --module DIR [--suites a,b [--first a]] [--no-reuse] [--record --record-out PATH]
 //	testrun plan --module DIR [--suites a,b] [--no-reuse] [--json]

@@ -2,7 +2,7 @@
 #
 # generator-id.sh ES_LOCK SWIFT_PLUGIN — print the identity of every generator
 # `make all` runs, one line each, so a stamp of these lines changes whenever
-# any generator does (bin/build-frontend.sh build_proto).
+# any generator does (tools/build/build-frontend.sh build_proto).
 #
 # WHAT EACH LINE NAMES, and why that is the generator's whole identity:
 #   protoc                 its --version and the bytes of the executable on
@@ -15,7 +15,7 @@
 #                          installed (protoc-gen-es and what it runs);
 #   protoc-gen-swift       the bytes of SWIFT_PLUGIN, the host's one plugin
 #                          built from the launcher's pinned swift-protobuf
-#                          (bin/swift-store.sh).
+#                          (tools/build/swift-store.sh).
 #
 # The Makefile's `generator-id` target is the one caller: it names ES_LOCK and
 # SWIFT_PLUGIN by the same variables its generation targets use, and brings

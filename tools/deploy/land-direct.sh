@@ -52,10 +52,10 @@
 #      (lib-land-record.sh); the command that records it is printed
 set -uo pipefail
 
-# shellcheck source=lib-land-gate.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib-land-gate.sh"
-# shellcheck source=lib-land-record.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib-land-record.sh"
+# shellcheck source=../lib/lib-land-gate.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-land-gate.sh"
+# shellcheck source=../lib/lib-land-record.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-land-record.sh"
 
 die() { echo "land-direct: $*" >&2; exit 2; }
 # Each step's line carries the seconds since the script began, so a kept log

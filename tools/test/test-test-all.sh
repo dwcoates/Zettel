@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Hermetic tests for test-all.sh, the entry point that builds the test runner
-# (../tools/test/runner) and runs it under the git-state net.
+# (runner/) and runs it under the git-state net.
 #
 # Everything test-all.sh used to do itself -- the roster, --suites, --record,
 # the summaries, the regression report -- now lives in testrun and is tested
@@ -9,20 +9,20 @@
 # contract, exercised against stubs: a fake `go` that "builds" a recording
 # testrun, and a recording stand-in for safe-test-run.sh.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$THIS_DIR/test-all.sh"
-REAL_SAFE_TEST_RUN="$(cd "$THIS_DIR/.." && pwd)/.claude/safe-test-run.sh"
+REAL_SAFE_TEST_RUN="$(cd "$THIS_DIR/../.." && pwd)/.claude/safe-test-run.sh"
 CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 # shellcheck source=/dev/null
-. "$THIS_DIR/lib-fake-git-fixture.sh"
+. "$THIS_DIR/../lib/lib-fake-git-fixture.sh"
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 # make_tree lays out a fake repository: the real test-all.sh, recording
 # stand-ins for the two wrappers, and a stub `go` whose `build -o OUT` writes a
@@ -30,8 +30,8 @@ CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 make_tree() {
     local tree="$1"
     local module="$tree"
-    mkdir -p "$module/bin" "$module/tools/test/runner" "$tree/.claude" "$tree/stubs"
-    cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
+    mkdir -p "$module/tools/test/runner" "$tree/.claude" "$tree/stubs"
+    cp "$SCRIPT_SRC" "$module/tools/test/test-all.sh"
 
     cat >"$tree/.claude/safe-test-run.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -80,7 +80,7 @@ exit "${STUB_TESTRUN_EXIT:-0}"
 INNER
 chmod +x "$out"
 EOF
-    chmod +x "$module/bin/test-all.sh" \
+    chmod +x "$module/tools/test/test-all.sh" \
         "$tree/.claude/safe-test-run.sh" "$tree/stubs/go"
 }
 
@@ -92,7 +92,7 @@ run_test_all() {
     set +e
     PATH="$path" GODEBUG=gctrace=1 STUB_LOG="$STUB_LOG" ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_GO_FAIL="${STUB_GO_FAIL:-0}" STUB_GO_ERRORS="${STUB_GO_ERRORS:-}" STUB_TESTRUN_EXIT="${STUB_TESTRUN_EXIT:-0}" \
-        "$tree/bin/test-all.sh" "$@" \
+        "$tree/tools/test/test-all.sh" "$@" \
         >"$tree/stdout" 2>"$tree/stderr"
     RUN_RC=$?
     set -e
@@ -109,7 +109,7 @@ stub_path() { printf '%s:/usr/bin:/bin' "$1/stubs"; }
 # did exactly what --record is documented to do.
 #
 # These cases run the REAL safe-test-run.sh (never stubbed) against a fake
-# `git` (bin/fake-git.sh, with the real reference-transaction hook), plus a stub testrun
+# `git` (tools/test/fake-git.sh, with the real reference-transaction hook), plus a stub testrun
 # that models the staging/finishing split precisely enough to prove the
 # timing: its `run` subcommand writes ONLY to --record-out (a path outside
 # the checkout), and can simulate a suite failure or a HEAD moving mid-run;
@@ -121,14 +121,14 @@ make_real_net_tree() {
     local tree="$1"
     local repo="$tree/repo"
     local module="$repo"
-    mkdir -p "$module/bin" "$module/tools/test/runner" "$module/src/emacs/lisp" "$repo/.claude" "$tree/stubs"
-    cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
+    mkdir -p "$module/tools/test/runner" "$module/lisp" "$repo/.claude" "$tree/stubs"
+    cp "$SCRIPT_SRC" "$module/tools/test/test-all.sh"
     cp "$REAL_SAFE_TEST_RUN" "$repo/.claude/safe-test-run.sh"
     # safe-test-run.sh checks this file exists even in `--` command mode.
     : >"$module/src/emacs/lisp/test-zettel.el"
     printf '%s\n' "$CSVHeader" >"$module/tools/test/test_time.csv"
 
-    # The checkout is a bin/fake-git.sh repository with the real
+    # The checkout is a tools/test/fake-git.sh repository with the real
     # reference-transaction hook installed, as .claude/test-safe-test-run.sh's
     # are: the net journals the run's refs through the hook itself.
     "$THIS_DIR/fake-git.sh" --install "$tree/stubs/git"
@@ -176,7 +176,7 @@ esac
 INNER
 chmod +x "$out"
 EOF
-    chmod +x "$module/bin/test-all.sh" \
+    chmod +x "$module/tools/test/test-all.sh" \
         "$repo/.claude/safe-test-run.sh" "$tree/stubs/go"
 }
 
@@ -193,7 +193,7 @@ run_test_all_real_net() {
     RUN_OUT="$(cd "$tree/repo" && PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$STUB_LOG" \
         ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_RUN_EXIT="${STUB_RUN_EXIT:-0}" STUB_MOVE_HEAD="${STUB_MOVE_HEAD:-0}" \
-        bash "$tree/repo/bin/test-all.sh" "$@" 2>&1)"
+        bash "$tree/repo/tools/test/test-all.sh" "$@" 2>&1)"
     RUN_RC=$?
     set -e
 }
@@ -715,7 +715,7 @@ start_blocked_run() {
     set -m
     PATH="$(stub_path "$tree")" STUB_LOG="$tree/blocked-stub.log" STUB_BLOCK="$tree/block" \
         ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
-        "$tree/bin/test-all.sh" >"$tree/blocked-stdout" 2>&1 &
+        "$tree/tools/test/test-all.sh" >"$tree/blocked-stdout" 2>&1 &
     BLOCKED_PID=$!
     set +m
     # The run reached its runner in at most 0.11 s (2026-12-23); 1 s is the

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Hermetic fixture tests for bin/logs.sh.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LOGS="$THIS_DIR/logs.sh"
+LOGS="$THIS_DIR/../../bin/logs.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 # CANONICAL, because the reader prints paths cleaned and resolved: macOS's
@@ -15,11 +15,11 @@ trap 'rm -rf "$TMP"' EXIT
 # sink-finding cases, which match the reader's text exactly, failed whenever
 # the harness ran outside a TMPDIR without one.
 TMP="$(cd "$TMP" && pwd -P)"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
-# shellcheck source=lib-grep-in.sh
-. "$THIS_DIR/lib-grep-in.sh"
+# shellcheck source=../lib/lib-grep-in.sh
+. "$THIS_DIR/../lib/lib-grep-in.sh"
 
 bin="$TMP/bin"
 home="$TMP/home"

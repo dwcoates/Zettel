@@ -5233,14 +5233,14 @@ func mainOnly(hook *repoconfigv1.Hook) *repoconfigv1.HookEntry {
 // local merge, tested by Zettel's suites and tagged.
 func localMergeConfig() *repoconfigv1.LifecycleConfig {
 	return &repoconfigv1.LifecycleConfig{PreDeploy: &repoconfigv1.DeployPreDeployStage{LocalMerge: &repoconfigv1.DeployLocalMerge{
-		Tests:      &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_ZettelSuites{ZettelSuites: &repoconfigv1.DeployTestsZettelSuites{ScriptPath: "bin/test-all.sh"}}},
+		Tests:      &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_ZettelSuites{ZettelSuites: &repoconfigv1.DeployTestsZettelSuites{ScriptPath: "tools/test/test-all.sh"}}},
 		VersionTag: &repoconfigv1.DeployVersionTag{},
 	}}}
 }
 
 // deployScript is the path the harness's Zettel config names for its
 // deploy hook.
-const deployScript = "bin/deploy-landing.sh"
+const deployScript = "tools/deploy/deploy-landing.sh"
 
 // repoPreHooks makes the repository's config state these pre-deploy prompt
 // hooks, for every target.
@@ -5938,7 +5938,7 @@ func (d *fakeDB) ListRepositories(ctx context.Context) ([]workspacestate.Reposit
 func (h *harness) gateBroken(n int) {
 	for i := 0; i < n; i++ {
 		h.runner.runs = append(h.runner.runs, scriptedRun{
-			Output: "bash: bin/test-all.sh: No such file or directory\n", Code: 127})
+			Output: "bash: tools/test/test-all.sh: No such file or directory\n", Code: 127})
 	}
 }
 

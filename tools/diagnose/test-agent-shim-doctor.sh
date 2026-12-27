@@ -7,12 +7,12 @@
 # real shim-store binary, so the harness stays deterministic and independent
 # of the Go modules being rewritten alongside it.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 DOCTOR="$SCRIPT_DIR/agent-shim-doctor.sh"
@@ -93,8 +93,8 @@ esac
 EOF
 chmod +x "$BIN/sqlite3"
 
-# shellcheck source=../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 # start_fake_store MODE — bring up the scripted Connect server and block until
 # it is accepting. The FIFO write in the fixture completes only after

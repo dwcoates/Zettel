@@ -20,7 +20,7 @@ import (
 //
 // A RUN IS AS LONG AS THE ROWS ONE HOLD PLACES: one history page's, or one
 // workspace's durable rows, at about 200 bytes a row. The longest run in those
-// ten hours was 730 rows, some 150 KB. bin/logs-reader.go reads a line of any
+// ten hours was 730 rows, some 150 KB. tools/diagnose/logs-reader.go reads a line of any
 // length (eachLine), so a run is never split.
 //
 // A ROW DRAWN AGAIN FROM ITS DURABLE RECORD IS COUNTED, NOT LISTED. Its first

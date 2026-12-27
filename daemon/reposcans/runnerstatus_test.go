@@ -10,7 +10,7 @@ import (
 )
 
 // TestTheDaemonReadsTheTestScriptsOwnStatuses pins the exit statuses
-// bin/test-all.sh gives a run whose runner never started to the constants the
+// tools/test/test-all.sh gives a run whose runner never started to the constants the
 // daemon reads them by, since neither language can import the other's.
 func TestTheDaemonReadsTheTestScriptsOwnStatuses(t *testing.T) {
 	cases := []struct {
@@ -25,7 +25,7 @@ func TestTheDaemonReadsTheTestScriptsOwnStatuses(t *testing.T) {
 	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			for file, want := range map[string]string{"bin/test-all.sh": tc.script, tc.daemonFile: tc.daemon} {
+			for file, want := range map[string]string{"tools/test/test-all.sh": tc.script, tc.daemonFile: tc.daemon} {
 				// Arrange.
 				source, err := repofiles.ReadFile(filepath.Join(root, file))
 				if err != nil {

@@ -543,10 +543,10 @@ script (`src/shared/scriptrunner`, from the main checkout root) or a prompt to
 the deploying workspace's own session, and a failed one fails the deploy. The
 local merge is ATTEMPTS, where one attempt is: the branch rebased onto the target's
 tip in its own worktree → conflicts (the merging workspace's session finishes the whole rebase in one turn)
-→ tests (the branch's own `bin/test-all.sh --suites <selected>`, with the handover
+→ tests (the branch's own `tools/test/test-all.sh --suites <selected>`, with the handover
 check beside them, `handovergate.go` and `handoverwork.go`,
 the suites the tested tree selects from the branch's changed paths
-(`bin/test-all.sh --select`, `tools/test/runner/gatesuites`): only
+(`tools/test/test-all.sh --select`, `tools/test/runner/gatesuites`): only
 the changed systems' own suites, a shared region's consumers plus `e2e`,
 nothing for documentation or the owner's configuration outside the module --
 an empty selection passes without starting the runner; no flake re-run,
@@ -907,7 +907,7 @@ generated arms when the landing merges (one place each):
 ## Deploy (daemon-owned, 2026-09-23)
 
 - There is no deploy chain script: the daemon builds into staging with
-  `bin/build-frontend.sh --out`, judges staleness by content hash, installs,
+  `tools/build/build-frontend.sh --out`, judges staleness by content hash, installs,
   and restarts what is out of date (`internal/deploy`; daemon/AGENTS.md
   "Deploy").
 - `build-frontend.sh` without `--out` builds `daemon/bin/zettel` from

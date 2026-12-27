@@ -153,7 +153,7 @@ func TestTheBuilderStagesTheLauncherOnlyWhenAsked(t *testing.T) {
 		// Assert
 		last := steps[len(steps)-1]
 		got := last.name == LauncherTarget && reflect.DeepEqual(last.argv,
-			[]string{"bash", filepath.Join(root, "bin", "build-frontend.sh"), "--out", "/staging", LauncherTarget})
+			[]string{"bash", filepath.Join(root, "tools", "build", "build-frontend.sh"), "--out", "/staging", LauncherTarget})
 		if got != tc.want {
 			t.Fatalf("Launcher %v: last step %+v, want the launcher staged: %v", tc.launcher, last, tc.want)
 		}
@@ -253,7 +253,7 @@ func TestRestartLauncherRegistersThenRestartsTheService(t *testing.T) {
 					return tc.holderErr
 				},
 				// EnsureService builds, writes the definition of and loads the
-				// service from its requirements entry, as bin/requirements.sh
+				// service from its requirements entry, as tools/install/requirements.sh
 				// ensure-service does.
 				EnsureService: func(_ context.Context, label string) error {
 					broughtUp = append(broughtUp, label)

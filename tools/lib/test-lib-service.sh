@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-service.sh, the one driver of Zettel's
+# Hermetic tests for tools/lib/lib-service.sh, the one driver of Zettel's
 # services. launchctl and systemctl are stubs that record their argv: no test
 # reaches the host's service manager.
 
@@ -7,8 +7,8 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

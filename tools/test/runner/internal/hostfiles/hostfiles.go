@@ -18,7 +18,7 @@ import (
 	"zettel/testrun/internal/proctable"
 )
 
-// ExitHostFault is the exit status of a run the host failed: bin/test-all.sh
+// ExitHostFault is the exit status of a run the host failed: tools/test/test-all.sh
 // RUNNER_UNAVAILABLE, which the merge gate reads as a fault of the host
 // (daemon/internal/merge/gate.go gateRunnerUnavailable).
 const ExitHostFault = 75

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; What zettel-prepared.el starts from is made here, in a batch Emacs of its own:
-;; bin/requirements.sh runs it at an install and `zettel-emacs-refresh', and
+;; tools/install/requirements.sh runs it at an install and `zettel-emacs-refresh', and
 ;; zettel-after-start.el after a start that found nothing prepared for it.
 ;;
 ;;   emacs --batch --load early-init.el --load zettel-prepare.el \
@@ -401,7 +401,7 @@ native code is made with."
       (zettel-prepare))))
 
 (defun zettel-prepare-check-command ()
-  "Print whether the starts of this Emacs are prepared, for bin/requirements.sh."
+  "Print whether the starts of this Emacs are prepared, for tools/install/requirements.sh."
   (princ (if (zettel-prepare--done-p) "prepared" "not prepared")))
 
 (provide 'zettel-prepare)

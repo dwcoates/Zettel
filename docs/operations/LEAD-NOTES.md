@@ -155,7 +155,7 @@ Its brief names this file, and it is the lead's to write.
   breakdown.
 - Scenario goldens (2026-11-26): the shim's writer
   (`ZETTEL_SCENARIO_GOLDENS_WRITE=1` on `test/fake/goldens.test.ts`, run
-  under `bin/background.sh`) removes each golden's directory whole, so it
+  under `tools/test/background.sh`) removes each golden's directory whole, so it
   deletes the daemon's `feed.json` halves; those are rewritten by the same
   switch on `daemon/internal/scenariogolden` (`TestEveryScenarioGoldenProjectsToItsFeedGolden`).
   `zettel test run` does not pass the switch through, so both rewrites
@@ -299,7 +299,7 @@ Its brief names this file, and it is the lead's to write.
   it is taken up again by the next daemon that serves the queues" is a parked
   finish: nothing restarts the daemon, since the restart that retakes a finish
   is the deploy the finish itself owes, and `workspace finished` is refused
-  while the row stands. Seen 2026-11-27T22:36 local when `bin/land-direct.sh`
+  while the row stands. Seen 2026-11-27T22:36 local when `tools/deploy/land-direct.sh`
   outlived its 8s bound (measured healthy worst case 5.3s) and was killed
   after its merge; the queue stayed held two days. Fixed 2026-11-29: the bound
   is three times the measurement, a non-cut step failure goes back to the
@@ -340,7 +340,7 @@ Its brief names this file, and it is the lead's to write.
   `RestartHolder` installs an unheld holder through `EnsureHolder`) is in the
   build on disk, but the restart-services step runs in the OLD daemon, so the
   fix cannot deploy itself: every deploy fails at the same step until the
-  holder is installed from outside (`bin/requirements.sh ensure-holder
+  holder is installed from outside (`tools/install/requirements.sh ensure-holder
   socket-holder-watcher`) and the landed build rolls out. A second record of
   this message after that roll-out is a new defect, not this one.
 - A gate whose Go ERT-driver tests all fail with `emacs: dlopen(...native-lisp/.../preloaded/*.eln ... no such file)`

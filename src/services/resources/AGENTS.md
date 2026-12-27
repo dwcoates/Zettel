@@ -112,7 +112,7 @@ which every open of its sinks holds, removes each family nobody else holds
 a family a shim still holds is kept, `held_logs`), and removes each canonical
 link `<workspace>/.claude/emacs/<runtime>.log` that named a removed file, so
 the log reader sees a runtime that never wrote, never a lost log
-(`bin/logs-reader.go` `linkAgedOut`). The workspace's next record opens a
+(`tools/diagnose/logs-reader.go` `linkAgedOut`). The workspace's next record opens a
 fresh target and link. Emacs's own per-workspace files
 (`zettel-<id>-emacs-*.log`) are NOT touched: Emacs opens them per write
 and holds no lock, so nothing can prove them unheld, and Emacs ages them
@@ -371,5 +371,5 @@ worktree is gone is INFO and skipped.
 reads the registry (two short queries) and the fleet's live set (one read-lock
 snapshot) once per sweep, and everything else is its own git children. Those
 children are NOT niced: the daemon has no idiom for lowering a child's
-priority (`bin/background.sh` is the test suites'), and git inherits the
+priority (`tools/test/background.sh` is the test suites'), and git inherits the
 daemon's own.

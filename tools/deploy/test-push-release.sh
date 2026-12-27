@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-push-release.sh — hermetic tests for bin/push-release.sh.
+# test-push-release.sh — hermetic tests for tools/deploy/push-release.sh.
 #
 # Each fixture is a throwaway repository whose master carries commits and
 # version labels, with the checked-in pre-push hook installed, so every push
@@ -7,24 +7,24 @@
 # the fake's ref store, read back with `git ls-remote origin`.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git). The fixtures are
-# bin/fake-git.sh repositories, and the fake is the only `git` on PATH.
+# tools/test/fake-git.sh repositories, and the fake is the only `git` on PATH.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 # The harness may itself run in an agent session: each case states its own.
 unset ZETTEL_WORKSPACE_DIR ZETTEL_OWNED ZETTEL_PUSH_ASKED_FOR
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$THIS_DIR/push-release.sh"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-push-release-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -32,7 +32,7 @@ trap 'rm -rf "$TMP"' EXIT
 # The only `git` any fixture, the script or the hook can reach.
 FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
-"$THIS_DIR/fake-git.sh" --install "$FAKE_BIN/git"
+"$THIS_DIR/../test/fake-git.sh" --install "$FAKE_BIN/git"
 export PATH="$FAKE_BIN:$PATH"
 
 # mkrepo — a fake repository with two commits on master and the pre-push hook

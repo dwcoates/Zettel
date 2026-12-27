@@ -19,7 +19,7 @@ export const TYPED_FILES = ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test
 export default tseslint.config(
   {
     // What git ignores here: build output, caches, and the install lock
-    // (bin/lib-node-store.sh), which an installer that was killed leaves
+    // (tools/lib/lib-node-store.sh), which an installer that was killed leaves
     // behind. A confined rule run may not list the caches or the lock.
     ignores: ["dist/**", "coverage/**", "node_modules/**", ".typecheck-cache/**", ".lint-cache/**", ".vite-cache/**", ".node_modules.lock/**"],
   },

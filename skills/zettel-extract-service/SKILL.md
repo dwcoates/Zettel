@@ -45,8 +45,8 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 5. Wire the service the way the persistent-wifi service is wired:
    - its flag contract in `src/services/AGENTS.md`
    - its install requirement in `requirements.json` (through `/zettel-install`'s rule that the manifests change with what a machine needs)
-   - its own deploy stamp in `bin/lib-deploy-stamp.sh`
-   - its build in `bin/build-frontend.sh`
+   - its own deploy stamp in `tools/lib/lib-deploy-stamp.sh`
+   - its build in `tools/build/build-frontend.sh`
    - the readiness report
    - its logs through the daemon's logging helper
    - its metrics

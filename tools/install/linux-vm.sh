@@ -24,9 +24,9 @@
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
-# shellcheck source=lib-grep-in.sh
-. "$THIS_DIR/lib-grep-in.sh"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
+# shellcheck source=../lib/lib-grep-in.sh
+. "$THIS_DIR/../lib/lib-grep-in.sh"
 VM="${ZETTEL_LINUX_VM:-zettel-linux}"
 LIMA_DIR="${LIMA_HOME:-$HOME/.lima}/$VM"
 # The VM's checkout sits where a Linux user's would, so the installer runs from
@@ -55,7 +55,7 @@ die() { log "outcome=failed $*"; exit 1; }
 usage() { sed -n '3,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # The listing is captured whole before grep reads it: a grep that matches early
-# would kill a writer piped into it (bin/lib-grep-in.sh).
+# would kill a writer piped into it (tools/lib/lib-grep-in.sh).
 vm_exists() {
   local names
   names="$(limactl list --quiet)" || die "step=list cause=\"limactl list failed\""
@@ -123,7 +123,7 @@ cmd_smoke() {
     die "step=checkout commit=$commit"
   log "step=push outcome=checked-out commit=$commit"
 
-  vm_run "$INSTALL_BOUND" install bin/requirements.sh install
+  vm_run "$INSTALL_BOUND" install tools/install/requirements.sh install
   log "step=install outcome=ok commit=$commit"
 }
 

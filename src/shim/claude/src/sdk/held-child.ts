@@ -43,7 +43,7 @@ const LOGGER = bindLog("shim.sdk.held-child", { component: "shim-held-child", op
 /** Names the holder binary, for a suite or a world that builds its own. */
 export const HOLDER_BIN_ENV = "ZETTEL_VENDOR_HOLDER_BIN";
 
-/** The `vendor-holder` binary: the override, or where `bin/build-frontend.sh vendor-holder` installs it. */
+/** The `vendor-holder` binary: the override, or where `tools/build/build-frontend.sh vendor-holder` installs it. */
 export function holderBinaryPath(): string {
   const override = process.env[HOLDER_BIN_ENV];
   if (override !== undefined && override !== "") return override;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-land-direct.sh — hermetic tests for bin/land-direct.sh and the gate it
-# lands through, bin/lib-land-gate.sh.
+# test-land-direct.sh — hermetic tests for tools/deploy/land-direct.sh and the gate it
+# lands through, tools/lib/lib-land-gate.sh.
 #
 # Each fixture is a throwaway repository with a branch checked out in a linked
 # worktree, either rebased onto master's head or left behind it. The full
@@ -8,26 +8,26 @@
 # as the case asks.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git). The fixtures are
-# bin/fake-git.sh repositories, and the fake is the only `git` on PATH.
+# tools/test/fake-git.sh repositories, and the fake is the only `git` on PATH.
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$THIS_DIR/land-direct.sh"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-land-direct-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -35,7 +35,7 @@ trap 'rm -rf "$TMP"' EXIT
 # The only `git` and `zettel` any fixture or the script can reach.
 FAKE_BIN="$TMP/bin"
 mkdir -p "$FAKE_BIN"
-"$THIS_DIR/fake-git.sh" --install "$FAKE_BIN/git"
+"$THIS_DIR/../test/fake-git.sh" --install "$FAKE_BIN/git"
 cat >"$FAKE_BIN/zettel" <<'EOF'
 #!/usr/bin/env bash
 # The stub full suite: records its working directory and arguments, moves the
@@ -62,10 +62,10 @@ chmod +x "$FAKE_BIN/zettel"
 export PATH="$FAKE_BIN:$PATH"
 [ "$(command -v git)" = "$FAKE_BIN/git" ] || { echo "test-land-direct.sh: the fake git is not the git on PATH; refusing to run real git" >&2; exit 2; }
 
-# shellcheck source=lib-land-gate.sh
-. "$THIS_DIR/lib-land-gate.sh"
-# shellcheck source=lib-land-record.sh
-. "$THIS_DIR/lib-land-record.sh"
+# shellcheck source=../lib/lib-land-gate.sh
+. "$THIS_DIR/../lib/lib-land-gate.sh"
+# shellcheck source=../lib/lib-land-record.sh
+. "$THIS_DIR/../lib/lib-land-record.sh"
 
 # mkrepo — a fake repository with a versioned lifecycle config, `fresh`
 # checked out at master's head in REPO/fresh-wt, and `stale` checked out in

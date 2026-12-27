@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-signing.sh, the one choice of the identity
+# Hermetic tests for tools/lib/lib-signing.sh, the one choice of the identity
 # Zettel's macOS apps are signed with. security is a stub that lists the
 # case's identities.
 
@@ -7,13 +7,13 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/module"
@@ -46,7 +46,7 @@ test_a_keychain_without_the_identity_fails_naming_it() {
   local out rc=0
   printf '  1) AAAA "Apple Development: someone"\n     1 identity found\n' >"$TMP/identities"
   out="$(local_signing_identity "$TMP/module" 2>&1)" || rc=$?
-  if [ "$rc" -ne 0 ] && [[ $out == *'no code-signing identity "case signing"; run bin/requirements.sh install'* ]]; then
+  if [ "$rc" -ne 0 ] && [[ $out == *'no code-signing identity "case signing"; run tools/install/requirements.sh install'* ]]; then
     pass "a keychain without the identity fails, naming it and the install that makes it"
   else fail "missing identity" "rc=$rc" "$out"; fi
 }
@@ -90,7 +90,7 @@ test_the_module_manifest_names_the_identity() {
 # list.
 test_every_certificate_signer_asks_the_library() {
   local rel code bad=""
-  for rel in bin/build-launcher.sh src/services/wifi/helper/build.sh; do
+  for rel in tools/build/build-launcher.sh src/services/wifi/helper/build.sh; do
     code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/$rel")"
     grep -qE 'codesign .*--sign [^-]' <<<"$code" || { bad="$bad $rel(no certificate signing)"; continue; }
     grep -qF 'local_signing_identity' <<<"$code" || bad="$bad $rel"
@@ -103,7 +103,7 @@ test_every_certificate_signer_asks_the_library() {
 # Services) and Zettel (Accessibility).
 test_every_permission_holding_app_is_signed_with_the_local_identity() {
   local build code bad=""
-  for build in src/services/wifi/helper/build.sh bin/build-launcher.sh; do
+  for build in src/services/wifi/helper/build.sh tools/build/build-launcher.sh; do
     code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/$build")"
     if grep -qE 'codesign .*--sign -( |$)' <<<"$code" || ! grep -qE 'codesign .*--sign "\$identity"|codesign .*--sign "\$IDENTITY"' <<<"$code" \
       || ! grep -qF 'local_signing_identity' <<<"$code"; then

@@ -1,7 +1,9 @@
-# scripts/
+# tools/
 
-Operational/diagnostic scripts for the Zettel system. Notably
-`agent-shim-doctor.sh`: a connectivity and liveness check across every UDS
+The scripts of the Zettel system, grouped by what they do (`build/`, `deploy/`,
+`install/`, `diagnose/`, `lint/`, `test/`, and the libraries in `lib/`), each
+with its test beside it. Notably
+`diagnose/agent-shim-doctor.sh`: a connectivity and liveness check across every UDS
 socket (store, sidecar-facing, per-session shims, daemon frontend) plus log
 pointers — the first stop when diagnosing a degraded state. It is strictly
 read-only and never mutates a service, socket, file, or launchd state.
@@ -51,7 +53,7 @@ Keep its focused test beside it in
 temporary directory.
 
 `test-zettel-log-discovery.sh` exercises the resolver, and
-`bin/test-all.sh` runs every tracked suite across the
+`tools/test/test-all.sh` runs every tracked suite across the
 module. Dependencies include
 the running services' sockets under `$ZETTEL_HOME/sock/`, global logs
 under `$ZETTEL_HOME/log/`, `$ZETTEL_HOME/state/`, and Emacs's
@@ -60,7 +62,7 @@ UID-qualified OS-temporary log directory, plus workspace symlinks under
 
 For merged, level- and time-filtered records across rotation generations, or
 for a warn/error harvest, use the canonical reader documented in
-`../AGENTS.md` and run `../bin/logs.sh`; this directory's discovery script
+`../AGENTS.md` and run `../bin/logs.sh`; the discovery script
 remains the focused session/PID/span/gap diagnostic.
 
 ## Bouncing every backend by force

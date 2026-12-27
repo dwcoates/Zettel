@@ -46,7 +46,7 @@
  *
  * Usage (from a package directory), with each probe naming a test-file filter
  * and the source file it is the principal exercise of:
- *   node <module-root>/bin/coverage-honesty.mjs \
+ *   node <module-root>/tools/test/coverage-honesty.mjs \
  *     --probe test/scroll.test.ts=src/scroll.ts \
  *     --probe test/feed/cards/hook.test.ts=src/feed/cards/hook.ts
  */
@@ -186,7 +186,7 @@ function main() {
   if (failures.length > 0) {
     process.stderr.write("coverage-honesty: this package's per-file numbers are not a measurement.\n\n");
     for (const failure of failures) process.stderr.write(`${failure}\n\n`);
-    process.stderr.write("Read the header of bin/coverage-honesty.mjs: this is the v8-provider\n" +
+    process.stderr.write("Read the header of tools/test/coverage-honesty.mjs: this is the v8-provider\n" +
       "merge defect, or its shape, coming back. Do not adjust the check to pass.\n");
     process.exit(1);
   }

@@ -43,7 +43,7 @@ const outfile = process.env.SHIM_BUILD_OUTFILE || path.join(dir, "dist/main.js")
 // coverage against the bundle and only the map attributes those ranges back
 // to src/**/*.ts. It is OFF by default and nothing in the deploy path sets
 // it, so the production bundle's bytes — and with them the build identity
-// bin/build-frontend.sh stamps — are exactly what they were.
+// tools/build/build-frontend.sh stamps — are exactly what they were.
 const sourcemap = process.env.SHIM_BUILD_SOURCEMAP === "1";
 
 /**
@@ -67,7 +67,7 @@ await build({
   // spawned the process would be silently ignored and every shim would report
   // the sha of whichever build happened to be bundled.
   //
-  // bin/build-frontend.sh still computes the content hash (lowercase hex
+  // tools/build/build-frontend.sh still computes the content hash (lowercase hex
   // SHA-256) of this bundle's bytes once and writes it to dist/.built-sha; the
   // daemon exports that same hash into the shim's environment, so bundle
   // stamp and reported identity agree by construction, and the daemon's

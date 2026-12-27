@@ -2,8 +2,8 @@ package builtconfig
 
 import "testing"
 
-// The build that carries a config is bin/build-frontend.sh's, so
-// bin/test-build-frontend.sh holds that half with the real go command
+// The build that carries a config is tools/build/build-frontend.sh's, so
+// tools/build/test-build-frontend.sh holds that half with the real go command
 // (t_the_built_daemon_carries_the_lifecycle_config and those after it).
 func TestABinaryBuiltWithoutTheScriptCarriesNoConfig(t *testing.T) {
 	// Act

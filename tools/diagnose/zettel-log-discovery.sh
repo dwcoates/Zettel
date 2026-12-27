@@ -224,8 +224,8 @@ else
   runtimes=("${allowed_runtimes[@]}")
 fi
 
-# shellcheck source=../bin/lib-home.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd -P)/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/lib-home.sh"
 state_root="$(zettel_state_dir)"
 zettel_root="$(zettel_home)"
 emacs_global_log="${ZETTEL_EMACS_GLOBAL_LOG:-$state_root/logs/emacs.central.log}"

@@ -6,7 +6,7 @@ import (
 	"zettel/testrun/seatwait"
 )
 
-// TestRunMarkerEnv marks a test run the daemon started. bin/background.sh
+// TestRunMarkerEnv marks a test run the daemon started. tools/test/background.sh
 // refuses every test run without it (owner ruling, 2026-10-24: no test runs
 // by hand), and every process of the run inherits it.
 const TestRunMarkerEnv = "ZETTEL_TEST_RUN_BY_DAEMON"
@@ -19,7 +19,7 @@ const TestRunMarkerEnv = "ZETTEL_TEST_RUN_BY_DAEMON"
 // so the gate runs a test's script exactly as it runs a real one. The script
 // is run through bash so a fixture script needs no execute bit. The command
 // carries TestRunMarkerEnv, so every test run the daemon starts (the merge
-// queue's gates, RunTests, RunRedundancy) is one bin/background.sh admits;
+// queue's gates, RunTests, RunRedundancy) is one tools/test/background.sh admits;
 // this is the one place it is set. It also names WORKSPACE, the workspace
 // the run is for (seatwait.EnvWorkspace), which the runner writes into the
 // RAM disk seat it holds, so a run waiting behind it names it. The script is

@@ -13,7 +13,7 @@
 ;; usually means its source did not load, which is not itself the finding to
 ;; report.
 ;;
-;; The REQUIREMENTS check asks bin/requirements.sh, the one reader of the
+;; The REQUIREMENTS check asks tools/install/requirements.sh, the one reader of the
 ;; requirement manifests, for its report (`check --json'): every unmet
 ;; required entry is an error and every unmet optional one a warning, each
 ;; carrying the fix the runner names.  The doctor checks no requirement itself.
@@ -245,7 +245,7 @@ fix the runner gave."
 (defun zettel-workspace--doctor-requirements-issues ()
   "Return every unmet requirement as a (LEVEL . MESSAGE) doctor issue.
 The manifests are the one record of what Zettel needs, and
-bin/requirements.sh the one reader of them, so the doctor asks it rather
+tools/install/requirements.sh the one reader of them, so the doctor asks it rather
 than checking anything itself.  A runner that refuses the manifests (exit
 2) or answers something that is not its report is itself an error."
   (let* ((result (zettel-workspace--doctor-run-requirements))
@@ -257,7 +257,7 @@ than checking anything itself.  A runner that refuses the manifests (exit
         (progn
           (zettel-workspace--doctor-log "doctor: requirements refused exit={exit} output={output}"
                                   :exit (prin1-to-string exit) :output (prin1-to-string output))
-          (list (cons 'error (format "zettel: bin/requirements.sh check could not run (exit %S): %s"
+          (list (cons 'error (format "zettel: tools/install/requirements.sh check could not run (exit %S): %s"
                                      exit (string-trim output)))))
       (let ((report (condition-case err
                         (json-parse-string output)
@@ -266,7 +266,7 @@ than checking anything itself.  A runner that refuses the manifests (exit
                                                :error (prin1-to-string err) :output (prin1-to-string output))
                        :unparseable))))
         (if (eq report :unparseable)
-            (list (cons 'error (format "zettel: bin/requirements.sh check answered no report (exit %S): %s"
+            (list (cons 'error (format "zettel: tools/install/requirements.sh check answered no report (exit %S): %s"
                                        exit (string-trim output))))
           (let ((issues (delq nil (mapcar (lambda (entry)
                                             (unless (equal (gethash "status" entry) "ok")

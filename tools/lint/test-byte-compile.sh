@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/byte-compile.sh, the elisp warning gate: each case
+# Hermetic tests for tools/lint/byte-compile.sh, the elisp warning gate: each case
 # copies the script into a fixture module whose src/emacs/lisp/ holds the sources the
 # case names, and runs the real Emacs over them.
 
@@ -7,8 +7,8 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -16,8 +16,8 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 CLEAN=';;; clean.el --- a clean source -*- lexical-binding: t; -*-
 ;;; Code:
@@ -68,8 +68,8 @@ BREAKS=";;; breaks.el --- breaks compiled -*- lexical-binding: t; -*-
 fixture() {
   local module
   module="$(mktemp -d "$TMP/module.XXXXXX")"
-  mkdir -p "$module/bin" "$module/src/emacs/lisp"
-  cp "$THIS_DIR/byte-compile.sh" "$module/bin/"
+  mkdir -p "$module/tools/lint" "$module/lisp"
+  cp "$THIS_DIR/byte-compile.sh" "$module/tools/lint/"
   local pair
   for pair in "$@"; do
     printf '%s\n' "${pair#*=}" >"$module/src/emacs/lisp/${pair%%=*}"
@@ -82,10 +82,10 @@ fixture() {
 with_loader() {
   local module=$1 name
   shift
-  cp "$THIS_DIR/../src/emacs/lisp/home.el" "$THIS_DIR/../src/emacs/lisp/checkout-layout.el" "$THIS_DIR/../src/emacs/lisp/elisp-cache.el" "$module/src/emacs/lisp/"
+  cp "$THIS_DIR/../../src/emacs/lisp/home.el" "$THIS_DIR/../../src/emacs/lisp/checkout-layout.el" "$THIS_DIR/../../src/emacs/lisp/elisp-cache.el" "$module/src/emacs/lisp/"
   mkdir -p "$module/.zettel"
-  cp "$THIS_DIR/../.zettel/layout.json" "$module/.zettel/"
-  cp "$THIS_DIR/compiled-modules.el" "$module/bin/"
+  cp "$THIS_DIR/../../.zettel/layout.json" "$module/.zettel/"
+  cp "$THIS_DIR/compiled-modules.el" "$module/tools/lint/"
   {
     printf ';;; loader.el --- a loader -*- lexical-binding: t; -*-\n;;; Code:\n'
     printf '(defmacro zettel-workspace--load-module (name)\n  "Load NAME from its source."\n'
@@ -118,7 +118,7 @@ utilities_only_path() {
 run_gate_with_path() {
   mkdir -p "$1/tmp"
   RC=0
-  OUT="$(PATH="$2" TMPDIR="$1/tmp" "$1/bin/byte-compile.sh" 2>&1)" || RC=$?
+  OUT="$(PATH="$2" TMPDIR="$1/tmp" "$1/tools/lint/byte-compile.sh" 2>&1)" || RC=$?
 }
 
 test_no_emacs_on_path_refuses_the_gate() {
@@ -200,7 +200,7 @@ run_gate_args() {
   shift
   mkdir -p "$module/tmp"
   RC=0
-  OUT="$(TMPDIR="$module/tmp" "$module/bin/byte-compile.sh" "$@" 2>&1)" || RC=$?
+  OUT="$(TMPDIR="$module/tmp" "$module/tools/lint/byte-compile.sh" "$@" 2>&1)" || RC=$?
 }
 
 test_list_names_the_sources_and_compiles_none() {
@@ -231,7 +231,7 @@ test_what_is_no_source_is_refused() {
   local module arg refused=1 seen=""
   module="$(fixture "clean.el=$CLEAN" "test-clean.el=$CLEAN")"
   mkdir "$module/src/emacs/lisp/deep"; printf '%s\n' "$CLEAN" >"$module/src/emacs/lisp/deep/clean.el"
-  for arg in src/emacs/lisp/gone.el src/emacs/lisp/test-clean.el src/emacs/lisp/deep/clean.el bin/byte-compile.sh src/emacs/lisp/clean.el,src/emacs/lisp/gone.el; do
+  for arg in src/emacs/lisp/gone.el src/emacs/lisp/test-clean.el src/emacs/lisp/deep/clean.el tools/lint/byte-compile.sh src/emacs/lisp/clean.el,src/emacs/lisp/gone.el; do
     run_gate_args "$module" --only "$arg"
     seen+="$arg: rc=$RC $OUT"$'\n'
     if [ "$RC" -ne 2 ] || ! grep -qF 'is no source it compiles' <<<"$OUT" || grep -qF TESTRUN-ITEM <<<"$OUT"; then refused=0; fi
@@ -386,7 +386,7 @@ test_modules_with_no_loader_is_refused() {
 run_kept() {
   mkdir -p "$1/tmp"
   RC=0
-  OUT="$(TMPDIR="$1/tmp" ZETTEL_UNIT_SLOTS="${SLOTS:-2}" ZETTEL_UNIT_KEPT="${KEPT:-$1/kept}" "$1/bin/byte-compile.sh" --modules 2>&1)" || RC=$?
+  OUT="$(TMPDIR="$1/tmp" ZETTEL_UNIT_SLOTS="${SLOTS:-2}" ZETTEL_UNIT_KEPT="${KEPT:-$1/kept}" "$1/tools/lint/byte-compile.sh" --modules 2>&1)" || RC=$?
   LEFT="$(find "$1/tmp" -mindepth 1)"
 }
 
@@ -419,7 +419,7 @@ test_what_compiled_clean_is_not_compiled_again_until_it_changes() {
   expect_split "nothing changed" 0 4
   printf ';; edited\n' >>"$module/src/emacs/lisp/clean.el"
   expect_split "one module edited" 1 3
-  printf ';; edited\n' >>"$module/bin/compiled-modules.el"
+  printf ';; edited\n' >>"$module/tools/lint/compiled-modules.el"
   expect_split "what judges a compile edited" 4 0
   printf ';; edited\n' >>"$module/src/emacs/lisp/home.el"
   expect_split "what every compile loads edited" 4 0
@@ -514,9 +514,9 @@ test_two_gates_at_once_share_what_is_kept() {
   compiling "$module" meets "$meet"
   with_loader "$module" clean meets warns
   mkdir "$module/tmp"
-  GATE=one TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/one" 2>&1 &
+  GATE=one TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/tools/lint/byte-compile.sh" --modules >"$module/one" 2>&1 &
   pid=$!
-  GATE=two TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/bin/byte-compile.sh" --modules >"$module/two" 2>&1 || two=$?
+  GATE=two TMPDIR="$module/tmp" ZETTEL_UNIT_KEPT="$module/kept" "$module/tools/lint/byte-compile.sh" --modules >"$module/two" 2>&1 || two=$?
   wait "$pid" || one=$?
   run_kept "$module"
   if [ "$one" -eq 1 ] && [ "$two" -eq 1 ] && compiled_and_kept "$(cat "$module/one")" 4 0 && compiled_and_kept "$(cat "$module/two")" 4 0 \
@@ -606,7 +606,7 @@ test_a_cache_the_gate_cannot_filter_fails_it() {
   local module
   module="$(fixture "warns.el=$WARNS")"
   with_loader "$module" warns
-  sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../src/emacs/lisp/elisp-cache.el" >"$module/src/emacs/lisp/elisp-cache.el"
+  sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../../src/emacs/lisp/elisp-cache.el" >"$module/src/emacs/lisp/elisp-cache.el"
   run_kept "$module"
   if [ "$RC" -eq 1 ] && grep -qF 'zettel-elisp-cache--collect' <<<"$OUT" && [ "$(count_files "$module/kept")" -eq 0 ]; then
     pass "a cache whose compiles the gate cannot filter fails it, and nothing is kept"

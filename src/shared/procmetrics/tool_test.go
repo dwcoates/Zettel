@@ -12,11 +12,11 @@ func TestToolOf(t *testing.T) {
 		argv []string
 		want Tool
 	}{
-		{"the test script under bash", "bash", []string{"bash", "/w/bin/test-all.sh", "--selection", "x.pb"}, ToolTests},
-		{"the test script still under env", "env", []string{"env", "A=1", "bash", "/w/bin/test-all.sh"}, ToolTests},
-		{"the test script being reniced", "nice", []string{"nice", "-n", "5", "bash", "/w/bin/test-all.sh"}, ToolTests},
+		{"the test script under bash", "bash", []string{"bash", "/w/tools/test/test-all.sh", "--selection", "x.pb"}, ToolTests},
+		{"the test script still under env", "env", []string{"env", "A=1", "bash", "/w/tools/test/test-all.sh"}, ToolTests},
+		{"the test script being reniced", "nice", []string{"nice", "-n", "5", "bash", "/w/tools/test/test-all.sh"}, ToolTests},
 		{"the test runner", "testrun", nil, ToolTests},
-		{"a deploy's build step", "bash", []string{"bash", "/m/bin/build-frontend.sh", "--out", "/s", "daemon"}, ToolBuilds},
+		{"a deploy's build step", "bash", []string{"bash", "/m/tools/build/build-frontend.sh", "--out", "/s", "daemon"}, ToolBuilds},
 		{"the Wi-Fi helper's build", "bash", []string{"bash", "/m/wifi-helper/build.sh"}, ToolBuilds},
 		{"the go command", "go", nil, ToolBuilds},
 		{"npm by its process title", "node", []string{"npm ci"}, ToolBuilds},
@@ -134,7 +134,7 @@ func TestClassifyGivesATestRunItsWholeTree(t *testing.T) {
 		Identity{PID: 63, PPID: 61, Name: "shim-store"},
 		Identity{PID: 64, PPID: 63, Name: "git"},
 	)
-	argv := argvOf(map[int][]string{60: {"bash", "/w/bin/test-all.sh"}})
+	argv := argvOf(map[int][]string{60: {"bash", "/w/tools/test/test-all.sh"}})
 
 	// Act
 	got := classify(Darwin, ids, testRoots(), argv)

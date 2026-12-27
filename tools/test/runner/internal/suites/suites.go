@@ -377,7 +377,7 @@ func scriptUnits(l Layout, s roster.Suite) (Units, error) {
 }
 
 // scriptTests reads a whole script suite's tests off its output: its XCTest
-// cases, or the cases its harness reports (bin/lib-harness-report.sh).
+// cases, or the cases its harness reports (tools/lib/lib-harness-report.sh).
 func scriptTests(u *run.Spec, s roster.Suite) {
 	parse, stream := unitout.ParseHarnessCases, unitout.NewCasesReader
 	if s.XCTest {

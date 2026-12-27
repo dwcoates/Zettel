@@ -1183,7 +1183,7 @@ func (h *harness) total(t *testing.T, name string, pairs ...string) float64 {
 // of its own.
 func startTestRun(t *testing.T, h *harness) {
 	t.Helper()
-	h.reader.argv[60] = []string{"bash", "/w/bin/test-all.sh"}
+	h.reader.argv[60] = []string{"bash", "/w/tools/test/test-all.sh"}
 	h.reader.addProcess(Identity{PID: 60, PPID: testSelf, Name: "bash", StartUnixMicros: 60}, Usage{CPUSeconds: 4})
 	h.scrape(t)
 }

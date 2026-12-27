@@ -23,17 +23,30 @@ var approvedEntries = map[string][]string{
 	"": {
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
-		"assets", "bin", "daemon", "docs", "harness", "proto", "scripts", "skills", "src", "tests", "tools",
+		"assets", "bin", "daemon", "docs", "harness", "proto", "skills", "src", "tests", "tools",
 		"wifi-helper",
 		// Loose files a later move takes elsewhere.
 		"config.el", "doctor.el", "packages.el",
 		// Forwarders to harness/, for what a version already running names.
 		"metaprompt.md", "prompts",
 	},
-	"harness":    {"metaprompt", "prompts"},
-	"tests":      {"e2e", "testdata"},
-	"tools":      {"test"},
-	"tools/test": {"runner", "service", "test_time.csv"},
+	"harness": {"metaprompt", "prompts"},
+	"tests":   {"e2e", "testdata"},
+	// The commands, and the temporary forwarders at the old places of scripts
+	// now in tools/ (docs/developer/checkout-layout.md, "Forwarders").
+	"bin": {
+		"logs.sh", "zettel", "zettel-emacs", "zettel-emacs-refresh", "zettel-install", "zettel-runtime",
+		"build-frontend.sh", "deploy-landing.sh", "hooks", "requirements.sh", "test-all.sh",
+		"test-all.sh.accepts", "with-cpu-load.sh",
+	},
+	"tools": {"AGENTS.md", "build", "deploy", "diagnose", "install", "lib", "lint", "test"},
+	"tools/test": {
+		"background.sh", "coverage-honesty.mjs", "coverage-honesty.sh", "cpu-clamp.py", "e2e-perf.sh",
+		"ensure-e2e-deps.sh", "fake-git.go", "fake-git.sh", "require-background.mjs", "runner", "service",
+		"test-all.sh", "test-all.sh.accepts", "test-background.sh", "test-e2e-perf.sh", "test-e2e.sh",
+		"test-forwarders.sh", "test-test-all.sh", "test-wifi-helper.sh", "test-with-cpu-load.sh",
+		"test_time.csv", "with-cpu-load.sh",
+	},
 	"docs": {
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",

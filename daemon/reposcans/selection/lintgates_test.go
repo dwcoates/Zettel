@@ -14,13 +14,13 @@ import (
 	"zettel/testrun/roster"
 )
 
-// shellcheckOutput runs bin/shellcheck.sh with arg and answers its lines.
+// shellcheckOutput runs tools/lint/shellcheck.sh with arg and answers its lines.
 func shellcheckOutput(t *testing.T, arg string) []string {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(sourcescan.RepoRoot(t), "bin", "shellcheck.sh"), arg)
+	cmd := exec.Command(filepath.Join(sourcescan.RepoRoot(t), "tools", "lint", "shellcheck.sh"), arg)
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("bin/shellcheck.sh %s: %v", arg, err)
+		t.Fatalf("tools/lint/shellcheck.sh %s: %v", arg, err)
 	}
 	return strings.Fields(string(out))
 }
@@ -41,7 +41,7 @@ func TestTheShellcheckSuiteDeclaresTheRootsItsScriptWalks(t *testing.T) {
 
 	// Assert.
 	if !slices.Equal(roots, roster.ShellcheckRoots) || !slices.Equal(suite.Sources.Dirs, roster.ShellcheckRoots) {
-		t.Errorf("bin/shellcheck.sh walks %v; roster.ShellcheckRoots is %v and the suite declares %v", roots, roster.ShellcheckRoots, suite.Sources.Dirs)
+		t.Errorf("tools/lint/shellcheck.sh walks %v; roster.ShellcheckRoots is %v and the suite declares %v", roots, roster.ShellcheckRoots, suite.Sources.Dirs)
 	}
 }
 
@@ -52,14 +52,14 @@ func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 	// Arrange.
 	files := shellcheckOutput(t, "--list")
 	if len(files) == 0 {
-		t.Fatal("bin/shellcheck.sh --list listed no script")
+		t.Fatal("tools/lint/shellcheck.sh --list listed no script")
 	}
 
 	// A root the unit may not read lists no script, which find reports on its
 	// error stream alone.
 	for _, root := range roster.ShellcheckRoots {
 		if !slices.ContainsFunc(files, func(file string) bool { return strings.HasPrefix(file, root) }) {
-			t.Fatalf("bin/shellcheck.sh --list listed no script under %s", root)
+			t.Fatalf("tools/lint/shellcheck.sh --list listed no script under %s", root)
 		}
 	}
 
@@ -84,7 +84,7 @@ func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{"bin/byte-compile.sh"}
+	paths := []string{"tools/lint/byte-compile.sh"}
 	for _, src := range sources {
 		if !strings.HasPrefix(filepath.Base(src), "test-") {
 			paths = append(paths, "src/emacs/lisp/"+filepath.Base(src))
@@ -93,7 +93,7 @@ func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	if len(paths) == 1 {
 		t.Fatal("src/emacs/lisp/ holds no source; the glob read nothing")
 	}
-	if _, err := os.Stat(filepath.Join(root, "bin", "byte-compile.sh")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "tools", "lint", "byte-compile.sh")); err != nil {
 		t.Fatalf("the byte-compile gate is gone: %v", err)
 	}
 

@@ -11,30 +11,30 @@
 # ran, and the suite runner was never invoked.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git).  Every fixture
-# repository is a bin/fake-git.sh repository, `git` on the hook's PATH is that
+# repository is a tools/test/fake-git.sh repository, `git` on the hook's PATH is that
 # fake, and the hook is run the way git runs a pre-commit hook: from the
 # worktree's top, out of the repository's hooks directory.  Every git call the
 # hook makes is logged ($FAKE_GIT_LOG) and asserted, so a new call fails here
 # loudly (the fake exits 2 on anything it does not model) rather than reaching
 # a real repository.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-harness-report.sh"
 
 # This harness may itself be run from a git hook.  Clear the caller's live Git
 # bindings so nothing below can read them as its own.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../tools/test/fake-git.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-precommit-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -73,12 +73,12 @@ EOF
   # therefore about the hook CHOOSING not to run a runner that is right there.
   mkdir -p "$repo/bin"
   touch "$repo/test-$module.el"
-  cat >"$repo/bin/test-all.sh" <<'EOF'
+  cat >"$repo/tools/test/test-all.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'unified\n' >"${HOOK_TEST_RUN_LOG:?HOOK_TEST_RUN_LOG is required}"
 exit "${HOOK_TEST_RUN_EXIT:-0}"
 EOF
-  chmod +x "$repo/bin/test-all.sh"
+  chmod +x "$repo/tools/test/test-all.sh"
 
   install_checked_in_hook "$repo" pre-commit
   printf '%s\n' "$repo"
@@ -239,7 +239,7 @@ test_hook_change_runs_the_lint() {
 test_shell_harness_change_runs_the_lint() {
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "bin/test-readiness-report.sh"
+  stage_module_file "$repo" "tools/diagnose/test-readiness-report.sh"
   run_commit "$repo"
   assert_gated "shell harness change runs the boundary lint"
   rm -rf "$repo"

@@ -1,7 +1,7 @@
 // Package gatesuites decides which of this tree's suites the merge queue's
 // test gate runs for one merge, from the paths the merge changes. It is part of
 // the runner, so the gate asks the TESTED tree (`testrun select`, through the
-// tree's bin/test-all.sh) and every suite name it hands the runner comes from
+// tree's tools/test/test-all.sh) and every suite name it hands the runner comes from
 // the runner's own roster.
 package gatesuites
 
@@ -63,7 +63,7 @@ func fullRunOf(suites []roster.Suite) []string {
 	return names
 }
 
-// scriptHarnessSuites are the suites that test the module's own bin/ scripts
+// scriptHarnessSuites are the suites that test the module's own scripts
 // (roster.Harnesses).
 var scriptHarnessSuites = roster.Harnesses()
 
@@ -109,13 +109,13 @@ const (
 	// testrunSuite's roster tests check every script path the roster names.
 	testrunSuite = "testrun"
 	// shellcheck lints every shell script of the module and of the
-	// repository's hooks, .claude scripts and bin/ (bin/shellcheck.sh).
+	// repository's hooks, .claude scripts, bin/ and tools/ (tools/lint/shellcheck.sh).
 	shellcheck = "shellcheck"
 	// byteCompile byte-compiles src/emacs/lisp/'s and src/emacs/init/'s sources, each by itself
-	// (bin/byte-compile.sh).
+	// (tools/lint/byte-compile.sh).
 	byteCompile = "byte-compile"
 	// compiledModules compiles what src/emacs/lisp/loader.el loads as the editor does,
-	// and loads it (bin/compiled-modules.sh).
+	// and loads it (tools/lint/compiled-modules.sh).
 	compiledModules = "compiled-modules"
 	// repoScans reads every system's go.mod, Vitest imports, integration
 	// sources and Go sources, and checks this selection and the proto helpers'
@@ -125,20 +125,20 @@ const (
 	repoScans = "repo-scans"
 )
 
-// viteServerSuites is what a change to bin/vite-server.mjs, which every vite
-// and vitest config imports, selects: bin/'s own, and the webapp's and the
-// shim's.
+// viteServerSuites is what a change to tools/build/vite-server.mjs, which every vite
+// and vitest config imports, selects: the scripts' harnesses, and the webapp's and
+// the shim's.
 var viteServerSuites = append(append([]string(nil), scriptHarnessSuites...),
 	repoScans, "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e")
 
 // lispSuites is what a change to src/emacs/lisp/ selects.
 var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repoScans, manifestsHarness}
 
-// protoScriptSuites is what a script of bin/ that proto's checks run selects:
-// bin/'s own, and proto.
+// protoScriptSuites is what a script that proto's checks run selects: the
+// scripts' harnesses, and proto.
 var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")
 
-// backgroundSuites is what a change to bin/background.sh selects: it is the
+// backgroundSuites is what a change to tools/test/background.sh selects: it is the
 // priority helper proto's checks run, and every self-test of proto's scripts
 // re-execs through it.
 var backgroundSuites = append(append([]string(nil), protoScriptSuites...), roster.ScriptReaders("proto/scripts/")...)
@@ -160,7 +160,7 @@ func serviceSuites(service string) []string {
 var sharedSuites = []string{"shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
 
 // daemonBuildSuites is what a change to the daemon's side of what
-// bin/build-frontend.sh puts into the daemon selects: daemon/'s own, and the
+// tools/build/build-frontend.sh puts into the daemon selects: daemon/'s own, and the
 // script's harness, which checks it.
 var daemonBuildSuites = append(append([]string(nil), daemonSuites...), "build-frontend-harness")
 
@@ -171,27 +171,27 @@ var suiteRules = []suiteRule{
 	// can invalidate any suite in the roster, so they take the full set rather
 	// than the harness subset their directory otherwise maps to.
 	{Kind: matchSubtree, Path: "tools/test/runner/", Full: true},
-	{Kind: matchExact, Path: "bin/test-all.sh", Full: true},
-	{Kind: matchExact, Path: "bin/test-all.sh.accepts", Full: true},
-	{Kind: matchExact, Path: "bin/report-logging-density.sh", Full: true},
+	{Kind: matchExact, Path: "tools/test/test-all.sh", Full: true},
+	{Kind: matchExact, Path: "tools/test/test-all.sh.accepts", Full: true},
+	{Kind: matchExact, Path: "tools/lint/report-logging-density.sh", Full: true},
 	// The byte-compile gate: its two suites, and the harnesses.
-	{Kind: matchExact, Path: "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, compiledModules, repoScans)},
-	{Kind: matchExact, Path: "bin/compiled-modules.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
-	{Kind: matchExact, Path: "bin/compiled-modules.el", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
+	{Kind: matchExact, Path: "tools/lint/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, compiledModules, repoScans)},
+	{Kind: matchExact, Path: "tools/lint/compiled-modules.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
+	{Kind: matchExact, Path: "tools/lint/compiled-modules.el", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
 	// What compiles the modules, which the gate's own harness runs too.
 	{Kind: matchExact, Path: "src/emacs/lisp/elisp-cache.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
 	{Kind: matchExact, Path: "src/emacs/lisp/home.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
 	// THE VITE SERVER EVERY VITE AND VITEST CONFIG SERVES THE MODULE THROUGH:
 	// the webapp's and the shim's suites and builds read it, and what runs them.
-	{Kind: matchExact, Path: "bin/vite-server.mjs", Suites: viteServerSuites},
-	{Kind: matchExact, Path: "bin/vite-server.d.mts", Suites: viteServerSuites},
-	// PROTO'S CHECKS RUN FOUR SCRIPTS OF bin/: the priority helper, and the
+	{Kind: matchExact, Path: "tools/build/vite-server.mjs", Suites: viteServerSuites},
+	{Kind: matchExact, Path: "tools/build/vite-server.d.mts", Suites: viteServerSuites},
+	// PROTO'S CHECKS RUN FOUR SCRIPTS: the priority helper, and the
 	// store that holds the host's protoc-gen-swift, with the two it sources.
-	{Kind: matchExact, Path: "bin/background.sh", Suites: backgroundSuites},
-	{Kind: matchExact, Path: "bin/swift-store.sh", Suites: protoScriptSuites},
-	{Kind: matchExact, Path: "bin/lib-home.sh", Suites: protoScriptSuites},
-	{Kind: matchExact, Path: "bin/lib-bounded.sh", Suites: protoScriptSuites},
-	// Every harness of bin/'s scripts, the commands' too: which of them a
+	{Kind: matchExact, Path: "tools/test/background.sh", Suites: backgroundSuites},
+	{Kind: matchExact, Path: "tools/build/swift-store.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "tools/lib/lib-home.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "tools/lib/lib-bounded.sh", Suites: protoScriptSuites},
+	// Every harness of the module's scripts, the commands' too: which of them a
 	// script really reaches is its key's to say, and the rest reuse their
 	// passes. testrun's roster tests check every path the roster names, and
 	// repo-scans reads the Go sources and every test script.
@@ -243,6 +243,9 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "src/shared/", Suites: sharedSuites},
 	// the test service, which runs every merge gate: its own suite.
 	{Kind: matchSubtree, Path: "tools/test/service/", Suites: []string{"testservice", repoScans, manifestsHarness}},
+	// Every other script, under tools/ (the runner and the test service have
+	// their own rules above): what bin/'s commands get.
+	{Kind: matchSubtree, Path: "tools/", Suites: append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans)},
 	// The shim's integration files, and the sidecar's mocked vendor, spawn the
 	// real lock helper.
 	{Kind: matchSubtree, Path: "src/shim/lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans, manifestsHarness}},

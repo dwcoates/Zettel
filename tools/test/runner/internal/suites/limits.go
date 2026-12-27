@@ -11,9 +11,9 @@ import (
 // 16-core host at background priority under a load average of 8-21 (a merge
 // gate running). They are variables only so a test can make one expire.
 var (
-	// ensureLimit bounds one ensure script (bin/ensure-deps.sh). Deps already
+	// ensureLimit bounds one ensure script (tools/build/ensure-deps.sh). Deps already
 	// satisfied answer in 1.1s. The healthy worst case is one 17s `npm ci`
-	// under gate load (bin/lib-node-store.sh, 2026-11-10) waited behind
+	// under gate load (tools/lib/lib-node-store.sh, 2026-11-10) waited behind
 	// another of the same package, and then the removal of the vitest cache
 	// made on the old deps: 10.3-12.3s for its 7,200 files (2026-12-26). The
 	// bound stays above the script's own 50s install bound, which names a hung

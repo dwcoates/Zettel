@@ -8,7 +8,7 @@
 # is the literal string case 1n looks for, and child `bash -c` bodies must
 # expand in the child, not here.
 #
-# test-background.sh -- tests for bin/background.sh, the helper every test run
+# test-background.sh -- tests for tools/test/background.sh, the helper every test run
 # goes through so it runs at background priority. The SOURCE SCAN that fails
 # when any test entry point does not route through it reads the whole checkout,
 # so it is a repository scan (daemon/reposcans/checkoutscans, background_test.go).
@@ -21,20 +21,20 @@
 #      above, a wrapped command's grandchild reads the harness's own niceness,
 #      and a nested wrap does not push it further.
 #
-# Run with:   bash bin/test-background.sh
+# Run with:   bash tools/test/test-background.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HELPER="$THIS_DIR/background.sh"
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/bg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -244,9 +244,9 @@ fi
 
 # --- 1j. the prologue re-execs an unmarked script through the helper ---------
 d="$TMP/h1j"
-mkdir -p "$d/bin"
-cp "$HELPER" "$d/bin/background.sh"
-cat >"$d/bin/test-subject.sh" <<'SUBJECT'
+mkdir -p "$d/tools/test"
+cp "$HELPER" "$d/tools/test/background.sh"
+cat >"$d/tools/test/test-subject.sh" <<'SUBJECT'
 #!/usr/bin/env bash
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 printf 'marker=%s args=%s\n' "$ZETTEL_BACKGROUND_PRIORITY" "$*"
@@ -255,7 +255,7 @@ SUBJECT
 set +e
 env -u ZETTEL_BACKGROUND_PRIORITY -u ZETTEL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" \
     STUB_UNAME=Darwin STUB_NICENESS=0 ZETTEL_TEST_RUN_BY_DAEMON=1 \
-    bash "$d/bin/test-subject.sh" one two >"$d/out" 2>"$d/err"
+    bash "$d/tools/test/test-subject.sh" one two >"$d/out" 2>"$d/err"
 RC=$?
 set -e
 if [ "$RC" -eq 0 ] && [ "$(cat "$d/out")" = "marker=nice-19 args=one two" ] &&
@@ -271,7 +271,7 @@ mkdir -p "$d"
 : >"$d/log"
 set +e
 env -u ZETTEL_TEST_NICENESS PATH="$STUBS:/usr/bin:/bin" STUB_LOG="$d/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 \
-    bash "$TMP/h1j/bin/test-subject.sh" >"$d/out" 2>"$d/err"
+    bash "$TMP/h1j/tools/test/test-subject.sh" >"$d/out" 2>"$d/err"
 RC=$?
 set -e
 if [ "$RC" -eq 0 ] && [ ! -s "$d/log" ] && [ "$(cat "$d/out")" = "marker=nice-19 args=" ]; then
@@ -356,7 +356,7 @@ if [ -n "$QUERY" ]; then
     # merge gate (owner ruling 2026-11-13): a test process runs above
     # utility's 20 (a process at nice alone runs at 31, measured 2026-11-13).
     #
-    # bin/cpu-clamp.py reads it off this process's own threads, and says how
+    # tools/test/cpu-clamp.py reads it off this process's own threads, and says how
     # and why. The answer is the host's, so testrun keys this harness on it
     # (tools/test/runner/roster, HostFacts).
     out="$(python3 "$THIS_DIR/cpu-clamp.py" --pid "$$" 2>&1)" || true

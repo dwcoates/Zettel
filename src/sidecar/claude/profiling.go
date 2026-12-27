@@ -7,7 +7,7 @@ import (
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
-// startRuntimeProfiling arms the sidecar's RUNTIME profiling: bin/profile-zettel.sh
+// startRuntimeProfiling arms the sidecar's RUNTIME profiling: tools/diagnose/profile-zettel.sh
 // opens a session and signals SIGWINCH, and the sidecar starts (or stops) a CPU
 // profile into it and writes its heap profile beside it on the stop
 // (zettel/logging/profiling, Arm). The returned stop ends any running

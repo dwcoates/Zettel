@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-stat.sh, the one reading of a file's stat fields.
+# Hermetic tests for tools/lib/lib-stat.sh, the one reading of a file's stat fields.
 # stat is a stub that records its argv and answers as the spelling it was
 # asked in would.
 
@@ -7,8 +7,8 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

@@ -3,15 +3,15 @@
 # Hermetic tests for e2e-perf.sh: each mode's go test command line and
 # environment, against a stub go, git and ensure-e2e-deps.sh.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/e2e-perf-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -20,9 +20,9 @@ trap 'rm -rf "$TMP"' EXIT
 # stub go and git on PATH; each stub logs to $TREE/log.
 make_tree() {
     local tree="$1"
-    mkdir -p "$tree/bin" "$tree/tests/e2e" "$tree/stubs"
-    cp "$THIS_DIR/e2e-perf.sh" "$tree/bin/e2e-perf.sh"
-    cat >"$tree/bin/ensure-e2e-deps.sh" <<'STUB'
+    mkdir -p "$tree/tools/test" "$tree/tests/e2e" "$tree/stubs"
+    cp "$THIS_DIR/e2e-perf.sh" "$tree/tools/test/e2e-perf.sh"
+    cat >"$tree/tools/test/ensure-e2e-deps.sh" <<'STUB'
 #!/usr/bin/env bash
 printf 'deps\n' >>"$STUB_LOG"
 exit "${STUB_DEPS_EXIT:-0}"
@@ -37,7 +37,7 @@ printf 'git %s\n' "$*" >>"$STUB_LOG"
 [ "${STUB_GIT_FAIL:-0}" = 1 ] && exit 1
 echo abc1234
 STUB
-    chmod +x "$tree/bin/e2e-perf.sh" "$tree/bin/ensure-e2e-deps.sh" "$tree/stubs/go" "$tree/stubs/git"
+    chmod +x "$tree/tools/test/e2e-perf.sh" "$tree/tools/test/ensure-e2e-deps.sh" "$tree/stubs/go" "$tree/stubs/git"
 }
 
 # run_perf TREE ARGS... -- RC and the log; the run is already marked, so the
@@ -48,7 +48,7 @@ run_perf() {
     : >"$tree/log"
     set +e
     PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 \
-        bash "$tree/bin/e2e-perf.sh" "$@" >"$tree/out" 2>"$tree/err"
+        bash "$tree/tools/test/e2e-perf.sh" "$@" >"$tree/out" 2>"$tree/err"
     RC=$?
     set -e
 }
@@ -75,7 +75,7 @@ make_tree "$tree"
 : >"$tree/log"
 set +e
 PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$tree/log" ZETTEL_BACKGROUND_PRIORITY=nice-19 E2E_PERF_TIMEOUT=90m \
-    bash "$tree/bin/e2e-perf.sh" report >/dev/null 2>&1
+    bash "$tree/tools/test/e2e-perf.sh" report >/dev/null 2>&1
 RC=$?
 set -e
 if [ "$RC" -eq 0 ] && grep -q -- '-timeout 90m ' "$tree/log"; then

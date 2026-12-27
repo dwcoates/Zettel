@@ -35,7 +35,7 @@ func Root(exePath string) (string, error) {
 }
 
 // builtFrom is the repository root this binary was built from, stamped at link
-// time (BuiltFromLink) by bin/build-frontend.sh. It is empty in a binary
+// time (BuiltFromLink) by tools/build/build-frontend.sh. It is empty in a binary
 // nobody stamped (a test harness's or a hand-run `go build`), which then
 // resolves through the environment or its own location, or is refused.
 //

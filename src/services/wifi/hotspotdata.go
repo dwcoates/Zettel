@@ -14,7 +14,7 @@ import (
 
 // hotspotDataVerb is the install skill's verb for the hotspot's Low Data Mode
 // (macOS) or metered flag (Linux): `check`, `set` and `confirm`, run by hand
-// from a shell and by bin/requirements.sh, never by the service.
+// from a shell and by tools/install/requirements.sh, never by the service.
 const hotspotDataVerb = "hotspot-data"
 
 // Exit codes of hotspot-data check: 0 marked, 4 not marked and `set` can mark

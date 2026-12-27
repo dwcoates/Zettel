@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/build-launcher.sh: the bundle it assembles carries the
+# Hermetic tests for tools/build/build-launcher.sh: the bundle it assembles carries the
 # Zettel executable its own SwiftPM run built, never one left by an earlier
 # build, and its Info.plist names the pinned Emacs app. swift is a stub that, like the real one, builds only the LAST
 # --product it is given (and every product when given none); iconutil, codesign,
@@ -10,27 +10,28 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 # The bundle's executable, where the daemon's deploy reads it.
 EXECUTABLE="$(jq -er '.launcher_executable' "$MODULE_DIR/proto/vocab/staged-build.json")"
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 # case_root NAME — a module tree for one case: the script under test, its
 # libraries, a launcher package with a bundle plist, and a signing manifest.
 case_root() {
   local root="$TMP/$1"
-  mkdir -p "$root/bin" "$root/src/launcher/Bundle" "$root/stubs" "$root/home"
-  cp "$THIS_DIR/build-launcher.sh" "$THIS_DIR/lib-signing.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-service.sh" "$root/bin/"
+  mkdir -p "$root/tools/build" "$root/tools/lib" "$root/src/launcher/Bundle" "$root/stubs" "$root/home"
+  cp "$THIS_DIR/build-launcher.sh" "$root/tools/build/"
+  cp "$THIS_DIR/../lib/lib-signing.sh" "$THIS_DIR/../lib/lib-home.sh" "$THIS_DIR/../lib/lib-service.sh" "$root/tools/lib/"
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.zettel</string></dict></plist>\n' >"$root/src/launcher/Bundle/Info.plist"
   printf '{"requirements": [{"id": "local-signing", "kind": "signing_identity", "name": "case signing"}, {"id": "emacs", "install": {"source": {"darwin": {"app": "/Applications/Case Emacs.app"}}}}]}\n' >"$root/requirements.json"
   cat >"$root/stubs/swift" <<'STUB'
@@ -70,7 +71,7 @@ STUB
 # and exit status are left in ROOT/log and ROOT/rc.
 run_build() {
   local root="$1" rc=0
-  PATH="$root/stubs:$PATH" HOME="$root/home" ZETTEL_HOME="${CASE_HOME:-}" ZETTEL_SIGNING_IDENTITY="" bash "$root/bin/build-launcher.sh" --out "$root/out/Zettel.app" --no-install >"$root/log" 2>&1 || rc=$?
+  PATH="$root/stubs:$PATH" HOME="$root/home" ZETTEL_HOME="${CASE_HOME:-}" ZETTEL_SIGNING_IDENTITY="" bash "$root/tools/build/build-launcher.sh" --out "$root/out/Zettel.app" --no-install >"$root/log" 2>&1 || rc=$?
   echo "$rc" >"$root/rc"
 }
 
@@ -132,8 +133,8 @@ test_a_named_homes_bundle_is_an_app_of_its_own() {
   local root suffix got
   root="$(case_root named)"
   CASE_HOME="$root/own" run_build "$root"
-  # shellcheck source=lib-home.sh
-  suffix="$(. "$THIS_DIR/lib-home.sh"; HOME="$root/home" ZETTEL_HOME="$root/own" zettel_label_suffix)"
+  # shellcheck source=../lib/lib-home.sh
+  suffix="$(. "$THIS_DIR/../lib/lib-home.sh"; HOME="$root/home" ZETTEL_HOME="$root/own" zettel_label_suffix)"
   got="$(plist_value "$root" CFBundleIdentifier) $(plist_value "$root" ZettelLaunchAgent) $(plist_value "$root" ZettelEmacsApplication)"
   if [ -n "$suffix" ] && [ "$got" = "app.zettel$suffix app.zettel.launcher$suffix $root/own/Applications/Case Emacs.app" ]; then
     pass "a named home's bundle has its own identifier, launchd agent and Emacs"
@@ -152,7 +153,7 @@ test_a_manifest_without_an_emacs_app_fails_loudly() {
 
 test_the_script_asks_swift_for_no_single_product() {
   local code
-  code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/bin/build-launcher.sh")"
+  code="$(grep -vE '^[[:space:]]*#' "$MODULE_DIR/tools/build/build-launcher.sh")"
   if grep -q -- '--product' <<<"$code"; then
     fail "build-launcher.sh passes --product to swift build, which builds only the last one named"
   else pass "build-launcher.sh runs one plain release build, naming no --product"; fi

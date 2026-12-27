@@ -30,7 +30,7 @@ func TestTheE2ESuitesNpmDepsAreMadeReadyWhilePlanning(t *testing.T) {
 				t.Fatal(err)
 			}
 			asked := filepath.Join(repo, "asked")
-			write(t, filepath.Join(repo, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n"+tt.exit+"\n", 0o755)
+			write(t, filepath.Join(repo, "tools", "build", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n"+tt.exit+"\n", 0o755)
 			s := roster.Suite{Name: "e2e", Kind: roster.E2E, Path: ".",
 				Reuse: &roster.Reuse{Generated: []string{"shim/node_modules/", "src/webapp/node_modules/", "src/webapp/.vite-cache/"}}}
 

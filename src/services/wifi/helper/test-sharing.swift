@@ -1,5 +1,5 @@
 // Tests of sharing.swift's SharingPhones against a stand-in for sharingd's
-// SFRemoteHotspotSession; bin/test-wifi-helper.sh compiles and runs them with
+// SFRemoteHotspotSession; tools/test/test-wifi-helper.sh compiles and runs them with
 // hotspot.swift. CoreWLANRadio drives the real radio and is not run here.
 
 import Foundation

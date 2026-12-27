@@ -18,8 +18,8 @@
 # Honored environment: ZETTEL_RUNTIME_READINESS (the readiness report).
 set -uo pipefail
 
-MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-READINESS="${ZETTEL_RUNTIME_READINESS:-$MODULE_DIR/bin/readiness-report.sh}"
+MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+READINESS="${ZETTEL_RUNTIME_READINESS:-$MODULE_DIR/tools/diagnose/readiness-report.sh}"
 
 report="$("$READINESS" 2>/dev/null)" || { echo "unknown: the readiness report failed"; exit 2; }
 sha="$(printf '%s' "$report" | python3 -c '

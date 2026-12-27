@@ -12,10 +12,10 @@
 # --list prints, what --only accepts and runs, and the TESTRUN-ITEM line each
 # group run prints for the test runner.
 #
-# Run with:   bash bin/test-lib-test-split.sh
+# Run with:   bash tools/lib/test-lib-test-split.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

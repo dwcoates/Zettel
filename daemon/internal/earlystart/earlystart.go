@@ -48,7 +48,7 @@ const CheckBound = 4 * time.Second
 const opStart = "daemon.earlystart"
 
 // checkOwed is the status the recorded check exits with when a build is worth
-// starting (bin/build-frontend.sh --looks-fresh).
+// starting (tools/build/build-frontend.sh --looks-fresh).
 const checkOwed = 1
 
 // Record is how Emacs last started, or would have started, its daemon.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic fixture tests for bin/store-reset.sh.
+# Hermetic fixture tests for tools/diagnose/store-reset.sh.
 #
 # NO REAL LAUNCHD AND NO REAL STORE. Every service action goes through a
 # launchctl stub on ZETTEL_LAUNCHCTL that records what it was asked to do
@@ -7,8 +7,8 @@
 # files in a state directory. HOME points the script at a fixture
 # store directory, so the live Zettel home is never touched.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -16,8 +16,8 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RESET="$THIS_DIR/store-reset.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 
 STUB="$TMP/launchctl"
@@ -127,7 +127,7 @@ arrange() { # CASE-NAME
     # The fixture is the default home of a user of its own, on either platform,
     # so the services carry their plain labels.
     for platform in darwin linux; do
-        home="$(. "$THIS_DIR/lib-home.sh"; HOME="$root/home" ZETTEL_SERVICE_PLATFORM="$platform" zettel_home_default)"
+        home="$(. "$THIS_DIR/../lib/lib-home.sh"; HOME="$root/home" ZETTEL_SERVICE_PLATFORM="$platform" zettel_home_default)"
         mkdir -p "$(dirname "$home")"
         ln -s "$root/cache/zettel" "$home"
     done

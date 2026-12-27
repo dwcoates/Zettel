@@ -95,7 +95,7 @@ func GoTmpDir(binDir string) string { return filepath.Join(binDir, ".gotmp") }
 // NoDWARF is the build flag that compiles every package, the standard
 // library's included, without DWARF. Every go command of a run carries it in
 // GOFLAGS (suites.PinnedEnv), builds, vets and what a test builds alike, and so
-// do the deploy's builds (bin/build-frontend.sh), so all of them share one
+// do the deploy's builds (tools/build/build-frontend.sh), so all of them share one
 // compiled copy of each package. The links drop DWARF anyway (LinkFlags).
 // MEASURED 2026-12-23, compiling and linking every daemon test binary into an
 // empty build cache, one run each: 311 CPU-seconds and 1,957 MB with it, 276

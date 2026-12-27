@@ -24,7 +24,7 @@ func Format(at time.Time, message string) string {
 // Message answers what LINE, a whole line of a run's output, says after its
 // prefix and stamp, and whether it opens with the prefix.
 //
-// A LINE MAY CARRY NO STAMP: bin/test-all.sh prints its own prefixed lines
+// A LINE MAY CARRY NO STAMP: tools/test/test-all.sh prints its own prefixed lines
 // into the same log, and a tree cut before the runner stamped its lines runs
 // its own runner, which the daemon still reads.
 func Message(line string) (string, bool) {

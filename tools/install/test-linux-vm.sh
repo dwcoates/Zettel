@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/linux-vm.sh, the Linux VM's create and smoke run.
+# Hermetic tests for tools/install/linux-vm.sh, the Linux VM's create and smoke run.
 # limactl, ssh and git are stubs that record their argv; limactl keeps the
 # VM's status in a file, so a case reads whether the smoke left it stopped.
 
@@ -7,8 +7,8 @@
 # SC2016: the stub bodies are single-quoted on purpose, so they expand when the
 # stub runs. SC2329: the tests are found and run by name (declare -F).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -16,10 +16,10 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
-# shellcheck source=lib-harness-stub.sh
-. "$THIS_DIR/lib-harness-stub.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-stub.sh
+. "$THIS_DIR/../lib/lib-harness-stub.sh"
 
 COMMIT=0123456789abcdef0123456789abcdef01234567
 

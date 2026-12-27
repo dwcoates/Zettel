@@ -5,7 +5,7 @@
 ;; A `declare-function' is a PROMISE to the byte compiler: this symbol is
 ;; defined somewhere the compiler cannot see, so do not warn about the call.
 ;; The compiler takes the promise at face value and never checks it, which
-;; makes a broken promise invisible to `bin/byte-compile.sh' — the gate that
+;; makes a broken promise invisible to `tools/lint/byte-compile.sh' — the gate that
 ;; would otherwise catch a call to a symbol nothing defines.
 ;;
 ;; That is not hypothetical here.  79faac1c7 deleted `frontend-client.el' and

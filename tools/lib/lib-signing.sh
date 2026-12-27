@@ -8,7 +8,7 @@
 # (2026-11-18, the Wi-Fi helper). Signed with one certificate, the permission
 # names the certificate, which a rebuild keeps. The certificate is the
 # requirements manifest's `local-signing` entry (requirements.json), which
-# bin/requirements.sh makes once in the login keychain.
+# tools/install/requirements.sh makes once in the login keychain.
 #
 # test-lib-signing.sh fails a build script that runs codesign without asking
 # local_signing_identity for its identity.
@@ -39,7 +39,7 @@ local_signing_identity() {
     return 1
   fi
   if [ -z "$identity" ]; then
-    echo "lib-signing.sh: the login keychain holds no code-signing identity \"$name\"; run bin/requirements.sh install" >&2
+    echo "lib-signing.sh: the login keychain holds no code-signing identity \"$name\"; run tools/install/requirements.sh install" >&2
     return 1
   fi
   printf '%s\n' "$identity"

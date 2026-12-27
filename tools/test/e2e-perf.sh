@@ -27,13 +27,13 @@
 #
 # E2E_PERF_TIMEOUT overrides the go test -timeout (default 45m).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd)"
 TIMEOUT="${E2E_PERF_TIMEOUT:-45m}"
 
 die() {

@@ -6,7 +6,7 @@
 # as a git repo, and runs zettel-install against a fake HOME.  The real host
 # ~/.claude/ and the real repo's git config are never touched.
 #
-# NO REAL GIT RUNS HERE (owner rule).  The synthetic repo is bin/fake-git.sh's
+# NO REAL GIT RUNS HERE (owner rule).  The synthetic repo is tools/test/fake-git.sh's
 # model (its repository directory is .fakegit, so the hooks dir zettel-install
 # resolves is .fakegit/hooks), installed as the only `git` on PATH for the
 # harness and zettel-install; the harness refuses to start if any other `git`
@@ -16,29 +16,29 @@
 # to the canonical impl, NO cache fallback, FAIL HARD when an impl is
 # absent) and the pre-commit hook install/uninstall logic.
 #
-# Run with:   bash bin/test-zettel-install.sh
+# Run with:   bash tools/install/test-zettel-install.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$THIS_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 
 HARNESS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-install-test.XXXXXX")"
 trap 'rm -rf "$HARNESS_TMP"' EXIT
 FAKE_GIT_BIN="$HARNESS_TMP/bin"
 mkdir -p "$FAKE_GIT_BIN"
-ln -s "$REPO_ROOT/bin/fake-git.sh" "$FAKE_GIT_BIN/git"
+ln -s "$REPO_ROOT/tools/test/fake-git.sh" "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
   echo "test-zettel-install.sh: the fake git is not the git on PATH; refusing to run real git" >&2
   exit 2
 fi
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 # Local skills zettel-install expects to find under skills/.
 # zettel-debug is deliberately absent: it is PROJECT-scoped (checked-in
@@ -72,19 +72,19 @@ CLONE=(cp -R)
 
 build_pristine_repo() {
   local root="$1" module="$1" s
-  mkdir -p "$root/.claude" "$root/.githooks" "$module/bin" "$module/skills"
+  mkdir -p "$root/.claude" "$root/.githooks" "$module/bin" "$module/tools/install" "$module/tools/lib" "$module/skills"
   cp "$REPO_ROOT/bin/zettel-install" "$root/bin/zettel-install"
-  cp "$REPO_ROOT/bin/requirements.sh" "$module/bin/requirements.sh"
-  cp "$REPO_ROOT/bin/lib-worktrees.sh" "$module/bin/lib-worktrees.sh"
-  cp "$REPO_ROOT/bin/lib-service.sh" "$module/bin/lib-service.sh"
-  cp "$REPO_ROOT/bin/lib-home.sh" "$module/bin/lib-home.sh"
-  cp "$REPO_ROOT/bin/lib-emacs.sh" "$module/bin/lib-emacs.sh"
-  cp "$REPO_ROOT/bin/lib-layout.sh" "$module/bin/lib-layout.sh"
+  cp "$REPO_ROOT/tools/install/requirements.sh" "$module/tools/install/requirements.sh"
+  cp "$REPO_ROOT/tools/lib/lib-worktrees.sh" "$module/tools/lib/lib-worktrees.sh"
+  cp "$REPO_ROOT/tools/lib/lib-service.sh" "$module/tools/lib/lib-service.sh"
+  cp "$REPO_ROOT/tools/lib/lib-home.sh" "$module/tools/lib/lib-home.sh"
+  cp "$REPO_ROOT/tools/lib/lib-emacs.sh" "$module/tools/lib/lib-emacs.sh"
+  cp "$REPO_ROOT/tools/lib/lib-layout.sh" "$module/tools/lib/lib-layout.sh"
   mkdir -p "$module/.zettel"
   cp "$REPO_ROOT/.zettel/layout.json" "$module/.zettel/"
-  cp "$REPO_ROOT/bin/lib-signing.sh" "$module/bin/lib-signing.sh"
+  cp "$REPO_ROOT/tools/lib/lib-signing.sh" "$module/tools/lib/lib-signing.sh"
   cp "$REPO_ROOT/.githooks/pre-commit" "$root/.githooks/pre-commit"
-  chmod +x "$root/bin/zettel-install" "$module/bin/requirements.sh" "$root/.githooks/pre-commit"
+  chmod +x "$root/bin/zettel-install" "$module/tools/install/requirements.sh" "$root/.githooks/pre-commit"
   mkdir -p "$root/impl/foo"
   echo "impl-content" > "$root/impl/foo/SKILL.md"
   # Local-skill source dirs (the manifest links straight to these).
@@ -865,7 +865,7 @@ test_uninstall_removes_the_command_link() {
 # Every link kind checks its link through the one check_link, so a link kind
 # with a hand-rolled check of its own fails here rather than drifting.
 test_every_link_kind_checks_through_check_link() {
-  local runner="$REPO_ROOT/bin/requirements.sh" fn body missing=""
+  local runner="$REPO_ROOT/tools/install/requirements.sh" fn body missing=""
   for fn in check_skill_link_in check_command_link; do
     body="$(awk -v f="$fn" '$0 ~ "^"f"\\(\\)" {on=1} on && /^}/ {exit} on' "$runner")"
     if ! grep -q 'check_link "\$name" "\$src" "\$dest"' <<<"$body"; then

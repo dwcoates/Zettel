@@ -11,13 +11,13 @@
 # Every test in this directory runs here: the Emacs e2e layer, which ran in a
 # container, was removed on 2026-11-13 (tests/e2e/AGENTS.md).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-E2E_DIR="$(cd "$THIS_DIR/../tests/e2e" && pwd)"
+E2E_DIR="$(cd "$THIS_DIR/../../tests/e2e" && pwd)"
 
 command -v go >/dev/null 2>&1 || {
     printf '[e2e] ERROR: go is not on PATH; the cross-system suite cannot build its binaries\n' >&2

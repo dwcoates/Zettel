@@ -37,7 +37,7 @@ func unincludedManifests(root string, files []string) (missing []string, include
 }
 
 // A system's requirements.json that the root does not include is one nobody
-// installs from. bin/test-requirements-manifests.sh holds every included
+// installs from. tools/install/test-requirements-manifests.sh holds every included
 // manifest to its rules.
 func TestEverySystemWithAManifestIsIncluded(t *testing.T) {
 	// Arrange
@@ -101,18 +101,18 @@ var (
 )
 
 // npmInstallFaults is what is wrong with how root's npm packages install for
-// their tests: a package with tests bin/lib-node-store.sh does not list, or one
+// their tests: a package with tests tools/lib/lib-node-store.sh does not list, or one
 // it lists without, a package that never runs ensure-deps.sh, and one that
 // installs by hand (as tree-sitter-tldr once did with `npm ci --silent`). The
 // e2e suite's tree is no package of the store's.
 func npmInstallFaults(root string, files []string) ([]string, error) {
-	src, err := read(root, "bin/lib-node-store.sh")
+	src, err := read(root, "tools/lib/lib-node-store.sh")
 	if err != nil {
 		return nil, err
 	}
 	m := nodeStoreList.FindStringSubmatch(src)
 	if m == nil {
-		return nil, fmt.Errorf("bin/lib-node-store.sh no longer lists NODE_STORE_PACKAGES on one line")
+		return nil, fmt.Errorf("tools/lib/lib-node-store.sh no longer lists NODE_STORE_PACKAGES on one line")
 	}
 	listed := strings.Fields(m[1])
 	slices.Sort(listed)
@@ -182,12 +182,12 @@ func TestEveryNpmPackageInstallsThroughEnsureDeps(t *testing.T) {
 func TestNpmInstallFaults(t *testing.T) {
 	clean := func() map[string]string {
 		return map[string]string{
-			"bin/lib-node-store.sh":    "x=1\nNODE_STORE_PACKAGES=(web a/b)\n",
-			"web/package.json":         `{"scripts": {"test": "vitest", "pretest": "../bin/ensure-deps.sh ."}}`,
-			"a/b/package.json":         `{"scripts": {"test": "./test-b.sh"}}`,
-			"a/b/test-b.sh":            "../../bin/ensure-deps.sh .\n",
-			"c/package.json":           `{"scripts": {"build": "x"}}`,
-			"tests/e2e/x/package.json": `{"scripts": {"test": "x"}}`,
+			"tools/lib/lib-node-store.sh": "x=1\nNODE_STORE_PACKAGES=(web a/b)\n",
+			"web/package.json":            `{"scripts": {"test": "vitest", "pretest": "../tools/build/ensure-deps.sh ."}}`,
+			"a/b/package.json":            `{"scripts": {"test": "./test-b.sh"}}`,
+			"a/b/test-b.sh":               "../../tools/build/ensure-deps.sh .\n",
+			"c/package.json":              `{"scripts": {"build": "x"}}`,
+			"tests/e2e/x/package.json":    `{"scripts": {"test": "x"}}`,
 		}
 	}
 	tests := []struct {
@@ -198,13 +198,13 @@ func TestNpmInstallFaults(t *testing.T) {
 	}{
 		{name: "the clean tree", edit: func(map[string]string) {}},
 		{name: "a package the store does not list", edit: func(f map[string]string) {
-			f["d/package.json"] = `{"scripts": {"test": "../bin/ensure-deps.sh"}}`
+			f["d/package.json"] = `{"scripts": {"test": "../tools/build/ensure-deps.sh"}}`
 		}, want: "NODE_STORE_PACKAGES lists [a/b web], but the npm packages with tests are [a/b d web]"},
 		{name: "a listed package with no tests", edit: func(f map[string]string) { delete(f, "web/package.json") },
 			want: "NODE_STORE_PACKAGES lists [a/b web], but the npm packages with tests are [a/b]"},
 		{name: "a package that never ensures its deps", edit: func(f map[string]string) { f["a/b/test-b.sh"] = "true\n" }, want: "a/b: never runs ensure-deps.sh"},
 		{name: "a package that installs by hand", edit: func(f map[string]string) { f["a/b/test-b.sh"] += "npm ci --silent\n" }, want: "a/b: installs by hand"},
-		{name: "no list", edit: func(f map[string]string) { f["bin/lib-node-store.sh"] = "" }, wantErr: true},
+		{name: "no list", edit: func(f map[string]string) { f["tools/lib/lib-node-store.sh"] = "" }, wantErr: true},
 		{name: "a package that does not parse", edit: func(f map[string]string) { f["c/package.json"] = "{" }, wantErr: true},
 	}
 	for _, tt := range tests {

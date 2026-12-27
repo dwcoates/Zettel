@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# test-with-cpu-load.sh -- tests for bin/with-cpu-load.sh, the one way CPU
+# test-with-cpu-load.sh -- tests for tools/test/with-cpu-load.sh, the one way CPU
 # load is generated: its busy loops must never outlive it, however it ends.
 #
 # Every case runs ONE loop for well under a second, so the suite itself puts
 # no lasting load on the host. Each run carries a unique token in its argv, so
 # the loops (subshells that share the script's command line) are found by it.
 #
-# Run with:   bash bin/test-with-cpu-load.sh
+# Run with:   bash tools/test/test-with-cpu-load.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
@@ -16,8 +16,8 @@ set -euo pipefail
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HELPER="$THIS_DIR/with-cpu-load.sh"
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 # gone TOKEN: wait, bounded at 5s, for every process whose argv carries TOKEN
 # to be gone. A loop polls its owner once per pass, so it exits within one

@@ -53,7 +53,7 @@ func TestAPackagesNpmDepsAreEnsuredOnceARun(t *testing.T) {
 			// Arrange
 			module := t.TempDir()
 			asked := filepath.Join(module, "asked")
-			write(t, filepath.Join(module, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\nexit "+tc.exit+"\n", 0o755)
+			write(t, filepath.Join(module, "tools", "build", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\nexit "+tc.exit+"\n", 0o755)
 			dirs := []string{filepath.Join(module, "webapp"), filepath.Join(module, "webapp"), filepath.Join(module, "shim")}
 
 			// Act
@@ -79,7 +79,7 @@ func TestForgottenNpmDepsAreEnsuredAgain(t *testing.T) {
 	// Arrange: a package whose deps were ensured once.
 	module := t.TempDir()
 	asked, dir := filepath.Join(module, "asked"), filepath.Join(module, "webapp")
-	write(t, filepath.Join(module, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n", 0o755)
+	write(t, filepath.Join(module, "tools", "build", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n", 0o755)
 	if err := ensureNpmDeps(module, dir); err != nil {
 		t.Fatal(err)
 	}

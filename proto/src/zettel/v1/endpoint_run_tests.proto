@@ -40,7 +40,7 @@ message RunTestsRequest {
   uint32 runs = 3;
   // Stop repeating after the first run that does not pass.
   bool stop_at_first_failure = 4;
-  // Hold the host under CPU load for the whole run (bin/with-cpu-load.sh), to
+  // Hold the host under CPU load for the whole run (tools/test/with-cpu-load.sh), to
   // reproduce a load-sensitive failure. ONLY THE USER ASKS FOR LOAD (owner
   // ruling, 2026-10-06): refused unless `requester` is the user.
   RunTestsCpuLoad cpu_load = 5;

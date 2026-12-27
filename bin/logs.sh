@@ -8,7 +8,7 @@ set -euo pipefail
 BASH_COMPAT=50
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-HELPER_SOURCE="$THIS_DIR/logs-reader.go"
+HELPER_SOURCE="$THIS_DIR/../tools/diagnose/logs-reader.go"
 
 usage() {
     cat <<'EOF'
@@ -294,7 +294,7 @@ if [ "$format" = human ]; then
 fi
 
 # shellcheck source=lib-home.sh
-. "$THIS_DIR/lib-home.sh"
+. "$THIS_DIR/../tools/lib/lib-home.sh"
 state_root="$(zettel_state_dir)"
 zettel_root="$(zettel_home)"
 emacs_global_log="${ZETTEL_EMACS_GLOBAL_LOG:-$state_root/logs/emacs.central.log}"

@@ -28,7 +28,7 @@
 # the two are swapped by mv. ~/Applications is where Spotlight and Finder
 # find it.
 #
-# Usage: bin/build-launcher.sh [--out BUNDLE] [--no-install]
+# Usage: tools/build/build-launcher.sh [--out BUNDLE] [--no-install]
 #
 # Test seams: ZETTEL_APPLICATIONS_DIR (default ~/Applications),
 # ZETTEL_LAUNCHCTL (default launchctl, through lib-service.sh),
@@ -36,10 +36,10 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 LAUNCHER="$ROOT/src/launcher"
-# shellcheck source=lib-home.sh
-. "$ROOT/bin/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$ROOT/tools/lib/lib-home.sh"
 ZETTEL_DIR="$(zettel_home)"
 OUT="$ZETTEL_DIR/bin/Zettel.app.staged"
 INSTALL=1
@@ -96,9 +96,9 @@ done
 iconutil -c icns "$WORK/AppIcon.iconset" -o "$STAGE/Contents/Resources/AppIcon.icns"
 # SIGNED WITH THE ONE LOCAL IDENTITY, never ad hoc: macOS keys an ad hoc app's
 # Accessibility permission to its code's hash, so every deploy would lose the
-# permission the Slack notification closer needs (bin/lib-signing.sh).
-# shellcheck source=lib-signing.sh
-. "$ROOT/bin/lib-signing.sh"
+# permission the Slack notification closer needs (tools/lib/lib-signing.sh).
+# shellcheck source=../lib/lib-signing.sh
+. "$ROOT/tools/lib/lib-signing.sh"
 IDENTITY="$(local_signing_identity "$ROOT")"
 codesign --force --sign "$IDENTITY" "$STAGE"
 
@@ -125,8 +125,8 @@ rm -rf "$DEST.old"
 "$LSREGISTER" -f "$DEST"
 echo "[build-launcher] installed $DEST"
 # The launcher is macOS's alone, so its service manager is launchd's.
-# shellcheck source=lib-service.sh
-. "$ROOT/bin/lib-service.sh"
+# shellcheck source=../lib/lib-service.sh
+. "$ROOT/tools/lib/lib-service.sh"
 SERVICE_PLATFORM=darwin
 if service_held "$LABEL"; then
     service_restart "$LABEL"

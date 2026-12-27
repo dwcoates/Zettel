@@ -256,12 +256,12 @@ layout the feed's corrections left, not a between-frames state no frame ever
 shows.
 
 The test and coverage scripts (and their `pre*` hooks) run through
-`../../bin/background.sh`, at background priority; every vitest config imports
-`../../bin/require-background.mjs`, so a bare `npx vitest` refuses to start;
+`../../tools/test/background.sh`, at background priority; every vitest config imports
+`../../tools/test/require-background.mjs`, so a bare `npx vitest` refuses to start;
 an agent runs vitest through `zettel test run`. `build`, `dev`, `lint`
 and `typecheck` stay at normal priority.
 
-`bin/build-frontend.sh webapp` is what actually SHIPS a build: it writes
+`tools/build/build-frontend.sh webapp` is what actually SHIPS a build: it writes
 `dist/.built-sha` and `dist/.build-id` beside the artifact, and the build id is
 what the webview URL carries as `&build=`, which is the only thing that defeats
 a cached bundle. `npm run build` alone leaves those stamps stale, and a missing
@@ -271,9 +271,9 @@ a cached bundle. `npm run build` alone leaves those stamps stale, and a missing
 
 `node_modules` is a symlink into ONE shared store entry per lockfile hash,
 `$ZETTEL_NODE_STORE` (default `$ZETTEL_HOME/node-store`)
-`/<name>-<lockhash>/node_modules`, made by `bin/build-frontend.sh deps` (and
+`/<name>-<lockhash>/node_modules`, made by `tools/build/build-frontend.sh deps` (and
 every build target). The `pre*` hook of every test, typecheck, lint and
-coverage script runs `bin/ensure-deps.sh` first. Nobody repairs an entry by
+coverage script runs `tools/build/ensure-deps.sh` first. Nobody repairs an entry by
 hand any more:
 
 - An entry is judged by whether it SATISFIES ITS OWN LOCKFILE, never by whether
@@ -291,7 +291,7 @@ hand any more:
   packages.
 - A broken entry (empty, partial or falsely recorded) is REPAIRED IN PLACE, by
   both `link_node_modules` and `ensure-deps.sh`, through the one repair path in
-  `bin/lib-node-store.sh`:
+  `tools/lib/lib-node-store.sh`:
   - under an exclusive per-entry lock, `<store>/.<entry>.lock` (flock is
     not on macOS); a second repairer waits, re-checks, and skips the entry the
     first one fixed; a dead holder's lock is broken, loudly;
@@ -310,7 +310,7 @@ hand any more:
     by then npm may have rewritten this checkout's own lockfile.
   - Plain `npm install` does not fail: npm removes the link and installs a
     private `node_modules` here, which nothing links back. To return to the
-    store, remove `node_modules` and run `bin/build-frontend.sh deps`.
+    store, remove `node_modules` and run `tools/build/build-frontend.sh deps`.
 - TO CHANGE A LOCKFILE, run npm away from the link, in a scratch directory,
   and copy the result back. From the package's directory, with npm's own
   arguments in place of `<package>`:
@@ -322,7 +322,7 @@ hand any more:
   cp "$scratch/package.json" "$scratch/package-lock.json" .
   ```
 
-  The next `bin/ensure-deps.sh` (every `pre*` hook runs it) installs the new
+  The next `tools/build/ensure-deps.sh` (every `pre*` hook runs it) installs the new
   lockfile's own entry and links it; the old entry stays as it is for the
   checkouts still on it.
 - `ensure-deps.sh` keeps the link when the repair works. A link to ANOTHER
@@ -330,7 +330,7 @@ hand any more:
   store when it is not there yet. It removes the link (never the entry) and
   installs a private `node_modules` only when the repair FAILS or this
   lockfile's whole entry does not satisfy the package, and says so loudly.
-- `bin/test-build-frontend.sh` pins every one of those cases over a fake `npm`.
+- `tools/build/test-build-frontend.sh` pins every one of those cases over a fake `npm`.
 
 ## Standing rules
 
@@ -1087,7 +1087,7 @@ Three type-only modules (`src/feed/cards/context.ts`, `src/topbar/context.ts`,
 `src/held/context.ts`) left the report entirely, because a file of `interface`
 declarations has no statement to cover and v8 was scoring it 100% of nothing.
 
-`npm run coverage:verify` (`bin/coverage-honesty.mjs` at the module root) is
+`npm run coverage:verify` (`tools/test/coverage-honesty.mjs` at the module root) is
 what stops a later provider bump bringing any of that back: it runs this
 package's own `npm run coverage` three times — once naturally ordered, twice
 with the test FILES shuffled under fixed seeds — and fails if any file's

@@ -24,7 +24,7 @@ const csvFields = 7
 // measures are different quantities, so the regression report compares a
 // suite only with prior rows of the measure it was itself recorded under.
 const (
-	// MeasureSerialWall is the retired serial bin/test-all.sh's figure: the
+	// MeasureSerialWall is the retired serial tools/test/test-all.sh's figure: the
 	// suite's wall time while it ran ALONE on the host, its go/vitest/Emacs
 	// processes free to use every core. Nothing records it any more.
 	MeasureSerialWall = "serial-wall"

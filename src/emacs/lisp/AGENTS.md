@@ -322,7 +322,7 @@ load of `test-helpers.el` refuses to start. Byte-compile the sources you
 changed, named from the repository root:
 
 ```bash
-zettel test run -harness bin/byte-compile.sh=src/emacs/lisp/core.el,src/emacs/lisp/link.el
+zettel test run -harness tools/lint/byte-compile.sh=src/emacs/lisp/core.el,src/emacs/lisp/link.el
 ```
 
 The merge gate compiles a source again only when it, a source it requires, or
@@ -343,10 +343,10 @@ behind a `declare-function`.
 
 A second suite, `compiled-modules`, compiles what `src/emacs/lisp/loader.el` loads
 through that cache and loads the compiled code in its order
-(`bin/compiled-modules.sh`). The bare command above does both. The suite keeps
+(`tools/lint/compiled-modules.sh`). The bare command above does both. The suite keeps
 each module that compiled without a word in `$ZETTEL_HOME/test-elisp-cache`,
 apart from the editor's cache, and compiles again only what changed; one that
-warned is never kept (`bin/compiled-modules.el`).
+warned is never kept (`tools/lint/compiled-modules.el`).
 
 Every changed source has its matching `test-<source>.el` suite. Tests are
 table-driven where cases share a contract, use Arrange/Act/Assert structure,
@@ -381,7 +381,7 @@ Two module-wide rules govern every `test-*.el` suite (`AGENTS.md`): "Tests NEVER
 
 - Real: the elisp, the one system under test.
 - Daemon: the fake daemon (`src/emacs/lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.
-- Git: stubbed at the process boundary (as `test-core.el` does around `zettel-workspace--capture-process-output`), or the fake git executable (`bin/fake-git.sh`). Never the host's `git`.
+- Git: stubbed at the process boundary (as `test-core.el` does around `zettel-workspace--capture-process-output`), or the fake git executable (`tools/test/fake-git.sh`). Never the host's `git`.
 - Emacs against the real daemon runs in no suite: the Emacs e2e layer was removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 
 ## Performance lessons (living document)

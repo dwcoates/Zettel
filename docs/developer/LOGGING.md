@@ -45,7 +45,7 @@ audit found, which are the work.
   An unavailable sink does not block readable
   peers; other modes summarize those findings on stderr. The reader exits
   nonzero when none of the selected sinks can be read.
-  `scripts/zettel-log-discovery.sh` is what it grows from. Reading logs is
+  `tools/diagnose/zettel-log-discovery.sh` is what it grows from. Reading logs is
   expensive: `--tally`, `--sample`, `--fields`, and `--timeline` are compact
   query modes for the questions that recur (what happened and how often, one
   representative record per operation, a window's timeline, the full message

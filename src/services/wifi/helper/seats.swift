@@ -1,5 +1,5 @@
 // The Wi-Fi helper's Location Services seats, apart from main.swift so they
-// are tested (test-seats.swift, bin/test-wifi-helper.sh).
+// are tested (test-seats.swift, tools/test/test-wifi-helper.sh).
 //
 // ONE CLIENT PER BUNDLE (2026-11-16): locationd lets one instance of a
 // bundle be its client at a time, and refuses every other ("another valid

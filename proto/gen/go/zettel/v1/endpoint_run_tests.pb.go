@@ -56,7 +56,7 @@ type RunTestsRequest struct {
 	Runs uint32 `protobuf:"varint,3,opt,name=runs,proto3" json:"runs,omitempty"`
 	// Stop repeating after the first run that does not pass.
 	StopAtFirstFailure bool `protobuf:"varint,4,opt,name=stop_at_first_failure,json=stopAtFirstFailure,proto3" json:"stop_at_first_failure,omitempty"`
-	// Hold the host under CPU load for the whole run (bin/with-cpu-load.sh), to
+	// Hold the host under CPU load for the whole run (tools/test/with-cpu-load.sh), to
 	// reproduce a load-sensitive failure. ONLY THE USER ASKS FOR LOAD (owner
 	// ruling, 2026-10-06): refused unless `requester` is the user.
 	CpuLoad *RunTestsCpuLoad `protobuf:"bytes,5,opt,name=cpu_load,json=cpuLoad,proto3" json:"cpu_load,omitempty"`

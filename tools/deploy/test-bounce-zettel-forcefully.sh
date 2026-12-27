@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # test-bounce-zettel-forcefully.sh -- hermetic tests of
 # bounce-zettel-forcefully.sh.
@@ -17,8 +17,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/bounce-zettel-forcefully.sh"
-# shellcheck source=../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 STARTED=()
 WORLDS=()
 
@@ -41,13 +41,13 @@ world() {
     local w
     w="$(mktemp -d /tmp/bounce-test.XXXXXX)"
     WORLDS+=("$w")
-    mkdir -p "$w/checkout/scripts" "$w/checkout/daemon/bin" "$w/checkout/src/shim/claude/dist" \
+    mkdir -p "$w/checkout/tools/deploy" "$w/checkout/daemon/bin" "$w/checkout/src/shim/claude/dist" \
         "$w/cache/zettel/bin" "$w/state/sock" "$w/pathbin"
-    cp "$SCRIPT" "$w/checkout/scripts/"
-    mkdir -p "$w/checkout/bin"
-    cp "$HERE/../bin/lib-home.sh" "$HERE/../bin/lib-poll.sh" "$HERE/../bin/lib-layout.sh" "$w/checkout/bin/"
+    cp "$SCRIPT" "$w/checkout/tools/deploy/"
+    mkdir -p "$w/checkout/tools/lib"
+    cp "$HERE/../lib/lib-home.sh" "$HERE/../lib/lib-poll.sh" "$HERE/../lib/lib-layout.sh" "$w/checkout/tools/lib/"
     mkdir -p "$w/checkout/.zettel"
-    cp "$HERE/../.zettel/layout.json" "$w/checkout/.zettel/"
+    cp "$HERE/../../.zettel/layout.json" "$w/checkout/.zettel/"
     # THE SERVICES ARE THE NEXT DAEMON'S TO RESTART, so any launchctl call at
     # all is a failure: this one only records that it happened.
     printf '#!/bin/sh\necho "$*" >>"%s/launchctl-calls"\n' "$w" >"$w/pathbin/launchctl"
@@ -123,7 +123,7 @@ run() {
     ZETTEL_TEST_WORLD="$w" ZETTEL_STATE_DIR="$w/state" PATH="$w/pathbin:$PATH" \
         ZETTEL_HOME="$w/cache/zettel" ZETTEL_BOUNCE_BUILDER="${BUILDER:-$w/builder}" \
         ZETTEL_BOUNCE_GRACE="${GRACE:-20}" ZETTEL_BOUNCE_KILL_GRACE="${KILL_GRACE-20}" \
-        bash "$w/checkout/scripts/bounce-zettel-forcefully.sh" >"$w/out" 2>&1
+        bash "$w/checkout/tools/deploy/bounce-zettel-forcefully.sh" >"$w/out" 2>&1
 }
 
 gone() { ! kill -0 "$1" 2>/dev/null; }
@@ -161,7 +161,7 @@ grep -qF "shims: pid(s) $shim outlived the 0s grace; killing" "$w/out" &&
 # down each bound it is given, ends the first wait as run out after one look, and
 # waits for real after that.
 world; w="$W"
-cat >>"$w/checkout/bin/lib-poll.sh" <<'EOF'
+cat >>"$w/checkout/tools/lib/lib-poll.sh" <<'EOF'
 eval "real_$(declare -f poll_until)"
 poll_until() {
     echo "$1" >>"$ZETTEL_TEST_WORLD/bounds"
@@ -220,7 +220,7 @@ run "$w"; status=$?
 on_call() {
     cat >"$1/on-call" <<EOF
 #!/usr/bin/env bash
-. "$1/checkout/bin/lib-poll.sh"
+. "$1/checkout/tools/lib/lib-poll.sh"
 all_gone() { ! kill -0 "\$@" 2>/dev/null; }
 kill_and_await() { kill -KILL "\$@"; poll_until 20 all_gone "\$@"; }
 $2

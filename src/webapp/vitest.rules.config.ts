@@ -1,6 +1,6 @@
-// Refuses a run that did not come through bin/background.sh: tests only ever
+// Refuses a run that did not come through tools/test/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../../bin/require-background.mjs";
+import "../../tools/test/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import unit from "./vitest.config";
 

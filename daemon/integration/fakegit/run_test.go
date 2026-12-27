@@ -2869,13 +2869,13 @@ func TestARebaseReplayKeepsItsAuthorAndIsCommittedByTheHarness(t *testing.T) {
 func TestAWorktreeAddLinksTheRepositorysCheckedInFiles(t *testing.T) {
 	// Arrange: the main checkout holds a checked-in script.
 	s, repo, dir := world(t)
-	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "tools", "test"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bin", "test-all.sh"), []byte("#!/bin/bash\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "tools", "test", "test-all.sh"), []byte("#!/bin/bash\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	repo.CheckedIn = []string{"bin/test-all.sh"}
+	repo.CheckedIn = []string{"tools/test/test-all.sh"}
 	linked := filepath.Join(filepath.Dir(dir), "repo-feature")
 
 	// Act
@@ -2885,8 +2885,8 @@ func TestAWorktreeAddLinksTheRepositorysCheckedInFiles(t *testing.T) {
 	if got.Exit != 0 {
 		t.Fatalf("worktree add = %+v, want success", got)
 	}
-	if target, err := os.Readlink(filepath.Join(linked, "bin", "test-all.sh")); err != nil || target != filepath.Join(dir, "bin", "test-all.sh") {
-		t.Fatalf("the new worktree's bin/test-all.sh links to %q (%v), want the main checkout's", target, err)
+	if target, err := os.Readlink(filepath.Join(linked, "tools", "test", "test-all.sh")); err != nil || target != filepath.Join(dir, "tools", "test", "test-all.sh") {
+		t.Fatalf("the new worktree's tools/test/test-all.sh links to %q (%v), want the main checkout's", target, err)
 	}
 }
 
@@ -3043,7 +3043,7 @@ func TestRevParseAnswersAGitPathAndARevisionTogether(t *testing.T) {
 func TestLsTreeListsTheCheckedInFiles(t *testing.T) {
 	// Arrange.
 	s, repo, dir := world(t)
-	repo.CheckedIn = []string{"bin/test-all.sh"}
+	repo.CheckedIn = []string{"tools/test/test-all.sh"}
 
 	// Act.
 	got := Run(s, "/", []string{"-C", dir, "ls-tree", "-r", "-z", "--full-tree", "main"})
@@ -3051,7 +3051,7 @@ func TestLsTreeListsTheCheckedInFiles(t *testing.T) {
 	other := Run(s, "/", []string{"-C", dir, "ls-tree", "main"})
 
 	// Assert.
-	if got.Exit != 0 || !strings.HasSuffix(got.Stdout, "\tbin/test-all.sh\x00") {
+	if got.Exit != 0 || !strings.HasSuffix(got.Stdout, "\ttools/test/test-all.sh\x00") {
 		t.Fatalf("ls-tree = %+v, want the checked-in file", got)
 	}
 	if missing.Exit == 0 || other.Exit == 0 {

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/lib-fake-git-fixture.sh, the fixture setup every
+# Hermetic tests for tools/lib/lib-fake-git-fixture.sh, the fixture setup every
 # fake-git harness shares (no test runs real git).
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-REPO_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+REPO_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -74,7 +74,7 @@ test_install_checked_in_hook_refuses_an_unknown_hook() {
 
 # two_commit_repo needs the fake as `git`, as every harness that calls it has.
 with_fake_git() {
-  [ -x "$TMP/bin/git" ] || { mkdir -p "$TMP/bin" && "$THIS_DIR/fake-git.sh" --install "$TMP/bin/git"; }
+  [ -x "$TMP/bin/git" ] || { mkdir -p "$TMP/bin" && "$THIS_DIR/../test/fake-git.sh" --install "$TMP/bin/git"; }
   PATH="$TMP/bin:$PATH" "$@"
 }
 

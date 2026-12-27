@@ -6,7 +6,7 @@ from logging coverage.
 
 ## Running tests and coverage
 
-The daemon runs every test run (`bin/background.sh` refuses any other); the
+The daemon runs every test run (`tools/test/background.sh` refuses any other); the
 `zettel-tests` skill says how to name the tests. The full suite is the
 merge queue's gate, never a hand run:
 
@@ -80,13 +80,13 @@ Code coverage and logging coverage answer different questions.
 Run the rough logging-density report:
 
 ```sh
-bin/report-logging-density.sh
+tools/lint/report-logging-density.sh
 ```
 
 Select a component when needed:
 
 ```sh
-bin/report-logging-density.sh daemon
+tools/lint/report-logging-density.sh daemon
 ```
 
 The report counts authored source lines and canonical logging call sites. It

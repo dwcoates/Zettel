@@ -7,7 +7,7 @@
  * Three values, three different sources, three different failure modes:
  *
  *   - `shim_build_sha`: read from the SPAWN ENV at runtime, never baked into
- *     the bundle. `bin/build-frontend.sh` computes the CONTENT HASH (lowercase
+ *     the bundle. `tools/build/build-frontend.sh` computes the CONTENT HASH (lowercase
  *     hex SHA-256) of the built `dist/main.js` bundle's bytes once and writes
  *     it to `dist/.built-sha`; the daemon exports that same hash into the
  *     shim's environment when it spawns it, so stamp and reported identity

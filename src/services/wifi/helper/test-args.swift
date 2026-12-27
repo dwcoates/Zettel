@@ -1,4 +1,4 @@
-// Tests of args.swift, the helper's command line; bin/test-wifi-helper.sh
+// Tests of args.swift, the helper's command line; tools/test/test-wifi-helper.sh
 // compiles and runs them.
 
 import Foundation

@@ -1,10 +1,10 @@
-// Refuses a run that did not come through bin/background.sh: tests only ever
+// Refuses a run that did not come through tools/test/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../../bin/require-background.mjs";
+import "../../tools/test/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { zettelViteServer } from "../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../tools/build/vite-server.mjs";
 
 /**
  * Vitest stubs CSS imports out to an empty module by default, which would
@@ -95,7 +95,7 @@ export default defineConfig({
       // Istanbul instruments at transform time and counts inside the module,
       // so there is no attribution to reconstruct afterwards: the same two
       // runs agreed on all 100 files, and src/scroll.ts reads the same alone
-      // as it does in the full suite. `bin/coverage-honesty.mjs`
+      // as it does in the full suite. `tools/test/coverage-honesty.mjs`
       // (`npm run coverage:verify`) is the check that keeps it that way.
       provider: "istanbul",
       // A CONFINED CHUNK REPORTS ONLY WHAT IT LOADED. A coverage run cuts the

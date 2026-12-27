@@ -132,7 +132,7 @@ export const LOCK_BIN_ENV = "ZETTEL_SHIM_LOCK_BIN";
 
 /**
  * The `shim-lock` binary this process spawns: the override when set, otherwise
- * the deploy location `bin/build-frontend.sh lock` installs it at, beside
+ * the deploy location `tools/build/build-frontend.sh lock` installs it at, beside
  * shim-store and shim-claude-sidecar.
  */
 export function lockBinaryPath(): string {

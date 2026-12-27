@@ -2,7 +2,7 @@
 #
 # zettel-install — set this machine up for Zettel.
 #
-# THE INSTALLER IS bin/requirements.sh, driven by the
+# THE INSTALLER IS tools/install/requirements.sh, driven by the
 # requirement manifests (requirements.json and the
 # per-system manifests it includes). This script is only the well-known
 # entry point to it, so nothing here decides anything.
@@ -23,7 +23,7 @@
 
 set -euo pipefail
 
-REQUIREMENTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/requirements.sh"
+REQUIREMENTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../tools/install/requirements.sh"
 
 case "${1:-install}" in
   install|uninstall|check|purge-legacy-hooks)

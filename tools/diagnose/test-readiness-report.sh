@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # shellcheck disable=SC2250,SC2292,SC2312,SC2310
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
@@ -15,7 +15,7 @@
 # and stubs `pgrep` and `ps` on PATH so no real process, launchd job, or
 # machine state is consulted.
 #
-# NO REAL GIT RUNS HERE (owner rule). The repository is bin/fake-git.sh's model
+# NO REAL GIT RUNS HERE (owner rule). The repository is tools/test/fake-git.sh's model
 # (history, index and working tree as files under <root>/.fakegit), installed as
 # the only `git` on PATH for the harness AND the script it runs; the harness
 # refuses to start if any other `git` would answer. Tests assert what the JSON says under each
@@ -26,18 +26,18 @@
 # that goes syntactically wrong on an error path is worse than no report at
 # all: the poller would fail silently every 15 seconds.
 #
-# Run with:   bash bin/test-readiness-report.sh
+# Run with:   bash tools/diagnose/test-readiness-report.sh
 
 set -euo pipefail
 
-# shellcheck source=lib-test-split.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib-test-split.sh"
+# shellcheck source=../lib/lib-test-split.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-test-split.sh"
 test_split_init "${BASH_SOURCE[0]}" "$@"
 
 # A pre-commit hook exports its live index to children. The fake git ignores
 # them, but nothing here should carry a binding to the caller's repository.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 # The services' build reports live under $ZETTEL_LOCK_DIR when it is set.
 # A value inherited from the caller would point every fixture at a real run
@@ -51,13 +51,13 @@ unset ZETTEL_APPLICATIONS_DIR
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/readiness-report.sh"
-LIB_UNDER_TEST="$THIS_DIR/lib-deploy-stamp.sh"
+LIB_UNDER_TEST="$THIS_DIR/../lib/lib-deploy-stamp.sh"
 
 # The fake git, first on PATH for the whole run. Every invocation's argv is
 # recorded in FAKE_GIT_LOG.
 FAKE_GIT_BIN="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 # The compiled model itself, not the launcher: no shell per call.
-"$THIS_DIR/fake-git.sh" --install "$FAKE_GIT_BIN/git"
+"$THIS_DIR/../test/fake-git.sh" --install "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 export FAKE_GIT_LOG="$FAKE_GIT_BIN/argv.log"
 trap 'rm -rf "$FAKE_GIT_BIN"' EXIT
@@ -68,7 +68,7 @@ fi
 
 # The fixtures stamp with the SAME functions the report reads with, so a
 # hand-rolled id here can never agree with a broken script.
-# shellcheck source=lib-deploy-stamp.sh
+# shellcheck source=../lib/lib-deploy-stamp.sh
 . "$LIB_UNDER_TEST"
 
 command -v python3 >/dev/null 2>&1 || {
@@ -76,10 +76,10 @@ command -v python3 >/dev/null 2>&1 || {
     exit 2
 }
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
-# shellcheck source=lib-source-set-stubs.sh
-. "$THIS_DIR/lib-source-set-stubs.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
+# shellcheck source=../lib/lib-source-set-stubs.sh
+. "$THIS_DIR/../lib/lib-source-set-stubs.sh"
 
 # --- fixture ----------------------------------------------------------------
 
@@ -122,23 +122,23 @@ relpath_to() {
 # number rather than whatever the clock did during the run.
 make_repo() {
     local root="$1" n=0 d
-    mkdir -p "$root/bin" "$root/daemon/bin" "$root/proto" \
+    mkdir -p "$root/tools/build" "$root/tools/diagnose" "$root/tools/lib" "$root/daemon/bin" "$root/proto" \
              "$root/src/store" \
              "$root/src/shim/claude/dist" \
              "$root/src/sidecar/claude" \
              "$root/src/shim/lock" "$root/src/shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
              "$root/src/webapp/dist" "$root/home/Zettel Home/bin"
-    cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
-    cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-stat.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-layout.sh" "$root/bin/"
+    cp "$SCRIPT_UNDER_TEST" "$root/tools/diagnose/readiness-report.sh"
+    cp "$LIB_UNDER_TEST" "$root/tools/lib/lib-deploy-stamp.sh"
+    cp "$THIS_DIR/../lib/lib-stat.sh" "$THIS_DIR/../lib/lib-home.sh" "$THIS_DIR/../lib/lib-layout.sh" "$root/tools/lib/"
     mkdir -p "$root/.zettel"
-    cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/"
-    cp "$THIS_DIR/source-files.mjs" "$root/bin/source-files.mjs"
+    cp "$THIS_DIR/../../.zettel/layout.json" "$root/.zettel/"
+    cp "$THIS_DIR/../build/source-files.mjs" "$root/tools/build/source-files.mjs"
 
     # Mirror the real repo, where every build output is ignored. Without this a
     # fixture commit would SWEEP THE STAMPS INTO THE HISTORY, and a later revert
     # would delete the very stamps the test just wrote.
-    printf 'bin/\ndist/\nhome/\nstubs/\nout.json\nerr.txt\n' > "$root/.gitignore"
+    printf 'build/\ndiagnose/\nlib/\ndist/\nhome/\nstubs/\nout.json\nerr.txt\n' > "$root/.gitignore"
     git_c "$root" init -q
     # Every system gets one real source file in its build's source set (the
     # file touch_system edits) and, for a Go system, the go.mod whose
@@ -214,7 +214,7 @@ run_report() { # ROOT -> stdout on $OUT, exit status in $RC
     local root="$1"
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -224,7 +224,7 @@ run_required_report() { # ROOT SYSTEM -> stdout on $OUT, exit status in $RC
     local root="$1" system="$2"
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        bash "$root/bin/readiness-report.sh" --require-ready "$system" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" --require-ready "$system" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -326,7 +326,7 @@ t_an_error_naming_a_quoted_path_is_valid_json() {
     home="$root/home/a \"b\" \\c"$'\t'"d"
     set +e
     HOME="$root/home" ZETTEL_HOME="$home" PATH="$root/stubs:$PATH" \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -376,7 +376,7 @@ for a in json.load(open(sys.argv[1]))["artifacts"]:
     if path:
         stamp = (path if a["name"] == "webapp" else posixpath.dirname(path)) + "/."
     print(a["name"], stamp, sep="\t")
-' "$THIS_DIR/../proto/vocab/staged-build.json" "$THIS_DIR/../.zettel/layout.json")
+' "$THIS_DIR/../../proto/vocab/staged-build.json" "$THIS_DIR/../../.zettel/layout.json")
     run_report "$root"
     want="$(LC_ALL=C sort <<<"${want%$'\n'}")"
     if [ "$RC" -eq 0 ] && [ "$n" -gt 0 ] \
@@ -614,7 +614,7 @@ t_daemon_binary_newer_than_process_is_stale() {
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
         FAKE_PROC_ETIME="10:00" \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -640,7 +640,7 @@ t_daemon_started_after_binary_is_fresh() {
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
         FAKE_PROC_ETIME="00:05" \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -664,7 +664,7 @@ unreadable_etime_fails() { # NAME ETIME ARG...
     advertise_daemon "$root" 1002
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
         FAKE_PROC_ETIME="$etime" \
-        bash "$root/bin/readiness-report.sh" "$@" >"$root/out.json" 2>"$root/err.txt" || rc=$?
+        bash "$root/tools/diagnose/readiness-report.sh" "$@" >"$root/out.json" 2>"$root/err.txt" || rc=$?
     if [ "$rc" -eq 1 ] \
        && grep -qF "ps gives pid 1002 an elapsed time of \"$etime\"" "$root/err.txt" \
        && ! python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$root/out.json" 2>/dev/null; then
@@ -740,7 +740,7 @@ t_service_fingerprint_mismatch_is_stale() {
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
         FAKE_PROC_MATCH="shim-store" FAKE_PROC_PID=555 \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -829,7 +829,7 @@ t_service_fingerprint_match_is_fresh() {
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
         FAKE_PROC_MATCH="shim-store" FAKE_PROC_PID=556 \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     OUT="$root/out.json"
@@ -872,16 +872,16 @@ t_elisp_is_not_reported() {
 # --- 14. outside a git checkout the report refuses rather than inventing ----
 t_no_git_checkout_exits_nonzero() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    mkdir -p "$root/bin" "$root/home"
-    cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
-    cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
-    cp "$THIS_DIR/lib-stat.sh" "$THIS_DIR/lib-home.sh" "$root/bin/"
+    mkdir -p "$root/tools/diagnose" "$root/tools/lib" "$root/home"
+    cp "$SCRIPT_UNDER_TEST" "$root/tools/diagnose/readiness-report.sh"
+    cp "$LIB_UNDER_TEST" "$root/tools/lib/lib-deploy-stamp.sh"
+    cp "$THIS_DIR/../lib/lib-stat.sh" "$THIS_DIR/../lib/lib-home.sh" "$root/tools/lib/"
     make_stubs "$root/stubs"
     # A temp dir can sit under an unrelated checkout on some machines; point
     # git at a ceiling so the probe is decided by THIS tree.
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" GIT_CEILING_DIRECTORIES="$root" \
-        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     if [ "$RC" -eq 1 ] && grep -q "not inside a git checkout" "$root/err.txt"; then
@@ -898,7 +898,7 @@ t_unknown_argument_exits_two() {
     local root; root="$(new_root)"
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        bash "$root/bin/readiness-report.sh" --nope >"$root/out.json" 2>"$root/err.txt"
+        bash "$root/tools/diagnose/readiness-report.sh" --nope >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
     if [ "$RC" -eq 2 ] && grep -q "unknown argument" "$root/err.txt"; then

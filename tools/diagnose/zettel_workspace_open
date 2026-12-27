@@ -2,8 +2,8 @@
 
 # shellcheck disable=SC2250,SC2292,SC2312
 # The three checks above are OPT-IN (`shellcheck -o all`) and are declined
-# deliberately, matching bin/zettel_workspace and
-# bin/build-frontend.sh: they are house-style opinions
+# deliberately, matching tools/diagnose/zettel_workspace and
+# tools/build/build-frontend.sh: they are house-style opinions
 # (${x} braces, [[ ]] preference) and a warning about command substitutions that
 # genuinely cannot fail in a way this script should abort on. The file is clean
 # at shellcheck's default bar plus `-S style`.
@@ -15,7 +15,7 @@
 #   zettel_workspace_open                    # pick a workspace from a menu
 #   zettel_workspace_open <workspace-name>   # name the workspace outright
 #
-# It is the read counterpart of bin/zettel_workspace, which CREATES a
+# It is the read counterpart of tools/diagnose/zettel_workspace, which CREATES a
 # workspace and drops Claude into it. This one enters a workspace that already
 # exists, and lets the conversation continue rather than always starting fresh.
 #
@@ -66,11 +66,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 command -v git >/dev/null 2>&1 || die "git is not on PATH"
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib-worktrees.sh
-. "$THIS_DIR/lib-worktrees.sh"
+# shellcheck source=../lib/lib-worktrees.sh
+. "$THIS_DIR/../lib/lib-worktrees.sh"
 
 # --- 1. the repository's main worktree, resolved from $PWD ------------------
-# The first worktree `git worktree list` names (bin/lib-worktrees.sh), which is
+# The first worktree `git worktree list` names (tools/lib/lib-worktrees.sh), which is
 # the root the workspaces of this repository hang off. rev-parse --show-toplevel
 # would answer the current LINKED worktree instead, which is exactly the wrong
 # root when this is run from a workspace.
@@ -86,16 +86,16 @@ resolve_main_worktree() {
 GIT_ROOT="$(resolve_main_worktree "$PWD")"
 
 # --- 2. the daemon binary, at build-frontend.sh's artifact path -------------
-SCRIPT_REPO="$(cd "$THIS_DIR/.." && pwd)"
+SCRIPT_REPO="$(cd "$THIS_DIR/../.." && pwd)"
 ZETTEL_DIR="$SCRIPT_REPO"
 DAEMON_DIR="$ZETTEL_DIR/daemon"
 DAEMON_BIN="${ZETTEL_DAEMON_BIN:-$DAEMON_DIR/bin/zettel}"
 
 if [ ! -x "$DAEMON_BIN" ]; then
-    [ -x "$ZETTEL_DIR/bin/build-frontend.sh" ] ||
+    [ -x "$ZETTEL_DIR/tools/build/build-frontend.sh" ] ||
         die "no zettel at $DAEMON_BIN and no build-frontend.sh at $ZETTEL_DIR/bin"
     echo "zettel_workspace_open: building zettel (missing at $DAEMON_BIN)" >&2
-    "$ZETTEL_DIR/bin/build-frontend.sh" daemon >&2
+    "$ZETTEL_DIR/tools/build/build-frontend.sh" daemon >&2
     [ -x "$DAEMON_BIN" ] || die "build-frontend.sh daemon did not produce $DAEMON_BIN"
 fi
 

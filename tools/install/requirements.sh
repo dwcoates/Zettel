@@ -102,7 +102,7 @@
 #                            start of Emacs repeats done ahead, in the home's
 #                            emacs/prepared (src/emacs/init/zettel-prepare.el)
 #   env_file                 the environment of the user's login shell, written to
-#                            `env` in the state directory (bin/lib-emacs.sh)
+#                            `env` in the state directory (tools/lib/lib-emacs.sh)
 #   download                 files unpacked from a zip at a URL into the cache,
 #                            each pinned by its sha256
 #
@@ -142,10 +142,10 @@
 # on; without one it never prompts (`sudo -n`), and an install it cannot run
 # says so with the command for the user to run.
 #
-# Test seams (bin/test-requirements.sh): ZETTEL_REQUIREMENTS_ROOT (the
+# Test seams (tools/install/test-requirements.sh): ZETTEL_REQUIREMENTS_ROOT (the
 # module dir), ZETTEL_REQUIREMENTS_PLATFORM, ZETTEL_REQUIREMENTS_ARCH,
 # ZETTEL_REQUIREMENTS_PACKAGE_MANAGER, ZETTEL_REQUIREMENTS_BUILD
-# (bin/build-frontend.sh), ZETTEL_REQUIREMENTS_OPENSSL, ZETTEL_LAUNCHCTL, ZETTEL_SYSTEMCTL,
+# (tools/build/build-frontend.sh), ZETTEL_REQUIREMENTS_OPENSSL, ZETTEL_LAUNCHCTL, ZETTEL_SYSTEMCTL,
 # ZETTEL_LAUNCH_AGENTS_DIR and ZETTEL_SYSTEMD_USER_DIR (lib-service.sh),
 # and HOME / PATH.
 
@@ -161,9 +161,9 @@ BASH_COMPAT=50
 shopt -u patsub_replacement 2>/dev/null || true
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-# shellcheck source=lib-signing.sh
-. "$THIS_DIR/lib-signing.sh"
-MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
+# shellcheck source=../lib/lib-signing.sh
+. "$THIS_DIR/../lib/lib-signing.sh"
+MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/../.." && pwd -P)}"
 SYSTEM_OPENSSL="${ZETTEL_REQUIREMENTS_OPENSSL:-/usr/bin/openssl}"
 BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-}"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
@@ -234,8 +234,8 @@ platform() {
 
 # ZETTEL_DIR is Zettel's home, which every program, service and download the
 # manifests name is installed into, and STATE_DIR the daemon's state directory.
-# shellcheck source=lib-home.sh
-. "$THIS_DIR/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$THIS_DIR/../lib/lib-home.sh"
 # THIS_PLATFORM is the run's platform, asked for once: it cannot change under a
 # run, and every entry's check needs it.
 THIS_PLATFORM="$(platform)"
@@ -356,14 +356,14 @@ packages() {
   printf '%s\n' "$1" | jq -r --arg pm "$3" "$2"' | .[$pm] // empty | if type == "array" then join(" ") else . end'
 }
 
-# shellcheck source=lib-worktrees.sh
-. "$THIS_DIR/lib-worktrees.sh"
-# shellcheck source=lib-service.sh
-. "$THIS_DIR/lib-service.sh"
-# shellcheck source=lib-layout.sh
-. "$THIS_DIR/lib-layout.sh"
-# shellcheck source=lib-emacs.sh
-. "$THIS_DIR/lib-emacs.sh"
+# shellcheck source=../lib/lib-worktrees.sh
+. "$THIS_DIR/../lib/lib-worktrees.sh"
+# shellcheck source=../lib/lib-service.sh
+. "$THIS_DIR/../lib/lib-service.sh"
+# shellcheck source=../lib/lib-layout.sh
+. "$THIS_DIR/../lib/lib-layout.sh"
+# shellcheck source=../lib/lib-emacs.sh
+. "$THIS_DIR/../lib/lib-emacs.sh"
 
 # build_frontend TARGET...: run the build, where the layout names it now unless
 # the environment names another.
@@ -1710,7 +1710,7 @@ rendered_service() {
     | (["/usr/bin/env", $program] + .args | map(home)) as $argv
     | ((if .command then {PATH: $path} else {} end) + ((.env // {}) | map_values(home)) + $passed) as $env
     | ($zettel + "/log/" + .log.stdout) as $out | ($zettel + "/log/" + .log.stderr) as $err
-    | "Rendered by bin/requirements.sh from the \(.id) entry of its requirements.json; change that entry, never this file." as $note
+    | "Rendered by tools/install/requirements.sh from the \(.id) entry of its requirements.json; change that entry, never this file." as $note
     | if $platform == "darwin" then
         ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
          "<!-- \($note | xml) -->",
@@ -1777,7 +1777,7 @@ holder_plist() {
     holder_argv as $argv
     | holder_sockets as $socks
     | ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-       "<!-- Rendered by bin/requirements.sh holder_plist from the \(.id | xml) entry; it never changes with the services. -->",
+       "<!-- Rendered by tools/install/requirements.sh holder_plist from the \(.id | xml) entry; it never changes with the services. -->",
        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">",
        "<plist version=\"1.0\">", "<dict>",
        "    <key>Label</key>", "    <string>\(.label | xml)</string>",
@@ -1811,7 +1811,7 @@ holder_service_unit() {
   printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" "$HOLDER_JQ"'
     (.sockets | map(select(.tcp))) as $bound
     | (holder_argv + [$bound[] | "--bind", "\(.name)=\(.tcp)"]) as $argv
-    | ["# Rendered by bin/requirements.sh holder_service_unit from the \(.id) entry; it never changes with the services.",
+    | ["# Rendered by tools/install/requirements.sh holder_service_unit from the \(.id) entry; it never changes with the services.",
        "[Unit]", "Description=zettel socket holder \(.label)",
        "", "[Service]",
        "ExecStart=\($argv | map(home | word) | join(" "))",
@@ -1826,7 +1826,7 @@ holder_service_unit() {
 holder_socket_unit() {
   printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel "$ZETTEL_DIR" --arg named "$NAMED_HOME" --arg name "$2" "$HOLDER_JQ"'
     (holder_sockets | map(select(.name == $name)) | .[0]) as $s
-    | ["# Rendered by bin/requirements.sh holder_socket_unit from the \(.id) entry; it never changes with the services.",
+    | ["# Rendered by tools/install/requirements.sh holder_socket_unit from the \(.id) entry; it never changes with the services.",
        "[Socket]",
        "ListenStream=\($s.unix | home)",
        "FileDescriptorName=\($s.name)",
@@ -1862,7 +1862,7 @@ holder_render() {
 check_socket_holder() {
   local e="$1" label path name stale=""
   field_into label "$e" .label
-  FIX="build sockethold with bin/build-frontend.sh, install the holder's definitions, and load $label"
+  FIX="build sockethold with tools/build/build-frontend.sh, install the holder's definitions, and load $label"
   while IFS=$'\t' read -r path name; do
     if [ ! -f "$path" ] || ! holder_render "$e" "$name" | cmp -s - "$path"; then stale="$stale $path"; fi
   done < <(holder_definitions "$e")
@@ -1951,7 +1951,7 @@ check_service() {
     FIX="install $command, install $dest, and start $label"
   else
     binary="$ZETTEL_DIR/bin/$(field "$e" .binary)"
-    FIX="build $(field "$e" .build_target) with bin/build-frontend.sh, install $dest, and start $label"
+    FIX="build $(field "$e" .build_target) with tools/build/build-frontend.sh, install $dest, and start $label"
   fi
   while IFS=$'\t' read -r from to; do
     [ -n "$from" ] || continue
@@ -2438,7 +2438,7 @@ prune_zettel_emacs_backups() {
 
 # The program the app opens with (its CFBundleExecutable), which starts the
 # app's Emacs on Zettel's init directory.
-EMACS_STARTER_SOURCE="$THIS_DIR/../src/launcher/EmacsStarter/starter.c"
+EMACS_STARTER_SOURCE="$THIS_DIR/../../src/launcher/EmacsStarter/starter.c"
 EMACS_STARTER_NAME="zettel-starter"
 
 # emacs_starter_current APP: 0 when APP opens with the starter built from this
@@ -2463,7 +2463,7 @@ add_emacs_starter() {
 }
 
 # brand_zettel_emacs_app APP ID: give the app its own name, bundle identifier
-# and starter, then sign it with the local identity (bin/lib-signing.sh), so its
+# and starter, then sign it with the local identity (tools/lib/lib-signing.sh), so its
 # signature, hence its permission grants, is the same at every rebuild.
 brand_zettel_emacs_app() {
   local app="$1" id="$2" key identity
@@ -2577,7 +2577,7 @@ install_playwright_browser() {
   dir="$(playwright_package_dir "$e")"
   # </dev/null: the install loop reads its entries from stdin, which neither
   # command may consume.
-  "$MODULE_DIR/bin/ensure-deps.sh" "$dir" </dev/null &&
+  "$MODULE_DIR/tools/build/ensure-deps.sh" "$dir" </dev/null &&
     (cd "$dir" && npx playwright-core install "$(field "$e" .browser)" </dev/null)
 }
 

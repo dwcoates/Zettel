@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for bin/lib-harness-report.sh, the one way a script harness reports
+# Tests for tools/lib/lib-harness-report.sh, the one way a script harness reports
 # its cases. Each case sources the library in a child shell, so the counters
 # and the exit under test are that shell's, not this harness's own.
 
@@ -7,8 +7,8 @@
 # SC2016: every child-shell body is single-quoted on purpose, so it expands in
 # the child. SC2329: the tests are found and run by name (declare -F).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

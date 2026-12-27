@@ -113,7 +113,7 @@ const SmallSizeMiB = 2560
 // default against 124-132s with two to six at utility, the failures being
 // timing bounds missed under starved I/O. The live store was unaffected at
 // default (no warn or error, WAL checkpoints 2-33ms). The run stays at nice 19
-// for CPU, and a run that fell back to /tmp keeps bin/background.sh's
+// for CPU, and a run that fell back to /tmp keeps tools/test/background.sh's
 // throttle tier, because its state is then on the SSD.
 const UnitIOTier = "default"
 
@@ -177,7 +177,7 @@ type Logger interface {
 // past it while it waits for the probe's own answer (Manager.probe).
 //
 // A PROBE'S BOUND COVERS THE RUN'S OWN STARVATION, not only the disk
-// manager's answer. A run is at nice 19 (bin/background.sh), so on a loaded
+// manager's answer. A run is at nice 19 (tools/test/background.sh), so on a loaded
 // host every probe waits behind every other runnable process before it even
 // starts asking. The bounds of 120ms and 175ms, sized from answers that came
 // in time, refused seven runs on 2026-10-13 (load averages 6.6 to 281) whose

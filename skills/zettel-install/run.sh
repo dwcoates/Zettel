@@ -20,7 +20,7 @@ set -uo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MODULE_DIR="$(cd "$SKILL_DIR/../.." && pwd -P)"
-RUNNER="$MODULE_DIR/bin/requirements.sh"
+RUNNER="$MODULE_DIR/tools/install/requirements.sh"
 
 die() { echo "▶ ERROR: $*" >&2; exit 2; }
 log() { echo "▶ $*"; }
@@ -39,9 +39,9 @@ case "${1:-}" in
   --verify)
     log "running the requirements test suites"
     status=0
-    bash "$MODULE_DIR/bin/test-requirements.sh" || status=1
-    bash "$MODULE_DIR/bin/test-requirements-manifests.sh" || status=1
-    bash "$MODULE_DIR/bin/test-zettel-install.sh" || status=1
+    bash "$MODULE_DIR/tools/install/test-requirements.sh" || status=1
+    bash "$MODULE_DIR/tools/install/test-requirements-manifests.sh" || status=1
+    bash "$MODULE_DIR/tools/install/test-zettel-install.sh" || status=1
     exit "$status"
     ;;
   --finish)

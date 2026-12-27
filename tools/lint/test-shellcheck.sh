@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/shellcheck.sh, the shell scripts' lint gate: each
+# Hermetic tests for tools/lint/shellcheck.sh, the shell scripts' lint gate: each
 # case copies the script into a fixture repository (repo)
 # whose roots hold the scripts the case names, and runs the real shellcheck.
 
@@ -7,8 +7,8 @@
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -16,8 +16,8 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 CLEAN='#!/usr/bin/env bash
 echo "clean"'
@@ -32,14 +32,14 @@ fixture() {
   local repo module root pair
   repo="$(mktemp -d "$TMP/repo.XXXXXX")"
   module="$repo"
-  mkdir -p "$module/bin"
-  cp "$THIS_DIR/shellcheck.sh" "$module/bin/"
+  mkdir -p "$module/tools/lint"
+  cp "$THIS_DIR/shellcheck.sh" "$module/tools/lint/"
   while IFS= read -r root; do
     case "$root" in
       /*) mkdir -p "$repo/${root#/}" ;;
       *) mkdir -p "$module/$root" ;;
     esac
-  done < <("$module/bin/shellcheck.sh" --roots)
+  done < <("$module/tools/lint/shellcheck.sh" --roots)
   for pair in "$@"; do
     mkdir -p "$(dirname "$repo/${pair%%=*}")"
     printf '%s\n' "${pair#*=}" >"$repo/${pair%%=*}"
@@ -52,7 +52,7 @@ run_gate() {
   local module="$1"
   shift
   RC=0
-  OUT="$("$module/bin/shellcheck.sh" "$@" 2>&1)" || RC=$?
+  OUT="$("$module/tools/lint/shellcheck.sh" "$@" 2>&1)" || RC=$?
 }
 
 test_the_roots_are_the_ones_the_roster_declares() {
@@ -82,11 +82,11 @@ test_the_list_lists_scripts_and_bin_shebang_files_alone() {
   run_gate "$module" --list
   want='.githooks/pre-commit
 bin/a.sh
-bin/shellcheck.sh
 bin/tool
 bin/workspace
 bin/zettel-install
-skills/s/run.sh'
+skills/s/run.sh
+tools/lint/shellcheck.sh'
   if [ "$RC" -eq 0 ] && [ "$OUT" = "$want" ]; then
     pass "--list lists every *.sh and every sh shebang file of a bin/ or hooks directory, sorted, skipping node_modules"
   else
@@ -203,26 +203,26 @@ test_a_source_not_to_be_followed_passes() {
 
 # A library is followed from every directory, and never from beside the
 # checkout, where no key holds it.
-test_a_sourced_file_is_looked_for_in_the_script_s_directory_and_bin() {
+test_a_sourced_file_is_looked_for_in_the_script_s_directory_and_the_libraries() {
   local module bad=""
   # shellcheck disable=SC2016 # the scripts' own words
-  module="$(fixture 'bin/lib-low.sh=export low_value=1' 'bin/lib-mid.sh=. "$HERE/lib-low.sh"' \
-    'scripts/far.sh=#!/usr/bin/env bash
-# shellcheck source=../bin/lib-mid.sh
+  module="$(fixture 'tools/lib/lib-low.sh=export low_value=1' 'tools/lib/lib-mid.sh=. "$HERE/lib-low.sh"' \
+    'tools/diagnose/far.sh=#!/usr/bin/env bash
+# shellcheck source=../lib/lib-mid.sh
 . "$BIN/lib-mid.sh"
-echo "$low_value"' 'scripts/beside.sh=#!/usr/bin/env bash
-. "$HERE/../beside/lib.sh"')"
+echo "$low_value"' 'tools/diagnose/beside.sh=#!/usr/bin/env bash
+. "$HERE/../../beside/lib.sh"')"
   mkdir "$module/../beside"
   printf '%s\n' "$CLEAN" >"$module/../beside/lib.sh"
-  verdict "$module" scripts/far.sh
+  verdict "$module" tools/diagnose/far.sh
   [ "$RC" -eq 0 ] || bad="$bad [far: rc=$RC $OUT]"
   OUT="" RC=0
-  OUT="$(cd "$module" && bin/shellcheck.sh --only scripts/beside.sh 2>&1)" || RC=$?
+  OUT="$(cd "$module" && tools/lint/shellcheck.sh --only tools/diagnose/beside.sh 2>&1)" || RC=$?
   [ "$RC" -eq 1 ] && grep -qF 'Not following' <<<"$OUT" || bad="$bad [beside: rc=$RC $OUT]"
   if [ -z "$bad" ]; then
-    pass "a sourced file is looked for in the script's directory and bin/, and nowhere else"
+    pass "a sourced file is looked for in the script's directory and tools/lib/, and nowhere else"
   else
-    fail "a sourced file is looked for in the script's directory and bin/, and nowhere else" "$bad"
+    fail "a sourced file is looked for in the script's directory and tools/lib/, and nowhere else" "$bad"
   fi
 }
 
@@ -257,11 +257,11 @@ test_the_system_s_bash_gives_the_same_verdicts() {
   local module bad=""
   module="$(fixture "bin/a.sh=$CLEAN" "bin/b.sh=$WARNS")"
   RC=0
-  OUT="$(/bin/bash "$module/bin/shellcheck.sh" --only bin/a.sh,bin/b.sh 2>&1)" || RC=$?
+  OUT="$(/bin/bash "$module/tools/lint/shellcheck.sh" --only bin/a.sh,bin/b.sh 2>&1)" || RC=$?
   [ "$RC" -eq 1 ] && [ "$(grep '^FAIL: ' <<<"$OUT")" = 'FAIL: bin/b.sh' ] && grep -qF 'bin/b.sh:2:10: warning:' <<<"$OUT" \
     && [ "$(grep -c '^TESTRUN-ITEM ' <<<"$OUT")" -eq 2 ] || bad="$bad [two: rc=$RC $OUT]"
   RC=0
-  OUT="$(/bin/bash "$module/bin/shellcheck.sh" 2>&1)" || RC=$?
+  OUT="$(/bin/bash "$module/tools/lint/shellcheck.sh" 2>&1)" || RC=$?
   [ "$RC" -eq 1 ] && [ "$(grep '^FAIL: ' <<<"$OUT")" = 'FAIL: bin/b.sh' ] || bad="$bad [all: rc=$RC $OUT]"
   if [ -z "$bad" ]; then pass "/bin/bash fails the script that warns, and it alone"; else fail "/bin/bash fails the script that warns, and it alone" "$bad"; fi
 }
@@ -273,7 +273,7 @@ test_no_setting_of_the_host_changes_a_verdict() {
   printf 'disable=SC2043\n' >"$home/.shellcheckrc"
   printf 'disable=SC2043\n' >"$module/.shellcheckrc"
   RC=0
-  OUT="$(HOME="$home" SHELLCHECK_OPTS='-e SC2043' "$module/bin/shellcheck.sh" --only bin/a.sh 2>&1)" || RC=$?
+  OUT="$(HOME="$home" SHELLCHECK_OPTS='-e SC2043' "$module/tools/lint/shellcheck.sh" --only bin/a.sh 2>&1)" || RC=$?
   if [ "$RC" -eq 1 ] && grep -qF 'SC2043' <<<"$OUT"; then
     pass "neither a settings file nor SHELLCHECK_OPTS hides a warning"
   else
@@ -291,7 +291,7 @@ test_an_answer_that_is_not_understood_fails_the_script() {
     printf '#!/bin/sh\necho "%s"\nexit %s\n' "$said" "$code" >"$bin/shellcheck"
     chmod +x "$bin/shellcheck"
     RC=0
-    OUT="$(PATH="$bin:$PATH" "$module/bin/shellcheck.sh" --only bin/a.sh 2>&1)" || RC=$?
+    OUT="$(PATH="$bin:$PATH" "$module/tools/lint/shellcheck.sh" --only bin/a.sh 2>&1)" || RC=$?
     if [ "$RC" -ne 1 ] || ! grep -qF "$want" <<<"$OUT" || ! grep -qx 'FAIL: bin/a.sh' <<<"$OUT"; then bad="$bad [$said, $code: rc=$RC $OUT]"; fi
   done <<'ROWS'
 no such option|3|no such option
@@ -321,7 +321,7 @@ test_a_missing_shellcheck_is_an_error_naming_the_installer() {
   module="$(fixture "bin/a.sh=$CLEAN")"
   bin="$(mktemp -d "$TMP/bin.XXXXXX")"
   ln -s "$(command -v dirname)" "$bin/dirname"
-  out="$(PATH="$bin" "$BASH" "$module/bin/shellcheck.sh" 2>&1)" || rc=$?
+  out="$(PATH="$bin" "$BASH" "$module/tools/lint/shellcheck.sh" 2>&1)" || rc=$?
   if [ "$rc" -eq 1 ] && grep -qF 'shellcheck is not installed' <<<"$out"; then
     pass "a host without shellcheck fails the gate, saying so"
   else

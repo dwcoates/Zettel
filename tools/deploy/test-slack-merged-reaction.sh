@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-slack-merged-reaction.sh — hermetic tests for
-# bin/hooks/slack-merged-reaction.sh, the built-in post_deploy hook of an
+# tools/deploy/hooks/slack-merged-reaction.sh, the built-in post_deploy hook of an
 # emoji-ack workspace.
 #
 # NOTHING REAL IS CALLED. `zettel`, `gh` and `gns` are fakes on PATH: the
@@ -8,17 +8,17 @@
 # from a fixture directory, and every `gns` call is recorded and answered from
 # a fixture.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$THIS_DIR/hooks/slack-merged-reaction.sh"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-merged-reaction-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Tests for report-logging-density.sh, in two parts, each a suite of its own.
 #
-#   bin/test-report-logging-density.sh              the report's cases, on source
+#   tools/lint/test-report-logging-density.sh              the report's cases, on source
 #                                                   fixtures (logging-density-harness)
-#   bin/test-report-logging-density.sh repository   the report over the repository's
+#   tools/lint/test-report-logging-density.sh repository   the report over the repository's
 #                                                   own sources: no system that must
 #                                                   log makes no call (logging-density)
 #
@@ -12,8 +12,8 @@
 # every case again: 226 of 254 landings in the week to 2026-12-26, where 14
 # touched what the cases read.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -24,13 +24,13 @@ SCRIPT_SRC="$THIS_DIR/report-logging-density.sh"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/zettel-logging-density-test.XXXXXX")" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 make_tree() {
-    local tree="$1" bin="$1/bin"
+    local tree="$1" tools="$1/tools"
     mkdir -p \
-        "$bin" \
+        "$tools/lint" \
         "$tree/daemon" \
         "$tree/src/sidecar/claude" \
         "$tree/src/store" \
@@ -38,8 +38,8 @@ make_tree() {
         "$tree/src/shim/claude/src" \
         "$tree/src/webapp/src" \
         "$tree/src/emacs/lisp"
-    cp "$SCRIPT_SRC" "$bin/report-logging-density.sh"
-    chmod +x "$bin/report-logging-density.sh"
+    cp "$SCRIPT_SRC" "$tools/lint/report-logging-density.sh"
+    chmod +x "$tools/lint/report-logging-density.sh"
 
     printf '%s\n' \
         'package daemon' \
@@ -117,7 +117,7 @@ unexpected_zero_components() {
 run_report() {
     local tree="$1"
     shift
-    "$tree/bin/report-logging-density.sh" "$@"
+    "$tree/tools/lint/report-logging-density.sh" "$@"
 }
 
 test_default_report_counts_every_canonical_api() {

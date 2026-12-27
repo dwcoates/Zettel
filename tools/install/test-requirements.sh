@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/requirements.sh.
+# Hermetic tests for tools/install/requirements.sh.
 #
 # NOTHING REAL IS INSTALLED, LOADED OR READ. Each case builds its own module
 # dir (ZETTEL_REQUIREMENTS_ROOT) holding a manifest written for the case, a
@@ -15,28 +15,28 @@
 # stub runs, not when the case writes it. SC2329: the groups are run by name
 # (test_split_run), so shellcheck sees no caller for them or their cases.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
-# shellcheck source=lib-test-split.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib-test-split.sh"
+# shellcheck source=../lib/lib-test-split.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-test-split.sh"
 test_split_init "${BASH_SOURCE[0]}" "$@"
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RUNNER="$THIS_DIR/requirements.sh"
-MODULE="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-# shellcheck source=lib-home.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
-# shellcheck source=lib-harness-stub.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-stub.sh"
-# shellcheck source=lib-grep-in.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-grep-in.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-home.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-stub.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-stub.sh"
+# shellcheck source=../lib/lib-grep-in.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-grep-in.sh"
 
 
 # ---------------------------------------------------------------------------
@@ -65,8 +65,8 @@ build_template() {
   TEMPLATE_Z="$(HOME="$TEMPLATE/home" ZETTEL_HOME="" ZETTEL_SERVICE_PLATFORM=darwin zettel_home)"
   TEMPLATE_ZL="$(HOME="$TEMPLATE/home" ZETTEL_HOME="" ZETTEL_SERVICE_PLATFORM=linux zettel_home)"
   local CASE="$TEMPLATE"
-  mkdir -p "$CASE/module/bin" "$CASE/module/.zettel" "$CASE/home" "$CASE/stubs" "$CASE/tmp"
-  cp "$THIS_DIR/../.zettel/layout.json" "$CASE/module/.zettel/layout.json"
+  mkdir -p "$CASE/module/tools/build" "$CASE/module/tools/install" "$CASE/module/tools/lib" "$CASE/module/.zettel" "$CASE/home" "$CASE/stubs" "$CASE/tmp"
+  cp "$THIS_DIR/../../.zettel/layout.json" "$CASE/module/.zettel/layout.json"
   : >"$CASE/transcript"
   write_stub brew '
 case "$1" in
@@ -1696,7 +1696,7 @@ APP_BUILD='{"id": "helper", "kind": "app_build", "why": "w", "profile": "run", "
 LOCATION='{"id": "helper-location", "kind": "location_permission", "why": "w", "profile": "run", "platforms": ["darwin"], "app": "Helper.app"}'
 
 # The file in the helper's app that holds its sources' hash, which the helper's
-# real build writes (bin/test-wifi-helper.sh) and the runner reads.
+# real build writes (tools/test/test-wifi-helper.sh) and the runner reads.
 SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$MODULE/proto/vocab/staged-build.json")"
 
 # helper_build HASH: the case's helper build script, answering HASH under
@@ -3382,8 +3382,8 @@ test_the_ensure_verbs_refuse_an_entry_whose_feature_is_off() {
 browser_case() {
   new_case
   mkdir -p "$CASE/module/app/node_modules/playwright-core"
-  printf '#!/bin/sh\necho "ensure-deps $*" >>"%s/transcript"\n' "$CASE" >"$CASE/module/bin/ensure-deps.sh"
-  chmod +x "$CASE/module/bin/ensure-deps.sh"
+  printf '#!/bin/sh\necho "ensure-deps $*" >>"%s/transcript"\n' "$CASE" >"$CASE/module/tools/build/ensure-deps.sh"
+  chmod +x "$CASE/module/tools/build/ensure-deps.sh"
   write_stub node "printf '%s' '$CASE/webkit'"
   write_stub npx ": >'$CASE/webkit' && chmod +x '$CASE/webkit'"
   manifest '[{"id": "webkit", "kind": "playwright_browser", "why": "w", "profile": "run", "platforms": ["darwin"], "package": "app", "browser": "webkit"}]'

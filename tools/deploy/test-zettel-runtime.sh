@@ -7,22 +7,22 @@
 # the hard bounce's steps. The emacsclient stub keeps "Emacs is running" as a
 # file, so a `(kill-emacs)` makes it stop answering exactly as a real quit does.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-grep-in.sh"
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-RUNTIME="$THIS_DIR/zettel-runtime"
+RUNTIME="$THIS_DIR/../../bin/zettel-runtime"
 # The hard bounce asks the running Emacs to hot-load its stale elisp with this form.
-MODULE="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE="$(cd "$THIS_DIR/../.." && pwd -P)"
 RELOAD="emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-reload-if-stale)) (load \"$MODULE/src/emacs/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-reload-if-stale \"$MODULE\"))"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 
 TRANSCRIPT="$TMP/transcript"

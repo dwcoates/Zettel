@@ -82,7 +82,7 @@
 # requires it).
 #
 # Usage:
-#   bin/background.sh <command> [args...]
+#   tools/test/background.sh <command> [args...]
 #
 # The self-wrapping prologue a bash test entry point carries as its first
 # executable line (daemon/reposcans/checkoutscans requires it):
@@ -104,7 +104,7 @@ readonly PRIORITY_EXIT_REFUSED=78
 
 priority_refuse() {
     priority_log "REFUSING TO RUN: $*"
-    priority_log "  tests only ever run at background priority; see bin/background.sh"
+    priority_log "  tests only ever run at background priority; see tools/test/background.sh"
     exit "$PRIORITY_EXIT_REFUSED"
 }
 

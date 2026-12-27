@@ -24,7 +24,7 @@ import (
 // (recordlock.Inheritable): it is free once the script and everything it
 // started have ended, however they did.
 //
-// A bin/land-direct.sh run by hand takes no lock and stays outside, and so do a
+// A tools/deploy/land-direct.sh run by hand takes no lock and stays outside, and so do a
 // repository's own lifecycle scripts, whatever they write.
 
 // mainCheckoutWait is how long a landing waits for the main checkout's other

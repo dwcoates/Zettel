@@ -50,7 +50,7 @@ const LauncherTarget = "launcher"
 
 // ScriptBuilder is the production Builder.
 //
-// THE ONE BUILD STEP IS bin/build-frontend.sh. It is kept — and not folded
+// THE ONE BUILD STEP IS tools/build/build-frontend.sh. It is kept — and not folded
 // into Go — because Emacs's cold start has to build the daemon before any
 // daemon exists, so a daemon-only builder could not be the only one; two
 // builders would drift. The daemon therefore drives that same script, in its
@@ -223,7 +223,7 @@ func (b *ScriptBuilder) steps(staging string) ([]buildStep, error) {
 	if b.WifiInstalled != "" {
 		// THE HELPER'S OWN BUILD, not a build-frontend target: build.sh is the
 		// one build of the app, which the installer runs too
-		// (bin/requirements.sh, install_app_build). Its command is
+		// (tools/install/requirements.sh, install_app_build). Its command is
 		// proto/vocab/staged-build.json's "wifi_helper_command".
 		helper, err := layout.SourcePath(b.ModuleRoot, layout.WifiHelperBuild)
 		if err != nil {

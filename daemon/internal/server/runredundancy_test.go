@@ -145,7 +145,7 @@ func TestRunRedundancyStartsTheMeasurementThenRelaysItsWatch(t *testing.T) {
 		t.Fatalf("watched %v, want the started run from its first line", h.TestService.watched)
 	}
 	spec := h.TestService.started[0]
-	want := append(mergeapi.TestCommandFor(ref.GetDir(), "bin/test-all.sh", "tests"), "--redundancy")
+	want := append(mergeapi.TestCommandFor(ref.GetDir(), "tools/test/test-all.sh", "tests"), "--redundancy")
 	input := &testrunv1.RedundancyRequest{}
 	if err := proto.Unmarshal(spec.Input, input); err != nil || !proto.Equal(input, aReport()) {
 		t.Fatalf("input = (%v, %v), want the request", input, err)

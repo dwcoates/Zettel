@@ -63,7 +63,7 @@ standing instructions are `harness/metaprompt/base.md`.
 
 ### Changing it: building, testing, logging, deploying
 
-- `AGENTS.md` — test rules, the test runner (`bin/test-all.sh`, `bin/background.sh`), deploy and the merge queue.
+- `AGENTS.md` — test rules, the test runner (`tools/test/test-all.sh`, `tools/test/background.sh`), deploy and the merge queue.
 - `src/emacs/lisp/AGENTS.md`, `daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/shim/AGENTS.md`, `src/shim/claude/AGENTS.md`, `src/store/AGENTS.md`, `src/sidecar/claude/AGENTS.md`, `proto/AGENTS.md` — each system's build and test commands.
 - `docs/developer/logging-contract.md` and `docs/developer/LOGGING.md` — the logging contract every system follows.
 - `.claude/skills/manage-zettel-runtime/` — build, deploy, bounce, hot-reload.

@@ -24,7 +24,7 @@ the state of every stream are written down; it is updated at every landing.
   dispatches a fix agent.
 - Branches land as they resolve. BEFORE every pick (owner, 2026-10-12): the
   branch is rebased onto master and its suites are run and fixed THERE, so no
-  merge-queue fixer ever repairs this session's breakage. Full `bin/test-all.sh`
+  merge-queue fixer ever repairs this session's breakage. Full `tools/test/test-all.sh`
   runs are avoided while the host's one suite slot is contended; the touched
   systems' suites run directly instead.
 - The live Emacs runtime is shared with doom-26 (startup and workspace-switch
@@ -120,7 +120,7 @@ Status values: queued, running, landed (commit), blocked (reason).
 - Runtime start/stop of CPU and heap profiling in the daemon, shim-store,
   shim-sidecar, the shim (node), the webapp and Emacs, all into
   `$ZETTEL_HOME/profiles/<session>/`; off costs nothing.
-- `bin/profile-zettel.sh start|stop|status|report`: per-process CPU and
+- `tools/diagnose/profile-zettel.sh start|stop|status|report`: per-process CPU and
   RSS sampling, top frames per runtime, and the UX-latency table from INFO log
   edges ranked against the budgets above; a `--startup` mode for the startup
   assessment (D2).

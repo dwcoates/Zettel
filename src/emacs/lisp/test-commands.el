@@ -228,7 +228,7 @@ records, and `said' to the last echo-area text."
   `(let ((ran nil) (logged nil) (said nil)
          (zettel-workspace--checkout-root "/repo/"))
      (cl-letf (((symbol-function 'zettel-checkout-source)
-                (lambda (name root) (concat root (cdr (assoc name '(("push_release_script" . "bin/push-release.sh")))))))
+                (lambda (name root) (concat root (cdr (assoc name '(("push_release_script" . "tools/deploy/push-release.sh")))))))
                ((symbol-function 'zettel-workspace--async-command)
                 (lambda (&rest args) (setq ran args)))
                ((symbol-function 'zettel-workspace--emit-info)
@@ -240,18 +240,18 @@ records, and `said' to the last echo-area text."
        ,@body)))
 
 (ert-deftest zettel-workspace-test-commands-push-release-runs-the-script-from-the-module ()
-  "The command runs the module's own `bin/push-release.sh' from the module
+  "The command runs the module's own `tools/deploy/push-release.sh' from the module
 directory, stating that the user asked."
   (zettel-workspace-test-commands--with-release-push
     ;; Act
     (call-interactively #'zettel-workspace-push-release)
     ;; Assert
     (should (equal ran (list "push-release" "/repo/"
-                             '("/repo/bin/push-release.sh" "--user-asked")
+                             '("/repo/tools/deploy/push-release.sh" "--user-asked")
                              #'zettel-workspace--push-release-callback)))
     (should (equal (car logged)
                    (list :info zettel-workspace--push-release-log-scope
-                         "elisp.commands.push-release-start script=/repo/bin/push-release.sh")))))
+                         "elisp.commands.push-release-start script=/repo/tools/deploy/push-release.sh")))))
 
 (ert-deftest zettel-workspace-test-commands-push-release-refuses-a-call-from-lisp ()
   "A call that is not the user's own runs nothing."

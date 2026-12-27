@@ -38,7 +38,7 @@ func installedServicesOf(t testing.TB, goos, home, launchAgents, units string) i
 // installServices makes HOME the home of a machine whose install is done:
 // every standalone service's binary stands where the service manager runs it
 // from, the build SOURCES stages for it, and its definition stands too, empty
-// as the stand-in for bin/requirements.sh writes one
+// as the stand-in for tools/install/requirements.sh writes one
 // (NewFakeRequirementsScript).
 //
 // A HOME WITH NOTHING INSTALLED COST EVERY BOOT A SCRIPT PER SERVICE. A boot

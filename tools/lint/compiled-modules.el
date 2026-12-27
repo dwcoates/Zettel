@@ -2,10 +2,10 @@
 
 ;;; Commentary:
 
-;; What bin/byte-compile.sh runs src/emacs/lisp/elisp-cache.el through, after loading it:
+;; What tools/lint/byte-compile.sh runs src/emacs/lisp/elisp-cache.el through, after loading it:
 ;;
 ;;   emacs -Q --batch -l src/emacs/lisp/home.el -l src/emacs/lisp/elisp-cache.el \
-;;     -l bin/compiled-modules.el -f zettel-compiled-modules-compile ROOT/ JOBS
+;;     -l tools/lint/compiled-modules.el -f zettel-compiled-modules-compile ROOT/ JOBS
 ;;
 ;; compiles the modules, and `zettel-compiled-modules-load' loads what was
 ;; compiled.
@@ -46,7 +46,7 @@
 (defconst zettel-compiled-modules--judges
   (cons load-file-name
         (mapcar (lambda (name) (expand-file-name name (file-name-directory load-file-name)))
-                '("../src/emacs/lisp/home.el" "../src/emacs/lisp/checkout-layout.el")))
+                '("../../src/emacs/lisp/home.el" "../../src/emacs/lisp/checkout-layout.el")))
   "The files that decide what a clean compile is, beside elisp-cache.el.")
 
 (defun zettel-compiled-modules--environment (environment)

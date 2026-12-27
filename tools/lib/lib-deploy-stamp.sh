@@ -360,7 +360,7 @@ deploy_stamp_split() {
 deploy_stamp_js_files() {
     local repo="$1" dir="$2"; shift 2
     command -v node >/dev/null 2>&1 || return 1
-    node "$DEPLOY_STAMP_DIR/source-files.mjs" esbuild --repo "$repo" --package "$dir" "$@" 2>/dev/null
+    node "$DEPLOY_STAMP_DIR/../build/source-files.mjs" esbuild --repo "$repo" --package "$dir" "$@" 2>/dev/null
 }
 
 # deploy_stamp_swift_files REPO PACKAGE_DIR ARGS... — the repo-relative files
@@ -370,7 +370,7 @@ deploy_stamp_swift_files() {
     command -v swift >/dev/null 2>&1 || return 1
     command -v node >/dev/null 2>&1 || return 1
     (cd "$dir" && swift package describe --type json 2>/dev/null) \
-        | node "$DEPLOY_STAMP_DIR/source-files.mjs" swift --repo "$repo" --package "$dir" "$@" 2>/dev/null
+        | node "$DEPLOY_STAMP_DIR/../build/source-files.mjs" swift --repo "$repo" --package "$dir" "$@" 2>/dev/null
 }
 
 # deploy_stamp_proto_paths REL_ROOT — the proto tree as a BUILD input: the
@@ -449,7 +449,7 @@ deploy_stamp_system_files() {
         # links come out of the package's own source list.
         launcher)            files="$(deploy_stamp_swift_files "$repo" "$mod/src/launcher" \
                                  --extra Package.swift --extra Package.resolved --extra Bundle/Info.plist)" || return 1
-                             printf '%s\n%s\n' "$files" "$(deploy_stamp_prefix bin/build-launcher.sh "$rel")" ;;
+                             printf '%s\n%s\n' "$files" "$(deploy_stamp_prefix tools/build/build-launcher.sh "$rel")" ;;
         *) return 1 ;;
     esac
 }

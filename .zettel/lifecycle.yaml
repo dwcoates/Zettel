@@ -7,13 +7,13 @@ pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: bin/test-all.sh
+        script_path: tools/test/test-all.sh
     version_tag: {}
 deploy:
   emoji_ack: &redeploy
     hook:
       script:
-        path: bin/deploy-landing.sh
+        path: tools/deploy/deploy-landing.sh
         timeout_seconds: 60
     runs_for:
       main: {}

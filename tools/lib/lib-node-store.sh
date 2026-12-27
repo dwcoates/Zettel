@@ -68,7 +68,7 @@
 # root. THE ONE LIST: each one's node_modules is a link into the store
 # (node_store_link), build-frontend.sh's `deps` target links them all, and the
 # store's gc protects each one's entries. Its test entry installs only through
-# bin/ensure-deps.sh (test-build-frontend.sh holds every package to both).
+# tools/build/ensure-deps.sh (test-build-frontend.sh holds every package to both).
 # shellcheck disable=SC2034 # read by the scripts that source this library
 NODE_STORE_PACKAGES=(src/shim/claude src/webapp src/tree-sitter-tldr)
 

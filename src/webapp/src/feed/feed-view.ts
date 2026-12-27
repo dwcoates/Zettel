@@ -1241,7 +1241,7 @@ export function createFeedController(
   /**
    * One INFO record of the responses a placed page drew, when it drew any. It
    * is not on `feed.page-placed`, which is written before the rows are drawn:
-   * bin/profile-report.go measures the drawing from that instant.
+   * tools/diagnose/profile-report.go measures the drawing from that instant.
    */
   function logPageDrawn(draws: ResponseDraws): void {
     if (draws.count === 0) return;

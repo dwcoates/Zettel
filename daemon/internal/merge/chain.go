@@ -652,7 +652,7 @@ func gateKind(phase, phases, attempt int) string {
 }
 
 // testEventsFileEnv names the file a gate's test runner writes its typed
-// events to (bin/test-all.sh), each unit's per-test results under its inputs
+// events to (tools/test/test-all.sh), each unit's per-test results under its inputs
 // digest, which the queue reads its race findings from (racefindings.go). It
 // rides the environment so a script from before it ignores it.
 const testEventsFileEnv = "ZETTEL_TEST_EVENTS_FILE"

@@ -22,7 +22,7 @@ const HooksOnlyDeploy = "pre_deploy: {}\n"
 
 // DeployLandingScript is the path, relative to a repository's main checkout
 // root, of the deploy hook ZettelDeploy names.
-const DeployLandingScript = "bin/deploy-landing.sh"
+const DeployLandingScript = "tools/deploy/deploy-landing.sh"
 
 // ZettelSeedVersion is the version tag DeploysAsZettel seeds.
 const ZettelSeedVersion = "0.0.1"
@@ -34,7 +34,7 @@ const ZettelDeploy = `pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: bin/test-all.sh
+        script_path: tools/test/test-all.sh
     version_tag: {}
 deploy:
   user_or_workspace:
@@ -53,7 +53,7 @@ func (r *Repo) WriteDeployConfig(body string) {
 }
 
 // DeploysAsZettel makes the repository deploy as Zettel's own does
-// (ZettelDeploy), with Zettel's REAL deploy hook, bin/deploy-landing.sh,
+// (ZettelDeploy), with Zettel's REAL deploy hook, tools/deploy/deploy-landing.sh,
 // copied in verbatim: the front door it execs is linked to the daemon binary
 // under test, and the hook inherits the daemon's ZETTEL_STATE_DIR and the
 // deploy's environment, so it calls back the daemon exactly as in production.

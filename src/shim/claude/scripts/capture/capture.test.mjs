@@ -294,11 +294,11 @@ describe("runCwdInit — the setup file that used to be written and never run", 
   it("runs the worktree scenario's git setup, every call in order", () => {
     // NO TEST RUNS REAL GIT. The command runs under `bash -lc`, whose login
     // profile rebuilds PATH ahead of anything a test prepends, so the fake
-    // (bin/fake-git.sh) is handed in as an EXPORTED bash function, which a
+    // (tools/test/fake-git.sh) is handed in as an EXPORTED bash function, which a
     // login shell still imports and which wins over every PATH entry.
     const dir = mkdtempSync(path.join(tmpdir(), "capture-cwdinit-git-"));
     const log = path.join(dir, "git-calls.log");
-    const fakeGit = path.join(HERE, "..", "..", "..", "..", "..", "bin", "fake-git.sh");
+    const fakeGit = path.join(HERE, "..", "..", "..", "..", "..", "tools", "test", "fake-git.sh");
     writeFileSync(path.join(dir, "README.md"), "# fixture\n", "utf8");
     vi.stubEnv("BASH_FUNC_git%%", `() { "${fakeGit}" "$@"; }`);
     vi.stubEnv("FAKE_GIT_LOG", log);

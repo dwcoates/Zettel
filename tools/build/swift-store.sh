@@ -45,9 +45,9 @@ set -euo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
 BIN="$(dirname "$SELF")"
-LAUNCHER="${ZETTEL_SWIFT_STORE_PACKAGE:-$(dirname "$BIN")/src/launcher}"
-# shellcheck source=lib-bounded.sh
-. "$BIN/lib-bounded.sh"
+LAUNCHER="${ZETTEL_SWIFT_STORE_PACKAGE:-$(dirname "$(dirname "$BIN")")/src/launcher}"
+# shellcheck source=../lib/lib-bounded.sh
+. "$BIN/../lib/lib-bounded.sh"
 
 # A caller's own SDKROOT would build against an SDK the key does not name.
 unset SDKROOT
@@ -76,8 +76,8 @@ die() { say "$*"; exit 1; }
 store_root() {
     local home
     if [ -n "${ZETTEL_SWIFT_STORE:-}" ]; then printf '%s\n' "$ZETTEL_SWIFT_STORE"; return; fi
-    # shellcheck source=lib-home.sh
-    . "$BIN/lib-home.sh"
+    # shellcheck source=../lib/lib-home.sh
+    . "$BIN/../lib/lib-home.sh"
     home="$(zettel_home)" || return
     printf '%s/swift-store\n' "$home"
 }

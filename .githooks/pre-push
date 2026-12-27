@@ -20,12 +20,12 @@
 # AND WHO PUSHES (AGENTS.md "A release is pushed only when the user asks for
 # it"): in a Zettel agent session, a push of master or of a release tag is
 # refused unless the statement ZETTEL_PUSH_ASKED_FOR names the very commit
-# master moves to. `bin/push-release.sh --user-asked` makes that statement, for
+# master moves to. `tools/deploy/push-release.sh --user-asked` makes that statement, for
 # its one `git push` alone; it is never set in an environment a session
 # inherits, and naming the commit means a copy left behind states nothing about
 # the next release. A push from the user's own terminal is not an agent's.
 #
-# bin/push-release.sh makes a release push: it tags master's
+# tools/deploy/push-release.sh makes a release push: it tags master's
 # tip and pushes master and the tag in ONE atomic push, so the remote takes both
 # or neither. A hook cannot tell an atomic push from another one, so a hand push
 # that carries both refs passes it too.
@@ -42,7 +42,7 @@ set -euo pipefail
 readonly MASTER_REF="refs/heads/master"
 readonly RELEASE_PREFIX="refs/tags/release-"
 readonly ZERO_OID="0000000000000000000000000000000000000000"
-readonly WRAPPER="bin/push-release.sh"
+readonly WRAPPER="tools/deploy/push-release.sh"
 readonly RELEASE_RULE='The rule (AGENTS.md "A release is pushed only when the user asks for it"): a workspace pushes a release only when the user explicitly requests it in the current conversation, and nothing pushes one automatically.'
 
 # agent_session succeeds in a Zettel agent session: the daemon stamps every

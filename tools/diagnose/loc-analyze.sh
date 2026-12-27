@@ -2,7 +2,7 @@
 # loc-analyze.sh — analyze elisp line counts in the Zettel module.
 #
 # Usage:
-#   bin/loc-analyze.sh [--no-color]
+#   tools/diagnose/loc-analyze.sh [--no-color]
 #
 # Outputs:
 #   - per-file table (src / test split, total / code / comment / blank)
@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 color=1
 for arg in "$@"; do

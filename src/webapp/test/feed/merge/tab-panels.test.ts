@@ -46,7 +46,7 @@ describe("mergeTabPanel", () => {
       state: "settled",
       outcome: "failed",
       payload: {
-        path: { text: "bin/deploy-landing.sh" },
+        path: { text: "tools/deploy/deploy-landing.sh" },
         tail: [{ text: "installing" }],
         exit: { how: { case: "exited", value: { status: 2 } } },
       },
@@ -54,7 +54,7 @@ describe("mergeTabPanel", () => {
     const panel = mergeTabPanel(tabOf(row), new FakeSubfeed([row]), rc());
     const host = document.createElement("div");
     host.append(...panel.nodes);
-    expect(host.querySelector(".merge-hook-script-path")?.textContent).toBe("bin/deploy-landing.sh");
+    expect(host.querySelector(".merge-hook-script-path")?.textContent).toBe("tools/deploy/deploy-landing.sh");
     expect(host.querySelector(".merge-hook-script-tail")?.textContent).toBe("installing");
     expect(host.querySelector(".merge-hook-script-exit")?.textContent).toBe("exited 2");
   });

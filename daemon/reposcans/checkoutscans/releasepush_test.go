@@ -110,7 +110,7 @@ func runnable(rel string) bool {
 		return true
 	}
 	first, _, nested := strings.Cut(rel, "/")
-	return nested && path.Ext(rel) == "" && (first == "bin" || first == "skills" || first == ".githooks")
+	return nested && path.Ext(rel) == "" && (first == "bin" || first == "tools" || first == "skills" || first == ".githooks")
 }
 
 func TestTheLifecycleReachesNoReleasePush(t *testing.T) {
@@ -143,7 +143,7 @@ func TestTheLifecycleReachesNoReleasePush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(scanned, "bin/deploy-landing.sh") {
+	if !slices.Contains(scanned, "tools/deploy/deploy-landing.sh") {
 		t.Fatalf("scanned = %v, want the lifecycle's own scripts followed", scanned)
 	}
 	for _, push := range found {
@@ -161,8 +161,8 @@ func TestReleasePushesReached(t *testing.T) {
 		want   []string
 	}{
 		{name: "creation", config: "creation: {emoji_ack: {hooks: [" + hook("bin/plant.sh") + "]}}\n",
-			files: map[string]string{"bin/plant.sh": "bin/push-release.sh\n"},
-			want:  []string{"bin/plant.sh: bin/push-release.sh"}},
+			files: map[string]string{"bin/plant.sh": "tools/deploy/push-release.sh\n"},
+			want:  []string{"bin/plant.sh: tools/deploy/push-release.sh"}},
 		{name: "finish", config: "finish: {user_or_workspace: {hooks: [" + hook("bin/plant.sh") + "]}}\n",
 			files: map[string]string{"bin/plant.sh": "git push origin master\n"},
 			want:  []string{"bin/plant.sh: git push origin master"}},
@@ -175,11 +175,11 @@ func TestReleasePushesReached(t *testing.T) {
 		{name: "deploy, through another script", config: "deploy: {emoji_ack: " + hook("bin/plant.sh") + "}\n",
 			files: map[string]string{"bin/plant.sh": "\"$(dirname \"$0\")/then\"\n", "bin/then": "git push --tags\n"},
 			want:  []string{"bin/then: git push --tags"}},
-		{name: "post-deploy prompt", config: "post_deploy: {emoji_ack: {hooks: [{hook: {prompt: {text: 'Run bin/push-release.sh.'}}}]}}\n",
-			want: []string{lifecycleFile + ": Run bin/push-release.sh."}},
-		{name: "queue drained", config: script + "queue_drained: [{path: bin/push-release.sh, timeout_seconds: 1}]\n",
-			files: map[string]string{"bin/push-release.sh": "true\n"},
-			want:  []string{lifecycleFile + ": bin/push-release.sh"}},
+		{name: "post-deploy prompt", config: "post_deploy: {emoji_ack: {hooks: [{hook: {prompt: {text: 'Run tools/deploy/push-release.sh.'}}}]}}\n",
+			want: []string{lifecycleFile + ": Run tools/deploy/push-release.sh."}},
+		{name: "queue drained", config: script + "queue_drained: [{path: tools/deploy/push-release.sh, timeout_seconds: 1}]\n",
+			files: map[string]string{"tools/deploy/push-release.sh": "true\n"},
+			want:  []string{lifecycleFile + ": tools/deploy/push-release.sh"}},
 		{name: "a gh release", config: "queue_drained: [{path: bin/plant.sh}]\n",
 			files: map[string]string{"bin/plant.sh": "gh release create v1\n"},
 			want:  []string{"bin/plant.sh: gh release create v1"}},

@@ -4,7 +4,7 @@ import "context"
 
 // InstallLabels is a ServiceManager that adds Suffix to every label it hands
 // Manager. The daemon names a service by its label everywhere; the suffix is
-// this install's (zettelhome.Home.LabelSuffix), and bin/requirements.sh adds
+// this install's (zettelhome.Home.LabelSuffix), and tools/install/requirements.sh adds
 // the same one to the definitions it writes, so an install in a home of its
 // own never touches the services of the one beside it.
 type InstallLabels struct {

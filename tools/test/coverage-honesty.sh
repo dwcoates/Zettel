@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # coverage-honesty.sh PACKAGE -- one coverage-only suite: prove PACKAGE's
-# per-file istanbul numbers are still a measurement (bin/coverage-honesty.mjs,
+# per-file istanbul numbers are still a measurement (tools/test/coverage-honesty.mjs,
 # through the package's own `npm run coverage:verify`, which names its probes).
 #
 # It runs only in a coverage run (tools/test/runner/roster, Suite.CoverageOnly): the
@@ -9,7 +9,7 @@
 #
 # PACKAGE is the npm package's directory, relative to the Zettel module.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
@@ -18,7 +18,7 @@ if [ "$#" -ne 1 ]; then
     printf 'usage: coverage-honesty.sh PACKAGE\n' >&2
     exit 2
 fi
-module="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+module="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 package="$module/$1"
 if [ ! -f "$package/package.json" ]; then
     printf 'coverage-honesty: %s holds no package.json\n' "$package" >&2

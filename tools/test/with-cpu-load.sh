@@ -2,7 +2,7 @@
 # with-cpu-load.sh -- run ONE command while N busy loops hold the CPU, and
 # guarantee the loops die with this script, however it ends.
 #
-# usage: bin/with-cpu-load.sh <nloops> <command> [args...]
+# usage: tools/test/with-cpu-load.sh <nloops> <command> [args...]
 #
 # THE OWNER DOES NOT WANT THE MACHINE UNDER LOAD (2026-09-30). Reproducing a
 # flake under CPU load is done only when the owner asks for it, and then only

@@ -3,16 +3,16 @@
 # shell script of the repository. Exits 1 when shellcheck reports anything, so a
 # new warning fails the `shellcheck` suite instead of landing.
 #
-#   bin/shellcheck.sh                check every script
-#   bin/shellcheck.sh --roots        print the roots it reads, relative to the
+#   tools/lint/shellcheck.sh                check every script
+#   tools/lint/shellcheck.sh --roots        print the roots it reads, relative to the
 #                                    repository root; the roster's Sources for
 #                                    the suite declares exactly these
 #
 # The suite gives each script a verdict of its own, by the protocol of the test
 # runner's split harnesses:
-#   bin/shellcheck.sh --list         print the scripts it checks, one per line,
+#   tools/lint/shellcheck.sh --list         print the scripts it checks, one per line,
 #                                    relative to the repository root
-#   bin/shellcheck.sh --only F[,F]   check these alone, and end each with the
+#   tools/lint/shellcheck.sh --only F[,F]   check these alone, and end each with the
 #                                    runner's line `TESTRUN-ITEM <file> <seconds>`
 # A script that fails prints `FAIL: <file>`, the harnesses' failure line.
 #
@@ -28,11 +28,11 @@
 # repository, or any directory holding a .git of its own.
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 ROOTS=(
     bin/
-    scripts/
+    tools/
     src/emacs/
     proto/scripts/
     skills/
@@ -53,7 +53,7 @@ is_script() {
         *.md) return 1 ;;
     esac
     case "$1" in
-        */bin/* | */.githooks/*) sed -n 1p "$1" | grep -E '^#!.*[/ ](ba)?sh( |$)' >/dev/null ;;
+        */bin/* | */tools/* | */.githooks/*) sed -n 1p "$1" | grep -E '^#!.*[/ ](ba)?sh( |$)' >/dev/null ;;
         *) return 1 ;;
     esac
 }
@@ -100,8 +100,8 @@ is_another() {
 # leaves out otherwise. A sourced file's other findings are left to its own
 # check. No settings file is read, since no key holds one.
 #
-# WHERE A SOURCED FILE IS LOOKED FOR is the script's own directory, then bin/,
-# where the libraries source each other (-P; the runner's scan looks in the same
+# WHERE A SOURCED FILE IS LOOKED FOR is the script's own directory, then
+# tools/lib/, where the libraries source each other (-P; the runner's scan looks in the same
 # order: reuse.findSourced). shellcheck looks in its working directory before
 # either, so it runs in /, where no name a script here sources leads: from the
 # repository, ../bin/lib.sh would be a file beside the checkout.
@@ -114,7 +114,7 @@ check() {
         printf '%s: the line above hides a source that is not followed (SC1090, SC1091); name each code it means, and give the source as # shellcheck source=\n' "$script"
         bad=1
     fi
-    report="$(cd / && SHELLCHECK_OPTS='' shellcheck --norc -a -x -P SCRIPTDIR -P "$REPO_DIR/bin" -S info -f gcc -- "$REPO_DIR/$script" 2>&1)" || rc=$?
+    report="$(cd / && SHELLCHECK_OPTS='' shellcheck --norc -a -x -P SCRIPTDIR -P "$REPO_DIR/tools/lib" -S info -f gcc -- "$REPO_DIR/$script" 2>&1)" || rc=$?
     while IFS= read -r line; do
         if [ -z "$line" ]; then continue; fi
         # Bash 3.2 misreads a quoted pattern holding a "/", so it is a variable, and

@@ -134,10 +134,10 @@ git -C "$REPO" remote remove origin
 git -C "$REPO" checkout -q -B master "$COMMIT"
 # Its Emacs opens with its own starter, on packages of its own. The two installs
 # and the build touch nothing of each other's, so they run at once.
-install_one() { "$CHECK_MODULE/bin/requirements.sh" install --only "$1" >"$CHECK_HOME/check/$1.log" 2>&1; }
+install_one() { "$CHECK_MODULE/tools/install/requirements.sh" install --only "$1" >"$CHECK_HOME/check/$1.log" 2>&1; }
 (install_one emacs && install_one emacs-packages && SHELL="$CHECK_HOME/check/shell" install_one shell-environment) &
 EDITOR_PID=$!
-"$CHECK_MODULE/bin/build-frontend.sh" >"$CHECK_HOME/check/build.log" 2>&1 || { tail -20 "$CHECK_HOME/check/build.log"; die "the build failed"; }
+"$CHECK_MODULE/tools/build/build-frontend.sh" >"$CHECK_HOME/check/build.log" 2>&1 || { tail -20 "$CHECK_HOME/check/build.log"; die "the build failed"; }
 wait "$EDITOR_PID" || { tail -n 20 "$CHECK_HOME"/check/{emacs,emacs-packages,shell-environment}.log; die "Emacs or its packages did not install"; }
 say "built"
 

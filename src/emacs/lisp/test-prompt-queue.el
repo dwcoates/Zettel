@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert \
+;;   tools/test/background.sh emacs -batch -Q -l ert \
 ;;     -l src/emacs/lisp/test-prompt-queue.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The submit is stubbed and records what it was handed.  Nothing here uses

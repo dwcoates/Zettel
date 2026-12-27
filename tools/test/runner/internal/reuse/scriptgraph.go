@@ -15,7 +15,7 @@ import (
 
 // addScriptGraph places a script suite's SCRIPT and every script of DIRS it
 // reaches by name: a script names another by its file name, as `source
-// "$here/lib-worktrees.sh"` or `"$BIN/land-direct.sh"` do, so each file of
+// "$here/lib-worktrees.sh"` or `"$BIN/../deploy/land-direct.sh"` do, so each file of
 // DIRS a placed script names (namesOf) is placed too, and read in its turn.
 // Each directory's listing is placed, so a glob over it still sees every name.
 // A shell script among the suite's declared INPUTS is read the same way: the
@@ -55,10 +55,20 @@ func addScriptGraph(d Deps, set *confine.InputSet, script string, inputs, dirs [
 				return nil
 			}
 			if e.IsDir() {
-				if fileRel != rel {
-					return set.AddDir(fileRel)
+				if fileRel == rel {
+					return nil
 				}
-				return nil
+				// A MODULE OF ITS OWN IS A PROGRAM'S SOURCES, NOT SCRIPTS
+				// (tools/test/runner and service stand beside the test
+				// scripts): a script names no file of one.
+				module, err := isGoModule(abs)
+				if err != nil {
+					return placedErr("walk the script directory", fileRel, err)
+				}
+				if module {
+					return filepath.SkipDir
+				}
+				return set.AddDir(fileRel)
 			}
 			// A SCRIPT IS A REGULAR FILE, or a link to one: a link to a
 			// directory (a skill linked into .claude/skills/) names no script.
@@ -116,6 +126,17 @@ func addScriptGraph(d Deps, set *confine.InputSet, script string, inputs, dirs [
 		}
 	}
 	return nil
+}
+
+// isGoModule reports whether DIR holds a go.mod.
+func isGoModule(dir string) (bool, error) {
+	switch _, err := os.Stat(filepath.Join(dir, "go.mod")); {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
 }
 
 // shellScripts are the shell scripts among the declared inputs PATHS, each a

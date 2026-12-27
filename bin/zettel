@@ -18,7 +18,7 @@ MODULE_DIR="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 BIN="${ZETTEL_ZETTELD:-}"
 if [ -z "$BIN" ]; then
     # shellcheck source=lib-layout.sh
-    . "$MODULE_DIR/bin/lib-layout.sh"
+    . "$MODULE_DIR/tools/lib/lib-layout.sh"
     BIN="$(zettel_installed "$MODULE_DIR" daemon)" || exit 2
 fi
 

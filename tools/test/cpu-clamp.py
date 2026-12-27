@@ -12,7 +12,7 @@ moves with load; a utility clamp pins both at 20 (measured 2026-11-17:
 31, max 63; the merge gate's launchd test service, then ProcessType Standard,
 read 20, 20).
 
-bin/test-background.sh asserts the answer of its own process, and testrun
+tools/test/test-background.sh asserts the answer of its own process, and testrun
 keys that harness on it (tools/test/runner/roster, HostFacts), so a pass made without a
 clamp is never reused under one.
 

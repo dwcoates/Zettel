@@ -565,7 +565,7 @@ place is ERROR too — there is no database at all at that point.
 file, its `-wal`, `-shm` and `-journal` become `events.db.set-aside-<UTC time>` and
 that name's own, so SQLite still opens them as one database. A name in use is never
 taken. The ERROR names the new path and its size, and a person deletes the files
-once they are done with them. `bin/store-reset.sh` leaves them.
+once they are done with them. `tools/diagnose/store-reset.sh` leaves them.
 
 - **PUTTING ONE BACK** helps only after its repair, or under the build that wrote it;
   otherwise the next start sets it aside again. Stop the sidecar and the store, move
@@ -635,13 +635,13 @@ rebuilt or rewritten, and a database carrying every index is left untouched.
   way) with a comment naming the statement it serves; do not edit `schemaDDL`
   for it and do not bump the version.
 
-### Throwing the database away on purpose: `bin/store-reset.sh`
+### Throwing the database away on purpose: `tools/diagnose/store-reset.sh`
 
 THE STORE NEEDS NO RETENTION DURING DEVELOPMENT (owner ruling 2026-09-13). A reset
 LOSES RECORDS: the sidecar re-reads the vendor's transcripts from offset zero once
 its `cursor` rows are gone, but the stream-plane rows and every conversation whose
 transcript the vendor has purged are gone for good. Still, a store that has grown past what its host wants
-to carry is THROWN AWAY, never pruned: `../../bin/store-reset.sh` stops the
+to carry is THROWN AWAY, never pruned: `../../tools/diagnose/store-reset.sh` stops the
 sidecar and the store, removes `events.db` with its `-wal`/`-shm` siblings and
 the files a rewrite keeps beside it (`.before-rewrite` holds every old record), then
 starts the store, waits for `store.sock`, and starts the sidecar.
@@ -663,8 +663,8 @@ starts the store, waits for `store.sock`, and starts the sidecar.
   `db.Open` applies before it unlinks, for the same reason. An ABSENT database
   is not an error: the reset's postcondition already holds.
 - `--keep-down` removes the files and leaves both services stopped.
-- The hermetic harness is `../../bin/test-store-reset.sh` (suite
-  `store-reset-harness` in `bin/test-all.sh`); it drives a `launchctl` stub
+- The hermetic harness is `../../tools/diagnose/test-store-reset.sh` (suite
+  `store-reset-harness` in `tools/test/test-all.sh`); it drives a `launchctl` stub
   through `ZETTEL_LAUNCHCTL` and a fixture `XDG_CACHE_HOME`, so no test run
   can ever reach the live launchd or the live database.
 
@@ -1829,9 +1829,9 @@ whole module end to end over a socket).
 - Maintain at least 90% statement coverage. Until the measured store baseline
   reaches that target, never reduce it, report the gap explicitly, and add
   focused tests for every critical branch and every error path changed.
-- `bin/test-all.sh` (from the repository root) runs
+- `tools/test/test-all.sh` (from the repository root) runs
   every tracked suite across the module;
-  `bin/report-logging-density.sh store` is a rough review aid, not semantic
+  `tools/lint/report-logging-density.sh store` is a rough review aid, not semantic
   coverage — audit critical branches and errors directly even when its ratio
   rises.
 

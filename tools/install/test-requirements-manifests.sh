@@ -8,25 +8,25 @@
 # reruns only when one of them, or what they are held against, changes. That no
 # system's manifest is left out of the root's includes is a repository scan
 # (daemon/reposcans/checkoutscans, packages_test.go). The runner's own
-# behavior, on manifests written for each case, is bin/test-requirements.sh.
+# behavior, on manifests written for each case, is tools/install/test-requirements.sh.
 
 # shellcheck disable=SC2016,SC2329
 # SC2016: a backquoted name is a literal of the guide's table on purpose.
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RUNNER="$THIS_DIR/requirements.sh"
-MODULE="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 # manifest_files: every manifest the runner loads, the root's first,
 # NUL-ended.

@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Hermetic tests for the source sets in bin/lib-deploy-stamp.sh: a target's
+# Hermetic tests for the source sets in tools/lib/lib-deploy-stamp.sh: a target's
 # source-tree id changes if and only if a file its build reads changed.
 #
 # The build tools run for real over small fixtures that use the real layout
-# (`go list` for the Go targets, esbuild through bin/source-files.mjs for the
-# shim and the webapp, bin/source-files.mjs's SwiftPM reader over a stubbed
-# `swift package describe` for the launcher). The checkout is bin/fake-git.sh's
+# (`go list` for the Go targets, esbuild through tools/build/source-files.mjs for the
+# shim and the webapp, tools/build/source-files.mjs's SwiftPM reader over a stubbed
+# `swift package describe` for the launcher). The checkout is tools/test/fake-git.sh's
 # model: NO REAL GIT RUNS HERE (owner rule).
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them or their helpers.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
+MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 
 # shellcheck source=lib-fake-git-fixture.sh
 . "$THIS_DIR/lib-fake-git-fixture.sh"
@@ -31,7 +31,7 @@ clear_live_git_bindings
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
-"$THIS_DIR/fake-git.sh" --install "$TMP/bin/git"
+"$THIS_DIR/../test/fake-git.sh" --install "$TMP/bin/git"
 export PATH="$TMP/bin:$PATH"
 if [ "$(command -v git)" != "$TMP/bin/git" ]; then
     echo "test-lib-deploy-stamp.sh: the fake git is not the git on PATH; refusing to run real git" >&2
@@ -46,7 +46,7 @@ export GOFLAGS=-mod=mod GOPROXY=off GOTOOLCHAIN=local GOWORK=off
 # confinement lets this harness write no dependency store.
 NODE_MODULES="$MODULE_DIR/src/shim/claude/node_modules"
 if [ ! -d "$NODE_MODULES/esbuild" ]; then
-    echo "test-lib-deploy-stamp.sh: $NODE_MODULES holds no esbuild; run bin/ensure-deps.sh on the shim first" >&2
+    echo "test-lib-deploy-stamp.sh: $NODE_MODULES holds no esbuild; run tools/build/ensure-deps.sh on the shim first" >&2
     exit 2
 fi
 
@@ -585,7 +585,7 @@ launcher_fixture() {
     write "$root" src/launcher/README.md 'readme'
     write "$root" proto/gen/swift/launcher/v1/click.pb.swift '// binding'
     write "$root" proto/gen/go/proto.go 'package proto'
-    write "$root" bin/build-launcher.sh '#!/bin/sh'
+    write "$root" tools/build/build-launcher.sh '#!/bin/sh'
     ln -s ../../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
     mkdir -p "$root/stubs"
     cat > "$root/stubs/swift" <<'SWIFT'
@@ -640,7 +640,7 @@ test_launcher_change_inside_the_swiftpm_sources_changes_the_id() {
     assert_launcher_effect changes "launcher: a change in the bundle's Info.plist changes the id" \
         "$root" src/launcher/Bundle/Info.plist
     assert_launcher_effect changes "launcher: a change in its build script changes the id" \
-        "$root" bin/build-launcher.sh
+        "$root" tools/build/build-launcher.sh
 }
 
 # --- proto and the table ----------------------------------------------------
@@ -700,7 +700,7 @@ test_deploy_stamp_hash_is_the_one_stamp_digest() {
         /^\}/ { inside = 0 }
         /^[ \t]*#/ { next }
         !inside && /shasum|sha256sum|cut -c1-40|:0:40\}/ { print FILENAME ":" FNR ": " $0 }
-    ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" "$THIS_DIR/readiness-report.sh" "$THIS_DIR/lib-node-store.sh")"
+    ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/../build/build-frontend.sh" "$THIS_DIR/../diagnose/readiness-report.sh" "$THIS_DIR/lib-node-store.sh")"
     if [ -z "$hits" ]; then
         pass "hash: the stamp ids of the build and the readiness report are all hashed by the one digest"
     else

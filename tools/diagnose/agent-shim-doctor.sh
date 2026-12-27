@@ -16,10 +16,10 @@
 # This script is STRICTLY READ-ONLY. It never starts, stops, restarts, loads,
 # unloads, or otherwise mutates any service, socket, file, or launchd state.
 # It only stats files, opens (and immediately closes) sockets, and issues
-# read-only service-manager reads (bin/lib-service.sh) / SQLite queries. Full integrity scans of large
+# read-only service-manager reads (tools/lib/lib-service.sh) / SQLite queries. Full integrity scans of large
 # live databases are opt-in because they can run for hours.
 #
-# State root: defaults to Zettel's home (bin/lib-home.sh). Override
+# State root: defaults to Zettel's home (tools/lib/lib-home.sh). Override
 # with ZETTEL_STATE_ROOT (used by the unit dry-run to point at a fabricated
 # temp dir so the real cache is never touched).
 #
@@ -55,8 +55,8 @@ BASH_COMPAT=50
 
 # --- Configuration ------------------------------------------------------
 
-# shellcheck source=../bin/lib-home.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd -P)/lib-home.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/lib-home.sh"
 STATE_ROOT="${ZETTEL_STATE_ROOT:-}"
 [ -n "$STATE_ROOT" ] || STATE_ROOT="$(zettel_home)"
 SOCK_DIR="$STATE_ROOT/sock"
@@ -66,7 +66,7 @@ STORE_DB="$STATE_ROOT/store/events.db"
 STORE_SOCK="$SOCK_DIR/store.sock"
 # The daemon's own command line, which finds the serving daemon as every agent
 # does. Tests name a stub.
-DAEMON_CLI="${ZETTEL_DOCTOR_DAEMON_CLI:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)/bin/zettel}"
+DAEMON_CLI="${ZETTEL_DOCTOR_DAEMON_CLI:-$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)/bin/zettel}"
 # The bound on `runtime health`, in milliseconds: 2.5 times the 47ms the
 # slowest of 40 calls took (median 43ms), measured 2026-12-23.
 DAEMON_HEALTH_MS="${ZETTEL_DOCTOR_DAEMON_HEALTH_MS:-120}"
@@ -85,10 +85,10 @@ SIDECAR_LABEL="com.zettel.shim-claude-sidecar$LABEL_SUFFIX"
 # The services are read through the one driver of the platform's service
 # manager. A host it does not drive leaves SERVICE_PLATFORM empty, and the
 # service checks SKIP saying so.
-# shellcheck source=../bin/lib-service.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd -P)/lib-service.sh"
-# shellcheck source=../bin/lib-stat.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd -P)/lib-stat.sh"
+# shellcheck source=../lib/lib-service.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/lib-service.sh"
+# shellcheck source=../lib/lib-stat.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/lib-stat.sh"
 SERVICE_PLATFORM="$(service_host_platform 2>/dev/null || true)"
 
 # A log is considered "recently written" if touched within this many seconds.
@@ -128,7 +128,7 @@ record() {
 
 # --- Small helpers ------------------------------------------------------
 
-# now_epoch / file_mtime / file_size read the clock and stat (bin/lib-stat.sh).
+# now_epoch / file_mtime / file_size read the clock and stat (tools/lib/lib-stat.sh).
 now_epoch() { date +%s; }
 
 file_mtime() {
@@ -159,7 +159,7 @@ check_store_socket_present() {
     record "store-socket-present" "PASS" "socket exists at $STORE_SOCK"
   else
     record "store-socket-present" "FAIL" "no socket at $STORE_SOCK" \
-      "shim-store not running; check '$STORE_LABEL' under the service manager or (re)run bin/requirements.sh install"
+      "shim-store not running; check '$STORE_LABEL' under the service manager or (re)run tools/install/requirements.sh install"
   fi
 }
 
@@ -263,7 +263,7 @@ check_store_connect_rpc() {
   if [ ! -S "$STORE_SOCK" ]; then
     record "$name" "FAIL" \
       "no store socket at $STORE_SOCK; $procedure unreachable (request_id=$request_id)" \
-      "shim-store is not serving; check '$STORE_LABEL' under the service manager or (re)run bin/requirements.sh install" \
+      "shim-store is not serving; check '$STORE_LABEL' under the service manager or (re)run tools/install/requirements.sh install" \
       "$(store_probe_metadata "$request_id" 0 "$procedure" false "missing_socket" "the store socket does not exist" null)" \
       "$instr,\"curl_exit\":null}"
     return 0
@@ -427,7 +427,7 @@ check_session_sockets() {
 }
 
 # check_service LABEL — read-only liveness through the platform's service
-# manager (bin/lib-service.sh): launchd on macOS, `systemd --user' on Linux.
+# manager (tools/lib/lib-service.sh): launchd on macOS, `systemd --user' on Linux.
 check_service() {
   local label="$1"
   local name="service-${label##*.}"
@@ -438,7 +438,7 @@ check_service() {
   fi
   if ! service_held "$label"; then
     record "$name" "FAIL" "$label not held by the service manager" \
-      "install and start it: bin/requirements.sh install"
+      "install and start it: tools/install/requirements.sh install"
     return 0
   fi
   # A held-and-running service has a pid; a held-but-dead one (crash-looping,

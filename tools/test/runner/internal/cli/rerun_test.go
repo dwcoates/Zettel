@@ -55,7 +55,7 @@ var mergePackage = &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoP
 func rerunHarness(t *testing.T, list rerunLister) (harness, *bytes.Buffer) {
 	t.Helper()
 	h := newHarness(t, nil, nil)
-	script := filepath.Join(h.module, "bin", "test-test-all.sh")
+	script := filepath.Join(h.module, "tools", "test", "test-test-all.sh")
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // The Wi-Fi helper's hotspot join, apart from main.swift so its decisions are
-// tested (test-hotspot.swift, bin/test-wifi-helper.sh) against fakes of the
+// tested (test-hotspot.swift, tools/test/test-wifi-helper.sh) against fakes of the
 // two things it drives: sharingd's Instant Hotspot (HotspotPhones) and the
 // Wi-Fi radio (HotspotRadio). sharing.swift is the real pair.
 //

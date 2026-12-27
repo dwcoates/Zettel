@@ -1846,7 +1846,7 @@ export const MERGE_STEP_LINES: Record<string, { value: object; words: string }> 
   testing: { value: { name: "webapp", edge: { case: "passed", value: {} } }, words: "✓ webapp" },
   fixing: { value: { suites: ["daemon unit", "webapp"] }, words: "daemon unit, webapp" },
   committing: { value: { subject: "Merge branch 'ws-1' into master" }, words: "Merge branch 'ws-1' into master" },
-  deploying: { value: { hook: { case: "script", value: { path: "bin/deploy-landing.sh" } } }, words: "bin/deploy-landing.sh" },
+  deploying: { value: { hook: { case: "script", value: { path: "tools/deploy/deploy-landing.sh" } } }, words: "tools/deploy/deploy-landing.sh" },
   postDeploy: { value: { hook: { case: "prompt", value: { text: "deploy it" } } }, words: "deploy it" },
   finishing: { value: { hook: { case: "script", value: { path: "bin/open-pr.sh" } } }, words: "bin/open-pr.sh" },
 };

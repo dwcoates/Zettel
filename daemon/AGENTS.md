@@ -72,7 +72,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   `go test -tags integration ./...` otherwise runs up to `nproc x nproc`
   daemons and every wait bound above was measured at eight.
 - **No host-wide lock.** Suites from different runs may overlap. Every test
-  run is at `nice 10` to `19` (`bin/background.sh`), which keeps the owner's live
+  run is at `nice 10` to `19` (`tools/test/background.sh`), which keeps the owner's live
   runtime ahead of test load; contention between test runs is accepted (owner
   ruling, 2026-10-14). The 2026-10-12 host flock was removed because inside
   one `testrun` run it serialized the run's own integration and e2e processes
@@ -119,7 +119,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`pathfollow.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`pathfollow.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
-| `earlystart.CheckBound` (internal/earlystart) | 4s | none | the recorded build check of an early start (`bin/build-frontend.sh --looks-fresh`), which reads file times: three times its slowest of eight runs on 2026-12-24 (1.36s under a load of 129). Past it no daemon is started early, and Emacs starts one |
+| `earlystart.CheckBound` (internal/earlystart) | 4s | none | the recorded build check of an early start (`tools/build/build-frontend.sh --looks-fresh`), which reads file times: three times its slowest of eight runs on 2026-12-24 (1.36s under a load of 129). Past it no daemon is started early, and Emacs starts one |
 | `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace, or one followed link told to it (`server.sendLinkFollowed`): `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace (its adoption, or a move of it, `rollout.Controller.AwaitMoveSettled`), plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error, or the ERROR record of a view that was not recorded. |
 | `workspace.DefaultForkAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
@@ -525,7 +525,7 @@ environment. Every flag is optional.
 4. `--pprof`, BEFORE any dependency, so a boot wedged on one is still
    diagnosable through it;
    beside it, RUNTIME profiling is armed (`cmd/zettel/profiling.go`,
-   `zettel/logging/profiling`): a session `bin/profile-zettel.sh`
+   `zettel/logging/profiling`): a session `tools/diagnose/profile-zettel.sh`
    opens starts and stops CPU and heap profiling on SIGWINCH without a
    restart (`/zettel-profile`);
 5. the ONE loopback listener, bound FIRST as the boot-exclusivity claim (an
@@ -804,7 +804,7 @@ on a latch (`serviceGate`, `shimclient.WithServicesReady`) the step opens,
 whether it succeeded or failed, because the editor's OpenTabs, OpenWorkspace
 and revivals start sessions concurrently with the boot's own bring-up.
 
-This is what a bounce relies on: `scripts/bounce-zettel-forcefully.sh`
+This is what a bounce relies on: `tools/deploy/bounce-zettel-forcefully.sh`
 installs the fresh service binaries and stands the daemon down, and never
 touches the services itself. Stopped from outside, they went down under
 whatever the freshly relaunched daemon had already started (2026-10-03).
@@ -849,16 +849,16 @@ ending row, live and on replay.
 | `ZETTEL_AUDIO_OUTPUT_CMD` | operator/test | the program the current audio output is read with; its argv (`audio-output`) is unchanged. Unset: this daemon binary's own `audio-output` verb, which prints CoreAudio's default output device, transport, UID and data source as one `audiooutput.Device` line, run as a child bounded at 240ms so a hung CoreAudio call never holds a daemon thread. A failed read is ERROR and the banner is not read aloud. The integration harness points it at a stand-in printing the built-in speakers |
 | `ZETTEL_BLUETOOTH_CMD` | operator/test | the program a Bluetooth output's device class is read with; its argv (`SPBluetoothDataType -json`) is unchanged. Unset: `/usr/sbin/system_profiler`, joined to the output on its address, bounded at 240ms. IOBluetooth is not used: a command-line process asking it for a device's class is killed by macOS's privacy check. A failed read is ERROR and the banner is not read aloud; a device the report does not show connected is unidentified, so silent. The integration harness points it at a stand-in printing no device |
 | `ZETTEL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `src/shared/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `ZETTEL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
-| `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
+| `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`tools/build/build-frontend.sh proto`, then `tools/build/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
 | `ZETTEL_LAUNCHCTL` | operator/test | the launchctl a deploy's store/sidecar restart drives (default: `launchctl` on PATH); the harness points it at a recorder so no test reaches launchd |
 | `ZETTEL_LAUNCH_AGENTS_DIR` | operator/test | where the services' plists are installed (default `~/Library/LaunchAgents`); a store restart bootstraps the sidecar back from it |
 | `ZETTEL_SYSTEMCTL` | operator/test | the systemctl a deploy's service restart drives on Linux (default: `systemctl` on PATH); the harness points it at a recorder so no test reaches systemd |
 | `ZETTEL_SYSTEMD_USER_DIR` | operator/test | where the services' units are installed on Linux (default `$XDG_CONFIG_HOME/systemd/user`, else `~/.config/systemd/user`); a store restart starts the sidecar back from it |
 | `ZETTEL_LAUNCHER_SOCKET` | operator/test | the unix socket the launcher accepts banner posts on (flag `-launcher-socket`; `internal/desktopnotify`, `Launcher`). Default `$ZETTEL_HOME/sock/launcher.sock`, the socket the launcher's holder owns. The integration harness points it at its `FakeLauncher`'s socket, so no test reaches the real launcher |
-| `ZETTEL_APPLICATIONS_DIR` / `ZETTEL_LSREGISTER` | operator/test | where a macOS deploy installs the launcher app (default `~/Applications`) and the `lsregister` its restart registers the bundle with (default LaunchServices' own); `bin/build-launcher.sh` honors both. The integration harness points them at a directory of the test's and a recorder, so no test reaches `~/Applications` or LaunchServices |
+| `ZETTEL_APPLICATIONS_DIR` / `ZETTEL_LSREGISTER` | operator/test | where a macOS deploy installs the launcher app (default `~/Applications`) and the `lsregister` its restart registers the bundle with (default LaunchServices' own); `tools/build/build-launcher.sh` honors both. The integration harness points them at a directory of the test's and a recorder, so no test reaches `~/Applications` or LaunchServices |
 | `ZETTEL_PROMPTS_DIR` | operator | the prompts directory (the `--prompts-dir` flag beats it) |
 | `SHIM_BUILD_SHA` | operator/test | the shim build stated for a checkout with NO bundle on disk. In production every spawn is stamped with the CONTENT HASH (sha256) of the installed bundle it runs, held from the hash to the shim's answer so an install cannot swap the bytes between them (`buildid.ShimBundle`); this variable answers only while no bundle exists at `--shim-main`. With neither, the SPAWN refuses (`spawn_failed`), naming both — an unstamped shim cannot be judged for staleness. It has no flag |
-| `ZETTEL_CHECKOUT` | operator | the root of the Zettel checkout the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the root `bin/build-frontend.sh` stamped into the binary answers when it was built outside the tree; an unstamped one there (a hand-run `go build -o <tmp>`) refuses to start. `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `proto/vocab/` (the render colors and paint classes) and `daemon/bin/.built-sha` are read from it and have NO flag |
+| `ZETTEL_CHECKOUT` | operator | the root of the Zettel checkout the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the root `tools/build/build-frontend.sh` stamped into the binary answers when it was built outside the tree; an unstamped one there (a hand-run `go build -o <tmp>`) refuses to start. `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `proto/vocab/` (the render colors and paint classes) and `daemon/bin/.built-sha` are read from it and have NO flag |
 
 ## The daemon posts every desktop banner (`internal/desktopnotify`)
 
@@ -1523,7 +1523,7 @@ callers of it) and a self-merge landing (`merge.Trigger.Landed`, ONCE per
 landing however many commits it carries) run `deploy.Deployer.Deploy`:
 
 1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`:
-   `bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` for
+   `tools/build/build-frontend.sh proto`, then `tools/build/build-frontend.sh --out <staging> <target>` for
    each target `proto/vocab/staged-build.json` lists with what it stages, the
    launcher on macOS alone, and on macOS the Wi-Fi helper's own build by the
    command that file states). THE STAGED LAYOUT ONLY GROWS, which
@@ -1602,7 +1602,7 @@ One deploy runs at a time (`already_deploying`); a landing that arrives while
 one runs is covered by ONE follow-up deploy. Every decision is a record under
 `daemon.deploy.run` / `daemon.deploy.decide` / `daemon.deploy.install` /
 `daemon.deploy.services` / `daemon.deploy.build` / `daemon.deploy.landing`.
-`bin/build-frontend.sh` without `--out` stays Emacs's cold-start build (a
+`tools/build/build-frontend.sh` without `--out` stays Emacs's cold-start build (a
 daemon must exist before it can deploy anything).
 
 ## A merge runs in the workspace that asked for it, and nothing parks
@@ -1898,7 +1898,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   (`HoldCheckout`), and the main sync, which is refused while a landing holds it.
   A merge that landed is never failed for the lock: one not free in time leaves it
   without a version, at ERROR (`holdLanded`).
-  A `bin/land-direct.sh` run by hand and a repository's own lifecycle scripts take
+  A `tools/deploy/land-direct.sh` run by hand and a repository's own lifecycle scripts take
   no lock. The queue's memory cannot stand in for it, since a landing may outlive the daemon
   that started it.
 - **A RESTART SUSPENDS THE MERGE AND TAKES IT BACK** (owner ruling,

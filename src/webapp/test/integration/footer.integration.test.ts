@@ -424,7 +424,7 @@ describe("the activity cell", () => {
       activityOverride: { step: { case: "deploying", value: MERGE_STEP_LINES.deploying.value } },
     });
     // Assert
-    expect(harness.text(".footer-activity")).toContain("bin/deploy-landing.sh");
+    expect(harness.text(".footer-activity")).toContain("tools/deploy/deploy-landing.sh");
     expect(harness.text(".footer-status")).toBe("deploying");
   });
 

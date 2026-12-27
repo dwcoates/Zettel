@@ -199,7 +199,7 @@ func TestScriptUnitsInstallTheNpmDepsTheirScriptReads(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "bin", "r.sh"), "#!/bin/sh\n", 0o755)
-			write(t, filepath.Join(dir, "bin", "ensure-deps.sh"), tt.ensure, 0o755)
+			write(t, filepath.Join(dir, "tools", "build", "ensure-deps.sh"), tt.ensure, 0o755)
 
 			// Act
 			_, err := scriptUnits(Layout{Repo: dir}, roster.Suite{Name: "x", Kind: roster.Script, Path: "bin/r.sh", NpmDeps: tt.deps})
@@ -214,7 +214,7 @@ func TestScriptUnitsInstallTheNpmDepsTheirScriptReads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ran, err := os.ReadFile(filepath.Join(dir, "bin", "ran"))
+			ran, err := os.ReadFile(filepath.Join(dir, "tools", "build", "ran"))
 			if tt.wantRan == "" {
 				if !os.IsNotExist(err) {
 					t.Fatalf("installed %q (%v), want nothing installed", ran, err)
@@ -1322,9 +1322,9 @@ func TestTheRosterRunsTheRepositoryHarnesses(t *testing.T) {
 	// These three ran only by hand until 2026-10-06, so no full run covered
 	// the install script or the repository's workspace CLIs.
 	for _, tc := range []struct{ name, path string }{
-		{"install-harness", "bin/test-zettel-install.sh"},
-		{"workspace-cli-harness", "bin/test-zettel_workspace.sh"},
-		{"workspace-open-cli-harness", "bin/test-zettel_workspace_open.sh"},
+		{"install-harness", "tools/install/test-zettel-install.sh"},
+		{"workspace-cli-harness", "tools/diagnose/test-zettel_workspace.sh"},
+		{"workspace-open-cli-harness", "tools/diagnose/test-zettel_workspace_open.sh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act

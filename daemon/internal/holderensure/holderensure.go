@@ -1,5 +1,5 @@
 // Package holderensure brings a socket holder up on a machine that predates
-// it. A holder is a requirement (bin/requirements.sh, kind socket_holder), and
+// it. A holder is a requirement (tools/install/requirements.sh, kind socket_holder), and
 // a daemon or a store restart that needs one first proves a holder serves its
 // control socket with a probe, one connect and one byte. Only when no holder
 // serves it at all is the holder's own installer run (`requirements.sh
@@ -37,7 +37,7 @@ const op = "daemon.holder.ensure"
 // from (daemon/requirements.json).
 const DaemonHolder = "socket-holder-daemon"
 
-// InstallBound bounds one holder install (bin/requirements.sh ensure-holder):
+// InstallBound bounds one holder install (tools/install/requirements.sh ensure-holder):
 // the manifests' load, the holder's check, the sockethold build, the plist's
 // render and the service manager's bootstrap. It is about 3x InstallMeasured.
 // Every install's time is recorded at INFO (install_ms), so the bound is
@@ -84,7 +84,7 @@ type manifest struct {
 
 // Declared reads every socket holder the requirements manifests at the module
 // ROOT declare for this platform: the root manifest and each one it includes,
-// as bin/requirements.sh loads them. HOME expands their placeholders. A holder of a
+// as tools/install/requirements.sh loads them. HOME expands their placeholders. A holder of a
 // feature ON leaves off (`enabled_by`) is passed over, as the installer
 // removes it.
 func Declared(root string, home zettelhome.Home, on features.Set) ([]Holder, error) {

@@ -608,7 +608,7 @@ func (s *sink) rotateShim() (bool, error) {
 // current path has acquired a fresh inode. The target spelling is stable for
 // one runtime, but replacing the link makes the generation switch itself an
 // atomic workspace-directory operation rather than trusting an old link, and
-// keeps the link as young as the target (bin/logs-reader.go linkAgedOut).
+// keeps the link as young as the target (tools/diagnose/logs-reader.go linkAgedOut).
 //
 // The link names the target whether or not it could be refreshed, so a refresh
 // that fails (it needs a descriptor and room for a link) is kept as the failed end

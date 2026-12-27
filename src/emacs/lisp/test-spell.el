@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-spell.el \
+;;   tools/test/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-spell.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
 ;; Nothing here starts hunspell.  The three boundaries spell.el crosses
@@ -336,7 +336,7 @@ fix."
             (should (equal (car warning) "ws"))
             (should (string-match-p "outcome=unavailable" (nth 2 warning)))
             (should (member '("hunspell is not on PATH") warning))
-            (should (seq-find (lambda (a) (and (stringp a) (string-match-p "bin/requirements.sh install" a)))
+            (should (seq-find (lambda (a) (and (stringp a) (string-match-p "tools/install/requirements.sh install" a)))
                               warning))))))))
 
 (ert-deftest zettel-workspace-test-spell-enable-without-the-dictionary-warns-naming-each-file ()

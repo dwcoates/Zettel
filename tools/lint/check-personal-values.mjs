@@ -32,8 +32,8 @@
  * kept as published).
  *
  * Usage:
- *   bin/check-personal-values.mjs [--files-from LIST] [ROOT]
- *   bin/check-personal-values.mjs --host-digest
+ *   tools/lint/check-personal-values.mjs [--files-from LIST] [ROOT]
+ *   tools/lint/check-personal-values.mjs --host-digest
  *
  *   ROOT  directory to scan (default: the Zettel module root)
  *   --files-from LIST  read exactly the files LIST names, one path relative to
@@ -54,8 +54,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { base64Runs, pathSlug, scrubPersonal } from "../src/shim/claude/scripts/capture/anonymize.mjs";
-import { envList, personalValuesFromHost } from "../src/shim/claude/scripts/capture/capture.mjs";
+import { base64Runs, pathSlug, scrubPersonal } from "../../src/shim/claude/scripts/capture/anonymize.mjs";
+import { envList, personalValuesFromHost } from "../../src/shim/claude/scripts/capture/capture.mjs";
 
 // Build output, never written by hand: vite's and vitest's caches
 // (src/webapp/vite-cache.ts) and the incremental typecheck's and lint's state
@@ -199,7 +199,7 @@ function parse(argv) {
   }
   if (rest[0]?.startsWith("--")) return `unknown option ${rest[0]}`;
   if (rest.length > 1) return `at most one argument (ROOT) is accepted, got ${rest.length}`;
-  return { list, root: path.resolve(rest[0] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..")) };
+  return { list, root: path.resolve(rest[0] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../..")) };
 }
 
 function main(argv, env) {

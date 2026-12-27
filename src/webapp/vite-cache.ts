@@ -25,10 +25,10 @@ import path from "node:path";
  *     in the environment it exists for is not a layer.
  *
  *   * ON THE HOST, `src/webapp/node_modules` points into the shared node-store
- *     that bin/build-frontend.sh garbage-collects, so the cache was shared
+ *     that tools/build/build-frontend.sh garbage-collects, so the cache was shared
  *     between worktrees and could be collected out from under a live run.
  *     Since 2026-12-24 that store's trees are read-only as well
- *     (bin/lib-node-store.sh, node_store_seal). The shim's own vite-cache.ts
+ *     (tools/lib/lib-node-store.sh, node_store_seal). The shim's own vite-cache.ts
  *     exists for the same reasons.
  *
  * WHY HERE, and not a copy of node_modules or a temp directory. Copying the

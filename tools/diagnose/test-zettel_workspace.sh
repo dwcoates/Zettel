@@ -14,24 +14,24 @@
 # it was exec'd in. Tests then assert WHICH --git-root the script resolved from
 # each starting directory.
 #
-# Run with:   bash bin/test-zettel_workspace.sh
+# Run with:   bash tools/diagnose/test-zettel_workspace.sh
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 # A pre-commit hook exports its live index to children. The fake git ignores
 # them, but nothing here should carry a binding to the caller's repository.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/zettel_workspace"
 
-# shellcheck source=lib-harness-report.sh
-. "$THIS_DIR/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$THIS_DIR/../lib/lib-harness-report.sh"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/zettel-workspace-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -73,12 +73,12 @@ export STUB_WORKTREE="$WORK/created"
 # A main worktree plus one linked worktree, which is the shape every workspace
 # this script is run from has.
 #
-# NO REAL GIT RUNS HERE (owner rule). The repository is bin/fake-git.sh's model,
+# NO REAL GIT RUNS HERE (owner rule). The repository is tools/test/fake-git.sh's model,
 # installed as the only `git` on PATH for the harness AND the script it runs;
 # the harness refuses to start if any other `git` would answer.
 FAKE_GIT_BIN="$WORK/fake-git-bin"
 mkdir -p "$FAKE_GIT_BIN"
-ln -s "$THIS_DIR/../bin/fake-git.sh" "$FAKE_GIT_BIN/git"
+ln -s "$THIS_DIR/../test/fake-git.sh" "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
     echo "$(basename "$0"): the fake git is not the git on PATH; refusing to run real git" >&2

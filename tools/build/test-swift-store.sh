@@ -6,16 +6,16 @@
 
 # shellcheck disable=SC2016 # the stubs are written single-quoted, to expand as they run
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
 BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-# shellcheck source=lib-harness-report.sh
-. "$BIN/lib-harness-report.sh"
-# shellcheck source=lib-harness-stub.sh
-. "$BIN/lib-harness-stub.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$BIN/../lib/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-stub.sh
+. "$BIN/../lib/lib-harness-stub.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -323,5 +323,19 @@ OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_HOME="$CASE/a home
   bash "$BIN/swift-store.sh" plugin 2>"$CASE/err")"
 RC=$?
 expect "the store is under Zettel's home" "${OUT%/plugin-*}" = "$CASE/a home/swift-store"
+
+# --- the package it builds, unnamed ---
+# A copy of the script in a made-up checkout, whose own src/launcher it takes.
+new_case default
+mkdir -p "$CASE/tools/build" "$CASE/tools/lib"
+cp "$BIN/swift-store.sh" "$CASE/tools/build/"
+cp "$BIN/../lib/lib-bounded.sh" "$BIN/../lib/lib-home.sh" "$CASE/tools/lib/"
+ERR="" RC=0
+OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_SWIFT_STORE="$STORE" \
+  bash "$CASE/tools/build/swift-store.sh" plugin 2>"$CASE/err")" || RC=$?
+ERR="$(cat "$CASE/err")"
+if [ "$RC" -eq 0 ] && ran "swift build --package-path $(cd "$CASE" && pwd -P)/src/launcher "; then
+  pass "the package built is the checkout's own src/launcher"
+else fail "the package built is the checkout's own src/launcher" "status $RC" "$ERR" "$(cat "$CASE/transcript")"; fi
 
 harness_finish

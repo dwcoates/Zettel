@@ -6,7 +6,7 @@
 # WHAT IT DOES, IN ORDER:
 #
 #   1. BUILDS everything in place in this checkout: the protobufs, then the
-#      shim, webapp, daemon, store, sidecar, lock and vendor-holder (`bin/build-frontend.sh
+#      shim, webapp, daemon, store, sidecar, lock and vendor-holder (`tools/build/build-frontend.sh
 #      --force`). The store, sidecar, lock and vendor-holder binaries are installed into
 #      $ZETTEL_HOME/bin, where launchd runs the services from. The
 #      webapp is built and never "deployed": Emacs serves the checkout's dist,
@@ -42,7 +42,7 @@
 # outlives the bounce.
 #
 # Usage:
-#   scripts/bounce-zettel-forcefully.sh
+#   tools/deploy/bounce-zettel-forcefully.sh
 #
 # Honored environment (the test's isolation; defaults are the live host):
 #   ZETTEL_BOUNCE_GRACE        seconds each graceful stop is given (default 20)
@@ -62,16 +62,16 @@ log() { echo "[bounce] $*"; }
 die() { echo "[bounce] $*" >&2; exit 1; }
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$THIS_DIR/.." && pwd)"
+ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 
 GRACE="${ZETTEL_BOUNCE_GRACE:-20}"
 KILL_GRACE="${ZETTEL_BOUNCE_KILL_GRACE:-$GRACE}"
-# shellcheck source=../bin/lib-home.sh
-. "$ROOT/bin/lib-home.sh"
-# shellcheck source=../bin/lib-layout.sh
-. "$ROOT/bin/lib-layout.sh"
-# shellcheck source=../bin/lib-poll.sh
-. "$ROOT/bin/lib-poll.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$ROOT/tools/lib/lib-home.sh"
+# shellcheck source=../lib/lib-layout.sh
+. "$ROOT/tools/lib/lib-layout.sh"
+# shellcheck source=../lib/lib-poll.sh
+. "$ROOT/tools/lib/lib-poll.sh"
 ZETTEL_DIR="$(zettel_home)"
 CACHE_BIN="$ZETTEL_DIR/bin"
 

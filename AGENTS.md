@@ -48,7 +48,7 @@ Zettel's own files stand. These files are living documents.
 
 ## Tests NEVER run real git or a real vendor
 
-Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2e, harness, hook test — runs real `git` or reaches a real vendor (the Claude API, the Agent SDK against Anthropic, any network vendor). Git is the fake git executable (`bin/fake-git.sh`, `daemon/integration/fakegit`); the vendor is the mocked SDK. A test that needs either and cannot use the fake is a gap to report, never an exception to take.
+Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2e, harness, hook test — runs real `git` or reaches a real vendor (the Claude API, the Agent SDK against Anthropic, any network vendor). Git is the fake git executable (`tools/test/fake-git.sh`, `daemon/integration/fakegit`); the vendor is the mocked SDK. A test that needs either and cannot use the fake is a gap to report, never an exception to take.
 
 ## A system's integration tests run that system alone; every other system is a mock
 
@@ -130,12 +130,12 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
 - A `ZETTEL_HOME` other than the platform's default is a second install, which shares nothing with the first.
   - Its service labels, its apps' bundle identifier and its Emacs's `server-name` end in a suffix, `.` and 8 hex digits of its path's SHA-256.
   - Its apps stand in `$ZETTEL_HOME/Applications`, and its metrics store listens on a port derived from the same digits (`{metrics-port}`).
-  - Code and manifests always name the BASE label; the suffix is added in one place per runtime (`deploy.InstallLabels` in Go, `LABEL_SUFFIX` in `bin/requirements.sh`).
-- What one machine or one user has only one of is the default home's: skill links, the `zettel` command, git hooks, the sudo grant and app permissions. `bin/requirements.sh` reports each as left to that install.
+  - Code and manifests always name the BASE label; the suffix is added in one place per runtime (`deploy.InstallLabels` in Go, `LABEL_SUFFIX` in `tools/install/requirements.sh`).
+- What one machine or one user has only one of is the default home's: skill links, the `zettel` command, git hooks, the sudo grant and app permissions. `tools/install/requirements.sh` reports each as left to that install.
 - One machine has one keeper of its lid-closed operation. The first `zettel-wifi` to start holds a kernel lock on the user's home directory, and any other install's stands by until it ends (`persistentwifi.HoldMachine`).
 - `ZETTEL_DEFAULT_CONFIG_DIR` names the Claude config root an install's services read, in place of `~/.claude`.
 - A daemon registers the repository it was built from, so a second install runs from a clone of its own, never from a worktree of the first one's repository.
-- `scripts/second-install/verify.sh` is the worked example: it builds the commit it stands on, runs one turn on the fake vendor beside the running install, and removes it all.
+- `tools/install/second-install/verify.sh` is the worked example: it builds the commit it stands on, runs one turn on the fake vendor beside the running install, and removes it all.
 
 ## Elisp layout
 
@@ -162,13 +162,13 @@ by climbing from `src/emacs/lisp/` to the root; the metaprompts and briefs under
 An agent runs ERT tests through the daemon (`zettel test run -ert
 src/emacs/lisp/test-<module>.el[=test-a,test-b]`); the `zettel-tests` skill says how.
 
-`bin/test-all.sh` runs without coverage by default; pass `--coverage` only
+`tools/test/test-all.sh` runs without coverage by default; pass `--coverage` only
 when coverage is the question being asked, never for routine verification.
 
-### Every test runs at background priority: `bin/background.sh`
+### Every test runs at background priority: `tools/test/background.sh`
 
 Test load must never starve the owner's live runtime (shim, daemon, store,
-sidecar, Emacs, webview). `bin/background.sh <cmd>` runs a command and its
+sidecar, Emacs, webview). `tools/test/background.sh <cmd>` runs a command and its
 whole process tree at the machine's background priority, and it is the ONE
 helper every test entry point goes through.
 
@@ -198,11 +198,11 @@ How each kind of entry point routes through it:
   prologue as its FIRST executable line:
   `[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"`
 - Every Makefile test recipe runs under `$(BACKGROUND)`, defined with the
-  standard `BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))<rel>/bin/background.sh)`.
+  standard `BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))<rel>/tools/test/background.sh)`.
 - Every npm `test*`, `coverage*` and `smoke` script and its `pre*` hook starts
   with the helper; a compound one is wrapped whole as `<helper> sh -c '...'`.
 - The runners that cannot be wrapped from outside refuse to start without the
-  marker: every vitest config imports `bin/require-background.mjs`,
+  marker: every vitest config imports `tools/test/require-background.mjs`,
   `src/emacs/lisp/test-helpers.el` signals in batch, and the Go integration harness's
   `WithRunRoot` (daemon integration and e2e) returns 1.
   - So a bare `npx vitest`, `emacs -batch -l src/emacs/lisp/test-*.el` or
@@ -210,12 +210,12 @@ How each kind of entry point routes through it:
     `zettel test run`, which runs them inside the helper.
 - The e2e sandbox entrypoint execs every command through the helper.
 - The live runtime and the deploy builds (the daemon's deploy, `build-frontend.sh`,
-  the services `bin/requirements.sh` renders, the non-test `src/emacs/lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
+  the services `tools/install/requirements.sh` renders, the non-test `src/emacs/lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
 
 `daemon/reposcans/checkoutscans` (`background_test.go`, in the `repo-scans`
 suite) scans the repository and fails on any entry point that bypasses the
 helper, and on any live-runtime or deploy path that references it. The helper's
-own cases are `bin/test-background.sh` (the `background-harness` suite).
+own cases are `tools/test/test-background.sh` (the `background-harness` suite).
 
 ### Never load the machine to reproduce a flake (owner ruling, 2026-10-06)
 
@@ -237,7 +237,7 @@ Instead:
 
 CPU load remains for the owner's own use only: `zettel test run
 -cpu-load N -as-user`, which the daemon refuses from any workspace and runs
-through `bin/with-cpu-load.sh` itself. No agent asks for it unless the owner
+through `tools/test/with-cpu-load.sh` itself. No agent asks for it unless the owner
 does.
 
 ### When to run which tests (owner rulings, 2026-10-06 and 2026-10-23)
@@ -250,7 +250,7 @@ every other test runs only in the merge queue's gate. How an agent
 names those tests and runs them through the daemon is the `zettel-tests`
 skill's.
 
-- The full suite runs through `bin/test-all.sh`, never a hand-assembled set
+- The full suite runs through `tools/test/test-all.sh`, never a hand-assembled set
   of per-suite commands: the scheduler sizes and orders the whole run. The
   merge queue's gate runs it; the daemon's `RunTests` runs the same script
   with a selection (`--selection`), so an agent's run takes the same priority
@@ -266,13 +266,13 @@ skill's.
   The store's and the sidecar's `integration` packages are untagged and were
   always in their suites; the webapp layer runs in `e2e`.
 - The repository's own harnesses are suites too: `install-harness`
-  (`bin/test-zettel-install.sh`) and `workspace-cli-harness` /
+  (`tools/install/test-zettel-install.sh`) and `workspace-cli-harness` /
   `workspace-open-cli-harness` (`bin/test-zettel_workspace{,_open}.sh` at
   the repository root).
 
 ### Read the run's own log, never a file you redirected it into
 
-Every `bin/test-all.sh` run writes its whole output to its own file and prints
+Every `tools/test/test-all.sh` run writes its whole output to its own file and prints
 the path as its FIRST line and again, with the exit status, as its LAST:
 `[zettel-tests] this run's full log: <path>`.
 
@@ -286,11 +286,11 @@ the path as its FIRST line and again, with the exit status, as its LAST:
   `<scratchpad>/testall.log` read each other's runs (a report that named suites
   the caller never selected).
 - The run's stderr is merged into the same stream and the same file.
-- `bin/test-test-all.sh` (`orchestrator-harness`) holds the contract.
+- `tools/test/test-test-all.sh` (`orchestrator-harness`) holds the contract.
 
-### One scheduled run: `bin/test-all.sh`
+### One scheduled run: `tools/test/test-all.sh`
 
-`bin/test-all.sh` builds `testrun`, which turns the whole roster into one DAG
+`tools/test/test-all.sh` builds `testrun`, which turns the whole roster into one DAG
 and schedules it across the host's core budget: at most 70% of
 `runtime.NumCPU()` seats, rounded down (`cores.Budget`, the highest target,
 `cores.ClosedLidLimits`), with each unit admitted by the CPU governor only while
@@ -303,7 +303,7 @@ and 2026-11-21), or, while the user has the governor off, across the fixed core
 budget of the machine's setup ("THE USER MAY TURN THE GOVERNOR OFF" below).
 Either is
 shared by every test run on the host (below), and the whole run is at
-background priority (`bin/background.sh`), so it always yields the CPU to
+background priority (`tools/test/background.sh`), so it always yields the CPU to
 the owner's live runtime, input handling and apps. A host too small to budget one whole core is refused. The planner chooses each suite's chunk count by simulating
 the run against EWMA unit timings in
 `$ZETTEL_HOME/test-history.<conditions>.json` (one history per set of
@@ -375,7 +375,7 @@ canonical post-merge timing run on master.
 ### A run reuses an earlier pass of each unit's exact inputs (owner rulings, 2026-10-14 and 2026-11-11)
 
 A system's unit and integration suites run every other system as a mock, so
-what a test can observe is exactly what it reads. Every run (`bin/test-all.sh`,
+what a test can observe is exactly what it reads. Every run (`tools/test/test-all.sh`,
 the merge gate, a development run) cuts each selected suite into UNITS and
 SKIPS every unit whose INPUT KEY already has a green record. Code:
 `tools/test/runner/internal/reuse` (`units.go` decides, skips, confines and records;
@@ -387,7 +387,7 @@ unit".
 - **The unit** is what the runner records one pass for: a Go package (unit
   or integration; a tagged pass's is `<package>[<tags>]`), a vitest test file,
   an ERT test file, a source a source check checks (an elisp source of
-  `bin/byte-compile.sh`, a script of `bin/shellcheck.sh`), a
+  `tools/lint/byte-compile.sh`, a script of `tools/lint/shellcheck.sh`), a
   suite-wide check (the e2e suite's `vet` and
   `vet[<tag>]`, a GoModule suite's `VetTags` vets, `typecheck`, `lint`), or a whole
   script or e2e suite. Vitest and ERT files run in BATCHES, one
@@ -433,7 +433,7 @@ unit".
   (`ertloads.go`); an elisp source's compile, that source, the script,
   every source it requires or loads, and the directory
   settings over it (`elispcompile.go`); a script's shellcheck, that script,
-  `bin/shellcheck.sh` and every file it sources, directly or not
+  `tools/lint/shellcheck.sh` and every file it sources, directly or not
   (`shellsources.go`); a script suite's script.
   Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
   `Units["<unit>"]` for one). Its toolchain (each tool
@@ -605,7 +605,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   run that dies drops its seats with its locks. A run started inside another
   run's unit is refused (`cores.NestedEnv`), since it would wait on seats its
   own ancestor holds.
-- PRIORITY ORDERS THEM. `bin/background.sh` demotes every test run to the
+- PRIORITY ORDERS THEM. `tools/test/background.sh` demotes every test run to the
   niceness `ZETTEL_TEST_NICENESS` names, 19 by default; the merge queue's
   gate names 10, a run its lead asks for 11, and a run of a workspace whose
   merge the queue is working on, such as a repair out of line, 12
@@ -936,7 +936,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
     vitest itself, each fault in fresh processes that run whole files, then
     the kept tests alone, and names every fault the two judge differently. From
     `tools/test/runner/`:
-    `../bin/background.sh go run . redundancy validate -package ../webapp -tests ... -mutate ... -out DIR`.
+    `../tools/test/background.sh go run . redundancy validate -package ../webapp -tests ... -mutate ... -out DIR`.
     Run it again after any change to `internal/redundancy/vitestmeasure`.
   - A fault that only several tests together catch is each one's to answer for.
     Where their time splits them over two runs, neither sees it.
@@ -991,7 +991,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
   still be lost, so whoever removes tests on them holds the removal to the budget
   with coverage runs before and after.
   - The baseline is each system's all-tier statement coverage at one master
-    commit. `bin/test-all.sh --coverage` cover-builds every system program,
+    commit. `tools/test/test-all.sh --coverage` cover-builds every system program,
     measures what the integration and e2e tiers' spawned systems reach, and
     ends with a `coverage:baseline` unit that writes
     `coverage-baseline.json` beside the run's log. It becomes
@@ -1010,7 +1010,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
 
 Every temp file a test makes lives under a root its runner owns and removes.
 
-- `testrun` (`bin/test-all.sh`) moves its own `TMPDIR` to `/tmp/tr-XXXXXX`
+- `testrun` (`tools/test/test-all.sh`) moves its own `TMPDIR` to `/tmp/tr-XXXXXX`
   (planning's `go list`/`vitest list` included), and `run.OSExec` hands every
   unit a fresh `TMPDIR` root under it, removed when the unit exits. A root that
   cannot be removed fails the unit.
@@ -1043,7 +1043,7 @@ the doctor's pid read of a long `launchctl print`). So no script pipes into
 `grep -q`/`grep -m`, `head`, an `awk` that `exit`s, or a `sed` that quits:
 
 - text a script holds, or a command's captured output, is grepped through
-  `grep_in TEXT ARGS...` (`bin/lib-grep-in.sh`), e.g. `grep_in "$(cmd)" -q P`;
+  `grep_in TEXT ARGS...` (`tools/lib/lib-grep-in.sh`), e.g. `grep_in "$(cmd)" -q P`;
 - a first line is `sed -n 1p`, which reads its whole input;
 - an awk that wants the first match keeps reading, `!found {...; found = 1}`,
   or reads a here-string;
@@ -1108,7 +1108,7 @@ unreachable from a live process.
   - `testrun run` (and `testrun redundancy`, whose measurement is cut the same
     way) is a SENTINEL that stays in its invoker's group. It starts
     the RUNNER with `Setsid`, relays its output and answers its exit status,
-    so `bin/test-all.sh` and every gate see no difference. The runner leads
+    so `tools/test/test-all.sh` and every gate see no difference. The runner leads
     the run's SESSION and starts every unit inside it (units keep their own
     process groups).
   - EVERY LINE OF A RUN'S LOG, AN ERROR INCLUDED, IS ON THE RUNNER'S STDOUT
@@ -1214,7 +1214,7 @@ unreachable from a live process.
       installed agent CLI (`~/.claude/skills/zettel-workspaces/zettel
       workspace create ... -as-user`; `ZETTEL_TEST_WORKSPACE_DISPATCH`
       overrides the CLI), its prompt naming the evidence and the run's log
-      (`ZETTEL_TEST_RUN_LOG`, set by `bin/test-all.sh`).
+      (`ZETTEL_TEST_RUN_LOG`, set by `tools/test/test-all.sh`).
     - The daemon alone decides that one is there: it refuses the create as
       `name_held` while a workspace that has not landed holds the name. No
       daemon, no CLI or a failed create is an ERROR line.
@@ -1247,7 +1247,7 @@ the repository root `AGENTS.md`, "Canonical test timing history"). Its
 
 | measure | written by | what it is |
 |---|---|---|
-| `serial-wall` | the retired serial `bin/test-all.sh` (rows up to 2026-08-04), never again | `time` of the suite run ALONE on the machine, its `go test -count=1 -cover`, vitest-with-coverage or Emacs processes free to use every core |
+| `serial-wall` | the retired serial `tools/test/test-all.sh` (rows up to 2026-08-04), never again | `time` of the suite run ALONE on the machine, its `go test -count=1 -cover`, vitest-with-coverage or Emacs processes free to use every core |
 | `unit-wall-sum` | `testrun finish-record` (staged by `testrun run --record`) | the sum of the suite's own units' wall times, each unit on one core slot, prebuild/compile units included |
 
 The regression report compares a suite only with prior rows of its own
@@ -1847,7 +1847,7 @@ state root's `wsm.db` or `daemon.lock` open is stopped, whatever build path it
 runs from, so a handover's leftover incumbent or successor never outlives it.
 
 **Any change to build, deploy, bounce or daemon-request infrastructure updates
-`bin/zettel-runtime`, its harness (`bin/test-zettel-runtime.sh`), the
+`bin/zettel-runtime`, its harness (`tools/deploy/test-zettel-runtime.sh`), the
 `/zettel-runtime` skill and this section in the same commit.** When
 an agent may run a deploy, a bounce or any other forced stop is that skill's
 rule (step 2): every forced stop is an emergency last resort.
@@ -1915,14 +1915,14 @@ releases unless the user explicitly REQUESTS it" (owner, 2026-12-27).
 
 - NOTHING PUSHES A RELEASE AUTOMATICALLY: no lifecycle stage, hook, script,
   daemon or schedule. A repository scan fails when `.zettel/lifecycle.yaml`, or
-  anything it runs, reaches `bin/push-release.sh` or pushes
+  anything it runs, reaches `tools/deploy/push-release.sh` or pushes
   (`daemon/reposcans/checkoutscans/releasepush_test.go`).
-- A workspace never runs `bin/push-release.sh`, and never pushes master or a
+- A workspace never runs `tools/deploy/push-release.sh`, and never pushes master or a
   release tag (`release-<version>`) to origin, unless the user explicitly
   requests that push in the current conversation. A request in an earlier
   conversation, a standing habit, and a landing that finished are none of them
   that ask.
-- Told to, it runs `bin/push-release.sh --user-asked`. The flag states that the
+- Told to, it runs `tools/deploy/push-release.sh --user-asked`. The flag states that the
   user asked. Without it the script and the `pre-push` hook refuse an agent
   session, and the script refuses any caller with no terminal.
 - The user's own ways need no flag: the script or a push at their terminal, and
@@ -1994,7 +1994,7 @@ like an improvement still needs that conversation. Code:
     (`TestNoDaemonSourceCompilesInTheSuiteRoster`). The selection lives in
     `tools/test/runner/gatesuites`, beside the runner that accepts the names.
   - The gate asks the tree it is about to test, through that tree's own entry
-    point: `bin/test-all.sh --select REQUEST ANSWER`
+    point: `tools/test/test-all.sh --select REQUEST ANSWER`
     (`testrun.v1.SuiteSelectionRequest` in, `testrun.v1.SuiteSelection` out).
     The answer holds the suites, whether the run is full, the reason, whether
     the daemon's suite is among them (what the handover check reads) and the
@@ -2021,7 +2021,7 @@ like an improvement still needs that conversation. Code:
     before every rule unit has passed. A plan made early stands only when no
     path of the checkout changed since before it was made; otherwise the rest
     is planned again.
-  - THE TREE SAYS WHICH FLAGS ITS SCRIPT TAKES, in `bin/test-all.sh.accepts`
+  - THE TREE SAYS WHICH FLAGS ITS SCRIPT TAKES, in `tools/test/test-all.sh.accepts`
     (`tools/test/runner/gatephases`), because a branch may be gated by a daemon of
     another version. A tree that does not list `--first` is started once for
     each phase. A flag the daemon is to use on a tree is added there first,
@@ -2080,7 +2080,7 @@ like an improvement still needs that conversation. Code:
     - `daemon/`: `daemon`, `e2e-kit` (the e2e world is built on the daemon's
       integration harness) and `e2e`;
     - `daemon/internal/builtconfig/` and `daemon/internal/checkout/`, what
-      `bin/build-frontend.sh` puts into the daemon: everything `daemon/` runs,
+      `tools/build/build-frontend.sh` puts into the daemon: everything `daemon/` runs,
       plus `build-frontend-harness`;
     - the shim, the sidecar and the store: `shim`, `sidecar` and `store`,
       each with `e2e`, and the shim also `sidecar`, whose
@@ -2092,8 +2092,8 @@ like an improvement still needs that conversation. Code:
       integration tests hold a child through the real binary;
     - `src/webapp/`: `webapp`, `webapp-rules`, `webapp-webkit`, `build-frontend-harness`,
       `e2e-kit` (whose scenario matrix reads the webapp layer's areas) and `e2e`;
-    - the module's `bin/`: every `bin/` harness, which is every suite whose
-      scripts come from there (`roster.Harnesses`, read off each suite's own
+    - the module's `bin/` and `tools/`: every script harness, which is every
+      suite whose scripts come from `tools/` (`roster.Harnesses`, read off each suite's own
       `Reuse.Scripts`);
   - a change to something several systems share fans out to its consumers and
     the end-to-end suites:
@@ -2112,7 +2112,7 @@ like an improvement still needs that conversation. Code:
     which a change to any system selects. Its packages are grouped by the
     trees their scans read, so a landing reruns only those it can affect
     (`daemon/reposcans/doc.go` says where a new scan goes);
-  - the runner itself (`tools/test/runner/`, `bin/test-all.sh` and the two report
+  - the runner itself (`tools/test/runner/`, `tools/test/test-all.sh` and the two report
     scripts it delegates to) runs every suite;
   - the briefs (`harness/prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
@@ -2546,7 +2546,7 @@ docs call it the "state layout"). Owner ruling, 2026-10-01:
 How the daemon puts each component into service:
 
 1. It BUILDS every component into a staging directory
-   (`bin/build-frontend.sh --out <staging> <target>` per target, after its
+   (`tools/build/build-frontend.sh --out <staging> <target>` per target, after its
    `proto` target). A failure installs nothing and restarts nothing.
 2. It judges STALENESS BY CONTENT HASH: each running process's reported build
    against the fresh one. Every process reports its build when it connects, as
@@ -2941,10 +2941,10 @@ who wrote it, and no person's value is a default.
   - `capture.mjs` replaces the operator's home with `${HOME}`, their account emails with `personN@example.com`, and their names with `Someone`.
   - `scrub-recordings.mjs` does the same to recordings already in the tree.
   - A reader that replays a recording through code that needs absolute paths expands `${HOME}` first: `expandHome` in `anonymize.mjs`, or `internal/recorded` in the sidecar.
-- `bin/check-personal-values.mjs` fails on any home path, home slug or account email of whoever runs it, anywhere in the module.
+- `tools/lint/check-personal-values.mjs` fails on any home path, home slug or account email of whoever runs it, anywhere in the module.
   - It also fails, on every machine, on a home directory, an email address or a Slack workspace that is not one of the made-up ones it lists: Zettel is public.
   - Names are checked only when `$CAPTURE_PERSONAL_NAMES` lists them, because a login can be an ordinary word.
-  - `bin/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check, and `daemon/reposcans/checkoutscans` (`personalvalues_test.go`) runs it over every file git holds.
+  - `tools/lint/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check, and `daemon/reposcans/checkoutscans` (`personalvalues_test.go`) runs it over every file git holds.
   - That scan reads this machine's own values, so its reuse key holds their digest (`Reuse.HostFacts`).
 - `docs/` is checked like any other file. One line is exempt.
   - A skill's `lineage_root:` line is the GNS address it was first published under, and stays as published.
@@ -2986,7 +2986,7 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
   - persistent wifi (`src/services/wifi/internal/persistentwifi/linuxhost.go`): the logind inhibitor that keeps a closed lid awake, nmcli's joins, leaves and scans, the power-saver profile, DPMS display sleep, and the lid heard from the kernel's lid switch;
   - the application freezer's Linux naming (an application is its executable);
   - links opening in `google-chrome`'s routed profile.
-- **Trying a change on Linux** is `bin/linux-vm.sh`: `create` makes the Lima VM once, and `smoke [REV]` starts it, pushes the commit into the VM's `~/Zettel` over Lima's ssh, runs the installer there, and stops the VM.
+- **Trying a change on Linux** is `tools/install/linux-vm.sh`: `create` makes the Lima VM once, and `smoke [REV]` starts it, pushes the commit into the VM's `~/Zettel` over Lima's ssh, runs the installer there, and stops the VM.
   - The VM shares no host folder (owner ruling, 2026-11-15): a mount of the worktree held ~49,500 of the host's open files and filled its file table. `create` makes it with no mounts, and `smoke` refuses one that has any.
   - The VM runs only while a smoke does, and a smoke stops it however it ends.
 - **The design is meant to be right, and the details may not be.** A Linux user whose machine answers differently (another tool's output, a polkit rule, a Wayland-only session) fixes the Linux implementation, and keeps the macOS one untouched.
@@ -3042,7 +3042,7 @@ plain Emacs, with only the packages Zettel uses.
     It builds a package again when its entry, the commit of a package it needs,
     or the Emacs build changes.
   - `src/emacs/doom/app/zettel/packages.el` pins the same commits for a Doom user;
-    `bin/test-requirements-manifests.sh` holds the two equal.
+    `tools/install/test-requirements-manifests.sh` holds the two equal.
   - A person's own packages stand in `config/packages.json` under the home, in
     the same shape (`docs/user/USER-GUIDE.md`, "Zettel Emacs").
 - `zettel-env.el` writes the login shell's environment to `env` in the state
@@ -3053,7 +3053,7 @@ plain Emacs, with only the packages Zettel uses.
 ## Requirements: the manifests are the one record of what a machine needs
 
 Everything Zettel needs on a machine is an entry in a requirement
-manifest, and `bin/requirements.sh` is the one program that reads them.
+manifest, and `tools/install/requirements.sh` is the one program that reads them.
 `bin/zettel-install` runs it, `doom doctor` reports from it, and the
 `/zettel-install` skill drives it on a new machine.
 
@@ -3074,13 +3074,13 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - A Linux machine whose package manager an entry has no package for reports the entry `missing` with "add install.<manager>": the manifest is inadequate, and the fix is the missing package name.
 - **The runner names no requirement.** It knows only the kinds an entry may be (`program`, `emacs`, `env`, `freeze_apps`, `hotspot_low_data`, `group`, `app_permission`, `app_build`, `location_permission`, `sudo_grant`, `skill_link`, `command_link`, `git_hook`, `service`, `socket_holder`, `signing_identity`, `emacs_packages`, `env_file`, `download`, `playwright_browser`), and checks and installs each kind one way.
   - A new dependency is a manifest entry, never a script edit.
-  - A dependency no kind can express is a new kind, added to the runner with its tests in `bin/test-requirements.sh`. It is never shell embedded in a manifest.
+  - A dependency no kind can express is a new kind, added to the runner with its tests in `tools/install/test-requirements.sh`. It is never shell embedded in a manifest.
 - **A `service` is one entry the runner renders for the platform's service manager**: a launchd plist on macOS, a systemd user unit on Linux (`src/services/AGENTS.md`). No plist or unit is checked in.
-  - `build_target` and `binary`: its program is built here by `bin/build-frontend.sh` into the cache (the store, the sidecar, learn).
+  - `build_target` and `binary`: its program is built here by `tools/build/build-frontend.sh` into the cache (the store, the sidecar, learn).
   - `command`: its program is an installed one, declared by its own `program` entry that installs it (VictoriaMetrics, `victoria-metrics`), and found on a `PATH` the renderer states.
   - `args`, `env` and `log`: its arguments, environment and log files, each `~/` made absolute.
   - `files`: config copied from the module into the cache (`from` module-relative, `to` cache-relative). A copy that differs reads as `outdated`, and install copies it again and restarts the service.
-  - A service lists both platforms; `bin/test-requirements-manifests.sh` refuses one left to a single platform.
+  - A service lists both platforms; `tools/install/test-requirements-manifests.sh` refuses one left to a single platform.
 - **A `sudo_grant` is a passwordless sudo grant only the user can install**, since it needs their password.
   - `command` is an absolute path, `invocations` the argument strings it is run with, and `file` the name of the file under `/etc/sudoers.d/` that grants them.
   - Check parses `sudo -n -l` and never runs the command: an invocation counts only when a `NOPASSWD` grant as root lists it exactly, the bare command, or `ALL`. A listing sudo refuses grants none.
@@ -3116,11 +3116,11 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 - A change that adds, drops or re-versions anything a machine must provide updates the manifest of the system that needs it, in the same change.
   - Examples are a program a script runs, a minimum version, an environment variable, a launchd service, a skill, or a hook.
   - A person-level value also gets its row in the Setup section of `docs/user/USER-GUIDE.md` (see the section above).
-- `bin/test-requirements-manifests.sh` checks the real manifests against the contract, and `daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
+- `tools/install/test-requirements-manifests.sh` checks the real manifests against the contract, and `daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
 
 ### A run that finds a manifest inadequate fixes it, generically
 
-An agent running `bin/requirements.sh` (directly, through `bin/zettel-install`,
+An agent running `tools/install/requirements.sh` (directly, through `bin/zettel-install`,
 or through `/zettel-install`) that hits a failure the manifests should have
 prevented fixes the manifests or the runner, not the machine.
 
@@ -3469,19 +3469,19 @@ server socket under `$TMPDIR/emacs501/`:
 Build stamps are evidence, not logs. `$ZETTEL_HOME/bin/` contains the
 installed `shim-store`, `shim-claude-sidecar`, `shim-lock` and `vendor-holder`
 binaries plus their `.<name>.built-sha` and `.<name>.source-tree` one-line stamps, written by
-`bin/build-frontend.sh` and installed beside each artifact by the daemon's
+`tools/build/build-frontend.sh` and installed beside each artifact by the daemon's
 deploy. The store's and the sidecar's own build reports (pid plus content
 hash, under `$ZETTEL_HOME/run/`) are what a deploy judges them by. None
 of these have timestamps, rotations, workspace attribution, severity, or
-`ZETTEL_LOG_LEVEL` behavior; use `bin/readiness-report.sh` to compare them
+`ZETTEL_LOG_LEVEL` behavior; use `tools/diagnose/readiness-report.sh` to compare them
 with the source tree and running artifacts. A `.source-tree` stamp is the id of
-the files the artifact's build reads (`bin/lib-deploy-stamp.sh`, the one table
+the files the artifact's build reads (`tools/lib/lib-deploy-stamp.sh`, the one table
 `build-frontend.sh` and `readiness-report.sh` both read), so a change to code a
 target does not compile from never makes its stamp stale.
 
 ### Resetting the record store
 
-`bin/store-reset.sh` throws `events.db` away and brings the store and the
+`tools/diagnose/store-reset.sh` throws `events.db` away and brings the store and the
 sidecar back up. During development the store needs no retention (owner ruling
 2026-09-13), so this is the answer to a database that has outgrown its machine —
 not pruning, and not a migration. It loses records: the vendor's transcripts are read
@@ -3489,7 +3489,7 @@ again, but the live stream's rows and any conversation whose transcript the vend
 has purged are gone for good.
 
 ```sh
-ZETTEL_STORE_RESET=1 bin/store-reset.sh
+ZETTEL_STORE_RESET=1 tools/diagnose/store-reset.sh
 ```
 
 It refuses unless `ZETTEL_STORE_RESET` is exactly `1`. `--keep-down`
@@ -3609,7 +3609,7 @@ they lack rather than dropping the line:
   or `emacs` for a `--messages` snapshot.
 - `level` is inferred: an `.err.log` line is `warn` by default and `error`
   when it plainly names one; a `*Messages*` line is included at all only when
-  it matches one of the severity shapes `bin/logs-reader.go`'s
+  it matches one of the severity shapes `tools/diagnose/logs-reader.go`'s
   `messageLinePatterns` names
   (the module's own `WARNING:`/`ERROR:` rungs, `display-warning`, an escaped
   lisp signal, the debugger opening, a load failure), each classified `warn`
@@ -3632,7 +3632,7 @@ CURRENT name for it. A record whose ID the daemon no longer knows keeps its
 ID. A daemon workspace with no name is refused. `--harvest` is unchanged.
 
 `bin/logs.sh --help` documents every compact flag; the fixtures in
-`bin/test-logs.sh` are worked examples of each mode, including a stderr and a
+`tools/diagnose/test-logs.sh` are worked examples of each mode, including a stderr and a
 Messages fixture line.
 
 ## The topbar's schema and organization are FIXED
@@ -4892,9 +4892,9 @@ daemon/bin/zettel deploy          # decisions, one line per component
 daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
 ```
 
-`bin/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a
+`tools/build/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a
 daemon before any daemon exists, and how a developer builds in place; it
-deploys nothing. `bin/build-frontend.sh --looks-fresh` says, from file times
+deploys nothing. `tools/build/build-frontend.sh --looks-fresh` says, from file times
 alone, whether such a build is worth starting; Emacs and the early start both
 ask it.
 
@@ -5101,7 +5101,7 @@ New code added to the Zettel module must include instrumentation via `zettel-wor
 
 ## Skill symlinks: always target the MAIN worktree, never a linked one
 
-The installer (`bin/zettel-install`, which runs `bin/requirements.sh install`) symlinks each managed skill into `~/.claude/skills/` from its `skill_link` entry in `requirements.json`. **Every symlink MUST point into the MAIN worktree of its repo, never a transient linked worktree.**
+The installer (`bin/zettel-install`, which runs `tools/install/requirements.sh install`) symlinks each managed skill into `~/.claude/skills/` from its `skill_link` entry in `requirements.json`. **Every symlink MUST point into the MAIN worktree of its repo, never a transient linked worktree.**
 
 - A linked worktree (anything under `<checkout>-worktrees/*`, agent worktrees, etc.) is ephemeral — its path dangles the moment the worktree is pruned, leaving a broken skill symlink.
 - A `{"repo": ...}` source resolves against the MAIN worktree (`git worktree list --porcelain`'s first `worktree` entry), whichever worktree runs the installer.
@@ -5158,7 +5158,7 @@ After any change, run the single full local
 verification entry point:
 
 ```bash
-bin/test-all.sh
+tools/test/test-all.sh
 ```
 
 It runs the shell harnesses, the full ERT safety wrapper, every authored Go

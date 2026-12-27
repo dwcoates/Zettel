@@ -46,20 +46,20 @@ const (
 
 var scriptRules = []scriptRule{
 	{name: "reads a file's status with stat", does: regexp.MustCompile(`(^|[^[:alnum:]_-])stat -[fc] `),
-		only: productionScript, libraries: []string{"bin/lib-stat.sh"}, instead: "source bin/lib-stat.sh"},
-	{name: "drives the service manager", only: productionScript, libraries: []string{"bin/lib-service.sh"},
+		only: productionScript, libraries: []string{"tools/lib/lib-stat.sh"}, instead: "source tools/lib/lib-stat.sh"},
+	{name: "drives the service manager", only: productionScript, libraries: []string{"tools/lib/lib-service.sh"},
 		// As a command: the first word, after `$(`, or after a list operator or
 		// keyword. A mention in prose or usage text is no call.
 		does:    regexp.MustCompile(`(^\s*|\$\(\s*|(;|&&|\|\||\||then|do|else)\s+)"?\$?\{?(launchctl|systemctl|LAUNCHCTL|SYSTEMCTL)\}?"?\s`),
-		instead: "source bin/lib-service.sh"},
+		instead: "source tools/lib/lib-service.sh"},
 	{name: "reads the worktree list", does: regexp.MustCompile(`worktree list --porcelain`),
-		only: productionScript, libraries: []string{"bin/lib-worktrees.sh", "bin/fake-git.sh"}, instead: "source bin/lib-worktrees.sh"},
+		only: productionScript, libraries: []string{"tools/lib/lib-worktrees.sh", "tools/test/fake-git.sh"}, instead: "source tools/lib/lib-worktrees.sh"},
 	{name: "defines the stub helpers", does: regexp.MustCompile(`^(write_stub|ran)\(\)`),
-		libraries: []string{"bin/lib-harness-stub.sh"}, instead: "source bin/lib-harness-stub.sh"},
+		libraries: []string{"tools/lib/lib-harness-stub.sh"}, instead: "source tools/lib/lib-harness-stub.sh"},
 	{name: "reports its cases by hand", does: regexp.MustCompile(`^(pass|fail)\(\) \{|^(PASS|FAIL|FAILURES)=0$`),
-		only: harnessScript, instead: "source bin/lib-harness-report.sh"},
+		only: harnessScript, instead: "source tools/lib/lib-harness-report.sh"},
 	{name: "sets up a fake repository by hand", does: regexp.MustCompile(`unset GIT_DIR|^\s*cp .*/hooks/|git commit -qm two`),
-		only: harnessScript, instead: "source bin/lib-fake-git-fixture.sh"},
+		only: harnessScript, instead: "source tools/lib/lib-fake-git-fixture.sh"},
 }
 
 // shebangPattern is the first line of a shell script with no extension.
@@ -160,22 +160,22 @@ func TestBreaches(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"a status read by hand", "scripts/x.sh", "m=$(stat -f %m f)\n", "scripts/x.sh:1: reads a file's status with stat; source bin/lib-stat.sh"},
-		{"the library that reads it", "bin/lib-stat.sh", "stat -f \"$1\" \"$3\"\n", ""},
+		{"a status read by hand", "scripts/x.sh", "m=$(stat -f %m f)\n", "scripts/x.sh:1: reads a file's status with stat; source tools/lib/lib-stat.sh"},
+		{"the library that reads it", "tools/lib/lib-stat.sh", "stat -f \"$1\" \"$3\"\n", ""},
 		{"a harness that stubs stat", "bin/test-x.sh", "stat -f %m f\n", ""},
 		{"a comment that names the flag", "bin/x.sh", "  # stat -f %m is Darwin's\n", ""},
 		{"another command's flag", "bin/x.sh", "vmstat -c 1\ngitstat -f x\n", ""},
-		{"the service manager as a command", "bin/x.sh", "set -e\nif ok; then launchctl print x; fi\n", "bin/x.sh:2: drives the service manager; source bin/lib-service.sh"},
-		{"the service manager through its variable", "bin/x.sh", "\"$LAUNCHCTL\" print x\n", "bin/x.sh:1: drives the service manager; source bin/lib-service.sh"},
+		{"the service manager as a command", "bin/x.sh", "set -e\nif ok; then launchctl print x; fi\n", "bin/x.sh:2: drives the service manager; source tools/lib/lib-service.sh"},
+		{"the service manager through its variable", "bin/x.sh", "\"$LAUNCHCTL\" print x\n", "bin/x.sh:1: drives the service manager; source tools/lib/lib-service.sh"},
 		{"the service manager in a message", "bin/x.sh", "echo \"run launchctl print x\"\n", ""},
-		{"the worktree list in a script with no extension", "bin/x", "#!/usr/bin/env bash\ngit worktree list --porcelain\n", "bin/x:2: reads the worktree list; source bin/lib-worktrees.sh"},
+		{"the worktree list in a script with no extension", "bin/x", "#!/usr/bin/env bash\ngit worktree list --porcelain\n", "bin/x:2: reads the worktree list; source tools/lib/lib-worktrees.sh"},
 		{"a file that is no shell script", "bin/x.mjs", "run('git worktree list --porcelain')\n", ""},
-		{"stub helpers in a harness", "bin/test-x.sh", "write_stub() {\n", "bin/test-x.sh:1: defines the stub helpers; source bin/lib-harness-stub.sh"},
-		{"stub helpers in a library", "bin/lib-x.sh", "ran() {\n", "bin/lib-x.sh:1: defines the stub helpers; source bin/lib-harness-stub.sh"},
-		{"counters in a harness", ".githooks/test-x.sh", "PASS=0\n", ".githooks/test-x.sh:1: reports its cases by hand; source bin/lib-harness-report.sh"},
-		{"a report function in a skill's harness", "skills/x/test-run.sh", "fail() {\n", "skills/x/test-run.sh:1: reports its cases by hand; source bin/lib-harness-report.sh"},
+		{"stub helpers in a harness", "bin/test-x.sh", "write_stub() {\n", "bin/test-x.sh:1: defines the stub helpers; source tools/lib/lib-harness-stub.sh"},
+		{"stub helpers in a library", "bin/lib-x.sh", "ran() {\n", "bin/lib-x.sh:1: defines the stub helpers; source tools/lib/lib-harness-stub.sh"},
+		{"counters in a harness", ".githooks/test-x.sh", "PASS=0\n", ".githooks/test-x.sh:1: reports its cases by hand; source tools/lib/lib-harness-report.sh"},
+		{"a report function in a skill's harness", "skills/x/test-run.sh", "fail() {\n", "skills/x/test-run.sh:1: reports its cases by hand; source tools/lib/lib-harness-report.sh"},
 		{"a production script's own fail", "bin/x.sh", "fail() {\n", ""},
-		{"a fixture by hand", "scripts/test-x.sh", "unset GIT_DIR\n", "scripts/test-x.sh:1: sets up a fake repository by hand; source bin/lib-fake-git-fixture.sh"},
+		{"a fixture by hand", "scripts/test-x.sh", "unset GIT_DIR\n", "scripts/test-x.sh:1: sets up a fake repository by hand; source tools/lib/lib-fake-git-fixture.sh"},
 		{"a production script that clears a hook's bindings", "bin/x.sh", "unset GIT_DIR\n", ""},
 	}
 	for _, tt := range tests {

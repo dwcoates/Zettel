@@ -31,7 +31,7 @@ import (
 // read.
 const tailBytes = 4000
 
-// suitePassed matches bin/test-all.sh's own per-suite pass line, whatever log
+// suitePassed matches tools/test/test-all.sh's own per-suite pass line, whatever log
 // prefix the script decorates it with.
 var suitePassed = regexp.MustCompile(`(?m)^.*?([A-Za-z0-9_-]+): passed in ([0-9]+(?:\.[0-9]+)?)s\s*$`)
 

@@ -1,15 +1,15 @@
-// Refuses a run that did not come through bin/background.sh: tests only ever
+// Refuses a run that did not come through tools/test/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../../../bin/require-background.mjs";
+import "../../../tools/test/require-background.mjs";
 import { defineConfig } from "vitest/config";
-import { zettelViteServer } from "../../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../tools/build/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache.js";
 
 // The generated protobuf TS stubs live at proto/gen/ts, outside this
 // package. Vite's dev-server fs guard blocks files outside the project
 // root by default, so the server serves the Zettel module
-// (bin/vite-server.mjs) and the relatively-imported stubs load. Their bare `@bufbuild/protobuf` imports resolve to this
+// (tools/build/vite-server.mjs) and the relatively-imported stubs load. Their bare `@bufbuild/protobuf` imports resolve to this
 // package's own copy through the runtime aliases (protobuf-runtime-aliases.ts).
 
 export default defineConfig({
@@ -75,7 +75,7 @@ export default defineConfig({
       //
       // Istanbul instruments at transform time and counts inside the module,
       // so there is nothing to reconstruct afterwards: the same two file
-      // orders agreed on all 93 files. `bin/coverage-honesty.mjs` at the
+      // orders agreed on all 93 files. `tools/test/coverage-honesty.mjs` at the
       // module root (`npm run coverage:verify`) is the check that keeps it
       // that way, and it depends on a coverage run evaluating the modules once
       // per test file: every coverage run passes `--isolate`, over the

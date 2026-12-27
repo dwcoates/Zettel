@@ -857,13 +857,13 @@ func TestRunnerModulesAreTheModulesTheRunnerIsBuiltFrom(t *testing.T) {
 	}
 }
 
-// TestEveryFlagTheTestScriptDeclaresIsParsed holds bin/test-all.sh.accepts to
+// TestEveryFlagTheTestScriptDeclaresIsParsed holds tools/test/test-all.sh.accepts to
 // the arguments the script hands on: the merge queue uses a flag because the
 // file lists it.
 func TestEveryFlagTheTestScriptDeclaresIsParsed(t *testing.T) {
 	// Arrange: each flag as the queue would give it.
 	argvOf := map[string][]string{gatephases.Flag: {"--module", "/m", gatephases.Flag, "store"}}
-	flags, err := gatephases.Flags("../../../../../bin/test-all.sh" + gatephases.AcceptsSuffix)
+	flags, err := gatephases.Flags("../../../../../tools/test/test-all.sh" + gatephases.AcceptsSuffix)
 	if err != nil || !slices.Contains(flags, gatephases.Flag) {
 		t.Fatalf("the script declares %v (%v), want %s among them", flags, err, gatephases.Flag)
 	}

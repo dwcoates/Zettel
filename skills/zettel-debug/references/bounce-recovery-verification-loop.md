@@ -136,7 +136,7 @@ Name the reason for what provoked it; it lands in the sweep's own records.
 
 1. Truncate both observation sinks so the window observed below has nothing
    before it. Resolve the paths through
-   `scripts/zettel-log-discovery.sh` per
+   `tools/diagnose/zettel-log-discovery.sh` per
    `structured-logs.md` rather than hardcoding them; today they resolve to the
    daemon's `$ZETTEL_HOME/state/zettel.log` and the Emacs-side central
    sink `$ZETTEL_HOME/state/logs/emacs.central.log`.
@@ -328,7 +328,7 @@ them as written; this runbook adds only the verdict.
   ```bash
   ln -sfn <main-repo>/src/shim/claude/node_modules \
           <worktree>/src/shim/claude/node_modules
-  bin/build-frontend.sh --force shim
+  tools/build/build-frontend.sh --force shim
   ```
 
   Without `node_modules` the suite SKIPS and reports `ok` in under a second.

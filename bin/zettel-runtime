@@ -6,16 +6,16 @@
 #   bin/zettel-runtime <verb> [args...]
 #
 # Verbs (each a thin layer over the implementation named beside it):
-#   build [--force] [component...]  build what is stale (bin/build-frontend.sh)
+#   build [--force] [component...]  build what is stale (tools/build/build-frontend.sh)
 #   byte-compile                    byte-compile the elisp as a warning gate
-#                                   (bin/byte-compile.sh)
+#                                   (tools/lint/byte-compile.sh)
 #   bounce                          rebuild everything and stand the daemon
 #                                   down, with every other daemon serving the
 #                                   state root and every shim; Emacs starts the fresh
 #                                   daemon on its next link, and its boot
 #                                   restarts the store and sidecar onto the
 #                                   fresh build before any shim starts
-#                                   (scripts/bounce-zettel-forcefully.sh)
+#                                   (tools/deploy/bounce-zettel-forcefully.sh)
 #   bounce --hard                   byte-compile gate, hot-load the fresh
 #                                   elisp into the running Emacs, then
 #                                   `bounce`, then restart Emacs.app itself,
@@ -23,9 +23,9 @@
 #                                   run the fresh build ("hard bounce
 #                                   zettel")
 #   doctor [args...]                read-only runtime health sweep
-#                                   (scripts/agent-shim-doctor.sh)
+#                                   (tools/diagnose/agent-shim-doctor.sh)
 #   readiness [args...]             source vs deployed vs running report
-#                                   (bin/readiness-report.sh)
+#                                   (tools/diagnose/readiness-report.sh)
 #   logs [args...]                  the canonical log reader (bin/logs.sh)
 #   call [args...]                  one unary rpc to the serving daemon
 #                                   (daemon/bin/zettel call)
@@ -85,9 +85,9 @@ say() { printf '[zettel-runtime] %s\n' "$*"; }
 die() { printf '[zettel-runtime] ERROR: %s\n' "$*" >&2; exit 1; }
 
 # shellcheck source=lib-layout.sh
-. "$MODULE_DIR/bin/lib-layout.sh"
+. "$MODULE_DIR/tools/lib/lib-layout.sh"
 # shellcheck source=lib-poll.sh
-. "$MODULE_DIR/bin/lib-poll.sh"
+. "$MODULE_DIR/tools/lib/lib-poll.sh"
 
 usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 

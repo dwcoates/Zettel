@@ -26,7 +26,7 @@
 # label, release-<version> already names another commit, or the push failed).
 set -euo pipefail
 
-HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.githooks/pre-push"
+HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.githooks/pre-push"
 # shellcheck source=/dev/null
 . "$HOOK"
 
@@ -49,7 +49,7 @@ esac
 unset ZETTEL_PUSH_ASKED_FOR
 if [ -z "$asked" ]; then
   if agent_session; then
-    die "REFUSED: this is a Zettel agent session. $RELEASE_RULE Only when the user asked for this push in the current conversation, run: bin/push-release.sh --user-asked"
+    die "REFUSED: this is a Zettel agent session. $RELEASE_RULE Only when the user asked for this push in the current conversation, run: tools/deploy/push-release.sh --user-asked"
   fi
   [ -t 0 ] || die "REFUSED: no one is at a terminal and no --user-asked was given. $RELEASE_RULE"
 fi

@@ -19,13 +19,13 @@ pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: bin/test-all.sh
+        script_path: tools/test/test-all.sh
     version_tag: {}
 deploy:
   user_or_workspace:
     hook:
       script:
-        path: bin/deploy-landing.sh
+        path: tools/deploy/deploy-landing.sh
         timeout_seconds: 60
     runs_for:
       main: {}
@@ -40,7 +40,7 @@ func TestParseAcceptsZettelsConfig(t *testing.T) {
 		t.Fatalf("Parse = %v, want Zettel's config accepted", err)
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
-	if got := lm.GetTests().GetZettelSuites().GetScriptPath(); got != "bin/test-all.sh" {
+	if got := lm.GetTests().GetZettelSuites().GetScriptPath(); got != "tools/test/test-all.sh" {
 		t.Errorf("tests script = %q", got)
 	}
 	if lm.GetVersionTag() == nil {
@@ -168,7 +168,7 @@ func TestParseAcceptsQueueDrainedScriptsInOrder(t *testing.T) {
 	doc := `
 pre_deploy: {}
 queue_drained:
-  - path: bin/push-release.sh
+  - path: tools/deploy/push-release.sh
     timeout_seconds: 120
   - path: bin/announce.sh
     timeout_seconds: 5
@@ -181,7 +181,7 @@ queue_drained:
 		t.Fatalf("Parse = %v", err)
 	}
 	got := cfg.GetQueueDrained()
-	if len(got) != 2 || got[0].GetPath() != "bin/push-release.sh" || got[0].GetTimeoutSeconds() != 120 || got[1].GetPath() != "bin/announce.sh" {
+	if len(got) != 2 || got[0].GetPath() != "tools/deploy/push-release.sh" || got[0].GetTimeoutSeconds() != 120 || got[1].GetPath() != "bin/announce.sh" {
 		t.Fatalf("queue_drained = %v, want push-release.sh then announce.sh", got)
 	}
 }
@@ -404,7 +404,7 @@ func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
 	script := lm.GetTests().GetZettelSuites().GetScriptPath()
-	if script != "bin/test-all.sh" || lm.GetVersionTag() == nil {
+	if script != "tools/test/test-all.sh" || lm.GetVersionTag() == nil {
 		t.Fatalf("local merge = %v, want Zettel's suites and a version tag", lm)
 	}
 	if _, err := os.Stat(filepath.Join(root, script)); err != nil {
@@ -525,7 +525,7 @@ func TestTestScript(t *testing.T) {
 		yaml string
 		want string
 	}{
-		{name: "a config with a test step names its script", yaml: zettel, want: "bin/test-all.sh"},
+		{name: "a config with a test step names its script", yaml: zettel, want: "tools/test/test-all.sh"},
 		{name: "a config with no local merge names none", yaml: "pre_deploy: {}\n", want: ""},
 	}
 	for _, tc := range cases {

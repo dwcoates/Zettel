@@ -528,7 +528,7 @@ func TestEveryModeCountsWhatACountRecordStandsFor(t *testing.T) {
 // names to the contract every writer that folds is held to.
 func TestTheVocabularyNamesTheFieldsACountIsReadBy(t *testing.T) {
 	// Arrange
-	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")
+	raw, err := os.ReadFile("../../proto/vocab/log-repeats.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Rendered by bin/requirements.sh holder_plist from the holder entry; it never changes with the services. -->
+<!-- Rendered by tools/install/requirements.sh holder_plist from the holder entry; it never changes with the services. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>

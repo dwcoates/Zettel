@@ -24,10 +24,10 @@ var (
 // script and the shell libraries.
 var hereDocumentGlobs = []string{
 	"bin/*.sh",
-	"bin/hooks/*.sh",
 	"bin/zettel*",
-	"scripts/*.sh",
-	"scripts/*/*.sh",
+	"tools/diagnose/zettel_workspace*",
+	"tools/*/*.sh",
+	"tools/*/*/*.sh",
 	"skills/*/*.sh",
 	".claude/skills/*/*.sh",
 }

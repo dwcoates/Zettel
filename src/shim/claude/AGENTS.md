@@ -2186,7 +2186,7 @@ Tests run through the daemon, naming only the tests the change added or changed 
 
 Dependencies come from the SELF-HEALING shared node store, exactly as the
 webapp's do: `node_modules` links `$ZETTEL_HOME/node-store/shim-<lockhash>`,
-every `pre*` hook runs `../../../bin/ensure-deps.sh`, and an entry that exists
+every `pre*` hook runs `../../../tools/build/ensure-deps.sh`, and an entry that exists
 but does not satisfy its lockfile is repaired in place under its own lock and
 swapped in atomically, never reinstalled through the link. `src/webapp/AGENTS.md`
 ("Dependencies come from a SELF-HEALING shared store") is the full account.
@@ -2200,7 +2200,7 @@ swapped in atomically, never reinstalled through the link. `src/webapp/AGENTS.md
   An inline disable is legitimate when it carries a `--` reason a reviewer would
   accept, and unused ones fail the run.
 - `ZETTEL_FORBID_VENDOR_CALLS=1` in every shell you run tests in.
-- `bin/test-all.sh` (from the repository root) runs every
+- `tools/test/test-all.sh` (from the repository root) runs every
   tracked suite across the module.
 - Maintain at least 90% statement coverage. Never reduce the measured baseline,
   and add focused tests for every critical branch and every error path changed.
@@ -2226,7 +2226,7 @@ swapped in atomically, never reinstalled through the link. `src/webapp/AGENTS.md
   provider, its version, or the isolation the coverage runs pass (`--isolate`,
   which the istanbul provider needs), run it by name:
   `zettel test run -suite shim-coverage-honesty -coverage`.
-- `bin/report-logging-density.sh shim` is a rough review
+- `tools/lint/report-logging-density.sh shim` is a rough review
   aid, not semantic coverage: audit critical branches and errors directly even
   when the ratio rises.
 
@@ -2357,7 +2357,7 @@ disk never slows a test.
 
 - WHY. Tests here made a fresh temp directory and few removed it, so the user
   temp directory grew to 856,127 entries (391,496 `shim-session-*`, 232,634
-  `fake-drive-*`). Every suite in `bin/test-all.sh` creates there, and under the
+  `fake-drive-*`). Every suite in `tools/test/test-all.sh` creates there, and under the
   full suite set a create in it stalled for seconds: a fake drive whose own CPU
   time was 4ms took 5.08s, and unit tests timed out on nothing else. Measured
   beside the e2e suite, a create there was 42ms median against 0.25ms in a small

@@ -5,8 +5,8 @@
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -15,8 +15,8 @@ RUN="$THIS_DIR/run.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../bin/lib-harness-report.sh"
+# shellcheck source=../../tools/lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../tools/lib/lib-harness-report.sh"
 
 # new_case: a stub dir whose curl answers from $CASE/answers/<key>, the key
 # being the request's path with / as _ (a POST query also by its query).
@@ -106,7 +106,7 @@ test_status_says_when_nothing_is_scraped() {
 test_status_says_when_the_store_does_not_answer() {
   new_case
   run --status
-  if [ "$RC" -eq 1 ] && has "does not answer" && has "bin/requirements.sh install"; then pass "status says the store does not answer, and how to set it up"; else fail "status absent" "rc=$RC" "$OUT"; fi
+  if [ "$RC" -eq 1 ] && has "does not answer" && has "tools/install/requirements.sh install"; then pass "status says the store does not answer, and how to set it up"; else fail "status absent" "rc=$RC" "$OUT"; fi
 }
 
 test_latency_by_version_lists_versions_oldest_first() {

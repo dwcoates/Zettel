@@ -14,7 +14,7 @@ The daemon reaches this service over its socket and never links its code. Paths 
   is the record.
 - ITS CLOSURE IS ITS OWN. `go list -deps ./cmd/zettel-chessboard | grep proto/`
   names `chessboard/v1` and its Connect package and nothing else; its deploy stamp
-  is that closure (`bin/lib-deploy-stamp.sh`). `src/services/chessboard/internal/chessboard` must never
+  is that closure (`tools/lib/lib-deploy-stamp.sh`). `src/services/chessboard/internal/chessboard` must never
   import `frontend.v1`, `conversation.v1` or any core package.
 - THE DAEMON IS A PASSTHROUGH (`daemon/internal/chessboardrpc`). It translates each
   `chessboard.v1.BoardState` one to one into `frontend.v1.FeedChessBoard`, composes

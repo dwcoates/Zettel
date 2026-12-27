@@ -27,14 +27,14 @@ violation, not permission to use a global sink.
 List canonical paths:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace
 ```
 
 Select one runtime:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime daemon
 ```
@@ -42,7 +42,7 @@ scripts/zettel-log-discovery.sh \
 List genuine global logs:
 
 ```sh
-scripts/zettel-log-discovery.sh --global
+tools/diagnose/zettel-log-discovery.sh --global
 ```
 
 The resolver's default global Emacs sink is the durable
@@ -56,7 +56,7 @@ teardown and daemon administration. If
 Filter strict JSONL:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --session "$SESSION_ID" \
   --tail 2000
@@ -85,7 +85,7 @@ belong in `zettel_session_id`, `claude_session_id`, and `request_id`.
 Inspect fields directly:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --session "$SESSION_ID" \
   --tail 2000 |
@@ -147,11 +147,11 @@ leftover `ZETTEL_LOG_LEVEL` without a live UNTIL starts every runtime at
 `info` and says so at info.
 
 To raise EVERY RUNNING runtime at once, with no restart, open a profiling
-session at that level: `bin/profile-zettel.sh start --log-level debug`
+session at that level: `tools/diagnose/profile-zettel.sh start --log-level debug`
 (`/zettel-profile`). The daemon, store, sidecar and every shim open the
 window live; Emacs opens its own and tells the webhost and every page. The
 stop closes every window, and each ends by itself at five minutes either way.
-Read the session's records with `bin/profile-zettel.sh report --level
+Read the session's records with `tools/diagnose/profile-zettel.sh report --level
 debug`, which keeps them in `<session>/logs.jsonl`.
 
 The per-workspace buffer threshold has no dedicated command; set

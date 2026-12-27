@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic fixture tests for bin/check-personal-values.mjs.
+# Hermetic fixture tests for tools/lint/check-personal-values.mjs.
 #
 # Every case builds its own tree in a mktemp directory, runs the check against
 # it with HOME pointed at a fake home of its own (so the "personal values" are
@@ -8,8 +8,8 @@
 # files by daemon/reposcans/checkoutscans (TestNoSourceCarriesAPersonalValue),
 # which is the gate that keeps every personal value out of Zettel.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -25,8 +25,8 @@ FAKE_ACCOUNT_ID=11111111-2222-4333-8444-555555555555
 FAKE_ORG_ID=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
 printf '{"oauthAccount":{"emailAddress":"ann@host.test","accountUuid":"%s","organizationUuid":"%s"}}' \
     "$FAKE_ACCOUNT_ID" "$FAKE_ORG_ID" >"$FAKE_HOME/.claude.json"
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 
 # file writes one fixture file under a case's tree. Its body is the third

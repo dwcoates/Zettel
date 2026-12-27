@@ -4,22 +4,22 @@
 # spread across this host's cores.
 #
 # Usage:
-#   bin/test-all.sh
-#   bin/test-all.sh --record
-#   bin/test-all.sh --coverage
-#   bin/test-all.sh --suites webapp,build-frontend-harness
-#   bin/test-all.sh --suites repo-scans,webapp --first repo-scans
-#   bin/test-all.sh --selection REQUEST.pb [--events-fd N]
-#   ZETTEL_TEST_EVENTS_FILE=PATH bin/test-all.sh [--suites a,b]
-#   bin/test-all.sh --redundancy REQUEST.pb
-#   bin/test-all.sh --select REQUEST.pb ANSWER.pb
+#   tools/test/test-all.sh
+#   tools/test/test-all.sh --record
+#   tools/test/test-all.sh --coverage
+#   tools/test/test-all.sh --suites webapp,build-frontend-harness
+#   tools/test/test-all.sh --suites repo-scans,webapp --first repo-scans
+#   tools/test/test-all.sh --selection REQUEST.pb [--events-fd N]
+#   ZETTEL_TEST_EVENTS_FILE=PATH tools/test/test-all.sh [--suites a,b]
+#   tools/test/test-all.sh --redundancy REQUEST.pb
+#   tools/test/test-all.sh --select REQUEST.pb ANSWER.pb
 #
 # The daemon is the one caller (zettel.v1.RunTests, RunRedundancy, and the
-# merge queue's gate): bin/background.sh refuses a test run it did not start.
+# merge queue's gate): tools/test/background.sh refuses a test run it did not start.
 # --redundancy runs `testrun redundancy` on a testrun.v1.RedundancyRequest
 # from the module root, inside the same git-state net.
 #
-# THE WORK IS SCHEDULED, NOT RUN SUITE BY SUITE. testrun (../tools/test/runner, a Go
+# THE WORK IS SCHEDULED, NOT RUN SUITE BY SUITE. testrun (runner/, a Go
 # program this script builds and runs) turns every selected suite into units —
 # one Go package, one chunk of ERT files, one chunk of vitest files, one chunk
 # of e2e tests, one harness script — each pinned to ONE core, and runs them on
@@ -29,7 +29,7 @@
 # the unit the most of the run waits on first (tools/test/runner/internal/sched). How
 # many chunks a suite is cut into is chosen per run by simulating the schedule
 # against this host's measured timings
-# ($ZETTEL_HOME/test-history.<conditions>.json). ../AGENTS.md has the whole
+# ($ZETTEL_HOME/test-history.<conditions>.json). The root AGENTS.md has the whole
 # model.
 #
 # The output contract: one "<suite>: starting" line followed by its
@@ -49,14 +49,14 @@
 # non-zero exit status. No suite may skip: one whose precondition is unmet
 # (the e2e sandbox, say) fails like any other.
 #
-# --record appends one row per passing suite to ../tools/test/test_time.csv (its own
+# --record appends one row per passing suite to test_time.csv (its own
 # units' summed wall time, measure unit-wall-sum) and compares the run with
 # recent rows of the same branch and measure. Failed runs never record, and
 # --record refuses --coverage.
 # --coverage adds Go and vitest instrumentation and reports. Ordinary runs do
 # not pay that cost.
 #
-# The whole suite run runs at background priority (bin/background.sh), which
+# The whole suite run runs at background priority (tools/test/background.sh), which
 # keeps the owner's live runtime ahead of it, and inside
 # .claude/safe-test-run.sh's git-state net, so a ref a unit's own git moved
 # is caught. Every run on the host shares one core
@@ -71,7 +71,7 @@
 # records nothing.
 # See tools/test/runner/internal/cli/run.go's "testrun run only STAGES --record".
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 err() {
@@ -183,7 +183,7 @@ if [ "${1:-}" = "--select" ]; then
         err "--select takes a request file and an answer file"
         exit 2
     fi
-    MODULE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    MODULE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
     SELECT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-select.XXXXXX")"
     trap 'rm -rf "$SELECT_TMP"' EXIT
     build_runner "$SELECT_TMP"
@@ -291,7 +291,7 @@ fi
 unset ZETTEL_TEST_ALL_LOGGED
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_ROOT="$(cd "$THIS_DIR/.." && pwd)"
+MODULE_ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 REPO_ROOT="$MODULE_ROOT"
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-all.XXXXXX")"
 trap 'rm -rf "$RUN_TMP"' EXIT

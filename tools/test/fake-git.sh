@@ -83,7 +83,7 @@
 # ignores a directory of that name at any depth, and any other pattern (globs
 # allowed) ignores a path any of whose components matches it.
 #
-# THE MODEL IS COMPILED (bin/fake-git.go). This script builds it once per
+# THE MODEL IS COMPILED (tools/test/fake-git.go). This script builds it once per
 # source revision -- keyed by the source's checksum, into a per-user build
 # directory, installed by atomic rename, the pattern bin/logs.sh uses for its
 # reader -- and execs it. A shell implementation spawned bash and five helper

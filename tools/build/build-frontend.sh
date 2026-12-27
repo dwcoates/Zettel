@@ -134,7 +134,7 @@
 #              stand beside the installed app alone, and the build
 #              stands at $ZETTEL_HOME/bin/Zettel.app.staged (never named
 #              *.app there, or macOS lists it as a second Zettel) and is also
-#              installed in the applications directory by bin/build-launcher.sh; staged,
+#              installed in the applications directory by tools/build/build-launcher.sh; staged,
 #              the deploy installs it.
 #
 # THE STAGED LAYOUT IS A CONTRACT WITH THE PREVIOUS REVISION. A deploy is run
@@ -245,18 +245,18 @@ set -euo pipefail
 # THE PHYSICAL PATH, the one git answers: a checkout reached through a symlink
 # otherwise names its files two ways, and no source tree could be stamped.
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-ROOT="$(cd "$THIS_DIR/.." && pwd -P)"
+ROOT="$(cd "$THIS_DIR/../.." && pwd -P)"
 
-# shellcheck source=lib-deploy-stamp.sh
-. "$THIS_DIR/lib-deploy-stamp.sh"
-# shellcheck source=lib-node-store.sh
-. "$THIS_DIR/lib-node-store.sh"
-# shellcheck source=lib-worktrees.sh
-. "$THIS_DIR/lib-worktrees.sh"
-# shellcheck source=lib-home.sh
-. "$THIS_DIR/lib-home.sh"
-# shellcheck source=lib-layout.sh
-. "$THIS_DIR/lib-layout.sh"
+# shellcheck source=../lib/lib-deploy-stamp.sh
+. "$THIS_DIR/../lib/lib-deploy-stamp.sh"
+# shellcheck source=../lib/lib-node-store.sh
+. "$THIS_DIR/../lib/lib-node-store.sh"
+# shellcheck source=../lib/lib-worktrees.sh
+. "$THIS_DIR/../lib/lib-worktrees.sh"
+# shellcheck source=../lib/lib-home.sh
+. "$THIS_DIR/../lib/lib-home.sh"
+# shellcheck source=../lib/lib-layout.sh
+. "$THIS_DIR/../lib/lib-layout.sh"
 ZETTEL_DIR="$(zettel_home)"
 
 SHIM_DIR="$ROOT/src/shim/claude"
@@ -592,10 +592,11 @@ looks_fresh() {
     else
         # A page or shim bundle takes in the shared TypeScript beside its
         # package, and the page the shared images and the JavaScript helpers
-        # of bin/, some of which its configurations import.
+        # of tools/build/ and tools/test/, some of which its configurations
+        # import.
         outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
         sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/src/logging/ts")
-        [ "$1" != webapp ] || sources+=("$ROOT/assets" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts)
+        [ "$1" != webapp ] || sources+=("$ROOT/assets" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts "$THIS_DIR"/../test/*.mjs)
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
     # A source that is gone fails find, and is a reason to build.
@@ -1201,7 +1202,7 @@ build_service() {
 }
 
 # build_launcher — Zettel.app, the launcher (src/launcher/, Swift), which posts every macOS banner,
-# by bin/build-launcher.sh. In place it installs the app too, as every in-place
+# by tools/build/build-launcher.sh. In place it installs the app too, as every in-place
 # artifact is the live one; staged (--out) it only builds, and the deploy
 # installs it.
 build_launcher() {
@@ -1273,7 +1274,7 @@ proto_generator_id() {
 # deploy, 1.7s of it the gate's awk pass over every daemon and webapp source;
 # the gate now prefilters with a fixed-string grep (0.5s), and the generator
 # identity costs 0.2s, and the toolchain's answers that name the host's Swift
-# plugin (bin/swift-store.sh) 0.13s more (2026-12-24, on a host at load 69).
+# plugin (tools/build/swift-store.sh) 0.13s more (2026-12-24, on a host at load 69).
 build_proto() {
     require_bin make "install the Xcode command line tools"
     local generators recorded

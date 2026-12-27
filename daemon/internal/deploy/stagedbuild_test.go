@@ -13,8 +13,8 @@ import (
 )
 
 // stagedBuildFile is what the checkout's build scripts stage and this package
-// asks for, reads and installs. bin/test-build-frontend.sh and
-// bin/test-wifi-helper.sh hold the scripts to it.
+// asks for, reads and installs. tools/build/test-build-frontend.sh and
+// tools/test/test-wifi-helper.sh hold the scripts to it.
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 type stagedBuild struct {

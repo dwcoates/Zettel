@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/deploy-hook-probe.sh, the deploy hook that only
-# records that it ran, and bin/deploy-hook-probe-fails.sh, its failing sibling.
+# Hermetic tests for tools/deploy/deploy-hook-probe.sh, the deploy hook that only
+# records that it ran, and tools/deploy/deploy-hook-probe-fails.sh, its failing sibling.
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
 # no caller for them.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -17,8 +17,8 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export ZETTEL_DEPLOY_HOOK_PROBE_SECONDS=0
 
-# shellcheck source=lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
+# shellcheck source=../lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../lib/lib-harness-report.sh"
 
 test_the_probe_records_where_it_ran_and_exits_zero() {
   local out rc=0

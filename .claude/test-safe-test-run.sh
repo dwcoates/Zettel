@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # test-safe-test-run.sh — hermetic tests for safe-test-run.sh's `--` mode, the
-# git-state net bin/test-all.sh runs its whole parallel run inside.
+# git-state net tools/test/test-all.sh runs its whole parallel run inside.
 #
-# NO REAL GIT RUNS. Each case is a bin/fake-git.sh repository with the REAL
+# NO REAL GIT RUNS. Each case is a tools/test/fake-git.sh repository with the REAL
 # .githooks/reference-transaction installed, so the net's ref journal is the
 # hook's own. A case "drifts" the checkout from inside the wrapped command,
 # exactly when a real unit would have touched the repository; a FOREIGN
@@ -18,17 +18,17 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/safe-test-run.sh"
-FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../tools/test/fake-git.sh"
 
 # This harness runs inside git hooks, agent sessions and other nets: no
 # caller binding may reach a fixture.
 # shellcheck source=/dev/null
-. "$THIS_DIR/../bin/lib-fake-git-fixture.sh"
+. "$THIS_DIR/../tools/lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 unset ZETTEL_SAFE_TEST_RUN
 
-# shellcheck source=../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
+# shellcheck source=../tools/lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../tools/lib/lib-harness-report.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
