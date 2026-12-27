@@ -133,6 +133,11 @@ func (s *server) RunTests(
 		w = cut.worktree
 	}
 	log, dir, script := w.log, w.dir, w.script
+	if req.Header().Get(ForwardedHeader) != "" {
+		// A forwarded run's caller is the daemon relaying it, whose leaving is
+		// read differently from a command's.
+		log = log.With(dlog.Context{"forwarded": true})
+	}
 	request := msg.GetRun()
 	if msg.GetRerun() != nil {
 		var rerun *testrunv1.TestRunRequest
@@ -293,10 +298,20 @@ func (o runOutcome) String() string {
 func (s *server) answerRunCutByExit(log dlog.Logger, stream *connect.ServerStream[zettelv1.RunTestsResponse], dir string, run uint32) error {
 	if successor := s.deps.SuccessorAddress(); successor != "" {
 		log.Info(opRunTests, "this daemon is exiting for a handover; it stopped a test run and hands it to its successor", dlog.Context{"dir": dir, "run": run, "successor": successor})
-		return sendRunTestsError(stream, run, &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_TransferringAway{TransferringAway: &zettelv1.RunTestsTransferringAway{Address: s.successorForClients()}}})
+	} else {
+		log.Info(opRunTests, "this daemon is stopping; it stopped a test run before its end", dlog.Context{"dir": dir, "run": run})
 	}
-	log.Info(opRunTests, "this daemon is stopping; it stopped a test run before its end", dlog.Context{"dir": dir, "run": run})
-	return sendRunnerFailed(stream, run, -1, "the daemon stopped before the run ended, and no successor serves; run it again once the daemon is back")
+	return sendRunTestsError(stream, run, s.runCutError())
+}
+
+// runCutError is what a caller is told of a run this daemon stopped, or
+// stopped relaying, before its end.
+func (s *server) runCutError() *zettelv1.RunTestsError {
+	if s.deps.SuccessorAddress() != "" {
+		return &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_TransferringAway{TransferringAway: &zettelv1.RunTestsTransferringAway{Address: s.successorForClients()}}}
+	}
+	return &zettelv1.RunTestsError{Cause: &zettelv1.RunTestsError_RunnerFailed{RunnerFailed: &zettelv1.RunTestsRunnerFailed{
+		ExitCode: -1, Detail: "the daemon stopped before the run ended, and no successor serves; run it again once the daemon is back"}}}
 }
 
 // relayTestRun runs argv in dir with an events pipe as its fd 3, sending every

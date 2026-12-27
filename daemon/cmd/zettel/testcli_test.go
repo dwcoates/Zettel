@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+	"zettel/daemon/internal/testsclient"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -152,70 +155,105 @@ func handedOverFrame(address string) *zettelv1.RunTestsResponse {
 		Cause: &zettelv1.RunTestsError_TransferringAway{TransferringAway: &zettelv1.RunTestsTransferringAway{Address: address}}}}}
 }
 
-// runTestCLIAcrossHandover runs `zettel test ARGS` with INCUMBENT as the
-// advertised daemon and SUCCESSOR reachable at the address the incumbent's
-// refusal names.
-func runTestCLIAcrossHandover(t *testing.T, incumbent, successor *testRunsDaemon, args ...string) (int, string, string) {
-	t.Helper()
-	servers := map[string]*httptest.Server{}
-	for name, daemon := range map[string]*testRunsDaemon{"incumbent": incumbent, "successor": successor} {
-		_, handler := zettelv1connect.NewZettelHandler(daemon)
-		servers[name] = httptest.NewServer(handler)
-		t.Cleanup(servers[name].Close)
+// handingDaemon answers each send of a test run with the next of sends, and
+// its last from then on.
+type handingDaemon struct {
+	zettelv1connect.UnimplementedZettelHandler
+	sends [][]*zettelv1.RunTestsResponse
+	got   []*zettelv1.RunTestsRequest
+}
+
+func (d *handingDaemon) RunTests(_ context.Context, req *connect.Request[zettelv1.RunTestsRequest], stream *connect.ServerStream[zettelv1.RunTestsResponse]) error {
+	d.got = append(d.got, req.Msg)
+	for _, f := range d.sends[min(len(d.got), len(d.sends))-1] {
+		if err := stream.Send(f); err != nil {
+			return err
+		}
 	}
-	incumbent.frames = []*zettelv1.RunTestsResponse{handedOverFrame(servers["successor"].URL)}
+	return nil
+}
+
+// handBack arranges a handed-back run: the clock a pause advances, and what a
+// pause or a dial after the first fails with.
+type handBack struct {
+	pauseErr, redialErr error
+	// step is how far each pause moves the clock.
+	step time.Duration
+}
+
+// runTestCLIAcrossHandover runs `zettel test ARGS` against DAEMON at the one
+// advertised address.
+func runTestCLIAcrossHandover(t *testing.T, daemon *handingDaemon, h handBack, args ...string) (int, string, string) {
+	t.Helper()
+	_, handler := zettelv1connect.NewZettelHandler(daemon)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
 	var out, errOut bytes.Buffer
+	now, dials := time.Unix(0, 0), 0
 	deps := atCaller(cliDeps{
-		address: func(string) (string, error) { return servers["incumbent"].URL, nil },
-		client: func(address string, _ ...connect.ClientOption) zettelv1connect.ZettelClient {
-			return zettelv1connect.NewZettelClient(http.DefaultClient, address)
+		address: func(string) (string, error) {
+			if dials++; dials > 1 && h.redialErr != nil {
+				return "", h.redialErr
+			}
+			return server.URL, nil
+		},
+		client: func(string, ...connect.ClientOption) zettelv1connect.ZettelClient {
+			return zettelv1connect.NewZettelClient(http.DefaultClient, server.URL)
+		},
+		now: func() time.Time { return now },
+		pause: func(context.Context, time.Duration) error {
+			now = now.Add(h.step)
+			return h.pauseErr
 		},
 	})
 	code := runNoun(context.Background(), testNoun, args, deps, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
-func TestTestRunRefusedAsHandedOverIsSentNowhereElse(t *testing.T) {
+func TestTestRunFollowsAHandover(t *testing.T) {
+	handedBack := []*zettelv1.RunTestsResponse{handedOverFrame("127.0.0.1:1")}
+	planned := eventFrame(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Planned{Planned: &testrunv1.TestRunPlanned{}}})
+	passed := []*zettelv1.RunTestsResponse{endedFrame(true)}
 	cases := []struct {
-		name   string
-		assert func(t *testing.T, code int, out, errOut string, successor *testRunsDaemon)
+		name  string
+		sends [][]*zettelv1.RunTestsResponse
+		h     handBack
+		code  int
+		sent  int
+		says  string
 	}{
-		{
-			name: "the run is answered as refused",
-			assert: func(t *testing.T, code int, out, _ string, _ *testRunsDaemon) {
-				if code != exitRefused || !strings.Contains(out, "transferringAway") {
-					t.Fatalf("exit %d stdout %q, want the refusal printed as refused", code, out)
-				}
-			},
-		},
-		{
-			name: "the address the refusal names is never dialed",
-			assert: func(t *testing.T, _ int, _, _ string, successor *testRunsDaemon) {
-				if successor.got != nil {
-					t.Fatalf("successor request %v, want none: the shared address's daemon forwards a handed-over run itself", successor.got)
-				}
-			},
-		},
-		{
-			name: "the refusal says what it means",
-			assert: func(t *testing.T, _ int, _, errOut string, _ *testRunsDaemon) {
-				if !strings.Contains(errOut, "run the tests again once the restart finishes") {
-					t.Fatalf("stderr = %q, want the handed-over refusal said", errOut)
-				}
-			},
-		},
+		{name: "a run refused as handed over is sent again", sends: [][]*zettelv1.RunTestsResponse{handedBack, passed},
+			code: exitSuccess, sent: 2, says: "sending the run again"},
+		{name: "a run cut before its end is sent again", sends: [][]*zettelv1.RunTestsResponse{{planned, handedOverFrame("127.0.0.1:1")}, passed},
+			code: exitSuccess, sent: 2, says: "sending the run again"},
+		{name: "a run that failed before the handover still fails the command",
+			sends: [][]*zettelv1.RunTestsResponse{{endedFrame(false), handedOverFrame("127.0.0.1:1")}, passed},
+			code:  exitTestsFailed, sent: 2, says: "sending the run again"},
+		{name: "a run no daemon takes within the bound is given up", sends: [][]*zettelv1.RunTestsResponse{handedBack},
+			h: handBack{step: testsclient.UnwatchedBound}, code: exitFailure, sent: 2, says: "no daemon took the run within"},
+		{name: "a run that reports something starts the bound again",
+			sends: [][]*zettelv1.RunTestsResponse{{planned, handedOverFrame("127.0.0.1:1")}, {planned, handedOverFrame("127.0.0.1:1")}, passed},
+			h:     handBack{step: testsclient.UnwatchedBound}, code: exitSuccess, sent: 3, says: "sending the run again"},
+		{name: "a wait that is cancelled ends the command", sends: [][]*zettelv1.RunTestsResponse{handedBack},
+			h: handBack{pauseErr: context.Canceled}, code: exitFailure, sent: 1, says: "stopped before the run was sent again"},
+		{name: "no daemon to send it to ends the command", sends: [][]*zettelv1.RunTestsResponse{handedBack},
+			h: handBack{redialErr: errors.New("no daemon is serving")}, code: exitFailure, sent: 1, says: "no daemon is serving"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			incumbent := &testRunsDaemon{}
-			successor := &testRunsDaemon{frames: []*zettelv1.RunTestsResponse{endedFrame(true)}}
+			daemon := &handingDaemon{sends: tc.sends}
 
 			// Act
-			code, out, errOut := runTestCLIAcrossHandover(t, incumbent, successor, "run", "-go", "pkg=TestA")
+			code, out, errOut := runTestCLIAcrossHandover(t, daemon, tc.h, "run", "-go", "pkg=TestA")
 
 			// Assert
-			tc.assert(t, code, out, errOut, successor)
+			if code != tc.code || len(daemon.got) != tc.sent || !strings.Contains(errOut, tc.says) {
+				t.Fatalf("exit %d after %d sends, stderr %q; want exit %d after %d sends saying %q", code, len(daemon.got), errOut, tc.code, tc.sent, tc.says)
+			}
+			if strings.Contains(out, "transferringAway") {
+				t.Fatalf("stdout = %q, want the handed-back answer unprinted", out)
+			}
 		})
 	}
 }
