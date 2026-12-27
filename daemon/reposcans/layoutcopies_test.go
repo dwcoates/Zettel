@@ -29,7 +29,7 @@ var layoutCopies = map[string]struct {
 	entries []string
 	why     string
 }{
-	"daemon/internal/deploy/builder.go": {[]string{"daemon", "shim", "webapp"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
+	"daemon/internal/deploy/builder.go": {[]string{"daemon"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
 	"daemon/internal/server/assets.go":  {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
 	"src/emacs/lisp/spell.el":           {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
 	"config.el":                         {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
