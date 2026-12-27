@@ -6952,6 +6952,26 @@ space's lead and a row with no tab are stops."
                            (zettel-workspace-roster-drawn-rows '(:fake t)))
                    '("a" "queued" "lead" "b")))))
 
+(ert-deftest zettel-workspace-test-roster-drawn-rows-follow-the-shown-sections-fold ()
+  "A collapsed shown section draws no row, and keeps every row for placing."
+  (pcase-dolist (`(,shown ,view ,drawn)
+                 '((:open (:open (:fold (:arm :expanded :value nil))) ("a"))
+                   (:open (:open (:fold (:arm :collapsed :value nil))) nil)
+                   (:open (:backlog (:fold (:arm :collapsed :value nil))) ("a"))
+                   (:backlog (:backlog (:fold (:arm :collapsed :value nil))) nil)))
+    (cl-letf (((symbol-function 'zettel-workspace-roster-shown-section)
+               (lambda (&optional _) shown))
+              ((symbol-function 'zettel-workspace-roster-open-entries)
+               (lambda (&optional _) (list (list :name "a"))))
+              ((symbol-function 'zettel-workspace-roster-walk) (lambda (_) nil)))
+      (should (equal (mapcar (lambda (row) (plist-get row :name))
+                             (zettel-workspace-roster-drawn-rows view))
+                     drawn))
+      (when (eq shown :open)
+        (should (equal (mapcar (lambda (row) (plist-get row :name))
+                               (zettel-workspace-roster-drawn-rows view t))
+                       '("a")))))))
+
 (ert-deftest zettel-workspace-test-roster-open-row-hidden-follows-the-fold-cover ()
   "Only the hidden cover hides an open row from the sidebar, whatever its tab."
   (pcase-dolist (`(,cover ,hidden) '((:hidden t) (:surfaced nil) (:uncovered nil)))

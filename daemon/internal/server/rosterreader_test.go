@@ -22,7 +22,10 @@ func editorRequest() *zettelv1.WatchWorkspaceRosterRequest {
 // sidebarNode is an open row named ID with every field only a sidebar draws.
 func sidebarNode(id string) *frontendv1.RosterOpenRow {
 	node := openNode(rowNamed(id, id), 1)
-	node.FoldCover = &frontendv1.RosterOpenRowFoldCover{}
+	node.FoldCover = &frontendv1.RosterOpenRowFoldCover{
+		Cover:          &frontendv1.RosterOpenRowFoldCover_Hidden{Hidden: &frontendv1.RosterOpenRowFoldCoverHidden{}},
+		DrawnIfCovered: true,
+	}
 	node.FoldHides = &frontendv1.RosterFoldHides{}
 	return node
 }
@@ -53,7 +56,7 @@ func sidebarOnly(tree *frontendv1.WorkspaceRoster) []string {
 		out = append(out, "backlog.spaces")
 	}
 	for _, row := range rosterwalk.OpenRows(tree) {
-		if row.FoldCover != nil || row.FoldHides != nil {
+		if row.GetFoldCover().GetDrawnIfCovered() || row.FoldHides != nil {
 			out = append(out, "row "+rosterwalk.RowID(row.GetRow()))
 		}
 	}
@@ -85,6 +88,27 @@ func TestTheEditorsRosterLeavesOutWhatOnlyASidebarDraws(t *testing.T) {
 				t.Fatalf("the tree carries %d backlogged rows, want 1", got)
 			}
 		})
+	}
+}
+
+// TestTheEditorIsSentEveryRowsFoldCoverArm pins the one fact its workspace
+// chords pass over a hidden row by.
+func TestTheEditorIsSentEveryRowsFoldCoverArm(t *testing.T) {
+	// Arrange.
+	sent := &rosterStreams{trim: rosterTrimFor(editorRequest())}
+
+	// Act.
+	frame := sent.unsent(sidebarRoster(1))
+
+	// Assert.
+	rows := rosterwalk.OpenRows(frame.GetWorkspaces())
+	if len(rows) != 3 {
+		t.Fatalf("the tree carries %d open rows, want 3", len(rows))
+	}
+	for _, row := range rows {
+		if row.GetFoldCover().GetHidden() == nil {
+			t.Errorf("row %s carries fold cover %v, want hidden", rosterwalk.RowID(row.GetRow()), row.GetFoldCover())
+		}
 	}
 }
 
