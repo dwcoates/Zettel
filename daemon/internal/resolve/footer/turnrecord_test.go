@@ -137,11 +137,6 @@ func awaitReadBack(t *testing.T) {
 	}
 }
 
-func cellContext(t *testing.T, h *harness) string {
-	t.Helper()
-	return h.view(t).GetStrip().GetTokens().GetContext().GetText()
-}
-
 // predecessor is a daemon watching a turn that opened on 300k of context, spent
 // 700k on the main agent and 300k on a detached subagent it spawned before
 // this turn and 40k the subagent spent in it.
@@ -171,15 +166,15 @@ func TestATurnTakenOverMidwayKeepsItsWholeAccounting(t *testing.T) {
 		gap []int64
 		// live redelivers the units on the successor's watches, as a
 		// handover's catch-up does; a restart opens them tail-only.
-		live        bool
-		after       []int64
-		wantContext string
+		live       bool
+		after      []int64
+		wantGrowth string
 	}{
-		{name: "a handover before any compaction", before: []int64{400_000}, gap: []int64{400_000}, live: true, after: []int64{420_000}, wantContext: "+120k context"},
-		{name: "a restart before any compaction", before: []int64{400_000}, after: []int64{420_000}, wantContext: "+120k context"},
-		{name: "a handover after a compaction", before: []int64{400_000, 50_000}, gap: []int64{50_000}, live: true, after: []int64{82_000}, wantContext: "+32k context"},
-		{name: "a restart after a compaction", before: []int64{400_000, 50_000}, after: []int64{82_000}, wantContext: "+32k context"},
-		{name: "a compaction no daemon watched", before: []int64{400_000}, gap: []int64{50_000}, after: []int64{82_000}, wantContext: "+32k context"},
+		{name: "a handover before any compaction", before: []int64{400_000}, gap: []int64{400_000}, live: true, after: []int64{420_000}, wantGrowth: "120k"},
+		{name: "a restart before any compaction", before: []int64{400_000}, after: []int64{420_000}, wantGrowth: "120k"},
+		{name: "a handover after a compaction", before: []int64{400_000, 50_000}, gap: []int64{50_000}, live: true, after: []int64{82_000}, wantGrowth: "32k"},
+		{name: "a restart after a compaction", before: []int64{400_000, 50_000}, after: []int64{82_000}, wantGrowth: "32k"},
+		{name: "a compaction no daemon watched", before: []int64{400_000}, gap: []int64{50_000}, after: []int64{82_000}, wantGrowth: "32k"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,14 +198,14 @@ func TestATurnTakenOverMidwayKeepsItsWholeAccounting(t *testing.T) {
 			readContext(h, tt.after...)
 
 			// Assert
-			if got := cellText(t, h); got != "710k new input" {
+			if got := cellText(t, h); got != "710k in" {
 				t.Fatalf("cell input = %q, want the main agent's whole turn once", got)
 			}
 			if got := h.r.stateLocked(testWS).tok.sum().misses; got != 1_055_000 {
 				t.Fatalf("spend = %d, want 1055000: every agent, each unit once", got)
 			}
-			if got := cellContext(t, h); got != tt.wantContext {
-				t.Fatalf("cell context = %q, want %q", got, tt.wantContext)
+			if got := panelGrowth(t, h); got != tt.wantGrowth {
+				t.Fatalf("panel context growth = %q, want %q", got, tt.wantGrowth)
 			}
 		})
 	}
@@ -269,7 +264,7 @@ func TestTheReadBackPagesToTheTurnsStart(t *testing.T) {
 	attach(t, h)
 
 	// Assert
-	if got := cellText(t, h); got != "3k new input" {
+	if got := cellText(t, h); got != "3k in" {
 		t.Fatalf("cell input = %q, want both pages of this turn and nothing of the last", got)
 	}
 }
@@ -304,8 +299,8 @@ func TestAnIdleFooterRestoresNothingFromTheRecord(t *testing.T) {
 	if got := cellText(t, h); got != idleFigure {
 		t.Fatalf("cell input = %q, want the idle figure", got)
 	}
-	if h.view(t).GetStrip().GetTokens().GetContext() != nil {
-		t.Fatalf("cell context = %q, want none", cellContext(t, h))
+	if got := panelGrowth(t, h); got != "" {
+		t.Fatalf("panel context growth = %q, want none", got)
 	}
 }
 
@@ -356,7 +351,7 @@ func TestAnUnusableRecordLeavesTheTurnReadFromItsConversation(t *testing.T) {
 			if !hasLevel(h.log.Records(), tt.wantLvl, tt.wantOp) {
 				t.Fatalf("no %s %s record; got %+v", tt.wantLvl, tt.wantOp, h.log.Records())
 			}
-			if got := cellText(t, h); got != "5k new input" {
+			if got := cellText(t, h); got != "5k in" {
 				t.Fatalf("cell input = %q, want the conversation's 5k", got)
 			}
 		})

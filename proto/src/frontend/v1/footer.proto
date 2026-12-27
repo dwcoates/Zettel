@@ -1745,24 +1745,17 @@ message FooterClock {
 
 // ---- 5. Tokens cell -------------------------------------------------------
 
-// The strip's tokens cell, drawn "+82k context · 667k new input": how much the
-// turn has grown the main agent's context (context), and what the turn has
-// COST in new input (input, the FRESH INPUT below), with its heat. The two are
-// different facts: a turn's new input passes the context's whole size, since a
-// compaction re-writes it and every re-written token counts again, while the
-// context growth moves with the topbar's context chip. Everything else (the
-// per-agent spend, subagents and detached agents included, the cache figures,
-// first-token latency, alarm detail, verdict evidence) is
-// FooterExpandedTokens' content, reached by clicking this cell. Both figures
-// move while the turn runs; a new turn starts them again from zero. A finished
-// turn's figures STAND until the next prompt is submitted (below).
+// The strip's tokens cell. Deliberately ONE figure: the in-flight turn's
+// FRESH INPUT for the MAIN AGENT — with its heat, the alarm and the accounting
+// verdict reduced to glyphs. Everything else (the per-agent spend, subagents
+// and detached agents included, the cache figures, first-token latency, alarm
+// detail, verdict evidence) is FooterExpandedTokens' content, reached by
+// clicking this cell. The figure moves while the turn runs; a new turn starts
+// it again from zero. A finished turn's figure STANDS until the next prompt
+// is submitted (below).
 //
-// A NARROW FOOTER DROPS THE CONTEXT ELEMENT FIRST (the client's own rule,
-// styles.css): the topbar's chip already states the context's size, and the new
-// input figure is the cell's only statement of cost.
-//
-// THE FIGURES ARE THE TURN'S, NOT THE DAEMON'S. A daemon handover or restart
-// while the turn runs carries them: the successor restores what the record of
+// THE FIGURE IS THE TURN'S, NOT THE DAEMON'S. A daemon handover or restart
+// while the turn runs carries it: the successor restores what the record of
 // the conversation does not state and reads the turn's usage back from the
 // store, counting each unit once.
 //
@@ -1785,7 +1778,7 @@ message FooterClock {
 // and the turn's final-answer bubble carries this figure's final value.
 //
 // NOT THE CONTEXT WINDOW. The topbar's context chip is the window's size;
-// the new input figure is spend. With a warm cache it stays below the chip; a
+// this cell is spend. With a warm cache the cell stays below the chip; a
 // cold cache can push it above, because re-written context counts as fresh
 // without growing the window.
 //
@@ -1802,7 +1795,7 @@ message FooterClock {
 // states it, and the cell stays a click target: the panel opens on the most
 // recent turn's breakdown. The glyphs keep their own lifetimes (below).
 message FooterTokensCell {
-  // The figure, daemon-formatted ("667k new input") from the fresh input described
+  // The figure, daemon-formatted ("18.2k in") from the fresh input described
   // above — the running turn's, or the most recent turn's while it stands — or
   // "--" when no turn's figure stands, with its heat. The client draws the
   // text verbatim — no arithmetic, no unit rounding, no idle inference of its
@@ -1820,27 +1813,15 @@ message FooterTokensCell {
   // belonged to the process that watched it); set once the settled turn is
   // reconciled.
   optional FooterTokensCellVerdict verdict = 3;
-  // How much the turn has grown the main agent's context. UNSET while there is
-  // none to state: no turn's figure stands, no context reading has arrived
-  // since the turn opened, or the turn was restated from the main agent's
-  // opening page, which states no context reading.
-  optional FooterTokensCellContext context = 4;
-}
-
-// The cell's context growth: the context the main agent holds now, against
-// what it held when the turn opened, or since the last cut of the turn's
-// (FooterTokensLineContextGrowth). Read from
-// conversation.v1.SessionContextUsage.total_tokens, the same reading the
-// topbar's context chip draws, so the two move together.
-message FooterTokensCellContext {
-  // The growth, daemon-formatted and drawn verbatim ("+82k context").
-  string text = 1;
+  // 4 was context: the turn's context growth, which the cell does not show.
+  reserved 4;
+  reserved "context";
 }
 
 // The cell's figure. Wrapped so the cell's one number is its own element and
 // a later prop (a tone, a tooltip) lands here without touching the cell.
 message FooterTokensCellInput {
-  // The formatted figure, exactly as drawn ("667k new input", or "--" when no
+  // The formatted figure, exactly as drawn ("18.2k in", or "--" when no
   // turn's figure stands).
   string text = 1;
   // How hot the figure is, which colors it. UNSET exactly when the figure is
@@ -2360,8 +2341,8 @@ message FooterMonitorRowPersistent {}
 // rounding.
 //
 // THREE FACTS, ONE PANEL:
-// - context_growth — the strip cell's context element, the main agent's
-//   context growth this turn;
+// - context_growth — the strip cell's figure, the main agent's context
+//   growth this turn;
 // - agents — the per-agent spend, the main agent and every subagent or
 //   detached agent that reported usage, each with its own lines;
 // - input … thinking — the SUM of that spend across every agent.
@@ -2398,8 +2379,6 @@ message FooterExpandedTokens {
   // "context growth" — the main agent's context growth: the SAME resolved
   // value the strip's cell shows while a turn runs, and the most recent
   // turn's growth once it has ended.
-  //
-  // input's line is labeled "new input", the cell's words.
   FooterTokensLineContextGrowth context_growth = 9;
   // One entry per agent that reported usage in this accounting, the MAIN
   // agent first and then every subagent or detached agent in the order its
@@ -2412,7 +2391,7 @@ message FooterExpandedTokens {
 
 // The context-growth line.
 message FooterTokensLineContextGrowth {
-  // The formatted growth ("+18.2k"). UNSET = no context reading has arrived
+  // The formatted growth ("18.2k"). UNSET = no context reading has arrived
   // since a turn opened; the line still draws, with an empty slot.
   optional string value = 1;
   // PRESENT iff a context cut re-took the baseline during the turn, so the
