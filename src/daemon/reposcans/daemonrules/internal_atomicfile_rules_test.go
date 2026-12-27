@@ -18,10 +18,10 @@ func TestEverySiteReplacesThroughThisPackage(t *testing.T) {
 	// Arrange.
 	sites := []string{
 		"../daemonaddr/claim.go",
-		"../../../daemon/internal/rollout/carry.go",
-		"../../../daemon/internal/rollout/manifest.go",
-		"../../../daemon/internal/rollout/spawn.go",
-		"../../../daemon/internal/classifierupdate/update.go",
+		"../../daemon/internal/rollout/carry.go",
+		"../../daemon/internal/rollout/manifest.go",
+		"../../daemon/internal/rollout/spawn.go",
+		"../../daemon/internal/classifierupdate/update.go",
 	}
 	for _, site := range sites {
 		t.Run(site, func(t *testing.T) {

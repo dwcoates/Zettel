@@ -43,7 +43,7 @@ module by `replace` is the normal Go pattern for this (it is exactly how
 `zettel/proto` and `zettel/logging` from sibling directories). The one
 wrinkle: Go replace directives are NOT transitive. `src/daemon/go.mod` replaces
 `zettel/proto => ../proto/gen/go` and `zettel/logging =>
-../src/logging/go`, but those replaces apply only when `zettel`
+../logging/go`, but those replaces apply only when `zettel`
 is the main module. When `zettel/e2e` is the main module and it imports
 `zettel/daemon/integration/harness`, which itself imports
 `zettel/proto/...` and `zettel/logging`, the e2e module's own `go.mod`
@@ -67,11 +67,11 @@ require (
 	golang.org/x/net v0.43.0
 )
 
-replace zettel => ../daemon
+replace zettel/daemon => ../../src/daemon
 
-replace zettel/proto => ../proto/gen/go
+replace zettel/proto => ../../src/proto/gen/go
 
-replace zettel/logging => ../src/logging/go
+replace zettel/logging => ../../src/logging/go
 ```
 
 The store module (`src/store`) and the sidecar module

@@ -82,8 +82,8 @@ func TestNoDaemonOrWebappSourceImportsTheStoresOwnHalf(t *testing.T) {
 
 func TestNaming(t *testing.T) {
 	root := plant(t, map[string]string{
-		"daemon/a.go":     "import \"held/v1\"",
-		"daemon/b.go":     "package b",
+		"src/daemon/a.go":     "import \"held/v1\"",
+		"src/daemon/b.go":     "package b",
 		"webapp/c.ts":     "from \"other/v2\"",
 		"agent-shim/d.go": "import \"held/v1\"",
 	})
@@ -95,10 +95,10 @@ func TestNaming(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "each source naming any package, under the trees alone",
-			files: []string{"agent-shim/d.go", "daemon/a.go", "daemon/b.go", "webapp/c.ts"},
-			want:  []string{"daemon/a.go", "webapp/c.ts"}, wantCount: map[string]int{"src/daemon/": 2, "webapp/": 1}},
-		{name: "no source naming one", files: []string{"daemon/b.go"}, wantCount: map[string]int{"src/daemon/": 1}},
-		{name: "a source that cannot be read", files: []string{"daemon/gone.go"}, wantCount: map[string]int{}, wantErr: true},
+			files: []string{"agent-shim/d.go", "src/daemon/a.go", "src/daemon/b.go", "webapp/c.ts"},
+			want:  []string{"src/daemon/a.go", "webapp/c.ts"}, wantCount: map[string]int{"src/daemon/": 2, "webapp/": 1}},
+		{name: "no source naming one", files: []string{"src/daemon/b.go"}, wantCount: map[string]int{"src/daemon/": 1}},
+		{name: "a source that cannot be read", files: []string{"src/daemon/gone.go"}, wantCount: map[string]int{}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

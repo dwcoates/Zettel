@@ -30,7 +30,6 @@ var layoutCopies = map[string]struct {
 	entries []string
 	why     string
 }{
-	"src/daemon/internal/deploy/builder.go": {[]string{"daemon"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
 	"src/daemon/internal/server/assets.go":  {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
 	"src/emacs/lisp/spell.el":               {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
 	"config.el":                             {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
@@ -341,13 +340,13 @@ func TestCopiedEntriesFindsEveryWayAPathIsWritten(t *testing.T) {
 	}{
 		{"a Go literal", "a.go", `package a; var p = "src/proto/vocab"`, []string{"vocab"}},
 		{"a Go literal beneath the location", "a.go", `package a; var p = "../../lisp/core.el"`, []string{"elisp"}},
-		{"Go join segments after a root", "a.go", `package a; var p = filepath.Join(root, "proto", "vocab", "x.json")`, []string{"vocab"}},
+		{"Go join segments after a root", "a.go", `package a; var p = filepath.Join(root, "src", "proto", "vocab", "x.json")`, []string{"vocab"}},
 		{"a Go join of a single word", "a.go", `package a; var p = filepath.Join(root, "lisp")`, []string{"elisp"}},
 		{"a lone Go word", "a.go", `package a; var p = "lisp"`, nil},
 		{"a Go comment", "a.go", "package a // src/proto/vocab", nil},
 		{"Go prose", "a.go", `package a; var p = "read src/proto/vocab first"`, nil},
 		{"a TypeScript literal", "a.ts", `const p = "harness/metaprompt/base.md";`, []string{"metaprompt"}},
-		{"TypeScript join segments", "a.ts", `path.join(root, "proto", "vocab")`, []string{"vocab"}},
+		{"TypeScript join segments", "a.ts", `path.join(root, "src", "proto", "vocab")`, []string{"vocab"}},
 		{"a TypeScript comment", "a.ts", `// "src/proto/vocab"` + "\n" + `/* 'lisp/x' */`, nil},
 		{"an elisp literal", "a.el", `(load "lisp/core.el")`, []string{"elisp"}},
 		{"an elisp expansion of a single word", "a.el", `(expand-file-name "lisp" root)`, []string{"elisp"}},

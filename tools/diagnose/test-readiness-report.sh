@@ -103,7 +103,12 @@ system_source_file() {
 }
 
 # go_module_dir DIR — the directory holding DIR's go.mod.
-go_module_dir() { printf '%s' "$1"; }
+go_module_dir() {
+    case "$1" in
+        daemon) printf 'src/daemon' ;;
+        *)      printf '%s' "$1" ;;
+    esac
+}
 
 # relpath_to FROM_DIR TO — the relative path from module FROM_DIR to TO.
 relpath_to() {
@@ -156,9 +161,9 @@ make_repo() {
         fi
         case "$d" in
             daemon|src/store|src/sidecar/claude|src/services/*)
-                printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" src/proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
+                printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$(go_module_dir "$d")" src/proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
-                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/src/daemon/go.mod" ;;
+                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$(go_module_dir "$d")" tools/test/runner)" >> "$root/src/daemon/go.mod" ;;
         esac
         git_c "$root" add -A
         n=$((n + 1))
@@ -393,7 +398,7 @@ for a in json.load(open(sys.argv[1]))["artifacts"]:
 t_current_stamp_is_ready() {
     local root; root="$(new_root)"
     stamp "$root/src/webapp/dist/.built-sha" \
-          "$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+          "$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     stamp_tree "$root" webapp
     run_report "$root"
     if report_says 'sysmap["webapp"]["commits_behind"]' "0" \
@@ -410,7 +415,7 @@ t_current_stamp_is_ready() {
 # --- 3. commits behind are counted with the pathspec applied ----------------
 t_commits_behind_counts_only_own_system() {
     local root behind; root="$(new_root)"
-    behind="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    behind="$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     stamp "$root/src/webapp/dist/.built-sha" "$behind"
     touch_system "$root" webapp "webapp change one"
     touch_system "$root" webapp "webapp change two"
@@ -430,7 +435,7 @@ t_commits_behind_counts_only_own_system() {
 t_minutes_behind_is_timestamp_delta() {
     local root; root="$(new_root)"
     stamp "$root/src/webapp/dist/.built-sha" \
-          "$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+          "$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
     # The webapp seed is the last but one and the seeds are an hour apart, so
@@ -447,7 +452,7 @@ t_minutes_behind_is_timestamp_delta() {
 # --- 5. a dirty stamp measures against its own sha and says so --------------
 t_dirty_stamp_flagged_and_still_measured() {
     local root behind; root="$(new_root)"
-    behind="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    behind="$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     stamp "$root/src/webapp/dist/.built-sha" "$behind-dirty"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
@@ -913,7 +918,7 @@ t_unknown_argument_exits_two() {
 # --- 16. the gate passes with source/deployed identities in JSON ------------
 t_required_ready_gate_passes_with_revisions() {
     local root sha; root="$(new_root)"
-    sha="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    sha="$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     stamp "$root/src/webapp/dist/.built-sha" "$sha"
     stamp_tree "$root" webapp
     run_required_report "$root" webapp
@@ -932,7 +937,7 @@ t_required_ready_gate_passes_with_revisions() {
 # --- 17. the gate keeps JSON but fails loudly on revision drift -------------
 t_required_ready_gate_fails_with_revisions_on_drift() {
     local root deployed source; root="$(new_root)"
-    deployed="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    deployed="$(git_c "$root" log -1 --format=%H -- src/webapp src/proto)"
     stamp "$root/src/webapp/dist/.built-sha" "$deployed"
     stamp_tree "$root" webapp
     touch_system "$root" webapp "webapp gate drift"

@@ -11,7 +11,7 @@
  *   - src/shim/claude/dist/main.js
  *                              (cd ../shim/claude && npm run build)
  *   - src/webapp/dist              (npm run build in webapp/)
- *   - a zettel binary    (cd ../../daemon && go build ./cmd/zettel)
+ *   - a zettel binary    (cd ../daemon && go build ./cmd/zettel)
  *   - Playwright Chromium      (npx playwright install chromium)
  *
  * Usage:

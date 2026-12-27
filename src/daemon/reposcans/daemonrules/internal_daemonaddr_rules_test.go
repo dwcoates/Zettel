@@ -22,8 +22,8 @@ func TestNoPackageHandRollsTheClientAddress(t *testing.T) {
 		name string
 		dir  string
 	}{
-		{name: "the server's refusals", dir: "../../../daemon/internal/server"},
-		{name: "the rollout's announcements and transfer pushes", dir: "../../../daemon/internal/rollout"},
+		{name: "the server's refusals", dir: "../../daemon/internal/server"},
+		{name: "the rollout's announcements and transfer pushes", dir: "../../daemon/internal/rollout"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

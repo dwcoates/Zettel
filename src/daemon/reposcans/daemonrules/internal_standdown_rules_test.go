@@ -20,9 +20,9 @@ const internalStanddownDir = "../shared/standdown"
 func TestStandDownSitesShareCutShort(t *testing.T) {
 	sourcescan.InPackage(t, internalStanddownDir)
 	cases := []string{
-		"../../../daemon/internal/desktopnotify/notifier.go",
-		"../../../daemon/internal/desktopnotify/summary.go",
-		"../../../daemon/internal/landingreports/landingreports.go",
+		"../../daemon/internal/desktopnotify/notifier.go",
+		"../../daemon/internal/desktopnotify/summary.go",
+		"../../daemon/internal/landingreports/landingreports.go",
 	}
 	for _, file := range cases {
 		t.Run(file, func(t *testing.T) {

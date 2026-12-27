@@ -11,7 +11,7 @@ engine or to regression-check the feed's look.
 # from src/webapp/, after building shim + webapp + the daemon binary:
 #   (cd ../shim/claude && npm run build)
 #   npm run build
-#   (cd ../../daemon && go build -o /tmp/zettel ./cmd/zettel)
+#   (cd ../daemon && go build -o /tmp/zettel ./cmd/zettel)
 
 PLAYWRIGHT_CHROMIUM=$(node -e "process.stdout.write(require('playwright').chromium.executablePath())") \
   node bin/screenshot.mjs --theme dark --daemon-bin /tmp/zettel --out feed-dark.png

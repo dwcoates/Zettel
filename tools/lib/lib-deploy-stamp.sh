@@ -380,7 +380,7 @@ deploy_stamp_swift_files() {
 # rebuilding, because the staleness check (correctly) sees no buildable input
 # change and the stamp can never catch up to the gate.
 deploy_stamp_proto_paths() {
-    printf '%s %s %s' "$(deploy_stamp_prefix proto "$1")" \
+    printf '%s %s %s' "$(deploy_stamp_prefix src/proto "$1")" \
         ":(exclude)$(deploy_stamp_prefix src/proto/figma-idl-draft "$1")" \
         ":(exclude)$(deploy_stamp_prefix src/proto/SKETCH-figma-idl.md "$1")"
 }
@@ -397,7 +397,7 @@ DEPLOY_STAMP_GO_PACKAGE=""
 deploy_stamp_go_target() {
     DEPLOY_STAMP_GO_PACKAGE=.
     case "$1" in
-        daemon)              DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
+        daemon)              DEPLOY_STAMP_GO_DIR=src/daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
         shim-store)          DEPLOY_STAMP_GO_DIR=src/store ;;
         shim-claude-sidecar) DEPLOY_STAMP_GO_DIR=src/sidecar/claude ;;
         shim-lock)           DEPLOY_STAMP_GO_DIR=src/shim/lock ;;

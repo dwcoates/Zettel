@@ -123,7 +123,7 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/proto => ../../src/proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
 replace zettel/logging => ../logging/go'
     write "$root" src/store/go.sum ''
@@ -155,9 +155,9 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace zettel/logging => ../../../src/logging/go'
+replace zettel/logging => ../../logging/go'
     write "$root" src/services/learn/main.go 'package main
 
 import (
@@ -319,7 +319,7 @@ test_go_files_are_the_same_in_a_workspace() {
 use (
 	./src/logging/go
 	./src/store
-	./proto/gen/go
+	./src/proto/gen/go
 )'
     within="$(unset GOWORK; GOFLAGS='' deploy_stamp_system_files shim-store "$root" "")"
     if [ -n "$alone" ] && [ "$within" = "$alone" ]; then
@@ -492,11 +492,11 @@ js_fixture() {
         ln -s "$NODE_MODULES" "$root/$pkg/node_modules"
     done
     write "$root" src/shim/claude/build.mjs 'export const built = true;'
-    write "$root" src/shim/claude/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/shim/claude/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../proto/gen/ts/used_pb"; export const m = dep + used;'
     write "$root" src/webapp/index.html '<!doctype html><script type="module" src="/src/main.ts"></script>'
     write "$root" src/webapp/vite.config.ts 'export default {};'
     write "$root" src/webapp/vitest.config.ts 'export default {};'
-    write "$root" src/webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../proto/gen/ts/used_pb"; export const m = dep + used;'
     printf '.fakegit\nnode_modules\n' > "$root/.gitignore"
     git -C "$root" init -q
     commit "$root" seed
@@ -586,7 +586,7 @@ launcher_fixture() {
     write "$root" src/proto/gen/swift/launcher/v1/click.pb.swift '// binding'
     write "$root" src/proto/gen/go/proto.go 'package proto'
     write "$root" tools/build/build-launcher.sh '#!/bin/sh'
-    ln -s ../../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
+    ln -s ../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
     mkdir -p "$root/stubs"
     cat > "$root/stubs/swift" <<'SWIFT'
 #!/usr/bin/env bash

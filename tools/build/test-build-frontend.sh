@@ -245,7 +245,7 @@ make_tree() {
     local svc
     for svc in wifi watcher login chessboard news-digest resources; do
         echo "package main" > "$root/src/services/$svc/main.go"
-        printf 'module %s\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
+        printf 'module %s\nreplace zettel/logging => ../../logging/go\nreplace zettel/proto => ../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
     done
     echo "package main" > "$root/src/store/main.go"
     echo "package main" > "$root/src/sidecar/claude/main.go"
@@ -266,14 +266,14 @@ make_tree() {
     # files do: a target's source set follows these `replace` lines (the go
     # stub's `list`), so a target is rebuilt for the code it imports and for
     # no other.
-    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../src/logging/go\n' > "$root/src/daemon/go.mod"
-    printf 'module store\nreplace zettel/proto => ../../src/proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
+    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/daemon/go.mod"
+    printf 'module store\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
     printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
     printf 'module lock\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/vendor-holder/go.mod"
     printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/src/sockethold/go.mod"
-    printf 'module learn\nreplace zettel/logging => ../../../src/logging/go\n' > "$root/src/services/learn/go.mod"
-    printf 'module testservice\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' > "$root/tools/test/service/go.mod"
+    printf 'module learn\nreplace zettel/logging => ../../logging/go\n' > "$root/src/services/learn/go.mod"
+    printf 'module testservice\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../src/proto/gen/go\n' > "$root/tools/test/service/go.mod"
     echo "module logging" > "$root/src/logging/go/go.mod"
     echo "module proto" > "$root/src/proto/gen/go/go.mod"
     echo "module protohelpers" > "$root/src/proto/helpers/go/go.mod"

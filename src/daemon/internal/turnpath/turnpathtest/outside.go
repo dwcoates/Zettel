@@ -113,7 +113,7 @@ func vocabularyDir() (string, error) {
 		return "", fmt.Errorf("find the vocabulary: %w", err)
 	}
 	for dir := start; ; dir = filepath.Dir(dir) {
-		vocabulary := filepath.Join(dir, "proto", "vocab")
+		vocabulary := filepath.Join(dir, "src", "proto", "vocab")
 		if _, err := os.Stat(filepath.Join(vocabulary, vocab.RenderColorsFile)); err == nil {
 			return vocabulary, nil
 		}

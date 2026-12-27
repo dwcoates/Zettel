@@ -174,8 +174,8 @@ fi
 # THE SWIFT PLUGIN IS THE HOST'S ONE COPY. The real Makefile asks
 # ../tools/build/swift-store.sh for it, a stub here (tools/build/test-swift-store.sh covers the
 # real one), and hands generator-id.sh the very file it answers.
-mkdir -p "$root/module/tools/build"
-cp -R "$root/src/proto" "$root/module/proto"
+mkdir -p "$root/module/tools/build" "$root/module/src"
+cp -R "$root/src/proto" "$root/module/src/proto"
 cat >"$root/module/tools/build/swift-store.sh" <<'EOS'
 #!/usr/bin/env bash
 echo "$* flags=${SWIFT_BUILD_FLAGS:-}" >>"$STORE_LOG"
@@ -187,7 +187,7 @@ chmod +x "$root/module/tools/build/swift-store.sh"
 # status in $status, and what the store was asked in $asked.
 module_make() {
     : >"$root/store.log"
-    out="$(PATH="$root/bin:$PATH" STORE_LOG="$root/store.log" STORE_PLUGIN="$root/protoc-gen-swift" make -s -C "$root/module/proto" "$@" 2>&1)"
+    out="$(PATH="$root/bin:$PATH" STORE_LOG="$root/store.log" STORE_PLUGIN="$root/protoc-gen-swift" make -s -C "$root/module/src/proto" "$@" 2>&1)"
     status=$?
     asked="$(cat "$root/store.log")"
 }

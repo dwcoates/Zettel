@@ -16,7 +16,7 @@ const internalUsersetupDir = "../shared/usersetup"
 // shared error and trimming rules.
 func TestPairsIsTheOnePairParser(t *testing.T) {
 	sourcescan.InPackage(t, internalUsersetupDir)
-	for _, path := range []string{"../../../daemon/internal/pullrefs/pullrefs.go", "../../../daemon/internal/externalbrowser/slack.go"} {
+	for _, path := range []string{"../../daemon/internal/pullrefs/pullrefs.go", "../../daemon/internal/externalbrowser/slack.go"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange.
 			src, err := repofiles.ReadFile(path) //nolint:gosec // repository source

@@ -224,7 +224,7 @@ mkdir -p "$root/src/webapp/node_modules/x"
 printf 'import "store/v1/entry_pb.js";\n' >"$root/src/webapp/node_modules/x/i.ts"
 printf 'src/webapp/src/store.ts\nsrc/sidecar/claude/write.go\nsrc/webapp/node_modules/x/i.ts\nsrc/webapp/README.md\n' >"$TMP/clean.list"
 expect 0 "--candidates-from judges the listed daemon and webapp sources alone" "$root" --candidates-from "$TMP/clean.list"
-printf 'src/webapp/src/store.ts\ndaemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
+printf 'src/webapp/src/store.ts\nsrc/daemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
 expect 1 "--candidates-from refuses a listed candidate importing the shim-side package" "$root" --candidates-from "$TMP/leak.list"
 : >"$TMP/empty.list"
 expect 0 "--candidates-from a list naming no source holds no violation" "$root" --candidates-from "$TMP/empty.list"
@@ -241,7 +241,7 @@ expect 2 "an unknown option is a usage error" "$root" --contract
 # A gate that scans nothing passes forever, so an empty tree is a SETUP failure
 # rather than a pass.
 empty="$TMP/empty"
-mkdir -p "$empty/daemon"
+mkdir -p "$empty/src/daemon"
 expect 2 "a tree with the roots present but no sources is a setup failure rather than a pass" "$empty"
 
 if [ "$failures" -ne 0 ]; then
