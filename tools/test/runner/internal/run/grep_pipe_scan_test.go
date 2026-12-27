@@ -28,14 +28,12 @@ func TestNoSuiteScriptPipesIntoAnEarlyExitingReader(t *testing.T) {
 	// Arrange
 	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	var scripts []string
-	for _, glob := range []string{
-		filepath.Join(module, "tools", "*", "*.sh"),
-		filepath.Join(module, "tools", "*", "*", "*.sh"),
+	for _, glob := range append([]string{
 		filepath.Join(repo, ".githooks", "*.sh"),
 		filepath.Join(repo, ".claude", "*.sh"),
 		filepath.Join(repo, ".claude", "skills", "*", "*.sh"),
 		filepath.Join(repo, "bin", "*.sh"),
-	} {
+	}, inRoot(module, toolScriptGlobs)...) {
 		matches, err := filepath.Glob(glob)
 		if err != nil {
 			t.Fatal(err)

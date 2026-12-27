@@ -22,15 +22,13 @@ var (
 
 // hereDocumentGlobs are the production scripts outside the hooks, the landing
 // script and the shell libraries.
-var hereDocumentGlobs = []string{
+var hereDocumentGlobs = append([]string{
 	"bin/*.sh",
 	"bin/zettel*",
 	"tools/diagnose/zettel_workspace*",
-	"tools/*/*.sh",
-	"tools/*/*/*.sh",
 	"skills/*/*.sh",
 	".claude/skills/*/*.sh",
-}
+}, toolScriptGlobs...)
 
 // notScanned names what the globs match that this scan does not hold to the
 // setting.
