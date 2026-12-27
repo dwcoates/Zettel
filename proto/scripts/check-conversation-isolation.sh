@@ -46,18 +46,26 @@
 # is by NAMING the forbidden package in the comments of the code that must not
 # use it, and a gate that punished the documentation would be deleted in a week.
 #
-# Usage: check-conversation-isolation.sh [--contract-only | --sources-from LIST] [repo-root]
+# Usage: check-conversation-isolation.sh [--contract-only | --candidates-from LIST] [repo-root]
+#        check-conversation-isolation.sh --print-packages
 # Defaults to the Zettel module containing this script.
 #
 #   --contract-only      check only what the contract itself says (I8, below),
 #                        reading nothing outside proto/. The proto suite runs
 #                        this (scripts/test-validate.sh), so a daemon or webapp
 #                        change does not rerun it.
-#   --sources-from LIST  read I7's sources from LIST, one repo-root-relative
-#                        path per line, instead of walking the forbidden roots.
-#                        The repository scan runs this over the sources git
-#                        holds (daemon/reposcans/checkoutscans), so a merge
-#                        gate checks I7 whenever the daemon or webapp changes.
+#   --print-packages     print the strings a source must hold one of to violate
+#                        I7, one per line, and check nothing.
+#   --candidates-from LIST  judge I7 over the sources LIST names, one
+#                        repo-root-relative path per line, instead of finding
+#                        them under the forbidden roots. LIST is every source
+#                        its caller found holding one of those strings, so it
+#                        may be empty, and the caller answers for having read
+#                        some source. The repository scan runs this
+#                        (daemon/reposcans/checkoutscans) so a merge gate checks
+#                        I7 whenever the daemon or webapp changes: it reads the
+#                        thousands of sources itself, and this script only the
+#                        few that name a package.
 #
 # Every generation route (the Makefile's codegen-gate) runs both checks.
 #
@@ -67,18 +75,23 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 contract_only=0
-source_list=""
+candidate_source=""
+print_packages=0
 case "${1:-}" in
     --contract-only)
         contract_only=1
         shift
         ;;
-    --sources-from)
+    --print-packages)
+        print_packages=1
+        shift
+        ;;
+    --candidates-from)
         if [ "$#" -lt 2 ] || [ ! -f "$2" ]; then
-            printf 'conversation-isolation: --sources-from needs a file listing the sources, got %s\n' "${2:-nothing}" >&2
+            printf 'conversation-isolation: --candidates-from needs a file listing the candidates, got %s\n' "${2:-nothing}" >&2
             exit 2
         fi
-        source_list="$2"
+        candidate_source="$2"
         shift 2
         ;;
     -*)
@@ -98,6 +111,11 @@ GO_PKG="zettel/proto/store/v1"
 # never the daemon's: the daemon's relationship with the store is read-only.
 WRITE_PKG="zettel/protohelpers/storewrite"
 
+if [ "$print_packages" -eq 1 ]; then
+    printf '%s\n' "$GO_PKG" "$PROTO_PKG" "$WRITE_PKG"
+    exit 0
+fi
+
 if [ ! -d "$ROOT" ]; then
     printf 'conversation-isolation: root %s does not exist\n' "$ROOT" >&2
     exit 2
@@ -115,18 +133,18 @@ walked_sources() {
         \( -name '*.go' -o -name '*.ts' -o -name '*.proto' \) -type f -print0 | sort -z
 }
 
-# listed_sources ROOT-RELATIVE-DIR: every source under it that LIST names,
+# listed_candidates ROOT-RELATIVE-DIR: every source under it that LIST names,
 # NUL-ended, by the same rule the walk selects by.
-listed_sources() {
+listed_candidates() {
     awk -v root="$ROOT/" -v dir="$1/" '
         index($0, dir) == 1 && /\.(go|ts|proto)$/ && !/(^|\/)(node_modules|gen|dist|\.git)\// { print root $0 }
-    ' "$source_list" | tr '\n' '\0'
+    ' "$candidate_source" | tr '\n' '\0'
 }
 
-# check_shimside_imports: I7. Sets violations, one line for each import of the
-# shim-side package under a forbidden root.
-check_shimside_imports() {
-    local present rel f grep_status sources candidates
+# find_candidates: sets candidates to every source under a forbidden root that
+# names one of the packages.
+find_candidates() {
+    local present rel f grep_status sources
     present=0
     for rel in "${FORBIDDEN_ROOTS[@]}"; do
         [ -d "$ROOT/$rel" ] && present=1
@@ -141,7 +159,7 @@ check_shimside_imports() {
         [ -d "$ROOT/$rel" ] || continue
         while IFS= read -r -d '' f; do
             sources+=("$f")
-        done < <(if [ -n "$source_list" ]; then listed_sources "$rel"; else walked_sources "$rel"; fi)
+        done < <(walked_sources "$rel")
     done
 
     if [ "${#sources[@]}" -eq 0 ]; then
@@ -166,10 +184,25 @@ check_shimside_imports() {
         printf 'conversation-isolation: grep could not scan the sources under %s (exit %d) — the gate cannot answer\n' "${FORBIDDEN_ROOTS[*]}" "$grep_status" >&2
         exit 2
     fi
-    candidates=()
     while IFS= read -r -d '' f; do
         candidates+=("$f")
     done < "$candidate_list"
+}
+
+# check_shimside_imports: I7. Sets violations, one line for each import of the
+# shim-side package under a forbidden root.
+check_shimside_imports() {
+    local rel f candidates
+    candidates=()
+    if [ -z "$candidate_source" ]; then
+        find_candidates
+    else
+        for rel in "${FORBIDDEN_ROOTS[@]}"; do
+            while IFS= read -r -d '' f; do
+                candidates+=("$f")
+            done < <(listed_candidates "$rel")
+        done
+    fi
 
     # One awk pass over the candidates, and none when there are none (awk handed
     # no file reads its standard input). Comments are stripped with the same
